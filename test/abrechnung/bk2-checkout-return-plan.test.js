@@ -6,6 +6,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 
 const SECRET = "bk2-checkout-secret-0123456789";
 const SUB = "sub-bk2";
@@ -22,7 +23,7 @@ const CHECKOUT_OUTCOME = Object.freeze({
   currentPeriodEnd: PERIOD_END,
   planSlug: "starter",
 });
-const PROFILSCHLUESSEL_STARTER = 8;
+const PROFILSCHLUESSEL_STARTER = Object.keys(planProfileFor("starter")).length;
 const PROVISIONING_GRUND = "queued";
 const PORTAL_URL = "https://billing.stripe.test/p/session_bk2";
 const KARTE_AUS_DEM_ABO = Object.freeze({ id: "pm_b", object: "payment_method", type: "card" });

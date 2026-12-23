@@ -5,12 +5,13 @@ import { createRateLimiter, createSameOriginGuard } from "./middleware.ts";
 import { config } from "./config.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
 import { promptLineRejection } from "./routes/_validation.ts";
-import { selfServicePatch, hasCardOnFile, lockedSelfServiceKeys } from "./self-service.js";
+import { selfServicePatch, lockedSelfServiceKeys } from "./self-service.js";
 import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
 import {
   startCheckoutWithStaleCustomerHeal,
   requirePublicUrl,
+  proWechselFuer,
   priceIdForPlan,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
@@ -20,6 +21,7 @@ import {
   provisionAuditDetail,
   tenantQuotaView,
   statuszeileAusKopie,
+  hasCardOnFile,
 } from "./billing/eingang.ts";
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { nummerStatusText } from "./i18n/nummer-status-text.ts";
@@ -31,16 +33,6 @@ import {
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./begriffe/plans.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
 import {
-  planAddNewsletterRecipient,
-  newNewsletterTokens,
-  hashNewsletterToken,
-  normalizeEmail,
-  publicNewsletterRecipients,
-  renderNewsletterPage,
-} from "./newsletter-recipients.ts";
-import { newsletterConfirmUrl } from "./begriffe/newsletter-links.ts";
-import { hashEmail } from "./util.ts";
-import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
@@ -48,7 +40,6 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "./utils/http.ts";
-import { jetztDatum } from "./utils/zeitquelle.ts";
 
 function agentView({ number, numberStatus }, { ownerName, sprache }) {
   return {
@@ -130,17 +121,14 @@ function asyncBilling(fn, onError) {
 const billingUnavailable = (res) => res.status(HTTP_BAD_GATEWAY).json({ error: "billing_unavailable" });
 
 const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
-const TOKEN_ABFRAGE = z.object({ token: z.string().catch(""), sprache: z.unknown() });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
 const PORTAL_ZIEL_KUENDIGEN = "kuendigen";
-const PORTAL_ABFRAGE = z.object({ ziel: z.literal(PORTAL_ZIEL_KUENDIGEN).optional() });
+const PORTAL_ZIEL_PRO = "pro";
+const PORTAL_ABFRAGE = z.object({ ziel: z.enum([PORTAL_ZIEL_KUENDIGEN, PORTAL_ZIEL_PRO]).optional() });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
-const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
-const EMAIL_KOERPER = koerperMit({ email: z.unknown() });
-const EMPFAENGER_KOERPER = koerperMit({ email: z.unknown(), sprache: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
   sprache: z.unknown(),
@@ -186,13 +174,20 @@ async function kuendbaresAbo(bereiche, tenant) {
   return laeuft && !cancelAtPeriodEnd ? subscriptionId : null;
 }
 
-async function legePortalSitzungAn({ bereiche, billing, config }, tenant, kuendigenAbo) {
+async function portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }) {
+  if (ziel === PORTAL_ZIEL_PRO) return proWechselFuer({ billing, config, customerId });
+  if (ziel !== PORTAL_ZIEL_KUENDIGEN) return null;
+  const abo = await kuendbaresAbo(bereiche, tenant);
+  return abo ? { abo } : null;
+}
+
+async function legePortalSitzungAn({ bereiche, billing, config }, tenant, ziel) {
   const { customerId } = await bereiche.konto.tenantStripe(tenant);
   if (!customerId) return null;
   return billing.createPortalSession({
     customerId,
     returnUrl: `${config.server.publicUrl.replace(/\/$/, "")}${PORTAL_RETURN}`,
-    kuendigenAbo,
+    ablauf: await portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }),
   });
 }
 
@@ -200,8 +195,7 @@ async function oeffneKundenportal({ bereiche, billing, config }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: PORTAL_ABFRAGE }, req.query);
   if (!abfrage || !requirePublicUrl(res, config)) return;
   const tenant = req.tenant.tenantId;
-  const kuendigenAbo = abfrage.ziel === PORTAL_ZIEL_KUENDIGEN ? await kuendbaresAbo(bereiche, tenant) : null;
-  const session = await legePortalSitzungAn({ bereiche, billing, config }, tenant, kuendigenAbo);
+  const session = await legePortalSitzungAn({ bereiche, billing, config }, tenant, abfrage.ziel);
   if (!session) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
   res.redirect(HTTP_SEE_OTHER, session.url);
 }
@@ -268,9 +262,7 @@ export function makeSelfServiceRoutes({
       greetingTemplates: greetingTemplatesFor(language),
       personaStyleIds: PERSONA_STYLE_IDS,
       privateNumber: maskPrivateNumber(kunde.privateNumber),
-      newsletter: { consent: kunde.newsletterConsent === true, consentAt: kunde.newsletterConsentAt ?? null },
       accountEmail,
-      newsletterRecipients: publicNewsletterRecipients(await bereiche.newsletter.tenantNewsletterRecipients(tenant)),
       ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
       numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
       currency: config.billing.paymentCurrency,
@@ -314,172 +306,6 @@ export function makeSelfServiceRoutes({
     setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
   });
 
-  router.post("/api/self-service/newsletter-consent", webAuthMw, async (req, res) => {
-    const tenant = req.tenant.tenantId;
-    const { consent } = pruefeKoerper(res, { schema: CONSENT_KOERPER }, req.body);
-    try {
-      await bereiche.newsletter.setNewsletterConsent(tenant, consent);
-    } catch (err) {
-      if (err?.pruefung !== true) {
-        console.error("[self-service] Newsletter-Zustimmung nicht gespeichert:", err?.message);
-        audit("self_service_newsletter_consent", req, "outcome=not_saved");
-        return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "newsletter_consent_not_saved" });
-      }
-      audit("self_service_newsletter_consent", req, "outcome=rejected");
-      return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_newsletter_consent" });
-    }
-    try {
-      await auditStore.record({
-        actorSub: req.tenant.sub,
-        tenantId: tenant,
-        action: consent
-          ? "self_service_newsletter_consent_granted"
-          : "self_service_newsletter_consent_revoked",
-      });
-    } catch (err) {
-      console.error(`self-service newsletter-consent audit write failed: ${err.message}`);
-    }
-    audit("self_service_newsletter_consent", req, `outcome=${consent ? "granted" : "revoked"}`);
-    res.json({ ok: true, newsletterConsent: consent });
-  });
-
-  router.post("/api/self-service/newsletter-recipients", webAuthMw, async (req, res) => {
-    const tenant = req.tenant.tenantId;
-    const { email: rawEmail, sprache: spracheAngabe } = pruefeKoerper(res, { schema: EMPFAENGER_KOERPER }, req.body);
-    const sprache = seitenSprache(spracheAngabe);
-    let accountEmail = null;
-    if (accounts) {
-      try {
-        const account = await accounts.accountByTenant(tenant);
-        accountEmail = account?.email ?? null;
-      } catch (e) {
-        console.error("[self-service] newsletter-recipients accountEmail lookup:", e.message);
-      }
-    }
-    const plan = planAddNewsletterRecipient({ store, tenantId: tenant, rawEmail, accountEmail });
-    if (!plan.ok) {
-      audit("self_service_newsletter_recipient_add", req, `outcome=rejected reason=${plan.fehler}`);
-      return res.status(HTTP_BAD_REQUEST).json({ error: plan.fehler });
-    }
-    const tokens = newNewsletterTokens();
-    store.addNewsletterRecipient(tenant, {
-      email: plan.wert.email,
-      tokenHash: tokens.tokenHash,
-      tokenExpiresAt: tokens.tokenExpiresAt,
-      unsubToken: tokens.unsubToken,
-    });
-    if (mailer) {
-      try {
-        const ownerName = (await bereiche.mandant.tenantContext(tenant)).ownerName;
-        const t = localeFor(sprache).newsletter;
-        const confirmUrl = newsletterConfirmUrl(config.server.publicUrl, tokens.confirmToken, sprache);
-        await mailer.sendMail({
-          to: plan.wert.email,
-          subject: t.confirmMailSubject,
-          text: t.confirmMailText(ownerName, confirmUrl),
-        });
-      } catch (e) {
-        console.error("[newsletter-confirm-mail]", e.message);
-      }
-    }
-    try {
-      await auditStore.record({
-        actorSub: req.tenant.sub,
-        tenantId: tenant,
-        action: "self_service_newsletter_recipient_added",
-        detail: `email_fp=${hashEmail(plan.wert.email)}`,
-      });
-    } catch (err) {
-      const art = err instanceof Error ? err.name : typeof err;
-      console.error(`self-service newsletter-recipients audit write failed: art=${art}`);
-    }
-    audit("self_service_newsletter_recipient_add", req, "outcome=pending");
-    res.json({ ok: true, status: "pending" });
-  });
-
-  router.delete("/api/self-service/newsletter-recipients", webAuthMw, async (req, res) => {
-    const tenant = req.tenant.tenantId;
-    const email = normalizeEmail(pruefeKoerper(res, { schema: EMAIL_KOERPER }, req.body).email);
-    const changed = await bereiche.newsletter.removeNewsletterRecipient(tenant, email);
-    try {
-      await auditStore.record({
-        actorSub: req.tenant.sub,
-        tenantId: tenant,
-        action: "self_service_newsletter_recipient_removed",
-        detail: `email_fp=${hashEmail(email)} changed=${changed}`,
-      });
-    } catch (err) {
-      console.error(`self-service newsletter-recipients audit write failed: ${err.message}`);
-    }
-    audit("self_service_newsletter_recipient_remove", req, `outcome=${changed ? "removed" : "not_found"}`);
-    res.json({ ok: true, removed: changed });
-  });
-
-  async function newsletterBestaetigen(req, res) {
-    const { token, sprache: spracheAngabe } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
-    const sprache = seitenSprache(spracheAngabe);
-    const result = token
-      ? await bereiche.newsletter.confirmNewsletterRecipientByToken(
-          hashNewsletterToken(token),
-          jetztDatum().toISOString(),
-        )
-      : null;
-    const t = localeFor(sprache).newsletter;
-    if (!result) {
-      audit("newsletter_recipient_confirm_failed", req, "reason=invalid_or_expired");
-      return res
-        .status(HTTP_BAD_REQUEST)
-        .type("html")
-        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: sprache }));
-    }
-    auditStore
-      .record({
-        tenantId: result.tenantId,
-        action: "newsletter_recipient_confirmed",
-        detail: `email_fp=${hashEmail(result.email)}`,
-      })
-      .catch((err) => console.error(`newsletter confirm audit write failed: ${err.message}`));
-    audit("newsletter_recipient_confirmed", req, `tenant=${result.tenantId}`);
-    res
-      .type("html")
-      .send(renderNewsletterPage({ title: t.confirmedPageTitle, body: t.confirmedPageBody, lang: sprache }));
-  }
-
-  router.get("/newsletter/confirm", (req, res, next) => {
-    newsletterBestaetigen(req, res).catch(next);
-  });
-
-  async function newsletterAbmelden(req, res) {
-    const { token, sprache: spracheAngabe } = pruefeAbfrage(res, { schema: TOKEN_ABFRAGE }, req.query);
-    const sprache = seitenSprache(spracheAngabe);
-    const result = token ? await bereiche.newsletter.unsubscribeNewsletterRecipientByToken(token) : null;
-    const t = localeFor(sprache).newsletter;
-    if (!result) {
-      audit("newsletter_recipient_unsubscribe_failed", req, "reason=invalid_or_already_removed");
-      return res
-        .status(HTTP_BAD_REQUEST)
-        .type("html")
-        .send(renderNewsletterPage({ title: t.invalidPageTitle, body: t.invalidPageBody, lang: sprache }));
-    }
-    auditStore
-      .record({
-        tenantId: result.tenantId,
-        action: "newsletter_recipient_unsubscribed",
-        detail: `email_fp=${hashEmail(result.email)}`,
-      })
-      .catch((err) => console.error(`newsletter unsubscribe audit write failed: ${err.message}`));
-    audit("newsletter_recipient_unsubscribed", req, `tenant=${result.tenantId}`);
-    res
-      .type("html")
-      .send(
-        renderNewsletterPage({ title: t.unsubscribedPageTitle, body: t.unsubscribedPageBody, lang: sprache }),
-      );
-  }
-
-  router.get("/newsletter/unsubscribe", (req, res, next) => {
-    newsletterAbmelden(req, res).catch(next);
-  });
-
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {
     zeigeBillingStatus({ bereiche, config, store }, req, res).catch(next);
   });
@@ -501,7 +327,7 @@ export function makeSelfServiceRoutes({
         const locale = seitenSprache(sprache);
         if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
         if (await hasActiveSubscription(store, tenant)) {
-          const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant, null);
+          const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
           if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
           audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
           return res.json({ url: portal.url });

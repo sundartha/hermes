@@ -129,8 +129,7 @@ body {
   outline-offset: 2px;
 }
 
-.btn,
-.newsletter-toggle__cta {
+.btn {
   min-height: 44px;
   padding-inline: 22px;
   border: 1px solid var(--ed-ink);
@@ -147,24 +146,20 @@ body {
     color var(--ed-dur) var(--ed-ease);
 }
 
-.btn:hover,
-.newsletter-toggle__cta:hover {
+.btn:hover {
   background: var(--ed-ink-2);
   border-color: var(--ed-ink-2);
   box-shadow: none;
 }
 
 .btn:focus-visible,
-.newsletter-toggle__cta:focus-visible,
 .payment-card__action:focus-visible,
 .agent-chip__copy:focus-visible,
 .agent-chip__action:focus-visible,
 .plan-skip:focus-visible,
 .calls-head__toggle:focus-visible,
 .call-modal__close:focus-visible,
-.newsletter-toggle__unsub:focus-visible,
 .private-number-form__remove:focus-visible,
-.newsletter-recipient__remove:focus-visible,
 .cancel-link:focus-visible {
   outline: 2px solid var(--ed-brass-ink);
   outline-offset: 2px;
@@ -186,8 +181,7 @@ body {
 }
 
 .payment-card__action,
-.private-number-form__remove,
-.newsletter-toggle__unsub {
+.private-number-form__remove {
   min-height: 44px;
   padding-inline: 20px;
   border: 1px solid var(--ed-line-2);
@@ -200,8 +194,7 @@ body {
 }
 
 .payment-card__action:hover,
-.private-number-form__remove:hover,
-.newsletter-toggle__unsub:hover {
+.private-number-form__remove:hover {
   border-color: var(--ed-ink);
   background: var(--ed-white);
 }
@@ -756,8 +749,7 @@ body {
   color: var(--ed-text);
 }
 
-.field-input,
-.newsletter-form__field {
+.field-input {
   min-height: 48px;
   border: 1px solid var(--ed-line-2);
   border-radius: var(--ed-radius-control);
@@ -767,20 +759,14 @@ body {
   font-size: 16px;
 }
 
-.field-input::placeholder,
-.newsletter-form__field::placeholder {
+.field-input::placeholder {
   color: var(--ed-muted);
 }
 
-.field-input:focus,
-.newsletter-form__field:focus {
+.field-input:focus {
   border-color: var(--ed-ink);
   outline: none;
   box-shadow: var(--ed-focus);
-}
-
-.newsletter-form__field[readonly] {
-  color: var(--ed-text);
 }
 
 select.field-input option {
@@ -833,35 +819,6 @@ select.field-input option {
   border-top: 1px solid var(--ed-line);
 }
 
-.billing-status-badge {
-  border: 1px solid var(--ed-ink);
-  border-radius: 999px;
-  background: var(--ed-ink);
-  color: var(--ed-stone);
-  font-family: var(--ed-sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-}
-
-.billing-status-badge--active {
-  border-color: var(--ed-ink);
-  background: var(--ed-ink);
-  color: var(--ed-stone);
-}
-
-.billing-status-badge--cancelled {
-  border-color: var(--ed-brass-ink);
-  background: transparent;
-  color: var(--ed-brass-ink);
-}
-
-.billing-status-badge--pending {
-  border-color: var(--ed-line-2);
-  background: transparent;
-  color: var(--ed-ink);
-}
-
 .billing-status-value {
   font-family: var(--ed-serif);
   font-size: clamp(30px, 3vw, 40px);
@@ -870,8 +827,7 @@ select.field-input option {
 }
 
 .billing-status-detail,
-.billing-footnote,
-.newsletter-form__hint {
+.billing-footnote {
   font-family: var(--ed-sans);
   font-size: 13px;
   letter-spacing: 0;
@@ -1023,50 +979,6 @@ select.field-input option {
   outline-color: var(--ed-brass);
 }
 
-.newsletter-account__field,
-.newsletter-recipient__main {
-  min-height: 48px;
-  background: var(--ed-white);
-  border: 1px solid var(--ed-line-2);
-  border-radius: var(--ed-radius-control);
-}
-
-.newsletter-account__email,
-.newsletter-recipient__email {
-  font-family: var(--ed-sans);
-  color: var(--ed-ink);
-}
-
-.newsletter-account__email.is-placeholder {
-  color: var(--ed-muted);
-}
-
-.newsletter-account__badge,
-.newsletter-recipient__main .billing-status-badge {
-  border-color: var(--ed-line-2);
-  background: transparent;
-  color: var(--ed-ink);
-}
-
-.newsletter-toggle__input:focus-visible ~ .newsletter-toggle__state {
-  outline: 2px solid var(--ed-brass-ink);
-}
-
-.newsletter-recipient__remove {
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid var(--ed-line-2);
-  border-radius: var(--ed-radius-control);
-  background: transparent;
-  color: var(--ed-ink);
-}
-
-.newsletter-recipient__remove:hover {
-  background: var(--ed-white);
-  border-color: var(--ed-ink);
-  color: var(--ed-ink);
-}
-
 #region-loading,
 #region-anonymous,
 #region-pending,
@@ -1145,7 +1057,6 @@ select.field-input option {
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
-  .newsletter-toggle__cta,
   .call-row__link {
     transition: none;
   }

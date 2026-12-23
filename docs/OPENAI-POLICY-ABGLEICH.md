@@ -258,13 +258,10 @@ nie gemessen.
     (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf dem Budget-/Telnyx-Weg (`src/claude.js#lookUpToolDef.name`) und auf
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup`).
     Voraussetzungen: Schalter `LOOKUP_ENABLED` (`src/config.ts#rawConfig.lookupEnabled`, Code-Default aus), ein
-    hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`) und das Profil-Recht
-    `allowLookup` (`src/research/in-call.ts#lookupProviderFor.tenantAllows`); nur ausgehende Anrufe
+    hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
     (`src/research/in-call.ts#lookupProviderFor`, Sprach-Agenten-Weg `src/research/registry.ts#elevenLabsLookupProviderFor`); auf dem
     Budget-/Telnyx-Weg zusaetzlich der Assistenten-Kontext (`src/research/in-call.ts#lookupProviderFor`).
-    Das Profil der bezahlten Tarife traegt das Recht im Code nicht (`src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup`), das
-    Profil des Betreiber-Mandanten schon (`src/begriffe/profil.ts#OWNER_PROFILE.allowLookup`); welche gespeicherten
-    Profile es in Produktion tragen, ist hier nicht gemessen. Anbieter ist Exa
+    Anbieter ist Exa
     (`src/research/registry.ts#IN_CALL_PROVIDER`), hoechstens zwei Suchen je Anruf
     (`src/research/registry.ts#LOOKUP_MAX_PER_CALL`).
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
@@ -272,7 +269,7 @@ nie gemessen.
     (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
     Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Zielnummer oder
     mit woertlichen Zitaten aus dem Transkript, und kuerzt auf 120 Zeichen
-    (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup`),
+    (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/research/lookup-guard.ts#sanitizeLookupQuery`),
     Gesundheits- oder Geldbegriffe prueft er nicht. Umschriebene Aussagen des Angerufenen
     koennen also an Exa gehen. Auf dem Sprach-Agenten-Weg schreibt der Server das Transkript
     erst nach dem Anruf (`src/elevenlabs/outbound.js#persistProviderResult`); der Zitat-Filter vergleicht nur
@@ -709,8 +706,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
   antwortet trotzdem mit den gespeicherten Einstellungen (`src/self-service-routes.js#router.post("/api/self-service/settings")`) und
   nennt die Ablehnung nur im Audit-Log (`src/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
   nur der Betreiber durch einen Eingriff im Datenbestand.
-- Konto loeschen: keine Route. Die einzige DELETE-Route im Self-Service betrifft
-  Newsletter-Empfaenger (`src/self-service-routes.js#router.delete("/api/self-service/newsletter-recipients")`). Der Code sagt selbst, dass die
+- Konto loeschen: keine Route. Im Self-Service gibt es keine DELETE-Route. Der Code sagt selbst, dass die
   Loeschung keinen Endpunkt hat (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`); es gibt dafuer nur ein
   Betreiber-Skript (`scripts/erase-tenant.js`).
 - Datenexport: `GET /api/tenant-data/export` existiert, ist aber nur fuer den lokalen,
@@ -793,7 +789,7 @@ bestehende Durchsetzung.
    `src/anrufe/routen/api-calls.ts#router.post("/api/calls")`); (b) Nachschlag im Anruf: bei eingeschaltetem Nachschlag
    gehen vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech mit dem Angerufenen an
    Exa, gefiltert nur nach Ziffernfolgen, E-Mail, Zielnummer und woertlichem Zitat, ohne
-   Namensfilter (`src/research/lookup-guard.ts#sanitizeLookupQuery`, `src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup`).
+   Namensfilter (`src/research/lookup-guard.ts#sanitizeLookupQuery`).
    Klausel: "If a tool sends data outside the current environment ..., this must be clear
    from the tool definition."
    Ziel: bewusst nicht umgesetzt: die Beschreibung von `place_call`
@@ -969,7 +965,6 @@ src/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
 src/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
 src/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
-src/self-service-routes.js#router.delete("/api/self-service/newsletter-recipients") | router.delete("/api/self-service/newsletter-recipients"
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
 src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
@@ -989,18 +984,15 @@ src/claude.js#lookUpToolDef.name | name: LOOK_UP_TOOL_NAME
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
 src/config.ts#rawConfig.lookupEnabled | lookupEnabled: boolEnv("LOOKUP_ENABLED", process.env.LOOKUP_ENABLED, { fallback: false })
 src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
-src/research/in-call.ts#lookupProviderFor.tenantAllows | allowLookup === true
 src/research/in-call.ts#lookupProviderFor | if (call.direction !== "outbound") return null;
 src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
 src/research/in-call.ts#lookupProviderFor | assistantContextEnabled !== true
-src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup | allowLookup: false,
-src/begriffe/profil.ts#OWNER_PROFILE.allowLookup | allowLookup: true
 src/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
 src/research/registry.ts#LOOKUP_MAX_PER_CALL | export const LOOKUP_MAX_PER_CALL = 2;
 src/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
 src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
 src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120
-src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup | hat aber KEINEN Namensfilter
+src/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name

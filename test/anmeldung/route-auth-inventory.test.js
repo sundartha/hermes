@@ -12,7 +12,8 @@ import {
   classifyRoute,
   routeKey,
 } from "../../src/route-policy.js";
-import { ANRUFE_LAUFEND_PATH, DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
+import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
+import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
@@ -146,7 +147,6 @@ const WEB_LOGIN_PROOF = [
 ];
 
 const ROUTE_FINGERPRINT = [
-  "DELETE /api/self-service/newsletter-recipients",
   "DELETE /mcp",
   "GET /.well-known/oauth-protected-resource",
   "GET /.well-known/oauth-protected-resource/mcp",
@@ -177,8 +177,6 @@ const ROUTE_FINGERPRINT = [
   "GET /intern/status",
   "GET /login",
   "GET /mcp",
-  "GET /newsletter/confirm",
-  "GET /newsletter/unsubscribe",
   "GET /portal",
   "GET /sign-in",
   "GET /signin",
@@ -194,10 +192,9 @@ const ROUTE_FINGERPRINT = [
   "POST /api/onboard",
   "POST /api/onboard/retry",
   "POST /api/self-service/billing/setup-checkout",
-  "POST /api/self-service/newsletter-consent",
-  "POST /api/self-service/newsletter-recipients",
   "POST /api/self-service/private-number",
   "POST /api/self-service/settings",
+  "POST /api/widerruf",
   "POST /auth/logout",
   "POST /intern/anrufpause",
   "POST /intern/probe/mcp",

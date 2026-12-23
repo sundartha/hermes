@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
 import {
-  ANRUFE_LAUFEND_PATH,
   DEPLOY_TOKEN_MIN_LENGTH,
   laufendeAnrufe,
   makeInternAnrufeLaufendRoutes,

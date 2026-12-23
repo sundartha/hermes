@@ -53,8 +53,7 @@ import { turnBudgetOverrun } from "./anrufe/turn-budget.ts";
 import { evidenceRetentionEnabled } from "./begriffe/call-result.ts";
 import { diagnosticRetentionEnabled } from "./anrufe/diagnostic-retention.ts";
 import { probeMailBoot } from "./mail-boot-probe.js";
-import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
-import { starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
+import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
@@ -362,7 +361,7 @@ function lookupProbeLine(research) {
   return probeLine(
     "In-Call-Nachschlag",
     envFlagState("LOOKUP_ENABLED", research.lookupEnabled),
-    `EXA_API_KEY ${research.exaApiKey ? "gesetzt" : "fehlt"}, wirkt nur mit allowLookup am Tenant`,
+    `EXA_API_KEY ${research.exaApiKey ? "gesetzt" : "fehlt"}`,
   );
 }
 

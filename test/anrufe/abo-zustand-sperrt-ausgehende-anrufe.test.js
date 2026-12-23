@@ -11,6 +11,7 @@ import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_SPERRE_ABO_SCHLUESSEL, WEB_SITZUNGS_GEH
 import { HTTP_FORBIDDEN, HTTP_OK, BASIS_ENV, ZIEL, aufbau, mitServer, rufe, anrufeVon } from "../helpers/ausgehende-sperren.js";
 
 const MS_PER_S = 1000;
+const ZEITGRENZE_MS = 120_000;
 const STARTER_PREIS = "price_starter_sperre_abo";
 const BUSINESS_PREIS = "price_business_sperre_abo";
 const STRIPE_KUNDE = "cus_sperre_abo";
@@ -26,6 +27,11 @@ async function kopieSetzen(srv, tenantId, zustand) {
   const { rows } = await srv.sql(KOPIE_SPALTE_SQL);
   assert.equal(rows.length, 1, "die Spalte abo_zustand trägt die Kopie des Kundenzustands");
   await srv.sql(KOPIE_SETZEN_SQL, [tenantId, zustand]);
+}
+
+async function kopieLesen(srv, tenantId) {
+  const { rows } = await srv.sql(KOPIE_LESEN_SQL, [tenantId]);
+  return rows[0].abo_zustand;
 }
 
 function abgelehntWegenAbo(antwort, fall) {
@@ -121,7 +127,7 @@ function signiert(meldung, zeit) {
   return { rumpf, signatur: `t=${zeit},v1=${pruefsumme}` };
 }
 
-test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und der Anruf wird nicht mehr wegen abo abgelehnt", async () => {
+test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und der Anruf wird nicht mehr wegen abo abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const stripe = await starteStripeAttrappe();
   const env = {
     SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
@@ -136,6 +142,7 @@ test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und de
   const seed = aufbau([{ name: "zurueck", tenant: { stripeCustomerId: STRIPE_KUNDE, stripeSubscriptionId: ABO, stripePlanSlug: "starter" } }]);
   try {
     await mitServer({ seed, env }, async (srv) => {
+      await srv.warteBis(t, async () => (await kopieLesen(srv, "t-zurueck")) === "aktiv");
       await kopieSetzen(srv, "t-zurueck", "zahlung_offen");
       abgelehntWegenAbo(await rufe(srv, "zurueck"), "vor der Meldung");
 
@@ -155,8 +162,7 @@ test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und de
         body: rumpf,
       });
       assert.equal(eingang.status, HTTP_OK, "die Meldung wird angenommen");
-      const { rows } = await srv.sql(KOPIE_LESEN_SQL, ["t-zurueck"]);
-      assert.equal(rows[0].abo_zustand, "aktiv", "die Kopie ist nach der Meldung wieder aktiv");
+      assert.equal(await kopieLesen(srv, "t-zurueck"), "aktiv", "die Kopie ist nach der Meldung wieder aktiv");
       const danach = await rufe(srv, "zurueck");
       assert.notEqual(danach.body.reason, "abo", `nach der Meldung nicht mehr wegen abo abgelehnt: ${JSON.stringify(danach.body)}`);
     });

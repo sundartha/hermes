@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { nummerZumKaufen } from "./kauf-hilfen.js";
-import { fehlendeZugangsdaten, makeElSipRegistrar, registrierungsKoerper } from "../../src/elevenlabs/nummern-registrierung.ts";
+import { fehlendeZugangsdaten, makeElSipRegistrar, registrierungsKoerper } from "../../src/nummern/eingang.ts";
 
 const EL_ACCOUNT = Object.freeze({ apiKey: "xi_test_key", apiBase: "https://api.elevenlabs.io", agentId: "agent_x" });
 const SIP_USER = "sip_user_test";

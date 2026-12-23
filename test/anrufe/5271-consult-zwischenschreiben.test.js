@@ -87,7 +87,7 @@ test("5271-4: der Consult-Webhook antwortet 404, wenn der Anruf beim Lesen der l
   };
   const gefragt = [];
   const store = Object.assign(Object.create(a), {
-    resolveProfile: () => ({ allowConsult: true, allowLookup: true }),
+    resolveProfile: () => ({ allowConsult: true }),
   });
   const router = makeElevenLabsWebhookRoutes({
     store,

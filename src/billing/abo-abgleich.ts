@@ -1,13 +1,11 @@
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
-import { bindPaymentMethodOnTenant } from "./card-setup.ts";
+import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptCancellationMailConfirm } from "./cancellation-mail.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
-import { priceIdForPlan } from "./subscribe.ts";
-import { hasCardOnFile } from "../self-service.js";
+import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
-import { CATALOG_SLUGS } from "../begriffe/plans.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
@@ -79,15 +77,6 @@ export interface AbgleichErgebnis {
   ergebnis: Kundenzustand["ergebnis"] | null;
   stripeFehler: boolean;
   aktivierung: Pick<Aktivierung, "activated" | "provisioned" | "profile"> | null;
-}
-
-function tarifZuPreis(config: AbgleichAbhaengigkeiten["deps"]["config"]): Record<string, string> {
-  const tarife: Record<string, string> = {};
-  for (const slug of CATALOG_SLUGS) {
-    const preis = priceIdForPlan(slug, config);
-    if (preis) tarife[slug] = preis;
-  }
-  return tarife;
 }
 
 async function typDerZahlungsart(billing: NonNullable<Billing>, zustand: Kundenzustand, id: string): Promise<string | null> {

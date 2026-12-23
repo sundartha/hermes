@@ -20,7 +20,6 @@ const ELEVENLABS_INNEREIEN = [
   "src/elevenlabs/outbound.js",
   "src/elevenlabs/outbound.ts",
   "src/elevenlabs/outbound-vorspann.ts",
-  "src/elevenlabs/nummern-registrierung.ts",
 ];
 const ENTFERNTE_REGELN = ["telefonie-nur-ueber-ports", "elevenlabs-nur-ueber-port", "speicher-nur-ueber-fassade"];
 const BLEIBENDE_REGELN = ["keine-ordnerzyklen", "tests-nur-ueber-eingaenge", "anrufe-fachlogik-ohne-aussenwelt", "src-nicht-nach-apps-web"];

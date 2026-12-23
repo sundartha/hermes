@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, makeConfigOverrides } from ".././helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MANDATE_OUT_OF_SCOPE } from "../../src/begriffe/anrufe.ts";
+import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
 
 const OWNER_FIRST_NAME = "Jonas";
 const OWNER = `${OWNER_FIRST_NAME} Beispiel`;
@@ -26,7 +27,7 @@ const FULL_MANDATE = Object.freeze({
   fallback_order: "1. Donnerstag 15 Uhr, 2. Mittwoch 16 Uhr, 3. naechste Woche",
 });
 
-let systemPrompt, config, withConfigOverrides;
+let systemPrompt, agentTools, config, withConfigOverrides;
 
 {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
@@ -45,7 +46,7 @@ let systemPrompt, config, withConfigOverrides;
   );
   await speicher.zustandNachladen();
   ({ config } = await import("../../src/config.ts"));
-  ({ systemPrompt } = await import("../../src/claude.js"));
+  ({ systemPrompt, agentTools } = await import("../../src/claude.js"));
   ({ withConfigOverrides } = makeConfigOverrides(config));
 }
 
@@ -212,3 +213,24 @@ test("WW-P3-Problem: ohne Rueckfrage-Werkzeug steht keine Problemregel im Prompt
   const prompt = await promptFor({ mandate: FULL_MANDATE, consultPolling: false });
   assert.doesNotMatch(prompt, /kein passender Termin/);
 });
+
+const CONSULT_HEADINGS = { de: DE_CONSULT_HEADING, en: EN_CONSULT_HEADING, fr: FR_CONSULT_HEADING };
+
+const consultBlockOf = (prompt, heading) =>
+  prompt.split("\n\n").find((block) => block.startsWith(heading)) ?? "";
+
+for (const [language, heading] of Object.entries(CONSULT_HEADINGS)) {
+  test(`Rueckfragen ohne Hoechstzahl (${language}): der Prompt nennt dem Agenten keine Grenze fuer get_consult`, async () => {
+    const block = consultBlockOf(await promptFor({ language, mandate: FULL_MANDATE }), heading);
+    assert.ok(block.includes(CONSULT), "Vorbedingung: der Rueckfrage-Block steht im Prompt");
+    assert.doesNotMatch(block, HOECHSTZAHL[language]);
+  });
+
+  test(`Rueckfragen ohne Hoechstzahl (${language}): get_consult nennt keine Grenze, look_up behaelt seine`, async () => {
+    const tools = await withLookup(true, () => agentTools(callFor({ language })));
+    const descriptionOf = (name) => tools.find((tool) => tool.name === name)?.description ?? "";
+    assert.ok(descriptionOf(CONSULT), "Vorbedingung: get_consult wird angeboten");
+    assert.match(descriptionOf("look_up"), HOECHSTZAHL[language], "die Recherche bleibt begrenzt");
+    assert.doesNotMatch(descriptionOf(CONSULT), HOECHSTZAHL[language]);
+  });
+}

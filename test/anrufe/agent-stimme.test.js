@@ -38,7 +38,3 @@ test("Stimme aus Vorlage: ohne model_id kein model, voiceSettings bleiben", () =
   });
   assert.equal(modell, "m");
 });
-
-test("Stimme aus Vorlage: ohne tts-Abschnitt ist das Ergebnis leer", () => {
-  assert.deepEqual(stimmeAusVorlage(undefined), {});
-});

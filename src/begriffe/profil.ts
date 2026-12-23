@@ -7,7 +7,6 @@ export const PROFILE_FIELDS: Record<string, string> = {
   unrestricted: "boolean",
   allowCalendar: "boolean",
   allowConsult: "boolean",
-  allowLookup: "boolean",
   allowBooking: "boolean",
   maxCallsPerHour: "number?",
 };
@@ -18,7 +17,6 @@ interface Profile {
   unrestricted: boolean;
   allowCalendar: boolean;
   allowConsult: boolean;
-  allowLookup: boolean;
   allowBooking: boolean;
   maxCallsPerHour: number | null;
 }
@@ -59,7 +57,6 @@ const OWNER_PROFILE = {
   unrestricted: false,
   allowCalendar: true,
   allowConsult: true,
-  allowLookup: true,
   allowBooking: true,
   maxCallsPerHour: null,
 };
@@ -70,7 +67,6 @@ const DEFAULT_PROFILE = {
   unrestricted: false,
   allowCalendar: false,
   allowConsult: false,
-  allowLookup: false,
   allowBooking: false,
   maxCallsPerHour: DEFAULT_PROFILE_MAX_CALLS_PER_HOUR,
 };

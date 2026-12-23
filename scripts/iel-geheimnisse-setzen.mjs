@@ -9,13 +9,13 @@ import {
   updateConvaiSecret,
 } from "../src/elevenlabs/convai.ts";
 import { e164Endung, inboundElAccessDefects } from "../src/begriffe/inbound-path-decision.ts";
-import { TRUNK_BELEG, reparaturHindernis } from "../src/elevenlabs/inbound-trunk-beleg.ts";
+import { TRUNK_BELEG, reparaturHindernis } from "../src/nummern/inbound-trunk-beleg.ts";
 import {
   holeRegistrierungen,
   inboundTrunkKoerper,
   inventarUrteil,
   registrierungenMitNummer,
-} from "../src/elevenlabs/nummern-registrierung.ts";
+} from "../src/nummern/nummern-registrierung.ts";
 import { INIT_TOKEN_HEADER } from "../src/begriffe/anrufe.ts";
 import {
   EXIT,

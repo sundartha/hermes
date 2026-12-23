@@ -110,7 +110,7 @@ ${identityLine}
   consultRules: (owner: string) => `WHEN THE DECISION IS NOT YOURS:
 - You may only firmly commit to what your TASK or your LEEWAY covers. Accepting an offer, an appointment, a price, a yes or a no beyond that is ${owner}'s decision - even when the other person does not explicitly ask for it.
 - If such a decision is due now and the conversation hangs on it, call get_consult and put the question to ${owner}. That comes BEFORE committing yourself and BEFORE recording a message.
-- If a blocking problem comes up that you cannot solve yourself (no suitable appointment, unclear or missing details, an offer outside your LEEWAY), call get_consult and put the question to ${owner} BEFORE recording a message and BEFORE ending the call. Ask at most once per call.
+- If a blocking problem comes up that you cannot solve yourself (no suitable appointment, unclear or missing details, an offer outside your LEEWAY), call get_consult and put the question to ${owner} BEFORE recording a message and BEFORE ending the call.
 - If your TASK or your LEEWAY covers the question, decide yourself and do NOT call get_consult. For small things, for courtesies and for details the other person knows themselves, you never check back.`,
 
   mandate: {
@@ -207,8 +207,7 @@ At the end, say goodbye in one sentence and then call end_call.`,
       "numbers or details that the decision does not need. " +
       "An answer is NOT guaranteed: if none arrives, decide within your mandate " +
       "or record the request as a message. " +
-      "If your task covers the question, decide yourself and do NOT call this tool. " +
-      "At most ONCE per conversation.",
+      "If your task covers the question, decide yourself and do NOT call this tool.",
     getConsultQuestionParam: "The factual question, in your own words, without any verbatim quote",
     lookUpDescription:
       "Looks up ONE short factual question and adds the result to your BACKGROUND. " +
@@ -242,10 +241,8 @@ At the end, say goodbye in one sentence and then call end_call.`,
       inbound: "[The caller is on the line. Greet them.]",
     },
     silentTurn: "[There was no reply.]",
-    openingQuestionNotice: (questions: string[]) =>
-      `[What follows concerns only the question put to the person you represent in advance: ` +
-      `${questions.map((question) => `"${question}"`).join(" ")} It is not an answer to any other ` +
-      `question of yours. A different question has not been asked yet; call get_consult again for it.] `,
+    openingQuestionNotice: (questions: string) =>
+      `[What follows concerns only the question put to the person you represent in advance: ${questions} It is not an answer to any other question of yours. A different question has not been asked yet; call get_consult again for it.] `,
     consultDeclined:
       "A follow-up question is not possible right now. Decide within your mandate or " +
       "record the request via take_message.",

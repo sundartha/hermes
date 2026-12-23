@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 
-import { elevenlabsNummern } from "../../src/elevenlabs/nummern-port.ts";
+import { elevenlabsNummern } from "../../src/nummern/eingang.ts";
 import {
   ELEVENLABS_FEHLERSTATUS_SCHLUESSEL,
   INIT_WEBHOOK_FEHLERSTATUS_TOKEN,

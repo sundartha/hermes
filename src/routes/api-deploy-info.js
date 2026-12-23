@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { configFingerprint } from "../config-fingerprint.js";
-import { operatorRoutes } from "../wiring/operator-routes.ts";
+import { operatorRoutes } from "../utils/betreiber-routen.ts";
 
 export const DEPLOY_INFO_PATH = "/api/admin/deploy-info";
 
