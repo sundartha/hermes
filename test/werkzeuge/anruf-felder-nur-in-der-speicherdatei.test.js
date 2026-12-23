@@ -26,7 +26,6 @@ const FREIE_PAARE = [
   ["src/store/pg.js", "present"],
   ["src/store/pg.js", "raced"],
   ["src/store/state-ops.js", "consult"],
-  ["src/store/zustand/listen.js", "match"],
   ["src/store/zustand/nummern.ts", "number"],
   ["src/store/zustand/nummern.ts", "job"],
 ].map(([datei, objekt]) => [heutigerPfad(datei), objekt]);
