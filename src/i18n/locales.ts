@@ -4,7 +4,7 @@ import { PROMPT_DE } from "./prompts/de.ts";
 import { PROMPT_FR } from "./prompts/fr.ts";
 import { PROMPT_EN } from "./prompts/en.ts";
 import { STATUS_ANSICHT_TEXTE } from "./mcp-texts.ts";
-import { afterGreeting, BEGRUESSUNG_BESTAND, besitzerEroeffnung, besitzerFrage } from "./eroeffnung.ts";
+import { afterGreeting, BEGRUESSUNG_BESTAND, begruessungAus, besitzerEroeffnungFor, offenlegung, voicemail } from "./eroeffnung.ts";
 import { FAILURE_REASON_TEXTS, makeStatusBody } from "./failure-reason-texts.ts";
 
 type Sprache = "de" | "en" | "fr";
@@ -41,21 +41,19 @@ function makeStyleClause(clauses: Readonly<Record<string, string>>, neutralClaus
   return (styleId: string) => (Object.hasOwn(clauses, styleId) ? clauses[styleId] : neutralClause);
 }
 
-const DISCLOSURE_OWNER_FALLBACK_DE = "meinem Auftraggeber";
-const DISCLOSURE_OWNER_FALLBACK_FR = "mon mandant";
-export const DISCLOSURE_OWNER_FALLBACK_EN = "its owner";
+const BEGRUESSUNG = Object.freeze({
+  de: begruessungAus(BEGRUESSUNG_BESTAND.vorbefuellt.de),
+  en: begruessungAus(null),
+  fr: begruessungAus(BEGRUESSUNG_BESTAND.vorbefuellt.fr),
+});
 
-function makeDisclosure(satz: (ownerName: string) => string, ownerFallback: string) {
-  return (ownerName: unknown) => {
-    const name = typeof ownerName === "string" ? ownerName.trim() : "";
-    return satz(name || ownerFallback);
-  };
-}
+const makeDisclosure = (sprache: Sprache) => (ownerName: unknown) =>
+  offenlegung(BEGRUESSUNG[sprache], typeof ownerName === "string" ? ownerName.trim() : "");
 
-const SUMMARY_NOTICE = Object.freeze({
-  de: "Das Gespräch wird für meinen Auftraggeber zusammengefasst.",
-  en: "This conversation will be summarised for the person I represent.",
-  fr: "Cette conversation sera résumée pour mon mandant.",
+const INBOUND_FRAGE_BESITZER = Object.freeze({
+  de: "Wie kann ich dir helfen?",
+  en: "How can I help you?",
+  fr: "Comment je peux t'aider ?",
 });
 
 const INBOUND_SELBSTVORSTELLUNG = Object.freeze({
@@ -109,7 +107,7 @@ function makeInboundEroeffnung(sprache: Sprache) {
   return (ownerName: unknown) => `${gruss(ownerName)} ${inboundEroeffnungsRest(sprache)}`;
 }
 
-const makeOwnerOpening = (sprache: Sprache) => (firstName: string) => besitzerEroeffnung({ language: sprache, firstName });
+const makeOwnerOpening = (sprache: Sprache) => (firstName: string) => besitzerEroeffnungFor({ language: sprache, firstName });
 
 function makeInboundGrussSatzOwner(sprache: Sprache) {
   const kopf = makeOwnerOpening(sprache);
@@ -120,7 +118,7 @@ function makeInboundEroeffnungOwner(sprache: Sprache) {
   const kopf = makeInboundGrussSatzOwner(sprache);
   return (firstName: string) => {
     const satz = kopf(firstName);
-    return satz ? `${satz} ${besitzerFrage(sprache)}` : "";
+    return satz ? `${satz} ${INBOUND_FRAGE_BESITZER[sprache]}` : "";
   };
 }
 
@@ -137,14 +135,9 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_DE,
     speechClause: "Nur natürlich gesprochenes Deutsch.",
     styleClause: makeStyleClause(STYLE_CLAUSES_DE, NEUTRAL_ADDRESS_CLAUSE_DE),
-    disclosure: makeDisclosure(
-      (ownerName: string) =>
-        `Guten Tag, hier spricht ein KI-Assistent im Auftrag von ${ownerName}. ${SUMMARY_NOTICE.de}`,
-      DISCLOSURE_OWNER_FALLBACK_DE,
-    ),
-    disclosureOwnerFallback: DISCLOSURE_OWNER_FALLBACK_DE,
-    voicemailBody: (openingLine: string) =>
-      `Ich hinterlasse diese Nachricht, weil niemand abgehoben hat. ${openingLine} Ich versuche es später noch einmal. Auf Wiederhören.`,
+    disclosure: makeDisclosure("de"),
+    disclosureOwnerFallback: BEGRUESSUNG.de.ersatz,
+    voicemailBody: (openingLine: string) => voicemail(BEGRUESSUNG.de, openingLine),
     ownerOpening: makeOwnerOpening("de"),
     summarySystem: (owner: string) =>
       `Du fasst ein Telefonat des KI-Assistenten von ${owner} zusammen. Antworte NUR mit validem JSON: {"summary": "2-3 Saetze auf Deutsch", "actionItems": ["..."], "objective_achieved": true|false|"unclear", "outcome": "1 Satz", "commitments": ["..."], "counterparty_commitments": ["..."], "open_points": ["..."], "next_step": "..."|null, "facts": ["..."]}. Nenne in der summary konkrete Ergebnisse (vereinbartes Datum/Uhrzeit, Preis, Name der Kontaktperson), sofern im Transkript vorhanden, statt allgemeiner Umschreibungen. objective_achieved bewertet AUSSCHLIESSLICH den unter "Auftrag" genannten urspruenglichen Auftrag (bei Inbound-Calls: ob das Anliegen des Anrufers geloest wurde). Vom Assistenten oder Angerufenen selbst eroeffnete Nebenthemen (z.B. ein angebotener oder abgebrochener Termin-Folgeschritt) sind fuer diese Bewertung IRRELEVANT. true = der Auftrag wurde genug beantwortet, auch wenn der Anruf mitten in einem Folgeschritt endete; false = der Auftrag wurde klar nicht erreicht; "unclear" = aus dem Auftrag heraus echt nicht beurteilbar. Action Items nur, wenn ${owner} wirklich etwas tun muss (max. 3). Bereits fest gebuchte Termine sind KEIN Action Item. Ergebnis-Karte: outcome ist EIN Satz mit dem konkreten Ergebnis (vereinbartes Datum/Uhrzeit, Preis, Name) oder - wenn nichts erreicht wurde - woran es lag. commitments sind Zusagen, die der Assistent im Namen von ${owner} gemacht hat; counterparty_commitments sind Zusagen der Gegenstelle. open_points sind Fragen, die offen blieben. next_step ist der EINE naechste Schritt fuer ${owner}, sonst null. facts sind dauerhaft nuetzliche Angaben ueber die Gegenstelle (Oeffnungszeiten, Ansprechpartner, Preise). Jede Liste hoechstens 3 Eintraege, jeder Eintrag hoechstens 200 Zeichen. Erfinde nichts: fehlt eine Angabe im Transkript, bleibt die Liste leer bzw. das Feld null.`,
@@ -203,14 +196,9 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_FR,
     speechClause: "Réponds exclusivement en français parlé et naturel.",
     styleClause: makeStyleClause(STYLE_CLAUSES_FR, NEUTRAL_ADDRESS_CLAUSE_FR),
-    disclosure: makeDisclosure(
-      (ownerName: string) =>
-        `Bonjour, ceci est un assistant IA mandaté par ${ownerName}. ${SUMMARY_NOTICE.fr}`,
-      DISCLOSURE_OWNER_FALLBACK_FR,
-    ),
-    disclosureOwnerFallback: DISCLOSURE_OWNER_FALLBACK_FR,
-    voicemailBody: (openingLine: string) =>
-      `Je laisse ce message parce que personne n'a décroché. ${openingLine} Je réessaierai plus tard. Au revoir.`,
+    disclosure: makeDisclosure("fr"),
+    disclosureOwnerFallback: BEGRUESSUNG.fr.ersatz,
+    voicemailBody: (openingLine: string) => voicemail(BEGRUESSUNG.fr, openingLine),
     ownerOpening: makeOwnerOpening("fr"),
     summarySystem: (owner: string) =>
       `Tu résumes un appel téléphonique de l'assistant IA de ${owner}. Réponds UNIQUEMENT avec du JSON valide : {"summary": "2-3 phrases en français", "actionItems": ["..."], "objective_achieved": true|false|"unclear", "outcome": "1 phrase", "commitments": ["..."], "counterparty_commitments": ["..."], "open_points": ["..."], "next_step": "..."|null, "facts": ["..."]}. Mentionne dans le résumé des résultats concrets (date/heure convenue, prix, nom de la personne de contact), si le transcript les contient, plutôt que des formulations générales. objective_achieved évalue EXCLUSIVEMENT la mission initiale (pour les appels entrants : si la demande de l'appelant a été résolue). Les sujets annexes ouverts par l'assistant ou l'interlocuteur lui-même (par ex. une prise de rendez-vous proposée ou interrompue) sont SANS PERTINENCE pour cette évaluation. true = la mission a été suffisamment traitée, même si l'appel s'est terminé au milieu d'une étape de suivi ; false = la mission n'a clairement pas été atteinte ; "unclear" = réellement impossible à juger à partir de la mission. N'ajoute des action items que si ${owner} doit réellement faire quelque chose (max. 3). Les rendez-vous déjà fermement réservés ne sont PAS un action item. Fiche de résultat : outcome est UNE phrase avec le résultat concret (date/heure convenue, prix, nom) ou - si rien n'a été obtenu - la raison. commitments sont les engagements pris par l'assistant au nom de ${owner} ; counterparty_commitments sont les engagements de l'interlocuteur. open_points sont les questions restées ouvertes. next_step est LA prochaine étape pour ${owner}, sinon null. facts sont des informations durablement utiles sur l'interlocuteur (horaires, contact, prix). Chaque liste contient au maximum 3 éléments, chaque élément au maximum 200 caractères. N'invente rien : si une information manque dans le transcript, la liste reste vide ou le champ reste null.`,
@@ -269,14 +257,9 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_EN,
     speechClause: "Reply only in natural, spoken English.",
     styleClause: makeStyleClause(STYLE_CLAUSES_EN, NEUTRAL_ADDRESS_CLAUSE_EN),
-    disclosure: makeDisclosure(
-      (ownerName: string) =>
-        `Hello, this is an AI assistant calling on behalf of ${ownerName}. ${SUMMARY_NOTICE.en}`,
-      DISCLOSURE_OWNER_FALLBACK_EN,
-    ),
-    disclosureOwnerFallback: DISCLOSURE_OWNER_FALLBACK_EN,
-    voicemailBody: (openingLine: string) =>
-      `I am leaving this message because nobody picked up. ${openingLine} I will try again later. Goodbye.`,
+    disclosure: makeDisclosure("en"),
+    disclosureOwnerFallback: BEGRUESSUNG.en.ersatz,
+    voicemailBody: (openingLine: string) => voicemail(BEGRUESSUNG.en, openingLine),
     ownerOpening: makeOwnerOpening("en"),
     summarySystem: (owner: string) =>
       `You are summarising a phone call made by ${owner}'s AI assistant. Reply ONLY with valid JSON: {"summary": "2-3 sentences in English", "actionItems": ["..."], "objective_achieved": true|false|"unclear", "outcome": "1 sentence", "commitments": ["..."], "counterparty_commitments": ["..."], "open_points": ["..."], "next_step": "..."|null, "facts": ["..."]}. State concrete outcomes in the summary (agreed date/time, price, contact person's name) if present in the transcript, instead of vague descriptions. objective_achieved judges ONLY the original objective (for inbound calls: whether the caller's request was resolved). Side topics opened by the assistant or the other party themselves (e.g. an offered or abandoned appointment follow-up) are IRRELEVANT to this judgement. true = the objective was answered well enough, even if the call ended in the middle of a follow-up step; false = the objective was clearly not achieved; "unclear" = genuinely impossible to judge from the objective. Only add action items if ${owner} really needs to do something (max. 3). Appointments that are already firmly booked are NOT an action item. Result card: outcome is ONE sentence with the concrete result (agreed date/time, price, name) or - if nothing was achieved - the reason why. commitments are promises the assistant made on behalf of ${owner}; counterparty_commitments are promises made by the other party. open_points are questions that stayed open. next_step is THE one next step for ${owner}, otherwise null. facts are durably useful details about the other party (opening hours, contact person, prices). Each list holds at most 3 entries, each entry at most 200 characters. Invent nothing: if a detail is missing from the transcript, the list stays empty or the field stays null.`,
