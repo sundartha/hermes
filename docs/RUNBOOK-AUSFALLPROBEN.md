@@ -10,7 +10,7 @@ node scripts/ausfallproben.mjs <probe>
 
 Proben: `elevenlabs-aus`, `elevenlabs-langsam`, `postgres-neustart`, `instanz-tod`, `deploy-bei-anruf`, `alle`.
 
-Ausgabe je Probe eine JSON-Zeile mit `probe`, `ergebnis` (`gruen` oder `rot`), `schwelle`, `gemessen`, `grund` und bei Messungen `beleg`. `alle` fuehrt die fuenf Proben nacheinander aus und schliesst mit einer Zusammenfassung. Exit 0 nur bei Gruen, Exit 1 bei Rot oder fehlender Messung, Exit 2 bei einem abgelehnten Aufruf (unbekannte Probe, Ziel ausser 127.0.0.1).
+Ausgabe je Probe eine JSON-Zeile mit `probe`, `ergebnis` (`gruen` oder `rot`), `schwelle`, `gemessen`, `grund` und bei Messungen `beleg`. `alle` fuehrt die fuenf Proben nacheinander aus und schliesst mit einer Zusammenfassung. Exit 0 nur bei Gruen, Exit 1 bei Rot oder fehlender Messung, Exit 2 bei einem abgelehnten Aufruf (unbekannte Probe, Ziel ausser 127.0.0.1). Wird Hermes nicht bereit, steht die Ausgabe des Kindprozesses auf stderr, jede Zeile mit `kind> `.
 
 ## Schwellen
 

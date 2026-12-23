@@ -9,6 +9,7 @@ import {
   stoppeKind,
   warteBereit,
 } from "../../scripts/ausfallproben/hermes-kind.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE, echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { BEREIT_FRIST_MS } from "../../scripts/ausfallproben/schwellen.mjs";
 
@@ -104,6 +105,38 @@ test("kind-bereit: zwei gestartete Kinder tragen verschiedene frische Kennungen 
       assert.equal(kind.umgebung.RENDER_INSTANCE_ID, kind.kennung, "das Kind meldet seine Kennung als instanz");
     }
     assert.notEqual(erstes.kennung, zweites.kennung, "zwei Kinder tragen verschiedene Kennungen");
+  } finally {
+    for (const kind of kinder) await stoppeKind(kind);
+    for (const datenVerzeichnis of verzeichnisse) raeumeDatenVerzeichnisAuf(datenVerzeichnis);
+  }
+});
+
+test("kind-bereit: zwei gleichzeitig laufende Kinder holen sich je einen eigenen Port vom Betriebssystem und antworten dort mit ihrer Kennung", async (t) => {
+  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
+  const datenbanken = [await echteDatenbank(t), await echteDatenbank(t)];
+  const verzeichnisse = [legeDatenVerzeichnisAn(), legeDatenVerzeichnisAn()];
+  const kinder = [];
+  try {
+    for (const [nummer, datenVerzeichnis] of verzeichnisse.entries())
+      kinder.push(
+        await starteKind({
+          weicheUrl: "http://127.0.0.1:1",
+          datenVerzeichnis,
+          datenbankUrl: datenbanken[nummer].adresse,
+        }),
+      );
+    for (const kind of kinder) {
+      assert.equal(kind.umgebung.PORT, "0", "Hermes bekommt keinen vorher gesuchten Port");
+      assert.equal(await warteBereit(kind), true, kind.ausgabe.text);
+    }
+    const [erstes, zweites] = kinder;
+    assert.notEqual(erstes.port, zweites.port);
+    for (const kind of kinder) {
+      assert.ok(Number.isInteger(kind.port) && kind.port > 0, `Port ${kind.port}`);
+      const antwort = await abrufMitFrist(`http://${LOOPBACK}:${kind.port}/healthz`);
+      assert.equal(antwort.status, 200);
+      assert.equal((await antwort.json()).instanz, kind.kennung);
+    }
   } finally {
     for (const kind of kinder) await stoppeKind(kind);
     for (const datenVerzeichnis of verzeichnisse) raeumeDatenVerzeichnisAuf(datenVerzeichnis);
