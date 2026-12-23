@@ -1,4 +1,3 @@
-import { listenLesen } from "./newsletter-liste-sql.ts";
 import { inTransaktion } from "./kunde-sql.ts";
 import {
   findTenant,
@@ -71,8 +70,6 @@ export function aboAusZeile(zeile) {
   return felder;
 }
 
-const jsonWert = (wert) => (Array.isArray(wert) ? JSON.stringify(wert) : wert);
-
 const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   const schluessel = Object.keys(werte);
   const setzen = schluessel.map(
@@ -80,19 +77,13 @@ const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   );
   const { rows } = await client.query(
     `UPDATE tenant SET ${setzen.join(", ")} WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`,
-    [tenantId, ...schluessel.map((key) => jsonWert(werte[key]))],
+    [tenantId, ...schluessel.map((key) => werte[key])],
   );
   if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
   return rows[0];
 };
 
 export const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
-
-async function listeSchreiben(client, tenantId, { sql, werte }) {
-  const { rows } = await client.query(sql, [tenantId, ...werte]);
-  if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
-  return rows[0];
-}
 
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
@@ -202,13 +193,6 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
   const offen = new Map();
   const letzte = new Map();
 
-  function listenUebernehmen(tenantId, zeile) {
-    const tenant = findTenant(requireState(), tenantId);
-    if (!tenant || offen.has(tenantId)) return;
-    tenant.newsletterRecipients = zeile.newsletter_recipients;
-    tenant.newsletterConfirmMailLog = zeile.newsletter_confirm_mail_log;
-  }
-
   function uebernehmen(tenantId, zeile) {
     const tenant = findTenant(requireState(), tenantId);
     if (!tenant || offen.has(tenantId)) return;
@@ -259,23 +243,6 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     return vorgang;
   }
 
-  function listeAendern(tenantId, aenderung) {
-    offen.set(tenantId, (offen.get(tenantId) ?? 0) + 1);
-    const vorgang = ablauf(tenantId, {
-      aktion: (client) => listeSchreiben(client, tenantId, aenderung),
-      uebernahme: listenUebernehmen,
-    });
-    letzte.set(tenantId, vorgang);
-    return vorgang;
-  }
-
-  async function listenAbgleichen(filter) {
-    await Promise.all([...letzte.values()]);
-    const { sql, werte } = listenLesen(filter);
-    const { rows } = await runner.withClient((client) => client.query(sql, werte));
-    rows.forEach((zeile) => listenUebernehmen(zeile.id, zeile));
-  }
-
   async function schreibenPflicht(tenantId, schluessel) {
     if (!(await schreiben(tenantId, schluessel))) throw new Error(NICHT_GESCHRIEBEN);
   }
@@ -283,8 +250,6 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
   return {
     schreiben,
     schreibenPflicht,
-    listeAendern,
-    listenAbgleichen,
     sperreLesen,
     ...macheAboSql({ runner, schreibenMitSpalten }),
   };
