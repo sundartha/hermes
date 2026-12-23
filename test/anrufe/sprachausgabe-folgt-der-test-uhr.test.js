@@ -88,19 +88,32 @@ async function zeichenGebucht(srv) {
   return rows.some((zeile) => Number(zeile.characters) > 0);
 }
 
-async function abbruchDesAnbieterstroms(t, srv, res) {
+function beobachteStrom(res) {
   const geschlossen = new EventEmitter();
-  const strom = { zu: false };
+  const strom = { zu: false, ereignisse: geschlossen };
   res.once("close", () => {
     strom.zu = true;
     geschlossen.emit("aenderung", "close");
   });
-  const abgebrochen = await srv.warteBis(t, () => strom.zu, [geschlossen]);
+  return strom;
+}
+
+async function restfristLaeuftAb(t, srv, res) {
+  const strom = beobachteStrom(res);
+  const bisKurzVorFrist = GESAMTFRIST_SPRACHAUSGABE_MS - ERSTES_AUDIO_NACH_MS - 1;
+  await uhrVorstellen(srv, bisKurzVorFrist);
+  assert.equal(
+    strom.zu,
+    false,
+    `1 ms vor Ablauf der Gesamtfrist von ${GESAMTFRIST_SPRACHAUSGABE_MS} ms auf der Test-Uhr laesst Hermes den Strom des Anbieters offen`,
+  );
+  await uhrVorstellen(srv, 1);
+  const abgebrochen = await srv.warteBis(t, () => strom.zu, [strom.ereignisse]);
   assert.equal(
     abgebrochen,
     true,
-    `ist die Gesamtfrist von ${GESAMTFRIST_SPRACHAUSGABE_MS} ms auf der Test-Uhr beim ersten Audio verbraucht, ` +
-      "bricht Hermes den Strom des Anbieters sofort ab, statt auf eine neue Frist zu warten",
+    `erreicht die Test-Uhr die Gesamtfrist von ${GESAMTFRIST_SPRACHAUSGABE_MS} ms ab Beginn der Synthese, bricht Hermes den Strom des Anbieters ab, ` +
+      "statt dem Rest nach dem ersten Audio eine neue Frist zu geben",
   );
 }
 
@@ -111,13 +124,10 @@ async function erstesAudioNach(srv, anbieter, { t, vorstellenMs, mitRest }) {
   await uhrVorstellen(srv, vorstellenMs);
   res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
   res.write(Buffer.from(FAKE_FIRST_CHUNK));
-  if (mitRest) {
-    const gebucht = await srv.warteBis(t, () => zeichenGebucht(srv));
-    assert.equal(gebucht, true, "nach dem ersten Audio bucht Hermes die gesprochenen Zeichen, erst danach kommt der Rest");
-    res.end(Buffer.from(FAKE_REST_CHUNK));
-  } else {
-    await abbruchDesAnbieterstroms(t, srv, res);
-  }
+  const gebucht = await srv.warteBis(t, () => zeichenGebucht(srv));
+  assert.equal(gebucht, true, "nach dem ersten Audio bucht Hermes die gesprochenen Zeichen, erst danach kommt der Rest");
+  if (mitRest) res.end(Buffer.from(FAKE_REST_CHUNK));
+  else await restfristLaeuftAb(t, srv, res);
   const texml = await (await antwort).text();
   return { texml, zeile: await synthesezeile(t, srv) };
 }
@@ -134,14 +144,13 @@ test("sprachausgabe-folgt-der-test-uhr: kommt das erste Audio 1234 ms spaet auf 
   });
 });
 
-test("sprachausgabe-folgt-der-test-uhr: ist die Gesamtfrist von 30000 ms auf der Test-Uhr schon beim ersten Audio verbraucht, bricht Hermes den Rest sofort ab, statt die Frist neu beginnen zu lassen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("sprachausgabe-folgt-der-test-uhr: kommt das erste Audio nach 1234 ms auf der Test-Uhr, endet die Synthese bei 30000 ms Gesamtfrist ab Beginn und nicht erst 30000 ms nach dem ersten Audio", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSprachausgabe(async (srv, anbieter) => {
-    const { texml, zeile } = await erstesAudioNach(srv, anbieter, { t, vorstellenMs: GESAMTFRIST_SPRACHAUSGABE_MS, mitRest: false });
+    const { texml, zeile } = await erstesAudioNach(srv, anbieter, { t, vorstellenMs: ERSTES_AUDIO_NACH_MS, mitRest: false });
     assert.match(
       zeile,
-      new RegExp(`Synthese abgebrochen \\(erstes Audio ${GESAMTFRIST_SPRACHAUSGABE_MS} ms, Gesamt ${GESAMTFRIST_SPRACHAUSGABE_MS} ms\\)`),
-      "die Gesamtfrist fuer den Rest wird um die auf der Test-Uhr verstrichene Zeit kuerzer: " +
-        `nach ${GESAMTFRIST_SPRACHAUSGABE_MS} ms auf der Test-Uhr bleibt nichts uebrig, und Hermes bricht den Rest ab`,
+      new RegExp(`Synthese abgebrochen \\(erstes Audio ${ERSTES_AUDIO_NACH_MS} ms, Gesamt ${GESAMTFRIST_SPRACHAUSGABE_MS} ms\\)`),
+      "der Rest nach dem ersten Audio bekommt nur die verbleibende Zeit der Gesamtfrist",
     );
     assert.doesNotMatch(texml, /<Play>/, "ein abgebrochener Satz vor dem Auflegen wird nicht abgespielt");
   });
