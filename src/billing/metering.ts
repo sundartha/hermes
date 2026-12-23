@@ -62,7 +62,7 @@ interface Messung {
   recordDueNumberMonthMeters: (auswahl: {
     nowIso: string;
     tenantId: string;
-    unterSperre: <T>(arbeit: (s: Parameters<typeof numbersDueForMonthMeter>[0]) => T) => Promise<T>;
+    bild: Parameters<typeof numbersDueForMonthMeter>[0];
   }) => Promise<Monatsbilanz & { abgelehnt: PromiseRejectedResult | undefined }>;
   nachzuholendeMandanten: () => string[];
 }
@@ -155,27 +155,25 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
   async function recordDueNumberMonthMeters({
     nowIso,
     tenantId,
-    unterSperre,
+    bild,
   }: Parameters<Messung["recordDueNumberMonthMeters"]>[0]) {
     const monatsKey = Number.isNaN(Date.parse(nowIso)) ? null : yearMonthKey(new Date(nowIso));
     const belege = monatsKey === null ? [] : await store.gebuchteNummernmonate(tenantId, monatsKey);
     const bestaetigungen: Bestaetigungen = [];
-    const bilanz = await unterSperre((s) => {
-      const faellige = numbersDueForMonthMeter(s, { nowIso, tenantId, belege: [...belege, ...monatsbelege.offene(tenantId)] });
-      monatsbelege.nachholen(bestaetigungen, tenantId);
-      const nachzuholen = bestaetigungen.length;
-      let ohnePreis = 0;
-      let fehler = 0;
-      for (const number of faellige) {
-        try {
-          if (!recordNumberMonthMeter(number, nowIso, bestaetigungen)) ohnePreis++;
-        } catch (err) {
-          fehler++;
-          console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, fehlerText(err));
-        }
+    const faellige = numbersDueForMonthMeter(bild, { nowIso, tenantId, belege: [...belege, ...monatsbelege.offene(tenantId)] });
+    monatsbelege.nachholen(bestaetigungen, tenantId);
+    const nachzuholen = bestaetigungen.length;
+    let ohnePreis = 0;
+    let fehler = 0;
+    for (const number of faellige) {
+      try {
+        if (!recordNumberMonthMeter(number, nowIso, bestaetigungen)) ohnePreis++;
+      } catch (err) {
+        fehler++;
+        console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, fehlerText(err));
       }
-      return { faellig: faellige.length + nachzuholen, gebucht: 0, ohnePreis, fehler };
-    });
+    }
+    const bilanz = { faellig: faellige.length + nachzuholen, gebucht: 0, ohnePreis, fehler };
     return bestaetigteBilanz(bilanz, bestaetigungen);
   }
 

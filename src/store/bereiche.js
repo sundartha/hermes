@@ -321,6 +321,7 @@ function nummernkaufBereich(speicher) {
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
+    nummernbild: async (tenantId) => speicher.nummernbildVon(tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
     meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
