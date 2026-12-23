@@ -46,7 +46,7 @@ interface ConsultEntscheid {
 }
 
 interface Speicher {
-  resolveProfile: (tenantId: string | undefined) => unknown;
+  resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   answerConsult: (
     callId: string,
     antwort: { eventId: unknown; facts: unknown[]; nowMs: number; openMs: number },
@@ -86,10 +86,10 @@ export function consultAnswerAwaitingDelivery(call: ConsultAnruf): boolean {
   return Boolean(consultAnswerAwaitingDeliveryOp(call));
 }
 
-export function consultAvailableFor(call: ConsultAnruf, nowMs = jetztMs()): boolean {
+export async function consultAvailableFor(call: ConsultAnruf, nowMs = jetztMs()): Promise<boolean> {
   return (
     config.tenancy.inCallConsultEnabled &&
-    consultAllowedFor(speicher.resolveProfile(call.tenantId)) &&
+    consultAllowedFor(await speicher.resolveProfile(call.tenantId)) &&
     call.direction === "outbound" &&
     call.status === ANRUF_AKTIV &&
     callAnswered(call) &&
@@ -114,7 +114,7 @@ export async function decideConsultRequest(call: ConsultAnruf, toolUses: Werkzeu
   const loc = kundentext(call.language, (paket) => paket);
   const declined = { accepted: false, toolResult: loc.prompt.turnControl.consultDeclined };
   if (toolUses.length > 1) return declined;
-  if (!consultAvailableFor(call)) return declined;
+  if (!(await consultAvailableFor(call))) return declined;
   if (!consultFitsBillingMinute(call)) return declined;
   const question = sanitizeConsultQuestion(requested.input?.question, call.transcript);
   if (!question) return declined;

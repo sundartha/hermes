@@ -136,9 +136,9 @@ function macheLeser({ runner, spalteJeFeld, fristMs, protokoll }: Optionen): {
   const spalten = Object.values(spalteJeFeld).map((spalte) => `t.${spalte}`);
   const kundeSql = `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
     FROM tenant t
-    LEFT JOIN settings s ON s.tenant_id = t.id
-    LEFT JOIN profile p ON p.tenant_id = t.id
-    WHERE t.id = $1`;
+    RIGHT JOIN (SELECT $1::text AS id) i ON t.id = i.id
+    LEFT JOIN settings s ON s.tenant_id = i.id
+    LEFT JOIN profile p ON p.tenant_id = i.id`;
 
   async function lesen(tenantId: string): Promise<Kunde> {
     const gelesen = runner.withClient((client) =>

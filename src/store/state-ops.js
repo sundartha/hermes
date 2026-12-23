@@ -903,8 +903,8 @@ export function activeCallsFor(state, tenantId) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
 }
 
-export function callMemoryAllowed(state, tenantId, e164) {
-  return Boolean(e164) && settingsFor(state, tenantId).allowCallMemory === true;
+export function callMemoryAllowed(settings, e164) {
+  return Boolean(e164) && settings.allowCallMemory === true;
 }
 
 function memoryCandidates(state, tenantId, e164) {
@@ -920,7 +920,7 @@ export function memoryEntries(calls) {
 }
 
 export function counterpartyMemory(state, tenantId, e164) {
-  if (!callMemoryAllowed(state, tenantId, e164)) return [];
+  if (!callMemoryAllowed(settingsFor(state, tenantId), e164)) return [];
   return memoryEntries(memoryCandidates(state, tenantId, e164));
 }
 

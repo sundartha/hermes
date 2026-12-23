@@ -30,8 +30,8 @@ async function promptInputs(call, memory) {
     owner: ctx.firstName,
     loc,
     memory,
-    lookupAvailable: lookupAvailableFor(call),
-    consultAvailable: consultAvailableFor(call),
+    lookupAvailable: await lookupAvailableFor(call),
+    consultAvailable: await consultAvailableFor(call),
     mandateScopeGiven: Boolean(call.mandate && call.mandate.decide_freely),
     now: jetztDatum().toLocaleString(loc.dateLocale, {
       timeZone,
@@ -261,10 +261,10 @@ function getConsultToolDef(call) {
   };
 }
 
-export function agentTools(call) {
+export async function agentTools(call) {
   const tools = toolDefs(call.language);
-  if (consultAvailableFor(call)) tools.push(getConsultToolDef(call));
-  if (lookupAvailableFor(call)) tools.push(lookUpToolDef(call));
+  if (await consultAvailableFor(call)) tools.push(getConsultToolDef(call));
+  if (await lookupAvailableFor(call)) tools.push(lookUpToolDef(call));
   return tools;
 }
 
