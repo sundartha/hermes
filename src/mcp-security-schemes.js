@@ -2,11 +2,11 @@ import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { config } from "./config.ts";
 import { OAUTH_SCOPES } from "./kundenkonto/eingang.ts";
 
-export const TOOL_SECURITY_SCHEMES = Object.freeze([
+const TOOL_SECURITY_SCHEMES = Object.freeze([
   Object.freeze({ type: "oauth2", scopes: OAUTH_SCOPES }),
 ]);
 
-export const NOAUTH_TOOL_SECURITY_SCHEMES = Object.freeze([Object.freeze({ type: "noauth" })]);
+const NOAUTH_TOOL_SECURITY_SCHEMES = Object.freeze([Object.freeze({ type: "noauth" })]);
 
 const LIST_TOOLS_METHOD = "tools/list";
 

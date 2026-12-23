@@ -13,10 +13,7 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { registerTools } from "../../src/mcp-tools.js";
-import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
-import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
+import { OAUTH_SCOPES } from "../../src/auth.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TEXT_OHNE_HERMES_KONTO =
@@ -40,6 +37,28 @@ const INITIALIZE_BODY = {
   },
 };
 
+const ERWARTETE_SECURITY_SCHEMES = [{ type: "oauth2", scopes: [...OAUTH_SCOPES] }];
+
+const PLACE_CALL_ARGS = {
+  to: "+4915112345678",
+  objective: "Testtermin",
+  opening_sentence: "Es geht um Folgendes: Testtermin.",
+  language: "de",
+};
+const GUELTIGE_ARGUMENTE = {
+  place_call: PLACE_CALL_ARGS,
+  get_call_status: { call_id: "call_t05", language: "en" },
+  get_call_result: { call_id: "call_t05", language: "en" },
+  cancel_call: { call_id: "call_t05" },
+  get_agent_number: { language: "en" },
+  list_calls: { language: "en" },
+  check_inbox: {},
+  list_action_items: {},
+  get_agent_status: { language: "en" },
+};
+
+const werkzeugNamen = (tools) => tools.map((tool) => tool.name).sort();
+
 const SUB_C = "sub-mandant-c";
 const NUM_C = "+4915110000091";
 const OWNER_NUM = "+18643028341";
@@ -58,89 +77,6 @@ const seedTenantC = () =>
       },
     ],
   });
-
-test("Unit S2: buildNoTenantResult() - Form + englischer Inhalt, KEIN Link/URL/Tenant-Auskunft", () => {
-  const result = buildNoTenantResult();
-  assert.equal(result.isError, true);
-  assert.equal(result.content.length, 1);
-  assert.equal(result.content[0].type, "text");
-  const text = result.content[0].text;
-  assert.ok(text && text.length > 0);
-  assert.ok(!text.includes("http"), "kein Link im Fehlertext");
-  assert.ok(!text.includes("www."), "keine URL im Fehlertext");
-  assert.ok(!text.includes('"'), "kein Anfuehrungszeichen im Fehlertext");
-  const challenge = result._meta[MCP_WWW_AUTHENTICATE];
-  assert.ok(Array.isArray(challenge) && challenge.length === 1);
-  assert.ok(challenge[0].startsWith("Bearer resource_metadata="));
-  assert.ok(challenge[0].includes('error="insufficient_scope"'));
-  assert.ok(Object.isFrozen(result), "Ergebnis ist eingefroren");
-  assert.ok(Object.isFrozen(result._meta), "_meta ist eingefroren");
-  assert.equal(text, TEXT_OHNE_HERMES_KONTO, "der Text ohne Hermes-Konto ist englisch");
-});
-
-test("Unit S3 (i): die interne Fassade hat GENAU zwei Methoden, KEIN legacy tool()", () => {
-  const facade = _noTenantFacade({ registerTool() {}, registerResource() {} }, async () => ({}));
-  assert.equal("tool" in facade, false);
-  assert.equal("registerToolTask" in facade, false);
-  assert.deepEqual(Object.keys(facade).sort(), ["registerResource", "registerTool"]);
-});
-
-test("Unit S3 (i): eine fehlende Server-Methode wirft TypeError statt still zu verpuffen", () => {
-  const bareServer = { registerTool() {} };
-  const facade = _noTenantFacade(bareServer, async () => ({}));
-  assert.throws(() => facade.registerResource("ui://x", {}), TypeError);
-});
-
-function makeFakeServer() {
-  const tools = new Map();
-  return {
-    tools,
-    registerTool(name, config, handler) {
-      tools.set(name, { config, handler });
-    },
-    registerResource() {
-    },
-  };
-}
-
-test("Unit S3 (ii+iii): registerNoTenantStubs registriert dieselbe Namensmenge, jeder Handler ist der Stub, NIE fetch()", async () => {
-  const ctx = {
-    identity: null,
-    scopedTenant: "tenant-c",
-    consultAllowed: false,
-    uiHost: null,
-    language: "de",
-  };
-  const real = makeFakeServer();
-  registerTools(real, mitTexterzeugung(ctx));
-  const stub = makeFakeServer();
-  registerNoTenantStubs(stub, mitTexterzeugung(ctx));
-
-  assert.deepEqual(
-    [...stub.tools.keys()].sort(),
-    [...real.tools.keys()].sort(),
-    "gleiche Werkzeugnamen wie der echte Registrierweg",
-  );
-  assert.equal(stub.tools.size, TOOL_COUNT_WITHOUT_CONSULT);
-
-  let fetchCalls = 0;
-  const countingFetch = async () => {
-    fetchCalls += 1;
-    return new Response("{}", { status: 200 });
-  };
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = countingFetch;
-  try {
-    for (const [name, { handler }] of stub.tools) {
-      const result = await handler({}, {});
-      assert.equal(result.isError, true, `${name}: Stub-Ergebnis ist isError`);
-      assert.equal(result._meta[MCP_WWW_AUTHENTICATE].length, 1, `${name}: genau eine Challenge`);
-    }
-  } finally {
-    globalThis.fetch = origFetch;
-  }
-  assert.equal(fetchCalls, 0, "kein Stub-Handler ruft je fetch()/api()");
-});
 
 async function startSpyGateway() {
   let count = 0;
@@ -215,20 +151,25 @@ test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, pl
       method: "tools/list",
     });
     const realTools = (await readToolResult(realListRes)).tools;
-    assert.equal(ghostTools.length, realTools.length);
+    assert.deepEqual(werkzeugNamen(ghostTools), werkzeugNamen(realTools), "dieselben Werkzeuge wie mit Hermes-Konto");
     assert.ok(ghostTools.length > 0, "die Tool-Liste ist NICHT leer (sichtbar, nur der Aufruf ist gesperrt)");
     for (const toolDesc of ghostTools) {
-      assert.deepEqual(toolDesc.securitySchemes, TOOL_SECURITY_SCHEMES);
+      assert.deepEqual(toolDesc.securitySchemes, ERWARTETE_SECURITY_SCHEMES, toolDesc.name);
     }
 
     const callRes = await mcpPost(
       `${srv.localUrl}/mcp`,
       ghostToken,
-      toolCall("place_call", { to: "+4915112345678", objective: "Testtermin", opening_sentence: "Es geht um Folgendes: Testtermin.", language: "de" }),
+      toolCall("place_call", PLACE_CALL_ARGS),
     );
     assert.equal(callRes.status, HTTP_OK);
     const result = await readToolResult(callRes);
     assertReauthChallenge(result);
+    assert.deepEqual(
+      result.content,
+      [{ type: "text", text: TEXT_OHNE_HERMES_KONTO }],
+      "genau der englische Hinweis, ohne Link und ohne Auskunft ueber Mandanten",
+    );
     assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
 
     assert.equal(spy.count, 0, "der Stub ruft NIE den internen REST-Hop");
@@ -242,7 +183,7 @@ test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> C
   await withOauthFixture(async ({ idp, spy, srv }) => {
     const noSubToken = await idp.sign({ email: "ghost@team.test" }, { noSubject: true });
     for (const [name, args] of [
-      ["place_call", { to: "+4915112345678", objective: "Testtermin", opening_sentence: "Es geht um Folgendes: Testtermin.", language: "de" }],
+      ["place_call", PLACE_CALL_ARGS],
       ["get_agent_number", { language: "en" }],
     ]) {
       const result = await callAsUrl(srv, noSubToken, { name, args });
@@ -252,19 +193,28 @@ test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> C
   });
 });
 
-test("T05-3 (zweites/drittes Werkzeug): get_agent_number und list_calls -> dieselbe Challenge, Spion 0", async () => {
+test("T05-3 (jedes Werkzeug): ohne Hermes-Konto antwortet jedes gelistete Werkzeug mit demselben Hinweis und derselben Challenge, Spion 0", async () => {
   await withOauthFixture(async ({ idp, spy, srv }) => {
     const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05-3" });
-    const numberResult = await callAsUrl(srv, ghostToken, { name: "get_agent_number", args: { language: "en" } });
-    const callsResult = await callAsUrl(srv, ghostToken, { name: "list_calls", args: { language: "en" } });
-    assertReauthChallenge(numberResult);
-    assertReauthChallenge(callsResult);
+    const listRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const namen = werkzeugNamen((await readToolResult(listRes)).tools);
     assert.deepEqual(
-      numberResult._meta[MCP_WWW_AUTHENTICATE],
-      callsResult._meta[MCP_WWW_AUTHENTICATE],
-      "dieselbe Challenge fuer jedes Werkzeug (eine Quelle)",
+      namen,
+      Object.keys(GUELTIGE_ARGUMENTE).sort(),
+      "jedes gelistete Werkzeug braucht gueltige Argumente in GUELTIGE_ARGUMENTE, sonst bleibt es hier ungeprueft",
     );
-    assert.equal(spy.count, 0);
+
+    const ergebnisse = new Map();
+    for (const name of namen) {
+      ergebnisse.set(name, await callAsUrl(srv, ghostToken, { name, args: GUELTIGE_ARGUMENTE[name] }));
+    }
+    const erwartet = ergebnisse.get("place_call");
+    assertReauthChallenge(erwartet);
+    for (const [name, ergebnis] of ergebnisse) {
+      assert.deepEqual(ergebnis, erwartet, `${name}: dieselbe Antwort wie place_call`);
+    }
+    assert.equal(spy.count, 0, "kein Werkzeug ruft den internen REST-Hop");
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein Anruf im Speicher");
   });
 });
 

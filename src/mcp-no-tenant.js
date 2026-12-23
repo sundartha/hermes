@@ -7,7 +7,7 @@ const NO_TENANT_DESCRIPTION = "No Hermes account is linked to this login";
 
 const MCP_WWW_AUTHENTICATE_META = "mcp/www_authenticate";
 
-export function buildNoTenantResult() {
+function buildNoTenantResult() {
   const text = MCP_TEXTS.en.errors[MCP_ERROR_CODE.NO_TENANT_LINKED];
   return Object.freeze({
     content: Object.freeze([Object.freeze({ type: "text", text })]),
@@ -23,10 +23,6 @@ function noTenantFacade(server, stubHandler) {
     registerTool: (name, config) => server.registerTool(name, config, stubHandler),
     registerResource: (...args) => server.registerResource(...args),
   };
-}
-
-export function _noTenantFacade(server, stubHandler) {
-  return noTenantFacade(server, stubHandler);
 }
 
 export function registerNoTenantStubs(server, toolContext) {
