@@ -7,6 +7,7 @@ import * as direktiven from "../../src/telephony/directives.ts";
 
 const TELEFONIE = "telefonie";
 const EINGANG = "src/telephony/registry.ts";
+const WEG_GLEICH_WELCHE_ENDUNG = EINGANG.replace(/\.ts$/, "");
 const FREMDER_IMPORTEUR = "src/anrufe/routen/voice.ts";
 const FRUEHERE_EINGAENGE = ["src/telephony/directives.ts", "src/telephony/call-control-ereignis.ts"];
 
@@ -27,7 +28,7 @@ for (const datei of FRUEHERE_EINGAENGE) {
     const ergebnis = pruefeImport(FREMDER_IMPORTEUR, datei);
     assert.equal(ergebnis.eingaenge.length, 1, `erwartet genau einen Eingangs-Befund für ${FREMDER_IMPORTEUR} → ${datei}, bekommen: ${JSON.stringify(ergebnis.eingaenge)}`);
     assert.ok(ergebnis.eingaenge[0].includes(`${datei} ist kein Eingang von ${TELEFONIE}`), `Der Befund nennt ${datei} als fehlenden Eingang: ${ergebnis.eingaenge[0]}`);
-    assert.ok(ergebnis.eingaenge[0].includes(EINGANG), `Der Befund nennt ${EINGANG} als Weg: ${ergebnis.eingaenge[0]}`);
+    assert.ok(ergebnis.eingaenge[0].includes(`${WEG_GLEICH_WELCHE_ENDUNG}.`), `Der Befund nennt ${EINGANG} als Weg: ${ergebnis.eingaenge[0]}`);
     assert.deepEqual(ergebnis.richtung, []);
   });
 }
