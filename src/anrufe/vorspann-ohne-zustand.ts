@@ -6,8 +6,7 @@ import { hangUpAction } from "./call-termination.ts";
 import type { Anspruchsspeicher, Endefehler } from "./ende-anspruch.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
-import { meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
-import { VORSPANN_WAHL_GRUND } from "../elevenlabs/vorspann-pruefung.ts";
+import { meldeVorspannRueckfall, VORSPANN_WAHL_GRUND } from "../elevenlabs/registry.ts";
 
 interface Anruf {
   id: string;

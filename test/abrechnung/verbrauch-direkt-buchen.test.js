@@ -9,7 +9,6 @@ import { config } from "../../src/config.ts";
 import { MICRO_CENTS_PER_CENT, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { jetztDatum } from "../../src/utils/zeitquelle.ts";
-import * as fassade from "../../src/store.js";
 
 const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -91,7 +90,6 @@ function protokollierenderLaeufer(runner, { stoerung = null } = {}) {
 
 async function oeffneSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, fassade.zustandsFunktionen(store));
   await store.init();
   return store;
 }

@@ -12,6 +12,7 @@ export function rohwerteProvisioning(
     PROVISIONING_COUNTRY?: string | undefined;
     GEO_ENABLED?: string | undefined;
     GEO_DB_PATH?: string | undefined;
+    NUMMERN_OHNE_KONTO_LOESCHEN?: string | undefined;
   },
   {
     boolEnv,
@@ -28,6 +29,7 @@ export function rohwerteProvisioning(
   provisioningCountry: string;
   geoEnabled: boolean;
   geoDbPath: string;
+  nummernOhneKontoLoeschen: boolean;
 } {
   return {
     bootstrapE164: env.BOOTSTRAP_E164 ?? "",
@@ -48,5 +50,8 @@ export function rohwerteProvisioning(
     provisioningCountry: textEnv(env.PROVISIONING_COUNTRY, "DE"),
     geoEnabled: boolEnv("GEO_ENABLED", env.GEO_ENABLED, { fallback: false }),
     geoDbPath: env.GEO_DB_PATH ?? "",
+    nummernOhneKontoLoeschen: boolEnv("NUMMERN_OHNE_KONTO_LOESCHEN", env.NUMMERN_OHNE_KONTO_LOESCHEN, {
+      fallback: false,
+    }),
   };
 }

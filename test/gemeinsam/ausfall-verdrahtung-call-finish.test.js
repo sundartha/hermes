@@ -41,8 +41,6 @@ function fakeMethoden() {
     markInboxEntry: () => {},
     markSummaryMailSent: () => {},
     markSummarySmsSent: () => {},
-    tenantNewsletterConsent: () => ({ consent: false }),
-    confirmedNewsletterRecipients: () => [],
   };
 }
 

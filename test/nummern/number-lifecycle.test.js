@@ -4,8 +4,6 @@ import {
   makeDefaultState,
   registerTenant,
   requestNumber,
-  activateNumber,
-  failNumber,
   releaseNumber,
   transitionNumber,
   canTransitionNumber,
@@ -19,6 +17,13 @@ import { GLOBAL_CAP_REASON, shouldPersistProvisionResult } from "../../src/begri
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const IN_EINRICHTUNG = "die angeforderte Nummer ist sofort im Zustand provisioning";
 const seedTenant = (s, id = "t_user1") => registerTenant(s, id);
+const ZUGEORDNET_AM = "2026-01-01T00:00:00.000Z";
+const aktivieren = (s, numberId, { e164, providerNumberId }) => {
+  const nummer = transitionNumber(s, numberId, NUMBER_STATUS.ACTIVE);
+  Object.assign(nummer, { e164, providerNumberId });
+  s.numberAssignments.push({ id: `asg_${numberId}`, numberId, tenantId: nummer.tenantId, assignedAt: ZUGEORDNET_AM, releasedAt: null });
+  return nummer;
+};
 
 test("canTransitionNumber: legale Kette erlaubt, Spruenge verboten", () => {
   assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.ACTIVE), true);
@@ -106,10 +111,10 @@ test("liveNumbers/requestNumber: RELEASED/FAILED belegen keine Kapazitaet - Cap 
   registerTenant(s, "live1");
   const caps = { maxNumbers: 1, maxNumbersPerTenant: 1 };
   const dead1 = requestNumber(s, { tenantId: "dead1", ...caps }).wert.number;
-  failNumber(s, dead1.id);
+  transitionNumber(s, dead1.id, NUMBER_STATUS.FAILED);
   const dead2 = requestNumber(s, { tenantId: "dead2", ...caps }).wert.number;
   assert.equal(dead2.status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(s, dead2.id, { e164: "+4915799990002", providerNumberId: "num_dead2" });
+  aktivieren(s, dead2.id, { e164: "+4915799990002", providerNumberId: "num_dead2" });
   releaseNumber(s, dead2.id);
   const live = requestNumber(s, { tenantId: "live1", ...caps });
   assert.equal(live.ok, true, "Cap greift NICHT vorzeitig durch terminale Nummern");
@@ -152,35 +157,12 @@ test("shouldPersistProvisionResult: Erfolg UND global_cap persistieren, jeder an
   assert.equal(shouldPersistProvisionResult({ ok: false, reason: "tenant_inactive" }), false);
 });
 
-test("happy path: request (provisioning) -> active setzt e164 + legt assignment an", () => {
-  const s = makeDefaultState();
-  seedTenant(s);
-  const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(s, number.id, { e164: "+4915799999999", providerNumberId: "tnx_123" });
-  const active = findNumber(s, number.id);
-  assert.equal(active.status, NUMBER_STATUS.ACTIVE);
-  assert.equal(active.e164, "+4915799999999");
-  assert.equal(active.providerNumberId, "tnx_123");
-  const asg = s.numberAssignments.find((a) => a.numberId === number.id);
-  assert.ok(asg && !asg.releasedAt, "offene assignment-Zeile bei Aktivierung");
-});
-
-test("Fehlerpfad: provisioning -> failed (kein active, keine assignment)", () => {
-  const s = makeDefaultState();
-  seedTenant(s);
-  const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  failNumber(s, number.id);
-  assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.FAILED);
-  assert.equal(s.numberAssignments.length, 0, "keine assignment bei Fehlschlag");
-});
-
 test("release schliesst die assignment (released_at) und gibt den Platz frei", () => {
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(s, number.id, { e164: "+4915788888888", providerNumberId: "tnx_9" });
+  aktivieren(s, number.id, { e164: "+4915788888888", providerNumberId: "tnx_9" });
   releaseNumber(s, number.id);
   assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.RELEASED);
   assert.ok(
@@ -204,7 +186,7 @@ const nummerAufWeg = (s, weg) => {
   for (const status of weg) {
     if (status === "active" && findNumber(s, number.id).status === "provisioning") {
       assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-      activateNumber(s, number.id, { e164: "+4915755500001", providerNumberId: "tnx_nie" });
+      aktivieren(s, number.id, { e164: "+4915755500001", providerNumberId: "tnx_nie" });
     } else {
       transitionNumber(s, number.id, status);
     }
@@ -234,7 +216,7 @@ test("[NIE2] Nummernstatus traegt beim Anfordern bis Freigeben die vorgesehenen 
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
   assert.equal(findNumber(s, number.id).status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(s, number.id, { e164: "+4915755500002", providerNumberId: "tnx_nie2" });
+  aktivieren(s, number.id, { e164: "+4915755500002", providerNumberId: "tnx_nie2" });
   assert.equal(findNumber(s, number.id).status, "active");
   releaseNumber(s, number.id);
   assert.equal(findNumber(s, number.id).status, "released");
@@ -279,9 +261,7 @@ test("[NIE4] Uebergang in unbekannten Status wird aus keinem Status angenommen",
 });
 
 import {
-  attachNumberRegistration,
   markNumberElInboundTrunkBelegt,
-  recordProvisioningJob,
   redriveAgeHoldReason,
   setContractEndCleanupPending,
   contractEndCleanupPending,
@@ -300,7 +280,7 @@ const aktiveNummer = (zustand, tenantId, e164) => {
   registerTenant(zustand, tenantId);
   const { number } = requestNumber(zustand, { tenantId, ...CAPS }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(zustand, number.id, { e164, providerNumberId: `tnx_${tenantId}` });
+  aktivieren(zustand, number.id, { e164, providerNumberId: `tnx_${tenantId}` });
   return findNumber(zustand, number.id);
 };
 
@@ -328,25 +308,6 @@ test("transitionNumber: Sperre durch Fremd-Bindung blockt die Freigabe, die Numm
   assert.equal(findNumber(zustand, number.id).status, NUMBER_STATUS.ACTIVE);
 });
 
-test("attachNumberRegistration: unbekannte Nummer wirft, Registrierung bleibt beim ersten Wert", () => {
-  const zustand = makeDefaultState();
-  assert.throws(() => attachNumberRegistration(zustand, "num_x", "reg_1"), /nicht gefunden/);
-  seedTenant(zustand);
-  const { number } = requestNumber(zustand, { tenantId: "t_user1", ...CAPS }).wert;
-  attachNumberRegistration(zustand, number.id, "reg_1");
-  attachNumberRegistration(zustand, number.id, "reg_2");
-  assert.equal(findNumber(zustand, number.id).providerAgentPhoneNumberId, "reg_1");
-});
-
-test("attachNumberRegistration: gibt den Nummernsatz mit der gesetzten Registrierung zurueck", () => {
-  const zustand = makeDefaultState();
-  seedTenant(zustand);
-  const { number } = requestNumber(zustand, { tenantId: "t_user1", ...CAPS }).wert;
-  const zurueck = attachNumberRegistration(zustand, number.id, "reg_rueckgabe");
-  assert.equal(zurueck, findNumber(zustand, number.id), "Rueckgabe ist der Nummernsatz");
-  assert.equal(zurueck.providerAgentPhoneNumberId, "reg_rueckgabe");
-});
-
 test("markNumberElInboundTrunkBelegt: ein Fingerabdruck ohne Zeitpunkt zaehlt nicht als Beleg", () => {
   const zustand = makeDefaultState();
   const number = aktiveNummer(zustand, "t_beleg", "+4915755500103");
@@ -355,18 +316,6 @@ test("markNumberElInboundTrunkBelegt: ein Fingerabdruck ohne Zeitpunkt zaehlt ni
   const belegt = { nowIso: BEZUGSZEIT_ISO, zugangFp: "fp_eins" };
   assert.equal(markNumberElInboundTrunkBelegt(zustand, number.id, belegt).changed, true);
   assert.equal(findNumber(zustand, number.id).elInboundTrunkBelegtAt, BEZUGSZEIT_ISO);
-});
-
-test("activateNumber und recordProvisioningJob: Kennungen tragen Praefix asg_ und job_", () => {
-  const zustand = makeDefaultState();
-  aktiveNummer(zustand, "t_ids", "+4915755500104");
-  assert.match(zustand.numberAssignments[0].id, /^asg_/);
-  const job = recordProvisioningJob(zustand, { numberId: "n", tenantId: "t_ids", idempotencyKey: "k1" });
-  assert.match(job.id, /^job_/);
-  assert.equal(
-    recordProvisioningJob(zustand, { numberId: "n", tenantId: "t_ids", idempotencyKey: "k1" }),
-    job,
-  );
 });
 
 test("releaseNumber: schliesst nur die offene Zuordnung der eigenen Nummer", () => {

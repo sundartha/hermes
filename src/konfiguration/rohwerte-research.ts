@@ -4,7 +4,6 @@ export function rohwerteResearch(
   env: {
     RESEARCH_ENABLED?: string | undefined;
     RESEARCH_SEARCH_FEE_CENTS?: string | undefined;
-    LOOKUP_ENABLED?: string | undefined;
     LOOKUP_SEARCH_FEE_CENTS?: string | undefined;
     EXA_API_KEY?: string | undefined;
     EXA_API_BASE?: string | undefined;
@@ -19,7 +18,6 @@ export function rohwerteResearch(
   researchEnabled: boolean;
   researchMaxUses: number;
   researchSearchFeeCents: number | undefined;
-  lookupEnabled: boolean;
   lookupSearchFeeCents: number | undefined;
   exaApiKey: string;
   exaApiBase: string;
@@ -32,7 +30,6 @@ export function rohwerteResearch(
       min: 0,
     }),
 
-    lookupEnabled: boolEnv("LOOKUP_ENABLED", env.LOOKUP_ENABLED, { fallback: false }),
     lookupSearchFeeCents: numEnv("LOOKUP_SEARCH_FEE_CENTS", env.LOOKUP_SEARCH_FEE_CENTS, {
       fallback: 1,
       min: 0,

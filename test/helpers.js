@@ -232,7 +232,6 @@ export const BASE_ENV = {
   CALL_SUMMARY_TIMEOUT_MS: "20000",
   RESEARCH_ENABLED: "false",
   RESEARCH_SEARCH_FEE_CENTS: "1",
-  LOOKUP_ENABLED: "false",
   LOOKUP_SEARCH_FEE_CENTS: "1",
   EXA_API_KEY: "",
   ELEVENLABS_OPENING_LINE_LLM_ENABLED: "true",
@@ -443,7 +442,7 @@ export async function withFetch(fetchImpl, run) {
   }
 }
 
-const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"];
+const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
 export function kundeAusZustand(state, tenantId) {
   const tenant = stateOps.findTenant(state, tenantId) ?? {};
@@ -838,6 +837,7 @@ export async function startIdp({ metadataPath = "/.well-known/openid-configurati
     issuer,
     sign,
     wrongKey: wrong.privateKey,
+    lauscht: () => server.listening,
     close: () =>
       new Promise((r) => {
         server.close(r);

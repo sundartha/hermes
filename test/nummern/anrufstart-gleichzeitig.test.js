@@ -122,8 +122,6 @@ function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = fals
     handleProvisionJob: handleProvisionJob ?? (async () => ({})),
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (s, id) => s.numbers.find((n) => n.id === id) ?? null,
     anrufstartHandler,

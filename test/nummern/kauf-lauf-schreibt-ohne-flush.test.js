@@ -21,7 +21,6 @@ const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
 
-
 const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
 
 async function imMandanten(tenantId, sql) {
@@ -37,16 +36,6 @@ const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
-
-function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
-  const job = { id: `job_${numberId}`, numberId, tenantId, kind: PROVISION_NUMBER_JOB, status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: ANGELEGT_AM };
-  zustand.provisioningJobs.push(job);
-  return job;
-}
-
-function markProvisioningJob(zustand, id, status) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status });
-}
 
 const classifyQueuedProvisioningJobs = (zustand) => ({
   close: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status !== "provisioning"),
@@ -133,8 +122,6 @@ function orchestrator({ fassade = speicher, bezahlt = false, provisioner, billin
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "nicht_gebraucht" }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   });

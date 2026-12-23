@@ -18,6 +18,7 @@ const SKRIPTE = [
   ["el-nummern-registrierung.mjs", []],
   ["erase-tenant.js", ["fremd-a", "--confirm"]],
   ["grant-admin.js", ["betreiber@team.test"]],
+  ["nummern-ohne-konto.mjs", []],
   ["reconcile-orphan-accounts.js", []],
   ["seed-owner-number.js", [TELNYX_NUMMER, "telnyx"]],
   ["seed-reviewer-demo.mjs", ["--apply", "--tenant", "owner", "--dienst-gestoppt"]],
@@ -28,6 +29,7 @@ const SKRIPTE = [
 const SCHLUESSEL_BIS_ZUM_SPEICHER = {
   STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
   TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
+  TELNYX_CONNECTION_ID: "conn_attrappe",
   WORKOS_MANAGEMENT_API_KEY: "workos-attrappe",
 };
 

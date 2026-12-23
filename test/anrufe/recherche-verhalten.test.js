@@ -48,7 +48,7 @@ const { LOOKUP_MAX_FACTS, LOOKUP_QUERY_MAX_CHARS, lookupFactsFrom, sanitizeLooku
 const { RESEARCH_EGRESS_FIELDS, researchEgressInput } =
   await import("../../src/research/sanitize.ts");
 
-const LOOKUP_AN = { lookupEnabled: true, exaApiKey: EXA_KEY };
+const LOOKUP_AN = { exaApiKey: EXA_KEY };
 const aktiverAusruf = (extra = {}) => ({
   id: "call_recherche",
   tenantId: "t1",
@@ -172,12 +172,9 @@ test("Vorab-Recherche: nur mit Schalter UND Mandantenrecht, mit der Websuche als
   });
 });
 
-test("Suche im Gespraech: nur mit Schalter und Schluessel, ohne Mandantenrecht", () => {
+test("Suche im Gespraech: nur der Schluessel entscheidet, ohne Mandantenrecht", () => {
   withConfigOverrides(LOOKUP_AN, () => {
     assert.equal(typeof registry.inCallSearchProvider().searchFacts, "function");
-  });
-  withConfigOverrides({ ...LOOKUP_AN, lookupEnabled: false }, () => {
-    assert.equal(registry.inCallSearchProvider(), null);
   });
   withConfigOverrides({ ...LOOKUP_AN, exaApiKey: "" }, () => {
     assert.equal(registry.inCallSearchProvider(), null);

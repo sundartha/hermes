@@ -110,7 +110,7 @@ const KARTE_DATEI = join(import.meta.dirname, "..", "bausteine.json");
 
 function bereichsNamen() {
   const bausteine = JSON.parse(readFileSync(KARTE_DATEI, "utf8")).bausteine;
-  return [...new Set(bausteine.flatMap((eintrag) => [eintrag.baustein, eintrag.testordner].filter(Boolean)))];
+  return [...new Set(bausteine.flatMap((eintrag) => [eintrag.baustein, ...(eintrag.testordner ?? [])]))];
 }
 
 function falscherOrt(pfad, bereiche) {

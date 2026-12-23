@@ -50,7 +50,6 @@ async function aufbau(t, { auftragsspurScheitert = false } = {}) {
       return { ok: true, wert: { number } };
     },
     audit: () => {},
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null,
   });

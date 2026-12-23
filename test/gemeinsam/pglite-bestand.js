@@ -171,7 +171,7 @@ async function leseKalender(speicher, mandanten) {
   return Object.fromEntries(eintraege);
 }
 
-const STAMMDATEN_DER_KUNDENZEILE = Object.freeze(["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"]);
+const STAMMDATEN_DER_KUNDENZEILE = Object.freeze(["ownerName", "firstName", "country", "timezone", "privateNumber"]);
 
 function stammdatenVon(kunde) {
   return Object.fromEntries(STAMMDATEN_DER_KUNDENZEILE.filter((feld) => !fehlt(kunde[feld])).map((feld) => [feld, kunde[feld]]));

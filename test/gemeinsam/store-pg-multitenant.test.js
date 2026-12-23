@@ -224,17 +224,20 @@ test("T-PA6-2 provisioning_job: Cross-Tenant own-Filter + volle Spalten round-tr
   s.numbers.push(makeNumberRow({ id: "num_owner", e164: "+49999000333", tenantId: BOOTSTRAP_TENANT_ID }));
   s.numbers.push(makeNumberRow({ id: "num_b", e164: "+49999000444" }));
 
-  const jobOwner = ops.recordProvisioningJob(s, {
-    numberId: "num_owner",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    idempotencyKey: "idem-o",
+  const auftrag = ({ id, numberId, tenantId, idempotencyKey }) => ({
+    id,
+    numberId,
+    tenantId,
+    kind: "provision_number",
+    status: PROVISIONING_JOB_STATUS.QUEUED,
+    idempotencyKey,
+    attempts: 0,
+    lastError: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
   });
-  const jobB = ops.recordProvisioningJob(s, {
-    numberId: "num_b",
-    tenantId: TENANT_B,
-    idempotencyKey: "idem-b",
-  });
-  ops.markProvisioningJob(s, jobB.id, PROVISIONING_JOB_STATUS.FAILED, "boom");
+  const jobOwner = auftrag({ id: "job_owner", numberId: "num_owner", tenantId: BOOTSTRAP_TENANT_ID, idempotencyKey: "idem-o" });
+  const jobB = { ...auftrag({ id: "job_b", numberId: "num_b", tenantId: TENANT_B, idempotencyKey: "idem-b" }), status: PROVISIONING_JOB_STATUS.FAILED, attempts: 1, lastError: "boom" };
+  s.provisioningJobs.push(jobOwner, jobB);
 
   await store.save();
   const r = await reopen(db);
@@ -350,23 +353,4 @@ test("T-PA6-4 usage_event Downstream: gebuchteSprachminuten liest die geschriebe
     12,
     "5 + 7 Minuten kommen auf einer neu geoeffneten Instanz an",
   );
-});
-
-test("T-PA6-5 number: leere keep-Liste (deleteMissing empty-branch) prunt genau den Tenant", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.numbers.push(makeNumberRow({ id: "num_b", e164: "+49999000555" }));
-  s.numbers.push(makeNumberRow({ id: "num_owner", e164: "+49999000666", tenantId: BOOTSTRAP_TENANT_ID }));
-  await store.save();
-
-  await store.nummernSql().nummerEntfernen({ tenantId: TENANT_B, numberId: "num_b" });
-
-  const countB = (await db.query(`SELECT count(*)::int AS c FROM number WHERE tenant_id=$1`, [TENANT_B]))
-    .rows[0].c;
-  const countOwner = (
-    await db.query(`SELECT count(*)::int AS c FROM number WHERE tenant_id=$1`, [BOOTSTRAP_TENANT_ID])
-  ).rows[0].c;
-  assert.equal(countB, 0, "B-Nummern vollstaendig geprunt (leere keep-Liste -> Voll-Prune-Zweig)");
-  assert.ok(countOwner > 0, "Owner-Nummern unberuehrt vom B-Flush");
 });

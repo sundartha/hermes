@@ -17,7 +17,6 @@ import { makePgStoreMitSperre } from "../pg-helpers.js";
 import { kaufAn } from "./kauf-hilfen.js";
 
 const { withConfig, withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
-const ANLEGEZEIT = "2026-11-21T10:00:00.000Z";
 const ZEITGRENZE_MS = 120_000;
 const MANDANT = "t_kauf_zwei";
 const E164 = "+12025550177";
@@ -51,28 +50,6 @@ function runnerFuer(pool, vorQuery = () => {}) {
 const lebend = (nummer) => nummer.status !== "released" && nummer.status !== "failed";
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
-
-function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
-  const vorhanden = zustand.provisioningJobs.find((job) => job.idempotencyKey === idempotencyKey);
-  if (vorhanden) return vorhanden;
-  const job = {
-    id: `job_${randomUUID()}`,
-    numberId,
-    tenantId,
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey,
-    attempts: 0,
-    lastError: null,
-    createdAt: ANLEGEZEIT,
-  };
-  zustand.provisioningJobs.push(job);
-  return job;
-}
-
-function markProvisioningJob(zustand, id, status) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status });
-}
 
 function resolveProvisionRetry(zustand, { tenantId }) {
   const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenantId);
@@ -164,8 +141,6 @@ async function aufbau(t, { status = "active" } = {}) {
       handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
-      recordProvisioningJob,
-      markProvisioningJob,
       classifyQueuedProvisioningJobs,
       findNumber,
     });

@@ -4,7 +4,7 @@ import { makeMetering, runStuendlicherAbgleich } from "../../src/billing/eingang
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { classifyQueuedProvisioningJobs, markProvisioningJob, speicherBereiche } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
@@ -210,7 +210,6 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       handleProvisionJob: mitElevenlabs ? kaufMitElevenlabs(el) : handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
-      markProvisioningJob,
       classifyQueuedProvisioningJobs,
     });
     const meldeAnkunft = (_req, _res, next) => {
@@ -239,9 +238,8 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
           await new Promise((weiter) => setImmediate(weiter));
         };
       });
-    const newsletterEmpfaengerWaehrendDesLesens = () => {
-      eingriff.beimLesenDesAbos = () =>
-        store.addNewsletterRecipient(MANDANT, { email: "freund@example.test", tokenHash: "h", tokenExpiresAt: "2027-01-01T00:00:00.000Z", unsubToken: "u" });
+    const kaufvermerkWaehrendDesLesens = (grund) => {
+      eingriff.beimLesenDesAbos = () => speicherBereiche(store).nummernkauf.vermerkeKauf(MANDANT, grund);
     };
     const nummerVerschwindetVorDemKaufanspruch = () => {
       eingriff.vorKaufanspruch = async () => {
@@ -267,7 +265,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {

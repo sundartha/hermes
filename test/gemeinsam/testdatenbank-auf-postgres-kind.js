@@ -1,0 +1,117 @@
+import { aufraeumenVormerken, neuePglite, pgliteSocketServer, vorlage } from "../pglite-helfer.js";
+
+const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
+const VORLAGENDATENBANK = /hermes_\w+/;
+const offene = [];
+
+const VERGLEICHSABFRAGEN = [
+  "SELECT 1::int4 AS i4, 5::int8 AS i8, 9007199254740993::int8 AS gross, 1.50::numeric AS num, 2.5::float8 AS f8",
+  "SELECT true AS ja, NULL::text AS nichts, 'x'::text AS t, '\\x0aff'::bytea AS b",
+  "SELECT '2026-03-01'::date AS d, '2026-03-01 10:00:00.123+00'::timestamptz AS tz, '2026-03-01 10:00:00'::timestamp AS ohne_zone",
+  "SELECT '{\"a\":[1]}'::jsonb AS j, ARRAY['a','b c',NULL]::text[] AS worte, ARRAY[1,2]::int8[] AS zahlen, ARRAY[]::text[] AS leer",
+  "SELECT extract(timezone FROM now())::int AS versatz, 'a' < 'B' AS sortierung",
+];
+
+async function ersterWert(db, text) {
+  const { rows } = await db.query(text, [], { rowMode: "array" });
+  return rows[0][0];
+}
+
+const benannt = (db) => ersterWert(db, "SELECT current_database()");
+
+async function vergleichswerte(db) {
+  const ergebnisse = [];
+  for (const text of VERGLEICHSABFRAGEN) ergebnisse.push(await db.query(text));
+  ergebnisse.push(await db.exec("CREATE TABLE probe (id int PRIMARY KEY, wert text); INSERT INTO probe VALUES (1, 'a'), (2, 'b'); UPDATE probe SET wert = 'c'; SELECT id FROM probe ORDER BY id"));
+  ergebnisse.push(await db.query("SELECT id, wert FROM probe WHERE id = $1", [2], { rowMode: "array" }));
+  ergebnisse.push(await db.sql`SELECT wert FROM probe WHERE id = ${1} AND wert = ${"c"}`);
+  ergebnisse.push(await db.query("DELETE FROM probe WHERE id = $1", [2]));
+  return ergebnisse.map((ergebnis) => [ergebnis].flat().map(({ rows, fields, affectedRows }) => ({ rows, fields, affectedRows })));
+}
+
+const zeilen = (db) => ersterWert(db, "SELECT count(*)::int FROM probe");
+
+async function transaktionen(db) {
+  await db.exec("CREATE TABLE probe (wert int)");
+  const zwischenstaende = {};
+  let gleichzeitig;
+  await db.transaction(async (transaktion) => {
+    await transaktion.query("INSERT INTO probe VALUES (1)");
+    gleichzeitig = zeilen(db);
+    await transaktion.query("INSERT INTO probe VALUES (2)");
+  });
+  zwischenstaende.waehrenddessen = await gleichzeitig;
+  await db.transaction(async (transaktion) => {
+    await transaktion.query("INSERT INTO probe VALUES (3)");
+    await transaktion.rollback();
+    zwischenstaende.beendet = transaktion.closed;
+  });
+  zwischenstaende.nachRollback = await zeilen(db);
+  zwischenstaende.fehler = await meldungVon(() =>
+    db.transaction(async (transaktion) => {
+      await transaktion.query("INSERT INTO probe VALUES (4)");
+      throw new Error("Absicht");
+    }),
+  );
+  zwischenstaende.nachFehler = await zeilen(db);
+  return zwischenstaende;
+}
+
+async function meldungVon(arbeit) {
+  try {
+    await arbeit();
+    return null;
+  } catch (fehler) {
+    return fehler.message;
+  }
+}
+
+async function ausVorlage({ name, tabelle, teile, mutant }) {
+  if (mutant) process.env[STRYKER_VARIABLE] = "1";
+  else delete process.env[STRYKER_VARIABLE];
+  const abbild = await vorlage(name, (db) => db.exec(`CREATE TABLE ${tabelle} (wert int)`), teile);
+  const db = await aufraeumenVormerken()(abbild);
+  offene.push(db);
+  const { rows } = await db.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1");
+  const [vorlagendatenbank] = VORLAGENDATENBANK.exec(await abbild.text()) ?? ["keine Vorlagendatenbank"];
+  return { vorlage: vorlagendatenbank, datenbank: await benannt(db), tabellen: rows.map(({ tablename }) => tablename) };
+}
+
+const AUFTRAEGE = {
+  ausVorlage,
+  async oeffnen() {
+    const db = await neuePglite();
+    offene.push(db);
+    return benannt(db);
+  },
+  abfragen: async ({ text }) => (await offene.at(-1).query(text)).rows,
+  vergleichswerte: () => vergleichswerte(offene.at(-1)),
+  transaktionen: () => transaktionen(offene.at(-1)),
+  async schliessen() {
+    const db = offene.pop();
+    const vorher = db.closed;
+    await Promise.all([db.close(), db.close()]);
+    return { vorher, nachher: db.closed, danach: await meldungVon(() => db.query("SELECT 1")) };
+  },
+  async abgelehnt({ befehl }) {
+    const db = offene.at(-1);
+    return [await meldungVon(() => db.exec(befehl)), await meldungVon(() => db.transaction((transaktion) => transaktion.query(befehl)))];
+  },
+  async ohnePostgres() {
+    const db = offene.at(-1);
+    return [await meldungVon(() => db.clone()), await meldungVon(() => db.dumpDataDir("none")), await meldungVon(() => pgliteSocketServer(db))];
+  },
+  async beenden() {
+    await Promise.all(offene.map((db) => db.close()));
+  },
+};
+
+process.on("message", async ({ id, art, ...angaben }) => {
+  try {
+    process.send({ id, ergebnis: await AUFTRAEGE[art](angaben) });
+  } catch (fehler) {
+    process.send({ id, fehler: fehler.stack });
+  }
+  if (art === "beenden") process.disconnect();
+});
+process.send({ bereit: true });

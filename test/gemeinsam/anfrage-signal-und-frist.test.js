@@ -9,7 +9,7 @@ import { mitKurzerFrist } from "./kurze-antwortfrist.mjs";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 const DEEPSEEK = { llmProvider: LLM_PROVIDER.DEEPSEEK, deepseekApiKey: "sk-test" };
-const EXA = { lookupEnabled: true, exaApiKey: "exa-test" };
+const EXA = { exaApiKey: "exa-test" };
 const ANFRAGE = { model: "deepseek-v4-pro", system: "S", messages: [] };
 const EXA_FRIST_MS = 4321;
 const DEEPSEEK_FRIST_MS = 120_000;

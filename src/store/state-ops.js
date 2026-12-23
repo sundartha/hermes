@@ -64,7 +64,6 @@ export {
   platformTtsUsageView,
 } from "./zustand/nutzung.js";
 import {
-  provisioningJobMarkieren,
 } from "./zustand/nummern.ts";
 export {
   tenantHasLiveNumber,
@@ -80,15 +79,10 @@ export {
   unbindOwnPlatformBindings,
   syncPlatformBindings,
   transitionNumber,
-  attachNumberRegistration,
   markNumberElInboundTrunkBelegt,
-  activateNumber,
-  failNumber,
-  kaufAufgeben,
   setzeMonatspreis,
   kaufAufgegebenFuer,
   releaseNumber,
-  recordProvisioningJob,
   redriveAgeHoldReason,
   classifyQueuedProvisioningJobs,
   tenantNumbersForErase,
@@ -102,16 +96,6 @@ export {
 export {
   allTenantIds,
   tenantIdpSubject,
-  setCancellationMailPending,
-  cancellationMailPending,
-  tenantsPendingCancellationMail,
-  tenantNewsletterRecipients,
-  confirmedNewsletterRecipients,
-  dailyNewsletterConfirmMailCount,
-  addNewsletterRecipient,
-  removeNewsletterRecipient,
-  confirmNewsletterRecipientByToken,
-  unsubscribeNewsletterRecipientByToken,
 } from "./zustand/listen.js";
 
 export function makeDefaultState() {
@@ -605,13 +589,6 @@ export function answerConsult(state, callId, { eventId, facts, nowMs, openMs }) 
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED, mergedFacts };
 }
 
-export function addLookupFacts(state, callId, facts) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false, added: 0 };
-  const added = mergeContextFacts(call, facts);
-  return { call, changed: added > 0, added };
-}
-
 export function countCallLookup(state, callId) {
   const call = getCall(state, callId);
   if (!call) return 0;
@@ -666,21 +643,6 @@ export function expireOpenConsults(state, callId) {
     changed = true;
   }
   return { call, changed };
-}
-
-export function expireOrphanedConsults(state, callId, { nowMs, openMs }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false, orphaned: 0 };
-  const orphanedAt = jetztDatum().toISOString();
-  let orphaned = 0;
-  for (const consult of inCallConsults(call)) {
-    if (consult.status !== CONSULT_STATUS.OPEN) continue;
-    if (!consultAlive(consultAgeMs(consult, nowMs), openMs)) continue;
-    consult.orphanedAt = orphanedAt;
-    orphaned += 1;
-  }
-  const { changed } = expireOpenConsults(state, callId);
-  return { call, changed, orphaned };
 }
 
 export function isInCallConsult(call, consult) {
@@ -883,10 +845,6 @@ export function actionItemKey(text) {
     .trim()
     .toLowerCase()
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
-export function markProvisioningJob(state, jobId, status, lastError) {
-  return provisioningJobMarkieren(state, jobId, { status, lastError });
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

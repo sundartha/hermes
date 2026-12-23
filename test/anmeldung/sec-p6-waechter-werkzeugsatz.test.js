@@ -18,7 +18,6 @@ before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.LOOKUP_ENABLED = "true";
   process.env.EXA_API_KEY = "test-secp6-exa-key";
   const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
   let db;

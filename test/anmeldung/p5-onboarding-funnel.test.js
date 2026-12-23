@@ -39,6 +39,8 @@ function fakeBilling(checkoutSessions) {
     angelegt,
     listCustomerSubscriptions: async () => angelegt,
     retrievePaymentMethodType: async () => "card",
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async (params) => {
       checkoutSessions.push(params);
       return { url: "https://stripe.test/checkout", sessionId: "cs_p5" };

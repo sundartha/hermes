@@ -24,6 +24,8 @@ const PUBLIC_URL = "https://test.local";
 function fakeBilling() {
   return {
     createCustomer: async () => ({ customerId: FAKE_CUST }),
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async () => ({
       url: `https://stripe.test/c/${FAKE_SESSION}`,
       sessionId: FAKE_SESSION,

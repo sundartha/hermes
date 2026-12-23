@@ -10,7 +10,7 @@ import { auftraegeIn, nummernIn, speicherMitNummern, starteHermesAufPglite } fro
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { findNumber, markProvisioningJob } from "../../src/store.js";
+import { findNumber } from "../../src/store.js";
 
 const KIND = "provision_number";
 const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
@@ -95,8 +95,6 @@ function baueOrchestrator({
     handleProvisionJob: handle,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: (_state, { numberId }) => ({ id: `job_${numberId}` }),
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });

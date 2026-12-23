@@ -40,6 +40,8 @@ test("Abo mit Tarif ohne hinterlegten Stripe-Preis -> 500 plan_unconfigured, kei
     config: withConfigNamespaces(CONFIG),
     billing: {
       createCustomer: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
+      listOpenCheckoutSessions: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
+      expireCheckoutSession: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
       createSubscriptionCheckoutSession: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
     },
     provision: async () => {},

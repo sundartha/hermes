@@ -219,8 +219,6 @@ async function makeFinishStore(state, spies) {
     markInboxEntry: () => {},
     markSummaryMailSent: () => spies.summaryMarker.push("mail"),
     markSummarySmsSent: () => spies.summaryMarker.push("sms"),
-    tenantNewsletterConsent: () => ({ consent: false }),
-    confirmedNewsletterRecipients: () => [],
   };
 }
 

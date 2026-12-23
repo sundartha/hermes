@@ -3,7 +3,7 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
 import { activeNumberFor, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
-import { expireOrphanedConsults } from "./state-ops.js";
+import { expireOpenConsults } from "./state-ops.js";
 import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
@@ -347,20 +347,13 @@ function anzahlAnrufeSeitVon(speicher) {
   return async (tenantId, seitIso) => speicher.zaehleAnrufeSeit(tenantId, seitIso);
 }
 
-async function nachAbgleich(speicher, filter, aufruf) {
-  const treffer = aufruf();
-  if (treffer || !speicher.newsletterAbgleichen) return treffer;
-  await speicher.newsletterAbgleichen(filter);
-  return aufruf();
-}
-
-async function verwaisteSchliessen(speicher, callId, eingabe) {
+async function verwaisteSchliessen(speicher, callId) {
   if (speicher.expireOpenConsults) {
-    await speicher.expireOpenConsults(callId, eingabe);
+    await speicher.expireOpenConsults(callId);
     return;
   }
   if (speicher.leseCall) await speicher.leseCall(callId);
-  const { changed } = expireOrphanedConsults(speicher.load(), callId, eingabe);
+  const { changed } = expireOpenConsults(speicher.load(), callId);
   if (changed) speicher.save();
 }
 
@@ -372,18 +365,6 @@ export function speicherBereiche(speicher) {
       setProfile: async (tenantId, tier) => speicher.setProfile(tenantId, tier),
       updateSettings: async (tenantId, patch) => speicher.updateSettings(tenantId, patch),
       recordCostProfile: async (callId, profil) => speicher.recordCostProfile(callId, profil),
-    },
-    newsletter: {
-      tenantNewsletterConsent: async (tenantId) => {
-        const kunde = await speicher.kunde(tenantId);
-        return { consent: kunde.newsletterConsent === true, consentAt: kunde.newsletterConsentAt ?? null };
-      },
-      tenantNewsletterRecipients: async (tenantId) => speicher.tenantNewsletterRecipients(tenantId),
-      confirmedNewsletterRecipients: async (tenantId) => speicher.confirmedNewsletterRecipients(tenantId),
-      setNewsletterConsent: async (tenantId, consent) => speicher.setNewsletterConsent(tenantId, consent),
-      removeNewsletterRecipient: async (tenantId, email) => nachAbgleich(speicher, { tenantId }, () => speicher.removeNewsletterRecipient(tenantId, email)),
-      confirmNewsletterRecipientByToken: async (tokenHash, nowIso) => nachAbgleich(speicher, { tokenHash }, () => speicher.confirmNewsletterRecipientByToken(tokenHash, nowIso)),
-      unsubscribeNewsletterRecipientByToken: async (token) => nachAbgleich(speicher, { unsubToken: token }, () => speicher.unsubscribeNewsletterRecipientByToken(token)),
     },
     rueckfrage: {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
@@ -403,10 +384,9 @@ export function speicherBereiche(speicher) {
     rueckfrageAbschluss: {
       zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
-      verwaisteSchliessen: (callId, eingabe) => verwaisteSchliessen(speicher, callId, eingabe),
+      verwaisteSchliessen: (callId) => verwaisteSchliessen(speicher, callId),
     },
     recherche: {
-      addLookupFacts: async (callId, fakten) => speicher.addLookupFacts(callId, fakten),
       finishCallLookup: async (callId, laufnummer, eingabe) =>
         speicher.finishCallLookup(callId, laufnummer, eingabe),
     },

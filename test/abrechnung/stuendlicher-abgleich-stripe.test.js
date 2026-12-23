@@ -179,7 +179,6 @@ function telnyxKaufweg(store) {
     handleProvisionJob,
     resolveProvisionRetry,
     audit: () => {},
-    markProvisioningJob: speicher.markProvisioningJob,
     classifyQueuedProvisioningJobs: speicher.classifyQueuedProvisioningJobs,
   });
 }

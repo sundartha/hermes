@@ -15,7 +15,6 @@ const ANTWORT_VON_B = "Bello";
 const ZWEI_ZUEGE_VON_A = 2;
 const DRITTER_ZUG = 3;
 const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
-const RECHERCHE_FAKT_VON_A = "Bello frisst nur Trockenfutter";
 const ANGENOMMEN_UM = "2026-12-08T09:45:00.000Z";
 const WARTEN_MS = 1_200_000;
 const LANGE_OFFEN_MS = 3_600_000;
@@ -90,7 +89,7 @@ const beantworte = (store, callId, eventId) =>
   store.answerConsult(callId, { eventId, facts: [ANTWORT_VON_B], nowMs: JETZT_MS, openMs: OFFEN_MS });
 
 const verwaisteSchliessen = (store, callId) =>
-  speicherBereiche(store).rueckfrageAbschluss.verwaisteSchliessen(callId, { nowMs: JETZT_MS, openMs: OFFEN_MS });
+  speicherBereiche(store).rueckfrageAbschluss.verwaisteSchliessen(callId);
 
 async function fehlerVon(schreiben) {
   try {
@@ -227,18 +226,17 @@ test("6759 K1: B ohne Kopie fragt die wartende Rueckfrage von A wiederholt ab; n
   assert.equal(await wartenImGespraech(b, callId), CONSULT_WAIT.NONE, "ein Abruf ohne Aenderung schreibt die Zeile nicht");
 });
 
-test("6759 K15: verwaisteSchliessen auf B fuer eine noch lebende Rueckfrage von A setzt sie auf der Zeile auf verfallen und markiert sie als verwaist", async () => {
+test("6759 K15: verwaisteSchliessen auf B fuer eine im laufenden Gespraech gestellte Rueckfrage von A setzt sie auf der Zeile auf verfallen", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
   await a.drainFlushes();
   await imGespraechGefragtAufZeile(db, callId);
   const b = await neueInstanz(db);
 
-  await speicherBereiche(b).rueckfrageAbschluss.verwaisteSchliessen(callId, { nowMs: JETZT_MS, openMs: LANGE_OFFEN_MS });
+  await verwaisteSchliessen(b, callId);
 
   const rueckfrage = (await zeileVon(db, callId)).consults[0];
-  assert.equal(rueckfrage.status, "expired", "die lebende Rueckfrage steht verfallen auf der Zeile, sobald verwaisteSchliessen fertig ist");
-  assert.ok(rueckfrage.orphanedAt, "die lebende Rueckfrage traegt auf der Zeile die Marke orphanedAt");
+  assert.equal(rueckfrage.status, "expired", "die im Gespraech gestellte Rueckfrage steht verfallen auf der Zeile, sobald verwaisteSchliessen fertig ist");
 });
 
 test("6759 K1: B beantwortet die Rueckfrage von A mit Fakten, danach speichert A seine alte Kopie, und die Fakten von B bleiben auf der Zeile", async () => {
@@ -256,22 +254,6 @@ test("6759 K1: B beantwortet die Rueckfrage von A mit Fakten, danach speichert A
   await a.drainFlushes();
 
   assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B], "das Speichern der alten Kopie von A setzt die Fakten von B nicht zurueck");
-});
-
-test("6759 K1: B beantwortet die Rueckfrage von A mit Fakten, danach findet die Recherche auf A einen Fakt, und auf der Zeile stehen beide, die von B zuerst", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
-  const b = await neueInstanz(db);
-  await b.attachActiveCall(callId);
-  await beantworte(b, callId, "c0");
-  await b.drainFlushes();
-
-  const uebernommen = await a.addLookupFacts(callId, [RECHERCHE_FAKT_VON_A]);
-  await a.drainFlushes();
-
-  assert.equal(uebernommen, 1);
-  assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B, RECHERCHE_FAKT_VON_A], "die Recherche von A haengt ihren Fakt an die Fakten von B auf der Zeile an");
 });
 
 const ABGELEHNTE_SCHREIBER = [
@@ -292,12 +274,6 @@ const ABGELEHNTE_SCHREIBER = [
     spalte: "consults",
     vorbereiten: (store, callId) => store.emitConsult(callId, ["Wie heisst der Hund?"]),
     schreibe: (store, callId) => verwaisteSchliessen(store, callId),
-  },
-  {
-    name: "addLookupFacts",
-    spalte: "context",
-    vorbereiten: async () => {},
-    schreibe: (store, callId) => store.addLookupFacts(callId, [RECHERCHE_FAKT_VON_A]),
   },
   {
     name: "countCallerTurn",
@@ -363,12 +339,11 @@ test("6759 K1: die Rueckfrage-Schreiber liefern fuer einen unbekannten Anruf das
   assert.equal(await a.emitConsult(unbekannt, ["Passt Donnerstag?"]), null);
   assert.equal((await beantworte(a, unbekannt, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED);
   assert.equal(await a.countCallerTurn(unbekannt), 0);
-  assert.equal(await a.addLookupFacts(unbekannt, [RECHERCHE_FAKT_VON_A]), 0);
   assert.equal(await wartenImGespraech(a, unbekannt), CONSULT_WAIT.NONE);
   assert.equal(await a.expireOpenConsults(unbekannt), null);
 });
 
-test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile offene Rueckfrage von A verfallen, ohne sie als verwaist zu markieren", async () => {
+test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile offene Rueckfrage von A verfallen und schreibt ohne offene Rueckfrage nichts", async () => {
   const { db, callId } = await mitAnruf();
   await rueckfragenAufZeileSetzen(db, callId, [BEANTWORTETE_RUECKFRAGE, OFFENE_RUECKFRAGE]);
   const b = await neueInstanz(db);
@@ -376,8 +351,13 @@ test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile off
   const anruf = await b.expireOpenConsults(callId);
 
   const erwartet = [BEANTWORTETE_RUECKFRAGE, { ...OFFENE_RUECKFRAGE, status: "expired" }];
-  assert.deepEqual((await zeileVon(db, callId)).consults, erwartet, "die offene Rueckfrage der Zeile steht verfallen auf der Zeile, ohne Marke orphanedAt");
+  assert.deepEqual((await zeileVon(db, callId)).consults, erwartet, "die offene Rueckfrage der Zeile steht verfallen auf der Zeile");
   assert.deepEqual(anruf?.consults, erwartet, "expireOpenConsults liefert den Anruf mit dem Stand der Zeile");
+  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
+
+  const nochmal = await b.expireOpenConsults(callId);
+
+  assert.deepEqual(nochmal?.consults, erwartet, "ohne offene Rueckfrage aendert expireOpenConsults nichts und schreibt die Zeile nicht");
 });
 
 test("6759 K12: traegt die Zeile einen defekten Rueckfragen-Wert, bekommt der Aufrufer einen Fehler und der Wert wird nicht durch eine Liste ersetzt", async () => {
@@ -392,35 +372,13 @@ test("6759 K12: traegt die Zeile einen defekten Rueckfragen-Wert, bekommt der Au
   assert.deepEqual((await zeileVon(db, callId)).consults, DEFEKT, "der defekte Wert bleibt auf der Zeile und wird nicht still repariert");
 });
 
-test("6759 K15: expireOpenConsults mit Eingabe auf B ohne Kopie zaehlt die lebende Rueckfrage von A als verwaist, schreibt sie verfallen mit Marke auf die Zeile und schreibt ohne offene Rueckfrage nichts", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
-  await imGespraechGefragtAufZeile(db, callId);
-  const b = await neueInstanz(db);
-  const eingabe = { nowMs: JETZT_MS, openMs: LANGE_OFFEN_MS };
-
-  const ergebnis = await b.expireOpenConsults(callId, eingabe);
-
-  assert.deepEqual([ergebnis?.changed, ergebnis?.orphaned], [true, 1], "expireOpenConsults mit Eingabe meldet die geschlossene lebende Rueckfrage als verwaist");
-  const rueckfrage = (await zeileVon(db, callId)).consults[0];
-  assert.equal(rueckfrage.status, "expired");
-  assert.ok(rueckfrage.orphanedAt, "die Marke orphanedAt steht auf der Zeile");
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
-
-  const nochmal = await b.expireOpenConsults(callId, eingabe);
-
-  assert.deepEqual([nochmal?.changed, nochmal?.orphaned], [false, 0], "ohne offene Rueckfrage aendert expireOpenConsults nichts und schreibt die Zeile nicht");
-});
-
-test("6759 K19: die Rueckfrage- und Recherche-Schreiber liefern ohne Kennung des Anrufs dasselbe Ergebnis ohne Anruf wie fuer einen unbekannten, werfen nicht und schreiben nichts", async () => {
+test("6759 K19: die Rueckfrage-Schreiber liefern ohne Kennung des Anrufs dasselbe Ergebnis ohne Anruf wie fuer einen unbekannten, werfen nicht und schreiben nichts", async () => {
   const { db, a } = await mitAnruf();
   const ohneKennung = undefined;
   await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
 
   assert.equal(await a.countCallerTurn(ohneKennung), 0, "ohne Kennung zaehlt der Gespraechszaehler keinen Zug und wirft nicht");
   assert.equal(await a.emitConsult(ohneKennung, ["Passt Donnerstag?"]), null, "ohne Kennung entsteht keine Rueckfrage und nichts wirft");
-  assert.equal(await a.addLookupFacts(ohneKennung, [RECHERCHE_FAKT_VON_A]), 0, "ohne Kennung uebernimmt die Recherche keinen Fakt und wirft nicht");
   assert.equal((await beantworte(a, ohneKennung, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED, "ohne Kennung gilt die Antwort wie fuer einen unbekannten Anruf");
   assert.equal(await wartenImGespraech(a, ohneKennung), CONSULT_WAIT.NONE, "ohne Kennung wartet keine Rueckfrage");
   assert.equal(await a.expireOpenConsults(ohneKennung), null, "ohne Kennung laesst expireOpenConsults nichts verfallen");

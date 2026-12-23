@@ -38,17 +38,21 @@ import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
 import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
-import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
-import { nachlaufPolitikFuer } from "../../elevenlabs/nachlauf-politik.ts";
+import {
+  elevenlabsOutbound,
+  nachlaufPolitikFuer,
+  meldeVorspannBereit,
+  meldeVorspannRueckfall,
+  beginneAnrufstartMessung,
+  ANRUFSTART_SPERR_TORE,
+  makeAnrufstartAuftrag,
+} from "../../elevenlabs/registry.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
-import { meldeVorspannBereit, meldeVorspannRueckfall } from "../../elevenlabs/vorspann-erzeugen.ts";
-import { beginneAnrufstartMessung } from "../../elevenlabs/anrufstart-messung.ts";
 import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
 import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
 import { fetchPrecallBriefing } from "../../precall-briefing.js";
 import { metrics } from "../../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
-import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";
 import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 import { callMaxDurationMs } from "../call-duration.ts";

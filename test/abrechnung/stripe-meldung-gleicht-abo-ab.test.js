@@ -142,6 +142,7 @@ function stripeAttrappe({ abos = [], liste = null, zahlungsartArt = null }) {
   };
   const WEGE = [
     { methode: "GET", passt: (pfad) => pfad === ABO_LISTE, antwort: (_pfad, adresse, init) => abosAntwort(adresse, init) },
+    { methode: "GET", passt: (pfad) => pfad === CHECKOUT_SITZUNGEN, antwort: () => Response.json({ object: "list", data: [], has_more: false }) },
     { methode: "POST", passt: (pfad) => pfad === CHECKOUT_SITZUNGEN, antwort: () => Response.json({ id: "cs_abgleich", url: "https://checkout.stripe.abgleich.invalid/c" }) },
     { methode: "POST", passt: (pfad) => pfad === PORTAL_SITZUNGEN, antwort: () => Response.json({ id: "bps_abgleich", url: PORTAL_ADRESSE }) },
     { methode: "GET", passt: (pfad) => pfad.startsWith(ABO_EINZELN), antwort: aboAntwort },

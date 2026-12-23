@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgStoreMitSperre } = await import("../pg-helpers.js");
 const { nummerAendern, speicherMitNummern } = await import("../helpers/nummern-in-datenbank.js");
-const { zustandsFunktionen } = await import("../../src/store.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 const TENANT = "t_tausch_manuell";
@@ -166,7 +165,6 @@ async function speicherFaelltAus(runner) {
         arbeit({ ...client, query: (text, werte) => (ausgefallen.ja ? Promise.reject(kaputt()) : client.query(text, werte)) }),
       ),
   });
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   ausgefallen.ja = true;
   store.load = () => {
