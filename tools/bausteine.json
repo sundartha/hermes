@@ -341,17 +341,8 @@
       "quellen": ["src/elevenlabs/"],
       "eingaenge": [
         "src/elevenlabs/registry.ts",
-        "src/elevenlabs/nachlauf-politik.ts",
-        "src/elevenlabs/anrufstart-auftrag.ts",
-        "src/elevenlabs/anrufstart-messung.ts",
-        "src/elevenlabs/inbound-initiation.ts",
-        "src/elevenlabs/inbound-sip-uri.ts",
-        "src/elevenlabs/tenant-tool-token.ts",
         "src/elevenlabs/sprechtext.ts",
         "src/elevenlabs/stimme-festlegen.ts",
-        "src/elevenlabs/call-locale.ts",
-        "src/elevenlabs/vorspann-erzeugen.ts",
-        "src/elevenlabs/vorspann-pruefung.ts",
         "src/elevenlabs/elevenlabs-agent-config.ts"
       ],
       "innereien": [

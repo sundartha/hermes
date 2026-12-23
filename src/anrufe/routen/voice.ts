@@ -21,7 +21,7 @@ import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
 import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
 import { e164Endung, inboundPfadEntscheidung } from "../../begriffe/inbound-path-decision.ts";
-import { inboundElLocaleOf } from "../../elevenlabs/call-locale.ts";
+import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
 import { EL_RUECKFALL_PFAD } from "../inbound-bridges.ts";
 import {
   AUSGEHENDE_RUECKFALL_ENTSCHEIDUNG,
@@ -413,7 +413,7 @@ function sendAuflegen({ res, call }: { res: Antwort; call: AnrufOderLeer }, { re
 }
 
 async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps) {
-  const aufloesung = inboundElLocaleOf({ call });
+  const aufloesung = elevenlabsOutbound().inboundElLocaleOf({ call });
   const bundle = kundentext(aufloesung.language, (paket) => paket);
   return {
     text: bundle.inboundFehlersatz((await bereiche.mandant.tenantContext(call.tenantId)).ownerName),
