@@ -39,7 +39,7 @@ async function beendeterMandantMitNummer() {
   return welt;
 }
 
-const freigabeOffen = ({ store }) => store.tenantsPendingContractEndCleanup().some((tenant) => tenant.id === TENANT);
+const freigabeOffen = async ({ store }) => (await store.tenantsPendingContractEndCleanup()).some((tenant) => tenant.id === TENANT);
 
 test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - genau EIN Loeschversuch mit der richtigen Kennung", async () => {
   const welt = await beendeterMandantMitNummer();
@@ -54,7 +54,7 @@ test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - g
     sipRegistrar,
   });
 
-  assert.equal(freigabeOffen(welt), false);
+  assert.equal(await freigabeOffen(welt), false);
   assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED);
   assert.deepEqual(
     sipRegistrar.removeCalls,
@@ -74,7 +74,7 @@ test("E5-01 Positiv-Kontrolle: Vertragsende-Lauf OHNE sipRegistrar -> Freigabe b
     logger: fakeLogger(),
   });
 
-  assert.equal(freigabeOffen(welt), false);
+  assert.equal(await freigabeOffen(welt), false);
   assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED, "Freigabe laeuft unveraendert - der EL-Schritt ist rein additiv");
 });
 

@@ -68,7 +68,7 @@ async function hermesStarten(t, nummern, zustand = KUNDENZUSTAND.BEENDET) {
     log,
     planVon,
     lauf: (name) => planVon(name).lauf.lauf(),
-    freigabeOffen: () => store.tenantsPendingContractEndCleanup().some((eintrag) => eintrag.id === KUNDE),
+    freigabeOffen: async () => (await store.tenantsPendingContractEndCleanup()).some((eintrag) => eintrag.id === KUNDE),
   };
 }
 
@@ -80,7 +80,7 @@ test("Vertragsende: der Lauf contract-end gibt die Nummern über die hineingerei
 
   assert.deepEqual(aufrufe.freigaben, [KUNDE], "der Lauf contract-end ruft die hineingereichte Freigabe für den Mandanten mit beendetem Vertrag");
   assert.deepEqual(aufrufe.fehlgeschlagene, [KUNDE], "der Lauf contract-end gibt auch die fehlgeschlagenen Käufe über die hineingereichte Freigabe frei");
-  assert.equal(hermes.freigabeOffen(), false, "nach gelungener Freigabe ist kein Vermerk mehr offen");
+  assert.equal(await hermes.freigabeOffen(), false, "nach gelungener Freigabe ist kein Vermerk mehr offen");
 });
 
 test("Vertragsende: fehlt die hineingereichte Freigabe, bleibt die Freigabe offen mit Warnung", async (t) => {
@@ -88,7 +88,7 @@ test("Vertragsende: fehlt die hineingereichte Freigabe, bleibt die Freigabe offe
 
   await hermes.lauf(VERTRAGSENDE_LAUF);
 
-  assert.equal(hermes.freigabeOffen(), true, "ohne hineingereichte Freigabe bleibt numberReleasePending: true");
+  assert.equal(await hermes.freigabeOffen(), true, "ohne hineingereichte Freigabe bleibt numberReleasePending: true");
   const warnung = hermes.log.filter((zeile) => zeile.includes("[contract-end]") && zeile.includes("Freigabe offen"));
   assert.equal(warnung.length, 1, `erwartet genau eine Warnung „[contract-end] … Freigabe offen“, bekommen: ${JSON.stringify(hermes.log)}`);
 });

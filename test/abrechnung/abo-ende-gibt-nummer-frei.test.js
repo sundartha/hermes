@@ -219,7 +219,7 @@ function mitHermes({ abos, kopie }, ablauf) {
         nummernstatus: () => einzelwert(`SELECT status AS wert FROM number WHERE tenant_id = $1`),
         kontostatus: () => einzelwert(`SELECT status AS wert FROM tenant WHERE id = $1`),
         kontenImLogin: () => einzelwert(`SELECT count(*)::int AS wert FROM account WHERE tenant_id = $1`),
-        freigabeOffen: () => offeneFreigaben().some((eintrag) => eintrag.id === KUNDE_TENANT),
+        freigabeOffen: async () => (await offeneFreigaben()).some((eintrag) => eintrag.id === KUNDE_TENANT),
       });
     } finally {
       await hermes.schliessen();
@@ -263,7 +263,7 @@ test("Kriterium 7: Nichtzahlung ohne vorgemerkte Kündigung, Stripe meldet cance
     assert.deepEqual(h.anbieter.telnyxFreigaben, [ANBIETER_NUMMER_ID], "auch ohne vorgemerkte Kündigung gibt das Abo-Ende die Nummer frei");
     assert.equal(await h.nummernstatus(), "released");
     assert.equal(await h.kontostatus(), "suspended");
-    assert.equal(h.freigabeOffen(), false, "kein offener Vermerk nach gelungener Freigabe");
+    assert.equal(await h.freigabeOffen(), false, "kein offener Vermerk nach gelungener Freigabe");
     await keinLoginGeloescht(h);
   });
 });
@@ -307,13 +307,13 @@ test("Kriterium 9: antwortet Telnyx mit 500, bleibt die Nummer mit offenem Verme
     h.anbieter.telnyxAntwortet(HTTP_FEHLER);
     assert.equal((await h.sende(aboEnde())).status, HTTP_OK);
     assert.equal(await h.nummernstatus(), "active", "gescheiterte Freigabe: die Nummer bleibt active");
-    assert.equal(h.freigabeOffen(), true, "der Vermerk bleibt offen");
+    assert.equal(await h.freigabeOffen(), true, "der Vermerk bleibt offen");
 
     h.anbieter.telnyxAntwortet(HTTP_OK);
     await h.vertragsendeLauf();
 
     assert.equal(await h.nummernstatus(), "released", "der Lauf contract-end gibt die Nummer frei");
-    assert.equal(h.freigabeOffen(), false);
+    assert.equal(await h.freigabeOffen(), false);
     await keinLoginGeloescht(h);
   });
 });
@@ -325,7 +325,7 @@ test("Kriterium 9: läuft auf der Nummer ein Anruf, bleibt sie; der Lauf contrac
 
     assert.equal((await h.sende(aboEnde())).status, HTTP_OK);
     assert.equal(await h.nummernstatus(), "active", "während des Anrufs wird nicht freigegeben");
-    assert.equal(h.freigabeOffen(), true, "der Abo-Ende-Lauf vermerkt die offene Freigabe");
+    assert.equal(await h.freigabeOffen(), true, "der Abo-Ende-Lauf vermerkt die offene Freigabe");
 
     await h.vertragsendeLauf();
     assert.deepEqual(h.anbieter.telnyxFreigaben, [], "solange der Anruf läuft, geht keine Freigabe an Telnyx");
@@ -342,7 +342,7 @@ test("Kriterium 9: läuft auf der Nummer ein Anruf, bleibt sie; der Lauf contrac
 async function endeMitGescheiterterFreigabe(h) {
   h.anbieter.telnyxAntwortet(HTTP_FEHLER);
   assert.equal((await h.sende(aboEnde())).status, HTTP_OK);
-  assert.equal(h.freigabeOffen(), true, "Ausgangslage: Freigabe gescheitert, Vermerk offen");
+  assert.equal(await h.freigabeOffen(), true, "Ausgangslage: Freigabe gescheitert, Vermerk offen");
   h.anbieter.telnyxAntwortet(HTTP_OK);
   h.anbieter.freigabenVergessen();
   h.anbieter.setzeAbos([...beendetBeiStripe(), stripeAbo({ id: NEUES_ABO })]);
@@ -350,7 +350,7 @@ async function endeMitGescheiterterFreigabe(h) {
 
 async function nummerBleibtNachNeuemAbo(h) {
   assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "aktiv", "die Kopie zeigt das neue Abo");
-  assert.equal(h.freigabeOffen(), false, "der Abgleich des neuen Abos löscht den Vermerk");
+  assert.equal(await h.freigabeOffen(), false, "der Abgleich des neuen Abos löscht den Vermerk");
   await h.vertragsendeLauf();
   await h.vertragsendeLauf();
   assert.deepEqual(h.anbieter.telnyxFreigaben, [], "der Lauf contract-end gibt bei laufendem Abo nichts frei");
