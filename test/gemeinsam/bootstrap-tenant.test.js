@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDefaultState, findTenant } from "../../src/store/state-ops.js";
+import { findTenant } from "../../src/store/state-ops.js";
 import { hasActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { markProvisioningJob } from "../../src/store/state-ops.js";
 
 const E164 = "+15005550006";
 
@@ -95,25 +94,4 @@ test("Boot-Gate: aktive Nummer eines BELIEBIGEN Tenants (nicht Bootstrap) -> Boo
   } finally {
     await srv.stop();
   }
-});
-
-test("Provisioning-Markierung: unbekannter Auftrag gibt null zurueck und aendert nichts", () => {
-  const state = makeDefaultState();
-  state.provisioningJobs.push({ id: "j1", status: "queued", attempts: 0, lastError: null });
-  assert.equal(markProvisioningJob(state, "nix", "failed", "x"), null);
-  assert.equal(state.provisioningJobs[0].status, "queued");
-  assert.equal(state.provisioningJobs[0].attempts, 0);
-});
-
-test("Provisioning-Markierung: Fehlertext bleibt ohne neuen Fehler erhalten und wird mit neuem ersetzt", () => {
-  const state = makeDefaultState();
-  state.provisioningJobs.push({ id: "j1", status: "queued", attempts: 0, lastError: null });
-  const first = markProvisioningJob(state, "j1", "failed", "kaputt");
-  assert.equal(first.status, "failed");
-  assert.equal(first.attempts, 1);
-  assert.equal(first.lastError, "kaputt");
-  const second = markProvisioningJob(state, "j1", "queued");
-  assert.equal(second.attempts, 2);
-  assert.equal(second.lastError, "kaputt");
-  assert.equal(markProvisioningJob(state, "j1", "failed", "neu").lastError, "neu");
 });

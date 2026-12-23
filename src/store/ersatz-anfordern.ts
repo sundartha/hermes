@@ -14,7 +14,7 @@ const SPUR_MIT_ZEILE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job
   WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}' AND idempotency_key = $2`;
 const ERSATZ_LESEN_SQL = `SELECT *, coalesce(kauf_anspruch_bis > now(), false) AS anspruch_gilt FROM number WHERE tenant_id = $1 AND id = $2`;
 const ERSATZ_ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, $3, '${NUMBER_STATUS.PROVISIONING}', $4)`;
-const ERSATZ_WIEDER_OEFFNEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.PROVISIONING}' WHERE tenant_id = $1 AND id = $2`;
+const ERSATZ_WIEDER_OEFFNEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.PROVISIONING}' WHERE tenant_id = $1 AND id = $2 AND status IN ('${NUMBER_STATUS.FAILED}', '${NUMBER_STATUS.PROVISIONING}')`;
 const VERSUCH_SQL = `UPDATE provisioning_job SET attempts = attempts + 1 WHERE tenant_id = $1 AND id = $2 RETURNING ${AUFTRAG_SPALTEN}`;
 const OHNE_ERSATZ = "";
 
@@ -93,7 +93,7 @@ async function legeErsatzAn(client: Client, { tenantId, lauf }: Anspruchseingabe
 
 async function setzeErsatzFort(client: Client, { tenantId, lauf }: Anspruchseingabe, spur: Zeile) {
   const ersatzId = text(spur, "number_id");
-  await client.query(ERSATZ_WIEDER_OEFFNEN_SQL, [tenantId, ersatzId]);
+  if (!(await client.query(ERSATZ_WIEDER_OEFFNEN_SQL, [tenantId, ersatzId])).rowCount) return null;
   await anspruchSetzen(client, { tenantId, numberId: ersatzId, lauf });
   return { ersatzId, spur: await erste(client, VERSUCH_SQL, [tenantId, text(spur, "id")]) };
 }
@@ -107,12 +107,26 @@ export function macheErsatzAnfordern<N>(runner: Runner, zeileZuNummer: (zeile: Z
   async function anfordern(client: Client, eingabe: Anspruchseingabe): Promise<Ersatz<N>> {
     const { tenantId, maxNumbers } = eingabe;
     await sperren(client, tenantId);
-    const stand = await liesStand(client, eingabe);
-    const lebend = await lebendOhne(client, stand.ersatz ? text(stand.ersatz, "id") : OHNE_ERSATZ);
-    const entscheidung = ersatzEntscheidung(lage(stand, maxNumbers, lebend));
-    if (!entscheidung.ok) return { ergebnis: entscheidung };
-    if (entscheidung.wert === "fertig" && stand.ersatz) return { ergebnis: ok({ number: zeileZuNummer(stand.ersatz), purchase: false }) };
+    const entscheide = async () => {
+      const stand = await liesStand(client, eingabe);
+      const lebend = await lebendOhne(client, stand.ersatz ? text(stand.ersatz, "id") : OHNE_ERSATZ);
+      return { stand, entscheidung: ersatzEntscheidung(lage(stand, maxNumbers, lebend)) };
+    };
+    const fertig = ({ stand, entscheidung }: Awaited<ReturnType<typeof entscheide>>): Ersatz<N> | null => {
+      if (!entscheidung.ok) return { ergebnis: entscheidung };
+      if (entscheidung.wert === "fertig" && stand.ersatz) return { ergebnis: ok({ number: zeileZuNummer(stand.ersatz), purchase: false }) };
+      return null;
+    };
+    const erster = await entscheide();
+    const sofort = fertig(erster);
+    if (sofort) return sofort;
+    const { stand } = erster;
     const angelegt = stand.spur ? await setzeErsatzFort(client, eingabe, stand.spur) : await legeErsatzAn(client, eingabe, stand.alt);
+    if (!angelegt) {
+      const neu = fertig(await entscheide());
+      if (!neu) throw new Error("ersatzAnfordern: Ersatz nicht wieder zu oeffnen");
+      return neu;
+    }
     const nummer = await erste(client, ALT_LESEN_SQL, [tenantId, angelegt.ersatzId]);
     if (!nummer || !angelegt.spur) throw new Error("ersatzAnfordern: Ersatz nach dem Anlegen nicht lesbar");
     return { ergebnis: ok({ number: zeileZuNummer(nummer), purchase: true }), auftrag: alsAuftrag(angelegt.spur) };

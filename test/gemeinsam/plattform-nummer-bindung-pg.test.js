@@ -139,7 +139,8 @@ test("P5 (Prune-Regression, PM-12): Flush mit leerem Nummern-Slice des gebundene
   await store.plattformBindungenSchreiben();
   await store.save();
 
-  await store.nummernSql().nummerEntfernen({ tenantId: "t1", numberId: "n4" });
+  await db.query("SELECT set_config('app.current_tenant', 't1', false)");
+  await db.query("DELETE FROM number WHERE tenant_id = 't1' AND id = 'n4'");
 
   const remaining = (await db.query(`SELECT id FROM number WHERE id='n4'`)).rows;
   assert.equal(remaining.length, 0, "die Zeile wurde geprunt (DELETE, kein Trigger-Wurf)");

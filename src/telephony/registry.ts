@@ -13,15 +13,6 @@ import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import crypto from "node:crypto";
 
 export { CALL_CONTROL_EREIGNIS } from "./call-control-ereignis.ts";
-export { DIRECTIVE, say, sayWithVoiceId, hangup, redirect, dialSip } from "./directives.ts";
-export type {
-  VoiceProfile,
-  DialSipDirective,
-  GatherDirective,
-  HangupDirective,
-  RedirectDirective,
-  SayMitStimme,
-} from "./directives.ts";
 export { SPEAK_OUTCOME, ASSIGNABLE_COST_RECORD_TYPES, escapeXml, TS_HEADER };
 
 const fakeVoice = {
@@ -80,20 +71,6 @@ function pick(port: keyof AdapterTabellen, provider: string): unknown {
   if (impl === undefined)
     throw new Error(`Provider '${provider}' fuer Port '${port}' nicht unterstuetzt`);
   return impl;
-}
-
-export const CAPABILITY = Object.freeze({
-  PLAY_AUDIO_TTS: "playAudioTts",
-});
-
-const PROVIDER_CAPABILITIES: Readonly<Record<string, Readonly<Record<string, boolean>>>> = Object.freeze({
-  [PROVIDER.TELNYX]: Object.freeze({
-    [CAPABILITY.PLAY_AUDIO_TTS]: true,
-  }),
-});
-
-export function providerSupports(provider: string, capability: string): boolean {
-  return PROVIDER_CAPABILITIES[provider]?.[capability] === true;
 }
 
 export const voiceControl = (provider: string = DEFAULT_PROVIDER): typeof fakeVoice | typeof telnyxVoice => {

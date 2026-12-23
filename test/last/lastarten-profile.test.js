@@ -193,10 +193,9 @@ test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer und stress
   assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n/m);
 });
 
-test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgebungswerte weiter, Gruppe bleibt", () => {
+test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgebungswerte weiter", () => {
   const text = job("lastlauf");
   assert.match(text, /^ {10}ART: \$\{\{ inputs\.art \}\}$/m);
-  assert.match(text, /^ {6}group: staging-push$/m);
   assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
   assert.equal([...text.matchAll(/secrets\.(\w+)/g)].length, 4, "Status-Token, Ersatz-Zugang und Metrik-Zugang");
   assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);

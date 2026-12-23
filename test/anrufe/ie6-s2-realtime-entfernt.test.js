@@ -132,7 +132,7 @@ test("IE6-S2-5: Fristen-Lauf ohne Realtime-Sonderfall", { timeout: ZEITGRENZE_MS
 
 test("IE6-S2-6: Render fail-closed - unbekannte Direktive (stream) wirft, kein STREAM mehr im Enum", async () => {
   const { renderDirectives } = await import("../../src/telephony/adapters/telnyx/render.ts");
-  const direktiven = await import("../../src/telephony/directives.ts");
+  const direktiven = await import("../../src/begriffe/directives.ts");
   assert.throws(
     () => renderDirectives([{ kind: "stream", url: "wss://x", params: [] }]),
     /unbekannte Direktive: stream/,

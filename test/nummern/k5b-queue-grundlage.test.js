@@ -60,8 +60,6 @@ function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = fals
     },
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (s, id) => s.numbers.find((n) => n.id === id) ?? null,
     anrufstartHandler,

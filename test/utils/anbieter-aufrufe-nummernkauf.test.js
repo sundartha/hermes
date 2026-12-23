@@ -40,7 +40,7 @@ const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { createQueue } = await import("../../src/nummern/eingang.ts");
-const { NUMBER_STATUS, markProvisioningJob, recordProvisioningJob } = await import("../../src/store.js");
+const { NUMBER_STATUS } = await import("../../src/store.js");
 
 const ZAHLUNGSART_KARTE = "card";
 
@@ -129,8 +129,6 @@ async function aufbau() {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (s, id) => s.numbers.find((n) => n.id === id) ?? null,
   });

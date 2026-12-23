@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pruefen } from "../../scripts/el-nummern-registrierung.mjs";
-import { attachNumberRegistration, makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { withFetch } from "../helpers.js";
 
 const FALLBACK_ID = "phnum_fallback_global";
@@ -16,10 +16,9 @@ function seedZweiAktiveDids() {
   const state = makeDefaultState();
   registerTenant(state, "t_a");
   registerTenant(state, "t_b");
-  const numberA = { id: "num_a", tenantId: "t_a", provider: "telnyx", status: "active", e164: "+12025550101", providerNumberId: "pn_a" };
+  const numberA = { id: "num_a", tenantId: "t_a", provider: "telnyx", status: "active", e164: "+12025550101", providerNumberId: "pn_a", providerAgentPhoneNumberId: "phnum_a" };
   const numberB = { id: "num_b", tenantId: "t_b", provider: "telnyx", status: "active", e164: "+12025550102", providerNumberId: "pn_b" };
   state.numbers.push(numberA, numberB);
-  attachNumberRegistration(state, numberA.id, "phnum_a");
   return { state, numberA, numberB };
 }
 
@@ -29,7 +28,7 @@ function stubFetch(liste) {
 
 test("pruefen(): eine Registrierung ohne aktive Nummer ist Waise, auch mit dem Wert von ELEVENLABS_AGENT_PHONE_NUMBER_ID", async () => {
   const { state, numberA, numberB } = seedZweiAktiveDids();
-  attachNumberRegistration(state, numberB.id, "phnum_b");
+  numberB.providerAgentPhoneNumberId = "phnum_b";
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
     { phone_number: numberB.e164, phone_number_id: "phnum_b" },
@@ -41,7 +40,7 @@ test("pruefen(): eine Registrierung ohne aktive Nummer ist Waise, auch mit dem W
 
 test("pruefen() (Positiv-Kontrolle): alle DIDs registriert, keine fremde Registrierung -> Exit 0", async () => {
   const { state, numberA, numberB } = seedZweiAktiveDids();
-  attachNumberRegistration(state, numberB.id, "phnum_b");
+  numberB.providerAgentPhoneNumberId = "phnum_b";
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
     { phone_number: numberB.e164, phone_number_id: "phnum_b" },
@@ -52,7 +51,7 @@ test("pruefen() (Positiv-Kontrolle): alle DIDs registriert, keine fremde Registr
 
 test("pruefen() mit --nur=<numberId>: die Waisen-Pruefung laeuft trotzdem gegen ALLE aktiven DIDs, nicht nur die gewaehlte", async () => {
   const { state, numberA, numberB } = seedZweiAktiveDids();
-  attachNumberRegistration(state, numberB.id, "phnum_b");
+  numberB.providerAgentPhoneNumberId = "phnum_b";
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
     { phone_number: numberB.e164, phone_number_id: "phnum_b" },
@@ -69,7 +68,7 @@ test("pruefen() mit --nur=<numberId>: die Waisen-Pruefung laeuft trotzdem gegen 
 
 test("pruefen() Rotprobe: ohne den agentPhoneNumberId-Ausschluss waere die Rueckfall-Registrierung eine Waise", async () => {
   const { state, numberA, numberB } = seedZweiAktiveDids();
-  attachNumberRegistration(state, numberB.id, "phnum_b");
+  numberB.providerAgentPhoneNumberId = "phnum_b";
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
     { phone_number: numberB.e164, phone_number_id: "phnum_b" },
