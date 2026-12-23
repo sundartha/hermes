@@ -100,6 +100,8 @@ services:
         value: "DE"
       - key: PROVISIONING_REDRIVE_MAX_AGE_MS
         value: "0"
+      - key: NUMMERN_OHNE_KONTO_LOESCHEN
+        value: "false"
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_API_BASE

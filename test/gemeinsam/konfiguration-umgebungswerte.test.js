@@ -1001,6 +1001,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     geoDbPath: "",
     bootstrapE164: "",
     bootstrapProvider: "",
+    nummernOhneKontoLoeschen: false,
   });
 });
 
@@ -1035,6 +1036,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
     BOOTSTRAP_E164: "+4915100000002",
     BOOTSTRAP_PROVIDER: "telnyx",
+    NUMMERN_OHNE_KONTO_LOESCHEN: "true",
   });
   assert.deepEqual(ist.fehler, []);
   assert.deepEqual(ist.telephony, {
@@ -1069,6 +1071,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     geoDbPath: "/geo.db",
     bootstrapE164: "+4915100000002",
     bootstrapProvider: "telnyx",
+    nummernOhneKontoLoeschen: true,
   });
 });
 

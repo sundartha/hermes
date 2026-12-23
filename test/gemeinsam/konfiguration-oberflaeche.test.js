@@ -102,6 +102,7 @@ provisioning.geoDbPath
 provisioning.geoEnabled
 provisioning.maxNumbers
 provisioning.maxNumbersPerTenant
+provisioning.nummernOhneKontoLoeschen
 provisioning.provisioningCountry
 provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
