@@ -207,8 +207,8 @@ Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
 
 Der Abo-Checkout laesst Stripe die Umsatzsteuer berechnen
 (`src/billing/stripe.ts#createSubscriptionCheckoutSession`, `automatic_tax`).
-Die Tarifpreise (Quelle: `src/begriffe/plans.ts`) sind Nettopreise, die Steuer kommt
-obendrauf. Ein Merge erreicht nur Staging. **Vor dem ersten Produktions-Deploy,
+Die Tarifpreise (Quelle: `src/begriffe/plans.ts`) sind Endpreise, die Steuer ist
+darin enthalten. Ein Merge erreicht nur Staging. **Vor dem ersten Produktions-Deploy,
 der diesen Stand enthaelt**, auch wenn der Deploy einen anderen Anlass hat, ist
 alles abgehakt:
 
@@ -218,18 +218,16 @@ alles abgehakt:
   ist damit zu rechnen, dass Stripe die Sitzung ablehnt und keine neue Buchung
   durchkommt. Ohne Registrierung am Ort des Kunden berechnet Stripe null Steuer
   (https://docs.stripe.com/tax/set-up).
-- [ ] **Steuerverhalten "exklusiv"** fuer Starter, Pro und die
-  Einrichtungsposition, am Preis oder als Standard. "Automatisch" behandelt
-  Euro-Preise als inklusive, dann kommt die Steuer nicht obendrauf.
-- [ ] **AGB und Preisangaben umgestellt und die Website damit ausgeliefert**
-  (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
-  `apps/web/src/lib/i18n.js`, `apps/web/src/pages/index.astro`). Sie duerfen die
-  Betraege nicht mehr als Endpreise inklusive Umsatzsteuer nennen; gegenueber
-  Verbrauchern ist der Gesamtpreis mit Steuer zu nennen. Eigenes Issue.
+- [ ] **Steuerverhalten "inklusive"** fuer Starter, Pro und die
+  Einrichtungsposition, am Preis oder als Standard. Bei "exklusiv" kaeme die
+  Steuer obendrauf, und Pro kostete 11,89 EUR statt 9,99 EUR.
+- [ ] **AGB und Preisangaben auf der Website** nennen dieselben Betraege als
+  Endpreise (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
+  `apps/web/src/lib/i18n.js`, `apps/web/src/pages/index.astro`); gegenueber
+  Verbrauchern ist der Gesamtpreis mit Steuer zu nennen.
 - [ ] **Probe im Testmodus:** Eine Buchung Pro fuer eine deutsche Adresse zeigt
-  fuer den Tarif 9,99 EUR + 1,90 EUR USt = 11,89 EUR. Die einmalige
-  Einrichtungsposition wird getrennt besteuert und erhoeht die erste
-  Gesamtsumme.
+  fuer den Tarif 9,99 EUR, die Steuer ist darin enthalten. Die einmalige
+  Einrichtungsposition erhoeht die erste Gesamtsumme um ihren Endpreis.
 
 Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
 dahin koennen Probebuchungen dort scheitern.
