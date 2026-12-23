@@ -1,8 +1,8 @@
 import { START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts";
+import { jeMandantMitArbeit } from "./mandant-arbeit.js";
 
 const SPERRE_NEHMEN_SQL = `SELECT pg_try_advisory_lock($1, $2) AS erhalten`;
 const SPERRE_GEBEN_SQL = `SELECT pg_advisory_unlock($1, $2)`;
-const MANDANT_SETZEN_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 
 export function mitStartSperre(runner, routine, arbeit) {
   return runner.withClient(async (client) => {
@@ -17,23 +17,16 @@ export function mitStartSperre(runner, routine, arbeit) {
   });
 }
 
-async function mandantHatNummer(client, mandantId) {
-  await client.query("BEGIN");
-  try {
-    await client.query(MANDANT_SETZEN_SQL, [mandantId]);
-    const { rows } = await client.query(`SELECT 1 FROM number LIMIT 1`);
-    return rows.length > 0;
-  } finally {
-    await client.query("ROLLBACK");
-  }
-}
+const NUMMER_SQL = `SELECT 1 FROM number LIMIT 1`;
+const NUMMER_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM number) THEN '-infinity'::timestamptz END AS ab`;
 
-export function nummernVorhanden(runner) {
-  return runner.withClient(async (client) => {
-    const { rows } = await client.query(`SELECT id FROM tenant`);
-    for (const { id } of rows) {
-      if (await mandantHatNummer(client, id)) return true;
-    }
-    return false;
+export async function nummernVorhanden(runner) {
+  const ergebnisse = await jeMandantMitArbeit(runner, {
+    art: "nummer",
+    bis: "infinity",
+    arbeit: async (client) => (await client.query(NUMMER_SQL)).rows.length > 0,
+    naechstesSql: NUMMER_NAECHSTES_SQL,
+    genug: (hatNummer) => hatNummer,
   });
+  return ergebnisse.some(Boolean);
 }
