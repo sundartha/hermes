@@ -6,7 +6,7 @@ import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { runCancellationMailSweep, runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
@@ -25,6 +25,8 @@ const KONFIG = Object.freeze({
 });
 const PERIODENBEGINN = 1_893_456_000;
 const PERIODENENDE = 1_896_134_400;
+const OFFENE_KUENDIGUNGSMAIL_SQL =
+  "UPDATE tenant SET cancellation_mail_pending = true, cancellation_mail_received_at = now(), stripe_cancel_at_period_end = true WHERE id = $1";
 const VERMERKE_SQL = "SELECT cancellation_mail_pending, number_release_pending FROM tenant WHERE id = $1";
 const VERMERK_IN_WHERE = /\bFROM\s+tenant\b[\s\S]*\bWHERE\b[\s\S]*\b(cancellation_mail_pending|number_release_pending)\b/i;
 const KUENDIGUNGSMAIL_SCHREIBEN = /^\s*UPDATE\s+tenant\s+SET\s+cancellation_mail_pending\b/i;
@@ -43,7 +45,7 @@ function runnerFuer(db, vorQuery = () => {}) {
 }
 
 async function instanz(runner) {
-  const speicher = makePgStore(runner);
+  const speicher = makePgStoreMitSperre(runner);
   await speicher.init();
   return speicher;
 }
@@ -254,7 +256,7 @@ for (const [lauf, art, vorbereiten, starten] of [
   [
     "Mail-Lauf",
     "cancellation_mail_pending",
-    (tenant) => gemeinsam.query("UPDATE tenant SET cancellation_mail_pending = true, cancellation_mail_received_at = now() WHERE id = $1", [tenant]),
+    (tenant) => gemeinsam.query(OFFENE_KUENDIGUNGSMAIL_SQL, [tenant]),
     (speicher) => mailLauf(speicher, postfach()),
   ],
   [
@@ -330,7 +332,7 @@ test("Mail-Lauf: scheitert das Zurücksetzen des Vermerks nach dem Versand, steh
       if (zustand.kaputt && KUENDIGUNGSMAIL_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
     }),
   );
-  await gemeinsam.query("UPDATE tenant SET cancellation_mail_pending = true, cancellation_mail_received_at = now() WHERE id = $1", [tenant]);
+  await gemeinsam.query(OFFENE_KUENDIGUNGSMAIL_SQL, [tenant]);
 
   const logger = protokoll();
   const post = postfach();
