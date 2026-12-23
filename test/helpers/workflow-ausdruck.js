@@ -89,6 +89,17 @@ export function textMitAusdruecken(vorlage, kontext, status = GRUEN) {
     .join("");
 }
 
+export function gruppe(concurrency, kontext) {
+  return textMitAusdruecken(concurrency.group, kontext);
+}
+
+export function brichtAb(concurrency, kontext) {
+  const wert = concurrency["cancel-in-progress"];
+  if (wert === undefined) return false;
+  if (typeof wert === "string" && /^\s*\$\{\{[\s\S]*\}\}\s*$/.test(wert)) return Boolean(auswerten(wert, kontext));
+  return wert === true || wert === "true";
+}
+
 export function umgebungVon(schritt, kontext, status = GRUEN) {
   return Object.fromEntries(Object.entries(schritt.env ?? {}).map(([name, wert]) => [name, textMitAusdruecken(wert, kontext, status)]));
 }

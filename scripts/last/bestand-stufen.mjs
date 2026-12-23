@@ -30,18 +30,28 @@ export function kundenJeTeil(stufe) {
   return GLEICHZEITIG * Math.floor(LAUFZEIT_TEIL_S / dauerJeKunde(stufe));
 }
 
-export function teileVon(stufe) {
+export function vorigeStufe(stufe) {
+  const namen = Object.keys(STUFEN);
+  return namen[namen.indexOf(stufe) - 1];
+}
+
+export function sollAnrufe(stufe, kundenVorher) {
+  const { kunden, anrufe } = STUFEN[stufe];
+  const anrufeVorher = STUFEN[vorigeStufe(stufe)]?.anrufe ?? 0;
+  return kundenVorher * anrufeVorher + (kunden - kundenVorher) * anrufe;
+}
+
+export function teileVon(stufe, kundenVorher = 0) {
   const { kunden } = STUFEN[stufe];
   const jeTeil = kundenJeTeil(stufe);
   const teile = [];
-  for (let kundenAb = 0; kundenAb < kunden; kundenAb += jeTeil) {
+  for (let kundenAb = kundenVorher; kundenAb < kunden; kundenAb += jeTeil) {
     teile.push({ teil: teile.length, kundenAb, kunden: Math.min(jeTeil, kunden - kundenAb) });
   }
   return teile;
 }
 
-export function szenarioFuer({ stufe, teil }) {
-  const { kunden } = teileVon(stufe)[teil];
+export function szenarioFuer({ kunden }) {
   return {
     executor: "shared-iterations",
     iterations: kunden,
