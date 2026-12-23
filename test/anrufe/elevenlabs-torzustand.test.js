@@ -11,6 +11,7 @@ const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.j
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { elevenLabsLookupAvailableFor } = await import("../../src/research/registry.ts");
 const { openingLineHash } = await import("../../src/store/state-ops.js");
+const { planProfileFor } = await import("../../src/begriffe/plans.ts");
 
 const VARIABLE = "consult_available";
 const OFFEN = "available";
@@ -98,29 +99,35 @@ describe("Torzustand der Recherche: der Wert folgt der Torkette", () => {
     return variablen[LOOKUP_VARIABLE];
   };
 
-  it("Per-Tenant-Recht allowLookup gesetzt -> available", async () => {
-    assert.equal(await lookupZustandBei({ profil: { allowLookup: true } }), OFFEN);
+  for (const tarif of ["starter", "business"]) {
+    it(`Konto mit Tarif ${tarif} beginnt einen ausgehenden Anruf -> available`, async () => {
+      assert.equal(await lookupZustandBei({ profil: { ...planProfileFor(tarif) } }), OFFEN);
+    });
+  }
+
+  it("gespeichertes Profil traegt noch allowLookup: false -> trotzdem available", async () => {
+    assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter"), allowLookup: false } }), OFFEN);
   });
 
-  it("Per-Tenant-Recht NICHT gesetzt -> unavailable (Auflage B4, Default AUS)", async () => {
-    assert.equal(await lookupZustandBei({ profil: { allowConsult: true } }), ZU);
+  it("Konto ohne gespeichertes Profil -> available", async () => {
+    assert.equal(await lookupZustandBei({ profil: null }), OFFEN);
   });
 
-  it("Deckel erreicht (lookupLog voll) -> unavailable trotz Recht", async () => {
+  it("Deckel erreicht (lookupLog voll) -> unavailable", async () => {
     const call = pinCallMitZeile();
     call.lookupLog = [
       { seq: 0, query: "a", askedAt: "2026-08-19T00:00:00Z" },
       { seq: 1, query: "b", askedAt: "2026-08-19T00:00:10Z" },
     ];
-    assert.equal(await lookupZustandBei({ profil: { allowLookup: true }, call }), ZU);
+    assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter") }, call }), ZU);
   });
 
-  it("ohne verdrahtetes Tor -> unavailable, obwohl das Profil das Recht traegt", async () => {
+  it("ohne verdrahtetes Tor -> unavailable", async () => {
     const variablen = await sendeAnrufstart({
       makeElevenLabsOutbound,
       consultAllowedForCall,
       lookupAvailableFor: undefined,
-      store: pinStore({ profil: { allowLookup: true } }),
+      store: pinStore({ profil: { ...planProfileFor("starter") } }),
     });
     assert.equal(variablen[LOOKUP_VARIABLE], ZU);
   });

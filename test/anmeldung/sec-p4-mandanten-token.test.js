@@ -83,8 +83,8 @@ function p4Seed() {
       }),
     ],
     profiles: {
-      [BOOTSTRAP_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null },
-      [FOREIGN_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null },
+      [BOOTSTRAP_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null },
+      [FOREIGN_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null },
     },
   });
 }

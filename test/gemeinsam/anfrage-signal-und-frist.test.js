@@ -127,7 +127,7 @@ async function exaSuche(fetchImpl) {
   const fristen = await withConfigOverrides(EXA, () =>
     mitKurzerFrist(async () => {
       ergebnis = await withFetch(fetchImpl, () =>
-        inCallSearchProvider({ tenantAllows: true }).searchFacts({ query: "x", timeoutMs: EXA_FRIST_MS }),
+        inCallSearchProvider().searchFacts({ query: "x", timeoutMs: EXA_FRIST_MS }),
       );
     }),
   );

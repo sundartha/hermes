@@ -53,7 +53,7 @@ function werkzeugSeed() {
       }),
       seedCall({ ...aktiv, id: OUTBOUND_CALL_ID, elevenlabsConversationId: OUTBOUND_CONV_ID }),
     ],
-    profiles: { [BOOTSTRAP_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null } },
+    profiles: { [BOOTSTRAP_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null } },
   });
 }
 
