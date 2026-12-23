@@ -467,7 +467,6 @@ export {
   normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
-  openOutageAlert,
   openPlatformBindingByPurpose,
   recordProvisioningJob,
   registerTenant,

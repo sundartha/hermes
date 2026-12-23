@@ -17,6 +17,7 @@ import { INBOUND_EL_GRUND } from "../../src/elevenlabs/inbound-uebergabe-geschei
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { BASE_ENV, seedCall } from "../helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
+import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const NOW_ISO = "2026-09-17T12:00:00Z";
@@ -146,22 +147,17 @@ function boundSender() {
   }];
 }
 
-function makeStore({ calls = [], outageAlerts = [], platformNumberUse = boundSender() } = {}) {
-  const state = { calls, outageAlerts, platformNumberUse };
-  return {
-    state,
-    load: () => state,
-    save: () => {},
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-  };
+async function makeStore({ calls = [], outageAlerts = [], platformNumberUse = boundSender() } = {}) {
+  const speicher = await ausfallSpeicher({ calls, outageAlerts, zustand: { platformNumberUse } });
+  return Object.assign(speicher.store, { marken: speicher.marken });
 }
 
 function markerListe(store) {
-  return store.load().outageAlerts;
+  return store.marken();
 }
 
-function markerMitCode(store, code) {
-  return markerListe(store).find((marker) => marker.code === code);
+async function markerMitCode(store, code) {
+  return (await markerListe(store)).find((marker) => marker.code === code);
 }
 
 function makeSpies() {
@@ -204,9 +200,14 @@ function captureLog() {
   };
 }
 
-function makeFinishStore(state, spies) {
+async function makeFinishStore(state, spies) {
+  const { outageAlerts, ...kopie } = state;
+  const ausfall = await ausfallSpeicher({ calls: kopie.calls, outageAlerts, zustand: kopie });
   return {
     state,
+    marken: ausfall.marken,
+    ausfallSql: () => ausfall.store.ausfallSql(),
+    exportTenantDataGelesen: () => ausfall.store.exportTenantDataGelesen(),
     load: () => state,
     withStoreLock: (fn) => Promise.resolve().then(fn),
     releaseOutboundReserve: async () => {},
@@ -299,7 +300,7 @@ test("IEX-B1-2 (PFLICHT, R2): Auflegen in der Wartephase erzeugt KEINEN Alarm - 
 
 test("IEX-B1-3: gesunde Inbound-Reihe schliesst die offene Klasse als erholt - ueber den echten Sweep", async () => {
   const spies = makeSpies();
-  const store = makeStore({
+  const store = await makeStore({
     calls: gebundenCalls(),
     outageAlerts: [offenerMarker(INBOUND_EL_OUTAGE_CODE)],
   });
@@ -308,14 +309,14 @@ test("IEX-B1-3: gesunde Inbound-Reihe schliesst die offene Klasse als erholt - u
   log.restore();
   assert.equal(spies.auditCalls.length, 1, "genau eine Audit-Zeile");
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
-  assert.ok(markerListe(store)[0].closedAt, "der Inbound-Marker ist geschlossen");
+  assert.ok((await markerListe(store))[0].closedAt, "der Inbound-Marker ist geschlossen");
   assert.equal(spies.mailCalls.length, 0);
   assert.equal(spies.smsCalls.length, 0);
 });
 
 test("IEX-B1-4 (R4): Outbound- und Inbound-Klasse fuehren getrennte Marker", async () => {
   const spiesInbound = makeSpies();
-  const inboundStore = makeStore({
+  const inboundStore = await makeStore({
     calls: [...rueckfallCalls(), ...outboundNotPlacedCalls()],
     outageAlerts: [
       offenerMarker(OUTBOUND_BUCKET, { reportedAt: NOW_ISO, lastAttemptAt: NOW_ISO }),
@@ -336,11 +337,11 @@ test("IEX-B1-4 (R4): Outbound- und Inbound-Klasse fuehren getrennte Marker", asy
   assert.equal(spiesInbound.vorfaelle[0].id, INBOUND_EL_OUTAGE_CODE);
   assert.equal(spiesInbound.mailCalls.length, 0);
   assert.equal(spiesInbound.smsCalls.length, 0);
-  const outboundMarker = markerMitCode(inboundStore, OUTBOUND_BUCKET);
-  assert.equal(outboundMarker.reportedAt, NOW_ISO, "der Outbound-Marker bleibt unberuehrt");
+  const outboundMarker = await markerMitCode(inboundStore, OUTBOUND_BUCKET);
+  assert.equal(outboundMarker.reportedAt, new Date(NOW_ISO).toISOString(), "der Outbound-Marker bleibt unberuehrt");
 
   const spiesOutbound = makeSpies();
-  const outboundStore = makeStore({
+  const outboundStore = await makeStore({
     calls: [...rueckfallCalls(), ...outboundNotPlacedCalls()],
     outageAlerts: [
       offenerMarker(INBOUND_EL_OUTAGE_CODE, { reportedAt: NOW_ISO, lastAttemptAt: NOW_ISO }),
@@ -360,13 +361,13 @@ test("IEX-B1-4 (R4): Outbound- und Inbound-Klasse fuehren getrennte Marker", asy
   assert.equal(spiesOutbound.vorfaelle.length, 1, "der Outbound-Alarm laeuft trotz entprelltem Inbound-Marker");
   const outboundBody = spiesOutbound.vorfaelle[0].text;
   assert.ok(outboundBody.includes(`klasse=${OUTBOUND_BUCKET}`), outboundBody);
-  const inboundMarker = markerMitCode(outboundStore, INBOUND_EL_OUTAGE_CODE);
-  assert.equal(inboundMarker.reportedAt, NOW_ISO, "der Inbound-Marker bleibt unberuehrt");
+  const inboundMarker = await markerMitCode(outboundStore, INBOUND_EL_OUTAGE_CODE);
+  assert.equal(inboundMarker.reportedAt, new Date(NOW_ISO).toISOString(), "der Inbound-Marker bleibt unberuehrt");
 });
 
 test("IEX-B1-5 (I4): INBOUND_OUTAGE_ALERT_WINDOW_MS=0 schaltet die Regel vollstaendig ab", async () => {
   const aus = makeSpies();
-  const ausStore = makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
+  const ausStore = await makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
   const logA = captureLog();
   await reportSystematicOutage({
     store: ausStore,
@@ -378,12 +379,12 @@ test("IEX-B1-5 (I4): INBOUND_OUTAGE_ALERT_WINDOW_MS=0 schaltet die Regel vollsta
   });
   logA.restore();
   assert.equal(aus.auditCalls.length, 0, "OFF darf keine Audit-Zeile erzeugen");
-  assert.equal(markerListe(ausStore).length, 0, "OFF darf keinen Marker anlegen");
+  assert.equal((await markerListe(ausStore)).length, 0, "OFF darf keinen Marker anlegen");
   assert.equal(aus.mailCalls.length, 0);
   assert.equal(aus.smsCalls.length, 0);
 
   const an = makeSpies();
-  const anStore = makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
+  const anStore = await makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
   const logB = captureLog();
   await reportSystematicOutage({
     store: anStore,
@@ -394,11 +395,11 @@ test("IEX-B1-5 (I4): INBOUND_OUTAGE_ALERT_WINDOW_MS=0 schaltet die Regel vollsta
     mailer: an.mailer,
   });
   logB.restore();
-  assert.equal(markerListe(anStore).length, 1);
-  assert.equal(markerListe(anStore)[0].code, INBOUND_EL_OUTAGE_CODE);
+  assert.equal((await markerListe(anStore)).length, 1);
+  assert.equal((await markerListe(anStore))[0].code, INBOUND_EL_OUTAGE_CODE);
 
   const ohneBlatt = makeSpies();
-  const ohneBlattStore = makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
+  const ohneBlattStore = await makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
   const logC = captureLog();
   await reportSystematicOutage({
     store: ohneBlattStore,
@@ -410,21 +411,22 @@ test("IEX-B1-5 (I4): INBOUND_OUTAGE_ALERT_WINDOW_MS=0 schaltet die Regel vollsta
   });
   logC.restore();
   assert.equal(ohneBlatt.auditCalls.length, 0, "fehlendes Fenster ist fail-closed (aus)");
-  assert.equal(markerListe(ohneBlattStore).length, 0);
+  assert.equal((await markerListe(ohneBlattStore)).length, 0);
 });
 
 test("IEX-B1-6 (Verdrahtung): ein gescheiterter EL-Inbound-Anruf loest den Melder ueber den ECHTEN finishCall-Pfad aus", async () => {
   const spies = finishSpies();
   const call = elInboundCall({ id: "call_finish_rf", endedAt: ENDE_ISO[2], elFallbackAt: ENDE_ISO[2] });
   const state = { calls: [call], outageAlerts: [], platformNumberUse: boundSender() };
-  const store = makeFinishStore(state, spies);
+  const store = await makeFinishStore(state, spies);
   const log = captureLog();
   await makeFinish({ store, spies }).finishCall(call);
   log.restore();
+  const marken = await store.marken();
   const outageAudits = spies.auditCalls.filter((eintrag) => eintrag.action === "outage_detected");
   assert.equal(outageAudits.length, 1, "der Melder muss ueber finishCall genau einmal urteilen (K0/Erstbefund)");
-  assert.equal(state.outageAlerts.length, 1, "ein durabler Marker entsteht");
-  assert.equal(state.outageAlerts[0].code, INBOUND_EL_OUTAGE_CODE);
+  assert.equal(marken.length, 1, "ein durabler Marker entsteht");
+  assert.equal(marken[0].code, INBOUND_EL_OUTAGE_CODE);
 
   const spiesOk = finishSpies();
   const okCall = elInboundCall({
@@ -435,10 +437,11 @@ test("IEX-B1-6 (Verdrahtung): ein gescheiterter EL-Inbound-Anruf loest den Melde
   });
   const okState = { calls: [okCall], outageAlerts: [], platformNumberUse: boundSender() };
   const logOk = captureLog();
-  await makeFinish({ store: makeFinishStore(okState, spiesOk), spies: spiesOk }).finishCall(okCall);
+  const okStore = await makeFinishStore(okState, spiesOk);
+  await makeFinish({ store: okStore, spies: spiesOk }).finishCall(okCall);
   logOk.restore();
   assert.equal(spiesOk.auditCalls.filter((eintrag) => eintrag.action.startsWith("outage_")).length, 0);
-  assert.equal(okState.outageAlerts.length, 0, "kein Marker ohne Ausfall");
+  assert.equal((await okStore.marken()).length, 0, "kein Marker ohne Ausfall");
 });
 
 test("IEX-B1-7 (O3/I3): der Inbound-Alarm erzeugt KEINE Tenant- oder Owner-Nachricht", async () => {
@@ -450,7 +453,7 @@ test("IEX-B1-7 (O3/I3): der Inbound-Alarm erzeugt KEINE Tenant- oder Owner-Nachr
     outageAlerts: [offenerMarker(INBOUND_EL_OUTAGE_CODE)],
     platformNumberUse: boundSender(),
   };
-  const store = makeFinishStore(state, spies);
+  const store = await makeFinishStore(state, spies);
   const log = captureLog();
   await makeFinish({ store, spies }).finishCall(ausloeser);
   log.restore();
@@ -467,7 +470,7 @@ test("IEX-B1-7 (O3/I3): der Inbound-Alarm erzeugt KEINE Tenant- oder Owner-Nachr
 
 test("IEX-B1-8 (I2/R7): der Alarm-Body der Inbound-Klasse ist PII-frei und nennt SEIN Fenster", async () => {
   const spies = makeSpies();
-  const store = makeStore({
+  const store = await makeStore({
     calls: rueckfallCalls(),
     outageAlerts: [offenerMarker(INBOUND_EL_OUTAGE_CODE)],
   });

@@ -64,9 +64,9 @@ test("ausfall-bereich: nach dem Öffnen läuft die Operation über SQL, Urteil u
   ]);
 });
 
-test("ausfall-bereich: ohne SQL-Speicher und für Operationen ohne SQL-Form gilt der JSON-Pfad", async () => {
+test("ausfall-bereich: ohne SQL-Speicher lehnt jede Operation ab, nur holdKandidaten liest weiter die Nummern", async () => {
   const ohne = speicherBereiche(speicherMit(undefined)).ausfall;
-  assert.equal(await ohne.offenerMarker({ code: "x" }), undefined);
+  await assert.rejects(Promise.resolve().then(() => ohne.offenerMarker({ code: "x" })));
   const mitSql = speicherBereiche(speicherMit(() => ({}))).ausfall;
   assert.deepEqual(await mitSql.holdKandidaten({ nowMs: 1, istKandidat: () => true }), []);
 });

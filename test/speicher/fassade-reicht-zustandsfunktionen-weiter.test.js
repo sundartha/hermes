@@ -39,7 +39,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "normalizePrivateNumber",
   "numberBusyReason",
   "numbersDueForMonthMeter",
-  "openOutageAlert",
   "openPlatformBindingByPurpose",
   "recordProvisioningJob",
   "registerTenant",
@@ -59,7 +58,6 @@ const BISHER_WEITERGEREICHT = ["classifyCallTime", "SUBSCRIPTION_PATCH_FIELDS"];
 const NUR_IM_SPEICHER_GEBRAUCHT = [
   "applyOwnerIdentity",
   "canTransitionNumber",
-  "claimOutageAlert",
   "actionItemKey",
   "failedNumberCount",
   "redriveAgeHoldReason",
