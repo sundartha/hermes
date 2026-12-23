@@ -18,6 +18,7 @@ const TEST_PAYMENT_METHOD = "pm_card_visa";
 const SMOKE_TENANT = "t_smoke";
 const SMOKE_CONNECTION_ID = "smoke_conn";
 const SMOKE_MAX_NUMBERS = 1;
+const SMOKE_LAUF = "smoke_lauf";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const CUSTOMERS_PATH = "/v1/customers";
 
@@ -58,6 +59,15 @@ function report(smokePass, lines) {
   process.exit(smokePass ? 0 : 1);
 }
 
+function nurImSpeicher(number) {
+  return {
+    preisMerken: async ({ cents }) => Object.assign(number, { monthlyCostCents: cents }),
+    nummerAktivieren: async ({ e164, providerNumberId }) =>
+      Object.assign(number, { status: NUMBER_STATUS.ACTIVE, e164, providerNumberId }),
+    nummerScheitern: async () => Object.assign(number, { status: NUMBER_STATUS.FAILED }),
+  };
+}
+
 async function main() {
   if (!isTestKey(config.billing.stripeSecretKey)) {
     report(false, ["STRIPE_SECRET_KEY fehlt oder ist KEIN sk_test_-Key (fail-closed, nie live)"]);
@@ -81,11 +91,13 @@ async function main() {
   });
   if (!requested.ok) report(false, [`requestNumber fehlgeschlagen: ${requested.fehler}`]);
 
+  const { number } = requested.wert;
   const result = await provisionNumber(
-    state,
+    nurImSpeicher(number),
     { provisioner: fakeProvisioner() },
     {
-      numberId: requested.wert.number.id,
+      number,
+      lauf: SMOKE_LAUF,
       countryCode: kauflandFuer(config.provisioning.provisioningCountry),
       connectionId: SMOKE_CONNECTION_ID,
     },

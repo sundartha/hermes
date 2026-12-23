@@ -129,7 +129,7 @@ test("F3: ein gescheiterter Auftrag steht trotz scheiterndem Gesamt-Flush als fa
   assert.deepEqual(await auftragZeilen(MANDANT_AUFTRAG), [{ id: aufbau.auftrag.id, status: "failed", last_error: "Anbieter nicht erreichbar" }]);
 });
 
-test("F4: scheitert das Sichern nach einem Bestellfehler, steht die Warnzeile im Log und der Bestellfehler wird trotzdem geworfen", async () => {
+test("F4: laesst sich failed an der Nummer nicht schreiben, wird der Bestellfehler geworfen, und das Log sagt, dass die Nummer provisioning bleibt", async () => {
   const aufbau = await mandantAnlegen(MANDANT_SICHERN_BESTELL);
   const provisioner = anbieter({ orderNumber: async () => { throw new Error("Anbieter lehnt ab"); } });
   const entsperren = await sperreBei(MANDANT_SICHERN_BESTELL, "number", "NEW.status = 'failed'");
@@ -139,7 +139,8 @@ test("F4: scheitert das Sichern nach einem Bestellfehler, steht die Warnzeile im
   warnungen.mock.restore();
   await entsperren();
 
-  assert.match(meldungen(warnungen), new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${aufbau.nummer.id}: .*gesperrt`));
+  assert.match(meldungen(warnungen), new RegExp(`number=${aufbau.nummer.id}: .*gesperrt.*provisioning`));
+  assert.deepEqual((await nummerZeilen(MANDANT_SICHERN_BESTELL)).map((zeile) => zeile.status), ["provisioning"]);
 });
 
 test("F4: laesst sich failed am Auftrag nicht schreiben, steht das im Log, der Auftrag bleibt offen und der Auftragsfehler wird trotzdem geworfen", async () => {

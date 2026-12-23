@@ -71,7 +71,7 @@ const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
-const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
+const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { config: hermesConfig } = await import("../../src/config.ts");
 const telephonie = hermesConfig.telephony;
@@ -185,7 +185,7 @@ function einrichtungOhneHold(speicher) {
       const nummer = state.numbers.find((n) => n.tenantId === "t_steuerung");
       const zustandVorDemKauf = nummer?.status;
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
-      await handleProvisionJob(state, { payload: { numberId: nummer?.id } }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
+      await kaufAn(speicher)({ numberId: nummer?.id, tenantId: nummer?.tenantId }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
       lauf.resolve(zustandVorDemKauf);
     },
   };
