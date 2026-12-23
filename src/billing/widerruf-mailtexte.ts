@@ -1,0 +1,76 @@
+import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
+import { datumFormat } from "./cancellation-mail.ts";
+import type { Widerruf } from "./widerruf-erklaerung.ts";
+
+export function eingangsZeit({ eingegangenAt, sprache }: Pick<Widerruf, "eingegangenAt" | "sprache">): string {
+  const zeit = datumFormat(sprache, true).format(eingegangenAt);
+  return sprache === "en" ? `${zeit} (German time)` : `${zeit} Uhr (deutsche Zeit)`;
+}
+
+interface MailInhalt {
+  subject: string;
+  text: string;
+}
+
+function bestaetigungDeutsch(widerruf: Widerruf, impressumUrl: string): MailInhalt {
+  const { name, vertrag, email } = widerruf;
+  return {
+    subject: "Eingangsbestätigung deines Widerrufs",
+    text: [
+      `Hallo ${name},`,
+      "",
+      "wir haben deinen Widerruf erhalten.",
+      "",
+      `Eingegangen am ${eingangsZeit(widerruf)}`,
+      "",
+      "Inhalt deiner Erklärung:",
+      "Hiermit widerrufe ich den folgenden Vertrag mit der Sundartha UG (haftungsbeschränkt).",
+      `Name: ${name}`,
+      `Vertrag: ${vertrag}`,
+      `E-Mail-Adresse: ${email}`,
+      "",
+      "Steht dir eine Rückzahlung zu, bekommst du sie spätestens 14 Tage nach diesem Eingang.",
+      "",
+      `Hast du diesen Widerruf nicht abgeschickt oder eine Frage dazu? Dann schreib uns an ${KONTAKT_ADRESSE}.`,
+      "",
+      "Viele Grüße",
+      "Sundartha, Anbieter des Telefon-Assistenten Hermes",
+      `Anbieterangaben: ${impressumUrl}`,
+    ].join("\n"),
+  };
+}
+
+function bestaetigungEnglisch(widerruf: Widerruf, impressumUrl: string): MailInhalt {
+  const { name, vertrag, email } = widerruf;
+  return {
+    subject: "We received your withdrawal",
+    text: [
+      `Hello ${name},`,
+      "",
+      "we have received your withdrawal.",
+      "",
+      `Received on ${eingangsZeit(widerruf)}`,
+      "",
+      "Content of your statement:",
+      "I hereby withdraw from the following contract with Sundartha UG (haftungsbeschränkt).",
+      `Name: ${name}`,
+      `Contract: ${vertrag}`,
+      `Email address: ${email}`,
+      "",
+      "If you are due a refund, you will get it no later than 14 days after we received your withdrawal.",
+      "",
+      `You did not send this withdrawal, or you have a question about it? Write to us at ${KONTAKT_ADRESSE}.`,
+      "",
+      "Kind regards",
+      "Sundartha, provider of the phone assistant Hermes",
+      `Provider information: ${impressumUrl}`,
+    ].join("\n"),
+  };
+}
+
+export function bestaetigungsMail(widerruf: Widerruf, publicUrl: string): MailInhalt {
+  const impressumUrl = `${publicUrl}/impressum`;
+  return widerruf.sprache === "en"
+    ? bestaetigungEnglisch(widerruf, impressumUrl)
+    : bestaetigungDeutsch(widerruf, impressumUrl);
+}

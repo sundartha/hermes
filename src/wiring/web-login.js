@@ -26,6 +26,7 @@ import {
   runContractEndCleanupSweep,
   runStuendlicherAbgleich,
   runCancellationMailSweep,
+  mountWiderruf,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
@@ -38,6 +39,18 @@ import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
 const limitJeInstanz = () =>
   anteiligesLimit(globaleConfig.safety.rateLimitPerMin, globaleConfig.safety.serverInstanzen);
+
+const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
+
+function verdrahteWiderruf({ app, runner, mailer, config }) {
+  mountWiderruf({
+    app,
+    runner,
+    mailer,
+    publicUrl: config.server.publicUrl,
+    versucheJeFenster: anteiligesLimit(WIDERRUF_VERSUCHE_JE_FENSTER, globaleConfig.safety.serverInstanzen),
+  });
+}
 
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
@@ -185,6 +198,7 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
+  verdrahteWiderruf({ app, runner: portalRunner, mailer, config });
 
   if (isSelfServiceLive(config)) {
     app.use(

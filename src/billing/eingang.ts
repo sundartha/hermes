@@ -47,6 +47,7 @@ export {
   seitenSprache,
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
+export { mountWiderruf } from "./widerruf.ts";
 export {
   anrufFuehrtTelnyxSip,
   elBelegBetrag,
