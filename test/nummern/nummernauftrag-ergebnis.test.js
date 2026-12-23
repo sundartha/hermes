@@ -69,7 +69,7 @@ async function aufbau(t, { auftragsspurScheitert = false } = {}) {
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null,
   });
-  return { store, config, orchestrator };
+  return { store, config, orchestrator, queue };
 }
 
 async function mitNummer({ store }) {
@@ -116,6 +116,17 @@ test("nummernauftrag: ein angelegter Auftrag liefert ok mit der Auftragskennung 
   const { jobId } = angelegt(umgebung);
   assert.equal(typeof jobId, "string");
   assert.deepEqual(ergebnis, { ok: true, wert: { jobId } });
+});
+
+test("nummernauftrag: der eingereihte Auftrag nennt Nummer und Mandant, damit jeder Server ihn lesen kann", async (t) => {
+  const umgebung = await aufbau(t);
+  await mitNummer(umgebung);
+  await umgebung.orchestrator.queueProvisioning(NUMMER, MANDANT);
+
+  const eingereiht = [];
+  await umgebung.queue.drain(({ payload }) => eingereiht.push(payload));
+
+  assert.deepEqual(eingereiht, [{ numberId: NUMMER, tenantId: MANDANT }]);
 });
 
 test("nummernauftrag: scheitert die Auftragsspur, liefert der Auftrag den Fehler persist_error", async (t) => {

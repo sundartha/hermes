@@ -5,6 +5,8 @@ import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
+import { findNumber, markProvisioningJob } from "../../src/store.js";
+import { auftraegeIn, nummernIn, speicherMitNummern } from "../pg-helpers.js";
 
 const KIND = "provision_number";
 const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
@@ -19,39 +21,18 @@ const ANBIETER_NUMMER = { e164: "+4915799990002", providerNumberId: "num_ext_abr
 const NUMMER_A = "num_abruf_a";
 const NUMMER_B = "num_abruf_b";
 
-const state = {
-  numberAssignments: [],
-  tenants: [{ id: TENANT, stripeCustomerId: "cus_abruf", stripePaymentMethodId: "pm_abruf", stripePaymentMethodType: "card" }],
-  numbers: [NUMMER_A, NUMMER_B].map((id) => ({
-    id,
-    tenantId: TENANT,
-    status: NUMBER.PROVISIONING,
-    e164: null,
-    country: "DE",
-  })),
-  provisioningJobs: [NUMMER_A, NUMMER_B].map((id) => ({
-    id: `job_${id}`,
-    numberId: id,
-    tenantId: TENANT,
-    kind: KIND,
-    status: JOB.QUEUED,
-    idempotencyKey: `provision_${id}`,
-    attempts: 0,
-    lastError: null,
-  })),
-};
-
-const findNumber = (id) => state.numbers.find((number) => number.id === id);
-const spur = (id) => state.provisioningJobs.find((job) => job.numberId === id);
-
 const auftrag = (numberId) => ({
   kind: KIND,
-  payload: { numberId },
+  payload: { numberId, tenantId: TENANT },
   idempotencyKey: `provision_${numberId}`,
 });
 
 test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sondern zurueckgestellt", async (t) => {
   const umgebung = await pgBossUmgebung(t, { clock: neueUhr() });
+  const { store, db } = await speicherMitNummern({
+    numbers: [NUMMER_A, NUMMER_B].map((id) => ({ id, tenantId: TENANT, status: NUMBER.PROVISIONING })),
+    provisioningJobs: [NUMMER_A, NUMMER_B].map((numberId) => ({ id: `job_${numberId}`, tenantId: TENANT, numberId })),
+  });
   const bestellt = [];
   let oeffneKauf;
   const kaufTor = new Promise((fertig) => {
@@ -73,7 +54,7 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
     },
   });
   const orchestrator = makeProvisioningOrchestrator({
-    store: { load: () => state, save() {} },
+    store,
     config: withConfigNamespaces({
       ...OHNE_EL_ZUGANG,
       paymentEnabled: false,
@@ -88,13 +69,9 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
     recordProvisioningJob: (_state, { numberId }) => ({ id: `job_${numberId}` }),
-    markProvisioningJob: (s, jobId, status) => {
-      const job = s.provisioningJobs.find((kandidat) => kandidat.id === jobId);
-      job.status = status;
-      return job;
-    },
+    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber: (s, id) => s.numbers.find((number) => number.id === id) ?? null,
+    findNumber,
   });
   await umgebung.queue.enqueue(auftrag(NUMMER_A));
   void orchestrator.runProvisioningDrainExclusive();
@@ -115,9 +92,8 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
   });
   await gracefulShutdown("SIGTERM");
   assert.equal(bestellt.length, EIN_KAUF, "orderNumber nur fuer Nummer A");
-  assert.equal(findNumber(NUMMER_A).status, NUMBER.ACTIVE);
-  assert.equal(findNumber(NUMMER_B).status, NUMBER.PROVISIONING);
-  assert.equal(spur(NUMMER_B).status, JOB.QUEUED);
+  assert.deepEqual((await nummernIn(db)).map((zeile) => zeile.status), [NUMBER.ACTIVE, NUMBER.PROVISIONING]);
+  assert.deepEqual((await auftraegeIn(db)).map((zeile) => zeile.status), [JOB.DONE, JOB.QUEUED]);
   assert.equal(await umgebung.queue.jobStatus(idB), JOB.QUEUED);
   assert.deepEqual(ausstiege, [EXIT_OK]);
 });

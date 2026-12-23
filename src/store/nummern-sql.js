@@ -4,7 +4,6 @@ import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { POOL_GRENZEN } from "../utils/pg-pool.ts";
-import { NUMBER_SWAP_JOB } from "../begriffe/nummern-vergabe.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 
@@ -29,7 +28,10 @@ const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
-const TAUSCH_SPUREN_SQL = `SELECT number_id, kind, idempotency_key FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}'`;
+const ALLE_AUFTRAEGE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 ORDER BY created_at, id`;
+const AUFTRAG_MARKIEREN_SQL = `UPDATE provisioning_job SET status = $3, last_error = $4, attempts = attempts + 1
+  WHERE tenant_id = $1 AND id = $2 AND status <> '${PROVISIONING_JOB_STATUS.DONE}'
+  RETURNING ${AUFTRAG_SPALTEN}`;
 const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_aller_mandanten() WHERE status <> $1`;
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
@@ -90,13 +92,19 @@ async function imMandanten(client, tenantId, arbeit) {
   await client.query("BEGIN");
   try {
     await client.query(KONTEXT_SQL, [tenantId]);
-    await arbeit();
+    const ergebnis = await arbeit();
     await client.query("COMMIT");
+    return ergebnis;
   } catch (fehler) {
     await client.query("ROLLBACK").catch(() => {});
     console.error(FEHLER, fehler.message);
     throw fehler;
   }
+}
+
+async function auftragMarkieren(client, { tenantId, jobId, status, lastError = null }) {
+  const { rows } = await imMandanten(client, tenantId, () => client.query(AUFTRAG_MARKIEREN_SQL, [tenantId, jobId, status, lastError]));
+  return rows[0] ? alsAuftrag(rows[0]) : null;
 }
 
 async function auftragUebernehmen(client, zeileZuNummer, { tenantId, jobId, alt, neu }) {
@@ -142,11 +150,11 @@ async function nummernbildLesen(client, tenantId, zeileZuNummer) {
     await client.query(FRIST_SQL, [String(POOL_GRENZEN.statementTimeoutMs)]);
     await client.query(KONTEXT_SQL, [tenantId]);
     const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
-    const { rows: spuren } = await client.query(TAUSCH_SPUREN_SQL, [tenantId]);
+    const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
     await client.query("COMMIT");
     return {
       numbers: nummern.map(zeileZuNummer),
-      provisioningJobs: spuren.map((zeile) => ({ kind: zeile.kind, numberId: zeile.number_id, idempotencyKey: zeile.idempotency_key })),
+      provisioningJobs: auftraege.map(alsAuftrag),
     };
   } catch (fehler) {
     await client.query("ROLLBACK").catch(() => {});
@@ -199,6 +207,7 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
     nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
+    auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
     offene: () => runner.withClient((client) => offeneLesen(client, zeileZuNummer)),
