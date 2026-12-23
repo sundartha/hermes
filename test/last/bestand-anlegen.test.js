@@ -40,6 +40,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
+  KUNDEN_VORHER: "0",
   GITHUB_OUTPUT: AUSGABE_DATEI,
   GITHUB_STEP_SUMMARY: ZUSAMMENFASSUNG_DATEI,
 });
@@ -165,6 +166,7 @@ test("Bestand H2 Vorbereiten: Staging gleicher Stand, ohne echte Telefonie, am E
   assert.deepEqual(JSON.parse(werte.teile ?? "null"), teileVon("S2").map(({ teil }) => teil), "teile nennt die Teilnummern der Stufe S2 als JSON-Liste");
   assert.equal(Number(werte.groesse_vorher), GROESSE_VORHER, "groesse_vorher ist pg_database_size vor dem Anlegen");
   assert.equal(Number(werte.beginn_ms), START_MS, "beginn_ms ist die Uhrzeit der Vorbereitung");
+  assert.equal(werte.kunden_vorher, "0", "kunden_vorher nennt die Testkunden vor dem Anlegen");
 });
 
 const FREMDES_ZIEL = "https://hermes-produktion.example.invalid";
@@ -219,11 +221,71 @@ for (const name of ["STAGING_STATUS_TOKEN", "STAGING_ERSATZ_ZUGANG", "STAGING_ER
   });
 }
 
-test("Bestand H2 Vorbereiten: enthaelt die Datenbank schon Testkunden, bricht es mit Hinweis auf loeschen ab und gibt keine Teile aus", async () => {
-  const { stand, optionen } = aufbau({ bestand: { kunden: SOLL.S1.kunden, anrufe: S1_ANRUFE_GEZAEHLT }, umgebung: { BESTAND: "S2" } });
-  await assert.rejects(fuehreBestandAus("vorbereiten", optionen), /bestand_vorhanden/);
+const vorhandene = (stufe, kunden) => ({ kunden, anrufe: kunden * SOLL[stufe].anrufe });
+
+const STARTBESTAENDE = [
+  { stufe: "S1", vorige: "S1", vorher: 0 },
+  { stufe: "S2", vorige: "S1", vorher: 0 },
+  { stufe: "S3", vorige: "S2", vorher: 0 },
+  { stufe: "S2", vorige: "S1", vorher: SOLL.S1.kunden, teile: 8 },
+  { stufe: "S3", vorige: "S2", vorher: SOLL.S2.kunden, teile: 14 },
+];
+
+for (const { stufe, vorige, vorher, teile } of STARTBESTAENDE) {
+  test(`Bestand Stufen: ${stufe} bei ${vorher} vorhandenen Testkunden legt genau die Kunden ${vorher} bis ${SOLL[stufe].kunden - 1} an, jeden einmal`, async () => {
+    const vorbereitung = aufbau({ bestand: vorhandene(vorige, vorher), umgebung: { BESTAND: stufe } });
+    await fuehreBestandAus("vorbereiten", vorbereitung.optionen);
+    const werte = ausgabeWerte(vorbereitung.stand);
+    assert.equal(werte.kunden_vorher, String(vorher), "die Vorbereitung gibt die vorhandenen Testkunden an die folgenden Jobs weiter");
+    const nummern = JSON.parse(werte.teile);
+    if (teile !== undefined) assert.deepEqual(nummern, [...Array(teile).keys()], `${stufe} braucht nur ${teile} Teile fuer die fehlenden Kunden`);
+    let naechster = vorher;
+    for (const nummer of nummern) {
+      const { stand, optionen } = aufbau({ umgebung: { BESTAND: stufe, TEIL: String(nummer), KUNDEN_VORHER: werte.kunden_vorher } });
+      await fuehreBestandAus("teil", optionen);
+      const { bestand } = stand.k6[0].konfiguration;
+      assert.equal(bestand.kundenAb, naechster, `Teil ${nummer} beginnt beim ersten noch fehlenden Kunden`);
+      assert.ok(bestand.kunden > 0, `Teil ${nummer} hat Kunden`);
+      naechster += bestand.kunden;
+    }
+    assert.equal(naechster, SOLL[stufe].kunden, `nach dem letzten Teil sind alle Kunden von ${stufe} da`);
+  });
+}
+
+const UNPASSENDE_BESTAENDE = [
+  ["S1", 1],
+  ["S1", SOLL.S1.kunden],
+  ["S2", SOLL.S1.kunden - 1],
+  ["S2", SOLL.S1.kunden + 1],
+  ["S2", SOLL.S2.kunden],
+  ["S2", SOLL.S2.kunden + 1],
+  ["S3", SOLL.S1.kunden],
+  ["S3", SOLL.S2.kunden - 1],
+];
+
+for (const [stufe, kunden] of UNPASSENDE_BESTAENDE) {
+  test(`Bestand Stufen: ${stufe} bricht bei ${kunden} vorhandenen Testkunden vor dem ersten Kunden ab, weil das nicht der Bestand der vorigen Stufe ist`, async () => {
+    const { stand, optionen } = aufbau({ bestand: vorhandene("S1", kunden), umgebung: { BESTAND: stufe } });
+    await assert.rejects(fuehreBestandAus("vorbereiten", optionen), (fehler) => {
+      assert.match(fehler.message, /bestand_passt_nicht/);
+      assert.match(fehler.message, new RegExp(`\\b${kunden}\\b`), "die Meldung nennt die gefundene Zahl");
+      return true;
+    });
+    assert.deepEqual(stand.k6, [], "k6 startet nicht");
+    assert.equal(ausgabeWerte(stand).teile, undefined, "ohne passenden Bestand gibt es keine Teile fuer das Anlegen");
+  });
+}
+
+test("Bestand Stufen: eine Teilnummer hinter dem letzten fehlenden Kunden ist unbekannt und startet kein k6", async () => {
+  const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S2", TEIL: "8", KUNDEN_VORHER: String(SOLL.S1.kunden) } });
+  await assert.rejects(fuehreBestandAus("teil", optionen), /teil_unbekannt/);
   assert.deepEqual(stand.k6, []);
-  assert.equal(ausgabeWerte(stand).teile, undefined, "ein zweites Anlegen verdoppelt den Bestand nicht stillschweigend");
+});
+
+test("Bestand Stufen: kommt die Zahl der vorhandenen Kunden beim Teil nicht an, startet kein k6, statt wieder bei Kunde 0 zu beginnen", async () => {
+  const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S2", TEIL: "0", KUNDEN_VORHER: "" } });
+  await assert.rejects(fuehreBestandAus("teil", optionen), /KUNDEN_VORHER_fehlt/);
+  assert.deepEqual(stand.k6, []);
 });
 
 test("Bestand H2 Teil: nach erneuter Pruefung von Ziel, Telefonie und Gespraechsdauer startet k6 mit genau den Kunden des Teils", async () => {
@@ -356,6 +418,42 @@ test("Bestand H2 Abschluss: hat ein Teil an der Groessengrenze abgebrochen, nenn
   assert.ok(JSON.stringify(ergebnis).includes("groessengrenze"), `die JSON-Zeile nennt den Grund groessengrenze, war ${JSON.stringify(ergebnis)}`);
   const zusammenfassung = zusammenfassungVon(stand);
   assert.ok(zusammenfassung.includes("groessengrenze"), "die Zusammenfassung des Workflow-Laufs nennt den Grund groessengrenze");
+});
+
+const HALBER_BESTAND_S2 = 5000;
+const ANRUFE_S1 = 50_000;
+const ABSCHLUESSE = [
+  { name: "S1 auf leerer Datenbank", stufe: "S1", vorher: 0, gezaehlt: 1000, neu: 1000, anrufe: ANRUFE_S1, sollAnrufe: ANRUFE_S1, gruen: true },
+  { name: "S2 nach S1", stufe: "S2", vorher: 1000, gezaehlt: 10_000, neu: 9000, anrufe: 500_000, sollAnrufe: 500_000, gruen: true },
+  { name: "S2 nach S1, bei 5000 Kunden abgebrochen", stufe: "S2", vorher: 1000, gezaehlt: HALBER_BESTAND_S2, neu: 4000, anrufe: 250_000, sollAnrufe: 500_000, gruen: false },
+  { name: "S3 nach S2", stufe: "S3", vorher: 10_000, gezaehlt: 100_000, neu: 90_000, anrufe: 950_000, sollAnrufe: 950_000, gruen: true },
+  { name: "S3 auf leerer Datenbank", stufe: "S3", vorher: 0, gezaehlt: 100_000, neu: 100_000, anrufe: 500_000, sollAnrufe: 500_000, gruen: true },
+];
+
+for (const { name, stufe, vorher, gezaehlt, neu, anrufe, sollAnrufe, gruen } of ABSCHLUESSE) {
+  test(`Bestand Stufen: der Abschluss von ${name} nennt ${vorher} vorhandene, ${neu} neue und ${gezaehlt} gezaehlte Kunden, Soll ${sollAnrufe} Anrufe, und ist ${gruen ? "gruen" : "rot"}`, async () => {
+    const { stand, optionen } = aufbau({
+      bestand: { kunden: gezaehlt, anrufe },
+      groesse: GROESSE_NACHHER,
+      jetztMs: START_MS + EINE_STUNDE_MS,
+      umgebung: { BESTAND: stufe, KUNDEN_VORHER: String(vorher), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
+    });
+    const code = await fuehreBestandAus("abschliessen", optionen);
+    const ergebnis = ergebnisZeile(stand);
+    assert.deepEqual(
+      { kundenVorher: ergebnis.kundenVorher, kundenNeu: ergebnis.kundenNeu, kunden: ergebnis.kunden, sollAnrufe: ergebnis.sollAnrufe },
+      { kundenVorher: vorher, kundenNeu: neu, kunden: gezaehlt, sollAnrufe },
+    );
+    const zusammenfassung = zusammenfassungVon(stand);
+    for (const zahl of [vorher, neu, gezaehlt, sollAnrufe]) assert.match(zusammenfassung, new RegExp(`\\b${zahl}\\b`), `die Zusammenfassung nennt ${zahl}`);
+    assert.equal(code === 0, gruen);
+  });
+}
+
+test("Bestand Stufen: kommt die Zahl der vorhandenen Kunden beim Abschluss nicht an, bricht er ab, statt alle Kunden als neu zu melden", async () => {
+  const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S1", KUNDEN_VORHER: "", GROESSE_VORHER: "1", BEGINN_MS: String(START_MS) } });
+  await assert.rejects(fuehreBestandAus("abschliessen", optionen), /KUNDEN_VORHER_fehlt/);
+  assert.deepEqual(stand.ausgabe, [], "es gibt kein Ergebnis mit falschen Zahlen");
 });
 
 test("Bestand H2 Abschluss: ohne STAGING_DATENBANK_URL wird keine Datenbank geoeffnet", async () => {
@@ -538,7 +636,7 @@ test("Bestand H2 Workflow: manuell mit der Eingabe bestand S1, S2, S3 oder loesc
 
 test("Bestand H2 Workflow: vorbereiten gibt Teile, Groesse und Beginn aus, anlegen laeuft je Teil nacheinander mit der Job-Frist aus der Stufentabelle", () => {
   const vorbereiten = job("vorbereiten");
-  assert.deepEqual(Object.keys(vorbereiten.outputs ?? {}).sort(), ["beginn_ms", "groesse_vorher", "teile"]);
+  assert.deepEqual(Object.keys(vorbereiten.outputs ?? {}).sort(), ["beginn_ms", "groesse_vorher", "kunden_vorher", "teile"]);
   assert.match(JSON.stringify(vorbereiten.steps), /node scripts\/last\/bestand\.mjs vorbereiten/);
   const anlegen = job("anlegen");
   assert.equal(anlegen.needs, "vorbereiten");
@@ -566,6 +664,17 @@ test("Bestand H2 Workflow: der Grund eines abgebrochenen Teils und das Ergebnis 
   const abschlussSchritt = (job("abschliessen").steps ?? []).find((schritt) => /node scripts\/last\/bestand\.mjs abschliessen/.test(String(schritt.run)));
   assert.equal(abschlussSchritt?.env?.ANLEGEN_GRUND, "${{ needs.anlegen.outputs.grund }}", "der Abschluss bekommt den Grund des abgebrochenen Teils");
   assert.equal(abschlussSchritt?.env?.ANLEGEN_ERGEBNIS, "${{ needs.anlegen.result }}", "der Abschluss bekommt das Ergebnis des Anlegens");
+});
+
+test("Bestand Stufen Workflow: die Zahl der vorhandenen Kunden kommt aus der Vorbereitung bei jedem Teil und beim Abschluss an", () => {
+  assert.equal(job("vorbereiten").outputs?.kunden_vorher, "${{ steps.vorbereiten.outputs.kunden_vorher }}");
+  for (const [name, modus] of [
+    ["anlegen", "teil"],
+    ["abschliessen", "abschliessen"],
+  ]) {
+    const schritt = (job(name).steps ?? []).find(({ run }) => String(run).includes(`node scripts/last/bestand.mjs ${modus}`));
+    assert.equal(schritt?.env?.KUNDEN_VORHER, "${{ needs.vorbereiten.outputs.kunden_vorher }}", `${name} bekommt die Zahl der vorhandenen Kunden`);
+  }
 });
 
 test("Bestand H2 Workflow: jeder Job liest nur die Secrets und Variablen, die er braucht, die Datenbankadresse nur aus dem Secret STAGING_DATENBANK_URL", () => {
