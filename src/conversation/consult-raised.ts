@@ -60,7 +60,7 @@ interface Bereiche {
   };
   rueckfrageAbschluss: {
     zustellzeitGelesen: (callId: string, tenantId: string, eventId: string) => Promise<string | null | undefined>;
-    verwaisteSchliessen: (callId: string, eingabe: { nowMs: number; openMs: number }) => Promise<unknown>;
+    verwaisteSchliessen: (callId: string) => Promise<unknown>;
   };
   gespraech: { getCall: (callId: string) => Promise<Anruf | null | undefined> };
 }
@@ -206,10 +206,7 @@ export function makeConsultRaised({
         return timedOut(stage.reason, makeAbortTrace(consult, ageMs));
       }
       if (isDraining()) {
-        await bereiche.rueckfrageAbschluss.verwaisteSchliessen(callId, {
-          nowMs,
-          openMs: stages.answerDeadlineMs,
-        });
+        await bereiche.rueckfrageAbschluss.verwaisteSchliessen(callId);
         return timedOut("drain");
       }
       await schlafe(tickMs);

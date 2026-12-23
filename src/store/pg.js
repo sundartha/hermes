@@ -658,7 +658,6 @@ const JSON_SPALTE = (wert) => (wert ? JSON.stringify(wert) : null);
 const RUECKFRAGE_SPALTEN = Object.freeze({
   rueckfragen: Object.freeze([["consults", "consults", JSON_SPALTE]]),
   antwort: Object.freeze([["consults", "consults", JSON_SPALTE], ["context", "context", JSON_SPALTE]]),
-  fakten: Object.freeze([["context", "context", JSON_SPALTE]]),
   gespraechszuege: Object.freeze([["caller_turns", "callerTurns"]]),
   suchprotokoll: Object.freeze([["lookup_log", "lookupLog", JSON_SPALTE]]),
   uebergabeRueckfall: Object.freeze([["el_fallback_at", "elFallbackAt"]]),
@@ -692,10 +691,8 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
   const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
   const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
   const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
-  const verwaist = aufZeile(rueckfragen, ops.expireOrphanedConsults);
   const weiter = aufZeile(rueckfragen, ops.advanceInCallConsult);
   const zug = aufZeile(RUECKFRAGE_SPALTEN.gespraechszuege, ops.countCallerTurn);
-  const fakten = aufZeile(RUECKFRAGE_SPALTEN.fakten, ops.addLookupFacts);
   const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
   const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
   return {
@@ -715,8 +712,7 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
     },
     ackConsult: bestaetigt,
     timeOutStagedConsult: abgelaufen,
-    async expireOpenConsults(callId, eingabe) {
-      if (eingabe) return verwaist(callId, eingabe);
+    async expireOpenConsults(callId) {
       return (await verfallen(callId)).call;
     },
     async pendingConsult(callId, afterEventId) {
@@ -727,9 +723,6 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
       return (await weiter(callId, input)).wait;
     },
     noteConsultPoll: (callId) => anrufe.noteConsultPoll(requireState(), callId),
-    async addLookupFacts(callId, facts) {
-      return (await fakten(callId, facts)).added;
-    },
     countCallLookup: (callId) => anrufe.countCallLookup(requireState(), callId),
     async recordCallLookup(callId, query) {
       return (await suche(callId, query)).seq;

@@ -3,7 +3,7 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
 import { activeNumberFor, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
-import { expireOrphanedConsults } from "./state-ops.js";
+import { expireOpenConsults } from "./state-ops.js";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
@@ -355,13 +355,13 @@ async function nachAbgleich(speicher, filter, aufruf) {
   return aufruf();
 }
 
-async function verwaisteSchliessen(speicher, callId, eingabe) {
+async function verwaisteSchliessen(speicher, callId) {
   if (speicher.expireOpenConsults) {
-    await speicher.expireOpenConsults(callId, eingabe);
+    await speicher.expireOpenConsults(callId);
     return;
   }
   if (speicher.leseCall) await speicher.leseCall(callId);
-  const { changed } = expireOrphanedConsults(speicher.load(), callId, eingabe);
+  const { changed } = expireOpenConsults(speicher.load(), callId);
   if (changed) speicher.save();
 }
 
@@ -404,10 +404,9 @@ export function speicherBereiche(speicher) {
     rueckfrageAbschluss: {
       zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
-      verwaisteSchliessen: (callId, eingabe) => verwaisteSchliessen(speicher, callId, eingabe),
+      verwaisteSchliessen: (callId) => verwaisteSchliessen(speicher, callId),
     },
     recherche: {
-      addLookupFacts: async (callId, fakten) => speicher.addLookupFacts(callId, fakten),
       finishCallLookup: async (callId, laufnummer, eingabe) =>
         speicher.finishCallLookup(callId, laufnummer, eingabe),
     },

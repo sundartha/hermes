@@ -45,7 +45,6 @@ import {
   tenantsOf,
   syncPlatformBindings,
 } from "./store.js";
-import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
 import { CATALOG_SLUGS } from "./begriffe/plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { audit } from "./util.ts";
@@ -569,7 +568,6 @@ async function uebernimmAnrufVonAusgefallenem(store, call) {
 }
 
 async function expireOrphanedConsults(store) {
-  const nowMs = jetztMs();
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>
@@ -581,15 +579,8 @@ async function expireOrphanedConsults(store) {
   for (const call of fremde) if (await uebernimmAnrufVonAusgefallenem(store, call)) uebernommen.push(call);
   const orphaned = uebernommen.filter((call) => pendingConsult({ calls: [call] }, call.id));
   if (!orphaned.length) return;
-  let freed = 0;
-  for (const call of orphaned) {
-    const { orphaned: frei } = await store.expireOpenConsults(call.id, { nowMs, openMs: CONSULT_OPEN_MS });
-    freed += frei;
-  }
-  console.log(
-    `[boot] verwaiste Rueckfragen geschlossen: ${orphaned.length} Anrufe, ` +
-      `${freed} mit freigegebenem Kontingent`,
-  );
+  for (const call of orphaned) await store.expireOpenConsults(call.id);
+  console.log(`[boot] verwaiste Rueckfragen geschlossen: ${orphaned.length} Anrufe`);
 }
 
 const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => async () => {
