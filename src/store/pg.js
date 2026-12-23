@@ -44,7 +44,6 @@ import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
-import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
@@ -145,8 +144,6 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   country: "country",
   timezone: "timezone",
   privateNumber: "private_number",
-  newsletterConsent: "newsletter_consent",
-  newsletterConsentAt: "newsletter_consent_at",
 });
 
 function anbinden(zustand, { mandant, identitaet }) {
@@ -172,12 +169,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   let state = null;
   let flushChain = Promise.resolve();
   let lastFlushError = null;
-  const anleger = macheMandantAnleger({
-    ...SPALTE_JE_SCHLUESSEL,
-    ...STAMMDATEN_SPALTEN,
-    newsletterRecipients: "newsletter_recipients",
-    newsletterConfirmMailLog: "newsletter_confirm_mail_log",
-  });
+  const anleger = macheMandantAnleger({ ...SPALTE_JE_SCHLUESSEL, ...STAMMDATEN_SPALTEN });
 
   function requireState() {
     if (!state) throw new Error("pg-Store nicht initialisiert - erst await store.init() aufrufen");
@@ -939,7 +931,7 @@ async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant
 }
 
 function mandantEinstellungenMethoden(kontext) {
-  const { requireState, save, posteingang, mandant, kunde } = kontext;
+  const { requireState, posteingang, mandant, kunde } = kontext;
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
     kundeAlsGeschrieben: (tenantId, felder) => inKopieUebertragen(requireState, tenantId, felder),
@@ -952,42 +944,6 @@ function mandantEinstellungenMethoden(kontext) {
 
     setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),
     tenantTimezone: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).timezone ?? null,
-
-    setNewsletterConsent: (tenantId, consent) => kunde.newsletterZustimmungSetzen(tenantId, consent),
-
-    tenantNewsletterRecipients: (tenantId) => ops.tenantNewsletterRecipients(requireState(), tenantId),
-    confirmedNewsletterRecipients: (tenantId) =>
-      ops.confirmedNewsletterRecipients(requireState(), tenantId),
-    dailyNewsletterConfirmMailCount: (tenantId, sinceIso) =>
-      ops.dailyNewsletterConfirmMailCount(requireState(), tenantId, sinceIso),
-    addNewsletterRecipient(tenantId, recipientInput) {
-      const recipient = ops.addNewsletterRecipient(requireState(), tenantId, recipientInput);
-      save();
-      mandant.listeAendern(tenantId, empfaengerAnhaengen(recipient, recipient.createdAt));
-      return recipient;
-    },
-    removeNewsletterRecipient(tenantId, email) {
-      const changed = ops.removeNewsletterRecipient(requireState(), tenantId, email);
-      if (!changed) return changed;
-      save();
-      mandant.listeAendern(tenantId, empfaengerEntfernen(email));
-      return changed;
-    },
-    confirmNewsletterRecipientByToken(tokenHash, nowIso) {
-      const result = ops.confirmNewsletterRecipientByToken(requireState(), tokenHash, nowIso);
-      if (!result) return result;
-      save();
-      mandant.listeAendern(result.tenantId, empfaengerBestaetigen(tokenHash, nowIso));
-      return result;
-    },
-    unsubscribeNewsletterRecipientByToken(token) {
-      const result = ops.unsubscribeNewsletterRecipientByToken(requireState(), token);
-      if (!result) return result;
-      save();
-      mandant.listeAendern(result.tenantId, empfaengerAbmelden(token));
-      return result;
-    },
-    newsletterAbgleichen: (filter) => mandant.listenAbgleichen(filter),
 
     addNotification(title, body, bezug) {
       const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
@@ -1105,8 +1061,7 @@ const TENANT_COLUMNS =
   "number_provision_skip_reason, number_provision_skip_at, " +
   "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
   "number_release_pending, " +
-  "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language, " +
-  "newsletter_recipients, newsletter_confirm_mail_log";
+  "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language";
 
 function rowToTenant(r) {
   const tenant = { id: r.id, status: r.status };
@@ -1137,9 +1092,6 @@ function rowToTenant(r) {
   if (r.cancellation_mail_received_at != null)
     tenant.cancellationMailReceivedAt = r.cancellation_mail_received_at;
   if (r.cancellation_mail_language != null) tenant.cancellationMailLanguage = r.cancellation_mail_language;
-  if (r.newsletter_recipients != null) tenant.newsletterRecipients = r.newsletter_recipients;
-  if (r.newsletter_confirm_mail_log != null)
-    tenant.newsletterConfirmMailLog = r.newsletter_confirm_mail_log;
   return tenant;
 }
 

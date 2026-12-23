@@ -27,7 +27,7 @@ const ENDED_AT = reviewerSeedEndedAtIso({
   heartbeatFensterH: HEARTBEAT_AUS_H,
 });
 
-const STAMMDATEN = ["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"];
+const STAMMDATEN = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
 async function tenantRow(store) {
   const kopie = structuredClone(store.load().tenants.find((tenant) => tenant.id === REVIEWER_TENANT));

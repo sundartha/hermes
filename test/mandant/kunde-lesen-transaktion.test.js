@@ -123,7 +123,6 @@ const NICHTS_VORHER = async () => {};
 const SCHREIBWEGE = [
   { name: "eigene Nummer", vorher: NICHTS_VORHER, schreiben: (speicher) => speicher.setPrivateNumber(TENANT, NUMMER), spalte: "private_number", erwartet: NUMMER },
   { name: "Zeitzone", vorher: NICHTS_VORHER, schreiben: (speicher) => speicher.setTenantGeo(TENANT, { timezone: "Europe/Vienna" }), spalte: "timezone", erwartet: "Europe/Vienna" },
-  { name: "Newsletter-Zustimmung", vorher: NICHTS_VORHER, schreiben: (speicher) => speicher.setNewsletterConsent(TENANT, true), spalte: "newsletter_consent", erwartet: true },
   {
     name: "Name",
     vorher: OHNE_NAMEN,
