@@ -1,7 +1,7 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
-import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
+import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { hangUpAction } from "./call-termination.ts";
 import type { Anspruchsspeicher, Endefehler } from "./ende-anspruch.ts";
 import { STAND } from "./vorspann-bruecke.ts";
