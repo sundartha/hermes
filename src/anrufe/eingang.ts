@@ -1,11 +1,36 @@
-export { erzeugeAbrechnungsverfolgung } from "../telephony/call-termination.ts";
+export {
+  billThunk,
+  elevenLabsHangUpAction,
+  erzeugeAbrechnungsverfolgung,
+  hangUpAction,
+  hangUpForCall,
+  legeAnrufAuf,
+} from "../telephony/call-termination.ts";
+export { makeCallFinish } from "../telephony/call-finish.ts";
+export { reattachActiveCall } from "../telephony/reattach.ts";
 export { erzeugeTexte } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
 export { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
 export { ergebnisZustand, terminLage } from "../telephony/ergebnis-zustand.ts";
 export { isSubstantialCallerText } from "../claude.js";
-export { meldeBetreiberNotiz, meldeVollBefund } from "../telephony/outage-report.ts";
-export { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
+export {
+  makeOutageWatch,
+  meldeBetreiberAlarm,
+  meldeBetreiberNotiz,
+  meldeVollBefund,
+  reportSystematicOutage,
+  runAlertChannelSelfTest,
+  runOutageRecoverySweep,
+  runPlatformHoldEscalationSweep,
+} from "../telephony/outage-report.ts";
+export {
+  platformAlertSender,
+  resolveBootstrapAlertSender,
+  sendBootstrapAlertSms,
+  sendeVorfall,
+  sendFailSoftAlertSms,
+} from "../telephony/alert-sms.ts";
+export { logInboundPath } from "../telephony/inbound-path.ts";
 export { beendeAnruf, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 export { classifySprechpfad, SPRECHPFAD } from "../telephony/sprechpfad.ts";
 export {

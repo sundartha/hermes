@@ -9,10 +9,15 @@ import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emptyUsage } from "./leerzustaende.js";
 import { migrate } from "../db/migrate.js";
 import {
+  anrufZaehlen,
+  gebuehrBuchen,
   hydratedCostCents,
   inMandantTransaktion,
   nutzungAuffrischen,
+  nutzungBuchen,
+  nutzungGelesen,
   nutzungGeladen,
+  turnBuchen,
   offeneNutzungSchreiben,
 } from "./nutzung-pg.js";
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
@@ -257,6 +262,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
 
   const nutzungsereignisse = macheNutzungsereignisSql({ runner });
+  const ttsZaehler = macheTtsZaehlerSql({ runner });
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -265,12 +271,13 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       if (flushChain === ref) break;
       ref = flushChain;
     }
+    await ttsZaehler.abwarten();
     if (lastFlushError) throw lastFlushError;
   }
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -328,10 +335,10 @@ function macheAnspruch({ runner, wache, requireState, save }) {
     zeilenZuAnrufen,
     schreibeAnrufZeile,
     baueAnruf: (felder) => ops.createCall({ calls: [], usage: {} }, { ...felder, instanz: EIGENE_KENNUNG }),
-    uebernehme: (call) => {
-      ops.usageFor(requireState(), call.tenantId).calls++;
+    uebernehme: async (call) => {
       wache.eintragen(call, true);
       save();
+      await nutzungBuchen(runner, call.tenantId, { calls: 1, kante: "calls" });
     },
     zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
   });
@@ -787,14 +794,11 @@ function aktionKalenderMethoden({ requireState, posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ requireState, save, runner, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
-    trackUsage(tenantId, tokens, cfg) {
-      const usage = ops.trackUsage(requireState(), tenantId, tokens, cfg, jetztDatum().toISOString());
-      save();
-      return usage;
-    },
+    trackUsage: (tenantId, tokens, cfg) =>
+      turnBuchen(runner, { tenantId, tokens, cfg, nowIso: jetztDatum().toISOString() }),
     activeCallsFor: (tenantId) => wache.laufende(tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
@@ -804,12 +808,9 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
-    addResearchFeeCostCents(tenantId, costCents) {
-      const usage = ops.addResearchFeeCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
-      save();
-      return usage;
-    },
-    usageOf: (tenantId) => ops.usageOf(requireState(), tenantId),
+    addResearchFeeCostCents: (tenantId, costCents) =>
+      gebuehrBuchen(runner, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
+    usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
 
     recordTtsCharacters: (chars, nowIso) => ttsZaehler.buchenPlattform(chars, config.billing, nowIso),
     platformTtsUsageView: (nowIso) => ttsZaehler.ansicht(config.billing, nowIso),
@@ -1715,11 +1716,13 @@ function anlegenMitMerkmal({ einreihen, anlegenGescheitert }) {
 }
 
 async function anrufZeileAnlegen(client, call) {
-  await inMandantTransaktion(client, call.tenantId, async () => {
+  const eingefuegt = await inMandantTransaktion(client, call.tenantId, async () => {
     const status = await schreibeAnrufZeile(client, call.tenantId, call);
-    if (status === null || status === ANRUF_AKTIV) return;
-    await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
+    if (status === null) return false;
+    if (status !== ANRUF_AKTIV) await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
+    return true;
   });
+  if (eingefuegt) await anrufZaehlen(client, call.tenantId);
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {

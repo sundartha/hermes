@@ -1,14 +1,12 @@
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { beendeAnruf, ergebnisSchreiben } from "../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, makeCallFinish, billThunk } from "../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
 import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
-import { makeCallFinish } from "../src/telephony/call-finish.ts";
-import { billThunk } from "../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";

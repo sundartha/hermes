@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as beenden from "../../src/telephony/call-termination.ts";
-import { reattachActiveCall } from "../../src/telephony/reattach.ts";
+import * as beenden from "../../src/anrufe/eingang.ts";
 
-const { hangUpAction } = beenden;
+const { hangUpAction, reattachActiveCall } = beenden;
 const MAX_DURATION_S = 180;
 const SECONDS_60 = 60;
 const SECONDS_400 = 400;
@@ -152,7 +151,7 @@ test("7219: scheitert das Auflegen ueber die Sid, wirft hangUpAction den Fehler 
   assert.deepEqual(steuerung.aufgelegt, ["CA_x"]);
 });
 
-const EIN_WEG_FEHLT = "src/telephony/call-termination.ts bietet legeAnrufAuf als einen Weg zum Auflegen an";
+const EIN_WEG_FEHLT = "src/anrufe/eingang.ts bietet legeAnrufAuf als einen Weg zum Auflegen an";
 
 test("7219-K1: legeAnrufAuf legt jedes Bein genau einmal auf und wirft nicht, wenn der Anbieter beim ersten scheitert", async () => {
   assert.equal(typeof beenden.legeAnrufAuf, "function", EIN_WEG_FEHLT);

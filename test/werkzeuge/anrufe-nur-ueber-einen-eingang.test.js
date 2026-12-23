@@ -9,7 +9,7 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
-import { echteKarte, fachlogikMuster } from "../helpers/bausteinkarte.js";
+import { echteKarte, fachlogikMuster, testZugangsMuster } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const ANRUFE = "anrufe";
@@ -44,6 +44,7 @@ const NAMEN_DES_EINGANGS = [
   "aeussereRestfristMs",
   "ausgehendeRueckfallEntscheidungFuer",
   "beendeAnruf",
+  "billThunk",
   "classifySprechpfad",
   "elBegruessungslautUrl",
   "elBeinAnchors",
@@ -51,26 +52,43 @@ const NAMEN_DES_EINGANGS = [
   "elRueckfallAnchors",
   "elRueckfallUrl",
   "elUebergabeDirektiven",
+  "elevenLabsHangUpAction",
   "ergebnisSchreiben",
   "ergebnisZustand",
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
+  "hangUpAction",
+  "hangUpForCall",
   "incomingAnchors",
   "isSubstantialCallerText",
   "isTrunkZeroFormatError",
+  "legeAnrufAuf",
   "leitungsplatzAblehnung",
+  "logInboundPath",
+  "makeCallFinish",
   "makeCallLifecycle",
   "makeFristenLauf",
   "makeInboundBridges",
+  "makeOutageWatch",
   "makeOutboundGates",
+  "meldeBetreiberAlarm",
   "meldeBetreiberNotiz",
   "meldeVollBefund",
   "msSeitAnnahme",
   "msSeitBindung",
   "placeCallHopFristMs",
+  "platformAlertSender",
+  "reattachActiveCall",
+  "reportSystematicOutage",
+  "resolveBootstrapAlertSender",
   "rueckfallEntscheidungFuer",
+  "runAlertChannelSelfTest",
+  "runOutageRecoverySweep",
   "runOutboundGates",
+  "runPlatformHoldEscalationSweep",
   "sendBootstrapAlertSms",
+  "sendFailSoftAlertSms",
+  "sendeVorfall",
   "starteFristenTakt",
   "statusAnchors",
   "terminLage",
@@ -115,11 +133,19 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/elevenlabs/inbound-bridges.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
   "src/elevenlabs/inbound-uebergabe-gescheitert.ts",
+  "src/telephony/alert-sms.ts",
+  "src/telephony/call-finish.ts",
   "src/telephony/call-lifecycle.ts",
+  "src/telephony/call-termination.ts",
   "src/telephony/fristen-lauf.ts",
+  "src/telephony/inbound-path.ts",
+  "src/telephony/outage-report.ts",
   "src/telephony/outbound-gates.ts",
+  "src/telephony/reattach.ts",
   "src/telephony/webhook-idempotenz.ts",
 ];
+
+const REST_DES_SPRACHAGENTEN = ["src/llm/", "src/tts/", "src/research/", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
 
 const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
 const ANRUFABSCHLUSS = "src/telephony/anruf-abschluss.ts";
@@ -265,13 +291,24 @@ test("Anrufe-Eingang: kein Muster in testEingaenge öffnet ein Innenteil, das Te
   assert.deepEqual(offen, [], `testEingaenge in tools/bausteine.json öffnet noch: ${offen.join(", ")}`);
 });
 
-test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf und Fristen direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
+test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf, Fristen, Beenden, Ergebnis und Meldungen direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
   const fehlen = INNENTEILE_NUR_UEBER_DEN_EINGANG.filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Pfade gibt es nicht mehr, dann prüft dieser Test nichts; neuen Pfad eintragen: ${fehlen.join(", ")}`);
   const vorbei = importZiele(["test/"])
     .filter(({ nach }) => INNENTEILE_NUR_UEBER_DEN_EINGANG.includes(nach))
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(vorbei, [], `Tests holen diese Namen aus ${EINGANG}; daran vorbei: ${vorbei.join(", ")}`);
+});
+
+test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe ohne den Rest des Sprachagenten nur Test-Zugänge und Fachlogik aus tools/bausteine.json", () => {
+  const erlaubt = [...testZugangsMuster(roh), ...fachlogikMuster(roh, ANRUFE)];
+  const zumRest = (pfad) => REST_DES_SPRACHAGENTEN.some((quelle) => pfad.startsWith(quelle));
+  const kanten = importZiele(["test/"]).filter(({ nach }) => bausteinVon(nach) === ANRUFE && !zumRest(nach));
+  assert.ok(kanten.some(({ nach }) => nach === EINGANG), `kein Test importiert ${EINGANG}, dann prüft dieser Test nichts`);
+  const vorbei = kanten
+    .filter(({ nach }) => !erlaubt.some((muster) => muster.test(nach)))
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(vorbei, [], `Tests holen Namen aus dem Bereich Anrufe über ${EINGANG}; daran vorbei: ${vorbei.join(", ")}`);
 });
 
 test("Anrufe-Eingang: die Altlast bekommt kein neues Paar, und speicher → anrufe, texte → anrufe, konfiguration → anrufe, anmeldung → anrufe und abrechnung → anrufe sind gestrichen", () => {

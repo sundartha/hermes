@@ -127,7 +127,7 @@ test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + C
   delete bestand.usage[BOOTSTRAP_TENANT_ID].costMicroCentsRem;
   await saeeBestand(db, bestand);
   await store.init();
-  const verbrauchVorher = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const verbrauchVorher = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.equal(removed.calls, 2, "beide Owner-Calls geloescht");
   assert.equal(removed.actionItems, 1, "das Action Item des Owners zaehlt die Datenbank");
@@ -136,7 +136,7 @@ test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + C
   assert.equal(await store.leseCallUngebunden("call_owner1"), null, "Owner-Call weg (Lesepfad)");
   assert.ok(await store.leseCallUngebunden("call_other"), "fremder Call bleibt persistiert");
   assert.equal(
-    store.usageOf(BOOTSTRAP_TENANT_ID).costCents,
+    (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents,
     verbrauchVorher,
     "Verbrauch unveraendert",
   );

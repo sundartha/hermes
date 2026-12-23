@@ -46,7 +46,6 @@ interface Speicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
   save: () => void;
-  stammdatenSchreiben?: (tenantId: string, schluessel: readonly string[]) => void;
   besitzLage?: () => Promise<Besitzlage>;
 }
 
@@ -155,15 +154,16 @@ export function makeProvisioningOrchestrator({
   }
 
   const { triggerTenantProvisioning } = makeProvisioningAusloeser({
-    store,
     config,
+    store,
     bereiche,
     resolveProvisionRetry,
     audit,
-    queueProvisioning,
     settleDueNumberMonthMeters,
+    reiheKaufEin: (job) => enqueueProvisioningJob(einreihen, job),
     redriveProvisioningJobs,
     runProvisioningDrainExclusive,
+    jetzt: jetztMs,
   });
 
   const reconcileOrphanedProvisioning = makeProvisioningAbgleich({

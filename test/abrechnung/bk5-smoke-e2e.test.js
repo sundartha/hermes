@@ -14,14 +14,13 @@ import {
 } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
-import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
-import { PROVISION_REASON } from "../../src/billing/provision-outcome.ts";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
+import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = SMOKE_SITZUNGS_GEHEIMNIS;
@@ -36,7 +35,6 @@ const PERIOD_START = 1890864000;
 const PLAN = "starter";
 const INCLUDED_MIN = 30;
 const VOICE_MINUTES_USED = 5;
-const HIGH_CAP = 100;
 const SESSION_TTL_S = 3600;
 const USAGE_OCCURRED_AT = "2029-12-15T10:00:00.000Z";
 const RETURN_SUB_OK = "/app?sub=ok";
@@ -98,19 +96,6 @@ function aboBeiStripe() {
   });
 }
 
-function realProvision(store) {
-  return async (tenantId) => {
-    const result = requestNumberForPaidTenant(store.load(), {
-      tenantId,
-      maxNumbers: HIGH_CAP,
-      maxNumbersPerTenant: HIGH_CAP,
-    });
-    await store.save();
-    if (!result.ok) return { ok: false, fehler: result.fehler };
-    return { ok: true, wert: { reason: PROVISION_REASON.DRY_RUN, numberId: result.wert.number.id } };
-  };
-}
-
 async function loginTenantSpiegelnUndStripeKundeHinterlegen({ accounts, store }) {
   const login = await accounts.upsertOnFirstLogin({ sub: SUB, email: "bk5@kunde.de" });
   assert.equal(login.tenantId, TENANT, "Build: Login legt den erwarteten Tenant an");
@@ -156,7 +141,7 @@ async function setup({ activated = false } = {}) {
       config: withConfigNamespaces({ ...CONFIG }),
       billing: fakeBilling(billingSpy),
       accounts,
-      provision: realProvision(store),
+      provision: anstossImProbelauf(store),
     }),
   );
   const server = await new Promise((r) => {
@@ -282,7 +267,7 @@ test("(5) active-Abgleich ist idempotent (weiterhin eine Nummer)", async () => {
       abos: [stripeAbo({ id: WEBHOOK_SUB_ID, tarif: PLAN, beginn: PERIOD_START, ende: PERIOD_END })],
       accounts: s.accounts,
       sessions: s.sessions,
-      provision: realProvision(s.store),
+      provision: anstossImProbelauf(s.store),
     });
     assert.equal(nummernInEinrichtung(s.store, TENANT).length, 1, "Abgleich kauft nicht doppelt");
     const acct = await s.accounts.resolve(SUB);

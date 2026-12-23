@@ -20,7 +20,7 @@ const E164 = "+12025550178";
 const POOL_GROESSE = 4;
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, false)";
 const ZAEHLEN = `SELECT (SELECT count(*)::int FROM number) AS nummern, (SELECT count(*)::int FROM provisioning_job) AS auftraege`;
-const FLUSH_ANFANG = flushAnfang()[1].text;
+const FLUSH_ANFANG = flushAnfang()[1];
 const TOR_SPERRE = "SELECT id FROM tenant WHERE id = $1 FOR UPDATE";
 const ABSCHLUSS = "COMMIT";
 
@@ -161,9 +161,9 @@ async function aufbau(t) {
   const haken = { scharf: false };
   const instanz = async (nummer) => {
     let imFlush = false;
-    const vorQuery = async (text) => {
+    const vorQuery = async (text, werte) => {
       if (!haken.scharf) return;
-      if (text.startsWith(FLUSH_ANFANG)) {
+      if (text.startsWith(FLUSH_ANFANG.text) && werte?.[0] === FLUSH_ANFANG.params[0]) {
         imFlush = true;
         await alleImSpeicher;
       }

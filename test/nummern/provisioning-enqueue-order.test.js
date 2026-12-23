@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
+import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import {
   makeDefaultState,
   recordProvisioningJob,
@@ -12,7 +12,7 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { auftraegeIn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
+import { auftraegeIn, legeMandantAn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GEKAUFTE_E164 = "+12025550100";
@@ -432,9 +432,8 @@ test("K1-25: scheitert das Einreihen eines neuen Nummernauftrags, meldet queuePr
 
 test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar, wird der Fehler mit [provision-drain] geloggt und der Kauf bleibt eingereiht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const errors = silenceErrors(t);
-  const s = withNumbers(makeNumber("num1", "t1"));
-  const store = makeFakeStore(s);
-  store.ensureTenant = async () => {};
+  const { store, db } = await speicherMitNummern({});
+  await legeMandantAn(store, "t1");
   const queue = makeMemoryQueue();
   t.mock.method(queue, "drain", async () => {
     throw new Error("Warteschlange nicht erreichbar");
@@ -445,6 +444,7 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
       ...OHNE_EL_ZUGANG,
       paymentEnabled: false,
       provisioningEnabled: true,
+      maxNumbers: 5,
       maxNumbersPerTenant: 5,
     }),
     queue,
@@ -452,7 +452,7 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
     metering: meteringStub(),
     numberProvisioning: () => ({}),
     handleProvisionJob: fakeHandleProvisionJob,
-    resolveProvisionRetry: () => ({ ok: true, wert: { number: findNumber(s, "num1") } }),
+    resolveProvisionRetry,
     audit: () => {},
     recordProvisioningJob,
     markProvisioningJob,
@@ -466,7 +466,7 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
   assert.equal(res.ok, true);
   assert.equal(res.wert.reason, "queued");
   assert.deepEqual(loggedErrors(errors), ["[provision-drain] Warteschlange nicht erreichbar"]);
-  assert.equal(jobOf(s, "num1").status, PROVISIONING_JOB_STATUS.QUEUED);
+  assert.deepEqual(await auftragZu(db, res.wert.numberId), { status: PROVISIONING_JOB_STATUS.QUEUED, lastError: null });
 });
 
 function makeOrchestratorMitSchliessen(store, erledigt) {
