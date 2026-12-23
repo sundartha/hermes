@@ -1,7 +1,8 @@
 import { fehlerText } from "../utils/fehler-text.ts";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
-const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
+const ANRUFE_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM call) THEN '-infinity'::timestamptz END AS ab`;
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 const SEGMENTE_SQL = `SELECT * FROM transcript_segment WHERE tenant_id = $1 ORDER BY id ASC`;
 const PUNKTE_SQL = `SELECT * FROM action_item WHERE tenant_id = $1 ORDER BY seq DESC`;
@@ -12,6 +13,7 @@ const SEIT_SQL = `SELECT count(*)::int AS anzahl FROM call WHERE tenant_id = $1 
 const FEHLER = "[pg] anruf-export lesen fehlgeschlagen:";
 
 interface Zeile {
+  tenant_id?: string;
   id: string;
   anzahl?: number;
   [spalte: string]: unknown;
@@ -55,16 +57,21 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
         const punkte = (await client.query(PUNKTE_SQL, [tenantId])).rows;
         return zeilenZuAnrufen(anrufe, segmente, punkte);
       }),
-    berichte: () =>
-      lesend(async (client) => {
-        const anrufe: { id: string }[] = [];
-        for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-          anrufe.push(
-            ...(await imMandantenArbeit(client, { tenantId: id }, async () => zeilenZuAnrufen((await client.query(ANRUFE_SQL, [id])).rows, [], []))),
-          );
-        }
-        return anrufe;
-      }),
+    berichte: async () =>
+      (
+        await jeMandantMitArbeit<{ id: string }[], Zeile>(runner, {
+          art: "anrufe",
+          bis: "infinity",
+          arbeit: async (client, tenantId) => {
+            const { rows } = await client.query(ANRUFE_SQL, [tenantId]);
+            return zeilenZuAnrufen(rows, [], []);
+          },
+          naechstesSql: ANRUFE_NAECHSTES_SQL,
+        }).catch((err: unknown) => {
+          console.error(FEHLER, fehlerText(err));
+          throw err;
+        })
+      ).flat(),
     zaehleSeit: (tenantId: string, seitIso: string) =>
       imKontext(tenantId, async (client) => {
         const { rows } = await client.query(SEIT_SQL, [tenantId, seitIso]);
