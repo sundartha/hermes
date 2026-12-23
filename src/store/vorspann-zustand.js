@@ -1,5 +1,5 @@
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.js";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;

@@ -1,5 +1,5 @@
 import { START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.js";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const SPERRE_NEHMEN_SQL = `SELECT pg_try_advisory_lock($1, $2) AS erhalten`;
 const SPERRE_GEBEN_SQL = `SELECT pg_advisory_unlock($1, $2)`;
