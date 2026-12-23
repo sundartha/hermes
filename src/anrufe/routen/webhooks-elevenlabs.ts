@@ -55,7 +55,7 @@ interface Sprachtexte {
     turnControl: {
       consultDeclined: string;
       consultTimeout: string;
-      openingQuestionNotice: (questions: string[]) => string;
+      openingQuestionNotice: (questions: string) => string;
       lookUpDeclinedSpoken: string;
       lookUpUnavailable: string;
       lookUpFactsFrame: string;
@@ -163,7 +163,7 @@ function consultResponseBody(
   locale: Sprachtexte,
   openingQuestions: string[] = [],
 ): { status: string; reason: string | null; answer: string } {
-  const notice = openingQuestions.length ? locale.prompt.turnControl.openingQuestionNotice(openingQuestions) : "";
+  const notice = openingQuestions.length ? locale.prompt.turnControl.openingQuestionNotice(JSON.stringify(openingQuestions)) : "";
   return {
     status: outcome.kind,
     reason: outcome.reason ?? null,
