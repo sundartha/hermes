@@ -1,6 +1,6 @@
 export { aboAbgleichen } from "./abo-abgleich.ts";
 export type { AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
-export { ABO_NICHT_EINDEUTIG, aboStandFuer } from "./abo-stand.ts";
+export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
 export {

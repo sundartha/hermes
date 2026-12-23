@@ -5,7 +5,7 @@ import { jetztMs } from "../utils/zeitquelle.ts";
 import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 
-export const ABO_NICHT_EINDEUTIG = "subscription_unclear";
+const ABO_NICHT_EINDEUTIG = "subscription_unclear";
 
 const STATUS_NIE_GEKAUFT = "incomplete";
 const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncollectible"]);
