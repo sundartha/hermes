@@ -12,6 +12,16 @@ import { config } from "../config.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import crypto from "node:crypto";
 
+export { CALL_CONTROL_EREIGNIS } from "./call-control-ereignis.ts";
+export { DIRECTIVE, say, sayWithVoiceId, hangup, redirect, dialSip } from "./directives.ts";
+export type {
+  VoiceProfile,
+  DialSipDirective,
+  GatherDirective,
+  HangupDirective,
+  RedirectDirective,
+  SayMitStimme,
+} from "./directives.ts";
 export { SPEAK_OUTCOME, ASSIGNABLE_COST_RECORD_TYPES, escapeXml, TS_HEADER };
 
 const fakeVoice = {
