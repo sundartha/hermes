@@ -74,6 +74,10 @@ const TABELLE = [
   ["Fehlergrund no-answer mit Detail", { failureReason: "no-answer: 480", transcript: [AGENT, GEGENSEITE] }, "not_done", "no-answer"],
   ["Gegenseite hat gesprochen: nie done_confirmed ohne Bestaetigung", { transcript: [AGENT, GEGENSEITE] }, "unconfirmed", null],
   ["Transkript geloescht: nicht als Menue werten", { transcript: [] }, "unconfirmed", null],
+  ["Transkript geloescht, beim Schliessen nur Menue festgestellt: bleibt Menue", { transcript: [], menuOnly: true }, "not_done", "menu-only"],
+  ["Transkript geloescht, beim Schliessen sprach die Gegenseite: kein Menue", { transcript: [], menuOnly: false }, "unconfirmed", null],
+  ["Transkript geloescht, Menue festgestellt, aber niemand abgenommen: no-answer geht vor", { transcript: [], menuOnly: true, answeredAt: null, status: "failed" }, "not_done", "no-answer"],
+  ["Transkript geloescht, Menue festgestellt, Modell erkennt Mailbox: mailbox geht vor", { transcript: [], menuOnly: true, result: { counterparty: { mailbox: true } } }, "not_done", "mailbox"],
   ["Ziel nicht erreicht aendert den Zustand nicht", { objectiveAchieved: false, transcript: [AGENT, GEGENSEITE] }, "unconfirmed", null],
 ];
 

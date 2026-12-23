@@ -85,7 +85,7 @@
 }
 
 /* Kartenpolster global (.card, app-hermes.css) -- wirkt einheitlich auf alle
-   Abschnitte (Calls/Settings/Billing/Newsletter + Nummernkarte), ohne
+   Abschnitte (Calls/Settings/Billing + Nummernkarte), ohne
    calls.css/panels.css anzufassen (.card ist dort nicht neu belegt). */
 .card {
   padding: clamp(20px, 2.6vw, 42px);
@@ -193,7 +193,7 @@
 /* -------------------------------------------------- 2. Bereichs-Navigation */
 
 /* Zweispaltiges Layout: sticky linke Spalte (Navigation) + scrollende
-   Inhaltsspalte (die vier Abschnitte). Spaltenbreite aus Abschnitt 0
+   Inhaltsspalte (die Abschnitte). Spaltenbreite aus Abschnitt 0
    (--dash-nav-w), geteilt mit .dash-nav weiter unten. */
 .dash-layout {
   display: grid;
@@ -204,9 +204,9 @@
 }
 
 /* Owner-Befund 15.09.2026: die Navigationsblase endete nicht auf derselben Linie
-   wie die erste Karte daneben. Ursache: die vier Abschnitte lagen in EINER
+   wie die erste Karte daneben. Ursache: die Abschnitte lagen in EINER
    Rasterzelle (eigener Flex-Stapel), die Navigation daneben in einer zweiten --
-   ihre Hoehe kam aus ihren vier Eintraegen und hatte mit der Karte nichts zu tun.
+   ihre Hoehe kam aus ihren eigenen Eintraegen und hatte mit der Karte nichts zu tun.
    Mit `display: contents` verschwindet der Zwischenbehaelter: jede Sektion wird
    selbst eine Rasterzelle in Spalte 2, die Navigation sitzt in Zeile 1 neben der
    ERSTEN Karte und endet mit `align-self: stretch` exakt auf deren Unterkante --
@@ -224,8 +224,7 @@
 /* Buendig in BEIDE Richtungen: die erste Karte und die Navigation teilen sich
    Zeile 1, also zieht die kuerzere der beiden auf die Hoehe der laengeren --
    ohne diese Regel waere nur die Navigation gewachsen (stretch dehnt, schrumpft
-   aber nie unter die eigene Inhaltshoehe: vier Eintraege = 201px gegen 168px
-   Karte). Die Karte selbst muss die gewonnene Hoehe mitnehmen, darum height:100%
+   aber nie unter die eigene Inhaltshoehe). Die Karte selbst muss die gewonnene Hoehe mitnehmen, darum height:100%
    am Kind. */
 .dash-sections > *:first-child {
   align-self: stretch;
@@ -237,11 +236,10 @@
 
 /* Anker-Sprungziele: Kopf einer Sektion soll ca. 96px unter der Oberkante
    stehen (Nav bleibt sichtbar). Ueberschreibt die schmalere Vorgabe aus
-   app.css (var(--space-card)) fuer alle vier Abschnitte inkl. #newsletter. */
+   app.css (var(--space-card)) fuer alle Abschnitte. */
 #anrufe,
 #einstellungen,
-#abrechnung,
-#newsletter {
+#abrechnung {
   scroll-margin-top: 96px;
 }
 
@@ -288,7 +286,7 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
-/* Aktiv: JS setzt is-active am Treffer des IntersectionObserver / Klick.
+/* Aktiv: JS setzt is-active am Abschnitt, der dran ist (lib/dash-nav.js).
    "Erhabenes Element" (Spec §2): Fuellung + weicher Schatten. */
 .dash-nav__link.is-active {
   background: rgba(255, 255, 255, 0.14);
@@ -1068,7 +1066,7 @@
 }
 
 /* 761-980px (Spec §6) und Owner-Entscheid 15.09.2026: in der mittleren Fassung
-   steht die Navigation als waagerechte Leiste ueber dem Inhalt -- vier Kacheln
+   steht die Navigation als waagerechte Leiste ueber dem Inhalt -- die Kacheln
    nebeneinander, genau wie am Handy ("das so handeln wie in der Mobile Version").
    Die linke Spalte gibt es erst ab 981px. */
 @media (max-width: 980px) {
@@ -1094,7 +1092,7 @@
     grid-row: auto;
     align-self: auto;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
   }
   .dash-nav__link {

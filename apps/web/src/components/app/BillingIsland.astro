@@ -16,11 +16,6 @@
 //   5. Kuendigung (312k-P3, § 312k BGB): ruhig ganz unten, ein Text-Link statt eines
 //      fetten Knopfs (unmittelbar sichtbar/erreichbar bleibt sie trotzdem).
 //
-// Newsletter (frueher Punkt 5 in dieser Karte) ist per Dashboard-Design-Spec §11 in
-// eine eigene Insel (NewsletterIsland.astro) ausgelagert -- NUR die Darstellung zog
-// um, die Einwilligungs-Logik (Route, nie vorangekreuzt, Widerruf, Fehler-Rueckfall)
-// lebt unveraendert in lib/subscribe.js (wireNewsletterToggle/newsletterConsentFrom).
-//
 // Kein eigener state-Fetch im Normalfall: die Auth-Insel ermittelt den Zustand einmal
 // und meldet ihn per AUTH_EVENT -- diese Insel hoert mit. Nach jeder erfolgreichen
 // Aktion re-fetcht sie den State selbst und re-dispatcht AUTH_EVENT (so gehen ALLE

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const MENUE_REGEL = Object.freeze({
   de: "- Läuft ein automatisches Auswahlmenü, höre die Ansage bis zum Ende an, bevor du etwas tust. Drücke nur nach ausdrücklicher Aufforderung und nur die Taste, die die Ansage für dein Anliegen nennt; Stern und Raute nur, wenn die Ansage sie nennt. Achte nach der Wahl auf die Reaktion: Heißt es ungültig oder wird das Menü wiederholt, wähle neu, statt zu raten. Bei Wartemusik wartest du geduldig auf die Weiterleitung. Beende das Gespräch nie, solange das Menü läuft und noch kein Mensch dran ist.",
@@ -20,7 +20,7 @@ test("Menue-Regel: die Regel traegt keine eckige Klammer", () => {
   for (const regel of Object.values(MENUE_REGEL)) assert.doesNotMatch(regel, /[[\]]/);
 });
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: Master-Prompt hat den Abschnitt AUTOMATED MENUS mit derselben Regel`, () => {
     const menue = abschnitt(masterPrompt(datei), "AUTOMATED MENUS");
     assert.equal(menue, `AUTOMATED MENUS:\n${MENUE_REGEL.en.slice(2)}`);

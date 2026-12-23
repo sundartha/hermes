@@ -75,13 +75,10 @@
     {
       "baustein": "begriffe",
       "zweck": "Feste Begriffe ohne Zustand, ohne Texte, ohne Ein-/Ausgabe. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei.",
-      "quellen": ["src/begriffe/", "src/telephony/stt-profile.ts"],
+      "quellen": ["src/begriffe/"],
       "eingaenge": "alle",
       "nutzt": [],
-      "fachlogik": [
-        "^src/begriffe/",
-        "^src/telephony/stt-profile\\.[jt]s$"
-      ]
+      "fachlogik": ["^src/begriffe/"]
     },
     {
       "baustein": "konfiguration",
@@ -269,7 +266,7 @@
         "src/request-tenant.js",
         "src/routes/_tenant.js"
       ],
-      "nutzt": ["telefonie", "elevenlabs"]
+      "nutzt": ["telefonie"]
     },
     {
       "baustein": "selbstbedienung",

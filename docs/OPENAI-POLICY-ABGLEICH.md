@@ -607,7 +607,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 | Roh-Transkript eines Diagnose-Anrufs an die eigene hinterlegte Nummer | wie oben, Markierung `diagnostic` | nachtraegliche Analyse | 7 Tage (`src/config.ts#rawConfig.diagnosticRetentionDays`). Aufbewahrung per Default AN: ohne Angabe behaelt der Server das Transkript, nur ein ausdrueckliches `diagnostic=false` bei `place_call` verhindert es (Opt-out, `src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted`). Die eigene hinterlegte Nummer ist nur auf Format und Land geprueft, NICHT darauf, dass sie dem Nutzer gehoert (`src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted`); hat ein Nutzer eine fremde Nummer hinterlegt, ist es das Roh-Transkript eines Dritten | wie oben; insbesondere bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` fuer die ganze Frist (`src/mcp-tools.js#pickCallStatus.last_transcript_lines`, `src/anrufe/diagnostic-retention.ts#keepsTranscriptForDiagnosis`) |
 | Zusammenfassung, Ergebnis | `summary`, `result` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Bericht an den Nutzer | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (Werkzeug-Antworten), Benachrichtigungswege |
 | Woertliche Zitate im Ergebnis | `result.evidence` | Beleg zur Ergebnis-Karte | Code-Default 0 = Funktion aus, es wird nichts erhoben (`src/config.ts#rawConfig.evidenceRetentionDays`) | - |
-| Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | erledigte: 30 Tage; OFFENE unbefristet (`src/store/state-ops.js#keepActionItem`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
+| Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
 | Benachrichtigungen | Tabelle `notification` (`src/db/migrations/0001_ausgang.sql#notification`) | Hinweise an den Nutzer | 30 Tage | - |
 | Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/state-ops.js#takeInboxEntries`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
 | Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
@@ -781,8 +781,7 @@ bestehende Durchsetzung.
    Ziel: Entscheidung des Betreibers: ob eine serverseitige Sperre fuer Mandate in diesen
    Bereichen gebaut wird.
 6. **Keine Loeschfrist** fuer Audit-Log (`src/db/migrations/0001_ausgang.sql#audit_log`), Nutzungs- und
-   Kostendaten (`src/db/migrations/0001_ausgang.sql#usage_event`), Konten (`src/db/migrations/0001_ausgang.sql#account`); offene Aufgaben
-   unbefristet (`src/store/state-ops.js#keepActionItem`). Klauseln: "data retention timelines",
+   Kostendaten (`src/db/migrations/0001_ausgang.sql#usage_event`), Konten (`src/db/migrations/0001_ausgang.sql#account`). Klauseln: "data retention timelines",
    "Data practices".
    Ziel: Entscheidung des Betreibers: Loeschfristen je Datenart.
 7. **Keine Loeschung und keine Auskunft im Self-Service** (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`). Klausel: "any controls offered to your users".
@@ -946,7 +945,7 @@ src/config.ts#rawConfig.diagnosticRetentionDays | fallback: 7
 src/db/migrations/0001_ausgang.sql#call | result JSONB
 src/config.ts#rawConfig.evidenceRetentionDays | fallback: 0
 src/db/migrations/0001_ausgang.sql#action_item | CREATE TABLE IF NOT EXISTS action_item
-src/store/state-ops.js#keepActionItem | const keepActionItem = (a) => !a.done || a.createdAt >= cutoff;
+src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL | const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
 src/db/migrations/0001_ausgang.sql#notification | CREATE TABLE IF NOT EXISTS notification
 src/db/migrations/0001_ausgang.sql#call | inbox_entry_at
 src/store/state-ops.js#takeInboxEntries | includeSeen || !call.inboxSeenAt

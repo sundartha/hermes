@@ -1,6 +1,6 @@
 import { E164, normNum } from "./begriffe/rufnummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "./begriffe/nummern-vergabe.ts";
-import { STT_PROFILE, isSttProfile } from "./telephony/stt-profile.ts";
+import { STT_PROFILE, isSttProfile } from "./begriffe/stt-profile.ts";
 import { usableFallbackProvider } from "./begriffe/llm-provider.ts";
 import { inboundElAccessDefects } from "./begriffe/inbound-path-decision.ts";
 import { normalisierterOrigin } from "./middleware.ts";
