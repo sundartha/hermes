@@ -156,7 +156,7 @@ async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
     if (instanz === eigene || !(await speicher.ensureTenant(job.tenantId))) continue;
     kandidaten.push({ job, nummer, instanz });
   }
-  return { tenants: speicher.load().tenants, kandidaten };
+  return { tenants: await speicher.mandantenSperren(), kandidaten };
 }
 
 async function uebernimmAuftrag(speicher, sql, eingabe) {
