@@ -136,6 +136,16 @@ const nummernSchreiber = macheNummernSchreiber({
 
 const auftraegeSchreiber = macheAuftraegeSchreiber();
 
+const TRUNK_BELEG_SQL = {
+  setzen: `UPDATE number SET el_inbound_trunk_belegt_at = $3, el_inbound_trunk_zugang_fp = $4
+  WHERE tenant_id = $1 AND id = $2 AND status = '${NUMBER_STATUS.ACTIVE}'
+    AND (el_inbound_trunk_belegt_at IS NULL OR el_inbound_trunk_zugang_fp IS DISTINCT FROM $4)
+  RETURNING *`,
+  loeschen: `UPDATE number SET el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL
+  WHERE tenant_id = $1 AND id = $2 AND (el_inbound_trunk_belegt_at IS NOT NULL OR el_inbound_trunk_zugang_fp IS NOT NULL)
+  RETURNING *`,
+};
+
 const mandantJeZustand = new WeakMap();
 
 const STAMMDATEN_SPALTEN = Object.freeze({
@@ -236,7 +246,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
+  const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -623,7 +633,7 @@ async function kennungAufZeile({ wache, anlegenGescheitert, anrufZeileAendern, f
   return geschrieben;
 }
 
-function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, leseAnrufOhneMeldung, anrufZeileAendern }) {
+function anrufBelegMethoden({ requireState, save, wache, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, leseAnrufOhneMeldung, anrufZeileAendern }) {
   const kennung = { wache, anlegenGescheitert, anrufZeileAendern };
   const ergebnis = { wache, anlegenGescheitert, anrufZeileAendern };
   return {
@@ -635,7 +645,6 @@ function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner,
     recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
     recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
     ...brueckenZustandMutatoren({ wache, save, runner, anlegenGescheitert, anrufZeileAendern }),
-    ...inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }),
     recordCallCostEvidence(eingabe) {
       const state = requireState();
       const buchen = (bestand) => {
@@ -974,7 +983,6 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
       return nummer;
     },
     tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(requireState(), tenantId),
-    tenantPrivateNumberLesen: async (tenantId) => (await kunde.lesen(tenantId)).privateNumber,
 
     async setTenantGeo(tenantId, patch) {
       const geschrieben = await kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone });
@@ -1431,27 +1439,6 @@ function brueckenZustandMutatoren({ wache, save, runner, anlegenGescheitert, anr
     markInboundElNachlaufStarted: nachlauf,
   };
 }
-function mitSichernBeiAenderung(save, nummernSichern) {
-  return (ergebnis) => {
-    if (!ergebnis.changed) return ergebnis;
-    save();
-    const geschrieben = nummernSichern(ergebnis.number.tenantId);
-    geschrieben.catch(() => {});
-    return { ...ergebnis, geschrieben };
-  };
-}
-function inboundTrunkBelegMutatoren({ requireState, save, nummernSichern }) {
-  const speichereBeiAenderung = mitSichernBeiAenderung(save, nummernSichern);
-  return {
-    markNumberElInboundTrunkBelegt(numberId, beleg) {
-      return speichereBeiAenderung(ops.markNumberElInboundTrunkBelegt(requireState(), numberId, beleg));
-    },
-    clearNumberElInboundTrunkBeleg(numberId) {
-      return speichereBeiAenderung(ops.clearNumberElInboundTrunkBeleg(requireState(), numberId));
-    },
-  };
-}
-
 function anrufStammFelder(zeile) {
   return {
     id: zeile.id,

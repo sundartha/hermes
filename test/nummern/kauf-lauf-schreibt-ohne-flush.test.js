@@ -13,6 +13,7 @@ const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdat
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kauf.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
+const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
@@ -76,24 +77,15 @@ before(async () => {
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
   await speicher.drainFlushes().catch(() => {});
-  await abfrage("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
-  await speicher.ensureTenant(tenantId);
-  const zustand = speicher.load();
-  if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
-  if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
-  const nummer = {
-    id: `num_${tenantId}`,
-    tenantId,
-    provider: "telnyx",
-    status: "provisioning",
-    country: "US",
-    e164: null,
-    providerNumberId: null,
-    paymentIntentId: null,
+  const nummernId = `num_${tenantId}`;
+  const bestand = {
+    numbers: [{ id: nummernId, tenantId, status: "provisioning", country: "US" }],
+    provisioningJobs: [{ id: `job_${nummernId}`, tenantId, numberId: nummernId }],
   };
-  zustand.numbers.push(nummer);
-  const auftrag = recordProvisioningJob(zustand, { numberId: nummer.id, tenantId, idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummer.id}` });
-  return { nummer, auftrag };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
+  await speicher.ensureTenant(tenantId);
+  if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
+  return { nummer: findNumber(speicher.load(), nummernId), auftrag: auftragImSpeicher(`job_${nummernId}`) };
 }
 
 const anbieter = (e164, providerNumberId, ueberschreibungen = {}) => {
@@ -149,7 +141,7 @@ function orchestrator({ fassade = speicher, bezahlt = false, provisioner, billin
   return {
     instanz,
     kaufen: (nummer, auftrag) => {
-      wiederholbar.job = { id: auftrag.id, idempotencyKey: auftrag.idempotencyKey, payload: { numberId: nummer.id } };
+      wiederholbar.job = { id: auftrag.id, idempotencyKey: auftrag.idempotencyKey, payload: { numberId: nummer.id, tenantId: nummer.tenantId } };
       return instanz.runProvisioningDrainExclusive();
     },
   };
@@ -212,7 +204,7 @@ test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach activ
 
 test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbieteraufruf", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_SPERRE, { karte: true });
-  const entsperren = await sperreBei(MANDANT_SPERRE, "INSERT", "TRUE");
+  const entsperren = await sperreBei(MANDANT_SPERRE, "UPDATE", "TRUE");
   const billing = fakeBilling();
   const provisioner = fakeProvisioner();
 
@@ -221,11 +213,10 @@ test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbiet
 
   assert.deepEqual(provisioner.log, []);
   assert.deepEqual(billing.log, []);
-  assert.deepEqual(await nummerZeilen(MANDANT_SPERRE), []);
-  assert.equal(findNumber(speicher.load(), nummer.id).status, "failed");
+  assert.deepEqual((await nummerZeilen(MANDANT_SPERRE)).map((zeile) => zeile.status), ["provisioning"]);
 });
 
-test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht failed, der Monatsbeleg gebucht und die Wiederholung schreibt done", async () => {
+test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag offen, der Monatsbeleg ist gebucht und die Wiederholung schreibt Nummer und done", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_NACH_KAUF, { karte: true });
   const provisioner = anbieter("+12025550114", "pn_k10");
   const belege = [];
@@ -234,7 +225,6 @@ test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht 
     provisioner,
     metering: { recordNumberMonthMeter: (n) => belege.push(n.id) },
   });
-  await speicher.nummernSichern(MANDANT_NACH_KAUF);
   const entsperren = await sperreBei(MANDANT_NACH_KAUF, "UPDATE", "NEW.status = 'active'");
 
   const warnungen = mock.method(console, "warn", () => {});
@@ -245,10 +235,8 @@ test("K10: scheitert das Schreiben nach gelungenem Kauf, wird der Auftrag nicht 
     new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${nummer.id}: .*gesperrt.* - Stand bleibt im Speicher, die Wiederholung schreibt ihn`),
   );
 
-  assert.equal(findNumber(speicher.load(), nummer.id).status, "active");
-  assert.equal(auftragImSpeicher(auftrag.id).status, "done");
   assert.deepEqual(belege, [nummer.id]);
-  assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["done"]);
+  assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["queued"]);
 
   await entsperren();
   await lauf.kaufen(nummer, auftrag);
@@ -281,47 +269,31 @@ test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt n
   assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [unbekannt]), []);
 });
 
-const MANDANT_MIT_EINTRAG = "t_k9_mit_eintrag";
 const MANDANT_OHNE_EINTRAG = "t_k9_ohne_eintrag";
-const MANDANT_OHNE_NUMMER = "t_k9_ohne_nummer";
 const MANDANT_JSON = "t_k9_json";
 
-const zaehlendeFassade = (aufrufe) => ({
-  ...speicher,
-  nummernSichern: (...argumente) => {
-    aufrufe.push(argumente);
-    return speicher.nummernSichern(...argumente);
-  },
-});
-
-test("K9: ohne Auftragseintrag, aber mit Nummer, sichert der Lauf den Mandanten der Nummer genauso oft wie mit Eintrag", async () => {
-  const mitEintrag = await mandantAnlegen(MANDANT_MIT_EINTRAG);
-  const aufrufeMit = [];
-  await orchestrator({ fassade: zaehlendeFassade(aufrufeMit), provisioner: anbieter("+12025550116", "pn_k9_mit_eintrag") }).kaufen(mitEintrag.nummer, mitEintrag.auftrag);
-
+test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und schreibt sie", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE_EINTRAG);
+  await imMandanten(MANDANT_OHNE_EINTRAG, "DELETE FROM provisioning_job WHERE tenant_id = $1");
   const zustand = speicher.load();
   zustand.provisioningJobs = zustand.provisioningJobs.filter((job) => job.id !== auftrag.id);
-  const aufrufe = [];
-  await orchestrator({ fassade: zaehlendeFassade(aufrufe), provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
+
+  await orchestrator({ provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
   await speicher.drainFlushes().catch(() => {});
 
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
     { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag", payment_intent_id: null },
   ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
-  assert.deepEqual(aufrufe.map(([mandant]) => mandant).filter((m) => m !== MANDANT_OHNE_EINTRAG), []);
-  assert.equal(aufrufe.length, aufrufeMit.length);
-  assert.ok(aufrufe.length > 0);
+  assert.deepEqual(await auftragZeilen(MANDANT_OHNE_EINTRAG), []);
 });
 
-test("K9: ohne Auftragseintrag und ohne Nummer wirft der Lauf nicht und sichert keinen Mandanten", async () => {
-  const aufrufe = [];
+test("K9: ohne Auftragseintrag und ohne Nummer endet der Lauf ohne Fehler und ohne Anbieteraufruf", async () => {
+  const provisioner = fakeProvisioner();
   const auftrag = { id: "job_ohne_nummer", idempotencyKey: `${PROVISION_NUMBER_JOB}_num_ohne_nummer` };
 
-  await orchestrator({ fassade: zaehlendeFassade(aufrufe), provisioner: fakeProvisioner() }).kaufen({ id: "num_ohne_nummer" }, auftrag);
+  await orchestrator({ provisioner }).kaufen({ id: "num_ohne_nummer" }, auftrag);
 
-  assert.deepEqual(aufrufe, []);
-  assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [MANDANT_OHNE_NUMMER]), []);
+  assert.deepEqual(provisioner.log, []);
 });
 
 test("K9: ein Speicher ohne nummernSichern schliesst den Auftrag im Abgleich ohne Fehlermeldung", async () => {

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { nummernIn, speicherMitNummern } from "../pg-helpers.js";
 
 const ZAHLUNGSART_KARTE = "card";
 const MANDANT = "t_kauf_gebuehr";
@@ -16,11 +16,8 @@ const GEKAUFTE_NUMMER = "+12025550101";
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
 
 async function kaufeOhneSchalter() {
-  const { store } = await makePgTestStore();
-  await store.ensureTenant(MANDANT);
-  const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active", stripeCustomerId: "cus_kauf_gebuehr", stripePaymentMethodId: "pm_kauf_gebuehr", stripePaymentMethodType: ZAHLUNGSART_KARTE });
-  zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, provider: "telnyx", status: "provisioning", e164: null, country: "US" });
+  const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }] });
+  store.setTenantStripe(MANDANT, { customerId: "cus_kauf_gebuehr", paymentMethodId: "pm_kauf_gebuehr", paymentMethodType: ZAHLUNGSART_KARTE });
   const queue = createQueue();
   queue.enqueue({ kind: "provision_number", payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
   const billing = fakeBilling();
@@ -45,7 +42,9 @@ async function kaufeOhneSchalter() {
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   }).runProvisioningDrainExclusive();
-  return { nummer: findNumber(zustand, NUMMER_ID), billing, monatsbelege };
+  await store.drainFlushes();
+  const [nummer] = await nummernIn(db);
+  return { nummer, billing, monatsbelege };
 }
 
 test("Nummernkauf mit PAYMENT_ENABLED=false reserviert keine Einrichtungsgebuehr und bucht keine ab", async () => {

@@ -29,6 +29,7 @@ import {
   makeProvisioningTakt,
   type LaufAbhaengigkeiten,
   type TaktWarteschlange,
+  type LaufNummernkauf,
   type WarteschlangenJob,
 } from "./provisioning-lauf.ts";
 
@@ -49,7 +50,7 @@ interface Speicher {
   besitzLage?: () => Promise<Besitzlage>;
 }
 
-interface NummernkaufBereich extends VergabeNummernkauf, AusloeserNummernkauf {
+interface NummernkaufBereich extends VergabeNummernkauf, AusloeserNummernkauf, LaufNummernkauf {
   ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<FremderAuftrag[] | null>;
   uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
 }
@@ -92,7 +93,7 @@ interface Warteschlange extends TaktWarteschlange {
 function enqueueProvisioningJob(einreihen: (auftrag: Auftrag) => unknown, job: Bereitstellung) {
   return einreihen({
     kind: PROVISION_NUMBER_JOB,
-    payload: { numberId: job.numberId },
+    payload: { numberId: job.numberId, tenantId: job.tenantId },
     idempotencyKey: job.idempotencyKey,
   });
 }
@@ -132,13 +133,12 @@ export function makeProvisioningOrchestrator({
 
   const runProvisioningDrain = makeProvisioningLauf({
     store,
+    bereiche,
     config,
     queue,
     metering,
     numberProvisioning,
     handleProvisionJob,
-    markProvisioningJob,
-    findNumber,
     istGestoppt: () => gestoppt,
     jetzt: jetztMs,
   });

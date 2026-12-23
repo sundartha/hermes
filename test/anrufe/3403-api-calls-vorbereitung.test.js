@@ -353,13 +353,23 @@ const zeileMit = (fehlerzeilen, anfang) =>
   fehlerzeilen.find((teile) => String(teile[0]).startsWith(anfang));
 
 test("3403-B1: Wirft die Konsult-Pruefung nach dem Anlegen, antwortet POST /api/calls mit 500 statt gar nicht", async () => {
-  const store = {
-    ...speicher,
-    resolveProfile: () => {
+  const kundeMitKaputtemProfil = {
+    privateNumber: null,
+    get profile() {
       throw new Error("profil-kaputt");
     },
   };
-  await mitRoute({ store }, async ({ anlegen }) => {
+  const gates = [
+    ...freieGates,
+    {
+      name: "kunde-mit-kaputtem-profil",
+      run: (ctx) => {
+        Object.assign(ctx, { kunde: kundeMitKaputtemProfil });
+        return null;
+      },
+    },
+  ];
+  await mitRoute({ gates }, async ({ anlegen }) => {
     const res = await anlegen();
     assert.equal(res.status, HTTP_SERVER_ERROR);
   });

@@ -11,7 +11,7 @@ import {
   elRueckfallUrl,
   makeInboundBridges,
   umleitenOderAuflegen,
-} from "../../src/elevenlabs/inbound-bridges.ts";
+} from "../../src/anrufe/eingang.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

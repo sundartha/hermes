@@ -281,7 +281,6 @@ test("[NIE4] Uebergang in unbekannten Status wird aus keinem Status angenommen",
 import {
   attachNumberRegistration,
   markNumberElInboundTrunkBelegt,
-  clearNumberElInboundTrunkBeleg,
   recordProvisioningJob,
   redriveAgeHoldReason,
   setContractEndCleanupPending,
@@ -348,18 +347,14 @@ test("attachNumberRegistration: gibt den Nummernsatz mit der gesetzten Registrie
   assert.equal(zurueck.providerAgentPhoneNumberId, "reg_rueckgabe");
 });
 
-test("clearNumberElInboundTrunkBeleg: ein einzelnes gesetztes Belegfeld zaehlt, null-Felder nicht", () => {
+test("markNumberElInboundTrunkBelegt: ein Fingerabdruck ohne Zeitpunkt zaehlt nicht als Beleg", () => {
   const zustand = makeDefaultState();
   const number = aktiveNummer(zustand, "t_beleg", "+4915755500103");
   number.elInboundTrunkBelegtAt = null;
-  number.elInboundTrunkZugangFp = null;
-  assert.equal(clearNumberElInboundTrunkBeleg(zustand, number.id).changed, false);
   number.elInboundTrunkZugangFp = "fp_eins";
-  assert.equal(clearNumberElInboundTrunkBeleg(zustand, number.id).changed, true);
-  assert.equal("elInboundTrunkZugangFp" in findNumber(zustand, number.id), false);
-  assert.equal(clearNumberElInboundTrunkBeleg(zustand, number.id).changed, false);
-  const belegt = { nowIso: BEZUGSZEIT_ISO, zugangFp: "fp_zwei" };
+  const belegt = { nowIso: BEZUGSZEIT_ISO, zugangFp: "fp_eins" };
   assert.equal(markNumberElInboundTrunkBelegt(zustand, number.id, belegt).changed, true);
+  assert.equal(findNumber(zustand, number.id).elInboundTrunkBelegtAt, BEZUGSZEIT_ISO);
 });
 
 test("activateNumber und recordProvisioningJob: Kennungen tragen Praefix asg_ und job_", () => {

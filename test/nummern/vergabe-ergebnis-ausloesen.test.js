@@ -73,7 +73,7 @@ test("Ein haengender Auftrag wird mit seiner Nummer erneut eingereiht", async ()
   const spur = await ausloesen(() => ({ ok: true, wert }), { provisioningEnabled: true });
 
   assert.deepEqual(spur.ergebnis, { ok: true, wert: { reason: "redrive", numberId: NUMMER, jobId: job.id } });
-  assert.deepEqual(spur.eingereiht, [{ kind: "provision_number", payload: { numberId: NUMMER }, idempotencyKey: job.idempotencyKey }]);
+  assert.deepEqual(spur.eingereiht, [{ kind: "provision_number", payload: { numberId: NUMMER, tenantId: MANDANT }, idempotencyKey: job.idempotencyKey }]);
 });
 
 test("Eine neue Anfrage ohne Kauffreigabe speichert den geraeumten Vermerk und wird als Probelauf gemeldet", async () => {

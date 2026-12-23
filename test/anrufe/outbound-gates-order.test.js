@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates, runOutboundGates } from "../../src/telephony/outbound-gates.ts";
+import { makeOutboundGates, runOutboundGates } from "../../src/anrufe/eingang.ts";
 import { GatesBestanden } from "../../src/telephony/gates-bestanden.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -13,6 +13,7 @@ const EXPECTED_ORDER = [
   "outbound_frozen",
   "resolve_identity",
   "tenant_reject",
+  "kunde_lesen",
   "normalize_target",
   "trunk_zero_normalized",
   "kyc",
@@ -29,6 +30,13 @@ const EXPECTED_ORDER = [
 const VALID_TO = "+491711234567";
 const NANP_TARGET = "+12025550123";
 const GLOBAL_CODES_INCLUDING_NANP = ["+49", "+33", "+44", "+1"];
+const OFFENES_PROFIL = Object.freeze({
+  unrestricted: true,
+  allowedCountryCodes: null,
+  maxCallsPerHour: null,
+  allowedNumbers: [],
+});
+const KUNDE = Object.freeze({ ownerName: "Alice", firstName: "Alice", country: "DE", privateNumber: null, profile: OFFENES_PROFIL });
 
 function defaultStore() {
   return {
@@ -41,6 +49,7 @@ function defaultStore() {
     }),
     kycReached: () => true,
     tenantContext: () => ({ ownerName: "Alice" }),
+    kunde: async () => KUNDE,
     resolveProfile: () => ({
       unrestricted: true,
       allowedCountryCodes: null,
@@ -108,6 +117,7 @@ function baseCtx(overrides = {}) {
     b: {},
     requestedBy: "owner",
     tenantId: "T",
+    kunde: KUNDE,
     profile: {
       unrestricted: true,
       allowedCountryCodes: null,
@@ -209,9 +219,9 @@ test("kyc: store.kycReached=false -> 403 grund=kyc tenant=... requestedBy=...", 
 
 test("owner_name: kein registrierter Auftraggeber-Name -> 403 grund=keine_identitaet", async () => {
   const { gates } = makeOutboundGates(
-    makeDeps({ store: { tenantContext: () => ({ ownerName: "" }) } }),
+    makeDeps({ store: { tenantContext: () => ({ ownerName: "" }), kunde: async () => ({ ...KUNDE, ownerName: "" }) } }),
   );
-  const denial = await gateBy(gates, "owner_name").run(baseCtx());
+  const denial = await gateBy(gates, "owner_name").run(baseCtx({ kunde: { ...KUNDE, ownerName: "" } }));
   assert.equal(denial.status, 403);
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=keine_identitaet tenant=T requestedBy=owner`);
 });
@@ -466,10 +476,10 @@ test("resolve_outbound: echter Auslandsanruf (DE-Tenant, GB-Ziel, DE-DID) bleibt
 
 test("resolve_outbound: ohne bekanntes Tenant-Herkunftsland faellt kein Urteil", async () => {
   const { gates } = makeOutboundGates(
-    makeDeps({ store: { ...US_DID_STORE, tenantGeo: () => ({ country: null }) } }),
+    makeDeps({ store: { ...US_DID_STORE, tenantGeo: () => ({ country: null }), kunde: async () => ({ ...KUNDE, country: null }) } }),
   );
   assert.equal(
-    await bisAbsender(gates, baseCtx()),
+    await bisAbsender(gates, baseCtx({ kunde: { ...KUNDE, country: null } })),
     null,
     "ein Anruf, von dem niemand weiss, ob er ein Inlandsanruf ist, wird nicht abgelehnt",
   );
@@ -494,9 +504,9 @@ test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async
   assert.equal(ctx.tenantId, "T");
 });
 
-const EXPECTED_CHAIN_LENGTH = 14;
+const EXPECTED_CHAIN_LENGTH = 15;
 
-test("die Gate-Kette hat 14 Glieder (OUT-14)", () => {
+test("die Gate-Kette hat 15 Glieder (OUT-14)", () => {
   const { gates } = makeOutboundGates(makeDeps());
   assert.equal(gates.length, EXPECTED_CHAIN_LENGTH);
 });
@@ -678,6 +688,25 @@ test("minutes: der Betreiber-Mandant ist ausgenommen", async () => {
   ).gates.filter((g) => g.name === "minutes");
   const denial = await minutenUrteil(gates, baseCtx({ tenantId: BOOTSTRAP_TENANT_ID }));
   assert.equal(denial, null, "Betreiber ohne Abo und ohne Kontingent wird nicht minuten-gesperrt");
+});
+
+test("kunde_lesen: Kette und zweite Quotenpruefung im Claim-Lock lesen den Kunden genau einmal je Anruf", async () => {
+  const gelesen = [];
+  const { gates, callQuotaDenial } = makeOutboundGates(
+    makeDeps({
+      store: {
+        kunde: async (tenantId) => {
+          gelesen.push(tenantId);
+          return KUNDE;
+        },
+      },
+    }),
+  );
+  const ctx = baseCtx({ kunde: undefined });
+  const ergebnis = await runOutboundGates({ gates, ctx });
+  assert.ok(ergebnis instanceof GatesBestanden, `die Kette laesst durch, bekommen ${JSON.stringify(ergebnis)}`);
+  assert.equal(await callQuotaDenial(ctx, { zaehleAusgehend: async () => 0 }), null);
+  assert.deepEqual(gelesen, ["T"]);
 });
 
 const PG_KUNDE = "t_minutentor_pg";

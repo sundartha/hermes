@@ -121,7 +121,6 @@ export {
   transitionNumber,
   attachNumberRegistration,
   markNumberElInboundTrunkBelegt,
-  clearNumberElInboundTrunkBeleg,
   activateNumber,
   failNumber,
   kaufAufgeben,
