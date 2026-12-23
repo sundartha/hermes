@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -22,8 +21,10 @@ const BEREIT_TAKT_MS = 200;
 const HTTP_OK = 200;
 const WIEDERHOLUNG = 2;
 const REGISTRIERUNG = "phnum_ausfallprobe";
+const FESTE_OEFFENTLICHE_ADRESSE = `http://${LOOPBACK}:9`;
+const VOLLSTAENDIGE_STARTZEILE = /laeuft auf http:\/\/localhost:(\d+)\r?\n/;
 
-export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, kennung }) {
+export function kindUmgebung({ weicheUrl, datenVerzeichnis, datenbankUrl, kennung }) {
   if (!datenbankUrl) throw new Error("Hermes-Kind braucht eine Datenbankadresse (DATABASE_URL)");
   return {
     DATABASE_URL: datenbankUrl,
@@ -31,8 +32,8 @@ export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, 
     NODE_ENV: "production",
     HOME: datenVerzeichnis,
     DATA_DIR: datenVerzeichnis,
-    PORT: String(port),
-    PUBLIC_URL: `http://${LOOPBACK}:${port}`,
+    PORT: "0",
+    PUBLIC_URL: FESTE_OEFFENTLICHE_ADRESSE,
     OUTBOUND_FROZEN: "true",
     PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
     BOOTSTRAP_E164: "+4915100000001",
@@ -85,16 +86,6 @@ export async function saeNummer(datenbankUrl) {
   }
 }
 
-function freierPort() {
-  return new Promise((resolve) => {
-    const server = net.createServer();
-    server.listen(0, LOOPBACK, () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
 const SCHADEN_WERTE = ["fehler", "event-loop", "pool"];
 
 async function leseKoerper(antwort) {
@@ -118,9 +109,8 @@ export function messeHealthz(url) {
 const warte = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function starteKind({ weicheUrl, datenVerzeichnis, datenbankUrl }) {
-  const port = await freierPort();
   const kennung = `ausfallprobe-${randomUUID()}`;
-  const umgebung = kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, kennung });
+  const umgebung = kindUmgebung({ weicheUrl, datenVerzeichnis, datenbankUrl, kennung });
   const kopie = legeCodeKopieAn(datenVerzeichnis);
   const prozess = spawn(process.execPath, ["--import", NUR_LOOPBACK, "src/server.js"], {
     cwd: kopie,
@@ -131,7 +121,31 @@ export async function starteKind({ weicheUrl, datenVerzeichnis, datenbankUrl }) 
   for (const strom of [prozess.stdout, prozess.stderr])
     strom.on("data", (stueck) => (ausgabe.text += stueck));
   const beendet = new Promise((resolve) => prozess.once("exit", resolve));
-  return { prozess, port, kennung, umgebung, kopie, ausgabe, beendet, url: `http://${LOOPBACK}:${port}` };
+  return {
+    prozess,
+    kennung,
+    umgebung,
+    kopie,
+    ausgabe,
+    beendet,
+    get port() {
+      const treffer = ausgabe.text.match(VOLLSTAENDIGE_STARTZEILE);
+      return treffer ? Number(treffer[1]) : null;
+    },
+    get url() {
+      return this.port ? `http://${LOOPBACK}:${this.port}` : null;
+    },
+  };
+}
+
+export function mitKind(kind, ergebnis) {
+  return { ...ergebnis, kindAusgabeVoll: kind.ausgabe.text };
+}
+
+async function antwortetSelbst(kind, messe) {
+  if (!kind.url) return false;
+  const messung = await messe(kind.url);
+  return messung.status === HTTP_OK && Boolean(kind.kennung) && messung.instanz === kind.kennung;
 }
 
 export async function warteBereit(kind, optionen = {}) {
@@ -139,8 +153,7 @@ export async function warteBereit(kind, optionen = {}) {
   const frist = jetzt() + BEREIT_FRIST_MS;
   while (jetzt() < frist) {
     if (kind.prozess.exitCode !== null) return false;
-    const messung = await messe(kind.url);
-    if (messung.status === HTTP_OK && kind.kennung && messung.instanz === kind.kennung) return true;
+    if (await antwortetSelbst(kind, messe)) return true;
     await pause(BEREIT_TAKT_MS);
   }
   return false;
