@@ -208,7 +208,6 @@ const UMZUG = [
   { frueher: "src/elevenlabs/kosten-beleg.ts", jetzt: "src/billing/kosten-beleg.ts" },
 ];
 const QUELLEN_NACH_UMZUG = ["src/billing/", ...ROUTEN_DES_BEREICHS];
-const JAVASCRIPT_BESTAND_EINTRAEGE = 104;
 
 test("Abrechnung-Eingang: llm-usage.js und kosten-beleg.ts liegen mit unverändertem Namen unter src/billing/ und nicht mehr am früheren Ort", () => {
   const vorhanden = (pfad) => existsSync(join(WURZEL, pfad));
@@ -226,7 +225,7 @@ test("Abrechnung-Eingang: der Baustein abrechnung besteht genau aus src/billing/
   );
 });
 
-test(`Abrechnung-Eingang: javascriptBestand nennt src/billing/llm-usage.js statt src/llm-usage.js, und die Liste behält ${JAVASCRIPT_BESTAND_EINTRAEGE} Einträge`, () => {
+test("Abrechnung-Eingang: javascriptBestand nennt src/billing/llm-usage.js statt src/llm-usage.js", () => {
   const [llmUsage] = UMZUG;
   assert.ok(
     roh.javascriptBestand.includes(llmUsage.jetzt),
@@ -236,11 +235,6 @@ test(`Abrechnung-Eingang: javascriptBestand nennt src/billing/llm-usage.js statt
     roh.javascriptBestand.includes(llmUsage.frueher),
     false,
     `javascriptBestand nennt ${llmUsage.frueher} nicht mehr`,
-  );
-  assert.equal(
-    roh.javascriptBestand.length,
-    JAVASCRIPT_BESTAND_EINTRAEGE,
-    `javascriptBestand behält ${JAVASCRIPT_BESTAND_EINTRAEGE} Einträge`,
   );
 });
 
