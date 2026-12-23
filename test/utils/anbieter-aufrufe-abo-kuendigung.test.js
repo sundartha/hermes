@@ -64,6 +64,7 @@ const KONFIGURATION = {
 
 const ERFOLG = {
   "POST /v1/customers": { id: KUNDE },
+  "GET /v1/checkout/sessions": { object: "list", data: [], has_more: false },
   "POST /v1/checkout/sessions": { id: SITZUNG, url: "https://checkout.stripe.test/cs_abo" },
   "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
@@ -80,6 +81,12 @@ const VORGAENGE = [
     ziel: "POST /v1/billing_portal/sessions",
     vorbereitung: { stripe: { customerId: KUNDE } },
     aufruf: ["GET", "/api/self-service/billing/portal"],
+  },
+  {
+    vorgang: "checkout-offene-lesen",
+    ziel: "GET /v1/checkout/sessions",
+    vorbereitung: {},
+    aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
   },
 ];
 
@@ -206,6 +213,7 @@ test("Wirft das Erfassen, bleibt die Antwort gleich und die Logzeile nennt nur a
   assert.deepEqual(ergebnis.res, ohne);
   assert.deepEqual(ergebnis.zeilen, [
     "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=kunde-anlegen",
+    "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=checkout-offene-lesen",
     "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=checkout-abo-anlegen",
   ]);
 });
