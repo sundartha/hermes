@@ -9,8 +9,8 @@ import { makePgTestStore, migrationenStarten } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const ECHTER_ORDNER = fileURLToPath(new URL("../../src/db/migrations", import.meta.url));
-const ZEITPUNKT_A = "20261222120000";
-const ZEITPUNKT_B = "20261222130000";
+const ZEITPUNKT_A = "20991231120000";
+const ZEITPUNKT_B = "20991231130000";
 
 const DOPPELTE_NUMMER = "9999";
 const VIERSTELLIG = (nummer) => String(nummer).padStart(4, "0");
