@@ -1,6 +1,5 @@
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
-import type { ReleaseStore } from "../nummern/release-reconcile.ts";
 
 type Logger = Console;
 
@@ -13,7 +12,7 @@ interface AuditStore {
   }) => Promise<unknown>;
 }
 
-type Store = ReleaseStore & {
+type Store = object & {
   tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
