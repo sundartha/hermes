@@ -8,7 +8,8 @@ import {
   makeProvisioningAbgleich,
   type Bereitstellung,
   type Besitzlage,
-  type FremderAuftrag,
+  type Einteilbar,
+  type OffeneAuftraege,
   type Zustand,
 } from "./provisioning-abgleich.ts";
 import {
@@ -48,7 +49,7 @@ interface Speicher {
 }
 
 interface NummernkaufBereich extends VergabeNummernkauf, AusloeserNummernkauf, LaufNummernkauf {
-  ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<FremderAuftrag[] | null>;
+  ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<OffeneAuftraege>;
   uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
 }
 
@@ -71,9 +72,8 @@ interface Abhaengigkeiten {
   handleProvisionJob: LaufAbhaengigkeiten["handleProvisionJob"];
   resolveProvisionRetry: AusloeserDeps["resolveProvisionRetry"];
   audit: AusloeserDeps["audit"];
-  markProvisioningJob: (zustand: Zustand, jobId: string, ...ergebnis: [status: string, lastError?: unknown]) => unknown;
   classifyQueuedProvisioningJobs: (
-    zustand: Zustand,
+    zustand: Einteilbar,
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
@@ -102,7 +102,6 @@ export function makeProvisioningOrchestrator({
   handleProvisionJob,
   resolveProvisionRetry,
   audit,
-  markProvisioningJob,
   classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
 }: Abhaengigkeiten): Orchestrator {
@@ -161,7 +160,6 @@ export function makeProvisioningOrchestrator({
     config,
     bereiche,
     classifyQueuedProvisioningJobs,
-    markProvisioningJob,
     redriveProvisioningJobs,
     jetzt: jetztMs,
   });

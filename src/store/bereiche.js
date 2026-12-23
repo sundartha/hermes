@@ -166,7 +166,7 @@ async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
     if (instanz === eigene || !(await speicher.ensureTenant(job.tenantId))) continue;
     kandidaten.push({ job, nummer, instanz });
   }
-  return kandidaten;
+  return { tenants: speicher.load().tenants, kandidaten };
 }
 
 async function uebernimmAuftrag(speicher, sql, eingabe) {
@@ -326,14 +326,8 @@ function nummernkaufBereich(speicher) {
     meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
     legeAuftragAn: async (eingabe) => legeAuftragAn(speicher, eingabe),
-    ladeFremdeOffeneAuftraege: async (eigene) => {
-      const sql = speicher.nummernSql?.();
-      return sql ? ladeFremdeOffeneAuftraege(speicher, sql, eigene) : null;
-    },
-    uebernimmAuftrag: async (eingabe) => {
-      const sql = speicher.nummernSql?.();
-      return sql ? uebernimmAuftrag(speicher, sql, eingabe) : true;
-    },
+    ladeFremdeOffeneAuftraege: async (eigene) => ladeFremdeOffeneAuftraege(speicher, speicher.nummernSql(), eigene),
+    uebernimmAuftrag: async (eingabe) => uebernimmAuftrag(speicher, speicher.nummernSql(), eingabe),
   };
 }
 
