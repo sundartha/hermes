@@ -162,6 +162,7 @@ async function datenbankMitAlterNummer(t) {
     kundeAnlegen: (kunde) => alsKunde(KUNDE_ANLEGEN_FALLS_NEU, [kunde], kunde),
     kundeSperren: () => alsKunde(KUNDE_SPERREN, [KUNDE]),
     ersatzAktivierenWieServerA: () => alsKunde(ERSATZ_AKTIVIEREN, [ERSATZ_ID, ERSATZ_E164_VON_A]),
+    ersatzFreigebenWieServerA: () => alsKunde(FREIGEBEN, [ERSATZ_ID]),
     ersatzVonServerA: async ({ status, e164 = null, anspruchSekunden = null }) => {
       await nummerEinfuegen(db, { id: ERSATZ_ID, tenantId: KUNDE, e164, status, country: "US", providerNumberId: e164 ? "pn_ersatz_a" : null, providerAgentPhoneNumberId: e164 ? "phnum_ersatz_a" : null });
       if (anspruchSekunden !== null) await alsKunde(ANSPRUCH_SETZEN, [ERSATZ_ID, anspruchSekunden]);
@@ -319,6 +320,26 @@ test("Aktiviert Server A die Ersatznummer, während B den Tausch fortsetzen will
   assert.equal(aktiviert, true, "Aufbau: A hat aktiviert, nachdem B den Ersatz beim Anfordern als failed gelesen hat");
   assert.deepEqual(spur.bestellungen, [], "B bestellt keine zweite Nummer für einen Ersatz, den A schon aktiviert hat");
   assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "active", e164: ERSATZ_E164_VON_A }], "die von A aktivierte Ersatznummer bleibt aktiv und behält ihre Rufnummer");
+});
+
+test("Gibt Server A die Ersatznummer frei, während B den Tausch fortsetzen will, bestellt B nichts, öffnet sie nicht wieder und meldet manuell", GRENZE, async (t) => {
+  const welt = await datenbankMitAlterNummer(t);
+  const serverB = await welt.starten();
+  await welt.ersatzVonServerA({ status: "failed", anspruchSekunden: -60 });
+  const { spur, provisioner } = anbieter();
+  let freigegeben = false;
+  serverB.stoerung.nachGescheitertemErsatzGelesen = async () => {
+    await welt.ersatzFreigebenWieServerA();
+    freigegeben = true;
+  };
+
+  await serverB.tausche(provisioner);
+
+  assert.equal(freigegeben, true, "Aufbau: A hat freigegeben, nachdem B den Ersatz beim Anfordern als failed gelesen hat");
+  assert.deepEqual(serverB.ergebnisse(), ["manuell"], "eine freigegebene Ersatznummer muss ein Mensch ansehen");
+  ohneAnbieter(spur);
+  assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "released", e164: null }], "die freigegebene Ersatznummer wird nicht wieder geöffnet");
+  assert.equal((await welt.alteNummer()).status, "active", "die alte Nummer bleibt aktiv");
 });
 
 test("Hat die Ersatznummer schon eine Rufnummer, ist aber noch nicht aktiv, kauft der Tausch keine zweite, sondern meldet manuell", GRENZE, async (t) => {
