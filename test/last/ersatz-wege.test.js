@@ -71,6 +71,7 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["stripe", "POST", "/v1/customers", HTTP_OK, feld("/object", "customer"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "POST", "/v1/checkout/sessions", HTTP_UNGUELTIG, feld("/error/message", "Kunde fehlt oder Speicher voll"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "GET", "/v1/checkout/sessions", HTTP_OK, feld("/object", "list"), HTTP_NICHT_BERECHTIGT],
+  ["stripe", "GET", "/v1/checkout/sessions/cs_wege", HTTP_NICHT_GEFUNDEN, STRIPE_FEHLT, HTTP_NICHT_BERECHTIGT],
   ["stripe", "POST", "/v1/checkout/sessions/cs_wege/expire", HTTP_UNGUELTIG, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "POST", "/v1/billing_portal/sessions", HTTP_OK, feld("/object", "billing_portal.session"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "GET", "/v1/subscriptions", HTTP_OK, feld("/object", "list"), HTTP_NICHT_BERECHTIGT],
