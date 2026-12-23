@@ -814,19 +814,6 @@ function kostenBudgetMethoden({ requireState, save, runner, wache, ttsZaehler, a
 
     recordTtsCharacters: (chars, nowIso) => ttsZaehler.buchenPlattform(chars, config.billing, nowIso),
     platformTtsUsageView: (nowIso) => ttsZaehler.ansicht(config.billing, nowIso),
-
-    recordTenantTtsCharacters(tenantId, chars) {
-      const result = ops.recordTenantTtsCharacters(requireState(), tenantId, chars);
-      if (result.changed) save();
-      return result;
-    },
-
-    async recordRelayTtsCharacters(tenantId, chars, nowIso) {
-      const tenant = ops.recordTenantTtsCharacters(requireState(), tenantId, chars);
-      if (!tenant.changed) return null;
-      save();
-      return ttsZaehler.buchenRelay(chars, config.billing, nowIso);
-    },
   };
 }
 

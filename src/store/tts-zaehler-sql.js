@@ -1,10 +1,6 @@
-import {
-  bumpPlatformTtsQuota,
-  platformTtsUsageView,
-  PLATFORM_TTS_COST_CENTER_ID,
-} from "./zustand/nutzung.js";
+import { platformTtsUsageView } from "./zustand/nutzung.js";
 import { recordTtsCharacters } from "./state-ops.js";
-import { emptyPlatformTtsUsage, emptyUsage } from "./leerzustaende.js";
+import { emptyPlatformTtsUsage } from "./leerzustaende.js";
 
 const FEHLER = "[pg] tts-zaehler fehlgeschlagen:";
 const SPALTEN = "cycle_key, characters, warned_cycle, kostenstelle_zeichen";
@@ -14,15 +10,14 @@ const SPERREN_SQL = `${LESEN_SQL} FOR UPDATE`;
 const SCHREIBEN_SQL = `UPDATE platform_tts_usage SET cycle_key = $1, characters = $2, warned_cycle = $3, kostenstelle_zeichen = $4 WHERE id = 1`;
 
 function zeileZuAnsicht(zeile) {
-  if (!zeile) return { platformTtsUsage: emptyPlatformTtsUsage(), usage: {} };
-  const kostenstelle = { ...emptyUsage(), ttsCharacters: Number(zeile.kostenstelle_zeichen) };
+  if (!zeile) return { platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 };
   return {
     platformTtsUsage: {
       cycleKey: zeile.cycle_key,
       characters: Number(zeile.characters),
       warnedCycle: zeile.warned_cycle,
     },
-    usage: { [PLATFORM_TTS_COST_CENTER_ID]: kostenstelle },
+    kostenstelleZeichen: Number(zeile.kostenstelle_zeichen),
   };
 }
 
@@ -66,7 +61,7 @@ export function macheTtsZaehlerSql({ runner, protokoll = console }) {
     }
   }
 
-  function buchen({ zeichen, cfg, nowIso, kostenstelle }) {
+  function buchen({ zeichen, cfg, nowIso }) {
     if (ohneZyklus(cfg, nowIso)) return Promise.resolve(null);
     return ausfuehren(() =>
       nacheinander(() =>
@@ -75,15 +70,13 @@ export function macheTtsZaehlerSql({ runner, protokoll = console }) {
             await client.query(ANLEGEN_SQL);
             const { rows } = await client.query(SPERREN_SQL);
             const ansicht = zeileZuAnsicht(rows[0]);
-            const ergebnis = kostenstelle
-              ? recordTtsCharacters(ansicht, zeichen, cfg, nowIso)
-              : bumpPlatformTtsQuota(ansicht, { chars: zeichen, cfg, nowIso });
-            const { platformTtsUsage: zaehler, usage } = ansicht;
+            const ergebnis = recordTtsCharacters(ansicht, zeichen, cfg, nowIso);
+            const { platformTtsUsage: zaehler } = ansicht;
             await client.query(SCHREIBEN_SQL, [
               zaehler.cycleKey,
               zaehler.characters,
               zaehler.warnedCycle,
-              usage[PLATFORM_TTS_COST_CENTER_ID].ttsCharacters,
+              ansicht.kostenstelleZeichen,
             ]);
             return ergebnis.warning;
           }),
@@ -101,7 +94,6 @@ export function macheTtsZaehlerSql({ runner, protokoll = console }) {
         const { rows } = await runner.withClient((client) => client.query(LESEN_SQL));
         return platformTtsUsageView(zeileZuAnsicht(rows[0]), cfg, nowIso);
       }),
-    buchenPlattform: (zeichen, cfg, nowIso) => buchen({ zeichen, cfg, nowIso, kostenstelle: true }),
-    buchenRelay: (zeichen, cfg, nowIso) => buchen({ zeichen, cfg, nowIso, kostenstelle: false }),
+    buchenPlattform: (zeichen, cfg, nowIso) => buchen({ zeichen, cfg, nowIso }),
   };
 }

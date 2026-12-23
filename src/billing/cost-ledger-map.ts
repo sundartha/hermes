@@ -90,7 +90,7 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
     gate: false,
     preisquelle:
       "KEIN Preis-Parameter existiert repo-weit fuer die vom PLAY-TTS-PFAD selbst " +
-      "synthetisierten Zeichen (recordTtsCharacters/recordTenantTtsCharacters zaehlen NUR " +
+      "synthetisierten Zeichen (recordTtsCharacters in tts-zaehler-sql.js zaehlt NUR " +
       "Zeichen, nie Cents) - unser Server erzeugt die Audiodatei selbst, Telnyx stellt " +
       "dafuer keinen Beleg aus. Weder Ledger noch Gate sind fuer DIESEN Pfad erreichbar; " +
       "gedeckt ist nur die ElevenLabs-Monatsgebuehr als Fixkosten-ANZEIGE " +

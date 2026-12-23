@@ -352,8 +352,6 @@ export const {
   addResearchFeeCostCents,
   recordTtsCharacters,
   platformTtsUsageView,
-  recordTenantTtsCharacters,
-  recordRelayTtsCharacters,
   usageOf,
   addNotification,
   pruneOldData,

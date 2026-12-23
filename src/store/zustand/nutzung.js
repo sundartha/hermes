@@ -98,12 +98,6 @@ export function ttsQuotaExhausted({ characters, quota }) {
   return quota > 0 && characters >= quota;
 }
 
-export function recordTenantTtsCharacters(state, tenantId, chars) {
-  if (!Number.isSafeInteger(chars) || chars <= 0) return { changed: false };
-  usageFor(state, tenantId).ttsCharacters += chars;
-  return { changed: true };
-}
-
 function worstCasePrice(prices) {
   const rates = Object.values(prices);
   if (!rates.length)
@@ -299,12 +293,6 @@ export function bumpPlatformTtsQuota(state, { chars, cfg, nowIso }) {
     return { changed: true, warning: notice };
   }
   return { changed: true, warning: null };
-}
-
-export function recordRelayTtsCharacters(state, { tenantId, chars, cfg, nowIso }) {
-  const tenant = recordTenantTtsCharacters(state, tenantId, chars);
-  if (!tenant.changed) return { changed: false, warning: null };
-  return { changed: true, warning: bumpPlatformTtsQuota(state, { chars, cfg, nowIso }).warning };
 }
 
 export function platformTtsUsageView(state, cfg, nowIso) {
