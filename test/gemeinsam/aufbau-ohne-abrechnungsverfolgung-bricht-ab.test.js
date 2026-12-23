@@ -5,6 +5,7 @@ import { config } from "../../src/config.ts";
 import { buildApp } from "../../src/app.js";
 import { mitAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const ABHAENGIGKEITEN_OHNE_BELANG = [
   "store audit callFinish lifecycle provisioning ttsStore directiveSynth voiceRender messaging",
@@ -20,6 +21,7 @@ const abhaengigkeitenOhneVerfolgung = () =>
   mitTexterzeugung({
     ...Object.fromEntries(ABHAENGIGKEITEN_OHNE_BELANG.map((name) => [name, leererDienst])),
     config,
+    mandantAufloesen: kundeKommtVomTestSelbst,
   });
 
 async function stumm(aufruf) {

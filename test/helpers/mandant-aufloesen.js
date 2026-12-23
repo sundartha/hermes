@@ -61,3 +61,5 @@ export function mitAufloesung({ requestTenant, requireTenant, mandantAufloesen }
     },
   };
 }
+
+export const kundeKommtVomTestSelbst = (_anfrage, _antwort, weiter) => weiter();

@@ -4,6 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "zeitplan-app-uebergabe-"));
 
@@ -36,6 +37,7 @@ function abhaengigkeiten(provisioning) {
     outboundGates: [],
     requestTenant: noop,
     requireTenant: noop,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     conversationWatchdog: {},
     ttsStore: {},
     directiveSynth: {},
