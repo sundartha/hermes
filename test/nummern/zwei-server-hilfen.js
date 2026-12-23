@@ -238,9 +238,8 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
           await new Promise((weiter) => setImmediate(weiter));
         };
       });
-    const newsletterEmpfaengerWaehrendDesLesens = () => {
-      eingriff.beimLesenDesAbos = () =>
-        store.addNewsletterRecipient(MANDANT, { email: "freund@example.test", tokenHash: "h", tokenExpiresAt: "2027-01-01T00:00:00.000Z", unsubToken: "u" });
+    const kaufvermerkWaehrendDesLesens = (grund) => {
+      eingriff.beimLesenDesAbos = () => speicherBereiche(store).nummernkauf.vermerkeKauf(MANDANT, grund);
     };
     const nummerVerschwindetVorDemKaufanspruch = () => {
       eingriff.vorKaufanspruch = async () => {
@@ -266,7 +265,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {

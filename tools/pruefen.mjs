@@ -140,6 +140,7 @@ const GETOETET = "getötet";
 const AUSGENOMMEN = "Ignored";
 const TEXT_IGNORIERER = "texte";
 const TEXT_GRUND = "Text einer Konsolen- oder Fehlermeldung";
+const PROTOKOLL_NAMEN = new Set(["console", "logger"]);
 const TEXT_KNOTEN = new Set(["StringLiteral", "TemplateLiteral"]);
 const TEXT_MUTIERT_UNTER = "src/i18n/";
 const EINGEBAUTE_FEHLER = ["Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"];
@@ -858,9 +859,16 @@ function fehlerKlassen() {
   return klassen;
 }
 
+const PROTOKOLL_TEILE_AUCH_IN_STRYKER_WEICHE = { ParenthesizedExpression: ["expression"], LogicalExpression: ["left", "right"], ConditionalExpression: ["consequent", "alternate"] };
+
+function istProtokoll(knoten) {
+  return PROTOKOLL_NAMEN.has(knoten?.name ?? knoten?.property?.name) || (PROTOKOLL_TEILE_AUCH_IN_STRYKER_WEICHE[knoten?.type] ?? []).some((teil) => istProtokoll(knoten[teil]));
+}
+
+
 function textIgnorierer() {
   let klassen;
-  const istMeldung = ({ type, callee }) => (type === "CallExpression" && callee.object?.name === "console") || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
+  const istMeldung = ({ type, callee }) => (type === "CallExpression" && istProtokoll(callee.object)) || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
   return {
     shouldIgnore(pfad) {
       const { opts } = pfad.hub.file;

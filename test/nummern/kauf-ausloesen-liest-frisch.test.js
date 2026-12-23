@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import {
   ABO_BEENDEN,
   AUFTRAG_FREIGEBEN,
@@ -178,18 +179,18 @@ test("Der stuendliche Abgleich offener Bestellungen setzt den offenen Kauf eines
   await eineGekaufteNummer(umgebung, { numberId: NUMMER_ID, jobId: AUFTRAG_ID });
 });
 
-test("Aendert der Kunde seinen Newsletter, waehrend der Anstoss sein beendetes Abo liest, wird trotzdem keine Nummer gekauft", async (t) => {
+test("Schreibt der Server einen Kaufvermerk an den Kunden, waehrend der Anstoss sein beendetes Abo liest, wird trotzdem keine Nummer gekauft", async (t) => {
   const umgebung = await aufbau(t);
   await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
   const b = await umgebung.server();
   await umgebung.ausfuehren(ABO_BEENDEN);
-  b.newsletterEmpfaengerWaehrendDesLesens();
+  b.kaufvermerkWaehrendDesLesens(GLOBAL_CAP_REASON);
 
   await b.ausloesen();
   await b.abarbeiten();
 
-  const [{ empfaenger }] = await umgebung.lesen(`SELECT jsonb_array_length(newsletter_recipients) AS empfaenger FROM tenant WHERE id = '${MANDANT}'`);
-  assert.equal(empfaenger, 1, "Testaufbau: die Aenderung lief waehrend des Lesens");
+  const [{ vermerk }] = await umgebung.lesen(`SELECT number_provision_skip_reason AS vermerk FROM tenant WHERE id = '${MANDANT}'`);
+  assert.equal(vermerk, GLOBAL_CAP_REASON, "Testaufbau: die Aenderung lief waehrend des Lesens");
   assert.deepEqual(await umgebung.lesen(NUMMERN), [], "fuer ein beendetes Abo entsteht keine Nummer");
   assert.equal(umgebung.telnyx.anfragen, 0);
 });

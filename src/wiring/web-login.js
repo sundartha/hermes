@@ -41,10 +41,11 @@ const limitJeInstanz = () =>
 
 const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
 
-function verdrahteWiderruf({ app, runner, mailer, config }) {
+function verdrahteWiderruf({ app, runner, store, mailer, config }) {
   mountWiderruf({
     app,
     runner,
+    store,
     mailer,
     publicUrl: config.server.publicUrl,
     versucheJeFenster: anteiligesLimit(WIDERRUF_VERSUCHE_JE_FENSTER, globaleConfig.safety.serverInstanzen),
@@ -197,7 +198,7 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
-  verdrahteWiderruf({ app, runner: portalRunner, mailer, config });
+  verdrahteWiderruf({ app, runner: portalRunner, store, mailer, config });
 
   if (isSelfServiceLive(config)) {
     app.use(
