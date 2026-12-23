@@ -276,6 +276,7 @@ const BUCHEN_SQL = `INSERT INTO usage
     calls = usage.calls + EXCLUDED.calls,
     cost_micro_cents_rem = (usage.cost_micro_cents_rem + $5::bigint) % $7::bigint,
     cost_eur = CASE WHEN usage.cost_eur < 0 OR usage.cost_eur::text IN ('NaN', 'Infinity', '-Infinity')
+        OR (usage.cost_micro_cents_rem + $5::bigint) / $7::bigint + $6::bigint = 0
       THEN usage.cost_eur
       ELSE usage.cost_eur + round((((usage.cost_micro_cents_rem + $5::bigint) / $7::bigint + $6::bigint)::numeric / $9::numeric), 2) END,
     spend_month_key = CASE
