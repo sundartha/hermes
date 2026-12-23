@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const prompt = (datei) => agentKonfig(datei).agent.prompt.prompt;
 
@@ -11,7 +11,7 @@ const abschnitt = (datei, name) => {
   return treffer;
 };
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: Vorstellung: Name und Auftraggeber wie in der Eroeffnung, als KI-Assistent`, () => {
     const identitaet = abschnitt(datei, "YOUR IDENTITY");
     assert.match(identitaet, /"Introduce yourself"/);

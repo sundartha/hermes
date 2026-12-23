@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, WERKZEUG_NAMEN, ZUORDNUNG_PFAD, agentDateiPfad, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, PROMPT_WORTLAUT_DATEIEN, WERKZEUG_NAMEN, ZUORDNUNG_PFAD, agentDateiPfad, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
 const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
 const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
@@ -70,14 +70,7 @@ test("Im Agent-Ordner liegen genau die Dateien, die agents.json nennt, keine wei
   assert.deepEqual(vorhanden.sort(), genannt.sort());
 });
 
-for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: reine Agent-Konfiguration ohne Hinweisfelder, ohne Umhuellung und mit eigenem Namen`, () => {
-    const inhalt = ladeAgentDatei(datei);
-    assert.deepEqual(Object.keys(inhalt).sort(), OBERSTE_SCHLUESSEL);
-    assert.deepEqual(schluesselMitUnterstrich(inhalt), []);
-    assert.equal(inhalt.name, ERWARTETE_NAMEN[datei]);
-  });
-
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: der Prompt beginnt mit der Regel zum ersten Satz und der Regel zu stillen Werkzeugen`, () => {
     const prompt = agentKonfig(datei).agent.prompt.prompt;
     assert.ok(prompt.startsWith(PROMPT_ANFANG), prompt.slice(0, PROMPT_ANFANG.length));
@@ -87,6 +80,15 @@ for (const datei of AGENT_DATEIEN) {
     const prompt = agentKonfig(datei).agent.prompt.prompt;
     assert.ok(prompt.includes(SPRACHWECHSEL_NEU));
     assert.equal(prompt.includes(SPRACHWECHSEL_ALT), false);
+  });
+}
+
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: reine Agent-Konfiguration ohne Hinweisfelder, ohne Umhuellung und mit eigenem Namen`, () => {
+    const inhalt = ladeAgentDatei(datei);
+    assert.deepEqual(Object.keys(inhalt).sort(), OBERSTE_SCHLUESSEL);
+    assert.deepEqual(schluesselMitUnterstrich(inhalt), []);
+    assert.equal(inhalt.name, ERWARTETE_NAMEN[datei]);
   });
 
   test(`${datei}: eingebaute Werkzeuge ohne tool_config und ohne leeren Werkzeugton, Spracherkennung mit neuer Beschreibung`, () => {

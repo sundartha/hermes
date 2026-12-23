@@ -23,6 +23,7 @@ export interface VorlagenTts {
   stability?: number;
   similarity_boost?: number;
   speed?: number;
+  expressive_mode?: boolean;
 }
 
 export type StimmEinstellungen = Readonly<{
@@ -52,6 +53,10 @@ export function vorlagenKonfiguration(): Konfiguration {
 
 export function agentTtsModell(): string | undefined {
   return stimmeAusVorlage(vorlagenKonfiguration().tts).model;
+}
+
+export function agentAusdrucksmodus(): boolean {
+  return vorlagenKonfiguration().tts?.expressive_mode === true;
 }
 
 export function agentStimme(): AgentStimme {

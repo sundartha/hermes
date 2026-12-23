@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const SPERRE = /Do not repeat or rephrase it\./;
 const ANLIEGEN_VARIABLEN = ["{{opening_line}}", "{{objective}}"];
 
 const promptVon = (datei) => agentKonfig(datei).agent.prompt.prompt;
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`5195-K4 ${datei}: der Prompt nennt die gesprochene Begruessung ueber eroeffnung_gesagt und verbietet, sie zu wiederholen`, () => {
     const prompt = promptVon(datei);
     assert.ok(prompt.includes('heard this greeting spoken for you: "{{eroeffnung_gesagt}}"'), "der Prompt nennt die gesprochene Begruessung wortgleich");
