@@ -120,7 +120,21 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     );
   }
 
-  return { aboLesen, mandantZuStripeKunde, direktSchreiben };
+  async function stripeKundeSetzenFallsLeer(tenantId, customerId) {
+    return runner.withClient((client) =>
+      inTransaktion(client, tenantId, async () => {
+        const gesetzt = await client.query(
+          `UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1 AND stripe_customer_id IS NULL RETURNING ${SPERRE_SPALTEN}`,
+          [tenantId, customerId],
+        );
+        const zeile = gesetzt.rows[0] ?? (await sperreZeile(client, tenantId));
+        if (!zeile) throw new Error("Mandant nicht in der Datenbank");
+        return aboAusZeile(zeile);
+      }),
+    );
+  }
+
+  return { aboLesen, mandantZuStripeKunde, direktSchreiben, stripeKundeSetzenFallsLeer };
 }
 
 export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpalten,protokoll = console }) {

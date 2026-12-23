@@ -8,7 +8,7 @@ interface Subscription {
 }
 
 interface SubscriptionReader {
-  tenantSubscription: (tenant: string) => Subscription;
+  aboGelesen: (tenant: string) => Promise<{ abo: Subscription }>;
 }
 
 interface Config {
@@ -50,8 +50,8 @@ export function checkoutSessionIdempotencyKey({
   return `subcs_${tenant}_${planSlug}_${priceId}_${customerId}`;
 }
 
-export function hasActiveSubscription(store: SubscriptionReader, tenant: string): boolean {
-  const { zustand, subscriptionId } = store.tenantSubscription(tenant);
+export async function hasActiveSubscription(store: SubscriptionReader, tenant: string): Promise<boolean> {
+  const { zustand, subscriptionId } = (await store.aboGelesen(tenant)).abo;
   if (zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) return true;
   if (zustand === KUNDENZUSTAND.BEENDET || zustand === KUNDENZUSTAND.OHNE_ABO) return false;
   return !!subscriptionId;
