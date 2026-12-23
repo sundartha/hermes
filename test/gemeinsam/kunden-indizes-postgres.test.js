@@ -7,6 +7,7 @@ import { echteDatenbank } from "./echtes-postgres.js";
 import {
   KUNDEN_INDIZES,
   TABELLEN,
+  entfernteIndizesFehlen,
   indizesSindAngelegt,
   indizesUndEintragEntfernen,
   keineGleichwertigenIndizes,
@@ -49,7 +50,7 @@ async function healthzStatus(instanz) {
 }
 
 test(
-  "Kriterium 1 auf echtem Postgres: startet Hermes auf einer leeren Datenbank, stehen die zwölf Indizes je Kunde gültig da und die Migration ist einmal eingetragen",
+  "Kriterium 1 auf echtem Postgres: startet Hermes auf einer leeren Datenbank, stehen die elf Indizes je Kunde gültig da, der Index ohne Leseweg fehlt, und die Migration ist einmal eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbank(t);
@@ -58,6 +59,7 @@ test(
     const verbindung = await db.verbinden();
     const abfrage = (text, werte) => verbindung.query(text, werte);
     indizesSindAngelegt(await kundenIndizes(abfrage));
+    await entfernteIndizesFehlen(abfrage);
     await migrationEinmalEingetragen(abfrage);
     await keineGleichwertigenIndizes(abfrage);
   },

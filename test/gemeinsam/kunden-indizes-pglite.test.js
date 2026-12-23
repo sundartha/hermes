@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
+  entfernteIndizesFehlen,
   indizesSindAngelegt,
   keineGleichwertigenIndizes,
   kundenIndizes,
@@ -103,12 +104,13 @@ function liestUeber(zugriffe, index, leseweg) {
 }
 
 test(
-  "Kriterium 1: auf einer leeren Datenbank legt Hermes die zwölf Indizes je Kunde gültig an und trägt die Migration einmal ein",
+  "Kriterium 1: auf einer leeren Datenbank legt Hermes die elf Indizes je Kunde gültig an, keinen Index ohne Leseweg, und trägt die Migration einmal ein",
   { timeout: ZEITGRENZE_MS },
   async () => {
     const db = await neueHermesDatenbank();
     const abfrage = (text, werte) => db.query(text, werte);
     indizesSindAngelegt(await kundenIndizes(abfrage));
+    await entfernteIndizesFehlen(abfrage);
     await migrationEinmalEingetragen(abfrage);
     await keineGleichwertigenIndizes(abfrage);
   },
@@ -149,7 +151,7 @@ test(
 );
 
 test(
-  "Kriterium 3: startet Hermes ein zweites Mal auf derselben Datenbank, bleibt jeder Index einmal und gültig und die Migration einmal eingetragen",
+  "Kriterium 3: startet Hermes ein zweites Mal auf derselben Datenbank, bleibt jeder Index einmal und gültig, der Index ohne Leseweg fehlt, und die Migration ist einmal eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const erster = await starteHermesAufPglite();
@@ -158,6 +160,7 @@ test(
     assert.equal((await abrufMitFrist(`${zweiter.localUrl}/healthz`)).status, HTTP_OK);
     const abfrage = (text, werte) => zweiter.sql(text, werte);
     indizesSindAngelegt(await kundenIndizes(abfrage));
+    await entfernteIndizesFehlen(abfrage);
     await migrationEinmalEingetragen(abfrage);
   },
 );
@@ -206,12 +209,19 @@ test(
 
     const laden = await gesendeteAbfragen(() => store.ensureTenant(LESER));
     assert.equal(laden.ergebnis, true, "Hermes lädt den Kunden aus der Datenbank");
-    for (const [tabelle, index] of [
-      ["number", "number_tenant_idx"],
-      ["call_cost_evidence", "call_cost_evidence_tenant_idx"],
-    ]) {
-      liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, tabelle), index, `Laden des Kunden aus ${tabelle}`);
-    }
+    liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, "number"), "number_tenant_idx", "Laden des Kunden aus number");
+
+    const belege = await gesendeteAbfragen(() => store.callCostEvidence(LESER_ANRUF));
+    assert.deepEqual(
+      belege.ergebnis.map(({ callId, traeger }) => ({ callId, traeger })),
+      [{ callId: LESER_ANRUF, traeger: "telnyx" }],
+      "die Kostenbelege des Anrufs",
+    );
+    liestUeber(
+      await zugriffeDerAbfragen(db, belege.abfragen, "call_cost_evidence"),
+      "call_cost_evidence_call_traeger_idx",
+      "Kostenbelege eines Anrufs",
+    );
 
     const ausfuhr = await gesendeteAbfragen(() => store.exportTenantDataGelesen(LESER));
     assert.equal(ausfuhr.ergebnis.calls.length, ANRUFE_JE_KUNDE, "die Ausfuhr nennt jeden Anruf des Kunden");
