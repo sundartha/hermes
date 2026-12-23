@@ -27,6 +27,3 @@ export function defaultSettingsMap() {
   return { [BOOTSTRAP_TENANT_ID]: defaultSettings() };
 }
 
-export function emptyUsageMap() {
-  return { [BOOTSTRAP_TENANT_ID]: emptyUsage() };
-}

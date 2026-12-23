@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import {
   defaultSettingsMap,
-  emptyUsageMap,
 } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
@@ -66,16 +65,11 @@ export {
 } from "./zustand/mandant.ts";
 import {
   bumpPlatformTtsQuota,
-  tokenNutzungBuchen,
-  kostenCentsBuchen,
 } from "./zustand/nutzung.js";
 export {
   tokenCostMicroCents,
   aiCostCents,
   laterMonotonicKey,
-  usageFor,
-  usageOf,
-  globalUsageTotals,
   inputTokensOf,
   baueUsageEvent,
   recordCallCostEvidence,
@@ -153,7 +147,6 @@ export function makeDefaultState() {
   return {
     settings: defaultSettingsMap(),
     calls: [],
-    usage: emptyUsageMap(),
     profiles: {},
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
     numbers: [],
@@ -945,14 +938,6 @@ export function actionItemKey(text) {
 
 export function markProvisioningJob(state, jobId, status, lastError) {
   return provisioningJobMarkieren(state, jobId, { status, lastError });
-}
-
-export function trackUsage(state, tenantId, tokens, cfg, nowIso) {
-  return tokenNutzungBuchen(state, { tenantId, tokens, cfg, nowIso });
-}
-
-export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
-  return kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle: "addResearchFeeCostCents" });
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

@@ -17,8 +17,6 @@ import {
   defaultSettings,
   defaultSettingsMap,
   demoCalendar,
-  emptyUsage,
-  emptyUsageMap,
 } from "../../src/store.js";
 
 const TENANT_A = "alex";
@@ -87,11 +85,8 @@ test("[NIE2] defaultSettings: Rechte aus, kein language, agentStyle null, frisch
   assert.match(DEFAULT_GREETING, /transkribiert/);
 });
 
-test("[NIE3] defaultSettingsMap, emptyUsageMap führen nur owner und liefern neue Objekte", () => {
-  const erwarteteWerte = [
-    [defaultSettingsMap, defaultSettings()],
-    [emptyUsageMap, emptyUsage()],
-  ];
+test("[NIE3] defaultSettingsMap führt nur owner und liefert neue Objekte", () => {
+  const erwarteteWerte = [[defaultSettingsMap, defaultSettings()]];
   for (const [fabrik, erwartet] of erwarteteWerte) {
     const karte = fabrik();
     assert.deepEqual(Object.keys(karte), [BOOTSTRAP_TENANT_ID]);
