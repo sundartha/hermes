@@ -26,17 +26,12 @@ export const REQUEST_NUMBER_REASON = Object.freeze({
   GLOBAL_CAP: GLOBAL_CAP_REASON,
 });
 
+export const kaufSchluessel = (numberId: string): string => `provision_${numberId}`;
+
 export const SKIP_VERMERK_SCHLUESSEL = Object.freeze([
   "numberProvisionSkipReason",
   "numberProvisionSkipAt",
 ]);
-
-export function shouldPersistProvisionResult(provisionResult: {
-  ok: boolean;
-  reason?: string | undefined;
-}): boolean {
-  return provisionResult.ok || provisionResult.reason === GLOBAL_CAP_REASON;
-}
 
 export const PROVISION_NUMBER_JOB = "provision_number";
 

@@ -75,7 +75,8 @@ async function nummerAnlegen(client, kennung, { tenantId, number, hoechstens, pl
 }
 
 async function auftragAnlegen(client, kennung, eingabe) {
-  await nummerEinfuegen(client, eingabe.tenantId, eingabe.number);
+  const { rows } = await client.query(NUMMER_ZUM_AUFTRAG_SQL, [eingabe.tenantId, eingabe.numberId]);
+  if (!rows.length) throw new Error(`Auftrag ohne Nummer: number=${eingabe.numberId}`);
   return auftragSchreiben(client, kennung, eingabe);
 }
 
