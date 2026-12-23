@@ -1,4 +1,4 @@
-import { gueltigerZeitpunkt, type GegenseitenUrteil, type TerminBeleg } from "../begriffe/call-result.ts";
+import { gegenseitenTexte, gueltigerZeitpunkt, nurTelefonmenue, type GegenseitenUrteil, type TerminBeleg } from "../begriffe/call-result.ts";
 import { CONTENT_GUARDRAIL, PROVIDER_ERROR, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
 
 export const RESULT_STATE = Object.freeze({
@@ -24,23 +24,14 @@ export interface ErgebnisZustand {
 interface AnrufSicht {
   answeredAt?: string | null;
   failureReason?: string | null;
+  menuOnly?: boolean | null;
   objectiveAchieved?: boolean | string | null;
   result?: { counterparty?: GegenseitenUrteil } | null;
   transcript: readonly { role?: string; text?: string }[];
 }
 
-const AGENT_ROLE = "agent";
-
 function nichtErledigt(grund: string): ErgebnisZustand {
   return { result_state: RESULT_STATE.NOT_DONE, result_reason: grund };
-}
-
-function gegenseitenTexte(transcript: AnrufSicht["transcript"]): string[] {
-  const texte: string[] = [];
-  for (const zeile of transcript) {
-    if (zeile.role !== AGENT_ROLE && typeof zeile.text === "string" && zeile.text.trim() !== "") texte.push(zeile.text);
-  }
-  return texte;
 }
 
 function urteilZustand(call: AnrufSicht): ErgebnisZustand {
@@ -59,7 +50,7 @@ export function ergebnisZustand(call: AnrufSicht): ErgebnisZustand {
     return nichtErledigt(RESULT_REASON.NO_ANSWER);
   }
   if (call.result?.counterparty?.mailbox) return nichtErledigt(RESULT_REASON.MAILBOX);
-  if (call.transcript.length > 0 && gegenseitenTexte(call.transcript).length === 0) return nichtErledigt(RESULT_REASON.MENU_ONLY);
+  if (call.menuOnly === true || nurTelefonmenue(call.transcript)) return nichtErledigt(RESULT_REASON.MENU_ONLY);
   return urteilZustand(call);
 }
 

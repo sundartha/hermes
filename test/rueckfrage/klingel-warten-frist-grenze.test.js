@@ -101,7 +101,8 @@ test("Antwortfrist 0 bei angehaltener Uhr: das Warten auf die offene Klingel-Rue
     const ergebnis = await abrufBeiAngehaltenerUhr(srv);
 
     assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
-    assert.equal(ergebnis.body.answer, FRIST_TIMEOUT_TEXT, `bei erreichter Antwortfrist kommt der Frist-Text (${ergebnis.text})`);
+    assert.ok(ergebnis.body.answer.includes(FRIST_TIMEOUT_TEXT), `bei erreichter Antwortfrist kommt der Frist-Text (${ergebnis.text})`);
+    assert.ok(ergebnis.body.answer.includes(KLINGEL_FRAGE), `der Agent erfaehrt, welche Klingelfrage unbeantwortet blieb (${ergebnis.text})`);
     const rueckfrage = await klingelRueckfrage(srv);
     assert.ok(rueckfrage?.openingAwaitedAt, "der Abruf hat auf die offene Klingel-Rueckfrage gewartet");
     assert.equal(rueckfrage.status, "open", "die Klingel-Rueckfrage bleibt nach Fristablauf offen");

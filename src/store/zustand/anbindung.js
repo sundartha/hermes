@@ -8,6 +8,5 @@ export function zustandsFunktionen(speicher) {
   };
   return {
     registrierungAnhaengen: schreibend(nummern.registrierungAnhaengen),
-    ersatzNummerAnfordern: schreibend(nummern.ersatzNummerAnfordern),
   };
 }

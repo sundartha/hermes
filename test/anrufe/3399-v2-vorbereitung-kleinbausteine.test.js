@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { elSipUri, elSipZiel } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { isSttProfile } from "../../src/telephony/stt-profile.ts";
+import { isSttProfile } from "../../src/begriffe/stt-profile.ts";
 
 const NUMMER = "+4915112345678";
 
