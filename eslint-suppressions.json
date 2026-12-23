@@ -247,11 +247,6 @@
       "count": 1
     }
   },
-  "src/billing/metering.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/boot-guard.ts": {
     "id-length": {
       "count": 1
@@ -763,11 +758,6 @@
     "max-params": {
       "count": 1
     },
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/nummern/provisioning-enqueue-order.test.js": {
     "no-param-reassign": {
       "count": 1
     }
