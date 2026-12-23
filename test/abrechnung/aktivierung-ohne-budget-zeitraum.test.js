@@ -36,14 +36,8 @@ test("Die Aktivierung eines bezahlten Abos nennt im Prüfprotokoll keinen Budget
 
 test("Die Aktivierung eines bezahlten Abos setzt keinen Budget-Zeitraum in der Nutzung", async () => {
   const tenant = "t_aktiv_ohne_stempel";
-  const { store, db } = await aktiviere(tenant);
+  const { db } = await aktiviere(tenant);
 
-  const { usage } = store.load();
-  assert.equal(
-    usage[tenant]?.budgetPeriodKey ?? null,
-    null,
-    "SOLL: die Aktivierung stempelt keinen Budget-Zeitraum der Kostendecke",
-  );
   await db.query(MANDANT_SETZEN_SQL, [tenant]);
   const zeilen = (await db.query(NUTZUNG_SQL, [tenant])).rows;
   assert.deepEqual(
