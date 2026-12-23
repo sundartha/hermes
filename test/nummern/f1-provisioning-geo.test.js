@@ -1,55 +1,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeMemoryQueue, handleProvisionJob, searchParamsForCountry } from "../../src/nummern/eingang.ts";
+import { makeMemoryQueue, searchParamsForCountry } from "../../src/nummern/eingang.ts";
 import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { makeMetering } from "../../src/billing/eingang.ts";
-import {
-  makeDefaultState,
-  registerTenant,
-  requestNumber,
-  findNumber,
-  recordProvisioningJob,
-  setTenantStripe,
-} from "../../src/store/state-ops.js";
+import { speicherMitNummern } from "../pg-helpers.js";
+import { kaufAn } from "./kauf-hilfen.js";
 import { CENTS_PER_EUR, MICRO_CENTS_PER_CENT, PROVIDER_RATE_SCALE, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
+import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const TENANT_ID = "t_user1";
 
 const ACTIVE_PURCHASE_COUNTRIES = Object.freeze(["DE", "FR", "GB", "US"]);
 
-function requestFor(s, tenantId, country) {
-  registerTenant(s, tenantId);
-  return requestNumber(s, { tenantId, country, ...CAPS }).wert.number.id;
+const NUMMER_ID = "num_geo";
+
+async function seedRequested(country = "DE", weitere = []) {
+  const { store } = await speicherMitNummern({
+    numbers: [{ id: NUMMER_ID, tenantId: TENANT_ID, status: NUMBER_STATUS.PROVISIONING, country }, ...weitere],
+  });
+  const nummer = async (id = NUMMER_ID) => (await store.alleNummern()).find((zeile) => zeile.id === id);
+  return { store, nummer };
 }
 
-function seedRequested(country = "DE") {
-  const s = makeDefaultState();
-  return { s, numberId: requestFor(s, TENANT_ID, country) };
-}
-
-function drainWithGeo(queue, s, deps) {
-  return queue.drain(async (queuedJob) => {
-    const record = s.provisioningJobs.find((j) => j.idempotencyKey === queuedJob.idempotencyKey);
-    const number = findNumber(s, queuedJob.payload.numberId);
-    const opts = searchParamsForCountry(number?.country);
-    try {
-      await handleProvisionJob(s, queuedJob, { ...deps, opts: opts });
-      if (record) record.status = PROVISIONING_JOB_STATUS.DONE;
-    } catch (err) {
-      if (record) record.status = PROVISIONING_JOB_STATUS.FAILED;
-      throw err;
-    }
+function drainWithGeo(queue, store, deps) {
+  return queue.drain(async ({ payload }) => {
+    const { country } = (await store.alleNummern()).find(({ id }) => id === payload.numberId);
+    await kaufAn(store)(payload, { ...deps, opts: searchParamsForCountry(country) });
   });
 }
 
-function enqueueProvision(queue, s, numberId) {
-  const idempotencyKey = `provision_${numberId}`;
-  queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey });
-  recordProvisioningJob(s, { numberId, tenantId: findNumber(s, numberId).tenantId, idempotencyKey });
+function enqueueProvision(queue, { numberId = NUMMER_ID, tenantId = TENANT_ID } = {}) {
+  queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId, tenantId }, idempotencyKey: `provision_${numberId}` });
 }
 
 test("searchParamsForCountry: FR -> +33-Suche (countryCode FR)", () => {
@@ -103,55 +86,55 @@ test("DID-09 (SOLL, rot) - jedes bespielte Kauf-Land waehlt seinen phone_number_
 });
 
 test("FR-Request -> Suche mit countryCode FR (per-Job aus number.country)", async () => {
-  const { s, numberId } = seedRequested("FR");
+  const { store, nummer } = await seedRequested("FR");
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner();
-  enqueueProvision(queue, s, numberId);
+  enqueueProvision(queue);
 
-  await drainWithGeo(queue, s, { provisioner: prov });
+  await drainWithGeo(queue, store, { provisioner: prov });
 
   assert.ok(prov.log.includes("search:US"), `Suche mit FR erwartet, log=${prov.log.join(",")}`);
-  assert.equal(findNumber(s, numberId).status, NUMBER_STATUS.ACTIVE);
+  assert.equal((await nummer()).status, NUMBER_STATUS.ACTIVE);
 });
 
 test("DE-Request -> Suche mit config-Fallback-countryCode (byte-identisch)", async () => {
-  const { s, numberId } = seedRequested("DE");
+  const { store } = await seedRequested("DE");
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner();
-  enqueueProvision(queue, s, numberId);
+  enqueueProvision(queue);
 
-  await drainWithGeo(queue, s, { provisioner: prov });
+  await drainWithGeo(queue, store, { provisioner: prov });
 
   assert.ok(prov.log.includes("search:US"), `log=${prov.log.join(",")}`);
 });
 
 test("R1: ZWEIMAL drainen -> genau EIN Kauf (Idempotenz unangetastet)", async () => {
-  const { s, numberId } = seedRequested("FR");
+  const { store, nummer } = await seedRequested("FR");
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner();
-  enqueueProvision(queue, s, numberId);
+  enqueueProvision(queue);
 
-  await drainWithGeo(queue, s, { provisioner: prov });
-  const processedAgain = await drainWithGeo(queue, s, { provisioner: prov });
+  await drainWithGeo(queue, store, { provisioner: prov });
+  const processedAgain = await drainWithGeo(queue, store, { provisioner: prov });
 
   assert.equal(processedAgain, 0, "Job 'done' -> kein erneuter Lauf");
   assert.equal(prov.log.filter((l) => l.startsWith("order")).length, 1, "order GENAU einmal");
-  assert.equal(findNumber(s, numberId).status, NUMBER_STATUS.ACTIVE);
+  assert.equal((await nummer()).status, NUMBER_STATUS.ACTIVE);
 });
 
 test("R5: 0 Treffer -> sauberer Fehler (failed), KEIN Kauf, KEIN Crash", async () => {
-  const { s, numberId } = seedRequested("FR");
+  const { store, nummer } = await seedRequested("FR");
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner({
     async searchNumbers() {
       return [];
     },
   });
-  enqueueProvision(queue, s, numberId);
+  enqueueProvision(queue);
 
-  await drainWithGeo(queue, s, { provisioner: prov });
+  await drainWithGeo(queue, store, { provisioner: prov });
 
-  assert.equal(findNumber(s, numberId).status, NUMBER_STATUS.FAILED, "0 Treffer -> failed");
+  assert.equal((await nummer()).status, NUMBER_STATUS.FAILED, "0 Treffer -> failed");
   assert.ok(!prov.log.some((l) => l.startsWith("order")), "kein Order ohne Kandidat");
 });
 
@@ -159,35 +142,34 @@ const TENANT_ID_B = "t_user2";
 const E164_JE_LAND = Object.freeze({ US: "+12025550123" });
 
 test("DID-19 (Mechanismus, gruen) - zwei Laender in einem Lauf bekommen getrennte, number-id-gebundene Kundenreferenzen", async () => {
-  const s = makeDefaultState();
-  const usId = requestFor(s, TENANT_ID, "US");
-  const frId = requestFor(s, TENANT_ID_B, "FR");
+  const frId = "num_geo_fr";
+  const { store, nummer } = await seedRequested("US", [{ id: frId, tenantId: TENANT_ID_B, status: NUMBER_STATUS.PROVISIONING, country: "FR" }]);
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner({
     async searchNumbers({ countryCode }) {
       return [{ e164: E164_JE_LAND[countryCode] }];
     },
   });
-  enqueueProvision(queue, s, usId);
-  enqueueProvision(queue, s, frId);
+  enqueueProvision(queue);
+  enqueueProvision(queue, { numberId: frId, tenantId: TENANT_ID_B });
 
-  await drainWithGeo(queue, s, { provisioner: prov });
+  await drainWithGeo(queue, store, { provisioner: prov });
 
   const keys = prov.orderCalls.map((c) => c.customerReference);
   assert.equal(new Set(keys).size, 2, "zwei Nummern -> zwei verschiedene Schluessel (keine Land-Kollision)");
-  for (const id of [usId, frId]) {
+  for (const id of [NUMMER_ID, frId]) {
     assert.ok(
       keys.some((k) => k.includes(id)),
       `Schluessel traegt die numberId ${id}`,
     );
-    assert.equal(findNumber(s, id).status, NUMBER_STATUS.ACTIVE);
+    assert.equal((await nummer(id)).status, NUMBER_STATUS.ACTIVE);
   }
   assert.deepEqual(
     prov.orderCalls.map((c) => c.e164),
     [E164_JE_LAND.US, E164_JE_LAND.US],
     "jede Nummer wurde in IHREM Land gekauft",
   );
-  assert.equal(await drainWithGeo(queue, s, { provisioner: prov }), 0, "zweiter Drain kauft nichts nach");
+  assert.equal(await drainWithGeo(queue, store, { provisioner: prov }), 0, "zweiter Drain kauft nichts nach");
   assert.equal(prov.orderCalls.length, 2, "genau EIN Kauf je Nummer");
 });
 
@@ -222,8 +204,8 @@ function numberMonthBelege(number) {
 
 test("GAP-11: der Nummernkauf reserviert und bucht keine Einrichtungsgebuehr, und ohne gelernten Preis entsteht KEIN Beleg (fail-closed)", async () => {
   const country = "DE";
-  const { s, numberId } = seedRequested(country);
-  setTenantStripe(s, TENANT_ID, {
+  const { store, nummer } = await seedRequested(country);
+  await store.setTenantStripe(TENANT_ID, {
     customerId: "cus_gap11",
     paymentMethodId: "pm_gap11",
     paymentMethodType: "card",
@@ -231,11 +213,11 @@ test("GAP-11: der Nummernkauf reserviert und bucht keine Einrichtungsgebuehr, un
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner();
   const billing = fakeSetupFeeBilling();
-  enqueueProvision(queue, s, numberId);
+  enqueueProvision(queue);
 
-  await drainWithGeo(queue, s, { provisioner: prov, billing });
+  await drainWithGeo(queue, store, { provisioner: prov, billing });
 
-  const number = findNumber(s, numberId);
+  const number = await nummer();
   assert.equal(number.status, NUMBER_STATUS.ACTIVE, "Vorbedingung: die Nummer wurde aktiviert");
   assert.deepEqual(billing.holdAmounts, [], "es wird keine Einrichtungsgebuehr reserviert");
   assert.deepEqual(billing.captureAmounts, [], "es wird keine Einrichtungsgebuehr abgebucht");
@@ -265,8 +247,8 @@ function providerPrice(overrides = {}) {
 }
 
 async function provisionWithProviderPrice(price) {
-  const { s, numberId } = seedRequested("DE");
-  setTenantStripe(s, TENANT_ID, {
+  const { store, nummer } = await seedRequested("DE");
+  await store.setTenantStripe(TENANT_ID, {
     customerId: "cus_p4",
     paymentMethodId: "pm_p4",
     paymentMethodType: "card",
@@ -280,11 +262,11 @@ async function provisionWithProviderPrice(price) {
     },
   });
   const billing = fakeSetupFeeBilling();
-  enqueueProvision(queue, s, numberId);
+  enqueueProvision(queue);
 
-  await drainWithGeo(queue, s, { provisioner: prov, billing });
+  await drainWithGeo(queue, store, { provisioner: prov, billing });
 
-  return { billing, number: findNumber(s, numberId) };
+  return { billing, number: await nummer() };
 }
 
 test("Antwort ohne Preis: kein Monatspreis gelernt, nichts reserviert", async () => {

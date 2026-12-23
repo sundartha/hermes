@@ -1,21 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { anlegen } from "../../scripts/el-nummern-registrierung.mjs";
-import { provisionNumber } from "../../src/nummern/eingang.ts";
-import { makeDefaultState, registerTenant, requestNumber, findNumber } from "../../src/store/state-ops.js";
-import { fakeProvisioner } from "../helpers.js";
+import { makeDefaultState, registerTenant, findNumber } from "../../src/store/state-ops.js";
 
 const EL_ACCOUNT = Object.freeze({ apiKey: "xi_test_key", apiBase: "https://api.elevenlabs.io", agentId: "agent_x" });
 const SIP_USER = "sip_user_test";
 const SIP_PASSWORT = "GEHEIMES_PASSWORT_XYZ";
-const ARGS = { countryCode: "US", connectionId: "conn_1" };
 
-async function seedActiveTelnyxNummer(tenantId) {
+function seedActiveTelnyxNummer(tenantId) {
   const state = makeDefaultState();
   registerTenant(state, tenantId);
-  const { number } = requestNumber(state, { tenantId, maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
-  await provisionNumber(state, { provisioner: fakeProvisioner() }, { numberId: number.id, ...ARGS });
-  return { state, numberId: number.id };
+  const numberId = `num_${tenantId}`;
+  state.numbers.push({ id: numberId, tenantId, provider: "telnyx", status: "active", e164: "+12025550101", providerNumberId: "pn_skript" });
+  return { state, numberId };
 }
 
 function fetchAttrappe() {
@@ -31,7 +28,7 @@ function fetchAttrappe() {
 }
 
 test("G26: saveState wird awaited - der spaete Flush ist abgeschlossen, bevor anlegen() zurueckkehrt", async () => {
-  const { state, numberId } = await seedActiveTelnyxNummer("t_g26");
+  const { state, numberId } = seedActiveTelnyxNummer("t_g26");
   const { fetchImpl } = fetchAttrappe();
   let saveAufgeloest = false;
   const saveState = () =>
@@ -48,7 +45,7 @@ test("G26: saveState wird awaited - der spaete Flush ist abgeschlossen, bevor an
 });
 
 test("G26 (Positiv-Kontrolle): synchrone saveState-Attrappe bleibt unveraendert gruen", async () => {
-  const { state, numberId } = await seedActiveTelnyxNummer("t_g26b");
+  const { state, numberId } = seedActiveTelnyxNummer("t_g26b");
   const { fetchImpl } = fetchAttrappe();
   let saveAufrufe = 0;
   const saveState = async () => {
@@ -61,7 +58,7 @@ test("G26 (Positiv-Kontrolle): synchrone saveState-Attrappe bleibt unveraendert 
 });
 
 test("G5: set-once ueber attachNumberRegistration - eine waehrend des Anbieter-Aufrufs gesetzte Kennung bleibt unangetastet", async () => {
-  const { state, numberId } = await seedActiveTelnyxNummer("t_g5");
+  const { state, numberId } = seedActiveTelnyxNummer("t_g5");
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     const method = init.method || "GET";

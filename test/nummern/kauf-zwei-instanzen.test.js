@@ -13,6 +13,7 @@ import { fakeBilling, makeConfigOverrides, withFetch } from "../helpers.js";
 import { BESTELLSTATUS, kundenreferenz, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
+import { kaufAn } from "./kauf-hilfen.js";
 
 const { withConfig, withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const ANLEGEZEIT = "2026-11-21T10:00:00.000Z";
@@ -397,11 +398,7 @@ async function angelegteNummer(umgebung) {
 }
 
 function kaufLauf(instanz, numberId, provisioner) {
-  return handleProvisionJob(instanz.store.load(), { payload: { numberId } }, {
-    provisioner,
-    sichern: (tenantId) => instanz.store.nummernSichern(tenantId),
-    opts: { countryCode: "US" },
-  }).catch((fehler) => ({ fehler: fehler.message }));
+  return kaufAn(instanz.store)({ numberId, tenantId: MANDANT }, { provisioner, opts: { countryCode: "US" } }).catch((fehler) => ({ fehler: fehler.message }));
 }
 
 test("Zwei Instanzen kaufen dieselbe Nummer gleichzeitig: nur der Lauf mit dem Anspruch bestellt, der andere tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -476,30 +473,18 @@ test("Der Anspruch auf den Kauf laeuft 276 Sekunden nach dem Beanspruchen ab", {
   assert.ok(dauer.ab_jetzt <= ANSPRUCH_DAUER_S, `der Anspruch endet zu spaet: noch ${dauer.ab_jetzt} s`);
 });
 
-test("Eine Nummer, deren Zeile noch nicht in der Datenbank steht, wird trotzdem gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Steht eine Nummer nur im Speicher und nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const instanz = await umgebung.instanz();
-  const numberId = "num_noch_nicht_gespeichert";
+  const numberId = "num_nur_im_speicher";
   const { numbers } = instanz.store.load();
-  numbers.push({
-    id: numberId,
-    e164: null,
-    tenantId: MANDANT,
-    provider: "telnyx",
-    country: "US",
-    status: "provisioning",
-    providerNumberId: null,
-    paymentIntentId: null,
-  });
-  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), []);
+  numbers.push({ id: numberId, e164: null, tenantId: MANDANT, provider: "telnyx", country: "US", status: "provisioning", providerNumberId: null });
   const telnyx = verzoegerteBestellung();
   telnyx.freigeben();
   const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
-  assert.equal(ergebnis.number?.status, "active", "die noch nicht gespeicherte Nummer wird gekauft");
-  assert.deepEqual(telnyx.bestellungen, [E164]);
-  const [gespeichert] = await umgebung.sql(ANSPRUCH_LESEN, [numberId]);
-  assert.equal(gespeichert?.status, "active");
+  assert.equal(ergebnis.number, undefined, "ohne Zeile in der Datenbank kann ein zweiter Server denselben Kauf nicht erkennen");
+  assert.deepEqual(telnyx.bestellungen, []);
 });
 
 test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehler, kauft nichts und protokolliert den zweiten", { timeout: ZEITGRENZE_MS }, async (t) => {

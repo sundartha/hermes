@@ -42,7 +42,7 @@ const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore, starteHermesAufPglite } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
-const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
+const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, messaging, numberProvisioning, providerConfigRead } = await import(
   "../../src/telephony/registry.ts"
 );
@@ -113,9 +113,8 @@ function einrichtungOhneHold(store) {
       const state = store.load();
       const nummer = state.numbers.find((n) => n.tenantId === "t_messung");
       const zustandVorDemKauf = nummer?.status;
-      const auftrag = { payload: { numberId: nummer?.id } };
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
-      await handleProvisionJob(state, auftrag, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
+      await kaufAn(store)({ numberId: nummer?.id, tenantId: nummer?.tenantId }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
       lauf.resolve(zustandVorDemKauf);
     },
   };
