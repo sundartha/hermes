@@ -798,6 +798,7 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
     activeCallsFor: (tenantId) => wache.laufende(tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
+    laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
     aktiveAnrufeMitSchluessel: (schluessel, wert) =>
       wert ? aktiveAnrufe.mitSchluessel(SCHLUESSEL_ARTEN[schluessel], wert) : Promise.resolve([]),
     anderesAnrufMitKonversation: (callId, konversationId) =>

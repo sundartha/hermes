@@ -347,6 +347,7 @@ export const {
   activeCallsFor,
   activeCallsForSql,
   aktiveAnrufeAlle,
+  laufendeAnrufBeginne,
   aktiveAnrufeMitSchluessel,
   anderesAnrufMitKonversation,
   anrufeDesMandanten,
