@@ -510,7 +510,10 @@ export async function healBootstrapStore({ config, store, messaging }) {
     e164: config.provisioning.bootstrapE164,
     provider: config.provisioning.bootstrapProvider,
   });
-  if (decision === BOOTSTRAP_HEAL.NOT_NEEDED) return decision;
+  if (decision === BOOTSTRAP_HEAL.NOT_NEEDED) {
+    await store.zustandNachladen();
+    return decision;
+  }
   if (decision === BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH) {
     console.warn(
       "[bootstrap-heal] Store ist nicht leer, aber ohne aktive Nummer - KEINE In-Prozess-Heilung " +
