@@ -71,12 +71,10 @@ async function setup() {
   };
 
   const state = makeDefaultState();
-  for (const zustand of [state, onboardSpeicher.load()]) {
-    registerTenant(zustand, RETRY_TENANT_ID, { country: "DE" });
-    const retryTenant = zustand.tenants.find((t) => t.id === RETRY_TENANT_ID);
-    retryTenant.status = TENANT_STATUS.ACTIVE;
-    retryTenant.kycLevel = KYC_LEVEL.CARD;
-  }
+  registerTenant(state, RETRY_TENANT_ID, { country: "DE" });
+  Object.assign(state.tenants.find((t) => t.id === RETRY_TENANT_ID), { status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD });
+  await db.query("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, $2, $3, 'DE')", [RETRY_TENANT_ID, TENANT_STATUS.ACTIVE, KYC_LEVEL.CARD]);
+  assert.equal(await onboardSpeicher.ensureTenant(RETRY_TENANT_ID), true);
 
   const store = {
     state,

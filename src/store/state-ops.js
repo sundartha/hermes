@@ -95,6 +95,7 @@ export {
   tenantHasLiveNumber,
   startnummer,
   requestNumber,
+  kaufNummer,
   platformNumberBindings,
   openPlatformBindingByPurpose,
   numberBusyReason,

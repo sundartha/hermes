@@ -136,6 +136,19 @@ export function kaufVermerkSetzen(state: MandantZustand, tenantId: string, grund
   else clearNumberProvisionSkip(tenant);
 }
 
+export function kaufNummer({ tenantId, provider, country }: { tenantId: string; provider: string; country: string }): Nummernsatz {
+  return {
+    id: newId("num"),
+    e164: null,
+    tenantId,
+    provider,
+    country,
+    status: NUMBER_STATUS.PROVISIONING,
+    providerNumberId: null,
+    paymentIntentId: null,
+  };
+}
+
 export function requestNumber(
   state: MandantUndNummern,
   {
@@ -161,16 +174,7 @@ export function requestNumber(
   }
   if (liveNumbers(state, tenantId).length >= maxNumbersPerTenant)
     return fehler(REQUEST_NUMBER_REASON.TENANT_CAP);
-  const number: Nummernsatz = {
-    id: newId("num"),
-    e164: null,
-    tenantId,
-    provider,
-    country,
-    status: NUMBER_STATUS.PROVISIONING,
-    providerNumberId: null,
-    paymentIntentId: null,
-  };
+  const number = kaufNummer({ tenantId, provider, country });
   state.numbers.push(number);
   clearNumberProvisionSkip(tenant);
   return ok({ number });
