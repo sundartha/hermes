@@ -2,6 +2,7 @@ import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { meldeBetreiberAlarm, meldeVollBefund, reportSystematicOutage, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
+import { ausfallSpeicher } from "./ausfall-speicher.js";
 
 const FENSTER_MS = 3600000;
 const EINGANG_URL = "https://eingang.example.test/geheimer-eingang-q7x9";
@@ -36,12 +37,7 @@ const BUCKET = "not-placed:invite-403";
 const NOW_ISO = "2026-08-27T16:45:00Z";
 
 function makeStore({ calls = [], outageAlerts = [], platformNumberUse = [] } = {}) {
-  const state = { calls, outageAlerts, platformNumberUse };
-  return {
-    load: () => state,
-    save: () => {},
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-  };
+  return ausfallSpeicher({ calls, outageAlerts, zustand: { platformNumberUse } });
 }
 
 function boundSender() {
@@ -89,7 +85,7 @@ function captureLog() {
   };
 }
 
-function makeSpies({ eingang = "annehmen" } = {}) {
+function makeSpies({ eingang = "annehmen", vorVersand = async () => {} } = {}) {
   const order = [];
   const vorfaelle = [];
   const mailCalls = [];
@@ -99,6 +95,7 @@ function makeSpies({ eingang = "annehmen" } = {}) {
   const mailer = { async sendMail(args) { mailCalls.push(args); } };
   const messaging = () => ({ async sendSms(args) { smsCalls.push(args); } });
   globalThis.fetch = async (adresse, anfrage) => {
+    await vorVersand(order);
     order.push("vorfall");
     if (eingang === "wirft") throw new TypeError("fetch failed");
     const koerper = JSON.parse(anfrage.body);
@@ -111,7 +108,7 @@ function makeSpies({ eingang = "annehmen" } = {}) {
 test("M1: Reihenfolge fixiert - warn, audit, genau ein Vorfall, weder Mail noch SMS", async () => {
   const log = captureLog();
   const spies = makeSpies();
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   log.restore();
   assert.ok(log.lines.some((zeile) => zeile.includes("outage_alert")), "WARN-Zeile vorhanden");
@@ -121,14 +118,14 @@ test("M1: Reihenfolge fixiert - warn, audit, genau ein Vorfall, weder Mail noch 
   assert.equal(spies.vorfaelle[0].adresse, EINGANG_URL);
   assert.equal(spies.vorfaelle[0].id, BUCKET);
   assert.equal(spies.vorfaelle[0].status, "alert");
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.deliveredChannels, "better-stack");
 });
 
 test("M2: Eingang lehnt ab (500) - audit lief, kein Wurf, reportedAt bleibt null", async () => {
   const log = captureLog();
   const spies = makeSpies({ eingang: "lehnt-ab" });
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await assert.doesNotReject(() =>
     reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
   );
@@ -138,7 +135,7 @@ test("M2: Eingang lehnt ab (500) - audit lief, kein Wurf, reportedAt bleibt null
     log.lines.includes(`[outage] Better-Stack-Meldung ${BUCKET} nicht zugestellt: HTTP 500`),
     "Grund in der WARN-Zeile",
   );
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.reportedAt, null, "kein reportedAt bei abgelehnter Meldung");
   assert.ok(marker.lastAttemptAt, "lastAttemptAt ist gesetzt (S3-1)");
 });
@@ -146,20 +143,20 @@ test("M2: Eingang lehnt ab (500) - audit lief, kein Wurf, reportedAt bleibt null
 test("M3a: der Eingang ist nicht erreichbar (Abruf wirft) - kein Wurf, Marker ohne reportedAt", async () => {
   const log = captureLog();
   const spies = makeSpies({ eingang: "wirft" });
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await assert.doesNotReject(() =>
     reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
   );
   log.restore();
   assert.ok(log.lines.some((zeile) => zeile.includes("nicht zugestellt: TypeError")));
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.reportedAt, null);
 });
 
 test("M3b: auch bei werfender Mail-Attrappe und SMS-Attrappe bleibt es bei einem Vorfall", async () => {
   const spies = makeSpies();
   spies.mailer.sendMail = async () => { throw new Error("mail-boom"); };
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await assert.doesNotReject(() =>
     reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
   );
@@ -171,18 +168,18 @@ test("M3b: auch bei werfender Mail-Attrappe und SMS-Attrappe bleibt es bei einem
 
 test("M4: Kein Eingang konfiguriert - kein POST, reportedAt bleibt leer, damit die Meldung wiederholt wird", async () => {
   const spies = makeSpies();
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await reportSystematicOutage({ store, config: CONFIG_KEIN_EINGANG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   assert.equal(spies.vorfaelle.length, 0);
   assert.equal(spies.mailCalls.length, 0);
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.reportedAt, null, "nichts zugestellt -> nichts als gemeldet gebucht");
 });
 
 test("M5: Kein Kanal konfiguriert - WARN+Audit laufen, kein Versand, kein Wurf", async () => {
   const log = captureLog();
   const spies = makeSpies();
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await assert.doesNotReject(() =>
     reportSystematicOutage({ store, config: CONFIG_KEIN_KANAL, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
   );
@@ -196,7 +193,7 @@ test("M5: Kein Kanal konfiguriert - WARN+Audit laufen, kein Versand, kein Wurf",
 test("M6: Ziel wird NIE geloggt (weder Mailadresse noch SMS-Nummer)", async () => {
   const log = captureLog();
   const spies = makeSpies();
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   log.restore();
   const gesamt = log.lines.join("\n") + JSON.stringify(spies.auditCalls);
@@ -208,7 +205,7 @@ test("M6: Ziel wird NIE geloggt (weder Mailadresse noch SMS-Nummer)", async () =
 
 test("M7: PII-Regex (Regel 10) - der Alarm-Body traegt keine Rufnummer/Tenant-ID/Call-ID/Carrier-Rohtext", async () => {
   const spies = makeSpies();
-  const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   const body = spies.vorfaelle[0].text;
   assert.ok(!/\+?\d{7,}/.test(body), `keine Rufnummer im Body: ${body}`);
@@ -225,7 +222,7 @@ test("M7: PII-Regex (Regel 10) - der Alarm-Body traegt keine Rufnummer/Tenant-ID
 test("M8: K0 sendet nicht - erstbefund -> 0 Vorfaelle, genau 1 Audit", async () => {
   const spies = makeSpies();
   const einzelnerCall = callRow({ id: "call_first", tenantId: "t_user_01ABC", endedAt: NOW_ISO });
-  const store = makeStore({ calls: [einzelnerCall], outageAlerts: [] });
+  const { store } = await makeStore({ calls: [einzelnerCall], outageAlerts: [] });
   await reportSystematicOutage({ store, config: CONFIG, call: einzelnerCall, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   assert.equal(spies.vorfaelle.length, 0);
   assert.equal(spies.smsCalls.length, 0);
@@ -239,13 +236,13 @@ test("M9: Erholung sendet nicht - genau eine Audit-Zeile, 0 Sends (Sweep-Pfad, D
     id: "call_ok", tenantId: "t_user_01ABC", endedAt: "2026-08-27T16:44:00Z",
     answeredAt: "2026-08-27T16:43:50Z", failureReason: null,
   });
-  const store = makeStore({ calls: [erfolgreicherCall], outageAlerts: withOpenMarker() });
+  const { store, marken } = await makeStore({ calls: [erfolgreicherCall], outageAlerts: withOpenMarker() });
   await runOutageRecoverySweep({ store, config: CONFIG, audit: spies.audit, nowMs: Date.parse(NOW_ISO) });
   assert.equal(spies.vorfaelle.length, 0);
   assert.equal(spies.smsCalls.length, 0);
   assert.equal(spies.auditCalls.length, 1);
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.ok(marker.closedAt, "der Marker ist geschlossen");
 });
 
@@ -255,29 +252,29 @@ test("M9b (E3B-02): windowMs=0 (Rollback-Hebel OFF) - der Sweep schliesst NICHTS
     id: "call_ok2", tenantId: "t_user_01ABC", endedAt: "2026-08-27T16:44:00Z",
     answeredAt: "2026-08-27T16:43:50Z", failureReason: null,
   });
-  const store = makeStore({ calls: [erfolgreicherCall], outageAlerts: withOpenMarker() });
+  const { store, marken } = await makeStore({ calls: [erfolgreicherCall], outageAlerts: withOpenMarker() });
   const configOff = { ...CONFIG, billing: { ...CONFIG.billing, outageAlertWindowMs: 0 } };
   await runOutageRecoverySweep({ store, config: configOff, audit: spies.audit, nowMs: Date.parse(NOW_ISO) });
   assert.equal(spies.auditCalls.length, 0, "OFF darf keine Audit-Zeile erzeugen");
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.closedAt, null, "der Marker bleibt offen - OFF schliesst nichts");
 });
 
 test("M9c (PFLICHT-TEST, Blocker falsche Entwarnung bei Null-Verkehr): offener Marker + LEERES Fenster -> KEINE Audit-Zeile, Marker bleibt offen", async () => {
   const spies = makeSpies();
-  const store = makeStore({ calls: [], outageAlerts: withOpenMarker() });
+  const { store, marken } = await makeStore({ calls: [], outageAlerts: withOpenMarker() });
   await runOutageRecoverySweep({ store, config: CONFIG, audit: spies.audit, nowMs: Date.parse(NOW_ISO) });
   assert.equal(spies.vorfaelle.length, 0);
   assert.equal(spies.smsCalls.length, 0);
   assert.equal(spies.auditCalls.length, 0, "kein Verkehr -> keine Audit-Zeile (weder Alarm noch Erholung)");
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.closedAt, null, "der Marker bleibt offen - kein Beleg fuer Erholung");
 });
 
 test("M10: die Absender-Bindung spielt keine Rolle mehr - mit und ohne Bindung genau ein Vorfall, nie eine SMS", async () => {
   for (const platformNumberUse of [[], boundSender()]) {
     const spies = makeSpies();
-    const store = makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse });
+    const { store } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse });
     await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
     assert.equal(spies.vorfaelle.length, 1);
     assert.equal(spies.smsCalls.length, 0);
@@ -287,7 +284,7 @@ test("M10: die Absender-Bindung spielt keine Rolle mehr - mit und ohne Bindung g
 test("M11: Nicht-not-placed loest nichts aus (unreachable)", async () => {
   const spies = makeSpies();
   const call = callRow({ id: "call_ur", tenantId: "t_user_01ABC", endedAt: NOW_ISO, failureReason: "unreachable:invite-404-D11" });
-  const store = makeStore({ calls: [call], outageAlerts: [] });
+  const { store } = await makeStore({ calls: [call], outageAlerts: [] });
   await reportSystematicOutage({ store, config: CONFIG, call, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   assert.equal(spies.auditCalls.length, 0);
   assert.equal(spies.vorfaelle.length, 0);
@@ -297,14 +294,14 @@ test("M11: Nicht-not-placed loest nichts aus (unreachable)", async () => {
 test("M12 (G26, Review-Blocker Runde 2): zwei GLEICHZEITIG endende not-placed-Anrufe schicken GENAU EINEN Alarm - der Sendeplatz ist VOR dem Versand reserviert", async () => {
   const spies = makeSpies();
   const calls = alarmCalls();
-  const store = makeStore({ calls, outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ calls, outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
   await Promise.all([
     reportSystematicOutage({ store, config: CONFIG, call: calls[1], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
     reportSystematicOutage({ store, config: CONFIG, call: calls[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
   ]);
   assert.equal(spies.vorfaelle.length, 1, "genau EIN Vorfall trotz zweier gleichzeitig endender Anrufe");
   assert.equal(spies.smsCalls.length, 0, "keine SMS");
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.ok(marker.lastAttemptAt, "lastAttemptAt gesetzt (Reservierung)");
 });
 
@@ -331,7 +328,7 @@ function bekannterMarker({ code = VOLL_BEFUND.bucket, lastAttemptAt, reportedAt 
 
 test("M13 (#546): zwei GLEICHZEITIGE Voll-Befunde zum selben Bucket schicken GENAU EINEN Alarm", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ platformNumberUse: boundSender() });
   await Promise.all([meldeVoll({ store, spies }), meldeVoll({ store, spies })]);
   assert.equal(spies.vorfaelle.length, 1, "genau EIN Vorfall");
   assert.equal(spies.smsCalls.length, 0, "keine SMS");
@@ -340,14 +337,14 @@ test("M13 (#546): zwei GLEICHZEITIGE Voll-Befunde zum selben Bucket schicken GEN
     [VOLL_BEFUND.aktion, `${VOLL_BEFUND.aktion}_entprellt`],
     "der zweite Befund wird als Notiz entprellt",
   );
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.ok(marker.reportedAt, "zugestellt und im Marker vermerkt");
 });
 
 test("M13b (#546): auch nach abgelaufener Entprellung schickt ein zweiter gleichzeitiger Befund keinen zweiten Alarm", async () => {
   const spies = makeSpies();
   const alt = "2026-08-27T08:00:00Z";
-  const store = makeStore({
+  const { store } = await makeStore({
     platformNumberUse: boundSender(),
     outageAlerts: [bekannterMarker({ lastAttemptAt: alt, reportedAt: alt })],
   });
@@ -359,7 +356,7 @@ test("M13b (#546): auch nach abgelaufener Entprellung schickt ein zweiter gleich
 test("M13c (#546): ein Voll-Befund innerhalb der Entprellung bleibt eine Notiz ohne Versand", async () => {
   const spies = makeSpies();
   const gemeldet = "2026-08-27T15:00:00Z";
-  const store = makeStore({
+  const { store } = await makeStore({
     platformNumberUse: boundSender(),
     outageAlerts: [bekannterMarker({ lastAttemptAt: gemeldet, reportedAt: gemeldet })],
   });
@@ -371,7 +368,7 @@ test("M13c (#546): ein Voll-Befund innerhalb der Entprellung bleibt eine Notiz o
 
 test("M13d (#546): ohne reservierten Sendeplatz wirft der Alarm und sendet nichts", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store } = await makeStore({ platformNumberUse: boundSender() });
   await assert.rejects(
     meldeBetreiberAlarm({
       store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer,
@@ -392,7 +389,7 @@ test("M13e (#546): als reserviert zählt nur der Versuch dieses Buckets zu genau
   };
   for (const [name, outageAlerts] of Object.entries(faelle)) {
     const spies = makeSpies();
-    const store = makeStore({ platformNumberUse: boundSender(), outageAlerts });
+    const { store } = await makeStore({ platformNumberUse: boundSender(), outageAlerts });
     await assert.rejects(
       meldeBetreiberAlarm({
         store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer,
@@ -411,7 +408,7 @@ test("M13f (#546): ein Versuch genau outageAlertRetryMs her gibt den Sendeplatz 
   for (const [vorMs, erwarteteMails] of [[retryMs, 1], [retryMs - 1, 0]]) {
     const spies = makeSpies();
     const lastAttemptAt = new Date(VOLL_BEFUND_JETZT_MS - vorMs).toISOString();
-    const store = makeStore({
+    const { store } = await makeStore({
       platformNumberUse: boundSender(),
       outageAlerts: [bekannterMarker({ lastAttemptAt, reportedAt: gemeldet })],
     });
@@ -422,7 +419,7 @@ test("M13f (#546): ein Versuch genau outageAlertRetryMs her gibt den Sendeplatz 
 
 test("M13g (#546): schlägt die Zustellung fehl, bleibt der Sendeplatz belegt, aber nichts gilt als gemeldet", async () => {
   const spies = makeSpies({ eingang: "lehnt-ab" });
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ platformNumberUse: boundSender() });
   const log = captureLog();
   try {
     await meldeVoll({ store, spies });
@@ -430,7 +427,7 @@ test("M13g (#546): schlägt die Zustellung fehl, bleibt der Sendeplatz belegt, a
   } finally {
     log.restore();
   }
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.equal(marker.reportedAt, null, "nicht als gemeldet vermerkt");
   assert.ok(marker.lastAttemptAt, "Versuch vermerkt");
   assert.equal(
@@ -441,16 +438,17 @@ test("M13g (#546): schlägt die Zustellung fehl, bleibt der Sendeplatz belegt, a
 });
 
 test("M13h (#546): der Sendeplatz ist gespeichert, bevor die erste Mail rausgeht", async () => {
-  const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ platformNumberUse: boundSender() });
   const speicherungen = [];
-  store.save = () => {
-    const { outageAlerts } = store.load();
-    speicherungen.push({
-      mailsDavor: spies.order.filter((schritt) => schritt === "vorfall").length,
-      reserviert: Boolean(outageAlerts[0]?.lastAttemptAt),
-    });
-  };
+  const spies = makeSpies({
+    vorVersand: async (order) => {
+      const [marke] = await marken();
+      speicherungen.push({
+        mailsDavor: order.filter((schritt) => schritt === "vorfall").length,
+        reserviert: Boolean(marke?.lastAttemptAt),
+      });
+    },
+  });
   await meldeVoll({ store, spies });
   assert.deepEqual(speicherungen[0], { mailsDavor: 0, reserviert: true });
 });
@@ -469,11 +467,11 @@ function kapazitaetsMarker() {
 test("M10: drei at-capacity-Anrufe im Eimer loesen denselben Alarm aus wie not-placed", async () => {
   const spies = makeSpies();
   const calls = kapazitaetsAnrufe();
-  const store = makeStore({ calls, outageAlerts: [kapazitaetsMarker()], platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ calls, outageAlerts: [kapazitaetsMarker()], platformNumberUse: boundSender() });
   await reportSystematicOutage({ store, config: CONFIG, call: calls[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   assert.equal(spies.vorfaelle.length, 1);
   assert.equal(spies.vorfaelle[0].id, KAPAZITAET);
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.ok(marker.reportedAt);
 });
 
@@ -483,9 +481,9 @@ test("M11: Erholung schliesst einen offenen at-capacity-Marker", async () => {
     id: "call_ok", tenantId: "t_user_01ABC", endedAt: "2026-08-27T16:44:00Z",
     answeredAt: "2026-08-27T16:43:50Z", failureReason: null,
   });
-  const store = makeStore({ calls: [erfolg], outageAlerts: [kapazitaetsMarker()] });
+  const { store, marken } = await makeStore({ calls: [erfolg], outageAlerts: [kapazitaetsMarker()] });
   await runOutageRecoverySweep({ store, config: CONFIG, audit: spies.audit, nowMs: Date.parse(NOW_ISO) });
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.ok(marker.closedAt);
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
 });
@@ -499,8 +497,8 @@ for (const [art, wurf, text] of SPEICHER_FEHLER) {
   test("Ausfall-Melder: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
     const zeilen = [];
     t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-    const store = makeStore({ calls: alarmCalls() });
-    store.load = () => {
+    const { store } = await makeStore({ calls: alarmCalls() });
+    store.ausfallSql = () => {
       throw wurf;
     };
     await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: () => {} });
@@ -514,11 +512,11 @@ test("Ausfall-Melder: Erholung am Anrufende schliesst den Marker und schreibt ou
     id: "call_ok", tenantId: "t_user_01ABC", endedAt: "2026-08-27T16:44:00Z",
     answeredAt: "2026-08-27T16:43:50Z", failureReason: null,
   });
-  const store = makeStore({ calls: [erfolg], outageAlerts: withOpenMarker() });
+  const { store, marken } = await makeStore({ calls: [erfolg], outageAlerts: withOpenMarker() });
   const ende = callRow({ id: "call_ende", tenantId: "t_user_01ABC", endedAt: NOW_ISO });
   await reportSystematicOutage({ store, config: CONFIG, call: ende, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
   assert.equal(spies.auditCalls.length, 1);
   assert.equal(spies.auditCalls[0].action, "outage_recovered");
-  const [marker] = store.load().outageAlerts;
+  const [marker] = await marken();
   assert.ok(marker.closedAt, "der Marker ist geschlossen");
 });

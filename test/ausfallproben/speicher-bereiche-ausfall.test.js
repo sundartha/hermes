@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
+import { eineVerbindungNacheinander } from "../gemeinsam/ausfall-speicher.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const BUCKET = "not-placed:invite-403";
@@ -10,7 +11,10 @@ const NOW_ISO = new Date(NOW_MS).toISOString();
 const ZEILEN_SQL = `SELECT code, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at
   FROM outage_alert ORDER BY first_seen_at, code`;
 
-const { store: echterSpeicher, db, runner } = await makePgTestStore();
+const { db } = await makePgTestStore();
+const runner = eineVerbindungNacheinander(db);
+const echterSpeicher = makePgStoreMitSperre(runner);
+await echterSpeicher.init();
 const { ausfall } = speicherBereiche(echterSpeicher);
 
 async function marker(code, felder = {}) {
