@@ -179,6 +179,11 @@ const minutenZeile = ({ callId }) => ({
 
 const abgerechnet = (wert) => ({ beendet: true, abgerechnet: wert, kosten: null });
 
+const nachgeholt = (lauf) => async () => {
+  const ereignisDa = (await zeilen(lauf)).some((zeile) => zeile.id === `ue_voice_${lauf.callId}`);
+  return ereignisDa && (await anrufZeile(lauf)).abgerechnet;
+};
+
 async function ersterAbschluss(t, { stoerung, zahlung, angenommen } = {}) {
   const lauf = await abzugMitAnruf({ angenommen });
   const hermes = await instanz(t, lauf, { zahlung });
@@ -192,8 +197,11 @@ async function zweiterAbschluss(t, lauf, stoerung) {
   await lauf.hermes.hartBeenden();
   const neu = await instanz(t, lauf);
   await neu.auftrag({ art: "fuehreAus", text: stoerung.aus });
-  const antwort = await abschliessen(t, neu, lauf.callId);
-  return { ...lauf, hermes: neu, antwort };
+  const antwort = await statusCompleted(neu, lauf.callId);
+  const gelesen = { status: antwort.status, text: await antwort.text() };
+  const danach = { ...lauf, hermes: neu, antwort: gelesen };
+  await neu.warteBis(t, nachgeholt(danach));
+  return danach;
 }
 
 test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der Anruf ist abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
