@@ -278,7 +278,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
   const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
-  Object.assign(kontext, { nummernSichern, nummernSql, anlegenGescheitert });
+  Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
     init,

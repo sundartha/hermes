@@ -9,7 +9,6 @@
   "test/anrufe/el-consult-timeout-spur.test.js": 3,
   "test/anrufe/el-geldpfad-s1.test.js": 1,
   "test/anrufe/el-lookup-webhook.test.js": 1,
-  "test/nummern/el-nummern-registrierung-anlegen-script.test.js": 1,
   "test/nummern/el-nummern-registrierung-cli-script.test.js": 1,
   "test/gemeinsam/erase-tenant-cli.test.js": 1,
   "test/anrufe/fix1-summary-timeout.test.js": 1,
