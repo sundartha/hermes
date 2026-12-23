@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { drittEroeffnung } from "../../src/i18n/eroeffnung.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 
@@ -41,6 +42,39 @@ for (const [sprache, erwartet] of Object.entries(WORTLAUT)) {
         ...erwartet,
         nameMitLeerzeichen: erwartet.offenlegung,
         nurLeerzeichen: erwartet.ohneName,
+      },
+    );
+  });
+}
+
+const DRITT_ANLASS = "Termin vereinbaren.";
+const DRITT_WORTLAUT = {
+  de: {
+    pflichtsatz: "Hallo, hier ist Hermes. Termin vereinbaren – ich bin der KI-Assistent von Max Mustermann",
+    mitName: ", und ich fasse das Gespräch für Erika zusammen.",
+    ohneName: ", und ich fasse das Gespräch für meinen Auftraggeber zusammen.",
+  },
+  en: {
+    pflichtsatz: "Hello, this is Hermes. Termin vereinbaren – I am the AI assistant of Max Mustermann",
+    mitName: ", and I will summarise this conversation for Erika.",
+    ohneName: ", and I will summarise this conversation for the person I represent.",
+  },
+  fr: {
+    pflichtsatz: "Bonjour, ici Hermes. Termin vereinbaren – je suis l'assistant IA de Max Mustermann",
+    mitName: ", et je résume cette conversation pour Erika.",
+    ohneName: ", et je résume cette conversation pour mon mandant.",
+  },
+};
+
+for (const [sprache, erwartet] of Object.entries(DRITT_WORTLAUT)) {
+  test(`Eröffnung an Dritte ${sprache}: erster Satz mit und ohne Vornamen des Auftraggebers klingt wortgleich wie bisher`, () => {
+    const eroeffnung = (firstName) =>
+      drittEroeffnung({ language: sprache, ownerName: "Max Mustermann", firstName, reason: DRITT_ANLASS });
+    assert.deepEqual(
+      { mitName: eroeffnung("Erika"), ohneName: eroeffnung("") },
+      {
+        mitName: { text: `${erwartet.pflichtsatz}${erwartet.mitName}`, pflichtsatz: erwartet.pflichtsatz },
+        ohneName: { text: `${erwartet.pflichtsatz}${erwartet.ohneName}`, pflichtsatz: erwartet.pflichtsatz },
       },
     );
   });
