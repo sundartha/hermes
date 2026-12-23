@@ -30,6 +30,40 @@ const TEXTE = Object.freeze({
   }),
 });
 
+const OWNER_PLATZHALTER = "{owner}";
+const FUER_PLATZHALTER = "{fuer}";
+
+function begruessungSaetze(texte: (typeof TEXTE)[keyof typeof TEXTE]): string[] {
+  return [
+    texte.kopf,
+    texte.kiHinweis(OWNER_PLATZHALTER),
+    texte.zusammenfassung(FUER_PLATZHALTER),
+    texte.auftraggeber,
+    texte.verbinder,
+    texte.besitzer,
+    texte.besitzerFrage,
+  ];
+}
+
+const BEGRUESSUNG_SCHLUESSEL = begruessungSaetze(TEXTE.en);
+
+function vorbefuellung(texte: (typeof TEXTE)[keyof typeof TEXTE]): Readonly<Record<string, string>> {
+  const nachSchluessel: Record<string, string> = {};
+  begruessungSaetze(texte).forEach((satz, i) => {
+    nachSchluessel[BEGRUESSUNG_SCHLUESSEL[i] ?? satz] = satz;
+  });
+  return Object.freeze(nachSchluessel);
+}
+
+export const BEGRUESSUNG_BESTAND = Object.freeze({
+  name: "begruessung",
+  schluessel: Object.freeze(BEGRUESSUNG_SCHLUESSEL),
+  vorbefuellt: Object.freeze({
+    de: vorbefuellung(TEXTE.de),
+    fr: vorbefuellung(TEXTE.fr),
+  }),
+});
+
 const TEXTE_NACH_SPRACHE = new Map(Object.entries(TEXTE));
 
 const GEDANKENSTRICH = "–";

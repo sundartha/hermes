@@ -4,7 +4,7 @@ import { PROMPT_DE } from "./prompts/de.ts";
 import { PROMPT_FR } from "./prompts/fr.ts";
 import { PROMPT_EN } from "./prompts/en.ts";
 import { STATUS_ANSICHT_TEXTE } from "./mcp-texts.ts";
-import { afterGreeting, besitzerEroeffnung, besitzerFrage } from "./eroeffnung.ts";
+import { afterGreeting, BEGRUESSUNG_BESTAND, besitzerEroeffnung, besitzerFrage } from "./eroeffnung.ts";
 import { FAILURE_REASON_TEXTS, makeStatusBody } from "./failure-reason-texts.ts";
 
 type Sprache = "de" | "en" | "fr";
@@ -337,7 +337,7 @@ export function disclosurePrefixFor(language: string): string {
   return localeFor(language).disclosure(DISCLOSURE_NAME_SENTINEL).split(DISCLOSURE_NAME_SENTINEL, 1).join("");
 }
 
-export { afterGreeting };
+export { afterGreeting, BEGRUESSUNG_BESTAND };
 
 const LOCALE_BY_LANGUAGE = new Map<string | undefined, (typeof LOCALES)[Sprache]>(Object.entries(LOCALES));
 
