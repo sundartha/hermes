@@ -45,7 +45,7 @@ const INNERE_DATEIEN = pfadeIn("jetzt");
 const FRUEHERE_PFADE = pfadeIn("frueher");
 const REGISTRIERUNG = "src/nummern/nummern-registrierung.ts";
 const TRUNK_BELEG = "src/nummern/inbound-trunk-beleg.ts";
-const FREMDE_NUTZER = [ABRECHNUNG, "src/anrufe/routen/voice.ts", "src/elevenlabs/registry.ts", "src/routes/api-inbox.ts", "src/wiring/web-login.js"];
+const FREMDE_NUTZER = [ABRECHNUNG, "src/anrufe/routen/voice.ts", "src/elevenlabs/registry.ts", "src/routes/api-inbox.ts", "src/route-policy.js"];
 const KANTEN_DER_BETRIEBSSKRIPTE = [
   `scripts/el-nummern-registrierung.mjs → ${REGISTRIERUNG}`,
   `scripts/iel-geheimnisse-conversation.mjs → ${REGISTRIERUNG}`,
