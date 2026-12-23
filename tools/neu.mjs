@@ -108,7 +108,7 @@ function planeRoute(wurzel, baustein, name) {
   karteneintrag(lies(wurzel, KARTE), baustein);
   const datei = `src/routes/${name}.ts`;
   const werte = { NAME: name, PASCAL: pascal(name), KONSTANTE: name.toUpperCase().replaceAll("-", "_") };
-  return { datei, inhalt: ausfuellen(ROUTE, werte), karte: { baustein, eingang: true } };
+  return { datei, inhalt: ausfuellen(ROUTE, werte), karte: { baustein } };
 }
 
 function planeFachdatei(wurzel, baustein, name) {
@@ -128,7 +128,7 @@ function planeFachdatei(wurzel, baustein, name) {
     ZU_TIMER: relativ(datei, "src/utils/timer.ts"),
     ZU_ERGEBNIS: relativ(datei, "src/utils/ergebnis.ts"),
   };
-  return { datei, inhalt: ausfuellen(FACHDATEI, werte), karte: { baustein, eingang: false } };
+  return { datei, inhalt: ausfuellen(FACHDATEI, werte), karte: { baustein } };
 }
 
 function planeTest(wurzel, ordner, name) {
@@ -170,13 +170,12 @@ function eintragen(text, ziel, pfad) {
   return text.slice(0, innen) + neu + text.slice(ende);
 }
 
-function inKarte(wurzel, { datei, karte: { baustein, eingang } }) {
+function inKarte(wurzel, { datei, karte: { baustein } }) {
   const pfad = join(wurzel, KARTE);
   const roh = JSON.parse(readFileSync(pfad, "utf8"));
   const ordner = karteneintrag(roh, baustein).quellen.filter((quelle) => quelle.endsWith("/"));
   let text = readFileSync(pfad, "utf8");
   if (!ordner.some((anfang) => datei.startsWith(anfang))) text = eintragen(text, { baustein, schluessel: "quellen" }, datei);
-  if (eingang) text = eintragen(text, { baustein, schluessel: "eingaenge" }, datei);
   writeFileSync(pfad, text);
 }
 
