@@ -89,8 +89,8 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     zustand: null,
     endetAm: null,
   };
-  assert.deepEqual(store.tenantSubscription(OHNE_NAMEN), standard);
-  assert.deepEqual(store.tenantSubscription(UNBEKANNT), standard);
+  assert.deepEqual((await store.tenantSubscription(OHNE_NAMEN)), standard);
+  assert.deepEqual((await store.tenantSubscription(UNBEKANNT)), standard);
   await store.setTenantSubscription(MIT_NAMEN, {
     subscriptionId: "sub_x1",
     currentPeriodEnd: PERIODE_ENDE_S,
@@ -100,7 +100,7 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     zustand: "zahlung_offen",
     endetAm: ABO_ENDET_AM_S,
   });
-  assert.deepEqual(store.tenantSubscription(MIT_NAMEN), {
+  assert.deepEqual((await store.tenantSubscription(MIT_NAMEN)), {
     subscriptionId: "sub_x1",
     planSlug: null,
     currentPeriodEnd: PERIODE_ENDE_S,

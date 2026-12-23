@@ -210,8 +210,8 @@ test("Ende eines alten Abos sperrt den Tenant mit anderem gespeicherten Abo nich
     assert.equal((await h.holeMitSitzung("/api/self-service/state")).status, 200);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "active");
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, NEU);
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).cancelAtPeriodEnd, true);
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, NEU);
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).cancelAtPeriodEnd, true);
     assert.equal((await h.holeMitSitzung("/api/self-service/state")).status, 200);
     const zustand = h.store.load();
     assert.equal(zustand.numbers.find((n) => n.id === "n_ende").status, "active");
@@ -225,7 +225,7 @@ test("Ende des gespeicherten Abos sperrt und behaelt die Kennung in der Kopie", 
     await aktivMit(h, ALT);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "suspended");
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, ALT, "die Kopie behält die Kennung des beendeten Abos");
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, ALT, "die Kopie behält die Kennung des beendeten Abos");
   });
 });
 
@@ -242,7 +242,7 @@ test("fehlgeschlagene Zahlung eines alten Abos sperrt den Tenant mit anderem ges
     await aktivMit(h, NEU);
     assert.equal((await h.sende(zahlungFehlt(ALT))).status, 200);
     assert.equal(await status(h), "active");
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, NEU);
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, NEU);
   });
 });
 
@@ -250,8 +250,8 @@ test("fehlgeschlagene Zahlung ohne Abo-Kennung ergibt zahlung_offen, laesst den 
   await mitHermes([stripeAbo(NEU, "past_due")], async (h) => {
     await aktivMit(h, NEU);
     assert.equal((await h.sende(zahlungFehlt(null))).status, 200);
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).zustand, "zahlung_offen", "Kopie hat den Zustand zahlung_offen");
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "zahlung_offen", "Kopie hat den Zustand zahlung_offen");
     assert.equal(await status(h), "active", "das Login bleibt, die Sperre kommt aus der Kopie");
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, NEU);
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, NEU);
   });
 });

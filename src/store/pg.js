@@ -899,7 +899,7 @@ function aboAbrechnungMethoden({ requireState, save, mandant }) {
       inKopieUebertragen(requireState, tenantId, { stripeCustomerId: felder.stripeCustomerId });
       return felder.stripeCustomerId;
     },
-    tenantSubscription: (tenantId) => ops.tenantSubscription(requireState(), tenantId),
+    tenantSubscription: async (tenantId) => (await mandant.aboLesen(tenantId)).abo,
     findTenantBySubscription: (subscriptionId) =>
       ops.findTenantBySubscription(requireState(), subscriptionId),
 

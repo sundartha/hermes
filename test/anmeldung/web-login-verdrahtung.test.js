@@ -111,7 +111,7 @@ function makeStore({ tenants = [] } = {}) {
     tenantStripe: (id) => ({ customerId: state.tenants.find((t) => t.id === id)?.stripeCustomerId }),
     findTenantByCustomer: (kunde) => state.tenants.find((t) => t.stripeCustomerId === kunde) ?? null,
   };
-  base.aboGelesen = async (id) => ({ abo: base.tenantSubscription(id), stripe: base.tenantStripe(id) });
+  base.aboGelesen = async (id) => ({ abo: (await base.tenantSubscription(id)), stripe: base.tenantStripe(id) });
   const store = new Proxy(base, {
     get(t, k) {
       if (k in t || typeof k === "symbol" || k === "then") return t[k];

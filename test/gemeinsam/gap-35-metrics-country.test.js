@@ -125,7 +125,7 @@ function baseCtx(overrides = {}) {
     req: {},
     to: VALID_TO,
     objective: "Termin vereinbaren",
-    b: {},
+    koerper: {},
     requestedBy: "owner",
     tenantId: "T",
     profile: {

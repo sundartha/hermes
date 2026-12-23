@@ -197,7 +197,7 @@ async function mandantenstatus(h) {
 
 async function stand(h) {
   return {
-    kopie: h.store.tenantSubscription(MANDANT),
+    kopie: (await h.store.tenantSubscription(MANDANT)),
     zahlungsart: h.store.tenantStripe(MANDANT),
     status: await mandantenstatus(h),
   };
@@ -217,7 +217,7 @@ test("Kriterium 10: Rückkehr ohne jede Stripe-Meldung, Stripe liefert active, d
     const antwort = await h.kehreZurueck();
     assert.equal(antwort.status, HTTP_FOUND);
     assert.equal(antwort.kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
-    istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT));
+    istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
     assert.equal(await mandantenstatus(h), "active");
     assert.ok(
       h.anfragen.some(({ methode, pfad }) => methode === "GET" && pfad === ABO_LISTE),
@@ -245,7 +245,7 @@ test("Kriterium 10: ein Tarif im Parameter plan, der nicht zum Abo bei Stripe pa
   await mitHermes({ stripe: { abos: [abo({})] } }, async (h) => {
     const antwort = await h.kehreZurueck("business");
     assert.equal(antwort.kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
-    istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT));
+    istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
   });
 });
 
@@ -280,7 +280,7 @@ test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und l
   await mitHermes({ stripe: { abos: [abo({ status: "past_due", zahlungsart: karte() })] } }, async (h) => {
     const antwort = await h.kehreZurueck();
     assert.equal(antwort.kopf.location, FEHLSCHLAG, "nur aktiv leitet auf den Erfolgsweg");
-    assert.equal(h.store.tenantSubscription(MANDANT).zustand, "zahlung_offen");
+    assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "zahlung_offen");
     assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
   });
 });
@@ -289,7 +289,7 @@ test("Kriterium 15: eine schon gebundene Zahlungsart bleibt bei der Rückkehr, a
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] }, zahlungsart: ALTE_KARTE }, async (h) => {
     const vorher = h.store.tenantStripe(MANDANT);
     assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
-    assert.equal(h.store.tenantSubscription(MANDANT).zustand, "aktiv", "Kopie hat den Zustand aktiv");
+    assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
     assert.deepEqual(h.store.tenantStripe(MANDANT), vorher, "die gebundene Zahlungsart bleibt");
   });
 });

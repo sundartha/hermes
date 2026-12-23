@@ -35,7 +35,7 @@ import { mapStatus } from "../begriffe/call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
-import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
+import type { Abschlusswege, Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
 import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../telephony/call-termination.ts";
 import type { BeendeUndRechneAb, billThunk } from "../telephony/call-termination.ts";
@@ -138,7 +138,7 @@ interface Kontext {
   req: Request;
   to: string;
   objective: unknown;
-  b: Koerper;
+  koerper: Koerper;
   callId: string;
   language: string;
   tenantId?: string | undefined;
@@ -426,7 +426,7 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
 function resolveCallPrivacyFlags({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
   const ownNumber = ctx.kunde?.privateNumber ?? null;
   const diagnostic = diagnosticRetentionGranted({
-    requested: ctx.b.diagnostic,
+    requested: ctx.koerper.diagnostic,
     to: ctx.to,
     ownNumber,
     privacy: config.privacy,
@@ -591,400 +591,526 @@ function gibPlatzNachAuflegenFrei({ leitungsplaetze, callId, aufgelegt }: { leit
   if (aufgelegt) leitungsplaetze?.freigeben(callId);
 }
 
-export function makeCallRoutes({
-  store,
-  leitungsplaetze,
-  config,
-  audit,
-  outboundGates,
+type AbschlussWege = Abschlusswege<Abhaengigkeiten["finishCall"], Speicher>;
+
+type Ersetzbar = "anrufstart" | "callQuotaDenial" | "erzeugeVorspann" | "elevenLabsHangUpAction";
+
+interface Werk extends Omit<Abhaengigkeiten, Ersetzbar> {
+  callQuotaDenial: NonNullable<Abhaengigkeiten["callQuotaDenial"]>;
+  erzeugeVorspann: NonNullable<Abhaengigkeiten["erzeugeVorspann"]>;
+  elevenLabsHangUpAction: NonNullable<Abhaengigkeiten["elevenLabsHangUpAction"]>;
+  anrufstart: typeof ANRUFSTART_UNVERDRAHTET & Anrufstart;
+  bereiche: Bereiche;
+  abschlusswege: AbschlussWege;
+  jeSchluessel: <T>(schluessel: string, arbeit: () => Promise<T>) => Promise<T>;
+}
+
+function baueAnrufWerk({
   callQuotaDenial = callQuotaDenialNotWired,
-  voiceControl,
   erzeugeVorspann = elevenLabsCallNotWired,
-  vorspannAblauf,
-  terminateAndBillCall,
-  hangUpAction,
   elevenLabsHangUpAction = elevenLabsHangUpActionNotWired,
-  endActiveCall,
-  awaitAndPersistInboundElResult,
-  billThunk,
-  finishCall,
-  arm: { armMaxDurationTimer },
   anrufstart,
-  tenant: { requestTenant, requireTenant, tenantOwnsCall },
-  consultDelivery,
-  internalIdentity,
-  OWNER_ID,
-}: Abhaengigkeiten): Router {
-  const router = Router();
-  const jeSchluessel: <T>(schluessel: string, arbeit: () => Promise<T>) => Promise<T> = makeKeyedChainMutex();
-  const bereiche: Bereiche = speicherBereiche(store);
-  const { einreihen, macheAuftrag, verdrahtung, uhr, abschaltend } = { ...ANRUFSTART_UNVERDRAHTET, ...anrufstart };
+  ...deps
+}: Abhaengigkeiten): Werk {
+  const { store, finishCall, terminateAndBillCall, billThunk } = deps;
+  return {
+    ...deps,
+    callQuotaDenial,
+    erzeugeVorspann,
+    elevenLabsHangUpAction,
+    anrufstart: { ...ANRUFSTART_UNVERDRAHTET, ...anrufstart },
+    bereiche: speicherBereiche(store),
+    abschlusswege: { store, finishCall, terminateAndBillCall, billThunk },
+    jeSchluessel: makeKeyedChainMutex(),
+  };
+}
 
-  const abschlusswege = { store, finishCall, terminateAndBillCall, billThunk };
+function sichtbarerAnruf<T extends AnrufKern>({ tenant }: Werk, call: T | null | undefined, tenantId: string | undefined) {
+  return call && tenant.tenantOwnsCall(call, tenantId) ? call : null;
+}
 
-  function sichtbarerAnruf<T extends AnrufKern>(call: T | null | undefined, tenantId: string | undefined) {
-    return call && tenantOwnsCall(call, tenantId) ? call : null;
+async function bereiteVorspannVor({ erzeugeVorspann }: Werk, call: Anruf) {
+  const vorspann = await erzeugeVorspann(call);
+  if (vorspann.rueckfall) meldeVorspannRueckfall({ callId: call.id, grund: vorspann.rueckfall });
+  else meldeVorspannBereit(call.id);
+  return vorspann;
+}
+
+async function beendeOhneAnbieter({ store, abschlusswege }: Werk, callId: string, reason: string) {
+  await leseAnruf(store, callId);
+  return beendeAnruf({ id: callId }, { ende: { endstatus: "failed", fehlergrund: reason }, auflegen: null }, abschlusswege);
+}
+
+async function brichVorWahlAb(werk: Werk, { call, grund, res }: { call: Anruf; grund: string; res: Response }) {
+  await beendeOhneAnbieter(werk, call.id, `${NOT_PLACED}:${grund}`);
+  return res.status(HTTP_CONFLICT).json({ ...vorWahlAbgebrochenBody(call.id), grund });
+}
+
+async function haltKennungFest({ store, voiceControl }: Werk, call: Anruf, callControlId: string) {
+  try {
+    await store.recordCallControlId(call.id, callControlId);
+  } catch (fehler) {
+    await legeAnrufAuf({ steuerung: voiceControl(call.provider), beine: [callControlId] })
+      .then(wirfAuflegefehler)
+      .catch((auflegeFehler: unknown) => {
+        console.error(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${call.id}:`, beschreibungOf(auflegeFehler));
+      });
+    throw fehler;
   }
+}
 
-  async function bereiteVorspannVor(call: Anruf) {
-    const vorspann = await erzeugeVorspann(call);
-    if (vorspann.rueckfall) meldeVorspannRueckfall({ callId: call.id, grund: vorspann.rueckfall });
-    else meldeVorspannBereit(call.id);
-    return vorspann;
-  }
-
-  async function beendeOhneAnbieter(callId: string, reason: string) {
-    await leseAnruf(store, callId);
-    return beendeAnruf({ id: callId }, { ende: { endstatus: "failed", fehlergrund: reason }, auflegen: null }, abschlusswege);
-  }
-
-  async function brichVorWahlAb({ call, grund, res }: { call: Anruf; grund: string; res: Response }) {
-    await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${grund}`);
-    return res.status(HTTP_CONFLICT).json({ ...vorWahlAbgebrochenBody(call.id), grund });
-  }
-
-  async function haltKennungFest(call: Anruf, callControlId: string) {
-    try {
-      await store.recordCallControlId(call.id, callControlId);
-    } catch (fehler) {
-      await legeAnrufAuf({ steuerung: voiceControl(call.provider), beine: [callControlId] })
-        .then(wirfAuflegefehler)
-        .catch((auflegeFehler: unknown) => {
-          console.error(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${call.id}:`, beschreibungOf(auflegeFehler));
-        });
-      throw fehler;
-    }
-  }
-
-  const waehleAnruf: WaehleAnruf = async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
+function makeWaehleAnruf(werk: Werk): WaehleAnruf {
+  const { config, store, bereiche, vorspannAblauf, anrufstart: { uhr } } = werk;
+  return async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = await outboundWegFuer({ config, store, call });
     meldeOutboundWeg({ callId: call.id, wahl });
     if (!wahl.weg) return { abbruch: { grund: wahl.grund } };
     await bereiche.einstellungen.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
     const messung = beginneAnrufstartMessung(uhr.jetztMs);
-    const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(call)));
+    const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(werk, call)));
     if ((await messung.teil("ms_pruefe", () => vorspannAblauf.pruefe({ call }))).grund) return { abbruch: {} };
     if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
     const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
     messung.melde(call);
-    await haltKennungFest(call, gewaehlt.callControlId);
+    await haltKennungFest(werk, call, gewaehlt.callControlId);
     return { callControlId: gewaehlt.callControlId };
   };
+}
 
-  function armeTimer(call: Anruf) {
-    armMaxDurationTimer(call, call.twilioSid);
-  }
+function armeTimer({ arm }: Werk, call: Anruf) {
+  arm.armMaxDurationTimer(call, call.twilioSid);
+}
 
-  async function beendeNachStartFehler(call: Anruf, err: unknown) {
-    const providerStatus = providerStatusOf(err);
-    const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus) } as const;
-    await beendeAnruf(call, { ende, auflegen: null }, abschlusswege);
-    console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
-    return providerStatus;
-  }
+async function beendeNachStartFehler({ abschlusswege }: Werk, call: Anruf, err: unknown) {
+  const providerStatus = providerStatusOf(err);
+  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus) } as const;
+  await beendeAnruf(call, { ende, auflegen: null }, abschlusswege);
+  console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
+  return providerStatus;
+}
 
-  const sperren = {
-    eingefroren: () => config.safety.outboundFrozen,
+function sperrenFuer({ config, store, anrufstart: { abschaltend } }: Werk) {
+  const { safety } = config;
+  return {
+    eingefroren: () => safety.outboundFrozen,
     pausiert: () => anrufpauseGilt(store),
     abgebrochen: (call: Anruf) => call.status !== ANRUF_AKTIV,
     abschaltend,
   };
+}
 
-  function sperrAblehnung(call: Anruf, grund: string): TorAblehnung {
-    return { status: HTTP_CONFLICT, body: { error: grund }, audit: { event: "anrufstart_gesperrt", grund, detail: call.id } };
-  }
+type Sperren = ReturnType<typeof sperrenFuer>;
 
+function sperrAblehnung(call: Anruf, grund: string): TorAblehnung {
+  return { status: HTTP_CONFLICT, body: { error: grund }, audit: { event: "anrufstart_gesperrt", grund, detail: call.id } };
+}
+
+interface Wartestart {
+  werk: Werk;
+  waehleAnruf: WaehleAnruf;
+  sperren: Sperren;
+}
+
+function starteWartendeFuer({ werk, waehleAnruf, sperren }: Wartestart) {
   const wartendeTore: Tor<Anruf>[] = ANRUFSTART_SPERR_TORE.map((tor) => ({
     name: tor.name,
     run: async (call) => ((await tor.gesperrt(sperren, call)) ? sperrAblehnung(call, tor.grund) : null),
   }));
 
-  async function starteWartendenAnruf(call: Anruf) {
+  return async (call: Anruf) => {
     const bestanden = await fuehreToreAus(wartendeTore, call, (tor, betroffen, fehler) => {
       console.error(`[anrufstart] Tor ${tor.name} nicht lesbar call=${betroffen.id}:`, beschreibungOf(fehler));
       return sperrAblehnung(betroffen, GRUND_TOR_FEHLER);
     });
     if (!(bestanden instanceof GatesBestanden)) {
-      await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${bestanden.audit.grund}`);
+      await beendeOhneAnbieter(werk, call.id, `${NOT_PLACED}:${bestanden.audit.grund}`);
       throw new Error(`[anrufstart] nicht gewaehlt (call=${call.id})`);
     }
     let ausgang: Wahlausgang;
     try {
       ausgang = await waehleAnruf(call, bestanden);
     } catch (fehler) {
-      await beendeNachStartFehler(call, fehler);
+      await beendeNachStartFehler(werk, call, fehler);
       throw fehler;
     }
     const { abbruch } = ausgang;
-    if (abbruch?.grund) await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${abbruch.grund}`);
+    if (abbruch?.grund) await beendeOhneAnbieter(werk, call.id, `${NOT_PLACED}:${abbruch.grund}`);
     if (abbruch) throw new Error(`[anrufstart] nicht gewaehlt (call=${call.id})`);
-  }
-
-  async function belegePlatzFuer(call: Anruf) {
-    const { entscheidung } = await leitungsplaetze.belegenAusgehend({
-      ...platzAnfrage(call),
-      callId: call.id,
-      maxDauerS: call.maxDurationS ?? ELEVENLABS_HOECHSTDAUER_S,
-    });
-    return entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
-  }
-
-  if (macheAuftrag && verdrahtung)
-    verdrahtung.setzeHandler(
-      macheAuftrag({
-        starte: starteWartendenAnruf,
-        sperren,
-        beendeOhneWahl: (callId, grund) => beendeOhneAnbieter(callId, `${NOT_PLACED}:${grund}`),
-        armeTimer,
-        jetztMs: uhr.jetztMs,
-        platz: {
-          belege: belegePlatzFuer,
-          beendeNachWartefrist: (callId) => beendeOhneAnbieter(callId, WARTEFRIST_REASON),
-          warte: uhr.warte,
-        },
-      }),
-    );
-
-  async function reiheWartendenAnrufEin({ call, ctx, res }: { call: Anruf; ctx: Kontext; res: Response }) {
-    try {
-      if (!(await einreihen(call.id))) throw new Error("Auftrag nicht eingereiht");
-    } catch (fehler) {
-      console.error(`[place_call] Warteschlange nicht erreichbar call=${call.id}:`, nachrichtOf(fehler));
-      await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${GRUND_WARTESCHLANGE}`);
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "queue_unavailable" });
-    }
-    return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
-  }
-
-  async function emitOpeningConsult({ req, call, context, tenantId, kunde }: { req: Request; call: Anruf; context: AnrufKontext | undefined; tenantId: string | undefined; kunde: KundeLesung | undefined }) {
-    if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde?.profile))) return;
-    const questions = Array.isArray(context?.open_questions) ? context.open_questions : [];
-    if (!questions.length) return;
-    await bereiche.rueckfrage.emitConsult(call.id, questions);
-    audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
-  }
-
-  function lehneAb({ denial, country, language, req, res }: { denial: Ablehnung; country: string | null; language: string; req: Request; res: Response }) {
-    beobachteAblehnung({ audit, denial, req, country, language });
-    return res.status(denial.status).json(denialResponseBody(denial));
-  }
-
-  const legeAnrufAn = async (req: Request, res: Response) => {
-    const vorlauf = beginneVorlauf(uhr.jetztMs);
-    const b: Koerper = ANRUF_KOERPER.parse(pruefeKoerper(res, { schema: ANRUF_KOERPER }, req.body));
-    const to = normNum(b.to);
-    let objective = b.goal;
-    if (b.objective) objective = b.objective;
-    if (!to || !objective) return res.status(HTTP_BAD_REQUEST).json({ error: "to_and_objective_required" });
-    const satzGeprueft = pruefeKoerper(
-      res,
-      { schema: OPENING_SENTENCE_KOERPER, meldung: OPENING_SENTENCE_MELDUNG },
-      { opening_sentence: b.opening_sentence },
-    );
-    if (satzGeprueft === undefined) return res;
-    if (isTrunkZeroFormatError(to)) return res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
-
-    const gewaehlt = b.language ? sprachangabeOf(b.language) : null;
-    if (gewaehlt && !gewaehlt.ok) return res.status(HTTP_BAD_REQUEST).json(invalidLanguageBody());
-    const requestedLanguage = gewaehlt?.wert;
-
-    const callId = newId("call");
-    const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
-    const tenantId = requestTenant(req);
-    const klammer = sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
-    if (klammer) return lehneAb({ denial: klammer, country: null, language: ctx.language, req, res });
-    const ergebnis = await torePruefen({ gates: outboundGates, ctx });
-    if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
-
-    let call: Anruf;
-    let wartet = false;
-    try {
-      const vorab = await vorabAblehnung({ store, leitungsplaetze, ctx });
-      if (vorab?.denial) return antwortOhneAnruf({ claim: vorab, ctx, req, res, audit, config });
-      wartet = vorab?.wartet === true;
-      await store.einstellungenNachladen?.(ctx.tenantId);
-      const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
-
-      const briefed = ctx.context
-        ? null
-        : await vorlauf.briefing(() =>
-            vorabBriefing({
-              objective: ctx.objective,
-              ownerNotes: b.briefing,
-              constraints: b.constraints,
-              to: ctx.to,
-              tenantId: ctx.tenantId,
-              callId: ctx.callId,
-            }),
-          );
-      if (briefed) {
-        ctx.context = briefed.context;
-        ctx.mandate = ctx.mandate ?? briefed.mandate;
-      }
-      const openingLine = satzGeprueft.opening_sentence;
-
-      const felder = {
-        id: callId,
-        direction: "outbound",
-        from: ctx.fromNumber,
-        to: ctx.to,
-        goal: ctx.objective,
-        recipientName: b.recipient_name ?? null,
-        openingLine,
-        briefing: b.briefing,
-        constraints: b.constraints,
-        context: ctx.context,
-        mandate: ctx.mandate,
-        language: requestedLanguage,
-        languageExplicit: requestedLanguage !== undefined,
-        requestedBy: ctx.requestedBy,
-        tenantId: ctx.tenantId,
-        provider: ctx.outboundProvider,
-        diagnostic,
-        calleeIsOwner: calleeIsOwnerOfThisCall,
-      };
-      const stoppeSperre = vorlauf.starte("ms_sperre");
-      const claim = await jeSchluessel(String(ctx.tenantId), () =>
-        claimCallRecord({ store, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
-      );
-      if (!claim.created) return antwortOhneAnruf({ claim, ctx, req, res, audit, config });
-      call = claim.call;
-      wartet = claim.wartet === true;
-      audit(
-        "place_call",
-        req,
-        `to=${ctx.to} call=${call.id} provider=${String(ctx.outboundProvider)} requestedBy=${String(ctx.requestedBy)}`,
-      );
-    } catch (fehler) {
-      meldeAnlegenFehler({ leitungsplaetze, callId, ctx, fehler });
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: CLAIM_ERROR_MESSAGE });
-    }
-
-    await emitOpeningConsult({ req, call, context: ctx.context, tenantId: ctx.tenantId, kunde: ctx.kunde });
-    if (wartet) return await vorlauf.bisWahl(call.id, () => reiheWartendenAnrufEin({ call, ctx, res }));
-
-    try {
-      const ausgang = await vorlauf.bisWahl(call.id, () => waehleAnruf(call, ergebnis, vorlauf));
-      const { abbruch } = ausgang;
-      if (abbruch?.grund) return await brichVorWahlAb({ call, grund: abbruch.grund, res });
-      if (abbruch) return res.status(HTTP_CONFLICT).json(vorWahlAbgebrochenBody(call.id));
-      armeTimer(call);
-      return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
-    } catch (err) {
-      const providerStatus = await beendeNachStartFehler(call, err);
-      const body = providerStatus
-        ? { error: "provider_rejected", providerStatus: Number(providerStatus) }
-        : { error: "call_start_failed" };
-      return res.status(providerStatus ? HTTP_BAD_GATEWAY : HTTP_SERVER_ERROR).json(body);
-    }
   };
+}
+
+async function belegePlatzFuer({ leitungsplaetze }: Werk, call: Anruf) {
+  const { entscheidung } = await leitungsplaetze.belegenAusgehend({
+    ...platzAnfrage(call),
+    callId: call.id,
+    maxDauerS: call.maxDurationS ?? ELEVENLABS_HOECHSTDAUER_S,
+  });
+  return entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
+}
+
+function verdrahteAnrufstart(werk: Werk, waehleAnruf: WaehleAnruf) {
+  const { macheAuftrag, verdrahtung, uhr } = werk.anrufstart;
+  if (!macheAuftrag || !verdrahtung) return;
+  const sperren = sperrenFuer(werk);
+  verdrahtung.setzeHandler(
+    macheAuftrag({
+      starte: starteWartendeFuer({ werk, waehleAnruf, sperren }),
+      sperren,
+      beendeOhneWahl: (callId, grund) => beendeOhneAnbieter(werk, callId, `${NOT_PLACED}:${grund}`),
+      armeTimer: (call) => {
+        armeTimer(werk, call);
+      },
+      jetztMs: uhr.jetztMs,
+      platz: {
+        belege: (call) => belegePlatzFuer(werk, call),
+        beendeNachWartefrist: (callId) => beendeOhneAnbieter(werk, callId, WARTEFRIST_REASON),
+        warte: uhr.warte,
+      },
+    }),
+  );
+}
+
+async function reiheWartendenAnrufEin(werk: Werk, { call, ctx, res }: { call: Anruf; ctx: Kontext; res: Response }) {
+  const { config, anrufstart: { einreihen } } = werk;
+  try {
+    if (!(await einreihen(call.id))) throw new Error("Auftrag nicht eingereiht");
+  } catch (fehler) {
+    console.error(`[place_call] Warteschlange nicht erreichbar call=${call.id}:`, nachrichtOf(fehler));
+    await beendeOhneAnbieter(werk, call.id, `${NOT_PLACED}:${GRUND_WARTESCHLANGE}`);
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "queue_unavailable" });
+  }
+  return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
+}
+
+async function emitOpeningConsult({ bereiche, audit }: Werk, { req, call, ctx }: { req: Request; call: Anruf; ctx: Kontext }) {
+  const { context, tenantId, kunde } = ctx;
+  if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde?.profile))) return;
+  const questions = Array.isArray(context?.open_questions) ? context.open_questions : [];
+  if (!questions.length) return;
+  await bereiche.rueckfrage.emitConsult(call.id, questions);
+  audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
+}
+
+interface Ablehnungsfall {
+  denial: Ablehnung;
+  country: string | null;
+  language: string;
+  req: Request;
+  res: Response;
+}
+
+function lehneAb({ audit }: Werk, { denial, country, language, req, res }: Ablehnungsfall) {
+  beobachteAblehnung({ audit, denial, req, country, language });
+  return res.status(denial.status).json(denialResponseBody(denial));
+}
+
+interface Anrufeingabe {
+  koerper: Koerper;
+  to: string;
+  objective: unknown;
+  openingLine: unknown;
+  requestedLanguage: string | undefined;
+}
+
+function liesSprache(angabe: unknown, res: Response): { wert: string | undefined } | null {
+  const gewaehlt = angabe ? sprachangabeOf(angabe) : null;
+  if (gewaehlt && !gewaehlt.ok) {
+    res.status(HTTP_BAD_REQUEST).json(invalidLanguageBody());
+    return null;
+  }
+  return { wert: gewaehlt?.wert };
+}
+
+function liesAnrufeingabe(req: Request, res: Response): Anrufeingabe | null {
+  const koerper: Koerper = ANRUF_KOERPER.parse(pruefeKoerper(res, { schema: ANRUF_KOERPER }, req.body));
+  const to = normNum(koerper.to);
+  let objective = koerper.goal;
+  if (koerper.objective) objective = koerper.objective;
+  if (!to || !objective) {
+    res.status(HTTP_BAD_REQUEST).json({ error: "to_and_objective_required" });
+    return null;
+  }
+  const satzGeprueft = pruefeKoerper(
+    res,
+    { schema: OPENING_SENTENCE_KOERPER, meldung: OPENING_SENTENCE_MELDUNG },
+    { opening_sentence: koerper.opening_sentence },
+  );
+  if (satzGeprueft === undefined) return null;
+  if (isTrunkZeroFormatError(to)) {
+    res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
+    return null;
+  }
+  const sprache = liesSprache(koerper.language, res);
+  if (!sprache) return null;
+  return { koerper, to, objective, openingLine: satzGeprueft.opening_sentence, requestedLanguage: sprache.wert };
+}
+
+interface Anlage {
+  req: Request;
+  res: Response;
+  ctx: Kontext;
+  eingabe: Anrufeingabe;
+  vorlauf: Vorlauf;
+}
+
+async function pruefeSperren(werk: Werk, { req, res, ctx, eingabe }: Anlage): Promise<GatesBestanden | null> {
+  const { store, outboundGates, tenant } = werk;
+  const language = eingabe.requestedLanguage;
+  const klammer = sprechtextAblehnung({ store, ctx, tenantId: tenant.requestTenant(req), language });
+  if (klammer) {
+    lehneAb(werk, { denial: klammer, country: null, language: ctx.language, req, res });
+    return null;
+  }
+  const ergebnis = await torePruefen({ gates: outboundGates, ctx });
+  if (ergebnis instanceof GatesBestanden) return ergebnis;
+  lehneAb(werk, { denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
+  return null;
+}
+
+async function ergaenzeBriefing({ ctx, eingabe, vorlauf }: Anlage) {
+  if (ctx.context) return;
+  const { briefing, constraints } = eingabe.koerper;
+  const briefed = await vorlauf.briefing(() =>
+    vorabBriefing({
+      objective: ctx.objective,
+      ownerNotes: briefing,
+      constraints,
+      to: ctx.to,
+      tenantId: ctx.tenantId,
+      callId: ctx.callId,
+    }),
+  );
+  if (briefed) Object.assign(ctx, { context: briefed.context, mandate: ctx.mandate ?? briefed.mandate });
+}
+
+function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
+  const { koerper, openingLine, requestedLanguage } = eingabe;
+  const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
+  return {
+    id: ctx.callId,
+    direction: "outbound",
+    from: ctx.fromNumber,
+    to: ctx.to,
+    goal: ctx.objective,
+    recipientName: koerper.recipient_name ?? null,
+    openingLine,
+    briefing: koerper.briefing,
+    constraints: koerper.constraints,
+    context: ctx.context,
+    mandate: ctx.mandate,
+    language: requestedLanguage,
+    languageExplicit: requestedLanguage !== undefined,
+    requestedBy: ctx.requestedBy,
+    tenantId: ctx.tenantId,
+    provider: ctx.outboundProvider,
+    diagnostic,
+    calleeIsOwner: calleeIsOwnerOfThisCall,
+  };
+}
+
+interface Angelegt {
+  call: Anruf;
+  wartet: boolean;
+}
+
+async function legeUnterSperreAn(werk: Werk, anlage: Anlage): Promise<Angelegt | null> {
+  const { store, leitungsplaetze, config, audit, callQuotaDenial, jeSchluessel } = werk;
+  const { req, res, ctx, vorlauf } = anlage;
+  try {
+    const vorab = await vorabAblehnung({ store, leitungsplaetze, ctx });
+    if (vorab?.denial) {
+      antwortOhneAnruf({ claim: vorab, ctx, req, res, audit, config });
+      return null;
+    }
+    const wartet = vorab?.wartet === true;
+    await store.einstellungenNachladen?.(ctx.tenantId);
+    await ergaenzeBriefing(anlage);
+    const felder = anrufFelder(config, anlage);
+    const stoppeSperre = vorlauf.starte("ms_sperre");
+    const claim = await jeSchluessel(String(ctx.tenantId), () =>
+      claimCallRecord({ store, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
+    );
+    if (!claim.created) {
+      antwortOhneAnruf({ claim, ctx, req, res, audit, config });
+      return null;
+    }
+    const { call } = claim;
+    audit(
+      "place_call",
+      req,
+      `to=${ctx.to} call=${call.id} provider=${String(ctx.outboundProvider)} requestedBy=${String(ctx.requestedBy)}`,
+    );
+    return { call, wartet: claim.wartet === true };
+  } catch (fehler) {
+    meldeAnlegenFehler({ leitungsplaetze, callId: ctx.callId, ctx, fehler });
+    res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: CLAIM_ERROR_MESSAGE });
+    return null;
+  }
+}
+
+interface Sofortwahl {
+  waehleAnruf: WaehleAnruf;
+  bestanden: GatesBestanden;
+  call: Anruf;
+}
+
+async function waehleSofort(werk: Werk, anlage: Anlage, { waehleAnruf, bestanden, call }: Sofortwahl) {
+  const { res, ctx, vorlauf } = anlage;
+  const { config } = werk;
+  try {
+    const ausgang = await vorlauf.bisWahl(call.id, () => waehleAnruf(call, bestanden, vorlauf));
+    const { abbruch } = ausgang;
+    if (abbruch?.grund) return await brichVorWahlAb(werk, { call, grund: abbruch.grund, res });
+    if (abbruch) return res.status(HTTP_CONFLICT).json(vorWahlAbgebrochenBody(call.id));
+    armeTimer(werk, call);
+    return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
+  } catch (err) {
+    const providerStatus = await beendeNachStartFehler(werk, call, err);
+    const body = providerStatus
+      ? { error: "provider_rejected", providerStatus: Number(providerStatus) }
+      : { error: "call_start_failed" };
+    return res.status(providerStatus ? HTTP_BAD_GATEWAY : HTTP_SERVER_ERROR).json(body);
+  }
+}
+
+function makeLegeAnrufAn(werk: Werk, waehleAnruf: WaehleAnruf) {
+  const { anrufstart: { uhr } } = werk;
+  return async (req: Request, res: Response) => {
+    const vorlauf = beginneVorlauf(uhr.jetztMs);
+    const eingabe = liesAnrufeingabe(req, res);
+    if (!eingabe) return undefined;
+    const { koerper, to, objective, requestedLanguage } = eingabe;
+    const callId = newId("call");
+    const ctx: Kontext = { req, to, objective, koerper, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
+    const anlage: Anlage = { req, res, ctx, eingabe, vorlauf };
+
+    const bestanden = await pruefeSperren(werk, anlage);
+    if (!bestanden) return undefined;
+    const angelegt = await legeUnterSperreAn(werk, anlage);
+    if (!angelegt) return undefined;
+    const { call, wartet } = angelegt;
+
+    await emitOpeningConsult(werk, { req, call, ctx });
+    if (wartet) return await vorlauf.bisWahl(call.id, () => reiheWartendenAnrufEin(werk, { call, ctx, res }));
+    return waehleSofort(werk, anlage, { waehleAnruf, bestanden, call });
+  };
+}
+
+async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, res: Response) {
+  const { store, bereiche, tenant, consultDelivery } = werk;
+  const callId = pfadKennung(res, req.params);
+  if (callId === undefined) return undefined;
+  const tenantId = tenant.requestTenant(req);
+  const call = sichtbarerAnruf(
+    werk,
+    (await bereiche.gespraech.getCall(callId)) ??
+      (await anrufVonAndererInstanz(store, callId, tenantId)),
+    tenantId,
+  );
+  if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
+  if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
+    return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
+  await bereiche.rueckfrage.noteConsultPoll(call.id);
+  const event = await consultDelivery.waitForEvent({
+    callId: call.id,
+    tenantId: call.tenantId,
+    afterEventId: CONSULT_ABFRAGE.parse(pruefeAbfrage(res, { schema: CONSULT_ABFRAGE }, req.query)).after,
+    signal: null,
+  });
+  const { eventId } = event;
+  if (event.event === CONSULT_EVENT.CONSULT && eventId) {
+    await bereiche.rueckfrageAbschluss.zustellungSchreiben(call.id, call.tenantId, eventId);
+    await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
+  }
+  return res.json(event);
+}
+
+async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: Response) {
+  const { store, bereiche, audit, tenant } = werk;
+  const callId = pfadKennung(res, req.params);
+  if (callId === undefined) return undefined;
+  const tenantId = tenant.requireTenant(req, res);
+  if (!tenantId) return undefined;
+  const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenantId);
+  if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
+  if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
+    return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
+  const { event_id: eventId, answers, status } = CONSULT_ANTWORT_KOERPER.parse(
+    pruefeKoerper(res, { schema: CONSULT_ANTWORT_KOERPER }, req.body),
+  );
+  if (!isConsultEventId(eventId))
+    return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_event_id");
+  const statusError = invalidConsultAnswerStatus(status);
+  if (statusError) return antworteFehler(res, HTTP_BAD_REQUEST, statusError);
+  const antwort =
+    status === CONSULT_ANSWER_MODE.WORKING
+      ? ackWorkingConsult({ bereiche, audit, req, res, call, eventId })
+      : answerConsultFinal({ bereiche, audit, req, res, call, eventId, answers });
+  return antwort;
+}
+
+async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Response) {
+  const { store, leitungsplaetze, audit, voiceControl, hangUpAction, elevenLabsHangUpAction } = werk;
+  const { endActiveCall, awaitAndPersistInboundElResult, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
+  const callId = pfadKennung(res, req.params);
+  if (callId === undefined) return undefined;
+  const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
+  if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
+  if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
+  audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
+  const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
+  const isElevenLabsCall = !providerHangUp;
+  const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
+  let auflegenGescheitert = false;
+  const politik = nachlaufPolitikFuer(call);
+  const nowMs = jetztMs();
+  await beendeAnruf(
+    call,
+    {
+      ende: {
+        endstatus: "cancelled",
+        fehlergrund: null,
+        nurEinmal: true,
+        zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
+      },
+      auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
+      beiAuflegefehler: (fehler) => {
+        auflegenGescheitert = true;
+        console.error("[cancel]", nachrichtOf(fehler));
+      },
+    },
+    abschlusswege,
+  );
+  gibPlatzNachAuflegenFrei({ leitungsplaetze, callId: call.id, aufgelegt: Boolean(providerHangUp) && !auflegenGescheitert });
+  if (isElevenLabsCall)
+    return res.json({
+      status: "cancelled",
+      line_hangup_confirmed: false,
+      max_line_s: callMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND,
+      hangup_attempted: Boolean(elHangUp),
+    });
+  return res.json({ status: "cancelled" });
+}
+
+export function makeCallRoutes(deps: Abhaengigkeiten): Router {
+  const router = Router();
+  const werk = baueAnrufWerk(deps);
+  const waehleAnruf = makeWaehleAnruf(werk);
+  const legeAnrufAn = makeLegeAnrufAn(werk, waehleAnruf);
+  verdrahteAnrufstart(werk, waehleAnruf);
 
   router.post("/api/calls", internalOnly, (req, res, next) => {
     legeAnrufAn(req, res).catch(next);
   });
-
-  async function liefereConsultEreignis(req: Request<{ id: string }>, res: Response) {
-    const callId = pfadKennung(res, req.params);
-    if (callId === undefined) return undefined;
-    const tenantId = requestTenant(req);
-    const call = sichtbarerAnruf(
-      (await bereiche.gespraech.getCall(callId)) ??
-        (await anrufVonAndererInstanz(store, callId, tenantId)),
-      tenantId,
-    );
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-    if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
-      return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-    await bereiche.rueckfrage.noteConsultPoll(call.id);
-    const event = await consultDelivery.waitForEvent({
-      callId: call.id,
-      tenantId: call.tenantId,
-      afterEventId: CONSULT_ABFRAGE.parse(pruefeAbfrage(res, { schema: CONSULT_ABFRAGE }, req.query)).after,
-      signal: null,
-    });
-    const { eventId } = event;
-    if (event.event === CONSULT_EVENT.CONSULT && eventId) {
-      await bereiche.rueckfrageAbschluss.zustellungSchreiben(call.id, call.tenantId, eventId);
-      await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
-    }
-    return res.json(event);
-  }
-
   router.get("/api/calls/:id/consult", internalOnly, (req, res, next) => {
-    liefereConsultEreignis(req, res).catch(next);
+    liefereConsultEreignis(werk, req, res).catch(next);
   });
-
-  async function beantworteConsult(req: Request<{ id: string }>, res: Response) {
-    const callId = pfadKennung(res, req.params);
-    if (callId === undefined) return undefined;
-    const tenantId = requireTenant(req, res);
-    if (!tenantId) return undefined;
-    const call = sichtbarerAnruf(await leseAnruf(store, callId), tenantId);
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-    if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
-      return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
-    const { event_id: eventId, answers, status } = CONSULT_ANTWORT_KOERPER.parse(
-      pruefeKoerper(res, { schema: CONSULT_ANTWORT_KOERPER }, req.body),
-    );
-    if (!isConsultEventId(eventId))
-      return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_event_id");
-    const statusError = invalidConsultAnswerStatus(status);
-    if (statusError) return antworteFehler(res, HTTP_BAD_REQUEST, statusError);
-    const antwort =
-      status === CONSULT_ANSWER_MODE.WORKING
-        ? ackWorkingConsult({ bereiche, audit, req, res, call, eventId })
-        : answerConsultFinal({ bereiche, audit, req, res, call, eventId, answers });
-    return antwort;
-  }
-
   router.post("/api/calls/:id/consult/answer", internalOnly, (req, res, next) => {
-    beantworteConsult(req, res).catch(next);
+    beantworteConsult(werk, req, res).catch(next);
   });
-
-  async function brecheAnrufAb(req: Request<{ id: string }>, res: Response) {
-    const callId = pfadKennung(res, req.params);
-    if (callId === undefined) return undefined;
-    const call = sichtbarerAnruf(await leseAnruf(store, callId), requestTenant(req));
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-    if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
-    audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
-    const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
-    const isElevenLabsCall = !providerHangUp;
-    const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
-    let auflegenGescheitert = false;
-    const politik = nachlaufPolitikFuer(call);
-    const nowMs = jetztMs();
-    await beendeAnruf(
-      call,
-      {
-        ende: {
-          endstatus: "cancelled",
-          fehlergrund: null,
-          nurEinmal: true,
-          zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
-        },
-        auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
-        beiAuflegefehler: (e) => {
-          auflegenGescheitert = true;
-          console.error("[cancel]", nachrichtOf(e));
-        },
-      },
-      abschlusswege,
-    );
-    gibPlatzNachAuflegenFrei({ leitungsplaetze, callId: call.id, aufgelegt: Boolean(providerHangUp) && !auflegenGescheitert });
-    if (isElevenLabsCall)
-      return res.json({
-        status: "cancelled",
-        line_hangup_confirmed: false,
-        max_line_s: callMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND,
-        hangup_attempted: Boolean(elHangUp),
-      });
-    return res.json({ status: "cancelled" });
-  }
-
   router.post("/api/calls/:id/cancel", internalOnly, (req, res, next) => {
-    brecheAnrufAb(req, res).catch(next);
+    brecheAnrufAb(werk, req, res).catch(next);
   });
 
   return router;
