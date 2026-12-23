@@ -6,7 +6,7 @@ Jede Zeile nennt Tabelle oder Archiv, was gelöscht wird und wo Frist und Aufrä
 
 | Einstellung | Bedeutung von `0` | Quelle |
 | --- | --- | --- |
-| `RETENTION_DAYS` | Aufbewahrung aus: nichts wird gelöscht, beendete Anrufe, Benachrichtigungen und erledigte Action Items bleiben unbegrenzt liegen. | `.env.example`, `src/store/state-ops.js` (`pruneExpiredRecords`) |
+| `RETENTION_DAYS` | Aufbewahrung aus: nichts wird gelöscht, beendete Anrufe, Benachrichtigungen und Action Items bleiben unbegrenzt liegen. | `.env.example`, `src/store/anrufe.js` (`aufbewahrenJeMandant`) |
 | `DIAGNOSTIC_RETENTION_DAYS` | Diagnosemodus aus: kein Anruf wird neu markiert, bereits markierte Roh-Transkripte werden beim nächsten Lauf gelöscht. | `.env.example`, `src/anrufe/diagnostic-retention.ts`, `src/store/state-ops.js` (`purgeExpiredDiagnosticTranscripts`) |
 | `EVIDENCE_RETENTION_DAYS` | Zitate aus: es werden keine Zitate erhoben, vorhandene werden beim nächsten Lauf entfernt. | `.env.example`, `src/begriffe/call-result.ts`, `src/store/state-ops.js` (`purgeExpiredResultEvidence`) |
 
@@ -22,7 +22,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 
 | Tabelle oder Archiv | Frist und Lauf | Quelle |
 | --- | --- | --- |
-| `call`, Benachrichtigungen, erledigte Action Items | `RETENTION_DAYS` | `src/config.ts` (`privacy.retentionDays`), `src/store/state-ops.js` |
+| `call`, Benachrichtigungen, Action Items (offen und erledigt) | `RETENTION_DAYS` | `src/config.ts` (`privacy.retentionDays`), `src/store/anrufe.js` |
 | `session` | `SESSION_AUFBEWAHRUNG_TAGE` nach Ungültigmachen, ohne Ungültigmachen nach Ablauf; Lauf beim Start und alle 6 Stunden | `src/wiring/session-aufbewahrung.js` |
 | `cookie_consent_log` | `COOKIE_CONSENT_RETENTION_DAYS`, täglicher Lauf | `src/cookie-consent-log.js` |
 | `leitungsplatz`, `budget_reservierung`, `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/leitungsplaetze-pg.js`, `src/store/budget-reserve-pg.js`, `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |

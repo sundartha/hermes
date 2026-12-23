@@ -35,7 +35,7 @@ const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
   `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND ${ABGELAUFEN} AND result ? 'evidence' RETURNING id`,
 );
 const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
-  `DELETE FROM action_item WHERE tenant_id = $1 AND done = true AND created_at < $2 COLLATE "C" RETURNING id`,
+  `DELETE FROM action_item WHERE tenant_id = $1 AND created_at < $2 COLLATE "C" RETURNING id`,
 );
 const AUFBEWAHREN_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C" RETURNING id`);
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
@@ -147,7 +147,7 @@ async function mandantPostfachLoeschen(verbindung, tenantId) {
 const FRIST = (spalte) => `anruf_frist_lesbar(${spalte}, '-infinity')`;
 const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
   SELECT ${FRIST("ended_at")} AS ab FROM call WHERE status <> 'active' AND ended_at IS NOT NULL
-  UNION ALL SELECT ${FRIST("created_at")} FROM action_item WHERE done = true
+  UNION ALL SELECT ${FRIST("created_at")} FROM action_item
   UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
 const NAECHSTES_DIAGNOSE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call
   WHERE diagnostic = true AND ended_at IS NOT NULL AND (EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id) OR ended_at >= $3 COLLATE "C")`;
