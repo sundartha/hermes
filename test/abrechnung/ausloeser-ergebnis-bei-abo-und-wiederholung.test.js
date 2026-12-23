@@ -11,13 +11,19 @@ import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js
 
 const neuerSpeicher = async () => (await makePgTestStore()).store;
 
+async function speicherMitAktivemMandanten(tenantId) {
+  const { store, db } = await makePgTestStore();
+  await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', 'card')", [tenantId]);
+  assert.equal(await store.ensureTenant(tenantId), true);
+  return store;
+}
+
 const HTTP_OK = 200;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const AUFTRAG = Object.freeze({ reason: "redrive", numberId: "num_ausloeser", jobId: "job_ausloeser" });
 
 async function wiederholung(tenantId, ergebnis) {
-  const speicher = await neuerSpeicher();
-  speicher.load().tenants.push({ id: tenantId, status: "active", kycLevel: "card" });
+  const speicher = await speicherMitAktivemMandanten(tenantId);
   const protokoll = [];
   const router = makeOnboardRoutes({
     store: speicher,

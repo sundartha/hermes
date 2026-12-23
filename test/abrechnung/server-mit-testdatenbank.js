@@ -434,8 +434,12 @@ async function hermesAufbauen({
     const tenantId = store.resolveTenant(LOGIN_SUB);
     const state = store.load();
     const tenant = state.tenants.find((eintrag) => eintrag.id === tenantId);
-    await db.query("UPDATE tenant SET status = 'active', owner_name = $2 WHERE id = $1", [tenantId, "Kai Betreiber"]);
-    Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingentSaat() });
+    const kontingent = kontingentSaat();
+    await db.query(
+      "UPDATE tenant SET status = 'active', owner_name = $2, stripe_plan_slug = $3, stripe_current_period_start = $4 WHERE id = $1",
+      [tenantId, "Kai Betreiber", kontingent.stripePlanSlug, kontingent.stripeCurrentPeriodStart],
+    );
+    Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingent });
     state.profiles[tenantId] = { ...planProfileFor("starter") };
     const gewuenschtesProfil = state.profiles[tenantId];
     delete state.profiles[tenantId];
