@@ -104,8 +104,8 @@ const spracheDesAbos = (abo: StripeAbo): Kundenzustand["sprache"] => {
 };
 
 function einzigerPosten(abo: StripeAbo): string | null {
-  const posten = abo.items?.data ?? [];
-  return posten.length === 1 ? (posten[0]?.id ?? null) : null;
+  const kennungen = abo.items?.data.map((posten) => posten.id);
+  return kennungen?.length === 1 ? (kennungen[0] ?? null) : null;
 }
 
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
