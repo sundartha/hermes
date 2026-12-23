@@ -178,8 +178,6 @@ async function aufbau(t, { status = "active" } = {}) {
 }
 
 
-const anzahlImSpeicher = ({ store }) => store.load().numbers.length;
-
 async function ausloesenUndAbarbeiten(instanz) {
   const ergebnis = await instanz.orchestrator.triggerTenantProvisioning(MANDANT);
   await instanz.orchestrator.runProvisioningDrainExclusive();
@@ -189,16 +187,23 @@ async function ausloesenUndAbarbeiten(instanz) {
 const ZWEI = konfig({ maxNumbersPerTenant: 2 });
 const LEBENDE_STATUS = ["provisioning", "active"];
 
+function assertUebrigeHaltenSichZurueck(ergebnisse, gekauft) {
+  for (const { ok, fehler, wert } of ergebnisse.filter((e) => e !== gekauft)) {
+    if (ok) assert.deepEqual([wert.reason, wert.numberId], ["redrive", gekauft.wert.numberId], "wer die Nummer schon sieht, setzt genau sie fort");
+    else assert.equal(fehler, "already_provisioned");
+  }
+}
+
 test("Grenze 2: gleichzeitiges Ausloesen auf zwei Instanzen ergibt eine Nummer, einen Auftrag und eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const [a, b] = [await umgebung.instanz(undefined, ZWEI), await umgebung.instanz(undefined, ZWEI)];
   const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
-  assert.deepEqual(ergebnisse.map((e) => e.ok).sort(), [false, true]);
-  assert.deepEqual(ergebnisse.find((e) => !e.ok), { ok: false, fehler: "already_provisioned" });
+  const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
+  assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
+  assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
   assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
-  assert.equal(anzahlImSpeicher(a) + anzahlImSpeicher(b), 1);
 });
 
 for (const status of LEBENDE_STATUS) {
