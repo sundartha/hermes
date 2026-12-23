@@ -11,7 +11,7 @@ const FRUEHWARNUNG_UM = "2026-12-10T13:00:00.000Z";
 const HOECHSTDAUER_S = 3600;
 const ZIEL = "+4915799990172";
 const ANRUFER = "+4915799990173";
-const AKTIVE_ANRUFE_SQL = "status = 'active' ORDER BY seq ASC";
+const AKTIVE_ANRUFE_SQL = ["status = 'active' ORDER BY seq ASC", "FROM anruf_frist WHERE art = 'beginn'"];
 const EINGANGSTARIF_CENT_JE_MINUTE = 20;
 const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "startedAt", "answeredAt", "elNachlaufStartedAt"];
 
@@ -31,14 +31,15 @@ function aktiveAnrufeStoerbar(db) {
       stoerung.loslassen = weiter;
     });
   };
+  const mitGeplanterStoerung = (text, ausfuehren) => {
+    const istAktiveLesen = AKTIVE_ANRUFE_SQL.some((merkmal) => String(text).includes(merkmal));
+    if (istAktiveLesen && stoerung.aktiveLesen === "wirft") return Promise.reject(new Error("aktive Anrufe nicht lesbar (Test)"));
+    if (istAktiveLesen && stoerung.aktiveLesen === "haengt") return angehalten.then(ausfuehren);
+    return ausfuehren();
+  };
   return {
-    query: (text, params) => {
-      const istAktiveLesen = String(text).includes(AKTIVE_ANRUFE_SQL);
-      if (istAktiveLesen && stoerung.aktiveLesen === "wirft") return Promise.reject(new Error("aktive Anrufe nicht lesbar (Test)"));
-      if (istAktiveLesen && stoerung.aktiveLesen === "haengt") return angehalten.then(() => db.query(text, params));
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
+    query: (text, params) => mitGeplanterStoerung(text, () => db.query(text, params)),
+    exec: (sql) => mitGeplanterStoerung(sql, () => db.exec(sql)),
   };
 }
 

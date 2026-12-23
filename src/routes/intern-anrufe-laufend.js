@@ -69,7 +69,7 @@ function makeLeser(store) {
   const stand = {};
   const lies = makeKeyedSingleFlight(async () => {
     try {
-      stand.anrufe = await store.aktiveAnrufeAlle();
+      stand.anrufe = await store.laufendeAnrufBeginne();
       stand.gelungen = true;
     } catch (fehler) {
       stand.gelungen = false;
