@@ -798,7 +798,7 @@ function makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, looku
     const locale = callLocaleOf({ call });
     const begruessung = await begruessungFuer(texte, call);
     const consultAllowed = consultAllowedForCall(call, frischesProfil);
-    const lookupAllowed = await lookupAvailableFor(call, () => frischesProfil);
+    const lookupAllowed = await lookupAvailableFor(call);
     const tenantToken = tenantToolToken({
       secret: config.voice.elevenLabsToolToken,
       tenantId: call.tenantId,
