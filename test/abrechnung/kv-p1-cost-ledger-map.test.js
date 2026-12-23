@@ -4,7 +4,7 @@ import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
-import { makeDefaultState, usageOf, recordTtsCharacters, aiCostCents } from "../../src/store/state-ops.js";
+import { recordTtsCharacters, aiCostCents } from "../../src/store/state-ops.js";
 import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { COST_LEDGER_MAP } from "../../src/billing/cost-ledger-map.ts";
 
@@ -87,10 +87,16 @@ function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
   );
 }
 
-function mitschreibenderMeteringStore(belege) {
+function mitschreibenderMeteringStore(belege, gateBuchungen = []) {
   return {
     recordUsageEventBestaetigt: async (ev) => {
       belege.push(ev);
+    },
+    trackUsage: async (...argumente) => {
+      gateBuchungen.push(["trackUsage", ...argumente]);
+    },
+    addResearchFeeCostCents: async (...argumente) => {
+      gateBuchungen.push(["addResearchFeeCostCents", ...argumente]);
     },
   };
 }
@@ -108,19 +114,19 @@ function makeVoiceCall(tenantId, overrides = {}) {
   };
 }
 
-function voiceMinuteBeobachtung(tenantId, call) {
-  const s = makeDefaultState();
+function voiceMinuteBeobachtung(call) {
   const belege = [];
-  const { recordVoiceMinuteMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege) });
+  const gateBuchungen = [];
+  const { recordVoiceMinuteMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege, gateBuchungen) });
 
   recordVoiceMinuteMeter(call);
 
   const events = belege.filter((e) => e.kind === USAGE_EVENT_KIND.VOICE_MINUTE);
-  return { events, gateCents: usageOf(s, tenantId).costCents };
+  return { events, gateCents: gateBuchungen.length };
 }
 
 test("KV-P1-1 voice_minute_outbound: der Ledger traegt die Minute, das Gate bekommt keine Cent-Schaetzung", () => {
-  const { events, gateCents } = voiceMinuteBeobachtung(TENANT_VOICE_OUT, makeVoiceCall(TENANT_VOICE_OUT));
+  const { events, gateCents } = voiceMinuteBeobachtung(makeVoiceCall(TENANT_VOICE_OUT));
 
   assertRowMatchesObservation("voice_minute_outbound", {
     ledgerWrote: events.length > 0,
@@ -131,7 +137,7 @@ test("KV-P1-1 voice_minute_outbound: der Ledger traegt die Minute, das Gate beko
 });
 
 test("KV-P1-2 voice_minute_inbound: der Ledger traegt die Minute, das Gate bekommt keine Cent-Schaetzung", () => {
-  const { events, gateCents } = voiceMinuteBeobachtung(TENANT_VOICE_IN, makeVoiceCall(TENANT_VOICE_IN, { direction: "inbound" }));
+  const { events, gateCents } = voiceMinuteBeobachtung(makeVoiceCall(TENANT_VOICE_IN, { direction: "inbound" }));
 
   assertRowMatchesObservation("voice_minute_inbound", {
     ledgerWrote: events.length > 0,
@@ -219,16 +225,16 @@ function makeNumberFixture(tenantId) {
 }
 
 test("KV-P1-6 number_month: mit gelerntem Preis feuert der Ledger, das Gate bleibt unberuehrt", () => {
-  const s = makeDefaultState();
   const belege = [];
-  const { recordNumberMonthMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege) });
+  const gateBuchungen = [];
+  const { recordNumberMonthMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege, gateBuchungen) });
   const number = makeNumberFixture(TENANT_NUMBER_MONTH);
 
   const gebucht = recordNumberMonthMeter(number, ANSWERED_AT, []);
 
   assert.ok(gebucht, "mit gelerntem Preis feuert der Ledger - widerlegt eine ledger:false-Deklaration");
   const events = belege.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
-  const gateCents = usageOf(s, TENANT_NUMBER_MONTH).costCents;
+  const gateCents = gateBuchungen.length;
   assertRowMatchesObservation("number_month", { ledgerWrote: events.length > 0, gateWrote: gateCents > 0 });
 
   assert.equal(events.length, 1);

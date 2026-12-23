@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const MANDANT = BOOTSTRAP_TENANT_ID;
@@ -84,7 +84,7 @@ for (const [roh, cent] of [["0", 0], ["0.004", 0], ["0.006", 1]]) {
   });
 }
 
-test("Auffrischen: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt die laufende Instanz und eine zweite, die die Zeile nie geschrieben hat", async (t) => {
+test("Ohne Neustart: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt die laufende Instanz und eine zweite, die die Zeile nie geschrieben hat", async (t) => {
   const { db, runner, store } = await makePgTestStore();
   await store.addResearchFeeCostCents(MANDANT, 40);
   const zweite = await neueInstanz(runner);
@@ -92,10 +92,9 @@ test("Auffrischen: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt d
   await setzeZeile(db, { cost_eur: "-0.01" });
   const log = protokoll(t);
   for (const [name, speicher] of [["schreibende Instanz", store], ["zweite Instanz", zweite]]) {
-    assert.equal(await nutzungAuffrischenVon(speicher.load(), MANDANT), true, `${name}: die Auffrischung scheitert nicht`);
     await assertGesperrt(speicher, name);
   }
-  assert.ok(korruptZeile(log.zeilen, MANDANT, "-0.01"), `Logzeile beim Auffrischen fehlt:\n${log.text()}`);
+  assert.ok(korruptZeile(log.zeilen, MANDANT, "-0.01"), `Logzeile beim Lesen fehlt:\n${log.text()}`);
 });
 
 test("Gesperrt geladen: KI-Kosten von 6 Euro und eine Suchgebühr machen den Verbrauch nicht wieder lesbar", async (t) => {
@@ -174,36 +173,10 @@ for (const roh of ["-5", "NaN"]) {
   });
 }
 
-test("Reparatur unter den Anker: Anker 500, Reparatur auf 0.40, Logzeile usage_anker_ueber_stand und der Anker bleibt", async (t) => {
+test("Reparatur unter den Anker: Anker 500, Reparatur auf 0.40, der Verbrauch ist wieder lesbar und ein neuer Anruf laesst den Anker stehen", async (t) => {
   const { db, runner, speicher } = await gesperrtGeladen(t, "-5", { budget_period_key: ZEITRAUM_ALT, budget_period_baseline_cents: 500 });
-  const log = protokoll(t);
   await setzeZeile(db, { cost_eur: "0.40" });
-  assert.equal(await nutzungAuffrischenVon(speicher.load(), MANDANT), true);
-  const meldung = log.zeilen.find((z) => z.includes("grund=usage_anker_ueber_stand") && z.includes(MANDANT));
-  assert.ok(meldung, `Logzeile grund=usage_anker_ueber_stand fehlt:\n${log.text()}`);
-  assert.match(meldung, /anker=500/);
-  assert.match(meldung, /stand=40/);
+  assert.equal((await nutzung(speicher)).costCents, 40, "der reparierte Verbrauch ist ohne Neustart wieder lesbar");
   await neuerAnruf(speicher, runner);
   assert.equal(Number((await zeile(db)).anker), 500, "der Anker wird nicht verändert");
-});
-
-test("Reparatur genau auf den Anker: Anker 40, Reparatur auf 0.40, keine Zeile usage_anker_ueber_stand, der Verbrauch ist wieder lesbar", async (t) => {
-  const { db, speicher } = await gesperrtGeladen(t, "-5", { budget_period_key: ZEITRAUM_ALT, budget_period_baseline_cents: 40 });
-  await assertGesperrt(speicher, "vor der Reparatur");
-  const log = protokoll(t);
-  await setzeZeile(db, { cost_eur: "0.40" });
-  assert.equal(await nutzungAuffrischenVon(speicher.load(), MANDANT), true);
-  assert.equal(ankerMeldung(log.zeilen, MANDANT), undefined, `der Anker liegt nicht über dem Stand:\n${log.text()}`);
-  assert.equal((await nutzung(speicher)).costCents, 40, "der reparierte Verbrauch ist wieder lesbar");
-});
-
-test("Ohne Sperre: Anker 500 über gültigem Verbrauch 0.40, Auffrischen schreibt keine Zeile usage_anker_ueber_stand", async (t) => {
-  const { db, runner } = await makePgTestStore();
-  await setzeZeile(db, { cost_eur: "0.40", budget_period_key: ZEITRAUM_ALT, budget_period_baseline_cents: 500 });
-  const speicher = await neueInstanz(runner);
-  const log = protokoll(t);
-  await setzeZeile(db, { cost_eur: "0.45" });
-  assert.equal(await nutzungAuffrischenVon(speicher.load(), MANDANT), true);
-  assert.equal(ankerMeldung(log.zeilen, MANDANT), undefined, `ohne Sperre keine Zeile usage_anker_ueber_stand:\n${log.text()}`);
-  assert.equal(korruptZeile(log.zeilen, MANDANT), undefined, log.text());
 });

@@ -92,7 +92,7 @@ async function main() {
   if (!requested.ok) report(false, [`requestNumber fehlgeschlagen: ${requested.fehler}`]);
 
   const { number } = requested.wert;
-  const result = await provisionNumber(
+  const { number: gekauft } = await provisionNumber(
     nurImSpeicher(number),
     { provisioner: fakeProvisioner() },
     {
@@ -103,10 +103,10 @@ async function main() {
     },
   );
 
-  const ok = result.status === NUMBER_STATUS.ACTIVE;
+  const ok = gekauft.status === NUMBER_STATUS.ACTIVE;
   report(ok, [
     `customer=${customerId}`,
-    `numberStatus=${result.status} (erwartet: ${NUMBER_STATUS.ACTIVE})`,
+    `numberStatus=${gekauft.status} (erwartet: ${NUMBER_STATUS.ACTIVE})`,
   ]);
 }
 

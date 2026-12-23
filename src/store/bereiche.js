@@ -11,8 +11,6 @@ import {
 import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
-  attachNumberRegistration,
-  markNumberElInboundTrunkBelegt,
   kaufVermerkSetzen,
   mandantenMitHaengenderNummer,
   unbindOwnPlatformBindings,
@@ -197,22 +195,15 @@ async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
   return { number, job };
 }
 
-async function kaufSchritt(speicher, name, eingabe) {
-  const nummer = await speicher.nummernkaufSql()[name](eingabe);
+async function angeglichen(speicher, schreiben) {
+  const nummer = await schreiben;
   gleicheNummerAn(speicher, nummer);
   return nummer;
 }
 
-async function registrierungSetzen(speicher, { tenantId, numberId, phoneNumberId }) {
-  const nummer = attachNumberRegistration(speicher.load(), numberId, phoneNumberId);
-  await speicher.nummernSichern(tenantId);
-  return nummer;
-}
-
-async function kaufTrunkBelegSetzen(speicher, { tenantId, numberId, nowIso, zugangFp }) {
-  markNumberElInboundTrunkBelegt(speicher.load(), numberId, { nowIso, zugangFp });
-  await speicher.nummernSichern(tenantId);
-}
+const kaufSchritt = (speicher, name, eingabe) => angeglichen(speicher, speicher.nummernkaufSql()[name](eingabe));
+const registrierungEintragen = (speicher, eingabe) => angeglichen(speicher, speicher.nummernSql().registrierungEintragen(eingabe));
+const trunkBelegSetzen = (speicher, eingabe) => angeglichen(speicher, speicher.nummernSql().trunkBelegSetzen(eingabe));
 
 async function kaufbild(speicher, tenantId) {
   if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
@@ -266,8 +257,7 @@ function nummernBereich(speicher) {
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
-    registrierungEintragen: async (eingabe) =>
-      gleicheNummerAn(speicher, await speicher.nummernSql().registrierungEintragen(eingabe)),
+    registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
     freigabeBild: async (tenantId) => {
       await speicher.plattformBindungenNachladen?.();
       const zustand = speicher.load();
@@ -298,7 +288,7 @@ function nummernBereich(speicher) {
         return zeile;
       });
     },
-    trunkBelegSetzen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegSetzen(eingabe)),
+    trunkBelegSetzen: async (eingabe) => trunkBelegSetzen(speicher, eingabe),
     trunkBelegLoeschen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegLoeschen(eingabe)),
   };
 }
@@ -313,8 +303,8 @@ function nummernkaufBereich(speicher) {
     preisMerken: async (eingabe) => kaufSchritt(speicher, "preisMerken", eingabe),
     nummerAktivieren: async (eingabe) => kaufSchritt(speicher, "nummerAktivieren", eingabe),
     nummerScheitern: async (eingabe) => kaufSchritt(speicher, "nummerScheitern", eingabe),
-    registrierungSetzen: async (eingabe) => registrierungSetzen(speicher, eingabe),
-    trunkBelegSetzen: async (eingabe) => kaufTrunkBelegSetzen(speicher, eingabe),
+    registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
+    trunkBelegSetzen: async (eingabe) => trunkBelegSetzen(speicher, eingabe),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
