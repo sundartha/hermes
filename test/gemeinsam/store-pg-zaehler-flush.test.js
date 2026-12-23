@@ -53,3 +53,31 @@ test("recordTtsCharacters ohne Zyklusschluessel flusht nicht", async () => {
   );
   assert.equal(flushes, 0);
 });
+
+test("drainFlushes wartet, bis eine laufende Zeichenbuchung in der Datenbank steht", async () => {
+  const { store, runner, db } = await makePgTestStore();
+  await store.drainFlushes();
+  const echt = runner.withClient.bind(runner);
+  let freigeben;
+  const sperre = new Promise((resolve) => {
+    freigeben = resolve;
+  });
+  runner.withClient = (arbeit) => sperre.then(() => echt(arbeit));
+
+  const buchung = store.recordTtsCharacters(PLATFORM_CHARS, NOW_ISO);
+  let fertig = false;
+  const abgewartet = store.drainFlushes().then(() => {
+    fertig = true;
+  });
+  for (let runde = 0; runde < 5; runde += 1) await new Promise(setImmediate);
+  assert.equal(fertig, false, "drainFlushes darf nicht vor der Zeichenbuchung zurueckkehren");
+
+  freigeben();
+  await abgewartet;
+  const { rows } = await db.query(
+    "SELECT characters, kostenstelle_zeichen FROM platform_tts_usage WHERE id = 1",
+  );
+  assert.equal(Number(rows[0].characters), PLATFORM_CHARS);
+  assert.equal(Number(rows[0].kostenstelle_zeichen), PLATFORM_CHARS);
+  await buchung;
+});
