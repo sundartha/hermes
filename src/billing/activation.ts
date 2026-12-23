@@ -12,7 +12,7 @@ interface Subscription {
 interface Store {
   tenantSubscription: (tenant: string) => Subscription;
   setProfile: (tenant: string, tier: unknown) => Promise<{ changed: string[] }>;
-  setKycLevel: (tenant: string, level: string) => unknown;
+  setKycLevel: (tenant: string, level: string) => Promise<unknown>;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
   ensureTenant: (tenant: string) => Promise<unknown>;
 }
@@ -71,7 +71,7 @@ export async function activatePaidTenant({
   activated: boolean;
   provisioned: Provisioned;
 }> {
-  store.setKycLevel(tenant, KYC_LEVEL.CARD);
+  await store.setKycLevel(tenant, KYC_LEVEL.CARD);
   await store.clearSuspendedAt(tenant);
   const provisioned = await provision(tenant);
   const profile = await provisionPlanProfile({ store, tenant });

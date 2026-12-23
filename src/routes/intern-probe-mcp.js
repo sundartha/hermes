@@ -47,7 +47,7 @@ const weichtAb = (ist, soll) => ist.trim() !== soll.trim();
 async function mandantMaengel(store, soll) {
   const { ownerName, firstName } = await store.tenantContext(BOOTSTRAP_TENANT_ID);
   const befunde = {
-    [PROBE_MANGEL.MANDANT_NICHT_AKTIV]: store.tenantInactive(BOOTSTRAP_TENANT_ID),
+    [PROBE_MANGEL.MANDANT_NICHT_AKTIV]: await store.tenantInactive(BOOTSTRAP_TENANT_ID),
     [PROBE_MANGEL.AUFTRAGGEBER_FEHLT]: !ownerName,
     [PROBE_MANGEL.AUFTRAGGEBER_WEICHT_AB]: Boolean(ownerName) && weichtAb(ownerName, soll.auftraggeber),
     [PROBE_MANGEL.VORNAME_WEICHT_AB]: weichtAb(firstName, soll.vorname),

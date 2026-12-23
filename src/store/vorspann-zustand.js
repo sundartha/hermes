@@ -1,8 +1,9 @@
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;
-const MANDANTEN_SQL = `SELECT id FROM tenant`;
+const NAECHSTES_ABLAUFEN_SQL = `SELECT min(expires_at) AS ab FROM vorspann_zustand`;
 const ANLEGEN_SQL = `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at)
   VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))`;
 const TEXT_SQL = `SELECT text FROM vorspann_zustand WHERE call_id = $1 AND expires_at > now()`;
@@ -46,8 +47,11 @@ export function makePostgresVorspannZustand(runner) {
       ]);
     },
     raeumeAbgelaufene: async () => {
-      const mandanten = await runner.withClient(async (client) => (await client.query(MANDANTEN_SQL)).rows);
-      for (const { id } of mandanten) await imMandanten(id, [[ABGELAUFENE_LOESCHEN_SQL]]);
+      await jeMandantMitArbeit(runner, {
+        art: "vorspann",
+        arbeit: (client) => client.query(ABGELAUFENE_LOESCHEN_SQL),
+        naechstesSql: NAECHSTES_ABLAUFEN_SQL,
+      });
     },
     leseText: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
     loesche: async ({ tenantId, callId }) => {

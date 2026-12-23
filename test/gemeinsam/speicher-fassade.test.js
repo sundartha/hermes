@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 
@@ -54,4 +54,17 @@ test("die Fassade liest Name, Land und eigene Nummer frisch aus der Kundenzeile,
   assert.equal((await bereiche.mandant.tenantContext(BOOTSTRAP_TENANT_ID)).ownerName, "Grace Hopper");
   assert.deepEqual(await bereiche.mandantProfil.tenantGeo(BOOTSTRAP_TENANT_ID), { country: "AT" });
   assert.equal(await bereiche.konto.tenantPrivateNumber(BOOTSTRAP_TENANT_ID), "+4366412345678");
+});
+
+test("Zeichen der Sprachausgabe bucht der Speicher nur ueber den Plattformzaehler, ohne Nebenweg je Mandant oder Relay", async () => {
+  const { store: pgSpeicher } = await makePgTestStore();
+  const nebenwege = ["recordTenantTtsCharacters", "recordRelayTtsCharacters"];
+  for (const [name, speicher] of [["Fassade", store], ["pg-Speicher", pgSpeicher]]) {
+    assert.equal(typeof speicher.recordTtsCharacters, "function", `${name}: recordTtsCharacters fehlt`);
+    assert.deepEqual(
+      nebenwege.filter((weg) => weg in speicher),
+      [],
+      `${name}: diese Wege buchen Zeichen an der Plattformzaehlung vorbei`,
+    );
+  }
 });

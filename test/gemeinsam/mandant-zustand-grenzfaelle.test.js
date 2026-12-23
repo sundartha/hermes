@@ -37,26 +37,26 @@ test("tenantContext: gespeicherter Name und Vorname haben Vorrang, ohne Namen un
 test("clearSuspendedAt: setzt eine Sperrzeit zurueck, ohne Sperrzeit und ohne Mandant bleibt alles leer", async () => {
   const store = await speicherMitMandanten();
   await store.setSuspendedAtIfAbsent(MIT_NAMEN);
-  assert.notEqual(store.tenantSuspendedAt(MIT_NAMEN), null);
+  assert.notEqual(await store.tenantSuspendedAt(MIT_NAMEN), null);
   await store.clearSuspendedAt(MIT_NAMEN);
-  assert.equal(store.tenantSuspendedAt(MIT_NAMEN), null);
+  assert.equal(await store.tenantSuspendedAt(MIT_NAMEN), null);
   await store.clearSuspendedAt(OHNE_NAMEN);
-  assert.equal(store.tenantSuspendedAt(OHNE_NAMEN), null);
+  assert.equal(await store.tenantSuspendedAt(OHNE_NAMEN), null);
   await store.clearSuspendedAt(UNBEKANNT);
-  assert.equal(store.tenantSuspendedAt(UNBEKANNT), null);
+  assert.equal(await store.tenantSuspendedAt(UNBEKANNT), null);
 });
 
 test("kycReached und tenantActiveSubscriber: Stufe, Status und fehlender Mandant", async () => {
   const store = await speicherMitMandanten();
-  assert.equal(store.kycReached(OHNE_NAMEN, KYC_LEVEL.CARD), false);
+  assert.equal(await store.kycReached(OHNE_NAMEN, KYC_LEVEL.CARD), false);
   await store.setKycLevel(OHNE_NAMEN, KYC_LEVEL.CARD);
-  assert.equal(store.kycReached(OHNE_NAMEN, KYC_LEVEL.CARD), true);
-  assert.equal(store.kycReached(OHNE_NAMEN, KYC_LEVEL.ID_VERIFIED), false);
-  assert.equal(store.kycReached(UNBEKANNT, KYC_LEVEL.CARD), false);
-  assert.equal(store.tenantActiveSubscriber(OHNE_NAMEN, KYC_LEVEL.CARD), true);
-  assert.equal(store.tenantActiveSubscriber(MIT_NAMEN, KYC_LEVEL.CARD), false);
-  assert.equal(store.tenantActiveSubscriber(UNBEKANNT, KYC_LEVEL.CARD), false);
-  assert.equal(store.tenantInactive(UNBEKANNT), false);
+  assert.equal(await store.kycReached(OHNE_NAMEN, KYC_LEVEL.CARD), true);
+  assert.equal(await store.kycReached(OHNE_NAMEN, KYC_LEVEL.ID_VERIFIED), false);
+  assert.equal(await store.kycReached(UNBEKANNT, KYC_LEVEL.CARD), false);
+  assert.equal(await store.tenantActiveSubscriber(OHNE_NAMEN, KYC_LEVEL.CARD), true);
+  assert.equal(await store.tenantActiveSubscriber(MIT_NAMEN, KYC_LEVEL.CARD), false);
+  assert.equal(await store.tenantActiveSubscriber(UNBEKANNT, KYC_LEVEL.CARD), false);
+  assert.equal(await store.tenantInactive(UNBEKANNT), true, "ein Mandant, den die Datenbank nicht kennt, ist nicht aktiv");
 });
 
 test("numberRecordByE164: aktive Nummer wird gefunden, unbekannte und leere nicht", async () => {
