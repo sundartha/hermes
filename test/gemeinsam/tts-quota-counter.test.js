@@ -1,25 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  makeDefaultState, recordTtsCharacters, platformTtsUsageView,
-  recordTenantTtsCharacters, usageFor,
-} from "../../src/store/state-ops.js";
+import { makeDefaultState, recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
+import { emptyPlatformTtsUsage } from "../../src/store/leerzustaende.js";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";
 
-const TENANT_A = "tenant_a";
-const TENANT_B = "tenant_b";
 const CFG = { ttsCharacterQuota: 1000, ttsCharacterQuotaWarnPercent: 75, ttsQuotaCycleAnchorDay: 3 };
 const AUG_ISO = "2026-08-15T10:00:00.000Z";
 const SEP_EARLY_ISO = "2026-09-02T00:00:00.000Z";
 const SEP_ANCHOR_ISO = "2026-09-03T00:00:00.000Z";
 const OCT_ISO = "2026-10-15T00:00:00.000Z";
 
+const leereAnsicht = () => ({ platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 });
+
+test("der Grundzustand traegt keinen Plattform-Zeichenzaehler mehr, er steht nur in der Datenbank", () => {
+  assert.equal(Object.keys(makeDefaultState()).includes("platformTtsUsage"), false);
+});
+
 test("(a) Zaehlung bei Erfolg: drei Aufrufe im selben Zyklus akkumulieren", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   recordTtsCharacters(s, 100, CFG, AUG_ISO);
   recordTtsCharacters(s, 100, CFG, AUG_ISO);
   recordTtsCharacters(s, 100, CFG, AUG_ISO);
@@ -27,7 +29,7 @@ test("(a) Zaehlung bei Erfolg: drei Aufrufe im selben Zyklus akkumulieren", () =
 });
 
 test("(c) genau EINE Warnung je Zyklus (Schwelle 750 von 1000)", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   assert.equal(recordTtsCharacters(s, 700, CFG, AUG_ISO).warning, null, "700 < 750 -> keine Warnung");
   const crossing = recordTtsCharacters(s, 100, CFG, AUG_ISO);
   assert.deepEqual(crossing.warning, { characters: 800, quota: 1000, cycleKey: "2026-08" });
@@ -36,7 +38,7 @@ test("(c) genau EINE Warnung je Zyklus (Schwelle 750 von 1000)", () => {
 });
 
 test("(d) Folgemonat, aber VOR dem Zyklus-Anker: kein Reset, weiterlaufen", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   recordTtsCharacters(s, 400, CFG, AUG_ISO);
   const result = recordTtsCharacters(s, 50, CFG, SEP_EARLY_ISO);
   assert.equal(result.changed, true);
@@ -44,7 +46,7 @@ test("(d) Folgemonat, aber VOR dem Zyklus-Anker: kein Reset, weiterlaufen", () =
 });
 
 test("(e) Zukunfts-Schluessel setzt den Zaehler NICHT zurueck (Clock-Skew-Riegel, Muster P4)", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   recordTtsCharacters(s, 500, CFG, OCT_ISO);
   const result = recordTtsCharacters(s, 30, CFG, AUG_ISO);
   assert.equal(result.changed, true);
@@ -52,7 +54,7 @@ test("(e) Zukunfts-Schluessel setzt den Zaehler NICHT zurueck (Clock-Skew-Riegel
 });
 
 test("(g) Rollover GENAU am Anker-Tag: neuer Zyklus, Zaehler startet frisch", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   recordTtsCharacters(s, 400, CFG, AUG_ISO);
   recordTtsCharacters(s, 77, CFG, SEP_ANCHOR_ISO);
   const view = platformTtsUsageView(s, CFG, SEP_ANCHOR_ISO);
@@ -61,14 +63,14 @@ test("(g) Rollover GENAU am Anker-Tag: neuer Zyklus, Zaehler startet frisch", ()
 });
 
 test("(h) unlesbare Uhr OHNE je gestempelten Anker: No-op, kein Phantom-Zaehler", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   const result = recordTtsCharacters(s, 100, CFG, "kaputt");
   assert.equal(result.changed, false);
   assert.equal(s.platformTtsUsage.characters, 0);
 });
 
 test("(h2) unlesbare Uhr NACH vorhandenem Anker: kein Reset (Riegel faellt auf storedKey zurueck)", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   recordTtsCharacters(s, 200, CFG, AUG_ISO);
   const result = recordTtsCharacters(s, 100, CFG, "kaputt");
   assert.equal(result.changed, true, "storedKey vorhanden -> kein No-op");
@@ -76,43 +78,10 @@ test("(h2) unlesbare Uhr NACH vorhandenem Anker: kein Reset (Riegel faellt auf s
 });
 
 test("(i) Warn-Prozent 0: nie eine Warnung, egal wie hoch der Verbrauch", () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   const cfgNoWarn = { ...CFG, ttsCharacterQuotaWarnPercent: 0 };
   const result = recordTtsCharacters(s, 999_999, cfgNoWarn, AUG_ISO);
   assert.equal(result.warning, null);
-});
-
-test("(t1) Zeichen landen am richtigen Tenant, kein Ueberlauf in den anderen", () => {
-  const s = makeDefaultState();
-  recordTenantTtsCharacters(s, TENANT_A, 238);
-  recordTenantTtsCharacters(s, TENANT_B, 17);
-  recordTenantTtsCharacters(s, TENANT_A, 12);
-  assert.equal(usageFor(s, TENANT_A).ttsCharacters, 250);
-  assert.equal(usageFor(s, TENANT_B).ttsCharacters, 17);
-  assert.equal(s.platformTtsUsage.characters, 0, "der GLOBALE Zaehler bleibt unberuehrt (anderer Pfad)");
-});
-
-test("(t2) Grenzfaelle: 0, negativ, Nicht-Ganzzahl -> No-op, kein Wurf", () => {
-  const s = makeDefaultState();
-  for (const bad of [0, -5, 1.5, NaN, "238", null, undefined])
-    assert.equal(recordTenantTtsCharacters(s, TENANT_A, bad).changed, false, `Wert ${String(bad)}`);
-  assert.equal(usageFor(s, TENANT_A).ttsCharacters, 0);
-});
-
-test("(t4) pg-Rundlauf (PGlite): tts_characters -> save -> reopen -> hydriert", async () => {
-  const { store, db } = await makePgTestStore();
-  store.recordTenantTtsCharacters(BOOTSTRAP_TENANT_ID, 238);
-  await store.save();
-  const rows = (await db.query(
-    "SELECT tts_characters FROM usage WHERE tenant_id = $1", [BOOTSTRAP_TENANT_ID],
-  )).rows;
-  assert.equal(Number(rows[0].tts_characters), 238);
-
-  const runner = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
-  const { makePgStore } = await import("../../src/store/pg.js");
-  const reopened = makePgStore(runner);
-  await reopened.init();
-  assert.equal((await reopened.usageOf(BOOTSTRAP_TENANT_ID)).ttsCharacters, 238, "der Zaehler ueberlebt Re-Init aus der DB");
 });
 
 test("(j3) pg-Rundlauf (PGlite): recordTtsCharacters -> save -> reopen -> Zeile hydriert (Singleton id=1)", async () => {
@@ -247,11 +216,9 @@ function synthFor(store) {
   }).synthesizeDirectiveAudio;
 }
 
-const tenantTtsCharactersTotal = (s) =>
-  Object.values(s.usage).reduce((sum, bucket) => sum + (bucket.ttsCharacters || 0), 0);
 
 test("GAP-09 (SOLL, rot): die Summe der tenant-gekeyten TTS-Zeichen deckt den Plattform-Zaehler", async () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   const text = "Guten Tag";
   const nowIso = new Date().toISOString();
 
@@ -262,7 +229,7 @@ test("GAP-09 (SOLL, rot): die Summe der tenant-gekeyten TTS-Zeichen deckt den Pl
   const platformCharacters = platformTtsUsageView(s, CFG, nowIso).characters;
   assert.equal(platformCharacters, text.length, "Vorbedingung: der Play-TTS-Pfad hat gezaehlt");
   assert.equal(
-    tenantTtsCharactersTotal(s),
+    s.kostenstelleZeichen,
     platformCharacters,
     "kein einziges der plattformweit verbuchten Zeichen ist einem Tenant zugeordnet",
   );
@@ -272,7 +239,7 @@ const TINY_QUOTA_CFG = { ...CFG, ttsCharacterQuota: 10 };
 const QUOTA_OVERSHOOT_FACTOR = 2;
 
 test("GAP-09 (SOLL, rot): ist das TTS-Kontingent erschoepft, tritt ein definierter Zustand ein", async () => {
-  const s = makeDefaultState();
+  const s = leereAnsicht();
   const nowIso = new Date().toISOString();
   recordTtsCharacters(s, TINY_QUOTA_CFG.ttsCharacterQuota * QUOTA_OVERSHOOT_FACTOR, TINY_QUOTA_CFG, nowIso);
   assert.ok(

@@ -7,6 +7,7 @@ import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { platformTtsUsageView, makeDefaultState } from "../../src/store/state-ops.js";
+import { emptyPlatformTtsUsage } from "../../src/store/leerzustaende.js";
 import { countActiveNumbers } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -81,7 +82,7 @@ function mixedSeed() {
         number("num_rel", "+4930333", "kunde-1", NUMBER_STATUS.RELEASED),
       ],
     }),
-    platformTtsUsage: makeDefaultState().platformTtsUsage,
+    platformTtsUsage: emptyPlatformTtsUsage(),
   };
 }
 
