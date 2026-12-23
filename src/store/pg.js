@@ -272,7 +272,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen, runner }), ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -841,6 +841,8 @@ function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
       void nutzungsereignisse.schreiben([event]);
       return event;
     },
+    gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
+    gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
     async nutzungsereignisseNachladen(tenantId, { abIso } = {}) {
       const state = requireState();
       const mandanten = tenantId ? [tenantId] : state.tenants.map((tenant) => tenant.id);

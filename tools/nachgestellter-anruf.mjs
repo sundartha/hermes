@@ -18,6 +18,7 @@ export const ANRUF_BEGRIFFE = Object.freeze([
   "src/begriffe/inbound-path-decision.ts",
   "src/begriffe/llm-provider.ts",
   "src/begriffe/anrufe.ts",
+  "src/begriffe/anrufstart.ts",
   "src/utils/ergebnis-oder-null.ts",
 ]);
 const KARTE = "tools/bausteine.json";

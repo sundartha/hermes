@@ -66,6 +66,9 @@ const GESTRICHENE_EINGAENGE = [
   "src/telephony/outage-report.ts",
   "src/telephony/anruf-abgleich.ts",
   "src/telephony/alert-sms.ts",
+  "src/anrufe/start/anrufstart.ts",
+  "src/elevenlabs/inbound-rueckfall.ts",
+  "src/routes/webhooks-elevenlabs-init.ts",
 ];
 
 const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js", "src/routes/stripe-webhook.ts"];
@@ -311,6 +314,7 @@ const BEGRIFFS_UMZUG = [
   { frueher: "src/elevenlabs/inbound-bridge-state.ts", jetzt: "src/begriffe/inbound-bridge-state.ts" },
   { frueher: "src/elevenlabs/inbound-path-decision.ts", jetzt: "src/begriffe/inbound-path-decision.ts" },
   { frueher: "src/llm/provider.ts", jetzt: "src/begriffe/llm-provider.ts" },
+  { frueher: "src/anrufe/start/anrufstart.ts", jetzt: "src/begriffe/anrufstart.ts" },
   { frueher: "src/telephony/ergebnis-oder-null.ts", jetzt: "src/utils/ergebnis-oder-null.ts" },
 ];
 const BEGRIFFE_ANRUFE = "src/begriffe/anrufe.ts";
@@ -459,13 +463,16 @@ test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOK
 
 const QUELLDATEIEN = ["src/**/*.js", "src/**/*.ts"];
 const BEGRIFFE_ANRUFE_ALS_QUELLE = "/begriffe\\/anrufe(\\.ts|\\.js)?$/";
+const BEGRIFFE_RUECKFRAGE = "src/begriffe/rueckfrage.ts";
+const BEGRIFFE_RUECKFRAGE_ALS_QUELLE = "/begriffe\\/rueckfrage(\\.ts|\\.js)?$/";
+const WERKZEUGNAME_DER_RUECKFRAGE = "/^GET_CONSULT_TOOL_NAME$/";
 
-async function zweiteStellenDerKonstanten() {
+async function zweiteStellen({ ort, alsQuelle, namen }) {
   const eslint = new ESLint({
     cwd: WURZEL,
     overrideConfigFile: true,
     overrideConfig: [
-      { ignores: [BEGRIFFE_ANRUFE] },
+      { ignores: [ort] },
       { files: ["src/**/*.ts"], languageOptions: { parser: tseslint.parser } },
       {
         files: QUELLDATEIEN,
@@ -474,15 +481,15 @@ async function zweiteStellenDerKonstanten() {
           "no-restricted-syntax": [
             "error",
             {
-              selector: `:matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSEnumDeclaration)[id.name=${NAMEN_DER_KONSTANTEN}]`,
+              selector: `:matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSEnumDeclaration)[id.name=${namen}]`,
               message: DEFINIERT,
             },
             {
-              selector: `ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+              selector: `ExportSpecifier[exported.name=${namen}]`,
               message: WEITERGEREICHT,
             },
             {
-              selector: `ExportAllDeclaration[source.value=${BEGRIFFE_ANRUFE_ALS_QUELLE}]`,
+              selector: `ExportAllDeclaration[source.value=${alsQuelle}]`,
               message: ALLES_WEITERGEREICHT,
             },
           ],
@@ -499,12 +506,19 @@ async function zweiteStellenDerKonstanten() {
 }
 
 test("Anrufe-Eingang: keine Datei unter src/ außer src/begriffe/anrufe.ts definiert INBOUND_PATH, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER oder EL_BEGRUESSUNGSLAUT_PFAD oder reicht sie weiter, auch nicht mit export *", async () => {
-  const funde = await zweiteStellenDerKonstanten();
+  const funde = await zweiteStellen({ ort: BEGRIFFE_ANRUFE, alsQuelle: BEGRIFFE_ANRUFE_ALS_QUELLE, namen: NAMEN_DER_KONSTANTEN });
   assert.deepEqual(
     funde,
     [],
     `die Konstanten stehen nur in ${BEGRIFFE_ANRUFE} und werden nirgends sonst exportiert; gefunden: ${funde.join(", ")}`,
   );
+});
+
+test("Anrufe-Eingang: der Werkzeugname der Rückfrage steht nur in src/begriffe/rueckfrage.ts und heißt für den Sprachagenten weiter get_consult", async () => {
+  const { GET_CONSULT_TOOL_NAME } = await import("../../src/begriffe/rueckfrage.ts");
+  assert.equal(GET_CONSULT_TOOL_NAME, "get_consult", `${BEGRIFFE_RUECKFRAGE} exportiert GET_CONSULT_TOOL_NAME mit dem Namen, den der Sprachagent aufruft`);
+  const funde = await zweiteStellen({ ort: BEGRIFFE_RUECKFRAGE, alsQuelle: BEGRIFFE_RUECKFRAGE_ALS_QUELLE, namen: WERKZEUGNAME_DER_RUECKFRAGE });
+  assert.deepEqual(funde, [], `GET_CONSULT_TOOL_NAME wird nur in ${BEGRIFFE_RUECKFRAGE} definiert und nirgends weitergereicht; gefunden: ${funde.join(", ")}`);
 });
 
 test("Anrufe-Eingang: eingaenge von anrufe nennt keine der verschobenen Dateien mehr", () => {

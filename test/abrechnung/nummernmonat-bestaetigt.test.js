@@ -190,7 +190,7 @@ test("Zwei Instanzen und ein harter Neustart ergeben je Nummer und Monat genau e
       VALUES ('${miete("num_miete").id}', '${MANDANT_A}', 'num_miete', 'number_month', 1, ${MIETE_CENT}, '${JETZT}', false);
     SELECT set_config('app.current_tenant', '', false)`);
 
-  await dienst.takt(bilanz(2, 1, 0));
+  await dienst.takt(NUR_OHNE_PREIS);
   assert.deepEqual(await dienst.mieten(), [miete("num_miete")]);
   const neu = await dienst.neustart();
   await neu.takt(NUR_OHNE_PREIS);
@@ -248,13 +248,8 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
     billing: {},
     metering: {
       recordNumberMonthMeter: (_nummer, _jetzt, bestaetigungen) => bestaetigungen.push(bestaetigung()),
-      recordDueNumberMonthMeters: () => ({
-        faellig: 1,
-        gebucht: 0,
-        ohnePreis: 0,
-        fehler: 0,
-        bestaetigt: Promise.resolve({ faellig: 1, gebucht: ablehnung ? 0 : 1, ohnePreis: 0, fehler: ablehnung ? 1 : 0, abgelehnt }),
-      }),
+      recordDueNumberMonthMeters: async () => ({ faellig: 1, gebucht: ablehnung ? 0 : 1, ohnePreis: 0, fehler: ablehnung ? 1 : 0, abgelehnt }),
+      nachzuholendeMandanten: () => [BOOTSTRAP_TENANT_ID],
     },
     numberProvisioning: () => ({}),
     handleProvisionJob: async () => {

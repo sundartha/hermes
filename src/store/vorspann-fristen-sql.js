@@ -1,58 +1,36 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { angehalteneZeit } from "../utils/zeitquelle.ts";
-import { MANDANTEN_SQL, imMandanten } from "./fristen-sql.js";
+import { holeFaellige, imMandantenArbeit, imMandanten } from "./fristen-sql.js";
 
 const FEHLER = "[vorspann-fristen] faellige Fristen lesen fehlgeschlagen:";
-const FRISTEN = Object.freeze({
-  klingel: { at: "frist_klingel_at", lease: "frist_klingel_lease_bis", versuche: "frist_klingel_versuche" },
-  wiedergabe: { at: "frist_wiedergabe_at", lease: "frist_wiedergabe_lease_bis", versuche: "frist_wiedergabe_versuche" },
-  elBein: { at: "frist_el_bein_at", lease: "frist_el_bein_lease_bis", versuche: "frist_el_bein_versuche" },
-});
+const ARTEN = Object.freeze(["klingel", "wiedergabe", "elBein"]);
 
-const holenSql = ({ at, lease, versuche }) => `WITH faellig AS (
-  SELECT call_id FROM vorspann_zustand
-  WHERE tenant_id = $1 AND ${at} IS NOT NULL AND ${at} <= COALESCE($4::timestamptz, now())
-    AND (${lease} IS NULL OR ${lease} <= COALESCE($4::timestamptz, now()))
-  ORDER BY ${at}, call_id
-  LIMIT $2
-  FOR UPDATE SKIP LOCKED)
-UPDATE vorspann_zustand v
-SET ${lease} = COALESCE($4::timestamptz, now()) + $3::double precision * interval '1 millisecond',
-    ${versuche} = v.${versuche} + 1
-FROM faellig
-WHERE v.call_id = faellig.call_id AND v.tenant_id = $1
-RETURNING v.call_id, v.tenant_id, v.${at} AS faellig_um, v.${versuche}::int AS versuche`;
-
-const setzenSql = ({ at, versuche }) =>
-  `UPDATE vorspann_zustand SET ${at} = $3, ${versuche} = 0 WHERE tenant_id = $1 AND call_id = $2`;
-
-const alsTreffer = (frist) => (zeile) => ({
-  callId: zeile.call_id,
-  tenantId: zeile.tenant_id,
-  frist,
-  faelligAt: new Date(zeile.faellig_um).toISOString(),
-  versuche: zeile.versuche,
-});
+const ANRUF_SPERREN_SQL = "SELECT status, instanz FROM call WHERE tenant_id = $1 AND id = $2 FOR SHARE";
+const SETZEN_SQL = `WITH v AS (
+  SELECT call_id, tenant_id FROM vorspann_zustand WHERE tenant_id = $1 AND call_id = $2 FOR UPDATE)
+INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
+SELECT call_id, $3, tenant_id, $4::timestamptz, $5 FROM v
+ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, versuche = 0, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
+const LEEREN_SQL = `DELETE FROM anruf_frist f USING vorspann_zustand v
+WHERE v.tenant_id = $1 AND v.call_id = $2 AND f.call_id = v.call_id AND f.tenant_id = v.tenant_id AND f.art = $3`;
 
 export function macheVorspannFristenSql({ runner }) {
-  const setzen = ({ tenantId, callId, frist, faelligAt }) =>
-    runner.withClient((client) => imMandanten(client, tenantId, [setzenSql(FRISTEN[frist]), [tenantId, callId, faelligAt]]));
   return {
-    setze: setzen,
-    leere: ({ tenantId, callId, frist }) => setzen({ tenantId, callId, frist, faelligAt: null }),
+    setze: ({ tenantId, callId, frist, faelligAt }) =>
+      runner.withClient((client) =>
+        imMandantenArbeit(client, tenantId, async () => {
+          const [anruf] = (await client.query(ANRUF_SPERREN_SQL, [tenantId, callId])).rows;
+          if (anruf && anruf.status !== ANRUF_AKTIV) return;
+          await client.query(SETZEN_SQL, [tenantId, callId, frist, faelligAt, anruf?.instanz ?? null]);
+        }),
+      ),
+    leere: ({ tenantId, callId, frist }) =>
+      runner.withClient((client) => imMandanten(client, tenantId, [LEEREN_SQL, [tenantId, callId, frist]])),
     faellige: async ({ limitJeMandant, leaseMs }) => {
       try {
-        return await runner.withClient(async (client) => {
-          const { rows: mandanten } = await client.query(MANDANTEN_SQL);
-          const gefunden = [];
-          const angehalten = angehalteneZeit();
-          for (const { id } of mandanten) {
-            for (const [frist, spalten] of Object.entries(FRISTEN)) {
-              const zeilen = await imMandanten(client, id, [holenSql(spalten), [id, limitJeMandant, leaseMs, angehalten]]);
-              gefunden.push(...zeilen.map(alsTreffer(frist)));
-            }
-          }
-          return gefunden;
-        });
+        const jetzt = angehalteneZeit();
+        const gefunden = await runner.withClient((client) => holeFaellige(client, { arten: ARTEN, limitJeMandant, leaseMs, jetzt }));
+        return gefunden.map(({ art, ...treffer }) => ({ ...treffer, frist: art }));
       } catch (fehler) {
         console.error(FEHLER, fehler.message);
         throw fehler;

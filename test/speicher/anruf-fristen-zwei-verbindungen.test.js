@@ -98,6 +98,7 @@ async function aufbau(t) {
     await speicher.persistCall(call.id);
     uhrAuf(jetzt - vorMs);
     await speicher.markAnswered(call.id);
+    await speicher.vorspannZustand.anlegen({ tenantId: A, callId: call.id, token: `tok_${call.id}`, text: "Hallo", ttlMs: ZWEI_STUNDEN_MS });
     uhrAuf(jetzt);
     return call.id;
   };
@@ -149,8 +150,15 @@ test("Kriterium 4 und 6 auf echtem Postgres: zwei Instanzen, Lease-Ablauf, Setze
     setzeGeldFrist: (faelligAt) => ({ faelligAt }),
     setzeAbfrageFrist: (faelligAt) => ({ faelligAt }),
     setzeUebergabeFrist: (faelligAt) => ({ faelligAt }),
+    setzeVorspannFrist: (faelligAt) => ({ faelligAt, frist: "klingel" }),
   };
-  const ART = { setzeHoechstdauerFrist: "hoechstdauer", setzeGeldFrist: "geld", setzeAbfrageFrist: "abfrage", setzeUebergabeFrist: "uebergabe" };
+  const ART = {
+    setzeHoechstdauerFrist: "hoechstdauer",
+    setzeGeldFrist: "geld",
+    setzeAbfrageFrist: "abfrage",
+    setzeUebergabeFrist: "uebergabe",
+    setzeVorspannFrist: "klingel",
+  };
   const setze = (name, callId, faelligAt) => speicher[name]({ callId, tenantId: A, ...SETZER[name](faelligAt) });
 
   for (const name of Object.keys(SETZER)) {

@@ -15,6 +15,7 @@ async function taktOhneSchalter(t, optionen) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(BUCHUNGSZEIT) });
   t.mock.method(console, "log", () => {});
   const { store } = await makePgTestStore();
+  store.load().numbers.push({ id: "num_nummernmonat", tenantId: MANDANT, status: "active", e164: "+14155550190", country: "US", monthlyCostCents: 92 });
   const monatslaeufe = [];
   const orchestrator = makeProvisioningOrchestrator({
     store,
@@ -23,10 +24,11 @@ async function taktOhneSchalter(t, optionen) {
     billing: {},
     metering: {
       recordNumberMonthMeter: () => {},
-      recordDueNumberMonthMeters: (_zustand, eingabe) => {
-        monatslaeufe.push(eingabe);
+      recordDueNumberMonthMeters: ({ nowIso, tenantId }) => {
+        monatslaeufe.push({ nowIso, tenantId });
         return EINE_FAELLIGE_NUMMER;
       },
+      nachzuholendeMandanten: () => [],
     },
     numberProvisioning: () => ({}),
     handleProvisionJob: async () => ({}),
@@ -44,7 +46,7 @@ async function taktOhneSchalter(t, optionen) {
 test("Stuendlicher Takt mit PAYMENT_ENABLED=false bucht die faelligen Nummernmonate aller Mandanten", async (t) => {
   const { ergebnis, monatslaeufe } = await taktOhneSchalter(t);
 
-  assert.deepEqual(monatslaeufe, [{ nowIso: BUCHUNGSZEIT, tenantId: null }], "faellige Nummernmonate werden immer gebucht, ohne Schalter");
+  assert.deepEqual(monatslaeufe, [{ nowIso: BUCHUNGSZEIT, tenantId: MANDANT }], "faellige Nummernmonate werden immer gebucht, ohne Schalter, je Kunde mit aktiver Nummer");
   assert.deepEqual(ergebnis, { gebucht: 1 });
 });
 

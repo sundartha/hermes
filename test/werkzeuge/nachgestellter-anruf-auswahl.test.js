@@ -253,6 +253,7 @@ const ANRUF_BEGRIFFE = [
   "src/begriffe/inbound-path-decision.ts",
   "src/begriffe/llm-provider.ts",
   "src/begriffe/anrufe.ts",
+  "src/begriffe/anrufstart.ts",
   "src/utils/ergebnis-oder-null.ts",
 ];
 const ANDERE_BEGRIFFE = ["src/begriffe/kontakt.ts", "src/begriffe/kostenarten.ts", "src/utils/zeitquelle.ts"];
