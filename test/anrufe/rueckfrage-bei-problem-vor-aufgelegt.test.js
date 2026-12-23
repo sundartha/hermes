@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PROMPT_WORTLAUT_DATEIEN, agentKonfig, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
 
 const sectionOf = (prompt, heading) =>
   prompt
@@ -17,7 +18,7 @@ for (const datei of PROMPT_WORTLAUT_DATEIEN) {
     assert.match(section, /no suitable appointment/);
     assert.match(section, /unclear or missing details/);
     assert.match(section, /outside your mandate/);
-    assert.match(section, /BEFORE you take a message and BEFORE you hang up, at most once per call/);
+    assert.match(section, /BEFORE you take a message and BEFORE you hang up/);
   });
 
   test(`${datei}: Problem im Anruf: CLOSING-Ausnahme verbietet Verabschiedung und Auflegen vor der Rueckfrage`, () => {
@@ -28,6 +29,18 @@ for (const datei of PROMPT_WORTLAUT_DATEIEN) {
     );
   });
 }
+
+test("staging.json: der Agent darf beliebig oft zurueckfragen, der Prompt nennt keine Hoechstzahl fuer get_consult", () => {
+  const { prompt } = agentKonfig("staging.json").agent.prompt;
+  const [, abToolsUeberschrift = ""] = prompt.split("\n# Tools\n");
+  const [section] = abToolsUeberschrift.split("\n## ");
+  assert.match(section, /get_consult/, "Vorbedingung: der Abschnitt zur Rueckfrage steht im Prompt");
+  assert.doesNotMatch(section, HOECHSTZAHL.en);
+});
+
+test("Werkzeugbeschreibung von get_consult nennt keine Hoechstzahl fuer Rueckfragen", () => {
+  assert.doesNotMatch(ladeWerkzeug("get_consult").description, HOECHSTZAHL.en);
+});
 
 test("Werkzeugbeschreibung von get_consult erlaubt den Aufruf bei Problemfaellen", () => {
   const { description } = ladeWerkzeug("get_consult");

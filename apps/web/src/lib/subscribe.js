@@ -2,10 +2,7 @@ import {
   ApiError,
   HTTP_CONFLICT,
   HTTP_UNAUTHORIZED,
-  notifySessionExpired,
   startBillingSetupCheckout,
-  addNewsletterRecipient,
-  removeNewsletterRecipient,
 } from "./api.js";
 import { PLAN_CATALOG, formatPlanPrice } from "./plans.js";
 import { el } from "./render.js";
@@ -17,10 +14,6 @@ function fill(text, values) {
 
 function englishDict(prefix, keys) {
   return Object.freeze(Object.fromEntries(keys.map((key) => [key, STRINGS.en[`${prefix}${key}`]])));
-}
-
-function scopedMessage(prefix, key) {
-  return t(key === "sessionExpired" ? "subMsg_sessionExpired" : `${prefix}${key}`);
 }
 
 const PLAN_ATTR = "plan";
@@ -35,7 +28,7 @@ export const SUBSCRIBE_MESSAGES = englishDict("subMsg_", [
   "checkoutFailed",
 ]);
 function subscribeMessage(key) {
-  return scopedMessage("subMsg_", key);
+  return t(`subMsg_${key}`);
 }
 
 function priceLine(doc, plan) {
@@ -164,189 +157,4 @@ export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";
 export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts here";
 export function cancelButtonLabel() {
   return getLang() === "de" ? CANCEL_BUTTON_LABEL : CANCEL_BUTTON_LABEL_EN;
-}
-
-async function postNewsletterConsent(consent) {
-  const res = await fetch("/api/self-service/newsletter-consent", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ consent }),
-  });
-  if (!res.ok) {
-    if (res.status === HTTP_UNAUTHORIZED) notifySessionExpired();
-    let code;
-    try {
-      const body = await res.json();
-      if (body && typeof body.error === "string") code = body.error;
-    } catch {
-    }
-    throw new ApiError(res.status, `POST newsletter-consent -> ${res.status}`, { code });
-  }
-  return res.json();
-}
-
-export function newsletterConsentFrom(data) {
-  const newsletter = (data && data.newsletter) || {};
-  return newsletter.consent === true;
-}
-
-export function accountEmailFrom(data) {
-  const email = data && data.accountEmail;
-  return typeof email === "string" && email ? email : null;
-}
-
-export const NEWSLETTER_MESSAGES = Object.freeze({
-  ...englishDict("subNlMsg_", ["optedIn", "optedOut", "failed"]),
-  sessionExpired: SUBSCRIBE_MESSAGES.sessionExpired,
-});
-function newsletterMessage(key) {
-  return scopedMessage("subNlMsg_", key);
-}
-
-export function wireNewsletterToggle(toggleEl, { onMessage } = {}) {
-  toggleEl.addEventListener("change", async () => {
-    const requested = toggleEl.checked;
-    toggleEl.disabled = true;
-    try {
-      const result = await postNewsletterConsent(requested);
-      toggleEl.checked = Boolean(result && result.newsletterConsent === true);
-      onMessage(
-        toggleEl.checked ? newsletterMessage("optedIn") : newsletterMessage("optedOut"),
-        true,
-      );
-    } catch (err) {
-      toggleEl.checked = !requested;
-      onMessage(
-        isUnauthorized(err) ? newsletterMessage("sessionExpired") : newsletterMessage("failed"),
-        false,
-      );
-    } finally {
-      toggleEl.disabled = false;
-    }
-  });
-}
-
-export function newsletterRecipientsFrom(data) {
-  const list = data && data.newsletterRecipients;
-  return Array.isArray(list) ? list : [];
-}
-
-export function hasPendingNewsletterRecipient(data) {
-  return newsletterRecipientsFrom(data).some((r) => r && r.status === RECIPIENT_STATUS_PENDING);
-}
-
-export const NEWSLETTER_RECIPIENT_MESSAGES = Object.freeze({
-  ...englishDict("subRcMsg_", ["added", "removed", "invalid_format", "duplicate", "cap_reached", "daily_limit", "failed"]),
-  sessionExpired: SUBSCRIBE_MESSAGES.sessionExpired,
-});
-function newsletterRecipientMessage(key) {
-  return scopedMessage("subRcMsg_", key);
-}
-
-function newsletterRecipientErrorText(err) {
-  if (isUnauthorized(err)) return newsletterRecipientMessage("sessionExpired");
-  const code = err instanceof ApiError ? err.code : undefined;
-  if (code && Object.prototype.hasOwnProperty.call(NEWSLETTER_RECIPIENT_MESSAGES, code)) {
-    return newsletterRecipientMessage(code);
-  }
-  return newsletterRecipientMessage("failed");
-}
-
-const RECIPIENT_STATUSES = Object.freeze(["pending", "confirmed"]);
-export function newsletterRecipientStatusLabel(status) {
-  return RECIPIENT_STATUSES.includes(status) ? t(`subRcStatus_${status}`) : status;
-}
-export function newsletterRecipientBadgeClass(status) {
-  return status === "confirmed" ? "active" : "cancelled";
-}
-
-const RECIPIENT_STATUS_PENDING = "pending";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function svgEl(doc, tag, attrs) {
-  const node = doc.createElementNS(SVG_NS, tag);
-  for (const [name, value] of attrs) node.setAttribute(name, value);
-  return node;
-}
-
-function removeCross(doc) {
-  const svg = svgEl(doc, "svg", [
-    ["viewBox", "0 0 16 16"],
-    ["aria-hidden", "true"],
-    ["focusable", "false"],
-  ]);
-  svg.append(
-    svgEl(doc, "path", [
-      ["d", "M4 4 L12 12 M12 4 L4 12"],
-      ["stroke", "currentColor"],
-      ["stroke-width", "1.5"],
-      ["stroke-linecap", "round"],
-    ]),
-  );
-  return svg;
-}
-
-function recipientRow(doc, recipient, onRemove) {
-  const li = el(doc, "li", "newsletter-recipient");
-  const main = el(doc, "div", "newsletter-recipient__main");
-  main.append(el(doc, "span", "newsletter-recipient__email", recipient.email));
-  main.append(
-    el(
-      doc,
-      "span",
-      `billing-status-badge billing-status-badge--${newsletterRecipientBadgeClass(recipient.status)}`,
-      newsletterRecipientStatusLabel(recipient.status),
-    ),
-  );
-  const removeBtn = el(doc, "button", "newsletter-recipient__remove");
-  removeBtn.type = "button";
-  removeBtn.setAttribute("aria-label", t("subRcRemove"));
-  removeBtn.append(removeCross(doc));
-  removeBtn.addEventListener("click", () => onRemove(recipient.email, removeBtn));
-  main.append(removeBtn);
-  li.append(main);
-  if (recipient.status === RECIPIENT_STATUS_PENDING) {
-    li.append(el(doc, "p", "newsletter-form__hint", t("subRcPending")));
-  }
-  return li;
-}
-
-export function newsletterRecipientRows(doc, data, onRemove = () => {}) {
-  const recipients = newsletterRecipientsFrom(data);
-  if (!recipients.length) return [el(doc, "li", "data-empty", t("subRcEmpty"))];
-  return recipients.map((r) => recipientRow(doc, r, onRemove));
-}
-
-export function wireNewsletterRecipientAdd(els, { onAdded, onMessage } = {}) {
-  let busy = false;
-  els.form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (busy) return undefined;
-    const email = els.input.value.trim();
-    busy = true;
-    els.addBtn.disabled = true;
-    return addNewsletterRecipient(email)
-      .then(async () => {
-        els.input.value = "";
-        onMessage(newsletterRecipientMessage("added"), true);
-        await onAdded();
-      })
-      .catch((err) => onMessage(newsletterRecipientErrorText(err), false))
-      .finally(() => {
-        busy = false;
-        els.addBtn.disabled = false;
-      });
-  });
-}
-
-export async function newsletterRecipientRemove(email, { onMessage, onRemoved } = {}) {
-  try {
-    await removeNewsletterRecipient(email);
-    onMessage(newsletterRecipientMessage("removed"), true);
-    await onRemoved();
-  } catch (err) {
-    onMessage(newsletterRecipientErrorText(err), false);
-  }
 }

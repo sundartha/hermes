@@ -5,9 +5,7 @@ export {
   buildCancellationMailText,
   runCancellationMailSweep,
 } from "./cancellation-mail.ts";
-export {
-  startCheckoutWithStaleCustomerHeal,
-} from "./card-setup.ts";
+export { hasCardOnFile, startCheckoutWithStaleCustomerHeal } from "./card-setup.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export {

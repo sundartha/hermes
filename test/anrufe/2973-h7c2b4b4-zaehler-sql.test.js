@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ANRUFE_LAUFEND_PATH, makeInternAnrufeLaufendRoutes } from "../../src/routes/intern-anrufe-laufend.js";
+import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
+import { makeInternAnrufeLaufendRoutes } from "../../src/routes/intern-anrufe-laufend.js";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { classifyCallTime } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
