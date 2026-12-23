@@ -3,19 +3,9 @@ import test from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
-
-const HTTP_OK = 200;
-
-const OBJECTIVE = "Termin am Donnerstag vereinbaren (EL-START)";
-
-const TENANT_A = "tenant-a";
-
-const RESULT_POLL_MS = "150";
+import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
+import { AGENT_DATEIEN } from "../helpers/el-vorlage-variablen.mjs";
+import { OBJECTIVE, agentMaterial, materialMitAgentDatei, vorspannInit, withVorspann } from "../helpers/vorspann-init-material.js";
 
 function seedOwner(tenantOverrides = {}) {
   return seedState({
@@ -23,52 +13,9 @@ function seedOwner(tenantOverrides = {}) {
   });
 }
 
-function placeCall(srv, identity, auftrag = {}) {
-  return abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(identity ? { "X-Internal-Identity": identity } : {}),
-    },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: `Es geht um Folgendes: ${OBJECTIVE}.`, ...auftrag }),
-  });
-}
-
-const VORSPANN_ENV = Object.freeze({
-  ELEVENLABS_OUTBOUND_ENABLED: "true",
-  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-  ELEVENLABS_OUTBOUND_VORSPANN: "true",
-  ELEVENLABS_INBOUND_TENANT_IDS: `${BOOTSTRAP_TENANT_ID},${TENANT_A}`,
-  ELEVENLABS_RESULT_POLL_MS: RESULT_POLL_MS,
-});
-
-async function withVorspann(options, run) {
-  const srv = await starteHermesAufPglite({
-    env: { ...VORSPANN_ENV, ...options.env },
-    seed: options.seed,
-    ownerNumber: options.ownerNumber,
-  });
-  try {
-    return await run({ srv });
-  } finally {
-    await srv.stop();
-  }
-}
-
-async function vorspannInit(srv, identity, auftrag = {}) {
-  const res = await placeCall(srv, identity, auftrag);
-  const antwort = await res.text();
-  assert.equal(res.status, HTTP_OK, `Vorbedingung: der Anruf muss ueberhaupt starten: ${antwort}`);
-  assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"), "Vorbedingung: der Vorspann-Anruf wurde gewaehlt");
-  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
-}
-
 const ownCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.goal === OBJECTIVE);
 
-const PLATZHALTER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const LEER = "";
-const rendern = (satz, variablen) =>
-  satz.replace(PLATZHALTER, (treffer, name) => String(variablen[name] ?? LEER));
 
 const VERBOT_ZEIT = "nicht vor 10 Uhr";
 const VERBOT_PREIS = "hoechstens 40 Euro";
@@ -83,16 +30,6 @@ const KONTEXT = Object.freeze({
   recipient_relationship: KONTEXT_BEZIEHUNG,
   desired_outcome: KONTEXT_ERGEBNIS,
 });
-
-function stringBlaetter(wert) {
-  if (typeof wert === "string") return [wert];
-  if (!wert || typeof wert !== "object") return [];
-  return Object.values(wert).flatMap(stringBlaetter);
-}
-
-function agentMaterial(inhalt) {
-  return stringBlaetter([inhalt.dynamic_variables, inhalt.conversation_config_override]).join("\n");
-}
 
 const enthaelt = (material, wortlaut) => material.toLowerCase().includes(wortlaut.toLowerCase());
 
@@ -152,11 +89,6 @@ test("EL-START T6: die harten Verbote und der Kontext des Auftrags erreichen den
 
 const EN_PROMPT = LOCALES.en.prompt;
 const VORRANG_SATZ = EN_PROMPT.mandate.constraintsPrecedence.trim();
-
-const agentPrompt = (datei) => agentKonfig(datei).agent.prompt.prompt;
-
-const materialMitAgentDatei = (inhalt, datei) =>
-  [agentMaterial(inhalt), rendern(agentPrompt(datei), inhalt.dynamic_variables)].join("\n");
 
 async function vorrangLauf(auftrag) {
   return withVorspann(

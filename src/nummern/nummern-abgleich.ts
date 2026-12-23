@@ -87,8 +87,8 @@ export async function nummernOhneKonto({
   if (!bekannte) throw new Error("Nummern von Hermes nicht lesbar");
   if (bekannte.length === 0) throw new Error("Hermes kennt 0 Nummern, ohne Vergleich gilt keine Nummer als kontolos");
   const alle = [...bekannte, ...(await bestellteNummern(numberProvisioner, bekannte))];
-  const ids = new Set(alle.map((nummer) => nummer.anbieterId).filter(Boolean));
-  const rufnummern = new Set(alle.map((nummer) => nummer.e164).filter(Boolean));
+  const ids = new Set(alle.map((nummer) => nummer.anbieterId));
+  const rufnummern = new Set(alle.map((nummer) => nummer.e164));
   return telnyx.filter((nummer) => !ids.has(nummer.id) && !(nummer.e164 && rufnummern.has(nummer.e164)));
 }
 
