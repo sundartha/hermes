@@ -153,8 +153,8 @@ export async function fuehreStagingLastlaufAus({
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
     const ergebnis = await messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
-    const bewerte = konfiguration.belege ? bewerteAusfall : bewerteLauf;
-    return { ergebnis, urteil: bewerte(ergebnis) };
+    const urteil = konfiguration.belege ? bewerteAusfall(ergebnis, konfiguration) : bewerteLauf(ergebnis);
+    return { ergebnis, urteil };
   });
 }
 

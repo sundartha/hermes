@@ -5,13 +5,15 @@ import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
-import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN, teileVon } from "./bestand-stufen.mjs";
+import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
 import { belegZeile } from "./ergebnis.js";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_BEGRENZT = 429;
 const HTTP_VERBOTEN = 403;
+const HTTP_SERVERFEHLER = 500;
+const HTTP_OHNE_ANTWORT = 0;
 const SITZUNGS_COOKIE = "__Host-session";
 const JSON_KOPF = { "Content-Type": "application/json" };
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
@@ -192,6 +194,10 @@ function holeToken(kunde, email) {
   return token ?? fehler(kunde, "route_mcp_anmeldung", `mcp_token_fehlt HTTP ${antwort.status}`);
 }
 
+export function ausgangOffen(status) {
+  return status === HTTP_OHNE_ANTWORT || status >= HTTP_SERVERFEHLER;
+}
+
 function inDerFrist(kunde, anruf) {
   return Date.now() - anruf.beginn < (kunde.konfig.anrufFristMs ?? ANRUF_FRIST_MS);
 }
@@ -271,14 +277,19 @@ function meldeBeleg(kunde, beleg) {
   if (kunde.konfig.belege) kunde.hilfen.meldeBeleg(belegZeile({ kennung: exec.scenario.iterationInTest, ...beleg }));
 }
 
+function frageBisFertig(kunde, anruf, { frage, fertig }) {
+  let antwort = frage();
+  while (kunde.konfig.belege && !fertig(antwort) && inDerFrist(kunde, anruf)) {
+    sleep(ERGEBNIS_TAKT_S);
+    antwort = frage();
+  }
+  return antwort;
+}
+
 function holeErgebnis(kunde, anruf) {
   const abfrage = { ...anruf.zugang, route: "route_anruf_ergebnis", name: "get_call_result", argumente: { call_id: anruf.id, language: SPRACHE } };
-  let ergebnis = kunde.hilfen.werkzeugErgebnis(abfrage);
-  while (kunde.konfig.belege && (!ergebnis || ergebnis.result_pending) && inDerFrist(kunde, anruf)) {
-    sleep(ERGEBNIS_TAKT_S);
-    ergebnis = kunde.hilfen.werkzeugErgebnis(abfrage);
-  }
-  return ergebnis;
+  const frage = () => kunde.hilfen.werkzeugErgebnis(abfrage);
+  return frageBisFertig(kunde, anruf, { frage, fertig: (ergebnis) => ergebnis && !ergebnis.result_pending });
 }
 
 function serverZeiten(stand) {
@@ -290,9 +301,10 @@ function schliesseAb(kunde, anruf, status) {
   const ergebnis = holeErgebnis(kunde, anruf);
   if (ergebnis && status === "completed") kunde.hilfen.beendet.add(1);
   if (!kunde.konfig.belege) return;
+  const stand = frageBisFertig(kunde, anruf, { frage: () => frageStand(kunde, anruf), fertig: Boolean });
   meldeBeleg(kunde, {
     status,
-    ...serverZeiten(frageStand(kunde, anruf)),
+    ...serverZeiten(stand),
     result_state: ergebnis?.result_state,
     result_reason: ergebnis?.result_reason,
     objective_achieved: ergebnis?.objective_achieved,
@@ -306,11 +318,11 @@ function rufeAn(kunde, token, ziel) {
   const zugang = { ziel: konfig.ziele[0], token };
   const beginn = Date.now();
   const argumente = { to: ziel, objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
-  const angelegt = hilfen.werkzeugErgebnis({ ...zugang, route: "route_place_call", name: "place_call", argumente });
+  const { ergebnis: angelegt, offen } = hilfen.werkzeugAntwort({ ...zugang, route: "route_place_call", name: "place_call", argumente });
+  if (angelegt || offen) meldeBeleg(kunde, { richtung: AUSGEHEND, beginn });
   if (!angelegt) return false;
   hilfen.gestartet.add(1);
   const anruf = { id: angelegt.call_id, beginn, zugang };
-  meldeBeleg(kunde, { richtung: AUSGEHEND, beginn });
   const status = warteBisGespraech(kunde, anruf);
   const ende = ENDSTATUS.includes(status) ? status : warteAufEreignisse(kunde, anruf);
   if (konfig.belege && !ENDSTATUS.includes(ende)) return true;
@@ -357,12 +369,13 @@ function lasseAnrufen(kunde, token, { nummer, von }) {
   if (!vorher || !meldeGespraechsdauer(kunde, von)) return false;
   const beginn = Date.now();
   const antwort = sendeAnErsatz(kunde, { route: "route_eingehend", pfad: "/ersatz/eingehend", werte: { from: von, to: nummer } });
-  if (antwort.status !== HTTP_OK) {
+  const angenommen = antwort.status === HTTP_OK;
+  if (angenommen || ausgangOffen(antwort.status)) meldeBeleg(kunde, { richtung: EINGEHEND, beginn });
+  if (!angenommen) {
     fehler(kunde, "route_eingehend", `HTTP ${antwort.status}`);
     return false;
   }
   hilfen.gestartet.add(1);
-  meldeBeleg(kunde, { richtung: EINGEHEND, beginn });
   const fertig = warteAufEingehenden(kunde, { beginn, zugang }, new Set(vorher.map((eintrag) => eintrag.id)));
   if (!fertig) return true;
   if (konfig.belege) schliesseAb(kunde, { id: fertig.id, beginn, zugang }, fertig.status);
@@ -408,8 +421,7 @@ export function kundenweg(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { stufe, teil } = kunde.konfig.bestand;
-  const { kundenAb } = teileVon(stufe)[teil];
+  const { stufe, kundenAb } = kunde.konfig.bestand;
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);
