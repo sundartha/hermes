@@ -115,10 +115,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     const { rows } = await runner.withClient((client) =>
       client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant`),
     );
-    return rows.map((zeile) => ({
-      id: zeile.id,
-      ...Object.fromEntries(Object.entries(aboAusZeile(zeile)).filter(([, wert]) => wert !== null)),
-    }));
+    return rows.map((zeile) => ({ id: zeile.id, ...aboAusZeile(zeile) }));
   }
 
   async function mandantenMitVermerk(schluessel) {

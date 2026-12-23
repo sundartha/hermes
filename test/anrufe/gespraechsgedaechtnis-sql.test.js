@@ -184,3 +184,27 @@ test("Gespraechsgedaechtnis: Anrufe mit gleicher Startzeit behalten ihre Reihenf
     { outcome: "Gleich 77", facts: [] },
   ]);
 });
+
+test("Gespraechsgedaechtnis: ein neuerer Anruf ohne Ergebnis erscheint nicht und verdraengt kein Ergebnis", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const a = await mitKunden(db, runnerFuer(db));
+  for (const minute of [1, 2, 3]) {
+    await legeBeendetenAnrufAn(a, KUNDE, { outcome: `Minute ${minute}`, minute });
+  }
+  const ohneErgebnis = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE });
+  ohneErgebnis.startedAt = new Date(START_BASIS + 4 * MINUTE_MS).toISOString();
+  await a.persistCall(ohneErgebnis.id);
+  assert.deepEqual(await a.counterpartyMemoryGelesen(KUNDE, ZIEL), [
+    { outcome: "Minute 3", facts: [] },
+    { outcome: "Minute 2", facts: [] },
+    { outcome: "Minute 1", facts: [] },
+  ]);
+});
+
+test("Gespraechsgedaechtnis: ohne Nummer bleibt es leer, auch wenn ein Anruf ohne Nummer ein Ergebnis hat", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const a = await mitKunden(db, runnerFuer(db));
+  await legeBeendetenAnrufAn(a, KUNDE, { outcome: "Ohne Nummer", ziel: "" });
+  assert.deepEqual(await a.counterpartyMemoryGelesen(KUNDE, ""), []);
+  assert.deepEqual(await a.counterpartyMemoryGelesen(KUNDE, null), []);
+});

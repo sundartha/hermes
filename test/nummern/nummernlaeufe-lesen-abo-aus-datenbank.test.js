@@ -318,3 +318,30 @@ test("7g: aktiveKundenOhneNummer liest die Kunden mit genau einer Abfrage, bei 1
   assert.equal(beiEinem.abfragen, 1, `Abfragen auf tenant bei 1 Kunde: ${beiEinem.abfragen}`);
   assert.equal(beiVielen.abfragen, 1, `Abfragen auf tenant bei 25 Kunden: ${beiVielen.abfragen}`);
 });
+
+const OHNE_ABO = "t_abo_db_ohne_abo";
+
+async function mandantOhneAboAngaben(db, id) {
+  await kontext(db, id);
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
+}
+
+test("7h: ein Mandant ohne jede Abo-Angabe in der Datenbank ist in keinem Nummernlauf Kandidat, der Kunde mit Abo daneben schon", async () => {
+  const db = await datenbank();
+  await mandantOhneAboAngaben(db, OHNE_ABO);
+  await nummer(db, { id: "num_ohne_abo_haengt", mandant: OHNE_ABO, status: "provisioning" });
+  await nummer(db, { id: "num_ohne_abo_de", mandant: OHNE_ABO, status: "active", e164: DEUTSCHE_NUMMER, anbieterId: "tel_ohne_abo", land: "DE" });
+  await plattformBindung(db, DEUTSCHE_NUMMER);
+  await kundeMitAbo(db, KUNDE);
+  const a = await instanzA(db);
+  await bindungenAusFrueheremLaufBekannt(a);
+
+  assert.deepEqual(await a.bereiche.nummernkauf.aktiveKundenOhneNummer(), [KUNDE], "nur der Kunde mit laufendem Abo gilt als aktiver Kunde ohne Nummer");
+  assert.deepEqual(await a.bereiche.nummernkauf.mandantenMitHaengenderNummer(), [], "der haengende Kauf des Mandanten ohne Abo wird nicht fortgesetzt");
+  assert.deepEqual(ids(await a.bereiche.nummern.nummerntauschKandidaten()), [], "die Nummer des Mandanten ohne Abo wird nicht getauscht");
+  assert.deepEqual(ids(await a.bereiche.ausfall.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS })), [], "die Nummer des Mandanten ohne Abo wird nicht eskaliert");
+
+  const { gekauft, provision } = kaufSpion();
+  await nummernAbgleich(a.bereiche, provision, logSpion().logger);
+  assert.deepEqual(gekauft, [KUNDE], "der Nummern-Abgleich kauft nur fuer den Kunden mit Abo");
+});
