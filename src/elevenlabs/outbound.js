@@ -25,7 +25,7 @@ import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
-import { agentTtsModell } from "./agent-stimme.ts";
+import { agentAusdrucksmodus, agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
@@ -202,7 +202,7 @@ function reportAudioTags(callId, lines) {
   const marken = lines
     .filter((zeile) => roleOf(zeile.role) === AGENT_ROLE)
     .flatMap((zeile) => zeile.message.match(AUDIO_TAG) ?? []);
-  if (marken.length < EL_TAGS_SCHWELLE) return marken;
+  if (marken.length < EL_TAGS_SCHWELLE || agentAusdrucksmodus()) return marken;
   console.error(
     `[el-tags] call=${callId} treffer=${String(marken.length)} marken=${[...new Set(marken)].join(",")} - ` +
       "der Agent hat Klammerausdruecke GESPROCHEN. Quellen pruefen: tts.suggested_audio_tags " +

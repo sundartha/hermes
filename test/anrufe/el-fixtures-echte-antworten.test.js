@@ -15,6 +15,7 @@ import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
+import { mitAgentDatei } from "../helpers/mit-agent-datei.mjs";
 import { warteBis } from "../pg-helpers.js";
 import {
   CONVERSATION_CLOSED_MISSING_DYNAMIC_VARIABLES,
@@ -198,9 +199,9 @@ function ohneKlammerMarken(fixture) {
   };
 }
 
-test("Riegel Klammer-Marken: der echte Anruf-6-Datensatz schlaegt an - vier Marken gemeldet, Transkript unveraendert gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Riegel Klammer-Marken: der echte Anruf-6-Datensatz schlaegt beim Produktions-Agenten an - vier Marken gemeldet, Transkript unveraendert gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { captured } = await pollFixtureConversation(t, CONVERSATION_MIT_KLAMMER_MARKEN);
+    const { captured } = await mitAgentDatei("produktion.json", () => pollFixtureConversation(t, CONVERSATION_MIT_KLAMMER_MARKEN));
 
     const meldung = zeilen.find((zeile) => zeile.startsWith("[el-tags]"));
     assert.ok(meldung, `keine [el-tags]-Meldung - der Riegel hat nicht angeschlagen. Log: ${zeilen.join(" | ")}`);
@@ -238,7 +239,7 @@ const vollsaetzeVon = (transcript) =>
 
 test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el-tags] meldet [fröhlich], Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { call, captured } = await pollFixtureConversation(t, CONVERSATION_VORFALL_2026_09_02);
+    const { call, captured } = await mitAgentDatei("produktion.json", () => pollFixtureConversation(t, CONVERSATION_VORFALL_2026_09_02));
 
     const b1Zeilen = zeilen.filter((zeile) => zeile.startsWith("[el-b1]"));
     assert.equal(b1Zeilen.length, 1, `erwartet genau eine [el-b1]-Meldung, Log: ${zeilen.join(" | ")}`);

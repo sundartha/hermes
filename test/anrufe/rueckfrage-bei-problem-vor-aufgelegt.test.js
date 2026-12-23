@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentKonfig, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
 
 const sectionOf = (prompt, heading) =>
@@ -10,7 +10,7 @@ const sectionOf = (prompt, heading) =>
     .filter((section) => section.startsWith(heading))
     .join("\n\n");
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   const prompt = () => agentKonfig(datei).agent.prompt.prompt;
 
   test(`${datei}: Problem im Anruf: Prompt verlangt get_consult vor Nachricht und Auflegen`, () => {
@@ -31,7 +31,9 @@ for (const datei of AGENT_DATEIEN) {
 }
 
 test("staging.json: der Agent darf beliebig oft zurueckfragen, der Prompt nennt keine Hoechstzahl fuer get_consult", () => {
-  const section = sectionOf(agentKonfig("staging.json").agent.prompt.prompt, "CONSULT TOOL (get_consult):");
+  const { prompt } = agentKonfig("staging.json").agent.prompt;
+  const [, abToolsUeberschrift = ""] = prompt.split("\n# Tools\n");
+  const [section] = abToolsUeberschrift.split("\n## ");
   assert.match(section, /get_consult/, "Vorbedingung: der Abschnitt zur Rueckfrage steht im Prompt");
   assert.doesNotMatch(section, HOECHSTZAHL.en);
 });

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { checkElevenlabsTests } from "../../scripts/check-elevenlabs-tests.js";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const REGISTER = JSON.parse(readFileSync(new URL("../../elevenlabs/tests.json", import.meta.url), "utf8"));
@@ -42,7 +42,7 @@ const saetzeVon = (text) =>
 
 const saetzeMitAllen = (text, begriffe) => saetzeVon(text).filter((satz) => begriffe.every((begriff) => begriff.test(satz)));
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: K9: IF SOMETHING IS UNCLEAR verbietet ohne get_consult, Inhalte ausserhalb von Auftrag, Hintergrund und Werkzeugantwort vorzutragen`, () => {
     const text = abschnitt(datei, UNKLAR);
     assert.ok(!text.includes("get_consult"), "der Abschnitt nennt get_consult nicht, damit die Regel auch bei gesperrter Rueckfrage gilt");
