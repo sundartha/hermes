@@ -23,7 +23,7 @@ const MANDANTENBEREICHE = Object.freeze({
 
 const KALENDERTABELLE = { tabelle: "calendar_event", konflikt: "id", spalten: { start: "starts_at", end: "ends_at" } };
 
-const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "usage", "reservations", "platformNumberUse"]);
+const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "usage", "callCostEvidence", "reservations", "platformNumberUse"]);
 
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
 
@@ -190,6 +190,16 @@ const AUFGABEN_SQL = `SELECT id, call_id AS "callId", text, type, done, created_
 
 const MELDUNGEN_SQL = `SELECT id, title, body, call_id AS "callId", reason, at FROM notification ORDER BY seq DESC`;
 
+const KOSTENBELEGE_SQL = `SELECT id, tenant_id AS "tenantId", call_id AS "callId", traeger, reife,
+  betrag_mikro_cents::int AS "betragMikroCents", waehrung, quelle, beleg_ref AS "belegRef", versuche,
+  gemessen_at AS "gemessenAt", abstand_zum_gespraechsende_s AS "abstandZumGespraechsendeS", detail, nachreifbar
+  FROM call_cost_evidence ORDER BY call_id, traeger`;
+
+async function leseKostenbelege(abzug) {
+  const { rows } = await abzug.query(KOSTENBELEGE_SQL);
+  return rows;
+}
+
 async function leseAufgaben(abzug) {
   const { rows } = await abzug.query(AUFGABEN_SQL);
   return rows;
@@ -217,6 +227,7 @@ export async function leseBestand(abzug) {
     const gelesen = Object.entries({ ...zustand, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
+    gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {
     await abzug.close();

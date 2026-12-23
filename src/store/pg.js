@@ -41,7 +41,7 @@ import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } f
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, identitaetJeZustand, kontextAusKunde } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
-import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
+import { macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
@@ -245,7 +245,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -613,7 +613,7 @@ async function kennungAufZeile({ wache, anlegenGescheitert, anrufZeileAendern, f
   return geschrieben;
 }
 
-function anrufBelegMethoden({ requireState, save, wache, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, leseAnrufOhneMeldung, anrufZeileAendern }) {
+function anrufBelegMethoden({ save, wache, runner, anlegenGescheitert, kostenbelege, leseAnrufUngebunden, anrufZeileAendern }) {
   const kennung = { wache, anlegenGescheitert, anrufZeileAendern };
   const ergebnis = { wache, anlegenGescheitert, anrufZeileAendern };
   return {
@@ -625,29 +625,14 @@ function anrufBelegMethoden({ requireState, save, wache, runner, anlegenGescheit
     recordElCallControlId: (callId, callControlId) => kennungAufZeile({ ...kennung, feld: "elCallControlId", op: ops.recordElCallControlId, werte: [callControlId], callId }),
     recordActualSender: (callId, herkunft) => kennungAufZeile({ ...kennung, feld: "actualSender", op: ops.recordActualSender, werte: [herkunft], callId }),
     ...brueckenZustandMutatoren({ wache, save, runner, anlegenGescheitert, anrufZeileAendern }),
-    recordCallCostEvidence(eingabe) {
-      const state = requireState();
-      const buchen = (bestand) => {
-        const { evidence, changed } = ops.recordCallCostEvidence(bestand, eingabe);
-        return { evidence, schreiben: changed ? kostenbelege.schreiben({ ...evidence }) : null };
-      };
-      return leseAnrufUngebunden(eingabe.callId).then(async (call) => {
-        const { evidence, schreiben } = buchen({ calls: call ? [call] : [], callCostEvidence: state.callCostEvidence });
-        await schreiben;
-        return evidence;
-      });
+    async recordCallCostEvidence(eingabe) {
+      const call = await leseAnrufUngebunden(eingabe.callId);
+      if (!call) throw new Error(`recordCallCostEvidence: Anruf '${eingabe.callId}' nicht gefunden`);
+      return kostenbelege.schreiben(eingabe, { tenantId: call.tenantId });
     },
-    async callCostEvidenceNachladen(callId) {
-      const state = requireState();
-      const call = await leseAnrufOhneMeldung(callId).catch((err) => {
-        console.error("[pg] kostenbelege fehlgeschlagen:", err.message);
-        return null;
-      });
-      const gelesen = call && (await kostenbelege.nachladen(call.tenantId, callId));
-      if (gelesen) belegeUebernehmen(state.callCostEvidence, gelesen);
-    },
-    callCostEvidence(callId) {
-      return ops.callCostEvidence(requireState(), callId);
+    async callCostEvidence(callId) {
+      const call = callId ? await leseAnrufUngebunden(callId) : null;
+      return call ? kostenbelege.lesen(call.tenantId, callId) : [];
     },
     recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.anbieterErgebnis, op: ops.recordProviderCallResult, werte: [result], callId }),
     recordCallAssessment: (callId, assessment) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.bewertung, op: ops.recordCallAssessment, werte: [assessment], callId }),
@@ -1208,7 +1193,6 @@ async function hydrateTenantInto(client, state, tenantId) {
   await pruefeAnrufZustaende(client, tenantId);
   state.numbers.push(...nochNichtInKopie(state.numbers, rows.numberRows).map(rowToNumber));
   state.provisioningJobs.push(...nochNichtInKopie(state.provisioningJobs, rows.jobRows).map(rowToProvisioningJob));
-  state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
 }
 
 function zeilenZuAnrufen(callRows, segRows, itemRows) {

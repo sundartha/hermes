@@ -295,7 +295,6 @@ export const {
   markInboundElNachlaufStarted,
   recordCallCostEvidence,
   callCostEvidence,
-  callCostEvidenceNachladen,
   recordActualSender,
   recordElDetectorCounts,
   recordBridgedAt,

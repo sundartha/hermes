@@ -28,26 +28,12 @@ test("ausfall: offenerMarker liefert den offenen Marker zum Code aus der Datenba
   assert.equal(await ausfall.offenerMarker({ code: "a" }), undefined);
 });
 
-test("kostenkorrektur: abgleichZustand liefert genau Anrufe und Belege als dieselben Listen wie der Speicher", async () => {
-  const zustand = { calls: [{ id: "c1" }], callCostEvidence: [{ callId: "c1" }], tenants: [{ id: "t" }] };
-  const speicher = {};
-  const { kostenkorrektur } = speicherBereiche(speicher);
-  speicher.load = () => zustand;
-  assert.ok(kostenkorrektur, "der Bereich der Kostenkorrektur heisst kostenkorrektur, der Bereich kostenabgleich entfaellt mit dem Monatsabgleich");
-  const antwort = kostenkorrektur.abgleichZustand();
-  assert.ok(antwort instanceof Promise);
-  const ergebnis = await antwort;
-  assert.deepEqual(Object.keys(ergebnis).sort(), ["callCostEvidence", "calls"]);
-  assert.equal(ergebnis.calls, zustand.calls);
-  assert.equal(ergebnis.callCostEvidence, zustand.callCostEvidence);
-});
-
-test("kostenkorrektur: ohne Monatsabgleich gibt es nur noch Abgleich-Zustand und Sweep-Kandidaten, keine Querpruefung", () => {
+test("kostenkorrektur: ohne Monatsabgleich gibt es nur noch Sweep-Kandidaten, keinen Abgleich-Zustand und keine Querpruefung", () => {
   const bereiche = speicherBereiche({});
   assert.equal(bereiche.kostenabgleich, undefined, "der Bereich kostenabgleich entfaellt mit dem Monatsabgleich");
   assert.deepEqual(
     Object.keys(bereiche.kostenkorrektur ?? {}).sort(),
-    ["abgleichZustand", "sweepKandidaten"],
-    "die Kostenkorrektur liest nur Abgleich-Zustand und Sweep-Kandidaten",
+    ["sweepKandidaten"],
+    "die Kostenkorrektur liest nur Sweep-Kandidaten",
   );
 });

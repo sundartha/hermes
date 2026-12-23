@@ -68,8 +68,6 @@ export {
   laterMonotonicKey,
   inputTokensOf,
   baueUsageEvent,
-  recordCallCostEvidence,
-  callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,
   ttsQuotaExhausted,
   convertProviderMicroToBucketCents,
@@ -137,7 +135,6 @@ export function makeDefaultState() {
     numberAssignments: [],
     platformNumberUse: [],
     provisioningJobs: [],
-    callCostEvidence: [],
     reservations: {},
   };
 }
