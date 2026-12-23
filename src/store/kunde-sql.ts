@@ -163,6 +163,25 @@ function macheLeser({ runner, spalteJeFeld, fristMs, protokoll }: Optionen): {
   return { lesen, lesenOderRueckfall };
 }
 
+export async function onboardingSchreiben(
+  client: Client,
+  { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
+): Promise<Zeile | null> {
+  const { firstName, lastName, privateNumber, ...standort } = werte;
+  const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
+  applyOwnerIdentity(neu, firstName, lastName);
+  const nummer = typeof privateNumber === "string" && privateNumber !== "" ? privateNumber : null;
+  const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
+  const setzen = felder.map(
+    (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
+  );
+  const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1 RETURNING ${Object.values(spalteJeFeld).join(", ")}`;
+  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, nummer, ...felder.map((feld) => standort[feld])];
+  const zeile = (await client.query(sql, parameter)).rows[0];
+  if (zeile === undefined) return null;
+  return Object.fromEntries(Object.entries(spalteJeFeld).map(([feld, spalte]) => [feld, zeile[spalte] ?? null]));
+}
+
 function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
   privateNummerSetzen: (tenantId: string, roh: unknown) => Promise<string | null>;
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
@@ -225,30 +244,8 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
     return rows.length;
   }
 
-  function onboardingErgaenzen(
-    tenantId: string,
-    { firstName, lastName, privateNumber, ...standort }: Zeile,
-  ): Promise<Zeile | null> {
-    const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
-    applyOwnerIdentity(neu, firstName, lastName);
-    const nummer = typeof privateNumber === "string" && privateNumber !== "" ? privateNumber : null;
-    const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
-    const setzen = felder.map(
-      (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
-    );
-    const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1 RETURNING ${Object.values(spalteJeFeld).join(", ")}`;
-    return schreiben(tenantId, async (client) => {
-      const werte = [
-        tenantId,
-        neu.ownerName ?? null,
-        neu.firstName ?? null,
-        nummer,
-        ...felder.map((feld) => standort[feld]),
-      ];
-      const zeile = (await client.query(sql, werte)).rows[0];
-      if (zeile === undefined) return null;
-      return Object.fromEntries(Object.entries(spalteJeFeld).map(([feld, spalte]) => [feld, zeile[spalte] ?? null]));
-    });
+  function onboardingErgaenzen(tenantId: string, werte: Zeile): Promise<Zeile | null> {
+    return schreiben(tenantId, (client) => onboardingSchreiben(client, { spalteJeFeld, tenantId, werte }));
   }
 
   return {

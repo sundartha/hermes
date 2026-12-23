@@ -104,10 +104,6 @@ function loggedErrors(errorMock) {
   return errorMock.calls.map((call) => call.arguments.join(" "));
 }
 
-function jobOf(s, numberId) {
-  return s.provisioningJobs.find((j) => j.numberId === numberId);
-}
-
 const nummerInDatenbank = async (db, id) => (await nummernIn(db)).find((nummer) => nummer.id === id);
 const auftragZu = async (db, numberId) => {
   const auftrag = (await auftraegeIn(db)).find(({ id }) => id === `job_${numberId}`);
@@ -413,8 +409,8 @@ test("K1-24: scheitert das erneute Einreihen beim Start, wird es gemeldet und ni
 
 test("K1-25: scheitert das Einreihen eines neuen Nummernauftrags, meldet queueProvisioning ok false, loggt den Fehler und lässt die Job-Spur für das Wiedereinreihen stehen", async (t) => {
   const errors = silenceErrors(t);
-  const s = withNumbers(makeNumber("num1", "t1"));
-  const { orchestrator, queue } = makeOrchestrator(makeFakeStore(s));
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
+  const { orchestrator, queue } = makeOrchestrator(store);
   t.mock.method(queue, "enqueue", async () => {
     throw new Error("Warteschlange nicht erreichbar");
   });
@@ -425,9 +421,20 @@ test("K1-25: scheitert das Einreihen eines neuen Nummernauftrags, meldet queuePr
   assert.deepEqual(loggedErrors(errors), [
     "[provision] Job-Spur fehlgeschlagen: Warteschlange nicht erreichbar",
   ]);
-  const spur = jobOf(s, "num1");
-  assert.equal(spur.status, PROVISIONING_JOB_STATUS.QUEUED);
-  assert.equal(spur.idempotencyKey, "provision_num1");
+  assert.deepEqual(await auftragZu(db, "num1"), { status: PROVISIONING_JOB_STATUS.QUEUED, lastError: null });
+});
+
+test("Steht die Nummer nicht oder nur bei einem anderen Mandanten in der Datenbank, meldet queueProvisioning persist_error und reiht nichts ein", async (t) => {
+  silenceErrors(t);
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t2")] });
+  const { orchestrator, queue } = makeOrchestrator(store);
+  const einreihen = t.mock.method(queue, "enqueue");
+
+  for (const numberId of ["num_unbekannt", "num2"])
+    assert.deepEqual(await orchestrator.queueProvisioning(numberId, "t1"), { ok: false, fehler: "persist_error" }, numberId);
+
+  assert.equal(einreihen.mock.callCount(), 0, "ein eingereihter Auftrag ohne Nummer kauft ins Leere");
+  assert.deepEqual(await auftraegeIn(db), []);
 });
 
 test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar, wird der Fehler mit [provision-drain] geloggt und der Kauf bleibt eingereiht", { timeout: ZEITGRENZE_MS }, async (t) => {

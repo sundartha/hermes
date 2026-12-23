@@ -51,14 +51,14 @@ test("bootstrapTenant: optionale tenantId -> Tenant unter diesem Key", async () 
 test("bootstrapTenant(owner): Owner hat danach kyc_level=id_verified", async () => {
   const { store, mandanten } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(mandanten.map((zeile) => zeile.kyc_level), [KYC_LEVEL.ID_VERIFIED]);
-  assert.equal(store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.ID_VERIFIED), true);
+  assert.equal(await store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.ID_VERIFIED), true);
 });
 
 test("bootstrapTenant(fremd): Nicht-Owner-tenantId bleibt UNGESEEDET (KYC-Gate sperrt fail-closed)", async () => {
   const { store, mandanten, nummern } = await nachBootstrap("user_fremd");
   assert.deepEqual(mandanten, [{ status: "active", kyc_level: null }]);
   assert.equal(nummern[0].tenant_id, "user_fremd", "aktive Nummer eingetragen");
-  assert.equal(store.kycReached("user_fremd", KYC_LEVEL.CARD), false, "kyc_level NICHT geseedet -> fail-closed");
+  assert.equal(await store.kycReached("user_fremd", KYC_LEVEL.CARD), false, "kyc_level NICHT geseedet -> fail-closed");
 });
 
 test("hasActiveNumber: leerer Store -> false", () => {

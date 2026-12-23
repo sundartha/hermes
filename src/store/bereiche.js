@@ -15,7 +15,7 @@ import {
   mandantenMitHaengenderNummer,
   unbindOwnPlatformBindings,
 } from "./zustand/nummern.ts";
-import { SKIP_VERMERK_SCHLUESSEL } from "../begriffe/nummern-vergabe.ts";
+import { SKIP_VERMERK_SCHLUESSEL, GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
@@ -207,11 +207,22 @@ async function kaufbild(speicher, tenantId) {
 
 async function legeNummerAn(speicher, eingabe) {
   const gebucht = await speicher.nummernSql().nummerAnlegen(eingabe);
+  if (gebucht.grund === "plattform") vermerkeKauf(speicher, eingabe.tenantId, GLOBAL_CAP_REASON);
   if (!gebucht.ok) return gebucht;
+  vermerkeKauf(speicher, eingabe.tenantId, null);
+  if (gebucht.kunde) speicher.kundeAlsGeschrieben(eingabe.tenantId, gebucht.kunde);
   const zustand = speicher.load();
   gleicheAn(zustand.numbers, eingabe.number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
   if (gebucht.job) gleicheAn(zustand.provisioningJobs, gebucht.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
   return gebucht;
+}
+
+async function legeAuftragAn(speicher, eingabe) {
+  if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(eingabe.tenantId)))
+    throw new Error(`Auftrag nicht anlegbar: tenant=${eingabe.tenantId}`);
+  const job = await speicher.nummernSql().auftragAnlegen(eingabe);
+  gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+  return job;
 }
 
 function vermerkeKauf(speicher, tenantId, grund) {
@@ -284,15 +295,7 @@ function nummernkaufBereich(speicher) {
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
-    legeAuftragAn: async (eingabe) => {
-      const sql = speicher.nummernSql?.();
-      if (!sql) return null;
-      speicher.save();
-      await speicher.nummernSichern(eingabe.tenantId, { neuanlageZuruecknehmen: true });
-      const auftrag = await sql.auftragAnlegen(eingabe);
-      speicher.auftragAlsGelesen(auftrag);
-      return auftrag;
-    },
+    legeAuftragAn: async (eingabe) => legeAuftragAn(speicher, eingabe),
     ladeFremdeOffeneAuftraege: async (eigene) => {
       const sql = speicher.nummernSql?.();
       return sql ? ladeFremdeOffeneAuftraege(speicher, sql, eigene) : null;
