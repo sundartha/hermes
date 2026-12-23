@@ -272,8 +272,8 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         const call = await anhaengen(callId, client);
         if (!call) return;
         await imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
-          await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result]);
           for (const text of actionItems) await aktionspunktEinfuegen(client, { callId, tenantId: call.tenantId }, neuerAktionspunkt(callId, { text, type: "todo" }));
+          await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result]);
           await transkriptSchliessenIn(client, call);
         });
       }),

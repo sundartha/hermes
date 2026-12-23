@@ -29,7 +29,3 @@ export function diagnosticRetentionGranted({
   if (!diagnosticRetentionEnabled(privacy)) return false;
   return calleeIsOwner({ to, ownNumber });
 }
-
-export function keepsTranscriptForDiagnosis(call: { diagnostic?: unknown }, privacy: Datenschutz): boolean {
-  return call.diagnostic === true && diagnosticRetentionEnabled(privacy);
-}

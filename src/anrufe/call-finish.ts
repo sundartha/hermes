@@ -32,6 +32,7 @@ interface Anruf {
   endedAt: string;
   tenantId: string;
   summary?: string | null;
+  transcriptClosedAt?: string | null;
   objectiveAchieved?: boolean | null;
   billedAt: unknown;
   diagnostic?: unknown;
@@ -358,6 +359,8 @@ export function makeCallFinish({
         return;
       }
     }
+
+    if (call.status === "completed" && call.transcriptClosedAt) return;
 
     if (call.status !== "completed" || !call.transcript.length) {
       await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics });
