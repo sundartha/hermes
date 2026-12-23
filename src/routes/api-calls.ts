@@ -83,10 +83,10 @@ const vorabBriefing: (args: {
   callId: string;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
 const hatKlammerImSprechtext: (anfrage: {
-  store: Speicher;
-  tenantId: string;
+  ownerName: string | null | undefined;
+  firstName: string | null | undefined;
   language: string | undefined;
-}) => Promise<boolean> = elevenlabsOutbound().anrufSprechtextHatKlammer;
+}) => boolean = elevenlabsOutbound().anrufSprechtextHatKlammer;
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {
@@ -456,8 +456,8 @@ function beobachteAblehnung({ audit, denial, req, country, language }: { audit: 
   }
 }
 
-async function sprechtextAblehnung({ store, ctx, tenantId, language }: { store: Speicher; ctx: Kontext; tenantId: string; language: string | undefined }): Promise<Ablehnung | null> {
-  if (!(await hatKlammerImSprechtext({ store, tenantId, language }))) return null;
+function sprechtextAblehnung({ ctx, tenantId, language }: { ctx: Kontext; tenantId: string; language: string | undefined }): Ablehnung | null {
+  if (!hatKlammerImSprechtext({ ownerName: ctx.kunde?.ownerName, firstName: ctx.kunde?.firstName, language })) return null;
   return klammerImSprechtextAblehnung({ ctx, tenantId });
 }
 
@@ -792,10 +792,10 @@ export function makeCallRoutes({
     const callId = newId("call");
     const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
     const tenantId = requestTenant(req);
-    const klammer = await sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
-    if (klammer) return lehneAb({ denial: klammer, country: null, language: ctx.language, req, res });
     const ergebnis = await torePruefen({ gates: outboundGates, ctx });
     if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
+    const klammer = sprechtextAblehnung({ ctx, tenantId, language: requestedLanguage });
+    if (klammer) return lehneAb({ denial: klammer, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
 
     let call: Anruf;
     let wartet = false;

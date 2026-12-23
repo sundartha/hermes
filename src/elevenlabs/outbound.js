@@ -569,9 +569,8 @@ export function initiationContent({
 
 const PRUEFZEILE = ".";
 
-export async function anrufSprechtextHatKlammer({ store, tenantId, language }) {
+export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   try {
-    const { ownerName, firstName } = await store.tenantContext(tenantId);
     const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
     initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }) });
     return false;
