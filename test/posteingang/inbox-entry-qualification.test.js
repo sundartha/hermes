@@ -83,7 +83,7 @@ function makeHarness({ call, summarizeCall, settings = ON, omitQualifier = false
     addNotification: () => {},
     purgeTranscript: (id) => protokoll.push(`purge:${id}`),
     tenantContext: () => ({ settings: { agentName: "Hermes", ...settings } }),
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     markSummarySmsSent: () => {},
     markBilled: () => {},
     markInboxEntry: (id, qualifies) => protokoll.push(`mark:${id}:${qualifies}`),

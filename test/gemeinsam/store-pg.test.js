@@ -507,7 +507,10 @@ const nutzungsereignisZeile = async (db, id) =>
 
 test("usage_event steht nach dem Buchen in der Tabelle (P6b3)", async () => {
   const { store, db, runner } = await makePgTestStore();
-  const ev = store.recordUsageEvent({
+  const ev = { id: "ue_pg_monat" };
+  const voiceEv = { id: "ue_pg_minute" };
+  await store.recordUsageEventBestaetigt({
+    id: ev.id,
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: null,
     numberId: "num_pg",
@@ -515,7 +518,8 @@ test("usage_event steht nach dem Buchen in der Tabelle (P6b3)", async () => {
     quantity: 1,
     costCents: 500,
   });
-  const voiceEv = store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
+    id: voiceEv.id,
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -542,14 +546,18 @@ test("usage_event steht nach dem Buchen in der Tabelle (P6b3)", async () => {
 test("KV-P6-5 (pg): cost_micro_cents steht in der Tabelle; NULL bei fehlendem Wert; BIGINT traegt einen Betrag jenseits des INT4-Bereichs", async () => {
   const { store, db, runner } = await makePgTestStore();
   const GROSS_BETRAG = 3_000_000_000;
-  const mitMicro = store.recordUsageEvent({
+  const mitMicro = { id: "ue_pg_mit_micro" };
+  const ohneMicro = { id: "ue_pg_ohne_micro" };
+  await store.recordUsageEventBestaetigt({
+    id: mitMicro.id,
     tenantId: BOOTSTRAP_TENANT_ID,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
     quantity: 10,
     costCents: 0,
     costMicroCents: GROSS_BETRAG,
   });
-  const ohneMicro = store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
+    id: ohneMicro.id,
     tenantId: BOOTSTRAP_TENANT_ID,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 1,

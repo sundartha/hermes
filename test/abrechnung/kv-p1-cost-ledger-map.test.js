@@ -93,9 +93,8 @@ function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
 
 function mitschreibenderMeteringStore(belege) {
   return {
-    recordUsageEvent: (ev) => {
+    recordUsageEventBestaetigt: async (ev) => {
       belege.push(ev);
-      return ev;
     },
   };
 }
@@ -229,7 +228,7 @@ test("KV-P1-6 number_month: mit gelerntem Preis feuert der Ledger, das Gate blei
   const { recordNumberMonthMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege) });
   const number = makeNumberFixture(TENANT_NUMBER_MONTH);
 
-  const gebucht = recordNumberMonthMeter(number, ANSWERED_AT);
+  const gebucht = recordNumberMonthMeter(number, ANSWERED_AT, []);
 
   assert.ok(gebucht, "mit gelerntem Preis feuert der Ledger - widerlegt eine ledger:false-Deklaration");
   const events = belege.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
