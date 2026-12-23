@@ -146,7 +146,7 @@ const ENGLISCHE_STARTSEITE = {
   uc4s2: "Every call Hermes took or made, in a few lines.",
   dashMeta: "Today · 3 calls",
   pricingTitle: "Two plans, <em>no surprises.</em>",
-  pricingLead: "Cancel any month. Running low on minutes? We'll let you know – never an automatic surcharge.",
+  pricingLead: "Cancel any month. One-time €2 to set up your number. Never an automatic surcharge.",
   perMonth: "per month, incl. VAT",
   rowSummaries: "Call summaries",
   supportPriority: "Priority",

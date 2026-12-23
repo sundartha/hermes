@@ -99,11 +99,11 @@ One connection over MCP, no setup. Your AI is reachable on a real number in unde
 
 ## Pricing
 
-Two plans, no surprises. Cancel monthly, no hidden costs.
+Two plans, no surprises. Cancel monthly. One-time €2 to set up the number.
 
 ${pricingTable()}
 
-Out of minutes? You get a heads-up, never an automatic surcharge.
+Out of minutes? Hermes pauses until the next billing period, never an automatic surcharge.
 
 Choose a plan after signing in: ${loginUrl}
 

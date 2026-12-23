@@ -10,19 +10,19 @@
     },
     {
       "heading": "What Hermes does",
-      "text": "You receive a phone number and an AI assistant that answers calls for you and, depending on your plan, also makes calls for you. Hermes summarises every call and shows you the summary, tasks and appointments in your customer area. You can also connect Hermes to your own AI assistant. The pricing page shows exactly what your plan includes.\n\nAt the start of every call, Hermes says that an AI is speaking. This cannot be switched off."
+      "text": "You receive a phone number and an AI assistant that answers calls for you and, depending on your plan, also makes calls for you. Hermes summarises your calls; you find the summaries in your customer area. You can also connect Hermes to your own AI assistant and retrieve tasks and appointments from your calls there. The pricing page shows exactly what your plan includes.\n\nAt the start of every call, Hermes says that an AI is speaking. This cannot be switched off."
     },
     {
       "heading": "Conclusion of the contract",
-      "text": "The plans shown on the website are not yet a binding offer. You place an order by choosing a plan, adding a payment method and completing the booking. This concludes the contract."
+      "text": "The plans shown on the website are not yet a binding offer. You place an order by choosing a plan, adding a payment method and completing the booking. Until then, you can check and change your details on the payment page. Completing the booking concludes the contract."
     },
     {
       "heading": "Prices and payment",
-      "text": "- **Starter:** €4.99 per month with 30 call minutes\n- **Pro:** €9.99 per month with 120 call minutes\n\nA one-time fee of €2.00 may apply for setting up your phone number. You see the full price before you order. All prices are final prices and include VAT where applicable.\n\nThe monthly price is due in advance and collected through Stripe. If a payment fails, we may suspend access until it has been made. Hermes does not answer calls during that time."
+      "text": "- **Starter:** €4.99 per month with 30 call minutes\n- **Pro:** €9.99 per month with 120 call minutes\n\nA one-time fee of €2.00 for setting up your phone number is added when you book. You see the full price before you order. All prices are final prices and include VAT where applicable.\n\nThe monthly price is due in advance and collected through Stripe. If a payment fails, we may suspend access until it has been made. During that time, Hermes neither answers nor makes calls."
     },
     {
       "heading": "Call minutes",
-      "text": "Minutes apply to the current billing period and expire afterwards. Answered and outgoing calls count equally. We let you know when your minutes are running low. Once they are used up, a call in progress also ends, and Hermes makes and takes calls again only in the next billing period. There is never an automatic surcharge."
+      "text": "Minutes apply to the current billing period and expire afterwards. Answered and outgoing calls count equally. Counting starts when the call is answered, and every minute started counts as a full minute. You can see how many minutes are left in your customer area. Once they are used up, a call in progress also ends, and Hermes makes and takes calls again only in the next billing period. There is never an automatic surcharge."
     },
     {
       "heading": "Term and cancellation",
@@ -38,15 +38,15 @@
     },
     {
       "heading": "What is not allowed",
-      "text": "You are responsible for ensuring that the calls you request are lawful. The following are not allowed:\n\n- advertising and sales calls, surveys, political campaigning and mass calling\n- harassing, threatening or deceptive calls, including pretending to be someone else\n- emergency calls\n- calls in which Hermes decides on or assesses people, for example for job applications, loans, insurance or exams\n- calls about content covered by professional secrecy, for example in medical practices or law firms, unless we have agreed this separately\n- any other unlawful use\n\nOnly provide data about other people that you are allowed to share and that is needed for the call. Keep your login details secret."
+      "text": "You are responsible for ensuring that the calls you request are lawful. The following are not allowed:\n\n- advertising and sales calls, surveys, political campaigning and mass calling\n- harassing, threatening or deceptive calls, including pretending to be someone else\n- calls in which Hermes assesses people or makes decisions about them, for example about job applicants\n- any other unlawful use\n\nOnly provide data about other people that you are allowed to share and that is needed for the call. Keep your login details secret."
     },
     {
       "heading": "Technical limits",
-      "text": "To prevent abuse, we limit how many calls are possible per hour, how often the same number is called and which countries Hermes calls. We may adjust these limits if secure operation requires it and the agreed scope of your plan is preserved.\n\nHermes works with language models and may misunderstand something, report it incorrectly or fail to reach a goal. Please check important results and appointments yourself.\n\n**Hermes cannot make emergency calls.** In an emergency, call 112 or 110 from your own phone."
+      "text": "To prevent abuse, we limit how many calls are possible per hour, how often the same number is called and which countries Hermes calls. We may adjust these limits if secure operation requires it and the agreed scope of your plan is preserved.\n\nHermes is an AI and can make mistakes. Please check important results and appointments yourself.\n\n**Hermes cannot make emergency calls.** In an emergency, call 112 or 110 from your own phone."
     },
     {
       "heading": "Availability and suspension",
-      "text": "We keep Hermes available as continuously as possible but cannot guarantee it. Maintenance or faults at telephony and speech services may interrupt the service. Your statutory rights in the event of defects remain unaffected.\n\nWe may temporarily suspend your access if you are in arrears with a payment, if there is a reasonable suspicion of misuse or if the security of the service requires it. We will let you know as far as we are permitted to."
+      "text": "We keep Hermes available as continuously as possible but cannot guarantee it. Maintenance or faults at telephony and speech services may interrupt the service. Your statutory rights in the event of defects remain unaffected.\n\nWe may temporarily suspend your access if you are in arrears with a payment, if there is a reasonable suspicion of misuse or if the security of the service requires it. We will tell you the reason."
     },
     {
       "heading": "Liability",

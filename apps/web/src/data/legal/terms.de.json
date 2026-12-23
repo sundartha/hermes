@@ -11,19 +11,19 @@
     },
     {
       "heading": "Was Hermes leistet",
-      "text": "Du bekommst eine Rufnummer und einen KI-Assistenten, der Anrufe für dich annimmt und, je nach Tarif, auch für dich anruft. Hermes fasst jedes Gespräch zusammen und zeigt dir Zusammenfassung, Aufgaben und Termine im Kundenbereich. Du kannst Hermes außerdem mit deinem eigenen KI-Assistenten verbinden. Was dein Tarif genau umfasst, steht auf der Preisseite.\n\nHermes sagt zu Beginn jedes Gesprächs, dass eine KI spricht. Das lässt sich nicht abschalten."
+      "text": "Du bekommst eine Rufnummer und einen KI-Assistenten, der Anrufe für dich annimmt und, je nach Tarif, auch für dich anruft. Hermes fasst deine Gespräche zusammen; die Zusammenfassungen findest du im Kundenbereich. Du kannst Hermes außerdem mit deinem eigenen KI-Assistenten verbinden und dort auch Aufgaben und Termine aus den Gesprächen abrufen. Was dein Tarif genau umfasst, steht auf der Preisseite.\n\nHermes sagt zu Beginn jedes Gesprächs, dass eine KI spricht. Das lässt sich nicht abschalten."
     },
     {
       "heading": "Vertragsschluss",
-      "text": "Die Tarife auf der Website sind noch kein bindendes Angebot. Du bestellst, indem du einen Tarif auswählst, ein Zahlungsmittel hinterlegst und die Buchung abschließt. Damit kommt der Vertrag zustande."
+      "text": "Die Tarife auf der Website sind noch kein bindendes Angebot. Du bestellst, indem du einen Tarif auswählst, ein Zahlungsmittel hinterlegst und die Buchung abschließt. Bis dahin kannst du deine Angaben auf der Bezahlseite prüfen und ändern. Mit dem Abschluss kommt der Vertrag zustande."
     },
     {
       "heading": "Preise und Zahlung",
-      "text": "- **Starter:** 4,99 € im Monat mit 30 Gesprächsminuten\n- **Pro:** 9,99 € im Monat mit 120 Gesprächsminuten\n\nFür die Einrichtung deiner Rufnummer kann einmalig eine Gebühr von 2,00 € anfallen. Den vollständigen Preis siehst du vor der Bestellung. Alle Preise sind Endpreise und enthalten die Umsatzsteuer, soweit sie anfällt.\n\nDer Monatspreis wird im Voraus fällig und über Stripe abgebucht. Schlägt eine Zahlung fehl, können wir den Zugang sperren, bis sie nachgeholt ist. Hermes nimmt dann keine Anrufe an."
+      "text": "- **Starter:** 4,99 € im Monat mit 30 Gesprächsminuten\n- **Pro:** 9,99 € im Monat mit 120 Gesprächsminuten\n\nBei der Buchung kommt einmalig eine Gebühr von 2,00 € für die Einrichtung deiner Rufnummer dazu. Den vollständigen Preis siehst du vor der Bestellung. Alle Preise sind Endpreise und enthalten die Umsatzsteuer, soweit sie anfällt.\n\nDer Monatspreis wird im Voraus fällig und über Stripe abgebucht. Schlägt eine Zahlung fehl, können wir den Zugang sperren, bis sie nachgeholt ist. Hermes nimmt dann keine Anrufe an und ruft niemanden an."
     },
     {
       "heading": "Gesprächsminuten",
-      "text": "Die Minuten gelten für den laufenden Abrechnungszeitraum und verfallen danach. Angenommene und ausgehende Anrufe zählen gleich. Werden die Minuten knapp, sagen wir dir Bescheid. Sind sie aufgebraucht, endet auch ein laufendes Gespräch, und Hermes telefoniert erst im nächsten Abrechnungszeitraum wieder. Einen automatischen Aufpreis gibt es nicht."
+      "text": "Die Minuten gelten für den laufenden Abrechnungszeitraum und verfallen danach. Angenommene und ausgehende Anrufe zählen gleich. Gezählt wird ab dem Abheben, jede angefangene Minute zählt als ganze Minute. Wie viele Minuten noch übrig sind, siehst du im Kundenbereich. Sind sie aufgebraucht, endet auch ein laufendes Gespräch, und Hermes telefoniert erst im nächsten Abrechnungszeitraum wieder. Einen automatischen Aufpreis gibt es nicht."
     },
     {
       "heading": "Laufzeit und Kündigung",
@@ -35,19 +35,19 @@
     },
     {
       "heading": "Start während der Widerrufsfrist",
-      "text": "Hermes startet direkt nach der Buchung. Deshalb verlangst du im Buchungsvorgang ausdrücklich, dass wir schon vor Ablauf der Widerrufsfrist beginnen. Dein Widerrufsrecht behältst du trotzdem; bei einem Widerruf zahlst du nur den Anteil, der auf die bis dahin erbrachte Leistung entfällt."
+      "text": "Hermes startet direkt nach der Buchung. Deshalb bittest du uns beim Buchen ausdrücklich, schon vor Ablauf der Widerrufsfrist zu beginnen. Widerrufen kannst du trotzdem; dann zahlst du nur den Anteil für die bis dahin erbrachte Leistung."
     },
     {
       "heading": "Was nicht erlaubt ist",
-      "text": "Du bist dafür verantwortlich, dass die Anrufe, die du beauftragst, zulässig sind. Nicht erlaubt sind:\n\n- Werbe- und Verkaufsanrufe, Umfragen, politische Werbung und Massenanrufe\n- belästigende, bedrohende oder täuschende Anrufe, auch das Vortäuschen einer fremden Identität\n- Notrufe\n- Gespräche, in denen Hermes über Menschen entscheidet oder sie bewertet, etwa bei Bewerbungen, Krediten, Versicherungen oder Prüfungen\n- Gespräche über Inhalte, die einer beruflichen Schweigepflicht unterliegen, zum Beispiel in Arztpraxen oder Kanzleien, solange wir dazu nichts gesondert vereinbart haben\n- jede andere rechtswidrige Nutzung\n\nGib nur Daten anderer Menschen an, die du angeben darfst und die für den Anruf nötig sind. Halte deine Zugangsdaten geheim."
+      "text": "Du bist dafür verantwortlich, dass die Anrufe, die du beauftragst, zulässig sind. Nicht erlaubt sind:\n\n- Werbe- und Verkaufsanrufe, Umfragen, politische Werbung und Massenanrufe\n- belästigende, bedrohende oder täuschende Anrufe, auch das Vortäuschen einer fremden Identität\n- Gespräche, in denen Hermes Menschen bewertet oder über sie entscheidet, zum Beispiel über Bewerber\n- jede andere rechtswidrige Nutzung\n\nGib nur Daten anderer Menschen an, die du angeben darfst und die für den Anruf nötig sind. Halte deine Zugangsdaten geheim."
     },
     {
       "heading": "Technische Grenzen",
-      "text": "Zum Schutz vor Missbrauch begrenzen wir, wie viele Anrufe pro Stunde möglich sind, wie oft dieselbe Nummer angerufen wird und in welche Länder Hermes anruft. Wir dürfen diese Grenzen anpassen, wenn der sichere Betrieb es erfordert und der vereinbarte Umfang deines Tarifs erhalten bleibt.\n\nHermes arbeitet mit Sprachmodellen und kann etwas falsch verstehen, falsch wiedergeben oder ein Ziel nicht erreichen. Prüfe wichtige Ergebnisse und Termine deshalb selbst.\n\n**Hermes kann keinen Notruf absetzen.** Ruf im Notfall mit deinem eigenen Telefon die 112 oder die 110 an."
+      "text": "Zum Schutz vor Missbrauch begrenzen wir, wie viele Anrufe pro Stunde möglich sind, wie oft dieselbe Nummer angerufen wird und in welche Länder Hermes anruft. Wir dürfen diese Grenzen anpassen, wenn der sichere Betrieb es erfordert und der vereinbarte Umfang deines Tarifs erhalten bleibt.\n\nHermes ist eine KI und kann sich irren. Prüfe wichtige Ergebnisse und Termine deshalb selbst.\n\n**Hermes kann keinen Notruf absetzen.** Ruf im Notfall mit deinem eigenen Telefon die 112 oder die 110 an."
     },
     {
       "heading": "Verfügbarkeit und Sperrung",
-      "text": "Wir halten Hermes möglichst durchgehend verfügbar, können das aber nicht garantieren. Wartung oder Störungen bei Telefonie- und Sprachdiensten können den Dienst unterbrechen. Deine gesetzlichen Rechte bei Mängeln bleiben unberührt.\n\nWir können deinen Zugang vorübergehend sperren, wenn du mit einer Zahlung in Verzug bist, wenn ein begründeter Verdacht auf Missbrauch besteht oder wenn die Sicherheit des Dienstes es erfordert. Wir sagen dir Bescheid, soweit wir das dürfen."
+      "text": "Wir halten Hermes möglichst durchgehend verfügbar, können das aber nicht garantieren. Wartung oder Störungen bei Telefonie- und Sprachdiensten können den Dienst unterbrechen. Deine gesetzlichen Rechte bei Mängeln bleiben unberührt.\n\nWir können deinen Zugang vorübergehend sperren, wenn du mit einer Zahlung in Verzug bist, wenn ein begründeter Verdacht auf Missbrauch besteht oder wenn die Sicherheit des Dienstes es erfordert. Den Grund teilen wir dir mit."
     },
     {
       "heading": "Haftung",
