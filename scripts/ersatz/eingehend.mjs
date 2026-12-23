@@ -105,14 +105,14 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
       return beende(anruf);
     }
     if (!(await binde(anruf, plan.token))) return folgeUmleitung(anruf, plan.umleitung);
-    if (!anruf.beendet) Object.assign(anruf, { timer: setTimeout(() => beende(anruf).catch(melde), elevenlabs.dauerFuerGespraech()) });
+    if (!anruf.beendet) Object.assign(anruf, { timer: setTimeout(() => beende(anruf).catch(melde), anruf.dauerMs) });
     return undefined;
   }
 
   return {
     starte({ from, to }) {
       if ([...anrufe.values()].filter((kandidat) => !kandidat.beendet).length >= HOECHSTENS_EINTRAEGE) return null;
-      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false, folgeNummer: 0 };
+      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false, folgeNummer: 0, dauerMs: elevenlabs.dauerFuerGespraech(from) };
       anrufe.set(anruf.sid, anruf);
       ablauf(anruf).catch((fehler) => {
         melde(fehler);

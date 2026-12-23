@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { say } from "../../src/telephony/directives.ts";
+import { say } from "../../src/begriffe/directives.ts";
 import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
 
 test("Klammer im Sprechtext: keine Anbieteranfrage, Azure-Text ohne Klammer, Nachbar-Direktive behaelt Audio", async () => {

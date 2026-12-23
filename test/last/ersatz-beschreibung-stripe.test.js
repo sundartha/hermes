@@ -98,6 +98,11 @@ const AUFRUFE = Object.freeze({
     checkoutStarten(ersatz, (await (await kundeAnlegen(ersatz)).json()).id),
   "GET /v1/checkout/sessions": (ersatz, { kunde }) =>
     stripe(ersatz, { pfad: offeneSitzungen(kunde) }),
+  "GET /v1/checkout/sessions/{session}": async (ersatz) => {
+    const kunde = (await (await kundeAnlegen(ersatz)).json()).id;
+    const sitzung = await (await checkoutStarten(ersatz, kunde)).json();
+    return stripe(ersatz, { pfad: `/v1/checkout/sessions/${encodeURIComponent(sitzung.id)}` });
+  },
   "POST /v1/checkout/sessions/{session}/expire": async (ersatz) => {
     const kunde = (await (await kundeAnlegen(ersatz)).json()).id;
     const sitzung = await (await checkoutStarten(ersatz, kunde)).json();
