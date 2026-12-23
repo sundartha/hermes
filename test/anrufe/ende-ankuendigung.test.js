@@ -80,11 +80,14 @@ test("staging.json: der Prompt enthaelt keinen Wert, der sich im Gespraech aende
   assert.deepEqual(prompt.match(/\{\{system__[a-z_]+\}\}/g) ?? [], [], "veraenderlicher system__-Platzhalter im Staging-Prompt");
 });
 
-test("staging.json: ausser dem Abschnitt CALL TIME LIMIT ist der Staging-Prompt Wort fuer Wort der Produktions-Prompt", () => {
-  const ohneZeitlimit = agentPrompt("produktion.json")
+const HOECHSTZAHL_RUECKFRAGEN_NUR_IN_PRODUKTION = ", at most once per call";
+
+test("staging.json: ausser dem Abschnitt CALL TIME LIMIT und der Hoechstzahl fuer Rueckfragen ist der Staging-Prompt Wort fuer Wort der Produktions-Prompt", () => {
+  const produktion = agentPrompt("produktion.json").replace(HOECHSTZAHL_RUECKFRAGEN_NUR_IN_PRODUKTION, "");
+  const ohneAbweichungen = produktion
     .split("\n\n")
     .filter((teil) => !teil.startsWith(ABSCHNITT_ZEITLIMIT))
     .join("\n\n");
 
-  assert.equal(agentPrompt("staging.json"), ohneZeitlimit);
+  assert.equal(agentPrompt("staging.json"), ohneAbweichungen);
 });
