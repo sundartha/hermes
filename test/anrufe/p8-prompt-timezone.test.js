@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, mitFesterUhr } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -11,8 +11,8 @@ const T_BERLIN = "t_berlin";
 const T_GARBAGE = "t_garbage";
 const T_NO_TZ = "t_no_tz";
 
-let systemPrompt, store;
-before(async () => {
+let systemPrompt;
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(
     db,
@@ -28,9 +28,8 @@ before(async () => {
     }),
   );
   await speicher.zustandNachladen();
-  store = await import("../../src/store.js");
   ({ systemPrompt } = await import("../../src/claude.js"));
-});
+}
 
 const nowLine = (prompt) => prompt.match(/Heute ist [^\n]+\./)?.[0];
 const call = (tenantId) => seedCall({ tenantId });

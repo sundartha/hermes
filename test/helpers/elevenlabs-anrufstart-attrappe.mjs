@@ -108,7 +108,7 @@ export async function sendeAnrufstartKoerper({
     consultAllowedForCall,
     lookupAvailableFor,
   });
-  return JSON.parse(JSON.stringify({ conversation_initiation_client_data: initInhaltFor(call) }));
+  return JSON.parse(JSON.stringify({ conversation_initiation_client_data: await initInhaltFor(call) }));
 }
 
 export async function sendeAnrufstart(args) {

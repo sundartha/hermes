@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -13,7 +13,7 @@ const NO_REPEAT_CLAUSE = "Wiederhole sie NICHT";
 const OWNER_NAME = "Jonas Beispiel";
 
 let systemPrompt, disclosureSentence;
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(
     db,
@@ -24,7 +24,7 @@ before(async () => {
   );
   await speicher.zustandNachladen();
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
-});
+}
 
 test("T-P2-09: disclosureSentence - fester Wortlaut + Tenant-ownerName (callerName ignoriert, G1)", async () => {
   const sentence = await disclosureSentence({

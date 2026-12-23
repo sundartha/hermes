@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -30,12 +30,12 @@ const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${
 const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
 
 let systemPrompt, disclosureSentence, toolDefs;
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
   await speicher.zustandNachladen();
   ({ systemPrompt, disclosureSentence, toolDefs } = await import("../../src/claude.js"));
-});
+}
 
 test("M1 kein mandate: keine SPIELRAUM-Sektion, Prompt deterministisch (reine Funktion des Calls)", async () => {
   const c = call({ direction: "outbound", language: "de" });

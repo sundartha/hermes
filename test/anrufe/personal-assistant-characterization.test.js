@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -14,7 +14,7 @@ const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${
 const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
 
 let systemPrompt, disclosureSentence, store;
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(
     db,
@@ -30,7 +30,7 @@ before(async () => {
   store = await import("../../src/store.js");
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
   await store.updateSettings(T_PERMISSIVE, { allowPersonalData: true, allowBankData: true });
-});
+}
 
 const EXPECTED_SP_DE_DEFAULT_OUT = `Du bist "Hermes", der persönliche KI-Telefonassistent von Jonas.
 Du telefonierst gerade LIVE. Heute ist ${NOW_TOKEN}.

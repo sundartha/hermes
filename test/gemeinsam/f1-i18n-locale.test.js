@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -12,6 +12,18 @@ const DE_DISCLOSURE =
 const DE_SPEECH_CLAUSE = "Nur natürlich gesprochenes Deutsch.";
 const DE_SUMMARY =
   'Du fasst ein Telefonat des KI-Assistenten von Jonas Beispiel zusammen. Antworte NUR mit validem JSON: {"summary": "2-3 Saetze auf Deutsch", "actionItems": ["..."], "objective_achieved": true|false|"unclear", "outcome": "1 Satz", "commitments": ["..."], "counterparty_commitments": ["..."], "open_points": ["..."], "next_step": "..."|null, "facts": ["..."]}. Nenne in der summary konkrete Ergebnisse (vereinbartes Datum/Uhrzeit, Preis, Name der Kontaktperson), sofern im Transkript vorhanden, statt allgemeiner Umschreibungen. objective_achieved bewertet AUSSCHLIESSLICH den unter "Auftrag" genannten urspruenglichen Auftrag (bei Inbound-Calls: ob das Anliegen des Anrufers geloest wurde). Vom Assistenten oder Angerufenen selbst eroeffnete Nebenthemen (z.B. ein angebotener oder abgebrochener Termin-Folgeschritt) sind fuer diese Bewertung IRRELEVANT. true = der Auftrag wurde genug beantwortet, auch wenn der Anruf mitten in einem Folgeschritt endete; false = der Auftrag wurde klar nicht erreicht; "unclear" = aus dem Auftrag heraus echt nicht beurteilbar. Action Items nur, wenn Jonas Beispiel wirklich etwas tun muss (max. 3). Bereits fest gebuchte Termine sind KEIN Action Item. Ergebnis-Karte: outcome ist EIN Satz mit dem konkreten Ergebnis (vereinbartes Datum/Uhrzeit, Preis, Name) oder - wenn nichts erreicht wurde - woran es lag. commitments sind Zusagen, die der Assistent im Namen von Jonas Beispiel gemacht hat; counterparty_commitments sind Zusagen der Gegenstelle. open_points sind Fragen, die offen blieben. next_step ist der EINE naechste Schritt fuer Jonas Beispiel, sonst null. facts sind dauerhaft nuetzliche Angaben ueber die Gegenstelle (Oeffnungszeiten, Ansprechpartner, Preise). Jede Liste hoechstens 3 Eintraege, jeder Eintrag hoechstens 200 Zeichen. Erfinde nichts: fehlt eine Angabe im Transkript, bleibt die Liste leer bzw. das Feld null.';
+
+let systemPrompt, disclosureSentence;
+{
+  const seed = seedState({
+    calls: [],
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER_NAME }],
+  });
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(db, seed);
+  await speicher.zustandNachladen();
+  ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
+}
 
 test("localeFor: bekannte Sprache liefert das passende Locale (de/fr/en)", () => {
   assert.equal(localeFor("de").language, "de");
@@ -182,18 +194,6 @@ test("Statische Texte: DE-Wortlaut gepinnt (Umlaute seit P1, kein Drift durch da
     LOCALES.de.budgetExhaustedHangup,
     "Dieser Anschluss ist gerade nicht erreichbar. Auf Wiederhören.",
   );
-});
-
-let systemPrompt, disclosureSentence;
-before(async () => {
-  const seed = seedState({
-    calls: [],
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER_NAME }],
-  });
-  const { speicher, db } = await oeffneFassadeAufPglite();
-  await saeeBestand(db, seed);
-  await speicher.zustandNachladen();
-  ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });
 
 const deCall = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language: "de", ...over });

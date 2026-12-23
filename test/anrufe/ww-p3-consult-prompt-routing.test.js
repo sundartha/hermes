@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, makeConfigOverrides } from ".././helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -28,7 +28,7 @@ const FULL_MANDATE = Object.freeze({
 
 let systemPrompt, config, withConfigOverrides;
 
-before(async () => {
+{
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -47,7 +47,7 @@ before(async () => {
   ({ config } = await import("../../src/config.ts"));
   ({ systemPrompt } = await import("../../src/claude.js"));
   ({ withConfigOverrides } = makeConfigOverrides(config));
-});
+}
 
 function callFor({
   language = "de",

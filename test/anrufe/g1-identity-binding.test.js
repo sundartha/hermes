@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -10,7 +10,7 @@ const B_FIRST = "Antonio";
 const B_FULL = "Antonio Fotiadis dos Santos Francisco";
 
 let systemPrompt, disclosureSentence;
-before(async () => {
+{
   const seed = seedState({
     calls: [],
     tenants: [
@@ -23,7 +23,7 @@ before(async () => {
   await speicher.zustandNachladen();
   await import("../../src/config.ts");
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
-});
+}
 
 const callFor = (tenantId, over = {}) => seedCall({ tenantId, direction: "outbound", ...over });
 
