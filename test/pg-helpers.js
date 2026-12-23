@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter, on, once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
+import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
 const AUSGABE_LETZTE_ZEILEN = 30;
@@ -274,17 +275,6 @@ async function startzeileAbwarten(ausgabe, ereignisse) {
   while (!STARTZEILE.test(ausgabe.text)) await once(ereignisse, "aenderung", { signal });
 }
 
-async function frageKind(child, auftrag) {
-  const id = randomUUID();
-  const antworten = on(child, "message", { signal: AbortSignal.timeout(KIND_FRIST_MS) });
-  child.send({ id, ...auftrag });
-  for await (const [antwort] of antworten) {
-    if (antwort.id !== id) continue;
-    if (antwort.fehler) throw new Error(antwort.fehler);
-    return antwort.ergebnis;
-  }
-}
-
 function ausgabeSammeln(child) {
   const ausgabe = { text: "" };
   const ereignisse = new EventEmitter();
@@ -329,11 +319,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     },
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
-    uhr: Object.freeze({
-      anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
-      vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
-      stellen: (zeitpunkt) => frageKind(child, { art: "uhrStellen", zeitpunkt }),
-    }),
+    uhr: uhrDesKindes(child),
     anfragen: Object.freeze({
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
       gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),

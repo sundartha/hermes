@@ -55,6 +55,8 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const billing = {
     createSetupCheckoutSession: async () => ({ url: "https://stripe.test/c/cs", sessionId: "cs_x" }),
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_URL, sessionId: "cs_x" }),
     createPortalSession: async ({ customerId }) => ({ url: `${PORTAL_URL_PRAEFIX}${customerId}` }),
   };

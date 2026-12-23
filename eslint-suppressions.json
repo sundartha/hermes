@@ -483,11 +483,6 @@
       "count": 1
     }
   },
-  "test/abrechnung/billing-subscribe.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
       "count": 6

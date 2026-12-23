@@ -11,9 +11,10 @@ const MS_JE_MINUTE = 60_000;
 const MS_JE_STUNDE = 3_600_000;
 const FENSTER_MINUTEN = 15;
 const FENSTER_SEKUNDEN = 900;
+const TAG_SEKUNDEN = 86_400;
 const VERSUCHE_JE_ANSCHLUSS = 10;
 const WIDERRUFE_JE_ADRESSE = 5;
-const WEBSITE = "https://sundartha.com";
+const WEBSITES = ["https://sundartha.com", "https://www.sundartha.com", "https://hermes-web-staging.onrender.com"];
 const FREMDE_SEITE = "https://fremd.example";
 const FREIGABE = "access-control-allow-origin";
 
@@ -73,7 +74,7 @@ test("Der 6. Widerruf derselben E-Mail-Adresse in 24 Stunden bekommt 429 und kei
   for (const schreibweise of [email, gross]) {
     const gesperrt = await widerrufe(hermes.srv, angaben({ email: schreibweise }));
     assert.equal(gesperrt.status, HTTP_TOO_MANY_REQUESTS, `gesperrt als ${schreibweise}`);
-    pruefeRetryAfter(gesperrt);
+    assert.ok(pruefeRetryAfter(gesperrt) <= TAG_SEKUNDEN, `höchstens einen Tag warten, war ${gesperrt.kopf("retry-after")}`);
   }
   assert.equal(hermes.mail.an(email).length, WIDERRUFE_JE_ADRESSE);
   assert.equal(hermes.mail.an(gross).length, 0);
@@ -92,7 +93,7 @@ const ANTWORTEN = [
   {
     fall: "angenommen",
     status: HTTP_OK,
-    senden: (origin) => widerrufe(hermes.srv, angaben({ email: "website-ok@kunde.example" }), { origin }),
+    senden: (origin) => widerrufe(hermes.srv, angaben({ email: `website-ok-${new URL(origin).hostname}@kunde.example` }), { origin }),
   },
   { fall: "ungültig", status: HTTP_BAD_REQUEST, senden: (origin) => widerrufe(hermes.srv, UNGUELTIG, { origin }) },
   {
@@ -106,14 +107,25 @@ const ANTWORTEN = [
   },
 ];
 
-for (const { fall, status, senden } of ANTWORTEN) {
-  test(`Unsere Website darf die Antwort lesen, eine fremde Seite nicht: ${fall}`, async () => {
-    const eigene = await senden(WEBSITE);
-    assert.equal(eigene.status, status);
-    assert.equal(eigene.kopf(FREIGABE), WEBSITE);
+function pruefeVary(antwort) {
+  const vary = (antwort.kopf("vary") ?? "").split(",").map((teil) => teil.trim().toLowerCase());
+  assert.ok(vary.includes("origin"), `Vary nennt Origin, damit kein Zwischenspeicher die Freigabe für eine andere Seite ausliefert, war ${antwort.kopf("vary")}`);
+}
 
+for (const { fall, status, senden } of ANTWORTEN) {
+  for (const website of WEBSITES) {
+    test(`Unsere Website ${website} darf die Antwort lesen: ${fall}`, async () => {
+      const eigene = await senden(website);
+      assert.equal(eigene.status, status);
+      assert.equal(eigene.kopf(FREIGABE), website);
+      pruefeVary(eigene);
+    });
+  }
+
+  test(`Eine fremde Seite darf die Antwort nicht lesen: ${fall}`, async () => {
     const fremde = await senden(FREMDE_SEITE);
     assert.equal(fremde.status, status);
     assert.equal(fremde.kopf(FREIGABE), null);
+    pruefeVary(fremde);
   });
 }
