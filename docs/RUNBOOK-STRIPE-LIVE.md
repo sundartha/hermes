@@ -33,7 +33,7 @@ Dashboard -> Produktkatalog -> Produkt anlegen (2x):
 | Produkt | Preis | Intervall | Waehrung |
 |---|---|---|---|
 | Hermes Starter | 4,99 EUR (= 499 Cents) | monatlich (recurring) | EUR (E1) |
-| Hermes Business | 9,99 EUR (= 999 Cents) | monatlich (recurring) | EUR (E1) |
+| Hermes Pro (intern `business`) | 9,99 EUR (= 999 Cents) | monatlich (recurring) | EUR (E1) |
 
 - Betraege MUESSEN zu `PLAN_CATALOG` in `src/begriffe/plans.ts` passen (amountCents 499/999) — der Katalog liest Stripe nicht, Uebereinstimmung ist Owner-Verantwortung.
 - Beide **`price_...`-IDs notieren** (Live-IDs, nicht die Test-IDs!).
@@ -190,6 +190,8 @@ Hermes legt das Portal nicht per API an.
 4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
    „Invoice history“) einschalten.
    Prüfschritt: Karte wechseln, alte Rechnung öffnen.
+   Unter „Customer information“ bleibt „Tax ID“ aus: Hermes ist nur für Privatkunden,
+   der Checkout fragt deshalb auch keine USt-IdNr. ab.
 5. **Nichtzahlung**: Unter Revenue Recovery (Retries, „Subscription status“) das Abo
    nach gescheiterten Zahlungsversuchen nach 3 Tagen kündigen lassen.
    Prüfschritt: Im Testmodus mit einer Testuhr oder Karte `4000 0000 0000 0341`
@@ -236,4 +238,5 @@ dahin koennen Probebuchungen dort scheitern.
 Mandant, Tarif, Preis und Kunde. Wer kurz vor dem Deploy eine Bezahlseite
 geoeffnet hat und danach denselben Tarif erneut oeffnet, wird von Stripe
 abgewiesen, bis der Schluessel verfaellt (fruehestens nach 24 Stunden). Das ist
-einmalig und wird hingenommen.
+einmalig und wird hingenommen. Das gilt bei jedem Deploy, der die Felder oder Texte
+der Bezahlseite ändert, auch beim Entfernen der USt-IdNr.-Abfrage.

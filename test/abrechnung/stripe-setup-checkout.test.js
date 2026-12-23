@@ -394,7 +394,6 @@ const STEUERFELDER = {
   billing_address_collection: "required",
   "customer_update[address]": "auto",
   "customer_update[name]": "auto",
-  "tax_id_collection[enabled]": "true",
 };
 
 function werteVon(body, felder) {
@@ -406,7 +405,7 @@ test("Stripe-Anfrage: Buchung ohne Einrichtungsposition und ohne locale lässt S
   assert.deepEqual(
     werteVon(body, STEUERFELDER),
     STEUERFELDER,
-    "Stripe berechnet die Steuer, fragt Rechnungsadresse und USt-IdNr. ab und speichert Adresse und Name am Kunden",
+    "Stripe berechnet die Steuer, fragt die Rechnungsadresse ab und speichert Adresse und Name am Kunden",
   );
 });
 

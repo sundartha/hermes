@@ -182,6 +182,32 @@ for (const [sprache, wortlaut] of ZUSTIMMUNG_JE_SPRACHE) {
   });
 }
 
+test("Hermes ist nur für Privatkunden: die Bezahlseite fragt weder USt-IdNr. noch Firmennamen ab", async () => {
+  await mitApp("ohne_abo", async (app, stripe) => {
+    const res = await bezahlen(app, { plan: "starter", sprache: "de" });
+    assert.equal(res.status, 200, res.body);
+    const firmenfelder = [...einzigeSession(stripe).keys()].filter((feld) => /^(tax_id_collection|name_collection|custom_fields)/.test(feld));
+    assert.deepEqual(firmenfelder, [], "kein Feld auf der Bezahlseite lädt Firmen zum Kauf ein");
+  });
+});
+
+const NUR_PRIVAT_JE_SPRACHE = [
+  ["de", /privat.*nicht für ein Unternehmen/],
+  ["en", /private.*not for a business/],
+];
+
+for (const [sprache, nurPrivat] of NUR_PRIVAT_JE_SPRACHE) {
+  test(`Bezahlseite in Sprache ${sprache}: mit dem Pflicht-Häkchen bestätigt der Kunde, dass er Hermes nur privat nutzt`, async () => {
+    await mitApp("ohne_abo", async (app, stripe) => {
+      const res = await bezahlen(app, { plan: "starter", sprache });
+      assert.equal(res.status, 200, res.body);
+      const felder = einzigeSession(stripe);
+      assert.equal(felder.get("consent_collection[terms_of_service]"), "required", "ohne Häkchen kein Kauf");
+      assert.match(felder.get("custom_text[terms_of_service_acceptance][message]") ?? "", nurPrivat);
+    });
+  });
+}
+
 for (const zustand of ["aktiv", "zahlung_offen"]) {
   test(`Kunde mit laufendem Abo (${zustand}) klickt Abonnieren: Kundenportal statt zweiter Checkout-Session`, async () => {
     await mitApp(zustand, async (app, stripe) => {
