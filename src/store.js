@@ -26,7 +26,6 @@ async function createPgBackend() {
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
   const {
     makePgStore,
-    einstellungenNachladenVon,
     mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
@@ -58,7 +57,6 @@ async function createPgBackend() {
     return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
-  const einstellungenNachladen = (tenantId) => einstellungenNachladenVon(store.load(), tenantId);
   return {
     ...store,
     poolZustand,
@@ -99,7 +97,6 @@ async function createPgBackend() {
     starteInstanzTakt,
     rolleVorhanden,
     zustandNachladen: () => store.init(),
-    einstellungenNachladen,
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
   };
@@ -247,7 +244,6 @@ export const {
   starteInstanzTakt,
   rolleVorhanden,
   zustandNachladen,
-  einstellungenNachladen,
   anrufpauseGelesen,
   mandantSperreGelesen,
   stammdatenSchreiben,
@@ -359,7 +355,6 @@ export const {
   zaehleAnrufeSeit,
   updateSettings,
   resolveProfile,
-  listProfiles,
   setProfile,
   deleteProfile,
   tenantContext,

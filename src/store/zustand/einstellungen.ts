@@ -1,5 +1,4 @@
 import { defaultSettings } from "../leerzustaende.js";
-import { sanitizeProfile, resolveProfileFrom } from "../../begriffe/profil.ts";
 import { PERSONA_STYLE_IDS } from "../../i18n/locales.ts";
 import { hasInboundNotice } from "../../i18n/inbound-notice.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
@@ -7,22 +6,15 @@ import type { MandantRef } from "./grundzugriffe.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 type Einstellungen = Record<string, unknown>;
-type Profil = Record<string, unknown>;
 type Pruefung = (wert: unknown) => boolean;
 
 export interface EinstellungenZustand {
-  settings: Record<string, Einstellungen>;
-  profiles: Record<string, Profil>;
   subIndex?: Record<string, string>;
   tenants?: MandantRef[];
 }
 
 interface Neuer {
   value: unknown;
-}
-
-export function settingsFor(state: EinstellungenZustand, tenantId: string): Einstellungen {
-  return (state.settings[tenantId] ??= defaultSettings());
 }
 
 function resolveOptionalEnumOverride(
@@ -69,21 +61,6 @@ export function einstellungenPatch(
   return { settings, changed };
 }
 
-export function updateSettings(
-  state: EinstellungenZustand,
-  tenantId: string,
-  patch?: Einstellungen | null,
-): { settings: Einstellungen; changed: string[] } {
-  const target = settingsFor(state, tenantId);
-  const { settings, changed } = einstellungenPatch(target, patch);
-  Object.assign(target, settings);
-  return { settings: target, changed };
-}
-
-export function resolveProfile(state: EinstellungenZustand, tenantId: string | null): unknown {
-  return resolveProfileFrom(tenantId, tenantId ? state.profiles[tenantId] : undefined);
-}
-
 const subIndexOf = (state: EinstellungenZustand) => state.subIndex ?? {};
 
 export function bindSubToTenant(state: EinstellungenZustand, sub: string | null, tenantId: string | null): void {
@@ -97,22 +74,6 @@ export function resolveTenant(state: EinstellungenZustand, idpSubject: string | 
   if (merged) return merged;
   const tenant = tenantsOf(state).find((tenantEntry) => tenantEntry.idpSubject === idpSubject);
   return tenant ? tenant.id : null;
-}
-
-export function listProfiles(state: EinstellungenZustand): Record<string, Profil> {
-  return state.profiles;
-}
-
-export function setProfile(state: EinstellungenZustand, tenantId: string, patch: Profil): { profile: Profil | undefined; changed: string[] } {
-  const clean = sanitizeProfile(patch);
-  state.profiles[tenantId] = { ...(state.profiles[tenantId] ?? {}), ...clean };
-  return { profile: state.profiles[tenantId], changed: Object.keys(clean) };
-}
-
-export function deleteProfile(state: EinstellungenZustand, tenantId: string): boolean {
-  if (!(tenantId in state.profiles)) return false;
-  Reflect.deleteProperty(state.profiles, tenantId);
-  return true;
 }
 
 export function neueBenachrichtigung({
