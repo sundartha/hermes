@@ -1,3 +1,5 @@
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
 const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
 const ARTEN = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe"]);
@@ -19,7 +21,6 @@ const LOESCHEN_UEBERGABE_SQL = `${ANRUF_SPERREN_SQL}
 DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id = anruf.tenant_id AND f.art = 'uebergabe'`;
 const FEHLERSERIE_SQL =
   "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
-const KONTEXT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 
 const JETZT = "COALESCE($4::timestamptz, now())";
 const holenSql = (mitFremden) => `WITH kandidaten AS (
@@ -58,27 +59,14 @@ function pruefeArt(art) {
   if (!ARTEN.includes(art)) throw new Error(`unbekannte Frist: ${art}`);
 }
 
-export async function imMandantenArbeit(client, tenantId, arbeit) {
-  await client.query("BEGIN");
-  try {
-    await client.query(KONTEXT_SQL, [tenantId]);
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK");
-    throw fehler;
-  }
-}
-
 export const imMandanten = (client, tenantId, anweisung) =>
-  imMandantenArbeit(client, tenantId, async () => (await client.query(...anweisung)).rows);
+  imMandantenArbeit(client, { tenantId }, async () => (await client.query(...anweisung)).rows);
 
 export function macheFristenSql({ runner, einreihen, besitzLage }) {
   return {
     setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
       einreihen((client) =>
-        imMandantenArbeit(client, tenantId, async () => {
+        imMandantenArbeit(client, { tenantId }, async () => {
           const { rows } = await client.query(SETZEN_HOECHSTDAUER_SQL, [tenantId, callId, maxDurationS]);
           if (rows[0]) await client.query(EINTRAGEN_HOECHSTDAUER_SQL, [rows[0].id, rows[0].tenant_id, faelligAt, rows[0].instanz]);
         }),

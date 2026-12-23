@@ -5,7 +5,7 @@ import { mock, test } from "node:test";
 import { pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
+import { speicherMitNummern, warteBis } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 
@@ -41,13 +41,9 @@ function anrufAuftrag(callId = "call_k5b_1") {
   return { kind: ANRUFSTART, payload: { callId }, idempotencyKey: callId };
 }
 
-function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = false, gesehen = [] }) {
-  const state = {
-    numbers: [{ id: NUMBER_ID, tenantId: TENANT, status: "provisioning", e164: null, country: "DE" }],
-    provisioningJobs: [],
-  };
+function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = false, gesehen = [], store = { load: () => ({ numbers: [], provisioningJobs: [] }), save() {} } }) {
   return makeProvisioningOrchestrator({
-    store: { load: () => state, save() {} },
+    store,
     config: withConfigNamespaces({
       ...OHNE_EL_ZUGANG,
       paymentEnabled: false,
@@ -143,10 +139,12 @@ test("K5b-1-d: der Anrufstart-Takt startet den Auftrag nach 2 s, auch ohne Provi
 
 test("K5b-1-e: der Nummernkauf-Takt arbeitet nur Nummernaufträge ab, der Anrufauftrag bleibt für seinen Takt", async (t) => {
   const umgebung = await pgBossUmgebung(t);
+  const { store } = await speicherMitNummern({ numbers: [{ id: NUMBER_ID, tenantId: TENANT, status: "provisioning" }] });
   takteSimulieren(t);
   const anrufe = [];
   const kaeufe = [];
   const orchestrator = baueOrchestrator({
+    store,
     queue: umgebung.queue,
     anrufstartHandler: (job) => anrufe.push(job.payload.callId),
     provisioningEnabled: true,

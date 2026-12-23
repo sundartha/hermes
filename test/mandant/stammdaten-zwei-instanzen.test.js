@@ -39,8 +39,23 @@ async function zweiInstanzen(vorQuery) {
 }
 
 const LOESCHUNG_DER_ANRUFE = /DELETE FROM call WHERE tenant_id/;
+const TRANSAKTIONSENDE = new Set(["COMMIT", "ROLLBACK"]);
+
+function transaktionen(abfragen) {
+  const liste = [];
+  let offen = null;
+  for (const text of abfragen) {
+    if (text === "BEGIN") offen = [];
+    else if (TRANSAKTIONSENDE.has(text) && offen) {
+      liste.push(offen);
+      offen = null;
+    } else if (offen) offen.push(text);
+  }
+  return offen ? [...liste, offen] : liste;
+}
+
 const speicherTransaktionen = (abfragen) =>
-  abfragen.filter((text, stelle) => text === "BEGIN" && !LOESCHUNG_DER_ANRUFE.test(abfragen[stelle + 1] ?? "")).length;
+  transaktionen(abfragen).filter((inhalt) => !inhalt.some((text) => LOESCHUNG_DER_ANRUFE.test(text))).length;
 
 const zeile = async (tenantId) => (await gemeinsam.query(STAMMDATEN_SQL, [tenantId])).rows[0];
 const nameSetzen = (speicher, tenantId) =>

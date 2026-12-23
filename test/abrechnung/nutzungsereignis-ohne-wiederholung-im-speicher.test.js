@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { legeMandantAn, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_ohne_wiederholung";
 const MELDUNG = "Nutzungsereignis nicht gespeichert";
 const IDS_SQL = "SELECT id FROM usage_event ORDER BY id";
 
-const minute = (menge = 1) => ({
+const minute = (id, menge = 1) => ({
+  id,
   tenantId: MANDANT,
   callId: null,
   kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -36,55 +37,39 @@ async function beiAusfall(runner, arbeit) {
   }
 }
 
-async function nachAusfallAlleWegeLaufen(store) {
-  const eigenes = store.recordUsageEvent(minute(2));
-  await store.drainFlushes();
-  await store.nutzungsereignisseNachladen(MANDANT);
+async function nachAusfallWeiterBuchen(store, runner) {
+  const eigenes = store.recordUsageEvent(minute("ue_nach_ausfall", 2));
+  await bisDatenbankRuhig(runner);
+  await store.recordUsageEventBestaetigt(minute("ue_nach_ausfall_bestaetigt", 2));
   return eigenes;
 }
 
 test("Scheitert das Pflicht-Schreiben, bekommt der Aufrufer den Fehler und spaeteres Buchen schreibt das Ereignis nicht nach", async () => {
   const { store, runner, ids } = await bereit();
-  const { recordUsageEventBestaetigt } = pflichtSchreibwegeVon(store);
-  const verloren = await beiAusfall(runner, async (wiederherstellen) => {
-    await assert.rejects(recordUsageEventBestaetigt(minute()), { message: MELDUNG });
-    wiederherstellen();
-    return store.load().usageEvents[0];
-  });
-  const eigenes = await nachAusfallAlleWegeLaufen(store);
-  assert.deepEqual(await ids(), [eigenes.id]);
-  assert.notEqual(verloren.id, eigenes.id);
-});
-
-test("Nachladen schreibt ein gescheitertes Pflicht-Ereignis nicht aus dem Speicher nach", async () => {
-  const { store, runner, ids } = await bereit();
-  const { recordUsageEventBestaetigt } = pflichtSchreibwegeVon(store);
   await beiAusfall(runner, async (wiederherstellen) => {
-    await assert.rejects(recordUsageEventBestaetigt(minute()), { message: MELDUNG });
+    await assert.rejects(store.recordUsageEventBestaetigt(minute("ue_verloren")), { message: MELDUNG });
     wiederherstellen();
   });
-  await store.nutzungsereignisseNachladen(MANDANT);
-  assert.deepEqual(await ids(), []);
+  const eigenes = await nachAusfallWeiterBuchen(store, runner);
+  assert.deepEqual(await ids(), [eigenes.id, "ue_nach_ausfall_bestaetigt"].sort());
 });
 
-test("Ein gescheitertes Buchen ueber recordUsageEvent wird weder beim naechsten Buchen noch beim Nachladen nachgeschrieben", async () => {
+test("Ein gescheitertes Buchen ueber recordUsageEvent wird beim naechsten Buchen nicht nachgeschrieben", async () => {
   const { store, runner, ids } = await bereit();
   const verloren = await beiAusfall(runner, async (wiederherstellen) => {
-    const ereignis = store.recordUsageEvent(minute());
+    const ereignis = store.recordUsageEvent(minute("ue_verloren_ohne_bestaetigung"));
+    await bisDatenbankRuhig(runner);
     await store.drainFlushes();
     wiederherstellen();
     return ereignis;
   });
-  const eigenes = store.recordUsageEvent(minute(2));
-  await store.drainFlushes();
-  await store.nutzungsereignisseNachladen(MANDANT);
-  assert.deepEqual(await ids(), [eigenes.id]);
+  const eigenes = await nachAusfallWeiterBuchen(store, runner);
+  assert.deepEqual(await ids(), [eigenes.id, "ue_nach_ausfall_bestaetigt"].sort());
   assert.notEqual(verloren.id, eigenes.id);
 });
 
 test("Ein gelungenes Pflicht-Schreiben steht in der Tabelle", async () => {
   const { store, ids } = await bereit();
-  await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt(minute());
-  const [ereignis] = store.load().usageEvents;
-  assert.deepEqual(await ids(), [ereignis.id]);
+  await store.recordUsageEventBestaetigt(minute("ue_gelungen"));
+  assert.deepEqual(await ids(), ["ue_gelungen"]);
 });

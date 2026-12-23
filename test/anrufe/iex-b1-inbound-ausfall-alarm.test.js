@@ -13,7 +13,7 @@ import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE } from "../../src/telephony/outa
 import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { INBOUND_EL_GRUND } from "../../src/elevenlabs/inbound-uebergabe-gescheitert.ts";
+import { INBOUND_EL_GRUND } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { BASE_ENV, seedCall } from "../helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";

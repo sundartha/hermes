@@ -7,13 +7,14 @@ import { test } from "node:test";
 import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
+import { markProvisioningJob } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, ROOT, elFakeFuerStart, makeConfigOverrides } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, auftraegeIn, makePgTestStore } from "../pg-helpers.js";
 import { EREIGNIS_HEILUNG, JETZT, MANDANT_A, MS_JE_MINUTE, abzugMit, ereignisStoerung, kindAnbinden, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
@@ -70,10 +71,14 @@ function mitMietnummer({ speicher }) {
   speicher.save();
 }
 
-function mitErsatznummer({ speicher }) {
+const MIETE_ANLEGEN_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, occurred_at)
+  VALUES ($1, $2, NULL, $3, 'number_month', 1, $4, $5)`;
+
+async function mitErsatznummer({ speicher, db }) {
   const zustand = speicher.load();
   zustand.numbers.push(aktiveNummer("num_alt", "+14155550101"));
-  speicher.recordUsageEvent({ id: miete("num_alt").id, tenantId: MANDANT_A, numberId: "num_alt", kind: "number_month", quantity: 1, costCents: MIETE_CENT, occurredAt: JETZT });
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT_A]);
+  await db.query(MIETE_ANLEGEN_SQL, [miete("num_alt").id, MANDANT_A, "num_alt", MIETE_CENT, JETZT]);
   zustand.numbers.push(aktiveNummer("num_ersatz", "+14155550102"));
   zustand.provisioningJobs.push(auftrag("job_tausch", "num_ersatz", { kind: NUMBER_SWAP_JOB, idempotencyKey: "tausch_num_alt", status: "done" }));
   speicher.save();
@@ -238,7 +243,6 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   store.save();
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const einreihen = t.mock.method(queue, "enqueue");
-  const protokoll = [];
   const bestaetigung = () => (ablehnung ? Promise.reject(ablehnung) : Promise.resolve());
   const abgelehnt = ablehnung && { status: "rejected", reason: ablehnung };
   const orchestrator = makeProvisioningOrchestrator({
@@ -261,7 +265,7 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
     recordProvisioningJob: () => {
       throw new Error("Testaufbau: der Auftrag entsteht in der Datenbank");
     },
-    markProvisioningJob: (_zustand, _id, status) => protokoll.push(status),
+    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((eintrag) => eintrag.id === id) ?? null,
   });
@@ -271,7 +275,8 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
     const [eingereiht] = einreihen.mock.calls;
     const jobId = eingereiht.result;
     const { rows } = await db.query("SELECT status FROM number WHERE tenant_id = $1 AND id = $2", [BOOTSTRAP_TENANT_ID, "num_job"]);
-    return { job: queue.jobStatus(jobId), protokoll, nummer: rows[0] };
+    const auftraege = await auftraegeIn(db);
+    return { job: queue.jobStatus(jobId), auftraege: auftraege.map(({ status }) => status), nummer: rows[0] };
   }
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
   return { orchestrator, lauf, meldungen };
@@ -280,14 +285,14 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
 test("Lehnt das Bestätigen ab, ist der Queue-Auftrag nicht erledigt, die gekaufte Nummer ist gesichert", async (t) => {
   const { lauf, meldungen } = await orchestratorMitBeleg(t, { ablehnung: new Error(NICHT_GESPEICHERT) });
 
-  assert.deepEqual(await lauf(), { job: "failed", protokoll: ["done"], nummer: { status: "active" } });
+  assert.deepEqual(await lauf(), { job: "failed", auftraege: ["done"], nummer: { status: "active" } });
   assert.deepEqual(meldungen(), [["[provision-worker] Monatsbeleg fehlgeschlagen:", NICHT_GESPEICHERT]]);
 });
 
 test("Gelingt das Bestätigen, ist der Queue-Auftrag erledigt und der Takt meldet die gebuchte Nummer", async (t) => {
   const { orchestrator, lauf, meldungen } = await orchestratorMitBeleg(t);
 
-  assert.deepEqual(await lauf(), { job: "done", protokoll: ["done"], nummer: { status: "active" } });
+  assert.deepEqual(await lauf(), { job: "done", auftraege: ["done"], nummer: { status: "active" } });
   assert.deepEqual(await orchestrator.settleDueNumberMonthMeters(), { gebucht: 1 });
   assert.deepEqual(meldungen(), []);
 });

@@ -87,13 +87,32 @@ function schemaVorlageHolen() {
   return schemaVorlage;
 }
 
+const offeneArbeitJeLaeufer = new WeakMap();
+
+export async function bisDatenbankRuhig(runner) {
+  const offen = offeneArbeitJeLaeufer.get(runner);
+  if (!offen) throw new Error("bisDatenbankRuhig: Laeufer stammt nicht aus makePgTestStore");
+  do {
+    await new Promise((weiter) => setImmediate(weiter));
+    await Promise.allSettled([...offen]);
+  } while (offen.size);
+}
+
 export async function makePgTestStore() {
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await schemaVorlageHolen());
+  const offen = new Set();
   const runner = {
-    withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
+    withClient: (fn) => {
+      const lauf = Promise.resolve(fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }));
+      offen.add(lauf);
+      const fertig = () => offen.delete(lauf);
+      lauf.then(fertig, fertig);
+      return lauf;
+    },
   };
+  offeneArbeitJeLaeufer.set(runner, offen);
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
   store.withStoreLock = macheSpeicherSperre();
@@ -101,6 +120,34 @@ export async function makePgTestStore() {
   Object.assign(store, zustandsFunktionen(store));
   await store.init();
   datenbankJeSpeicher.set(store, db);
+  return { store, db, runner };
+}
+
+export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
+  for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
+    await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
+  for (const { id, tenantId, status, country = null, e164 = null } of numbers) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
+  }
+  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}` } of provisioningJobs) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await db.query(
+      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key) VALUES ($1, $2, $3, 'provision_number', $4, $5)",
+      [id, tenantId, numberId, status, idempotencyKey],
+    );
+  }
+}
+
+export const auftraegeIn = async (db) =>
+  (await db.query("SELECT id, status, last_error FROM provisioning_job ORDER BY id")).rows.map((zeile) => ({ id: zeile.id, status: zeile.status, lastError: zeile.last_error }));
+
+export const nummernIn = async (db) => (await db.query("SELECT id, status, e164 FROM number ORDER BY id")).rows.map((zeile) => ({ ...zeile }));
+
+export async function speicherMitNummern(bestand) {
+  const { store, db, runner } = await makePgTestStore();
+  await legeNummernAn(db, bestand);
+  await store.init();
   return { store, db, runner };
 }
 
@@ -122,7 +169,6 @@ export const mandantSperreGelesenVon = (zustand, tenantId) =>
 
 export const nutzungAuffrischenVon = (zustand, tenantId) =>
   pgSpeicher.nutzungAuffrischenVon(zustand, tenantId);
-export const pflichtSchreibwegeVon = (speicher) => pgSpeicher.pflichtSchreibwegeVon(speicher);
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
 export { BOOTSTRAP_TENANT_ID };
@@ -291,6 +337,11 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     anfragen: Object.freeze({
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
       gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),
+    }),
+    stoeren: Object.freeze({
+      mitFehler: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "fehler" }),
+      haengend: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "haengen" }),
+      aufheben: () => frageKind(child, { art: "anfragenFreigeben" }),
     }),
     speichern: Object.freeze({
       anhalten: () => frageKind(child, { art: "speichernAnhalten" }),

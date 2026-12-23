@@ -4,7 +4,7 @@ import http from "node:http";
 import express from "express";
 import { DOMESTIC_TEST_NUMBER, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
+import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { billThunk } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
@@ -227,6 +227,14 @@ function speicherMitGates({ numbers }) {
   const nummer = (eintrag) => ({ ...eintrag, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" });
   return mitSperreGelesen({
     ...speicher,
+    kunde: async () => ({
+      ownerName: OWNER_NAME,
+      firstName: OWNER_NAME,
+      country: "DE",
+      privateNumber: null,
+      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false },
+      settings: { allowResearch: false },
+    }),
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({ numbers: numbers.map(nummer) }),

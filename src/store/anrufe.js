@@ -1,10 +1,11 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { MENGE_SQL, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
+import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
+import { imMandanten } from "./fristen-sql.js";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
     AND ($3::text IS NULL OR requested_by = $3) AND ($4::text IS NULL OR to_e164 = $4)`;
@@ -60,18 +61,6 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-async function ohneFrist(client, arbeit, verwerfen) {
-  await client.query("BEGIN");
-  try {
-    const ergebnis = await arbeit(client);
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch((rueckFehler) => verwerfen?.(rueckFehler));
-    throw fehler;
-  }
-}
-const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
 const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
@@ -160,20 +149,21 @@ async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetention
   const grenzen = [GRENZE(retentionDays), GRENZE(diagnosticRetentionDays), GRENZE(evidenceRetentionDays)];
   const { rows: mandanten } = await client.query(MANDANTEN_SQL);
   for (const { id } of mandanten) {
-    await client.query(KONTEXT_SQL, [id]);
-    const zaehle = async (sql, grenze) => {
-      const { rows } = await client.query(sql, [id, grenze]);
-      return rows[0].anzahl;
-    };
-    if (retentionDays > 0) summe.actionItems += await zaehle(AUFBEWAHREN_AKTIONSPUNKTE_SQL, grenzen[0]);
-    if (retentionDays > 0) {
-      const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, [id, grenzen[0]]);
-      summe.calls += rows.length;
-      summe.kennungen.push(...rows.map((zeile) => zeile.id));
-    }
-    if (retentionDays > 0) summe.notifications += await zaehle(AUFBEWAHREN_MELDUNGEN_SQL, grenzen[0]);
-    summe.diagnosticTranscripts += await zaehle(AUFBEWAHREN_DIAGNOSE_SQL, grenzen[1]);
-    summe.resultEvidence += await zaehle(AUFBEWAHREN_BELEGE_SQL, grenzen[2]);
+    await imMandantenArbeit(client, { tenantId: id }, async () => {
+      const zaehle = async (sql, grenze) => {
+        const { rows } = await client.query(sql, [id, grenze]);
+        return rows[0].anzahl;
+      };
+      if (retentionDays > 0) summe.actionItems += await zaehle(AUFBEWAHREN_AKTIONSPUNKTE_SQL, grenzen[0]);
+      if (retentionDays > 0) {
+        const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, [id, grenzen[0]]);
+        summe.calls += rows.length;
+        summe.kennungen.push(...rows.map((zeile) => zeile.id));
+      }
+      if (retentionDays > 0) summe.notifications += await zaehle(AUFBEWAHREN_MELDUNGEN_SQL, grenzen[0]);
+      summe.diagnosticTranscripts += await zaehle(AUFBEWAHREN_DIAGNOSE_SQL, grenzen[1]);
+      summe.resultEvidence += await zaehle(AUFBEWAHREN_BELEGE_SQL, grenzen[2]);
+    });
   }
   return summe;
 }
@@ -194,15 +184,7 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-export function uebernehmeGebuchtes(gebucht, zeile) {
-  try {
-    gebucht(zeileZuNutzungsereignis(zeile));
-  } catch (err) {
-    console.error(GEBUCHT_FEHLER, err.message);
-  }
-}
-
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -211,20 +193,14 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     if (!changed) return { call, geschrieben: false };
     const schreibeZeile = async (client) => {
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
-      if (rows.length > 0) return { geschrieben: true, vorhanden: true, ereignis: tabelle[art].bucht && rows[0].kind ? rows[0] : null };
+      if (rows.length > 0) return { geschrieben: true, vorhanden: true };
       const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
       return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
     };
-    const mitKontext = (arbeit) =>
-      einreihen(async (client) => {
-        await client.query(KONTEXT_SQL, [call.tenantId]);
-        return arbeit(client);
-      });
-    const { geschrieben, vorhanden, ereignis } = tabelle[art].bucht
-      ? await mitKontext((client) => ohneFrist(client, schreibeZeile))
-      : await mitKontext(schreibeZeile);
+    const { geschrieben, vorhanden } = await einreihen((client) =>
+      imMandantenArbeit(client, { tenantId: call.tenantId }, schreibeZeile),
+    );
     if (!vorhanden) zeileFehlt(callId);
-    if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
     return { call, geschrieben };
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
@@ -255,36 +231,32 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
       const zeile = { id: callId, transcript: [] };
       ops.addTranscript({ calls: [zeile] }, callId, role, text);
       const [segment] = zeile.transcript;
-      await einreihen(async (client) => {
-        await client.query(KONTEXT_SQL, [call.tenantId]);
-        await client.query(TRANSKRIPT_ANHAENGEN_SQL, [callId, call.tenantId, segment.role, segment.text, segment.at]);
-      });
+      await einreihen((client) =>
+        imMandantenArbeit(client, { tenantId: call.tenantId }, () =>
+          client.query(TRANSKRIPT_ANHAENGEN_SQL, [callId, call.tenantId, segment.role, segment.text, segment.at]),
+        ),
+      );
       return segment;
     },
     transkriptLoeschen: (_state, callId) =>
       einreihen(async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
-        await client.query(KONTEXT_SQL, [call.tenantId]);
-        await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId]);
+        await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId]));
       }),
     mandantLoeschen: (tenantId) =>
-      einreihen(async (client, verwerfen) => {
-        await client.query(KONTEXT_SQL, [tenantId]);
-        return ohneFrist(client, async (verbindung) => {
+      einreihen((client, verwerfen) =>
+        imMandantenArbeit(client, { tenantId, verwerfen }, async (verbindung) => {
           const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
           Object.assign(zaehlung, await mandantPostfachLoeschen(verbindung, tenantId));
           return zaehlung;
-        }, verwerfen);
-      }),
+        }),
+      ),
     aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant(client, fristen)),
     gedaechtnis: async (state, tenantId, e164) => {
       if (!ops.callMemoryAllowed(state, tenantId, e164)) return [];
       const gelesen = await runner
-        .withClient(async (client) => {
-          await client.query(KONTEXT_SQL, [tenantId]);
-          return (await client.query(GEDAECHTNIS_SQL, [tenantId, e164])).rows;
-        })
+        .withClient((client) => imMandanten(client, tenantId, [GEDAECHTNIS_SQL, [tenantId, e164]]))
         .catch((err) => {
           console.error(GEDAECHTNIS_FEHLER, err.message);
           return [];
@@ -293,21 +265,15 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     },
     zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
-      return runner.withClient(async (client) => {
-        await client.query(KONTEXT_SQL, [tenantId]);
-        const { rows } = await client.query(ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]);
-        return rows[0].anzahl;
-      });
+      const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));
+      return rows[0].anzahl;
     },
   };
 }
 
 function macheZaehlerSql({ einreihen, lese }) {
   const zeileAendern = (tenantId, sql, werte) =>
-    einreihen(async (client) => {
-      await client.query(KONTEXT_SQL, [tenantId]);
-      return client.query(sql, werte);
-    });
+    einreihen((client) => imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte)));
   const zaehler = (art) => async (state, callId) => {
     const { sql } = ZAEHLER[art];
     const call = await lese(callId);

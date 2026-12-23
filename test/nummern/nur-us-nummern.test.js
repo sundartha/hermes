@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, nummernIn, speicherMitNummern } from "../pg-helpers.js";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { config } from "../../src/config.ts";
@@ -62,17 +62,8 @@ for (const land of ANGEFRAGTE_LAENDER) {
     const vorher = config.provisioning.provisioningCountry;
     config.provisioning.provisioningCountry = PLATTFORMLAND;
     try {
-      const { store } = await makePgTestStore();
-      await store.ensureTenant(TENANT);
-      const state = store.load();
-      state.tenants.push({ id: TENANT, status: "active", stripeCustomerId: "cus_nur_us", stripePaymentMethodId: "pm_nur_us", stripePaymentMethodType: ZAHLUNGSART_KARTE });
-      state.numbers.push({
-        id: NUMMER_ID,
-        tenantId: TENANT,
-        status: NUMMER.IN_EINRICHTUNG,
-        e164: null,
-        country: land,
-      });
+      const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: land }] });
+      store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
       const queue = createQueue();
       queue.enqueue({
         kind: AUFTRAGSART,
@@ -85,7 +76,9 @@ for (const land of ANGEFRAGTE_LAENDER) {
 
       assert.deepEqual(anbieter.suchen, [KAUFLAND], "genau eine Suche, nur im Kaufland");
       assert.deepEqual(anbieter.bestellungen, ["+12025550100"]);
-      assert.equal(findNumber(state, NUMMER_ID).status, NUMMER.AKTIV);
+      await store.drainFlushes();
+      const [nummer] = await nummernIn(db);
+      assert.equal(nummer.status, NUMMER.AKTIV);
     } finally {
       config.provisioning.provisioningCountry = vorher;
     }
