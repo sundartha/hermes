@@ -153,7 +153,7 @@ test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewen
   const stripeAdresse = await stripeMitOffenemAbo(t);
   const srv = await starteHermesAufPglite({
     env: { ...ZAHLUNG_UMGEBUNG, STRIPE_API_BASE: stripeAdresse },
-    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", stripeCustomerId: KUNDE }] }),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "suspended", stripeCustomerId: KUNDE }] }),
   });
   const aboZustand = async () => {
     const { rows } = await srv.sql("SELECT abo_zustand FROM tenant WHERE id = $1", [BOOTSTRAP_TENANT_ID]);

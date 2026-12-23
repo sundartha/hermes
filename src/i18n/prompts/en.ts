@@ -241,10 +241,8 @@ At the end, say goodbye in one sentence and then call end_call.`,
       inbound: "[The caller is on the line. Greet them.]",
     },
     silentTurn: "[There was no reply.]",
-    openingQuestionNotice: (questions: string[]) =>
-      `[What follows concerns only the question put to the person you represent in advance: ` +
-      `${questions.map((question) => `"${question}"`).join(" ")} It is not an answer to any other ` +
-      `question of yours. A different question has not been asked yet; call get_consult again for it.] `,
+    openingQuestionNotice: (questions: string) =>
+      `[What follows concerns only the question put to the person you represent in advance: ${questions} It is not an answer to any other question of yours. A different question has not been asked yet; call get_consult again for it.] `,
     consultDeclined:
       "A follow-up question is not possible right now. Decide within your mandate or " +
       "record the request via take_message.",
