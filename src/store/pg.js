@@ -494,6 +494,7 @@ function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
+    alleNummern: (optionen) => nummernSql.alleNummern(optionen),
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
@@ -799,6 +800,7 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
     activeCallsFor: (tenantId) => wache.laufende(tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
+    laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
     aktiveAnrufeMitSchluessel: (schluessel, wert) =>
       wert ? aktiveAnrufe.mitSchluessel(SCHLUESSEL_ARTEN[schluessel], wert) : Promise.resolve([]),
     anderesAnrufMitKonversation: (callId, konversationId) =>

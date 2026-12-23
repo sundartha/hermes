@@ -55,7 +55,7 @@ interface Reparatur {
 }
 
 interface Store {
-  load: () => { numbers: (Nummer & { status?: string })[] };
+  alleNummern: (optionen?: { status?: string }) => Promise<(Nummer & { status?: string })[]>;
   markNumberElInboundTrunkBelegt: (
     id: string,
     daten: { nowIso: string; zugangFp: string | null },
@@ -350,7 +350,8 @@ export function makeTrunkSweep({
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${hindernis}`);
       return;
     }
-    const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, sweepeAktive);
+    const aktive = await store.alleNummern({ status: NUMBER_STATUS.ACTIVE });
+    const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, () => sweepeAktive(aktive));
     const offen = [...ungeschrieben];
     ungeschrieben.clear();
     await Promise.all(offen);
@@ -358,9 +359,8 @@ export function makeTrunkSweep({
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ}`);
   }
 
-  async function sweepeAktive() {
+  async function sweepeAktive(aktive: Nummer[]) {
     const zugangFp = zugangsFingerabdruck(config.voice.elevenLabsInbound.sipUser);
-    const aktive = store.load().numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE);
     const ergebnisse = await mitBegrenzterParallelitaet(aktive, SWEEP_PARALLEL, (nummer) =>
       pruefeNummer(nummer, zugangFp),
     );

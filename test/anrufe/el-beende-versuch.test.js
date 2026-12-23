@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { endConversation, REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 import {
   makeElevenLabsOutbound,
@@ -86,6 +87,8 @@ function makeOutbound(store) {
   return makeElevenLabsOutbound({
     store,
     config: elConfig(),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {},
     finishCall: () => {},
@@ -568,6 +571,8 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert 
   const el = makeElevenLabsOutbound({
     store,
     config: elConfig(),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -624,6 +629,8 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
     takt.el = makeElevenLabsOutbound({
       store,
       config: elConfig(),
+      beendeAnruf,
+      ergebnisSchreiben,
       terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       billThunk: () => () => {
         billed = true;
@@ -691,6 +698,8 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, resultPollMs: WAIT_UNTIL_POLL_INTERVAL_MS },
     }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;

@@ -1,6 +1,6 @@
 import "./process-guards.js";
 import { config } from "./config.ts";
-import { erzeugeTexte } from "./anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
@@ -8,7 +8,6 @@ import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
 import { makeDirectiveSynth } from "./tts/directive-synth.ts";
-import { beendeAnruf } from "./telephony/anruf-abschluss.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
@@ -168,6 +167,8 @@ const endCarrierCall = async (callId, gelesen) => {
 const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   store,
   config,
+  beendeAnruf,
+  ergebnisSchreiben,
   terminateAndBillCall,
   billThunk,
   finishCall: callFinish.finishCall,

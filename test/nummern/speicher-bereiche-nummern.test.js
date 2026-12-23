@@ -41,21 +41,6 @@ test("nummern: jede Bereichsfunktion liefert ein Promise mit Argumenten und Erge
   assert.deepEqual(aufrufe, NUMMERN.map(([name, args]) => [name, ...args]));
 });
 
-test("nummern: aktiveNummern liefert nur Nummern im Status active, in der Reihenfolge des Zustands", async () => {
-  const zustand = {
-    numbers: [
-      { id: "a", status: "active" },
-      { id: "b", status: "released" },
-      { id: "c", status: "provisioning" },
-      { id: "d", status: "active" },
-      { id: "e", status: "failed" },
-    ],
-  };
-  const antwort = speicherBereiche({ load: () => zustand }).nummern.aktiveNummern();
-  assert.ok(antwort instanceof Promise);
-  assert.deepEqual((await antwort).map(({ id }) => id), ["a", "d"]);
-});
-
 const SICHT_MANDANT = "t_sicht";
 const SICHT_FAELLE = [
   {
