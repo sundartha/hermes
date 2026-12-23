@@ -3,8 +3,9 @@ import {
   tenantGeoImZustand as tenantGeo,
   requestNumber,
   kaufAufgegebenFuer,
+  tenantMayRequestNumber,
 } from "../store.js";
-import { PROVIDER, PROVISION_NUMBER_JOB, NUMMERNKAUF_AUFGEGEBEN_REASON } from "../begriffe/nummern-vergabe.ts";
+import { PROVIDER, PROVISION_NUMBER_JOB, NUMMERNKAUF_AUFGEGEBEN_REASON, REQUEST_NUMBER_REASON } from "../begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../utils/ergebnis.ts";
@@ -48,6 +49,7 @@ export function resolveProvisionRetry(
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
   const stuck = findStuckProvision(state, opts.tenantId);
   if (!stuck) return requestNumberForPaidTenant(state, opts);
+  if (!tenantMayRequestNumber(state, opts.tenantId)) return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
   return ok({ reason: "redrive", numberId: stuck.number.id, jobId: stuck.job.id, job: stuck.job });
 }
 

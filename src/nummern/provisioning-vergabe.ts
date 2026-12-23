@@ -1,7 +1,6 @@
 import {
+  GLOBAL_CAP_REASON,
   PROVISION_NUMBER_JOB,
-  SKIP_VERMERK_SCHLUESSEL,
-  shouldPersistProvisionResult,
 } from "../begriffe/nummern-vergabe.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex } from "../chain-mutex.ts";
@@ -26,6 +25,8 @@ export type JobSpur = Ergebnis<{ jobId: string }>;
 export interface VergabeNummernkauf {
   legeAuftragAn: (eingabe: JobEingabe & { number: Nummer; jetztIso: string }) => Promise<Bereitstellung | null>;
 }
+
+const kaufSchluessel = (numberId: string) => `provision_${numberId}`;
 
 interface Monatsbilanz {
   faellig: number;
@@ -90,7 +91,7 @@ export function makeProvisioningVergabe({
   }
 
   async function queueProvisioning(numberId: string, tenantId: string): Promise<JobSpur> {
-    const idempotencyKey = `provision_${numberId}`;
+    const idempotencyKey = kaufSchluessel(numberId);
     return store
       .withStoreLock(async (): Promise<JobSpur> => {
         const zustand = store.load();
@@ -172,18 +173,28 @@ type Wiederaufnahme = Ergebnis<
 
 type Triggerergebnis = Ergebnis<{ reason: string; numberId: string; jobId?: string }>;
 
+type Kaufentscheid = Ergebnis<{ numberId: string; job?: Bereitstellung | undefined; wiederaufnahme: boolean }>;
+
+interface Anlage {
+  tenantId: string;
+  number: Nummer;
+  hoechstens: number;
+  plattformHoechstens: number;
+  auftrag: { idempotencyKey: string; jetztIso: string } | null;
+}
+
 export interface AusloeserNummernkauf {
   ensureTenant: (tenantId: string) => Promise<unknown>;
-  legeNummerAn: (eingabe: { tenantId: string; number: Nummer; hoechstens: number; plattformHoechstens: number }) => Promise<{ ok: boolean } | null>;
-  entferneNummer: (eingabe: { tenantId: string; numberId: string }) => Promise<unknown>;
+  kaufbild: (tenantId: string) => Promise<Zustand>;
+  legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant" | "plattform"; job?: Bereitstellung }>;
+  vermerkeKauf: (tenantId: string, grund: string | null) => Promise<void>;
 }
 
 export interface Ausloeser {
   triggerTenantProvisioning: (tenantId: string) => Promise<Triggerergebnis>;
 }
 
-export interface AusloeserDeps extends Vergabe {
-  store: VergabeSpeicher & { stammdatenSchreiben?: (tenantId: string, schluessel: readonly string[]) => void };
+export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters"> {
   config: {
     provisioning: {
       maxNumbers: number;
@@ -192,51 +203,75 @@ export interface AusloeserDeps extends Vergabe {
       provisioningRedriveMaxAgeMs: number;
     };
   };
+  store: Pick<VergabeSpeicher, "withStoreLock">;
   bereiche: { nummernkauf: AusloeserNummernkauf };
   resolveProvisionRetry: (
     zustand: Zustand,
     eingabe: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
   ) => Wiederaufnahme;
   audit: (aktion: string, kennung: string | null, detail: string) => unknown;
+  reiheKaufEin: (job: Bereitstellung) => unknown;
   redriveProvisioningJobs: (jobs: Bereitstellung[]) => void;
   runProvisioningDrainExclusive: () => Promise<unknown>;
+  jetzt: () => number;
 }
 
 export function makeProvisioningAusloeser({
-  store,
   config,
+  store,
   bereiche,
   resolveProvisionRetry,
   audit,
-  queueProvisioning,
   settleDueNumberMonthMeters,
+  reiheKaufEin,
   redriveProvisioningJobs,
   runProvisioningDrainExclusive,
+  jetzt,
 }: AusloeserDeps): Ausloeser {
-  async function nummerUnterSperre(zustand: Zustand, ergebnis: Wiederaufnahme, tenantId: string): Promise<Ergebnis<never> | null> {
-    if (!ergebnis.ok || ergebnis.wert.reason === PROVISION_REASON.REDRIVE) return null;
-    const { number } = ergebnis.wert;
-    const stelle = zustand.numbers.indexOf(number);
-    zustand.numbers.splice(stelle, 1);
-    const ausDatenbank = () => bereiche.nummernkauf.entferneNummer({ tenantId, numberId: number.id });
-    let gebucht;
+  async function bucheNummer(tenantId: string, number: Nummer): Promise<Kaufentscheid> {
+    const auftrag = config.provisioning.provisioningEnabled
+      ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetzt()).toISOString() }
+      : null;
+    const gebucht = await bereiche.nummernkauf.legeNummerAn({
+      tenantId,
+      number,
+      hoechstens: Math.min(1, config.provisioning.maxNumbersPerTenant),
+      plattformHoechstens: config.provisioning.maxNumbers,
+      auftrag,
+    });
+    if (gebucht.grund === "mandant") return ablehnung(PROVISION_REASON.ALREADY_PROVISIONED);
+    if (gebucht.grund === "plattform") {
+      await bereiche.nummernkauf.vermerkeKauf(tenantId, GLOBAL_CAP_REASON);
+      return ablehnung(GLOBAL_CAP_REASON);
+    }
+    await bereiche.nummernkauf.vermerkeKauf(tenantId, null);
+    return ok({ numberId: number.id, job: gebucht.job, wiederaufnahme: false });
+  }
+
+  async function entscheideKauf(tenantId: string): Promise<Kaufentscheid> {
+    const bild = await bereiche.nummernkauf.kaufbild(tenantId);
+    const retry = resolveProvisionRetry(bild, {
+      tenantId,
+      maxNumbers: config.provisioning.maxNumbers,
+      maxNumbersPerTenant: config.provisioning.maxNumbersPerTenant,
+    });
+    if (!retry.ok) {
+      if (retry.fehler === GLOBAL_CAP_REASON) await bereiche.nummernkauf.vermerkeKauf(tenantId, GLOBAL_CAP_REASON);
+      return ablehnung(retry.fehler);
+    }
+    if (retry.wert.reason !== PROVISION_REASON.REDRIVE) return bucheNummer(tenantId, retry.wert.number);
+    return ok({ numberId: retry.wert.numberId, job: retry.wert.job, wiederaufnahme: true });
+  }
+
+  async function reiheNeuenKaufEin(job: Bereitstellung | undefined): Promise<Ergebnis<{ jobId: string }>> {
     try {
-      gebucht = await bereiche.nummernkauf.legeNummerAn({
-        tenantId,
-        number,
-        hoechstens: Math.min(1, config.provisioning.maxNumbersPerTenant),
-        plattformHoechstens: config.provisioning.maxNumbers,
-      });
+      if (!job) throw new Error("Nummer ohne Auftrag angelegt");
+      await reiheKaufEin(job);
+      return ok({ jobId: job.id });
     } catch (fehler) {
-      await ausDatenbank().catch(() => undefined);
-      throw fehler;
+      console.error("[provision] Einreihen fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
+      return ablehnung(PROVISION_REASON.PERSIST_ERROR);
     }
-    if (gebucht && !gebucht.ok) {
-      await ausDatenbank();
-      return ablehnung(PROVISION_REASON.ALREADY_PROVISIONED);
-    }
-    zustand.numbers.splice(stelle, 0, number);
-    return null;
   }
 
   async function triggerTenantProvisioning(tenantId: string): Promise<Triggerergebnis> {
@@ -244,48 +279,30 @@ export function makeProvisioningAusloeser({
     await settleDueNumberMonthMeters({ tenantId }).catch((fehler: unknown) => {
       console.error("[number-month]", Reflect.get(Object(fehler), "message"));
     });
-    const numberResult = await store
-      .withStoreLock(async () => {
-        const zustand = store.load();
-        const retry = resolveProvisionRetry(zustand, {
-          tenantId,
-          maxNumbers: config.provisioning.maxNumbers,
-          maxNumbersPerTenant: config.provisioning.maxNumbersPerTenant,
-        });
-        const abgelehnt = await nummerUnterSperre(zustand, retry, tenantId);
-        if (abgelehnt) return abgelehnt;
-        const grund = retry.ok ? undefined : retry.fehler;
-        if (shouldPersistProvisionResult({ ok: retry.ok, reason: grund })) {
-          store.save();
-          store.stammdatenSchreiben?.(tenantId, SKIP_VERMERK_SCHLUESSEL);
-        }
-        return retry;
-      })
-      .catch((fehler: unknown) => {
-        console.error(
-          "[webhook-provision] Persistenz fehlgeschlagen:",
-          Reflect.get(Object(fehler), "message"),
-        );
-        return ablehnung(PROVISION_REASON.PERSIST_ERROR);
-      });
-    if (!numberResult.ok) {
-      if (numberResult.fehler !== PROVISION_REASON.ALREADY_PROVISIONED)
-        audit("webhook_provision_skipped", null, `tenant=${tenantId} grund=${numberResult.fehler}`);
-      return ablehnung(numberResult.fehler);
+    const kauf = await store.withStoreLock(() => entscheideKauf(tenantId)).catch((fehler: unknown): Kaufentscheid => {
+      console.error(
+        "[webhook-provision] Persistenz fehlgeschlagen:",
+        Reflect.get(Object(fehler), "message"),
+      );
+      return ablehnung(PROVISION_REASON.PERSIST_ERROR);
+    });
+    if (!kauf.ok) {
+      if (kauf.fehler !== PROVISION_REASON.ALREADY_PROVISIONED)
+        audit("webhook_provision_skipped", null, `tenant=${tenantId} grund=${kauf.fehler}`);
+      return ablehnung(kauf.fehler);
     }
-    const vergabe = numberResult.wert;
-    const numberId = vergabe.reason === PROVISION_REASON.REDRIVE ? vergabe.numberId : vergabe.number.id;
+    const { numberId, job, wiederaufnahme } = kauf.wert;
     if (!config.provisioning.provisioningEnabled) return ok({ reason: PROVISION_REASON.DRY_RUN, numberId });
-    if (vergabe.reason === PROVISION_REASON.REDRIVE) {
-      redriveProvisioningJobs([vergabe.job]);
-      return ok({ reason: PROVISION_REASON.REDRIVE, numberId, jobId: vergabe.jobId });
+    if (wiederaufnahme && job) {
+      redriveProvisioningJobs([job]);
+      return ok({ reason: PROVISION_REASON.REDRIVE, numberId, jobId: job.id });
     }
-    const jobRes = await queueProvisioning(numberId, tenantId);
-    if (!jobRes.ok) return ablehnung(PROVISION_REASON.PERSIST_ERROR);
+    const eingereiht = await reiheNeuenKaufEin(job);
+    if (!eingereiht.ok) return ablehnung(eingereiht.fehler);
     runProvisioningDrainExclusive().catch((fehler: unknown) => {
       console.error("[provision-drain]", Reflect.get(Object(fehler), "message"));
     });
-    return ok({ reason: PROVISION_REASON.QUEUED, numberId, jobId: jobRes.wert.jobId });
+    return ok({ reason: PROVISION_REASON.QUEUED, numberId, jobId: eingereiht.wert.jobId });
   }
 
   return { triggerTenantProvisioning };

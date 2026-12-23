@@ -165,7 +165,8 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     await letzte.get(tenantId);
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     if (zeile) uebernehmen(tenantId, zeile);
-    return sperreAusZustand({ tenants: [{ id: tenantId, ...zeileZuSperre(zeile ?? {}) }] }, tenantId);
+    const felder = zeileZuSperre(zeile ?? {});
+    return { ...sperreAusZustand({ tenants: [{ id: tenantId, ...felder }] }, tenantId), felder: zeile ? felder : null };
   }
 
   function zurueckzaehlen(tenantId) {
