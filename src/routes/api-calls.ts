@@ -456,11 +456,6 @@ function beobachteAblehnung({ audit, denial, req, country, language }: { audit: 
   }
 }
 
-function sprechtextAblehnung({ ctx, tenantId, language }: { ctx: Kontext; tenantId: string; language: string | undefined }): Ablehnung | null {
-  if (!hatKlammerImSprechtext({ ownerName: ctx.kunde?.ownerName, firstName: ctx.kunde?.firstName, language })) return null;
-  return klammerImSprechtextAblehnung({ ctx, tenantId });
-}
-
 function denialResponseBody(denial: Ablehnung) {
   return denial.audit ? { ...denial.body, reason: denial.audit.grund } : denial.body;
 }
@@ -792,10 +787,17 @@ export function makeCallRoutes({
     const callId = newId("call");
     const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
     const tenantId = requestTenant(req);
-    const ergebnis = await torePruefen({ gates: outboundGates, ctx });
+    const klammerTor: Tor<Kontext, OffeneAblehnung> = {
+      name: "klammer_im_sprechtext",
+      run: (anfrage) =>
+        hatKlammerImSprechtext({ ownerName: anfrage.kunde?.ownerName, firstName: anfrage.kunde?.firstName, language: requestedLanguage })
+          ? klammerImSprechtextAblehnung({ ctx: anfrage, tenantId })
+          : null,
+    };
+    const kundeAb = outboundGates.findIndex((tor) => tor.name === "kunde_lesen") + 1;
+    const gates = [...outboundGates.slice(0, kundeAb), klammerTor, ...outboundGates.slice(kundeAb)];
+    const ergebnis = await torePruefen({ gates, ctx });
     if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
-    const klammer = sprechtextAblehnung({ ctx, tenantId, language: requestedLanguage });
-    if (klammer) return lehneAb({ denial: klammer, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
 
     let call: Anruf;
     let wartet = false;
