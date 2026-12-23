@@ -23,7 +23,7 @@ const AUSGELIEFERT = /^src\/ui\//;
 const WIDGET_RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
 const WIDGET_REGELN = "test/gemeinsam/widget-designregeln";
 const WIDGET_QUELLEN = ["src/ui/", "src/i18n/"];
-const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
+const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/actions/ffmpeg/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
 const BROWSERSUCHE = /findChrome|CHROME_BIN/;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "einstellungen", "tests"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
