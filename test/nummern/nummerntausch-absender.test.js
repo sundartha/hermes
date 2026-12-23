@@ -125,9 +125,11 @@ async function monatsabrechnungAnstossen(tenantId) {
 
 const MONATSBELEGE_SQL = "SELECT number_id FROM usage_event WHERE kind = $1 AND tenant_id = $2 ORDER BY id";
 async function monatsbelegeVon(tenantId) {
-  const { db } = hermes;
-  const { rows } = await db.query(MONATSBELEGE_SQL, [MONATSBELEG, tenantId]);
-  return rows.map((zeile) => ({ numberId: zeile.number_id }));
+  return hermes.db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    const { rows } = await tx.query(MONATSBELEGE_SQL, [MONATSBELEG, tenantId]);
+    return rows.map((zeile) => ({ numberId: zeile.number_id }));
+  });
 }
 
 test("Kriterium 6: der Tausch hat fuer jeden Mandanten eine aktive Ersatznummer hinter der alten Nummer abgelegt", () => {

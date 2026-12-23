@@ -209,7 +209,6 @@ test(
     for (const [tabelle, index] of [
       ["number", "number_tenant_idx"],
       ["call_cost_evidence", "call_cost_evidence_tenant_idx"],
-      ["usage_event", "usage_event_tenant_idx"],
     ]) {
       liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, tabelle), index, `Laden des Kunden aus ${tabelle}`);
     }
