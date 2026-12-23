@@ -216,7 +216,7 @@ test("Ende eines alten Abos sperrt den Tenant mit anderem gespeicherten Abo nich
     const zustand = h.store.load();
     assert.equal(zustand.numbers.find((n) => n.id === "n_ende").status, "active");
     assert.equal(zustand.numberAssignments.find((a) => a.id === "a_ende").releasedAt, null);
-    assert.equal(zustand.tenants.find((t) => t.id === KUNDE_TENANT).numberReleasePending, undefined);
+    assert.equal((await h.store.contractEndCleanupPending(KUNDE_TENANT)).numberReleasePending, false);
   });
 });
 
@@ -226,6 +226,26 @@ test("Ende des gespeicherten Abos sperrt und behaelt die Kennung in der Kopie", 
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "suspended");
     assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, ALT, "die Kopie behält die Kennung des beendeten Abos");
+  });
+});
+
+const ABO_FELDER_DER_KOPIE = [
+  "kycLevel", "suspendedAt", "stripeCustomerId", "stripePaymentMethodId", "stripePaymentMethodType",
+  "stripeSubscriptionId", "stripePlanSlug", "stripeCurrentPeriodEnd", "stripeCurrentPeriodStart",
+  "stripeNumberSetupFeeExempt", "stripeCancelAtPeriodEnd", "stripeAboZustand", "stripeEndetAm",
+  "numberReleasePending", "cancellationMailPending", "cancellationMailReceivedAt", "cancellationMailLanguage",
+];
+
+test("Kriterium 8a: nach einer Stripe-Meldung steht das Abo nur in der Kundenzeile, das Kunden-Objekt im Speicher trägt keine Abo-Felder", async () => {
+  await mitHermes([stripeAbo(ALT, "canceled")], async (h) => {
+    await aktivMit(h, ALT);
+    assert.equal((await h.sende(geloescht(ALT))).status, 200);
+    assert.equal(await status(h), "suspended");
+    assert.ok(await h.store.tenantSuspendedAt(KUNDE_TENANT), "die Sperre steht in der Kundenzeile");
+    const { tenants } = h.store.load();
+    const objekt = tenants.find((t) => t.id === KUNDE_TENANT);
+    const gefunden = ABO_FELDER_DER_KOPIE.filter((feld) => Object.hasOwn(objekt, feld));
+    assert.deepEqual(gefunden, [], "das Kunden-Objekt im Speicher trägt noch eine Kopie von Abo, Stripe, KYC, Sperre oder Vermerk");
   });
 });
 
