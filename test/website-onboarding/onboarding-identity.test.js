@@ -62,6 +62,7 @@ async function startOnboardApp({ state, config = onboardConfig(), provisioning }
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     state: store.load(),
+    kunde: (tenantId) => store.kunde(tenantId),
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -88,9 +89,9 @@ test("onboard mit firstName -> Tenant-Record traegt ownerName", async () => {
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_maria", firstName: OWNER_NAME });
     assert.equal(res.status, 200);
-    const t = app.state.tenants.find((x) => x.id === "t_maria");
-    assert.equal(t.ownerName, OWNER_NAME);
-    assert.equal(t.firstName, OWNER_NAME);
+    const kunde = await app.kunde("t_maria");
+    assert.equal(kunde.ownerName, OWNER_NAME);
+    assert.equal(kunde.firstName, OWNER_NAME);
   } finally {
     await app.close();
   }
@@ -116,7 +117,7 @@ test("onboard mit idpSubject -> genau ein idp-gebundener Tenant t_<sub>", async 
     const tenants = app.state.tenants.filter((t) => t.idpSubject === "sub-maria");
     assert.equal(tenants.length, 1);
     assert.equal(tenants[0].id, "t_sub-maria");
-    assert.equal(tenants[0].ownerName, OWNER_NAME);
+    assert.equal((await app.kunde("t_sub-maria")).ownerName, OWNER_NAME);
   } finally {
     await app.close();
   }
@@ -213,9 +214,10 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
   }
 
   const { tenants, numbers } = onboardApp.state;
+  const { ownerName, firstName, country } = await onboardApp.kunde("t_maria");
   const mitKontingent = tenants
     .filter((tenant) => tenant.id === "t_maria")
-    .map(({ id, status, ownerName, firstName, country }) => ({ id, status, ownerName, firstName, country, ...kontingentSaat() }));
+    .map(({ id, status }) => ({ id, status, ownerName, firstName, country, ...kontingentSaat() }));
   const srv = await starteHermesAufPglite({
     seed: seedState({ tenants: mitKontingent, numbers }),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: ["t_maria"] }],

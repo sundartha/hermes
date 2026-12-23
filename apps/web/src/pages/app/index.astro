@@ -19,7 +19,6 @@ import BillingIsland from "../../components/app/BillingIsland.astro";
 import SettingsIsland from "../../components/app/SettingsIsland.astro";
 import AgentChip from "../../components/app/AgentChip.astro";
 import CallsIsland from "../../components/app/CallsIsland.astro";
-import NewsletterIsland from "../../components/app/NewsletterIsland.astro";
 
 // Fruehschleier (public/cancel-veil.js): als Ausdruck statt Literal, weil Astro ein Skript aus
 // public/ sonst nur mit is:inline zulaesst - und das verbietet test/sec-p5-web-haertung.test.js.
@@ -27,17 +26,15 @@ const CANCEL_VEIL_SRC = "/cancel-veil.js";
 
 // In-App-Navigation: Anker auf die Bereiche der Shell (reine Links, kein JS
 // beim Rendern -- die Aktiv-/Scroll-Logik verdrahtet das <script> unten). Die
-// #anrufe/#einstellungen/#abrechnung/#newsletter-Anker bleiben (interne ids,
-// nicht user-facing). Dashboard-Redesign (§4): vierter Eintrag "Newsletter"
-// (Schnittstelle Trupp C, NewsletterIsland.astro) + zweistellige Nummer je
-// Eintrag, aus dem Array-Index abgeleitet (kein zweites Nummern-Set).
+// #anrufe/#einstellungen/#abrechnung-Anker bleiben (interne ids, nicht
+// user-facing). Dashboard-Redesign (§4): zweistellige Nummer je Eintrag, aus
+// dem Array-Index abgeleitet (kein zweites Nummern-Set).
 // i18n (Etappe 1): key = der data-i18n-Schluessel aus lib/i18n.js, label
 // bleibt der englische Markup-Text (Quelle der Wahrheit).
 const dashNav = [
   { href: "#anrufe", label: "Calls", key: "navCalls" },
   { href: "#einstellungen", label: "Settings", key: "navSettings" },
   { href: "#abrechnung", label: "Billing", key: "navBilling" },
-  { href: "#newsletter", label: "Newsletter", key: "navNewsletter" },
 ];
 ---
 
@@ -96,7 +93,7 @@ const dashNav = [
   </section>
 
   <!-- Eingeloggte Shell: Begruessung + Nummern-Karte + Bereichs-Navigation
-       (sticky links) + Verlauf/Einstellungen/Abrechnung/Newsletter (scrollend
+       (sticky links) + Verlauf/Einstellungen/Abrechnung (scrollend
        rechts). Dashboard-Redesign §3/§4 -- Markup/Insel-Verhalten sonst
        unveraendert (Auth-Gate, AUTH_EVENT, [hidden]-Regionen, Anker-ids). -->
   <div id="region-shell" hidden>
@@ -115,9 +112,8 @@ const dashNav = [
     </header>
 
     <div class="dash-layout">
-      <!-- Scroll-Spy (siehe <script> unten): IntersectionObserver markiert den
-           Eintrag der gerade obenauf sichtbaren Sektion mit is-active. Alle vier
-           Abschnitte bleiben gleichzeitig im DOM (kein Tab-Verstecken). -->
+      <!-- Scroll-Spy (siehe <script> unten): markiert den Eintrag der Sektion, die
+           gerade dran ist, mit is-active. Alle Abschnitte bleiben gleichzeitig im DOM (kein Tab-Verstecken). -->
       <nav class="dash-nav" aria-label="Section navigation" data-i18n-attr="aria-label:sectionNavAriaLabel">
         {dashNav.map((item, index) => (
           <a class="dash-nav__link" href={item.href} data-target={item.href.slice(1)}>
@@ -143,11 +139,6 @@ const dashNav = [
              der Server kein hasCard liefert. -->
         <div id="abrechnung">
           <BillingIsland />
-        </div>
-
-        <!-- Newsletter (Schnittstelle Trupp C): eigene Insel, kein Props. -->
-        <div id="newsletter">
-          <NewsletterIsland />
         </div>
       </div>
     </div>
@@ -178,6 +169,7 @@ const dashNav = [
 <script>
   import { AUTH_STATE, AUTH_EVENT, agentInfo, fetchBillingStatus, numberSetupFeeFrom } from "../../lib/api.js";
   import { wireSubscribe, renderPlanChoice, dismissPlanChoice } from "../../lib/subscribe.js";
+  import { SCROLL_OFFSET_PX, markSection } from "../../lib/dash-nav.js";
 
   // Region pro Auth-Zustand. "Laden" ist separat (Default vor dem ersten Event).
   const regions = {
@@ -267,52 +259,42 @@ const dashNav = [
   });
 
   // ---- §4: Bereichs-Navigation -- Scroll-Spy + sanftes Scrollen ------------
-  // Alle vier Abschnitte bleiben gleichzeitig im DOM (kein Tab-Verstecken,
-  // Auth-Gate bleibt unberuehrt); ein IntersectionObserver markiert nur, welcher
-  // Nav-Eintrag gerade "dran" ist. SCROLL_OFFSET_PX = wie viel Platz die
-  // Abschnittsueberschrift beim Landen unter der Oberkante laesst (siehe
-  // scroll-margin-top in shell.css -- selber Wert, EINE Quelle fuer den
-  // rootMargin-Offset unten).
-  const SCROLL_OFFSET_PX = 96;
+  // Alle Abschnitte bleiben gleichzeitig im DOM (kein Tab-Verstecken, Auth-Gate
+  // bleibt unberuehrt); markiert wird nur, welcher Nav-Eintrag gerade "dran" ist.
   const navLinks = Array.from(document.querySelectorAll(".dash-nav__link"));
-  const navSections = navLinks
-    .map((link) => document.getElementById(link.dataset.target))
-    .filter(Boolean);
+  const navSections = navLinks.map((link) => document.getElementById(link.dataset.target));
+  const sectionStart = (section) => section.getBoundingClientRect().top + window.scrollY;
+  const maxScrollTop = () => Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+  let clicked = null;
 
-  function setActiveSection(id) {
-    for (const link of navLinks) {
-      link.classList.toggle("is-active", link.dataset.target === id);
-    }
+  function updateActiveSection() {
+    const marked = markSection({
+      starts: navSections.map(sectionStart),
+      scrollTop: window.scrollY,
+      view: window.innerHeight,
+      max: maxScrollTop(),
+      click: clicked,
+    });
+    clicked = marked.click;
+    navLinks.forEach((link, index) => link.classList.toggle("is-active", index === marked.active));
   }
 
-  if (navSections.length > 0) {
-    const spy = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((entry) => entry.isIntersecting);
-        if (visible.length === 0) return;
-        // Bei mehreren gleichzeitig sichtbaren Abschnitten zaehlt der oberste
-        // (kleinster Abstand zur Betrachtungskante).
-        const top = visible.reduce((a, b) =>
-          a.boundingClientRect.top <= b.boundingClientRect.top ? a : b,
-        );
-        setActiveSection(top.target.id);
-      },
-      { rootMargin: `-${SCROLL_OFFSET_PX}px 0px -60% 0px`, threshold: 0 },
-    );
-    for (const section of navSections) spy.observe(section);
-  }
+  window.addEventListener("scroll", updateActiveSection, { passive: true });
+  window.addEventListener("resize", updateActiveSection);
+  const sectionSizes = new ResizeObserver(updateActiveSection);
+  for (const section of navSections) sectionSizes.observe(section);
 
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  for (const link of navLinks) {
+  navLinks.forEach((link, index) => {
     link.addEventListener("click", (event) => {
-      const target = document.getElementById(link.dataset.target);
-      if (!target) return;
       event.preventDefault();
-      const top = target.getBoundingClientRect().top + window.scrollY - SCROLL_OFFSET_PX;
+      const top = sectionStart(navSections[index]) - SCROLL_OFFSET_PX;
+      const landing = Math.min(Math.max(top, 0), maxScrollTop());
+      clicked = { index, landing, distance: Math.abs(landing - window.scrollY) };
       window.scrollTo({ top, behavior: prefersReducedMotion ? "auto" : "smooth" });
-      setActiveSection(link.dataset.target);
+      updateActiveSection();
       history.replaceState(null, "", `#${link.dataset.target}`);
     });
-  }
+  });
 </script>

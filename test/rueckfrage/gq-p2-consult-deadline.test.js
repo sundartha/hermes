@@ -210,3 +210,17 @@ test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angebot
   call.status = "completed";
   assert.equal(await inCall.consultAvailableFor(call), false);
 });
+
+test("GQ-P2-9: nach einer beantworteten Rueckfrage wird dem Agenten get_consult im selben Anruf weiter angeboten", async () => {
+  const gestellt = await rueckfrageGestellt(inCallReadyCall());
+  await inCall.acceptConsultAnswer(gestellt, {
+    eventId: gestellt.consults[0].id,
+    facts: ["Freitag passt auch"],
+  });
+  const call = await store.leseCall(gestellt.id);
+  call.consultPolledAtMs = Date.now();
+  assert.equal(call.consults[0].status, defaults.CONSULT_STATUS.ANSWERED, "Vorbedingung: beantwortet");
+  const angeboten = (await claude.agentTools(call)).map((werkzeug) => werkzeug.name);
+  assert.ok(angeboten.includes("get_consult"), `angeboten sind nur: ${angeboten.join(", ")}`);
+  endCall(call);
+});

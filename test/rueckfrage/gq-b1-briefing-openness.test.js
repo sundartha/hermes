@@ -1,16 +1,14 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 
+import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
+
 let captureToolDescriptions;
-let maxInCallConsultsPerCall;
 let consultInstructions;
 
 before(async () => {
   ({ captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
   ({ MCP_CONSULT_INSTRUCTIONS: consultInstructions } = await import("../../src/mcp-server-info.js"));
-  ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxInCallConsultsPerCall } = await import(
-    "../../src/consult/in-call.ts"
-  ));
 });
 
 const PLACE_CALL_BUDGET_CHARS = 7600;
@@ -25,8 +23,6 @@ const placeCallPaths = (descriptions) =>
 const placeCallChars = (descriptions) =>
   placeCallPaths(descriptions).reduce((summe, [, text]) => summe + text.length, 0);
 
-const loopSuffixOf = (plain, withConsult) => withConsult.slice(plain.length);
-
 test("GQ-B1-01: die briefing-Beschreibung untersagt die erfundene Antwort und nennt kein kanalabhaengiges Werkzeug", () => {
   const briefing = captureToolDescriptions().get("place_call.briefing");
   assert.match(briefing, /never script an answer/i, "untersagt die erfundene Antwort");
@@ -39,7 +35,9 @@ test("GQ-B1-02: der Hinweis auf die Live-Rueckfrage steht NUR bei aktivem Kanal"
   const looped = captureToolDescriptions(CONSULT_CTX).get(PLACE_CALL_PREFIX);
   assert.doesNotMatch(plain, /inside this loop/i, "ohne Kanal kein Schleifen-Hinweis");
   assert.match(looped, /its question reaches you only inside this loop/i, "konditional formuliert");
-  assert.match(looped, /at most once/i, "nennt das Kontingent");
+  assert.match(looped, /answer it straight away/i, "fordert zur sofortigen Antwort auf");
+  assert.match(looped, /keep calling it until it returns event="done"/i, "die Schleife laeuft bis zum Ende des Anrufs");
+  assert.doesNotMatch(looped, HOECHSTZAHL.en, "der Agent darf beliebig oft zurueckfragen, der Text nennt keine Hoechstzahl");
   assert.doesNotMatch(looped, /while the phone is still ringing/i, "keine Klingelzeit-Zusage");
 });
 
@@ -71,15 +69,6 @@ test("GQ-B1-05: die Server-Instructions nennen die Frist, ohne eine Sekundenzahl
   assert.match(consultInstructions, /Staying in that loop pays off/, "Bestandssatz erhalten");
   assert.match(consultInstructions, /answer within seconds/i, "nennt die Dringlichkeit");
   assert.doesNotMatch(consultInstructions, /\d+\s*(s|sec|seconds)\b/i, "keine Sekundenzahl");
-});
-
-test("GQ-B1-06: die Zahl im Loop-Text stammt aus der Zahl im Code", () => {
-  assert.equal(maxInCallConsultsPerCall, 1, "das Kontingent ist EINE Rueckfrage pro Anruf");
-  const suffix = loopSuffixOf(
-    captureToolDescriptions().get(PLACE_CALL_PREFIX),
-    captureToolDescriptions(CONSULT_CTX).get(PLACE_CALL_PREFIX),
-  );
-  assert.match(suffix, /at most once/i, "der Loop-Text spiegelt genau dieses Kontingent");
 });
 
 test("GQ-B2-01: die briefing-Beschreibung traegt alle drei Klassen der Wissensluecke", () => {

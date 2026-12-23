@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import { defaultSettings, demoCalendar } from "../../src/store.js";
+import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -94,7 +94,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.usageOf(TENANT_B)).inputTokens, 1_000_000);
   assert.equal((await r.usageOf(BOOTSTRAP_TENANT_ID)).inputTokens, 0);
   assert.equal((await r.numberRecordByE164("+49999000111"))?.tenantId ?? null, TENANT_B);
-  assert.equal(rs.tenants.find((t) => t.id === TENANT_B).ownerName, "Maria");
+  assert.equal((await r.kunde(TENANT_B)).ownerName, "Maria");
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
   assert.equal(
     rs.tenants.find((t) => t.id === TENANT_B).kycLevel,
@@ -125,17 +125,10 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.usageOf("undefined")).inputTokens, 0, "kein Verbrauch unter dem Kunden undefined");
 });
 
-test("P2b: setTenantIdentityIfAbsent persistiert ownerName auf einem bestehenden Tenant (pg-Round-Trip)", async () => {
+test("P2b: identitaetSetzen persistiert ownerName auf einem bestehenden Kunden (pg-Round-Trip)", async () => {
   const { store, db } = await makePgTestStore();
-  ops.registerTenant(store.load(), "t_web", {});
-  await store.save();
-  const changed = ops.setTenantIdentityIfAbsent(store.load(), "t_web", {
-    firstName: "Web",
-    lastName: "User",
-  });
-  assert.equal(changed, true, "echte Mutation -> Flush");
-  store.stammdatenSchreiben("t_web", ["ownerName", "firstName"]);
-  await store.drainFlushes();
+  await legeMandantAn(store, "t_web");
+  await speicherBereiche(store).mandantProfil.identitaetSetzen("t_web", { firstName: "Web", lastName: "User" });
   const r = await reopen(db);
   assert.equal(
     (await r.tenantContext("t_web")).ownerName,

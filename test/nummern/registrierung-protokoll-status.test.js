@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { elevenlabsNummern } from "../../src/elevenlabs/nummern-port.ts";
+import { elevenlabsNummern } from "../../src/nummern/eingang.ts";
 
 const STATUS_NICHT_GEFUNDEN = 404;
 const STATUS_BAD_GATEWAY = 502;

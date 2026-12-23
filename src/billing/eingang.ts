@@ -5,9 +5,7 @@ export {
   buildCancellationMailText,
   runCancellationMailSweep,
 } from "./cancellation-mail.ts";
-export {
-  startCheckoutWithStaleCustomerHeal,
-} from "./card-setup.ts";
+export { hasCardOnFile, startCheckoutWithStaleCustomerHeal } from "./card-setup.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export {
@@ -27,6 +25,7 @@ export {
   PREIS_URTEIL,
   priceDriftBucket,
 } from "./price-drift-watch.ts";
+export { proWechselFuer } from "./pro-wechsel.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
 export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 export {

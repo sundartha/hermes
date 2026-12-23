@@ -3,7 +3,6 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
-import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../../consult/in-call.ts";
 import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/tenant-tool-token.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
@@ -15,7 +14,6 @@ import {
 } from "../../research/registry.ts";
 import { speicherBereiche } from "../../store.js";
 import {
-  consultQuotaUsed,
   elevenLabsLookupCount,
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
@@ -57,6 +55,7 @@ interface Sprachtexte {
     turnControl: {
       consultDeclined: string;
       consultTimeout: string;
+      openingQuestionNotice: (questions: string) => string;
       lookUpDeclinedSpoken: string;
       lookUpUnavailable: string;
       lookUpFactsFrame: string;
@@ -162,11 +161,13 @@ function toolResultText(outcome: KonsultErgebnis, locale: Sprachtexte): string {
 function consultResponseBody(
   outcome: KonsultErgebnis,
   locale: Sprachtexte,
+  openingQuestions: string[] = [],
 ): { status: string; reason: string | null; answer: string } {
+  const notice = openingQuestions.length ? locale.prompt.turnControl.openingQuestionNotice(JSON.stringify(openingQuestions)) : "";
   return {
     status: outcome.kind,
     reason: outcome.reason ?? null,
-    answer: toolResultText(outcome, locale),
+    answer: `${notice}${toolResultText(outcome, locale)}`,
   };
 }
 
@@ -231,7 +232,8 @@ function denyBoundCall({
   });
 }
 
-const ABGEHOLT = z.object({ facts: z.array(z.string()) });
+const ABGEHOLT = z.object({ facts: z.array(z.string()), questions: z.array(z.string()) });
+const RUECKFRAGEN = z.array(z.object({ id: z.string(), questions: z.array(z.string()) }));
 
 async function klingelAntwortZustellbar(call: Anruf, store: Speicher): Promise<boolean> {
   const zustellbar = z.array(z.unknown()).parse(zustellbareKlingelAntwort(call));
@@ -242,18 +244,19 @@ async function klingelAntwortZustellbar(call: Anruf, store: Speicher): Promise<b
   );
 }
 
-async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<string[]> {
-  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id)).facts;
+async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<z.infer<typeof ABGEHOLT>> {
+  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id));
 }
 
 async function lieferKlingelAntwort(
   { call, res, store }: { call: Anruf; res: Response; store: Speicher },
 ): Promise<boolean> {
   if (!(await klingelAntwortZustellbar(call, store))) return false;
-  const facts = await klingelAntwortAbholen(call, store);
+  const { facts, questions } = await klingelAntwortAbholen(call, store);
   if (!facts.length) return false;
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
-  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, kundentext(call.language, (paket) => paket)));
+  const locale = kundentext(call.language, (paket) => paket);
+  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, locale, questions));
   return true;
 }
 
@@ -273,7 +276,8 @@ async function wartetAufKlingelRueckfrage(
   if (!consultId) return false;
   const outcome = await onOpeningAwaited({ callId: call.id, consultId });
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_warten_${outcome.kind}`);
-  res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));
+  const questions = RUECKFRAGEN.parse(call.consults).find((consult) => consult.id === consultId)?.questions;
+  res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket), questions));
   return true;
 }
 
@@ -425,7 +429,7 @@ async function handleLookup(
     });
   const call = bindung.call;
 
-  const provider = await elevenLabsLookupProviderFor(call, store.resolveProfile);
+  const provider = elevenLabsLookupProviderFor(call);
   if (!provider)
     return denyBoundCall({
       res,
@@ -491,8 +495,7 @@ export function makeElevenLabsWebhookRoutes({
     return (
       config.tenancy.inCallConsultEnabled === true &&
       consultAllowedForCall(call, await store.resolveProfile(call.tenantId)) &&
-      call.direction === "outbound" &&
-      consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
+      call.direction === "outbound"
     );
   }
 

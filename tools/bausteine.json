@@ -75,13 +75,10 @@
     {
       "baustein": "begriffe",
       "zweck": "Feste Begriffe ohne Zustand, ohne Texte, ohne Ein-/Ausgabe. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei.",
-      "quellen": ["src/begriffe/", "src/telephony/stt-profile.ts"],
+      "quellen": ["src/begriffe/"],
       "eingaenge": "alle",
       "nutzt": [],
-      "fachlogik": [
-        "^src/begriffe/",
-        "^src/telephony/stt-profile\\.[jt]s$"
-      ]
+      "fachlogik": ["^src/begriffe/"]
     },
     {
       "baustein": "konfiguration",
@@ -267,11 +264,9 @@
       "eingaenge": [
         "src/auth.js",
         "src/request-tenant.js",
-        "src/routes/_tenant.js",
-        "src/wiring/internal-only.ts",
-        "src/wiring/operator-routes.ts"
+        "src/routes/_tenant.js"
       ],
-      "nutzt": ["telefonie", "elevenlabs"]
+      "nutzt": ["telefonie"]
     },
     {
       "baustein": "selbstbedienung",
@@ -327,11 +322,7 @@
       "baustein": "telefonie",
       "zweck": "Telefonie-Anbieter: Telnyx-Adapter und Ports.",
       "quellen": ["src/telephony/"],
-      "eingaenge": [
-        "src/telephony/call-control-ereignis.ts",
-        "src/telephony/directives.ts",
-        "src/telephony/registry.ts"
-      ],
+      "eingaenge": ["src/telephony/registry.ts"],
       "innereien": [
         {
           "pfad": "src/telephony/adapters/",
@@ -350,8 +341,6 @@
       "quellen": ["src/elevenlabs/"],
       "eingaenge": [
         "src/elevenlabs/registry.ts",
-        "src/elevenlabs/nummern-port.ts",
-        "src/elevenlabs/inbound-trunk-beleg.ts",
         "src/elevenlabs/nachlauf-politik.ts",
         "src/elevenlabs/anrufstart-auftrag.ts",
         "src/elevenlabs/anrufstart-messung.ts",
@@ -369,22 +358,17 @@
         {
           "pfad": "src/elevenlabs/convai.ts",
           "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         },
         {
           "pfad": "src/elevenlabs/outbound.js",
           "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         },
         {
           "pfad": "src/elevenlabs/outbound-vorspann.ts",
           "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
-        },
-        {
-          "pfad": "src/elevenlabs/nummern-registrierung.ts",
-          "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         }
       ],
       "nutzt": ["abrechnung"],
@@ -394,16 +378,12 @@
     }
   ],
   "altlast": [
-    { "von": "abrechnung", "nach": "anmeldung" },
-    { "von": "abrechnung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "abrechnung" },
-    { "von": "anmeldung", "nach": "betrieb" },
     { "von": "anmeldung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "start" },
     { "von": "basis", "nach": "konfiguration" },
     { "von": "basis", "nach": "sperrdaten" },
     { "von": "konfiguration", "nach": "start" },
-    { "von": "posteingang", "nach": "anmeldung" },
     { "von": "posteingang", "nach": "anrufe" },
     { "von": "selbstbedienung", "nach": "betrieb" }
   ],
@@ -414,7 +394,6 @@
     "^src/routes/api-inbox\\.[jt]s$",
     "^src/billing/eingang\\.ts$",
     "^src/nummern/eingang\\.ts$",
-    "^src/elevenlabs/nummern-port\\.ts$",
     "^src/wiring/web-login\\.[jt]s$",
     "^src/(auth|web-auth)\\.[jt]s$",
     "^src/self-service-routes\\.[jt]s$",

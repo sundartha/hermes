@@ -31,6 +31,18 @@ type ProvisionErgebnis =
   | { skipped: true; status: string | null; registrierungOffen?: boolean }
   | { number: KaufNummer; registrierungOffen: boolean };
 
+export async function kaufeUnterAnspruch<T>(
+  nummernkauf: Nummernkauf,
+  eingabe: KaufAnspruchEingabe,
+  arbeit: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await arbeit();
+  } finally {
+    await nummernkauf.kaufFreigeben(eingabe);
+  }
+}
+
 export async function mitKaufAnspruch<T>(
   nummernkauf: Nummernkauf,
   { tenantId, numberId }: { tenantId: string; numberId: string },
@@ -38,11 +50,7 @@ export async function mitKaufAnspruch<T>(
 ): Promise<T | { skipped: true; status: string }> {
   const eingabe = { tenantId, numberId, lauf: randomUUID() };
   if (!(await nummernkauf.kaufBeanspruchen(eingabe))) return { skipped: true, status: KAUF_LAEUFT_STATUS };
-  try {
-    return await arbeit(eingabe.lauf);
-  } finally {
-    await nummernkauf.kaufFreigeben(eingabe);
-  }
+  return kaufeUnterAnspruch(nummernkauf, eingabe, () => arbeit(eingabe.lauf));
 }
 
 async function ohneKauf(nummernkauf: Nummernkauf, deps: ProvisionDeps, number: KaufNummer | null): Promise<ProvisionErgebnis> {

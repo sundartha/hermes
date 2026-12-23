@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { inboundAbgewiesen } from "../../src/begriffe/inbound-bridge-state.ts";
 import * as pfad from "../../src/begriffe/inbound-path-decision.ts";
-import * as beleg from "../../src/elevenlabs/inbound-trunk-beleg.ts";
+import * as beleg from "../../src/nummern/eingang.ts";
 import { INBOUND_PATH } from "../../src/begriffe/anrufe.ts";
 
 const SIP_USER = "iex-a9-sip-benutzer";

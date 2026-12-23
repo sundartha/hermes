@@ -1,13 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  normalizePrivateNumber,
-  setPrivateNumber,
-  findTenant,
-  makeDefaultState,
-  registerTenant,
-  setTenantGeo,
-} from "../../src/store/state-ops.js";
+import { normalizePrivateNumber } from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 test("normalizePrivateNumber: Nummer passt nicht zum Land -> wirft (Allowlist bleibt bestehen)", () => {
   assert.throws(() => normalizePrivateNumber("+491701234567", "US"), /Laendercode nicht erlaubt/);
@@ -34,15 +28,13 @@ test("normalizePrivateNumber: NANP-Karibik (JM) wird trotz NANP-Allowlist von de
   assert.throws(() => normalizePrivateNumber("+18761234567", "JM"), /gesperrter Nummernbereich/);
 });
 
-test("setPrivateNumber: leitet das Land aus tenant.country her (US-Tenant kann +1 setzen, DE-Tenant nicht)", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_us");
-  registerTenant(s, "t_de");
-  setTenantGeo(s, "t_us", { country: "US" });
-  setTenantGeo(s, "t_de", { country: "DE" });
-  setPrivateNumber(s, "t_us", "+12025550123");
-  assert.equal(findTenant(s, "t_us").privateNumber, "+12025550123");
-  assert.throws(() => setPrivateNumber(s, "t_de", "+12025550123"), /Laendercode nicht erlaubt/);
+test("setPrivateNumber: leitet das Land aus der Kundenzeile her (US-Kunde kann +1 setzen, DE-Kunde nicht)", async () => {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status, country) VALUES ('t_us', 'active', 'US'), ('t_de', 'active', 'DE')`);
+  await store.setPrivateNumber("t_us", "+12025550123");
+  assert.equal((await store.kunde("t_us")).privateNumber, "+12025550123");
+  await assert.rejects(store.setPrivateNumber("t_de", "+12025550123"), /Laendercode nicht erlaubt/);
+  assert.equal((await store.kunde("t_de")).privateNumber, null);
 });
 
 test("normalizePrivateNumber: Notruf-Kurzwahl wirft (Format bzw. Denylist)", () => {

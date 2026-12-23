@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
-import { nummernFreigabe } from "../../src/nummern/eingang.ts";
-import { sipRegistrarWennAktiv } from "../../src/elevenlabs/nummern-registrierung.ts";
+import { nummernFreigabe, sipRegistrarWennAktiv } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner, fakeSipRegistrar } from "../helpers.js";

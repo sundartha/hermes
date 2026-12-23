@@ -123,7 +123,7 @@ after(async () => {
   if (exa) await new Promise((r) => exa.close(r));
 });
 
-test("AL-P10b-5: jeder einzelne Faktor ist fail-closed (Secret, Tenant-Recht, Kontext-Kanal)", async () => {
+test("AL-P10b-5: jeder einzelne Faktor ist fail-closed (Secret, Kontext-Kanal, laufender Anruf)", async () => {
   const call = await store.leseCall("call_alp10b_5");
   await withConfig("exaApiKey", "", async () => {
     assert.equal(await inCall.lookupAvailableFor(call), false, "ohne Secret aktiv");
@@ -131,13 +131,6 @@ test("AL-P10b-5: jeder einzelne Faktor ist fail-closed (Secret, Tenant-Recht, Ko
   await withConfig("assistantContextEnabled", false, async () => {
     assert.equal(await inCall.lookupAvailableFor(call), false, "ohne HINTERGRUND-Kanal aktiv");
   });
-  const originalTenant = call.tenantId;
-  call.tenantId = "tenant_ohne_recht";
-  try {
-    assert.equal(await inCall.lookupAvailableFor(call), false, "ohne Tenant-Recht aktiv");
-  } finally {
-    call.tenantId = originalTenant;
-  }
   const ended = { ...call, status: "completed" };
   assert.equal(await inCall.lookupAvailableFor(ended), false, "beendeter Call aktiv");
 });

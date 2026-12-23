@@ -84,6 +84,32 @@ test("fristen-folgen-der-test-uhr: ein geloeschter Wecker laeuft auch beim Vorst
   assert.equal(z.anzahl, 0);
 });
 
+test("fristen-folgen-der-test-uhr: loescheWecker ohne Wecker (undefined) wirft nicht und laesst gestellte Wecker unberuehrt", () => {
+  const z = zaehler();
+  const wecker = stelleWecker(z.rueckruf, KURZER_WECKER_MS);
+  try {
+    assert.doesNotThrow(() => loescheWecker(undefined), "Aufrufer loeschen einen nie gestellten Wecker mit undefined");
+    vorstellen(SPRUNG_MS);
+    assert.equal(z.anzahl, 1, "der gestellte Wecker laeuft trotzdem beim Vorstellen ab");
+  } finally {
+    loescheWecker(wecker);
+  }
+});
+
+test("fristen-folgen-der-test-uhr: erneutes Anhalten der Uhr laesst keinen Wecker ablaufen, erst das Vorstellen bis zur Faelligkeit, und dann genau einmal", () => {
+  const z = zaehler();
+  const wecker = stelleWecker(z.rueckruf, WECKER_MS);
+  try {
+    steuereTestUhr({ art: "anhalten" });
+    assert.equal(z.anzahl, 0, "Anhalten stellt die Uhr nicht vor und loest keinen Wecker aus");
+    vorstellen(WECKER_MS);
+    steuereTestUhr({ art: "anhalten" });
+    assert.equal(z.anzahl, 1, "der Wecker laeuft beim Vorstellen genau einmal ab, ein weiteres Anhalten loest ihn nicht erneut aus");
+  } finally {
+    loescheWecker(wecker);
+  }
+});
+
 test("fristen-folgen-der-test-uhr: ein schon beim Stellen faelliger Wecker (0 ms) laeuft auch bei angehaltener Uhr ohne Vorstellen ab, sonst haengt etwa ein sleep(0) nach einem 429 von Telnyx", { timeout: SPRUNG_MS }, async () => {
   await new Promise((abgelaufen) => stelleWecker(abgelaufen, 0));
 });

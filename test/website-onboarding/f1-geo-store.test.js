@@ -1,13 +1,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
-import {
-  makeDefaultState,
-  registerTenant,
-  requestNumber,
-  setTenantGeo,
-  findTenant,
-} from "../../src/store/state-ops.js";
+import { makeDefaultState, requestNumber } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 import { applySchema, migrate } from "../../src/db/migrate.js";
@@ -87,29 +81,35 @@ test("requestNumber: explizites country (FR) landet auf der angefragten Nummer, 
   assert.equal(res.wert.number.e164, null, "provisioning ohne Kauf -> e164 null (Geo aendert das nicht)");
 });
 
-test("setTenantGeo: selektiver Patch - country setzen legt kein Sprachfeld an; spaeterer Patch setzt nur timezone", () => {
-  const s = makeDefaultState();
-  registerTenant(s, A);
-  const vorher = { ...findTenant(s, A) };
-  setTenantGeo(s, A, { country: "FR" });
-  assert.deepEqual(findTenant(s, A), { ...vorher, country: "FR" }, "kein Sprachfeld (kein undefined-Feld)");
-  setTenantGeo(s, A, { timezone: "Europe/Paris" });
-  assert.equal(findTenant(s, A).country, "FR", "country bleibt erhalten");
-  assert.equal(findTenant(s, A).timezone, "Europe/Paris");
+async function speicherMitKunde() {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [A]);
+  return store;
+}
+
+const geoVon = async (store, tenantId) => {
+  const { country, timezone } = await store.kunde(tenantId);
+  return { country, timezone };
+};
+
+test("setTenantGeo: selektiver Patch - country setzen laesst timezone stehen; spaeterer Patch setzt nur timezone", async () => {
+  const store = await speicherMitKunde();
+  await store.setTenantGeo(A, { country: "FR" });
+  assert.deepEqual(await geoVon(store, A), { country: "FR", timezone: null });
+  await store.setTenantGeo(A, { timezone: "Europe/Paris" });
+  assert.deepEqual(await geoVon(store, A), { country: "FR", timezone: "Europe/Paris" }, "country bleibt erhalten");
 });
 
-test("setTenantGeo: fehlender Tenant wirft (fail-closed, kein stilles No-Op)", () => {
-  const s = makeDefaultState();
-  assert.throws(() => setTenantGeo(s, "ghost", { country: "FR" }), /nicht gefunden/);
+test("setTenantGeo: fehlender Kunde wirft (fail-closed, kein stilles No-Op)", async () => {
+  const store = await speicherMitKunde();
+  await assert.rejects(store.setTenantGeo("ghost", { country: "FR" }), /nicht gefunden/);
 });
 
-test("setTenantGeo: Owner ohne Geo-Patch bleibt byte-identisch (kein leeres Feld, Read-Fallback)", () => {
-  const s = makeDefaultState();
-  const before = { ...findTenant(s, BOOTSTRAP_TENANT_ID) };
-  setTenantGeo(s, BOOTSTRAP_TENANT_ID, {});
-  assert.deepEqual(findTenant(s, BOOTSTRAP_TENANT_ID), before, "leerer Patch aendert nichts");
-  assert.equal("country" in findTenant(s, BOOTSTRAP_TENANT_ID), false, "kein country-Feld am Owner");
-  assert.deepEqual(Object.keys(findTenant(s, BOOTSTRAP_TENANT_ID)), ["id", "status"], "kein Sprachfeld am Owner");
+test("setTenantGeo: Owner ohne Geo-Patch bleibt unveraendert (kein leeres Feld)", async () => {
+  const store = await speicherMitKunde();
+  const vorher = await geoVon(store, BOOTSTRAP_TENANT_ID);
+  await store.setTenantGeo(BOOTSTRAP_TENANT_ID, {});
+  assert.deepEqual(await geoVon(store, BOOTSTRAP_TENANT_ID), vorher, "leerer Patch aendert nichts");
 });
 
 test("pg: Number-Geo (country) ueberlebt Flush + Re-Hydrierung", async () => {
@@ -230,13 +230,11 @@ test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueber
   );
 });
 
-test("pg: setTenantGeo ueberlebt Flush + Re-Hydrierung (nur-nicht-null hydriert)", async () => {
+test("pg: setTenantGeo ueberlebt einen Neustart", async () => {
   const { store, db } = await makePgTestStore();
   await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
-  await store.save();
   const reopened = await reopen(db);
-  const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
-  assert.equal(owner.country, "FR");
+  assert.equal((await reopened.kunde(BOOTSTRAP_TENANT_ID)).country, "FR");
 });
 
 test("pg: Owner ohne Geo behaelt KEIN country- oder Sprachfeld nach Re-Hydrierung (Owner byte-identisch)", async () => {

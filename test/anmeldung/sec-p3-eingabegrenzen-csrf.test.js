@@ -92,10 +92,7 @@ async function setup({ csrfEnforce = true } = {}) {
   });
   const { port } = server.address();
 
-  const privateNumberOf = () => {
-    const tenant = store.load().tenants.find((candidate) => candidate.id === TENANT);
-    return tenant.privateNumber ?? null;
-  };
+  const privateNumberOf = async () => (await store.kunde(TENANT)).privateNumber ?? null;
 
   return {
     base: `http://127.0.0.1:${port}`,
@@ -235,7 +232,7 @@ test("(b1) fremder Origin -> 403 auf ALLEN drei Schreibrouten, kein Zustandswech
       assert.deepEqual(JSON.parse(res.body), { error: "cross_origin_blocked" });
     }
     assert.equal(await ctx.agentNameOf(), DEFAULT_AGENT_NAME, "settings unveraendert");
-    assert.equal(ctx.privateNumberOf(), null, "keine Nummer geschrieben");
+    assert.equal(await ctx.privateNumberOf(), null, "keine Nummer geschrieben");
     assert.equal(ctx.billingCalls.length, 0, "kein Geld-Weg beruehrt");
   } finally {
     await ctx.close();
@@ -267,7 +264,7 @@ test("(b3) eigener Origin -> 200 UND tatsaechlicher Zustandswechsel (Positiv-Kon
       origin: ctx.eigenerOrigin,
     });
     assert.equal(numberRes.status, HTTP_OK);
-    assert.equal(ctx.privateNumberOf(), GUELTIGE_NUMMER);
+    assert.equal(await ctx.privateNumberOf(), GUELTIGE_NUMMER);
   } finally {
     await ctx.close();
   }

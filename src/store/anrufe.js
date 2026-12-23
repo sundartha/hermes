@@ -6,6 +6,7 @@ import { jetztMs } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import { nurTelefonmenue } from "../begriffe/call-result.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
@@ -16,7 +17,9 @@ const GEDAECHTNIS_SQL = `SELECT started_at AS "startedAt", result FROM call
 const GEDAECHTNIS_FEHLER = "[pg] gedaechtnis lesen fehlgeschlagen:";
 
 const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
-const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2`;
+const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2 RETURNING role, text`;
+const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_only, $3::boolean),
+  transcript_closed_at = COALESCE(transcript_closed_at, $4) WHERE tenant_id = $1 AND id = $2`;
 
 const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl FROM transcript_segment WHERE tenant_id = $1),
   weg AS (DELETE FROM call WHERE tenant_id = $1 RETURNING id)
@@ -35,7 +38,7 @@ const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
   `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND ${ABGELAUFEN} AND result ? 'evidence' RETURNING id`,
 );
 const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
-  `DELETE FROM action_item WHERE tenant_id = $1 AND done = true AND created_at < $2 COLLATE "C" RETURNING id`,
+  `DELETE FROM action_item WHERE tenant_id = $1 AND created_at < $2 COLLATE "C" RETURNING id`,
 );
 const AUFBEWAHREN_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C" RETURNING id`);
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
@@ -147,7 +150,7 @@ async function mandantPostfachLoeschen(verbindung, tenantId) {
 const FRIST = (spalte) => `anruf_frist_lesbar(${spalte}, '-infinity')`;
 const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
   SELECT ${FRIST("ended_at")} AS ab FROM call WHERE status <> 'active' AND ended_at IS NOT NULL
-  UNION ALL SELECT ${FRIST("created_at")} FROM action_item WHERE done = true
+  UNION ALL SELECT ${FRIST("created_at")} FROM action_item
   UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
 const NAECHSTES_DIAGNOSE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call
   WHERE diagnostic = true AND ended_at IS NOT NULL AND (EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id) OR ended_at >= $3 COLLATE "C")`;
@@ -249,11 +252,15 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
       );
       return segment;
     },
-    transkriptLoeschen: (_state, callId) =>
+    transkriptSchliessen: (_state, callId) =>
       einreihen(async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
-        await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId]));
+        await imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
+          const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId])).rows;
+          const nurMenue = geloescht.length > 0 ? nurTelefonmenue(geloescht) : null;
+          await client.query(TRANSKRIPT_GESCHLOSSEN_SQL, [call.tenantId, callId, nurMenue, new Date(jetztMs()).toISOString()]);
+        });
       }),
     mandantLoeschen: (tenantId) =>
       einreihen((client, verwerfen) =>

@@ -32,11 +32,17 @@ import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { classifyQueuedProvisioningJobs } from "./store.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
-import { handleProvisionJob, makeProvisioningOrchestrator, createQueue, resolveProvisionRetry } from "./nummern/eingang.ts";
+import {
+  createQueue,
+  elevenlabsNummern,
+  handleProvisionJob,
+  makeProvisioningOrchestrator,
+  makeTrunkSweep,
+  resolveProvisionRetry,
+} from "./nummern/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { elevenlabsConvai, elevenlabsEingehend, elevenlabsOutbound } from "./elevenlabs/registry.ts";
-import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
+import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
 import {
   makeRequestTenant,
   internalIdentity,
@@ -100,7 +106,7 @@ const anrufkostenLauf = macheAnrufkostenLauf({
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
 const elRead = makeElConfigRead(config);
-const inboundTrunkSweep = elevenlabsEingehend().makeTrunkSweep({
+const inboundTrunkSweep = makeTrunkSweep({
   store: store.speicherBereiche(store).nummern,
   config,
   elRead,

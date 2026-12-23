@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const EIGENE_NUMMER = "YOU ARE CALLING YOUR OWN PRINCIPAL. Disclosure sentence block.";
 
@@ -26,7 +26,7 @@ function ganzerAbschnittMitWert(prompt, wert) {
   return nachUeberschrift.split("\n\n")[0];
 }
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: Eroeffnungs-Regel verbietet nur die unaufgeforderte Wiederholung`, () => {
     const { abschnitt, begruessung } = teileVon(datei);
     assert.match(begruessung, /Do not repeat or rephrase it\./, "das Wiederholungsverbot gilt nur fuer die gesprochene Begruessung im Abschnitt YOUR GREETING");

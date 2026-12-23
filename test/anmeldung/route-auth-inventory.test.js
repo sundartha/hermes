@@ -12,7 +12,8 @@ import {
   classifyRoute,
   routeKey,
 } from "../../src/route-policy.js";
-import { ANRUFE_LAUFEND_PATH, DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
+import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
+import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { mitRoutenServer } from "../anrufe/routen-server.js";

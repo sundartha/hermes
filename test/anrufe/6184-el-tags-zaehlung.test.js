@@ -10,6 +10,7 @@ const { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } = await im
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { withFetch } = await import("../helpers.js");
+const { mitAgentDatei } = await import("../helpers/mit-agent-datei.mjs");
 const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
 await import("../../src/store.js").then(oeffneSpeicherAn);
@@ -30,7 +31,7 @@ const terminateAndBillCall = async ({ persistEnd, bill }) => {
   await bill();
 };
 
-async function polle(t, transcript) {
+async function polle(t, transcript, analysis = null) {
   nummer += 1;
   const mandant = `${MANDANT_PRAEFIX}_${nummer}`;
   await speicherDb.query(`SELECT set_config('app.current_tenant', $1, false)`, [mandant]);
@@ -42,7 +43,7 @@ async function polle(t, transcript) {
   call.elevenlabsConversationId = `conv_eltags_${nummer}`;
   await store.persistCall(call.id);
   await store.markAnswered(call.id);
-  const fixture = { conversation_id: call.elevenlabsConversationId, status: "done", transcript, metadata: { call_duration_secs: 5 }, analysis: null };
+  const fixture = { conversation_id: call.elevenlabsConversationId, status: "done", transcript, metadata: { call_duration_secs: 5 }, analysis };
   let beendet = false;
   const abrechnung = new EventEmitter();
   const el = elevenlabsOutbound().makeElevenLabsOutbound({
@@ -72,19 +73,43 @@ async function polle(t, transcript) {
   } finally {
     console.error = original;
   }
-  return { zeilen: zeilen.filter((zeile) => zeile.startsWith("[el-tags]")), zaehlung: (await store.leseCall(call.id)).elDetectorCounts };
+  const gespeichert = await store.leseCall(call.id);
+  return {
+    zeilen: zeilen.filter((zeile) => zeile.startsWith("[el-tags]")),
+    zaehlung: gespeichert.elDetectorCounts,
+    gespeicherteTexte: [...gespeichert.transcript.map((eintrag) => eintrag.text), gespeichert.summary],
+  };
 }
 
-test("ein einziger gesprochener Klammer-Ausdruck des Agenten wird gezaehlt und als [el-tags]-Zeile gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeilen, zaehlung } = await polle(t, [
-    { role: "agent", message: "Guten Tag. [calm] Ich rufe an." },
-    { role: "user", message: "Ja bitte." },
-  ]);
+const KLAMMER_AUSDRUCK = /\[[^\]]*\]/;
+const GESPRAECH_MIT_BETONUNG = [
+  { role: "agent", message: "Guten Tag. [warmly] Ich rufe an." },
+  { role: "user", message: "Ja bitte." },
+];
+const ZUSAMMENFASSUNG_MIT_BETONUNG = { transcript_summary: "[warmly] Der Termin ist bestaetigt." };
+
+test("Produktions-Agent ohne Ausdrucksmodus: ein gesprochener Klammer-Ausdruck wird gezaehlt und als [el-tags]-Zeile gemeldet, gespeichert wird ohne Klammer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zeilen, zaehlung, gespeicherteTexte } = await mitAgentDatei("produktion.json", () =>
+    polle(t, GESPRAECH_MIT_BETONUNG, ZUSAMMENFASSUNG_MIT_BETONUNG),
+  );
   assert.equal(zeilen.length, 1);
   assert.match(zeilen[0], /treffer=1\b/);
-  assert.ok(zeilen[0].includes("marken=[calm]"));
+  assert.ok(zeilen[0].includes("marken=[warmly]"));
   assert.equal(zaehlung.elTags, 1);
+  assert.equal(gespeicherteTexte.length, 3);
+  for (const text of gespeicherteTexte) assert.doesNotMatch(text, KLAMMER_AUSDRUCK);
 });
+
+for (const datei of ["staging.json", null]) {
+  test(`Staging-Agent mit Ausdrucksmodus (${datei ? "Staging-ID" : "ohne Agent-ID"}): die Betonung wird gezaehlt, aber nicht als [el-tags]-Fehler gemeldet, gespeichert wird ohne Klammer`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const lauf = () => polle(t, GESPRAECH_MIT_BETONUNG, ZUSAMMENFASSUNG_MIT_BETONUNG);
+    const { zeilen, zaehlung, gespeicherteTexte } = datei ? await mitAgentDatei(datei, lauf) : await lauf();
+    assert.deepEqual(zeilen, []);
+    assert.equal(zaehlung.elTags, 1);
+    assert.equal(gespeicherteTexte.length, 3);
+    for (const text of gespeicherteTexte) assert.doesNotMatch(text, KLAMMER_AUSDRUCK);
+  });
+}
 
 test("Klammern der Gegenseite und Gespraech ohne Klammern werden nicht gemeldet, der Zaehler bleibt 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeilen, zaehlung } = await polle(t, [

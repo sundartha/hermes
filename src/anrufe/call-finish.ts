@@ -227,6 +227,10 @@ async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
   }
 }
 
+async function schliesseTranskriptAusserDiagnose({ store, config, call }: { store: Speicher; config: Konfiguration; call: Anruf }): Promise<void> {
+  if (!keepsTranscriptForDiagnosis(call, config.privacy)) await store.purgeTranscript(call.id);
+}
+
 async function summaryOf({ store, config, summarizeCall, call, kunde }: {
   store: Speicher;
   config: Konfiguration;
@@ -240,9 +244,7 @@ async function summaryOf({ store, config, summarizeCall, call, kunde }: {
       ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
       : await summarizeCall(call, kunde);
   } catch (err) {
-    if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
-      await store.purgeTranscript(call.id);
-    }
+    await schliesseTranskriptAusserDiagnose({ store, config, call });
     throw err;
   }
 }
@@ -284,15 +286,14 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   texts: Texte;
 }): Promise<void> {
   await abbruchErgebnisSichern({ store, call });
-  if (call.transcript.length && !keepsTranscriptForDiagnosis(call, config.privacy)) {
-    await store.purgeTranscript(call.id);
-  }
+  await schliesseTranskriptAusserDiagnose({ store, config, call });
+  const aktuell = await neuGelesen(store, call);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
     title: call.status === "cancelled" ? texts.cancelledTitle : texts.failedTitle,
     body: texts.statusBody(target, call.status, call.failureReason),
     callId: call.id,
-    reason: grundZu(call),
+    reason: grundZu(aktuell),
   });
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
@@ -375,6 +376,7 @@ export function makeCallFinish({
       logGescheiterteUebergabe(call);
       if (!istOutboundElProfil(call)) {
         await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
+        await schliesseTranskriptAusserDiagnose({ store, config, call });
         return;
       }
     }

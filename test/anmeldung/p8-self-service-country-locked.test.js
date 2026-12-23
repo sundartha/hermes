@@ -19,13 +19,13 @@ async function setup() {
 
   const s = store.load();
   ops.registerTenant(s, TENANT_ID, { firstName: "P8", lastName: "Locked" });
-  ops.setTenantGeo(s, TENANT_ID, { country: "DE" });
   const tenant = s.tenants.find((t) => t.id === TENANT_ID);
   tenant.status = "active";
   tenant.idpSubject = SUB;
 
   await accounts.upsertOnFirstLogin({ sub: SUB, email: `${SUB}@kunde.de` });
   await accounts.setStatus(TENANT_ID, "active");
+  await store.setTenantGeo(TENANT_ID, { country: "DE" });
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT_ID, ttlSeconds: 3600 });
 
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
@@ -69,8 +69,8 @@ test("{country:US} -> 409 country_change_unsupported/contact_support, Tenant-Geo
     assert.equal(json.error, "country_change_unsupported");
     assert.equal(json.remedy, "contact_support");
 
-    const geo = ops.tenantGeo(srv.store.load(), TENANT_ID);
-    assert.equal(geo.country, "DE", "Tenant-Geo bleibt unveraendert");
+    const kunde = await srv.store.kunde(TENANT_ID);
+    assert.equal(kunde.country, "DE", "Tenant-Geo bleibt unveraendert");
   } finally {
     await srv.close();
   }

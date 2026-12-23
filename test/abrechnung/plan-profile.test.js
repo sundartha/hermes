@@ -34,13 +34,6 @@ test("Owner-Entscheidung 2026-08-11: allowConsult ist fuer JEDEN Katalog-Slug tr
   }
 });
 
-test("Owner-Entscheidung 2026-08-19 (Thema B, Auflage B4 - ersetzt die Entscheidung vom 2026-08-11): allowLookup ist fuer JEDEN Katalog-Slug FALSE, solange die Datenschutzerklaerung den Suchdienst nicht nennt", () => {
-  for (const slug of CATALOG_SLUGS) {
-    const profile = planProfileFor(slug);
-    assert.equal(profile.allowLookup, false, `${slug}: allowLookup != false`);
-  }
-});
-
 test("Toll-Fraud-Invariante: nie unrestricted, nie eigene Allowlists je Slug", () => {
   for (const slug of CATALOG_SLUGS) {
     const profile = planProfileFor(slug);

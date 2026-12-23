@@ -2,13 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
-import {
-  makeDefaultState,
-  registerTenant,
-  setTenantGeo,
-  tenantGeo,
-  findTenant,
-} from "../../src/store/state-ops.js";
+import { speicherBereiche } from "../../src/store.js";
 import { DEFAULT_TIMEZONE, resolveTimezone } from "../../src/begriffe/sprache-zeit.ts";
 import { timezoneForCountry, tenantGeoForCountry } from "../../src/geo/resolve.ts";
 
@@ -53,17 +47,17 @@ test("resolveTimezone: gueltige IANA-Zone durchgereicht, Muell/leer/non-string -
   );
 });
 
-test("setTenantGeo: selektiver Patch, tenantGeo() bleibt ohne timezone (D2)", () => {
-  const s = makeDefaultState();
-  registerTenant(s, A);
-  setTenantGeo(s, A, { timezone: "Pacific/Auckland" });
-  assert.equal(findTenant(s, A).timezone, "Pacific/Auckland");
-  assert.equal(findTenant(s, A).country, undefined, "country bleibt vom timezone-Patch unberuehrt");
-  assert.deepEqual(tenantGeo(s, A), { country: null });
+test("setTenantGeo: selektiver Patch, tenantGeo() bleibt ohne timezone (D2)", async () => {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [A]);
+  const { mandantProfil } = speicherBereiche(store);
+  await store.setTenantGeo(A, { timezone: "Pacific/Auckland" });
+  assert.equal(await store.tenantTimezone(A), "Pacific/Auckland");
+  assert.deepEqual(await mandantProfil.tenantGeo(A), { country: null }, "country bleibt vom timezone-Patch unberuehrt");
 
-  setTenantGeo(s, A, { country: "FR" });
-  assert.deepEqual(tenantGeo(s, A), { country: "FR" });
-  assert.equal(findTenant(s, A).timezone, "Pacific/Auckland", "timezone bleibt vom geo-Patch unberuehrt");
+  await store.setTenantGeo(A, { country: "FR" });
+  assert.deepEqual(await mandantProfil.tenantGeo(A), { country: "FR" });
+  assert.equal(await store.tenantTimezone(A), "Pacific/Auckland", "timezone bleibt vom geo-Patch unberuehrt");
 });
 
 test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () => {

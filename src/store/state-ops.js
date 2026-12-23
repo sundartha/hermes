@@ -5,7 +5,6 @@ import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { E164 } from "../begriffe/rufnummern.ts";
 import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
-import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
@@ -28,7 +27,6 @@ export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
-import { findTenant } from "./zustand/mandant.ts";
 export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   seedBootstrapIdpSubject,
@@ -36,7 +34,6 @@ export {
   findNumber,
   findTenant,
   applyOwnerIdentity,
-  setTenantIdentityIfAbsent,
   setKycLevel,
   seedBootstrapKyc,
   kycReached,
@@ -53,9 +50,6 @@ export {
   findTenantByCustomer,
   tenantExists,
   normalizePrivateNumber,
-  setPrivateNumber,
-  setTenantGeo,
-  tenantGeo,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 import {
@@ -115,8 +109,6 @@ export {
   cancellationMailPending,
   tenantsPendingCancellationMail,
   tenantsForPaymentMethodTypeReconcile,
-  setNewsletterConsent,
-  tenantNewsletterConsent,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
@@ -270,14 +262,8 @@ export function eraseTenantData(s, tenantId) {
     calls: targetCalls.length,
     transcriptSegments: targetCalls.reduce((sum, c) => sum + c.transcript.length, 0),
     actionItems: 0,
-    privateNumber: 0,
   };
   s.calls = s.calls.filter((c) => !callIds.has(c.id));
-  const tenant = findTenant(s, tenantId);
-  if (tenant && tenant.privateNumber != null) {
-    delete tenant.privateNumber;
-    removed.privateNumber = 1;
-  }
   return removed;
 }
 
@@ -285,7 +271,6 @@ export function exportTenantData(state, tenantId, calls = tenantCallScope(state,
   return {
     tenantId,
     exportedAt: jetztDatum().toISOString(),
-    privateNumber: findTenant(state, tenantId)?.privateNumber ?? null,
     calls,
   };
 }
@@ -584,11 +569,8 @@ function mergeContextFacts(call, facts) {
   if (!incoming.length) return 0;
   const context = (call.context ||= {});
   const existing = Array.isArray(context.key_facts) ? context.key_facts : [];
-  const room = KEY_FACTS_LIMITS.maxItems - existing.length;
-  if (room <= 0) return 0;
-  const taken = incoming.slice(0, room);
-  context.key_facts = [...existing, ...taken];
-  return taken.length;
+  context.key_facts = [...existing, ...incoming];
+  return incoming.length;
 }
 
 function consultAgeMs(consult, nowMs) {
@@ -733,12 +715,14 @@ export function takeLateOpeningAnswer(state, callId) {
   const zustellbar = zustellbareKlingelAntwort(call);
   const deliveredAt = jetztDatum().toISOString();
   const facts = [];
+  const questions = [];
   for (const consult of zustellbar) {
     const from = consult.answeredFactsFrom;
     facts.push(...call.context.key_facts.slice(from, from + consult.answeredFacts));
+    questions.push(...consult.questions);
     consult.deliveredAt = deliveredAt;
   }
-  return { call, changed: zustellbar.length > 0, facts };
+  return { call, changed: zustellbar.length > 0, facts, questions };
 }
 
 function wartbareKlingelRueckfrage(call) {
@@ -760,10 +744,6 @@ export function claimOpeningWait(state, callId) {
   const consult = wartbareKlingelRueckfrage(call);
   if (consult) consult.openingAwaitedAt = jetztDatum().toISOString();
   return { call, changed: Boolean(consult), consultId: consult?.id ?? null };
-}
-
-export function consultQuotaUsed(call) {
-  return inCallConsults(call).filter((consult) => !consult.orphanedAt).length;
 }
 
 function answerAwaitsDelivery(consult) {

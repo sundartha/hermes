@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { provisionNumber } from "./onboarding.ts";
-import { mitKaufAnspruch, type Nummernkauf } from "./provisioning.ts";
+import { kaufeUnterAnspruch, type Nummernkauf } from "./provisioning.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
-import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
+import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
 import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store.js";
 import type { Ergebnis } from "../utils/ergebnis.ts";
@@ -12,16 +13,24 @@ type Anspruch = Ergebnis<{ number: Nummer; purchase: boolean }>;
 
 interface NummernBereich {
   nummerntauschKandidaten: () => Promise<Alt[]>;
-  ersatzNummerAnfordern: (eingabe: {
+  ersatzAnfordern: (eingabe: {
+    tenantId: string;
     oldNumberId: string;
     maxNumbers: number;
+    lauf: string;
   }) => Promise<Anspruch>;
-  registrierungAnhaengen: (numberId: string, phoneNumberId: string) => Promise<unknown>;
+  registrierungEintragen: (eingabe: {
+    tenantId: string;
+    numberId: string;
+    phoneNumberId: string;
+  }) => Promise<Nummer>;
 }
 
 interface Bereiche {
   nummern: NummernBereich;
-  nummernkauf: Nummernkauf;
+  nummernkauf: Nummernkauf & {
+    nummernbild: (tenantId: string) => Promise<{ numbers: Nummer[] }>;
+  };
 }
 
 type Ausgang = (typeof TAUSCH_ERGEBNIS)[keyof typeof TAUSCH_ERGEBNIS];
@@ -33,11 +42,7 @@ type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
   };
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
-type Speicher = FreigabeDeps["store"] & {
-  nummernSichern: (tenantId: string) => Promise<unknown>;
-  withStoreLock: <T>(fn: () => T) => Promise<T>;
-  load: () => { numbers: Nummer[] };
-};
+type Speicher = FreigabeDeps["store"];
 
 interface Logger {
   log: (zeile: string) => void;
@@ -81,21 +86,24 @@ function logge(logger: Logger, { tenantId, alt, neu, ergebnis }: Eintrag): void 
   );
 }
 
-async function fordereErsatzAn({ store, bereiche, config }: Kontext, alt: Alt): Promise<Anspruch> {
-  return store.withStoreLock(async () => {
-    const anspruch = await bereiche.nummern.ersatzNummerAnfordern({
-      oldNumberId: alt.id,
-      maxNumbers: config.provisioning.maxNumbers,
-    });
-    await store.nummernSichern(alt.tenantId);
-    return anspruch;
+async function fordereErsatzAn({ bereiche, config }: Kontext, alt: Alt, lauf: string): Promise<Anspruch> {
+  return bereiche.nummern.ersatzAnfordern({
+    tenantId: alt.tenantId,
+    oldNumberId: alt.id,
+    maxNumbers: config.provisioning.maxNumbers,
+    lauf,
   });
 }
 
-async function kaufeErsatz({ bereiche, deps }: Kontext, number: Nummer): Promise<{ ergebnis: Ausgang; number: Nummer }> {
+async function kaufeErsatz(
+  { bereiche, deps }: Kontext,
+  number: Nummer,
+  lauf: string,
+): Promise<{ ergebnis: Ausgang; number: Nummer }> {
   const gescheitert = { ergebnis: TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN, number };
   try {
-    const gekauft = await mitKaufAnspruch(bereiche.nummernkauf, { tenantId: number.tenantId, numberId: number.id }, (lauf) =>
+    const eingabe = { tenantId: number.tenantId, numberId: number.id, lauf };
+    const gekauft = await kaufeUnterAnspruch(bereiche.nummernkauf, eingabe, () =>
       provisionNumber(bereiche.nummernkauf, deps, { number, lauf, ...searchParamsForCountry(number.country) }),
     );
     if ("skipped" in gekauft || gekauft.number.status !== NUMBER_STATUS.ACTIVE) return gescheitert;
@@ -109,7 +117,7 @@ async function kaufeErsatz({ bereiche, deps }: Kontext, number: Nummer): Promise
 }
 
 async function sichereRegistrierung(
-  { store, bereiche, deps }: Kontext,
+  { bereiche, deps }: Kontext,
   sipRegistrar: SipRegistrar,
   number: Nummer,
 ): Promise<Ausgang> {
@@ -118,8 +126,11 @@ async function sichereRegistrierung(
       e164: number.e164,
       numberId: number.id,
     });
-    await bereiche.nummern.registrierungAnhaengen(number.id, phoneNumberId);
-    await store.nummernSichern(number.tenantId);
+    await bereiche.nummern.registrierungEintragen({
+      tenantId: number.tenantId,
+      numberId: number.id,
+      phoneNumberId,
+    });
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   } catch (err) {
     deps.logger.error(
@@ -141,18 +152,14 @@ async function pruefeRegistrierung(
   return sichereRegistrierung(kontext, sipRegistrar, number);
 }
 
-function ersatzBereit({ store }: Kontext, neu: Nummer): boolean {
-  const frisch = store.load().numbers.find((number) => number.id === neu.id);
-  return frisch?.status === NUMBER_STATUS.ACTIVE && Boolean(frisch.providerAgentPhoneNumberId);
-}
-
-async function ersatzGeschrieben({ store, deps }: Kontext, neu: Nummer): Promise<boolean> {
+async function ersatzBereit({ bereiche, deps }: Kontext, neu: Nummer): Promise<boolean> {
   try {
-    await store.nummernSichern(neu.tenantId);
-    return true;
+    const { numbers } = await bereiche.nummernkauf.nummernbild(neu.tenantId);
+    const frisch = numbers.find((number) => number.id === neu.id);
+    return frisch?.status === NUMBER_STATUS.ACTIVE && Boolean(frisch.providerAgentPhoneNumberId);
   } catch (err) {
     deps.logger.error(
-      `${LOG_PREFIX} Ersatz nicht geschrieben number=${neu.id}: ${String(Reflect.get(Object(err), "message"))}`,
+      `${LOG_PREFIX} Ersatz nicht lesbar number=${neu.id}: ${String(Reflect.get(Object(err), "message"))}`,
     );
     return false;
   }
@@ -166,8 +173,7 @@ async function gibAlteNummerFrei(kontext: Kontext, alt: Alt, neu: Nummer): Promi
     );
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   }
-  if (!ersatzBereit(kontext, neu) || !(await ersatzGeschrieben(kontext, neu)))
-    return TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN;
+  if (!(await ersatzBereit(kontext, neu))) return TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN;
   const freigegeben = await performNumberRelease({
     store,
     provisioner: deps.provisioner,
@@ -184,11 +190,12 @@ async function tausche(
   kontext: Kontext,
   alt: Alt,
 ): Promise<Pick<Eintrag, "ergebnis"> & { neu?: Nummer }> {
-  const anspruch = await fordereErsatzAn(kontext, alt);
+  const lauf = randomUUID();
+  const anspruch = await fordereErsatzAn(kontext, alt, lauf);
   if (!anspruch.ok) return { ergebnis: anspruch.fehler };
   const { purchase } = anspruch.wert;
   const { ergebnis: gekauft, number } = purchase
-    ? await kaufeErsatz(kontext, anspruch.wert.number)
+    ? await kaufeErsatz(kontext, anspruch.wert.number, lauf)
     : { ergebnis: TAUSCH_ERGEBNIS.ERSATZ_AKTIV, number: anspruch.wert.number };
   const registriert = await pruefeRegistrierung(kontext, number, gekauft);
   const ergebnis =

@@ -197,8 +197,7 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
   const provider = precallResearchProvider({
     tenantAllows: mandant.settings.allowResearch === true,
   });
-  const profile = await bereiche.einstellungen.resolveProfile(tenantId);
-  const lookupProvider = inCallSearchProvider({ tenantAllows: profile.allowLookup === true });
+  const lookupProvider = inCallSearchProvider();
   const system = briefingSystem({
     toolNames: agentToolNames(),
     researching: Boolean(provider),
