@@ -31,7 +31,7 @@ async function imMandanten(tenantId, sql) {
 }
 
 const nummerZeilen = (tenantId) =>
-  imMandanten(tenantId, "SELECT id, status, e164, provider_number_id, payment_intent_id FROM number WHERE tenant_id = $1 ORDER BY id");
+  imMandanten(tenantId, "SELECT id, status, e164, provider_number_id FROM number WHERE tenant_id = $1 ORDER BY id");
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
@@ -160,7 +160,7 @@ test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, de
 
   assert.deepEqual(gesehen, [[["provisioning", null]]]);
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE), [
-    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne", payment_intent_id: null },
+    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne" },
   ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
   assert.deepEqual(await auftragZeilen(MANDANT_OHNE), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
@@ -184,7 +184,7 @@ test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach activ
   assert.deepEqual(vorBestellung, [["provisioning"]]);
   assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
   assert.deepEqual(await nummerZeilen(MANDANT_BEZAHLT), [
-    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt", payment_intent_id: null },
+    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt" },
   ]);
   assert.deepEqual(belege, [nummer.id]);
 });
@@ -270,7 +270,7 @@ test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und s
   await speicher.drainFlushes().catch(() => {});
 
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
-    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag", payment_intent_id: null },
+    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag" },
   ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
   assert.deepEqual(await auftragZeilen(MANDANT_OHNE_EINTRAG), []);
 });

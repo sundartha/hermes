@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const ABO_ZEILE_SQL = `SELECT stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, stripe_cancel_at_period_end, abo_zustand FROM tenant WHERE id = $1`;
+const ABO_ZEILE_SQL = `SELECT stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_cancel_at_period_end, abo_zustand FROM tenant WHERE id = $1`;
 const PERIODE_ENDE = 1_900_000_000;
 const PERIODE_START = 1_897_000_000;
 const NEUER_START = 1_898_000_000;
@@ -56,14 +56,13 @@ test("Kriterium 19: der neuere Plan von A bleibt nach dem letzten Flush einer ve
   assert.equal((await neu.tenantSubscription(tenant)).planSlug, "starter");
 });
 
-test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Kündigungsvermerk werden gezielt geschrieben", async () => {
+test("Kriterium 19: Abo-Kennung, Periode und Kündigungsvermerk werden gezielt geschrieben", async () => {
   const { a, tenant } = await zweiInstanzen();
 
   await a.setTenantSubscription(tenant, {
     subscriptionId: "sub_A",
     currentPeriodEnd: PERIODE_ENDE,
     currentPeriodStart: PERIODE_START,
-    numberSetupFeeExempt: true,
     cancelAtPeriodEnd: true,
   });
   await a.drainFlushes();
@@ -72,7 +71,6 @@ test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Kündigungsvermerk werde
   assert.equal(zeile.stripe_subscription_id, "sub_A");
   assert.equal(Number(zeile.stripe_current_period_end), PERIODE_ENDE);
   assert.equal(Number(zeile.stripe_current_period_start), PERIODE_START);
-  assert.equal(zeile.stripe_number_setup_fee_exempt, true);
   assert.equal(zeile.stripe_cancel_at_period_end, true);
 });
 

@@ -14,6 +14,7 @@ const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
 const ANRUF_FRIST_S = 90;
+const ANRUF_FRIST_AUSFALL_S = 240;
 const NUMMER_ABFRAGEN_HOECHSTENS = 90;
 const NUMMER_ABFRAGE_TAKT_S = 4;
 const KONTOSTAND_BUDGET_S = 1;
@@ -22,6 +23,7 @@ const UEBRIGE_ANFRAGE_BUDGET_S = 1;
 const LAUFENDES_EREIGNIS_WARTEN_S = 20;
 const STRESS_RESERVE_MIN = 15;
 const AUSLAUF_MIN = 10;
+const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const RUECKFRAGE_ANTEIL_PROZENT = 10;
@@ -49,6 +51,7 @@ const TREIBER = Object.freeze({
   spitze: () => import("../../scripts/last/ablaeufe.js?art=spitze"),
   dauer: () => import("../../scripts/last/ablaeufe.js?art=dauer"),
   stress: () => import("../../scripts/last/ablaeufe.js?art=stress"),
+  ausfall: () => import("../../scripts/last/ablaeufe.js?art=ausfall"),
 });
 const STRESS_STUFEN = 11;
 const HOECHSTE_STRESS_RATE = 100;
@@ -132,7 +135,9 @@ const PROFILE = [
     },
   ],
   ["dauer", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 7200 }],
+  ["ausfall", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 2100 }],
 ];
+const IM_WORKFLOW_WAEHLBAR = PROFILE.filter(([art]) => art !== "ausfall");
 
 for (const [art, profil] of PROFILE) {
   test(`A2-A4 Profil: Art ${art} gibt dem Szenario kunde eine feste Kundenrate je Minute im offenen Lastmodell`, async () => {
@@ -149,7 +154,7 @@ test("A2-A4 Profil: ohne Art laeuft der Kurzlauf mit einem Kunden je Minute uebe
   assert.deepEqual(kern(await kundenProfil(undefined)), PROFILE[0][1]);
 });
 
-for (const [art] of PROFILE.slice(1)) {
+for (const [art] of IM_WORKFLOW_WAEHLBAR.slice(1)) {
   test(`A2-A4 Lauf: Art ${art} gibt der Staging-Konfiguration die Art mit, Schwellen und Ziel bleiben`, async () => {
     const { stand, optionen } = aufbau(art);
     const ergebnis = await laufeOhneAbbruch(optionen);
@@ -178,7 +183,7 @@ for (const art of ["Stress", "Last", "last ", "__proto__", "constructor", "alle"
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer"]) {
+for (const art of ["kurz", "last", "spitze", "dauer", "ausfall"]) {
   for (const adresse of PRODUKTION) {
     test(`SG-30 A8 Art ${art} bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
       const { stand, optionen } = aufbau(art);
@@ -223,7 +228,7 @@ for (const [art, minuten] of FRISTEN) {
   });
 }
 
-for (const [art] of PROFILE) {
+for (const [art] of IM_WORKFLOW_WAEHLBAR) {
   test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil, den Auslauf der letzten Kunden und 3 Minuten Reserve fuer Checkout, Installation, Vorabpruefungen und Ergebnis`, async () => {
     const profil = await kundenProfil(art);
     const dauerS = profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
@@ -233,10 +238,12 @@ for (const [art] of PROFILE) {
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
-  test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von 10 Minuten`, async () => {
+const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
+
+for (const [art, minuten] of AUSLAEUFE) {
+  test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von ${minuten} Minuten`, async () => {
     const profil = await kundenProfil(art);
-    assert.equal(sekunden(profil.gracefulStop), AUSLAUF_MIN * SEKUNDEN_JE.m, `gracefulStop ist 10 Minuten, war ${profil.gracefulStop}`);
+    assert.equal(sekunden(profil.gracefulStop), minuten * SEKUNDEN_JE.m, `gracefulStop ist ${minuten} Minuten, war ${profil.gracefulStop}`);
   });
 }
 
@@ -247,12 +254,14 @@ test("A2 Workflow: die Frist fuer stress reicht fuer alle 11 Stufen samt Auslauf
   assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s und ${STRESS_RESERVE_MIN} min Reserve`);
 });
 
-for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
+const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
+
+for (const [art, anrufFristS] of ANRUF_FRISTEN) {
   test(`A2 Profil: in Art ${art} reicht der Auslauf eines Kunden fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit, das Warten auf den Anruf, ein laufendes await_call_event und die uebrigen Anfragen`, async () => {
     const profil = await kundenProfil(art);
     const nummerS = NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S);
     const uebrigeS = UEBRIGE_ANFRAGEN_JE_KUNDE * UEBRIGE_ANFRAGE_BUDGET_S;
-    const noetigS = nummerS + ANRUF_FRIST_S + LAUFENDES_EREIGNIS_WARTEN_S + uebrigeS;
+    const noetigS = nummerS + anrufFristS + LAUFENDES_EREIGNIS_WARTEN_S + uebrigeS;
     assert.ok(sekunden(profil.gracefulStop) >= noetigS, `gracefulStop ${profil.gracefulStop} deckt ${noetigS} s fuer Nummernwarten, Anruf, letztes Warten auf ein Ereignis, Login, Abo und Token`);
   });
 }
@@ -261,7 +270,7 @@ test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfr
   assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 });
 
-const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress"];
+const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall"];
 const WEB_START_S = 60;
 const NEUKUNDEN = 200;
 const NEUKUNDEN_START_S = 300;
@@ -332,7 +341,7 @@ for (const art of ALLE_ARTEN) {
   });
 }
 
-for (const art of ["kurz", "last", "dauer", "stress"]) {
+for (const art of ["kurz", "last", "dauer", "stress", "ausfall"]) {
   test(`H2 Profil: nur spitze hat die Neukunden-Welle, ${art} nicht`, async () => {
     const { neukunden } = await szenarienFuer(art);
     assert.equal(neukunden, undefined);

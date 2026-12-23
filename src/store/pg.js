@@ -111,7 +111,6 @@ const nummernSchreiber = macheNummernSchreiber({
   provider: "provider",
   status: "status",
   providerNumberId: "provider_number_id",
-  paymentIntentId: "payment_intent_id",
   country: "country",
   monthlyCostCents: "monthly_cost_cents",
   providerAgentPhoneNumberId: "provider_agent_phone_number_id",
@@ -1049,7 +1048,7 @@ async function hydrateTenants(client) {
 async function loadTenantRows(client, tenantId) {
   const numberRows = (
     await client.query(
-      `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
+      `SELECT id, e164, tenant_id, provider, status, provider_number_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
       [tenantId],
     )
   ).rows;
@@ -1539,7 +1538,6 @@ function rowToNumber(r) {
   return nummernSchreiber.alsGelesen({
     id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
     providerNumberId: r.provider_number_id,
-    paymentIntentId: r.payment_intent_id ?? null,
     country: r.country ?? null,
     providerAgentPhoneNumberId: r.provider_agent_phone_number_id ?? null,
     ...inboundTrunkBelegFelder(r),
