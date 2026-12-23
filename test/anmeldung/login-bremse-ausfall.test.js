@@ -6,13 +6,16 @@ import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.j
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { warteBis } from "../pg-helpers.js";
-import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import { prozessAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_FOUND = 302;
 const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
 const GLEICHZEITIG = 500;
+const SCHUB = 100;
+const ZAEHL_FRIST_MS = 3_000;
 const WARTEND = 480;
 const ZAEHLER_MAX = 4;
 const SOFORT_ABGEWIESEN = GLEICHZEITIG - ZAEHLER_MAX - WARTEND;
@@ -29,12 +32,29 @@ const UMGEBUNG = {
 };
 
 async function abruf(prozess, absender) {
-  const antwort = await abrufMitFrist(`${prozess.localUrl}${LOGIN_PFAD}`, {
-    redirect: "manual",
-    headers: { "x-forwarded-for": absender },
-  });
+  const antwort = await abrufMitFrist(
+    `${prozess.localUrl}${LOGIN_PFAD}`,
+    { redirect: "manual", headers: { "x-forwarded-for": absender } },
+    { wartezeitMs: ZEITGRENZE_MS },
+  );
   const text = await antwort.text();
   return { status: antwort.status, headers: antwort.headers, text };
+}
+
+async function serverHatAllesAngenommen(prozess) {
+  const antwort = await abrufMitFrist(`${prozess.localUrl}/healthz`, {}, { wartezeitMs: ZEITGRENZE_MS });
+  await antwort.text();
+}
+
+async function vieleAnfragenOeffnen(prozess) {
+  const anfragen = [];
+  while (anfragen.length < GLEICHZEITIG) {
+    const schub = Array.from({ length: SCHUB }, () => abruf(prozess, ABSENDER));
+    for (const anfrage of schub) anfrage.catch(() => {});
+    anfragen.push(...schub);
+    await serverHatAllesAngenommen(prozess);
+  }
+  return anfragen;
 }
 
 async function mitSitzung(t, arbeit) {
@@ -43,13 +63,13 @@ async function mitSitzung(t, arbeit) {
   }
   const rolle = await echteDatenbankMitRolle(t);
   if (!rolle) return;
-  const prozesse = await zweiProzesseAnAdresse(t, rolle.adresse, UMGEBUNG);
-  const kontrolle = await abruf(prozesse.a, "203.0.113.200");
+  const a = await prozessAnAdresse(t, rolle.adresse, UMGEBUNG);
+  const kontrolle = await abruf(a, "203.0.113.200");
   assert.equal(kontrolle.status, HTTP_FOUND, "Positiv-Kontrolle: /auth/login leitet um");
   const meldungen = { text: "" };
-  const { stderr } = prozesse.a.child;
+  const { stderr } = a.child;
   stderr.on("data", (stueck) => (meldungen.text += stueck.toString()));
-  await arbeit({ adresse: rolle.adresse, a: prozesse.a, meldungen, wartendeBis: wartendeBisIn(t, prozesse.a) });
+  await arbeit({ adresse: rolle.adresse, a, meldungen, wartendeBis: wartendeBisIn(t, a) });
 }
 
 async function sperreSetzen(adresse) {
@@ -91,13 +111,13 @@ const wartendeBisIn = (t, prozess) => async (adresse, ziel) => {
 
 function sofortigeAntworten(anfragen, anzahl) {
   const frueh = [];
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     for (const anfrage of anfragen) {
       anfrage.then((antwort) => {
         if (antwort.status !== HTTP_UNAVAILABLE) return;
         frueh.push(antwort);
         if (frueh.length === anzahl) resolve(frueh);
-      });
+      }, reject);
     }
   });
 }
@@ -128,8 +148,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitSitzung(t, async ({ adresse, a, meldungen }) => {
+      await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
-      const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
+      const anfragen = await vieleAnfragenOeffnen(a);
       const abgewiesen = await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);
       await sperre.aufheben();
       abgewiesen.forEach(pruefeAbweisung);
@@ -146,8 +167,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitSitzung(t, async ({ adresse, a }) => {
+      await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
-      const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
+      const anfragen = await vieleAnfragenOeffnen(a);
       await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);
       await sperre.aufheben();
       const stati = (await Promise.all(anfragen))
@@ -165,10 +187,18 @@ test(
   "Login-Bremse: zählt eine Anfrage länger als 3 Sekunden ohne Antwort der Datenbank, bekommt sie 503 mit Retry-After 5",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen }) => {
+    mitSitzung(t, async ({ adresse, a, meldungen, wartendeBis }) => {
+      await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
       try {
-        pruefeAbweisung(await abruf(a, ABSENDER));
+        let beantwortet = false;
+        const anfrage = abruf(a, ABSENDER).finally(() => (beantwortet = true));
+        await wartendeBis(adresse, 1);
+        await uhrVorstellen(a, ZAEHL_FRIST_MS - 1);
+        await serverHatAllesAngenommen(a);
+        assert.equal(beantwortet, false, "vor Ablauf der 3 Sekunden ist die Anmeldung noch offen");
+        await uhrVorstellen(a, 1);
+        pruefeAbweisung(await anfrage);
       } finally {
         await sperre.aufheben();
       }
@@ -181,8 +211,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitSitzung(t, async ({ adresse, a, wartendeBis }) => {
+      await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
-      const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
+      const anfragen = await vieleAnfragenOeffnen(a);
       await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);
       assert.equal(await wartendeBis(adresse, ZAEHLER_MAX), ZAEHLER_MAX, "genau 4 belegen Verbindungen");
       const belegt = await mitVerbindung(adresse, async (verbindung) => {
@@ -206,6 +237,7 @@ test(
       const anfragen = Array.from({ length: ABLAUF_ANFRAGEN }, () => abruf(a, ABSENDER));
       const abgelaufen = await Promise.all(anfragen);
       abgelaufen.forEach(pruefeAbweisung);
+      await uhrAnhalten(a);
       await sperre.aufheben();
       const folgende = [];
       for (let i = 0; i < GRENZE - ZAEHLER_MAX; i += 1) folgende.push(await abruf(a, ABSENDER));
