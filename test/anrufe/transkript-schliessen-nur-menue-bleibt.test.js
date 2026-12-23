@@ -71,3 +71,16 @@ test("Transkript eines angenommenen Anrufs ohne jede Zeile geschlossen: kein 'nu
   const call = await nachNeustart(store, callId);
   assert.notEqual(ergebnisZustand(call).result_reason, "menu-only");
 });
+
+test("Transkript erst ohne jede Zeile geschlossen, danach kommen verspätet nur Agent-Zeilen: das erste Schließen legt nichts fest, das Ergebnis ist 'nur Telefonmenü'", async () => {
+  const { store } = await makePgTestStore();
+  const callId = await angenommenerAnruf(store, []);
+  await schliessen(store, callId);
+  for (const [role, text] of [AGENT, MENUE]) await store.addTranscript(callId, role, text);
+  await schliessen(store, callId);
+
+  const call = await nachNeustart(store, callId);
+  assert.deepEqual(call.transcript, [], "nach dem zweiten Schließen ist keine Zeile mehr da");
+  const { result_state, result_reason } = ergebnisZustand(call);
+  assert.deepEqual([result_state, result_reason], ["not_done", "menu-only"], "ein Schließen ohne gelöschte Zeile darf 'nur Telefonmenü' nicht schon verneinen");
+});
