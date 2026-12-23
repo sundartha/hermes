@@ -1,14 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import {
-  isLocalSocket,
-  isTrustedLocalCaller,
-  internalIdentity,
-  internalTenant,
-  makeRequestTenant,
-  TENANT_REJECT,
-} from "../../src/request-tenant.js";
+import { makeRequestTenant, TENANT_REJECT } from "../../src/kundenkonto/eingang.ts";
 import { anmeldungsSpeicher, mitAufloesung } from "../helpers/mandant-aufloesen.js";
 
 const makeStore = (map = {}) => anmeldungsSpeicher(map);
@@ -37,129 +30,50 @@ function fakeRes() {
 
 const LOCAL_ADDRS = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 
-test("isLocalSocket: lokale Socket-Adressen -> true", () => {
-  for (const addr of LOCAL_ADDRS) {
-    assert.equal(isLocalSocket(reqWith({ remoteAddress: addr })), true, addr);
-  }
-});
-
-test("isLocalSocket: externe Adresse -> false", () => {
-  assert.equal(isLocalSocket(reqWith({ remoteAddress: "203.0.113.7" })), false);
-  assert.equal(isLocalSocket(reqWith({ remoteAddress: "10.0.0.5" })), false);
-});
-
-test("internalIdentity: localhost + Header-String -> Identitaet", () => {
-  const req = reqWith({
-    remoteAddress: "127.0.0.1",
-    headers: { "x-internal-identity": "alice@team.test" },
-  });
-  assert.equal(internalIdentity(req), "alice@team.test");
-});
-
-test("internalIdentity: localhost ohne Header -> null", () => {
-  const req = reqWith({ remoteAddress: "::1", headers: {} });
-  assert.equal(internalIdentity(req), null);
-});
-
-test("internalIdentity: localhost + leerer Header -> null (leerer String ist falsy)", () => {
-  const req = reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-identity": "" } });
-  assert.equal(internalIdentity(req), null);
-});
-
-test("internalIdentity: localhost + nicht-String-Header -> null (typeof-Guard)", () => {
-  const req = reqWith({
-    remoteAddress: "127.0.0.1",
-    headers: { "x-internal-identity": ["a", "b"] },
-  });
-  assert.equal(internalIdentity(req), null);
-});
-
-test("internalIdentity: extern + Header gesetzt -> null (von extern faelschbar, ignoriert)", () => {
-  const req = reqWith({
-    remoteAddress: "203.0.113.7",
-    headers: { "x-internal-identity": "evil@attacker.test" },
-  });
-  assert.equal(internalIdentity(req), null);
-});
-
-test("internalIdentity: Loopback-Socket + X-Forwarded-For -> null (Render-Proxy, kein Spoofing)", () => {
-  const req = reqWith({
-    remoteAddress: "127.0.0.1",
-    headers: { "x-internal-identity": "victim@team.test", "x-forwarded-for": "203.0.113.9" },
-  });
-  assert.equal(internalIdentity(req), null);
-});
-
-test("internalTenant: localhost + Header-String -> Tenant", () => {
-  const req = reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-tenant": "B" } });
-  assert.equal(internalTenant(req), "B");
-});
-
-test("internalTenant: localhost ohne Header -> null", () => {
-  assert.equal(internalTenant(reqWith({ remoteAddress: "::1", headers: {} })), null);
-});
-
-test("internalTenant: localhost + leerer Header -> null (leerer String ist falsy)", () => {
-  const req = reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-tenant": "" } });
-  assert.equal(internalTenant(req), null);
-});
-
-test("internalTenant: localhost + nicht-String-Header -> null (typeof-Guard)", () => {
-  const req = reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-tenant": ["B", "C"] } });
-  assert.equal(internalTenant(req), null);
-});
-
-test("internalTenant: extern + Header gesetzt -> null (von extern faelschbar, ignoriert)", () => {
-  const req = reqWith({ remoteAddress: "203.0.113.7", headers: { "x-internal-tenant": "B" } });
-  assert.equal(internalTenant(req), null);
-});
-
-test("internalTenant: Loopback-Socket + X-Forwarded-For -> null (Render-Proxy, kein Spoofing)", () => {
-  const req = reqWith({
-    remoteAddress: "127.0.0.1",
-    headers: { "x-internal-tenant": "B", "x-forwarded-for": "203.0.113.9" },
-  });
-  assert.equal(internalTenant(req), null);
-});
-
-const TRUSTED_HEADER_READERS = [
-  ["internalIdentity", internalIdentity, "x-internal-identity"],
-  ["internalTenant", internalTenant, "x-internal-tenant"],
+const EXTERNE_ADRESSEN = ["203.0.113.7", "10.0.0.5"];
+const UEBER_PROXY = { "x-forwarded-for": "203.0.113.9" };
+const KUNDE = "B";
+const ANMELDUNG = "alice@team.test";
+const INTERNE_KOEPFE = [
+  { kopf: "x-internal-identity", wert: ANMELDUNG, lookups: [ANMELDUNG] },
+  { kopf: "x-internal-tenant", wert: KUNDE, lookups: [] },
 ];
 
-for (const [label, read, header] of TRUSTED_HEADER_READERS) {
-  test(`${label}: localhost + Header -> Wert, identische Trust-Gate-Semantik`, () => {
-    const local = (h) => reqWith({ remoteAddress: "127.0.0.1", headers: h });
-    assert.equal(read(local({ [header]: "B" })), "B");
-    assert.equal(read(local({ [header]: "B", "x-forwarded-for": "1.2.3.4" })), null);
-    assert.equal(read(reqWith({ remoteAddress: "203.0.113.7", headers: { [header]: "B" } })), null);
-    assert.equal(read(local({ [header]: "" })), null);
-    assert.equal(read(local({ [header]: ["B", "C"] })), null);
+const HERKUNFT = [
+  ...LOCAL_ADDRS.flatMap((remoteAddress) => [
+    { fall: `${remoteAddress} ohne X-Forwarded-For`, remoteAddress, headers: {}, erwartet: BOOTSTRAP_TENANT_ID },
+    { fall: `${remoteAddress} mit X-Forwarded-For`, remoteAddress, headers: UEBER_PROXY, erwartet: TENANT_REJECT },
+  ]),
+  ...EXTERNE_ADRESSEN.flatMap((remoteAddress) => [
+    { fall: `${remoteAddress} ohne X-Forwarded-For`, remoteAddress, headers: {}, erwartet: TENANT_REJECT },
+    { fall: `${remoteAddress} mit X-Forwarded-For`, remoteAddress, headers: UEBER_PROXY, erwartet: TENANT_REJECT },
+  ]),
+].map((zeile) => ({ ...zeile, lookups: [] }));
+
+const MIT_INTERNEM_KOPF = INTERNE_KOEPFE.flatMap(({ kopf, wert, lookups }) => [
+  ...LOCAL_ADDRS.flatMap((remoteAddress) => [
+    { fall: `${kopf} von ${remoteAddress}`, remoteAddress, headers: { [kopf]: wert }, erwartet: KUNDE, lookups },
+    { fall: `${kopf} von ${remoteAddress} mit X-Forwarded-For`, remoteAddress, headers: { [kopf]: wert, ...UEBER_PROXY }, erwartet: TENANT_REJECT, lookups: [] },
+    { fall: `leerer ${kopf} von ${remoteAddress}`, remoteAddress, headers: { [kopf]: "" }, erwartet: BOOTSTRAP_TENANT_ID, lookups: [] },
+    { fall: `${kopf} als Liste von ${remoteAddress}`, remoteAddress, headers: { [kopf]: [wert, "C"] }, erwartet: BOOTSTRAP_TENANT_ID, lookups: [] },
+  ]),
+  ...EXTERNE_ADRESSEN.map((remoteAddress) => ({
+    fall: `gefaelschter ${kopf} von ${remoteAddress}`,
+    remoteAddress,
+    headers: { [kopf]: wert },
+    erwartet: TENANT_REJECT,
+    lookups: [],
+  })),
+]);
+
+for (const { fall, remoteAddress, headers, erwartet, lookups } of [...HERKUNFT, ...MIT_INTERNEM_KOPF]) {
+  test(`requestTenant ohne Anmeldung: ${fall} -> ${erwartet}`, async () => {
+    const store = makeStore({ [ANMELDUNG]: KUNDE });
+    const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+    assert.equal(await requestTenant(reqWith({ remoteAddress, headers })), erwartet);
+    assert.deepEqual(store.calls, lookups, "nur eine vertraute Anmeldung wird nachgeschlagen");
   });
 }
-
-test("isTrustedLocalCaller: Loopback ohne X-Forwarded-For -> true (In-Process-Aufruf)", () => {
-  for (const addr of LOCAL_ADDRS) {
-    assert.equal(isTrustedLocalCaller(reqWith({ remoteAddress: addr, headers: {} })), true, addr);
-  }
-});
-
-test("isTrustedLocalCaller: Loopback MIT X-Forwarded-For -> false (Render-Proxy von extern)", () => {
-  for (const addr of LOCAL_ADDRS) {
-    const req = reqWith({ remoteAddress: addr, headers: { "x-forwarded-for": "203.0.113.9" } });
-    assert.equal(isTrustedLocalCaller(req), false, addr);
-  }
-});
-
-test("isTrustedLocalCaller: externe Socket-Adresse -> false (mit und ohne XFF)", () => {
-  assert.equal(isTrustedLocalCaller(reqWith({ remoteAddress: "203.0.113.7", headers: {} })), false);
-  assert.equal(
-    isTrustedLocalCaller(
-      reqWith({ remoteAddress: "203.0.113.7", headers: { "x-forwarded-for": "203.0.113.7" } }),
-    ),
-    false,
-  );
-});
 
 test("requestTenant: gesetzte Identitaet gewinnt - Web-Session und sub loesen auf (kein Kurzschluss mehr)", async () => {
   const store = makeStore({ "sub-b": "B" });
