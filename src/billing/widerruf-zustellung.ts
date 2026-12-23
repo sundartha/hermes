@@ -55,3 +55,16 @@ export async function meldeUns(dienste: ZustellDienste, widerruf: Widerruf, best
   });
   if (verschickt) await gelingt("Vermerk zur Meldung an uns", id, () => ablage.alsGemeldetMerken(id, jetztDatum()));
 }
+
+export async function widerrufLauf(dienste: ZustellDienste): Promise<void> {
+  const { ablage } = dienste;
+  const laufBeginn = jetztDatum();
+  let offen = await ablage.naechsteOffene(laufBeginn, jetztDatum());
+  while (offen) {
+    const { widerruf, gemeldet } = offen;
+    const bestaetigt = offen.bestaetigt || (await bestaetigeEingang(dienste, widerruf));
+    if (!gemeldet) await meldeUns(dienste, widerruf, bestaetigt);
+    offen = await ablage.naechsteOffene(laufBeginn, jetztDatum());
+  }
+  await ablage.abgelaufeneLoeschen(jetztDatum());
+}
