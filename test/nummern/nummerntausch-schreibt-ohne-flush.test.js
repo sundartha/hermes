@@ -25,6 +25,7 @@ let fehler = [];
 
 afterEach(async () => {
   fehler = [];
+  await nummernInDatenbankLoeschen(`t_tausch_direkt_${zaehler}`);
   const zustand = store.load();
   const betroffen = new Set(zustand.numbers.filter(({ tenantId }) => tenantId.startsWith("t_tausch_direkt_")).map(({ tenantId }) => tenantId));
   zustand.numbers = zustand.numbers.filter(({ tenantId }) => !betroffen.has(tenantId));
@@ -101,6 +102,12 @@ const nummernInDatenbank = (tenantId) =>
       [tenantId],
     );
     return rows;
+  });
+
+const nummernInDatenbankLoeschen = (tenantId) =>
+  laufendesHermes().db.transaction(async (transaktion) => {
+    await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await transaktion.query("DELETE FROM number WHERE tenant_id = $1", [tenantId]);
   });
 
 const ersatzInDatenbank = async (tenantId) =>

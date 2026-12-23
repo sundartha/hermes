@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -59,21 +60,17 @@ const logSenke = () => {
 
 async function mandantMitAlterNummer() {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: TENANT, status: "active" });
   await legeMandantAn(store, TENANT);
-  state.numbers.push({
+  await nummerEinfuegen(db, {
     id: ALT_ID,
     tenantId: TENANT,
     e164: ALT_E164,
-    provider: "telnyx",
     status: NUMMER_AKTIV,
     providerNumberId: ALT_ANBIETER_ID,
     country: "DE",
-    language: "de",
-    paymentIntentId: null,
   });
-  return { store, state, db };
+  await store.init();
+  return { store, state: store.load(), db };
 }
 
 function schreibenDerFreigabeScheitert({ db }, meldung) {
