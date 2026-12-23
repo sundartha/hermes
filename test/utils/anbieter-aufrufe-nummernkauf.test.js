@@ -33,14 +33,14 @@ process.env.TELNYX_API_KEY = "KEYtest-nummernkauf";
 
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling } = await import("../helpers.js");
-const { makePgTestStore } = await import("../pg-helpers.js");
+const { auftraegeIn, makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { createQueue } = await import("../../src/nummern/eingang.ts");
-const { NUMBER_STATUS } = await import("../../src/store.js");
+const { NUMBER_STATUS, markProvisioningJob, recordProvisioningJob } = await import("../../src/store.js");
 
 const ZAHLUNGSART_KARTE = "card";
 
@@ -95,7 +95,7 @@ async function mitTelemetrie(lauf) {
 }
 
 async function aufbau() {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({
     id: TENANT,
@@ -105,7 +105,6 @@ async function aufbau() {
     stripePaymentMethodType: ZAHLUNGSART_KARTE,
   });
   const billing = fakeBilling();
-  const jobMarkierungen = [];
   const cfg = withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
     paymentEnabled: true,
@@ -130,21 +129,17 @@ async function aufbau() {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: (s, { numberId, tenantId, idempotencyKey }) => {
-      const job = { id: `job_${numberId}`, numberId, tenantId, idempotencyKey };
-      s.provisioningJobs.push(job);
-      return job;
-    },
-    markProvisioningJob: (...[, jobId, status, lastError]) => jobMarkierungen.push({ jobId, status, lastError }),
+    recordProvisioningJob,
+    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (s, id) => s.numbers.find((n) => n.id === id) ?? null,
   });
-  return { state, store, billing, cfg, orchestrator, jobMarkierungen };
+  return { state, store, billing, cfg, orchestrator, db };
 }
 
 async function onboardMitKauf(antwort) {
   bestellAntwort = antwort;
-  const { state, store, billing, cfg, orchestrator, jobMarkierungen } = await aufbau();
+  const { state, store, billing, cfg, orchestrator, db } = await aufbau();
   const app = express();
   app.use(express.json());
   app.use(
@@ -169,7 +164,8 @@ async function onboardMitKauf(antwort) {
       const koerper = await res.json();
       await orchestrator.runProvisioningDrainExclusive();
       await telemetrie.spuele();
-      return { state, billing, jobMarkierungen, status: res.status, koerper, exporte: empfaenger.empfangen };
+      await store.drainFlushes();
+      return { state, billing, auftraege: await auftraegeIn(db), status: res.status, koerper, exporte: empfaenger.empfangen };
     });
   } finally {
     await new Promise((r) => server.close(r));
@@ -189,15 +185,15 @@ test("S10: ein 429 mit Telnyx-Code 10011 beim Nummernkauf ueber POST /api/onboar
 });
 
 test("B9/R3: ein 500 beim Kauf laesst die Nummer provisioning (Bestellung offen), reserviert nichts und zaehlt fehler ohne Inhalte im Export", async () => {
-  const { state, billing, jobMarkierungen, exporte } = await onboardMitKauf({
+  const { state, billing, auftraege, exporte } = await onboardMitKauf({
     status: HTTP_FEHLER,
     koerper: { errors: [{ code: "20000", title: FEHLERTITEL, detail: FEHLERDETAIL }] },
   });
   const nummer = state.numbers.find((n) => n.tenantId === TENANT);
   assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING, "nach 5xx bleibt die Bestellung offen, die Nummer wird eingerichtet");
-  assert.deepEqual(jobMarkierungen, [
+  assert.deepEqual(auftraege, [
     {
-      jobId: `job_${nummer.id}`,
+      id: `job_${nummer.id}`,
       status: "failed",
       lastError: `Telnyx orderNumber fehlgeschlagen: HTTP ${HTTP_FEHLER} (20000 ${FEHLERTITEL}: ${FEHLERDETAIL})`,
     },

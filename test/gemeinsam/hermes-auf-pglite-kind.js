@@ -49,6 +49,7 @@ function alsDienst(db, { mandant, text, werte }) {
 const beobachter = new Map();
 const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
+const stoerung = { muster: null, weise: null, haengt: null, freigeben: null };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
@@ -73,8 +74,12 @@ function anfragenBeobachten() {
       const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
       return {
         ...verbindung,
-        query: (text, werte) => {
+        query: async (text, werte) => {
           zaehlen(text, werte);
+          if (stoerung.muster?.test(String(text))) {
+            if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
+            await stoerung.haengt;
+          }
           return abfrage(text, werte);
         },
       };
@@ -119,6 +124,18 @@ const AUFTRAEGE = Object.freeze({
   },
   async anfragenGezaehlt(_datenbank, { kennung }) {
     return beobachter.get(kennung).anzahl;
+  },
+  async anfragenStoeren(_datenbank, { muster, weise }) {
+    stoerung.haengt = new Promise((erfuellen) => {
+      stoerung.freigeben = erfuellen;
+    });
+    Object.assign(stoerung, { muster: new RegExp(muster), weise });
+    return true;
+  },
+  async anfragenFreigeben() {
+    stoerung.freigeben?.();
+    Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null });
+    return true;
   },
   async speichernAnhalten() {
     const { save } = await import("../../src/store.js");

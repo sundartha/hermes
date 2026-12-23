@@ -28,6 +28,7 @@ import {
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { speicherMitNummern } from "../pg-helpers.js";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
 import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 
@@ -205,16 +206,11 @@ test("IEX-A10-2: inboundTrunkKoerper - exakte Form, jeder leere Wert wirft vor d
   }
 });
 
-function drainStore(state) {
-  return { load: () => state, save: () => {}, withStoreLock: async (arbeit) => arbeit() };
-}
-
 async function drainDeps(voice) {
-  const state = makeDefaultState();
-  state.numbers = [{ id: "num_a10_drain", tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING, e164: null, country: "DE" }];
+  const { store } = await speicherMitNummern({ numbers: [{ id: "num_a10_drain", tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING }] });
   const erfasst = [];
   const orchestrator = makeProvisioningOrchestrator({
-    store: drainStore(state),
+    store,
     config: withConfigNamespaces({ provisioningEnabled: true, paymentEnabled: false, ...TELEPHONY, ...voice }),
     queue: makeMemoryQueue(),
     billing: {},

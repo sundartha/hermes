@@ -6,7 +6,7 @@ import { mock, test } from "node:test";
 import { pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
+import { speicherMitNummern, warteBis } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 
@@ -106,16 +106,9 @@ function anrufHandlerNachAufrufReihenfolge(verhalten = []) {
   return { handler, begonnen, beendet, artVon, gibFrei, gibAllesFrei, bisBegonnen, bisBeendet };
 }
 
-function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = false, handleProvisionJob }) {
-  const state = {
-    numbers: [
-      { id: "num_a", tenantId: "t_gleich", status: "provisioning", e164: null, country: "DE" },
-      { id: "num_b", tenantId: "t_gleich", status: "provisioning", e164: null, country: "DE" },
-    ],
-    provisioningJobs: [],
-  };
+function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = false, handleProvisionJob, store = { load: () => ({ numbers: [], provisioningJobs: [] }), save() {} } }) {
   return makeProvisioningOrchestrator({
-    store: { load: () => state, save() {} },
+    store,
     config: withConfigNamespaces({
       ...OHNE_EL_ZUGANG,
       paymentEnabled: false,
@@ -290,8 +283,12 @@ for (const backend of BACKENDS) {
     const ereignisse = new EventEmitter();
     const { wahl: ersterHaengt, freigeben } = haengendeWahl();
     t.after(freigeben);
+    const { store } = await speicherMitNummern({
+      numbers: ["num_a", "num_b"].map((id) => ({ id, tenantId: "t_gleich", status: "provisioning" })),
+    });
     const orchestrator = baueOrchestrator({
       queue,
+      store,
       provisioningEnabled: true,
       handleProvisionJob: async (_state, job) => {
         begonnen.push(job.payload.numberId);

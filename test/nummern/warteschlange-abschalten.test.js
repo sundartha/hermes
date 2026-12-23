@@ -6,10 +6,11 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { auftraegeIn, nummernIn, speicherMitNummern, starteHermesAufPglite } from "../pg-helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
+import { findNumber, markProvisioningJob } from "../../src/store.js";
 
 const KIND = "provision_number";
 const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
@@ -41,41 +42,14 @@ function neuesTor() {
   return { offen, oeffnen };
 }
 
-function zustandMitNummern(...numberIds) {
-  return {
-    numberAssignments: [],
-    tenants: [{ id: TENANT, stripeCustomerId: "cus_abschalten", stripePaymentMethodId: "pm_abschalten", stripePaymentMethodType: "card" }],
-    numbers: numberIds.map((id) => ({
-      id,
-      tenantId: TENANT,
-      status: NUMBER.PROVISIONING,
-      e164: null,
-      country: "DE",
-    })),
-    provisioningJobs: numberIds.map((id) => ({
-      id: `job_${id}`,
-      numberId: id,
-      tenantId: TENANT,
-      kind: KIND,
-      status: JOB.QUEUED,
-      idempotencyKey: `provision_${id}`,
-      attempts: 0,
-      lastError: null,
-    })),
-  };
-}
-
-const findNumber = (state, id) => state.numbers.find((number) => number.id === id) ?? null;
-
-function markProvisioningJob(state, jobId, status) {
-  const job = state.provisioningJobs.find((kandidat) => kandidat.id === jobId);
-  job.status = status;
-  return job;
-}
+const bestand = (...numberIds) => ({
+  numbers: numberIds.map((id) => ({ id, tenantId: TENANT, status: NUMBER.PROVISIONING })),
+  provisioningJobs: numberIds.map((numberId) => ({ id: `job_${numberId}`, tenantId: TENANT, numberId })),
+});
 
 const auftrag = (numberId) => ({
   kind: KIND,
-  payload: { numberId },
+  payload: { numberId, tenantId: TENANT },
   idempotencyKey: `provision_${numberId}`,
 });
 
@@ -102,8 +76,7 @@ function beobachteteWarteschlange(queue, eigenschaften = {}) {
 
 function baueOrchestrator({
   queue,
-  state,
-  store = { load: () => state, save() {} },
+  store = { load: () => ({ numbers: [], provisioningJobs: [] }), save() {} },
   handle = handleProvisionJob,
   anbieter = fakeProvisioner(),
 }) {
@@ -151,7 +124,7 @@ function abschaltung({
       await beimFlush();
     },
     drainFlushes: async () => {
-      flushStaende.push(standBeimFlush());
+      flushStaende.push(await standBeimFlush());
     },
   };
   const gracefulShutdown = makeGracefulShutdown({
@@ -215,11 +188,11 @@ test(
 
 test("K1b-A2: ein laufender Kauf wird beim SIGTERM abgewartet, bevor die Warteschlange als gestoppt gilt", async (t) => {
   const umgebung = await pgBossUmgebung(t, { clock: neueUhr() });
-  const state = zustandMitNummern("num_a2");
+  const { store, db } = await speicherMitNummern(bestand("num_a2"));
   const ereignisse = [];
   const tor = neuesTor();
   const { anbieter, hatBegonnen } = kauf(ereignisse, tor);
-  const orchestrator = baueOrchestrator({ queue: umgebung.queue, state, anbieter });
+  const orchestrator = baueOrchestrator({ queue: umgebung.queue, store, anbieter });
   const id = await umgebung.queue.enqueue(auftrag("num_a2"));
   void orchestrator.runProvisioningDrainExclusive();
   await hatBegonnen;
@@ -228,7 +201,7 @@ test("K1b-A2: ein laufender Kauf wird beim SIGTERM abgewartet, bevor die Wartesc
     httpServer: keineAnfragen(),
     tor,
     ereignisse,
-    standBeimFlush: () => [findNumber(state, "num_a2").status, state.provisioningJobs[0].status],
+    standBeimFlush: async () => [...(await nummernIn(db)), ...(await auftraegeIn(db))].map((zeile) => zeile.status),
   });
   await lauf.gracefulShutdown("SIGTERM");
   assert.deepEqual(lauf.flushStaende, [[NUMBER.ACTIVE, JOB.DONE]]);
@@ -242,7 +215,7 @@ test("K1b-A2: ein laufender Kauf wird beim SIGTERM abgewartet, bevor die Wartesc
 test("K1b-A3: nach dem Stopp starten weder Takt, Abruf noch Einreihen die Warteschlange neu", async (t) => {
   const umgebung = await pgBossUmgebung(t, { clock: neueUhr() });
   schutzfristen(t);
-  const { store } = await makePgTestStore();
+  const { store } = await speicherMitNummern(bestand("num_a3_laufend"));
   const ereignisse = [];
   let begonnen;
   const hatBegonnen = new Promise((fertig) => {
@@ -285,7 +258,7 @@ test(
   async (t) => {
     const umgebung = await pgBossUmgebung(t, { clock: neueUhr() });
     const haengend = beobachteteWarteschlange(umgebung.queue, { stop: () => new Promise(() => {}) });
-    const orchestrator = baueOrchestrator({ queue: haengend.queue, state: zustandMitNummern() });
+    const orchestrator = baueOrchestrator({ queue: haengend.queue });
     const httpServer = http.createServer(() => {});
     await new Promise((fertig) => httpServer.listen(0, "127.0.0.1", fertig));
     t.after(() => httpServer.closeAllConnections());
@@ -332,7 +305,7 @@ test("K1b-A5: ein scheiternder Stopp verdrängt den Flush nicht", async (t) => {
   const scheiternd = beobachteteWarteschlange(umgebung.queue, {
     stop: () => Promise.reject(new Error("Verbindung weg")),
   });
-  const orchestrator = baueOrchestrator({ queue: scheiternd.queue, state: zustandMitNummern() });
+  const orchestrator = baueOrchestrator({ queue: scheiternd.queue });
   const lauf = abschaltung({ orchestrator, httpServer: keineAnfragen() });
   await orchestrator.startQueue();
   await lauf.gracefulShutdown("SIGTERM");
