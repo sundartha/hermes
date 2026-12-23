@@ -152,7 +152,7 @@ async function ausloesenUndAbarbeiten(instanz, mandant) {
   return ergebnis;
 }
 
-const ABGELEHNT = { ok: false, fehler: "already_provisioned" };
+const ABGELEHNT = { ok: false, fehler: "global_cap" };
 const WARTENDE_SPERREN = "SELECT count(*)::int AS anzahl FROM pg_locks WHERE NOT granted AND locktype = 'advisory' AND classid = 5787 AND objid = 1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
 
 function schrankeVorDemEinfuegen(t, beobachter, sperren) {
@@ -293,9 +293,9 @@ test("Die eigene schon gespeicherte Nummer zaehlt nicht gegen die Plattformgrenz
   await umgebung.sql(B, FREMDE_NUMMER, ["num_fremd_x", B, "active"]);
   await umgebung.sql(A, FREMDE_NUMMER, ["num_eigen", A, "provisioning"]);
   assert.deepEqual(await legeNummerAn(nummerEingabe("num_eigen", 2)), { ok: true });
-  assert.deepEqual(await legeNummerAn(nummerEingabe("num_neu", 2)), { ok: false });
+  assert.equal((await legeNummerAn(nummerEingabe("num_neu", 2))).ok, false);
   await umgebung.sql(A, STATUS_SETZEN, ["num_eigen", "released"]);
-  assert.deepEqual(await legeNummerAn(nummerEingabe("num_eigen", 1)), { ok: false });
+  assert.equal((await legeNummerAn(nummerEingabe("num_eigen", 1))).ok, false);
   assert.deepEqual(await legeNummerAn(nummerEingabe("num_eigen", 2)), { ok: true });
   await umgebung.gesamt();
 });

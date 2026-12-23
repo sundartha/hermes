@@ -136,21 +136,15 @@ test("Eine Instanz schreibt eine geaenderte Nummer und einen geaenderten Auftrag
   assert.deepEqual(await lesen(db, "SELECT status, attempts FROM provisioning_job"), [{ status: "failed", attempts: 7 }]);
 });
 
-test("Gibt eine Instanz ihre eigene unbezahlte Nummer zurueck, ist sie auch in der Datenbank weg", async () => {
+test("Hat eine andere Instanz schon gekauft, bestellt diese nicht und legt weder in der Datenbank noch in ihrer Kopie eine zweite Nummer an", async () => {
   const db = await aufbau();
-  const gesehen = [];
-  const b = await neueInstanz(db, (text, werte) => {
-    if (/^\s*DELETE FROM number\b/.test(text)) gesehen.push(werte);
-  });
+  const b = await neueInstanz(db);
   await kaufenAufA(db);
   const { orchestrator, bestellungen } = orchestratorFuer(b);
   const abgelehnt = await orchestrator.triggerTenantProvisioning(MANDANT);
   assert.deepEqual(abgelehnt, { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(bestellungen, []);
   assert.equal(b.load().numbers.length, 0);
-  assert.equal(gesehen.length, 1);
-  assert.equal(gesehen[0][0], MANDANT);
-  assert.match(gesehen[0][1], /^num_/);
   b.save();
   await b.drainFlushes();
   assert.equal((await lesen(db, NUMMERN)).length, 1);
@@ -185,11 +179,10 @@ test("Entfernt eine Instanz die Ersatz-Spur, ist der Auftrag in der Datenbank we
   assert.deepEqual(ersatzSpurEntfernen(LEER, { e164: NEU, alteE164: ALT, tenantId: MANDANT }), { ok: false, grund: "alte_nummer_nicht_aktiv" });
 });
 
-test("Scheitert das Pruefen der Nummern und das Zurueckgeben, nennt der Fehler das Pruefen und die Kopie ist leer", async (t) => {
+test("Scheitert das Pruefen der Nummern, steht der Grund im Log und weder Kopie noch Datenbank haben eine Nummer", async (t) => {
   const db = await aufbau();
   const b = await neueInstanz(db, (text) => {
     if (/count\(\*\)[\s\S]*FROM number/.test(text)) throw new Error("Leseausfall");
-    if (/^\s*DELETE FROM number\b/.test(text)) throw new Error("Loeschausfall");
   });
   const { orchestrator, bestellungen } = orchestratorFuer(b);
   const fehlerzeilen = [];

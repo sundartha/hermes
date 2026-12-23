@@ -10,9 +10,8 @@ import {
   outageWindow,
 } from "../../src/telephony/outage-detection.ts";
 import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE } from "../../src/telephony/outage-classes.ts";
-import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { INBOUND_EL_GRUND, makeCallFinish } from "../../src/anrufe/eingang.ts";
+import { INBOUND_EL_GRUND, makeCallFinish, reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { BASE_ENV, seedCall } from "../helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";

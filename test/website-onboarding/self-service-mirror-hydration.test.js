@@ -12,10 +12,10 @@ import {
   SESSION_COOKIE_NAME,
 } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 
 const SECRET = "mirror-hydration-secret-0123456789";
 const SUB = "sub-mirror";
@@ -27,7 +27,6 @@ const SESSION = "cs_mirror";
 const PERIOD_END = 1893456000;
 const PERIOD_START = 1890864000;
 const PLAN = "starter";
-const HIGH_CAP = 100;
 const SESSION_TTL_S = 3600;
 const RETURN_SUB_OK = "/app?sub=ok";
 
@@ -84,17 +83,6 @@ function stripeAbo() {
   };
 }
 
-const provisionSeam = (store) => async (tenantId) => {
-  await store.ensureTenant(tenantId);
-  const r = requestNumberForPaidTenant(store.load(), {
-    tenantId,
-    maxNumbers: HIGH_CAP,
-    maxNumbersPerTenant: HIGH_CAP,
-  });
-  store.save();
-  return r.ok ? { ok: true, wert: { reason: "queued" } } : r;
-};
-
 async function setup() {
   const { store, db, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
@@ -124,7 +112,7 @@ async function setup() {
       config: withConfigNamespaces({ ...CONFIG }),
       billing: fakeBilling(),
       accounts,
-      provision: provisionSeam(store),
+      provision: anstossImProbelauf(store),
     }),
   );
   const server = await new Promise((r) => {

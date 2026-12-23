@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
 import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
+import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { legeMandantAn, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -239,7 +240,7 @@ test("K7: eine in der Datenbank angelegte Nummer gilt als gelesen und wird nicht
 
 test("K7: eine abgelehnte Anlage gilt nicht als gelesen, das Speichern legt die Nummer an", async () => {
   const tenantId = "t_k7_abgelehnt";
-  assert.deepEqual(await nummerKaufen(tenantId, "num_k7_d", 0), { ok: false });
+  assert.equal((await nummerKaufen(tenantId, "num_k7_d", 0)).ok, false);
   assert.deepEqual(await nummernIn(tenantId), []);
 
   await store.nummernSichern(tenantId);
@@ -247,12 +248,13 @@ test("K7: eine abgelehnte Anlage gilt nicht als gelesen, das Speichern legt die 
   assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k7_d", "provisioning"]]);
 });
 
-test("K7: ohne Datenbankweg legt der Nummernkauf nichts in der Datenbank an", async () => {
-  for (const speicherOhneWeg of [{}, { nummernSql: () => null }]) {
-    const { nummernkauf } = speicherBereiche(speicherOhneWeg);
-    const eingabe = { tenantId: "t_ohne", number: nummer("t_ohne", "num_ohne") };
-    assert.equal(await nummernkauf.legeNummerAn(eingabe), null);
-  }
+test("K7: ohne Datenbankweg kauft der Anstoss nichts und meldet einen Persistenzfehler", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const tenantId = "t_ohne";
+  await mandant(tenantId);
+
+  assert.deepEqual(await anstossImProbelauf({ ...store, nummernSql: () => null })(tenantId), { ok: false, fehler: "persist_error" });
+  assert.deepEqual(await nummernIn(tenantId), []);
 });
 
 test("K7: ein in der Datenbank angelegter Auftrag gilt als gelesen und setzt den Stand einer anderen Instanz nicht zurueck", async () => {

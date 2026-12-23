@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
@@ -142,33 +142,15 @@ test("Kriterium 1: ein erfolgreiches Onboarding loescht den Ueberspringgrund in 
   assert.equal(zeile.number_provision_skip_at, null);
 });
 
-test("Kriterium 1+2: der Ueberspringgrund aus dem Webhook-Nummernkauf von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
+test("Kriterium 1+2: der Ueberspringgrund der Plattformgrenze aus dem Webhook-Nummernkauf von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  const orchestrator = makeProvisioningOrchestrator({
-    store: a,
-    config: withConfigNamespaces({ paymentEnabled: false, provisioningEnabled: false }),
-    queue: {},
-    billing: {},
-    metering: {},
-    numberProvisioning: () => ({}),
-    handleProvisionJob: async () => ({}),
-    resolveProvisionRetry: (zustand) => {
-      const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenant);
-      mandant.numberProvisionSkipReason = GLOBALE_DECKE;
-      mandant.numberProvisionSkipAt = EINGANG;
-      return { ok: false, fehler: GLOBALE_DECKE };
-    },
-    audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber: () => null,
-  });
 
-  await orchestrator.triggerTenantProvisioning(tenant);
+  assert.deepEqual(await anstossImProbelauf(a, { maxNumbers: 0 })(tenant), { ok: false, fehler: GLOBALE_DECKE });
   await letzteFlushs(a, b);
 
-  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, GLOBALE_DECKE);
+  const zeile = await gespeichert(tenant);
+  assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
+  assert.ok(zeile.number_provision_skip_at);
 });
 
 test("Kriterium 2: ein letzter Flush der veralteten Instanz setzt vorhandene Vermerke nicht auf NULL oder false zurueck", async () => {
@@ -265,40 +247,13 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
   assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
 });
 
-test("Kriterium 1+2: ein Webhook-Nummernkauf mit nicht zu speicherndem Ergebnis schreibt die Vermerke nicht in die Zeile", async () => {
+test("Kriterium 1+2: lehnt der Webhook-Nummernkauf aus einem anderen Grund ab, bleibt der Ueberspringgrund in der Zeile leer", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  const vorher = (await gespeichert(tenant)).number_provision_skip_reason;
-  const original = a.stammdatenSchreiben;
-  let schreibAufrufe = 0;
-  a.stammdatenSchreiben = (...args) => {
-    schreibAufrufe += 1;
-    return original?.apply(a, args);
-  };
-  const orchestrator = makeProvisioningOrchestrator({
-    store: a,
-    config: withConfigNamespaces({ paymentEnabled: false, provisioningEnabled: false }),
-    queue: {},
-    billing: {},
-    metering: {},
-    numberProvisioning: () => ({}),
-    handleProvisionJob: async () => ({}),
-    resolveProvisionRetry: (zustand) => {
-      const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenant);
-      mandant.numberProvisionSkipReason = "tenant_cap";
-      mandant.numberProvisionSkipAt = EINGANG;
-      return { ok: false, fehler: "tenant_cap" };
-    },
-    audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber: () => null,
-  });
 
-  await orchestrator.triggerTenantProvisioning(tenant);
+  assert.deepEqual(await anstossImProbelauf(a, { maxNumbersPerTenant: 0 })(tenant), { ok: false, fehler: "tenant_cap" });
   await letzteFlushs(a, b);
 
-  assert.equal(vorher, null);
-  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, vorher);
-  assert.equal(schreibAufrufe, 0);
+  const zeile = await gespeichert(tenant);
+  assert.equal(zeile.number_provision_skip_reason, null);
+  assert.equal(zeile.number_provision_skip_at, null);
 });

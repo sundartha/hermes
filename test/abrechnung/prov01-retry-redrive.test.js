@@ -51,5 +51,5 @@ test("terminal failed -> frische Nummer im Zustand provisioning (Bestandsschutz)
   const r = resolveProvisionRetry(s, opts());
   assert.equal(r.ok, true);
   assert.equal(r.wert.number?.status, "provisioning", "die neue Nummer beginnt im Zustand provisioning");
-  assert.equal(s.numbers.length, 2, "eine NEUE Nummer angefragt");
+  assert.notEqual(r.wert.number?.id, "num_old", "eine NEUE Nummer angefragt");
 });
