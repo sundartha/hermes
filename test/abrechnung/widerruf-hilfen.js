@@ -4,7 +4,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const WIDERRUF_PFAD = "/api/widerruf";
-const EINGANG_ISO = "2026-12-23T14:10:00Z";
+export const EINGANG_ISO = "2026-12-23T14:10:00Z";
 export const LOGIN_UMGEBUNG = Object.freeze({
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
 });
@@ -25,8 +25,8 @@ export const angaben = (abweichend = {}) => ({
   ...abweichend,
 });
 
-export async function starteHermesMitUhr(env) {
-  const srv = await starteHermesAufPglite({ env: { ...LOGIN_UMGEBUNG, ...env } });
+export async function starteHermesMitUhr(env, vorStart = []) {
+  const srv = await starteHermesAufPglite({ vorStart, env: { ...LOGIN_UMGEBUNG, ...env } });
   try {
     await srv.uhr.stellen(EINGANG_ISO);
   } catch (fehler) {
@@ -36,10 +36,10 @@ export async function starteHermesMitUhr(env) {
   return srv;
 }
 
-export async function starteHermesMitMail() {
+export async function starteHermesMitMail({ env = {}, vorStart = [] } = {}) {
   const mail = await starteMailAttrappe();
   try {
-    const srv = await starteHermesMitUhr(mail.umgebung);
+    const srv = await starteHermesMitUhr({ ...mail.umgebung, ...env }, vorStart);
     return {
       srv,
       mail,
