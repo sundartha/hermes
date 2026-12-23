@@ -236,10 +236,7 @@ test("H7b-15: eine Nummer, die vor der Freigabe aus der Datenbank verschwindet, 
 test("H7b-16: eine Nummer, die vor der Freigabe nicht mehr aktiv ist, wird nicht beim Anbieter geloescht", async () => {
   const { b, db } = await zweiInstanzen();
   const { lauf, freigaben } = await tauschFuer(b, db);
-  nachDemSchreibenVerandern(b, (state) => {
-    const nummer = state.numbers.find((eintrag) => eintrag.id === "n_h7b");
-    Object.assign(nummer, { status: "released" });
-  });
+  nachDemSchreibenInDerDatenbank(b, db, "UPDATE number SET status = 'released' WHERE id = $1");
   await lauf;
   assert.deepEqual(freigaben, []);
 });

@@ -62,11 +62,20 @@ const registrierer = {
   },
 };
 
+const warteschlangen = new WeakMap();
+
+function transaktionenDerServerNichtVerschraenken(runner, arbeit) {
+  const lauf = (warteschlangen.get(runner) ?? Promise.resolve()).then(arbeit);
+  warteschlangen.set(runner, lauf.catch(() => {}));
+  return lauf;
+}
+
 function gestoerterLaeufer(runner) {
   const stoerung = { alles: false, nummernLesen: false, kandidatenGefunden: false, nachKandidaten: null };
   const laeufer = {
     withClient: (arbeit) =>
-      runner.withClient((client) =>
+      transaktionenDerServerNichtVerschraenken(runner, () =>
+        runner.withClient((client) =>
         arbeit({
           ...client,
           query: async (text, werte) => {
@@ -80,6 +89,7 @@ function gestoerterLaeufer(runner) {
             return client.query(text, werte);
           },
         }),
+        ),
       ),
   };
   return { laeufer, stoerung };
