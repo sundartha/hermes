@@ -135,7 +135,7 @@ function planeTest(wurzel, ordner, name) {
   const datei = `test/${ordner}/${name}.test.js`;
   if (QUERSCHNITT_ORDNER.includes(ordner)) return { datei, inhalt: ausfuellen(QUERSCHNITT_TEST, { NAME: name }) };
   const roh = lies(wurzel, KARTE);
-  const eintrag = roh.bausteine.find((kandidat) => kandidat.baustein === ordner || kandidat.testordner === ordner);
+  const eintrag = roh.bausteine.find((kandidat) => kandidat.baustein === ordner || kandidat.testordner?.includes(ordner));
   if (!eintrag) throw new Abbruch(`Unbekannter Bereich ${ordner}; er steht nicht in ${KARTE}.`);
   const karte = karteAus(roh);
   const eigene = (pfad) => zuordnung(karte, pfad).baustein?.baustein === eintrag.baustein;

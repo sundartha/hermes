@@ -77,8 +77,7 @@ const ALTLAST_AUF_MASTER = [
 const NUTZT_AUF_MASTER = {
   mcp: ["oberflaeche"],
   nummern: ["abrechnung", "elevenlabs"],
-  anmeldung: ["telefonie", "elevenlabs"],
-  selbstbedienung: ["abrechnung", "anmeldung"],
+  kundenkonto: ["abrechnung"],
   anrufe: ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
   elevenlabs: ["anrufe", "abrechnung"],
 };

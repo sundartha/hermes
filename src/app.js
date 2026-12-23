@@ -9,7 +9,7 @@ import {
   RATE_SWEEP_INTERVAL_MS,
 } from "./middleware.ts";
 import { registerWellKnown } from "./auth.js";
-import { makeMcpDrosseln } from "./mcp-rate-limit.js";
+import { makeMcpDrosseln } from "./mcp/eingang.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
 import { PLAN_CATALOG } from "./begriffe/plans.ts";
 import {

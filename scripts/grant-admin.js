@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { createPortalRunner } from "../src/portal-pool.js";
-import { makeAccounts } from "../src/web-auth.js";
+import { createPortalRunner, makeAccounts } from "../src/kundenkonto/eingang.ts";
 
 const email = process.argv[2];
 

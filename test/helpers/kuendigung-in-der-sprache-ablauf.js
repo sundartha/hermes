@@ -205,8 +205,6 @@ export async function mitHermes(t, lauf) {
       neustart: async () => {
         await store.drainFlushes();
         const neu = makePgStoreMitSperre(runner);
-        const { zustandsFunktionen } = await import("../../src/store.js");
-        Object.assign(neu, zustandsFunktionen(neu));
         await neu.init();
         t.after(() => neu.drainFlushes());
         const neuVerdrahtet = await starte(t, { store: neu, runner, aenderungen });

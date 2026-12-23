@@ -38,7 +38,6 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
 };
 
 interface Speicher {
-  withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
   save: () => void;
   besitzLage?: () => Promise<Besitzlage>;

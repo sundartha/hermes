@@ -1,5 +1,4 @@
 import { macheSpeicherSperre } from "./store/sperre.js";
-import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
 import { starteLauf } from "./store/kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
@@ -102,10 +101,6 @@ async function createPgBackend() {
   };
 }
 
-function mitZustandsFunktionen(speicher) {
-  return { ...speicher, ...zustandsFunktionen(speicher) };
-}
-
 let offenesBackend = null;
 let oeffnung = null;
 
@@ -178,7 +173,7 @@ function setzeBackend(neu) {
 async function pgOeffnen() {
   let ursache = null;
   try {
-    setzeBackend(mitZustandsFunktionen(await createPgBackend()));
+    setzeBackend(await createPgBackend());
   } catch (err) {
     ursache = err && err.message ? err.message : String(err);
   }
@@ -393,7 +388,6 @@ export const {
   seedBootstrapNumber,
   bootstrapTenant,
   anrufpauseSetzen,
-  registrierungAnhaengen,
   ersatzAnfordern,
 } = backend;
 
@@ -423,16 +417,12 @@ export function setzeZusammenfassung(callId, summary) {
 export {
   classifyCallTime,
   SUBSCRIPTION_PATCH_FIELDS,
-  activateNumber,
   aiCostCents,
-  attachNumberRegistration,
   callLookups,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
   convertProviderMicroToBucketCents,
   elevenLabsLookupCount,
-  failNumber,
-  kaufAufgeben,
   setzeMonatspreis,
   kaufAufgegebenFuer,
   findNumber,
@@ -440,12 +430,10 @@ export {
   inputTokensOf,
   isConsultEventId,
   klingelRueckfrageWartbar,
-  markProvisioningJob,
   normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
   openPlatformBindingByPurpose,
-  recordProvisioningJob,
   registerTenant,
   releaseNumber,
   requestNumber,
@@ -470,7 +458,6 @@ export {
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
-export { zustandsFunktionen };
 export { speicherBereiche } from "./store/bereiche.js";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";

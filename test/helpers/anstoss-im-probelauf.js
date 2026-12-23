@@ -14,8 +14,6 @@ export function anstossImProbelauf(store, { maxNumbers = HOCH, maxNumbersPerTena
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry,
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });

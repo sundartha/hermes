@@ -1,4 +1,5 @@
 export const STAGING_ADRESSE = "https://hermes-staging-erpv.onrender.com";
+export const STAGING_DIENST = "srv-db1322psrm7s739r1ed0";
 
 const UMGEBUNG_CI = "ci";
 const UMGEBUNG_STAGING = "staging";

@@ -34,7 +34,6 @@ const UEBERNEHMEN_SQL = `UPDATE provisioning_job SET instanz = $1
   WHERE tenant_id = $2 AND id = $3 AND status = $4 AND instanz IS NOT DISTINCT FROM $5
   RETURNING ${AUFTRAG_SPALTEN}`;
 const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;
-const NUMMER_ENTFERNEN_SQL = `DELETE FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const FRIST_SQL =`SELECT set_config('statement_timeout', $1, true)`;
@@ -348,8 +347,6 @@ export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeile
       const zeile = (await nummerAendern(tenantId, freigabeSql, [tenantId, numberId]));
       return zeile;
     },
-    nummerEntfernen: ({ tenantId, numberId }) =>
-      schreiben((client) => imMandanten(client, tenantId, () => client.query(NUMMER_ENTFERNEN_SQL, [tenantId, numberId]))),
     auftragEntfernen: ({ tenantId, jobId }) =>
       schreiben((client) => imMandanten(client, tenantId, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
     trunkBelegSetzen: async ({ tenantId, numberId, nowIso, zugangFp }) => {

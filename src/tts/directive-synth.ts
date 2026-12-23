@@ -1,7 +1,7 @@
 import { agentStimme } from "../elevenlabs/elevenlabs-agent-config.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { synthesizeSpeechStream, type SynthErgebnis } from "./synth.ts";
-import { providerSupports, CAPABILITY } from "../telephony/registry.ts";
+import { providerSupports, CAPABILITY } from "../begriffe/anbieter-faehigkeiten.ts";
 import {
   DIRECTIVE,
   type DialSipDirective,
@@ -9,13 +9,13 @@ import {
   type HangupDirective,
   type RedirectDirective,
   type SayMitStimme,
-} from "../telephony/registry.ts";
+} from "../begriffe/directives.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { ttsQuotaExhausted } from "../store.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../elevenlabs/stimme-festlegen.ts";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../anrufe/turn-budget.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../begriffe/turn-budget.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {

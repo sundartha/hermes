@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeDefaultState, recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
 import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
-import { say } from "../../src/telephony/directives.ts";
+import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";

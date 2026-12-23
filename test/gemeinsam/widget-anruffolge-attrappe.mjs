@@ -224,7 +224,7 @@ function serve(html, konfig) {
     response.end(seite ?? "");
   });
   const listening = new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
-  return { listening, close: () => { server.close(); server.closeAllConnections(); } };
+  return { listening, lauscht: () => server.listening, close: () => { server.close(); server.closeAllConnections(); } };
 }
 
 function szenarioVon(wahl) {
@@ -249,7 +249,7 @@ export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, u
     await send("Runtime.addBinding", { name: DONE_BINDING }, sessionId);
     const done = nextBinding();
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }, sessionId);
-    return await lies(await done, { send, sessionId, port, szenario });
+    return await lies(await done, { send, sessionId, port, lauscht: server.lauscht, szenario });
   } finally {
     await browser.stop(client && client.send);
     if (client) client.close();
