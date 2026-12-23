@@ -51,7 +51,7 @@ test("Der Ausgang des Nummern-Ausloesers entscheidet ueber Klaerung und Pruefpro
 test("Ein bezahltes Abo mit zurueckgehaltener Nummer bleibt unaktiviert und nennt den Grund im Pruefprotokoll", async () => {
   const speicher = await neuerSpeicher();
   const tenant = "t_ausloeser_abo";
-  speicher.bootstrapTenant("+493055500901", tenant);
+  await speicher.bootstrapTenant("+493055500901", tenant);
   const protokoll = [];
   const ergebnis = await abgleichMitAbos({
     tenant,

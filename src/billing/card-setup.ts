@@ -3,7 +3,7 @@ import { schlafe } from "../utils/zeitquelle.ts";
 
 interface Store {
   tenantStripe: (tenant: string) => { customerId?: string | null };
-  setTenantStripe: (tenant: string, patch: TenantStripePatch) => void;
+  setTenantStripe: (tenant: string, patch: TenantStripePatch) => unknown;
 }
 
 interface Billing {
@@ -30,7 +30,7 @@ export async function ensureCustomer({
   let { customerId } = store.tenantStripe(tenant);
   if (!customerId) {
     ({ customerId } = await billing.createCustomer({ tenantRef: tenant }));
-    store.setTenantStripe(tenant, { customerId });
+    await store.setTenantStripe(tenant, { customerId });
   }
   return customerId;
 }
@@ -56,7 +56,7 @@ export async function startCheckoutWithStaleCustomerHeal<Session>(
     return { session: await startCheckout(customerId), healed: false };
   } catch (err) {
     if (!(err instanceof CustomerMissingError)) throw err;
-    clearTenantPaymentMethod(store, tenant);
+    await clearTenantPaymentMethod(store, tenant);
     const freshCustomerId = await ensureCustomer({ store, billing, tenant });
     if (retryDelayMs > 0) await sleep(retryDelayMs);
     return { session: await startCheckout(freshCustomerId), healed: true };
@@ -68,7 +68,7 @@ export function customerMatches(store: Store, tenant: string, customerId: string
   return !!stored && stored === customerId;
 }
 
-export function bindPaymentMethodOnTenant(
+export async function bindPaymentMethodOnTenant(
   store: Store,
   tenant: string,
   {
@@ -80,14 +80,14 @@ export function bindPaymentMethodOnTenant(
     paymentMethodId: string | null;
     paymentMethodType?: string | null | undefined;
   },
-): void {
+): Promise<void> {
   const patch: TenantStripePatch = { paymentMethodId, paymentMethodType: paymentMethodType ?? null };
   if (customerId !== undefined) patch.customerId = customerId;
-  store.setTenantStripe(tenant, patch);
+  await store.setTenantStripe(tenant, patch);
 }
 
-export function clearTenantPaymentMethod(store: Store, tenant: string): void {
-  store.setTenantStripe(tenant, {
+export async function clearTenantPaymentMethod(store: Store, tenant: string): Promise<void> {
+  await store.setTenantStripe(tenant, {
     customerId: null,
     paymentMethodId: null,
     paymentMethodType: null,

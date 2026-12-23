@@ -34,7 +34,9 @@ const stripeAttrappe = (config) => ({
 async function starteSelbstbedienung() {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: MANDANT, status: "active", firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
-  store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
   const config = withConfigNamespaces({
     paymentEnabled: false,
     publicUrl: "https://test.local",

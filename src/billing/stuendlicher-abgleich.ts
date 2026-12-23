@@ -10,7 +10,7 @@ interface Logger {
 }
 
 interface Abhaengigkeiten {
-  store: { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined };
+  store: { findTenantByCustomer: (customerId: string) => Promise<{ id: string } | null | undefined> | { id: string } | null | undefined };
   bereiche: { nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> } };
   provision: (tenantId: string) => Promise<unknown>;
   anrufe: () => Promise<void>;
@@ -21,8 +21,12 @@ interface Abhaengigkeiten {
 
 const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-async function mandantAbgleichen(mandant: string, { abgleichDeps, logger }: Required<Abhaengigkeiten>): Promise<void> {
+async function mandantAbgleichen(kunde: string, { abgleichDeps, logger, store }: Required<Abhaengigkeiten>): Promise<void> {
+  let mandant = kunde;
   try {
+    const gefunden = (await store.findTenantByCustomer(kunde))?.id;
+    if (!gefunden) return;
+    mandant = gefunden;
     const abgleich = await aboAbgleichen({ tenant: mandant, deps: abgleichDeps });
     if (abgleich.stripeFehler) logger.warn(`[abgleich] stripe Abgleich fehlgeschlagen tenant=${mandant}: Stripe nicht erreichbar`);
   } catch (err) {
@@ -39,8 +43,7 @@ async function stripeSchritt(deps: Required<Abhaengigkeiten>): Promise<void> {
     if (kunde) kunden.add(kunde);
   }
   for (const kunde of kunden) {
-    const mandant = deps.store.findTenantByCustomer(kunde)?.id;
-    if (mandant) await mandantAbgleichen(mandant, deps);
+    await mandantAbgleichen(kunde, deps);
   }
 }
 

@@ -9,7 +9,7 @@ const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 
 async function aktiviere(tenant) {
   const { store, db } = await makePgTestStore();
-  store.bootstrapTenant("+493055500902", tenant);
+  await store.bootstrapTenant("+493055500902", tenant);
   const protokoll = [];
   const ergebnis = await abgleichMitAbos({
     tenant,

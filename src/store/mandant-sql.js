@@ -1,6 +1,9 @@
 import { listenLesen } from "./newsletter-liste-sql.ts";
+import { inTransaktion } from "./kunde-sql.ts";
 import {
   findTenant,
+  tenantSubscription,
+  tenantStripe,
   tenantAboZustand,
   kycReached,
   tenantActiveSubscriber,
@@ -55,6 +58,17 @@ function sperreAusZustand(zustand, tenantId) {
   };
 }
 
+const ALS_ZAHL = new Set(["stripeCurrentPeriodEnd", "stripeCurrentPeriodStart", "stripeEndetAm"]);
+
+export function aboAusZeile(zeile) {
+  const felder = { status: zeile.status };
+  for (const [schluessel, spalte] of Object.entries(SPALTE_JE_SCHLUESSEL)) {
+    const wert = zeile[spalte] ?? null;
+    felder[schluessel] = wert !== null && ALS_ZAHL.has(schluessel) ? Number(wert) : wert;
+  }
+  return felder;
+}
+
 const jsonWert = (wert) => (Array.isArray(wert) ? JSON.stringify(wert) : wert);
 
 const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
@@ -80,6 +94,34 @@ async function listeSchreiben(client, tenantId, { sql, werte }) {
 
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
+
+function macheAboSql({ runner, schreibenMitSpalten }) {
+  async function aboLesen(tenantId) {
+    const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
+    const felder = Object.fromEntries(
+      Object.entries(zeile ? aboAusZeile(zeile) : {}).filter(([, wert]) => wert !== null),
+    );
+    const zustand = { tenants: [{ id: tenantId, ...felder }] };
+    return { abo: tenantSubscription(zustand, tenantId), stripe: tenantStripe(zustand, tenantId) };
+  }
+
+  async function mandantZuStripeKunde(customerId) {
+    const { rows } = await runner.withClient((client) =>
+      client.query("SELECT id FROM tenant WHERE stripe_customer_id = $1 LIMIT 2", [customerId]),
+    );
+    if (rows.length > 1) throw new Error("[stripe-webhook] Kundennummer mehrfach in der Datenbank");
+    return rows[0] ? { id: rows[0].id } : null;
+  }
+
+  async function direktSchreiben(tenantId, werte) {
+    if (Object.keys(werte).length === 0) return null;
+    return runner.withClient((client) =>
+      inTransaktion(client, tenantId, () => schreibenMitSpalten(client, tenantId, werte)),
+    );
+  }
+
+  return { aboLesen, mandantZuStripeKunde, direktSchreiben };
+}
 
 export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpalten,protokoll = console }) {
   const schreibenMitSpalten = schreiberFuer({ ...SPALTE_JE_SCHLUESSEL, ...stammdatenSpalten });
@@ -172,5 +214,13 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     if (!(await schreiben(tenantId, schluessel))) throw new Error(NICHT_GESCHRIEBEN);
   }
 
-  return { schreiben, schreibenPflicht, listeAendern, listenAbgleichen, sperreLesen, nichtBestaetigt };
+  return {
+    schreiben,
+    schreibenPflicht,
+    listeAendern,
+    listenAbgleichen,
+    sperreLesen,
+    nichtBestaetigt,
+    ...macheAboSql({ runner, schreibenMitSpalten }),
+  };
 }

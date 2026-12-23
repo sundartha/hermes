@@ -89,7 +89,7 @@ function fakeStore({
     clearBillingHold: () => {},
     billingHoldActive: () => null,
     stampBudgetPeriod: () => false,
-    ensureTenant: async () => {},
+    ensureTenant: async () => true,
   };
 }
 
@@ -97,8 +97,8 @@ const RACE_ABOS = Object.freeze([stripeAbo({ id: "sub_r", zahlungsart: "pm_r" })
 
 async function abgleichMitKarte({ stripeOnFile, retrieve }) {
   const { store } = await makePgTestStore();
-  store.bootstrapTenant("+493055500977", "t_r");
-  store.setTenantStripe("t_r", stripeOnFile);
+  await store.bootstrapTenant("+493055500977", "t_r");
+  await store.setTenantStripe("t_r", stripeOnFile);
   const calls = { retrieve: [] };
   await abgleichMitAbos({
     tenant: "t_r",

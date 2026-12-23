@@ -102,8 +102,8 @@ function aboEnde() {
 
 async function kuendigen(t, store) {
   t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
-  store.setTenantStripe(KUNDE, { customerId: STRIPE_KUNDE });
-  store.setTenantSubscription(KUNDE, { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" });
+  await store.setTenantStripe(KUNDE, { customerId: STRIPE_KUNDE });
+  await store.setTenantSubscription(KUNDE, { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" });
   const provisioner = fakeProvisioner();
   const handler = makeStripeWebhookRoute({
     sendeAlarm: () => {},

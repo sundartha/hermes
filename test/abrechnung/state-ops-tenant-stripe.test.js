@@ -64,8 +64,10 @@ test("tenantStripe: Tenant ohne Referenzen -> alle drei null (Grenzfall, nie und
   });
 });
 
-test("pg-Roundtrip: setTenantStripe via Fassade persistiert -> tenantStripe liest beide Felder", () => {
-  pgSpeicher.setTenantStripe(BOOTSTRAP_TENANT_ID, {
+test("pg-Roundtrip: setTenantStripe via Fassade persistiert -> tenantStripe liest beide Felder", async () => {
+  const { store: pgSpeicher, db } = await makePgTestStore();
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [BOOTSTRAP_TENANT_ID]);
+  await pgSpeicher.setTenantStripe(BOOTSTRAP_TENANT_ID, {
     customerId: "cus_rt",
     paymentMethodId: "pm_rt",
     paymentMethodType: "card",
