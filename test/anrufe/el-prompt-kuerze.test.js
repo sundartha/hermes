@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const promptVon = (datei) => agentKonfig(datei).agent?.prompt?.prompt ?? "";
 
@@ -92,7 +92,7 @@ test("Kuerze im ElevenLabs-Prompt: das Messwerkzeug greift - Paraphrase besteht 
   }
 });
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: Kuerze im ElevenLabs-Prompt: der Agent sagt nur das Noetigste, erledigt das Ziel und legt auf`, () => {
     const PROMPT = promptVon(datei);
     assert.ok(PROMPT.length > 0, `${datei}: der Prompt ist leer - dann prueft nichts etwas`);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, PROMPT_WORTLAUT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const SPRACHEN =
   "af ar as ast az be bg bn bs ca cs da de el es et fi fil fr ga gl gu ha he hi hr hu hy id is it ja jv ka kk kn ko ky lb lt lv mi mk ml ms mt nl no pl pt ro ru sk sv ta tr uk vi yue zh".split(
@@ -55,9 +55,12 @@ for (const datei of AGENT_DATEIEN) {
     const override = inhalt.platform_settings.overrides.conversation_config_override;
     assert.equal(override.agent.language, true);
   });
+}
 
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: sprachwechsel-jede-sprache: der Prompt behauptet keine begrenzte Sprachmenge und sagt, dass jede Sprache geht`, () => {
-    const { prompt } = teile();
+    const { agent } = ladeAgentDatei(datei).conversation_config;
+    const { prompt } = agent.prompt;
     assert.match(prompt, /You can hold the conversation in any language the other party speaks/);
     assert.match(prompt, /never tell anyone that you cannot speak their language or that your languages are limited/);
     assert.ok(!/\b(only|just|exclusively|solely)\b[^.]*\b(German|English|French|Spanish)\b[^.]*\b(German|English|French|Spanish)\b/i.test(prompt));
