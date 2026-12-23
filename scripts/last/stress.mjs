@@ -1,3 +1,4 @@
+import { STAGING_DIENST } from "./ziel.mjs";
 import { ersterEngpass, GRENZEN } from "./engpass.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
@@ -25,7 +26,7 @@ export function abbruch(grund) {
 
 async function leseMetrik({ abfrage, adresse, token }, name, fensterS) {
   const url = new URL(`${adresse}/api/v1/query`);
-  url.searchParams.set("query", `max_over_time(max(${name})[${fensterS}s:])`);
+  url.searchParams.set("query", `max_over_time(max(${name}{instance=~"${STAGING_DIENST}-.+"})[${fensterS}s:])`);
   const optionen = { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) };
   const antwort = await abfrage(url.href, optionen).catch(() => abbruch("metrik_nicht_erreichbar"));
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
