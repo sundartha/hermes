@@ -209,8 +209,6 @@ export const zustellungSchreiben = async (...argumente) =>
 
 export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
 
-export const callActionItemsGespiegelt = (callId) => geoeffnetesBackend().callActionItemsGespiegelt?.(callId);
-
 export const nummernSichern = async (...argumente) =>
   geoeffnetesBackend().nummernSichern(...argumente);
 
@@ -418,7 +416,6 @@ export {
   classifyCallTime,
   SUBSCRIPTION_PATCH_FIELDS,
   aiCostCents,
-  callLookups,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
   convertProviderMicroToBucketCents,

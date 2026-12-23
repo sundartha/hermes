@@ -600,10 +600,6 @@ export function countCallLookup(state, callId) {
   return call.lookups;
 }
 
-export function callLookups(call) {
-  return call?.lookups || 0;
-}
-
 export function recordCallLookup(state, callId, query) {
   const call = getCall(state, callId);
   if (!call || typeof query !== "string" || !query) {
