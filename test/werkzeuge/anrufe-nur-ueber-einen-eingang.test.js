@@ -918,7 +918,7 @@ test("Anrufe-Eingang: Date.now() oder eine modulweite Map in src/anrufe/fristen-
   const [ergebnis] = await new ESLint({ cwd: WURZEL }).lintText(quelltext, { filePath: join(WURZEL, FRISTEN_LAUF) });
   const { messages } = ergebnis;
   assert.ok(
-    messages.some(({ ruleId, message }) => ruleId === "no-restricted-properties" && message.startsWith("Uhr als Wert")),
+    messages.some(({ ruleId, message }) => ruleId === "no-restricted-properties" && /Uhr als Wert übergeben/.test(message)),
     `Date.now() in ${FRISTEN_LAUF} meldet ESLint; gemeldet: ${JSON.stringify(messages)}`,
   );
   assert.ok(
