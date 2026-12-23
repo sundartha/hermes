@@ -70,9 +70,11 @@ const ENV_FAELLE = [
   ["OUTBOUND_FROZEN gesetzt", { ELEVENLABS_API_BASE: "http://127.0.0.1:9", TELNYX_API_BASE: "http://127.0.0.1:9", OUTBOUND_FROZEN: "true" }, "gesperrt"],
 ];
 
+const STARTABGLEICH_OHNE_ECHTEN_ANBIETER = Object.freeze({ ELEVENLABS_API_KEY: "" });
+
 for (const [name, zusatz, erwartet] of ENV_FAELLE) {
   test(`Statusroute am laufenden Server meldet die Anruflage aus der Umgebung: ${name}`, async () => {
-    const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...zusatz } });
+    const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...STARTABGLEICH_OHNE_ECHTEN_ANBIETER, ...zusatz } });
     try {
       const antwort = await abrufMitFrist(`${server.localUrl}${STATUS_PATH}`, { headers: { authorization: bearer(SCHLUESSEL) } });
       assert.equal(antwort.status, HTTP_OK);

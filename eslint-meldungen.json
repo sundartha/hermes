@@ -71,6 +71,7 @@
   "no-negated-condition": {"absicht":"Positive Bedingungen lesen sich leichter.","weg":"Zweige tauschen und die Verneinung entfernen."},
   "no-param-reassign": {"absicht":"Parameter bleiben, was der Aufrufer übergab.","weg":"Eine neue lokale Variable anlegen."},
   "no-useless-constructor": {"absicht":"Leere Konstruktoren sind Lärm.","weg":"Den Konstruktor löschen."},
+  "hermes-kontext/nur-in-der-transaktion": {"absicht":"Der Kundenkontext hängt nie an der Verbindung, damit kein späterer Zugriff fremde Zeilen sieht.","weg":"Über imMandantenArbeit in src/store/im-mandanten-arbeit.ts arbeiten, das den Kontext nur für die Transaktion setzt."},
   "id-length": {"absicht":"Namen sollen sagen, was sie bedeuten.","weg":"Einen ausgeschriebenen Namen wählen."},
   "sonarjs/no-commented-code": {"absicht":"Auskommentierter Code veraltet still.","weg":"Den Code löschen, die Versionsverwaltung behält ihn."},
   "unicorn/error-message": {"absicht":"Ein Fehler ohne Text hilft keinem bei der Suche.","weg":"Dem Fehler eine Meldung mitgeben, die sagt, was schiefging."},
