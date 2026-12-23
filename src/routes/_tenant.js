@@ -78,8 +78,6 @@ export function makeTenantResolver({ store }) {
   };
 }
 
-export const createTenantResolver = makeTenantResolver;
-
 export function makeRequestTenant(store) {
   const { requestTenant, requireTenant, mandantAufloesen } = makeTenantResolver({ store });
   return { requestTenant, requireTenant, mandantAufloesen };

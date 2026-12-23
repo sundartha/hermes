@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { GATE_ONLY_ROUTES, PUBLIC_ROUTES, routeKey } from "../../src/route-policy.js";
+import { GATE_ONLY_ROUTES, PUBLIC_ROUTES, routeKey } from "../../src/kundenkonto/eingang.ts";
 
 const PROBE_SKRIPT = path.join(
   path.dirname(fileURLToPath(import.meta.url)),

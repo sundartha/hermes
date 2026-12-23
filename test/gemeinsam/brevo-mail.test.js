@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeBrevoMailer, verifyBrevoAccount } from "../../src/brevo-mail.js";
+import { makeBrevoMailer, verifyBrevoAccount } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { pruefeNaht } from "./naht-frist.mjs";

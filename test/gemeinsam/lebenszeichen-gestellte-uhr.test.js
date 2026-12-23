@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteLebenszeichen } from "../../src/lebenszeichen.js";
+import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
 import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
