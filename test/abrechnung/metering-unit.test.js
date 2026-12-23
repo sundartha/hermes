@@ -113,7 +113,7 @@ function stateWithNumbers(numbers) {
 }
 
 const monatslauf = (recordDueNumberMonthMeters, s) => (nowIso, tenantId = TENANT_A) =>
-  recordDueNumberMonthMeters({ nowIso, tenantId, unterSperre: (arbeit) => arbeit(s) });
+  recordDueNumberMonthMeters({ nowIso, tenantId, bild: s });
 
 function numberMonthBelege(s) {
   return belegeJeZustand.get(s).filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
@@ -284,7 +284,7 @@ function leererZustand(numbers) {
 }
 
 const lauffuer = (recordDueNumberMonthMeters, tenantId, numbers = []) =>
-  recordDueNumberMonthMeters({ nowIso: ERSTER_MONAT, tenantId, unterSperre: (arbeit) => arbeit(leererZustand(numbers)) });
+  recordDueNumberMonthMeters({ nowIso: ERSTER_MONAT, tenantId, bild: leererZustand(numbers) });
 
 async function mitZweiUnbestaetigten() {
   const schreibversuche = [];

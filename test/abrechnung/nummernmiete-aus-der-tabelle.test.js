@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { NUMBER_SWAP_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { liesRestminuten, makeMetering } from "../../src/billing/eingang.ts";
 import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { zustandsFunktionen } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 20_000;
@@ -138,34 +138,24 @@ async function zweiInstanzen(t) {
   return { db, a, storeA, storeB, lauf: orchestratorAuf(storeA), mieten, meldungen };
 }
 
-function aktiveNummer(store, id, tenantId = KUNDE_X) {
-  const { numbers } = store.load();
-  numbers.push({
+let laufendeNummer = 0;
+
+async function aktiveNummer(db, id, tenantId = KUNDE_X) {
+  laufendeNummer += 1;
+  await nummerEinfuegen(db, {
     id,
-    e164: `+1415555${String(numbers.length).padStart(4, "0")}`,
-    provider: "telnyx",
+    e164: `+1415555${String(laufendeNummer).padStart(4, "0")}`,
     tenantId,
-    status: "active",
     country: "US",
     providerNumberId: `pn_${id}`,
     monthlyCostCents: MIETE_CENT,
   });
 }
 
-function ersatzFuer(store, alt, ersatz) {
-  aktiveNummer(store, alt);
-  aktiveNummer(store, ersatz);
-  store.load().provisioningJobs.push({
-    id: `job_${ersatz}`,
-    numberId: ersatz,
-    tenantId: KUNDE_X,
-    kind: NUMBER_SWAP_JOB,
-    idempotencyKey: `tausch_${alt}`,
-    status: "done",
-    attempts: 0,
-    lastError: null,
-    createdAt: JETZT,
-  });
+async function ersatzFuer(db, alt, ersatz) {
+  await aktiveNummer(db, alt);
+  await aktiveNummer(db, ersatz);
+  await tauschspurEinfuegen(db, { tenantId: KUNDE_X, alt, ersatz, createdAt: JETZT });
 }
 
 const monatsbeleg = (numberId, tenantId = KUNDE_X) => ({
@@ -191,8 +181,8 @@ function vorDerFreigabe(t, versprechen, was) {
 }
 
 test("Bucht Instanz B den Monat der alten Nummer, bucht ein Lauf auf Instanz A fuer die aktive Ersatznummer im selben Monat keinen zweiten Beleg", GRENZE, async (t) => {
-  const { storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
-  ersatzFuer(storeA, "num_alt", "num_ersatz");
+  const { db, storeB, lauf, mieten } = await zweiInstanzen(t);
+  await ersatzFuer(db, "num_alt", "num_ersatz");
 
   await storeB.recordUsageEventBestaetigt(monatsbeleg("num_alt"));
   const ergebnis = await lauf.settleDueNumberMonthMeters();
@@ -202,8 +192,8 @@ test("Bucht Instanz B den Monat der alten Nummer, bucht ein Lauf auf Instanz A f
 });
 
 test("Steht der Monatsbeleg einer Nummer schon von Instanz B in der Tabelle, ist sie auf Instanz A nicht faellig", GRENZE, async (t) => {
-  const { storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_eins");
+  const { db, storeB, lauf, mieten } = await zweiInstanzen(t);
+  await aktiveNummer(db, "num_eins");
 
   await storeB.recordUsageEventBestaetigt(monatsbeleg("num_eins"));
   const ergebnis = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
@@ -213,8 +203,8 @@ test("Steht der Monatsbeleg einer Nummer schon von Instanz B in der Tabelle, ist
 });
 
 test("Belege, die den Monat einer Nummer nicht bezahlen (Vormonat, andere Art, ohne Nummer), lassen sie faellig", GRENZE, async (t) => {
-  const { db, storeA, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_offen");
+  const { db, lauf, mieten } = await zweiInstanzen(t);
+  await aktiveNummer(db, "num_offen");
   await db.query(MANDANT_SETZEN, [KUNDE_X]);
   await db.query(EREIGNIS_ANLEGEN, ["ue_numbermonth_num_offen_2027-02", KUNDE_X, "num_offen", USAGE_EVENT_KIND.NUMBER_MONTH, 1, VORMONAT]);
   await db.query(EREIGNIS_ANLEGEN, ["ue_andere_art", KUNDE_X, "num_offen", USAGE_EVENT_KIND.VOICE_MINUTE, 3, JETZT]);
@@ -227,8 +217,8 @@ test("Belege, die den Monat einer Nummer nicht bezahlen (Vormonat, andere Art, o
 });
 
 test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer den Kunden nichts und meldet es; der naechste Lauf bucht genau einen Beleg", GRENZE, async (t) => {
-  const { a, storeA, lauf, mieten, meldungen } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_stoerung");
+  const { db, a, lauf, mieten, meldungen } = await zweiInstanzen(t);
+  await aktiveNummer(db, "num_stoerung");
   a.stoere(KUNDE_X);
 
   const gestoert = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
@@ -248,9 +238,9 @@ test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer de
 });
 
 test("Scheitert im Lauf ueber alle Kunden das Lesen fuer Kunde X, bucht derselbe Lauf fuer Kunde Y genau einen Beleg", GRENZE, async (t) => {
-  const { a, storeA, lauf, mieten, meldungen } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_x", KUNDE_X);
-  aktiveNummer(storeA, "num_y", KUNDE_Y);
+  const { db, a, lauf, mieten, meldungen } = await zweiInstanzen(t);
+  await aktiveNummer(db, "num_x", KUNDE_X);
+  await aktiveNummer(db, "num_y", KUNDE_Y);
   a.stoere(KUNDE_X);
 
   await lauf.settleDueNumberMonthMeters();
@@ -276,8 +266,8 @@ const urteilFuerY = (storeA) =>
   storeA.withStoreLock(() => liesRestminuten({ store: storeA, minutenJeTarif: KONTINGENT_JE_TARIF, tenantId: KUNDE_Y, jetztMs: JETZT_MS }));
 
 test("Haengt das Lesen der gebuchten Nummernmonate fuer Kunde X, bekommt ein ausgehender Anruf fuer Kunde Y unter der Speichersperre sein Minuten-Urteil vor der Freigabe", GRENZE, async (t) => {
-  const { a, storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_haengt", KUNDE_X);
+  const { db, a, storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
+  await aktiveNummer(db, "num_haengt", KUNDE_X);
   await minutenBuchen(storeB, 10, "zehn");
   const halt = a.halte(KUNDE_X, LESEN_AUS_NUTZUNGSEREIGNISSEN);
   const laufend = lauf.settleDueNumberMonthMeters();
@@ -297,8 +287,8 @@ test("Haengt das Lesen der gebuchten Nummernmonate fuer Kunde X, bekommt ein aus
 });
 
 test("Zwei gleichzeitige Laeufe im selben Prozess fuer denselben Kunden mit alter Nummer und aktiver Ersatznummer buchen den Monat einmal", GRENZE, async (t) => {
-  const { storeA, lauf, mieten } = await zweiInstanzen(t);
-  ersatzFuer(storeA, "num_alt", "num_ersatz");
+  const { db, lauf, mieten } = await zweiInstanzen(t);
+  await ersatzFuer(db, "num_alt", "num_ersatz");
 
   await Promise.all([lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X }), lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X })]);
 
