@@ -75,7 +75,11 @@ function ausfallBereich(speicher) {
     offenerMarker: ueberSql("offenerMarker"),
     offeneAusfallZustand: mitAnrufen("offeneAusfallZustand"),
     offeneMarkerListe: ueberSql("offeneMarkerListe"),
-    holdKandidaten: async (eingabe) => ausfall.holdKandidaten(speicher.load(), eingabe),
+    holdKandidaten: async (eingabe) =>
+      ausfall.holdKandidaten(
+        { ...speicher.load(), numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }) },
+        eingabe,
+      ),
   };
 }
 
