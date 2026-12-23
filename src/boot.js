@@ -28,7 +28,7 @@ import {
   instanzZahlFindings,
 } from "./boot-guard.ts";
 import { sleep } from "./utils/uhr-warten.ts";
-import { arbeitGehoertLebenderFremder, hasActiveNumber, speicherBereiche } from "./store.js";
+import { arbeitGehoertLebenderFremder, speicherBereiche } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
@@ -249,7 +249,7 @@ function assertAngekuendigterOrigin(config) {
   );
 }
 
-function assertBootGates(config, store, durableAudit) {
+async function assertBootGates(config, store, durableAudit) {
   const ok = assertConfig();
   if (!ok) {
     console.error("[boot] Start abgebrochen: Safety-/Pflicht-Konfiguration ungueltig (siehe oben).");
@@ -269,7 +269,7 @@ function assertBootGates(config, store, durableAudit) {
     process.exit(1);
   }
 
-  if (!hasActiveNumber(store.load())) {
+  if ((await store.alleNummern({ status: NUMBER_STATUS.ACTIVE })).length === 0) {
     console.error(
       "[boot] Keine aktive Nummer im Store. Erst seeden: " +
         "npm run bootstrap-tenant -- <e164> <provider>",
@@ -618,7 +618,7 @@ export async function bootServer({
   const openPlatformBindings = await derivePlatformNumberBindings({ store, alertSender });
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
     console.warn(`[boot] ${finding.message}`);
-  assertBootGates(config, store, durableAudit);
+  await assertBootGates(config, store, durableAudit);
 
   assertLoeschtakt(config);
 
