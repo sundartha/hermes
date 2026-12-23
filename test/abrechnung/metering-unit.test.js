@@ -14,7 +14,7 @@ function fakeStore() {
   const usageEvents = [];
   return {
     usageEvents,
-    recordUsageEvent(ev) {
+    async recordUsageEventBestaetigt(ev) {
       usageEvents.push(ev);
     },
   };
@@ -106,11 +106,10 @@ function stateWithNumbers(numbers) {
   s.numbers = numbers;
   const belege = [];
   belegeJeZustand.set(s, belege);
-  const buchen = (ev) => {
+  const buchen = async (ev) => {
     if (!belege.some((beleg) => beleg.id === ev.id)) belege.push({ stripeMeterSent: false, ...ev });
-    return ev;
   };
-  return { s, store: { recordUsageEvent: buchen, gebuchteNummernmonate: gebuchteMonateAus(s) } };
+  return { s, store: { recordUsageEventBestaetigt: buchen, gebuchteNummernmonate: gebuchteMonateAus(s) } };
 }
 
 const monatslauf = (recordDueNumberMonthMeters, s) => (nowIso, tenantId = TENANT_A) =>
@@ -123,7 +122,7 @@ function numberMonthBelege(s) {
 test("recordNumberMonthMeter: undefined (uebersprungener Job) -> kein Event", () => {
   const store = fakeStore();
   const { recordNumberMonthMeter } = makeMetering({ store });
-  recordNumberMonthMeter(undefined, ERSTER_MONAT);
+  recordNumberMonthMeter(undefined, ERSTER_MONAT, []);
   assert.equal(store.usageEvents.length, 0);
 });
 
@@ -131,7 +130,7 @@ test("recordNumberMonthMeter: Number -> Event mit kind/quantity/costCents aus nu
   const store = fakeStore();
   const { recordNumberMonthMeter } = makeMetering({ store });
   const number = makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS });
-  recordNumberMonthMeter(number, ERSTER_MONAT);
+  recordNumberMonthMeter(number, ERSTER_MONAT, []);
   assert.equal(store.usageEvents.length, 1);
   const [ev] = store.usageEvents;
   assert.equal(ev.tenantId, TENANT_A);
@@ -145,7 +144,7 @@ test("recordNumberMonthMeter: Number -> Event mit kind/quantity/costCents aus nu
 test("recordNumberMonthMeter: ohne gelernten Preis -> kein Event (fail-closed)", () => {
   const store = fakeStore();
   const { recordNumberMonthMeter } = makeMetering({ store });
-  recordNumberMonthMeter(makeNumber(), ERSTER_MONAT);
+  recordNumberMonthMeter(makeNumber(), ERSTER_MONAT, []);
   assert.equal(
     store.usageEvents.length,
     0,
@@ -188,7 +187,7 @@ test("GAP-06: der zweite Ausloeser bucht den vom ersten bereits gebuchten Monat 
   const { s, store } = stateWithNumbers([number]);
   const { recordNumberMonthMeter, recordDueNumberMonthMeters } = makeMetering({ store });
 
-  recordNumberMonthMeter(number, ERSTER_MONAT);
+  recordNumberMonthMeter(number, ERSTER_MONAT, []);
   const bilanz = await monatslauf(recordDueNumberMonthMeters, s)(ERSTER_MONAT);
 
   assert.equal(bilanz.faellig, 0, "die Nummer ist in diesem Monat nicht mehr faellig");
@@ -217,8 +216,8 @@ test("ein Fehler an EINER Nummer beendet den Lauf nicht", async () => {
     makeNumber({ id: "num_a", monthlyCostCents: MONTHLY_RENT_CENTS }),
     makeNumber({ id: "num_b", monthlyCostCents: MONTHLY_RENT_CENTS_B }),
   ]);
-  const echtesRecord = store.recordUsageEvent;
-  store.recordUsageEvent = (ev) => {
+  const echtesRecord = store.recordUsageEventBestaetigt;
+  store.recordUsageEventBestaetigt = (ev) => {
     if (ev.numberId === "num_a") throw new Error("Ledger-Schreibung fehlgeschlagen");
     return echtesRecord(ev);
   };
@@ -248,13 +247,13 @@ test("Modul bucht ungated: ohne jedes config-Gate im Modul (Gate liegt beim Aufr
   const store = fakeStore();
   const { recordVoiceMinuteMeter, recordNumberMonthMeter } = makeMetering({ store });
   recordVoiceMinuteMeter(makeCall());
-  recordNumberMonthMeter(makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS }), ERSTER_MONAT);
+  recordNumberMonthMeter(makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS }), ERSTER_MONAT, []);
   assert.equal(store.usageEvents.length, 2, "Voice-Minute- + Number-Month-Event trotz paymentEnabled=false");
 });
 
 test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", async () => {
   const { s, store } = stateWithNumbers([makeNumber({ id: "num_a", monthlyCostCents: MONTHLY_RENT_CENTS })]);
-  store.recordUsageEvent = () => {
+  store.recordUsageEventBestaetigt = () => {
     throw new Error("Ledger weg");
   };
   const { recordDueNumberMonthMeters } = makeMetering({ store });
@@ -291,7 +290,6 @@ async function mitZweiUnbestaetigten() {
   const schreibversuche = [];
   const ausfall = new Set(["ue_numbermonth_num_a_2026-01", "ue_numbermonth_num_b_2026-01"]);
   const store = {
-    recordUsageEvent() {},
     gebuchteNummernmonate: async () => [],
     recordUsageEventBestaetigt(beleg) {
       schreibversuche.push(beleg.tenantId);

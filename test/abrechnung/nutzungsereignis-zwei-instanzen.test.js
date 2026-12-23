@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { bisDatenbankRuhig, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_nutzung_a";
 const ANDERER = "tenant_nutzung_b";
@@ -25,7 +25,8 @@ async function zweiInstanzen() {
   return { a, b, runner, db, zeilen };
 }
 
-const minute = (tenantId, menge = 1) => ({
+const minute = (tenantId, menge = 1, id = `ue_${tenantId}_${menge}`) => ({
+  id,
   tenantId,
   callId: null,
   kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -37,7 +38,8 @@ const idsDerTabelle = async (zeilen) => (await zeilen()).map((zeile) => zeile.id
 
 test("Ein Nutzungsereignis steht nach dem Buchen ohne save() mit allen Spalten in der Tabelle", async () => {
   const { a, runner, zeilen } = await zweiInstanzen();
-  const ereignis = a.recordUsageEvent({
+  await a.recordUsageEventBestaetigt({
+    id: "ue_alle_spalten",
     tenantId: MANDANT,
     callId: "call_x",
     numberId: "num_x",
@@ -47,10 +49,9 @@ test("Ein Nutzungsereignis steht nach dem Buchen ohne save() mit allen Spalten i
     costMicroCents: 42,
     occurredAt: "2026-11-01T10:00:00.000Z",
   });
-  await bisDatenbankRuhig(runner);
   assert.deepEqual(await zeilen(), [
     {
-      id: ereignis.id,
+      id: "ue_alle_spalten",
       tenant_id: MANDANT,
       call_id: "call_x",
       number_id: "num_x",
@@ -65,9 +66,8 @@ test("Ein Nutzungsereignis steht nach dem Buchen ohne save() mit allen Spalten i
 });
 
 test("Ein Ereignis ohne Nummer und ohne Mikrocent bleibt in der Tabelle leer statt erfunden", async () => {
-  const { a, runner, zeilen } = await zweiInstanzen();
-  a.recordUsageEvent(minute(MANDANT));
-  await bisDatenbankRuhig(runner);
+  const { a, zeilen } = await zweiInstanzen();
+  await a.recordUsageEventBestaetigt(minute(MANDANT));
   const [zeile] = await zeilen();
   assert.equal(zeile.number_id, null);
   assert.equal(zeile.cost_micro_cents, null);
@@ -75,29 +75,28 @@ test("Ein Ereignis ohne Nummer und ohne Mikrocent bleibt in der Tabelle leer sta
 });
 
 test("Das Speichern einer Instanz mit veralteter Kopie loescht kein Ereignis der anderen Instanz", async () => {
-  const { a, b, runner, zeilen } = await zweiInstanzen();
-  const ereignis = a.recordUsageEvent(minute(MANDANT));
-  await bisDatenbankRuhig(runner);
+  const { a, b, zeilen } = await zweiInstanzen();
+  const ereignis = minute(MANDANT);
+  await a.recordUsageEventBestaetigt(ereignis);
   b.save();
   await b.drainFlushes();
   assert.deepEqual(await idsDerTabelle(zeilen), [ereignis.id]);
 });
 
 test("Zwei Instanzen buchen nebeneinander, beide Ereignisse bleiben stehen", async () => {
-  const { a, b, runner, zeilen } = await zweiInstanzen();
-  const vonA = a.recordUsageEvent(minute(MANDANT));
-  const vonB = b.recordUsageEvent(minute(MANDANT));
-  await bisDatenbankRuhig(runner);
+  const { a, b, zeilen } = await zweiInstanzen();
+  const vonA = minute(MANDANT, 1, "ue_von_a");
+  const vonB = minute(MANDANT, 1, "ue_von_b");
+  await Promise.all([a.recordUsageEventBestaetigt(vonA), b.recordUsageEventBestaetigt(vonB)]);
   a.save();
   await a.drainFlushes();
   assert.deepEqual(await idsDerTabelle(zeilen), [vonA.id, vonB.id].sort());
 });
 
 test("Instanz B liest das Ereignis, das Instanz A bucht, ohne Neustart", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  a.recordUsageEvent(minute(MANDANT, 5));
-  a.recordUsageEvent(minute(ANDERER, 7));
-  await bisDatenbankRuhig(runner);
+  const { a, b } = await zweiInstanzen();
+  await a.recordUsageEventBestaetigt(minute(MANDANT, 5));
+  await a.recordUsageEventBestaetigt(minute(ANDERER, 7));
   assert.equal(await b.gebuchteSprachminuten(MANDANT, PERIODE_START), 5);
   assert.equal(await b.gebuchteSprachminuten(ANDERER, PERIODE_START), 7, "die Minuten des anderen Mandanten zaehlen nur bei ihm");
 });
@@ -120,19 +119,16 @@ async function mitAusfallDerDatenbank(runner, arbeit) {
 
 test("Faellt die Datenbank beim Buchen aus, steht der Fehler im Log und das Ereignis wird beim naechsten Buchen nicht nachgeschrieben", async () => {
   const { a, runner, zeilen } = await zweiInstanzen();
-  let verloren;
   await mitAusfallDerDatenbank(runner, async (meldungen, wiederherstellen) => {
-    verloren = a.recordUsageEvent(minute(MANDANT));
-    await bisDatenbankRuhig(runner);
+    await assert.rejects(a.recordUsageEventBestaetigt(minute(MANDANT, 1, "ue_verloren")), /nicht gespeichert/);
     await a.drainFlushes();
     assert.deepEqual(erstesArgument(meldungen), [SCHREIBFEHLER_LOG, "db weg"]);
     wiederherstellen();
   });
   assert.deepEqual(await zeilen(), []);
-  const spaeter = a.recordUsageEvent(minute(MANDANT));
-  await bisDatenbankRuhig(runner);
-  assert.notEqual(verloren.id, spaeter.id);
-  assert.deepEqual(await idsDerTabelle(zeilen), [spaeter.id]);
+  await a.recordUsageEventBestaetigt(minute(MANDANT, 1, "ue_spaeter"));
+  await a.drainFlushes();
+  assert.deepEqual(await idsDerTabelle(zeilen), ["ue_spaeter"]);
 });
 
 test("Das Schreiben setzt den Mandanten-Kontext je Mandant der vorgemerkten Ereignisse", async () => {
@@ -151,9 +147,7 @@ test("Das Schreiben setzt den Mandanten-Kontext je Mandant der vorgemerkten Erei
     ),
   );
   try {
-    a.recordUsageEvent(minute(MANDANT));
-    a.recordUsageEvent(minute(ANDERER));
-    await bisDatenbankRuhig(runner);
+    await Promise.all([a.recordUsageEventBestaetigt(minute(MANDANT)), a.recordUsageEventBestaetigt(minute(ANDERER))]);
   } finally {
     zugriffe.mock.restore();
   }
@@ -164,11 +158,10 @@ const PERIODENBEGINN = "2026-11-01T00:00:00.000Z";
 const KURZ_VOR_PERIODENBEGINN = "2026-10-31T23:59:59.999Z";
 
 test("Gebucht ab Periodenbeginn zaehlt das Ereignis am Periodenbeginn und keines davor", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  a.recordUsageEvent({ ...minute(MANDANT), occurredAt: KURZ_VOR_PERIODENBEGINN });
-  a.recordUsageEvent({ ...minute(MANDANT, 5), occurredAt: PERIODENBEGINN });
-  a.recordUsageEvent({ ...minute(ANDERER), occurredAt: PERIODENBEGINN });
-  await bisDatenbankRuhig(runner);
+  const { a, b } = await zweiInstanzen();
+  await a.recordUsageEventBestaetigt({ ...minute(MANDANT), occurredAt: KURZ_VOR_PERIODENBEGINN });
+  await a.recordUsageEventBestaetigt({ ...minute(MANDANT, 5), occurredAt: PERIODENBEGINN });
+  await a.recordUsageEventBestaetigt({ ...minute(ANDERER), occurredAt: PERIODENBEGINN });
   assert.equal(await b.gebuchteSprachminuten(MANDANT, PERIODENBEGINN), 5);
   assert.equal(await b.gebuchteSprachminuten(MANDANT, KURZ_VOR_PERIODENBEGINN), 6);
 });

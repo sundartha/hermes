@@ -210,10 +210,13 @@ function fakeSetupFeeBilling() {
 
 function numberMonthBelege(number) {
   const usageEvents = [];
-  makeMetering({ store: { recordUsageEvent: (ev) => usageEvents.push(ev) } }).recordNumberMonthMeter(
-    number,
-    new Date().toISOString(),
-  );
+  makeMetering({
+    store: {
+      recordUsageEventBestaetigt: async (ev) => {
+        usageEvents.push(ev);
+      },
+    },
+  }).recordNumberMonthMeter(number, new Date().toISOString(), []);
   return usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
 }
 

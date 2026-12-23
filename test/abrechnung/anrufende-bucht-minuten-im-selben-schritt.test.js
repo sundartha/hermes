@@ -5,6 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import {
   legeMandantAn,
   makePgStoreMitSperre,
@@ -220,7 +221,7 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
     const callId = await laufenderAnruf(speicher);
     await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
 
-    speicher.store.recordUsageEvent({
+    await speicher.store.recordUsageEventBestaetigt({
       id: `ue_voice_${callId}`,
       tenantId: MANDANT,
       callId,
@@ -229,7 +230,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
       costCents: 0,
       occurredAt: ANGENOMMEN,
     });
-    await speicher.store.drainFlushes();
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
     assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
@@ -690,7 +690,6 @@ const STATUS_STOERUNG = [
   ...EREIGNIS_STOERUNG,
   `UPDATE call SET call_control_id = '${STATUS_BEIN}' WHERE id = '${STATUS_GESTOERT}'`,
 ].map((text) => ({ text, werte: [] }));
-const HOECHSTDAUER_FAELLIG_SQL = "UPDATE call SET frist_hoechstdauer_at = now() - interval '1 second' WHERE id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 
 test(
@@ -751,7 +750,7 @@ test(
 
     const geheiltAb = isoVor(0);
     await srv.sql(EREIGNIS_HEILUNG);
-    await srv.sql(HOECHSTDAUER_FAELLIG_SQL, [STATUS_GESTOERT]);
+    await setzeFrist(srv.sql, { callId: STATUS_GESTOERT, art: "hoechstdauer", inZeit: "-1 second" });
     await srv.warteBis(t, async () => Boolean((await zeile()).billed_at) && (await meldungen()) > 0);
 
     const { status, answered_at: angenommen, ended_at: ende } = await zeile();

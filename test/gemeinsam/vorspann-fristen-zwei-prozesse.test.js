@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { ROOT } from "../helpers.js";
 import { mitVerbindung } from "./echtes-postgres.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
@@ -38,10 +39,12 @@ test("Vorspann-Fristen auf echtem Postgres: zwei Prozesse gleichzeitig holen jed
     await verbindung.query("SELECT set_config('app.current_tenant', $1, true)", [A]);
     for (const id of ["z1", "z2", "z3", "z4"]) {
       await verbindung.query(
-        `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, frist_klingel_at, frist_el_bein_at)
-         VALUES ($1, $2, 'tok', 'satz', now() + interval '1 hour', now() - interval '1 minute', now() - interval '1 minute')`,
+        `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at)
+         VALUES ($1, $2, 'tok', 'satz', now() + interval '1 hour')`,
         [id, A],
       );
+      for (const art of ["klingel", "elBein"])
+        await setzeFrist((text, werte) => verbindung.query(text, werte), { callId: id, art, inZeit: "-1 minute" });
     }
     await verbindung.query(
       "INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at) VALUES ('z_ohne', $1, 'tok', 'satz', now() + interval '1 hour')",

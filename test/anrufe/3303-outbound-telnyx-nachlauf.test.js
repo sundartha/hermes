@@ -12,6 +12,7 @@ import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js"
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const ZEITGRENZE_MS = 120_000;
@@ -60,8 +61,11 @@ const gebunden = (id, vorS = FRISCH_S) => {
   gebundenVorS.set(id, vorS);
   return abgehoben(id, { elevenlabsConversationId: CONV_ID });
 };
-const BINDUNG_SETZEN_SQL = `UPDATE call SET el_bound_at = now() - make_interval(secs => $1),
-  frist_abfrage_at = now() - make_interval(secs => $1) WHERE id = $2`;
+const BINDUNG_SETZEN_SQL = "UPDATE call SET el_bound_at = now() - make_interval(secs => $1) WHERE id = $2";
+async function bindungSetzen(srv, id, vorS) {
+  await srv.sql(BINDUNG_SETZEN_SQL, [vorS, id]);
+  await setzeFrist(srv.sql, { callId: id, art: "abfrage", inZeit: `-${vorS} seconds` });
+}
 
 async function mitServer({ calls, pollMs = POLL_TAKT_MS }, run) {
   const el = await starteAnbieterAttrappe();
@@ -73,7 +77,7 @@ async function mitServer({ calls, pollMs = POLL_TAKT_MS }, run) {
   });
   try {
     for (const [id, vorS] of gebundenVorS) {
-      if (calls.some((call) => call.id === id)) await srv.sql(BINDUNG_SETZEN_SQL, [vorS, id]);
+      if (calls.some((call) => call.id === id)) await bindungSetzen(srv, id, vorS);
     }
     await run({ srv, el, telnyx });
   } finally {

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_fr_a";
@@ -16,6 +17,7 @@ const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 
+const sql = (text, werte) => db.query(text, werte);
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 const kontextLeeren = () => kontext("");
 
@@ -28,12 +30,12 @@ await kontextLeeren();
 async function anruf(tenantId, id, { status = "active", frist = "-1 minute", lease = null } = {}) {
   await kontext(tenantId);
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, frist_hoechstdauer_at, frist_lease_bis)
-     VALUES ($1, $2, $3, 'outbound', $4, now()::text,
-       CASE WHEN $5::text IS NULL THEN NULL ELSE now() + $5::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END)`,
-    [id, tenantId, `tok_${id}`, status, frist, lease],
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
+     VALUES ($1, $2, $3, 'outbound', 'active', now()::text)`,
+    [id, tenantId, `tok_${id}`],
   );
+  if (frist !== null) await setzeFrist(sql, { callId: id, art: "hoechstdauer", inZeit: frist, leaseInZeit: lease });
+  if (status !== "active") await db.query("UPDATE call SET status = $2 WHERE id = $1", [id, status]);
   await kontextLeeren();
 }
 

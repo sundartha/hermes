@@ -12,7 +12,7 @@ function baue() {
     addNotification: (title, body, callId) => benachrichtigungen.push({ title, body, callId }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     markSummarySmsSent: () => {},
     markBilled: (id) => abgerechnet.push(id),
     markInboxEntry: () => {},

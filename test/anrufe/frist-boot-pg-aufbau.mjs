@@ -76,7 +76,7 @@ export async function fristBootPgStarten({ mandant, umgebung = {}, vorDemServer 
   const zeile = (callId) =>
     db.transaction(async (tx) => {
       await tx.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
-      const { rows } = await tx.query("SELECT status, failure_reason, billed_at, frist_reserve_at FROM call WHERE id = $1", [callId]);
+      const { rows } = await tx.query("SELECT status, failure_reason, billed_at FROM call WHERE id = $1", [callId]);
       return rows[0];
     });
   return { store, db, aufgelegt, zeile };

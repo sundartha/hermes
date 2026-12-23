@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { BASE_ENV } from "../helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -67,16 +68,17 @@ async function mandantAnlegen(store) {
   await store.drainFlushes();
 }
 
-async function fremderAnruf(db, { id = ANRUF, carrierId = CARRIER_ID, fristSql }) {
+async function fremderAnruf(db, { id = ANRUF, carrierId = CARRIER_ID, fristIn }) {
   await db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
     await tx.query(
       `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at,
-         provider, max_duration_s, frist_hoechstdauer_at)
+         provider, max_duration_s)
        VALUES ($1, $2, $3, $4, 'inbound', 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-         'telnyx', $5, ${fristSql})`,
+         'telnyx', $5)`,
       [id, MANDANT, `tok_${id}`, carrierId, MAX_DAUER_S],
     );
+    await setzeFrist((text, werte) => tx.query(text, werte), { callId: id, art: "hoechstdauer", inZeit: fristIn });
   });
 }
 
@@ -117,7 +119,7 @@ after(() => {
 });
 
 test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await fremderAnruf(db, { fristSql: "now() - interval '1 minute'" });
+  await fremderAnruf(db, { fristIn: "-1 minute" });
   await beendetUndAbgerechnet(t, ANRUF);
   await store.drainFlushes();
   const ende = await zeile(db);
@@ -130,8 +132,8 @@ test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, de
 
 test("Kriterium 1: ein Anruf, dessen Frist noch nicht abgelaufen ist, bleibt vom Boot-Takt unberuehrt, auch wenn daneben einer endet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const laeuft = "call_frist_boot_laeuft";
-  await fremderAnruf(db, { id: laeuft, carrierId: "CA_frist_boot_laeuft", fristSql: "now() + interval '1 hour'" });
-  await fremderAnruf(db, { id: "call_frist_boot_zweit", carrierId: "CA_frist_boot_zweit", fristSql: "now() - interval '1 second'" });
+  await fremderAnruf(db, { id: laeuft, carrierId: "CA_frist_boot_laeuft", fristIn: "1 hour" });
+  await fremderAnruf(db, { id: "call_frist_boot_zweit", carrierId: "CA_frist_boot_zweit", fristIn: "-1 second" });
   await beendetUndAbgerechnet(t, "call_frist_boot_zweit");
   assert.equal((await zeile(db, laeuft)).status, "active");
   assert.deepEqual(auflegen, [CARRIER_ID, "CA_frist_boot_zweit"]);

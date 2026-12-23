@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -102,16 +103,18 @@ async function lebenszeichenSetzen(sql, kennung, sekundenAlt) {
   );
 }
 
+const fristJetztFaellig = (sql, callId, art) => setzeFrist((text, werte) => sql.query(text, werte), { callId, art, inZeit: "-1 second" });
+
 async function elAnrufAnlegen(sql, { id, besitzer, profil, konversation = null, abfrageFaellig = false, uebergabeFaellig = false }) {
   await sql.query(
     `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at, provider,
-       max_duration_s, cost_profile, elevenlabs_conversation_id, instanz, frist_abfrage_at, frist_uebergabe_at)
+       max_duration_s, cost_profile, elevenlabs_conversation_id, instanz)
      VALUES ($1, $2, $3, $4, $5, 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-       'telnyx', 3600, $6, $7, $8,
-       CASE WHEN $9::boolean THEN now() - interval '1 second' END,
-       CASE WHEN $10::boolean THEN now() - interval '1 second' END)`,
-    [id, MANDANT, `tok_${id}`, `CA_${id}`, profil === PROFIL_INBOUND ? "inbound" : "outbound", profil, konversation, besitzer, abfrageFaellig, uebergabeFaellig],
+       'telnyx', 3600, $6, $7, $8)`,
+    [id, MANDANT, `tok_${id}`, `CA_${id}`, profil === PROFIL_INBOUND ? "inbound" : "outbound", profil, konversation, besitzer],
   );
+  if (abfrageFaellig) await fristJetztFaellig(sql, id, "abfrage");
+  if (uebergabeFaellig) await fristJetztFaellig(sql, id, "uebergabe");
 }
 
 async function besitzerVon(sql, id) {
@@ -122,15 +125,6 @@ async function besitzerVon(sql, id) {
 async function leaseGenommen(sql, id, art) {
   const { rows } = await sql.query(`SELECT lease_bis AS lease FROM anruf_frist WHERE call_id = $1 AND art = $2`, [id, art]);
   return (rows[0]?.lease ?? null) !== null;
-}
-
-async function abfrageJetztFaellig(sql, id) {
-  await sql.query(
-    `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
-       SELECT id, 'abfrage', tenant_id, now() - interval '1 second', instanz FROM call WHERE id = $1
-     ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um`,
-    [id],
-  );
 }
 
 test("Abfrage: B startet, waehrend der Besitzer lebt; B fragt dessen Gespraech nicht ab, ein Anruf ohne Besitzer schon, nach dem Ausfall uebernimmt B die Abfrage", { timeout: ZEITGRENZE_MS }, (t) =>
@@ -150,7 +144,7 @@ test("Abfrage: B startet, waehrend der Besitzer lebt; B fragt dessen Gespraech n
     await elAnrufAnlegen(sql, { id: "call_el_eigen", besitzer: b.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_EIGEN, abfrageFaellig: true });
     await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_EIGEN) >= EINMAL);
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
-    await abfrageJetztFaellig(sql, "call_el_fremd");
+    await fristJetztFaellig(sql, "call_el_fremd", "abfrage");
     await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_FREMD) >= EINMAL);
     await warteBis(t, beiB, async () => (await besitzerVon(sql, "call_el_fremd")) === b.kennung);
   }),
@@ -164,7 +158,7 @@ test("Abfrage: ist das Lebenszeichen nicht lesbar, fragt B das fremde Gespraech 
     await elAnrufAnlegen(sql, { id: "call_el_unlesbar", besitzer: LEBENDER_BESITZER, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_FREMD_SPAETER });
     const b = await starteInstanz(t, { db, attrappe });
     await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
-    await abfrageJetztFaellig(sql, "call_el_unlesbar");
+    await fristJetztFaellig(sql, "call_el_unlesbar", "abfrage");
     await warteBis(t, beobachtung({ aenderungen, attrappe }, b), () => attrappe.abfragen(KONVERSATION_FREMD_SPAETER) >= EINMAL);
   }),
 );

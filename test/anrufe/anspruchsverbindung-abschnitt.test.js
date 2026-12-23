@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { anweisungenBisZurueck, anspruchsabschnitteErkannt } from "./anspruchsverbindung-abschnitt.js";
 
 const ANSPRUCH = "UPDATE call SET el_nachlauf_started_at = now()";
-const TAKT = "WITH faellig AS (SELECT 1)";
+const TAKT = "WITH kandidaten AS (SELECT 1)";
 const ZEITGRENZE = "SELECT set_config('statement_timeout', '5s', true)";
 
 function mitschnittAus(verbindungen, geschlossen = []) {
