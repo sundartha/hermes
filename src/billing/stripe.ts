@@ -14,7 +14,7 @@ const anfrage: (
   optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
-const ABO_LISTE = z.array(z.unknown()).catch([]);
+const ABO_LISTE = z.array(z.unknown());
 const OFFENE_SITZUNGEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const SITZUNG_STATUS = z.enum(["open", "complete", "expired"]);
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
@@ -367,13 +367,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
     const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method`;
-    const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}?${abfrage}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    assertOk(res, "listCustomerSubscriptions");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
+    const json = await stripeJson("listCustomerSubscriptions", `${SUBSCRIPTIONS_PATH}?${abfrage}`);
     if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);
   },
