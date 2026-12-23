@@ -1,4 +1,5 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
+import { MS_PER_DAY } from "../utils/timer.ts";
 import { datumFormat } from "./cancellation-mail.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";
 
@@ -12,12 +13,28 @@ interface MailInhalt {
   text: string;
 }
 
+export interface VertragsLage {
+  tenantId: string;
+  planSlug: string | null;
+  subscriptionId: string | null;
+  zustand: string | null;
+}
+
+const ERSTATTUNG_TAGE = 14;
+
+function erstattungsDatum(eingegangenAt: Date): string {
+  const datum = datumFormat("de", false);
+  const tagZuerst = datum.format(eingegangenAt);
+  const mittagAmEingangstag = Date.parse(`${tagZuerst.split(".").reverse().join("-")}T12:00:00Z`);
+  return datum.format(mittagAmEingangstag + ERSTATTUNG_TAGE * MS_PER_DAY);
+}
+
 function bestaetigungDeutsch(widerruf: Widerruf, impressumUrl: string): MailInhalt {
   const { name, vertrag, email } = widerruf;
   return {
     subject: "Eingangsbestätigung deines Widerrufs",
     text: [
-      `Hallo ${name},`,
+      "Hallo,",
       "",
       "wir haben deinen Widerruf erhalten.",
       "",
@@ -45,7 +62,7 @@ function bestaetigungEnglisch(widerruf: Widerruf, impressumUrl: string): MailInh
   return {
     subject: "We received your withdrawal",
     text: [
-      `Hello ${name},`,
+      "Hello,",
       "",
       "we have received your withdrawal.",
       "",
@@ -73,4 +90,42 @@ export function bestaetigungsMail(widerruf: Widerruf, publicUrl: string): MailIn
   return widerruf.sprache === "en"
     ? bestaetigungEnglisch(widerruf, impressumUrl)
     : bestaetigungDeutsch(widerruf, impressumUrl);
+}
+
+const kontoZeilen = (lage: VertragsLage | null): string[] =>
+  lage
+    ? [
+        `Konto zu dieser E-Mail-Adresse: ${lage.tenantId}`,
+        `Tarif: ${lage.planSlug ?? "keiner"}, Zustand: ${lage.zustand ?? "unbekannt"}`,
+        `Stripe-Abo: ${lage.subscriptionId ?? "keines"}`,
+      ]
+    : ["Zu dieser E-Mail-Adresse gibt es kein eindeutiges Konto. Bitte beim Absender nachfragen."];
+
+export function meldungAnUns(
+  widerruf: Widerruf,
+  { lage, bestaetigt }: { lage: VertragsLage | null; bestaetigt: boolean },
+): MailInhalt {
+  const { id, eingegangenAt, name, vertrag, email } = widerruf;
+  const erstattenBis = erstattungsDatum(eingegangenAt);
+  return {
+    subject: `Widerruf ${id} eingegangen, zu erledigen bis ${erstattenBis}`,
+    text: [
+      `Eingegangen am ${eingangsZeit({ eingegangenAt, sprache: "de" })}`,
+      `Name: ${name}`,
+      `Vertrag: ${vertrag}`,
+      `E-Mail-Adresse: ${email}`,
+      "",
+      ...kontoZeilen(lage),
+      "",
+      bestaetigt
+        ? "Die Eingangsbestätigung ist verschickt."
+        : "Die Eingangsbestätigung ging noch nicht raus. Bitte notfalls von Hand bestätigen.",
+      "",
+      "Zu tun:",
+      "1. Prüfen, ob die Angaben zum Konto passen. Das Formular ist öffentlich, die Angaben sind nicht geprüft.",
+      "2. Prüfen, ob der Widerruf rechtzeitig kam.",
+      "3. Das Abo in Stripe sofort beenden, nicht erst zum Ende des Zeitraums.",
+      `4. Bis ${erstattenBis} über dasselbe Zahlungsmittel erstatten. Hat der Kunde Hermes schon genutzt, darf der anteilige Betrag abgezogen werden.`,
+    ].join("\n"),
+  };
 }
