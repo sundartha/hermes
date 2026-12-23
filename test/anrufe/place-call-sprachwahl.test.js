@@ -141,6 +141,24 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
   });
 });
 
+describe("Anrufabfrage: gewaehlte Sprache und Rueckfall sind unterscheidbar", () => {
+  it("GET /api/calls/:id meldet languageExplicit nur, wenn der Auftrag eine Sprache nannte", async () => {
+    await withVorspann(async ({ srv }) => {
+      const spracheDesAnrufs = async (optionen) => {
+        const res = await placeCall(srv, optionen);
+        const antwort = await res.text();
+        assert.equal(res.status, HTTP_OK, antwort);
+        const abfrage = await abrufMitFrist(`${srv.localUrl}/api/calls/${JSON.parse(antwort).callId}`);
+        assert.equal(abfrage.status, HTTP_OK);
+        const { language, languageExplicit } = await abfrage.json();
+        return { language, languageExplicit };
+      };
+      assert.deepEqual(await spracheDesAnrufs({ language: "de" }), { language: "de", languageExplicit: true }, "Auftrag mit language");
+      assert.deepEqual(await spracheDesAnrufs({ to: FR_TARGET }), { language: "en", languageExplicit: false }, "Auftrag ohne language");
+    });
+  });
+});
+
 const DE_NUMMER = TELNYX_TEST_PEER_NUMBER;
 
 describe("P4a-B: callLocaleFor trennt Gespraechs- und Offenlegungssprache rein", () => {
