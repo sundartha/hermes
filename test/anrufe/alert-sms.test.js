@@ -290,7 +290,7 @@ const BINDUNGS_TABELLE = [
 
 for (const [nutzung, erwartet] of BINDUNGS_TABELLE) {
   test(`alert-sms: platformAlertSender fuer ${nutzung.length} Bindung(en) ergibt ${JSON.stringify(erwartet)}`, async () => {
-    const { wert } = await melde("warn", () => platformAlertSender(makeStoreStubMitZustand({ platformNumberUse: nutzung })));
+    const { wert } = await melde("warn", () => platformAlertSender({ plattformBindungenLesen: async () => nutzung }));
     assert.deepEqual(wert, erwartet);
   });
 }
