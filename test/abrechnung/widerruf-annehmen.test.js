@@ -17,10 +17,15 @@ const JEDE_ANFRAGE = /./;
 const VERMERK = /^\s*UPDATE\s+widerruf\b/i;
 
 let hermes;
+let ohneAnnahme;
 before(async () => {
   hermes = await starteHermesMitMail();
+  ohneAnnahme = await starteHermesMitMail();
 });
-after(() => hermes?.beenden());
+after(async () => {
+  await hermes?.beenden();
+  await ohneAnnahme?.beenden();
+});
 
 const emailMitLaenge = (laenge) => "a".repeat(laenge - DOMAIN.length) + DOMAIN;
 
@@ -72,6 +77,20 @@ for (const { sprache, eingang, wort, inMail } of SPRACHEN) {
   });
 }
 
+for (const sprache of ["de", "en"]) {
+  test(`Die Bestätigung (${sprache}) grüßt ohne den eingegebenen Namen, damit niemand fremde Texte in die Anrede unserer Mail setzt`, async () => {
+    const email = `anrede-${sprache}@kunde.example`;
+    const name = "Gewinnspiel https://fremd.example";
+    const antwort = await widerrufe(hermes.srv, angaben({ email, sprache, name }));
+
+    assert.equal(antwort.status, HTTP_OK);
+    const [{ text }] = hermes.mail.an(email);
+    const [anrede] = text.split(ZEILENENDE);
+    assert.ok(!anrede.includes(name), `die Anrede enthält den eingegebenen Namen: ${anrede}`);
+    assert.ok(text.includes(name), "der Name steht weiter im Inhalt der Erklärung");
+  });
+}
+
 const GUELTIG = [
   { fall: `Name mit ${NAME_MAX} Zeichen`, felder: { name: "n".repeat(NAME_MAX), email: "name-max@kunde.example" } },
   { fall: `Vertrag mit ${VERTRAG_MAX} Zeichen`, felder: { vertrag: "v".repeat(VERTRAG_MAX), email: "vertrag-max@kunde.example" } },
@@ -104,22 +123,20 @@ const UNGUELTIG = [
 
 for (const { fall, felder } of UNGUELTIG) {
   test(`Widerruf wird mit 400 abgelehnt und verschickt keine Mail: ${fall}`, async () => {
-    const versucheVorher = hermes.mail.versuche();
-    const antwort = await widerrufe(hermes.srv, angaben(felder));
+    const antwort = await widerrufe(ohneAnnahme.srv, angaben(felder));
 
     assert.equal(antwort.status, HTTP_BAD_REQUEST);
-    assert.equal(hermes.mail.versuche(), versucheVorher, "kein Mailversand");
+    assert.equal(ohneAnnahme.mail.versuche(), 0, "kein Mailversand");
   });
 }
 
 for (const feld of PFLICHTFELDER) {
   test(`Widerruf wird mit 400 abgelehnt und verschickt keine Mail: Formularfeld ${feld} doppelt`, async () => {
-    const versucheVorher = hermes.mail.versuche();
     const felder = Object.entries(angaben());
-    const antwort = await widerrufeAlsFormular(hermes.srv, [...felder, [feld, angaben()[feld]]]);
+    const antwort = await widerrufeAlsFormular(ohneAnnahme.srv, [...felder, [feld, angaben()[feld]]]);
 
     assert.equal(antwort.status, HTTP_BAD_REQUEST);
-    assert.equal(hermes.mail.versuche(), versucheVorher, "kein Mailversand");
+    assert.equal(ohneAnnahme.mail.versuche(), 0, "kein Mailversand");
   });
 }
 
@@ -142,7 +159,7 @@ test("Widerruf mit Zeilenumbrüchen in Name und Vertrag: die Bestätigung bekomm
 
 test("Mailversand scheitert: der Widerruf ist trotzdem gespeichert, der Kunde erfährt, dass die Bestätigung fehlt", async () => {
   const erklaerung = angaben({ name: "Vera Versandfehler", email: "versand-scheitert@kunde.example" });
-  hermes.mail.lehneNaechsteAb();
+  hermes.mail.lehneAb(erklaerung.email);
   const antwort = await widerrufe(hermes.srv, erklaerung);
 
   assert.equal(antwort.status, HTTP_OK);
@@ -185,18 +202,17 @@ test("Bestätigung ist verschickt, nur der Vermerk darüber scheitert: der Kunde
 
 test("Datenbank nicht erreichbar: 503, nichts gilt als eingegangen und keine Mail geht raus", async () => {
   const erklaerung = angaben({ name: "Dora Datenbankfehler", email: "datenbank-weg@kunde.example" });
-  const versucheVorher = hermes.mail.versuche();
-  await hermes.srv.stoeren.mitFehler(JEDE_ANFRAGE);
+  await ohneAnnahme.srv.stoeren.mitFehler(JEDE_ANFRAGE);
   try {
-    const antwort = await widerrufe(hermes.srv, erklaerung);
+    const antwort = await widerrufe(ohneAnnahme.srv, erklaerung);
 
     assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
     assert.deepEqual(antwort.koerper, { error: "not_saved" });
-    assert.equal(hermes.mail.versuche(), versucheVorher, "kein Mailversand");
+    assert.equal(ohneAnnahme.mail.versuche(), 0, "kein Mailversand");
   } finally {
-    await hermes.srv.stoeren.aufheben();
+    await ohneAnnahme.srv.stoeren.aufheben();
   }
-  assert.deepEqual(await gespeichert(hermes.srv, erklaerung.email), []);
-  assert.ok(!hermes.srv.stdout.includes(erklaerung.name), "der Name steht nicht im Log");
-  assert.ok(!hermes.srv.stdout.includes(erklaerung.email), "die Adresse steht nicht im Log");
+  assert.deepEqual(await gespeichert(ohneAnnahme.srv, erklaerung.email), []);
+  assert.ok(!ohneAnnahme.srv.stdout.includes(erklaerung.name), "der Name steht nicht im Log");
+  assert.ok(!ohneAnnahme.srv.stdout.includes(erklaerung.email), "die Adresse steht nicht im Log");
 });

@@ -22,20 +22,20 @@ function antworte(res, status) {
 
 export async function starteMailAttrappe() {
   const angekommen = [];
-  let versuche = 0;
-  let abzulehnen = 0;
+  const versuche = [];
+  const abgelehnt = new Set();
+  const angehalten = new Map();
   const attrappe = await starteAttrappe((req, res) => {
     let roh = "";
     req.on("data", (stueck) => (roh += stueck));
-    req.on("end", () => {
+    req.on("end", async () => {
       if (req.method !== "POST" || req.url !== VERSAND_PFAD) return antworte(res, HTTP_OK);
-      versuche += 1;
-      if (abzulehnen > 0) {
-        abzulehnen -= 1;
-        return antworte(res, HTTP_SERVER_ERROR);
-      }
       const mail = JSON.parse(roh);
-      angekommen.push({ an: mail.to[0].email, betreff: mail.subject, text: mail.textContent });
+      const an = mail.to[0].email;
+      versuche.push(an);
+      await angehalten.get(an);
+      if (abgelehnt.has(an)) return antworte(res, HTTP_SERVER_ERROR);
+      angekommen.push({ an, betreff: mail.subject, text: mail.textContent });
       return antworte(res, HTTP_CREATED);
     });
   });
@@ -45,10 +45,20 @@ export async function starteMailAttrappe() {
       MAIL_FROM: ABSENDER,
       NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(umleitungNachBrevo(attrappe.url))}`,
     },
-    lehneNaechsteAb: (anzahl = 1) => {
-      abzulehnen = anzahl;
+    ereignisse: attrappe.ereignisse,
+    lehneAb: (adresse) => {
+      abgelehnt.add(adresse);
+      return () => abgelehnt.delete(adresse);
     },
-    versuche: () => versuche,
+    halteAn: (adresse) => {
+      const { promise, resolve } = Promise.withResolvers();
+      angehalten.set(adresse, promise);
+      return () => {
+        angehalten.delete(adresse);
+        resolve();
+      };
+    },
+    versuche: (adresse) => versuche.filter((an) => adresse === undefined || an === adresse).length,
     an: (adresse) => angekommen.filter((mail) => mail.an === adresse),
     schliessen: attrappe.close,
   };
