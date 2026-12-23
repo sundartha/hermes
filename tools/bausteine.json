@@ -271,7 +271,7 @@
         "src/wiring/internal-only.ts",
         "src/wiring/operator-routes.ts"
       ],
-      "nutzt": ["telefonie", "elevenlabs"]
+      "nutzt": ["telefonie"]
     },
     {
       "baustein": "selbstbedienung",
