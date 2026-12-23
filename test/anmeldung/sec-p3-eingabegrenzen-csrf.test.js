@@ -37,6 +37,13 @@ function makeBillingSpy() {
         calls.push({ op: "createCustomer", params });
         return { customerId: "cus_p3" };
       },
+      listOpenCheckoutSessions: async (customerId) => {
+        calls.push({ op: "listOpenCheckoutSessions", params: { customerId } });
+        return [];
+      },
+      expireCheckoutSession: async (sessionId) => {
+        calls.push({ op: "expireCheckoutSession", params: { sessionId } });
+      },
       createSubscriptionCheckoutSession: async (params) => {
         calls.push({ op: "createSubscriptionCheckoutSession", params });
         return { url: "https://checkout.stripe.test/c/p3", sessionId: "cs_p3" };

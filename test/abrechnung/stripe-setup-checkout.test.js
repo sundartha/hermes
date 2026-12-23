@@ -50,7 +50,7 @@ test("Leak-Guard: Nicht-2xx -> wirft mit HTTP-Status, OHNE Secret-Key (createCus
   );
 });
 
-test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_promotion_codes + subscription_data-Metadata + Idempotency-Key-Header", async () => {
+test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_promotion_codes + subscription_data-Metadata, ohne festen Idempotency-Key (sonst gäbe Stripe nach Starter→Business→Starter die ungültige alte Sitzung zurück)", async () => {
   let captured;
   const result = await withStripeStub(
     async (url, opts) => {
@@ -65,14 +65,13 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
         planSlug: "starter",
         successUrl: "https://agent.test/ok",
         cancelUrl: "https://agent.test/no",
-        idempotencyKey: "subcs_tenant_a_starter_price_starter",
       }),
   );
   assert.ok(captured.url.endsWith("/v1/checkout/sessions"));
   assert.equal(captured.opts.method, "POST");
   assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
   assert.equal(captured.opts.headers["Content-Type"], "application/x-www-form-urlencoded");
-  assert.equal(captured.opts.headers["Idempotency-Key"], "subcs_tenant_a_starter_price_starter");
+  assert.equal("Idempotency-Key" in captured.opts.headers, false, "kein Idempotency-Key-Header");
   assert.equal(captured.opts.body.get("mode"), "subscription");
   assert.equal(captured.opts.body.get("customer"), "cus_new1");
   assert.equal(captured.opts.body.get("line_items[0][price]"), "price_starter");
@@ -85,26 +84,6 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
   assert.equal(captured.opts.body.get("subscription_data[metadata][plan_slug]"), "starter");
   assert.equal(captured.opts.body.get("currency"), null, "subscription-Mode: Price bestimmt Waehrung");
   assert.deepEqual(result, { url: "https://stripe.test/c/cs_sub_1", sessionId: "cs_sub_1" });
-});
-
-test("createSubscriptionCheckoutSession: ohne idempotencyKey -> KEIN Idempotency-Key-Header (optionaler Param, Bestand)", async () => {
-  let captured;
-  await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({ id: "cs_sub_1", url: "https://stripe.test/c/cs_sub_1" });
-    },
-    () =>
-      stripeBilling.createSubscriptionCheckoutSession({
-        tenantRef: "tenant_a",
-        customerId: "cus_new1",
-        priceId: "price_starter",
-        planSlug: "starter",
-        successUrl: "https://agent.test/ok",
-        cancelUrl: "https://agent.test/no",
-      }),
-  );
-  assert.equal("Idempotency-Key" in captured.opts.headers, false);
 });
 
 test("createSubscriptionCheckoutSession: Nicht-2xx -> wirft HTTP-Status, OHNE Secret-Key", async () => {
@@ -424,5 +403,114 @@ test("Stripe-Anfrage: Buchung mit Einrichtungsposition und locale=de lässt Stri
     werteVon(body, erwartet),
     erwartet,
     "Stripe berechnet die Steuer auch mit Einrichtungsposition; Positionen und Sprache bleiben erhalten",
+  );
+});
+
+const OFFENE_LISTE = (data, weitere = false) => okJson({ object: "list", data, has_more: weitere });
+
+test("listOpenCheckoutSessions: GET /v1/checkout/sessions nur für diesen Kunden und nur offene, liefert deren Kennungen", async () => {
+  let captured;
+  const offene = await withStripeStub(
+    async (url, opts) => {
+      captured = { url: new URL(url), opts };
+      return OFFENE_LISTE([{ id: "cs_offen_1", status: "open" }, { id: "cs_offen_2", status: "open" }]);
+    },
+    () => stripeBilling.listOpenCheckoutSessions("cus_eigen"),
+  );
+  assert.equal(captured.url.pathname, "/v1/checkout/sessions");
+  assert.equal(captured.opts.method ?? "GET", "GET");
+  assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
+  assert.equal(captured.url.searchParams.get("customer"), "cus_eigen", "nur Sitzungen des eigenen Kunden");
+  assert.equal(captured.url.searchParams.get("status"), "open", "nur offene Sitzungen");
+  assert.equal(captured.url.searchParams.get("limit"), "100");
+  assert.deepEqual(
+    offene.map((sitzung) => sitzung.id),
+    ["cs_offen_1", "cs_offen_2"],
+  );
+});
+
+test("listOpenCheckoutSessions: keine offene Sitzung -> leere Liste", async () => {
+  const offene = await withStripeStub(async () => OFFENE_LISTE([]), () =>
+    stripeBilling.listOpenCheckoutSessions("cus_eigen"),
+  );
+  assert.deepEqual(offene, []);
+});
+
+const UNBRAUCHBARE_LISTEN = [
+  ["mehr als eine Seite (has_more)", () => OFFENE_LISTE([{ id: "cs_1" }], true)],
+  ["data fehlt", () => okJson({ object: "list", has_more: false })],
+  ["data ist kein Array", () => okJson({ object: "list", data: { id: "cs_1" }, has_more: false })],
+  ["Eintrag ohne id", () => OFFENE_LISTE([{ status: "open" }])],
+  ["Körper nicht lesbar", () => unlesbar()],
+];
+
+for (const [fall, antwort] of UNBRAUCHBARE_LISTEN) {
+  test(`listOpenCheckoutSessions: ${fall} -> wirft statt eine leere Liste vorzutäuschen (sonst bliebe ein offenes Fenster bezahlbar)`, async () => {
+    let gefragt = false;
+    await assert.rejects(
+      withStripeStub(
+        async () => {
+          gefragt = true;
+          return antwort();
+        },
+        () => stripeBilling.listOpenCheckoutSessions("cus_eigen"),
+      ),
+    );
+    assert.equal(gefragt, true, "die Liste wurde bei Stripe abgefragt und ihre Antwort verworfen");
+  });
+}
+
+test("listOpenCheckoutSessions: Stripe-Fehler -> wirft mit HTTP-Status, ohne Secret-Key", async () => {
+  await assert.rejects(
+    withStripeStub(async () => errJson(500, { error: { type: "api_error" } }), () =>
+      stripeBilling.listOpenCheckoutSessions("cus_eigen"),
+    ),
+    (err) => {
+      assert.match(err.message, /HTTP 500/);
+      assert.doesNotMatch(err.message, /sk_test|Bearer/, "Secret-Key/Bearer darf nicht leaken");
+      return true;
+    },
+  );
+});
+
+test("listOpenCheckoutSessions: Stripe kennt den Kunden nicht (resource_missing/customer) -> CustomerMissingError für die Selbstheilung", async () => {
+  await assert.rejects(
+    withStripeStub(
+      async () => errJson(400, { error: { code: "resource_missing", param: "customer", message: "No such customer: 'cus_weg'" } }),
+      () => stripeBilling.listOpenCheckoutSessions("cus_weg"),
+    ),
+    (err) => {
+      assert.ok(err instanceof CustomerMissingError);
+      assert.doesNotMatch(err.message, /sk_test|Bearer/);
+      return true;
+    },
+  );
+});
+
+test("expireCheckoutSession: POST /v1/checkout/sessions/<id>/expire mit Bearer", async () => {
+  let captured;
+  await withStripeStub(
+    async (url, opts) => {
+      captured = { url: new URL(url), opts };
+      return okJson({ id: "cs_alt", status: "expired" });
+    },
+    () => stripeBilling.expireCheckoutSession("cs_alt"),
+  );
+  assert.equal(captured.url.pathname, "/v1/checkout/sessions/cs_alt/expire");
+  assert.equal(captured.opts.method, "POST");
+  assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
+});
+
+test("expireCheckoutSession: Stripe lehnt ab -> wirft mit HTTP-Status, ohne Secret-Key", async () => {
+  await assert.rejects(
+    withStripeStub(
+      async () => errJson(400, { error: { type: "invalid_request_error", message: "Session is not open" } }),
+      () => stripeBilling.expireCheckoutSession("cs_bezahlt"),
+    ),
+    (err) => {
+      assert.match(err.message, /HTTP 400/);
+      assert.doesNotMatch(err.message, /sk_test|Bearer/);
+      return true;
+    },
   );
 });
