@@ -18,7 +18,6 @@ test("tenantContext nutzt den durchgereichten ownerName als Owner-Fallback", () 
   assert.equal(ctx.tenantId, BOOTSTRAP_TENANT_ID);
   assert.equal(ctx.ownerName, PASSED_OWNER);
   assert.equal(ctx.firstName, PASSED_OWNER.split(" ")[0]);
-  assert.equal(ctx.settings, s.settings[BOOTSTRAP_TENANT_ID], "settings ist die Owner-Bucket-Referenz");
   assert.equal(Object.hasOwn(ctx, "calendar"), false, "der Kalender kommt nur aus der Datenbank");
 });
 

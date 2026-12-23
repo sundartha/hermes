@@ -2,13 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   makeDefaultState,
-  settingsFor,
   bindSubToTenant,
   resolveTenant,
-  setProfile,
-  updateSettings,
   tenantContext,
 } from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import {
   BOOTSTRAP_TENANT_ID,
 } from "../../src/begriffe/mandant.ts";
@@ -22,36 +20,37 @@ import {
 const TENANT_A = "alex";
 const TENANT_B = "maria";
 
-test("settingsFor liefert verschiedene Buckets pro Tenant; updateSettings(B) laesst A unberuehrt", () => {
-  const s = makeDefaultState();
-  assert.notEqual(
-    settingsFor(s, TENANT_A),
-    settingsFor(s, TENANT_B),
-    "A und B sind verschiedene Referenzen",
-  );
-  updateSettings(s, TENANT_B, { agentName: "Maria-Agent" });
-  assert.equal(settingsFor(s, TENANT_B).agentName, "Maria-Agent");
-  assert.equal(settingsFor(s, TENANT_A).agentName, defaultSettings().agentName, "A bleibt Default");
+async function speicherMitMandantB() {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [TENANT_B]);
+  return store;
+}
+
+const einstellungenVon = async (store, tenantId) => (await store.kunde(tenantId)).settings;
+
+test("Einstellungen je Mandant: updateSettings(B) laesst A unberuehrt", async () => {
+  const store = await speicherMitMandantB();
+  await store.updateSettings(TENANT_B, { agentName: "Maria-Agent" });
+  assert.equal((await einstellungenVon(store, TENANT_B)).agentName, "Maria-Agent");
+  assert.equal((await einstellungenVon(store, BOOTSTRAP_TENANT_ID)).agentName, defaultSettings().agentName, "A bleibt Default");
 });
 
-test("neuer Tenant ohne Bucket: settingsFor liefert frische Defaults", () => {
-  const s = makeDefaultState();
-  assert.deepEqual(settingsFor(s, TENANT_B), defaultSettings(), "frische Default-Settings");
+test("neuer Mandant ohne Einstellungen: der Speicher liefert frische Defaults", async () => {
+  const store = await speicherMitMandantB();
+  assert.deepEqual(await einstellungenVon(store, TENANT_B), defaultSettings(), "frische Default-Settings");
 });
 
-test("tenantContext(owner).settings ist die Owner-Bucket-Referenz; der Kontext fuehrt keinen Kalender", () => {
+test("tenantContext(owner): der Kontext fuehrt keinen Kalender", () => {
   const s = makeDefaultState();
   const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
-  assert.equal(ctx.settings, settingsFor(s, BOOTSTRAP_TENANT_ID));
-  assert.equal(ctx.settings, s.settings[BOOTSTRAP_TENANT_ID], "Owner-Bucket-Referenz, nicht die Map");
   assert.equal(Object.hasOwn(ctx, "calendar"), false, "der Kalender kommt nur aus der Datenbank");
 });
 
-test("tenantContext(owner) bei frischem State: settings == defaults; der Zustand hat keinen Kalender", () => {
-  const s = makeDefaultState();
-  const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
+test("tenantContext(owner) bei frischem Speicher: settings == defaults; der Zustand hat keinen Kalender", async () => {
+  const { store } = await makePgTestStore();
+  const ctx = await store.tenantContext(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(ctx.settings, defaultSettings());
-  assert.equal(Object.hasOwn(s, "calendar"), false);
+  assert.equal(Object.hasOwn(makeDefaultState(), "calendar"), false);
 });
 
 const JAHR = 2027;
@@ -98,37 +97,38 @@ test("[NIE3] defaultSettingsMap führt nur owner und liefert neue Objekte", () =
 
 const STIL_WARM = "warm-persoenlich";
 
-test("updateSettings: null und leerer Text setzen eine optionale Auswahl zurueck und gelten als geaendert", () => {
+test("updateSettings: null und leerer Text setzen eine optionale Auswahl zurueck und gelten als geaendert", async () => {
   for (const leer of [null, ""]) {
-    const zustand = makeDefaultState();
-    updateSettings(zustand, TENANT_B, { agentStyle: STIL_WARM });
-    const ergebnis = updateSettings(zustand, TENANT_B, { agentStyle: leer });
+    const store = await speicherMitMandantB();
+    await store.updateSettings(TENANT_B, { agentStyle: STIL_WARM });
+    const ergebnis = await store.updateSettings(TENANT_B, { agentStyle: leer });
     assert.deepEqual(ergebnis.changed, ["agentStyle"]);
-    assert.equal(settingsFor(zustand, TENANT_B).agentStyle, null);
+    assert.equal((await einstellungenVon(store, TENANT_B)).agentStyle, null);
   }
 });
 
-test("updateSettings: Auswahl wird gross/klein-unabhaengig auf die Schreibweise der Liste gesetzt", () => {
-  const zustand = makeDefaultState();
-  const ergebnis = updateSettings(zustand, TENANT_B, { agentStyle: STIL_WARM.toUpperCase() });
+test("updateSettings: Auswahl wird gross/klein-unabhaengig auf die Schreibweise der Liste gesetzt", async () => {
+  const store = await speicherMitMandantB();
+  const ergebnis = await store.updateSettings(TENANT_B, { agentStyle: STIL_WARM.toUpperCase() });
   assert.deepEqual(ergebnis.changed, ["agentStyle"]);
-  assert.equal(settingsFor(zustand, TENANT_B).agentStyle, STIL_WARM);
+  assert.equal((await einstellungenVon(store, TENANT_B)).agentStyle, STIL_WARM);
 });
 
-test("updateSettings: Nicht-Text und unbekannter Text bei einer Auswahl werden abgelehnt, nichts aendert sich", () => {
-  const zustand = makeDefaultState();
-  updateSettings(zustand, TENANT_B, { agentStyle: STIL_WARM });
-  const ergebnis = updateSettings(zustand, TENANT_B, { agentStyle: 5, language: "de" });
+test("updateSettings: Nicht-Text und unbekannter Text bei einer Auswahl werden abgelehnt, nichts aendert sich", async () => {
+  const store = await speicherMitMandantB();
+  await store.updateSettings(TENANT_B, { agentStyle: STIL_WARM });
+  const ergebnis = await store.updateSettings(TENANT_B, { agentStyle: 5, language: "de" });
   assert.deepEqual(ergebnis.changed, []);
-  assert.equal(settingsFor(zustand, TENANT_B).agentStyle, STIL_WARM);
-  assert.equal("language" in settingsFor(zustand, TENANT_B), false);
+  const einstellungen = await einstellungenVon(store, TENANT_B);
+  assert.equal(einstellungen.agentStyle, STIL_WARM);
+  assert.equal("language" in einstellungen, false);
 });
 
-test("updateSettings: unbekannte Schluessel werden ignoriert", () => {
-  const zustand = makeDefaultState();
-  const ergebnis = updateSettings(zustand, TENANT_B, { unbekannt: undefined, toString: undefined });
+test("updateSettings: unbekannte Schluessel werden ignoriert", async () => {
+  const store = await speicherMitMandantB();
+  const ergebnis = await store.updateSettings(TENANT_B, { unbekannt: undefined, toString: undefined });
   assert.deepEqual(ergebnis.changed, []);
-  assert.equal(Object.hasOwn(settingsFor(zustand, TENANT_B), "unbekannt"), false);
+  assert.equal(Object.hasOwn(await einstellungenVon(store, TENANT_B), "unbekannt"), false);
 });
 
 test("bindSubToTenant: ohne Subjekt oder ohne Mandant wird nichts eingetragen", () => {
@@ -148,10 +148,12 @@ test("resolveTenant: ohne Subjekt gibt es null, auch wenn ein Mandant kein Subje
   assert.equal(resolveTenant(zustand, ""), null);
 });
 
-test("setProfile: spaetere Aenderung behaelt die frueheren Felder des Mandanten", () => {
-  const zustand = makeDefaultState();
-  setProfile(zustand, TENANT_B, { allowCalendar: true });
-  const ergebnis = setProfile(zustand, TENANT_B, { allowBooking: false });
+test("setProfile: spaetere Aenderung behaelt die frueheren Felder des Mandanten", async () => {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [TENANT_B]);
+  await store.setProfile(TENANT_B, { allowCalendar: true });
+  const ergebnis = await store.setProfile(TENANT_B, { allowBooking: false });
   assert.deepEqual(ergebnis.changed, ["allowBooking"]);
-  assert.deepEqual(zustand.profiles[TENANT_B], { allowCalendar: true, allowBooking: false });
+  const { rows } = await db.query(`SELECT data FROM profile WHERE tenant_id = $1`, [TENANT_B]);
+  assert.deepEqual(rows[0].data, { allowCalendar: true, allowBooking: false });
 });

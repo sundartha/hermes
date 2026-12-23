@@ -75,16 +75,14 @@ function ohneDatenbankZaehler(removed) {
   return zaehler;
 }
 
-test("eraseTenantData(owner) entfernt NUR Owner-Calls; fremder Tenant + Config bleiben", () => {
+test("eraseTenantData(owner) entfernt NUR Owner-Calls; fremder Tenant und Budget bleiben", () => {
   const s = freshState();
   eraseTenantData(s, BOOTSTRAP_TENANT_ID);
   assert.equal(getCall(s, "call_owner1"), undefined, "Owner-Call 1 geloescht");
   assert.equal(getCall(s, "call_owner2"), undefined, "Owner-Call 2 geloescht");
   assert.ok(getCall(s, "call_other"), "fremder Call bleibt");
-  assert.equal(s.settings.agentName, "Hermes");
   assert.deepEqual(s.calendar, []);
   assert.equal(s.usage[BOOTSTRAP_TENANT_ID].costCents, 400, "Budget-Zaehler unveraendert");
-  assert.deepEqual(s.profiles, {});
 });
 
 test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {

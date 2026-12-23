@@ -114,7 +114,7 @@ test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmelde
   }
 });
 
-test("Seite ohne Anruf: Eroeffnungs-Migration setzt den englischen Pflichtsatz", async () => {
+test("Seite ohne Anruf: eine Begrüßung ohne Hinweis liest der Speicher mit dem englischen Pflichtsatz vorn", async () => {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, "t_es");
   await db.query(
@@ -123,7 +123,7 @@ test("Seite ohne Anruf: Eroeffnungs-Migration setzt den englischen Pflichtsatz",
   );
   const geoeffnet = makePgStore(runner);
   await geoeffnet.init();
-  const { greeting } = geoeffnet.load().settings.t_es;
+  const { greeting } = (await geoeffnet.kunde("t_es")).settings;
   assert.ok(greeting.startsWith(localeFor("en").inboundNotice), `ohne Sprache steht der englische Hinweis vorn: ${greeting}`);
 });
 

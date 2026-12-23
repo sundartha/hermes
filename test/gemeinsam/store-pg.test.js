@@ -19,6 +19,11 @@ import {
 import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
+async function profilMandanten(db) {
+  const { rows } = await db.query(`SELECT tenant_id FROM profile ORDER BY tenant_id`);
+  return rows.map((zeile) => zeile.tenant_id);
+}
+
 async function reopen(db) {
   const runner = {
     withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -29,13 +34,14 @@ async function reopen(db) {
 }
 
 test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const s = store.load();
-  assert.deepEqual(s.settings[BOOTSTRAP_TENANT_ID], defaultSettings());
+  const kunde = await store.kunde(BOOTSTRAP_TENANT_ID);
+  assert.deepEqual(kunde.settings, defaultSettings());
   assert.equal(s.calls.length, 0);
   assert.equal(s.actionItems, undefined);
   assert.equal(s.notifications, undefined);
-  assert.deepEqual(s.profiles, {});
+  assert.deepEqual(await profilMandanten(db), []);
   assert.deepEqual(await store.usageOf(BOOTSTRAP_TENANT_ID), {
     inputTokens: 0,
     outputTokens: 0,
@@ -230,31 +236,32 @@ test("updateSettings Whitelist (unbekannte Keys/Typen ignoriert) + persistiert (
     allowCalendar: "kein-bool",
   });
   assert.deepEqual(changed.sort(), ["agentName", "allowBooking"]);
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].agentName, "Neu");
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].allowBooking, false);
-  assert.equal("fremd" in store.load().settings[BOOTSTRAP_TENANT_ID], false);
+  const { settings } = await store.kunde(BOOTSTRAP_TENANT_ID);
+  assert.equal(settings.agentName, "Neu");
+  assert.equal(settings.allowBooking, false);
+  assert.equal("fremd" in settings, false);
   await store.save();
   const reopened = await reopen(db);
-  assert.equal(reopened.load().settings[BOOTSTRAP_TENANT_ID].agentName, "Neu");
-  assert.equal(reopened.load().settings[BOOTSTRAP_TENANT_ID].allowBooking, false);
+  const nachReopen = (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings;
+  assert.equal(nachReopen.agentName, "Neu");
+  assert.equal(nachReopen.allowBooking, false);
 });
 
-test("Profile: resolveProfile Owner/Default + setProfile/deleteProfile/listProfiles", async () => {
+test("Profile: resolveProfile Owner/Default + setProfile/deleteProfile, Profilzeilen in der Datenbank", async () => {
   const { store, db } = await makePgTestStore();
   assert.equal((await store.resolveProfile(BOOTSTRAP_TENANT_ID)).allowCalendar, true);
   assert.equal((await store.resolveProfile("unbekannt@x")).allowCalendar, false);
   await store.setProfile("a@x", { unrestricted: true, maxCallsPerHour: 6, fremd: 1 });
   assert.equal((await store.resolveProfile("a@x")).unrestricted, true);
   assert.equal((await store.resolveProfile("a@x")).maxCallsPerHour, 6);
-  assert.deepEqual(Object.keys(store.listProfiles()), ["a@x"]);
+  assert.deepEqual(await profilMandanten(db), ["a@x"]);
   await store.save();
   const reopened = await reopen(db);
   assert.equal((await reopened.resolveProfile("a@x")).unrestricted, true);
   assert.equal(await store.deleteProfile("a@x"), true);
   assert.equal(await store.deleteProfile("a@x"), false);
   await store.save();
-  const afterDelete = await reopen(db);
-  assert.deepEqual(afterDelete.listProfiles(), {});
+  assert.deepEqual(await profilMandanten(db), []);
 });
 
 test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", async () => {

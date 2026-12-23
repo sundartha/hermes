@@ -66,7 +66,6 @@ const MANDANTENSPRACHE = [
   "src/mcp/anruf-ergebnis.ts",
   "src/mcp/kontext.ts",
   "src/self-service-routes.js",
-  "src/store/greeting-notice-migration.js",
   "src/telephony/outbound-gates.ts",
 ];
 

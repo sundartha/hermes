@@ -171,6 +171,16 @@ async function leseKalender(speicher, mandanten) {
   return Object.fromEntries(eintraege);
 }
 
+async function leseEinstellungen(speicher, mandanten) {
+  const eintraege = await Promise.all(mandanten.map(async ({ id }) => [id, (await speicher.kunde(id)).settings]));
+  return Object.fromEntries(eintraege);
+}
+
+async function leseProfile(abzug) {
+  const { rows } = await abzug.query(`SELECT tenant_id, data FROM profile`);
+  return Object.fromEntries(rows.map((zeile) => [zeile.tenant_id, zeile.data]));
+}
+
 async function leseVerbrauch(speicher, mandanten) {
   const eintraege = await Promise.all(mandanten.map(async ({ id }) => [id, await speicher.usageOf(id)]));
   return Object.fromEntries(eintraege);
@@ -202,7 +212,9 @@ export async function leseBestand(abzug) {
     const notifications = await leseMeldungen(abzug);
     await ergaenzeFristAbfrage(abzug, calls);
     const outageAlerts = await markenLesen(abzug);
-    const gelesen = Object.entries({ ...zustand, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    const settings = await leseEinstellungen(speicher, zustand.tenants);
+    const profiles = await leseProfile(abzug);
+    const gelesen = Object.entries({ ...zustand, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));

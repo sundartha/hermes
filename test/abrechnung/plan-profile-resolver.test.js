@@ -9,18 +9,22 @@ import {
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { PROFILE_SKIP, resolveTierForTenant } from "../../src/billing/plan-profile-resolver.ts";
 
-function storeOn(s) {
-  return { tenantSubscription: (t) => tenantSubscription(s, t) };
+function storeOn(s, geschrieben = []) {
+  return {
+    tenantSubscription: (t) => tenantSubscription(s, t),
+    setProfile: (...argumente) => geschrieben.push(argumente),
+  };
 }
 
 test("Erfolg: liefert das Tier-Profil, ohne zu schreiben", async () => {
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "starter" });
-  const r = await resolveTierForTenant({ store: storeOn(s), tenant: "t_a" });
+  const geschrieben = [];
+  const r = await resolveTierForTenant({ store: storeOn(s, geschrieben), tenant: "t_a" });
   assert.equal(r.skip, undefined);
   assert.deepEqual(r.tier, planProfileFor("starter"));
-  assert.equal(Object.keys(s.profiles).length, 0);
+  assert.deepEqual(geschrieben, []);
 });
 
 test("kein/unbekannter planSlug -> skip no_plan (nie planProfileFor(undefined))", async () => {

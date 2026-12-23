@@ -51,16 +51,3 @@ test("kostenkorrektur: ohne Monatsabgleich gibt es nur noch Abgleich-Zustand und
     "die Kostenkorrektur liest nur Abgleich-Zustand und Sweep-Kandidaten",
   );
 });
-
-test("abgleich: mandantenMitProfilen liefert Mandanten und Profile als dieselben Objekte wie der Speicher", async () => {
-  const zustand = { tenants: [{ id: "t1" }], profiles: { t1: { tier: "x" } }, calls: [] };
-  const speicher = {};
-  const { abgleich } = speicherBereiche(speicher);
-  speicher.load = () => zustand;
-  const antwort = abgleich.mandantenMitProfilen();
-  assert.ok(antwort instanceof Promise);
-  const ergebnis = await antwort;
-  assert.deepEqual(Object.keys(ergebnis).sort(), ["profiles", "tenants"]);
-  assert.equal(ergebnis.tenants, zustand.tenants);
-  assert.equal(ergebnis.profiles, zustand.profiles);
-});

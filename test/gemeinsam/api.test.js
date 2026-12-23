@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { defaultSettings } from "../../src/store.js";
-import { makeDefaultState, updateSettings } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const postJson = (url, body) =>
@@ -88,23 +86,19 @@ test("Eingabe-Validierung /api/calls", async (t) => {
   }
 });
 
-test("Settings-Whitelist (Store-Ebene, updateSettings)", () => {
-  const s = makeDefaultState();
-  s.settings[BOOTSTRAP_TENANT_ID] = defaultSettings();
+test("Settings-Whitelist (Store-Ebene, updateSettings)", async () => {
+  const { store } = await makePgTestStore();
 
-  const res1 = updateSettings(s, BOOTSTRAP_TENANT_ID, { evil: "x", allowBooking: "nein" });
+  const res1 = await store.updateSettings(BOOTSTRAP_TENANT_ID, { evil: "x", allowBooking: "nein" });
   assert.equal(res1.changed.includes("evil"), false, "unbekannter Key wird ignoriert");
   assert.equal(res1.changed.includes("allowBooking"), false, "falscher Typ wird ignoriert");
-  assert.equal("evil" in s.settings[BOOTSTRAP_TENANT_ID], false);
-  assert.equal(
-    s.settings[BOOTSTRAP_TENANT_ID].allowBooking,
-    true,
-    "String 'nein' darf das Boolean nicht ueberschreiben",
-  );
+  const nachRes1 = (await store.kunde(BOOTSTRAP_TENANT_ID)).settings;
+  assert.equal("evil" in nachRes1, false);
+  assert.equal(nachRes1.allowBooking, true, "String 'nein' darf das Boolean nicht ueberschreiben");
 
-  const res2 = updateSettings(s, BOOTSTRAP_TENANT_ID, { allowBooking: false });
+  const res2 = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowBooking: false });
   assert.ok(res2.changed.includes("allowBooking"), "bekannter Key mit korrektem Typ wird uebernommen");
-  assert.equal(s.settings[BOOTSTRAP_TENANT_ID].allowBooking, false);
+  assert.equal((await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowBooking, false);
 });
 
 test("GET /api/tenant-data/export liefert Owner-Daten ohne streamToken", async (t) => {

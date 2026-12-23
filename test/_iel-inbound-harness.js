@@ -6,6 +6,7 @@ import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
 import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
 import * as ops from "../src/store/state-ops.js";
+import { defaultSettings } from "../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
@@ -281,7 +282,7 @@ export function baueInitZustand() {
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
     tenantTimezone: (id) => ops.tenantTimezone(state, id),
-    tenantContext: (id) => ops.tenantContext(state, "", id),
+    tenantContext: (id) => ({ ...ops.tenantContext(state, "", id), settings: defaultSettings() }),
   };
   return { call, store, tenantId: BOOTSTRAP_TENANT_ID };
 }

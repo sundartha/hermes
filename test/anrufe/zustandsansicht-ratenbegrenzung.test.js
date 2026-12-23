@@ -274,7 +274,7 @@ async function mitLeseApp(store, lauf, { eigenerMandant = BOOTSTRAP_TENANT_ID, b
   }
 }
 
-test("GET /api/state: Nummer, Nummernstatus, Kalenderfenster, Modell und Nachladen der Einstellungen (#3400)", async () => {
+test("GET /api/state: Nummer, Nummernstatus, Kalenderfenster und Modell, ohne die Einstellungen eigens nachzuladen (#3400)", async () => {
   const store = lesespeicher();
   await mitLeseApp(store, async ({ base }) => {
     const antwort = await abrufMitFrist(`${base}/api/state`);
@@ -288,7 +288,7 @@ test("GET /api/state: Nummer, Nummernstatus, Kalenderfenster, Modell und Nachlad
     assert.equal(body.usage.calls, 4);
     assert.deepEqual(body.actionItems, [{ id: "a_1" }, { id: "a_2" }]);
   });
-  assert.deepEqual(store.aufgerufen, [BOOTSTRAP_TENANT_ID]);
+  assert.deepEqual(store.aufgerufen, [], "die Einstellungen kommen aus der Kundenlesung, ein eigenes Nachladen gibt es nicht");
 });
 
 test("GET /api/state: ein Mandant ohne Nummer bekommt leere Nummer (#3400)", async () => {
@@ -298,17 +298,9 @@ test("GET /api/state: ein Mandant ohne Nummer bekommt leere Nummer (#3400)", asy
   });
 });
 
-test("GET /api/state: scheitert das Nachladen der Einstellungen, antwortet der Server mit dem Fehler (#3400)", async () => {
+test("GET /api/state: ein kaputtes einstellungenNachladen am Speicher stört die Anfrage nicht, weil niemand es ruft (#3400)", async () => {
   const store = lesespeicher({ einstellungenNachladen: () => Promise.reject(new Error("nachladen kaputt")) });
   await mitLeseApp(store, async ({ base }) => {
-    const antwort = await abrufMitFrist(`${base}/api/state`);
-    assert.equal(antwort.status, HTTP_SERVER_FEHLER);
-    assert.ok((await antwort.text()).includes("nachladen kaputt"));
-  });
-});
-
-test("GET /api/state: ohne einstellungenNachladen am Speicher laeuft die Anfrage trotzdem durch (#3400)", async () => {
-  await mitLeseApp(lesespeicher({ einstellungenNachladen: undefined }), async ({ base }) => {
     assert.equal((await abrufMitFrist(`${base}/api/state`)).status, HTTP_OK);
   });
 });
