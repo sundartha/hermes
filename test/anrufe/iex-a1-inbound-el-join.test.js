@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
@@ -53,6 +54,8 @@ function ergebnisweg(abschluesse) {
       },
       safety: { fakeOriginateElevenlabs: false },
     },
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: async ({ persistEnd, bill }) => {
       await persistEnd?.();
       await bill?.();

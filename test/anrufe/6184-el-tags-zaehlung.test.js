@@ -14,6 +14,7 @@ const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
 await import("../../src/store.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
+const { beendeAnruf, ergebnisSchreiben } = await import("../../src/anrufe/eingang.ts");
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -47,6 +48,8 @@ async function polle(t, transcript) {
   const el = elevenlabsOutbound().makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test", resultPollMs: 5 } }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall,
     billThunk: () => () => {
       beendet = true;

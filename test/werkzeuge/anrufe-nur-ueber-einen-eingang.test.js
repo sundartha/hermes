@@ -29,6 +29,8 @@ const NUTZER_DES_EINGANGS = [
 ];
 
 const NAMEN_DES_EINGANGS = [
+  "beendeAnruf",
+  "ergebnisSchreiben",
   "ergebnisZustand",
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
@@ -69,7 +71,11 @@ const GESTRICHENE_EINGAENGE = [
   "src/anrufe/start/anrufstart.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
   "src/routes/webhooks-elevenlabs-init.ts",
+  "src/telephony/anruf-abschluss.ts",
 ];
+
+const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
+const ANRUFABSCHLUSS = "src/telephony/anruf-abschluss.ts";
 
 const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js", "src/routes/stripe-webhook.ts"];
 
@@ -215,6 +221,13 @@ test("Anrufe-Eingang: die Preisdrift-Wache, der Web-Login und der Stripe-Webhook
     [],
     `Meldefunktionen, Anruf-Abgleich und Aktivierungsalarm kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`,
   );
+});
+
+test("Anrufe-Eingang: der ausgehende ElevenLabs-Weg bekommt den Anrufabschluss übergeben und importiert ihn weder direkt noch über den Eingang", () => {
+  const kanten = importZiele([ANBIETER_AUSGEHEND])
+    .filter(({ nach }) => nach === ANRUFABSCHLUSS || nach === EINGANG)
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(kanten, [], `beendeAnruf und ergebnisSchreiben kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`);
 });
 
 test("Anrufe-Eingang: kein Baustein bekommt einen neuen nutzt-Eintrag", () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/store.js";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
@@ -91,6 +92,8 @@ const baueAusgehend = (store) =>
   elevenlabsOutbound().makeElevenLabsOutbound({
     store,
     config: mitKonfiguration(),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: async ({ persistEnd }) => persistEnd(),
     billThunk: () => () => {},
     finishCall: () => {},
