@@ -3,7 +3,6 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import {
-  makeDefaultState,
   recordProvisioningJob,
   markProvisioningJob,
   findNumber,
@@ -18,22 +17,6 @@ import { auftraegeIn, legeMandantAn, nummernIn, speicherMitNummern, warteBis } f
 const ZEITGRENZE_MS = 120_000;
 const aenderungen = new EventEmitter();
 let gemeldeteFehler = 0;
-
-function makeFakeStore(state) {
-  return {
-    load: () => state,
-    save() {},
-    async withStoreLock(fn) {
-      const snapshot = [...state.provisioningJobs];
-      try {
-        return await fn();
-      } catch (e) {
-        state.provisioningJobs = snapshot;
-        throw e;
-      }
-    },
-  };
-}
 
 async function kaufeUndMelde(...auftrag) {
   const ergebnis = await handleProvisionJob(...auftrag);
@@ -54,16 +37,19 @@ function meteringStub() {
     recordNumberMonthMeter(number, nowIso) {
       belege.push([number, nowIso]);
     },
-    recordDueNumberMonthMeters({ nowIso, tenantId, unterSperre }) {
+    recordDueNumberMonthMeters({ nowIso, tenantId }) {
       laeufe.push({ nowIso, tenantId });
-      return unterSperre(() => ({ faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 }));
+      return { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };
     },
     nachzuholendeMandanten: () => [],
   };
 }
 
-function mitAktiverNummer(tenantId = "t1") {
-  return withNumbers({ ...makeNumber(`num_aktiv_${tenantId}`, tenantId), status: NUMBER_STATUS.ACTIVE, e164: "+4915799990001" });
+async function mitAktiverNummer(tenantId = "t1") {
+  const { store } = await speicherMitNummern({
+    numbers: [{ ...makeNumber(`num_aktiv_${tenantId}`, tenantId), status: NUMBER_STATUS.ACTIVE, e164: "+4915799990001" }],
+  });
+  return store;
 }
 
 const SETUP_FEE_CENTS = 1500;
@@ -78,12 +64,6 @@ function recordedCalls(handler) {
     deps,
     opts,
   }));
-}
-
-function withNumbers(...numbers) {
-  const s = makeDefaultState();
-  s.numbers = numbers;
-  return s;
 }
 
 function silenceErrors(t) {
@@ -168,11 +148,12 @@ test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht 
 });
 
 test("settleDueNumberMonthMeters wirft NIE (ein Store-Fehler beendet den stuendlichen Sweep nicht)", async () => {
-  const s = mitAktiverNummer();
-  const store = makeFakeStore(s);
-  store.withStoreLock = async () => {
-    throw new Error("Store nicht schreibbar");
+  const store = await mitAktiverNummer();
+  const lesefehler = async () => {
+    throw new Error("Datenbank antwortet nicht");
   };
+  store.alleNummern = lesefehler;
+  store.nummernbildVon = lesefehler;
   const { orchestrator } = makeOrchestrator(store, { paymentEnabled: true });
 
   const res = await orchestrator.settleDueNumberMonthMeters();
@@ -181,9 +162,8 @@ test("settleDueNumberMonthMeters wirft NIE (ein Store-Fehler beendet den stuendl
 });
 
 test("settleDueNumberMonthMeters bucht auch mit PAYMENT_ENABLED=false die faelligen Nummernmonate", async () => {
-  const s = mitAktiverNummer();
   const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(makeFakeStore(s), { metering });
+  const { orchestrator } = makeOrchestrator(await mitAktiverNummer(), { metering });
 
   const res = await orchestrator.settleDueNumberMonthMeters();
 
@@ -192,9 +172,10 @@ test("settleDueNumberMonthMeters bucht auch mit PAYMENT_ENABLED=false die faelli
 });
 
 test("settleDueNumberMonthMeters reicht die tenantId des Abo-Ereignisses durch, ohne tenantId je Kunde mit aktiver Nummer", async () => {
-  const s = mitAktiverNummer("t2");
+  const store = await mitAktiverNummer("t2");
+  await legeMandantAn(store, "t1");
   const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(makeFakeStore(s), { paymentEnabled: true, metering });
+  const { orchestrator } = makeOrchestrator(store, { paymentEnabled: true, metering });
 
   await orchestrator.settleDueNumberMonthMeters({ tenantId: "t1" });
   await orchestrator.settleDueNumberMonthMeters();
@@ -495,7 +476,7 @@ test("Scheitert die Monatsbuchung der Nummern, wird die Meldung mit [number-mont
   metering.recordDueNumberMonthMeters = () => {
     throw new Error("Store nicht schreibbar");
   };
-  const { orchestrator } = makeOrchestrator(makeFakeStore(mitAktiverNummer()), {
+  const { orchestrator } = makeOrchestrator(await mitAktiverNummer(), {
     paymentEnabled: true,
     metering,
   });
@@ -510,7 +491,7 @@ test("settleDueNumberMonthMeters bucht zum Zeitpunkt der Uhr des Dienstes", asyn
   const buchungszeit = "2026-11-24T08:15:00.000Z";
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(buchungszeit) });
   const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(makeFakeStore(mitAktiverNummer()), { paymentEnabled: true, metering });
+  const { orchestrator } = makeOrchestrator(await mitAktiverNummer(), { paymentEnabled: true, metering });
 
   await orchestrator.settleDueNumberMonthMeters();
 
