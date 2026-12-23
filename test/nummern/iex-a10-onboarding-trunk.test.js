@@ -342,6 +342,7 @@ function sweepStore(numbers) {
   return {
     state,
     load: () => state,
+    alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
     markNumberElInboundTrunkBelegt: (numberId, eingabe) => markNumberElInboundTrunkBelegt(state, numberId, eingabe),
     clearNumberElInboundTrunkBeleg: (numberId) => clearNumberElInboundTrunkBeleg(state, numberId),
   };

@@ -85,6 +85,7 @@ async function setup() {
     resolveTenant: () => null,
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
     platformTtsUsageView: (nowIso) => platformTtsUsageView(state, OPERATOR_CONFIG.billing, nowIso),
+    alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
   };
 
   const billingDouble = { log: [] };
