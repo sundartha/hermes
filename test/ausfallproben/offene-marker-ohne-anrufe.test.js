@@ -53,12 +53,9 @@ test("OFFENE-MARKER-PG: offeneAusfallZustand liefert weiter Anrufe und Marker un
   });
 });
 
-test("OFFENE-MARKER-JSON: offeneMarkerListe liefert genau die Marker mit closedAt null", async () => {
+test("OFFENE-MARKER-OHNE-SQL: ohne Datenbank-Weg lehnt offeneMarkerListe ab, statt eine Kopie zu lesen", async () => {
   const { store } = await makePgTestStore();
   const ausfall = speicherBereiche({ ...store, ausfallSql: undefined }).ausfall;
-  await ausfall.beanspruchMarker({ code: "a:offen", nowMs: JETZT_MS, istFaellig: () => true });
-  await ausfall.beanspruchMarker({ code: "a:zu", nowMs: JETZT_MS, istFaellig: () => true });
-  await ausfall.markerSchliessen({ code: "a:zu", nowMs: JETZT_MS + 1 });
-  const offen = await ausfall.offeneMarkerListe();
-  assert.deepEqual(offen.map((marker) => marker.code), ["a:offen"]);
+  await assert.rejects(Promise.resolve().then(() => ausfall.offeneMarkerListe()));
+  await assert.rejects(Promise.resolve().then(() => ausfall.beanspruchMarker({ code: "a:offen", nowMs: JETZT_MS, istFaellig: () => true })));
 });

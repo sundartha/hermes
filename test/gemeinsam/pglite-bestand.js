@@ -1,5 +1,6 @@
 import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
+import { markenLesen } from "./ausfall-speicher.js";
 
 const CENT_JE_EURO = 100;
 
@@ -193,7 +194,8 @@ export async function leseBestand(abzug) {
     const actionItems = await leseAufgaben(abzug);
     const notifications = await leseMeldungen(abzug);
     await ergaenzeFristAbfrage(abzug, calls);
-    const gelesen = Object.entries({ ...zustand, calls, actionItems, notifications }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    const outageAlerts = await markenLesen(abzug);
+    const gelesen = Object.entries({ ...zustand, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {
