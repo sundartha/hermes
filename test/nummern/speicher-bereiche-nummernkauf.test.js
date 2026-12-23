@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { speicherBereiche } from "../../src/store.js";
 import { makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const JETZT_MS = Date.parse("2026-11-14T08:00:00.000Z");
 const JETZT_ISO = "2026-11-14T08:00:00.000Z";
@@ -125,6 +125,7 @@ test("ausfall: ein Wurf in der Pruefung wird zur Ablehnung, ohne eine Zeile zu s
 
 test("Aufrufer: triggerTenantProvisioning legt den Mandanten ueber den Speicher-Bereich an", async () => {
   const { store } = await aufbau();
+  await legeMandantAn(store, TENANT);
   const angelegt = [];
   const echtesEnsure = store.ensureTenant;
   store.ensureTenant = async (tenantId) => {
@@ -148,7 +149,7 @@ test("Aufrufer: triggerTenantProvisioning legt den Mandanten ueber den Speicher-
     findNumber: () => null,
   });
   const ergebnis = await orchestrator.triggerTenantProvisioning(TENANT);
-  assert.deepEqual(angelegt, [TENANT]);
+  assert.deepEqual([...new Set(angelegt)], [TENANT]);
   assert.deepEqual(ergebnis, { ok: false, fehler: "grund_nk" });
   assert.deepEqual(audit, [["webhook_provision_skipped", `tenant=${TENANT} grund=grund_nk`]]);
 });

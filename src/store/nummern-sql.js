@@ -67,14 +67,15 @@ const nummerEinfuegen = (client, tenantId, number) =>
     number.country ?? null,
   ]);
 
-async function nummerAnlegen(client, { tenantId, number, hoechstens, plattformHoechstens }) {
+async function nummerAnlegen(client, kennung, { tenantId, number, hoechstens, plattformHoechstens, auftrag = null }) {
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
-  if (rows[0].anzahl >= hoechstens) return { ok: false };
+  if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   await client.query(PLATTFORM_SPERRE_SQL);
   const { rows: plattform } = await client.query(PLATTFORM_LEBENDE_SQL, [number.id, NICHT_ZAEHLEND]);
-  if (plattform[0].anzahl >= plattformHoechstens) return { ok: false };
+  if (plattform[0].anzahl >= plattformHoechstens) return { ok: false, grund: "plattform" };
   await nummerEinfuegen(client, tenantId, number);
-  return { ok: true };
+  if (!auftrag) return { ok: true };
+  return { ok: true, job: await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }) };
 }
 
 async function startnummerAnlegen(client, { tenantId, number, kycStufe }) {
@@ -84,8 +85,12 @@ async function startnummerAnlegen(client, { tenantId, number, kycStufe }) {
   return { kycLevel: kunde?.kyc_level ?? null, zeile };
 }
 
-async function auftragAnlegen(client, kennung, { tenantId, numberId, idempotencyKey, number, jetztIso }) {
-  await nummerEinfuegen(client, tenantId, number);
+async function auftragAnlegen(client, kennung, eingabe) {
+  await nummerEinfuegen(client, eingabe.tenantId, eingabe.number);
+  return auftragSchreiben(client, kennung, eingabe);
+}
+
+async function auftragSchreiben(client, kennung, { tenantId, numberId, idempotencyKey, jetztIso }) {
   await client.query(AUFTRAG_SQL, [
     `job_${numberId}`,
     tenantId,
@@ -222,7 +227,7 @@ export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeile
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
     nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
-    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
+    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, kennung, eingabe)),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const { kycLevel, zeile } = await unterSperre(
         eingabe.tenantId,

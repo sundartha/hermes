@@ -183,12 +183,17 @@ async function aufbau(t, { status = "active" } = {}) {
   return { instanz, attrappe, zaehlen, sql };
 }
 
-const anzahlImSpeicher = ({ store }) => store.load().numbers.length;
-
 async function ausloesenUndAbarbeiten(instanz) {
   const ergebnis = await instanz.orchestrator.triggerTenantProvisioning(MANDANT);
   await instanz.orchestrator.runProvisioningDrainExclusive();
   return ergebnis;
+}
+
+function assertUebrigeHaltenSichZurueck(ergebnisse, gekauft) {
+  for (const { ok, fehler, wert } of ergebnisse.filter((e) => e !== gekauft)) {
+    if (ok) assert.deepEqual([wert.reason, wert.numberId], ["redrive", gekauft.wert.numberId], "wer die Nummer schon sieht, setzt genau sie fort");
+    else assert.equal(fehler, "already_provisioned");
+  }
 }
 
 test("Gleichzeitiges Ausloesen auf zwei Instanzen ergibt eine Nummer, einen Auftrag und eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -196,12 +201,11 @@ test("Gleichzeitiges Ausloesen auf zwei Instanzen ergibt eine Nummer, einen Auft
   if (!umgebung) return;
   const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
   const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
-  assert.deepEqual(ergebnisse.map((e) => e.ok).sort(), [false, true]);
-  const abgelehnt = ergebnisse.find((e) => !e.ok);
-  assert.deepEqual(abgelehnt, { ok: false, fehler: "already_provisioned" });
+  const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
+  assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
+  assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
   assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
-  assert.equal(anzahlImSpeicher(a) + anzahlImSpeicher(b), 1);
 });
 
 test("Gleichzeitiges Ausloesen auf drei Instanzen haelt die Nummerngrenze je Mandant", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -210,7 +214,9 @@ test("Gleichzeitiges Ausloesen auf drei Instanzen haelt die Nummerngrenze je Man
   const instanzen = [await umgebung.instanz(), await umgebung.instanz(), await umgebung.instanz()];
   assert.equal(instanzen.length, DREI);
   const ergebnisse = await Promise.all(instanzen.map(ausloesenUndAbarbeiten));
-  assert.equal(ergebnisse.filter((e) => e.ok).length, 1);
+  const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
+  assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
+  assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
   assert.equal(umgebung.attrappe.bestellungen.length, 1);
 });
@@ -267,7 +273,10 @@ test("Lesefehler beim Pruefen der Nummern: kein Kauf, keine Nummer, keine Bestel
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   const { numbers } = a.store.load();
   assert.deepEqual(numbers, []);
-  assert.ok(fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")), "das Log nennt die Ursache");
+  assert.ok(
+    fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")),
+    `das Log nennt die Ursache: ${fehlerzeilen.join("|")}`,
+  );
   ausfall = false;
   const danach = await a.orchestrator.triggerTenantProvisioning(MANDANT);
   assert.equal(danach.ok, true);

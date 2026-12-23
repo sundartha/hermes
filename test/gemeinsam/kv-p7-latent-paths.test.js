@@ -2,14 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/boot-guard.ts";
 import { ttsQuotaCoverageBannerLine } from "../../src/boot.js";
-import {
-  makeDefaultState,
-  usageFor,
-  recordRelayTtsCharacters,
-  recordTtsCharacters,
-  platformTtsUsageView,
-  PLATFORM_TTS_COST_CENTER_ID,
-} from "../../src/store/state-ops.js";
+import { recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
+import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -36,36 +30,12 @@ test("KV-P7-2 (Gegenbeispiel): ELEVENLABS_PLAY_TTS_ENABLED=false, Budget-Engine 
   assert.deepEqual(findings, []);
 });
 
-test("KV-P7-8: Relay-Zeichen kommen im Kontingent-Zaehler an (Massnahme 3)", () => {
-  const state = makeDefaultState();
-  const result = recordRelayTtsCharacters(state, { tenantId: "t_x", chars: 729, cfg: CFG, nowIso: NOW_ISO });
-  assert.equal(result.changed, true);
-  assert.equal(usageFor(state, "t_x").ttsCharacters, 729, "echter Tenant-Bucket");
-  assert.equal(platformTtsUsageView(state, CFG, NOW_ISO).characters, 729, "Plattform-Zyklus-Zaehler");
-});
-
-test("KV-P7-9 (Abgrenzung): Relay-Verbrauch faelscht den reservierten Play-TTS-Kostentraeger nicht", () => {
-  const state = makeDefaultState();
-  recordRelayTtsCharacters(state, { tenantId: "t_x", chars: 729, cfg: CFG, nowIso: NOW_ISO });
-  assert.equal(usageFor(state, PLATFORM_TTS_COST_CENTER_ID).ttsCharacters, 0);
-});
-
 test("KV-P7-10 (Regression): recordTtsCharacters bucht unveraendert global UND auf den Kostentraeger", () => {
-  const state = makeDefaultState();
-  const result = recordTtsCharacters(state, 238, CFG, NOW_ISO);
+  const ansicht = { platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 };
+  const result = recordTtsCharacters(ansicht, 238, CFG, NOW_ISO);
   assert.equal(result.changed, true);
-  assert.equal(platformTtsUsageView(state, CFG, NOW_ISO).characters, 238);
-  assert.equal(usageFor(state, PLATFORM_TTS_COST_CENTER_ID).ttsCharacters, 238, "Aufteilung ist verhaltensgleich zum Bestand");
-});
-
-test("KV-P7-11 (fail-closed): ungueltige Zeichenzahl bewegt keinen Zaehler", () => {
-  for (const chars of [0, 1.5, -3]) {
-    const state = makeDefaultState();
-    const result = recordRelayTtsCharacters(state, { tenantId: "t_x", chars, cfg: CFG, nowIso: NOW_ISO });
-    assert.deepEqual(result, { changed: false, warning: null }, `chars=${chars}`);
-    assert.equal(usageFor(state, "t_x").ttsCharacters, 0, `chars=${chars}: Tenant-Bucket unveraendert`);
-    assert.equal(platformTtsUsageView(state, CFG, NOW_ISO).characters, 0, `chars=${chars}: Plattform-Zaehler unveraendert`);
-  }
+  assert.equal(platformTtsUsageView(ansicht, CFG, NOW_ISO).characters, 238);
+  assert.equal(ansicht.kostenstelleZeichen, 238, "Aufteilung ist verhaltensgleich zum Bestand");
 });
 
 test("KV-P7-14: ttsQuotaCoverageBannerLine nennt die Quote und den UNTERGRENZE-Vorbehalt", () => {

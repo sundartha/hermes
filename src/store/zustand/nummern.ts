@@ -129,6 +129,13 @@ function clearNumberProvisionSkip(tenant: Mandant): void {
   tenant.numberProvisionSkipAt = null;
 }
 
+export function kaufVermerkSetzen(state: MandantZustand, tenantId: string, grund: string | null): void {
+  const tenant = findTenant(state, tenantId);
+  if (!tenant) return;
+  if (grund) markNumberProvisionSkipped(tenant, grund);
+  else clearNumberProvisionSkip(tenant);
+}
+
 export function requestNumber(
   state: MandantUndNummern,
   {

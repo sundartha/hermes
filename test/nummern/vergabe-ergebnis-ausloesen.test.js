@@ -10,9 +10,15 @@ const NUMMER = "num_vergabe";
 const SETZEN = "UPDATE tenant SET number_provision_skip_reason = $2 WHERE id = $1";
 const LESEN = "SELECT number_provision_skip_reason AS grund FROM tenant WHERE id = $1";
 
+const neueNummer = () => ({ id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" });
+const vergibt = (zustand) => {
+  const number = neueNummer();
+  zustand.numbers.push(number);
+  return { ok: true, wert: { number } };
+};
 const ablehnung = (grund) => () => ({ ok: false, fehler: grund });
 
-async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provisioningEnabled = false } = {}) {
+async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provisioningEnabled = false, maxNumbers = 5 } = {}) {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await db.query(SETZEN, [MANDANT, inDatenbank]);
@@ -21,7 +27,7 @@ async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provi
   const spur = { zustand, audit: [], eingereiht: [] };
   const orchestrator = makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: false, provisioningEnabled, maxNumbers: 5, maxNumbersPerTenant: 1 }),
+    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: false, provisioningEnabled, maxNumbers, maxNumbersPerTenant: 1 }),
     queue: { enqueue: async (auftrag) => spur.eingereiht.push(auftrag), drain: async () => {} },
     billing: {},
     metering: {},
@@ -42,8 +48,8 @@ async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provi
   return spur;
 }
 
-test("Lehnt die Vergabe wegen der Plattformgrenze ab, nennt die Antwort den Grund und der Vermerk wird gespeichert", async () => {
-  const spur = await ausloesen(ablehnung("global_cap"), { imSpeicher: "global_cap", inDatenbank: null });
+test("Ist die Plattformgrenze erreicht, nennt die Antwort den Grund und der Vermerk wird gespeichert", async () => {
+  const spur = await ausloesen(vergibt, { maxNumbers: 0 });
 
   assert.deepEqual(spur.ergebnis, { ok: false, fehler: "global_cap" });
   assert.equal(spur.vermerk, "global_cap");
@@ -77,13 +83,7 @@ test("Ein haengender Auftrag wird mit seiner Nummer erneut eingereiht", async ()
 });
 
 test("Eine neue Anfrage ohne Kauffreigabe speichert den geraeumten Vermerk und wird als Probelauf gemeldet", async () => {
-  const number = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
-  const vergabe = (zustand) => {
-    zustand.numbers.push(number);
-    return { ok: true, wert: { number } };
-  };
-
-  const spur = await ausloesen(vergabe, { imSpeicher: null, inDatenbank: "global_cap" });
+  const spur = await ausloesen(vergibt, { imSpeicher: null, inDatenbank: "global_cap" });
 
   assert.deepEqual(spur.ergebnis, { ok: true, wert: { reason: "dry_run", numberId: NUMMER } });
   assert.equal(spur.vermerk, null);

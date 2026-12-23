@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
-import { makeDefaultState, registerTenant, setTenantGeo, findTenant } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
 import { kundeAnlegen, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { signaturKopf, stripeMeldungSenden } from "../helpers/stripe-meldung-an-route.js";
 
 const HIGH = 100;
@@ -19,7 +20,7 @@ test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
   const r = requestNumberForPaidTenant(s, { tenantId: "t1", maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
   assert.equal(r.ok, true);
   assert.equal(r.wert.number.status, NUMBER_STATUS.PROVISIONING);
-  assert.equal(s.numbers.filter((n) => n.tenantId === "t1").length, 1);
+  assert.equal(r.wert.number.tenantId, "t1");
 });
 
 test("BK3 Tenant ohne Geo -> Kaufland immer US ueber kauflandFuer", () => {
@@ -69,15 +70,13 @@ test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
   assert.equal("language" in r.wert.number, false, "die Nummer traegt keine Sprache");
 });
 
-test("BK3-T2 zweiter Trigger -> already_provisioned, weiterhin eine Nummer", () => {
+test("BK3-T2 zweiter Trigger -> already_provisioned", () => {
   const s = makeDefaultState();
   registerTenant(s, "t2", {});
   const opts = { tenantId: "t2", maxNumbers: HIGH, maxNumbersPerTenant: HIGH };
-  assert.equal(requestNumberForPaidTenant(s, opts).ok, true);
-  const second = requestNumberForPaidTenant(s, opts);
-  assert.equal(second.ok, false);
-  assert.equal(second.fehler, "already_provisioned");
-  assert.equal(s.numbers.filter((n) => n.tenantId === "t2").length, 1);
+  const erster = requestNumberForPaidTenant(s, opts);
+  assert.equal(erster.ok, true);
+  assert.deepEqual(requestNumberForPaidTenant({ ...s, numbers: [erster.wert.number] }, opts), { ok: false, fehler: "already_provisioned" });
 });
 
 test("BK3-T3 Cap blockt: keine Nummer, Grund tenant_cap", () => {
@@ -89,13 +88,14 @@ test("BK3-T3 Cap blockt: keine Nummer, Grund tenant_cap", () => {
   assert.equal(s.numbers.filter((n) => n.tenantId === "t3").length, 0);
 });
 
-test("BK3-T3b global cap -> global_cap, keine Nummer", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t3b", {});
-  const r = requestNumberForPaidTenant(s, { tenantId: "t3b", maxNumbers: 0, maxNumbersPerTenant: HIGH });
-  assert.equal(r.fehler, "global_cap");
-  assert.equal(s.numbers.length, 0);
-  assert.equal(findTenant(s, "t3b").numberProvisionSkipReason, GLOBAL_CAP_REASON);
+test("BK3-T3b global cap -> global_cap mit Vermerk am Mandanten, keine Nummer", async () => {
+  const { store, db } = await makePgTestStore();
+  await legeMandantAn(store, "t3b");
+  assert.deepEqual(await anstossImProbelauf(store, { maxNumbers: 0 })("t3b"), { ok: false, fehler: GLOBAL_CAP_REASON });
+  await store.drainFlushes();
+  assert.deepEqual(await nummernIn(db), []);
+  const { rows } = await db.query("SELECT number_provision_skip_reason AS grund FROM tenant WHERE id = 't3b'");
+  assert.equal(rows[0].grund, GLOBAL_CAP_REASON);
 });
 
 test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {
@@ -107,7 +107,7 @@ test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {
 });
 
 test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent", async (t) => {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const s = store.load();
   registerTenant(s, "t4", {});
   store.save();
@@ -118,20 +118,16 @@ test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent"
     data: { object: { id: "sub_4", customer: "cus_t4" } },
   });
 
-  const provision = async (tenant) => {
-    const r = requestNumberForPaidTenant(s, { tenantId: tenant, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
-    return r.ok ? { ok: true, wert: { ...r.wert } } : { ok: false, fehler: r.fehler };
-  };
+  const provision = anstossImProbelauf(store);
   const abos = [stripeAbo({ id: "sub_4" })];
   const falsch = await stripeMeldungSenden(t, { store, koerper: body, kopf: signaturKopf(body, { geheimnis: SECRET }), abos, provision });
   assert.equal(falsch.statusCode, HTTP_BAD_REQUEST, "eine mit fremdem Geheimnis signierte Meldung wird abgewiesen");
   assert.deepEqual(falsch.body, { error: "invalid_signature" });
-  assert.equal(s.numbers.filter((n) => n.tenantId === "t4").length, 0, "die abgewiesene Meldung kauft keine Nummer");
+  assert.deepEqual(await nummernIn(db), [], "die abgewiesene Meldung kauft keine Nummer");
 
   const erste = await stripeMeldungSenden(t, { store, koerper: body, abos, provision });
   assert.equal(erste.statusCode, HTTP_OK);
   assert.deepEqual(erste.body, { received: true }, "die gültig signierte Meldung wird angenommen");
   await stripeMeldungSenden(t, { store, koerper: body, abos, provision });
-  assert.equal(s.numbers.filter((n) => n.tenantId === "t4").length, 1, "Retry kauft nicht doppelt");
-  assert.equal(s.numbers[0].status, NUMBER_STATUS.PROVISIONING);
+  assert.deepEqual((await nummernIn(db)).map(({ status }) => status), [NUMBER_STATUS.PROVISIONING], "Retry kauft nicht doppelt");
 });
