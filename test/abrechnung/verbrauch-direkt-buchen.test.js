@@ -401,3 +401,84 @@ test("Scheitert das Hochzaehlen der Anrufe im Verbrauch, wird der Anruf trotzdem
     `Protokoll nennt den verlorenen Zaehler mit Kunde, war: ${JSON.stringify(meldungen)}`,
   );
 });
+
+test("Ein neu angelegter Anruf laesst den Monatsverbrauch des Kunden stehen und zaehlt nur die Anrufe hoch", GRENZE, async () => {
+  const monat = aktuellerMonat();
+  const { runner, a, storeB } = await zweiInstanzen({ bestand: [0, "0.40", 3, monat, 40] });
+
+  await anrufAnlegen(a.store);
+  await bisDatenbankRuhig(runner);
+
+  const nutzung = await storeB.usageOf(KUNDE);
+  assert.equal(nutzung.calls, 4, "der Anruf zaehlt");
+  assert.equal(nutzung.spendMonthKey, monat, "der laufende Monat bleibt der Monat des Verbrauchs");
+  assert.equal(nutzung.spendMonthCostCents, 40, "der Monatsverbrauch bleibt bei 40 Cent, die Monatsgrenze greift weiter");
+  assert.equal(nutzung.costCents, 40);
+});
+
+test("Ein ausgehender Anruf ueber den Anspruch laesst den Monatsverbrauch des Kunden stehen und zaehlt nur die Anrufe hoch", GRENZE, async () => {
+  const monat = aktuellerMonat();
+  const { a, storeB } = await zweiInstanzen({ bestand: [0, "0.40", 3, monat, 40] });
+
+  await anrufBeanspruchen(a.store);
+
+  const nutzung = await storeB.usageOf(KUNDE);
+  assert.equal(nutzung.calls, 4, "der Anruf zaehlt");
+  assert.equal(nutzung.spendMonthKey, monat, "der laufende Monat bleibt der Monat des Verbrauchs");
+  assert.equal(nutzung.spendMonthCostCents, 40, "der Monatsverbrauch bleibt bei 40 Cent, die Monatsgrenze greift weiter");
+});
+
+test("Der erste Anruf eines Kunden ohne Verbrauch legt keinen Monatsverbrauch an", GRENZE, async () => {
+  const { runner, a, storeB } = await zweiInstanzen();
+
+  await anrufAnlegen(a.store);
+  await bisDatenbankRuhig(runner);
+
+  const nutzung = await storeB.usageOf(KUNDE);
+  assert.equal(nutzung.calls, 1);
+  assert.equal(nutzung.spendMonthKey, null, "ohne Kosten gibt es keinen Monat des Verbrauchs");
+  assert.equal(nutzung.spendMonthCostCents, 0);
+});
+
+test("Ein KI-Turn mit negativen Eingabe-Tokens wird verworfen: Kosten und Tokens des Kunden sinken nicht, der Grund wird gemeldet", GRENZE, async (t) => {
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const monat = aktuellerMonat();
+  const { a, storeB } = await zweiInstanzen({ bestand: [5_000, "0.40", 0, monat, 40] });
+
+  await a.store.trackUsage(KUNDE, turn(-100_000), KI_PREISE);
+
+  const nutzung = await storeB.usageOf(KUNDE);
+  assert.equal(nutzung.costCents, 40, "die Kosten bleiben bei 40 Cent, ein kaputter Turn schreibt keine Gutschrift");
+  assert.equal(nutzung.inputTokens, 5_000, "die Eingabe-Tokens bleiben unveraendert");
+  assert.equal(nutzung.spendMonthCostCents, 40, "der Monatsverbrauch bleibt bei 40 Cent");
+  assert.ok(
+    meldungen.some((meldung) => meldung.includes("grund=usage_korrupt")),
+    `Protokoll nennt den verworfenen Turn, war: ${JSON.stringify(meldungen)}`,
+  );
+});
+
+test("Beim Herunterfahren wartet drainFlushes, bis die Plattform-Zeichen der Sprachausgabe in der Datenbank stehen", GRENZE, async (t) => {
+  const vorher = { ...config.billing };
+  t.after(() => Object.assign(config.billing, vorher));
+  config.billing.ttsCharacterQuota = 1_000;
+  config.billing.ttsCharacterQuotaWarnPercent = 75;
+  config.billing.ttsQuotaCycleAnchorDay = 1;
+  const { db, a } = await zweiInstanzen();
+
+  const halt = a.halteNaechsteVerbindung();
+  const gezaehlt = a.store.recordTtsCharacters(238, jetztDatum().toISOString());
+  await halt.erreichtVersprechen;
+
+  let abgearbeitet = false;
+  const geleert = a.store.drainFlushes().then(() => {
+    abgearbeitet = true;
+  });
+  for (let runde = 0; runde < 10; runde += 1) await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(abgearbeitet, false, "drainFlushes kehrt nicht zurueck, solange die Zeichen noch nicht geschrieben sind");
+
+  halt.freigeben();
+  await geleert;
+  assert.deepEqual((await db.query(TTS_ZEILE_SQL)).rows, [{ characters: 238, kostenstelle: 238 }]);
+  await gezaehlt;
+});
