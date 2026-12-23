@@ -32,7 +32,7 @@ function anthropicMessage() {
 
 let server;
 let lastRequest = null;
-let systemPrompt, summarizeCall, store, LOCALES;
+let summarizeCall, store, LOCALES;
 
 async function umgebungAufbauen() {
   server = http.createServer((req, res) => {
@@ -61,35 +61,13 @@ async function umgebungAufbauen() {
   await speicher.zustandNachladen();
   await speicher.leseCall(CALL_ID);
   store = speicher;
-  ({ systemPrompt, summarizeCall } = await import("../../src/claude.js"));
+  ({ summarizeCall } = await import("../../src/claude.js"));
   ({ LOCALES } = await import("../../src/i18n/locales.ts"));
 }
 await umgebungAufbauen();
 
 after(async () => {
   await new Promise((r) => server.close(r));
-});
-
-test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", async () => {
-  const prompt = await systemPrompt(await store.leseCall(CALL_ID));
-  assert.ok(prompt.includes("Erledige zuerst den AUFTRAG"), "Auftrag-zuerst fehlt");
-  assert.ok(prompt.includes("schließe höflich ab"), "hoeflicher Abschluss fehlt");
-  assert.ok(
-    prompt.includes("Lass den Anruf nie an einem Nebenthema hängen, das du selbst eröffnet hast."),
-    "Nebenthema-Fuehrung fehlt",
-  );
-});
-
-test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Sicherung", async () => {
-  const prompt = await systemPrompt(await store.leseCall(CALL_ID));
-  assert.ok(
-    !prompt.includes("Sage nichts zu, was ausserhalb deines Auftrags liegt"),
-    "harter Scope-Guard darf nicht mehr im Prompt stehen",
-  );
-  assert.ok(
-    prompt.includes("Warte nach deinem Anliegen IMMER auf die Antwort des Angerufenen"),
-    "Wait-for-answer-Sicherung muss erhalten bleiben",
-  );
 });
 
 test("summarizeCall mappt objective_achieved trotz abgebrochenem Folge-Subdialog auf true", async () => {

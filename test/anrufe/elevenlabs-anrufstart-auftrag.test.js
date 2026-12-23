@@ -223,7 +223,7 @@ test("EL-START T10: die Buchungs-Grenze des Agenten folgt dem Mandat DIESES Anru
     assert.notEqual(
       BUCHUNG_MIT_MANDAT,
       BUCHUNG_OHNE_MANDAT,
-      "Wache: der Bestand fuehrt zwei verschiedene Buchungs-Grenzen (src/claude.js:210) - sind sie gleich geworden, gibt es keine Weiche mehr zu stellen",
+      "Wache: der Bestand fuehrt zwei verschiedene Buchungs-Grenzen - sind sie gleich geworden, gibt es keine Weiche mehr zu stellen",
     );
     assert.ok(
       !enthaelt(BUCHUNG_MIT_MANDAT, BUCHUNG_OHNE_MANDAT) &&
