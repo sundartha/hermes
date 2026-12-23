@@ -20,15 +20,10 @@ const SCHLUESSEL_REIHE = Object.keys(SPALTE_JE_SCHLUESSEL);
 const SPALTEN = SCHLUESSEL_REIHE.map((key) => SPALTE_JE_SCHLUESSEL[key]);
 const ERSTER_WERT_PLATZHALTER = 2;
 
-function mitHinweis(greeting) {
-  if (typeof greeting !== "string") return greeting;
-  return mitRueckfallHinweis(greeting);
-}
-
 export function rowToSettings(zeile) {
   return {
     agentName: zeile.agent_name,
-    greeting: mitHinweis(zeile.greeting),
+    greeting: mitRueckfallHinweis(zeile.greeting),
     allowCalendar: zeile.allow_calendar,
     allowBooking: zeile.allow_booking,
     allowSummaries: zeile.allow_summaries,

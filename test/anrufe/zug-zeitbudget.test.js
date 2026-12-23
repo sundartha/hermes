@@ -7,7 +7,7 @@ import {
   llmTurnBudgetMs,
   turnBudgetMs,
   turnBudgetOverrun,
-} from "../../src/turn-budget.ts";
+} from "../../src/anrufe/turn-budget.ts";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 

@@ -8,18 +8,18 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes/wort-nur-in";
 const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
-const EINGANGSDATEIEN = ["src/telephony/anruf-abschluss.ts", "src/telephony/call-termination.ts", "src/telephony/ende-anspruch.ts"];
+const EINGANGSDATEIEN = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-termination.ts", "src/anrufe/ende-anspruch.ts"];
 const ANDERE_DATEIEN = [
   "src/server.js",
   "src/anrufe/routen/api-calls.ts",
   "src/anrufe/routen/voice.ts",
-  "src/telephony/call-lifecycle.ts",
+  "src/anrufe/call-lifecycle.ts",
   "src/elevenlabs/outbound.js",
-  "src/elevenlabs/vorspann-ablauf.ts",
+  "src/anrufe/vorspann-ablauf.ts",
   "src/billing/abrechnung-nachholen.ts",
 ];
 const ENDE_SCHRITTE = ["endeSchreiben", "beanspruchtesEnde", "endeMitAnspruchWennMoeglich", "persistEndWithReason", "persistEndMitErgebnis"];
-const HERKUNFT = '"../telephony/anruf-abschluss.ts"';
+const HERKUNFT = '"../anrufe/anruf-abschluss.ts"';
 
 const endeSchrittMeldungen = (ergebnis) =>
   ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL && meldung.message.startsWith("ende-schritt:"));
@@ -36,7 +36,7 @@ async function istNurImEingangErlaubt(quelltextZu) {
     for (const datei of ANDERE_DATEIEN) {
       const gefunden = await meldungen(datei, quelltext);
       assert.notEqual(gefunden.length, 0, `${datei} soll ${name} nicht nennen duerfen: ${quelltext}`);
-      assert.match(gefunden[0].message, /^ende-schritt: .*beendeAnruf.*src\/telephony\/anruf-abschluss\.ts/);
+      assert.match(gefunden[0].message, /^ende-schritt: .*beendeAnruf.*src\/anrufe\/anruf-abschluss\.ts/);
     }
     for (const datei of EINGANGSDATEIEN) assert.deepEqual(await meldungen(datei, quelltext), [], `${datei}: ${quelltext}`);
   }

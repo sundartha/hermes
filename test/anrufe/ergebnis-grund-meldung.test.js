@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
+import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";

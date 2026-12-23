@@ -8,8 +8,8 @@ import {
   ZAEHLWEISE_OUTBOUND,
   beurteileAusfall,
   outageWindow,
-} from "../../src/telephony/outage-detection.ts";
-import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE } from "../../src/telephony/outage-classes.ts";
+} from "../../src/anrufe/outage-detection.ts";
+import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE } from "../../src/anrufe/outage-classes.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { INBOUND_EL_GRUND, makeCallFinish, reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";

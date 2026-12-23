@@ -14,7 +14,7 @@ const REGEL = "hermes/modulweite-sammlung";
 const BESTAND = "tools/basis/modulweite-sammlung.json";
 const eslint = new ESLint({ cwd: WURZEL });
 
-const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/telephony/call-lifecycle.ts", "src/routes/stripe-webhook.ts", "src/anrufe/routen/api-calls.ts"];
+const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/anrufe/call-lifecycle.ts", "src/routes/stripe-webhook.ts", "src/anrufe/routen/api-calls.ts"];
 const WEITERE_ENDUNGEN = ["src/elevenlabs/neu.mts", "src/telephony/neu.mts", "src/routes/neu.mts", "src/telephony/neu.mjs", "src/telephony/neu.cts", "src/telephony/neu.cjs"];
 const AUSSERHALB = ["src/billing/abrechnung-nachholen.ts", "src/store/anruf-ende.ts"];
 const HEUTIGE_STELLEN_JE_DATEI = {
@@ -157,8 +157,8 @@ function bestaendeNach(t, vorher, nachher) {
   return { gruen: lauf.status === 0, text: `${lauf.stdout}${lauf.stderr}` };
 }
 
-const ALTE_STELLE = "src/telephony/call-finish.ts|aaaaaaaaaaaaaaaa";
-const NEUE_STELLE = "src/telephony/call-finish.ts|bbbbbbbbbbbbbbbb";
+const ALTE_STELLE = "src/anrufe/call-finish.ts|aaaaaaaaaaaaaaaa";
+const NEUE_STELLE = "src/anrufe/call-finish.ts|bbbbbbbbbbbbbbbb";
 
 test("modulweite-sammlung: die Bestandsliste wächst nie, sie darf nur schrumpfen", (t) => {
   const gewachsen = bestaendeNach(t, [ALTE_STELLE], [ALTE_STELLE, NEUE_STELLE]);

@@ -81,14 +81,19 @@ const STOERUNG = Object.freeze({ status: 500, koerper: { detail: "intern" } });
 async function starteElAttrappe() {
   const antworten = new Map();
   const abrufe = new Map();
-  const server = http.createServer((anfrage, antwort) => {
-    const pfad = new URL(anfrage.url, "http://el.test").pathname;
-    const id = pfad.startsWith(GESPRAECH_PFAD) ? decodeURIComponent(pfad.slice(GESPRAECH_PFAD.length)) : null;
-    if (anfrage.method === "GET" && id) abrufe.set(id, (abrufe.get(id) ?? 0) + 1);
+  const gehalten = new Map();
+  const beantworte = (id, antwort) => {
     const vorgabe = (id && antworten.get(id)) ?? { status: 404, koerper: {} };
     const koerper = id ? { conversation_id: id, ...vorgabe.koerper } : vorgabe.koerper;
     antwort.writeHead(vorgabe.status, { "content-type": "application/json" });
     antwort.end(JSON.stringify(koerper));
+  };
+  const server = http.createServer((anfrage, antwort) => {
+    const pfad = new URL(anfrage.url, "http://el.test").pathname;
+    const id = pfad.startsWith(GESPRAECH_PFAD) ? decodeURIComponent(pfad.slice(GESPRAECH_PFAD.length)) : null;
+    if (anfrage.method === "GET" && id) abrufe.set(id, (abrufe.get(id) ?? 0) + 1);
+    if (id && gehalten.has(id)) gehalten.get(id).push(() => beantworte(id, antwort));
+    else beantworte(id, antwort);
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -96,7 +101,19 @@ async function starteElAttrappe() {
     url: `http://127.0.0.1:${server.address().port}`,
     antworte: (gespraechId, vorgabe) => antworten.set(gespraechId, vorgabe),
     abrufe: (gespraechId) => abrufe.get(gespraechId) ?? 0,
-    close: () => new Promise((fertig) => server.close(fertig)),
+    halte: (gespraechId) => {
+      gehalten.set(gespraechId, []);
+      return () => {
+        const wartende = gehalten.get(gespraechId) ?? [];
+        gehalten.delete(gespraechId);
+        for (const antworten of wartende) antworten();
+      };
+    },
+    close: () => {
+      for (const id of [...gehalten.keys()]) for (const antworten of gehalten.get(id)) antworten();
+      gehalten.clear();
+      return new Promise((fertig) => server.close(fertig));
+    },
   };
 }
 
@@ -225,6 +242,31 @@ test("anrufkosten: ausgehend steht der vorläufige Wert 2 bis 3 Minuten nach End
     for (const name of ["hoeher", "niedriger", "gleich"])
       assert.equal(attrappe.abrufe(`conv_ak_${name}`), 2, `nach der Nachprüfung fragt kein Lauf ElevenLabs für call_ak_${name} mehr ab`);
     assert.deepEqual(await kundenstand(srv), vorher, "Nutzung, Kostendecke und Kostenspalten des Anrufs bleiben unverändert");
+  });
+});
+
+test("anrufkosten: antwortet ElevenLabs langsam, fragt kein überlappender Lauf dasselbe Gespräch ein zweites Mal ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = beendeterAnruf({ id: "call_ak_ueberlapp", gespraechId: "conv_ak_ueberlapp" });
+  await mitDienst(t, [anruf], async ({ srv, attrappe }) => {
+    await erwarteTabelle(srv);
+    attrappe.antworte("conv_ak_ueberlapp", gespraech(ERSTER_BETRAG_USD));
+    const freigeben = attrappe.halte("conv_ak_ueberlapp");
+    await srv.uhr.anhalten();
+    await setzeZeiten(srv, anruf.id, { endeVorSekunden: ZWEIEINHALB_MINUTEN_NACH_ENDE_S, gespraechSekunden: GESPRAECH_61_S });
+
+    await srv.warteBis(t, () => attrappe.abrufe("conv_ak_ueberlapp") >= 1);
+    await warteLaeufe(t, srv, 5);
+    assert.equal(attrappe.abrufe("conv_ak_ueberlapp"), 1, "solange ElevenLabs noch antwortet, fragt kein weiterer Lauf dasselbe Gespräch ab");
+
+    freigeben();
+    const stand = await warteZeilen(t, srv, (z) => z.call_ak_ueberlapp);
+    assert.deepEqual(stand, {
+      call_ak_ueberlapp: zeile(BOOTSTRAP_TENANT_ID, { el: ERSTER_BETRAG_MIKRO_USD, geprueft: false, minuten: 2, telnyx: MOBIL_ZWEI_MINUTEN_MIKRO_USD }),
+    });
+
+    await warteLaeufe(t, srv);
+    assert.equal(attrappe.abrufe("conv_ak_ueberlapp"), 1, "nach der Antwort fragt auch kein späterer Lauf das Gespräch vor der Reifezeit noch einmal ab");
+    assert.equal(Object.keys(await zeilen(srv)).length, 1, "genau eine Kostenzeile für den Anruf");
   });
 });
 

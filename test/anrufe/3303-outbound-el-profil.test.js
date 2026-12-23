@@ -5,8 +5,8 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
-import { AUSFALL_KLASSE } from "../../src/telephony/outage-classes.ts";
-import { outageWindow } from "../../src/telephony/outage-detection.ts";
+import { AUSFALL_KLASSE } from "../../src/anrufe/outage-classes.ts";
+import { outageWindow } from "../../src/anrufe/outage-detection.ts";
 
 const OUTBOUND_EL = "telnyx_outbound_el_convai";
 const INBOUND_EL = "telnyx_inbound_el_convai";

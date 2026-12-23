@@ -1,6 +1,6 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { meldeVorspannAbgespielt, meldeVorspannMessung, meldeVorspannRueckfall, statusUrsache } from "./vorspann-erzeugen.ts";
-import { VORSPANN_WAHL_GRUND } from "./vorspann-pruefung.ts";
+import { meldeVorspannAbgespielt, meldeVorspannMessung, meldeVorspannRueckfall, statusUrsache } from "../elevenlabs/vorspann-erzeugen.ts";
+import { VORSPANN_WAHL_GRUND } from "../elevenlabs/vorspann-pruefung.ts";
 
 export type Stand = Map<symbol | undefined, number>;
 

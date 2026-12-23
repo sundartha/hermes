@@ -115,10 +115,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     const { rows } = await runner.withClient((client) =>
       client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant`),
     );
-    return rows.map((zeile) => ({
-      id: zeile.id,
-      ...Object.fromEntries(Object.entries(aboAusZeile(zeile)).filter(([, wert]) => wert !== null)),
-    }));
+    return rows.map((zeile) => ({ id: zeile.id, ...aboAusZeile(zeile) }));
   }
 
   async function mandantenMitVermerk(schluessel) {
@@ -138,7 +135,6 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
   }
 
   async function mandantZuAnmeldung(sub) {
-    if (!sub) return null;
     const { rows } = await runner.withClient(async (client) => {
       const konto = await client.query("SELECT tenant_id FROM account WHERE sub = $1 LIMIT 1", [sub]);
       if (konto.rows.length > 0) return konto;

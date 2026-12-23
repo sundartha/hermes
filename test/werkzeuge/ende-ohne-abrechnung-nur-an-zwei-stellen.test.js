@@ -9,12 +9,12 @@ const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
 const ROUTE = "src/anrufe/routen/api-read.ts";
 const ABBRUCH_ROUTE = "src/anrufe/routen/api-calls.ts";
-const TELEFONIE = "src/telephony/webhook-idempotenz.ts";
+const TELEFONIE = "src/anrufe/webhook-idempotenz.ts";
 const ANBIETER = "src/elevenlabs/probe-abschluss.js";
-const EINGANG = "src/telephony/anruf-abschluss.ts";
+const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const STATUSWEG = "src/anrufe/routen/voice.ts";
-const LEBENSLAUF = "src/telephony/call-lifecycle.ts";
-const HERKUNFT = '"../telephony/anruf-abschluss.ts"';
+const LEBENSLAUF = "src/anrufe/call-lifecycle.ts";
+const HERKUNFT = '"../anrufe/anruf-abschluss.ts"';
 
 const meldungenDerRegel = (ergebnis, regel) =>
   ergebnis.messages.filter((meldung) => meldung.ruleId === "hermes/wort-nur-in" && meldung.message.startsWith(`${regel}:`));
@@ -29,7 +29,7 @@ async function istRot(quelltext, anzahl = 1) {
   for (const datei of [ROUTE, ABBRUCH_ROUTE, TELEFONIE, ANBIETER, STATUSWEG, LEBENSLAUF]) {
     const gefunden = await meldungen(datei, quelltext);
     assert.equal(gefunden.length, anzahl, `${datei}: ${quelltext}`);
-    assert.match(gefunden[0].message, /^ende-ohne-abrechnung: .*beendeAnruf.*src\/telephony\/anruf-abschluss\.ts/);
+    assert.match(gefunden[0].message, /^ende-ohne-abrechnung: .*beendeAnruf.*src\/anrufe\/anruf-abschluss\.ts/);
   }
 }
 

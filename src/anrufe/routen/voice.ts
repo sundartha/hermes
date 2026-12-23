@@ -12,17 +12,17 @@ import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
 import { callFailureReason } from "../../begriffe/failure-reason.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
-import { logInboundPath } from "../../telephony/inbound-path.ts";
+import { logInboundPath } from "../inbound-path.ts";
 import { INBOUND_PATH } from "../../begriffe/anrufe.ts";
-import { beendeAnruf } from "../../telephony/anruf-abschluss.ts";
-import type { Endespeicher } from "../../telephony/anruf-abschluss.ts";
-import type { BeendeUndRechneAb, billThunk } from "../../telephony/call-termination.ts";
+import { beendeAnruf } from "../anruf-abschluss.ts";
+import type { Endespeicher } from "../anruf-abschluss.ts";
+import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
 import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
-import { makeWebhookIdempotenz } from "../../telephony/webhook-idempotenz.ts";
+import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
 import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
 import { e164Endung, inboundPfadEntscheidung } from "../../begriffe/inbound-path-decision.ts";
 import { inboundElLocaleOf } from "../../elevenlabs/call-locale.ts";
-import { EL_RUECKFALL_PFAD } from "../../elevenlabs/inbound-bridges.ts";
+import { EL_RUECKFALL_PFAD } from "../inbound-bridges.ts";
 import {
   AUSGEHENDE_RUECKFALL_ENTSCHEIDUNG,
   EL_BEIN_PFAD,
@@ -34,11 +34,11 @@ import {
   msSeitBindung,
   rueckfallEntscheidungFuer,
   rueckfallQuelleFuerLog,
-} from "../../elevenlabs/inbound-rueckfall.ts";
+} from "../inbound-rueckfall.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/call-control-ereignis.ts";
-import { VORSPANN_PFAD } from "../../elevenlabs/vorspann-ablauf.ts";
-import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../../elevenlabs/inbound-uebergabe-gescheitert.ts";
-import { callerIsOwnerGranted } from "../../callee-is-owner.ts";
+import { VORSPANN_PFAD } from "../vorspann-ablauf.ts";
+import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
+import { callerIsOwnerGranted } from "../callee-is-owner.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../../utils/http.ts";
 import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
 import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../../begriffe/speicher.ts";

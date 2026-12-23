@@ -1,6 +1,6 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
-import { starteFristenTakt as starteFristenTaktMitUhr } from "./telephony/fristen-lauf.ts";
+import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
 import { loescheTakt, stelleTakt } from "./utils/zeitquelle.ts";
 

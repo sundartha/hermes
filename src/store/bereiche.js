@@ -235,7 +235,7 @@ async function legeAuftragAn(speicher, eingabe) {
 
 function vermerkeKauf(speicher, tenantId, grund) {
   kaufVermerkSetzen(speicher.load(), tenantId, grund);
-  speicher.stammdatenSchreiben?.(tenantId, SKIP_VERMERK_SCHLUESSEL);
+  speicher.stammdatenSchreiben(tenantId, SKIP_VERMERK_SCHLUESSEL);
 }
 
 async function auftragMarkieren(speicher, eingabe) {
@@ -310,6 +310,7 @@ function nummernkaufBereich(speicher) {
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
+    nummernbild: async (tenantId) => speicher.nummernbildVon(tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
     meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),

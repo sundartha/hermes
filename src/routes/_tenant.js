@@ -1,5 +1,6 @@
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
+import { fehlerText } from "../utils/fehler-text.ts";
 import { isLocalSocket, isTrustedLocalCaller } from "../utils/vertrauter-aufruf.ts";
 
 export { isLocalSocket, isTrustedLocalCaller };
@@ -40,7 +41,7 @@ export function makeTenantResolver({ store }) {
     try {
       aufgeloest.set(req, (await store.mandantZuAnmeldung(anmeldung)) || null);
     } catch (fehler) {
-      console.error("[mandant] Anmeldung nicht aufgeloest:", fehler?.name || "Fehler");
+      console.error("[mandant] Anmeldung nicht aufgeloest:", fehlerText(fehler));
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "tenant_lookup_failed" });
     }
     return next();

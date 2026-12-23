@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeOutboundGates, runOutboundGates } from "../../src/anrufe/eingang.ts";
-import { GatesBestanden } from "../../src/telephony/gates-bestanden.ts";
+import { GatesBestanden } from "../../src/anrufe/gates-bestanden.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";

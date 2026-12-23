@@ -14,13 +14,13 @@ const AUSSERHALB_JS = [
   "src/store.js",
   "src/store/state-ops.js",
   "src/elevenlabs/outbound.js",
-  "src/telephony/call-finish.js",
+  "src/anrufe/call-finish.js",
 ];
 const AUSSERHALB_TS = [
   "src/billing/activation.ts",
   "src/anrufe/routen/api-calls.ts",
   "src/store/anruf-ende.ts",
-  "src/telephony/anruf-abschluss.ts",
+  "src/anrufe/anruf-abschluss.ts",
 ];
 const BEGRIFF_OHNE_ERLAUBNIS = "src/begriffe/rueckfrage.ts";
 const AUSSERHALB = [...AUSSERHALB_JS, ...AUSSERHALB_TS, BEGRIFF_OHNE_ERLAUBNIS];

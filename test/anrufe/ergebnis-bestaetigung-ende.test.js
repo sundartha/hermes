@@ -3,7 +3,7 @@ import http from "node:http";
 import { test, before, after } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
+import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";

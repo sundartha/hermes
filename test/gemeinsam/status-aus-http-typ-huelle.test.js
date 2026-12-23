@@ -10,7 +10,7 @@ const REGEL = "hermes/status-aus-http";
 const eslint = new ESLint({ cwd: WURZEL });
 
 async function befunde(quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, "src/call-duration.ts") });
+  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, "src/anrufe/call-duration.ts") });
   return ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL);
 }
 

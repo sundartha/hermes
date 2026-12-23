@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp-tools.js";
 import { config } from "../../src/config.ts";
 import { VORSPANN_TTS_FRIST_MS } from "../../src/elevenlabs/vorspann-pruefung.ts";
-import { ANRUF_STEUERN_FRIST_MS } from "../../src/telephony/anruf-fristen.ts";
-import { DEDUP_WINDOW_MS } from "../../src/telephony/call-dedup.ts";
+import { ANRUF_STEUERN_FRIST_MS } from "../../src/anrufe/anruf-fristen.ts";
+import { DEDUP_WINDOW_MS } from "../../src/anrufe/call-dedup.ts";
 
 const BRIEFING_STEPS = 1;
 const LONG_BRIEFING_MS = 60000;
@@ -15,7 +15,7 @@ const DEFAULT_HOP_MS = 60000;
 function hopFristMitBriefing(briefingMs) {
   const code = [
     'import { PLACE_CALL_HOP_TIMEOUT_MS } from "./src/mcp-tools.js";',
-    'import { DEDUP_WINDOW_MS } from "./src/telephony/call-dedup.ts";',
+    'import { DEDUP_WINDOW_MS } from "./src/anrufe/call-dedup.ts";',
     "console.log(JSON.stringify({ hop: PLACE_CALL_HOP_TIMEOUT_MS, dedup: DEDUP_WINDOW_MS }));",
   ].join("\n");
   const lauf = spawnSync(process.execPath, ["--input-type=module", "-e", code], {

@@ -25,8 +25,8 @@ const ANRUFREGELN = [
 ];
 const OHNE_SPEICHER = [
   "src/elevenlabs/outbound.js",
-  "src/telephony/call-lifecycle.ts",
-  "src/telephony/reattach.ts",
+  "src/anrufe/call-lifecycle.ts",
+  "src/anrufe/reattach.ts",
 ];
 
 const istAusserhalbDesSpeichers = (datei) => datei !== FASSADE && !datei.startsWith("src/store/");
