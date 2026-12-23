@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { TAUSCH_ERGEBNIS } from "../../src/store.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
+import { bindungEinfuegen, nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const KUNDE = "t_h7b_kunde";
@@ -203,31 +203,18 @@ test("H7b-11: ohne aktiven Anruf wird die alte Nummer freigegeben", async () => 
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.GETAUSCHT}`), ergebnis());
 });
 
-function nachDemSchreibenVerandern(store, veraendern) {
-  const schreiben = store.nummernSichern.bind(store);
-  Object.assign(store, {
-    nummernSichern: async (tenantId) => {
-      await schreiben(tenantId);
-      veraendern(store.load());
-    },
-  });
-}
-
-function nachDemSchreibenInDerDatenbank(store, db, sql) {
-  const schreiben = store.nummernSichern.bind(store);
-  Object.assign(store, {
-    nummernSichern: async (tenantId) => {
-      await schreiben(tenantId);
-      await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
-      await db.query(sql, ["n_h7b"]);
-    },
-  });
+function vorDerFreigabeInDerDatenbank(db, sql) {
+  return async () => {
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
+    await db.query(sql, ["n_h7b"]);
+  };
 }
 
 test("H7b-15: eine Nummer, die vor der Freigabe aus der Datenbank verschwindet, wird nicht beim Anbieter geloescht", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db);
-  nachDemSchreibenInDerDatenbank(b, db, "DELETE FROM number WHERE id = $1");
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db, {
+    vorRegistrierung: vorDerFreigabeInDerDatenbank(db, "DELETE FROM number WHERE id = $1"),
+  });
   await lauf;
   assert.deepEqual(freigaben, []);
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN}`), ergebnis());
@@ -235,18 +222,17 @@ test("H7b-15: eine Nummer, die vor der Freigabe aus der Datenbank verschwindet, 
 
 test("H7b-16: eine Nummer, die vor der Freigabe nicht mehr aktiv ist, wird nicht beim Anbieter geloescht", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben } = await tauschFuer(b, db);
-  nachDemSchreibenInDerDatenbank(b, db, "UPDATE number SET status = 'released' WHERE id = $1");
+  const { lauf, freigaben } = await tauschFuer(b, db, {
+    vorRegistrierung: vorDerFreigabeInDerDatenbank(db, "UPDATE number SET status = 'released' WHERE id = $1"),
+  });
   await lauf;
   assert.deepEqual(freigaben, []);
 });
 
 test("H7b-17: eine Nummer, die vor der Freigabe plattformseitig belegt wird, bleibt beim Anbieter", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db);
-  nachDemSchreibenVerandern(b, (state) => {
-    const belegung = { id: "pnu_h7b", e164: ALTE_NUMMER, purpose: "test", provider: "telnyx", tenantId: null };
-    state.platformNumberUse.push({ ...belegung, boundAt: new Date().toISOString(), releasedAt: null });
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db, {
+    vorRegistrierung: () => bindungEinfuegen(db, { id: "pnu_h7b", e164: ALTE_NUMMER, purpose: "test" }),
   });
   await lauf;
   assert.deepEqual(freigaben, []);
