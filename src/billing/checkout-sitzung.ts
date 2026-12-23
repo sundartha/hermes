@@ -31,7 +31,7 @@ interface Store extends SperreStore {
 export async function neueCheckoutSitzung<Session>(
   { store, billing, tenant, retryDelayMs }: { store: Store; billing: Billing; tenant: string; retryDelayMs: number },
   legeAn: (customerId: string) => Promise<Session>,
-): Promise<{ bezahlt: true } | { bezahlt: false; session: Session; healed: boolean }> {
+): Promise<{ bezahlt: true } | { bezahlt?: undefined; session: Session; healed: boolean }> {
   const ergebnis = await nacheinanderJeSchluessel(store, `checkout:${tenant}`, () =>
     startCheckoutWithStaleCustomerHeal<Session | typeof BEZAHLT>({ store, billing, tenant, retryDelayMs }, async (customerId) => {
       for (const offene of await billing.listOpenCheckoutSessions(customerId)) {
@@ -41,5 +41,5 @@ export async function neueCheckoutSitzung<Session>(
     }),
   );
   if (ergebnis.session === BEZAHLT) return { bezahlt: true };
-  return { bezahlt: false, session: ergebnis.session, healed: ergebnis.healed };
+  return { session: ergebnis.session, healed: ergebnis.healed };
 }
