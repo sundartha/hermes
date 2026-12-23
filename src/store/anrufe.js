@@ -22,6 +22,8 @@ const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id 
 const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_only, $3::boolean),
   transcript_closed_at = COALESCE(transcript_closed_at, $4) WHERE tenant_id = $1 AND id = $2`;
 
+const TRANSKRIPT_STAND_SQL = `SELECT transcript_closed_at IS NOT NULL AS closed FROM call WHERE tenant_id = $1 AND id = $2`;
+
 const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, objective_achieved = $4, result = $5::jsonb WHERE tenant_id = $1 AND id = $2`;
 
 const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl FROM transcript_segment WHERE tenant_id = $1),
@@ -207,6 +209,11 @@ async function transkriptSchliessenIn(client, call) {
   await client.query(TRANSKRIPT_GESCHLOSSEN_SQL, [call.tenantId, call.id, nurMenue, new Date(jetztMs()).toISOString()]);
 }
 
+async function transkriptStand(client, call) {
+  const { rows } = await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(TRANSKRIPT_STAND_SQL, [call.tenantId, call.id]));
+  return Boolean(rows[0]?.closed);
+}
+
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
@@ -267,6 +274,8 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         if (!call) return;
         await imMandantenArbeit(client, { tenantId: call.tenantId }, () => transkriptSchliessenIn(client, call));
       }),
+    transkriptGeschlossen: (_state, callId) =>
+      einreihen(async (client) => Boolean(await anhaengen(callId, client).then((call) => call && transkriptStand(client, call)))),
     zusammenfassungAbschliessen: (_state, callId, { summary, objectiveAchieved, result, actionItems }) =>
       einreihen(async (client) => {
         const call = await anhaengen(callId, client);

@@ -58,6 +58,7 @@ interface Kundenkontext {
 interface Speicher extends Ergebnisspeicher {
   callActionItems: (callId: string) => Promise<{ text: string }[]>;
   purgeTranscript: (callId: string) => Promise<unknown>;
+  transkriptGeschlossen?: (callId: string) => Promise<boolean>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => Kundenkontext | Promise<Kundenkontext>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
@@ -359,7 +360,7 @@ export function makeCallFinish({
       }
     }
 
-    if (call.status === "completed" && !call.transcript.length && call.summary) return;
+    if (call.status === "completed" && (await store.transkriptGeschlossen?.(call.id))) return;
 
     if (call.status !== "completed" || !call.transcript.length) {
       await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics });
