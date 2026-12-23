@@ -282,11 +282,11 @@ test("7656 K6: nicht angenommen (Dauer 0) unter Telnyx-SIP-Politik -> kein neuer
   assert.ok(ohneNeuenGrundSatz(ergebnis.result_summary), `kein neuer Grund-Satz: ${ergebnis.result_summary}`);
 });
 
-test("7656 K7: eingehend, Schutzregel -> unveraendert completed, kein Fehlergrund, Transkript und Zusammenfassung bleiben", () => {
+test("7656 K7: eingehend, Schutzregel -> unveraendert completed, kein Fehlergrund, Zusammenfassung bleibt, Transkript ist geloescht", () => {
   const call = anrufVon("eingehend_schutzregel");
   assert.equal(call.status, "completed");
   assert.equal(call.failureReason ?? null, null);
-  assert.equal(call.transcript.length, GESPRAECH.length);
+  assert.deepEqual(call.transcript, [], "mit gespeicherter Zusammenfassung ist das Transkript geloescht");
   assert.equal(call.summary, MODELL_URTEIL.summary);
 });
 

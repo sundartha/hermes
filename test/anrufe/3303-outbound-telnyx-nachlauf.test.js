@@ -13,6 +13,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const ZEITGRENZE_MS = 120_000;
@@ -76,6 +77,7 @@ async function mitServer({ calls, pollMs = POLL_TAKT_MS }, run) {
     seed: seedState({ settings: { allowSummaries: false }, calls }),
   });
   try {
+    await protokolliereTranskript(srv.sql);
     for (const [id, vorS] of gebundenVorS) {
       if (calls.some((call) => call.id === id)) await bindungSetzen(srv, id, vorS);
     }
@@ -104,11 +106,13 @@ const post = (srv, pfad, felder = {}) =>
 const postStatus = (srv, id, status) => post(srv, `/voice/status?callId=${id}`, { CallStatus: status });
 const postRueckfall = async (srv, id, quelle) => (await post(srv, `/voice/el-rueckfall?${new URLSearchParams({ callId: id, quelle })}`)).text();
 
-async function pruefeErgebnisWieHeute(srv, stand, id) {
+async function pruefeErgebnisWieHeute({ t, srv }, stand, id) {
   const call = anrufIn(stand, id);
   assert.equal(call.summary, ZUSAMMENFASSUNG);
   assert.equal(call.objectiveAchieved, "unclear");
-  assert.deepEqual(call.transcript.map((zeile) => zeile.text), ZEILEN);
+  assert.deepEqual((await geschriebeneZeilen(srv.sql, id)).map((zeile) => zeile.text), ZEILEN, "die Gespraechszeilen sind gesichert");
+  await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, id));
+  assert.deepEqual(anrufIn(await srv.leseSpeicher(), id).transcript, [], "nach dem Abschluss ist das Transkript geloescht");
   assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id).map((aufgabe) => aufgabe.text), [NAECHSTER_SCHRITT]);
   assert.equal(call.sipCallId ?? null, null, "kein telnyx_sip-Join-Schluessel");
   assert.deepEqual(await traegerFuer(srv, id), [KOSTENART.ELEVENLABS_CONVAI], "EL-Beleg, kein telnyx_sip");
@@ -124,7 +128,7 @@ test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie
     el.setzeAntwort(GESPRAECH_FERTIG);
     const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
     assert.equal(anrufIn(stand, id).status, "completed");
-    await pruefeErgebnisWieHeute(srv, stand, id);
+    await pruefeErgebnisWieHeute({ t, srv }, stand, id);
 
     await postStatus(srv, id, "completed");
     await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
@@ -144,7 +148,7 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
     assert.equal(anrufIn(stand, id).status, "cancelled");
     assert.equal(telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path.endsWith(`/Calls/v3:${id}`)).length, EINMAL);
     assert.equal(el.deletes().length, 0);
-    await pruefeErgebnisWieHeute(srv, stand, id);
+    await pruefeErgebnisWieHeute({ t, srv }, stand, id);
   });
 });
 
