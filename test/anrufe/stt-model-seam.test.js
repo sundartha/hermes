@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { gather } from "../../src/telephony/directives.ts";
+import { gather } from "../../src/begriffe/directives.ts";
 
 const HTTP_OK = 200;
 const API_BASE = "https://telnyx.test";

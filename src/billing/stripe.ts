@@ -16,6 +16,7 @@ const anfrage: (
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown()).catch([]);
 const OFFENE_SITZUNGEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
+const SITZUNG_STATUS = z.enum(["open", "complete", "expired"]);
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
@@ -291,6 +292,16 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
     await assertOkWithDetail(res, "expireCheckoutSession");
+  },
+
+  async retrieveCheckoutSessionStatus(sessionId: string): Promise<"open" | "complete" | "expired"> {
+    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${encodeURIComponent(sessionId)}`, {
+      method: "GET",
+      headers: authHeaders(),
+      fristMs: STRIPE_LESEN_FRIST_MS,
+    });
+    await assertOkWithDetail(res, "retrieveCheckoutSessionStatus");
+    return SITZUNG_STATUS.parse((await res.json()).status);
   },
 
   async retrievePaymentMethodType(paymentMethodId: string) {
