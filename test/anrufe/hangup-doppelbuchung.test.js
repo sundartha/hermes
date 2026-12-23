@@ -13,6 +13,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { ELEVENLABS_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { makeMetering, voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
@@ -221,6 +222,7 @@ function abhaengigkeitenFuerApp({ store, runner, elevenlabs, plaene }) {
     outboundGates: [],
     requestTenant: nichts,
     requireTenant: nichts,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     conversationWatchdog: {},
     ttsStore: {},
     directiveSynth: {},

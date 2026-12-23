@@ -81,7 +81,7 @@ async function setup() {
     load: () => state,
     save: () => {},
     withStoreLock: (fn) => Promise.resolve().then(fn),
-    resolveTenant: () => null,
+    mandantZuAnmeldung: async () => null,
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
     platformTtsUsageView: (nowIso) =>
       platformTtsUsageView({ platformTtsUsage: emptyPlatformTtsUsage() }, OPERATOR_CONFIG.billing, nowIso),

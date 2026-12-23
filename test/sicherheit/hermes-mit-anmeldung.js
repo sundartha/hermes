@@ -7,6 +7,7 @@ import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const SIGNIERWERT = "negativtest";
 const PUBLIC_URL = "https://hermes-negativtest.invalid";
@@ -57,6 +58,7 @@ export async function startHermesMitAnmeldung(context) {
     ...Object.fromEntries(STANDIN_DEPENDENCIES.map((name) => [name, standIn])),
     config,
     store,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     audit: () => {},
     createPortalRunner: async () => runner,
   };

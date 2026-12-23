@@ -57,7 +57,7 @@ function logAndDetectChatgptEgress(req) {
   return chatgptEgress;
 }
 
-export function makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyParsers, texte }) {
+export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers, texte }) {
   const router = Router();
   const bereiche = speicherBereiche(store);
   const mcpAuth = makeMcpAuth({ ablehnungsDrossel: mcpDrosseln.ablehnung, ipSperre: mcpDrosseln.ipSperre });
@@ -89,7 +89,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyP
     }),
   );
 
-  router.post("/mcp", mcpAuth, mandantDrossel, ...bodyParsers, async (req, res) => {
+  router.post("/mcp", mcpAuth, mandantAufloesen, mandantDrossel, ...bodyParsers, async (req, res) => {
     const scopedTenant = res.locals.scopedTenant;
     auditNoTenant(scopedTenant, req);
     if (rejectIfNoTenant(scopedTenant, req, res)) return;

@@ -2,7 +2,7 @@ import { defaultSettings } from "../leerzustaende.js";
 import { sanitizeProfile, resolveProfileFrom } from "../../begriffe/profil.ts";
 import { PERSONA_STYLE_IDS } from "../../i18n/locales.ts";
 import { hasInboundNotice } from "../../i18n/inbound-notice.ts";
-import { newId, tenantsOf } from "./grundlagen.js";
+import { newId } from "./grundlagen.js";
 import type { MandantRef } from "./grundzugriffe.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
 
@@ -13,7 +13,6 @@ type Pruefung = (wert: unknown) => boolean;
 export interface EinstellungenZustand {
   settings: Record<string, Einstellungen>;
   profiles: Record<string, Profil>;
-  subIndex?: Record<string, string>;
   tenants?: MandantRef[];
 }
 
@@ -82,21 +81,6 @@ export function updateSettings(
 
 export function resolveProfile(state: EinstellungenZustand, tenantId: string | null): unknown {
   return resolveProfileFrom(tenantId, tenantId ? state.profiles[tenantId] : undefined);
-}
-
-const subIndexOf = (state: EinstellungenZustand) => state.subIndex ?? {};
-
-export function bindSubToTenant(state: EinstellungenZustand, sub: string | null, tenantId: string | null): void {
-  if (!sub || !tenantId) return;
-  (state.subIndex ??= {})[sub] = tenantId;
-}
-
-export function resolveTenant(state: EinstellungenZustand, idpSubject: string | null): string | null {
-  if (!idpSubject) return null;
-  const merged = subIndexOf(state)[idpSubject];
-  if (merged) return merged;
-  const tenant = tenantsOf(state).find((tenantEntry) => tenantEntry.idpSubject === idpSubject);
-  return tenant ? tenant.id : null;
 }
 
 export function listProfiles(state: EinstellungenZustand): Record<string, Profil> {

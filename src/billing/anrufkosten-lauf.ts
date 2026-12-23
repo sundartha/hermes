@@ -166,23 +166,35 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
     }
   }
 
+  let laeuft = false;
+
+  async function einLauf(): Promise<void> {
+    await kiNachholen();
+    const jetztMs = jetzt();
+    const iso = (ms: number) => new Date(ms).toISOString();
+    let offene: OffenerAnruf[];
+    try {
+      offene = await speicher.offeneAnrufe({
+        seitIso: iso(jetztMs - FENSTER_MS),
+        bisIso: iso(jetztMs - WARTEZEIT_MS),
+        reifBisIso: iso(jetztMs - REIFEZEIT_MS),
+      });
+    } catch (err) {
+      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
+      return;
+    }
+    for (const anruf of offene) await verarbeite(anruf, jetztMs - REIFEZEIT_MS);
+  }
+
   return {
     async sammeln(): Promise<void> {
-      await kiNachholen();
-      const jetztMs = jetzt();
-      const iso = (ms: number) => new Date(ms).toISOString();
-      let offene: OffenerAnruf[];
+      if (laeuft) return;
+      laeuft = true;
       try {
-        offene = await speicher.offeneAnrufe({
-          seitIso: iso(jetztMs - FENSTER_MS),
-          bisIso: iso(jetztMs - WARTEZEIT_MS),
-          reifBisIso: iso(jetztMs - REIFEZEIT_MS),
-        });
-      } catch (err) {
-        meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
-        return;
+        await einLauf();
+      } finally {
+        laeuft = false;
       }
-      for (const anruf of offene) await verarbeite(anruf, jetztMs - REIFEZEIT_MS);
     },
   };
 }

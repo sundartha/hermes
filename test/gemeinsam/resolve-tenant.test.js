@@ -1,9 +1,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import {
-  resolveTenant,
-  bindSubToTenant,
   tenantsOf,
   findTenant,
   createCall,
@@ -20,53 +18,34 @@ before(async () => {
   ({ makePgTestStore } = await import("../pg-helpers.js"));
 });
 
-const seedWithTenantB = () =>
-  seedState({
-    calls: [seedCall({ id: "c1" })],
-    tenants: [{ id: TENANT_B, status: "active", idpSubject: SUB_B }],
+const SUB_C = "sub-c";
+const TENANT_C = "C";
+
+async function speicherMitAnmeldungen() {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $2), ($3, 'active', $4)`, [TENANT_B, SUB_B, TENANT_C, SUB_C]);
+  await db.query(`INSERT INTO account (sub, tenant_id, email) VALUES ($1, $2, 'gemergt@x.test'), ($3, $2, 'c@x.test')`, [MERGED_SUB, TENANT_B, SUB_C]);
+  return store;
+}
+
+const ANMELDUNG_ZU_KUNDE = [
+  ["ohne Anmeldung (null)", null, null],
+  ["leere Anmeldung", "", null],
+  ["ohne Anmeldung (undefined)", undefined, null],
+  ["unbekannte Anmeldung", UNKNOWN_SUB, null],
+  ["Anmeldung nur als idp_subject des Kunden", SUB_B, TENANT_B],
+  ["zusaetzliche Anmeldung, per E-Mail einem Kunden zugeordnet", MERGED_SUB, TENANT_B],
+  ["Zuordnung der Anmeldung hat Vorrang vor idp_subject", SUB_C, TENANT_B],
+];
+
+for (const [fall, sub, erwartet] of ANMELDUNG_ZU_KUNDE) {
+  test(`mandantZuAnmeldung liest aus der Datenbank: ${fall} -> ${erwartet}, nie der Betreiber`, async () => {
+    const store = await speicherMitAnmeldungen();
+    const kunde = await store.mandantZuAnmeldung(sub);
+    assert.equal(kunde, erwartet);
+    assert.notEqual(kunde, BOOTSTRAP_TENANT_ID);
   });
-
-test("resolveTenant: null/leerer idpSubject -> null, NIEMALS Owner", () => {
-  const s = seedWithTenantB();
-  for (const bad of [null, "", undefined]) {
-    assert.equal(resolveTenant(s, bad), null);
-    assert.notEqual(resolveTenant(s, bad), BOOTSTRAP_TENANT_ID);
-  }
-});
-
-test("resolveTenant: unbekannter sub -> null, NIEMALS Owner", () => {
-  const s = seedWithTenantB();
-  assert.equal(resolveTenant(s, UNKNOWN_SUB), null);
-  assert.notEqual(resolveTenant(s, UNKNOWN_SUB), BOOTSTRAP_TENANT_ID);
-});
-
-test("resolveTenant: ohne s.tenants -> null (defensiver Guard)", () => {
-  assert.equal(resolveTenant(seedState({}), SUB_B), null);
-});
-
-test("resolveTenant: bekannter idpSubject -> dessen tenantId", () => {
-  assert.equal(resolveTenant(seedWithTenantB(), SUB_B), TENANT_B);
-});
-
-test("resolveTenant: 1:1 -> genau ein Treffer (Einzelwert, keine Liste)", () => {
-  const id = resolveTenant(seedWithTenantB(), SUB_B);
-  assert.equal(typeof id, "string");
-});
-
-test("resolveTenant: subIndex hat Vorrang (Merge-Overlay ueberlagert idpSubject-Fallback)", () => {
-  const s = seedWithTenantB();
-  bindSubToTenant(s, MERGED_SUB, TENANT_B);
-  assert.equal(resolveTenant(s, MERGED_SUB), TENANT_B, "nur ueber den Index aufloesbar");
-  assert.equal(resolveTenant(s, SUB_B), TENANT_B, "Fallback (idpSubject) bleibt unveraendert");
-});
-
-test("bindSubToTenant: leerer sub/tenantId -> No-Op (fail-closed, kein Muell-Key)", () => {
-  const s = seedState({});
-  bindSubToTenant(s, "", "t");
-  bindSubToTenant(s, "s", "");
-  assert.equal(resolveTenant(s, ""), null);
-  assert.equal(resolveTenant(s, "s"), null);
-});
+}
 
 test("tenantsOf: Zustand ohne tenants liefert leere Liste, findTenant ohne id findet nichts", () => {
   const zustandOhneMandanten = seedState({});
@@ -92,11 +71,11 @@ test("[NIE1] createCall vergibt call_ + Zeitstempel(36) + Zufallsstellen 2 bis 5
   );
 });
 
-test("Fassade pg.js (pglite) exportiert resolveTenant", async () => {
+test("Fassade pg.js (pglite) exportiert mandantZuAnmeldung", async () => {
   const { store } = await makePgTestStore();
   assert.equal(
-    typeof store.resolveTenant,
+    typeof store.mandantZuAnmeldung,
     "function",
-    "pg.resolveTenant fehlt (Re-Export-Landmine)",
+    "pg.mandantZuAnmeldung fehlt (Re-Export-Landmine)",
   );
 });

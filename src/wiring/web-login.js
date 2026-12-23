@@ -168,7 +168,6 @@ export async function wireWebLogin({
       postLogoutUrl: config.server.publicUrl + LOGIN_ROUTE,
       devLoginEnabled: config.auth.devLoginEnabled,
       ensureTenant: (tid) => store.ensureTenant(tid),
-      bindSub: (sub, tid) => store.bindSubToTenant(sub, tid),
       applyTenantIdentity: makeApplyTenantIdentity(store),
     }),
   );

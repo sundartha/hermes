@@ -15,7 +15,7 @@ const SUB_1 = "u1";
 const SUB_2 = "u2";
 const TENANT_1 = tenantIdForSubject(SUB_1);
 
-test("tenant-prolif-b: init() hydriert subIndex aus account -> gemergter sub2 loest kanonisch auf", async () => {
+test("tenant-prolif-b: nach einem Neustart loest der gemergte sub2 ueber die Datenbank kanonisch auf", async () => {
   const db = await neuePglite();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
@@ -24,34 +24,27 @@ test("tenant-prolif-b: init() hydriert subIndex aus account -> gemergter sub2 lo
   await accounts.upsertOnFirstLogin({ sub: SUB_2, email: SHARED_EMAIL });
   const reborn = makePgStore(runnerFor(db));
   await reborn.init();
-  assert.equal(reborn.resolveTenant(SUB_1), TENANT_1);
-  assert.equal(reborn.resolveTenant(SUB_2), TENANT_1, "gemergter Zweit-sub loest auf den kanonischen Tenant");
+  assert.equal(await reborn.mandantZuAnmeldung(SUB_1), TENANT_1);
+  assert.equal(await reborn.mandantZuAnmeldung(SUB_2), TENANT_1, "gemergter Zweit-sub loest auf den kanonischen Tenant");
   assert.equal(
-    reborn.resolveTenant(SUB_1),
-    reborn.resolveTenant(SUB_2),
+    await reborn.mandantZuAnmeldung(SUB_1),
+    await reborn.mandantZuAnmeldung(SUB_2),
     "beide subs -> derselbe Tenant",
   );
 });
 
-test("tenant-prolif-b: Nach-Boot-Login bindet gemergten sub ohne Neustart (kein Race)", async () => {
+test("tenant-prolif-b: ein Login nach dem Start ist ohne Neustart und ohne Bindung im Speicher aufloesbar (kein Race)", async () => {
   const db = await neuePglite();
   const store = makePgStore(runnerFor(db));
   await store.init();
   const accounts = makeAccounts(runnerFor(db));
   await accounts.upsertOnFirstLogin({ sub: SUB_1, email: SHARED_EMAIL });
   await accounts.upsertOnFirstLogin({ sub: SUB_2, email: SHARED_EMAIL });
-  assert.equal(store.resolveTenant(SUB_2), null, "vor dem Bind kennt der Spiegel u2 nicht");
-  await store.ensureTenant(TENANT_1);
-  store.bindSubToTenant(SUB_2, TENANT_1);
-  assert.equal(store.resolveTenant(SUB_2), TENANT_1, "gemergter sub sofort aufloesbar (ohne reinit)");
-  assert.equal(
-    store.resolveTenant(SUB_1),
-    TENANT_1,
-    "Primaer-sub via idpSubject-Fallback (ensureTenant zog t_u1)",
-  );
+  assert.equal(await store.mandantZuAnmeldung(SUB_2), TENANT_1, "gemergter sub sofort aufloesbar (ohne reinit)");
+  assert.equal(await store.mandantZuAnmeldung(SUB_1), TENANT_1, "Primaer-sub sofort aufloesbar (ohne reinit)");
 });
 
-test("tenant-prolif-b: Onboard-Guard-Bedingung - resolveTenant(gemergt) != tenantIdForSubject", async () => {
+test("tenant-prolif-b: Onboard-Guard-Bedingung - mandantZuAnmeldung(gemergt) != tenantIdForSubject", async () => {
   const db = await neuePglite();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
@@ -60,7 +53,7 @@ test("tenant-prolif-b: Onboard-Guard-Bedingung - resolveTenant(gemergt) != tenan
   await accounts.upsertOnFirstLogin({ sub: SUB_2, email: SHARED_EMAIL });
   const reborn = makePgStore(runnerFor(db));
   await reborn.init();
-  const canonical = reborn.resolveTenant(SUB_2);
+  const canonical = await reborn.mandantZuAnmeldung(SUB_2);
   assert.equal(canonical, TENANT_1);
   assert.notEqual(
     canonical,
@@ -78,10 +71,10 @@ test("checkSubAlreadyMerged: gemergter Zweit-sub -> 409 + Kennung sub_already_me
   await accounts.upsertOnFirstLogin({ sub: SUB_2, email: SHARED_EMAIL });
   const reborn = makePgStore(runnerFor(db));
   await reborn.init();
-  const result = checkSubAlreadyMerged({
+  const result = await checkSubAlreadyMerged({
     sub: SUB_2,
     tenantId: tenantIdForSubject(SUB_2),
-    resolveTenant: reborn.resolveTenant,
+    mandantZuAnmeldung: reborn.mandantZuAnmeldung,
   });
   assert.deepEqual(result, { status: 409, error: "sub_already_merged" }, "Kennung statt Satz");
 });
@@ -94,27 +87,27 @@ test("checkSubAlreadyMerged: Primaer-sub (canonical === tenantId) -> null (kein 
   await accounts.upsertOnFirstLogin({ sub: SUB_1, email: SHARED_EMAIL });
   const reborn = makePgStore(runnerFor(db));
   await reborn.init();
-  const result = checkSubAlreadyMerged({
+  const result = await checkSubAlreadyMerged({
     sub: SUB_1,
     tenantId: tenantIdForSubject(SUB_1),
-    resolveTenant: reborn.resolveTenant,
+    mandantZuAnmeldung: reborn.mandantZuAnmeldung,
   });
   assert.equal(result, null);
 });
 
-test("checkSubAlreadyMerged: isoliert ohne Store - unbekannter sub -> null, sub-los (Operator-Pfad) -> null", () => {
-  const noMatch = checkSubAlreadyMerged({
+test("checkSubAlreadyMerged: isoliert ohne Store - unbekannter sub -> null, sub-los (Operator-Pfad) -> null", async () => {
+  const noMatch = await checkSubAlreadyMerged({
     sub: "unbekannt",
     tenantId: "t_unbekannt",
-    resolveTenant: () => null,
+    mandantZuAnmeldung: async () => null,
   });
-  assert.equal(noMatch, null, "resolveTenant liefert null -> kein Treffer, kein 409");
+  assert.equal(noMatch, null, "mandantZuAnmeldung liefert null -> kein Treffer, kein 409");
 
-  const noSub = checkSubAlreadyMerged({
+  const noSub = await checkSubAlreadyMerged({
     sub: null,
     tenantId: "t_operator",
-    resolveTenant: () => {
-      throw new Error("resolveTenant darf ohne sub nie aufgerufen werden");
+    mandantZuAnmeldung: async () => {
+      throw new Error("mandantZuAnmeldung darf ohne sub nie aufgerufen werden");
     },
   });
   assert.equal(noSub, null, "Operator-Pfad ohne idpSubject bleibt byte-identisch (kein Guard)");

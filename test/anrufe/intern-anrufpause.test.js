@@ -17,6 +17,7 @@ import {
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -299,6 +300,7 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
     ...Object.fromEntries(STANDIN_NAMEN.map((name) => [name, standIn])),
     config,
     store: speicher,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     audit: () => {},
   };
   const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)))).app);

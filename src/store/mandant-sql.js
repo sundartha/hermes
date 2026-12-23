@@ -127,6 +127,16 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     return rows[0] ? { id: rows[0].id } : null;
   }
 
+  async function mandantZuAnmeldung(sub) {
+    if (!sub) return null;
+    const { rows } = await runner.withClient(async (client) => {
+      const konto = await client.query("SELECT tenant_id FROM account WHERE sub = $1 LIMIT 1", [sub]);
+      if (konto.rows.length > 0) return konto;
+      return client.query("SELECT id AS tenant_id FROM tenant WHERE idp_subject = $1 ORDER BY id LIMIT 1", [sub]);
+    });
+    return rows[0]?.tenant_id ?? null;
+  }
+
   async function direktSchreiben(tenantId, werte) {
     if (Object.keys(werte).length === 0) return null;
     return runner.withClient((client) =>
@@ -171,6 +181,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     aboLesen,
     mandantenMitVermerk,
     mandantZuStripeKunde,
+    mandantZuAnmeldung,
     direktSchreiben,
     stripeKundeSetzenFallsLeer,
     suspendierungSetzenFallsLeer,

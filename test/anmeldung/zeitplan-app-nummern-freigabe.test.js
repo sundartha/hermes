@@ -13,6 +13,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "zeitplan-app-nummern-"));
 const TELNYX_BASIS = "https://api.telnyx.test";
@@ -113,6 +114,7 @@ function abhaengigkeiten({ store, runner }, laeufe) {
     outboundGates: [],
     requestTenant: noop,
     requireTenant: noop,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     conversationWatchdog: {},
     ttsStore: {},
     directiveSynth: {},
