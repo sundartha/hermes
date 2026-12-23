@@ -62,25 +62,19 @@
     }
   },
   "apps/web/src/lib/subscribe.js": {
-    "id-length": {
-      "count": 2
-    },
     "no-magic-numbers": {
       "count": 1
     },
     "no-param-reassign": {
-      "count": 13
-    },
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 6
     }
   },
   "apps/web/test/api.test.js": {
     "id-length": {
-      "count": 14
+      "count": 10
     },
     "no-magic-numbers": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/web/test/links.test.js": {
@@ -117,13 +111,13 @@
   },
   "apps/web/test/subscribe.test.js": {
     "id-length": {
-      "count": 35
+      "count": 21
     },
     "no-magic-numbers": {
-      "count": 9
+      "count": 8
     },
     "no-restricted-syntax": {
-      "count": 10
+      "count": 3
     }
   },
   "design-system/_ds_bundle.js": {
