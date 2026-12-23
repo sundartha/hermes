@@ -196,9 +196,9 @@ const registrierungEintragen = (speicher, eingabe) => angeglichen(speicher, spei
 const trunkBelegSetzen = (speicher, eingabe) => angeglichen(speicher, speicher.nummernSql().trunkBelegSetzen(eingabe));
 
 async function kaufbild(speicher, tenantId) {
-  if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  if (!speicher.nummernSql?.()) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const { felder } = await speicher.mandantSperreGelesen(tenantId);
-  if (!felder) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  if (!felder || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const bild = await speicher.nummernbildVon(tenantId);
   const eigene = speicher.load().tenants.filter(({ id }) => id === tenantId);
   return { ...bild, tenants: eigene.map((tenant) => ({ ...tenant, ...felder })) };
