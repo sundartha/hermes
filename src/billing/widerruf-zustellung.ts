@@ -7,19 +7,17 @@ import { bestaetigungsMail, meldungAnUns, type VertragsLage } from "./widerruf-m
 
 export interface ZustellDienste {
   ablage: WiderrufAblage;
-  mailer: { sendMail: (mail: { to: string; subject: string; text: string }) => Promise<unknown> } | null;
+  mailer: { sendMail: (mail: { to: string; subject: string; text: string }) => Promise<unknown> };
   leseAbo: (tenantId: string) => Promise<Omit<VertragsLage, "tenantId">>;
   publicUrl: string;
 }
-
-const LOG = "[widerruf]";
 
 async function gelingt(schritt: string, id: string, arbeit: () => Promise<unknown>): Promise<boolean> {
   try {
     await arbeit();
     return true;
   } catch (err) {
-    console.error(`${LOG} ${schritt} fehlgeschlagen id=${id}: ${fehlerKennung(err)}`);
+    console.error(`[widerruf] ${schritt} fehlgeschlagen id=${id}: ${fehlerKennung(err)}`);
     return false;
   }
 }
@@ -29,14 +27,11 @@ export async function bestaetigeEingang(
   widerruf: Widerruf,
 ): Promise<boolean> {
   const { id, email } = widerruf;
-  if (!mailer) {
-    console.error(`${LOG} kein Mailversand eingerichtet, Bestaetigung und Meldung offen id=${id}`);
-    return false;
-  }
   const verschickt = await gelingt("Eingangsbestaetigung", id, () =>
     mailer.sendMail({ to: email, ...bestaetigungsMail(widerruf, publicUrl) }),
   );
-  if (verschickt) await gelingt("Vermerk zur Eingangsbestaetigung", id, () => ablage.alsBestaetigtMerken(id, jetztDatum()));
+  if (verschickt)
+    await gelingt("Vermerk zur Eingangsbestaetigung", id, () => ablage.alsBestaetigtMerken(id, jetztDatum()));
   return verschickt;
 }
 
@@ -48,7 +43,6 @@ async function vertragsLage({ ablage, leseAbo }: ZustellDienste, email: string):
 export async function meldeUns(dienste: ZustellDienste, widerruf: Widerruf, bestaetigt: boolean): Promise<void> {
   const { ablage, mailer } = dienste;
   const { id, email } = widerruf;
-  if (!mailer) return;
   const verschickt = await gelingt("Meldung an uns", id, async () => {
     const lage = await vertragsLage(dienste, email);
     await mailer.sendMail({ to: KONTAKT_ADRESSE, ...meldungAnUns(widerruf, { lage, bestaetigt }) });

@@ -4,6 +4,11 @@ import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
 import { makeWiderrufRoutes } from "./widerruf-route.ts";
 import type { ZustellDienste } from "./widerruf-zustellung.ts";
 
+const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
+  sendMail: () =>
+    Promise.reject(Object.assign(new Error("Mailversand nicht eingerichtet"), { code: "mail_not_configured" })),
+};
+
 interface Bereiche {
   konto: { tenantSubscription: ZustellDienste["leseAbo"] };
 }
@@ -15,7 +20,8 @@ export function mountWiderruf({
   mailer,
   publicUrl,
   versucheJeFenster,
-}: Pick<ZustellDienste, "mailer" | "publicUrl"> & {
+}: Pick<ZustellDienste, "publicUrl"> & {
+  mailer: ZustellDienste["mailer"] | null;
   app: Express;
   runner: Runner;
   store: unknown;
@@ -25,7 +31,7 @@ export function mountWiderruf({
   const dienste: ZustellDienste = {
     ablage: makeWiderrufAblage(runner),
     leseAbo: (tenantId) => konto.tenantSubscription(tenantId),
-    mailer,
+    mailer: mailer ?? KEIN_MAILVERSAND,
     publicUrl,
   };
   app.use(makeWiderrufRoutes({ dienste, versucheJeFenster }));
