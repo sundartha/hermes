@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { config as globalConfig } from "../../src/config.ts";
 import { say, gather, hangup, VOICE_PROFILE } from "../../src/telephony/directives.ts";
-import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/turn-budget.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/anrufe/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { playTtsVoiceIdsFor, PROBE_PLATTFORM_STIMME } from "../helpers/play-tts-stimm-probe.mjs";
 import { deferred, recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";

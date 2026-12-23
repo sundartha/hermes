@@ -5,13 +5,13 @@ export {
   hangUpAction,
   hangUpForCall,
   legeAnrufAuf,
-} from "../telephony/call-termination.ts";
-export { makeCallFinish } from "../telephony/call-finish.ts";
-export { reattachActiveCall } from "../telephony/reattach.ts";
+} from "./call-termination.ts";
+export { makeCallFinish } from "./call-finish.ts";
+export { reattachActiveCall } from "./reattach.ts";
 export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
-export { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
-export { ergebnisZustand, terminLage } from "../telephony/ergebnis-zustand.ts";
+export { placeCallHopFristMs } from "./anruf-fristen.ts";
+export { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
 export { isSubstantialCallerText } from "../claude.js";
 export {
   makeOutageWatch,
@@ -22,17 +22,17 @@ export {
   runAlertChannelSelfTest,
   runOutageRecoverySweep,
   runPlatformHoldEscalationSweep,
-} from "../telephony/outage-report.ts";
+} from "./outage-report.ts";
 export {
   platformAlertSender,
   resolveBootstrapAlertSender,
   sendBootstrapAlertSms,
   sendeVorfall,
   sendFailSoftAlertSms,
-} from "../telephony/alert-sms.ts";
-export { logInboundPath } from "../telephony/inbound-path.ts";
-export { beendeAnruf, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
-export { classifySprechpfad, SPRECHPFAD } from "../telephony/sprechpfad.ts";
+} from "./alert-sms.ts";
+export { logInboundPath } from "./inbound-path.ts";
+export { beendeAnruf, ergebnisSchreiben } from "./anruf-abschluss.ts";
+export { classifySprechpfad, SPRECHPFAD } from "./sprechpfad.ts";
 export {
   aeussereRestfristMs,
   EL_BINDING_AFTER_ANSWER_MS,
@@ -41,7 +41,7 @@ export {
   elRueckfallUrl,
   makeInboundBridges,
   umleitenOderAuflegen,
-} from "../elevenlabs/inbound-bridges.ts";
+} from "./inbound-bridges.ts";
 export {
   ausgehendeRueckfallEntscheidungFuer,
   EL_DIAL_RING_TIMEOUT_S,
@@ -53,8 +53,8 @@ export {
   msSeitBindung,
   RUECKFALL_ENTSCHEIDUNG,
   rueckfallEntscheidungFuer,
-} from "../elevenlabs/inbound-rueckfall.ts";
-export { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../elevenlabs/inbound-uebergabe-gescheitert.ts";
+} from "./inbound-rueckfall.ts";
+export { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 export {
   E164_FORMAT_ERROR,
   GATE_ERROR_GRUND,
@@ -62,13 +62,13 @@ export {
   leitungsplatzAblehnung,
   makeOutboundGates,
   runOutboundGates,
-} from "../telephony/outbound-gates.ts";
+} from "./outbound-gates.ts";
 export {
   elBeinAnchors,
   elRueckfallAnchors,
   incomingAnchors,
   statusAnchors,
   vorspannAnchors,
-} from "../telephony/webhook-idempotenz.ts";
-export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "../telephony/call-lifecycle.ts";
-export { makeFristenLauf, starteFristenTakt } from "../telephony/fristen-lauf.ts";
+} from "./webhook-idempotenz.ts";
+export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "./call-lifecycle.ts";
+export { makeFristenLauf, starteFristenTakt } from "./fristen-lauf.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   diagnosticRetentionGranted,
   keepsTranscriptForDiagnosis,
-} from "../../src/diagnostic-retention.ts";
+} from "../../src/anrufe/diagnostic-retention.ts";
 import {
   purgeExpiredDiagnosticTranscripts,
   pruneOldData,

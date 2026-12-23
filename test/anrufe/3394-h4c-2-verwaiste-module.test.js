@@ -28,6 +28,6 @@ test("H4c-2: speech-shape.ts des alten Gespraechswegs ist entfallen", async () =
 });
 
 test("H4c-2: turn-budget behaelt nur Webhook-Frist und Zugbudget, die Werkzeugrunden-Schleife des alten Wegs ist entfallen", async () => {
-  const exporte = await import("../../src/turn-budget.ts");
+  const exporte = await import("../../src/anrufe/turn-budget.ts");
   assert.deepEqual(Object.keys(exporte).sort(), [...ERWARTETE_EXPORTE].sort());
 });

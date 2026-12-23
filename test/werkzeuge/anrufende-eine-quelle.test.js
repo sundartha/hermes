@@ -8,20 +8,20 @@ import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const QUELLE = "tools/eslint-rules/anrufende.js";
-const EINGANG = "src/telephony/anruf-abschluss.ts";
+const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const ROUTE = "src/anrufe/routen/api-read.ts";
 const ANRUFENDE_NAMEN = ["anrufabschluss", "ende-ohne-abrechnung", "ende-schritt", "anrufende-schreiber"];
 
 const MELDUNG_ANRUFABSCHLUSS =
-  "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch.";
+  "Einen Anruf beendet und rechnet nur beendeAnruf aus src/anrufe/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch.";
 const MELDUNG_ENDE_OHNE_ABRECHNUNG =
-  "Ein Anrufende ohne Abrechnung schreibt nur der Abschluss-Eingang; rufe beendeAnruf aus src/telephony/anruf-abschluss.ts ohne terminateAndBillCall auf.";
+  "Ein Anrufende ohne Abrechnung schreibt nur der Abschluss-Eingang; rufe beendeAnruf aus src/anrufe/anruf-abschluss.ts ohne terminateAndBillCall auf.";
 const MELDUNG_ENDE_SCHRITT =
-  "Ein Anrufende beschreibst du als Angabe an beendeAnruf aus src/telephony/anruf-abschluss.ts; Ende-Schreiber und Ende-Anspruch nennen nur src/telephony/anruf-abschluss.ts, src/telephony/call-termination.ts und src/telephony/ende-anspruch.ts.";
+  "Ein Anrufende beschreibst du als Angabe an beendeAnruf aus src/anrufe/anruf-abschluss.ts; Ende-Schreiber und Ende-Anspruch nennen nur src/anrufe/anruf-abschluss.ts, src/anrufe/call-termination.ts und src/anrufe/ende-anspruch.ts.";
 const MELDUNG_ANRUFENDE_SCHREIBER =
-  "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe beendeAnruf oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.";
+  "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/anrufe/anruf-abschluss.ts; rufe beendeAnruf oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.";
 const MELDUNG_ANRUF_FELDER =
-  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store.js oder src/telephony/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
+  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store.js oder src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
 const ERWARTETE_AUSNAHMEN = [
   { datei: "src/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
@@ -83,7 +83,7 @@ test("anrufende-eine-quelle: die vier Einträge nennen ihre erlaubten Stellen un
     {
       name: "ende-schritt",
       art: undefined,
-      nurIn: [EINGANG, "src/telephony/call-termination.ts", "src/telephony/ende-anspruch.ts"],
+      nurIn: [EINGANG, "src/anrufe/call-termination.ts", "src/anrufe/ende-anspruch.ts"],
       meldung: MELDUNG_ENDE_SCHRITT,
     },
     {
@@ -128,7 +128,7 @@ test("anrufende-eine-quelle: eine Zuweisung auf ein Anruf-Feld meldet die eine Q
   await anrufende();
   const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === "hermes/anruf-felder-nur-in" });
   const quelltext = `export const a = (call) => {\n  call.status = "done";\n};\n`;
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, "src/telephony/call-finish.ts") });
+  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, "src/anrufe/call-finish.ts") });
   const gefunden = ergebnis.messages.filter((meldung) => meldung.ruleId === "hermes/anruf-felder-nur-in");
   assert.equal(gefunden.length, 1);
   assert.match(gefunden[0].message, /nur src\/store\/anruf-ende\.ts/);

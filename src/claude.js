@@ -10,7 +10,7 @@ import { spracheVon } from "./i18n/sprache.ts";
 import { kundentext } from "./i18n/kundentext.ts";
 import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./begriffe/call-result.ts";
-import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./telephony/ergebnis-zustand.ts";
+import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./anrufe/ergebnis-zustand.ts";
 import { budgetedMemoryLines } from "./begriffe/call-memory.ts";
 import { GET_CONSULT_TOOL_NAME } from "./begriffe/rueckfrage.ts";
 import { consultAvailableFor } from "./consult/in-call.ts";

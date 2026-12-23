@@ -6,7 +6,7 @@ import ts from "typescript";
 
 const WURZEL = path.resolve(import.meta.dirname, "../..");
 const TYPEN_WURZEL = path.dirname(path.dirname(createRequire(import.meta.url).resolve("@types/node/package.json")));
-const PROBE = path.join(WURZEL, "src", "telephony", "zz-probe-3405-h2.ts");
+const PROBE = path.join(WURZEL, "src", "anrufe", "zz-probe-3405-h2.ts");
 const ARGUMENTE_FALSCH = 2554;
 const PRIVATER_KONSTRUKTOR = 2673;
 const TYP_NICHT_ZUWEISBAR = 2741;
@@ -42,7 +42,7 @@ function diagnosen(datei, textFuer) {
 
 test("waehleAnruf verlangt den Nachweis: ein Aufruf ohne ihn uebersetzt nicht, mit ihm schon", () => {
   const kopf = [
-    'import type { WaehleAnruf } from "../anrufe/routen/api-calls.ts";',
+    'import type { WaehleAnruf } from "./routen/api-calls.ts";',
     'import type { GatesBestanden } from "./gates-bestanden.ts";',
     "declare const waehle: WaehleAnruf;",
     "declare const anruf: Parameters<WaehleAnruf>[0];",

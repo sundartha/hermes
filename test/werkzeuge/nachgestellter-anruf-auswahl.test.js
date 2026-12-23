@@ -26,7 +26,7 @@ const BESTAND = {
   "README.md": "Probe\n",
   "docs/notiz.md": "Notiz\n",
   "package.json": `${JSON.stringify({ type: "module" })}\n`,
-  "src/telephony/call-finish.ts": "export const ende = 1;\n",
+  "src/anrufe/call-finish.ts": "export const ende = 1;\n",
   "src/telephony/adapters/telnyx/signature.ts": "export const signatur = 1;\n",
   "src/elevenlabs/convai.ts": "export const konversation = 1;\n",
   "src/anrufe/start/texte-erzeugen.ts": "export const texte = 1;\n",
@@ -34,7 +34,7 @@ const BESTAND = {
   "src/begriffe/number-denylist.ts": "export const gesperrt = 1;\n",
   "src/begriffe/kontakt.ts": "export const kontakt = 1;\n",
   "tools/nachgestellter-anruf.mjs": "export {};\n",
-  [ANRUF_HILFE]: 'export { ende } from "../../src/telephony/call-finish.ts";\n',
+  [ANRUF_HILFE]: 'export { ende } from "../../src/anrufe/call-finish.ts";\n',
   [SZENARIO_HILFE]: "export const hilfe = 1;\n",
   [SZENARIO_DATEIEN[1]]: `import { test } from "node:test";
 import { ende } from "../hermes-mit-postgres.js";
@@ -160,7 +160,7 @@ function erwarteRot(lauf, anlass) {
 }
 
 const BETROFFEN = [
-  ["src/telephony/call-finish.ts (Baustein anrufe) geändert", aendere("src/telephony/call-finish.ts")],
+  ["src/anrufe/call-finish.ts (Baustein anrufe) geändert", aendere("src/anrufe/call-finish.ts")],
   ["src/telephony/adapters/telnyx/signature.ts (Baustein telefonie) geändert", aendere("src/telephony/adapters/telnyx/signature.ts")],
   ["src/elevenlabs/convai.ts (Baustein elevenlabs) geändert", aendere("src/elevenlabs/convai.ts")],
   ["eine neue Datei unter src/anrufe/ angelegt", (ordner) => schreibe(ordner, { "src/anrufe/neu.ts": "export const neu = 1;\n" })],
@@ -194,7 +194,7 @@ for (const [anlass, aenderung] of NICHT_BETROFFEN) {
 
 test("Nachgestellter Anruf, Auswahl: PR B ohne Anrufdateien hinter PR A mit Anrufdateien in der Schlange ist gegen HEAD^1 nicht betroffen", () => {
   mitProbe(({ committe, auswahl, basis }) => {
-    committe(aendere("src/telephony/call-finish.ts"));
+    committe(aendere("src/anrufe/call-finish.ts"));
     erwarteNichtBetroffen(auswahl(aendere("src/billing/kostenarten.ts"), "HEAD^1"), "PR B gegen HEAD^1");
     erwarteBetroffen(auswahl(() => {}, basis), "gegen die Basis vor PR A gezählt");
   });
