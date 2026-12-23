@@ -42,7 +42,6 @@ const WEGE = Object.freeze({
 });
 
 config.voice.elevenLabsToolToken = TOOL_TOKEN;
-config.research.lookupEnabled = true;
 config.research.exaApiKey = EXA_SCHLUESSEL_BEISPIEL;
 config.voice.elevenLabsInbound.initWebhookToken = INIT_TOKEN;
 config.voice.elevenLabsOutbound.agentId = AGENT_ID;

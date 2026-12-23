@@ -90,7 +90,6 @@ async function umgebungAufbauen() {
   process.env.ANTHROPIC_API_KEY = "test-alp10b-key";
   process.env.EXA_API_BASE = `http://127.0.0.1:${exa.address().port}`;
   process.env.EXA_API_KEY = EXA_KEY;
-  process.env.LOOKUP_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
   process.env.THINKING_SIGNAL_ENABLED = "true";
   const calls = [];
@@ -147,35 +146,12 @@ test("AL-P10c-3: die Suchgebuehr deckt die Exa-Preisliste fuer die tatsaechlich 
   );
 });
 
-test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kanal einen Provider", async () => {
+test("AL-P10b-6 (#8549): lookupProviderFor liefert mit Exa-Schluessel und Kontext-Kanal einen Provider, ohne Kontext-Kanal keinen", async () => {
   const call = await store.leseCall("call_alp10b_6");
   assert.equal(call.direction, "outbound");
   assert.equal(call.status, "active");
-  assert.notEqual(await inCall.lookupProviderFor(call), null, "alle Faktoren an");
-  await withConfig("lookupEnabled", false, async () => {
-    assert.equal(config.tenancy.assistantContextEnabled, true);
-    assert.equal(await inCall.lookupProviderFor(call), null, "ohne lookupEnabled");
-  });
+  assert.notEqual(await inCall.lookupProviderFor(call), null, "Schluessel und Kontext-Kanal genuegen");
   await withConfig("assistantContextEnabled", false, async () => {
-    assert.equal(config.research.lookupEnabled, true);
-    assert.equal(await inCall.lookupProviderFor(call), null, "ohne Kontext-Kanal");
-  });
-  assert.notEqual(await inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
-});
-
-test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles andere passt", async () => {
-  const call = await store.leseCall("call_alp10b_6");
-  assert.equal(call.direction, "outbound");
-  assert.equal(call.status, "active");
-  assert.equal(config.research.lookupEnabled, true);
-  assert.equal(config.tenancy.assistantContextEnabled, true);
-  assert.notEqual(await inCall.lookupProviderFor(call), null, "Kontrolle mit lookupEnabled an");
-  await withConfig("lookupEnabled", false, async () => {
-    assert.equal(config.tenancy.assistantContextEnabled, true);
-    assert.equal(await inCall.lookupProviderFor(call), null, "nur lookupEnabled aus");
-  });
-  await withConfig("assistantContextEnabled", false, async () => {
-    assert.equal(config.research.lookupEnabled, true);
     assert.equal(await inCall.lookupProviderFor(call), null, "nur assistantContextEnabled aus");
   });
   assert.notEqual(await inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");

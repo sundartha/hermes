@@ -180,7 +180,7 @@ export const CONFIG_NAMESPACES = Object.freeze({
   metrics: ["metricsEnabled", "logRequestId"],
   telemetry: ["telemetryOtlpUrl", "telemetryOtlpUser", "telemetryOtlpToken", "telemetryInstanceId", "telemetryIntervalMs"],
   privacy: ["retentionDays", "diagnosticRetentionDays", "evidenceRetentionDays"],
-  research: ["researchEnabled", "researchMaxUses", "researchSearchFeeCents", "lookupEnabled", "lookupSearchFeeCents", "exaApiKey", "exaApiBase"],
+  research: ["researchEnabled", "researchMaxUses", "researchSearchFeeCents", "lookupSearchFeeCents", "exaApiKey", "exaApiBase"],
   werkzeug: ["renderApiKey"],
 } as const);
 

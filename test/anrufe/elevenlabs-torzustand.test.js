@@ -5,7 +5,6 @@ import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-process.env.LOOKUP_ENABLED = "true";
 process.env.EXA_API_KEY = "exa-test-key-torzustand";
 const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
