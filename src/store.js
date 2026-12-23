@@ -372,7 +372,6 @@ export const {
   resolveTenant,
   bindSubToTenant,
   ensureTenant,
-  recordUsageEvent,
   gebuchteSprachminuten,
   gebuchteNummernmonate,
   offeneSprachminuten,
