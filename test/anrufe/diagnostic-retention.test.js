@@ -214,7 +214,7 @@ test("P2b-10 (rot vor Fix): allowSummaries=false (summarizeCall->null) OHNE diag
   assert.deepEqual(store.purged, [call.id]);
 });
 
-test("P2b-11: allowSummaries=false + diagnostic=true -> Purge unterbleibt", async () => {
+test("#8555: allowSummaries=false + diagnostic=true -> Transkript wird trotzdem gepurgt", async () => {
   const call = seedCall({
     status: "completed",
     diagnostic: true,
@@ -222,7 +222,7 @@ test("P2b-11: allowSummaries=false + diagnostic=true -> Purge unterbleibt", asyn
   });
   const { callFinish, store } = makeHarness({ call, summarizeCall: async () => null });
   await callFinish.finishCall(call);
-  assert.deepEqual(store.purged, []);
+  assert.deepEqual(store.purged, [call.id]);
 });
 
 test("P2b-12: diagnostic=true, aber DIAGNOSTIC_RETENTION_DAYS=0 -> Purge laeuft trotzdem (fail-closed)", async () => {
