@@ -10,6 +10,8 @@ import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 const GRENZE = { timeout: 20_000 };
 const KUNDE = "t_tausch_db";
 const ANDERER_KUNDE = "t_tausch_db_anderer";
+const NEUER_KUNDE = "t_tausch_db_neu";
+const BETREIBER = "owner";
 const ALT_ID = "num_tausch_db_alt";
 const ERSATZ_ID = "num_tausch_db_ersatz";
 const ALT_E164 = "+4915799990077";
@@ -22,6 +24,7 @@ const KANDIDATEN_GEFUNDEN = "[kundennummern]";
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
 const KUNDE_ANLEGEN = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
+const KUNDE_ANLEGEN_FALLS_NEU = `${KUNDE_ANLEGEN} ON CONFLICT DO NOTHING`;
 const KUNDE_SPERREN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1 WHERE id = $1";
 const NUMMERN_DES_KUNDEN = "SELECT id, status, e164 FROM number WHERE tenant_id = $1 ORDER BY id";
 const SPUREN_DES_KUNDEN = "SELECT number_id, attempts FROM provisioning_job WHERE tenant_id = $1 AND kind = 'number_swap' ORDER BY id";
@@ -72,7 +75,7 @@ function transaktionenDerServerNichtVerschraenken(runner, arbeit) {
 }
 
 function gestoerterLaeufer(runner) {
-  const stoerung = { alles: false, nummernLesen: false, kandidatenGefunden: false, nachKandidaten: null, nachGescheitertemErsatzGelesen: null };
+  const stoerung = { alles: false, nummernLesen: false, kandidatenGefunden: false, nachKandidaten: null, kunde: null, nachGescheitertemErsatzGelesen: null };
   const eingreifenNachGescheitertemErsatz = async (antwort) => {
     const eingriff = stoerung.kandidatenGefunden ? stoerung.nachGescheitertemErsatzGelesen : null;
     if (!eingriff || !antwort.rows?.some((zeile) => zeile.id === ERSATZ_ID && zeile.status === "failed")) return;
@@ -93,6 +96,7 @@ function gestoerterLaeufer(runner) {
             }
             if (stoerung.alles) throw new Error("Datenbank antwortet nicht");
             if (stoerung.nummernLesen && NUMMERN_LESEN.test(text)) throw new Error("Datenbank antwortet nicht");
+            if (stoerung.kunde && werte?.includes(stoerung.kunde)) throw new Error("Daten dieses Kunden nicht lesbar");
             const antwort = await client.query(text, werte);
             await eingreifenNachGescheitertemErsatz(antwort);
             return antwort;
@@ -128,6 +132,7 @@ async function serverStarten(runner) {
   return {
     stoerung,
     tausche: (provisioner, maxNumbers) => runNummerntausch(optionen(provisioner, maxNumbers)),
+    speichern: () => store.nummernSichern(KUNDE),
     starte: (provisioner, maxNumbers) => starteNummerntausch(optionen(provisioner, maxNumbers)),
     ergebnisse: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch] tenant=")).map((zeile) => zeile.split("ergebnis=")[1]),
   };
@@ -154,6 +159,7 @@ async function datenbankMitAlterNummer(t) {
     alteNummer: async () => (await alsKunde(NUMMERN_DES_KUNDEN, [KUNDE])).find(({ id }) => id === ALT_ID),
     ersatzNummern: async () => (await alsKunde(NUMMERN_DES_KUNDEN, [KUNDE])).filter(({ id }) => id !== ALT_ID),
     altFreigeben: () => alsKunde(FREIGEBEN, [ALT_ID]),
+    kundeAnlegen: (kunde) => alsKunde(KUNDE_ANLEGEN_FALLS_NEU, [kunde], kunde),
     kundeSperren: () => alsKunde(KUNDE_SPERREN, [KUNDE]),
     ersatzAktivierenWieServerA: () => alsKunde(ERSATZ_AKTIVIEREN, [ERSATZ_ID, ERSATZ_E164_VON_A]),
     ersatzVonServerA: async ({ status, e164 = null, anspruchSekunden = null }) => {
@@ -313,4 +319,76 @@ test("Aktiviert Server A die Ersatznummer, während B den Tausch fortsetzen will
   assert.equal(aktiviert, true, "Aufbau: A hat aktiviert, nachdem B den Ersatz beim Anfordern als failed gelesen hat");
   assert.deepEqual(spur.bestellungen, [], "B bestellt keine zweite Nummer für einen Ersatz, den A schon aktiviert hat");
   assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "active", e164: ERSATZ_E164_VON_A }], "die von A aktivierte Ersatznummer bleibt aktiv und behält ihre Rufnummer");
+});
+
+test("Hat die Ersatznummer schon eine Rufnummer, ist aber noch nicht aktiv, kauft der Tausch keine zweite, sondern meldet manuell", GRENZE, async (t) => {
+  const welt = await datenbankMitAlterNummer(t);
+  const serverB = await welt.starten();
+  await welt.ersatzVonServerA({ status: "provisioning", e164: ERSATZ_E164 });
+  const { spur, provisioner } = anbieter();
+
+  await serverB.tausche(provisioner);
+
+  assert.deepEqual(serverB.ergebnisse(), ["manuell"]);
+  ohneAnbieter(spur);
+  assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "provisioning", e164: ERSATZ_E164 }], "die Ersatznummer ist unverändert");
+  assert.deepEqual(await welt.spuren(), [{ number_id: ERSATZ_ID, attempts: 1 }], "es zählt kein weiterer Versuch");
+});
+
+const NACHBARN_OHNE_TAUSCHBEDARF = [
+  { wer: "ein Kunde mit aktiver +1-Nummer", kunde: ANDERER_KUNDE, e164: "+12025550201", status: "active" },
+  { wer: "ein Kunde mit freigegebener +49-Nummer", kunde: ANDERER_KUNDE, e164: "+4915799990078", status: "released" },
+  { wer: "der Betreiber mit aktiver +49-Nummer", kunde: BETREIBER, e164: "+4915799990079", status: "active" },
+];
+
+for (const { wer, kunde, e164, status } of NACHBARN_OHNE_TAUSCHBEDARF)
+  test(`Nicht lesbare Daten eines Nachbarn ohne Tauschbedarf halten den Tausch der anderen nicht auf: ${wer}`, GRENZE, async (t) => {
+    const welt = await datenbankMitAlterNummer(t);
+    await welt.kundeAnlegen(kunde);
+    await nummerEinfuegen(welt.db, { id: "num_nachbar", tenantId: kunde, e164, status, providerNumberId: "pn_nachbar" });
+    const serverB = await welt.starten();
+    const { provisioner } = anbieter();
+    serverB.stoerung.kunde = kunde;
+
+    await serverB.starte(provisioner);
+
+    assert.deepEqual(serverB.ergebnisse(), ["ersatz_aktiv"], "genau der Kunde mit Tauschbedarf wird getauscht");
+  });
+
+test("Lehnt der Anbieter jede Bestellung ab, bleibt es über zwei Server bei drei Kaufversuchen, auch wenn der erste Server seinen älteren Stand speichert", GRENZE, async (t) => {
+  const welt = await datenbankMitAlterNummer(t);
+  const serverA = await welt.starten();
+  const serverB = await welt.starten();
+  let bestellungen = 0;
+  const provisioner = {
+    ...anbieter().provisioner,
+    async orderNumber() {
+      bestellungen += 1;
+      throw new Error("Bestellung abgelehnt");
+    },
+  };
+
+  await serverA.tausche(provisioner);
+  await serverB.tausche(provisioner);
+  await serverB.tausche(provisioner);
+  await serverA.speichern();
+  await serverA.tausche(provisioner);
+
+  assert.equal(bestellungen, 3, "nach drei abgelehnten Bestellungen wird nicht weiter bestellt");
+  assert.deepEqual((await welt.spuren()).map(({ attempts }) => attempts), [3]);
+  assert.deepEqual(serverA.ergebnisse(), ["kauf_fehlgeschlagen", "manuell"]);
+});
+
+test("Ein Kunde, der erst nach dem Start des Servers in die Datenbank kam, wird getauscht", GRENZE, async (t) => {
+  const welt = await datenbankMitAlterNummer(t);
+  await welt.altFreigeben();
+  const serverB = await welt.starten();
+  await welt.kundeAnlegen(NEUER_KUNDE);
+  await nummerEinfuegen(welt.db, { id: "num_neuer_kunde", tenantId: NEUER_KUNDE, e164: "+4915799990080", country: "DE", providerNumberId: "pn_neuer_kunde" });
+  const { spur, provisioner } = anbieter();
+
+  await serverB.starte(provisioner);
+
+  assert.deepEqual(serverB.ergebnisse(), ["ersatz_aktiv"]);
+  assert.equal(spur.bestellungen.length, 1, "genau eine Bestellung beim Anbieter");
 });

@@ -16,7 +16,7 @@ import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 let beleg, ops, makePgStore, speicherBereiche, NUMBER_STATUS, BOOTSTRAP, pfad;
 
 before(async () => {
-  beleg = await import("../../src/elevenlabs/inbound-trunk-beleg.ts");
+  beleg = await import("../../src/nummern/eingang.ts");
   pfad = await import("../../src/begriffe/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));

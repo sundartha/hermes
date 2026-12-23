@@ -330,6 +330,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     uhr: Object.freeze({
       anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
       vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
+      stellen: (zeitpunkt) => frageKind(child, { art: "uhrStellen", zeitpunkt }),
     }),
     anfragen: Object.freeze({
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),

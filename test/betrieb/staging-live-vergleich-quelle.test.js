@@ -6,7 +6,8 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { VERGLEICH_LINKS_STATUS_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { ANRUFE_KOPF, STATUS_PATH } from "../../src/routes/intern-status.js";
+import { STATUS_PATH } from "../../src/begriffe/betriebswege.ts";
+import { ANRUFE_KOPF } from "../../src/routes/intern-status.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SKRIPT = join(REPO, "scripts", "staging-live-vergleich.mjs");

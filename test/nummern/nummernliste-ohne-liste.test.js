@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { elevenlabsNummern } from "../../src/elevenlabs/nummern-port.ts";
+import { elevenlabsNummern } from "../../src/nummern/eingang.ts";
 import { withFetch } from "../helpers.js";
 
 const EL_OUTBOUND = Object.freeze({ apiKey: "xi_test_key", apiBase: "https://api.elevenlabs.io", agentId: "agent_x" });

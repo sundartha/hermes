@@ -267,12 +267,15 @@ export function sende429WennGesperrt(res: Response, { allowed, retryAfterS }: Tr
 const keyByIp = (req: Request): string | undefined => req.ip;
 
 export function createRateLimiter(
-  limitPerMin: number,
-  { schluessel = keyByIp }: { schluessel?: (req: Request) => string | undefined } = {},
+  limitJeFenster: number,
+  {
+    schluessel = keyByIp,
+    windowMs = RATE_WINDOW_MS,
+  }: { schluessel?: (req: Request) => string | undefined; windowMs?: number } = {},
 ): (req: Request, res: Response, next: NextFunction) => void {
   const rateHit = makeFixedWindowCounter({
-    windowMs: RATE_WINDOW_MS,
-    limit: limitPerMin,
+    windowMs,
+    limit: limitJeFenster,
     sweepMs: RATE_SWEEP_INTERVAL_MS,
   });
 

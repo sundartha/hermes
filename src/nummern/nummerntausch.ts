@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { provisionNumber } from "./onboarding.ts";
 import { kaufeUnterAnspruch, type Nummernkauf } from "./provisioning.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
-import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
+import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
 import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store.js";
 import type { Ergebnis } from "../utils/ergebnis.ts";
