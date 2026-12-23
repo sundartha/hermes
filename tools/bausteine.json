@@ -3,7 +3,7 @@
     ["basis"],
     ["begriffe"],
     ["konfiguration"],
-    ["mail", "sperrdaten"],
+    ["sperrdaten"],
     ["texte"],
     ["speicher"],
     [
@@ -29,19 +29,13 @@
         "src/abschalten.js",
         "src/abschaltweiche.js",
         "src/zeitsteuerung.js",
-        "src/lebenszeichen.js",
-        "src/lebenszeichen-regeln.js",
         "src/app.js",
         "src/wiring/web-login.js",
         "src/mcp-server.js",
-        "src/process-guards.js",
-        "src/mail-boot-probe.js"
+        "src/process-guards.js"
       ],
       "eingaenge": [],
       "nutzt": [],
-      "fachlogik": [
-        "^src/lebenszeichen-regeln\\.[jt]s$"
-      ],
       "importiertJedeDatei": true
     },
     {
@@ -145,13 +139,6 @@
       "nutzt": []
     },
     {
-      "baustein": "mail",
-      "zweck": "Mailversand über Brevo und SMTP.",
-      "quellen": ["src/brevo-mail.js", "src/smtp-mail.js"],
-      "eingaenge": ["src/brevo-mail.js", "src/smtp-mail.js"],
-      "nutzt": []
-    },
-    {
       "baustein": "sperrdaten",
       "zweck": "Erkennen und Maskieren eingeschränkter Daten.",
       "quellen": ["src/restricted-data.ts"],
@@ -163,21 +150,25 @@
     },
     {
       "baustein": "betrieb",
-      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe).",
+      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP und das Lebenszeichen.",
       "quellen": [
+        "src/betrieb/",
+        "src/brevo-mail.js",
+        "src/smtp-mail.js",
+        "src/mail-boot-probe.js",
+        "src/lebenszeichen.js",
+        "src/lebenszeichen-regeln.js",
         "src/routes/api-deploy-info.js",
         "src/routes/bearer-schluessel.js",
         "src/routes/intern-anrufe-laufend.js",
         "src/routes/intern-anrufpause.js",
         "src/routes/intern-status.js"
       ],
-      "eingaenge": [
-        "src/routes/bearer-schluessel.js",
-        "src/routes/intern-anrufe-laufend.js",
-        "src/routes/intern-anrufpause.js",
-        "src/routes/intern-status.js"
-      ],
-      "nutzt": []
+      "eingaenge": ["src/betrieb/eingang.ts"],
+      "nutzt": [],
+      "fachlogik": [
+        "^src/lebenszeichen-regeln\\.[jt]s$"
+      ]
     },
     {
       "baustein": "rueckfrage",
@@ -362,7 +353,7 @@
     "^src/store\\.[jt]s$",
     "^src/config\\.[jt]s$",
     "^src/boot-guard\\.[jt]s$",
-    "^src/lebenszeichen\\.[jt]s$",
+    "^src/betrieb/eingang\\.ts$",
     "^src/(telephony|elevenlabs|geo|llm|research|ui)/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
