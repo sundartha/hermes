@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
-import { reattachActiveCall } from "../../src/telephony/reattach.ts";
+import { reattachActiveCall } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall } from "../helpers.js";
