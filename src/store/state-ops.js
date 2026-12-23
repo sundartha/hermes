@@ -1,6 +1,5 @@
 import crypto from "crypto";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import { defaultSettings } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -886,21 +885,12 @@ export function callMemoryAllowed(settings, e164) {
   return Boolean(e164) && settings.allowCallMemory === true;
 }
 
-function memoryCandidates(state, tenantId, e164) {
-  return state.calls.filter((call) => call.tenantId === tenantId && call.direction === "outbound" && call.to === e164);
-}
-
 export function memoryEntries(calls) {
   return [...calls]
     .sort((neuer, aelter) => (neuer.startedAt < aelter.startedAt ? 1 : neuer.startedAt > aelter.startedAt ? -1 : 0))
     .map(memoryEntryOf)
     .filter(Boolean)
     .slice(0, MEMORY_MAX_CALLS);
-}
-
-export function counterpartyMemory(state, tenantId, e164) {
-  if (!callMemoryAllowed(state.settings?.[tenantId] ?? defaultSettings(), e164)) return [];
-  return memoryEntries(memoryCandidates(state, tenantId, e164));
 }
 
 function memoryEntryOf(call) {
