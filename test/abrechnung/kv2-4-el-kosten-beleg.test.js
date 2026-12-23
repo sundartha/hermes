@@ -417,6 +417,7 @@ test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeu
 
 test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
+  await speicher.persistCall(call.id);
   const vorherUsage = JSON.parse(JSON.stringify(await speicher.usageOf(BOOTSTRAP)));
   const outbound = await outboundFactory(speicher);
   await mitAttrappe(
