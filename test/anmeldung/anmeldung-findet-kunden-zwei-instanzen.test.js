@@ -153,7 +153,7 @@ test("6c: kann B die Zuordnung der Anmeldung nicht lesen, antwortet B 503 und gi
     try {
       const ueberApi = await exportFuer(b, "sub-6c-lesefehler");
       assert.equal(ueberApi.status, HTTP_UNAVAILABLE, `ohne lesbare Zuordnung kein Zugriff: ${JSON.stringify(ueberApi.koerper)}`);
-      assert.equal(ueberApi.koerper?.tenantId, undefined, "keine Kundendaten in der Antwort");
+      assert.deepEqual(ueberApi.koerper, { error: "tenant_lookup_failed" }, "die Antwort nennt nur die Kennung tenant_lookup_failed, keine Kundendaten");
 
       const ueberMcp = await mcpWerkzeugFuer(b, idp, "sub-6c-lesefehler");
       assert.equal(ueberMcp.status, HTTP_UNAVAILABLE, `MCP ohne lesbare Zuordnung: ${await ueberMcp.text()}`);
