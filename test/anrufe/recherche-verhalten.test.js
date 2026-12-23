@@ -189,37 +189,37 @@ test("Suche im Gespraech: nur mit Schalter, Mandantenrecht und Schluessel", () =
   });
 });
 
-test("ElevenLabs-Suche: nur fuer aktive ausgehende Anrufe mit Mandantenrecht", () => {
-  withConfigOverrides(LOOKUP_AN, () => {
+test("ElevenLabs-Suche: nur fuer aktive ausgehende Anrufe mit Mandantenrecht", async () => {
+  await withConfigOverrides(LOOKUP_AN, async () => {
     const darf = profil(true);
-    assert.notEqual(registry.elevenLabsLookupProviderFor(aktiverAusruf(), darf), null);
-    assert.equal(registry.elevenLabsLookupProviderFor(aktiverAusruf(), profil(false)), null);
+    assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf(), darf), null);
+    assert.equal(await registry.elevenLabsLookupProviderFor(aktiverAusruf(), profil(false)), null);
     assert.equal(
-      registry.elevenLabsLookupProviderFor(aktiverAusruf(), () => null),
+      await registry.elevenLabsLookupProviderFor(aktiverAusruf(), () => null),
       null,
     );
     assert.equal(
-      registry.elevenLabsLookupProviderFor(aktiverAusruf({ direction: "inbound" }), darf),
+      await registry.elevenLabsLookupProviderFor(aktiverAusruf({ direction: "inbound" }), darf),
       null,
     );
     assert.equal(
-      registry.elevenLabsLookupProviderFor(aktiverAusruf({ status: "completed" }), darf),
+      await registry.elevenLabsLookupProviderFor(aktiverAusruf({ status: "completed" }), darf),
       null,
     );
-    assert.equal(registry.elevenLabsLookupProviderFor(undefined, darf), null);
+    assert.equal(await registry.elevenLabsLookupProviderFor(undefined, darf), null);
   });
 });
 
-test("ElevenLabs-Suche: hoechstens zwei Abfragen je Anruf", () => {
+test("ElevenLabs-Suche: hoechstens zwei Abfragen je Anruf", async () => {
   assert.equal(registry.LOOKUP_MAX_PER_CALL, 2);
-  withConfigOverrides(LOOKUP_AN, () => {
+  await withConfigOverrides(LOOKUP_AN, async () => {
     const darf = profil(true);
     const mitLog = (n) => aktiverAusruf({ lookupLog: new Array(n).fill({}) });
-    assert.equal(registry.elevenLabsLookupAvailableFor(aktiverAusruf(), darf), true);
-    assert.equal(registry.elevenLabsLookupAvailableFor(mitLog(1), darf), true);
-    assert.equal(registry.elevenLabsLookupAvailableFor(mitLog(2), darf), false);
-    assert.equal(registry.elevenLabsLookupAvailableFor(mitLog(3), darf), false);
-    assert.equal(registry.elevenLabsLookupAvailableFor(mitLog(0), profil(false)), false);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(aktiverAusruf(), darf), true);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(1), darf), true);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(2), darf), false);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(3), darf), false);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(0), profil(false)), false);
   });
 });
 

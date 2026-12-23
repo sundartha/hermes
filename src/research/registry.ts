@@ -13,6 +13,7 @@ interface LookupAnruf {
 
 type ProfilLeser = (tenantId: string | undefined) => unknown;
 
+
 const RESEARCH_PROVIDER = Object.freeze({
   ANTHROPIC_WEB_SEARCH: "anthropic_web_search",
   EXA_SEARCH: "exa_search",
@@ -43,15 +44,15 @@ export function inCallSearchProvider({ tenantAllows }: { tenantAllows: boolean }
 
 export const LOOKUP_MAX_PER_CALL = 2;
 
-export function elevenLabsLookupProviderFor(call: LookupAnruf | null | undefined, resolveProfile: ProfilLeser): typeof exaSearch | null {
+export async function elevenLabsLookupProviderFor(call: LookupAnruf | null | undefined, resolveProfile: ProfilLeser): Promise<typeof exaSearch | null> {
   if (call?.direction !== "outbound") return null;
   if (call.status !== ANRUF_AKTIV) return null;
   return inCallSearchProvider({
-    tenantAllows: Reflect.get(Object(resolveProfile(call.tenantId)), "allowLookup") === true,
+    tenantAllows: Reflect.get(Object(await resolveProfile(call.tenantId)), "allowLookup") === true,
   });
 }
 
-export function elevenLabsLookupAvailableFor(call: LookupAnruf | null | undefined, resolveProfile: ProfilLeser): boolean {
-  if (elevenLabsLookupProviderFor(call, resolveProfile) === null) return false;
+export async function elevenLabsLookupAvailableFor(call: LookupAnruf | null | undefined, resolveProfile: ProfilLeser): Promise<boolean> {
+  if ((await elevenLabsLookupProviderFor(call, resolveProfile)) === null) return false;
   return elevenLabsLookupCount(call) < LOOKUP_MAX_PER_CALL;
 }

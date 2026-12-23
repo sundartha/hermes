@@ -95,7 +95,7 @@ interface Speicher {
   getCall(callId: string): Anruf | null | undefined;
   leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
-  resolveProfile: (tenantId: string | undefined) => unknown;
+  resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
   countCallLookup(callId: string): Promise<number>;
 }
@@ -233,12 +233,12 @@ function denyBoundCall({
 
 const ABGEHOLT = z.object({ facts: z.array(z.string()) });
 
-function klingelAntwortZustellbar(call: Anruf, store: Speicher): boolean {
+async function klingelAntwortZustellbar(call: Anruf, store: Speicher): Promise<boolean> {
   const zustellbar = z.array(z.unknown()).parse(zustellbareKlingelAntwort(call));
   return (
     call.direction === "outbound" &&
     zustellbar.length > 0 &&
-    consultAllowedForCall(call, store.resolveProfile(call.tenantId))
+    consultAllowedForCall(call, await store.resolveProfile(call.tenantId))
   );
 }
 
@@ -249,7 +249,7 @@ async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<stri
 async function lieferKlingelAntwort(
   { call, res, store }: { call: Anruf; res: Response; store: Speicher },
 ): Promise<boolean> {
-  if (!klingelAntwortZustellbar(call, store)) return false;
+  if (!(await klingelAntwortZustellbar(call, store))) return false;
   const facts = await klingelAntwortAbholen(call, store);
   if (!facts.length) return false;
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
@@ -268,7 +268,7 @@ async function wartetAufKlingelRueckfrage(
   },
 ): Promise<boolean> {
   if (call.direction !== "outbound" || !klingelRueckfrageWartbar(call)) return false;
-  if (!consultAllowedForCall(call, store.resolveProfile(call.tenantId))) return false;
+  if (!consultAllowedForCall(call, await store.resolveProfile(call.tenantId))) return false;
   const consultId = z.string().nullable().parse(await speicherBereiche(store).rueckfrage.claimOpeningWait(call.id));
   if (!consultId) return false;
   const outcome = await onOpeningAwaited({ callId: call.id, consultId });
@@ -425,7 +425,7 @@ async function handleLookup(
     });
   const call = bindung.call;
 
-  const provider = elevenLabsLookupProviderFor(call, store.resolveProfile);
+  const provider = await elevenLabsLookupProviderFor(call, store.resolveProfile);
   if (!provider)
     return denyBoundCall({
       res,
@@ -487,10 +487,10 @@ export function makeElevenLabsWebhookRoutes({
 }): Router {
   const router = Router();
 
-  function consultAllowed(call: Anruf): boolean {
+  async function consultAllowed(call: Anruf): Promise<boolean> {
     return (
       config.tenancy.inCallConsultEnabled === true &&
-      consultAllowedForCall(call, store.resolveProfile(call.tenantId)) &&
+      consultAllowedForCall(call, await store.resolveProfile(call.tenantId)) &&
       call.direction === "outbound" &&
       consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
     );
@@ -518,7 +518,7 @@ export function makeElevenLabsWebhookRoutes({
 
     if (await klingelWegBedient({ call, res, store, onOpeningAwaited })) return undefined;
 
-    if (!consultAllowed(call))
+    if (!(await consultAllowed(call)))
       return denyBoundCall({
         res,
         tag: CONSULT_LOG_TAG,
