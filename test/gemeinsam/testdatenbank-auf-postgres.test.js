@@ -13,11 +13,16 @@ const PGLITE_TESTS = fileURLToPath(new URL("./pglite-helfer.test.js", import.met
 const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
 const NUR_POSTGRES = { [SCHALTER]: "postgres" };
+const HOECHSTDAUER_TESTS = fileURLToPath(new URL("../anrufe/hoechstdauer-gedeckelte-endzeit.test.js", import.meta.url));
+const GESTELLT_MS = Date.parse("2031-05-04T03:02:01.234Z");
+const SPAETER_MS = Date.parse("2031-05-04T05:02:01.567Z");
+const alleZeiten = (ms) => ({ jetzt: ms, uhr: ms, spaltenwert: ms, in_funktion: ms });
 
 function umgebungMit(zusatz) {
   const umgebung = { ...process.env, NODE_ENV: "test", ...zusatz };
   delete umgebung.NODE_TEST_CONTEXT;
   delete umgebung.__STRYKER_ACTIVE_MUTANT__;
+  delete umgebung.HERMES_TESTDATENBANK_PROZESS;
   return Object.fromEntries(Object.entries(umgebung).filter(([, wert]) => wert !== undefined));
 }
 
@@ -64,6 +69,7 @@ async function testprozess(t, zusatz = NUR_POSTGRES) {
   }
   await Promise.race([once(kind, "message", { signal: t.signal }), vorzeitig]);
   return {
+    nummer: kind.pid,
     frage,
     abschiessen,
     async beenden() {
@@ -106,6 +112,28 @@ async function bisNiemandVerbundenIst(t, adresse, name) {
 async function vorlagenLoeschen(adresse, namen) {
   for (const name of namen) await mitVerbindung(adresse, (verbindung) => verbindung.query(`DROP DATABASE IF EXISTS "${name}"`));
 }
+
+function proberolle(t, adresse, zweck) {
+  const rolle = `hermes_probe_${zweck}_${process.pid}`;
+  const datenbanken = [];
+  t.after(() =>
+    mitVerbindung(adresse, async (verbindung) => {
+      for (const name of datenbanken) await verbindung.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      await verbindung.query(`DROP ROLE IF EXISTS ${rolle}`);
+    }),
+  );
+  const oeffnen = async (prozess) => datenbanken.push(await prozess.frage("oeffnen"));
+  return { rolle, oeffnen };
+}
+
+const rolleBenutzen = (rolle) => `CREATE ROLE ${rolle} NOLOGIN NOSUPERUSER NOBYPASSRLS; -- CREATE ROLE im Kommentar
+  CREATE TABLE eigentum (wert text);
+  GRANT SELECT, INSERT ON eigentum TO ${rolle};
+  SET ROLE ${rolle};
+  INSERT INTO eigentum VALUES ('DROP ROLE; bleibt Text');
+  SELECT current_user::text AS rolle, wert FROM eigentum`;
+
+const vorhandeneRollen = (adresse, rolle) => abfrage(adresse, "SELECT rolname FROM pg_roles WHERE rolname = $1", [rolle]);
 
 const mitPostgres = (name, arbeit) =>
   test(name, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -222,22 +250,115 @@ mitPostgres("Gleiche Schlüsselteile teilen eine Vorlage, andere bekommen eine e
   assert.deepEqual(await vorhandene(adresse, [mutant.vorlage]), new Set(), "der Prozess löscht die Vorlage des Mutanten am Ende selbst");
 });
 
-mitPostgres("Rollenbefehle lehnt die Testhilfe ab, und auf dem Server entsteht keine Rolle", async (t, adresse) => {
-  const rolle = `hermes_probe_${process.pid}`;
+mitPostgres("Hermes im Kindprozess läuft auf Postgres in einer Datenbank mit der Nummer des Testprozesses", async (t) => {
+  const prozess = await testprozess(t);
+  assert.match(await prozess.frage("hermesImKind"), new RegExp(`^hermes_pg_${prozess.nummer}_[0-9a-f]+$`));
+  await prozess.beenden();
+});
+
+mitPostgres("Mit vorgestellter Uhr endet und bucht Hermes einen Anruf auf Postgres genau wie auf PGlite", async () => {
+  const { code, ausgabe, bestanden, uebersprungen } = await testdateiLaufenLassen(HOECHSTDAUER_TESTS, NUR_POSTGRES);
+  assert.equal(code, 0, ausgabe);
+  assert.deepEqual({ bestanden, uebersprungen }, { bestanden: 2, uebersprungen: 0 }, ausgabe);
+});
+
+mitPostgres("Verstellt ein Test die Uhr, zeigt Postgres überall genau diese Zeit und danach wieder die echte", async (t, adresse) => {
   const prozess = await testprozess(t);
   await prozess.frage("oeffnen");
-  for (const befehl of [`CREATE ROLE ${rolle}`, `create user ${rolle}`, "ALTER ROLE postgres CONNECTION LIMIT -1", `DROP ROLE IF EXISTS ${rolle}`]) {
-    for (const meldung of await prozess.frage("abgelehnt", { befehl })) assert.match(meldung ?? `ausgeführt: ${befehl}`, /Rollen gelten auf Postgres für den ganzen Server/);
+  const echteZeit = async () => Number((await abfrage(adresse, "SELECT floor(extract(epoch FROM clock_timestamp()) * 1000) AS ms"))[0].ms);
+  const vorher = await echteZeit();
+  const { gestellt, vorgestellt, zurueckgestellt } = await prozess.frage("verstellteUhr", { ms: GESTELLT_MS, spaeterMs: SPAETER_MS });
+  const nachher = await echteZeit();
+  assert.deepEqual(gestellt, alleZeiten(GESTELLT_MS));
+  assert.deepEqual(vorgestellt, alleZeiten(SPAETER_MS));
+  for (const [stelle, ms] of Object.entries(zurueckgestellt)) assert.ok(ms >= vorher && ms <= nachher, `${stelle}: ${ms} liegt nicht zwischen ${vorher} und ${nachher}`);
+  await prozess.beenden();
+});
+
+mitPostgres("Geht die Uhr in einer Transaktion vor, bleibt now() auf deren Beginn und clock_timestamp() geht mit", async (t) => {
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  const { innen, ausloeser, abgebrochen, danach } = await prozess.frage("uhrInTransaktion", { ms: GESTELLT_MS, spaeterMs: SPAETER_MS });
+  assert.deepEqual(innen, { ...alleZeiten(GESTELLT_MS), uhr: SPAETER_MS });
+  assert.match(ausloeser, /division by zero/);
+  assert.match(abgebrochen, /current transaction is aborted/);
+  assert.deepEqual(danach, alleZeiten(SPAETER_MS));
+  await prozess.beenden();
+});
+
+mitPostgres("Zwei Testprozesse legen gleichzeitig dieselbe Rolle an und benutzen sie, auch wenn es sie schon gibt", async (t, adresse) => {
+  const prozesse = await Promise.all([testprozess(t), testprozess(t)]);
+  const { rolle, oeffnen } = proberolle(t, adresse, "gleichzeitig");
+  for (const vorhanden of [[], [{ rolname: rolle }]]) {
+    await Promise.all(prozesse.map(oeffnen));
+    assert.deepEqual(await vorhandeneRollen(adresse, rolle), vorhanden);
+    const ergebnisse = await Promise.all(prozesse.map((prozess) => prozess.frage("ausfuehren", { text: rolleBenutzen(rolle) })));
+    for (const ergebnis of ergebnisse) assert.deepEqual(ergebnis, [[], [], [], [], [], [{ rolle, wert: "DROP ROLE; bleibt Text" }]]);
   }
-  assert.deepEqual(await abfrage(adresse, "SELECT rolname FROM pg_roles WHERE rolname = $1", [rolle]), []);
+  await Promise.all(prozesse.map((prozess) => prozess.beenden()));
+});
+
+mitPostgres("Löscht ein Test eine Rolle, die eine andere Testdatenbank noch benutzt, scheitert keiner von beiden", async (t, adresse) => {
+  const prozesse = await Promise.all([testprozess(t), testprozess(t)]);
+  const { rolle, oeffnen } = proberolle(t, adresse, "geloescht");
+  await Promise.all(prozesse.map(oeffnen));
+  const [loeschend, benutzend] = prozesse;
+  for (const prozess of prozesse) await prozess.frage("ausfuehren", { text: rolleBenutzen(rolle) });
+  const geloescht = await loeschend.frage("ausfuehren", { text: `RESET ROLE; DROP OWNED BY ${rolle}; DROP ROLE ${rolle}; SELECT 'weiter' AS danach` });
+  assert.deepEqual(geloescht, [[], [], [], [{ danach: "weiter" }]]);
+  const weiter = await benutzend.frage("ausfuehren", { text: `RESET ROLE; SET ROLE ${rolle}; SELECT count(*)::int AS zeilen FROM eigentum` });
+  assert.deepEqual(weiter.at(-1), [{ zeilen: 1 }]);
+  await Promise.all(prozesse.map((prozess) => prozess.beenden()));
+});
+
+mitPostgres("Befehle, die auf dem Server andere Läufe träfen, lehnt die Testhilfe ab und ändert dort nichts", async (t, adresse) => {
+  const rechteAnPostgres = () => abfrage(adresse, "SELECT datacl::text FROM pg_database WHERE datname = 'postgres'");
+  const vorher = await rechteAnPostgres();
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  const befehle = [
+    "CREATE ROLE kennzahlen_leser NOLOGIN",
+    'create role "kennzahlen_leser" NOLOGIN',
+    "ALTER ROLE postgres CONNECTION LIMIT -1",
+    "ALTER ROLE kennzahlen_leser CONNECTION LIMIT 2",
+    "DO $$ BEGIN ALTER ROLE postgres CONNECTION LIMIT -1; END $$",
+    "GRANT CONNECT ON DATABASE postgres TO PUBLIC",
+    'GRANT CONNECT ON DATABASE "postgres" TO PUBLIC',
+  ];
+  for (const befehl of befehle) {
+    for (const meldung of await prozess.frage("abgelehnt", { befehl })) assert.match(meldung ?? `ausgeführt: ${befehl}`, /ganzen Server.*kennzahlen_leser.*gehört dort nicht hin.*#8633/s, befehl);
+  }
+  assert.deepEqual(await vorhandeneRollen(adresse, "kennzahlen_leser"), []);
+  assert.deepEqual(await rechteAnPostgres(), vorher);
+  const eigene = await prozess.frage("oeffnen");
+  assert.deepEqual(await prozess.frage("ausfuehren", { text: `GRANT CREATE ON DATABASE "${eigene}" TO PUBLIC` }), [[]], "Rechte an der eigenen Testdatenbank bleiben erlaubt");
+  await prozess.beenden();
+});
+
+mitPostgres("Eine Kopie trennt die Stände ab diesem Moment, wartende Abfragen gelingen und die Sitzung bleibt, wie sie war", async (t, adresse) => {
+  const prozess = await testprozess(t);
+  const { rolle, oeffnen } = proberolle(t, adresse, "kopie");
+  await oeffnen(prozess);
+  const { original, kopie, sitzung } = await prozess.frage("kopieren", { rolle });
+  assert.deepEqual({ original, kopie }, { original: 2, kopie: 3 });
+  assert.deepEqual(sitzung, { rolle, mandant: "mandant-a", abfragefrist: "61s", sperrfrist: "7s" });
+  await prozess.beenden();
+});
+
+mitPostgres("Mit offener Transaktion oder gehaltener Sperre scheitert die Kopie mit dem Grund, und beides besteht weiter", async (t) => {
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  const { transaktion, geschrieben, sperre, nochGehalten } = await prozess.frage("kopierenVerweigert");
+  assert.match(transaktion ?? "kopiert", /Transaktion/);
+  assert.match(sperre ?? "kopiert", /Advisory-Sperre/);
+  assert.deepEqual({ geschrieben, nochGehalten }, { geschrieben: 1, nochGehalten: true });
   await prozess.beenden();
 });
 
 mitPostgres("Was auf Postgres nicht geht, sagt die Testhilfe mit dem Namen der Funktion", async (t) => {
   const prozess = await testprozess(t);
   await prozess.frage("oeffnen");
-  const [clone, dumpDataDir, socketServer] = await prozess.frage("ohnePostgres");
-  assert.match(clone, /^clone .*HERMES_TESTDATENBANK=postgres/);
+  const [dumpDataDir, socketServer] = await prozess.frage("ohnePostgres");
   assert.match(dumpDataDir, /^dumpDataDir .*HERMES_TESTDATENBANK=postgres/);
   assert.match(socketServer, /^pgliteSocketServer .*HERMES_TESTDATENBANK=postgres/);
   await prozess.beenden();
