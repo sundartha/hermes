@@ -93,9 +93,8 @@ function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
 
 function mitschreibenderMeteringStore(belege) {
   return {
-    recordUsageEvent: (ev) => {
+    recordUsageEventBestaetigt: async (ev) => {
       belege.push(ev);
-      return ev;
     },
   };
 }
@@ -162,8 +161,8 @@ test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkum
 
   const microRestVerlauf = [];
   for (let turn = 0; turn < AI_TOKEN_TURNS_COUNT; turn++) {
-    bookTokenUsage({ tenantId: TENANT_AI, callId: "kvp1_call_ai", usage: AI_TOKEN_TURN });
-    microRestVerlauf.push(store.usageOf(TENANT_AI).costMicroCentsRem);
+    await bookTokenUsage({ tenantId: TENANT_AI, callId: "kvp1_call_ai", usage: AI_TOKEN_TURN });
+    microRestVerlauf.push((await store.usageOf(TENANT_AI)).costMicroCentsRem);
   }
   await store.drainFlushes();
 
@@ -191,14 +190,14 @@ test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkum
 
 test("KV-P1-4 research_fee: die Suchgebuehr erreicht NUR das Gate, nie den Ledger", async () => {
   const eventsVorher = await anzahlBelege();
-  const gateVorher = store.usageOf(TENANT_RESEARCH).costCents;
+  const gateVorher = (await store.usageOf(TENANT_RESEARCH)).costCents;
 
-  bookResearchSearchFee({ tenantId: TENANT_RESEARCH, searches: 1 });
-  bookLookupSearchFee({ tenantId: TENANT_RESEARCH });
+  await bookResearchSearchFee({ tenantId: TENANT_RESEARCH, searches: 1 });
+  await bookLookupSearchFee({ tenantId: TENANT_RESEARCH });
   await store.drainFlushes();
 
   const eventsNachher = await anzahlBelege();
-  const gateNachher = store.usageOf(TENANT_RESEARCH).costCents;
+  const gateNachher = (await store.usageOf(TENANT_RESEARCH)).costCents;
 
   assertRowMatchesObservation("research_fee", {
     ledgerWrote: eventsNachher > eventsVorher,
@@ -229,7 +228,7 @@ test("KV-P1-6 number_month: mit gelerntem Preis feuert der Ledger, das Gate blei
   const { recordNumberMonthMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege) });
   const number = makeNumberFixture(TENANT_NUMBER_MONTH);
 
-  const gebucht = recordNumberMonthMeter(number, ANSWERED_AT);
+  const gebucht = recordNumberMonthMeter(number, ANSWERED_AT, []);
 
   assert.ok(gebucht, "mit gelerntem Preis feuert der Ledger - widerlegt eine ledger:false-Deklaration");
   const events = belege.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);

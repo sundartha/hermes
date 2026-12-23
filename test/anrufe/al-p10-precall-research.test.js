@@ -183,11 +183,11 @@ test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebueh
   assert.ok(changed.includes("allowResearch"));
   try {
     nextUsage = { input_tokens: 0, output_tokens: 0 };
-    const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+    const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
     await fetchPrecallBriefing(briefingArgs());
     assert.equal(lastRequest.tools.length, 1, "kein Such-Werkzeug ohne Tenant-Freigabe");
     assert.deepEqual(lastRequest.tool_choice, { type: "tool", name: "hintergrund" });
-    const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+    const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
     assert.equal(after, before, "keine Suchgebuehr ohne aktiven Provider");
   } finally {
     await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
@@ -197,30 +197,30 @@ test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebueh
 
 test("AL-P10-6 Gebuehr im Ledger: server_tool_use=1 -> costCents steigt um genau die Suchgebuehr", async () => {
   nextUsage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 1 } };
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   await fetchPrecallBriefing(briefingArgs());
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   assert.equal(after - before, config.research.researchSearchFeeCents);
 });
 
 test("AL-P10-7 Zaehler=0 -> keine Gebuehr", async () => {
   nextUsage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } };
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   await fetchPrecallBriefing(briefingArgs());
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   assert.equal(after, before);
 });
 
 test("AL-P10-8 Zaehler fehlt -> pessimistisch der harte Deckel (nie 0)", async () => {
   nextUsage = { input_tokens: 0, output_tokens: 0 };
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   await fetchPrecallBriefing(briefingArgs());
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   assert.equal(after - before, config.research.researchMaxUses * config.research.researchSearchFeeCents);
 });
 
-function gateMicroCents() {
-  const usage = store.usageOf(BOOTSTRAP_TENANT_ID);
+async function gateMicroCents() {
+  const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
   return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
 }
 
@@ -228,17 +228,17 @@ test("AL-P10-9 Abbruchpfad: Token-Schaetzung UND Suchgebuehr kommen oben drauf (
   mode = "delay";
   let withoutProviderDelta;
   await withConfig("researchEnabled", false, async () => {
-    const before = gateMicroCents();
+    const before = await gateMicroCents();
     const result = await fetchPrecallBriefing(briefingArgs());
     assert.equal(result, null);
-    withoutProviderDelta = gateMicroCents() - before;
+    withoutProviderDelta = (await gateMicroCents()) - before;
   });
   assert.ok(withoutProviderDelta > 0, "die Token-Schaetzung (AL-P9) bucht weiterhin");
 
-  const before = gateMicroCents();
+  const before = await gateMicroCents();
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null);
-  const withProviderDelta = gateMicroCents() - before;
+  const withProviderDelta = (await gateMicroCents()) - before;
   assert.ok(
     withProviderDelta - withoutProviderDelta >=
       config.research.researchMaxUses * config.research.researchSearchFeeCents * MICRO_CENTS_PER_CENT,
@@ -303,10 +303,10 @@ test("AL-P10-11 Injektions-Fixture: Suchtreffer bleiben in HINTERGRUND, Disclosu
 test("AL-P10-12 pause_turn ist fail-soft: null zurueck, Gebuehr trotzdem gebucht", async () => {
   mode = "pauseTurn";
   nextUsage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 1 } };
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null);
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   assert.equal(after - before, config.research.researchSearchFeeCents);
 });
 
@@ -316,12 +316,12 @@ test("AL-P10-10 Breaker-open bucht nichts (kein Request war raus)", async () => 
     await fetchPrecallBriefing(briefingArgs());
   }
   const beforeCount = requestCount;
-  const beforeUsage = { ...store.usageOf(BOOTSTRAP_TENANT_ID) };
+  const beforeUsage = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null);
   assert.equal(requestCount, beforeCount, "Breaker offen -> KEIN weiterer HTTP-Request");
   assert.deepEqual(
-    store.usageOf(BOOTSTRAP_TENANT_ID),
+    await store.usageOf(BOOTSTRAP_TENANT_ID),
     beforeUsage,
     "Breaker-open darf weder Token- noch Suchgebuehr buchen",
   );

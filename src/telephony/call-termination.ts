@@ -220,11 +220,3 @@ export function persistEndMitErgebnis<Grund extends string | null>({
   };
 }
 
-export function persistEndWithReason<Grund extends string | null>(
-  schritt: Grundvermerk<Grund> & { endCall: EndeSchritt },
-): () => Promise<void> {
-  const mitErgebnis = persistEndMitErgebnis(schritt);
-  return async () => {
-    await mitErgebnis();
-  };
-}

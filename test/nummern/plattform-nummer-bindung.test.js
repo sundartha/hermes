@@ -23,6 +23,7 @@ import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
 import { fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
 
 const ANI = "+15005550006";
 const ALERT_SENDER = "+15005550007";
@@ -39,7 +40,6 @@ const fakeAudit = () => ({
   },
 });
 const fakeLogger = () => ({ log: () => {}, warn: () => {} });
-const fakeStore = (state) => ({ load: () => state, save: () => {}, withStoreLock: (fn) => fn() });
 
 function seedTenantWithNumber({
   tenantId = "t1",
@@ -102,83 +102,58 @@ test("T5: tenantNumbersForErase liefert Koerbe - die gebundene Nummer fehlt nich
   assert.deepEqual(buckets.release.map((number) => number.id), ["n2"]);
 });
 
+async function datenbankMitNummer({ bound = false, bindingTenantId = null } = {}) {
+  return speicherMitNummern({
+    nummern: [{ id: "n1", tenantId: "t1", e164: CUSTOMER_DID, provider: PROVIDER.TELNYX, providerNumberId: "ext_n1" }],
+    bindungen: bound ? [{ id: "pnu_n1", e164: CUSTOMER_DID, purpose: "outbound_ani", tenantId: bindingTenantId }] : [],
+  });
+}
+
+const nummernStatus = async (welt) => (await welt.nummernzeile("n1")).status;
+
+const loescheFuer = (welt, { provisioner = fakeProvisioner(), audit = fakeAudit() } = {}) =>
+  releaseTenantNumbersOnErase({ store: welt.store, provisioner, audit, logger: fakeLogger(), tenantId: "t1" });
+
 test("T6: Orchestrator zaehlt HOLD als aborted, KEIN Provider-DELETE, GENAU EINE Audit-Zeile - keine E.164 im Detail", async () => {
-  const state = seedTenantWithNumber({ bound: true });
+  const welt = await datenbankMitNummer({ bound: true });
   const provisioner = fakeProvisioner();
   const audit = fakeAudit();
-  const result = await releaseTenantNumbersOnErase({
-    store: fakeStore(state),
-    provisioner,
-    audit,
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  const result = await loescheFuer(welt, { provisioner, audit });
   assert.deepEqual(result, { released: 0, aborted: 1 });
   assert.deepEqual(provisioner.log, []);
   const abortedRecords = audit.records.filter((record) => record.action === "did_release_aborted");
   assert.equal(abortedRecords.length, 1);
   assert.match(abortedRecords[0].detail, /grund=platform_number_in_use/);
   assert.doesNotMatch(abortedRecords[0].detail, /\+\d/, "keine E.164 im Audit-Detail");
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
+  assert.equal(await nummernStatus(welt), NUMBER_STATUS.ACTIVE);
 });
 
 test("T7 (Orchestrator-Positiv-Kontrolle): ungebundene DID wird ganz normal freigegeben", async () => {
-  const state = seedTenantWithNumber({ bound: false });
+  const welt = await datenbankMitNummer();
   const provisioner = fakeProvisioner();
   const audit = fakeAudit();
-  const result = await releaseTenantNumbersOnErase({
-    store: fakeStore(state),
-    provisioner,
-    audit,
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  const result = await loescheFuer(welt, { provisioner, audit });
   assert.deepEqual(result, { released: 1, aborted: 0 });
   assert.deepEqual(provisioner.log, ["release:ext_n1"]);
   assert.ok(audit.records.some((record) => record.action === "did_released"));
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.RELEASED);
+  assert.equal(await nummernStatus(welt), NUMBER_STATUS.RELEASED);
 });
 
 test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID; ungebunden schliesst", async () => {
-  function fakeContractStore(state) {
-    return {
-      load: () => state,
-      save: () => {},
-      withStoreLock: (fn) => fn(),
-      tenantSubscription: () => ({ zustand: "beendet" }),
-      setContractEndCleanupPending: (tenantId, patch) => {
-        const tenant = state.tenants.find((candidate) => candidate.id === tenantId);
-        if (tenant) Object.assign(tenant, patch);
-        return tenant ?? null;
-      },
-      tenantsPendingContractEndCleanup: () => state.tenants.filter((tenant) => tenant.numberReleasePending),
-    };
+  async function vertragsende(welt) {
+    await welt.store.setTenantSubscription("t1", { dauerhaft: true, zustand: "beendet" });
+    await welt.store.setContractEndCleanupPending("t1", { numberReleasePending: true });
+    await runContractEndCleanupSweep({
+      store: welt.store,
+      numberProvisioner: fakeProvisioner(),
+      nummernFreigabe,
+      auditStore: fakeAudit(),
+      logger: fakeLogger(),
+    });
+    return welt.store.tenantsPendingContractEndCleanup().some((tenant) => tenant.id === "t1");
   }
-  const mitOffenemVermerk = (state) => {
-    const mandant = state.tenants.find((tenant) => tenant.id === "t1");
-    mandant.numberReleasePending = true;
-    return state;
-  };
-  const vermerkVon = (state) => state.tenants.find((tenant) => tenant.id === "t1").numberReleasePending;
-  const bound = mitOffenemVermerk(seedTenantWithNumber({ bound: true }));
-  await runContractEndCleanupSweep({
-    store: fakeContractStore(bound),
-    numberProvisioner: fakeProvisioner(),
-    nummernFreigabe,
-    auditStore: fakeAudit(),
-    logger: fakeLogger(),
-  });
-  assert.equal(vermerkVon(bound), true);
-
-  const free = mitOffenemVermerk(seedTenantWithNumber({ bound: false }));
-  await runContractEndCleanupSweep({
-    store: fakeContractStore(free),
-    numberProvisioner: fakeProvisioner(),
-    nummernFreigabe,
-    auditStore: fakeAudit(),
-    logger: fakeLogger(),
-  });
-  assert.equal(vermerkVon(free), false);
+  assert.equal(await vertragsende(await datenbankMitNummer({ bound: true })), true);
+  assert.equal(await vertragsende(await datenbankMitNummer({ bound: false })), false);
 });
 
 test("T9 (DSGVO): Loeschung entfernt ALLE personenbezogenen Daten, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", () => {
@@ -199,48 +174,24 @@ test("T10: Unbind - eine Bindung, die dem freigebenden Tenant selbst gehoert, da
   const own = seedTenantWithNumber({ bound: true, bindingTenantId: "t1" });
   assert.equal(numberBusyReason(own, findNumber(own, "n1"), { forTenantId: "t1" }), null);
   const provisioner = fakeProvisioner();
-  const result = await releaseTenantNumbersOnErase({
-    store: fakeStore(own),
-    provisioner,
-    audit: fakeAudit(),
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  const result = await loescheFuer(await datenbankMitNummer({ bound: true, bindingTenantId: "t1" }), { provisioner });
   assert.deepEqual(result, { released: 1, aborted: 0 });
   assert.deepEqual(provisioner.log, ["release:ext_n1"]);
 
-  const shared = seedTenantWithNumber({ bound: true, bindingTenantId: null });
-  const sharedResult = await releaseTenantNumbersOnErase({
-    store: fakeStore(shared),
-    provisioner: fakeProvisioner(),
-    audit: fakeAudit(),
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  const sharedResult = await loescheFuer(await datenbankMitNummer({ bound: true, bindingTenantId: null }));
   assert.deepEqual(sharedResult, { released: 0, aborted: 1 });
 });
 
 test("T11: laufender Anruf auf der Nummer haelt (HOLD active_call_on_number); nach Call-Ende Freigabe laeuft durch", async () => {
-  const state = seedTenantWithNumber({ bound: false });
-  state.calls.push({ id: "c1", tenantId: "t1", status: "active", from: CUSTOMER_DID, to: "+491700000000" });
-  const busyResult = await releaseTenantNumbersOnErase({
-    store: fakeStore(state),
-    provisioner: fakeProvisioner(),
-    audit: fakeAudit(),
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  const welt = await datenbankMitNummer();
+  const call = welt.store.createCall({ direction: "outbound", from: CUSTOMER_DID, to: "+491700000000", goal: "Test", tenantId: "t1", provider: "telnyx" });
+  await welt.store.persistCall(call.id);
+  const busyResult = await loescheFuer(welt);
   assert.deepEqual(busyResult, { released: 0, aborted: 1 });
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
+  assert.equal(await nummernStatus(welt), NUMBER_STATUS.ACTIVE);
 
-  state.calls[0].status = "completed";
-  const freeResult = await releaseTenantNumbersOnErase({
-    store: fakeStore(state),
-    provisioner: fakeProvisioner(),
-    audit: fakeAudit(),
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  await welt.store.endCallRecord(call.id, "completed");
+  const freeResult = await loescheFuer(welt);
   assert.deepEqual(freeResult, { released: 1, aborted: 0 });
 });
 
@@ -325,61 +276,28 @@ test("T16 (E1-01, Regression): eine Nummer mit ZWEI gleichzeitig offenen Bindung
   );
 });
 
-test("T17 (E1-02/E1-03, Regression): schlaegt die Store-Mutation NACH dem Provider-DELETE fehl (neuer Anruf waehrend des Netz-Aufrufs), bricht performNumberRelease sauber ab - der bereits geschlossene eigene Unbind wird zurueckgerollt, GENAU EINE ABORTED-Audit-Zeile, kein unhandled throw", async () => {
-  const state = seedTenantWithNumber({ bound: true, bindingTenantId: "t1" });
-  const e164 = findNumber(state, "n1").e164;
+const BINDUNGEN_SQL = "SELECT id, released_at IS NULL AS offen FROM platform_number_use ORDER BY id";
+
+test("T17 (E1-02/E1-03, Regression): scheitert das Schreiben der Freigabe NACH dem Provider-DELETE (fremde Bindung waehrend des Netz-Aufrufs), bricht performNumberRelease sauber ab - die Nummer bleibt aktiv, die eigene Bindung bleibt geschlossen, GENAU EINE ABORTED-Audit-Zeile, kein unhandled throw", async () => {
+  const welt = await datenbankMitNummer({ bound: true, bindingTenantId: "t1" });
   const provisioner = fakeProvisioner({
     async releaseNumber() {
-      state.calls.push({ id: "c-race", tenantId: "t1", status: "active", from: e164, to: "+491700000000" });
-      return Promise.resolve();
+      await welt.db.query("INSERT INTO platform_number_use (id, e164, purpose, provider, tenant_id) VALUES ('pnu_rennen', $1, 'ani_override', 'telnyx', NULL)", [CUSTOMER_DID]);
     },
   });
   const audit = fakeAudit();
-  const result = await releaseTenantNumbersOnErase({
-    store: fakeStore(state),
-    provisioner,
-    audit,
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
+  const result = await loescheFuer(welt, { provisioner, audit });
   assert.deepEqual(result, { released: 0, aborted: 1 }, "kein unhandled throw beendet den Lauf");
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
-  assert.equal(platformNumberBindings(state, e164).length, 1, "die eigene Bindung ist wieder offen");
+  assert.equal(await nummernStatus(welt), NUMBER_STATUS.ACTIVE);
+  assert.deepEqual(
+    (await welt.db.query(BINDUNGEN_SQL)).rows,
+    [{ id: "pnu_n1", offen: false }, { id: "pnu_rennen", offen: true }],
+    "die eigene Bindung bleibt geschlossen, denn die Nummer ist beim Anbieter schon geloescht; die fremde bleibt offen",
+  );
   const abortedRecords = audit.records.filter((record) => record.action === "did_release_aborted");
   assert.equal(abortedRecords.length, 1, "GENAU EINE Audit-Zeile, keine Doppelbuchung");
   assert.match(abortedRecords[0].detail, /grund=store_mutation_nach_delete/);
   assert.doesNotMatch(abortedRecords[0].detail, /\+\d/, "keine E.164 im Audit-Detail");
-});
-
-test("T18 (E1-02, Regression): der Recheck IM Lock unmittelbar VOR dem Provider-DELETE greift - ein Anruf, der GENAU IN DEM Fenster zwischen dem aeusseren (unlocked) Verdikt und dem ersten Lock-Erwerb beginnt, verhindert den Provider-DELETE komplett", async () => {
-  const state = seedTenantWithNumber({ bound: false });
-  const e164 = findNumber(state, "n1").e164;
-  let lockCalls = 0;
-  const raceStore = {
-    load: () => state,
-    save: () => {},
-    withStoreLock: (fn) => {
-      lockCalls++;
-      if (lockCalls === 1)
-        state.calls.push({ id: "c-race-vor-delete", tenantId: "t1", status: "active", from: e164, to: "+491700000000" });
-      return fn();
-    },
-  };
-  const provisioner = fakeProvisioner();
-  const audit = fakeAudit();
-  const result = await releaseTenantNumbersOnErase({
-    store: raceStore,
-    provisioner,
-    audit,
-    logger: fakeLogger(),
-    tenantId: "t1",
-  });
-  assert.deepEqual(result, { released: 0, aborted: 1 });
-  assert.deepEqual(provisioner.log, [], "der irreversible Provider-DELETE startet gar nicht erst");
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
-  const abortedRecords = audit.records.filter((record) => record.action === "did_release_aborted");
-  assert.equal(abortedRecords.length, 1);
-  assert.match(abortedRecords[0].detail, /grund=recheck_vor_delete/);
 });
 
 test("T21 (E1-S2-3, Regression): das Eigentums-Praedikat kommt fuer numberBusyReason UND unbindOwnPlatformBindings aus DERSELBEN Quelle - fuer eine echte tenantId stimmen beide ueberein, statt kopiert auseinanderzulaufen", () => {

@@ -9,7 +9,7 @@ import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js"
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { signValue, makeWebAuthRoutes } from "../../src/web-auth.js";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -74,7 +74,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
       addNotification: (title, body) => notify.push(`${title} ${body}`),
       purgeTranscript: () => {},
       tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-      recordUsageEvent: () => {},
+      recordUsageEventBestaetigt: async () => {},
       markSummarySmsSent: () => {},
       markBilled: () => {},
       markInboxEntry: () => {},

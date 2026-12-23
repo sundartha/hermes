@@ -60,7 +60,7 @@ async function neueInstanz(db, ueberschreibung = {}) {
     },
     leitungsplaetze: { freigeben: () => {} },
     releaseOutboundReserve: async () => {},
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     ...ueberschreibung,
   };
   const el = elevenlabsOutbound().makeElevenLabsOutbound({

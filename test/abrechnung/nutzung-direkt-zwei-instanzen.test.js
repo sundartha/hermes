@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { flushAnfang } from "../../src/utils/pg-pool.ts";
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, nutzungAuffrischenVon } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const EINGABE_GROSS = 650_000;
@@ -11,6 +11,7 @@ const TOKENS = tokensOf(EINGABE_GROSS, 0);
 const KLEIN = tokensOf(EINGABE_KLEIN, 0);
 const FLUSH_FRIST = flushAnfang()[1].text;
 const NUTZUNG_ZEILE = "SELECT input_tokens, cost_eur, calls FROM usage WHERE tenant_id = $1";
+const BUCHUNG_VERLOREN = `[nutzung] buchung verloren mandant=${BOOTSTRAP_TENANT_ID}`;
 
 function runnerOhneFlush(runner) {
   const client = {
@@ -39,7 +40,7 @@ test("Nutzung direkt: eine gebuchte Nutzung steht in der Datenbank, auch wenn da
   const a = makePgStore(runnerOhneFlush(runner));
   await a.init();
 
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
   await a.save();
 
   const gespeichert = await zeile(db);
@@ -53,12 +54,10 @@ test("Nutzung direkt: Instanz B liest die Nutzung von Instanz A ohne Neustart", 
   const a = await zweiteInstanz(runnerOhneFlush(runner));
   const b = await zweiteInstanz(runner);
 
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
-  await a.save();
-  assert.equal(await nutzungAuffrischenVon(b.load(), BOOTSTRAP_TENANT_ID), true);
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
 
-  assert.equal(b.usageOf(BOOTSTRAP_TENANT_ID).costCents, 60);
-  assert.equal(b.usageOf(BOOTSTRAP_TENANT_ID).inputTokens, EINGABE_GROSS);
+  assert.equal((await b.usageOf(BOOTSTRAP_TENANT_ID)).costCents, 60);
+  assert.equal((await b.usageOf(BOOTSTRAP_TENANT_ID)).inputTokens, EINGABE_GROSS);
 });
 
 test("Nutzung direkt: Instanz B ueberschreibt beim Speichern die Buchung von Instanz A nicht", async () => {
@@ -66,16 +65,16 @@ test("Nutzung direkt: Instanz B ueberschreibt beim Speichern die Buchung von Ins
   const a = await zweiteInstanz(runner);
   const b = await zweiteInstanz(runner);
 
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
   await a.save();
-  b.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
+  await b.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
   await b.save();
 
   const gespeichert = await zeile(db);
   assert.equal(Number(gespeichert.input_tokens), EINGABE_GROSS + EINGABE_KLEIN);
 });
 
-test("Nutzung direkt: ein Speichern ohne neue Nutzung schreibt keine Nutzungszeile", async () => {
+test("Nutzung direkt: ein Speichern nach einer direkten Buchung schreibt die Nutzungszeile nicht noch einmal", async () => {
   const { runner } = await makePgTestStore();
   const schreiben = [];
   const mitschnitt = {
@@ -93,22 +92,22 @@ test("Nutzung direkt: ein Speichern ohne neue Nutzung schreibt keine Nutzungszei
   const a = await zweiteInstanz(mitschnitt);
 
   await a.save();
-  a.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
   await a.save();
   await a.save();
 
-  assert.equal(schreiben.length, 1);
+  assert.equal(schreiben.length, 0, "die Buchung steht schon in der Datenbank, das Speichern schreibt sie nicht zurueck");
 });
 
-function mitFehlerBei(runner, muster, anzahl) {
-  let verbleibend = anzahl;
-  return {
+function mitFehlerBei(runner, muster) {
+  const lage = { verbleibend: 0 };
+  const laeufer = {
     withClient: (fn) =>
       runner.withClient((echt) =>
         fn({
           query: (text, params) => {
-            if (muster.test(text) && verbleibend > 0) {
-              verbleibend -= 1;
+            if (muster.test(text) && lage.verbleibend > 0) {
+              lage.verbleibend -= 1;
               throw new Error("Nutzung abgelehnt");
             }
             return echt.query(text, params);
@@ -117,6 +116,7 @@ function mitFehlerBei(runner, muster, anzahl) {
         }),
       ),
   };
+  return { laeufer, lage };
 }
 
 test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile genau einmal angelegt", async () => {
@@ -145,25 +145,23 @@ test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile genau einmal
   assert.equal(gespeichert.rows.length, 1);
 });
 
-test("Nutzung direkt: scheitert das Schreiben, wird der Grund gemeldet und das naechste Speichern holt die Buchung nach", async (t) => {
+test("Nutzung direkt: scheitert das Schreiben, wird die verlorene Buchung mit Mandant gemeldet, die Buchung wirft nicht, und die naechste Buchung zaehlt", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, runner } = await makePgTestStore();
-  const a = await zweiteInstanz(mitFehlerBei(runner, /^\s*UPDATE usage\b/, 2));
+  const { laeufer, lage } = mitFehlerBei(runner, /^\s*INSERT INTO usage\b/);
+  const a = await zweiteInstanz(laeufer);
 
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
-  await a.save();
-  assert.equal(Number((await zeile(db)).input_tokens), 0);
-  assert.deepEqual(
-    meldungen,
-    Array(2).fill(["[pg] Nutzung speichern fehlgeschlagen: Nutzung abgelehnt", "[pg] Flush fehlgeschlagen: Nutzung abgelehnt"]).flat(),
-  );
+  lage.verbleibend = 1;
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  assert.equal(Number((await zeile(db))?.input_tokens ?? 0), 0);
+  assert.ok(meldungen.some((meldung) => meldung.startsWith(BUCHUNG_VERLOREN)), `Meldung fehlt: ${JSON.stringify(meldungen)}`);
 
-  await a.save();
-  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
+  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_KLEIN);
 });
 
-test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wird der Grund gemeldet", async (t) => {
+test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wird die verlorene Buchung mit Mandant gemeldet und die Buchung wirft nicht", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, runner } = await makePgTestStore();
@@ -178,28 +176,12 @@ test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wir
     },
   });
 
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
   verbleibend = 1;
-  await a.save();
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
 
-  assert.ok(meldungen.includes("[pg] Flush fehlgeschlagen: Leitung weg"));
-  await a.save();
-  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
-});
-
-test("Nutzung direkt: scheitert nur das Schreiben der Nutzung, wirft drainFlushes, und eine Wiederholung gelingt", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const { db, runner } = await makePgTestStore();
-  const a = await zweiteInstanz(mitFehlerBei(runner, /^\s*UPDATE usage\b/, 2));
-
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
-  await a.save();
-  await assert.rejects(() => a.drainFlushes(), /Nutzung abgelehnt/);
-  assert.equal(Number((await zeile(db)).input_tokens), 0);
-
-  await a.save();
-  await a.drainFlushes();
-  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_GROSS);
+  assert.ok(meldungen.some((meldung) => meldung.startsWith(BUCHUNG_VERLOREN)), `Meldung fehlt: ${JSON.stringify(meldungen)}`);
+  await a.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
+  assert.equal(Number((await zeile(db)).input_tokens), EINGABE_KLEIN);
 });
 
 test("Nutzung direkt: ein aus der Datenbank geladener Mandant ohne Nutzung bekommt beim Speichern keine Zeile angelegt", async () => {

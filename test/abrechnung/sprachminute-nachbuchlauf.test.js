@@ -98,10 +98,10 @@ test("Hat der offene Anruf schon ein Minuten-Ereignis unter anderer Id, wird er 
     const mitMinute = await offenerAnruf(speicher);
     const mitAnderemEreignis = await offenerAnruf(speicher);
     const ereignis = (anruf, kind) =>
-      speicher.recordUsageEvent({ tenantId: MANDANT_A, callId: anruf.callId, kind, quantity: MINUTEN, costCents: KEINE_CENT });
-    const vorhanden = ereignis(mitMinute, "voice_minute");
-    ereignis(mitAnderemEreignis, "ai_token");
-    return { mitMinute, mitAnderemEreignis, vorhandeneId: vorhanden.id };
+      speicher.recordUsageEventBestaetigt({ id: `ue_${kind}_${anruf.callId}`, tenantId: MANDANT_A, callId: anruf.callId, kind, quantity: MINUTEN, costCents: KEINE_CENT });
+    await ereignis(mitMinute, "voice_minute");
+    await ereignis(mitAnderemEreignis, "ai_token");
+    return { mitMinute, mitAnderemEreignis, vorhandeneId: `ue_voice_minute_${mitMinute.callId}` };
   });
   const { mitMinute, mitAnderemEreignis, vorhandeneId } = lauf.anrufe;
 

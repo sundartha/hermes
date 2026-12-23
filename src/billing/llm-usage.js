@@ -4,8 +4,7 @@ import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "../store.js";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
-  const schreiben = store.recordUsageEventOhneVormerkung ?? store.recordUsageEvent;
-  return schreiben({
+  return store.recordUsageEventOhneVormerkung({
     tenantId,
     callId,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
@@ -27,12 +26,12 @@ function billedTokens(usage) {
 
 export async function bookTokenUsage({ tenantId, callId, usage }) {
   const tokens = billedTokens(usage);
-  store.trackUsage(tenantId, tokens, konfiguration().llm);
+  await store.trackUsage(tenantId, tokens, konfiguration().llm);
   await meterAiTokens({ tenantId, callId, tokens });
 }
 
 export function bookEstimatedTokenUsage({ tenantId, usage }) {
-  store.trackUsage(tenantId, billedTokens(usage), konfiguration().llm);
+  return store.trackUsage(tenantId, billedTokens(usage), konfiguration().llm);
 }
 
 const ESTIMATE_CHARS_PER_TOKEN = 3;
@@ -49,10 +48,10 @@ export function estimatedAbortUsage({ promptChars, maxTokens, billingModelId }) 
 }
 
 export function bookResearchSearchFee({ tenantId, searches }) {
-  if (!searches) return;
-  store.addResearchFeeCostCents(tenantId, searches * konfiguration().research.researchSearchFeeCents);
+  if (!searches) return Promise.resolve(false);
+  return store.addResearchFeeCostCents(tenantId, searches * konfiguration().research.researchSearchFeeCents);
 }
 
 export function bookLookupSearchFee({ tenantId }) {
-  store.addResearchFeeCostCents(tenantId, konfiguration().research.lookupSearchFeeCents);
+  return store.addResearchFeeCostCents(tenantId, konfiguration().research.lookupSearchFeeCents);
 }

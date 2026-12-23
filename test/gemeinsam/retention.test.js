@@ -129,3 +129,23 @@ test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne End
   const geblieben = calls.map((call) => call.id).filter((id) => id.startsWith("call_grenze_"));
   assert.deepEqual(geblieben, ["call_grenze_laufend", "call_grenze_ohne_ende", "call_grenze_genau"]);
 });
+
+test("8455: RETENTION_DAYS=0 behaelt auch einen alten erledigten Aktionspunkt", async () => {
+  await saeeBestand(db, {
+    calls: [seedCall({ id: "call_fresh_bei_null", status: "completed", startedAt: FRESH, endedAt: FRESH })],
+    actionItems: [
+      {
+        id: "ai_old_done_bei_null",
+        callId: "call_fresh_bei_null",
+        text: "erledigt, aber Aufbewahrung ist aus",
+        type: "todo",
+        done: true,
+        createdAt: OLD,
+      },
+    ],
+  });
+  const entfernt = await store.pruneOldData(0);
+  assert.equal(entfernt.actionItems, 0, "bei abgeschalteter Aufbewahrung darf kein Aktionspunkt geloescht werden");
+  const itemIds = (await leseAusDatenbank()).actionItems.map((a) => a.id);
+  assert.ok(itemIds.includes("ai_old_done_bei_null"), "der alte erledigte Aktionspunkt steht weiter in der Datenbank");
+});

@@ -214,12 +214,21 @@ function nachDemSchreibenVerandern(store, veraendern) {
   });
 }
 
-test("H7b-15: eine Nummer, die vor der Freigabe aus dem Zustand verschwindet, wird nicht beim Anbieter geloescht", async () => {
-  const { b } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b);
-  nachDemSchreibenVerandern(b, (state) => {
-    state.numbers.splice(state.numbers.findIndex((nummer) => nummer.id === "n_h7b"), 1);
+function nachDemSchreibenInDerDatenbank(store, db, sql) {
+  const schreiben = store.nummernSichern.bind(store);
+  Object.assign(store, {
+    nummernSichern: async (tenantId) => {
+      await schreiben(tenantId);
+      await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
+      await db.query(sql, ["n_h7b"]);
+    },
   });
+}
+
+test("H7b-15: eine Nummer, die vor der Freigabe aus der Datenbank verschwindet, wird nicht beim Anbieter geloescht", async () => {
+  const { b, db } = await zweiInstanzen();
+  const { lauf, freigaben, ergebnis } = tauschFuer(b);
+  nachDemSchreibenInDerDatenbank(b, db, "DELETE FROM number WHERE id = $1");
   await lauf;
   assert.deepEqual(freigaben, []);
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN}`), ergebnis());

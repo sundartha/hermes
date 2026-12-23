@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { seedCall } from "../helpers.js";
 
 function baue() {
@@ -12,7 +12,7 @@ function baue() {
     addNotification: (title, body, callId) => benachrichtigungen.push({ title, body, callId }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     markSummarySmsSent: () => {},
     markBilled: (id) => abgerechnet.push(id),
     markInboxEntry: () => {},

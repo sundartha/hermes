@@ -72,7 +72,7 @@ function bindungAnlegen(db, { id, e164, purpose = ZWECK_ANI, tenantId = null }) 
 const schliessen = (db, id) =>
   db.query(`UPDATE platform_number_use SET released_at = $1 WHERE id = $2`, [GESCHLOSSEN_ZEIT, id]);
 
-const nummerAnlegen = (store, e164 = KUNDEN_NUMMER) => {
+const nummerAnlegen = async (store, e164 = KUNDEN_NUMMER) => {
   const nummer = {
     id: `n_${e164}`,
     tenantId: KUNDE,
@@ -85,8 +85,14 @@ const nummerAnlegen = (store, e164 = KUNDEN_NUMMER) => {
     paymentIntentId: null,
   };
   store.load().numbers.push(nummer);
+  await store.nummernSichern(KUNDE);
   return nummer;
 };
+
+async function nummernStatus(db, nummer) {
+  const { rows } = await db.query("SELECT status FROM number WHERE id = $1", [nummer.id]);
+  return rows[0]?.status;
+}
 
 function aboEnde() {
   const koerper = JSON.stringify({
@@ -129,17 +135,17 @@ async function kuendigen(t, store) {
 
 test("Eine Bindung, die Instanz A in der Tabelle setzt, haelt die Freigabe beim Vertragsende auf Instanz B ohne Neustart", async (t) => {
   const { b, db } = await zweiInstanzen();
-  const nummer = nummerAnlegen(b);
+  const nummer = await nummerAnlegen(b);
   await bindungAnlegen(db, { id: "pnu_von_a", e164: KUNDEN_NUMMER });
   const { freigaben, mandant } = await kuendigen(t, b);
   assert.deepEqual(freigaben, []);
   assert.equal(mandant.numberReleasePending, true);
-  assert.equal(nummer.status, "active");
+  assert.equal(await nummernStatus(db, nummer), "active");
 });
 
 test("Eine Bindung, die Instanz A geloest hat, haelt die Freigabe beim Vertragsende auf Instanz B nicht mehr auf", async (t) => {
   const { b, db } = await zweiInstanzen({ vorherBindungen: [{ id: "pnu_alt", e164: KUNDEN_NUMMER }] });
-  nummerAnlegen(b);
+  await nummerAnlegen(b);
   await b.plattformBindungenNachladen();
   const [geladen] = b.load().platformNumberUse;
   assert.equal(geladen.releasedAt, null);
@@ -152,7 +158,7 @@ test("Eine Bindung, die Instanz A geloest hat, haelt die Freigabe beim Vertragse
 
 test("Die Freigabe beim Vertragsende schliesst nur die eigene Bindung der Nummer in der Tabelle, eine fremde bleibt offen", async (t) => {
   const { b, db } = await zweiInstanzen();
-  nummerAnlegen(b);
+  await nummerAnlegen(b);
   await bindungAnlegen(db, { id: "pnu_eigen", e164: KUNDEN_NUMMER, tenantId: KUNDE });
   await bindungAnlegen(db, { id: "pnu_fremd", e164: ANDERE_NUMMER });
   const { freigaben } = await kuendigen(t, b);
@@ -165,7 +171,7 @@ test("Die Freigabe beim Vertragsende schliesst nur die eigene Bindung der Nummer
 
 test("Ist die Tabelle der Bindungen nicht lesbar, bleibt die Nummer beim Vertragsende beim Anbieter", async (t) => {
   const { b, db } = await zweiInstanzen();
-  const nummer = nummerAnlegen(b);
+  const nummer = await nummerAnlegen(b);
   await db.exec("ALTER TABLE platform_number_use RENAME TO platform_number_use_weg");
   const meldungen = [];
   const geloggt = console.error;
@@ -178,12 +184,12 @@ test("Ist die Tabelle der Bindungen nicht lesbar, bleibt die Nummer beim Vertrag
     await db.exec("ALTER TABLE platform_number_use_weg RENAME TO platform_number_use");
   }
   assert.deepEqual(ergebnis.freigaben, []);
-  assert.equal(nummer.status, "active");
+  assert.equal(await nummernStatus(db, nummer), "active");
   assert.ok(meldungen.includes("[pg] plattform-nummern fehlgeschlagen:"), String(meldungen));
 });
 
-function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
-  nummerAnlegen(store);
+async function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
+  await nummerAnlegen(store);
   const freigaben = [];
   const ergebnisse = [];
   const anbieter = {
@@ -213,7 +219,7 @@ function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
 
 test("Eine Bindung, die Instanz A mitten im Tausch setzt, haelt die Freigabe der alten Nummer unter der Sperre auf", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b, {
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, {
     vorRegistrierung: () => bindungAnlegen(db, { id: "pnu_spaet", e164: KUNDEN_NUMMER }),
   });
   await lauf;
@@ -223,7 +229,7 @@ test("Eine Bindung, die Instanz A mitten im Tausch setzt, haelt die Freigabe der
 
 test("Ohne Bindung in der Tabelle gibt der Tausch die alte Nummer frei", async () => {
   const { b } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b);
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b);
   await lauf;
   assert.deepEqual(freigaben, [`ext_${KUNDEN_NUMMER}`]);
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.GETAUSCHT}`), ergebnis());
@@ -350,7 +356,7 @@ test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Insta
   await legeMandantAn(b, KUNDE);
   await bindungAnlegen(db, { id: "pnu_abgleich", e164: KUNDEN_NUMMER });
   await b.init();
-  const nummer = nummerAnlegen(b);
+  const nummer = await nummerAnlegen(b);
   const mandant = b.load().tenants.find((eintrag) => eintrag.id === KUNDE);
   mandant.status = "suspended";
   const zustand = b.load();

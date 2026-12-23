@@ -58,7 +58,7 @@ const logSenke = () => {
 };
 
 async function mandantMitAlterNummer() {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: TENANT, status: "active" });
   state.numbers.push({
@@ -72,7 +72,15 @@ async function mandantMitAlterNummer() {
     language: "de",
     paymentIntentId: null,
   });
-  return { store, state };
+  return { store, state, db };
+}
+
+function schreibenDerFreigabeScheitert({ db }, meldung) {
+  return db.exec(`
+    CREATE FUNCTION test_freigabe_scheitert() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION '${meldung}'; END $$;
+    CREATE TRIGGER test_freigabe_scheitert BEFORE UPDATE ON number
+      FOR EACH ROW WHEN (NEW.id = '${ALT_ID}' AND NEW.status = 'released') EXECUTE FUNCTION test_freigabe_scheitert();`);
 }
 
 async function tausche({ store }, beiFreigabe) {
@@ -142,25 +150,17 @@ test("Provider wirft ein Nicht-Error-Objekt mit anderem providerStatus: freigabe
   assert.deepEqual(audit.eintraege.map((e) => e.detail), [`number=${ALT_ID} grund=provider_error`]);
 });
 
-test("Store-Mutation wirft einen Nicht-Error-Wert: Audit store_mutation_nach_delete, der Log nennt den Wert", async () => {
+test("Schreiben der Freigabe in die Datenbank scheitert: Audit store_mutation_nach_delete, der Log nennt den Grund", async () => {
   const welt = await mandantMitAlterNummer();
-  const { ergebnis, audit, protokoll } = await tausche(welt, async () => {
-    welt.store.save = () => {
-      throw "platte-voll";
-    };
-  });
+  const { ergebnis, audit, protokoll } = await tausche(welt, () => schreibenDerFreigabeScheitert(welt, "platte-voll"));
   assert.equal(ergebnis, "freigabe_fehlgeschlagen");
   assert.deepEqual(audit.eintraege.map((e) => e.detail), [`number=${ALT_ID} grund=store_mutation_nach_delete`]);
   assert.ok(protokoll.warns.some((w) => w.includes("NACH provider-delete") && w.includes("platte-voll")));
 });
 
-test("Store-Mutation wirft ein Error: der Log nennt dessen Meldung", async () => {
+test("Scheitert das Schreiben der Freigabe in die Datenbank, nennt der Log dessen Meldung", async () => {
   const welt = await mandantMitAlterNummer();
-  const { ergebnis, protokoll } = await tausche(welt, async () => {
-    welt.store.save = () => {
-      throw new Error("sperre-verloren");
-    };
-  });
+  const { ergebnis, protokoll } = await tausche(welt, () => schreibenDerFreigabeScheitert(welt, "sperre-verloren"));
   assert.equal(ergebnis, "freigabe_fehlgeschlagen");
   assert.ok(protokoll.warns.some((w) => w.includes("NACH provider-delete") && w.includes("sperre-verloren")));
 });

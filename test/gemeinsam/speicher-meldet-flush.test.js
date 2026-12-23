@@ -1,15 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import {
+  TABELLE_DES_FLUSHS,
+  offeneAenderungFuerDenFlush,
+  tabelleDesFlushsVerstecken,
+  tabelleDesFlushsZurueck,
+} from "./flush-verhalten-hilfe.mjs";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@flush.invalid" });
 const speicher = await import("../../src/store.js");
 const MELDUNG = "Speicher bietet letzterFlushGelungen nicht an";
-const TABELLE_DES_FLUSHS = "usage";
-const TABELLE_VERSTECKT = "usage_versteckt";
 
 async function flushMoeglichMachen(db) {
-  await db.exec(`RESET ROLE; ALTER TABLE ${TABELLE_VERSTECKT} RENAME TO ${TABELLE_DES_FLUSHS}; SET ROLE kv2_app;`);
+  await tabelleDesFlushsZurueck(db);
   speicher.save();
   await speicher.drainFlushes();
 }
@@ -17,7 +21,8 @@ async function flushMoeglichMachen(db) {
 async function mitScheiterndemFlush(pruefung) {
   const { db } = laufendesHermes();
   await speicher.drainFlushes();
-  await db.exec(`RESET ROLE; ALTER TABLE ${TABELLE_DES_FLUSHS} RENAME TO ${TABELLE_VERSTECKT}; SET ROLE kv2_app;`);
+  await tabelleDesFlushsVerstecken(db);
+  offeneAenderungFuerDenFlush(speicher);
   try {
     await pruefung();
   } finally {

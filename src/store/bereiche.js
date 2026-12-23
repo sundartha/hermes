@@ -12,6 +12,7 @@ import { kontextAusKunde, identitaetSetzenFallsLeerVon, onboardingErgaenzenVon }
 import {
   aktiveKundenOhneNummer,
   mandantenMitHaengenderNummer,
+  unbindOwnPlatformBindings,
 } from "./zustand/nummern.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -207,6 +208,36 @@ function nummernBereich(speicher) {
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+    freigabeBild: async (tenantId) => {
+      await speicher.plattformBindungenNachladen?.();
+      const zustand = speicher.load();
+      return {
+        ...(await speicher.nummernbildVon(tenantId)),
+        tenants: zustand.tenants,
+        platformNumberUse: zustand.platformNumberUse,
+        calls: speicher.bewachteAnrufe?.() ?? zustand.calls,
+      };
+    },
+    nummerBelegt: async (e164) => {
+      if (!speicher.numberHasActiveCall) return true;
+      return speicher.numberHasActiveCall(e164).then(
+        (belegt) => belegt !== false,
+        () => true,
+      );
+    },
+    nummerFreigeben: async (nummer) => {
+      const sql = speicher.nummernSql?.();
+      if (!sql) throw new Error("Freigabe braucht die Datenbank: nummernSql fehlt");
+      return speicher.withStoreLock(async () => {
+        await speicher.plattformBindungenNachladen?.();
+        const zustand = speicher.load();
+        unbindOwnPlatformBindings(zustand, nummer);
+        await speicher.plattformBindungenSchreiben?.();
+        const zeile = await sql.nummerFreigeben({ tenantId: nummer.tenantId, numberId: nummer.id });
+        if (zeile) gleicheAn(zustand.numbers, zeile, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+        return zeile;
+      });
+    },
     trunkBelegSetzen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegSetzen(eingabe)),
     trunkBelegLoeschen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegLoeschen(eingabe)),
   };

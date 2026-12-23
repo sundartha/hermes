@@ -46,8 +46,7 @@ interface Monatsbilanz {
 
 interface Speicher {
   gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<{ numberId: string; occurredAt: string }[]>;
-  recordUsageEvent: (ereignis: Verbrauchsereignis) => unknown;
-  recordUsageEventBestaetigt?: ((ereignis: Verbrauchsereignis) => Promise<void>) | null | undefined;
+  recordUsageEventBestaetigt: (ereignis: Verbrauchsereignis) => Promise<void>;
 }
 
 export function voiceMinutesOf(call: Minutenanruf): number {
@@ -74,13 +73,8 @@ function makeMonatsbelege(store: Speicher) {
   const unbestaetigt = new Map<string, Monatsbeleg>();
 
   function schreiben(beleg: Monatsbeleg, bestaetigungen: Bestaetigungen): void {
-    const bestaetigtSchreiben = store.recordUsageEventBestaetigt;
-    if (!bestaetigtSchreiben) {
-      store.recordUsageEvent(beleg);
-      return;
-    }
     bestaetigungen.push(
-      bestaetigtSchreiben(beleg).then(
+      store.recordUsageEventBestaetigt(beleg).then(
         () => {
           unbestaetigt.delete(beleg.id);
         },
@@ -132,7 +126,7 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
       costCents: 0,
       occurredAt: occurredAt ?? call.answeredAt ?? undefined,
     };
-    return store.recordUsageEventBestaetigt?.(ereignis) ?? store.recordUsageEvent(ereignis);
+    return store.recordUsageEventBestaetigt(ereignis);
   }
 
   function monthlyRentCents(number: Nummer): number | null | undefined {
@@ -170,19 +164,17 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
       const faellige = numbersDueForMonthMeter(s, { nowIso, tenantId, belege: [...belege, ...monatsbelege.offene(tenantId)] });
       monatsbelege.nachholen(bestaetigungen, tenantId);
       const nachzuholen = bestaetigungen.length;
-      let gebucht = 0;
       let ohnePreis = 0;
       let fehler = 0;
       for (const number of faellige) {
         try {
           if (!recordNumberMonthMeter(number, nowIso, bestaetigungen)) ohnePreis++;
-          else if (!store.recordUsageEventBestaetigt) gebucht++;
         } catch (err) {
           fehler++;
           console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, fehlerText(err));
         }
       }
-      return { faellig: faellige.length + nachzuholen, gebucht, ohnePreis, fehler };
+      return { faellig: faellige.length + nachzuholen, gebucht: 0, ohnePreis, fehler };
     });
     return bestaetigteBilanz(bilanz, bestaetigungen);
   }

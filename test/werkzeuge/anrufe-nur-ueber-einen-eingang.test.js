@@ -44,6 +44,7 @@ const NAMEN_DES_EINGANGS = [
   "aeussereRestfristMs",
   "ausgehendeRueckfallEntscheidungFuer",
   "beendeAnruf",
+  "billThunk",
   "classifySprechpfad",
   "elBegruessungslautUrl",
   "elBeinAnchors",
@@ -51,14 +52,19 @@ const NAMEN_DES_EINGANGS = [
   "elRueckfallAnchors",
   "elRueckfallUrl",
   "elUebergabeDirektiven",
+  "elevenLabsHangUpAction",
   "ergebnisSchreiben",
   "ergebnisZustand",
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
+  "hangUpAction",
+  "hangUpForCall",
   "incomingAnchors",
   "isSubstantialCallerText",
   "isTrunkZeroFormatError",
+  "legeAnrufAuf",
   "leitungsplatzAblehnung",
+  "makeCallFinish",
   "makeCallLifecycle",
   "makeFristenLauf",
   "makeInboundBridges",
@@ -68,6 +74,7 @@ const NAMEN_DES_EINGANGS = [
   "msSeitAnnahme",
   "msSeitBindung",
   "placeCallHopFristMs",
+  "reattachActiveCall",
   "rueckfallEntscheidungFuer",
   "runOutboundGates",
   "sendBootstrapAlertSms",
@@ -115,9 +122,12 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/elevenlabs/inbound-bridges.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
   "src/elevenlabs/inbound-uebergabe-gescheitert.ts",
+  "src/telephony/call-finish.ts",
   "src/telephony/call-lifecycle.ts",
+  "src/telephony/call-termination.ts",
   "src/telephony/fristen-lauf.ts",
   "src/telephony/outbound-gates.ts",
+  "src/telephony/reattach.ts",
   "src/telephony/webhook-idempotenz.ts",
 ];
 
@@ -265,7 +275,7 @@ test("Anrufe-Eingang: kein Muster in testEingaenge öffnet ein Innenteil, das Te
   assert.deepEqual(offen, [], `testEingaenge in tools/bausteine.json öffnet noch: ${offen.join(", ")}`);
 });
 
-test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf und Fristen direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
+test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf, Fristen und Beenden direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
   const fehlen = INNENTEILE_NUR_UEBER_DEN_EINGANG.filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Pfade gibt es nicht mehr, dann prüft dieser Test nichts; neuen Pfad eintragen: ${fehlen.join(", ")}`);
   const vorbei = importZiele(["test/"])

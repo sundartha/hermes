@@ -60,9 +60,9 @@ test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer ro
 test("Fassade pg.js (pglite) exportiert usageOf und liefert nie undefined", async () => {
   const { store } = await makePgTestStore();
   assert.equal(typeof store.usageOf, "function", "pg.usageOf fehlt (Re-Export-Landmine)");
-  assert.ok(store.usageOf(BOOTSTRAP_TENANT_ID), "Owner-Bucket vorhanden");
+  assert.ok(await store.usageOf(BOOTSTRAP_TENANT_ID), "Owner-Bucket vorhanden");
   assert.ok(
-    store.usageOf("unbekannt-tenant"),
+    await store.usageOf("unbekannt-tenant"),
     "Tenant ohne Bucket -> Lazy-Default, nicht undefined",
   );
 });

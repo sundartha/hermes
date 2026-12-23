@@ -146,7 +146,7 @@ export function denyCorruptUsage(kante, feld, wert) {
   return true;
 }
 
-function turnIncrementsBookable(tokens, microInc) {
+export function turnIncrementsBookable(tokens, microInc) {
   return (
     isBookableCents(tokens.inputUncachedTokens) &&
     isBookableCents(tokens.inputCacheWriteTokens) &&
