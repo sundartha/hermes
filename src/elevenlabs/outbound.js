@@ -24,7 +24,7 @@ import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
-import { agentTtsModell } from "../conversation/agent-stimme.ts";
+import { agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";

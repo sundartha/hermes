@@ -14,7 +14,7 @@ import {
 } from "./convai.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
-import { agentTtsModell } from "../conversation/agent-stimme.ts";
+import { agentTtsModell } from "./agent-stimme.ts";
 import { KLAMMER_IM_SPRECHTEXT, klammerOhneTags } from "./sprechtext.ts";
 
 export { EL_CALL_BINDING_SIP_HEADER };

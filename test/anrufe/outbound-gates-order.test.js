@@ -6,7 +6,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
-import { makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { zustandsFunktionen } from "../../src/store.js";
 
 const EXPECTED_ORDER = [
@@ -720,7 +720,7 @@ function haltbareVerbindung(runner) {
 
 async function pgSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, zustandsFunktionen(store), pflichtSchreibwegeVon(store));
+  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }

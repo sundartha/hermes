@@ -99,7 +99,7 @@ export function makeProvisioningVergabe({
         return ok({ jobId: job.id });
       })
       .then(async (res) => {
-        await einreihen({ kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey });
+        await einreihen({ kind: PROVISION_NUMBER_JOB, payload: { numberId, tenantId }, idempotencyKey });
         return res;
       })
       .catch((fehler: unknown): JobSpur => {

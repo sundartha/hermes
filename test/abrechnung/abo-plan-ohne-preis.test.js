@@ -25,7 +25,9 @@ test("Abo mit Tarif ohne hinterlegten Stripe-Preis -> 500 plan_unconfigured, kei
     ownerName: "Kunde Ohne",
     idpSubject: SUB,
   });
-  store.setTenantStripe(TENANT, { customerId: "cus_x", paymentMethodId: "pm_x" });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(TENANT, { customerId: "cus_x", paymentMethodId: "pm_x" });
   const app = await starteSelfServiceApp({
     store,
     runner,

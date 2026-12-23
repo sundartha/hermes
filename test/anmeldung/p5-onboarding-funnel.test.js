@@ -59,9 +59,9 @@ async function setup({ card = true, configOverride = {} } = {}) {
 
   const s = store.load();
   ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "P5", idpSubject: SUB });
-  if (card) ops.setTenantStripe(s, TENANT, { customerId: "cus_p5", paymentMethodId: "pm_p5" });
 
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "p5@kunde.de" });
+  if (card) await store.setTenantStripe(TENANT, { customerId: "cus_p5", paymentMethodId: "pm_p5" });
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: 3600 });
 
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });

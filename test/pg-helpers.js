@@ -87,13 +87,32 @@ function schemaVorlageHolen() {
   return schemaVorlage;
 }
 
+const offeneArbeitJeLaeufer = new WeakMap();
+
+export async function bisDatenbankRuhig(runner) {
+  const offen = offeneArbeitJeLaeufer.get(runner);
+  if (!offen) throw new Error("bisDatenbankRuhig: Laeufer stammt nicht aus makePgTestStore");
+  do {
+    await new Promise((weiter) => setImmediate(weiter));
+    await Promise.allSettled([...offen]);
+  } while (offen.size);
+}
+
 export async function makePgTestStore() {
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await schemaVorlageHolen());
+  const offen = new Set();
   const runner = {
-    withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
+    withClient: (fn) => {
+      const lauf = Promise.resolve(fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }));
+      offen.add(lauf);
+      const fertig = () => offen.delete(lauf);
+      lauf.then(fertig, fertig);
+      return lauf;
+    },
   };
+  offeneArbeitJeLaeufer.set(runner, offen);
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
   store.withStoreLock = macheSpeicherSperre();
@@ -150,7 +169,6 @@ export const mandantSperreGelesenVon = (zustand, tenantId) =>
 
 export const nutzungAuffrischenVon = (zustand, tenantId) =>
   pgSpeicher.nutzungAuffrischenVon(zustand, tenantId);
-export const pflichtSchreibwegeVon = (speicher) => pgSpeicher.pflichtSchreibwegeVon(speicher);
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
 export { BOOTSTRAP_TENANT_ID };

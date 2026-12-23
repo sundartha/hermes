@@ -165,6 +165,28 @@ async function uebernimmAuftrag(speicher, sql, eingabe) {
   return true;
 }
 
+async function mandantDerNummer(speicher, numberId) {
+  return (await speicher.alleNummern()).find((nummer) => nummer.id === numberId)?.tenantId ?? null;
+}
+
+async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
+  const mandant = tenantId ?? (await mandantDerNummer(speicher, numberId));
+  if (!mandant) return { number: null, job: null };
+  if (!(await speicher.ensureTenant(mandant))) throw new Error(`Kaufstand nicht lesbar: tenant=${mandant}`);
+  const bild = await speicher.nummernbildVon(mandant);
+  const number = bild.numbers.find((nummer) => nummer.id === numberId) ?? null;
+  const job = bild.provisioningJobs.find((auftrag) => auftrag.idempotencyKey === idempotencyKey) ?? null;
+  const zustand = speicher.load();
+  if (number) gleicheAn(zustand.numbers, number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+  if (job) gleicheAn(zustand.provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+  return { number: number && zustand.numbers.find((nummer) => nummer.id === numberId), job };
+}
+
+async function auftragMarkieren(speicher, eingabe) {
+  const job = await speicher.nummernSql().auftragMarkieren(eingabe);
+  if (job) gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+}
+
 function nummernBereich(speicher) {
   return {
     nummerntauschKandidaten: async () => speicher.nummerntauschKandidaten(),
@@ -184,6 +206,8 @@ function nummernBereich(speicher) {
 function nummernkaufBereich(speicher) {
   return {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
+    kaufstand: async (eingabe) => kaufstand(speicher, eingabe),
+    auftragMarkieren: async (eingabe) => auftragMarkieren(speicher, eingabe),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),

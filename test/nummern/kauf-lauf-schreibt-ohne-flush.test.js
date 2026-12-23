@@ -76,6 +76,7 @@ before(async () => {
 });
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
+  await speicher.drainFlushes().catch(() => {});
   const nummernId = `num_${tenantId}`;
   const bestand = {
     numbers: [{ id: nummernId, tenantId, status: "provisioning", country: "US" }],
@@ -83,7 +84,7 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
   await speicher.ensureTenant(tenantId);
-  if (karte) speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
+  if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
   return { nummer: findNumber(speicher.load(), nummernId), auftrag: auftragImSpeicher(`job_${nummernId}`) };
 }
 

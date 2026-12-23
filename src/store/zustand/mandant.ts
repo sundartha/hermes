@@ -206,7 +206,7 @@ const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Obj
   endetAm: null,
 });
 
-function assertKnownPlanSlugIfSet(planSlug: string | null | undefined): void {
+export function assertKnownPlanSlugIfSet(planSlug: string | null | undefined): void {
   if (planSlug != null && planSlug !== "" && !isKnownPlanSlug(planSlug)) {
     throw new Error(`setTenantSubscription: unbekannter Plan-Slug '${planSlug}' (kein Katalog-Eintrag)`);
   }

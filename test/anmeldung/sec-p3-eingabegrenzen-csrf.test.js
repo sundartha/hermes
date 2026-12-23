@@ -61,7 +61,7 @@ async function setup({ csrfEnforce = true } = {}) {
   activateTenant(store);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "p3@kunde.de" });
   await accounts.setStatus(TENANT, "active");
-  store.setTenantSubscription(TENANT, {
+  await store.setTenantSubscription(TENANT, {
     subscriptionId: SUBSCRIPTION_ID,
     planSlug: "starter",
     currentPeriodEnd: PERIOD_END,

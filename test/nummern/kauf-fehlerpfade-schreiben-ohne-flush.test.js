@@ -55,7 +55,7 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
   await speicher.ensureTenant(tenantId);
-  if (karte) speicher.setTenantStripe(tenantId, { customerId: "cus_f1", paymentMethodId: "pm_f1", paymentMethodType: "card" });
+  if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_f1", paymentMethodId: "pm_f1", paymentMethodType: "card" });
   return { nummer: { id: nummernId }, auftrag: { id: `job_${nummernId}`, idempotencyKey: `provision_${nummernId}` }, tenantId };
 }
 
