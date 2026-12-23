@@ -188,7 +188,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     state = await runner.withClient((client) =>
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
-    anbinden(state, { mandant, identitaet: macheIdentitaetSetzen(kunde, requireState) });
+    anbinden(state, { mandant, identitaet: macheIdentitaetSetzen(kunde) });
     return state;
   }
 
@@ -906,9 +906,8 @@ function inKopieUebertragen(requireState, tenantId, felder) {
   }
 }
 
-const macheIdentitaetSetzen = (kunde, requireState) => async (tenantId, identitaet) => {
-  const geschrieben = await kunde.identitaetSetzenFallsLeer(tenantId, identitaet);
-  if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
+const macheIdentitaetSetzen = (kunde) => async (tenantId, identitaet) => {
+  await kunde.identitaetSetzenFallsLeer(tenantId, identitaet);
 };
 
 async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant }) {
@@ -929,28 +928,13 @@ function mandantEinstellungenMethoden(kontext) {
     kunde: (tenantId) => kunde.lesen(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
-    async setPrivateNumber(tenantId, raw) {
-      const nummer = await kunde.privateNummerSetzen(tenantId, raw);
-      inKopieUebertragen(requireState, tenantId, { privateNumber: nummer });
-      return nummer;
-    },
+    setPrivateNumber: (tenantId, raw) => kunde.privateNummerSetzen(tenantId, raw),
     tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
-    async setTenantGeo(tenantId, patch) {
-      const geschrieben = await kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone });
-      inKopieUebertragen(requireState, tenantId, geschrieben);
-      return geschrieben;
-    },
-    tenantGeo: (tenantId) => ops.tenantGeo(requireState(), tenantId),
+    setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),
     tenantTimezone: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).timezone ?? null,
 
-    async setNewsletterConsent(tenantId, consent) {
-      const geschrieben = await kunde.newsletterZustimmungSetzen(tenantId, consent);
-      inKopieUebertragen(requireState, tenantId, geschrieben);
-      return geschrieben;
-    },
-
-    tenantNewsletterConsent: (tenantId) => ops.tenantNewsletterConsent(requireState(), tenantId),
+    setNewsletterConsent: (tenantId, consent) => kunde.newsletterZustimmungSetzen(tenantId, consent),
 
     tenantNewsletterRecipients: (tenantId) => ops.tenantNewsletterRecipients(requireState(), tenantId),
     confirmedNewsletterRecipients: (tenantId) =>
@@ -1030,7 +1014,6 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, a
       const state = requireState();
       await anrufAnlegen.schreibendeAbwarten();
       const nummern = await kunde.privateNummerLoeschen(tenantId);
-      inKopieUebertragen(requireState, tenantId, { privateNumber: null });
       const geloescht = await anrufe.mandantLoeschen(tenantId);
       const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht, privateNumber: nummern };
       for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
@@ -1097,20 +1080,17 @@ async function hydrate(client) {
 }
 
 const TENANT_COLUMNS =
-  "id, status, owner_name, first_name, idp_subject, kyc_level, stripe_customer_id, " +
+  "id, status, idp_subject, kyc_level, stripe_customer_id, " +
   "stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, " +
   "stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, " +
-  "country, timezone, private_number, number_provision_skip_reason, number_provision_skip_at, " +
+  "number_provision_skip_reason, number_provision_skip_at, " +
   "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
   "number_release_pending, " +
   "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language, " +
-  "newsletter_consent, newsletter_consent_at, " +
   "newsletter_recipients, newsletter_confirm_mail_log";
 
 function rowToTenant(r) {
   const tenant = { id: r.id, status: r.status };
-  if (r.owner_name != null) tenant.ownerName = r.owner_name;
-  if (r.first_name != null) tenant.firstName = r.first_name;
   if (r.idp_subject != null) tenant.idpSubject = r.idp_subject;
   if (r.kyc_level != null) tenant.kycLevel = r.kyc_level;
   if (r.stripe_customer_id != null) tenant.stripeCustomerId = r.stripe_customer_id;
@@ -1125,9 +1105,6 @@ function rowToTenant(r) {
     tenant.stripeCurrentPeriodStart = Number(r.stripe_current_period_start);
   if (r.stripe_number_setup_fee_exempt != null)
     tenant.stripeNumberSetupFeeExempt = r.stripe_number_setup_fee_exempt;
-  if (r.country != null) tenant.country = r.country;
-  if (r.timezone != null) tenant.timezone = r.timezone;
-  if (r.private_number != null) tenant.privateNumber = r.private_number;
   if (r.number_provision_skip_reason != null)
     tenant.numberProvisionSkipReason = r.number_provision_skip_reason;
   if (r.number_provision_skip_at != null) tenant.numberProvisionSkipAt = r.number_provision_skip_at;
@@ -1141,8 +1118,6 @@ function rowToTenant(r) {
   if (r.cancellation_mail_received_at != null)
     tenant.cancellationMailReceivedAt = r.cancellation_mail_received_at;
   if (r.cancellation_mail_language != null) tenant.cancellationMailLanguage = r.cancellation_mail_language;
-  if (r.newsletter_consent != null) tenant.newsletterConsent = r.newsletter_consent;
-  if (r.newsletter_consent_at != null) tenant.newsletterConsentAt = r.newsletter_consent_at;
   if (r.newsletter_recipients != null) tenant.newsletterRecipients = r.newsletter_recipients;
   if (r.newsletter_confirm_mail_log != null)
     tenant.newsletterConfirmMailLog = r.newsletter_confirm_mail_log;

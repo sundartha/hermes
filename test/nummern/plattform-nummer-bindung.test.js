@@ -156,15 +156,13 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
   assert.equal(await vertragsende(await datenbankMitNummer({ bound: false })), false);
 });
 
-test("T9 (DSGVO): Loeschung entfernt ALLE personenbezogenen Daten, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", () => {
+test("T9 (DSGVO): Loeschung entfernt die Anrufe des Kunden, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", () => {
   const state = seedTenantWithNumber({ bound: true });
   state.calls.push({ id: "c1", tenantId: "t1", status: "completed", transcript: [] });
-  state.tenants.find((tenant) => tenant.id === "t1").privateNumber = CUSTOMER_DID;
 
   eraseTenantData(state, "t1");
 
   assert.equal(state.calls.filter((call) => call.tenantId === "t1").length, 0);
-  assert.ok(!state.tenants.find((tenant) => tenant.id === "t1")?.privateNumber, "privateNumber ist weg");
   assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
   assert.equal(platformNumberBindings(state, ANI).length, 0);
   assert.equal(platformNumberBindings(state, findNumber(state, "n1").e164).length, 1, "Bindung bleibt offen");

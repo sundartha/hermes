@@ -41,24 +41,6 @@ export function tenantsForPaymentMethodTypeReconcile(state) {
   );
 }
 
-export function setNewsletterConsent(state, tenantId, consent) {
-  if (typeof consent !== "boolean")
-    throw new Error("setNewsletterConsent: consent muss boolean sein");
-  const tenant = findTenant(state, tenantId);
-  if (!tenant) throw new Error(`setNewsletterConsent: Tenant ${tenantId} nicht gefunden`);
-  tenant.newsletterConsent = consent;
-  tenant.newsletterConsentAt = jetztDatum().toISOString();
-  return tenant;
-}
-
-export function tenantNewsletterConsent(state, tenantId) {
-  const tenant = findTenant(state, tenantId);
-  return {
-    consent: tenant?.newsletterConsent === true,
-    consentAt: tenant?.newsletterConsentAt ?? null,
-  };
-}
-
 export function tenantNewsletterRecipients(state, tenantId) {
   return findTenant(state, tenantId)?.newsletterRecipients ?? [];
 }

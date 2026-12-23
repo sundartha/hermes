@@ -69,6 +69,7 @@ async function startOnboardApp({ bestand = {}, config = onboardConfig(), provisi
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     state: store.load(),
+    kunde: (tenantId) => store.kunde(tenantId),
     provisioning,
     close: () => new Promise((r) => server.close(r)),
   };
@@ -166,8 +167,7 @@ test("S1-9b: gueltige privateNumber -> 200 (Dry-Run), Nummer wird am Tenant pers
     const json = await res.json();
     assert.equal(json.status, "provisioning");
     assert.equal(json.provisioning, "disabled");
-    const tenant = app.state.tenants.find((t) => t.id === "t_pn2");
-    assert.equal(tenant.privateNumber, "+4915112345678");
+    assert.equal((await app.kunde("t_pn2")).privateNumber, "+4915112345678");
   } finally {
     await app.close();
   }
@@ -237,7 +237,7 @@ test("country und Namen aus dem Körper wirken; country als Zahl fällt auf das 
   try {
     const at = await (await postJson(app, "/api/onboard", { tenantId: "t_at", country: "AT", firstName: "Eva", lastName: "Muster" })).json();
     assert.equal(at.country, "AT");
-    const { ownerName } = app.state.tenants.find((t) => t.id === "t_at");
+    const { ownerName } = await app.kunde("t_at");
     assert.ok(ownerName.includes("Eva"));
     assert.ok(ownerName.includes("Muster"));
     const zahl = await (await postJson(app, "/api/onboard", { tenantId: "t_zahl", country: 49 })).json();

@@ -11,9 +11,7 @@ const NUR_IM_ZUSTAND = ["markNumberElInboundTrunkBelegt"];
 const DOPPELTE_NAMEN = [
   "newId",
   "pendingConsult",
-  "setTenantGeo",
   "tenantActiveSubscriber",
-  "tenantGeo",
   "tenantInactive",
   "tenantStripe",
   "tenantSubscription",
@@ -171,18 +169,6 @@ for (const name of DOPPELTE_NAMEN) {
     );
   });
 }
-
-test("fassade-reicht-zustandsfunktionen-weiter: tenantGeoImZustand liest das Land des Mandanten aus dem Zustand", () => {
-  const { tenantGeoImZustand } = fassade;
-  assert.equal(
-    typeof tenantGeoImZustand,
-    "function",
-    "erwartet: src/store.js liefert tenantGeoImZustand",
-  );
-  const zustand = { tenants: [{ id: MANDANT, country: "DE", status: "active" }] };
-  assert.deepEqual(tenantGeoImZustand(zustand, MANDANT), { country: "DE" });
-  assert.deepEqual(tenantGeoImZustand(zustand, UNBEKANNTER_MANDANT), { country: null });
-});
 
 test("fassade-reicht-zustandsfunktionen-weiter: tenantInactiveImZustand ist nur für einen nicht aktiven Mandanten wahr", () => {
   const { tenantInactiveImZustand } = fassade;

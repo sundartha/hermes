@@ -78,7 +78,10 @@ async function setup() {
     audit,
     cookieB: cookieFor(sessionId),
     cookieSuspended: cookieFor(suspSessionId),
-    recordOf: (tenantId) => store.load().tenants.find((x) => x.id === tenantId),
+    recordOf: async (tenantId) => {
+      const { newsletterConsent, newsletterConsentAt } = await store.kunde(tenantId);
+      return { newsletterConsent, newsletterConsentAt };
+    },
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -115,8 +118,8 @@ test("(b) Einwilligen (true) -> 200, Store gesetzt, GET /state spiegelt es, dura
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), { ok: true, newsletterConsent: true });
 
-    assert.equal(s.recordOf(TENANT_B).newsletterConsent, true, "am Tenant-Record gesetzt");
-    assert.ok(s.recordOf(TENANT_B).newsletterConsentAt, "Zeitstempel gesetzt");
+    assert.equal((await s.recordOf(TENANT_B)).newsletterConsent, true, "am Tenant-Record gesetzt");
+    assert.ok((await s.recordOf(TENANT_B)).newsletterConsentAt, "Zeitstempel gesetzt");
 
     const stateRes = await getState(s);
     const stateBody = JSON.parse(stateRes.body);
@@ -139,7 +142,7 @@ test("(c) Widerruf (false) NACH Einwilligung -> 200, Store aktualisiert, eigener
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), { ok: true, newsletterConsent: false });
 
-    assert.equal(s.recordOf(TENANT_B).newsletterConsent, false, "Widerruf am Record");
+    assert.equal((await s.recordOf(TENANT_B)).newsletterConsent, false, "Widerruf am Record");
 
     const grantedRows = await auditRows(s, TENANT_B, "self_service_newsletter_consent_granted");
     const revokedRows = await auditRows(s, TENANT_B, "self_service_newsletter_consent_revoked");
@@ -157,7 +160,7 @@ test("(d) ungueltiger Wert (String statt boolean) -> 400, alter Wert bleibt, kei
     const res = await setConsent(s, { consent: "yes" });
     assert.equal(res.status, 400);
     assert.deepEqual(JSON.parse(res.body), { error: "invalid_newsletter_consent" });
-    assert.equal(s.recordOf(TENANT_B).newsletterConsent, true, "alter Wert unveraendert (fail-closed)");
+    assert.equal((await s.recordOf(TENANT_B)).newsletterConsent, true, "alter Wert unveraendert (fail-closed)");
 
     const rows = await auditRows(s, TENANT_B, "self_service_newsletter_consent_granted");
     assert.equal(rows.length, 1, "kein zweiter Nachweis fuer den abgelehnten Versuch");
@@ -171,7 +174,7 @@ test("(e) fehlender Body -> 400 (undefined ist kein boolean, fail-closed statt s
   try {
     const res = await setConsent(s, {});
     assert.equal(res.status, 400);
-    assert.equal(s.recordOf(TENANT_B).newsletterConsent ?? null, null, "kein Write ohne gueltigen Wert");
+    assert.equal((await s.recordOf(TENANT_B)).newsletterConsent ?? null, null, "kein Write ohne gueltigen Wert");
   } finally {
     await s.close();
   }
@@ -184,7 +187,7 @@ test("(f) kein Session-Cookie -> 401, kein Write", async () => {
       body: { consent: true },
     });
     assert.equal(res.status, 401);
-    assert.equal(s.recordOf(TENANT_B).newsletterConsent ?? null, null, "kein Write ohne Session");
+    assert.equal((await s.recordOf(TENANT_B)).newsletterConsent ?? null, null, "kein Write ohne Session");
   } finally {
     await s.close();
   }
@@ -196,9 +199,9 @@ test("(g) suspendierter Tenant -> 403, kein Write", async () => {
     const res = await setConsent(s, { consent: true }, s.cookieSuspended);
     assert.equal(res.status, 403);
     assert.equal(
-      s.recordOf(TENANT_SUSPENDED) ?? null,
+      (await s.recordOf(TENANT_SUSPENDED)).newsletterConsent ?? null,
       null,
-      "suspendierter Tenant nicht im Mirror -> kein Write",
+      "suspendierter Tenant -> keine Zustimmung geschrieben",
     );
   } finally {
     await s.close();
@@ -243,7 +246,7 @@ test("(j) Body als Array oder consent als Zahl/Array/Objekt -> 400, kein Write",
       assert.equal(res.status, 400);
       assert.deepEqual(JSON.parse(res.body), { error: "invalid_newsletter_consent" });
     }
-    assert.equal(s.recordOf(TENANT_B).newsletterConsent ?? null, null);
+    assert.equal((await s.recordOf(TENANT_B)).newsletterConsent ?? null, null);
   } finally {
     await s.close();
   }
