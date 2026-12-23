@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, legeMandantAn } from "../pg-helpers.js";
+import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
 const MANDANT = "t_tausch_offen";
 const ALTE_NUMMER_ID = "num_alt";
@@ -43,20 +44,17 @@ function registrierer() {
 }
 
 test("Nummerntausch: bei noch offener Bestellung der Ersatznummer gilt der Tausch als gescheitert und die alte Nummer bleibt", async () => {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: MANDANT, status: "active" });
+  const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
-  state.numbers.push({
+  await nummerEinfuegen(db, {
     id: ALTE_NUMMER_ID,
     tenantId: MANDANT,
     e164: "+4915799990001",
-    provider: "telnyx",
     status: "active",
     providerNumberId: "pnum_alt",
     country: "DE",
-    paymentIntentId: null,
   });
+  await store.init();
   const anbieter = anbieterMitOffenerBestellung();
   const sipRegistrar = registrierer();
   const zeilen = [];
