@@ -18,7 +18,7 @@ import {
   inboundSignatureVerifier,
   providerFromHeaders,
 } from "./telephony/registry.ts";
-import { hangUpAction, billThunk, elevenLabsHangUpAction } from "./telephony/call-termination.ts";
+import { hangUpAction, billThunk, elevenLabsHangUpAction } from "./anrufe/call-termination.ts";
 import { makeVoiceRoutes } from "./anrufe/routen/voice.ts";
 import { makeElevenLabsWebhookRoutes } from "./anrufe/routen/webhooks-elevenlabs.ts";
 import {
@@ -34,7 +34,7 @@ import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
 import { makeOnboardRoutes } from "./routes/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
-import { anrufeAbgleichen } from "./telephony/anruf-abgleich.ts";
+import { anrufeAbgleichen } from "./anrufe/anruf-abgleich.ts";
 import { sendBootstrapAlertSms } from "./anrufe/eingang.ts";
 import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
@@ -51,7 +51,7 @@ import {
   OWNER_ID,
   tenantOwnsCall,
 } from "./request-tenant.js";
-import { makeAntwortdauerMiddleware } from "./telephony/antwortdauer.ts";
+import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { anfrageKennungMiddleware } from "./utils/anfrage-kennung.ts";
 import { anfrageMessung } from "./utils/anfrage-messung.ts";

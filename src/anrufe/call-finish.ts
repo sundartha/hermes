@@ -1,6 +1,6 @@
 import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
-import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diagnostic-retention.ts";
+import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "./diagnostic-retention.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";

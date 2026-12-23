@@ -24,26 +24,26 @@ import {
   leitungsplatzAblehnung,
   runOutboundGates,
   type KundeLesung,
-} from "../../telephony/outbound-gates.ts";
+} from "../outbound-gates.ts";
 import { resolveProfileFrom } from "../../begriffe/profil.ts";
-import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../../telephony/gates-bestanden.ts";
+import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../gates-bestanden.ts";
 import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../../begriffe/failure-reason.ts";
 import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../../begriffe/speicher.ts";
-import { findDuplicateOutboundCall } from "../../telephony/call-dedup.ts";
+import { findDuplicateOutboundCall } from "../call-dedup.ts";
 import { mapStatus } from "../../begriffe/call-result.ts";
-import { diagnosticRetentionGranted } from "../../diagnostic-retention.ts";
-import { ownerSelfCallGranted } from "../../callee-is-owner.ts";
-import { beendeAnruf } from "../../telephony/anruf-abschluss.ts";
-import type { Abschlusswege, Endespeicher } from "../../telephony/anruf-abschluss.ts";
-import type { Anspruchsspeicher } from "../../telephony/ende-anspruch.ts";
-import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../../telephony/call-termination.ts";
-import type { BeendeUndRechneAb, billThunk } from "../../telephony/call-termination.ts";
+import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
+import { ownerSelfCallGranted } from "../callee-is-owner.ts";
+import { beendeAnruf } from "../anruf-abschluss.ts";
+import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
+import type { Anspruchsspeicher } from "../ende-anspruch.ts";
+import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
+import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
 import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../../elevenlabs/nachlauf-politik.ts";
-import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../../elevenlabs/outbound-weg.ts";
+import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../../elevenlabs/anrufstart-messung.ts";
-import { beginneVorlauf, type Vorlauf } from "../../telephony/anruf-vorlauf.ts";
+import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
 import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
 import { fetchPrecallBriefing } from "../../precall-briefing.js";
 import { metrics } from "../../metrics.ts";
@@ -51,7 +51,7 @@ import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebs
 import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";
 import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
-import { callMaxDurationMs } from "../../call-duration.ts";
+import { callMaxDurationMs } from "../call-duration.ts";
 import { MS_PER_SECOND } from "../../utils/timer.ts";
 import { internalOnly } from "../../utils/vertrauter-aufruf.ts";
 import { invalidLanguageBody } from "./_call-request.ts";

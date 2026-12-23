@@ -11,7 +11,7 @@ const vorhandenesModul = (modul) => {
   return !vorhanden(modul) && vorhanden(zwilling) ? zwilling : modul;
 };
 const SERVER_PFLICHT_MODULE = [
-  ["ausfall-meldung", "src/telephony/outage-report.ts"],
+  ["ausfall-meldung", "src/anrufe/outage-report.ts"],
   ["preisdrift", "src/billing/price-drift-watch.ts"],
 ].map(([name, modul]) => [name, vorhandenesModul(modul)]);
 const TEST_ZIELE_ERLAUBT = [...(KARTE.testEingaenge ?? []), ...BAUSTEINE.flatMap((eintrag) => eintrag.fachlogik ?? [])];
