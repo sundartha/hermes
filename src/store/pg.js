@@ -53,7 +53,8 @@ import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
-import { bindeKaufAnspruch, macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
+import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
+import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
@@ -218,7 +219,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
-    bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
     anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), nutzung });
     return state;
   }
@@ -256,6 +256,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
+  const nummernkaufSql = { ...macheNummernkaufAnspruch(runner), ...macheNummernkaufSchreiben(runner, rowToNumber) };
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -283,7 +284,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   return {
     init,
     ausfallSql: () => ausfallSql,
-    nummernSql: () => nummernSql,
+    nummernSql: () => nummernSql, nummernkaufSql: () => nummernkaufSql,
     nummernSichern,
     nummernWiederholen,
     load: () => requireState(),

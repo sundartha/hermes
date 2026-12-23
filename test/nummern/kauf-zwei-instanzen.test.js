@@ -5,6 +5,7 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
+import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -13,6 +14,7 @@ import { fakeBilling, makeConfigOverrides, withFetch } from "../helpers.js";
 import { BESTELLSTATUS, kundenreferenz, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
+import { kaufAn } from "./kauf-hilfen.js";
 
 const { withConfig, withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const ANLEGEZEIT = "2026-11-21T10:00:00.000Z";
@@ -169,18 +171,19 @@ async function aufbau(t, { status = "active" } = {}) {
     });
     return { store, orchestrator };
   };
-  const sql = async (text, werte = []) => {
+  const sqlAls = async (mandant, text, werte = []) => {
     await Promise.all(speicher.map((store) => store.drainFlushes()));
     const abfrage = await start.connect();
     try {
-      await abfrage.query(KONTEXT, [MANDANT]);
+      await abfrage.query(KONTEXT, [mandant]);
       return (await abfrage.query(text, werte)).rows;
     } finally {
       abfrage.release();
     }
   };
+  const sql = (text, werte = []) => sqlAls(MANDANT, text, werte);
   const zaehlen = async () => (await sql(ZAEHLEN))[0];
-  return { instanz, attrappe, zaehlen, sql };
+  return { instanz, attrappe, zaehlen, sql, sqlAls };
 }
 
 async function ausloesenUndAbarbeiten(instanz) {
@@ -328,6 +331,35 @@ test("Eine bestehende Nummer einer anderen Instanz sperrt den Kauf", { timeout: 
   assert.equal((await umgebung.zaehlen()).nummern, 1);
 });
 
+const FREMDER_MANDANT = "t_kauf_fremd";
+const FREMDER_MANDANT_ANLEGEN = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')";
+const HAENGENDE_TRANSAKTIONEN = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'";
+const EIGENE_ZAEHLEN = "SELECT (SELECT count(*)::int FROM number WHERE tenant_id = $1) AS nummern, (SELECT count(*)::int FROM provisioning_job WHERE tenant_id = $1) AS auftraege";
+
+test("Lehnt die Datenbank einen Kauf an der Plattformgrenze ab, bleibt keine Sperre haengen und eine andere Instanz kauft sofort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await aufbau(t);
+  if (!umgebung) return;
+  await umgebung.sqlAls(FREMDER_MANDANT, FREMDER_MANDANT_ANLEGEN, [FREMDER_MANDANT]);
+  await umgebung.sqlAls(FREMDER_MANDANT, ALTE_NUMMER, ["num_fremd_aktiv", FREMDER_MANDANT, "active"]);
+  const a = await umgebung.instanz(undefined, konfig({ maxNumbers: 1 }));
+  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: GLOBAL_CAP_REASON });
+  assert.deepEqual(umgebung.attrappe.bestellungen, []);
+  assert.deepEqual(
+    await umgebung.sql(HAENGENDE_TRANSAKTIONEN),
+    [{ anzahl: 0 }],
+    "nach der Ablehnung haelt keine Verbindung eine offene Transaktion mit Mandanten- und Plattformsperre",
+  );
+  const b = await umgebung.instanz();
+  const gekauft = await ausloesenUndAbarbeiten(b);
+  assert.equal(gekauft.ok, true, JSON.stringify(gekauft));
+  assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
+  assert.deepEqual(
+    await umgebung.sql(EIGENE_ZAEHLEN, [MANDANT]),
+    [{ nummern: 1, auftraege: 1 }],
+    "der Kauf auf B ist fest gespeichert und fuer andere Verbindungen sichtbar",
+  );
+});
+
 test("Fehlt der Mandant in der Datenbank, wird nichts gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
@@ -397,11 +429,7 @@ async function angelegteNummer(umgebung) {
 }
 
 function kaufLauf(instanz, numberId, provisioner) {
-  return handleProvisionJob(instanz.store.load(), { payload: { numberId } }, {
-    provisioner,
-    sichern: (tenantId) => instanz.store.nummernSichern(tenantId),
-    opts: { countryCode: "US" },
-  }).catch((fehler) => ({ fehler: fehler.message }));
+  return kaufAn(instanz.store)({ numberId, tenantId: MANDANT }, { provisioner, opts: { countryCode: "US" } }).catch((fehler) => ({ fehler: fehler.message }));
 }
 
 test("Zwei Instanzen kaufen dieselbe Nummer gleichzeitig: nur der Lauf mit dem Anspruch bestellt, der andere tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -476,30 +504,18 @@ test("Der Anspruch auf den Kauf laeuft 276 Sekunden nach dem Beanspruchen ab", {
   assert.ok(dauer.ab_jetzt <= ANSPRUCH_DAUER_S, `der Anspruch endet zu spaet: noch ${dauer.ab_jetzt} s`);
 });
 
-test("Eine Nummer, deren Zeile noch nicht in der Datenbank steht, wird trotzdem gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Steht eine Nummer nur im Speicher und nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const instanz = await umgebung.instanz();
-  const numberId = "num_noch_nicht_gespeichert";
+  const numberId = "num_nur_im_speicher";
   const { numbers } = instanz.store.load();
-  numbers.push({
-    id: numberId,
-    e164: null,
-    tenantId: MANDANT,
-    provider: "telnyx",
-    country: "US",
-    status: "provisioning",
-    providerNumberId: null,
-    paymentIntentId: null,
-  });
-  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), []);
+  numbers.push({ id: numberId, e164: null, tenantId: MANDANT, provider: "telnyx", country: "US", status: "provisioning", providerNumberId: null });
   const telnyx = verzoegerteBestellung();
   telnyx.freigeben();
   const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
-  assert.equal(ergebnis.number?.status, "active", "die noch nicht gespeicherte Nummer wird gekauft");
-  assert.deepEqual(telnyx.bestellungen, [E164]);
-  const [gespeichert] = await umgebung.sql(ANSPRUCH_LESEN, [numberId]);
-  assert.equal(gespeichert?.status, "active");
+  assert.equal(ergebnis.number, undefined, "ohne Zeile in der Datenbank kann ein zweiter Server denselben Kauf nicht erkennen");
+  assert.deepEqual(telnyx.bestellungen, []);
 });
 
 test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehler, kauft nichts und protokolliert den zweiten", { timeout: ZEITGRENZE_MS }, async (t) => {

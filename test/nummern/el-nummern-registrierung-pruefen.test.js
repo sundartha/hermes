@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pruefen } from "../../scripts/el-nummern-registrierung.mjs";
-import { provisionNumber } from "../../src/nummern/eingang.ts";
-import { attachNumberRegistration, makeDefaultState, registerTenant, requestNumber } from "../../src/store/state-ops.js";
-import { fakeProvisioner, withFetch } from "../helpers.js";
+import { attachNumberRegistration, makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
+import { withFetch } from "../helpers.js";
 
-const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const FALLBACK_ID = "phnum_fallback_global";
 const EL_ACCOUNT = Object.freeze({
   apiKey: "xi_test_key",
@@ -14,22 +12,13 @@ const EL_ACCOUNT = Object.freeze({
   agentPhoneNumberId: FALLBACK_ID,
 });
 
-function provisionerMit(e164) {
-  return fakeProvisioner({
-    async searchNumbers() {
-      return [{ e164 }];
-    },
-  });
-}
-
-async function seedZweiAktiveDids() {
+function seedZweiAktiveDids() {
   const state = makeDefaultState();
   registerTenant(state, "t_a");
   registerTenant(state, "t_b");
-  const { number: numberA } = requestNumber(state, { tenantId: "t_a", maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
-  await provisionNumber(state, { provisioner: provisionerMit("+12025550101") }, { numberId: numberA.id, ...ARGS });
-  const { number: numberB } = requestNumber(state, { tenantId: "t_b", maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
-  await provisionNumber(state, { provisioner: provisionerMit("+12025550102") }, { numberId: numberB.id, ...ARGS });
+  const numberA = { id: "num_a", tenantId: "t_a", provider: "telnyx", status: "active", e164: "+12025550101", providerNumberId: "pn_a" };
+  const numberB = { id: "num_b", tenantId: "t_b", provider: "telnyx", status: "active", e164: "+12025550102", providerNumberId: "pn_b" };
+  state.numbers.push(numberA, numberB);
   attachNumberRegistration(state, numberA.id, "phnum_a");
   return { state, numberA, numberB };
 }
@@ -39,7 +28,7 @@ function stubFetch(liste) {
 }
 
 test("pruefen(): eine Registrierung ohne aktive Nummer ist Waise, auch mit dem Wert von ELEVENLABS_AGENT_PHONE_NUMBER_ID", async () => {
-  const { state, numberA, numberB } = await seedZweiAktiveDids();
+  const { state, numberA, numberB } = seedZweiAktiveDids();
   attachNumberRegistration(state, numberB.id, "phnum_b");
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
@@ -51,7 +40,7 @@ test("pruefen(): eine Registrierung ohne aktive Nummer ist Waise, auch mit dem W
 });
 
 test("pruefen() (Positiv-Kontrolle): alle DIDs registriert, keine fremde Registrierung -> Exit 0", async () => {
-  const { state, numberA, numberB } = await seedZweiAktiveDids();
+  const { state, numberA, numberB } = seedZweiAktiveDids();
   attachNumberRegistration(state, numberB.id, "phnum_b");
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
@@ -62,7 +51,7 @@ test("pruefen() (Positiv-Kontrolle): alle DIDs registriert, keine fremde Registr
 });
 
 test("pruefen() mit --nur=<numberId>: die Waisen-Pruefung laeuft trotzdem gegen ALLE aktiven DIDs, nicht nur die gewaehlte", async () => {
-  const { state, numberA, numberB } = await seedZweiAktiveDids();
+  const { state, numberA, numberB } = seedZweiAktiveDids();
   attachNumberRegistration(state, numberB.id, "phnum_b");
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
@@ -79,7 +68,7 @@ test("pruefen() mit --nur=<numberId>: die Waisen-Pruefung laeuft trotzdem gegen 
 });
 
 test("pruefen() Rotprobe: ohne den agentPhoneNumberId-Ausschluss waere die Rueckfall-Registrierung eine Waise", async () => {
-  const { state, numberA, numberB } = await seedZweiAktiveDids();
+  const { state, numberA, numberB } = seedZweiAktiveDids();
   attachNumberRegistration(state, numberB.id, "phnum_b");
   const liste = [
     { phone_number: numberA.e164, phone_number_id: "phnum_a" },
