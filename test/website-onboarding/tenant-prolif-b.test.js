@@ -224,7 +224,7 @@ test("tenant-prolif-b: abgewiesener gemergter Zweit-sub wird als onboard_denied 
   }
 });
 
-test("tenant-prolif-b: Nummer-Anfrage ueber der Tenant-Grenze -> 409, Protokoll mit Grund, abgewiesener Tenant wird nicht gespeichert", async () => {
+test("tenant-prolif-b: Nummer-Anfrage ueber der Tenant-Grenze -> 409, Protokoll mit Grund, keine Nummer und kein Nummernkauf", async () => {
   const { store } = await makePgTestStore();
   const onboarding = await onboardingStarten({
     store,
@@ -237,12 +237,9 @@ test("tenant-prolif-b: Nummer-Anfrage ueber der Tenant-Grenze -> 409, Protokoll 
       body: { error: "tenant_cap" },
     }, "error ist der Grund der Ablehnung");
     assert.deepEqual(onboarding.protokoll, [["onboard_denied", "tenant=t_grenze grund=tenant_cap"]]);
-    const geladen = await frischGeladen(store);
-    assert.equal(
-      geladen.tenants.some((t) => t.id === "t_grenze"),
-      false,
-      "abgewiesene Anfrage hinterlaesst keinen gespeicherten Tenant",
-    );
+    assert.deepEqual(onboarding.provisioning.aufrufe.queueProvisioning, [], "kein Nummernkauf angestossen");
+    const { numbers } = await frischGeladen(store);
+    assert.equal(numbers.some(({ tenantId }) => tenantId === "t_grenze"), false, "keine Nummer nach Neuladen");
   } finally {
     await onboarding.close();
   }

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { fakeProvisioner } from "../helpers.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { speicherMitNummern } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const TENANT_ID = "t_geo_typwege";
@@ -39,26 +39,7 @@ function erwarteterBetrag() {
 
 const NUMMER_ID = "num_geo_typwege";
 
-function seedZustand(state) {
-  state.tenants.push({
-    id: TENANT_ID,
-    status: "active",
-    stripeCustomerId: "cus_geo",
-    stripePaymentMethodId: "pm_geo",
-    stripePaymentMethodType: "card",
-  });
-  state.numbers.push({
-    id: NUMMER_ID,
-    tenantId: TENANT_ID,
-    e164: null,
-    provider: "telnyx",
-    country: "US",
-    language: "en",
-    status: "provisioning",
-    providerNumberId: null,
-    paymentIntentId: null,
-  });
-}
+const BESTAND = { numbers: [{ id: NUMMER_ID, tenantId: TENANT_ID, status: "provisioning", country: "US" }] };
 
 function buchungsKasse(holds) {
   return {
@@ -72,9 +53,8 @@ function buchungsKasse(holds) {
 }
 
 async function kaufe(price) {
-  const { store } = await makePgTestStore();
+  const { store } = await speicherMitNummern(BESTAND);
   const state = store.load();
-  seedZustand(state);
   const holds = [];
   const provisioner = fakeProvisioner({
     async searchNumbers() {
@@ -96,20 +76,6 @@ async function kaufe(price) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: (zustand, { numberId, tenantId, idempotencyKey }) => {
-      const job = {
-        id: `job_${numberId}`,
-        numberId,
-        tenantId,
-        kind: "provision-number",
-        status: "queued",
-        idempotencyKey,
-        attempts: 0,
-        lastError: null,
-      };
-      zustand.provisioningJobs.push(job);
-      return job;
-    },
     markProvisioningJob: (zustand, jobId, status) => {
       const job = zustand.provisioningJobs.find((kandidat) => kandidat.id === jobId);
       Object.assign(job, { status });
