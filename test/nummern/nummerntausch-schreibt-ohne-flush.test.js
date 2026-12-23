@@ -4,6 +4,7 @@ import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js
 
 const NUMMERN_OBERGRENZE = 100;
 const alteNummer = (nr) => `+491579999${String(nr).padStart(4, "0")}`;
+const MONATSPREIS = { currency: "USD", upfrontMicroCents: 100_000_000, monthlyMicroCents: 100_000_000 };
 const ersatzNummer = (nr) => `+1202555${String(nr).padStart(4, "0")}`;
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 
@@ -56,7 +57,7 @@ function anbieter() {
     spur,
     async searchNumbers() {
       spur.suchen += 1;
-      return [{ e164: ersatzNummer(zaehler) }];
+      return [{ e164: ersatzNummer(zaehler), price: MONATSPREIS }];
     },
     async bestellungenZurReferenz() {
       return [];
@@ -151,6 +152,20 @@ test("K11: ist der Anspruch nicht geschrieben, folgt kein Anbieteraufruf", async
   assert.match(zeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
   assert.deepEqual(gegenstelle.spur, { suchen: 0, bestellungen: 0, freigaben: [] });
   assert.deepEqual(await ersatzInDatenbank(tenantId), []);
+});
+
+test("Laesst sich der Monatspreis der Ersatznummer nicht schreiben, wird sie nicht bestellt, und die alte Nummer bleibt", async () => {
+  const tenantId = await mandantMitDeutscherNummer();
+  const aufheben = await sperre("test_preis_gesperrt", tenantId, "NEW.id NOT LIKE 'num_alt_%' AND NEW.monthly_cost_cents IS NOT NULL");
+  const gegenstelle = anbieter();
+
+  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
+  await aufheben();
+
+  assert.equal(gegenstelle.spur.bestellungen, 0, "ohne geschriebenen Preis wuerde fuer die Ersatznummer nach einem Absturz nie Miete gebucht");
+  assert.deepEqual(gegenstelle.spur.freigaben, []);
+  assert.match(zeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
+  assert.deepEqual((await ersatzInDatenbank(tenantId)).map(({ status }) => status), ["provisioning"]);
 });
 
 test("K12: ist der Ersatz nicht als aktiv geschrieben, bleibt die alte Nummer beim Anbieter", async () => {

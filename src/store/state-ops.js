@@ -118,6 +118,7 @@ export {
   activateNumber,
   failNumber,
   kaufAufgeben,
+  setzeMonatspreis,
   kaufAufgegebenFuer,
   releaseNumber,
   recordProvisioningJob,
