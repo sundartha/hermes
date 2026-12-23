@@ -740,7 +740,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 24
+      "count": 21
     }
   },
   "test/rueckfrage/gq-p13-consult-answer-without-facts.test.js": {

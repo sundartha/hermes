@@ -24,7 +24,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "callLookups",
   "classifyQueuedProvisioningJobs",
   "consultAnswerAwaitingDelivery",
-  "consultQuotaUsed",
   "convertProviderMicroToBucketCents",
   "elevenLabsLookupCount",
   "failNumber",

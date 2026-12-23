@@ -71,7 +71,7 @@ Während eines laufenden Anrufs ruft ElevenLabs die beiden Webhooks mit dem Werk
 
 ## Stolperfallen
 
-- Eine Rückfrage höchstens einmal je Anruf, Recherche höchstens zweimal.
+- Recherche höchstens zweimal je Anruf.
 - Die Quittung `answer_consult` mit `status: "working"` beendet den offenen Webhook nicht; erst Antworten tun das.
 - Die Rückfrage arbeitet im 250-ms-Takt; die Dauer des Webhooks schwankt deshalb um rund 250 ms.
 - Die Schritte mit `antwortzeit` haben ein Zeitbudget in `.github/antwortzeiten.json`; der Läufer vergleicht damit die reine Anfragezeit des Webhooks (`anfrage_ms`).

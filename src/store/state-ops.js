@@ -5,7 +5,6 @@ import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { E164 } from "../begriffe/rufnummern.ts";
 import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
-import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
@@ -570,11 +569,8 @@ function mergeContextFacts(call, facts) {
   if (!incoming.length) return 0;
   const context = (call.context ||= {});
   const existing = Array.isArray(context.key_facts) ? context.key_facts : [];
-  const room = KEY_FACTS_LIMITS.maxItems - existing.length;
-  if (room <= 0) return 0;
-  const taken = incoming.slice(0, room);
-  context.key_facts = [...existing, ...taken];
-  return taken.length;
+  context.key_facts = [...existing, ...incoming];
+  return incoming.length;
 }
 
 function consultAgeMs(consult, nowMs) {
@@ -746,10 +742,6 @@ export function claimOpeningWait(state, callId) {
   const consult = wartbareKlingelRueckfrage(call);
   if (consult) consult.openingAwaitedAt = jetztDatum().toISOString();
   return { call, changed: Boolean(consult), consultId: consult?.id ?? null };
-}
-
-export function consultQuotaUsed(call) {
-  return inCallConsults(call).filter((consult) => !consult.orphanedAt).length;
 }
 
 function answerAwaitsDelivery(consult) {
