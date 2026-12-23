@@ -63,9 +63,14 @@ async function mitDatenbank(oeffne, adresse, arbeit) {
   }
 }
 
-function pruefeAusgangsbestand(stufe, gefunden) {
+function istVollstaendig(bestand, sollKunden) {
+  return bestand.kunden === sollKunden && bestand.ohneAnruf === 0;
+}
+
+function pruefeAusgangsbestand(stufe, bestand) {
   const erlaubt = [0, STUFEN[vorigeStufe(stufe)]?.kunden].filter((zahl) => zahl !== undefined);
-  if (!erlaubt.includes(gefunden)) abbruch(`bestand_passt_nicht: ${gefunden} Testkunden gefunden, erlaubt sind ${erlaubt.join(" oder ")}`);
+  if (!erlaubt.includes(bestand.kunden)) abbruch(`bestand_passt_nicht: ${bestand.kunden} Testkunden gefunden, erlaubt sind ${erlaubt.join(" oder ")}`);
+  if (!istVollstaendig(bestand, bestand.kunden)) abbruch(`bestand_unvollstaendig: ${bestand.ohneAnruf} von ${bestand.kunden} Testkunden ohne Anruf`);
 }
 
 function vorbereiten(stufe, kontext) {
@@ -78,7 +83,7 @@ function vorbereiten(stufe, kontext) {
     await pruefeLoginAmErsatz({ abfrage: kontext.abfrage, basis, ersatz });
     return mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, async (datenbank) => {
       const bestand = await datenbank.zaehleBestand();
-      pruefeAusgangsbestand(stufe, bestand.kunden);
+      pruefeAusgangsbestand(stufe, bestand);
       const groesse = await datenbank.groesse();
       const teile = teileVon(stufe, bestand.kunden).map(({ teil }) => teil);
       kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, `teile=${JSON.stringify(teile)}\nkunden_vorher=${bestand.kunden}\ngroesse_vorher=${groesse}\nbeginn_ms=${kontext.jetztMs()}\n`);
@@ -124,6 +129,7 @@ function fasseZusammen(ergebnis) {
     "",
     `- Testkunden: ${ergebnis.kunden} von ${ergebnis.sollKunden}`,
     `- Davon vorhanden: ${ergebnis.kundenVorher}, neu angelegt: ${ergebnis.kundenNeu}`,
+    `- Testkunden ohne Anruf: ${ergebnis.ohneAnruf}`,
     `- Anrufe gezählt: ${ergebnis.anrufe} (Soll ${ergebnis.sollAnrufe})`,
     `- Laufzeit in Sekunden: ${ergebnis.laufzeitS}`,
     `- Größe der Datenbank vorher in Bytes: ${ergebnis.groesseVorherBytes}`,
@@ -150,6 +156,7 @@ async function abschliessen(stufe, kontext) {
     kundenVorher,
     kundenNeu: bestand.kunden - kundenVorher,
     kunden: bestand.kunden,
+    ohneAnruf: bestand.ohneAnruf,
     anrufe: bestand.anrufe,
     laufzeitS: Math.round((kontext.jetztMs() - beginn) / MS_JE_SEKUNDE),
     groesseVorherBytes: vorher,
@@ -159,7 +166,7 @@ async function abschliessen(stufe, kontext) {
   };
   if (kontext.umgebung.GITHUB_STEP_SUMMARY) kontext.haengeAn(kontext.umgebung.GITHUB_STEP_SUMMARY, fasseZusammen(ergebnis));
   kontext.ausgabe(JSON.stringify(ergebnis));
-  return bestand.kunden < kunden || bestand.anrufe < bestand.kunden ? EXIT_ROT : EXIT_GRUEN;
+  return istVollstaendig(bestand, kunden) ? EXIT_GRUEN : EXIT_ROT;
 }
 
 const MODI = Object.freeze({ vorbereiten, teil: (stufe, kontext) => meldeGrund(kontext, () => teil(stufe, kontext)), abschliessen });
