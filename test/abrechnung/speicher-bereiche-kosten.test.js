@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 
 const {
   speicher: { speicherBereiche },
@@ -14,18 +15,16 @@ function marker(code, felder = {}) {
   };
 }
 
-test("ausfall: offenerMarker liefert den offenen Marker zum Code, sonst nichts, und liest load erst beim Aufruf", async () => {
-  const zustand = {
-    outageAlerts: [marker("a", { closedAt: "2026-11-14T09:00:00.000Z" }), marker("a", { id: "offen" }), marker("b")],
-  };
-  const speicher = {};
-  const { ausfall } = speicherBereiche(speicher);
-  speicher.load = () => zustand;
+test("ausfall: offenerMarker liefert den offenen Marker zum Code aus der Datenbank, sonst nichts", async () => {
+  const { store, db } = await ausfallSpeicher({
+    outageAlerts: [marker("a", { id: "zu", closedAt: "2026-11-14T09:00:00.000Z" }), marker("a", { id: "offen" }), marker("b")],
+  });
+  const { ausfall } = speicherBereiche(store);
   const antwort = ausfall.offenerMarker({ code: "a" });
   assert.ok(antwort instanceof Promise);
   assert.equal((await antwort).id, "offen");
   assert.equal(await ausfall.offenerMarker({ code: "c" }), undefined);
-  zustand.outageAlerts = [marker("a", { closedAt: "2026-11-14T09:00:00.000Z" })];
+  await db.query(`UPDATE outage_alert SET closed_at = $1 WHERE id = 'offen'`, ["2026-11-14T09:30:00.000Z"]);
   assert.equal(await ausfall.offenerMarker({ code: "a" }), undefined);
 });
 

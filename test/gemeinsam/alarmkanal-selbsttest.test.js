@@ -2,6 +2,7 @@ import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { runAlertChannelSelfTest, runOutageRecoverySweep } from "../../src/telephony/outage-report.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
+import { ausfallSpeicher } from "./ausfall-speicher.js";
 
 const CONFIG = Object.freeze({
   billing: {
@@ -26,12 +27,7 @@ afterEach(() => {
 });
 
 function makeStore({ outageAlerts = [], platformNumberUse = [] } = {}) {
-  const state = { calls: [], outageAlerts, platformNumberUse };
-  return {
-    load: () => state,
-    save: () => {},
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-  };
+  return ausfallSpeicher({ calls: [], outageAlerts, zustand: { platformNumberUse } });
 }
 
 function boundSender() {
@@ -60,7 +56,7 @@ function makeSpies() {
 
 test("S1: kein Marker (nie gelaufen) -> Selbsttest feuert genau einmal als Vorfall, keine Mail, keine SMS, Marker gesetzt", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ platformNumberUse: boundSender() });
   await runAlertChannelSelfTest({
     store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS,
   });
@@ -71,7 +67,7 @@ test("S1: kein Marker (nie gelaufen) -> Selbsttest feuert genau einmal als Vorfa
   assert.equal(spies.smsCalls.length, 0);
   assert.equal(spies.auditCalls.length, 1);
   assert.equal(spies.auditCalls[0].action, "alert_channel_self_test");
-  const marker = store.load().outageAlerts.find((alert) => alert.code === "self-test:alert-channel");
+  const marker = (await marken()).find((alert) => alert.code === "self-test:alert-channel");
   assert.ok(marker, "Marker wurde angelegt");
   assert.ok(marker.lastAttemptAt, "lastAttemptAt gesetzt");
   assert.ok(marker.reportedAt, "reportedAt gesetzt (Eingang hat angenommen)");
@@ -80,7 +76,7 @@ test("S1: kein Marker (nie gelaufen) -> Selbsttest feuert genau einmal als Vorfa
 test("S2: NOCH nicht faellig (letzter Versuch vor Kurzem) -> kein zweiter Versand", async () => {
   const spies = makeSpies();
   const kuerzlich = new Date(NOW_MS - ONE_SECOND_MS).toISOString();
-  const store = makeStore({
+  const { store } = await makeStore({
     outageAlerts: [{
       id: "otg_st", code: "self-test:alert-channel", firstSeenAt: kuerzlich, lastSeenAt: kuerzlich,
       lastAttemptAt: kuerzlich, reportedAt: kuerzlich, deliveredChannels: "mail", closedAt: null,
@@ -98,7 +94,7 @@ test("S2: NOCH nicht faellig (letzter Versuch vor Kurzem) -> kein zweiter Versan
 test("S3: Intervall abgelaufen -> feuert erneut", async () => {
   const spies = makeSpies();
   const vorLangem = new Date(NOW_MS - CONFIG.billing.outageAlertSelfTestIntervalMs - 1).toISOString();
-  const store = makeStore({
+  const { store } = await makeStore({
     outageAlerts: [{
       id: "otg_st", code: "self-test:alert-channel", firstSeenAt: vorLangem, lastSeenAt: vorLangem,
       lastAttemptAt: vorLangem, reportedAt: vorLangem, deliveredChannels: "mail", closedAt: null,
@@ -114,7 +110,7 @@ test("S3: Intervall abgelaufen -> feuert erneut", async () => {
 
 test("S4: outageAlertSelfTestIntervalMs=0 (Rollback-Hebel) -> nie faellig, kein Versand, kein Wurf", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store } = await makeStore({ platformNumberUse: boundSender() });
   await assert.doesNotReject(() =>
     runAlertChannelSelfTest({
       store, config: CONFIG_AUS, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS,
@@ -127,7 +123,7 @@ test("S4: outageAlertSelfTestIntervalMs=0 (Rollback-Hebel) -> nie faellig, kein 
 
 test("S5 (G26-Muster): zwei gleichzeitige Sweep-Ticks senden GENAU EINMAL (Reservierung vor Versand)", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store } = await makeStore({ platformNumberUse: boundSender() });
   await Promise.all([
     runAlertChannelSelfTest({ store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS }),
     runAlertChannelSelfTest({ store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS }),
@@ -141,7 +137,7 @@ test("S7 (B1-Fix, Review-Blocker Runde 3): der Erholungs-Sweep und der Selbsttes
   + "5 simulierte Stunden-Ticks (30-Tage-Intervall), NIE eine outage_recovered-Zeile fuer "
   + "den Selbsttest-Marker", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store, marken } = await makeStore({ platformNumberUse: boundSender() });
   const STUNDEN_TAKT_MS = 3600000;
   const SIMULIERTE_TICKS = 5;
   for (let tick = 0; tick < SIMULIERTE_TICKS; tick += 1) {
@@ -155,13 +151,13 @@ test("S7 (B1-Fix, Review-Blocker Runde 3): der Erholungs-Sweep und der Selbsttes
   assert.equal(spies.smsCalls.length, 0, "keine Selbsttest-SMS");
   const recoveredZeilen = spies.auditCalls.filter((call) => call.action === "outage_recovered");
   assert.equal(recoveredZeilen.length, 0, "der Selbsttest-Marker darf NIE outage_recovered ausloesen");
-  const marker = store.load().outageAlerts.find((alert) => alert.code === "self-test:alert-channel");
+  const marker = (await marken()).find((alert) => alert.code === "self-test:alert-channel");
   assert.equal(marker.closedAt, null, "der Selbsttest-Marker bleibt offen - der Sweep darf ihn nicht schliessen");
 });
 
 test("S6: PII-Regex - der Selbsttest-Body traegt keine Rufnummer/Tenant-ID", async () => {
   const spies = makeSpies();
-  const store = makeStore({ platformNumberUse: boundSender() });
+  const { store } = await makeStore({ platformNumberUse: boundSender() });
   await runAlertChannelSelfTest({
     store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS,
   });
@@ -179,8 +175,8 @@ for (const [art, wurf, text] of SPEICHER_FEHLER) {
   test("Alarmkanal-Selbsttest: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
     const zeilen = [];
     t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-    const store = makeStore();
-    store.load = () => {
+    const { store } = await makeStore();
+    store.ausfallSql = () => {
       throw wurf;
     };
     await runAlertChannelSelfTest({ store, config: CONFIG, audit: () => {}, nowMs: NOW_MS });
