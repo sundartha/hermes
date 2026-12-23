@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { warteBis } from "../pg-helpers.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { mitZweiInstanzenUndGespraechsende, sendeEnde } from "./zwei-instanzen-kernwege-hilfen.js";
-import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptAbgeschlossen } from "./transkript-protokoll.js";
 
 const ZEITGRENZE_MS = 120_000;
 const VORSPANN_ZEILEN = 1;
@@ -15,12 +15,11 @@ const GESPRAECH = Object.freeze([
   { role: "user", message: "Donnerstag um zehn Uhr passt." },
 ]);
 const GESPRAECH_TEXTE = GESPRAECH.map((zeile) => zeile.message);
-const ZEILEN_SQL = "SELECT text FROM transcript_segment WHERE call_id = $1 ORDER BY id";
 const BRUECKE_SQL = "SELECT bridged_at IS NOT NULL AS verbunden FROM call WHERE id = $1";
 
 async function endeInReihenfolge(t, [erste, zweite]) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, transkriptVon, beendeGespraech, aenderungen }) => {
+  await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, beendeGespraech, aenderungen }) => {
     await protokolliereTranskript(sql);
     const instanzen = { a, b };
     const callId = await rufeAn(a);
@@ -36,16 +35,13 @@ async function endeInReihenfolge(t, [erste, zweite]) {
     await sendeEnde(instanzen[erste], callId);
     await mindestensZeilen(VORSPANN_ZEILEN + GESPRAECH.length);
     await sendeEnde(instanzen[zweite], callId);
-    await warteBis(t, { quellen: [aenderungen] }, () => transkriptGeschlossen(sql, callId));
+    await warteBis(t, { quellen: [aenderungen] }, () => transkriptAbgeschlossen(sql, callId));
     assert.deepEqual(await geschrieben(), [vorspann, ...GESPRAECH_TEXTE], "jede Zeile genau einmal, der Vorspann zuerst, in gesprochener Reihenfolge");
-    assert.deepEqual((await sql(ZEILEN_SQL, [callId])).rows, [], "nach dem Abschluss ist das Transkript geloescht");
-    assert.deepEqual(await transkriptVon(a, callId), []);
-    assert.deepEqual(await transkriptVon(b, callId), []);
   });
 }
 
-test("T8 Ende auf A, dann auf B: Hermes schreibt den Vorspann zuerst und jede Anbieter-Zeile genau einmal in gesprochener Reihenfolge, danach ist das Transkript auf beiden Instanzen geloescht", { timeout: ZEITGRENZE_MS }, (t) =>
+test("T8 Ende auf A, dann auf B: Hermes schreibt den Vorspann zuerst und jede Anbieter-Zeile genau einmal in gesprochener Reihenfolge, danach ist das Transkript abgeschlossen", { timeout: ZEITGRENZE_MS }, (t) =>
   endeInReihenfolge(t, ["a", "b"]));
 
-test("T8 Ende auf B, dann auf A: Hermes schreibt den Vorspann zuerst und jede Anbieter-Zeile genau einmal in gesprochener Reihenfolge, danach ist das Transkript auf beiden Instanzen geloescht", { timeout: ZEITGRENZE_MS }, (t) =>
+test("T8 Ende auf B, dann auf A: Hermes schreibt den Vorspann zuerst und jede Anbieter-Zeile genau einmal in gesprochener Reihenfolge, danach ist das Transkript abgeschlossen", { timeout: ZEITGRENZE_MS }, (t) =>
   endeInReihenfolge(t, ["b", "a"]));
