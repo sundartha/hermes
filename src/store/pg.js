@@ -1381,7 +1381,6 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...anrufVerlaufFelder(zeile),
     endedAt: zeile.ended_at,
     menuOnly: zeile.menu_only ?? null,
-    transcriptClosedAt: zeile.transcript_closed_at ?? null,
     transcript: segmentsByCall.get(zeile.id) || [],
     ...anrufAbschlussFelder(zeile),
     ...anrufKostenFelder(zeile),
