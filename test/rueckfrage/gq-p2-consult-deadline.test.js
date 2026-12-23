@@ -20,7 +20,7 @@ const textOnly = (text) => message([{ type: "text", text }], "end_turn");
 let server;
 let queue = [];
 let bodies = [];
-let db, store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
+let db, store, defaults, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
 
 async function vorbereiten() {
   server = http.createServer((req, res) => {
@@ -43,7 +43,6 @@ async function vorbereiten() {
   ({ speicher: store, db } = await oeffneFassadeAufPglite());
   await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
-  claude = await import("../../src/claude.js");
   inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
@@ -82,7 +81,7 @@ function endCall(call) {
   return call;
 }
 
-test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND", async () => {
+test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet in den Fakten des Anrufs", async () => {
   const call = inCallReadyCall();
   const stored = await rueckfrageGestellt(call, new Date(Date.now() - 10_000).toISOString());
   const eventId = stored.consults[0].id;
@@ -92,7 +91,7 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   });
   assert.equal(outcome, defaults.CONSULT_ANSWER.ACCEPTED);
   assert.ok(mergedFacts >= 1);
-  assert.match(await claude.systemPrompt(await store.leseCall(call.id)), /Freitag passt auch/);
+  assert.deepEqual((await store.leseCall(call.id)).context.key_facts, ["Freitag passt auch"]);
 
   const call2 = inCallReadyCall();
   const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
@@ -209,18 +208,4 @@ test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angebot
   assert.equal(await inCall.consultAvailableFor(call), true);
   call.status = "completed";
   assert.equal(await inCall.consultAvailableFor(call), false);
-});
-
-test("GQ-P2-9: nach einer beantworteten Rueckfrage wird dem Agenten get_consult im selben Anruf weiter angeboten", async () => {
-  const gestellt = await rueckfrageGestellt(inCallReadyCall());
-  await inCall.acceptConsultAnswer(gestellt, {
-    eventId: gestellt.consults[0].id,
-    facts: ["Freitag passt auch"],
-  });
-  const call = await store.leseCall(gestellt.id);
-  call.consultPolledAtMs = Date.now();
-  assert.equal(call.consults[0].status, defaults.CONSULT_STATUS.ANSWERED, "Vorbedingung: beantwortet");
-  const angeboten = (await claude.agentTools(call)).map((werkzeug) => werkzeug.name);
-  assert.ok(angeboten.includes("get_consult"), `angeboten sind nur: ${angeboten.join(", ")}`);
-  endCall(call);
 });

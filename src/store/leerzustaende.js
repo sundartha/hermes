@@ -8,12 +8,10 @@ export function emptyUsage() {
     outputTokens: 0,
     costCents: 0,
     costMicroCentsRem: 0,
-    costCorrectionMicroCentsRem: 0,
     ttsCharacters: 0,
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodBaselineCents: 0,
   };
 }
 

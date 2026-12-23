@@ -251,10 +251,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 24
-    },
-    "no-restricted-syntax": {
-      "count": 4
+      "count": 2
     }
   },
   "src/db/migrate.js": {
@@ -311,11 +308,6 @@
       "count": 3
     }
   },
-  "src/mail-boot-probe.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/middleware.ts": {
     "id-length": {
       "count": 2
@@ -354,11 +346,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "no-magic-numbers": {
-      "count": 2
-    }
-  },
-  "src/smtp-mail.js": {
     "no-magic-numbers": {
       "count": 2
     }
@@ -560,7 +547,7 @@
   },
   "test/anrufe/gq-p10-recorded-messages.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/anrufe/llm-sdk-learning.test.js": {
@@ -731,7 +718,7 @@
   },
   "test/rueckfrage/gq-p8-consult-arrival-marker.test.js": {
     "no-restricted-syntax": {
-      "count": 6
+      "count": 5
     }
   },
   "test/start/gap-38-plan-free-predeploy.test.js": {
