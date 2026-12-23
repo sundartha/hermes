@@ -1,14 +1,21 @@
-import { fehlerText } from "../utils/fehler-text.ts";
-import { canSetEvidenceMaturity, isTerminalMaturity, type CostEvidenceZeile } from "./cost-evidence.ts";
+import { newId } from "./zustand/grundlagen.js";
+import {
+  assertCostEvidenceInput,
+  buildCostEvidenceRow,
+  canSetEvidenceMaturity,
+  costEvidenceFortschreibung,
+  isTerminalMaturity,
+  type CostEvidenceEingabe,
+  type CostEvidenceZeile,
+} from "./cost-evidence.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
-const FEHLER = "[pg] kostenbelege fehlgeschlagen:";
 const SPALTEN = `id, tenant_id, call_id, traeger, reife, betrag_mikro_cents, waehrung, quelle,
   beleg_ref, versuche, gemessen_at, abstand_zum_gespraechsende_s, detail, nachreifbar`;
 const LESEN_SQL = `SELECT ${SPALTEN} FROM call_cost_evidence
-  WHERE tenant_id = $1 AND ($2::text IS NULL OR call_id = $2) ORDER BY id ASC`;
+  WHERE tenant_id = $1 AND ($2::text IS NULL OR call_id = $2) ORDER BY traeger ASC`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
-const VORHANDEN_SQL = `SELECT reife FROM call_cost_evidence WHERE call_id = $1 AND traeger = $2`;
+const VORHANDEN_SQL = `SELECT ${SPALTEN} FROM call_cost_evidence WHERE call_id = $1 AND traeger = $2`;
 const SCHREIBEN_SQL = `INSERT INTO call_cost_evidence (${SPALTEN})
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
   ON CONFLICT (call_id, traeger) DO UPDATE SET
@@ -17,7 +24,8 @@ const SCHREIBEN_SQL = `INSERT INTO call_cost_evidence (${SPALTEN})
     versuche = EXCLUDED.versuche, gemessen_at = EXCLUDED.gemessen_at,
     abstand_zum_gespraechsende_s = EXCLUDED.abstand_zum_gespraechsende_s,
     detail = EXCLUDED.detail,
-    nachreifbar = call_cost_evidence.nachreifbar AND EXCLUDED.nachreifbar`;
+    nachreifbar = call_cost_evidence.nachreifbar AND EXCLUDED.nachreifbar
+  RETURNING ${SPALTEN}`;
 
 interface Zeile {
   id: string;
@@ -36,18 +44,19 @@ interface Zeile {
   nachreifbar: boolean;
 }
 
+type CostEvidenceAnruf = CostEvidenceEingabe & { callId: string };
+
 interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
 }
 
 interface Abhaengigkeiten {
-  einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-  protokoll?: { error: (...teile: unknown[]) => void };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
 }
 
 export interface KostenbelegeSql {
-  schreiben: (zeile: CostEvidenceZeile) => Promise<unknown>;
-  nachladen: (tenantId: string, callId: string) => Promise<CostEvidenceZeile[] | null>;
+  schreiben: (eingabe: CostEvidenceAnruf, ziel: { tenantId: string }) => Promise<CostEvidenceZeile>;
+  lesen: (tenantId: string, callId: string) => Promise<CostEvidenceZeile[]>;
 }
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
@@ -79,14 +88,6 @@ export async function kostenbelegeLesen(client: Client, tenantId: string, callId
   return rows.map(zeileZuBeleg);
 }
 
-export function belegeUebernehmen(spiegel: CostEvidenceZeile[], gelesen: CostEvidenceZeile[]): void {
-  for (const beleg of gelesen) {
-    const eigener = spiegel.find((zeile) => zeile.callId === beleg.callId && zeile.traeger === beleg.traeger);
-    if (!eigener) spiegel.push(beleg);
-    else if (canSetEvidenceMaturity(eigener.reife, beleg.reife)) Object.assign(eigener, beleg);
-  }
-}
-
 function werte(zeile: CostEvidenceZeile): unknown[] {
   return [
     zeile.id,
@@ -106,29 +107,32 @@ function werte(zeile: CostEvidenceZeile): unknown[] {
   ];
 }
 
-async function schreibenWennVoraus(client: Client, zeile: CostEvidenceZeile): Promise<void> {
-  await client.query(SPERRE_SQL, [`${zeile.callId}:${zeile.traeger}`]);
-  const { rows } = await client.query(VORHANDEN_SQL, [zeile.callId, zeile.traeger]);
-  const vorhanden = rows[0]?.reife;
-  if (vorhanden !== undefined) {
-    if (!canSetEvidenceMaturity(vorhanden, zeile.reife)) return;
-    if (vorhanden === zeile.reife && isTerminalMaturity(zeile.reife)) return;
+async function schreibenInTransaktion(client: Client, tenantId: string, eingabe: CostEvidenceAnruf): Promise<CostEvidenceZeile> {
+  assertCostEvidenceInput(eingabe);
+  const { callId, traeger, reife } = eingabe;
+  await client.query(SPERRE_SQL, [`${callId}:${traeger}`]);
+  const { rows } = await client.query(VORHANDEN_SQL, [callId, traeger]);
+  const erste = rows[0];
+  const vorhanden = erste ? zeileZuBeleg(erste) : null;
+  if (vorhanden) {
+    if (!canSetEvidenceMaturity(vorhanden.reife, reife))
+      throw new Error(
+        `recordCallCostEvidence: Reife-Rueckschritt '${vorhanden.reife}' -> '${reife}' (call=${callId}, traeger=${traeger})`,
+      );
+    if (vorhanden.reife === reife && isTerminalMaturity(reife)) return vorhanden;
   }
-  await client.query(SCHREIBEN_SQL, werte(zeile));
+  const neu: CostEvidenceZeile = vorhanden
+    ? { ...vorhanden, reife, ...costEvidenceFortschreibung(vorhanden, eingabe) }
+    : buildCostEvidenceRow({ id: newId("cce"), tenantId, callId, eingabe });
+  const { rows: geschrieben } = await client.query(SCHREIBEN_SQL, werte(neu));
+  return geschrieben[0] ? zeileZuBeleg(geschrieben[0]) : neu;
 }
 
-export function macheKostenbelegeSql({ einreihen, protokoll = console }: Abhaengigkeiten): KostenbelegeSql {
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
-    try {
-      return await einreihen((client) => inTransaktion(client, tenantId, arbeit));
-    } catch (fehler) {
-      protokoll.error(FEHLER, fehlerText(fehler));
-      return null;
-    }
-  }
-
+export function macheKostenbelegeSql({ runner }: Abhaengigkeiten): KostenbelegeSql {
   return {
-    schreiben: (zeile) => ausfuehren(zeile.tenantId, (client) => schreibenWennVoraus(client, zeile)),
-    nachladen: (tenantId, callId) => ausfuehren(tenantId, (client) => kostenbelegeLesen(client, tenantId, callId)),
+    schreiben: (eingabe, { tenantId }) =>
+      runner.withClient((client) => inTransaktion(client, tenantId, (offen) => schreibenInTransaktion(offen, tenantId, eingabe))),
+    lesen: (tenantId, callId) =>
+      runner.withClient((client) => inTransaktion(client, tenantId, (offen) => kostenbelegeLesen(offen, tenantId, callId))),
   };
 }
