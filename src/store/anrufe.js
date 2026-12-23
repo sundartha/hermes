@@ -7,6 +7,7 @@ import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 import { nurTelefonmenue } from "../begriffe/call-result.ts";
+import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
@@ -20,6 +21,8 @@ const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenan
 const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2 RETURNING role, text`;
 const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_only, $3::boolean),
   transcript_closed_at = COALESCE(transcript_closed_at, $4) WHERE tenant_id = $1 AND id = $2`;
+
+const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, objective_achieved = $4, result = $5::jsonb WHERE tenant_id = $1 AND id = $2`;
 
 const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl FROM transcript_segment WHERE tenant_id = $1),
   weg AS (DELETE FROM call WHERE tenant_id = $1 RETURNING id)
@@ -198,6 +201,12 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
+async function transkriptSchliessenIn(client, call) {
+  const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, call.id])).rows;
+  const nurMenue = geloescht.length > 0 ? nurTelefonmenue(geloescht) : null;
+  await client.query(TRANSKRIPT_GESCHLOSSEN_SQL, [call.tenantId, call.id, nurMenue, new Date(jetztMs()).toISOString()]);
+}
+
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
@@ -256,11 +265,18 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
       einreihen(async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
+        await imMandantenArbeit(client, { tenantId: call.tenantId }, () => transkriptSchliessenIn(client, call));
+      }),
+    zusammenfassungAbschliessen: (_state, callId, { summary, objectiveAchieved, result, actionItems }) =>
+      einreihen(async (client) => {
+        const call = await anhaengen(callId, client);
+        if (!call) return false;
         await imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
-          const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId])).rows;
-          const nurMenue = geloescht.length > 0 ? nurTelefonmenue(geloescht) : null;
-          await client.query(TRANSKRIPT_GESCHLOSSEN_SQL, [call.tenantId, callId, nurMenue, new Date(jetztMs()).toISOString()]);
+          await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result]);
+          for (const text of actionItems) await aktionspunktEinfuegen(client, { callId, tenantId: call.tenantId }, neuerAktionspunkt(callId, { text, type: "todo" }));
+          await transkriptSchliessenIn(client, call);
         });
+        return true;
       }),
     mandantLoeschen: (tenantId) =>
       einreihen((client, verwerfen) =>

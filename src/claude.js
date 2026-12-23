@@ -298,14 +298,6 @@ const summaryLlm = createSecondaryLlmClient({
   metrics,
 });
 
-async function ergebnisAbwarten(schreiben) {
-  try {
-    await schreiben();
-  } catch (fehler) {
-    console.error("[claude] Ergebnis schreiben fehlgeschlagen:", fehler.message);
-  }
-}
-
 function sprachKlausel(language) {
   return ` Write the summary in the language with the BCP-47 code "${spracheVon(language)}".`;
 }
@@ -370,13 +362,20 @@ export async function summarizeCall(call, kunde) {
     parsed.summary = "";
   }
 
-  await ergebnisAbwarten(() => store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null));
   const objectiveAchieved = parsed.objective_achieved ?? "unclear";
   const result = normalizeCallResult(parsed, {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
-  await ergebnisAbwarten(() => store.recordCallAssessment(call.id, { objectiveAchieved, result }));
-  for (const item of parsed.actionItems || []) await bereiche.posteingang.addActionItem(call.id, item, "todo");
+  try {
+    await store.zusammenfassungAbschliessen(call.id, {
+      summary: parsed.summary || call.summary || null,
+      objectiveAchieved,
+      result,
+      actionItems: parsed.actionItems || [],
+    });
+  } catch (fehler) {
+    throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });
+  }
   return { ...parsed, objectiveAchieved, result };
 }

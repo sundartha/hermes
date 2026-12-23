@@ -1,6 +1,5 @@
 import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
-import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "./diagnostic-retention.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
@@ -198,20 +197,6 @@ async function reportFailedCall({ store, config, call, mailer, audit, messaging,
   await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
 }
 
-function keepsForCustomer({ settings, config, call, summaryCreated }: {
-  settings: Einstellungen;
-  config: Konfiguration;
-  call: Anruf;
-  summaryCreated: boolean;
-}): boolean {
-  return keepsTranscriptForCustomer({
-    call,
-    settings,
-    privacy: config.privacy,
-    summaryCreated,
-  });
-}
-
 async function gespeicherteSummary(store: Speicher, callId: string): Promise<string | null | undefined> {
   if (store.leseCallUngebunden) return (await store.leseCallUngebunden(callId))?.summary;
   return store.getCall?.(callId)?.summary;
@@ -227,9 +212,8 @@ async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
   }
 }
 
-async function summaryOf({ store, config, summarizeCall, call, kunde }: {
+async function summaryOf({ store, summarizeCall, call, kunde }: {
   store: Speicher;
-  config: Konfiguration;
   summarizeCall: (call: Anruf, kunde: Kundenkontext) => Promise<Zusammenfassung | null>;
   call: Anruf;
   kunde: Kundenkontext;
@@ -240,9 +224,7 @@ async function summaryOf({ store, config, summarizeCall, call, kunde }: {
       ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
       : await summarizeCall(call, kunde);
   } catch (err) {
-    if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
-      await store.purgeTranscript(call.id);
-    }
+    await store.purgeTranscript(call.id);
     throw err;
   }
 }
@@ -284,9 +266,7 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   texts: Texte;
 }): Promise<void> {
   await abbruchErgebnisSichern({ store, call });
-  if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
-    await store.purgeTranscript(call.id);
-  }
+  await store.purgeTranscript(call.id);
   const aktuell = await neuGelesen(store, call);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
@@ -334,11 +314,9 @@ export function makeCallFinish({
   }
 
   async function deliverSummary(call: Anruf, texts: Texte, kunde: Kundenkontext): Promise<void> {
-    const result = await summaryOf({ store, config, summarizeCall, call, kunde });
+    const result = await summaryOf({ store, summarizeCall, call, kunde });
     const aktuell = await neuGelesen(store, call);
-    const kept =
-      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ settings: kunde.settings, config, call: aktuell, summaryCreated: Boolean(result) });
-    if (!kept) await store.purgeTranscript(call.id);
+    await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
     await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id, reason: grundZu(aktuell) });
@@ -376,7 +354,7 @@ export function makeCallFinish({
       logGescheiterteUebergabe(call);
       if (!istOutboundElProfil(call)) {
         await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
-        if (!keepsTranscriptForDiagnosis(call, config.privacy)) await store.purgeTranscript(call.id);
+        await store.purgeTranscript(call.id);
         return;
       }
     }
