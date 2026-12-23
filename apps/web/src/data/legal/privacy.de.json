@@ -11,7 +11,7 @@
     },
     {
       "heading": "Wer verantwortlich ist",
-      "text": "Sundartha UG (haftungsbeschränkt), Poststraße 3, 40667 Meerbusch, Deutschland, kontakt@sundartha.com.\n\nNutzt ein Unternehmen Hermes, ist dieses Unternehmen für die Inhalte seiner Gespräche verantwortlich. Wir verarbeiten sie dann in seinem Auftrag; den nötigen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) schließen wir mit ihm ab."
+      "text": "Sundartha UG (haftungsbeschränkt), Poststraße 3, 40667 Meerbusch, Deutschland, kontakt@sundartha.com."
     },
     {
       "heading": "Wenn du mit Hermes telefonierst",
@@ -19,7 +19,7 @@
     },
     {
       "heading": "Welche Daten wir von Kunden verarbeiten",
-      "text": "- **Konto:** E-Mail-Adresse, Name, Kennung des Anmeldedienstes, Sprache, Land, deine Hermes-Rufnummer und deine Einstellungen. Freiwillig kannst du deine private Rufnummer hinterlegen, damit Hermes dich erkennt.\n- **Anrufe:** Richtung, beteiligte Rufnummern, Zeitpunkt, Dauer, Status und Sprache, dein Auftrag, das Wortprotokoll, die Zusammenfassung sowie Aufgaben und Termine daraus.\n- **Abrechnung:** verbrauchte Minuten, Kosten, Tarif, Name, Rechnungsadresse und bei Unternehmen die Steuernummer. Karten- und Kontodaten gibst du direkt bei Stripe ein; wir sehen nur Kennungen.\n- **Zusammenfassungen per E-Mail:** Wenn du diese Option einschaltest, speichern wir deine Einwilligung und die Adressen weiterer Empfänger. Jeder weitere Empfänger muss seine Adresse selbst bestätigen.\n\nE-Mail-Adresse, Name und Zahlungsmittel brauchen wir, um den Vertrag zu erfüllen. Ohne sie können wir Hermes nicht bereitstellen."
+      "text": "- **Konto:** E-Mail-Adresse, Name, Kennung des Anmeldedienstes, Sprache, Land, deine Hermes-Rufnummer und deine Einstellungen. Freiwillig kannst du deine private Rufnummer hinterlegen, damit Hermes dich erkennt.\n- **Anrufe:** Richtung, beteiligte Rufnummern, Zeitpunkt, Dauer, Status und Sprache, dein Auftrag, das Wortprotokoll, die Zusammenfassung sowie Aufgaben und Termine daraus.\n- **Abrechnung:** verbrauchte Minuten, Kosten, Tarif, Name und Rechnungsadresse. Karten- und Kontodaten gibst du direkt bei Stripe ein; wir sehen nur Kennungen.\n- **Zusammenfassungen per E-Mail:** Wenn du diese Option einschaltest, speichern wir deine Einwilligung und die Adressen weiterer Empfänger. Jeder weitere Empfänger muss seine Adresse selbst bestätigen.\n\nE-Mail-Adresse, Name und Zahlungsmittel brauchen wir, um den Vertrag zu erfüllen. Ohne sie können wir Hermes nicht bereitstellen."
     },
     {
       "heading": "Wofür und auf welcher Grundlage",

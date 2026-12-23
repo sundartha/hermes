@@ -10,7 +10,7 @@
     },
     {
       "heading": "Who is responsible",
-      "text": "Sundartha UG (haftungsbeschränkt), Poststraße 3, 40667 Meerbusch, Germany, kontakt@sundartha.com.\n\nIf a business uses Hermes, that business is responsible for the content of its calls. We then process it on the business’s behalf and conclude the required data processing agreement (Art. 28 GDPR) with it."
+      "text": "Sundartha UG (haftungsbeschränkt), Poststraße 3, 40667 Meerbusch, Germany, kontakt@sundartha.com."
     },
     {
       "heading": "If you talk to Hermes on the phone",
@@ -18,7 +18,7 @@
     },
     {
       "heading": "Which customer data we process",
-      "text": "- **Account:** email address, name, sign-in identifier, language, country, your Hermes phone number and your settings. You can choose to add your private phone number so that Hermes recognises you.\n- **Calls:** direction, phone numbers involved, time, length, status and language, your request, the transcript, the summary, and tasks and appointments derived from it.\n- **Billing:** minutes used, costs, plan, name, billing address and, for businesses, the tax ID. You enter card and bank details directly with Stripe; we only see identifiers.\n- **Summaries by email:** if you switch this option on, we store your consent and the addresses of additional recipients. Each additional recipient has to confirm their own address.\n\nWe need your email address, name and payment method to perform the contract. Without them we cannot provide Hermes."
+      "text": "- **Account:** email address, name, sign-in identifier, language, country, your Hermes phone number and your settings. You can choose to add your private phone number so that Hermes recognises you.\n- **Calls:** direction, phone numbers involved, time, length, status and language, your request, the transcript, the summary, and tasks and appointments derived from it.\n- **Billing:** minutes used, costs, plan, name and billing address. You enter card and bank details directly with Stripe; we only see identifiers.\n- **Summaries by email:** if you switch this option on, we store your consent and the addresses of additional recipients. Each additional recipient has to confirm their own address.\n\nWe need your email address, name and payment method to perform the contract. Without them we cannot provide Hermes."
     },
     {
       "heading": "Purposes and legal bases",
