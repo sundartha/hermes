@@ -26,16 +26,22 @@ const WORTLAUT = {
 };
 
 for (const [sprache, erwartet] of Object.entries(WORTLAUT)) {
-  test(`Begrüßung ${sprache}: Offenlegung und Mailbox klingen wortgleich wie bisher`, () => {
+  test(`Begrüßung ${sprache}: Offenlegung und Mailbox klingen wortgleich wie bisher, Leerzeichen um den Namen ändern nichts`, () => {
     const locale = LOCALES[sprache];
     assert.deepEqual(
       {
         offenlegung: locale.disclosure("Anna"),
         ohneName: locale.disclosure(""),
+        nameMitLeerzeichen: locale.disclosure("  Anna "),
+        nurLeerzeichen: locale.disclosure("   "),
         ersatz: locale.disclosureOwnerFallback,
         mailbox: locale.voicemailBody("X."),
       },
-      erwartet,
+      {
+        ...erwartet,
+        nameMitLeerzeichen: erwartet.offenlegung,
+        nurLeerzeichen: erwartet.ohneName,
+      },
     );
   });
 }
