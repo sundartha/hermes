@@ -69,10 +69,13 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__title">Deine Anrufe</span>
         <span class="step__text">
           <a href={LOGIN_URL}>Melde dich im Kundenbereich an</a>, um deine letzten Anrufe
-          zu sehen, soweit vorhanden mit Zusammenfassung und Wortprotokoll. In unserem
-          System löschen wir beides spätestens 30 Tage nach dem Anruf. Unser Anbieter für
-          die Gespräche speichert sie getrennt davon und löscht sie derzeit nicht
-          automatisch; das übernehmen wir auf Anfrage.
+          und, soweit vorhanden, jeweils eine Zusammenfassung zu sehen. Das Wortprotokoll
+          eines Anrufs wird in der Regel gelöscht, sobald die Zusammenfassung erstellt ist,
+          und abgeschlossene Anrufe werden nach der in unserer Datenschutzerklärung
+          genannten Speicherdauer automatisch gelöscht. Das gilt für unsere eigenen
+          Systeme. Der Anbieter unserer Gesprächs-Plattform speichert Gespräche getrennt
+          davon und löscht sie derzeit nicht automatisch; sie dort zu löschen ist ein
+          eigener Schritt — siehe unsere Datenschutzerklärung.
         </span>
       </span>
     </span>
@@ -95,9 +98,15 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
       <span class="step__body">
         <span class="step__title">Auskunft oder Löschung deiner Daten</span>
         <span class="step__text">
-          Schreib an <a href={`mailto:${CONTACT}`}>{CONTACT}</a>, wenn du Auskunft möchtest
-          oder wir deine Daten löschen sollen. Rechnungen müssen wir für die gesetzlichen
-          Fristen aufbewahren. Alles Weitere steht in unserer Datenschutzerklärung.
+          Im Kundenbereich siehst du deine letzten Anrufe und, soweit vorhanden, ihre
+          Zusammenfassungen; in unseren eigenen Systemen werden Wortprotokolle in der
+          Regel nicht aufbewahrt, während der Anbieter unserer Gesprächs-Plattform
+          Gespräche getrennt davon speichert (siehe „Deine Anrufe“ oben). Einen
+          Selbstbedienungs-Weg zur Löschung deiner Daten gibt es bei Hermes nicht. Für
+          Auskunft oder Löschung schreib an{" "}
+          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Abrechnungsunterlagen bewahren wir
+          für die gesetzlichen Fristen auf. Die Einzelheiten stehen in unserer
+          Datenschutzerklärung, unten verlinkt.
         </span>
       </span>
     </span>
@@ -155,10 +164,14 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__title">Your calls</span>
         <span class="step__text">
           <a href={LOGIN_URL}>Sign in to your customer area</a> to see your recent calls
-          and, where available, a summary. If there is a summary, we keep the word-for-word
-          transcript for up to 30 days. Otherwise the transcript is deleted when the call
-          ends. Our voice platform provider stores conversations separately and does not
-          currently delete them automatically; we do that on request.
+          and, where available, a summary of each. Where summaries are allowed and a
+          transcript is kept, you can also read the word-for-word transcript of a call
+          there; it is shown only in your own customer area. Otherwise the transcript
+          is deleted when the call ends. Completed calls are deleted automatically after
+          the retention period stated in our privacy policy.
+          This applies to our own systems. Our voice platform provider stores
+          conversations separately and does not currently delete them automatically;
+          deleting them there is a separate step — see our privacy policy.
         </span>
       </span>
     </span>
@@ -181,9 +194,14 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
       <span class="step__body">
         <span class="step__title">Access or delete your data</span>
         <span class="step__text">
-          Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> if you want access to your data
-          or want us to delete it. We have to keep invoices for the statutory retention
-          periods. Everything else is in our privacy policy.
+          In your customer area you can view your recent calls and, where available,
+          their summaries; word-for-word transcripts are kept in our own systems only
+          within that retention period, while our voice platform provider stores conversations separately
+          (see “Your calls” above). Hermes has no self-service option for deleting your
+          data. For access to or deletion of your data, email{" "}
+          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Billing
+          records are kept for the statutory retention periods. The details are in our
+          privacy policy, linked below.
         </span>
       </span>
     </span>

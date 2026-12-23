@@ -18,11 +18,7 @@ const WIDERLEGTE_AUSSAGEN = Object.freeze([
   "vollständige Löschung",
 ]);
 
-const LEGAL_DOCUMENTS = Object.freeze({
-  [PRIVACY_FILE]: privacy,
-  [IMPRINT_FILE]: imprint,
-  [TERMS_FILE]: terms,
-});
+const LEGAL_DOCUMENTS = Object.freeze({ [PRIVACY_FILE]: privacy, [IMPRINT_FILE]: imprint, [TERMS_FILE]: terms });
 
 function legalDocument(fileName) {
   return LEGAL_DOCUMENTS[fileName];
@@ -58,29 +54,23 @@ test("Assistenten-Anbindung hat einen eigenen Abschnitt - mit Wortprotokoll und 
   assert.ok(abschnitt.text.includes(KEIN_AUDIO_SATZ), "Abschnitt sagt nicht, dass kein Audio geht");
 });
 
-test("Datenschutzerklaerung nennt beide E-Mail-Dienste: Brevo fuer den Versand, Zoho fuer das Postfach", () => {
+test("Datenschutzerklaerung nennt Zoho nicht als EU-Verarbeiter, solange der SMTP-Ersatzweg offen ist", () => {
   const text = documentText(legalDocument(PRIVACY_FILE));
-  assert.deepEqual(
-    { brevo: text.includes("Brevo"), zoho: text.includes("Zoho") },
-    { brevo: true, zoho: true },
-  );
+  assert.ok(!text.includes("Zoho"), "Zoho darf nicht mehr genannt werden - der Ersatzweg-Anbieter ist [OFFEN]");
 });
 
 test("Datenschutzerklaerung nennt Microsoft/Azure als Unterauftragsverarbeiter auf dem Telnyx-Weg", () => {
   const text = documentText(legalDocument(PRIVACY_FILE));
-  assert.ok(
-    text.includes("Microsoft"),
-    "Microsoft/Azure fehlt als Unterauftragsverarbeiter der Telnyx-Sprachausgabe",
-  );
+  assert.ok(text.includes("Microsoft"), "Microsoft/Azure fehlt als Unterauftragsverarbeiter der Telnyx-Sprachausgabe");
 });
 
-test("[abgenommen E9-1] Impressum und AGB tragen keine [OFFEN]-Marke mehr", () => {
+test("ABNAHME-E9-1: Impressum und AGB tragen keine [OFFEN]-Marke mehr | ROT WEIL: Firmenname, Rechtsform, ladungsfaehige Anschrift, Vertretung, Telefonnummer, Register, USt-IdNr. und die Entscheidung zum vorzeitigen Leistungsbeginn liegen nicht vor (OWNER-EINGABE OE-1/OE-7) | FIX: Owner liefert die Angaben; A8/A9 der Spec traegt sie Wort fuer Wort ein und entfernt einen Abschnitt, dessen Angabe ersatzlos entfaellt", () => {
   assert.deepEqual(
     { imprint: offenMarkerCount(IMPRINT_FILE), terms: offenMarkerCount(TERMS_FILE) },
     { imprint: 0, terms: 0 },
   );
 });
 
-test("[abgenommen E9-2] Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr", () => {
+test("ABNAHME-E9-2: Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr | ROT WEIL: Anschrift der verantwortlichen Stelle, Angabe zum Datenschutzbeauftragten, Vertragsgrundlagen je Anbieter inkl. DeepSeek, SMTP-Anbieter des Ersatzwegs, DPF-Pruefung und Render-Protokollfrist stehen aus (OWNER-EINGABE OE-2 bis OE-6); die zwei Anbieter-Messungen M-1/M-2 liegen seit 20.09.2026 vor und blockieren nicht mehr | FIX: Owner liefert OE-2 bis OE-6 und traegt die Angaben an den markierten Stellen ein", () => {
   assert.equal(offenMarkerCount(PRIVACY_FILE), 0);
 });

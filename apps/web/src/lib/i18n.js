@@ -243,7 +243,8 @@ export const STRINGS = {
     dashMeta: "Today · 3 calls",
     pricingLabel: "Pricing",
     pricingTitle: ["Two plans, ", emphasis("no surprises.")],
-    pricingLead: "Cancel any month. One-time €2 to set up your number. Never an automatic surcharge.",
+    pricingLead:
+      "Cancel any month. Running low on minutes? We'll let you know – never an automatic surcharge.",
     pricingCaption: "Starter and Pro compared",
     recommended: "Recommended",
     perMonth: "per month, incl. VAT",
@@ -629,7 +630,7 @@ export const STRINGS = {
 
     pricingLabel: "Preise",
     pricingTitle: ["Zwei Tarife, ", emphasis("keine Überraschungen.")],
-    pricingLead: "Monatlich kündbar. Einmalig 2 € für die Einrichtung deiner Nummer. Nie ein automatischer Aufpreis.",
+    pricingLead: "Monatlich kündbar. Werden die Minuten knapp, sagen wir dir Bescheid – nie ein automatischer Aufpreis.",
     pricingCaption: "Starter und Pro im Vergleich",
     recommended: "Empfohlen",
     perMonth: "pro Monat, inkl. MwSt.",

@@ -523,24 +523,6 @@ body.sub {
   text-wrap: pretty;
 }
 
-.sub .legal-text + .legal-text {
-  margin-top: 14px;
-}
-
-.sub .legal-text strong {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.sub .legal-list {
-  padding-left: 1.2em;
-  list-style: disc;
-}
-
-.sub .legal-list li + li {
-  margin-top: 8px;
-}
-
 .foot {
   background: var(--stone);
   color: var(--text);

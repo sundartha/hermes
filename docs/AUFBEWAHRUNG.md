@@ -50,4 +50,4 @@ Diese Tabellen haben keinen Aufräumlauf. Geld- und Nachweisdaten werden nicht o
 
 ## Beim Anbieter ElevenLabs
 
-Die Frist für Gespräche beim Sprachagenten steht je Umgebung in `platform_settings.privacy` von `elevenlabs/agent_configs/staging.json` und `produktion.json`. Die Datenschutzerklärung nennt 30 Tage; sie geht erst live, wenn die Produktion diese Frist hat.
+Die Frist für Gespräche beim Sprachagenten steht je Umgebung in `platform_settings.privacy` von `elevenlabs/agent_configs/staging.json` und `produktion.json`. Die neue Datenschutzerklärung nennt 30 Tage; sie kommt mit der neuen Webseite und geht erst live, wenn die Produktion diese Frist hat.
