@@ -19,7 +19,7 @@ import {
   makeDefaultState,
   createCall,
 } from "../../src/store/state-ops.js";
-import { DIRECTIVE, VOICE_PROFILE } from "../../src/telephony/directives.ts";
+import { DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 
 const FULL_COVERAGE = [
   ["voiceControl", voiceControl],

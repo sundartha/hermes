@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PUBLIC_ROUTES } from "../../src/route-policy.js";
+import { PUBLIC_ROUTES } from "../../src/kundenkonto/eingang.ts";
 import { APP_PATH } from "../../src/portal-paths.js";
 
 const CANCEL_PATTERN = /cancel|kuendig/i;
