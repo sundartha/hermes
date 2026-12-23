@@ -160,7 +160,8 @@ test("KV2-2-e1: costProfile-Weiche bewegt weder usage.costCents noch usageEvents
   try {
     const ownerUsage = async () => (await srv.leseSpeicher()).usage.owner;
     const vorherCostCents = (await ownerUsage()).costCents;
-    const vorherEvents = JSON.stringify((await srv.leseSpeicher()).usageEvents ?? []);
+    const nutzungsereignisse = async () => JSON.stringify((await srv.sql("SELECT id, quantity, cost_cents FROM usage_event ORDER BY id")).rows);
+    const vorherEvents = await nutzungsereignisse();
     const res = await placeCall(srv);
     assert.equal(res.status, HTTP_OK);
     assert.equal(
@@ -168,7 +169,7 @@ test("KV2-2-e1: costProfile-Weiche bewegt weder usage.costCents noch usageEvents
       vorherCostCents,
       "das Setzen des Kostenprofils darf usage.costCents NICHT veraendern",
     );
-    assert.equal(JSON.stringify((await srv.leseSpeicher()).usageEvents ?? []), vorherEvents);
+    assert.equal(await nutzungsereignisse(), vorherEvents, "das Setzen des Kostenprofils schreibt kein usage_event");
   } finally {
     await srv.stop();
     await attrappe.close();

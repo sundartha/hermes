@@ -209,7 +209,6 @@ test(
     for (const [tabelle, index] of [
       ["number", "number_tenant_idx"],
       ["call_cost_evidence", "call_cost_evidence_tenant_idx"],
-      ["usage_event", "usage_event_tenant_idx"],
     ]) {
       liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, tabelle), index, `Laden des Kunden aus ${tabelle}`);
     }
@@ -233,10 +232,6 @@ test(
     const punkte = await gesendeteAbfragen(() => store.callActionItems(LESER_ANRUF));
     assert.equal(punkte.ergebnis.length, 1, "die Aufgaben des Anrufs");
     liestUeber(await zugriffeDerAbfragen(db, punkte.abfragen, "action_item"), "action_item_call_idx", "Aufgaben eines Anrufs");
-
-    const nutzung = await gesendeteAbfragen(() => store.nutzungsereignisseNachladen(LESER));
-    assert.equal(nutzung.ergebnis, true, "die Nutzungsereignisse des Kunden sind gelesen");
-    liestUeber(await zugriffeDerAbfragen(db, nutzung.abfragen, "usage_event"), "usage_event_tenant_idx", "Nutzungsereignisse eines Kunden");
 
     const vorEinerStunde = new Date(Date.parse(JETZT) - STUNDE_MS).toISOString();
     const offene = await gesendeteAbfragen(() => store.offeneSprachminuten(vorEinerStunde));

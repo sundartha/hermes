@@ -28,7 +28,6 @@ async function createPgBackend() {
     makePgStore,
     einstellungenNachladenVon,
     nutzungAuffrischenVon,
-    pflichtSchreibwegeVon,
     mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
@@ -104,7 +103,6 @@ async function createPgBackend() {
     zustandNachladen: () => store.init(),
     einstellungenNachladen,
     nutzungAuffrischen,
-    ...pflichtSchreibwegeVon(store),
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
   };
@@ -377,7 +375,6 @@ export const {
   bindSubToTenant,
   ensureTenant,
   recordUsageEvent,
-  nutzungsereignisseNachladen,
   gebuchteSprachminuten,
   gebuchteNummernmonate,
   offeneSprachminuten,
@@ -485,7 +482,6 @@ export {
   tokenCostMicroCents,
   ttsQuotaExhausted,
   unbindOwnPlatformBindings,
-  voiceMinutesUsedSince,
   zustellbareKlingelAntwort,
   markNumberElInboundTrunkBelegt as markNumberElInboundTrunkBelegtImZustand,
   newId as newIdImZustand,

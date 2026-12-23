@@ -70,10 +70,14 @@ function mitMietnummer({ speicher }) {
   speicher.save();
 }
 
-function mitErsatznummer({ speicher }) {
+const MIETE_ANLEGEN_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, occurred_at)
+  VALUES ($1, $2, NULL, $3, 'number_month', 1, $4, $5)`;
+
+async function mitErsatznummer({ speicher, db }) {
   const zustand = speicher.load();
   zustand.numbers.push(aktiveNummer("num_alt", "+14155550101"));
-  speicher.recordUsageEvent({ id: miete("num_alt").id, tenantId: MANDANT_A, numberId: "num_alt", kind: "number_month", quantity: 1, costCents: MIETE_CENT, occurredAt: JETZT });
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT_A]);
+  await db.query(MIETE_ANLEGEN_SQL, [miete("num_alt").id, MANDANT_A, "num_alt", MIETE_CENT, JETZT]);
   zustand.numbers.push(aktiveNummer("num_ersatz", "+14155550102"));
   zustand.provisioningJobs.push(auftrag("job_tausch", "num_ersatz", { kind: NUMBER_SWAP_JOB, idempotencyKey: "tausch_num_alt", status: "done" }));
   speicher.save();

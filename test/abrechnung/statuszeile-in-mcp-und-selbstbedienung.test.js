@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -145,7 +145,7 @@ async function bestandAnlegen(store, { abo }) {
 
 async function verbrauchBuchen(store, verbraucht) {
   if (!(verbraucht > 0)) return;
-  await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt({
+  await store.recordUsageEventBestaetigt({
     tenantId: TENANT,
     kind: "voice_minute",
     quantity: verbraucht,

@@ -6,7 +6,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -269,8 +269,13 @@ test("T-PA6-2 provisioning_job: Cross-Tenant own-Filter + volle Spalten round-tr
   assert.ok(jobOwner.id, "Owner-Job angelegt (Setup-Kontrolle fuer den Cross-Tenant-Vergleich)");
 });
 
+const nutzungsereignisseVon = async (db, tenantId) => {
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  return (await db.query("SELECT * FROM usage_event WHERE tenant_id = $1 ORDER BY id", [tenantId])).rows;
+};
+
 test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen", async () => {
-  const { store, db } = await makePgTestStore();
+  const { store, db, runner } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
   await store.save();
@@ -296,33 +301,30 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
     quantity: 7,
     costCents: 42,
   });
-  await store.save();
-  const r = await reopen(db);
-  const rs = r.load();
+  await bisDatenbankRuhig(runner);
+  const vonB = await nutzungsereignisseVon(db, TENANT_B);
+  const vonOwner = await nutzungsereignisseVon(db, BOOTSTRAP_TENANT_ID);
 
   assert.deepEqual(
-    rs.usageEvents
-      .filter((e) => e.tenantId === TENANT_B)
-      .map((e) => e.id)
-      .sort(),
+    vonB.map((e) => e.id),
     [bEvent1.id, bEvent2.id].sort(),
   );
   assert.deepEqual(
-    rs.usageEvents.filter((e) => e.tenantId === BOOTSTRAP_TENANT_ID).map((e) => e.id),
+    vonOwner.map((e) => e.id),
     [ownerEvent.id],
   );
 
-  const r1 = rs.usageEvents.find((e) => e.id === bEvent1.id);
-  assert.equal(r1.costCents, 500);
-  assert.equal(r1.quantity, 1);
-  const r2 = rs.usageEvents.find((e) => e.id === bEvent2.id);
-  assert.equal(r2.costCents, 42);
-  assert.equal(r2.quantity, 7);
-  assert.equal(r2.stripeMeterSent, false);
+  const r1 = vonB.find((e) => e.id === bEvent1.id);
+  assert.equal(Number(r1.cost_cents), 500);
+  assert.equal(Number(r1.quantity), 1);
+  const r2 = vonB.find((e) => e.id === bEvent2.id);
+  assert.equal(Number(r2.cost_cents), 42);
+  assert.equal(Number(r2.quantity), 7);
+  assert.equal(r2.stripe_meter_sent, false);
 });
 
-test("T-PA6-4 usage_event Downstream: voiceMinutesUsedSince liest die round-getrippten Zeilen", async () => {
-  const { store, db } = await makePgTestStore();
+test("T-PA6-4 usage_event Downstream: gebuchteSprachminuten liest die geschriebenen Zeilen", async () => {
+  const { store, db, runner } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
   await store.save();
@@ -341,14 +343,13 @@ test("T-PA6-4 usage_event Downstream: voiceMinutesUsedSince liest die round-getr
     quantity: 7,
     costCents: 42,
   });
-  await store.save();
+  await bisDatenbankRuhig(runner);
   const r = await reopen(db);
-  const rs = r.load();
 
   assert.equal(
-    ops.voiceMinutesUsedSince(rs, TENANT_B, "2000-01-01T00:00:00.000Z"),
+    await r.gebuchteSprachminuten(TENANT_B, "2000-01-01T00:00:00.000Z"),
     12,
-    "5 + 7 Minuten kommen nach dem Wiedereinlesen an",
+    "5 + 7 Minuten kommen auf einer neu geoeffneten Instanz an",
   );
 });
 

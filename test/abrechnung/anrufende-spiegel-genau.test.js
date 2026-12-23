@@ -48,15 +48,11 @@ async function laufenderAnruf(store, optionen) {
   return call.id;
 }
 
-function spiegelVon(store, callId) {
-  const { usageEvents } = store.load();
-  return usageEvents.filter((ereignis) => ereignis.callId === callId).map(({ id, quantity }) => ({ id, quantity }));
-}
+const ALLE_EREIGNISSE_SQL = "SELECT id FROM usage_event ORDER BY id";
+const alleEreignisse = async (db) => (await db.query(ALLE_EREIGNISSE_SQL)).rows.map((zeile) => zeile.id);
 
-const ereignisseOhneKennung = (store) => store.load().usageEvents.filter((ereignis) => !ereignis.id);
-
-describe("endCallRecord übernimmt die gebuchte Minute sofort in den Spiegel", () => {
-  test("Anruf abgehoben vor 61 s, endCallRecord: Tabelle und Spiegel haben dasselbe eine Ereignis ue_voice_<id>", async () => {
+describe("endCallRecord bucht die Minute sofort in die Tabelle", () => {
+  test("Anruf abgehoben vor 61 s, endCallRecord: die Tabelle hat genau das eine Ereignis ue_voice_<id>", async () => {
     const { store, db } = await speicherMitMandant();
     const callId = await laufenderAnruf(store, { angenommen: isoVor(61) });
 
@@ -66,39 +62,29 @@ describe("endCallRecord übernimmt die gebuchte Minute sofort in den Spiegel", (
     const minuten = Math.ceil((Date.parse(zeile.ended_at) - Date.parse(zeile.answered_at)) / MS_JE_MINUTE);
     const erwartet = [{ id: `ue_voice_${callId}`, quantity: minuten }];
     assert.deepEqual((await db.query(EREIGNISSE_SQL, [callId])).rows, erwartet);
-    assert.deepEqual(
-      spiegelVon(store, callId),
-      erwartet,
-      "das von endCallRecord gebuchte Ereignis steht ohne Nachladen auch im Spiegel",
-    );
   });
 });
 
-describe("Das Anlegen eines Anrufs ohne Buchung fügt dem Spiegel nichts hinzu", () => {
-  test("Erster laufender Anruf in einem frischen Speicher: gleiche Anzahl Ereignisse und keins ohne Kennung", async () => {
-    const { store } = await speicherMitMandant();
-    const vorher = store.load().usageEvents.length;
+describe("Das Anlegen eines Anrufs ohne Buchung schreibt kein Ereignis", () => {
+  test("Erster laufender Anruf in einem frischen Speicher: gleiche Ereignisse in der Tabelle", async () => {
+    const { store, db } = await speicherMitMandant();
+    const vorher = await alleEreignisse(db);
 
     await laufenderAnruf(store);
 
-    assert.deepEqual(ereignisseOhneKennung(store), [], "im Spiegel steht kein Ereignis ohne Kennung");
-    assert.equal(
-      store.load().usageEvents.length,
-      vorher,
-      "das Anlegen eines laufenden Anrufs fügt dem Spiegel kein Ereignis hinzu",
-    );
+    assert.deepEqual(await alleEreignisse(db), vorher, "das Anlegen eines laufenden Anrufs schreibt kein Ereignis");
   });
 
-  test("Anruf, dessen beendete Zeile ohne Ereignis schon in der Datenbank steht: kein Ereignis ohne Kennung im Spiegel", async () => {
+  test("Anruf, dessen beendete Zeile ohne Ereignis schon in der Datenbank steht: kein Ereignis fuer ihn", async () => {
     const { store, db } = await speicherMitMandant();
     await db.query(VORHANDENE_BEENDETE_ZEILE_SQL, [VORHANDENER_ANRUF, MANDANT, ANGENOMMEN, ENDE_NACH_61_S]);
 
     await laufenderAnruf(store, { id: VORHANDENER_ANRUF });
 
     assert.deepEqual(
-      ereignisseOhneKennung(store),
+      (await db.query(EREIGNISSE_SQL, [VORHANDENER_ANRUF])).rows,
       [],
-      "das Anlegen einer schon vorhandenen Zeile übernimmt kein Ereignis in den Spiegel",
+      "das Anlegen einer schon vorhandenen Zeile bucht keine Minute",
     );
   });
 });
@@ -138,7 +124,7 @@ describe("Ein Schreiben ohne Buchung meldet keinen Fehler", () => {
       assert.equal(
         fehlerzeilen.mock.calls.length,
         0,
-        "ein Schreiben ohne gebuchtes Ereignis übernimmt nichts in den Spiegel und meldet deshalb keinen Fehler",
+        "ein Schreiben ohne gebuchtes Ereignis meldet keinen Fehler",
       );
     });
   }
