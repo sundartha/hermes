@@ -266,7 +266,7 @@ test("POST /api/onboard/retry auf B: ein Kunde, den A nach einer Meldung bezahlt
   assert.deepEqual(antwort.aufrufe, [tenant], "B stößt die Bereitstellung der Nummer an");
 });
 
-test("POST /api/onboard/retry: ist die Sperre des Kunden nicht lesbar, antwortet B 403 und stößt nichts an", async (t) => {
+test("POST /api/onboard/retry: ist die Sperre des Kunden nicht lesbar, antwortet B 503 persist_error statt no_verified_subscriber und stößt nichts an", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant } = neuerName("retry_unlesbar");
   await kundeEintragen(tenant, { kyc_level: "card" });
@@ -281,6 +281,7 @@ test("POST /api/onboard/retry: ist die Sperre des Kunden nicht lesbar, antwortet
   const antwort = await retryAn(b, tenant);
   zustand.kaputt = false;
 
-  assert.equal(antwort.status, HTTP_FORBIDDEN, JSON.stringify(antwort.body));
+  assert.equal(antwort.status, HTTP_UNAVAILABLE, JSON.stringify(antwort.body));
+  assert.deepEqual(antwort.body, { error: "persist_error" }, "ein Lesefehler ist kein Urteil über die Freischaltung");
   assert.deepEqual(antwort.aufrufe, [], "ohne lesbare Freischaltung keine Bereitstellung");
 });
