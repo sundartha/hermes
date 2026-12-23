@@ -103,9 +103,10 @@ async function warteBefristet(versprechen, fristMs) {
 
 const bindungsToken = (koerper) => (koerper.custom_headers ?? []).find((kopf) => kopf.name === BINDUNGS_KOPF)?.value;
 
-function neuerAnruf(callId, koerper) {
+function neuerAnruf(callId, koerper, dauerMs) {
   return {
     callId,
+    dauerMs,
     von: koerper.from,
     konversation: `${KONVERSATION_VORSATZ}${callId}`,
     webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
@@ -216,7 +217,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
     if (abgebrochen()) return;
     const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
-    planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
+    planeGespraech({ timer, anruf, dauerMs: anruf.dauerMs, legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
   }
 
   function brichAb(anruf, fehler) {
@@ -235,7 +236,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       bekannt.el.fertig();
     }
     if (!el && !bekannt) {
-      const anruf = neuerAnruf(callId, koerper);
+      const anruf = neuerAnruf(callId, koerper, elevenlabs.dauerFuerGespraech(koerper.to));
       anrufe.set(callId, anruf);
       nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
     }

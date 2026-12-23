@@ -30,6 +30,7 @@ const STRIPE_FEHLT = feld("/error/code", "resource_missing");
 const BEANTWORTETE_WEGE = Object.freeze([
   ["telnyx", "GET", "/ersatz/telnyx-schluessel", HTTP_OK, inhaltstyp("text/plain"), HTTP_OK],
   ["telnyx", "POST", "/ersatz/eingehend", HTTP_UNGUELTIG, feld("/errors/0/title", "from und to fehlen"), HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "POST", "/ersatz/gespraechsdauer", HTTP_UNGUELTIG, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls", HTTP_UNGUELTIG, feld("/errors/0/title", "command_id fehlt"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_el_wege/actions/playback_start", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
