@@ -34,7 +34,7 @@ if (!tenant) {
   await exitWith(1);
 }
 
-const suspendedAt = store.tenantSuspendedAt(tenantId);
+const suspendedAt = await store.tenantSuspendedAt(tenantId);
 const { subscriptionId, planSlug, cancelAtPeriodEnd } = store.tenantSubscription(tenantId);
 console.log(`[unlock-tenant] mode=${apply ? "APPLY" : "DRY-RUN"} tenant=${tenantId}`);
 console.log(
@@ -80,7 +80,7 @@ if (!updated) {
   await exitWith(1);
 }
 await store.ensureTenant(tenantId);
-store.clearSuspendedAt(tenantId);
+await store.clearSuspendedAt(tenantId);
 await store.save();
 await audit.record({
   actorSub: AUDIT_ACTOR,
