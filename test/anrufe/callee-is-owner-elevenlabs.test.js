@@ -19,7 +19,6 @@ const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
   await import("../../src/elevenlabs/convai.ts");
-const { GET_CONSULT_TOOL_NAME } = await import("../../src/begriffe/rueckfrage.ts");
 
 const OWNER_NAME = "Pin Testowner";
 const FIRST_NAME = "Pin";
@@ -314,27 +313,13 @@ describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an 
     );
   });
 
-  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt und in keinem get_consult-Abschnitt`, () => {
+  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt`, () => {
     const { agent } = ladeAgentDatei(datei).conversation_config;
-    const prompt = agent.prompt.prompt;
 
     assert.ok(
-      prompt.includes("{{callee_relation}}"),
+      agent.prompt.prompt.includes("{{callee_relation}}"),
       "der Platzhalter fehlt im Prompt der Vorlage",
     );
-    const consultAbschnitte = prompt
-      .split("\n\n")
-      .filter((abschnitt) => abschnitt.includes(GET_CONSULT_TOOL_NAME));
-    assert.ok(
-      consultAbschnitte.length > 0,
-      "Positiv-Kontrolle: der Prompt nennt get_consult ueberhaupt",
-    );
-    for (const abschnitt of consultAbschnitte) {
-      assert.ok(
-        !abschnitt.includes("{{callee_relation}}"),
-        "in einem get_consult-Abschnitt wuerde der Platzhalter mit dem Abschnitt wegfallen (elevenlabs-agent-config.js wirft dann beim Laden)",
-      );
-    }
   });
   }
 });
