@@ -102,12 +102,12 @@ provisioning.geoDbPath
 provisioning.geoEnabled
 provisioning.maxNumbers
 provisioning.maxNumbersPerTenant
+provisioning.nummernOhneKontoLoeschen
 provisioning.provisioningCountry
 provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
 research.exaApiBase
 research.exaApiKey
-research.lookupEnabled
 research.lookupSearchFeeCents
 research.researchEnabled
 research.researchMaxUses

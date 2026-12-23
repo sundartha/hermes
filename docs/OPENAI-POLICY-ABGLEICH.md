@@ -257,7 +257,7 @@ nie gemessen.
   - Nachschlag WAEHREND des Anrufs: das Werkzeug `look_up` des Gespraechsmodells
     (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf dem Budget-/Telnyx-Weg (`src/claude.js#lookUpToolDef.name`) und auf
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup`).
-    Voraussetzungen: Schalter `LOOKUP_ENABLED` (`src/config.ts#rawConfig.lookupEnabled`, Code-Default aus), ein
+    Voraussetzungen: ein
     hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
     (`src/research/in-call.ts#lookupProviderFor`, Sprach-Agenten-Weg `src/research/registry.ts#elevenLabsLookupProviderFor`); auf dem
     Budget-/Telnyx-Weg zusaetzlich der Assistenten-Kontext (`src/research/in-call.ts#lookupProviderFor`).
@@ -982,7 +982,6 @@ src/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER
 src/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
 src/claude.js#lookUpToolDef.name | name: LOOK_UP_TOOL_NAME
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
-src/config.ts#rawConfig.lookupEnabled | lookupEnabled: boolEnv("LOOKUP_ENABLED", process.env.LOOKUP_ENABLED, { fallback: false })
 src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
 src/research/in-call.ts#lookupProviderFor | if (call.direction !== "outbound") return null;
 src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;

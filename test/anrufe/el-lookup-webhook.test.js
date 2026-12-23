@@ -33,7 +33,6 @@ const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
 const EXA_DELAY_BEYOND_TIMEOUT_MS = 6500;
 
 const LOOKUP_ON_ENV = Object.freeze({
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
@@ -264,11 +263,13 @@ test("EL-LOOKUP L3c (B2-ROTPROBE, Sicherheitskern): INBOUND-Anruf -> 404 (einhei
   });
 });
 
-test("EL-LOOKUP L3b: globaler Master-Schalter aus -> 404, auch fuer den Owner (fail-closed)", async () => {
-  await withLookupServer({ env: { LOOKUP_ENABLED: "false" } }, async ({ srv, exa }) => {
+test("EL-LOOKUP L3b (#8549): ohne EXA_API_KEY -> 404, auch fuer den Owner (fail-closed), nichts beim Suchdienst, nichts gebucht", async () => {
+  await withLookupServer({ env: { EXA_API_KEY: "" } }, async ({ srv, exa }) => {
     const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
     assert.equal(res.status, HTTP_NOT_FOUND);
+    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     assert.equal(exa.requests.length, 0);
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
   });
 });
 

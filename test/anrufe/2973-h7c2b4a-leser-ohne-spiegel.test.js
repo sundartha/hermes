@@ -8,7 +8,6 @@ const KUNDE = "t_h7c2b4a_kunde";
 const FREMD = "t_h7c2b4a_fremd";
 const ABSENDER = "+4930555000300";
 const ZIEL = "+4915112349922";
-const OFFEN_MS = 60_000;
 const VOR_MS = 5_000;
 const LESEFEHLER = "Lesen kaputt (h7c2b4a-test)";
 
@@ -64,7 +63,7 @@ async function frageStatus(db, tenantId, callId) {
 }
 
 const abschluss = (store, callId) =>
-  speicherBereiche(store).rueckfrageAbschluss.verwaisteSchliessen(callId, { nowMs: Date.now(), openMs: OFFEN_MS });
+  speicherBereiche(store).rueckfrageAbschluss.verwaisteSchliessen(callId);
 
 test("H7c2b4a-1: verwaisteSchliessen schliesst die offene Rueckfrage eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, a, b } = await aufbau();
