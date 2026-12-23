@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
+import { speicherBereiche } from "../../src/store.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 
@@ -18,7 +19,7 @@ test("pg: newsletterConsent=true ueberlebt hydrate->flush->hydrate (Round-Trip)"
 
   const store2 = makePgStore(runner);
   await store2.init();
-  const view = store2.tenantNewsletterConsent(TENANT_GRANTED);
+  const view = await speicherBereiche(store2).newsletter.tenantNewsletterConsent(TENANT_GRANTED);
   assert.equal(view.consent, true, "persistiert (flushTenants + rowToTenant)");
   assert.ok(view.consentAt, "Zeitstempel ueberlebt den Reload");
 });
@@ -35,7 +36,7 @@ test("pg: Widerruf (false) NACH Einwilligung ueberlebt den Reload - beide Felder
 
   const store2 = makePgStore(runner);
   await store2.init();
-  const view = store2.tenantNewsletterConsent(TENANT_REVOKED);
+  const view = await speicherBereiche(store2).newsletter.tenantNewsletterConsent(TENANT_REVOKED);
   assert.equal(view.consent, false, "Widerruf persistiert (nicht der urspruengliche Opt-in)");
   assert.ok(view.consentAt, "Zeitstempel des Widerrufs ueberlebt den Reload");
 });
@@ -49,7 +50,7 @@ test("pg: Tenant ohne Einwilligung -> NULL/false, fail-closed Default nach Reloa
   const store2 = makePgStore(runner);
   await store2.init();
   assert.deepEqual(
-    store2.tenantNewsletterConsent(TENANT_UNTOUCHED),
+    await speicherBereiche(store2).newsletter.tenantNewsletterConsent(TENANT_UNTOUCHED),
     { consent: false, consentAt: null },
     "additiv nullable, fail-closed Default - nie vorangekreuzt",
   );

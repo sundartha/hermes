@@ -27,8 +27,13 @@ const ENDED_AT = reviewerSeedEndedAtIso({
   heartbeatFensterH: HEARTBEAT_AUS_H,
 });
 
-const tenantRow = (store) =>
-  structuredClone(store.load().tenants.find((tenant) => tenant.id === REVIEWER_TENANT));
+const STAMMDATEN = ["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"];
+
+async function tenantRow(store) {
+  const kopie = structuredClone(store.load().tenants.find((tenant) => tenant.id === REVIEWER_TENANT));
+  const kunde = await store.kunde(REVIEWER_TENANT);
+  return { ...kopie, ...Object.fromEntries(STAMMDATEN.map((feld) => [feld, kunde[feld]])) };
+}
 
 async function seededStore() {
   const { store, runner, db } = await makePgTestStore();
@@ -54,7 +59,7 @@ async function reopen(runner) {
 
 test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unveraendert, idempotent", async () => {
   const { store, runner } = await seededStore();
-  const rowBefore = tenantRow(store);
+  const rowBefore = await tenantRow(store);
 
   assert.deepEqual(await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT), {
     callsCreated: SEED_CALL_COUNT,
@@ -72,7 +77,7 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
     assert.ok(SEED_SUMMARIES.has(call.summary));
   }
   assert.equal(actionItems.filter((item) => !item.done).length, SEED_ITEM_COUNT);
-  assert.deepEqual(tenantRow(fresh), rowBefore, "Mandanten-Zeile inkl. Abo/KYC unveraendert");
+  assert.deepEqual(await tenantRow(fresh), rowBefore, "Mandanten-Zeile inkl. Abo/KYC unveraendert");
 
   assert.deepEqual(await applyReviewerSeedAndPersist(fresh, REVIEWER_TENANT, ENDED_AT), {
     callsCreated: 0,
@@ -218,7 +223,7 @@ async function openAsScript(db) {
 
 test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idempotent, keine DDL", async () => {
   const { db, store: bootStore } = await seededStore();
-  const rowBefore = tenantRow(bootStore);
+  const rowBefore = await tenantRow(bootStore);
   const schemaBefore = await snapshot(db, SCHEMA_SNAPSHOT_SQL);
   await restrictToSeedRole(db);
 
@@ -231,7 +236,7 @@ test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idemp
   const { calls } = await second.store.exportTenantDataGelesen(REVIEWER_TENANT);
   assert.equal(calls.length, SEED_CALL_COUNT, "Seed-Zeilen nach Neu-Hydrierung da");
   assert.deepEqual(
-    tenantRow(second.store),
+    await tenantRow(second.store),
     rowBefore,
     "Mandanten-Zeile inkl. Abo/KYC unveraendert",
   );

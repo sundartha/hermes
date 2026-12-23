@@ -1,11 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  registerTenant,
-  setTenantIdentityIfAbsent,
-  makeDefaultState,
-} from "../../src/store/state-ops.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { registerTenant, makeDefaultState } from "../../src/store/state-ops.js";
+import { speicherBereiche } from "../../src/store.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { kundenkontextAusZustand } from "./kundenkontext-aus-zustand.js";
 
 test("registerTenant komponiert ownerName aus firstName + mehrteiligem lastName", () => {
@@ -20,39 +17,44 @@ test("registerTenant komponiert ownerName aus firstName + mehrteiligem lastName"
 
 test("Anrede-Vorname kommt aus dem beim Anlegen gesetzten Inhabernamen (eine Quelle)", async () => {
   const s = makeDefaultState();
-  setTenantIdentityIfAbsent(s, BOOTSTRAP_TENANT_ID, { firstName: "Max", lastName: "Mustermann" });
-  const ctx = await kundenkontextAusZustand(s, BOOTSTRAP_TENANT_ID);
+  registerTenant(s, "t_max", { firstName: "Max", lastName: "Mustermann" });
+  const ctx = await kundenkontextAusZustand(s, "t_max");
   assert.equal(ctx.ownerName, "Max Mustermann");
   assert.equal(ctx.firstName, "Max");
 });
 
-test("T-P2b-G-01: setTenantIdentityIfAbsent setzt ownerName auf einem existierenden, namlosen Tenant -> true", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_web", {});
-  const changed = setTenantIdentityIfAbsent(s, "t_web", { firstName: "Web", lastName: "User" });
-  assert.equal(changed, true, "echte Mutation -> true (Wrapper flusht)");
-  assert.equal(s.tenants.find((t) => t.id === "t_web").ownerName, "Web User");
+async function speicherMitKunde(tenantId, identitaet) {
+  const { store, db } = await makePgTestStore();
+  if (tenantId) await legeMandantAn(store, tenantId);
+  const bereiche = speicherBereiche(store);
+  if (identitaet) await bereiche.mandantProfil.identitaetSetzen(tenantId, identitaet);
+  return { store, db, bereiche };
+}
+
+test("T-P2b-G-01: identitaetSetzen setzt den Namen eines bestehenden, namenlosen Kunden in der Kundenzeile", async () => {
+  const { store, bereiche } = await speicherMitKunde("t_web");
+  await bereiche.mandantProfil.identitaetSetzen("t_web", { firstName: "Web", lastName: "User" });
+  const kunde = await store.kunde("t_web");
+  assert.equal(kunde.ownerName, "Web User");
+  assert.equal(kunde.firstName, "Web");
 });
 
-test("T-P2b-G-02: set-if-absent -> vorhandener ownerName gewinnt, No-Op -> false", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_web", { firstName: "Schon", lastName: "Da" });
-  const changed = setTenantIdentityIfAbsent(s, "t_web", { firstName: "Neu", lastName: "Wert" });
-  assert.equal(changed, false, "gesetzter ownerName -> kein Override, kein Flush");
-  assert.equal(s.tenants.find((t) => t.id === "t_web").ownerName, "Schon Da");
+test("T-P2b-G-02: set-if-absent -> vorhandener Name gewinnt", async () => {
+  const { store, bereiche } = await speicherMitKunde("t_web", { firstName: "Schon", lastName: "Da" });
+  await bereiche.mandantProfil.identitaetSetzen("t_web", { firstName: "Neu", lastName: "Wert" });
+  assert.equal((await store.kunde("t_web")).ownerName, "Schon Da", "gesetzter Name wird nicht überschrieben");
 });
 
-test("T-P2b-G-03: Existenz-Guard - fehlender Tenant legt KEINEN an -> false (kein Aktivieren)", () => {
-  const s = { tenants: [] };
-  const changed = setTenantIdentityIfAbsent(s, "t_ghost", { firstName: "Geist", lastName: "X" });
-  assert.equal(changed, false);
-  assert.equal(s.tenants.length, 0, "NIE einen Tenant aus dem Nichts erfinden (Invariante 5)");
+test("T-P2b-G-03: Existenz-Guard - fehlender Kunde wird NICHT angelegt", async () => {
+  const { db, bereiche } = await speicherMitKunde(null);
+  await bereiche.mandantProfil.identitaetSetzen("t_ghost", { firstName: "Geist", lastName: "X" });
+  const { rows } = await db.query("SELECT id FROM tenant WHERE id = $1", ["t_ghost"]);
+  assert.equal(rows.length, 0, "NIE einen Kunden aus dem Nichts erfinden (Invariante 5)");
 });
 
-test("T-P2b-G-04: leere Namen -> No-Op -> false (Dev-Login-/namloses-Profil-Aequivalent)", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_web", {});
-  const changed = setTenantIdentityIfAbsent(s, "t_web", { firstName: "", lastName: "" });
-  assert.equal(changed, false, "kein komponierter ownerName -> false");
-  assert.equal("ownerName" in s.tenants.find((t) => t.id === "t_web"), false);
+test("T-P2b-G-04: leere Namen -> der Kunde bleibt ohne Namen", async () => {
+  const { store, bereiche } = await speicherMitKunde("t_web");
+  await bereiche.mandantProfil.identitaetSetzen("t_web", { firstName: "", lastName: "" });
+  const kunde = await store.kunde("t_web");
+  assert.equal(kunde.ownerName ?? "", "");
 });
