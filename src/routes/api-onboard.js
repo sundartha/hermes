@@ -12,7 +12,7 @@ import { KYC_OUTBOUND_MIN, tenantIdForSubject } from "../begriffe/mandant.ts";
 import { provisionReason } from "../billing/eingang.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
 import { kaufNummer, normalizePrivateNumber } from "../store.js";
-import { operatorRoutes } from "../wiring/operator-routes.ts";
+import { operatorRoutes } from "../utils/betreiber-routen.ts";
 import {
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,

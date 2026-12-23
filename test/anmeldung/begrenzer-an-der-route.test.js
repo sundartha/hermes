@@ -94,7 +94,7 @@ test("Begrenzer: POST /api/self-service/* antwortet bis zum Limit unverändert u
   const s = await mount(router);
   try {
     const antworten = await wiederholt(LIMIT + 1, () =>
-      abrufMitFrist(`${s.base}/api/self-service/newsletter-consent`, {
+      abrufMitFrist(`${s.base}/api/self-service/private-number`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",

@@ -21,7 +21,7 @@ import {
   inventarSchnappschuss,
   registrierungenMitNummer,
   registrierungsKlasse,
-} from "../../src/elevenlabs/nummern-registrierung.ts";
+} from "../../src/nummern/eingang.ts";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
