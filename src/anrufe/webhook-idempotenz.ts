@@ -1,10 +1,10 @@
 import { HTTP_OK, HTTP_SERVER_ERROR } from "../utils/http.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../turn-budget.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS } from "./turn-budget.ts";
 import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
-import { escapeXml, TS_HEADER } from "./registry.ts";
+import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
 interface Anfrage {
   headers?: Record<string, string | string[] | undefined>;

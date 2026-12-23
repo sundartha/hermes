@@ -8,7 +8,7 @@ import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { config } from "../../src/config.ts";
-import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/telephony/call-dedup.ts";
+import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/anrufe/call-dedup.ts";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const BRIEFING_STEPS = 2;

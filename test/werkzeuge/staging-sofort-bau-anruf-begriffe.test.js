@@ -21,7 +21,7 @@ const ANRUF_BEGRIFFE = [
 ];
 
 const BISHER_SOFORT = [
-  "src/telephony/call-finish.ts",
+  "src/anrufe/call-finish.ts",
   "src/anrufe/routen/voice.ts",
   "src/routes/stripe-webhook.ts",
   "src/elevenlabs/convai.ts",

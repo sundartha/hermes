@@ -1,10 +1,10 @@
 import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
-import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
-import type { hangUpForCall } from "../telephony/call-termination.ts";
+import type { Endespeicher } from "./anruf-abschluss.ts";
+import type { hangUpForCall } from "./call-termination.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import type { Bein, VorspannZustand, makeVorspannBruecke } from "./vorspann-bruecke.ts";
-import type { Vorspann, setzeInstanzKennung } from "./vorspann-erzeugen.ts";
+import type { Vorspann, setzeInstanzKennung } from "../elevenlabs/vorspann-erzeugen.ts";
 import type { beiVorspannFrist, setzeKlingelfrist } from "./vorspann-fristen.ts";
 import type { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 

@@ -82,7 +82,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/mcp/anruf-ergebnis.js",
       "src/mcp/kontext.js",
       "src/self-service-routes.js",
-      "src/telephony/outbound-gates.ts",
+      "src/anrufe/outbound-gates.ts",
     ],
     meldung:
       "Die Sprache eines Anrufs kommt nur aus src/begriffe/anrufstart.ts oder kundentext(call.language, …) aus src/i18n/kundentext.ts; die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
@@ -202,9 +202,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "anbieter-auflegen",
     art: "eigenschaft",
-    nurIn: ["src/telephony/call-termination.ts", "src/telephony/adapters/telnyx/voice.js"],
+    nurIn: ["src/anrufe/call-termination.ts", "src/telephony/adapters/telnyx/voice.js"],
     meldung:
-      "Beim Telefonanbieter legt nur legeAnrufAuf aus src/telephony/call-termination.ts auf; rufe diese Funktion auf, statt endCall oder endCallViaCallControl an der Steuerung anzusprechen.",
+      "Beim Telefonanbieter legt nur legeAnrufAuf aus src/anrufe/call-termination.ts auf; rufe diese Funktion auf, statt endCall oder endCallViaCallControl an der Steuerung anzusprechen.",
   },
 ];
 const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
@@ -363,7 +363,7 @@ const hermesBloecke = [
   },
   {
     name: "hermes-ablehnungsgruende",
-    files: [`src/telephony/outbound-gates.${ENDUNGEN}`, `src/anrufe/outbound-gates.${ENDUNGEN}`],
+    files: [`src/anrufe/outbound-gates.${ENDUNGEN}`],
     rules: { "hermes/ablehnungsgruende": ["error", ABLEHNUNGS_TABELLE] },
   },
   {

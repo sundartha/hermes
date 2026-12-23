@@ -10,7 +10,7 @@ import {
   normalizeDialTarget,
 } from "../begriffe/rufnummern.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { ownerSelfCallGranted } from "../callee-is-owner.ts";
+import { ownerSelfCallGranted } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { liesRestminuten } from "../billing/eingang.ts";
 import { deniedPrefix, isDenied } from "../begriffe/number-denylist.ts";
