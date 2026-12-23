@@ -33,18 +33,20 @@ async function andereInstanzBucht(db, tenantId, buchungen) {
   };
   const fremd = makePgStore(runner);
   await fremd.init();
-  const ids = buchungen.map(([occurredAt, quantity]) => {
-    const ereignis = fremd.recordUsageEvent({
-      tenantId,
-      callId: null,
-      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-      quantity,
-      costCents: 3,
-      occurredAt,
-    });
-    return ereignis.id;
-  });
-  await fremd.drainFlushes();
+  const ids = buchungen.map((_buchung, index) => `ue_fremde_instanz_${index}`);
+  await Promise.all(
+    buchungen.map(([occurredAt, quantity], index) =>
+      fremd.recordUsageEventBestaetigt({
+        id: ids[index],
+        tenantId,
+        callId: null,
+        kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+        quantity,
+        costCents: 3,
+        occurredAt,
+      }),
+    ),
+  );
   return ids;
 }
 
