@@ -59,6 +59,9 @@ test("healBootstrapStore reicht einen Store-Ladefehler hoch und schreibt nichts"
     load() {
       throw new Error("Store nicht ladbar");
     },
+    alleNummern: async () => {
+      throw new Error("Store nicht ladbar");
+    },
     bootstrapTenant() {
       bootstrapCalls += 1;
     },
@@ -89,6 +92,7 @@ function speicherNachHeilungDerAnderen(ergebnis) {
   const aufrufe = { nachgeladen: 0 };
   const store = {
     load: () => ({ numbers: [], tenants: [], calls: [] }),
+    alleNummern: async () => [],
     mitStartSperre: async () => ({ uebersprungen: false, ergebnis }),
     nummernVorhanden: async () => true,
     zustandNachladen: async () => {
@@ -116,6 +120,7 @@ function wartespeicher({ uebersprungen, nummernAbAufruf }) {
   const start = Date.now();
   const store = {
     load: () => ({ numbers: [], tenants: [], calls: [] }),
+    alleNummern: async () => [],
     mitStartSperre: async () => ({ uebersprungen, ergebnis: false }),
     nummernVorhanden: async () => {
       stand.abfragen += 1;
@@ -178,14 +183,18 @@ test("Sperre frei (Ergebnis leer), Nummer nie da: keine Abfrage, kein Warten, Ne
 
 const FREMDER_ANRUF = Object.freeze({ id: "call_fremd_instanz" });
 
-function speicherMitAnrufNurInDerDatenbank(lesen) {
-  const aufrufe = { bootstrap: 0 };
+function speicherMitAnrufNurInDerDatenbank(lesen, nummernInDerDatenbank = []) {
+  const aufrufe = { bootstrap: 0, nachgeladen: 0 };
   const store = {
     load: () => ({ numbers: [], tenants: [], calls: [] }),
+    alleNummern: async () => nummernInDerDatenbank,
     exportTenantDataGelesen: lesen,
     mitStartSperre: async () => {
       aufrufe.bootstrap += 1;
       return { uebersprungen: false, ergebnis: true };
+    },
+    zustandNachladen: async () => {
+      aufrufe.nachgeladen += 1;
     },
   };
   return { store, aufrufe };
@@ -203,5 +212,26 @@ test("Lesefehler beim Zaehlen der Anrufe: der Boot wirft und heilt nicht", async
     throw new Error("boot-lesen-ausgefallen");
   });
   await assert.rejects(healBootstrapStore({ config: CONFIG, store, messaging: null }), /boot-lesen-ausgefallen/);
+  assert.equal(aufrufe.bootstrap, 0);
+});
+
+const OHNE_ANRUFE = async () => ({ calls: [] });
+
+test("aktive Nummer nur in der Datenbank (andere Instanz): keine Heilung noetig, die Startsperre wird nicht angefasst", async () => {
+  const { store, aufrufe } = speicherMitAnrufNurInDerDatenbank(OHNE_ANRUFE, [
+    { id: "num_fremd_instanz", tenantId: "t_andere_instanz", e164: "+15005550007", status: "active" },
+  ]);
+  const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
+  assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
+  assert.equal(aufrufe.bootstrap, 0);
+  assert.equal(aufrufe.nachgeladen, 1, "die Kopie muss die Nummer der anderen Instanz danach kennen, sonst bricht der Start ab");
+});
+
+test("Nummer ohne aktiven Status nur in der Datenbank (andere Instanz): der Store gilt nicht als leer, keine Heilung", async () => {
+  const { store, aufrufe } = speicherMitAnrufNurInDerDatenbank(OHNE_ANRUFE, [
+    { id: "num_fremd_gescheitert", tenantId: "t_andere_instanz", e164: null, status: "failed" },
+  ]);
+  const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
+  assert.equal(entscheidung, BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
   assert.equal(aufrufe.bootstrap, 0);
 });

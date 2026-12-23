@@ -335,6 +335,7 @@ export const {
   numberRecordByE164,
   aktiveNummerVon,
   nummernbildVon,
+  alleNummern,
   addActionItem,
   callActionItems,
   toggleActionItem,

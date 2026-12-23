@@ -41,6 +41,7 @@ async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG) {
       store: {
         load: () => state,
         platformTtsUsageView: (nowIso) => platformTtsUsageView(state, PLATFORM_COSTS_CONFIG.billing, nowIso),
+        alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
       },
       audit: () => {},
       billing: {},

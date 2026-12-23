@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
@@ -337,6 +338,8 @@ function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
   return elevenlabsOutbound().makeElevenLabsOutbound({
     store,
     config,
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: async () => {},
     billThunk: () => async () => {},
     finishCall: async () => {},

@@ -20,7 +20,6 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
-import { beendeAnruf, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
@@ -414,7 +413,7 @@ function schreibeNeueAnbieterZeilen(store, callId, zeilen) {
   return ergebnis;
 }
 
-async function sichereErgebnisUndFelder({ store, callId, conversation, politik }) {
+async function sichereErgebnisUndFelder({ store, ergebnisSchreiben, callId, conversation, politik }) {
   try {
     const ergebnis = { summary: providerSummaryOf(conversation, politik), objectiveAchieved: objectiveAchievedOf() };
     await ergebnisSchreiben(callId, ergebnis, store);
@@ -435,7 +434,7 @@ async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTel
   }
 }
 
-async function persistProviderResult({ store, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
+async function persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
   const audioTagMarken = reportAudioTags(callId, zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
@@ -446,7 +445,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
     ...(stimmenAnzahl === null ? {} : { stimmenAnzahl }),
   });
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
-  const speicherFehler = await sichereErgebnisUndFelder({ store, callId, conversation, politik });
+  const speicherFehler = await sichereErgebnisUndFelder({ store, ergebnisSchreiben, callId, conversation, politik });
   const call = await store.leseCall(callId);
   if (call) meldeAgentErsteRede({ call, conversation });
   const { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
@@ -610,6 +609,7 @@ function endeOhneErgebnisIso({ call, nowMs, politik }) {
 
 async function finishWithoutProviderResult({
   store,
+  beendeAnruf,
   terminateAndBillCall,
   billThunk,
   finishCall,
@@ -671,11 +671,11 @@ function endeEntscheidung(call, vorlaeufig, conversation) {
   return { grund, status: grund ? CALL_FAILED : endStatusOf(conversation) };
 }
 
-async function finishFromConversationOnce({ store, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, callId, nowMs, conversation }) {
+async function finishFromConversationOnce({ store, beendeAnruf, ergebnisSchreiben, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, callId, nowMs, conversation }) {
   const call = await store.leseCall(callId);
   const politik = nachlaufPolitikFuer(call);
   try {
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
@@ -704,7 +704,7 @@ async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversat
   pollConversationResult(callId, call.elevenlabsConversationId).catch(meldeErgebnisabrufFehler(callId));
 }
 
-async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
+async function awaitAndPersistInboundElResult({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
   const conversationId = (await store.leseCall(callId))?.elevenlabsConversationId;
   if (!conversationId) return;
   for (let versuch = 1; versuch <= EL_TERMINATION_RESULT_ATTEMPTS; versuch += 1) {
@@ -712,7 +712,7 @@ async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, st
     const fertig = fertigesAnbieterErgebnis(conversation);
     if (fertig) {
       const politik = nachlaufPolitikFuer(await store.leseCall(callId));
-      await persistProviderResult({ store, callId, conversation: fertig, belegNachreifbar: true, politik, stimmenAnzahlFuer });
+      await persistProviderResult({ store, ergebnisSchreiben, callId, conversation: fertig, belegNachreifbar: true, politik, stimmenAnzahlFuer });
       return;
     }
     if (versuch < EL_TERMINATION_RESULT_ATTEMPTS) await schlafe(pollMs);
@@ -741,14 +741,14 @@ async function fetchConversationOutcome({ account, conversationId, callId, timeo
   }
 }
 
-async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimmenAnzahlFuer, callId }) {
+async function saveProviderResultIfFetched({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, callId }) {
   const call = await store.leseCall(callId);
   const conversationId = call?.elevenlabsConversationId;
   if (!conversationId) return null;
   const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
     await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
@@ -868,6 +868,8 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
 export function makeElevenLabsOutbound({
   store,
   config,
+  beendeAnruf,
+  ergebnisSchreiben,
   terminateAndBillCall,
   billThunk,
   finishCall,
@@ -875,6 +877,8 @@ export function makeElevenLabsOutbound({
   lookupAvailableFor = ohneRechercheTor,
   endCarrierCall,
 }) {
+  for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
+    if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
   const settings = () => config.voice.elevenLabsOutbound;
   const inhaltsAnfrageFor = makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor });
   const initInhaltFor = makeInitInhalt(inhaltsAnfrageFor);
@@ -925,7 +929,7 @@ export function makeElevenLabsOutbound({
     if (!call) return;
     const politik = nachlaufPolitikFuer(call);
     const nowMs = jetztMs();
-    const finishDeps = { store, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, endActiveCall, endCarrierCall, callId, nowMs };
+    const finishDeps = { store, beendeAnruf, ergebnisSchreiben, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, endActiveCall, endCarrierCall, callId, nowMs };
     if (pollFristAbgelaufen(call, nowMs, politik)) return finishExpiredPoll(finishDeps);
     await schreibeAbfrageFrist(call, REQUEST_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS);
     const { conversation, permanent, providerStatus } = await fetchConversationSoft(conversationId, callId);
@@ -945,6 +949,7 @@ export function makeElevenLabsOutbound({
   async function endActiveCall(callId) {
     const conversationRef = await saveProviderResultIfFetched({
       store,
+      ergebnisSchreiben,
       fetchConversationSoft,
       stimmenAnzahlFuer: () => Promise.resolve(null),
       callId,
@@ -957,13 +962,13 @@ export function makeElevenLabsOutbound({
     macheAnrufstartAuftrag: (verbindung) =>
       macheAnrufstartAuftragMit(verbindung, {
         store, config, settings, schreibeAbfrageFrist,
-        beende: { terminateAndBillCall, billThunk, finishCall, endActiveCall, endCarrierCall },
+        beende: { beendeAnruf, terminateAndBillCall, billThunk, finishCall, endActiveCall, endCarrierCall },
       }),
     initInhaltFor,
     endActiveCall,
     abfrageDurchLauf,
     startInboundNachlauf: (callId) => startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId }),
     awaitAndPersistInboundElResult: (callId) =>
-      awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs: settings().resultPollMs, callId }),
+      awaitAndPersistInboundElResult({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, pollMs: settings().resultPollMs, callId }),
   };
 }
