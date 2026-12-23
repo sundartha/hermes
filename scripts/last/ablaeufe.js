@@ -6,7 +6,7 @@ import { Counter, Trend } from "k6/metrics";
 import { kundenSzenarien } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
 import { szenarioFuer } from "./bestand-stufen.mjs";
-import { bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
+import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
 
 const UMGEBUNG = globalThis.__ENV;
 const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
@@ -72,7 +72,11 @@ function leseRpc(antwort) {
   const text = String(antwort.body).trim();
   const datenzeile = text.split(/\r?\n/).find((zeile) => zeile.startsWith("data:")) || "";
   const roh = text.startsWith("{") ? text : datenzeile.slice("data:".length).trim();
-  return roh ? JSON.parse(roh) : null;
+  try {
+    return roh ? JSON.parse(roh) : null;
+  } catch {
+    return null;
+  }
 }
 
 function mcp({ route, ziel, token, nachricht }) {
@@ -87,6 +91,10 @@ function meldeFehler(route, text) {
   ablaufFehler.add(1);
 }
 
+function meldeBeleg(zeile) {
+  console.log(zeile);
+}
+
 function werkzeugFehlertext(antwort, ergebnis) {
   if (antwort.status !== HTTP_OK) return `HTTP ${antwort.status}`;
   if (!ergebnis) return "ohne Ergebnis";
@@ -97,20 +105,24 @@ function istBegrenzerAblehnung(ergebnis) {
   return Boolean(ergebnis?.isError && konfig.ablehnungstexte?.includes(ergebnis.content?.[0]?.text));
 }
 
-function werkzeugErgebnis({ route, ziel, token, name, argumente }) {
+function werkzeugAntwort({ route, ziel, token, name, argumente }) {
   const nachricht = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } };
   const antwort = mcp({ route, ziel, token, nachricht });
   const rpc = antwort.status === HTTP_OK ? leseRpc(antwort) : null;
   const ergebnis = rpc ? rpc.result : null;
   if (istBegrenzerAblehnung(ergebnis)) {
     abgelehnt.add(1);
-    return undefined;
+    return { offen: false };
   }
   if (!ergebnis || ergebnis.isError) {
     meldeFehler(route, werkzeugFehlertext(antwort, ergebnis));
-    return undefined;
+    return { offen: !ergebnis && (antwort.status === HTTP_OK || ausgangOffen(antwort.status)) };
   }
-  return ergebnis.structuredContent;
+  return { ergebnis: ergebnis.structuredContent, offen: false };
+}
+
+function werkzeugErgebnis(aufruf) {
+  return werkzeugAntwort(aufruf).ergebnis;
 }
 
 export function mcpAnmeldung() {
@@ -201,7 +213,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugErgebnis, meldeFehler, gestartet, beendet, wartezeit, rueckfragen } };
+  return { konfig, hilfen: { senden, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
 }
 
 export function kunde() {

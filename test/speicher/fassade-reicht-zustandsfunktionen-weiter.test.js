@@ -36,13 +36,11 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "registerTenant",
   "releaseNumber",
   "requestNumber",
-  "syncPlatformBindings",
   "tenantHasLiveNumber",
   "tenantNumbersForErase",
   "tenantsOf",
   "tokenCostMicroCents",
   "ttsQuotaExhausted",
-  "unbindOwnPlatformBindings",
   "zustellbareKlingelAntwort",
 ];
 

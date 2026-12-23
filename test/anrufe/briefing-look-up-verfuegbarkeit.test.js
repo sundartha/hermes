@@ -90,15 +90,13 @@ function werkzeugeIn(system) {
   return treffer[1].split(",").map((name) => name.trim());
 }
 
-test("Briefing-Lookup-1: look_up verfuegbar (Exa-Schluessel gesetzt) - Werkzeugliste nennt look_up, kein Satz 'Er kann nichts nachschlagen'", async () => {
+test("Briefing-Lookup-1: look_up verfuegbar (Exa-Schluessel gesetzt) - Werkzeugliste ist genau end_call, take_message, look_up, kein Satz 'Er kann nichts nachschlagen'", async () => {
   const system = await systemtextDesBriefings(LOOKUP_VERFUEGBAR);
-  const werkzeuge = werkzeugeIn(system);
-  assert.ok(
-    werkzeuge.includes("look_up"),
-    `bei verfuegbarem look_up nennt die Werkzeugliste look_up, war: ${werkzeuge.join(", ")}`,
+  assert.deepEqual(
+    werkzeugeIn(system),
+    ["end_call", "take_message", "look_up"],
+    "bei verfuegbarem look_up nennt das Briefing dem Modell genau diese drei Werkzeuge",
   );
-  assert.ok(werkzeuge.includes("end_call"));
-  assert.ok(werkzeuge.includes("take_message"));
   assert.doesNotMatch(
     system,
     KANN_NICHT_NACHSCHLAGEN,

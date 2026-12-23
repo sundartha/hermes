@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { fehler, ok, type Ergebnis } from "../../utils/ergebnis.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "../../utils/zeitquelle.ts";
 
 const TTS_PATH = "/v1/text-to-speech/";
 const TTS_STREAM_SUFFIX = "/stream";
