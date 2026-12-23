@@ -8,6 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { kundeAusZustand } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const NOW_MS = Date.parse("2026-11-14T08:00:00.000Z");
 const OFFEN_MS = 60_000;
@@ -151,7 +152,7 @@ async function mitSelbstbedienung({ store, zahlung }, lauf) {
 }
 
 function routenSpeicher(state, ueberschreibung = {}) {
-  return {
+  return mitAboGelesen({
     load: () => state,
     nummernbildVon: async (tenantId) => ({
       numbers: state.numbers.filter((nummer) => nummer.tenantId === tenantId),
@@ -160,7 +161,7 @@ function routenSpeicher(state, ueberschreibung = {}) {
     tenantStripe: () => ({ customerId: "cus_1", paymentMethodId: "pm_1" }),
     tenantSubscription: () => ({ planSlug: "business" }),
     ...ueberschreibung,
-  };
+  });
 }
 
 test("billing/status: der Preis Einrichtung Rufnummer kommt aus dem Katalog, auch mit ausgeschaltetem Zahlungsschalter", async () => {
