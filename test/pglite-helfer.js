@@ -49,7 +49,7 @@ async function postgresWennGewuenscht() {
   if (wunsch !== AUF_POSTGRES)
     throw new Error(`${DATENBANK_VARIABLE}=${wunsch} gibt es nicht. Erlaubt ist ${DATENBANK_VARIABLE}=${AUF_POSTGRES}; ohne die Variable laufen die Tests auf PGlite.`);
   const { testdatenbankenAufPostgres } = await import("./gemeinsam/postgres-datenbank.js");
-  return testdatenbankenAufPostgres({ pruefwert, types });
+  return testdatenbankenAufPostgres({ pruefwert, types, jetzt: () => Date.now() });
 }
 
 const postgres = await postgresWennGewuenscht();

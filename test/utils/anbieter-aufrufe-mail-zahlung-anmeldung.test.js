@@ -21,6 +21,7 @@ import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_ABGELEHNT = 400;
 const HTTP_ZU_VIELE = 429;
 const HTTP_FEHLER = 500;
 const WORKOS = "https://api.workos.test";
@@ -177,8 +178,22 @@ async function kuendigungsmail(brevo) {
   });
 }
 
-async function karteMitStripe(checkout) {
-  attrappe.stripe = stripeMit(checkout);
+const ALTE_SITZUNG = { id: "cs_alt", object: "checkout.session", customer: KUNDE };
+
+function stripeMitAbgelaufenerSitzung(ziel, init) {
+  const weg = `${init.method ?? "GET"} ${new URL(ziel).pathname}`;
+  if (weg === "GET /v1/checkout/sessions") {
+    return Response.json({ object: "list", data: [{ ...ALTE_SITZUNG, status: "open" }], has_more: false });
+  }
+  if (weg === `POST /v1/checkout/sessions/${ALTE_SITZUNG.id}/expire`) return stripeFehler(HTTP_ABGELEHNT, "nicht mehr offen")();
+  if (weg === `GET /v1/checkout/sessions/${ALTE_SITZUNG.id}`) return Response.json({ ...ALTE_SITZUNG, status: "expired" });
+  return stripeMit(checkoutOk)(ziel, init);
+}
+
+const karteMitStripe = (checkout) => karteMitAttrappe(stripeMit(checkout));
+
+async function karteMitAttrappe(stripe) {
+  attrappe.stripe = stripe;
   return mitServer((s, runner) =>
     meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => karteEinrichten(s, cookie))),
   );
@@ -290,6 +305,18 @@ test("Stripe-Erfolg zaehlt ok fuer beide Vorgaenge, je genau ein Dauer-Eintrag m
     { attribute: { anbieter: "stripe", vorgang: "checkout-abo-anlegen" }, anzahl: 1 },
     { attribute: { anbieter: "stripe", vorgang: "checkout-offene-lesen" }, anzahl: 1 },
     { attribute: { anbieter: "stripe", vorgang: "kunde-anlegen" }, anzahl: 1 },
+  ]);
+});
+
+test("lehnt Stripe das Ungültigmachen eines abgelaufenen Bezahlfensters ab, sieht der Betreiber die Ablehnung und das Nachlesen der Sitzung einzeln in der Messung, und der Kunde bekommt sein neues Fenster", async () => {
+  const { ergebnis, exporte } = await gemessen(() => karteMitAttrappe(stripeMitAbgelaufenerSitzung));
+  assert.equal(ergebnis.status, HTTP_OK, ergebnis.body);
+  assert.deepEqual(zaehlerPunkte(exporte), [
+    { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-sitzung-lesen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-ungueltig-machen", ergebnis: "fehler", wert: 1 },
+    { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
 });
 

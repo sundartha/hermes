@@ -1,3 +1,5 @@
+import { mock } from "node:test";
+
 import { aufraeumenVormerken, neuePglite, pgliteSocketServer, vorlage } from "../pglite-helfer.js";
 
 const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
@@ -77,7 +79,96 @@ async function ausVorlage({ name, tabelle, teile, mutant }) {
   return { vorlage: vorlagendatenbank, datenbank: await benannt(db), tabellen: rows.map(({ tablename }) => tablename) };
 }
 
+const ZEITEN_SQL = `INSERT INTO zeitprobe DEFAULT VALUES RETURNING
+  (extract(epoch FROM now()) * 1000)::float8 AS jetzt,
+  (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS uhr,
+  (extract(epoch FROM angelegt) * 1000)::float8 AS spaltenwert,
+  (extract(epoch FROM jetzt_mit_suchpfad()) * 1000)::float8 AS in_funktion`;
+
+const zeitenLesen = async (db) => (await db.query(ZEITEN_SQL)).rows[0];
+
+async function zeitprobeAnlegen(db) {
+  await db.exec(`CREATE TABLE zeitprobe (angelegt timestamptz DEFAULT now());
+    CREATE FUNCTION jetzt_mit_suchpfad() RETURNS timestamptz LANGUAGE plpgsql SET search_path = public, pg_temp AS $$ BEGIN RETURN now(); END $$;`);
+}
+
+async function mitGestellterUhr(ms, arbeit) {
+  mock.timers.enable({ apis: ["Date"], now: ms });
+  try {
+    return await arbeit((neu) => mock.timers.setTime(neu));
+  } finally {
+    mock.timers.reset();
+  }
+}
+
+async function verstellteUhr(db, { ms, spaeterMs }) {
+  await zeitprobeAnlegen(db);
+  const [gestellt, vorgestellt] = await mitGestellterUhr(ms, async (stellen) => {
+    const zuerst = await zeitenLesen(db);
+    stellen(spaeterMs);
+    return [zuerst, await zeitenLesen(db)];
+  });
+  return { gestellt, vorgestellt, zurueckgestellt: await zeitenLesen(db) };
+}
+
+async function uhrInTransaktion(db, { ms, spaeterMs }) {
+  await zeitprobeAnlegen(db);
+  return mitGestellterUhr(ms, async (stellen) => {
+    const innen = await db.transaction(async (transaktion) => {
+      await transaktion.exec("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
+      stellen(spaeterMs);
+      return zeitenLesen(transaktion);
+    });
+    await db.exec("BEGIN");
+    const ausloeser = await meldungVon(() => db.query("SELECT 1 / 0"));
+    const abgebrochen = await meldungVon(() => db.query("SELECT 1"));
+    await db.exec("ROLLBACK");
+    return { innen, ausloeser, abgebrochen, danach: await zeitenLesen(db) };
+  });
+}
+
+async function hermesImKind() {
+  const { starteHermesAufPglite } = await import("../pg-helpers.js");
+  const hermes = await starteHermesAufPglite();
+  try {
+    const { rows } = await hermes.sql("SELECT current_database() AS datenbank");
+    return rows[0].datenbank;
+  } finally {
+    await hermes.stop();
+  }
+}
+
+const SITZUNG_SQL = "SELECT current_user::text AS rolle, current_setting('app.current_tenant') AS mandant, current_setting('statement_timeout') AS abfragefrist, current_setting('lock_timeout') AS sperrfrist";
+
+async function kopieren(db, { rolle }) {
+  await db.exec(`CREATE TABLE probe (wert int); INSERT INTO probe VALUES (1); CREATE ROLE ${rolle} NOLOGIN; GRANT ALL ON probe TO ${rolle};
+    SET ROLE ${rolle}; SET app.current_tenant = 'mandant-a'; SET statement_timeout = '61s'; SET lock_timeout = '7s'`);
+  const kopierend = db.clone();
+  const waehrenddessen = db.query("INSERT INTO probe VALUES (2)");
+  const kopie = await kopierend;
+  offene.push(kopie);
+  await waehrenddessen;
+  await kopie.exec("INSERT INTO probe VALUES (3), (4)");
+  return { original: await zeilen(db), kopie: await zeilen(kopie), sitzung: (await db.query(SITZUNG_SQL)).rows[0] };
+}
+
+async function kopierenVerweigert(db) {
+  await db.exec("CREATE TABLE probe (wert int); BEGIN; INSERT INTO probe VALUES (1)");
+  const transaktion = await meldungVon(() => db.clone());
+  await db.exec("COMMIT");
+  await db.query("SELECT pg_advisory_lock(8634)");
+  const sperre = await meldungVon(() => db.clone());
+  const { rows } = await db.query("SELECT pg_advisory_unlock(8634) AS gehalten");
+  return { transaktion, geschrieben: await zeilen(db), sperre, nochGehalten: rows[0].gehalten };
+}
+
 const AUFTRAEGE = {
+  kopieren: (angaben) => kopieren(offene.at(-1), angaben),
+  kopierenVerweigert: () => kopierenVerweigert(offene.at(-1)),
+  hermesImKind,
+  verstellteUhr: (angaben) => verstellteUhr(offene.at(-1), angaben),
+  uhrInTransaktion: (angaben) => uhrInTransaktion(offene.at(-1), angaben),
+  ausfuehren: async ({ text }) => (await offene.at(-1).exec(text)).map(({ rows }) => rows),
   ausVorlage,
   async oeffnen() {
     const db = await neuePglite();
@@ -99,7 +190,7 @@ const AUFTRAEGE = {
   },
   async ohnePostgres() {
     const db = offene.at(-1);
-    return [await meldungVon(() => db.clone()), await meldungVon(() => db.dumpDataDir("none")), await meldungVon(() => pgliteSocketServer(db))];
+    return [await meldungVon(() => db.dumpDataDir("none")), await meldungVon(() => pgliteSocketServer(db))];
   },
   async beenden() {
     await Promise.all(offene.map((db) => db.close()));
