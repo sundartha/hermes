@@ -1,6 +1,3 @@
-import { kiHinweisRahmenFor } from "../i18n/eroeffnung.ts";
-import { disclosurePrefixFor } from "../i18n/locales.ts";
-
 const CONVERSATION_PATH = "/v1/convai/conversations/";
 const PHONE_NUMBER_PATH = "/v1/convai/phone-numbers/";
 const PHONE_NUMBERS_PATH = "/v1/convai/phone-numbers";
@@ -10,8 +7,6 @@ const CONVERSATIONS_PATH = "/v1/convai/conversations";
 const AGENT_PATH = "/v1/convai/agents/";
 const SECRET_TYP_NEU = "new";
 const SECRET_TYP_UPDATE = "update";
-const praefixFuer: (language: string) => string = disclosurePrefixFor;
-const rahmenFuer: (language: string) => { pre: string } = kiHinweisRahmenFor;
 const API_KEY_HEADER = "xi-api-key";
 
 export interface ConvaiKonto {
@@ -55,12 +50,7 @@ interface Pfadbaum {
 
 interface Eroeffnungskontext {
   calleeIsOwner?: unknown;
-  disclosureLanguage?: string | null;
-}
-
-interface Pflichtkontext {
-  calleeIsOwner: unknown;
-  disclosureLanguage: string | null;
+  kiHinweis?: string | null;
 }
 
 interface Override {
@@ -111,9 +101,8 @@ export function overrideValueAtPath(override: Pfadbaum | undefined, pfad: string
   return pfad.split(OVERRIDE_PATH_SEPARATOR).reduce((knoten, schluessel) => knoten?.[schluessel], override);
 }
 
-function erlaubtePfadeFuer(override: Override, { calleeIsOwner, disclosureLanguage }: Pflichtkontext): readonly string[] {
-  const firstMessageErlaubt = calleeIsOwner === true || spracheWeichtAb(override, disclosureLanguage);
-  return firstMessageErlaubt ? OVERRIDE_ALL_LEAF_PATHS : OVERRIDE_ALLOWED_LEAF_PATHS;
+function erlaubtePfadeFuer(calleeIsOwner: unknown): readonly string[] {
+  return calleeIsOwner === true ? OVERRIDE_ALL_LEAF_PATHS : OVERRIDE_ALLOWED_LEAF_PATHS;
 }
 
 export function verboteneOverridePfade(override: unknown, erlaubt: readonly string[]): string[] {
@@ -124,11 +113,11 @@ export function verboteneOverridePfade(override: unknown, erlaubt: readonly stri
 function assertOverrideWhitelisted(
   body: Anrufkoerper | undefined,
   callId: string,
-  { calleeIsOwner = false, disclosureLanguage = null }: Eroeffnungskontext = {},
+  { calleeIsOwner = false }: Eroeffnungskontext = {},
 ): void {
   const override = overrideOf(body);
   if (override === undefined || override === null) return;
-  const erlaubt = erlaubtePfadeFuer(override, { calleeIsOwner, disclosureLanguage });
+  const erlaubt = erlaubtePfadeFuer(calleeIsOwner);
   const verboten = verboteneOverridePfade(override, erlaubt);
   if (verboten.length === 0) return;
   console.error(
@@ -139,26 +128,8 @@ function assertOverrideWhitelisted(
   );
 }
 
-const spracheWeichtAb = (override: Override | null | undefined, disclosureLanguage: string | null): boolean =>
-  disclosureLanguage !== null && override?.agent?.language !== disclosureLanguage;
-
 const eroeffnungOderNull = (eroeffnung: unknown): string | null =>
   typeof eroeffnung === "string" && eroeffnung ? eroeffnung : null;
-
-function fehlendeEroeffnungFehler(callId: string, override: Override | null | undefined, disclosureLanguage: string): Error {
-  return new Error(
-    `Anrufstart abgebrochen (call=${callId}): agent.language=${String(override?.agent?.language)} weicht von ` +
-      `der Offenlegungssprache ${disclosureLanguage} ab, aber der Anruf bringt keine eigene ` +
-      "agent.first_message mit - der Anbieter spraeche den Pflichtsatz seines Presets.",
-  );
-}
-
-function falscherPflichtsatzFehler(callId: string, disclosureLanguage: string): Error {
-  return new Error(
-    `Anrufstart abgebrochen (call=${callId}): agent.first_message enthaelt nicht den ` +
-      `Offenlegungssatz der Sprache ${disclosureLanguage} (Artikel 50 EU AI Act).`,
-  );
-}
 
 function kiSatzNachAnlass(eroeffnung: string, pre: string): boolean {
   const stelle = eroeffnung.indexOf(pre);
@@ -170,15 +141,6 @@ function kiSatzNachAnlass(eroeffnung: string, pre: string): boolean {
   );
 }
 
-function fehlenderKiSatz(eroeffnung: string, disclosureLanguage: string, pre: string): boolean {
-  return !eroeffnung.startsWith(praefixFuer(disclosureLanguage)) && !kiSatzNachAnlass(eroeffnung, pre);
-}
-
-function pflichtsatzFehlt(eroeffnung: string, disclosureLanguage: string, calleeIsOwner: unknown): boolean {
-  if (calleeIsOwner === true) return false;
-  return fehlenderKiSatz(eroeffnung, disclosureLanguage, rahmenFuer(disclosureLanguage).pre);
-}
-
 function keineEroeffnungFehler(callId: string): Error {
   return new Error(
     `Anrufstart abgebrochen (call=${callId}): dynamic_variables.eroeffnung oder opening_line fehlt oder traegt ` +
@@ -186,40 +148,24 @@ function keineEroeffnungFehler(callId: string): Error {
   );
 }
 
-function assertEroeffnungVariable(body: Anrufkoerper | undefined, callId: string, disclosureLanguage: string): void {
+function assertEroeffnungVariable(body: Anrufkoerper | undefined, callId: string, kiHinweis: string): void {
   const variablen = body?.conversation_initiation_client_data?.dynamic_variables;
   const eroeffnung = eroeffnungOderNull(variablen?.eroeffnung);
   if (
     eroeffnung === null ||
     eroeffnungOderNull(variablen?.opening_line) === null ||
-    fehlenderKiSatz(eroeffnung, disclosureLanguage, rahmenFuer(disclosureLanguage).pre)
+    !kiSatzNachAnlass(eroeffnung, kiHinweis)
   )
     throw keineEroeffnungFehler(callId);
-}
-
-function assertAndereSpracheGetragen(
-  override: Override | null | undefined,
-  callId: string,
-  { calleeIsOwner, disclosureLanguage }: { calleeIsOwner: unknown; disclosureLanguage: string },
-): void {
-  const eroeffnung = eroeffnungOderNull(override?.agent?.first_message);
-  if (eroeffnung === null) throw fehlendeEroeffnungFehler(callId, override, disclosureLanguage);
-  if (pflichtsatzFehlt(eroeffnung, disclosureLanguage, calleeIsOwner))
-    throw falscherPflichtsatzFehler(callId, disclosureLanguage);
 }
 
 function assertDisclosureCarried(
   body: Anrufkoerper | undefined,
   callId: string,
-  { calleeIsOwner, disclosureLanguage = null }: Eroeffnungskontext = {},
+  { kiHinweis = null }: Eroeffnungskontext = {},
 ): void {
-  const override = overrideOf(body);
-  if (disclosureLanguage === null) return;
-  if (spracheWeichtAb(override, disclosureLanguage)) {
-    assertAndereSpracheGetragen(override, callId, { calleeIsOwner, disclosureLanguage });
-    return;
-  }
-  if (!override?.agent?.first_message) assertEroeffnungVariable(body, callId, disclosureLanguage);
+  if (kiHinweis === null) return;
+  if (!overrideOf(body)?.agent?.first_message) assertEroeffnungVariable(body, callId, kiHinweis);
 }
 
 async function convaiFetch({

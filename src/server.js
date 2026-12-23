@@ -158,8 +158,10 @@ const endCarrierCall = async (callId, gelesen) => {
   const auflegen = call ? hangUpAction(voiceControl, call, call.twilioSid) : null;
   return auflegen?.();
 };
+const texte = erzeugeTexte();
 const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   store,
+  texte,
   config,
   beendeAnruf,
   ergebnisSchreiben,
@@ -228,7 +230,7 @@ function onTtsQuotaWarning(warning) {
 
 const directiveSynth = makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning: onTtsQuotaWarning });
 
-const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, synthese: directiveSynth.synthesizeVorspann });
+const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
 
 const vorspannAblauf = makeVorspannAblauf({
   voiceControl,
@@ -266,7 +268,7 @@ const telemetrie = await starteTelemetrie({
 
 const deps = {
   config,
-  texte: erzeugeTexte(),
+  texte,
   abrechnungsverfolgung,
   abschluesse,
   store,
