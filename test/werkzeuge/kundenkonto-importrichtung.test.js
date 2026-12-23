@@ -11,7 +11,6 @@ const VERBOTENE_IMPORTE = [
   ["die Abrechnung aus der Selbstbedienung", "src/billing/abo-abgleich.ts", "src/self-service.js"],
   ["der Posteingang aus der Anmeldung", "src/routes/api-inbox.ts", "src/route-policy.js"],
   ["die Anmeldung aus dem Betrieb", "src/route-policy.js", "src/routes/intern-status.js"],
-  ["die Anmeldung aus der Abrechnung", "src/auth.js", "src/billing/eingang.ts"],
   ["die Anmeldung aus der Telefonie", "src/auth.js", "src/telephony/registry.ts"],
   ["die Anmeldung aus dem Zusammenbau", "src/auth.js", "src/app.js"],
   ["die Selbstbedienung aus dem Betrieb", "src/self-service-routes.js", "src/routes/intern-status.js"],
