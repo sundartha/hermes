@@ -10,9 +10,9 @@ benutzt.
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
-| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); bei Render steht der Dienst noch auf Auto-Deploy `commit` ("On Commit", Stand 2026-11-29) und baut auch selbst, bis Antonio oder Jonas das mit `staging-autodeploy` umstellen ("Auto-Deploy bei Render") |
+| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); Auto-Deploy bei Render aus (im Dashboard nachgesehen am 2026-12-23) |
 | Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur per Handstart des Commits im Render-Dashboard nach gruenem `staging`-Lauf (Auto-Deploy bei Render aus) |
-| Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | wie `hermes-staging`: gebaut vom Workflow `staging` |
+| Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | gebaut vom Workflow `staging`; dazu baut Render selbst bei jedem Commit (Auto-Deploy "On Commit", im Dashboard nachgesehen am 2026-12-23; umstellen: "Auto-Deploy bei Render") |
 | Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy aus (`autoDeploy` in `render.yaml`, dazu der Handgriff unter "Auto-Deploy bei Render") |
 
 Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den

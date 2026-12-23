@@ -29,6 +29,8 @@ const PRODUKT = "prod_ersatz";
 
 const KUNDEN = "/v1/customers";
 const CHECKOUT = "/v1/checkout/sessions";
+const SITZUNG_VORLAGE = "/v1/checkout/sessions/{session}";
+const SITZUNG_MUSTER = musterVon(SITZUNG_VORLAGE);
 const SITZUNG_ENDE_VORLAGE = "/v1/checkout/sessions/{session}/expire";
 const SITZUNG_ENDE_MUSTER = musterVon(SITZUNG_ENDE_VORLAGE);
 const ABOS = "/v1/subscriptions";
@@ -228,6 +230,7 @@ export function erzeugeStripe(umgebung) {
     [weg("POST", KUNDEN), ({ antwort, roh }) => legeKundeAn(antwort, roh)],
     [weg("POST", CHECKOUT), ({ antwort, roh }) => checkout(antwort, roh)],
     [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
+    [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
     [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
     [weg("POST", PORTAL), ({ antwort, roh }) => zeigePortal(antwort, roh)],
     [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],

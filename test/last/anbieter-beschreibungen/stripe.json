@@ -36916,6 +36916,30 @@
     }
    }
   },
+  "/v1/checkout/sessions/{session}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/checkout.session"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/checkout/sessions/{session}/expire": {
    "post": {
     "responses": {
