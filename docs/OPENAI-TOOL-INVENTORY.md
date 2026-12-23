@@ -290,7 +290,7 @@ model in the field description, not a server-side check.
   is about, tone, desired outcome); the descriptions tell the model to put such content in
   context only when the briefing lacks it, nothing in the schema enforces that. The server accepts it only while the
   assistant-context switch is on: otherwise the outbound gate sets it to null before the call
-  is created (`src/telephony/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes into the
+  is created (`src/anrufe/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes into the
   prompt on the budget path (`src/claude.js#assistantContextSection`) and to the voice agent together with the
   briefing on the voice-agent path (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
   needed, as its description states it:
@@ -309,7 +309,7 @@ model in the field description, not a server-side check.
   commit. `mandate.on_out_of_scope` has no effect on the voice-agent path: that path passes on
   only the decision frame, the fallback order and the booking boundary, not this setting
   (`src/elevenlabs/outbound.js#mandateText`). Which path handles an outbound call is decided by
-  `src/elevenlabs/outbound-weg.ts#outboundWegFuer`, called in
+  `src/anrufe/outbound-weg.ts#outboundWegFuer`, called in
   `src/anrufe/routen/api-calls.ts#router.post("/api/calls")`; there is no global switch for it any more.
   On that path, `decline` and `accept_best` are therefore not applied. The field's
   description says only "Not applied on every call path." and does not name the path.
