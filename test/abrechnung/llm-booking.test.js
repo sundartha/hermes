@@ -94,13 +94,20 @@ test("B4A-BUCH-2 (Adapter Anthropic): dieselbe Rohantwort ergibt ueber den ECHTE
   );
 });
 
+const AI_TOKEN_BELEGE_SQL = `SELECT quantity::bigint AS quantity, cost_micro_cents::bigint AS cost_micro_cents FROM usage_event
+  WHERE kind = $1 AND tenant_id = $2 ORDER BY id`;
+
 async function aiTokenBelege(tenantId) {
-  const belege = () =>
-    store.load().usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === tenantId);
-  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && belege().length === 0; abfrage += 1) {
-    await db.query("SELECT 1");
+  const belege = async () =>
+    (await db.query(AI_TOKEN_BELEGE_SQL, [USAGE_EVENT_KIND.AI_TOKEN, tenantId])).rows.map((zeile) => ({
+      quantity: Number(zeile.quantity),
+      costMicroCents: zeile.cost_micro_cents === null ? null : Number(zeile.cost_micro_cents),
+    }));
+  let gelesen = await belege();
+  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && gelesen.length === 0; abfrage += 1) {
+    gelesen = await belege();
   }
-  return belege();
+  return gelesen;
 }
 
 test("B4A-BUCH-3 (Ledger-Achse): derselbe Betrag im Stripe-Beleg, die MENGE unveraendert", async () => {

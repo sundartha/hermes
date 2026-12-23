@@ -8,7 +8,7 @@ import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern
 import { zustandsFunktionen } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
-import { makePgStoreMitSperre, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -92,7 +92,7 @@ function haltbarerLaeufer(runner) {
 
 async function oeffneSpeicher(runner) {
   const store = makePgStoreMitSperre(runner);
-  Object.assign(store, zustandsFunktionen(store), pflichtSchreibwegeVon(store));
+  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }
@@ -210,17 +210,6 @@ test("Steht der Monatsbeleg einer Nummer schon von Instanz B in der Tabelle, ist
 
   assert.deepEqual(ergebnis, { gebucht: 0 }, "A bucht den schon bezahlten Monat nicht noch einmal");
   assert.deepEqual(await mieten(), [mieteId("num_eins")]);
-});
-
-test("Ein Monatsbeleg, der nur im Zustand von Instanz A steht und nicht in der Tabelle, macht die Nummer nicht gebucht", GRENZE, async (t) => {
-  const { storeA, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_spiegel");
-  storeA.load().usageEvents.push({ ...monatsbeleg("num_spiegel"), stripeMeterSent: false });
-
-  const ergebnis = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
-
-  assert.deepEqual(ergebnis, { gebucht: 1 }, "die Faelligkeit kommt aus der Tabelle, nicht aus dem Zustand im Prozess");
-  assert.deepEqual(await mieten(), [mieteId("num_spiegel")]);
 });
 
 test("Belege, die den Monat einer Nummer nicht bezahlen (Vormonat, andere Art, ohne Nummer), lassen sie faellig", GRENZE, async (t) => {

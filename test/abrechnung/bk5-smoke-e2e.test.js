@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { SMOKE_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   webAuth,
@@ -193,7 +193,7 @@ const nummernInEinrichtung = (store, tenantId) =>
     .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
 
 async function seedVoiceMinute(store, tenantId, quantity) {
-  await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt({
+  await store.recordUsageEventBestaetigt({
     tenantId,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity,
