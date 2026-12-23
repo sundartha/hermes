@@ -350,6 +350,7 @@ describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration",
 });
 
 const { eroeffnungFuerAnruf } = await import("../../src/elevenlabs/outbound.js");
+const { erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
 const { pinConfig } = await import("../helpers/elevenlabs-anrufstart-attrappe.mjs");
 
 const AUFTRAG_3488 = Object.freeze({
@@ -383,7 +384,7 @@ const anrufIn3488 = (sprache, felder = {}) =>
     ...felder,
   });
 const namensStore3488 = (ownerName) => pinStore({ tenantContext: () => ({ ownerName, firstName: FIRST_NAME }) });
-const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, config: pinConfig(), call });
+const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, texte: erzeugeTexte(), config: pinConfig(), call });
 const zaehle3488 = (text, teil) => text.split(teil).length - 1;
 
 function karteGesprochen3488(koerper, sprache, datei) {
@@ -409,13 +410,12 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     }
   });
 
-  it("E1 E9: das Vorspann-Gegenstueck hat denselben Text, der Pflichtsatz ist sein Anfang und traegt den KI-Satz", async () => {
+  it("E1 E9: das Vorspann-Gegenstueck hat denselben Text, die ganze Dritt-Eroeffnung ist Pflicht und endet mit dem ganzen KI-Satz", async () => {
     for (const sprache of Object.keys(ZIEL_JE_SPRACHE)) {
       const { text, pflichtsatz } = await vorspann3488(anrufIn3488(sprache));
       assert.equal(text, ERWARTET_3488[sprache], `Sprache ${sprache}`);
-      assert.ok(text.startsWith(pflichtsatz), `Sprache ${sprache}: Anfang`);
-      assert.ok(pflichtsatz.endsWith(KI_HINWEIS_3488[sprache]), `Sprache ${sprache}: KI-Satz im Pflichtsatz`);
-      assert.equal(text.slice(pflichtsatz.length), ZUSAMMENFASSUNG_3488[sprache], `Sprache ${sprache}: Rest`);
+      assert.equal(pflichtsatz, text, `Sprache ${sprache}: Pflicht ist der ganze Text`);
+      assert.ok(text.endsWith(`${KI_HINWEIS_3488[sprache]}${ZUSAMMENFASSUNG_3488[sprache]}`), `Sprache ${sprache}: ganzer KI-Satz am Ende`);
     }
   });
 
@@ -434,7 +434,7 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     assert.ok(mitPunkt.includes("ich bin der KI-Assistent von Dr. M. Müller,"), mitPunkt);
     const mitFrage = (await vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?"))).text;
     assert.ok(mitFrage.includes("ich bin der KI-Assistent von Max Wer?,"), mitFrage);
-    waechterStart3488(mitFrage);
+    waechterStart3488(mitFrage, `ich bin der KI-Assistent von Max Wer?, und ich fasse das Gespräch für ${FIRST_NAME} zusammen.`);
   });
 
   it("E6 G1: ohne KI-Satz, doppelter KI-Satz, KI-Satz ohne Namen und Frage davor brechen ab", () => {
@@ -447,6 +447,10 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     ]) {
       assert.throws(() => waechterStart3488(text), /KI-Satz vor der ersten Frage/, text);
     }
+  });
+
+  it("E6: ohne KI-Satz dieses Anrufs (leer) bricht der Anrufstart ab, auch wenn der Text vollstaendig ist", () => {
+    assert.throws(() => waechterStart3488(`${ANLASS_3488} ${KI_SATZ_3488}`, ""), /KI-Satz vor der ersten Frage/);
   });
 
   it("E6: KI-Satz nur am Ende und KI-Satz zuerst gehen durch", () => {
@@ -483,9 +487,7 @@ const GESPEICHERTE_ZEILE_3488 = "Ich rufe an wegen der neuesten Nachrichten.";
 const ANLASS_3488 = "Hallo, hier ist Hermes. Ich rufe an, um einen Termin zu vereinbaren –";
 const KI_SATZ_3488 = "ich bin der KI-Assistent von Max, und ich fasse das Gespräch für Max zusammen.";
 
-const KI_HINWEIS_DIESES_ANRUFS_3488 = "ich bin der KI-Assistent von ";
-
-function waechterStart3488(eroeffnung) {
+function waechterStart3488(eroeffnung, kiHinweis = KI_SATZ_3488) {
   const body = {
     agent_id: "pin-agent",
     to_number: "+491737250000",
@@ -494,7 +496,7 @@ function waechterStart3488(eroeffnung) {
       conversation_config_override: { agent: { language: "de" } },
     },
   };
-  return assertEroeffnungGeprueft(body, WAECHTER_CALL_ID, { calleeIsOwner: false, kiHinweis: KI_HINWEIS_DIESES_ANRUFS_3488 });
+  return assertEroeffnungGeprueft(body, WAECHTER_CALL_ID, { calleeIsOwner: false, kiHinweis });
 }
 
 describe("EROEFFNUNG-3735: Variable eroeffnung am Anrufstart", () => {

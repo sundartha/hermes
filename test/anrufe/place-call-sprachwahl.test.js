@@ -183,7 +183,7 @@ describe("P4a-B: callLocaleFor bestimmt die Anrufsprache rein", () => {
 
 const WAECHTER_CALL_ID = "call_p4a_waechter";
 
-const KI_HINWEIS_DE = "ich bin der KI-Assistent von ";
+const KI_HINWEIS_DE = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 
 async function pruefeStart({ body, callId, calleeIsOwner = false, kiHinweis = KI_HINWEIS_DE }) {
   assertEroeffnungGeprueft(body, callId, { calleeIsOwner, kiHinweis });

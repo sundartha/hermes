@@ -321,8 +321,9 @@ function testConfig() {
 
 async function outboundFactory(store, terminateAndBillCallOverride) {
   const makeElevenLabsOutbound = await ladeOutbound();
-  const { beendeAnruf, ergebnisSchreiben } = await import("../../src/anrufe/eingang.ts");
+  const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
   return makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store: mitRegistrierterDid(store, { tenantId: BOOTSTRAP, e164: "+4915005550001" }),
     config: testConfig(),
     beendeAnruf,

@@ -7,7 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf } from "../gemeinsam/vorspann-fahrzeug.js";
-import { ENGLISCHE_SAETZE, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
+import { ENGLISCHE_SAETZE, JAPANISCH, JAPANISCH_NAME_VOR_OWNER, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -232,17 +232,45 @@ describe("Schlaegt die Uebersetzung fehl, startet der Anruf mit den englischen f
   }
 });
 
-describe("Ohne KI-Hinweis vor der ersten Frage startet der Anruf auch auf Portugiesisch nicht", () => {
-  const FEHLERHAFT = [
-    ["vor dem KI-Satz steht eine Frage", { kopf: "Olá, aqui fala o Hermes, tem um minuto?" }],
-    ["der KI-Satz steht doppelt", { kopf: "Olá, sou o assistente de IA de Hermes." }],
+const GRUND_JA = "明日の予約の件でお電話しました";
+
+describe("Steht der Auftraggeber oder der Vorname am Satzanfang, startet der Anruf in der Anrufsprache", () => {
+  const WORTSTELLUNGEN = [
+    [
+      "der KI-Satz beginnt mit dem Auftraggeber",
+      JAPANISCH,
+      `こんにちは、Hermesです。 ${GRUND_JA} – ${OWNER}のAIアシスタントです。${OWNER_TEST_FIRST_NAME}さんのためにこの会話を要約します。`,
+    ],
+    [
+      "der Vorname steht vor dem Auftraggeber",
+      JAPANISCH_NAME_VOR_OWNER,
+      `こんにちは、Hermesです。 ${GRUND_JA} – ${OWNER_TEST_FIRST_NAME}さんのために、${OWNER}のAIアシスタントがこの会話を要約します。`,
+    ],
   ];
-  for (const [fall, abweichend] of FEHLERHAFT) {
-    it(`${fall}: der Init-Webhook gibt dem Anbieter keinen Gespraechsstart`, { timeout: ZEITGRENZE_MS }, async () => {
-      await mitServer({ uebersetzer: { abweichend } }, async ({ srv }) => {
-        const callId = await anrufen(srv, { language: "pt", grund: GRUND_PT });
-        await assert.rejects(initInhaltAufPglite(srv, { callId }), `ohne gueltigen KI-Hinweis darf der Anruf ${callId} nicht starten`);
+  for (const [fall, tabelle, erwartet] of WORTSTELLUNGEN) {
+    it(`ja, ${fall}: es wird gewaehlt, der Gespraechsstart kommt, Auftraggeber und Vorname sind eingesetzt, die Uebersetzung ist gespeichert`, { timeout: ZEITGRENZE_MS }, async () => {
+      await mitServer({ uebersetzer: { abweichend: tabelle } }, async ({ srv }) => {
+        const inhalt = await anrufInhalt(srv, { language: "ja", grund: GRUND_JA });
+        assert.ok(wahlenAn(srv) >= 1, "der Anruf wurde gewaehlt");
+        const gesagt = inhalt.dynamic_variables.eroeffnung_gesagt;
+        assert.ok(!gesagt.includes("{"), `kein roher Platzhalter im gesprochenen Text: ${gesagt}`);
+        assert.equal(gesagt, erwartet);
+        ohneEnglisch(gesagt, "eroeffnung_gesagt");
+        vorspannGenutzt(inhalt);
+        assert.equal((await gespeicherteBegruessungen(srv, "ja")).length, 1, "in texte_erzeugt steht eine Zeile fuer (begruessung, ja)");
       });
     });
   }
+});
+
+describe("Eine Uebersetzung mit Frage vor dem KI-Satz wird nicht gespeichert, der Anruf laeuft mit englischen festen Saetzen", () => {
+  it("pt, Satz 1 fragt: es wird gewaehlt, der Gespraechsstart kommt mit dem englischen Dritt-Satz, fuer pt ist nichts gespeichert", { timeout: ZEITGRENZE_MS }, async () => {
+    await mitServer({ uebersetzer: { abweichend: { kopf: "Olá, aqui fala o Hermes, tem um minuto?" } } }, async ({ srv }) => {
+      const inhalt = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT });
+      assert.ok(wahlenAn(srv) >= 1, "der Anruf wurde gewaehlt");
+      assert.equal(inhalt.dynamic_variables.eroeffnung_gesagt, EN_DRITT_SATZ_PT_ANLASS);
+      vorspannGenutzt(inhalt);
+      assert.deepEqual(await gespeicherteBegruessungen(srv, "pt"), [], "die unbrauchbare Uebersetzung wird nicht gespeichert");
+    });
+  });
 });

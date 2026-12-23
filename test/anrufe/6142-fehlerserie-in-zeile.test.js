@@ -15,7 +15,7 @@ const speicherDb = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(speicherDb);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
-const { beendeAnruf, ergebnisSchreiben } = await import("../../src/anrufe/eingang.ts");
+const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
 
 const MANDANT_PRAEFIX = "t_fehlerserie_kunde";
 let mandant = MANDANT_PRAEFIX;
@@ -64,6 +64,7 @@ async function neueInstanz(db, ueberschreibung = {}) {
     ...ueberschreibung,
   };
   const el = elevenlabsOutbound().makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test", resultPollMs: 5 } }),
     beendeAnruf,

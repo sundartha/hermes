@@ -16,7 +16,7 @@ interface LookupAnruf {
 }
 
 interface Speicher {
-  resolveProfile: (tenantId: string | undefined) => Promise<{ allowLookup?: unknown } | null | undefined>;
+  resolveProfile: (tenantId: string | undefined) => Promise<{ allowLookup?: unknown }>;
 }
 
 type Suchanbieter = NonNullable<ReturnType<typeof inCallSearchProvider>>;
@@ -34,7 +34,7 @@ export async function lookupProviderFor(call: LookupAnruf): Promise<Suchanbieter
   if (call.status !== ANRUF_AKTIV) return null;
   if (callLookups(call) >= LOOKUP_MAX_PER_CALL) return null;
   return inCallSearchProvider({
-    tenantAllows: (await speicher.resolveProfile(call.tenantId))?.allowLookup === true,
+    tenantAllows: (await speicher.resolveProfile(call.tenantId)).allowLookup === true,
   });
 }
 

@@ -81,7 +81,7 @@ interface Abhaengigkeiten {
 
 type Zaehler = (ip: string | undefined) => { allowed: boolean; retryAfterS: number };
 type InitGrund = (typeof INIT_GRUND)[keyof typeof INIT_GRUND];
-type Zuordnung = { grund: InitGrund; call: Anruf | null } | { grund: null; call: Anruf };
+type Zuordnung = { grund: InitGrund; call: null } | { grund: InitGrund | null; call: Anruf };
 
 interface Bindbar {
   call: Anruf;
@@ -131,8 +131,7 @@ function initTokenGueltig(config: Konfiguration, req: Request): boolean {
   return safeEqual(req.get(INIT_TOKEN_HEADER) ?? "", erwartet);
 }
 
-function meldeEingang({ res, call, kunde }: { res: Response; call: Anruf | null; kunde: Kundenstand }): void {
-  if (!call) return;
+function meldeEingang({ res, call, kunde }: { res: Response; call: Anruf; kunde: Kundenstand }): void {
   const { ownerName, firstName } = kunde;
   ANRUF_JE_ANTWORT.set(res, { id: call.id, namen: [ownerName, firstName] });
   console.log(`[${INIT_LOG_TAG}] eingang call=${call.id}`);
@@ -359,10 +358,6 @@ async function leseOderAnhaengen(
   return store.getCall(callId) ?? (await store.attachActiveCall(callId));
 }
 
-async function kundeZumAnruf(store: Speicher, call: Anruf | null): Promise<Kundenstand> {
-  return call ? store.tenantContext(call.tenantId) : { ownerName: "", firstName: "" };
-}
-
 async function handleInit({ req, res, deps }: { req: Request; res: Response; deps: Abhaengigkeiten }): Promise<unknown> {
   const eingangMs = jetztMs();
   const { store, config, bridges, now, outboundInitInhalt, vorspannText, speicherFristMs } = deps;
@@ -371,10 +366,11 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   const body: InitKoerper = INIT_KOERPER.parse(pruefeKoerper(res, { schema: INIT_KOERPER }, req.body));
   const nowMs = now();
   const zuordnung = await zuordnungFuer({ store, config, body, nowMs });
-  const kunde = await kundeZumAnruf(store, zuordnung.call);
-  meldeEingang({ res, call: zuordnung.call, kunde });
-  if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: zuordnung.call?.id });
-  const call = zuordnung.call;
+  if (!zuordnung.call) return keinAnruf({ res, body, grund: zuordnung.grund });
+  const { call } = zuordnung;
+  const kunde = await store.tenantContext(call.tenantId);
+  meldeEingang({ res, call, kunde });
+  if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: call.id });
 
   const sperrgrund = await inboundSperrgrundFuer({ store, config, call, kunde });
   if (sperrgrund) return keinAnruf({ res, body, grund: sperrgrund, callId: call.id });

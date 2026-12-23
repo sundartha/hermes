@@ -24,6 +24,21 @@ export const PORTUGIESISCH = Object.freeze({
   ersatz: "o meu mandante",
 });
 
+export const JAPANISCH = Object.freeze({
+  kopf: "こんにちは、Hermesです。",
+  kiSatzMitName: "{owner}のAIアシスタントです。{name}さんのためにこの会話を要約します。",
+  kiSatzOhneName: "{owner}のAIアシスタントです。依頼人のためにこの会話を要約します。",
+  besitzer: "こんにちは、Hermesです。あなたのAIアシスタントです。",
+  offenlegung: "{owner}の代理でAIアシスタントがお電話しています。この会話は依頼人のために要約されます。",
+  mailbox: "どなたも出られなかったため、メッセージを残します。{reason} 後ほどかけ直します。失礼します。",
+  ersatz: "依頼人",
+});
+
+export const JAPANISCH_NAME_VOR_OWNER = Object.freeze({
+  ...JAPANISCH,
+  kiSatzMitName: "{name}さんのために、{owner}のAIアシスタントがこの会話を要約します。",
+});
+
 const NACH_ENGLISCHEM_SATZ = Object.freeze({
   "Hello, this is Hermes.": "kopf",
   "I am the AI assistant of {owner}, and I will summarise this conversation for {name}.": "kiSatzMitName",
