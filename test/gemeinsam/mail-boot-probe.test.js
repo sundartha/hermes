@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { probeMailBoot } from "../../src/mail-boot-probe.js";
+import { probeMailBoot } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
