@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant } from "./card-setup.ts";
@@ -7,7 +6,7 @@ import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { hasCardOnFile } from "../self-service.js";
-import { makeKeyedChainMutex } from "../chain-mutex.ts";
+import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
@@ -16,10 +15,6 @@ type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
 type MailStore = Parameters<typeof attemptCancellationMailConfirm>[0]["store"];
 type CardStore = Parameters<typeof bindPaymentMethodOnTenant>[0];
 type Aktivierung = Awaited<ReturnType<typeof activatePaidTenant>>;
-
-interface Register {
-  mitSchluessel: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
-}
 
 interface AboPatch {
   zustand: string;
@@ -47,7 +42,7 @@ type Store = {
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   drainFlushes?: (() => Promise<unknown>) | undefined;
-  stripeEreignisRegister?: Register | null | undefined;
+  stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
   CardStore &
   MailStore &
@@ -84,9 +79,6 @@ export interface AbgleichErgebnis {
   stripeFehler: boolean;
   aktivierung: Pick<Aktivierung, "activated" | "provisioned" | "profile"> | null;
 }
-
-const FUNKTION = z.instanceof(Function);
-const imProzess: <T>(key: string, fn: () => Promise<T>) => Promise<T> = makeKeyedChainMutex();
 
 async function typDerZahlungsart(billing: NonNullable<Billing>, zustand: Kundenzustand, id: string): Promise<string | null> {
   if (zustand.paymentMethodType) return zustand.paymentMethodType;
@@ -237,10 +229,5 @@ async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErg
 }
 
 export function aboAbgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {
-  const schluessel = `abgleich:${auftrag.tenant}`;
-  const register = auftrag.deps.store.stripeEreignisRegister;
-  return imProzess(schluessel, async () => {
-    if (!register || !FUNKTION.safeParse(register.mitSchluessel).success) return abgleichen(auftrag);
-    return register.mitSchluessel(schluessel, () => abgleichen(auftrag));
-  });
+  return nacheinanderJeSchluessel(auftrag.deps.store, `abgleich:${auftrag.tenant}`, () => abgleichen(auftrag));
 }

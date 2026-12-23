@@ -20,6 +20,7 @@ import {
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { pinCallMitZeile, pinConfig, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { captureConsole, withFetch } from "../helpers.js";
+import { mitAgentDatei } from "../helpers/mit-agent-datei.mjs";
 import { warteBis } from "../pg-helpers.js";
 import { ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 
@@ -197,13 +198,13 @@ test("Schon gespeicherte Anbieter-Zeilen werden nicht verdoppelt, abweichende Ro
   }
 });
 
-test("Gesprochene Klammern und doppelte Ankuendigungen werden mit Anzahl und Marken gemeldet", async () => {
+test("Gesprochene Klammern beim Produktions-Agenten und doppelte Ankuendigungen werden mit Anzahl und Marken gemeldet", async () => {
   const transcript = [
     { role: "agent", message: "Klar, ich buche den Termin am Montag. Okay, den Termin am Montag buche ich." },
     { role: "agent", message: "[lacht] Bis dann [seufzt] [lacht]" },
   ];
 
-  const { call, fehler } = await beendeUeberAnbieter(fertigesGespraech({ transcript }));
+  const { call, fehler } = await mitAgentDatei("produktion.json", () => beendeUeberAnbieter(fertigesGespraech({ transcript })));
 
   assert.deepEqual(
     fehler.filter((zeile) => zeile.startsWith("[el-tags]") || zeile.startsWith("[el-b1]")),

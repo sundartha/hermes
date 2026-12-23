@@ -47,26 +47,25 @@ async function antwortetAufStatus(url, signal) {
 
 async function warteAufBereitschaft(t, { url, kind, ausgabe }) {
   while (!t.signal.aborted) {
-    if (beendet(kind)) assert.fail(`npm run ersatz soll lauschen und GET /status mit 200 beantworten; beendet mit code ${kind.exitCode}. Ausgabe:\n${ausgabe()}`);
+    if (beendet(kind)) assert.fail(`der Ersatz-Server soll lauschen und GET /status mit 200 beantworten; beendet mit code ${kind.exitCode}. Ausgabe:\n${ausgabe()}`);
     if (await antwortetAufStatus(url, t.signal)) return;
     await new Promise((weiter) => setImmediate(weiter));
   }
-  assert.fail(`npm run ersatz soll bis zur Zeitgrenze des Tests GET /status mit 200 beantworten. Ausgabe:\n${ausgabe()}`);
+  assert.fail(`der Ersatz-Server soll bis zur Zeitgrenze des Tests GET /status mit 200 beantworten. Ausgabe:\n${ausgabe()}`);
 }
 
 function beende(kind) {
   if (beendet(kind)) return Promise.resolve();
   const ende = new Promise((fertig) => kind.once("close", fertig));
-  process.kill(-kind.pid, "SIGTERM");
+  kind.kill("SIGTERM");
   return ende;
 }
 
 function starteKind(umgebung, port) {
-  return spawn("npm", ["run", "--silent", "ersatz"], {
+  return spawn(process.execPath, ["scripts/ersatz/server.mjs"], {
     cwd: WURZEL,
     env: kindUmgebung({ ...ERSATZ_VORGABEN, ...umgebung, PORT: port }),
     stdio: ["ignore", "pipe", "pipe"],
-    detached: true,
   });
 }
 
@@ -79,7 +78,7 @@ export async function ersatzStartEndet(t, umgebung) {
   t.after(() => beende(kind));
   const url = `http://127.0.0.1:${port}`;
   while (!beendet(kind) && !t.signal.aborted) {
-    if (await antwortetAufStatus(url, t.signal)) assert.fail(`npm run ersatz soll ohne Pflicht-Einstellung mit Exit-Code 1 enden, lauscht aber auf ${port}. Ausgabe:\n${text.wert}`);
+    if (await antwortetAufStatus(url, t.signal)) assert.fail(`der Ersatz-Server soll ohne Pflicht-Einstellung mit Exit-Code 1 enden, lauscht aber auf ${port}. Ausgabe:\n${text.wert}`);
     await new Promise((weiter) => setImmediate(weiter));
   }
   const code = await ende;
