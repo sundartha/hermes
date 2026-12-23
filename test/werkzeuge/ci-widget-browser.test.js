@@ -11,6 +11,7 @@ const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
 const HERMES_EINGABEN = {};
 const WIDGET_JOB = "widget-browser";
+const AUSWAHL_JOB = "widget-auswahl";
 const CHROMIUM_ACTION = "./.github/actions/chromium";
 const ACTION_ORDNER = resolve(WURZEL, ".github/actions/chromium");
 const FEST = ".github/actions/chromium/fest.json";
@@ -100,18 +101,18 @@ test("Der Widget-Job richtet das feste Chromium ein, bevor er die Auswahl mit --
   const lauf = schritte(WIDGET_JOB)[testlauf].run;
   assert.match(lauf, /--ohne-ueberspringen/, "Ein übersprungener Widget-Test macht den Widget-Job rot");
   assert.match(lauf, /--chrome-pruefen/, "Der Schritt, der die Browsertests startet, prüft das Chromium selbst");
-  assert.match(jobText(WIDGET_JOB), /node tools\/pruefen\.mjs widget-browser\b/, "Die Dateien kommen aus der Auswahl widget-browser");
+  assert.match(jobText(AUSWAHL_JOB), /node tools\/pruefen\.mjs widget-browser\b/, "Die Dateien kommen aus der Auswahl widget-browser, gerechnet im Job widget-auswahl");
 });
 
-test("Der Widget-Job vergleicht gegen den Elternteil des Merge-Commits und hat die ganze Historie", () => {
-  const checkout = schritte(WIDGET_JOB).find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
-  assert.ok(checkout, "Der Widget-Job checkt das Repo aus");
+test("Die Widget-Auswahl vergleicht gegen den Elternteil des Merge-Commits und hat die ganze Historie", () => {
+  const checkout = schritte(AUSWAHL_JOB).find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
+  assert.ok(checkout, "Die Widget-Auswahl checkt das Repo aus");
   assert.equal(checkout.with?.["fetch-depth"], 0, "fetch-depth: 0, damit die Basis da ist");
-  assert.match(jobText(WIDGET_JOB), /git rev-parse HEAD\^1/, "Basis am PR ist HEAD^1 wie in pruefungen");
+  assert.match(jobText(AUSWAHL_JOB), /git rev-parse HEAD\^1/, "Basis am PR ist HEAD^1 wie in pruefungen");
 });
 
-test("Der Widget-Job und die Chromium-Action nutzen keine Geheimnisse, keine Schreibrechte und nur per SHA gepinnte Actions", () => {
-  const texte = [jobText(WIDGET_JOB), actionText()];
+test("Der Widget-Job, die Widget-Auswahl und die Chromium-Action nutzen keine Geheimnisse, keine Schreibrechte und nur per SHA gepinnte Actions", () => {
+  const texte = [jobText(WIDGET_JOB), jobText(AUSWAHL_JOB), actionText()];
   for (const text of texte) {
     assert.doesNotMatch(text, /secrets\./, "keine Geheimnisse");
     assert.doesNotMatch(text, /persist-credentials:\s*true/, "keine gespeicherten Zugangsdaten");
@@ -123,6 +124,9 @@ test("Der Widget-Job und die Chromium-Action nutzen keine Geheimnisse, keine Sch
   if (rechte !== undefined) assert.deepEqual(rechte, { contents: "read" }, "höchstens contents: read");
   const checkout = schritte(WIDGET_JOB).find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
   assert.equal(checkout?.with?.["persist-credentials"], false, "persist-credentials: false");
+  assert.deepEqual(job(AUSWAHL_JOB).permissions, { contents: "read", actions: "read" }, "Die Widget-Auswahl darf nur lesen, actions: read für die Dauern des letzten Laufs");
+  const auswahlCheckout = schritte(AUSWAHL_JOB).find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
+  assert.equal(auswahlCheckout?.with?.["persist-credentials"], false, "persist-credentials: false in der Widget-Auswahl");
 });
 
 test("Chrome for Testing kommt in fester Version aus der Google-Quelle und wird gegen die Prüfsumme geprüft, auch aus dem Zwischenspeicher", () => {
@@ -150,12 +154,14 @@ test("Version und Prüfsumme des festen Chromium stehen an genau einer Stelle im
   }
 });
 
-test("CI wartet auf den Widget-Job und lässt ihn nie als übersprungen zu", () => {
+test("CI wartet auf den Widget-Job und die Widget-Auswahl und lässt beide nie als übersprungen zu", () => {
   const needs = [job("ci").needs].flat();
-  assert.ok(needs.includes(WIDGET_JOB), `${WIDGET_JOB} steht in needs von ci`);
   const sammel = schritte("ci").find((schritt) => schritt.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(sammel, "Schritt „Alle Pflicht-Jobs erfolgreich“ fehlt");
-  assert.doesNotMatch(sammel.run, new RegExp(`\\.key != "${WIDGET_JOB}"`), "Ein übersprungener Widget-Job ist rot");
+  for (const name of [WIDGET_JOB, AUSWAHL_JOB]) {
+    assert.ok(needs.includes(name), `${name} steht in needs von ci`);
+    assert.doesNotMatch(sammel.run, new RegExp(`\\.key != "${name}"`), `Ein übersprungener Job ${name} ist rot`);
+  }
   assert.equal(Object.hasOwn(sammel.env ?? {}, "TEXT_LAUF"), false, "Es gibt keinen Textlauf mehr, der übersprungene Jobs zulässt");
   for (const aktion of ["opened", "synchronize", "reopened"]) {
     assert.equal(laeuft(WIDGET_JOB, EREIGNISSE.pullRequest(aktion)), true, `Widget-Job läuft bei pull_request ${aktion}`);
@@ -165,7 +171,7 @@ test("CI wartet auf den Widget-Job und lässt ihn nie als übersprungen zu", () 
   assert.equal(laeuft("lastlauf", EREIGNISSE.push), false, "Ein Push auf master startet auch keinen Lastlauf mehr, derselbe Commit lief schon in der Merge-Queue");
 });
 
-test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gruppe neben dem Push-Lauf desselben Commits", () => {
+test("Einmal täglich laufen auf master nur die Widget-Auswahl und der Widget-Job, in einer eigenen Gruppe neben dem Push-Lauf desselben Commits", () => {
   const plan = [WORKFLOW.on.schedule ?? []].flat();
   assert.equal(plan.length, 1, "ci.yml hat genau einen Auslöser schedule");
   assert.match(plan[0].cron, TAEGLICH, `Der Tageslauf läuft einmal täglich, cron: ${plan[0].cron}`);
@@ -173,7 +179,7 @@ test("Einmal täglich läuft auf master nur der Widget-Job, in einer eigenen Gru
   assert.deepEqual(WORKFLOW.on.pull_request, { branches: ["master"], types: ["opened", "synchronize", "reopened"] }, "pull_request startet nur bei opened, synchronize und reopened, nicht bei geändertem Text");
   assert.deepEqual(WORKFLOW.on.merge_group, { types: ["checks_requested"] }, "merge_group bleibt unverändert");
   const imTageslauf = Object.keys(WORKFLOW.jobs).filter((name) => laeuft(name, EREIGNISSE.schedule));
-  assert.deepEqual(imTageslauf, [WIDGET_JOB], "Im Tageslauf startet nur der Widget-Job");
+  assert.deepEqual([...imTageslauf].sort(), [AUSWAHL_JOB, WIDGET_JOB].sort(), "Im Tageslauf starten nur die Widget-Auswahl und der Widget-Job");
   assert.notEqual(gruppe(EREIGNISSE.schedule), gruppe(EREIGNISSE.push), "Tageslauf und Push-Lauf desselben Commits verdrängen sich nicht");
   assert.equal(gruppe(EREIGNISSE.push), `ci-${SHA}`, "Die Gruppe des Push-Laufs bleibt unverändert");
   assert.equal(gruppe(EREIGNISSE.pullRequest("synchronize")), `ci-${PR_NUMMER}`, "Die Gruppe des PR-Laufs bleibt unverändert");
