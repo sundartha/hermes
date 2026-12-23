@@ -675,6 +675,7 @@ export async function bootServer({
   void starteNummerntausch({ store, config, numberProvisioning, audit: auditStore });
 
   const httpServer = app.listen(config.server.port, () => {
+    httpServer.off("error", beendeBeiFehlerBeimBelegen);
     const port = httpServer.address().port;
     setBoundGatewayPort(port);
     logBootBanner(config, port);
@@ -687,6 +688,11 @@ export async function bootServer({
     void nachbuchlauf.nachbuchen().catch((err) => console.error(NACHBUCHEN_LOG, err.message));
     starteLebenszeichen(config.server);
   });
+  const beendeBeiFehlerBeimBelegen = (err) => {
+    console.error(`[boot] Port ${config.server.port} nicht belegbar - fail-closed, kein Start: ${err.message}`);
+    process.exit(1);
+  };
+  httpServer.once("error", beendeBeiFehlerBeimBelegen);
 
   const gracefulShutdown = makeGracefulShutdown({
     httpServer,
