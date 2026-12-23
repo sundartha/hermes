@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import {
   makeDefaultState,
   settingsFor,
-  bindSubToTenant,
-  resolveTenant,
   setProfile,
   updateSettings,
   tenantContext,
@@ -129,23 +127,6 @@ test("updateSettings: unbekannte Schluessel werden ignoriert", () => {
   const ergebnis = updateSettings(zustand, TENANT_B, { unbekannt: undefined, toString: undefined });
   assert.deepEqual(ergebnis.changed, []);
   assert.equal(Object.hasOwn(settingsFor(zustand, TENANT_B), "unbekannt"), false);
-});
-
-test("bindSubToTenant: ohne Subjekt oder ohne Mandant wird nichts eingetragen", () => {
-  const zustand = makeDefaultState();
-  bindSubToTenant(zustand, "sub-1", "");
-  bindSubToTenant(zustand, "", TENANT_A);
-  bindSubToTenant(zustand, "sub-2", undefined);
-  assert.deepEqual(zustand.subIndex, {});
-  bindSubToTenant(zustand, "sub-3", TENANT_B);
-  assert.deepEqual(zustand.subIndex, { "sub-3": TENANT_B });
-});
-
-test("resolveTenant: ohne Subjekt gibt es null, auch wenn ein Mandant kein Subjekt hat", () => {
-  const zustand = makeDefaultState();
-  zustand.tenants.push({ id: TENANT_B });
-  assert.equal(resolveTenant(zustand, undefined), null);
-  assert.equal(resolveTenant(zustand, ""), null);
 });
 
 test("setProfile: spaetere Aenderung behaelt die frueheren Felder des Mandanten", () => {

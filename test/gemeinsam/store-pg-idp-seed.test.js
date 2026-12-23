@@ -28,17 +28,17 @@ async function dbIdpSubject(db) {
   return rows[0]?.idp_subject ?? null;
 }
 
-test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + resolveTenant trifft Bootstrap", async () => {
+test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + mandantZuAnmeldung trifft Bootstrap", async () => {
   const db = await neuePglite();
   await withOwnerIdpSubject(OWNER_SUB, async () => {
     const store = makePgStore(runnerFor(db));
     await store.init();
-    assert.equal(store.resolveTenant(OWNER_SUB), BOOTSTRAP_TENANT_ID, "in-memory aufloesbar");
+    assert.equal(await store.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "aus der Datenbank aufloesbar");
     assert.equal(await dbIdpSubject(db), OWNER_SUB, "idp_subject in der DB persistiert");
 
     const reopened = makePgStore(runnerFor(db));
     await reopened.init();
-    assert.equal(reopened.resolveTenant(OWNER_SUB), BOOTSTRAP_TENANT_ID, "persistiert re-hydriert");
+    assert.equal(await reopened.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "nach dem Neustart aufloesbar");
     assert.equal(
       ops.seedBootstrapIdpSubject(reopened.load(), OWNER_SUB, BOOTSTRAP_TENANT_ID),
       false,
@@ -53,7 +53,7 @@ test("AM6 pg: leeres OWNER_IDP_SUBJECT -> kein idp_subject-Seed (byte-identisch)
     const store = makePgStore(runnerFor(db));
     await store.init();
     assert.equal(await dbIdpSubject(db), null, "kein Seed -> idp_subject bleibt NULL");
-    assert.equal(store.resolveTenant("irgendwas"), null, "ohne Bindung loest nichts auf");
+    assert.equal(await store.mandantZuAnmeldung("irgendwas"), null, "ohne Bindung loest nichts auf");
   });
 });
 
