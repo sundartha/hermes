@@ -536,7 +536,8 @@ test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 
 
 test("[NIE1] eine abgelehnte Wiederholung behaelt 409, 429, 503 und 400 je Grund", async () => {
   const tenantId = "t_fehlerantwort_nie1_wiederholung";
-  legeTenantAn({ id: tenantId, status: "active", kycLevel: "card" });
+  await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', 'card')", [tenantId]);
+  assert.equal(await speicher.ensureTenant(tenantId), true);
   for (const [grund, erwartet] of WIEDERHOLUNG_ABLEHNUNGEN) {
     const provisioning = { triggerTenantProvisioning: async () => ({ ok: false, fehler: grund }) };
     const { router } = onboardRouten({ provisioning });

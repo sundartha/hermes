@@ -19,7 +19,7 @@ test("pg: init() heilt den Owner auf id_verified, persistiert + idempotent re-hy
   const db = await neuePglite();
   const store = makePgStore(runnerFor(db));
   await store.init();
-  assert.equal(store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD), true, "Owner passiert KYC");
+  assert.equal(await store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD), true, "Owner passiert KYC");
   assert.equal(await dbKycLevel(db), KYC_LEVEL.ID_VERIFIED, "kyc_level in der DB persistiert");
 
   const reopened = makePgStore(runnerFor(db));
@@ -36,7 +36,7 @@ test("pg: explizit gesetztes kyc_level (card) wird vom Boot-Seed NICHT ueberschr
   const db = await neuePglite();
   const store = makePgStore(runnerFor(db));
   await store.init();
-  store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD);
+  await store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD);
   await store.save();
   assert.equal(await dbKycLevel(db), KYC_LEVEL.CARD, "card geflusht");
 

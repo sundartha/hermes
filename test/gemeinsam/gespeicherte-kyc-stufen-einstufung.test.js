@@ -1,48 +1,43 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
-let store;
+const { speicher: store, db } = await oeffneFassadeAufPglite();
 
-before(async () => {
-  ({ speicher: store } = await oeffneFassadeAufPglite());
-});
-
-function gespeicherterMandant(id, kycLevel) {
-  const eintrag = { id, status: "active" };
-  if (kycLevel) eintrag.kycLevel = kycLevel;
-  store.load().tenants.push(eintrag);
+async function gespeicherterMandant(id, kycLevel = null) {
+  await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', $2)", [id, kycLevel]);
+  assert.equal(await store.ensureTenant(id), true);
   return id;
 }
 
-test("setKycLevel nimmt die gespeicherten Stufen none und otp als Text an und erkennt sie danach wieder", () => {
-  const id = gespeicherterMandant("t_kyc_text");
+test("setKycLevel nimmt die gespeicherten Stufen none und otp als Text an und erkennt sie danach wieder", async () => {
+  const id = await gespeicherterMandant("t_kyc_text");
   for (const stufe of ["none", "otp", "card", "id_verified"]) {
-    assert.doesNotThrow(() => store.setKycLevel(id, stufe));
-    assert.equal(store.kycReached(id, stufe), true);
+    await store.setKycLevel(id, stufe);
+    assert.equal(await store.kycReached(id, stufe), true);
   }
 });
 
-test("Mandant mit gespeichertem kycLevel otp liegt über none und unter card", () => {
-  const id = gespeicherterMandant("t_kyc_otp", "otp");
-  assert.equal(store.kycReached(id, "none"), true);
-  assert.equal(store.kycReached(id, "otp"), true);
-  assert.equal(store.kycReached(id, "card"), false);
-  assert.equal(store.tenantActiveSubscriber(id, "none"), true);
-  assert.equal(store.tenantActiveSubscriber(id, "card"), false);
+test("Mandant mit gespeichertem kycLevel otp liegt über none und unter card", async () => {
+  const id = await gespeicherterMandant("t_kyc_otp", "otp");
+  assert.equal(await store.kycReached(id, "none"), true);
+  assert.equal(await store.kycReached(id, "otp"), true);
+  assert.equal(await store.kycReached(id, "card"), false);
+  assert.equal(await store.tenantActiveSubscriber(id, "none"), true);
+  assert.equal(await store.tenantActiveSubscriber(id, "card"), false);
 });
 
-test("Mandant mit gespeichertem kycLevel none erreicht weder otp noch card", () => {
-  const id = gespeicherterMandant("t_kyc_none", "none");
-  assert.equal(store.kycReached(id, "none"), true);
-  assert.equal(store.kycReached(id, "otp"), false);
-  assert.equal(store.kycReached(id, "card"), false);
-  assert.equal(store.tenantActiveSubscriber(id, "otp"), false);
+test("Mandant mit gespeichertem kycLevel none erreicht weder otp noch card", async () => {
+  const id = await gespeicherterMandant("t_kyc_none", "none");
+  assert.equal(await store.kycReached(id, "none"), true);
+  assert.equal(await store.kycReached(id, "otp"), false);
+  assert.equal(await store.kycReached(id, "card"), false);
+  assert.equal(await store.tenantActiveSubscriber(id, "otp"), false);
 });
 
-test("Mandant mit gespeichertem kycLevel card erreicht die Schwelle für ausgehende Anrufe", () => {
-  const id = gespeicherterMandant("t_kyc_card", "card");
-  assert.equal(store.kycReached(id, "otp"), true);
-  assert.equal(store.kycReached(id, "card"), true);
-  assert.equal(store.kycReached(id, "id_verified"), false);
+test("Mandant mit gespeichertem kycLevel card erreicht die Schwelle für ausgehende Anrufe", async () => {
+  const id = await gespeicherterMandant("t_kyc_card", "card");
+  assert.equal(await store.kycReached(id, "otp"), true);
+  assert.equal(await store.kycReached(id, "card"), true);
+  assert.equal(await store.kycReached(id, "id_verified"), false);
 });
