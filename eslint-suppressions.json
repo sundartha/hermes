@@ -760,7 +760,7 @@
   },
   "test/gemeinsam/store-pg-multitenant.test.js": {
     "no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   },
   "test/gemeinsam/store-pg-rls.test.js": {
@@ -770,7 +770,7 @@
   },
   "test/gemeinsam/store-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 10
+      "count": 9
     }
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
