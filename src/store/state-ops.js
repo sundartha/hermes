@@ -729,12 +729,14 @@ export function takeLateOpeningAnswer(state, callId) {
   const zustellbar = zustellbareKlingelAntwort(call);
   const deliveredAt = jetztDatum().toISOString();
   const facts = [];
+  const questions = [];
   for (const consult of zustellbar) {
     const from = consult.answeredFactsFrom;
     facts.push(...call.context.key_facts.slice(from, from + consult.answeredFacts));
+    questions.push(...consult.questions);
     consult.deliveredAt = deliveredAt;
   }
-  return { call, changed: zustellbar.length > 0, facts };
+  return { call, changed: zustellbar.length > 0, facts, questions };
 }
 
 function wartbareKlingelRueckfrage(call) {
