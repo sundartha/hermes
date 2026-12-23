@@ -570,6 +570,27 @@ const dateiBloecke = [
     },
   },
   {
+    name: "kundenkontext-nur-in-der-transaktion",
+    files: [
+      `src/store/aktive-anrufe-sql.${ENDUNGEN}`,
+      `src/store/anruf-export-sql.${ENDUNGEN}`,
+      `src/store/anrufe.${ENDUNGEN}`,
+      `src/store/anrufkosten-sql.${ENDUNGEN}`,
+      `src/store/offene-sprachminuten-sql.${ENDUNGEN}`,
+    ],
+    plugins: { "hermes-kontext": { rules: { "nur-in-der-transaktion": builtinRules.get("no-restricted-syntax") } } },
+    rules: {
+      "hermes-kontext/nur-in-der-transaktion": [
+        "error",
+        ...["Literal[value=/app.current_tenant.*,\\s*false/]", "TemplateElement[value.raw=/app.current_tenant.*,\\s*false/]"].map((selector) => ({
+          selector,
+          message:
+            "Der Kundenkontext gilt nur innerhalb der Transaktion: set_config('app.current_tenant', …, true) nach BEGIN (imMandantenArbeit), nie für die ganze Sitzung.",
+        })),
+      ],
+    },
+  },
+  {
     name: "route-in-router-form",
     files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`],
     rules: {

@@ -1,6 +1,6 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.direction, call.to_e164, call.answered_at,
     call.answered_unclear_reason, call.ended_at, call.elevenlabs_conversation_id,
@@ -147,22 +147,15 @@ const zuKiAntwort = (zeile: KiZeile): OffeneKiAntwort => ({
 
 export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
   const imKontext = (tenantId: string, abfrage: string, werte: unknown[]) =>
-    runner.withClient(async (client) => {
-      await client.query(KONTEXT_SQL, [tenantId]);
-      await client.query(abfrage, werte);
-    });
+    runner.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => {
+        await client.query(abfrage, werte);
+      }));
   const inTransaktion = (tenantId: string, schritte: [string, unknown[]][]) =>
-    runner.withClient(async (client) => {
-      await client.query(KONTEXT_SQL, [tenantId]);
-      await client.query("BEGIN");
-      try {
+    runner.withClient((client) =>
+      imMandantenArbeit(client, { tenantId }, async () => {
         for (const [abfrage, werte] of schritte) await client.query(abfrage, werte);
-        await client.query("COMMIT");
-      } catch (err) {
-        await client.query("ROLLBACK");
-        throw err;
-      }
-    });
+      }),
+    );
   return {
     kiAntwortAblegen: (antwort, kostenMikroUsd) =>
       inTransaktion(antwort.tenantId, [
@@ -174,8 +167,8 @@ export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
       runner.withClient(async (client) => {
         const offene: OffeneKiAntwort[] = [];
         for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-          await client.query(KONTEXT_SQL, [id]);
-          offene.push(...(await client.query(KI_OFFEN_SQL, [id])).rows.map(zuKiAntwort));
+          const { rows } = await imMandantenArbeit(client, { tenantId: id }, () => client.query(KI_OFFEN_SQL, [id]));
+          offene.push(...rows.map(zuKiAntwort));
         }
         return offene;
       }),
@@ -183,8 +176,7 @@ export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
       runner.withClient(async (client) => {
         const offene: OffenerAnruf[] = [];
         for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-          await client.query(KONTEXT_SQL, [id]);
-          const { rows } = await client.query(OFFENE_SQL, [id, ANRUF_AKTIV, seitIso, bisIso, reifBisIso]);
+          const { rows } = await imMandantenArbeit(client, { tenantId: id }, () => client.query(OFFENE_SQL, [id, ANRUF_AKTIV, seitIso, bisIso, reifBisIso]));
           offene.push(...rows.map(zuAnruf));
         }
         return offene;

@@ -49,6 +49,7 @@ async function abbruchAufBVorRueckfallAufA(rueckfallStatus, endeAufB = "cancelle
 
 test("Anzeige: Instanz B bricht ab, bevor der Rueckfall auf A failed setzt -> A zeigt den Stand der Zeile: cancelled mit dem Grund der Zeile", async () => {
   const { a, b, id, db } = await abbruchAufBVorRueckfallAufA("failed");
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   const zeile = await db.query(`SELECT status, failure_reason FROM call WHERE id = $1`, [id]);
   assert.equal(zeile.rows[0].status, "cancelled");
   const body = await abfrage(a, id);
