@@ -13,8 +13,9 @@ import {
   sipHeadersFormOf,
   type Bindungskoerper,
   type InitiationsSpeicher,
-} from "../../elevenlabs/inbound-initiation.ts";
-import { eroeffnungsFelder, meldeFirstMessageErgebnis } from "../../elevenlabs/anrufstart-messung.ts";
+  eroeffnungsFelder,
+  meldeFirstMessageErgebnis,
+} from "../../elevenlabs/registry.ts";
 import { msSeitAnnahme } from "../inbound-rueckfall.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../begriffe/anrufe.ts";
 import { RATE_WINDOW_MS, respondTooManyRequests } from "../../middleware.ts";

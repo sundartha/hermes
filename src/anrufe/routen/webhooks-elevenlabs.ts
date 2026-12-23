@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
 import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
-import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/tenant-tool-token.ts";
+import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
 import { bookLookupSearchFee } from "../../billing/eingang.ts";
 import { lookupFactsFrom, sanitizeLookupQuery } from "../../research/lookup-guard.ts";
