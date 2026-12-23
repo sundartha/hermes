@@ -393,9 +393,10 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
 
   async function leseAusDatenbank(id, client) {
     try {
-      const lesen = client ? { withClient: (fn) => fn(client) } : mitLesefrist(runner);
       if (!client) await aufAnlegenWarten(anrufAnlegen, id);
-      const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
+      const gelesen = client
+        ? await anrufLesen(client, id)
+        : await mitZeitgrenze(mitLesefrist(runner), { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
       if (!gelesen) {
         wache.austragenWennBestaetigt(id);
         return null;
