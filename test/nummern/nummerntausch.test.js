@@ -214,7 +214,6 @@ const KEIN_KANDIDAT = [
     aufbau: async () => {
       await bindungEinfuegen(aktuellerSpeicher.db, { id: "pnu_tausch_a", e164: ALT.a, purpose: "outbound_ani" });
       await mandant(TENANT_A, ALT.a);
-      await aktuellerSpeicher.store.plattformBindungenNachladen();
     },
   },
 ];

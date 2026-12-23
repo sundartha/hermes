@@ -219,6 +219,7 @@ test("C8 (d) Neustart zwischen den Sweeps -> immer noch KEIN zweiter Befund (Mar
   assert.equal(spiesVorNeustart.auditCalls.length, 1);
 
   const stateNachNeustart = JSON.parse(JSON.stringify(stateVorNeustart));
+  delete stateNachNeustart.platformNumberUse;
   const storeNachNeustart = await makeStore(stateNachNeustart, { db: storeVorNeustart.db });
   const spiesNachNeustart = makeSpies();
   await runPlatformHoldEscalationSweep({
