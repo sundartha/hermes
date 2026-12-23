@@ -1,6 +1,5 @@
 import {
   tenantHasLiveNumber,
-  tenantGeoImZustand as tenantGeo,
   requestNumber,
   kaufAufgegebenFuer,
   tenantMayRequestNumber,
@@ -10,9 +9,16 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../utils/ergebnis.ts";
 
-type Zustand = Parameters<typeof tenantGeo>[0] & {
+type Zustand = Parameters<typeof requestNumber>[0] & Parameters<typeof tenantMayRequestNumber>[0] & {
   provisioningJobs: { id: string; numberId: string; kind?: string; status: string }[];
 };
+
+interface Kaufeingabe {
+  tenantId: string;
+  maxNumbers: number;
+  maxNumbersPerTenant: number;
+  tenantCountry: string | null | undefined;
+}
 
 interface Neuanfrage {
   reason?: undefined;
@@ -28,12 +34,11 @@ interface Wiederaufnahme {
 
 export function requestNumberForPaidTenant(
   state: Zustand,
-  { tenantId, maxNumbers, maxNumbersPerTenant }: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
+  { tenantId, maxNumbers, maxNumbersPerTenant, tenantCountry }: Kaufeingabe,
 ): Ergebnis<Neuanfrage> {
   if (tenantHasLiveNumber(state, tenantId))
     return fehler("already_provisioned");
   if (kaufAufgegebenFuer(state, tenantId)) return fehler(NUMMERNKAUF_AUFGEGEBEN_REASON);
-  const tenantCountry: string | null | undefined = tenantGeo(state, tenantId).country;
   return requestNumber(state, {
     tenantId,
     provider: PROVIDER.TELNYX,
@@ -45,7 +50,7 @@ export function requestNumberForPaidTenant(
 
 export function resolveProvisionRetry(
   state: Zustand,
-  opts: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
+  opts: Kaufeingabe,
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
   const stuck = findStuckProvision(state, opts.tenantId);
   if (!stuck) return requestNumberForPaidTenant(state, opts);
