@@ -15,7 +15,6 @@ const VOR_DER_PERIODE_ISO = "2025-12-20T10:00:00.000Z";
 const VIELE_KUNDEN = 20;
 const VIELE_ALTE_EREIGNISSE = 200;
 const LESEN_AUS_NUTZUNGSEREIGNISSEN = /\bFROM\s+usage_event\b/i;
-const SCHREIBEN_IN_NUTZUNGSEREIGNISSE = /\bINSERT\s+INTO\s+usage_event\b/i;
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
 const KUNDE_ANLEGEN = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
@@ -31,20 +30,13 @@ const ZEILEN_SQL = `SELECT id, tenant_id, kind, quantity::int AS quantity, strip
 function protokollierenderLaeufer(runner) {
   const protokoll = [];
   const zustand = { halt: null };
-  const wartende = [];
   const mitProtokoll = (client) => ({
     ...client,
     query: async (text, werte) => {
       protokoll.push(text);
-      const ergebnis = await client.query(text, werte);
-      for (const wartend of wartende.filter((eintrag) => eintrag.muster.test(text))) wartend.erledigt();
-      return ergebnis;
+      return client.query(text, werte);
     },
   });
-  const naechsteAbfrage = (muster) =>
-    new Promise((erledigt) => {
-      wartende.push({ muster, erledigt });
-    });
   const laeufer = {
     withClient: (arbeit) => {
       const halt = zustand.halt;
@@ -65,7 +57,7 @@ function protokollierenderLaeufer(runner) {
     zustand.halt = halt;
     return halt;
   }
-  return { laeufer, protokoll, halteNaechsteVerbindung, naechsteAbfrage };
+  return { laeufer, protokoll, halteNaechsteVerbindung };
 }
 
 async function oeffneSpeicher(runner) {
@@ -158,20 +150,6 @@ test("Ein an Stripe gemeldetes Ereignis bleibt gemeldet, wenn eine Instanz diese
   const [zeile] = await zeilen(db);
   assert.equal(zeile.stripe_meter_sent, true, "die Meldung an Stripe wird nicht zurueckgenommen, sonst meldet ein Sender doppelt");
   assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), 3);
-});
-
-test("Haengt das Speichern, steht ein Ereignis aus recordUsageEvent trotzdem in der Datenbank und zaehlt auf der anderen Instanz", GRENZE, async (t) => {
-  const { db, a, storeB } = await zweiInstanzen();
-  await speichernHaengt(t, a);
-
-  const geschrieben = a.naechsteAbfrage(SCHREIBEN_IN_NUTZUNGSEREIGNISSE);
-
-  const ereignis = a.store.recordUsageEvent(sprachminute("ue_ohne_spiegel_sofort", 6));
-
-  assert.equal(ereignis.id, "ue_ohne_spiegel_sofort");
-  await vorDerFreigabe(t, geschrieben, "recordUsageEvent schreibt in usage_event");
-  assert.deepEqual((await zeilen(db)).map((zeile) => zeile.id), [ereignis.id]);
-  assert.equal(await storeB.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), 6);
 });
 
 test("Haengt das Speichern, ist eine Buchung ueber recordUsageEventBestaetigt fertig und in der Datenbank", GRENZE, async (t) => {

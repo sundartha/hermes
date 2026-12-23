@@ -220,7 +220,7 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
     const callId = await laufenderAnruf(speicher);
     await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
 
-    speicher.store.recordUsageEvent({
+    await speicher.store.recordUsageEventBestaetigt({
       id: `ue_voice_${callId}`,
       tenantId: MANDANT,
       callId,
@@ -229,7 +229,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
       costCents: 0,
       occurredAt: ANGENOMMEN,
     });
-    await speicher.store.drainFlushes();
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
     assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);

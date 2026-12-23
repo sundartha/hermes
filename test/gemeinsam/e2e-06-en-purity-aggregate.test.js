@@ -74,7 +74,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
       addNotification: (title, body) => notify.push(`${title} ${body}`),
       purgeTranscript: () => {},
       tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-      recordUsageEvent: () => {},
+      recordUsageEventBestaetigt: async () => {},
       markSummarySmsSent: () => {},
       markBilled: () => {},
       markInboxEntry: () => {},
