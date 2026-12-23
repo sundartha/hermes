@@ -298,16 +298,21 @@ test("AL-P9-3 nicht-transienter Fehler (HTTP 400) bucht NICHT", async () => {
   assert.deepEqual(after, before, "400 wird sofort geworfen, kein retries-exhausted -> keine Buchung");
 });
 
+async function anzahlNutzungsereignisse() {
+  const [{ anzahl }] = (await db.query("SELECT count(*)::int AS anzahl FROM usage_event")).rows;
+  return anzahl;
+}
+
 test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event", async () => {
   mode = "delay";
-  const eventsBefore = store.load().usageEvents.length;
+  const eventsBefore = await anzahlNutzungsereignisse();
   const gateMicroCents = () => {
     const usage = store.usageOf(BOOTSTRAP_TENANT_ID);
     return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
   };
   const costBefore = gateMicroCents();
   await fetchPrecallBriefing(briefingArgs());
-  assert.equal(store.load().usageEvents.length, eventsBefore, "kein Ledger-Beleg fuer eine Schaetzung");
+  assert.equal(await anzahlNutzungsereignisse(), eventsBefore, "kein Ledger-Beleg fuer eine Schaetzung");
   assert.ok(gateMicroCents() > costBefore, "Budget-Achse bucht trotzdem");
 });
 

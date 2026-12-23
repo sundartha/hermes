@@ -64,27 +64,28 @@ async function seedeBeendetenCall(store) {
 
 const EINMAL_GEBUCHT = Object.freeze({ budgetCents: 0, meterBelege: 1 });
 
-function buchungsachsen(store, callId) {
-  const state = store.load();
+const SPRACHMINUTEN_BELEGE_SQL = "SELECT count(*)::int AS anzahl FROM usage_event WHERE call_id = $1 AND kind = $2";
+
+async function buchungsachsen(db, store, callId) {
+  const [{ anzahl }] = (await db.query(SPRACHMINUTEN_BELEGE_SQL, [callId, USAGE_EVENT_KIND.VOICE_MINUTE])).rows;
   return {
     budgetCents: store.usageOf(BOOTSTRAP_TENANT_ID).costCents,
-    meterBelege: state.usageEvents.filter(
-      (beleg) => beleg.callId === callId && beleg.kind === USAGE_EVENT_KIND.VOICE_MINUTE,
-    ).length,
+    meterBelege: anzahl,
   };
 }
 
 const auflegeEreignis = (store, finishCall, callId) => billThunk(finishCall, store, callId);
 
 test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einmal", async () => {
-  const store0 = await oeffneStore(await neuePglite());
+  const db = await neuePglite();
+  const store0 = await oeffneStore(db);
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
 
   await auflegeEreignis(store, finishCall, call.id)();
 
   assert.deepEqual(
-    buchungsachsen(store, call.id),
+    await buchungsachsen(db, store, call.id),
     EINMAL_GEBUCHT,
     "genau ein Beleg voice_minute und beim Auflegen keine Cent-Schätzung auf den Kosten des Mandanten",
   );
@@ -92,18 +93,20 @@ test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einma
 });
 
 test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nicht doppelt", async () => {
-  const store0 = await oeffneStore(await neuePglite());
+  const db = await neuePglite();
+  const store0 = await oeffneStore(db);
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
 
   await auflegeEreignis(store, finishCall, call.id)();
   await auflegeEreignis(store, finishCall, call.id)();
 
-  assert.deepEqual(buchungsachsen(store, call.id), EINMAL_GEBUCHT);
+  assert.deepEqual(await buchungsachsen(db, store, call.id), EINMAL_GEBUCHT);
 });
 
 test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppelt", async () => {
-  const store0 = await oeffneStore(await neuePglite());
+  const db = await neuePglite();
+  const store0 = await oeffneStore(db);
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
 
@@ -112,7 +115,7 @@ test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppe
     auflegeEreignis(store, finishCall, call.id)(),
   ]);
 
-  assert.deepEqual(buchungsachsen(store, call.id), EINMAL_GEBUCHT);
+  assert.deepEqual(await buchungsachsen(db, store, call.id), EINMAL_GEBUCHT);
 });
 
 test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereignis nicht erneut", async () => {
@@ -132,7 +135,7 @@ test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereig
 
   await auflegeEreignis(zweiterProzess.store, zweiterProzess.finishCall, call.id)();
 
-  assert.deepEqual(buchungsachsen(zweiterProzess.store, call.id), EINMAL_GEBUCHT);
+  assert.deepEqual(await buchungsachsen(db, zweiterProzess.store, call.id), EINMAL_GEBUCHT);
 });
 
 const ABGLEICH_ZEITGRENZE_MS = 120_000;

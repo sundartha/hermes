@@ -124,27 +124,24 @@ async function aufbau(t, { ausfall }) {
     await store.save();
     return (await lies(NUTZUNG_SQL))[0] ?? { eingabe: 0, ausgabe: 0 };
   };
-  const imSpiegel = () => store.load().usageEvents.filter((ereignis) => ereignis.kind === "ai_token" && ereignis.tenantId === tenantId);
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
   const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
 
   if (ausfall) await db.query(AUSFALL_AN_SQL);
   const heilen = () => db.query(AUSFALL_AUS_SQL);
-  return { tenantId, anrufAbschliessen, ereignisse, nutzung, imSpiegel, verloren, heilen };
+  return { tenantId, anrufAbschliessen, ereignisse, nutzung, verloren, heilen };
 }
 
 const zeileVon = (zeilen, callId) => zeilen.filter((zeile) => zeile.call_id === callId);
-const ereignisVon = (ereignisse, callId) => ereignisse.filter((ereignis) => ereignis.callId === callId);
 
-test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event und im Spiegel", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: false });
 
   const callId = await lauf.anrufAbschliessen();
 
   const zeilen = zeileVon(await lauf.ereignisse(), callId);
   assert.deepEqual(zeilen.map((zeile) => zeile.menge), [MENGE]);
-  assert.deepEqual(ereignisVon(lauf.imSpiegel(), callId).map((ereignis) => ereignis.quantity), [MENGE]);
   assert.deepEqual(lauf.verloren(), []);
 });
 
@@ -173,21 +170,17 @@ test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die ne
   await lauf.heilen();
 
   const neuerAnruf = await lauf.anrufAbschliessen();
-  await store.nutzungsereignisseNachladen(lauf.tenantId);
   await store.drainFlushes();
 
   const zeilen = await lauf.ereignisse();
   assert.deepEqual(zeileVon(zeilen, verlorenerAnruf), []);
   assert.deepEqual(zeileVon(zeilen, neuerAnruf).map((zeile) => zeile.menge), [MENGE]);
-  assert.deepEqual(ereignisVon(lauf.imSpiegel(), verlorenerAnruf), []);
-  assert.deepEqual(ereignisVon(lauf.imSpiegel(), neuerAnruf).map((ereignis) => ereignis.quantity), [MENGE]);
 });
 
-test("Das verlorene Ereignis steht nicht im Spiegel und wird nach der Heilung nicht nachträglich geschrieben", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Das verlorene Ereignis wird nach der Heilung nicht nachträglich geschrieben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: true });
   const callId = await lauf.anrufAbschliessen();
 
-  assert.deepEqual(ereignisVon(lauf.imSpiegel(), callId), []);
   await lauf.heilen();
   await store.drainFlushes();
   assert.deepEqual(zeileVon(await lauf.ereignisse(), callId), []);

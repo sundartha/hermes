@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {
   makeDefaultState,
   numbersDueForMonthMeter,
-  recordUsageEvent,
 } from "../../src/store/state-ops.js";
+import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
@@ -16,9 +16,14 @@ const MIETE_CENTS = 92;
 const JANUAR = "2026-01-15T09:00:00.000Z";
 const FEBRUAR = "2026-02-15T09:00:00.000Z";
 
-test("INV(6): recordUsageEvent speichert Cents als Ganzzahl + setzt Defaults", () => {
-  const s = makeDefaultState();
-  const ev = recordUsageEvent(s, {
+async function speicher() {
+  const { store, db, runner } = await makePgTestStore();
+  return { recordUsageEvent: (eingabe) => store.recordUsageEvent(eingabe), db, runner };
+}
+
+test("INV(6): recordUsageEvent speichert Cents als Ganzzahl + setzt Defaults", async () => {
+  const { recordUsageEvent } = await speicher();
+  const ev = recordUsageEvent({
     tenantId: TENANT_A,
     callId: "call_1",
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -32,18 +37,19 @@ test("INV(6): recordUsageEvent speichert Cents als Ganzzahl + setzt Defaults", (
   assert.equal(typeof ev.occurredAt, "string");
 });
 
-test("INV(6b): recordUsageEvent wirft bei unbekanntem kind (fail-closed)", () => {
-  const s = makeDefaultState();
+test("INV(6b): recordUsageEvent wirft bei unbekanntem kind (fail-closed)", async () => {
+  const { recordUsageEvent, db, runner } = await speicher();
   assert.throws(
-    () => recordUsageEvent(s, { tenantId: TENANT_A, kind: "fantasie", quantity: 1, costCents: 0 }),
+    () => recordUsageEvent({ tenantId: TENANT_A, kind: "fantasie", quantity: 1, costCents: 0 }),
     /unbekanntes kind/,
   );
-  assert.equal(s.usageEvents.length, 0, "kein Event bei ungueltigem kind");
+  await bisDatenbankRuhig(runner);
+  assert.deepEqual((await db.query("SELECT id FROM usage_event")).rows, [], "kein Event bei ungueltigem kind");
 });
 
-test("recordUsageEvent: callId optional (number_month-Meter ohne Call -> null)", () => {
-  const s = makeDefaultState();
-  const ev = recordUsageEvent(s, {
+test("recordUsageEvent: callId optional (number_month-Meter ohne Call -> null)", async () => {
+  const { recordUsageEvent } = await speicher();
+  const ev = recordUsageEvent({
     tenantId: TENANT_A,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
     quantity: 1,
@@ -52,16 +58,16 @@ test("recordUsageEvent: callId optional (number_month-Meter ohne Call -> null)",
   assert.equal(ev.callId, null);
 });
 
-test("recordUsageEvent: numberId optional (Default null, voice_minute traegt keine Nummer)", () => {
-  const s = makeDefaultState();
-  const ohne = recordUsageEvent(s, {
+test("recordUsageEvent: numberId optional (Default null, voice_minute traegt keine Nummer)", async () => {
+  const { recordUsageEvent } = await speicher();
+  const ohne = recordUsageEvent({
     tenantId: TENANT_A,
     callId: "call_1",
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 1,
     costCents: 10,
   });
-  const mit = recordUsageEvent(s, {
+  const mit = recordUsageEvent({
     tenantId: TENANT_A,
     numberId: NUMBER_ID_A,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
@@ -72,10 +78,10 @@ test("recordUsageEvent: numberId optional (Default null, voice_minute traegt kei
   assert.equal(mit.numberId, NUMBER_ID_A);
 });
 
-test("recordUsageEvent: occurredAt vom Aufrufer wird uebernommen (Default bleibt die Uhr)", () => {
-  const s = makeDefaultState();
+test("recordUsageEvent: occurredAt vom Aufrufer wird uebernommen (Default bleibt die Uhr)", async () => {
+  const { recordUsageEvent } = await speicher();
   const vorher = new Date().toISOString();
-  const gestempelt = recordUsageEvent(s, {
+  const gestempelt = recordUsageEvent({
     tenantId: TENANT_A,
     numberId: NUMBER_ID_A,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
@@ -83,7 +89,7 @@ test("recordUsageEvent: occurredAt vom Aufrufer wird uebernommen (Default bleibt
     costCents: MIETE_CENTS,
     occurredAt: JANUAR,
   });
-  const default_ = recordUsageEvent(s, {
+  const default_ = recordUsageEvent({
     tenantId: TENANT_A,
     callId: "call_1",
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,

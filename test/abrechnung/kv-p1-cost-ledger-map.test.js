@@ -6,7 +6,6 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import {
   makeDefaultState,
-  recordUsageEvent,
   usageOf,
   recordTenantTtsCharacters,
   aiCostCents,
@@ -61,13 +60,21 @@ for (const id of [TENANT_AI, TENANT_RESEARCH]) {
 
 const BELEG_ABFRAGEN = 1000;
 
+const BELEGE_SQL = "SELECT cost_cents::int AS cost_cents FROM usage_event WHERE kind = $1 AND tenant_id = $2 ORDER BY id";
+const ANZAHL_BELEGE_SQL = "SELECT count(*)::int AS anzahl FROM usage_event";
+
 async function aiTokenBelege(tenantId, erwartet) {
-  const belege = () =>
-    store.load().usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.AI_TOKEN && e.tenantId === tenantId);
-  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && belege().length < erwartet; abfrage += 1) {
-    await db.query("SELECT 1");
+  const belege = async () => (await db.query(BELEGE_SQL, [USAGE_EVENT_KIND.AI_TOKEN, tenantId])).rows.map((zeile) => ({ costCents: zeile.cost_cents }));
+  let gelesen = await belege();
+  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && gelesen.length < erwartet; abfrage += 1) {
+    gelesen = await belege();
   }
-  return belege();
+  return gelesen;
+}
+
+async function anzahlBelege() {
+  const [{ anzahl }] = (await db.query(ANZAHL_BELEGE_SQL)).rows;
+  return anzahl;
 }
 
 function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
@@ -84,9 +91,12 @@ function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
   );
 }
 
-function realMeteringStore(s) {
+function mitschreibenderMeteringStore(belege) {
   return {
-    recordUsageEvent: (ev) => recordUsageEvent(s, ev),
+    recordUsageEvent: (ev) => {
+      belege.push(ev);
+      return ev;
+    },
   };
 }
 
@@ -105,11 +115,12 @@ function makeVoiceCall(tenantId, overrides = {}) {
 
 function voiceMinuteBeobachtung(tenantId, call) {
   const s = makeDefaultState();
-  const { recordVoiceMinuteMeter } = makeMetering({ store: realMeteringStore(s) });
+  const belege = [];
+  const { recordVoiceMinuteMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege) });
 
   recordVoiceMinuteMeter(call);
 
-  const events = s.usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.VOICE_MINUTE);
+  const events = belege.filter((e) => e.kind === USAGE_EVENT_KIND.VOICE_MINUTE);
   return { events, gateCents: usageOf(s, tenantId).costCents };
 }
 
@@ -179,14 +190,14 @@ test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkum
 });
 
 test("KV-P1-4 research_fee: die Suchgebuehr erreicht NUR das Gate, nie den Ledger", async () => {
-  const eventsVorher = store.load().usageEvents.length;
+  const eventsVorher = await anzahlBelege();
   const gateVorher = store.usageOf(TENANT_RESEARCH).costCents;
 
   bookResearchSearchFee({ tenantId: TENANT_RESEARCH, searches: 1 });
   bookLookupSearchFee({ tenantId: TENANT_RESEARCH });
   await store.drainFlushes();
 
-  const eventsNachher = store.load().usageEvents.length;
+  const eventsNachher = await anzahlBelege();
   const gateNachher = store.usageOf(TENANT_RESEARCH).costCents;
 
   assertRowMatchesObservation("research_fee", {
@@ -214,13 +225,14 @@ function makeNumberFixture(tenantId) {
 
 test("KV-P1-6 number_month: mit gelerntem Preis feuert der Ledger, das Gate bleibt unberuehrt", () => {
   const s = makeDefaultState();
-  const { recordNumberMonthMeter } = makeMetering({ store: realMeteringStore(s) });
+  const belege = [];
+  const { recordNumberMonthMeter } = makeMetering({ store: mitschreibenderMeteringStore(belege) });
   const number = makeNumberFixture(TENANT_NUMBER_MONTH);
 
   const gebucht = recordNumberMonthMeter(number, ANSWERED_AT);
 
   assert.ok(gebucht, "mit gelerntem Preis feuert der Ledger - widerlegt eine ledger:false-Deklaration");
-  const events = s.usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
+  const events = belege.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
   const gateCents = usageOf(s, TENANT_NUMBER_MONTH).costCents;
   assertRowMatchesObservation("number_month", { ledgerWrote: events.length > 0, gateWrote: gateCents > 0 });
 
@@ -236,11 +248,11 @@ test("KV-P1-7 play_tts_characters: zaehlt Zeichen, beruehrt weder Ledger noch Ga
 
   const usage = usageOf(s, TENANT_TTS);
   assertRowMatchesObservation("play_tts_characters", {
-    ledgerWrote: s.usageEvents.length > 0,
+    ledgerWrote: (s.usageEvents?.length ?? 0) > 0,
     gateWrote: usage.costCents > 0,
   });
 
-  assert.equal(s.usageEvents.length, 0, "Buch A: kein recordUsageEvent-Aufruf im TTS-Zaehlpfad");
+  assert.equal(s.usageEvents?.length ?? 0, 0, "Buch A: kein recordUsageEvent-Aufruf im TTS-Zaehlpfad");
   assert.equal(usage.costCents, 0, "Buch B: keine Cent-Achse beruehrt");
   assert.equal(usage.ttsCharacters, TTS_CHARACTERS_FIXTURE, "einziger Effekt ist das Zeichen-Feld");
 });

@@ -109,11 +109,11 @@ async function kundeMitNummer({ store, db, runner }, kopie) {
     [NUMMER_ID, KUNDE_TENANT, NUMMER, ANBIETER_NUMMER_ID],
   );
   await store.init();
-  await store.setTenantStripe(KUNDE_TENANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(KUNDE_TENANT, { dauerhaft: true, zustand: "aktiv", planSlug: "starter", ...kopie });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== KUNDE_TENANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KUNDE_TENANT}`);
+  await store.setTenantStripe(KUNDE_TENANT, { customerId: STRIPE_KUNDE });
   await accounts.setStatus(KUNDE_TENANT, "active");
 }
 

@@ -83,7 +83,9 @@ async function webhookLauf() {
   const tenantId = `${TENANT}_${zaehler}`;
   stripeAntworten.aboBeiStripe = aboBeiStripe({ tenantId });
   store.load().tenants.push({ id: tenantId, status: "active" });
-  store.setTenantStripe(tenantId, { customerId: kundeVon(tenantId) });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(tenantId, { customerId: kundeVon(tenantId) });
   store.save();
   await store.drainFlushes();
   const body = ereignis({ id: `evt_lesen_${zaehler}`, tenantId });

@@ -33,13 +33,13 @@ export function stripeAbo({
   };
 }
 
-export function kundeAnlegen(store, tenant, kunde = `cus_${tenant}`) {
-  if (!store.tenantStripe(tenant).customerId) store.setTenantStripe(tenant, { customerId: kunde });
+export async function kundeAnlegen(store, tenant, kunde = `cus_${tenant}`) {
+  if (!store.tenantStripe(tenant).customerId) await store.setTenantStripe(tenant, { customerId: kunde });
   return kunde;
 }
 
-export function abgleichMitAbos({ tenant, store, abos, billing = {}, ...deps }) {
-  kundeAnlegen(store, tenant);
+export async function abgleichMitAbos({ tenant, store, abos, billing = {}, ...deps }) {
+  await kundeAnlegen(store, tenant);
   return aboAbgleichen({
     tenant,
     deps: {

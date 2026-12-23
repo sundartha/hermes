@@ -86,7 +86,7 @@ async function kundeAnlegen(tenantId, land) {
   store.save();
   await store.drainFlushes();
   if (land) await store.setTenantGeo(tenantId, { country: land });
-  store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
+  await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
   store.save();
   await store.drainFlushes();
 }

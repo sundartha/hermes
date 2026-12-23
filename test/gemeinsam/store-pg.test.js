@@ -16,7 +16,7 @@ import {
   registerTenant,
   requestNumber,
 } from "../../src/store/state-ops.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 async function reopen(db) {
@@ -498,8 +498,11 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
   assert.equal((await r2.leseCall(c2.id)).transcript.length, 1, "anderer Call: Transkript bleibt");
 });
 
-test("usage_event ueberlebt Flush+Re-Hydrierung (P6b3)", async () => {
-  const { store, db } = await makePgTestStore();
+const nutzungsereignisZeile = async (db, id) =>
+  (await db.query("SELECT * FROM usage_event WHERE id = $1", [id])).rows[0];
+
+test("usage_event steht nach dem Buchen in der Tabelle (P6b3)", async () => {
+  const { store, db, runner } = await makePgTestStore();
   const ev = store.recordUsageEvent({
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: null,
@@ -515,26 +518,25 @@ test("usage_event ueberlebt Flush+Re-Hydrierung (P6b3)", async () => {
     quantity: 1,
     costCents: 10,
   });
-  await store.save();
+  await bisDatenbankRuhig(runner);
 
-  const r1 = await reopen(db);
-  const persisted = r1.load().usageEvents.find((e) => e.id === ev.id);
-  assert.ok(persisted, "usage_event ueberlebt Re-Hydrierung");
+  const persisted = await nutzungsereignisZeile(db, ev.id);
+  assert.ok(persisted, "usage_event steht in der Tabelle");
   assert.equal(persisted.kind, USAGE_EVENT_KIND.NUMBER_MONTH);
-  assert.equal(persisted.callId, null, "number_month ohne Call -> null (kein undefined-Drift)");
-  assert.equal(persisted.numberId, "num_pg", "numberId ueberlebt den Round-Trip");
-  assert.equal(persisted.quantity, 1);
-  assert.equal(persisted.costCents, 500);
-  assert.equal(persisted.stripeMeterSent, false, "frisch ungesendet");
+  assert.equal(persisted.call_id, null, "number_month ohne Call -> null (kein undefined-Drift)");
+  assert.equal(persisted.number_id, "num_pg", "numberId steht in der Tabelle");
+  assert.equal(Number(persisted.quantity), 1);
+  assert.equal(Number(persisted.cost_cents), 500);
+  assert.equal(persisted.stripe_meter_sent, false, "frisch ungesendet");
   assert.equal(
-    r1.load().usageEvents.find((e) => e.id === voiceEv.id).numberId,
+    (await nutzungsereignisZeile(db, voiceEv.id)).number_id,
     null,
     "Event ohne Nummer -> null (kein undefined-Drift)",
   );
 });
 
-test("KV-P6-5 (pg): cost_micro_cents ueberlebt Flush+Re-Hydrierung; NULL bei fehlendem Wert; BIGINT traegt einen Betrag jenseits des INT4-Bereichs", async () => {
-  const { store, db } = await makePgTestStore();
+test("KV-P6-5 (pg): cost_micro_cents steht in der Tabelle; NULL bei fehlendem Wert; BIGINT traegt einen Betrag jenseits des INT4-Bereichs", async () => {
+  const { store, db, runner } = await makePgTestStore();
   const GROSS_BETRAG = 3_000_000_000;
   const mitMicro = store.recordUsageEvent({
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -549,13 +551,12 @@ test("KV-P6-5 (pg): cost_micro_cents ueberlebt Flush+Re-Hydrierung; NULL bei feh
     quantity: 1,
     costCents: 10,
   });
-  await store.save();
+  await bisDatenbankRuhig(runner);
 
-  const r1 = await reopen(db);
-  const persistedMicro = r1.load().usageEvents.find((e) => e.id === mitMicro.id);
-  const persistedOhne = r1.load().usageEvents.find((e) => e.id === ohneMicro.id);
-  assert.equal(persistedMicro.costMicroCents, GROSS_BETRAG, "BIGINT ueberlebt einen Betrag jenseits INT4");
-  assert.equal(persistedOhne.costMicroCents, null, "fehlender Wert bleibt NULL, nie 0 (additiv-nullable)");
+  const persistedMicro = await nutzungsereignisZeile(db, mitMicro.id);
+  const persistedOhne = await nutzungsereignisZeile(db, ohneMicro.id);
+  assert.equal(Number(persistedMicro.cost_micro_cents), GROSS_BETRAG, "BIGINT ueberlebt einen Betrag jenseits INT4");
+  assert.equal(persistedOhne.cost_micro_cents, null, "fehlender Wert bleibt NULL, nie 0 (additiv-nullable)");
 });
 
 test("ensureTenant: abwesender DB-Tenant wird mit REALEM (suspended) Status nachgezogen", async () => {
@@ -585,7 +586,7 @@ test("ensureTenant: vorhandener Spiegel-Tenant -> NUR status-Refresh (suspended 
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'suspended')`, ["t_refresh"]);
   await store.ensureTenant("t_refresh");
-  store.setTenantStripe("t_refresh", { customerId: "cus_keep" });
+  await store.setTenantStripe("t_refresh", { customerId: "cus_keep" });
   assert.equal(
     store.load().tenants.find((t) => t.id === "t_refresh").status,
     TENANT_STATUS.SUSPENDED,

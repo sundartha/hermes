@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stimmeAusVorlage } from "../../src/conversation/agent-stimme.ts";
+import { stimmeAusVorlage } from "../../src/elevenlabs/agent-stimme.ts";
 
 const VOLL = { model_id: "m", stability: 0.5, similarity_boost: 0.7, speed: 1.1 };
 

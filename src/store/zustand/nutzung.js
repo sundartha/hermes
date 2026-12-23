@@ -57,7 +57,6 @@ export function inputTokensOf(tokens) {
 }
 
 export function baueUsageEvent(
-  state,
   {
     id = null,
     tenantId,
@@ -72,8 +71,6 @@ export function baueUsageEvent(
 ) {
   if (!Object.values(USAGE_EVENT_KIND).includes(kind))
     throw new Error(`recordUsageEvent: unbekanntes kind '${kind}'`);
-  const vorhanden = state.usageEvents.find((usageEvent) => usageEvent.id === id);
-  if (vorhanden) return vorhanden;
   const event = {
     id: id ?? newId("ue"),
     tenantId,
@@ -87,23 +84,6 @@ export function baueUsageEvent(
     stripeMeterSent: false,
   };
   return event;
-}
-
-export function recordUsageEvent(state, eingabe) {
-  const event = baueUsageEvent(state, eingabe);
-  if (!state.usageEvents.includes(event)) state.usageEvents.push(event);
-  return event;
-}
-
-export function voiceMinutesUsedSince(state, tenantId, sinceIso) {
-  return state.usageEvents
-    .filter(
-      (usageEvent) =>
-        usageEvent.kind === USAGE_EVENT_KIND.VOICE_MINUTE &&
-        usageEvent.tenantId === tenantId &&
-        usageEvent.occurredAt >= sinceIso,
-    )
-    .reduce((sum, usageEvent) => sum + usageEvent.quantity, 0);
 }
 
 export function callCostEvidence(state, callId) {

@@ -159,8 +159,8 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     boundAt: "x",
     releasedAt: null,
   });
-  store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
-  store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
+  await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
+  await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const provisioner = fakeProvisioner();
   const handler = makeStripeWebhookRoute({
     sendeAlarm: () => {},
@@ -273,8 +273,8 @@ async function kuendigeMitStartzeilen(gestartet) {
     releasedAt: null,
   });
   zustand.platformNumberUse.find((zeile) => zeile.purpose === ALERT_ZWECK).releasedAt = "geschlossen";
-  store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
-  store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
+  await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
+  await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const vorher = offeneZeilen(store.load(), ALERT_ZWECK).length;
   const provisioner = fakeProvisioner();
   const eintraege = [];

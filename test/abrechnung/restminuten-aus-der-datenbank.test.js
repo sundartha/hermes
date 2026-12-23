@@ -4,7 +4,7 @@ import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { liesRestminuten, liesRestsekunden, makeMetering } from "../../src/billing/eingang.ts";
@@ -89,7 +89,7 @@ function macheLaeufer(runner) {
 
 async function oeffneSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, zustandsFunktionen(store), pflichtSchreibwegeVon(store));
+  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }
@@ -268,24 +268,6 @@ test("Ein abgerechneter Anruf ohne Minutenbuchung zaehlt nicht noch einmal", GRE
 
   assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), KONTINGENT - 10);
   assert.equal(await restminutenVon(a.store), 10, "billed_at gesetzt: der Anruf ist erledigt und zaehlt nicht");
-});
-
-test("Ein Sprachminuten-Ereignis, das nur im Zustand der Instanz steht, aendert die Restminuten nicht", GRENZE, async () => {
-  const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
-  const { usageEvents } = a.store.load();
-  usageEvents.push({
-    id: "ue_restminuten_nur_im_spiegel",
-    tenantId: KUNDE,
-    callId: null,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 15,
-    costCents: 0,
-    occurredAt: IN_DER_PERIODE_ISO,
-    stripeMeterSent: false,
-  });
-
-  assert.equal(await restminutenVon(a.store), KONTINGENT - 10, "es zaehlt nur, was in der Datenbank steht");
-  assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), 10);
 });
 
 test("Bucht Instanz B 30 Minuten, hat der Kunde auf Instanz A ohne Neustart 0 Restminuten und 0 Restsekunden; bei 29 bleibt 1 Restminute", GRENZE, async () => {

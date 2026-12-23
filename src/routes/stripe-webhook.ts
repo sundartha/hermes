@@ -18,7 +18,7 @@ type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
   sendeAlarm: Alarm;
   config: Konfiguration;
   messaging: unknown;
-  store: AbgleichDeps["store"] & { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined };
+  store: AbgleichDeps["store"] & { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined | Promise<{ id: string } | null | undefined> };
 };
 
 interface Anfrage {
@@ -88,7 +88,7 @@ async function abgleichFuer(
   req: unknown,
 ): Promise<Verlauf> {
   try {
-    const mandant = (meldung.kunde ? store.findTenantByCustomer(meldung.kunde) : null)?.id ?? null;
+    const mandant = (meldung.kunde ? await store.findTenantByCustomer(meldung.kunde) : null)?.id ?? null;
     if (mandant === null) return { art: "kein_mandant" };
     const abgleich = await aboAbgleichen({ tenant: mandant, deps: { ...rest, store, req } });
     return abgleich.stripeFehler ? { art: "fehler" } : { art: "ok", mandant, abgleich };

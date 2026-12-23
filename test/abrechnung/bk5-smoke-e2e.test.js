@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { SMOKE_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   webAuth,
@@ -117,9 +117,9 @@ async function loginTenantSpiegelnUndStripeKundeHinterlegen({ accounts, store })
   assert.equal(await store.ensureTenant(login.tenantId), true, "Build: Store spiegelt den Tenant aus der DB");
   const s = store.load();
   ops.registerTenant(s, login.tenantId, { firstName: "Kunde", lastName: "BK5", idpSubject: SUB });
-  ops.setTenantStripe(s, login.tenantId, { customerId: CUSTOMER });
   store.save();
   await store.drainFlushes();
+  await store.setTenantStripe(login.tenantId, { customerId: CUSTOMER });
 }
 
 async function setup({ activated = false } = {}) {
@@ -193,7 +193,7 @@ const nummernInEinrichtung = (store, tenantId) =>
     .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
 
 async function seedVoiceMinute(store, tenantId, quantity) {
-  await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt({
+  await store.recordUsageEventBestaetigt({
     tenantId,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity,

@@ -1,6 +1,6 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { MENGE_SQL, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
+import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
@@ -61,7 +61,6 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
 const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
@@ -185,15 +184,7 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-export function uebernehmeGebuchtes(gebucht, zeile) {
-  try {
-    gebucht(zeileZuNutzungsereignis(zeile));
-  } catch (err) {
-    console.error(GEBUCHT_FEHLER, err.message);
-  }
-}
-
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -202,15 +193,14 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     if (!changed) return { call, geschrieben: false };
     const schreibeZeile = async (client) => {
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
-      if (rows.length > 0) return { geschrieben: true, vorhanden: true, ereignis: tabelle[art].bucht && rows[0].kind ? rows[0] : null };
+      if (rows.length > 0) return { geschrieben: true, vorhanden: true };
       const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
       return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
     };
-    const { geschrieben, vorhanden, ereignis } = await einreihen((client) =>
+    const { geschrieben, vorhanden } = await einreihen((client) =>
       imMandantenArbeit(client, { tenantId: call.tenantId }, schreibeZeile),
     );
     if (!vorhanden) zeileFehlt(callId);
-    if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
     return { call, geschrieben };
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
