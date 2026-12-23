@@ -72,7 +72,7 @@ interface Speicher extends PausenSpeicher {
     sinceIso: string,
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
-  tenantSubscription: (tenantId: string) => Abonnement;
+  tenantSubscription: (tenantId: string) => Promise<Abonnement>;
   activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
@@ -104,7 +104,7 @@ interface Kontext extends AblehnungsKontext {
   requestedBy: string;
   callId: string;
   objective: unknown;
-  b: Koerper;
+  koerper: Koerper;
   kunde: KundeLesung;
   profile: Profil;
   fromNumber: string | null;
@@ -486,8 +486,8 @@ function eingabeTore(config: Konfiguration): Tor<Kontext, OffeneAblehnung>[] {
       run(ctx) {
         const err =
           invalidText("objective", ctx.objective) ??
-          invalidText("briefing", ctx.b.briefing) ??
-          invalidText("constraints", ctx.b.constraints);
+          invalidText("briefing", ctx.koerper.briefing) ??
+          invalidText("constraints", ctx.koerper.constraints);
         if (!err) return null;
         return deny(HTTP_BAD_REQUEST, eingabefehlerKoerper(err));
       },
@@ -495,7 +495,7 @@ function eingabeTore(config: Konfiguration): Tor<Kontext, OffeneAblehnung>[] {
     {
       name: "valid_mandate",
       run(ctx) {
-        const geprueft = validateMandate(ctx.b.mandate);
+        const geprueft = validateMandate(ctx.koerper.mandate);
         if (geprueft.error) return deny(HTTP_BAD_REQUEST, eingabefehlerKoerper(geprueft.error));
         ergaenze(ctx, { mandate: geprueft.value });
         return null;
@@ -506,7 +506,7 @@ function eingabeTore(config: Konfiguration): Tor<Kontext, OffeneAblehnung>[] {
       run(ctx) {
         ergaenze(ctx, { context: null });
         if (!config.tenancy.assistantContextEnabled) return null;
-        const geprueft = validateAssistantContext(ctx.b.context);
+        const geprueft = validateAssistantContext(ctx.koerper.context);
         if (geprueft.error) return deny(HTTP_BAD_REQUEST, eingabefehlerKoerper(geprueft.error));
         ergaenze(ctx, { context: geprueft.value });
         return null;

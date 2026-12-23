@@ -169,8 +169,8 @@ test("[NIE2] signiertes created, zu dem Stripe einen Preis ohne Tarif liefert, s
   await mitHermes(async ({ store, accounts, stripe, sendeSigniert }) => {
     const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, { tenant_ref: KUNDE_TENANT, plan_slug: "starter" }));
     assert.equal(webhook.status, 200);
-    assert.equal(store.tenantSubscription(KUNDE_TENANT).planSlug, null);
-    assert.equal(store.tenantSubscription(KUNDE_TENANT).subscriptionId, null);
+    assert.equal((await store.tenantSubscription(KUNDE_TENANT)).planSlug, null);
+    assert.equal((await store.tenantSubscription(KUNDE_TENANT)).subscriptionId, null);
     assert.equal((await accounts.resolve(KUNDE_SUB)).status, "suspended", "Mandant bleibt gesperrt");
   });
 });

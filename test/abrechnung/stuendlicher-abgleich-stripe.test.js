@@ -194,11 +194,11 @@ test("Stundenabgleich-1: verlorene Meldung bezahlt, nach einem Lauf von abgleich
     assert.equal(perMeldung.status, 200);
     await store.drainFlushes();
 
-    const abgeglichen = store.tenantSubscription(BEZAHLT.tenant);
+    const abgeglichen = (await store.tenantSubscription(BEZAHLT.tenant));
     assert.equal(abgeglichen.zustand, "aktiv", "der Lauf von abgleich setzt den Kundenzustand aktiv");
     assert.equal(abgeglichen.subscriptionId, `sub_${BEZAHLT.kunde}`, "der Lauf uebernimmt die Abo-Kennung von Stripe");
     assert.deepEqual(hermes.kaeufe.filter((tenant) => tenant === BEZAHLT.tenant), [BEZAHLT.tenant], "der Lauf stoesst die Kaufregel genau einmal an");
-    const gemeldet = store.tenantSubscription(PER_MELDUNG.tenant);
+    const gemeldet = (await store.tenantSubscription(PER_MELDUNG.tenant));
     assert.deepEqual(
       { ...abgeglichen, subscriptionId: null },
       { ...gemeldet, subscriptionId: null },
@@ -218,7 +218,7 @@ test("Stundenabgleich-2: Ereignis zu einem bei Stripe beendeten Abo, nach einem 
     stripe.seiten = [[ereignis(BEENDET.kunde, "customer.subscription.deleted")]];
     await lauf();
     await store.drainFlushes();
-    assert.equal(store.tenantSubscription(BEENDET.tenant).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
+    assert.equal((await store.tenantSubscription(BEENDET.tenant)).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
     assert.equal(await mandantStatus(db, BEENDET.tenant), "suspended", "ein beendetes Abo sperrt das Konto");
   });
 });
@@ -243,7 +243,7 @@ test("Stundenabgleich-3: der Lauf liest zwei Stunden zurueck ueber alle Seiten, 
     assert.ok(ab >= vorherS - LESEFENSTER_S - 1 && ab <= nachherS - LESEFENSTER_S, `created[gte] ist jetzt minus zwei Stunden, war ${ab}`);
     assert.equal(zweite.get("starting_after"), ersteSeite.at(-1).id, "die zweite Seite beginnt nach dem letzten Ereignis der ersten");
     assert.deepEqual(stripe.aboAbrufe, [ZWEI_SEITEN.kunde], "drei Ereignisse, ein Abgleich fuer den bekannten Kunden, keiner fuer den fremden");
-    assert.equal(store.tenantSubscription(ZWEI_SEITEN.tenant).zustand, "aktiv");
+    assert.equal((await store.tenantSubscription(ZWEI_SEITEN.tenant)).zustand, "aktiv");
   });
 });
 
@@ -260,7 +260,7 @@ test("Stundenabgleich-4: scheitert die Ereignisliste bei Stripe, aendert der Lau
     await assert.doesNotReject(lauf(), "ein scheiternder Schritt bricht den Lauf nicht ab");
     assert.ok(meldungen.some((zeile) => zeile.includes("[abgleich] stripe")), `eine Logzeile nennt [abgleich] stripe, Log: ${meldungen.join(" | ")}`);
     assert.deepEqual(stripe.aboAbrufe, [], "ohne Ereignisliste wird kein Abo abgefragt");
-    assert.equal(store.tenantSubscription(UNGESEHEN.tenant).subscriptionId ?? null, null, "der Mandant bleibt ohne Abo");
+    assert.equal((await store.tenantSubscription(UNGESEHEN.tenant)).subscriptionId ?? null, null, "der Mandant bleibt ohne Abo");
     assert.equal(await mandantStatus(db, UNGESEHEN.tenant), "pending");
     assert.deepEqual(hermes.kaeufe, []);
   });
@@ -289,7 +289,7 @@ test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleic
     stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
     await lauf();
     await store.drainFlushes();
-    assert.equal(store.tenantSubscription(MIT_NUMMER.tenant).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
+    assert.equal((await store.tenantSubscription(MIT_NUMMER.tenant)).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
     assert.deepEqual(stripe.telnyxFreigaben, [NUMMER.anbieterId], "der stuendliche Abgleich gibt die Nummer des beendeten Vertrags bei Telnyx frei");
     assert.equal(freigabeOffen(store, MIT_NUMMER.tenant), false, "nach gelungener Freigabe ist numberReleasePending: false");
   });

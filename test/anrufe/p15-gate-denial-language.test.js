@@ -70,7 +70,7 @@ function baseCtx(overrides = {}) {
   return {
     req: {},
     to: VALID_TO,
-    b: {},
+    koerper: {},
     requestedBy: "owner",
     tenantId: "T",
     kunde: { ownerName: "Alice", country: "DE", privateNumber: null, profile: OPEN_PROFILE },

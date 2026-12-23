@@ -240,8 +240,8 @@ async function keinLoginGeloescht(h) {
 test("Kriterium 6: Kündigung im Portal, bis zum Periodenende aktiv; beendet Stripe das Abo, wird die Nummer frei, das Konto gesperrt, das Login bleibt", async () => {
   await mitHermes({ abos: gekuendigtBeiStripe(), kopie: KOPIE_OHNE_KUENDIGUNG }, async (h) => {
     assert.equal((await h.sende(aboGeaendert(ABO, "active"))).status, HTTP_OK);
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).zustand, "aktiv", "vorgemerkte Kündigung: bis zum Periodenende aktiv");
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).cancelAtPeriodEnd, true);
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "aktiv", "vorgemerkte Kündigung: bis zum Periodenende aktiv");
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).cancelAtPeriodEnd, true);
     assert.equal(await h.kontostatus(), "active");
     assert.equal(await h.nummernstatus(), "active");
 
@@ -273,7 +273,7 @@ for (const status of ["past_due", "unpaid"]) {
     await mitHermes({ abos: [stripeAbo({ id: ABO, status })], kopie: KOPIE_OHNE_KUENDIGUNG }, async (h) => {
       assert.equal((await h.sende(aboGeaendert(ABO, status))).status, HTTP_OK);
 
-      assert.equal(h.store.tenantSubscription(KUNDE_TENANT).zustand, "zahlung_offen");
+      assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "zahlung_offen");
       assert.deepEqual(h.anbieter.telnyxFreigaben, []);
       assert.equal(await h.nummernstatus(), "active");
       await keinLoginGeloescht(h);
@@ -349,7 +349,7 @@ async function endeMitGescheiterterFreigabe(h) {
 }
 
 async function nummerBleibtNachNeuemAbo(h) {
-  assert.equal(h.store.tenantSubscription(KUNDE_TENANT).zustand, "aktiv", "die Kopie zeigt das neue Abo");
+  assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "aktiv", "die Kopie zeigt das neue Abo");
   assert.equal(h.freigabeOffen(), false, "der Abgleich des neuen Abos löscht den Vermerk");
   await h.vertragsendeLauf();
   await h.vertragsendeLauf();

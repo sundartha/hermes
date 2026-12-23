@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore, nummernIn, speicherMitNummern } from "../pg-helpers.js";
+import { nummernIn, speicherMitNummern } from "../pg-helpers.js";
+import { nummerZumKaufen } from "./kauf-hilfen.js";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { config } from "../../src/config.ts";
@@ -106,22 +107,9 @@ async function ohneHttp(run) {
 }
 
 async function zahlenderMandantMitNummer() {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({
-    id: SPERR_TENANT,
-    stripeCustomerId: "cus_sperre",
-    stripePaymentMethodId: "pm_sperre",
-    stripePaymentMethodType: ZAHLUNGSART_KARTE,
-  });
-  state.numbers.push({
-    id: NUMMER_ID,
-    tenantId: SPERR_TENANT,
-    status: NUMMER.IN_EINRICHTUNG,
-    e164: null,
-    country: KAUFLAND,
-  });
-  return { state, numberId: NUMMER_ID };
+  const umgebung = await nummerZumKaufen({ numberId: NUMMER_ID, tenantId: SPERR_TENANT, country: KAUFLAND });
+  await umgebung.store.setTenantStripe(SPERR_TENANT, { customerId: "cus_sperre", paymentMethodId: "pm_sperre", paymentMethodType: ZAHLUNGSART_KARTE });
+  return umgebung;
 }
 
 function abrechnungsAttrappe() {
@@ -152,23 +140,23 @@ test("Nummernkauf direkt mit +49-Nummer: orderNumber scheitert mit dem Land und 
 });
 
 test("Kaufauftrag ueber den Worker mit countryCode DE: Meldung nennt das Land, kein Hold, keine Suche, Nummer failed", async () => {
-  const { state, numberId } = await zahlenderMandantMitNummer();
+  const { kaufen, nummer } = await zahlenderMandantMitNummer();
   const anbieter = attrappe();
   const abrechnung = abrechnungsAttrappe();
 
   await assert.rejects(
-    handleProvisionJob(state, { payload: { numberId } }, { provisioner: anbieter, billing: abrechnung, opts: { ...KAUF_ARGUMENTE, countryCode: NICHT_KAUFBAR.land } }),
+    kaufen({ provisioner: anbieter, billing: abrechnung, opts: { ...KAUF_ARGUMENTE, countryCode: NICHT_KAUFBAR.land } }),
     /DE/,
   );
 
   assert.equal(abrechnung.holds.length, 0, "placeHold 0-mal");
   assert.deepEqual(anbieter.suchen, []);
   assert.deepEqual(anbieter.bestellungen, []);
-  assert.equal(findNumber(state, numberId).status, NUMMER_FEHLGESCHLAGEN);
+  assert.equal((await nummer()).status, NUMMER_FEHLGESCHLAGEN);
 });
 
 test("US-Suche liefert +49-Treffer: nichts wird bestellt, kein Hold, Nummer failed", async () => {
-  const { state, numberId } = await zahlenderMandantMitNummer();
+  const { kaufen, nummer } = await zahlenderMandantMitNummer();
   const anbieter = attrappe();
   anbieter.searchNumbers = async ({ countryCode }) => {
     anbieter.suchen.push(countryCode);
@@ -177,12 +165,12 @@ test("US-Suche liefert +49-Treffer: nichts wird bestellt, kein Hold, Nummer fail
   const abrechnung = abrechnungsAttrappe();
 
   await assert.rejects(
-    handleProvisionJob(state, { payload: { numberId } }, { provisioner: anbieter, billing: abrechnung, opts: { ...KAUF_ARGUMENTE, countryCode: KAUFLAND } }),
+    kaufen({ provisioner: anbieter, billing: abrechnung, opts: { ...KAUF_ARGUMENTE, countryCode: KAUFLAND } }),
     /DE/,
   );
 
   assert.deepEqual(anbieter.suchen, [KAUFLAND]);
   assert.deepEqual(anbieter.bestellungen, []);
   assert.equal(abrechnung.holds.length, 0, "placeHold 0-mal");
-  assert.equal(findNumber(state, numberId).status, NUMMER_FEHLGESCHLAGEN);
+  assert.equal((await nummer()).status, NUMMER_FEHLGESCHLAGEN);
 });

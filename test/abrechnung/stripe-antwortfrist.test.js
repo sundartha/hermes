@@ -152,7 +152,7 @@ async function mitStripe(stripe, s, route) {
 
 async function abrechnungsstand(s) {
   const { body: status } = await anfrage(s, STATUS);
-  const abo = s.store.tenantSubscription(TENANT);
+  const abo = (await s.store.tenantSubscription(TENANT));
   return { status: status.status, planSlug: status.planSlug ?? null, aboReferenz: abo.subscriptionId ?? null };
 }
 

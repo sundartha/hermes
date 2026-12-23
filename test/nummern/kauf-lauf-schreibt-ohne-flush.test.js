@@ -13,6 +13,7 @@ const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdat
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kauf.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
+const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
@@ -216,9 +217,17 @@ test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbiet
   assert.deepEqual((await nummerZeilen(MANDANT_SPERRE)).map((zeile) => zeile.status), ["provisioning"]);
 });
 
-test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag offen, der Monatsbeleg ist gebucht und die Wiederholung schreibt Nummer und done", async () => {
+test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag offen und ungebucht, und die Wiederholung uebernimmt die Bestellung, schreibt done und bucht einen Monatsbeleg", async (t) => {
+  t.mock.method(console, "error", () => {});
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_NACH_KAUF, { karte: true });
-  const provisioner = anbieter("+12025550114", "pn_k10");
+  const beiTelnyx = [];
+  const provisioner = anbieter("+12025550114", "pn_k10", {
+    bestellungenZurReferenz: async () => beiTelnyx,
+    orderNumber: async ({ e164 }) => {
+      beiTelnyx.push({ status: BESTELLSTATUS.ERFOLG, e164, providerNumberId: "pn_k10" });
+      return { e164, providerNumberId: "pn_k10" };
+    },
+  });
   const belege = [];
   const lauf = orchestrator({
     bezahlt: true,
@@ -227,24 +236,19 @@ test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag o
   });
   const entsperren = await sperreBei(MANDANT_NACH_KAUF, "UPDATE", "NEW.status = 'active'");
 
-  const warnungen = mock.method(console, "warn", () => {});
   await assert.rejects(lauf.kaufen(nummer, auftrag), /gesperrt/);
-  warnungen.mock.restore();
-  assert.match(
-    warnungstexte(warnungen),
-    new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${nummer.id}: .*gesperrt.* - Stand bleibt im Speicher, die Wiederholung schreibt ihn`),
-  );
 
-  assert.deepEqual(belege, [nummer.id]);
-  assert.deepEqual((await auftragZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["queued"]);
+  assert.deepEqual(belege, [], "gebucht wird erst fuer eine Nummer, die in der Datenbank aktiv ist");
+  assert.notEqual((await auftragZeilen(MANDANT_NACH_KAUF))[0].status, "done");
+  assert.deepEqual((await nummerZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["provisioning"]);
 
   await entsperren();
   await lauf.kaufen(nummer, auftrag);
   await speicher.drainFlushes().catch(() => {});
 
   assert.deepEqual(await auftragZeilen(MANDANT_NACH_KAUF), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
-  assert.deepEqual((await nummerZeilen(MANDANT_NACH_KAUF)).map((zeile) => zeile.status), ["active"]);
-  assert.deepEqual(provisioner.bestellt, ["+12025550114"]);
+  assert.deepEqual((await nummerZeilen(MANDANT_NACH_KAUF)).map((zeile) => [zeile.status, zeile.e164]), [["active", "+12025550114"]]);
+  assert.equal(beiTelnyx.length, 1, "genau eine Bestellung");
   assert.deepEqual(belege, [nummer.id]);
 });
 

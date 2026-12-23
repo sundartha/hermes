@@ -14,7 +14,7 @@ export function quotaView({ usedMinutes, planSlug, currentPeriodStart, currentPe
 }
 
 export async function tenantQuotaView(store, tenantId, minutenJeTarif) {
-  const { planSlug, currentPeriodStart, currentPeriodEnd } = store.tenantSubscription(tenantId);
+  const { planSlug, currentPeriodStart, currentPeriodEnd } = await store.tenantSubscription(tenantId);
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const usedMinutes = periodStartIso && planSlug ? await store.gebuchteSprachminuten(tenantId, periodStartIso) : 0;
   return quotaView({

@@ -366,24 +366,8 @@
       "count": 1
     }
   },
-  "src/routes/api-calls.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/routes/api-onboard.js": {
     "id-length": {
-      "count": 1
-    }
-  },
-  "src/routes/voice.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -796,11 +780,6 @@
   "test/nummern/provisioning-enqueue-order.test.js": {
     "no-param-reassign": {
       "count": 1
-    }
-  },
-  "test/nummern/provisioning-worker.test.js": {
-    "max-params": {
-      "count": 2
     }
   },
   "test/posteingang/f2-sms-opt-in-persist.test.js": {

@@ -24,11 +24,11 @@ test("312k-P1 pg: cancelAtPeriodEnd ueberlebt hydrate->flush->hydrate (Round-Tri
   const store2 = makePgStore(runner);
   await store2.init();
   assert.equal(
-    store2.tenantSubscription(TENANT).cancelAtPeriodEnd,
+    (await store2.tenantSubscription(TENANT)).cancelAtPeriodEnd,
     true,
     "cancelAtPeriodEnd persistiert (flushTenants + rowToTenant)",
   );
-  assert.equal(store2.tenantSubscription(TENANT).currentPeriodEnd, 1_900_000_000, "Periodenende bleibt daneben erhalten");
+  assert.equal((await store2.tenantSubscription(TENANT)).currentPeriodEnd, 1_900_000_000, "Periodenende bleibt daneben erhalten");
 });
 
 test("312k-P1 pg: Ruecknahme (cancelAtPeriodEnd:false) ueberlebt ebenfalls den Round-Trip", async () => {
@@ -42,7 +42,7 @@ test("312k-P1 pg: Ruecknahme (cancelAtPeriodEnd:false) ueberlebt ebenfalls den R
 
   const store2 = makePgStore(runner);
   await store2.init();
-  assert.equal(store2.tenantSubscription(TENANT).cancelAtPeriodEnd, false, "die Ruecknahme persistiert (Vermerk ist weg)");
+  assert.equal((await store2.tenantSubscription(TENANT)).cancelAtPeriodEnd, false, "die Ruecknahme persistiert (Vermerk ist weg)");
 });
 
 test("312k-P1 pg: Tenant ohne gesetztes Flag -> NULL in der DB, tenantSubscription() faellt fail-closed auf false", async () => {
@@ -55,7 +55,7 @@ test("312k-P1 pg: Tenant ohne gesetztes Flag -> NULL in der DB, tenantSubscripti
   const store2 = makePgStore(runner);
   await store2.init();
   assert.equal(
-    store2.tenantSubscription(UNTOUCHED).cancelAtPeriodEnd,
+    (await store2.tenantSubscription(UNTOUCHED)).cancelAtPeriodEnd,
     false,
     "kein Backfill/Migration fuer dieses additive Feld -> fail-closed Default",
   );

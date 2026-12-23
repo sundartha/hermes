@@ -13,7 +13,7 @@ interface AuditStore {
 }
 
 type Store = object & {
-  tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
+  tenantSubscription: (tenantId: string) => Promise<{ zustand?: string | null | undefined }>;
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
 }
@@ -68,7 +68,7 @@ export async function attemptContractEndCleanup({
   logger?: Logger;
   tenantId: string;
 }): Promise<{ numberReleasePending: boolean }> {
-  const zustand = store.tenantSubscription(tenantId).zustand;
+  const zustand = (await store.tenantSubscription(tenantId)).zustand;
   if (zustand !== KUNDENZUSTAND.BEENDET) {
     logger.warn(`[contract-end] uebersprungen tenant=${tenantId} zustand=${String(zustand)}`);
     await store.setContractEndCleanupPending(tenantId, { numberReleasePending: false });

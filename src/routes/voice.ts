@@ -106,7 +106,7 @@ interface Speicher extends Endespeicher {
   tenantContext: (tenantId: string | undefined) => { ownerName: unknown } | Promise<{ ownerName: unknown }>;
   tenantPrivateNumber: (tenantId: string) => unknown;
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
-  tenantSubscription: (tenantId: string) => { planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null };
+  tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   load: () => unknown;
@@ -697,77 +697,46 @@ interface VoiceRoutenParameter {
   vorspannAblauf: VorspannAblauf;
 }
 
-export function makeVoiceRoutes({
-  store,
-  config,
-  audit,
-  voiceRender,
-  directiveSynth,
-  ttsStore,
-  lifecycle,
-  finishCall,
-  webhookEvents,
-  providerFromHeaders,
-  inboundSignatureVerifier,
-  terminateAndBillCall,
-  billThunk,
-  startInboundNachlauf,
-  inboundBridges,
-  vorspannAblauf,
-}: VoiceRoutenParameter): Router {
-  const { render } = voiceRender;
-  const bereiche: Bereiche = speicherBereiche(store);
+interface StatusDeps extends VoiceDeps {
+  finishCall: VoiceRoutenParameter["finishCall"];
+  terminateAndBillCall: BeendeUndRechneAb;
+  billThunk: typeof billThunk;
+  startInboundNachlauf: VoiceRoutenParameter["startInboundNachlauf"];
+}
 
-  async function sendVoiceXml(res: Antwort, call: Anruf, directives: unknown[]): Promise<void> {
-    const audio = await directiveSynth.synthesizeDirectiveAudio(call, directives, res.locals.eingangMs);
-    res.type("text/xml").send(render(audio, call.provider));
+type EingangDeps = VoiceDeps & Pick<VoiceRoutenParameter, "audit" | "providerFromHeaders">;
+
+async function liefereTts(ttsStore: VoiceRoutenParameter["ttsStore"], req: Request<{ token: string }>, res: Antwort): Promise<void> {
+  if (!TTS_TOKEN.safeParse(req.params.token).success) {
+    res.status(HTTP_NOT_FOUND).end();
+    return;
   }
-
-  const voiceDeps: VoiceDeps = {
-    store, bereiche, config, lifecycle, webhookEvents, inboundBridges, directiveSynth,
-    render, sendVoiceXml, vorspannAblauf,
-  };
-
-  const router = Router();
-
-  const idempotenz = makeWebhookIdempotenz({
-    store,
-    keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
-    elPasswort: () => elZugangVon(config).password,
-    jetzt: () => jetztMs(),
-    pause: (ms) => schlafe(ms),
-  });
-
-  const liefereTts = async (req: Request<{ token: string }>, res: Antwort): Promise<void> => {
-    if (!TTS_TOKEN.safeParse(req.params.token).success) {
+  try {
+    const audio = await ttsStore.takeOnce(req.params.token);
+    if (!audio) {
       res.status(HTTP_NOT_FOUND).end();
       return;
     }
-    try {
-      const audio = await ttsStore.takeOnce(req.params.token);
-      if (!audio) {
-        res.status(HTTP_NOT_FOUND).end();
-        return;
-      }
-      res.type(audio.contentType).send(audio.bytes);
-    } catch (err) {
-      console.error("[voice/tts]", fehlerText(err));
-      res.status(HTTP_NOT_FOUND).end();
-    }
-  };
-  router.get("/voice/tts/:token", (req: Request<{ token: string }>, res: Antwort, next: NextFunction): void => {
-    liefereTts(req, res).catch(next);
-  });
+    res.type(audio.contentType).send(audio.bytes);
+  } catch (err) {
+    console.error("[voice/tts]", fehlerText(err));
+    res.status(HTTP_NOT_FOUND).end();
+  }
+}
 
-  router.use("/voice", (req: Anfrage, res: Antwort, next: NextFunction): void => {
-    if (config.safety.skipTwilioSignatureCheck) {
+type Signaturzugang = Pick<VoiceRoutenParameter, "config" | "providerFromHeaders" | "inboundSignatureVerifier">;
+
+function makeSignaturPruefung({ config, providerFromHeaders, inboundSignatureVerifier }: Signaturzugang) {
+  const { safety, server } = config;
+  return (req: Anfrage, res: Antwort, next: NextFunction): void => {
+    if (safety.skipTwilioSignatureCheck) {
       next();
       return;
     }
     const ok = inboundSignatureVerifier().verifyInboundSignature({
       headers: req.headers,
       rawBody: req.rawBody,
-      url: config.server.publicUrl + req.originalUrl,
+      url: server.publicUrl + req.originalUrl,
       params: req.body ?? {},
     });
     if (!ok) {
@@ -779,73 +748,164 @@ export function makeVoiceRoutes({
       return;
     }
     next();
-  });
-
-  const nimmEingehendAn = async (req: Aufruf, res: Antwort): Promise<void> => {
-    const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
-    let call: Anruf | undefined;
-    try {
-      const body = VOICE_KOERPER.parse(req.body);
-      const to = normNum(body.To);
-      const numberRecord = await bereiche.anrufe.numberRecordByE164(to);
-      if (!numberRecord) {
-        audit("inbound_unrouted", req, `to=${to || "-"}`);
-        const unbekannt = kundentext(RUECKFALL_SPRACHE, (paket) => paket);
-        res.type("text/xml").send(render([sayD(unbekannt.nummerNichtErreichbar, unbekannt.voiceProfile), hangupD()], provider));
-        return;
-      }
-      const tenantId = numberRecord.tenantId;
-      const language = RUECKFALL_SPRACHE;
-      const locale = kundentext(language, (paket) => paket);
-
-      const maxDurationS = await eingehendeHoechstdauerS(tenantId, voiceDeps);
-      if (maxDurationS <= 0) {
-        sendKostendeckeAbweisung({ res, provider, locale, to }, voiceDeps);
-        return;
-      }
-
-      const pfad = inboundPfadFuer({ config, tenantId, numberRecord });
-      const inboundLeg = {
-        direction: "inbound",
-        from: body.From,
-        to,
-        twilioSid: body.CallSid,
-        tenantId,
-        provider,
-        language,
-        costProfile: pfad.kostenprofil,
-      };
-      const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, voiceDeps);
-      call = angelegt;
-      try {
-        await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
-      } finally {
-        await store.persistCall(angelegt.id);
-      }
-      store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
-      const jetztIso = (): string => new Date(jetztMs()).toISOString();
-      const frist = (abgehobenAt: string): void => {
-        lifecycle.armMaxDurationTimer({ ...angelegt, answeredAt: abgehobenAt }, body.CallSid);
-      };
-      Promise.resolve(store.markAnswered(angelegt.id)).then(
-        (abgehoben) => {
-          frist(abgehobenAtVon(abgehoben) ?? jetztIso());
-        },
-        (fehler: unknown) => {
-          console.error(ABHEBEN_LOG_PREFIX, angelegt.id, fehlerText(fehler));
-          frist(jetztIso());
-        },
-      );
-      await pfad.antworte({ res, call: angelegt, locale }, voiceDeps);
-    } catch (err) {
-      console.error("[incoming]", fehlerText(err));
-      await sendTechnischesEnde({ res, call, provider }, voiceDeps);
-    }
   };
-  router.post("/voice/incoming", idempotenz.forIncoming, (req, res, next) => {
-    nimmEingehendAn(req, res).catch(next);
+}
+
+function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined }, { store, lifecycle }: VoiceDeps): void {
+  const jetztIso = (): string => new Date(jetztMs()).toISOString();
+  const frist = (abgehobenAt: string): void => {
+    lifecycle.armMaxDurationTimer({ ...call, answeredAt: abgehobenAt }, sid);
+  };
+  Promise.resolve(store.markAnswered(call.id)).then(
+    (abgehoben) => {
+      frist(abgehobenAtVon(abgehoben) ?? jetztIso());
+    },
+    (fehler: unknown) => {
+      console.error(ABHEBEN_LOG_PREFIX, call.id, fehlerText(fehler));
+      frist(jetztIso());
+    },
+  );
+}
+
+async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Promise<void> {
+  const { store, bereiche, config, audit, render, providerFromHeaders } = deps;
+  const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
+  let call: Anruf | undefined;
+  try {
+    const body = VOICE_KOERPER.parse(req.body);
+    const to = normNum(body.To);
+    const numberRecord = await bereiche.anrufe.numberRecordByE164(to);
+    if (!numberRecord) {
+      audit("inbound_unrouted", req, `to=${to || "-"}`);
+      const unbekannt = kundentext(RUECKFALL_SPRACHE, (paket) => paket);
+      res.type("text/xml").send(render([sayD(unbekannt.nummerNichtErreichbar, unbekannt.voiceProfile), hangupD()], provider));
+      return;
+    }
+    const tenantId = numberRecord.tenantId;
+    const language = RUECKFALL_SPRACHE;
+    const locale = kundentext(language, (paket) => paket);
+
+    const maxDurationS = await eingehendeHoechstdauerS(tenantId, deps);
+    if (maxDurationS <= 0) {
+      sendKostendeckeAbweisung({ res, provider, locale, to }, deps);
+      return;
+    }
+
+    const pfad = inboundPfadFuer({ config, tenantId, numberRecord });
+    const inboundLeg = {
+      direction: "inbound",
+      from: body.From,
+      to,
+      twilioSid: body.CallSid,
+      tenantId,
+      provider,
+      language,
+      costProfile: pfad.kostenprofil,
+    };
+    const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, deps);
+    call = angelegt;
+    try {
+      await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
+    } finally {
+      await store.persistCall(angelegt.id);
+    }
+    store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
+    armiereAbAbheben({ call: angelegt, sid: body.CallSid }, deps);
+    await pfad.antworte({ res, call: angelegt, locale }, deps);
+  } catch (err) {
+    console.error("[incoming]", fehlerText(err));
+    await sendTechnischesEnde({ res, call, provider }, deps);
+  }
+}
+
+async function statusAnruf(req: Aufruf, gefunden: AnrufOderLeer, { store, lifecycle }: VoiceDeps): Promise<AnrufOderLeer> {
+  const callId = wiederanbindungsKennung(req, gefunden);
+  if (gefunden && !brauchtWiederanbindung(store, gefunden)) return gefunden;
+  if (!callId) return null;
+  return (await wiederanbinden({ store, lifecycle: statusLifecycleFuer(gefunden, lifecycle) }, gefunden, callId)).call;
+}
+
+async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Promise<void> {
+  const { store, webhookEvents, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf } = deps;
+  if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
+  res.sendStatus(HTTP_OK);
+  const call = await statusAnruf(req, (await statusCallFinden(req, store)).call, deps);
+  if (!call) return;
+  const provider = call.provider || DEFAULT_PROVIDER;
+
+  const speak = webhookEvents(provider).parseSpeakOutcome(req.body);
+  if (speak.outcome !== SPEAK_OUTCOME.NONE) {
+    if (speak.outcome === SPEAK_OUTCOME.FAILED)
+      console.error(
+        "[voice/speak]",
+        JSON.stringify({ callId: call.id, provider, outcome: speak.outcome, reason: speak.reason }),
+      );
+    return;
+  }
+
+  const { status: callStatus, diagnostics } = webhookEvents(provider).parseLifecycleEvent(req.body);
+  console.log(
+    "[voice/status]",
+    JSON.stringify({ callId: call.id, status: callStatus, provider, diagnostics }),
+  );
+  if (ANGENOMMEN_STATUS.includes(callStatus)) return;
+  if (!["completed", "busy", "no-answer", "failed", "canceled"].includes(callStatus)) return;
+  if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) {
+    await startInboundNachlauf(call.id);
+    return;
+  }
+  await beendeAnruf(
+    call,
+    {
+      ende: {
+        endstatus: callStatus === "completed" ? "completed" : "failed",
+        fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
+        nurWennNochAktiv: true,
+      },
+      auflegen: null,
+    },
+    { store, finishCall, terminateAndBillCall, billThunk },
+  );
+}
+
+function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, webhookEvents, inboundBridges, vorspannAblauf }: VoiceRoutenParameter): VoiceDeps {
+  const { render } = voiceRender;
+  const sendVoiceXml: SendeXml = async (res, call, directives) => {
+    const audio = await directiveSynth.synthesizeDirectiveAudio(call, directives, res.locals.eingangMs);
+    res.type("text/xml").send(render(audio, call.provider));
+  };
+  return {
+    store, bereiche: speicherBereiche(store), config, lifecycle, webhookEvents, inboundBridges, directiveSynth,
+    render, sendVoiceXml, vorspannAblauf,
+  };
+}
+
+export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
+  const { store, config, audit, ttsStore, providerFromHeaders } = parameter;
+  const { finishCall, terminateAndBillCall, billThunk, startInboundNachlauf } = parameter;
+  const voiceDeps = baueVoiceDeps(parameter);
+  const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
+  const statusDeps: StatusDeps = { ...voiceDeps, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf };
+
+  const router = Router();
+
+  const idempotenz = makeWebhookIdempotenz({
+    store,
+    keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
+    elPasswort: () => elZugangVon(config).password,
+    jetzt: () => jetztMs(),
+    pause: (ms) => schlafe(ms),
   });
 
+  router.get("/voice/tts/:token", (req: Request<{ token: string }>, res: Antwort, next: NextFunction): void => {
+    liefereTts(ttsStore, req, res).catch(next);
+  });
+
+  router.use("/voice", makeSignaturPruefung(parameter));
+
+  router.post("/voice/incoming", idempotenz.forIncoming, (req, res, next) => {
+    nimmEingehendAn(req, res, eingangDeps).catch(next);
+  });
   router.post(EL_RUECKFALL_PFAD, idempotenz.forElRueckfall, (req, res, next) => {
     antworteAufElRueckfall(req, res, voiceDeps).catch(next);
   });
@@ -855,56 +915,8 @@ export function makeVoiceRoutes({
   router.post(VORSPANN_PFAD, idempotenz.forVorspann, (req, res, next) => {
     antworteAufVorspannEreignis(req, res, voiceDeps).catch(next);
   });
-
-  const statusAnruf = async (req: Aufruf, gefunden: AnrufOderLeer): Promise<AnrufOderLeer> => {
-    const callId = wiederanbindungsKennung(req, gefunden);
-    if (gefunden && !brauchtWiederanbindung(store, gefunden)) return gefunden;
-    if (!callId) return null;
-    return (await wiederanbinden({ store, lifecycle: statusLifecycleFuer(gefunden, lifecycle) }, gefunden, callId)).call;
-  };
-  const verarbeiteStatus = async (req: Aufruf, res: Antwort): Promise<void> => {
-    if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
-    res.sendStatus(HTTP_OK);
-    const call = await statusAnruf(req, (await statusCallFinden(req, store)).call);
-    if (!call) return;
-    const provider = call.provider || DEFAULT_PROVIDER;
-
-    const speak = webhookEvents(provider).parseSpeakOutcome(req.body);
-    if (speak.outcome !== SPEAK_OUTCOME.NONE) {
-      if (speak.outcome === SPEAK_OUTCOME.FAILED)
-        console.error(
-          "[voice/speak]",
-          JSON.stringify({ callId: call.id, provider, outcome: speak.outcome, reason: speak.reason }),
-        );
-      return;
-    }
-
-    const { status: callStatus, diagnostics } = webhookEvents(provider).parseLifecycleEvent(req.body);
-    console.log(
-      "[voice/status]",
-      JSON.stringify({ callId: call.id, status: callStatus, provider, diagnostics }),
-    );
-    if (ANGENOMMEN_STATUS.includes(callStatus)) return;
-    if (!["completed", "busy", "no-answer", "failed", "canceled"].includes(callStatus)) return;
-    if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) {
-      await startInboundNachlauf(call.id);
-      return;
-    }
-    await beendeAnruf(
-      call,
-      {
-        ende: {
-          endstatus: callStatus === "completed" ? "completed" : "failed",
-          fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
-          nurWennNochAktiv: true,
-        },
-        auflegen: null,
-      },
-      { store, finishCall, terminateAndBillCall, billThunk },
-    );
-  };
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
-    verarbeiteStatus(req, res).catch(next);
+    verarbeiteStatus(req, res, statusDeps).catch(next);
   });
 
   return router;

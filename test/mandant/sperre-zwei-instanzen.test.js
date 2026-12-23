@@ -78,7 +78,7 @@ const sperreZeile = async (db, tenantId) => (await db.query(SPERRE_ZEILE_SQL, [t
 
 const kopieSetzen = (speicher, tenantId, zustand) => speicher.setTenantSubscription(tenantId, { zustand });
 
-const kopieVon = (speicher, tenantId) => speicher.tenantSubscription(tenantId).zustand;
+const kopieVon = async (speicher, tenantId) => (await speicher.tenantSubscription(tenantId)).zustand;
 
 test("Kriterium 15: eine Kopie zahlung_offen, die A setzt, steht sofort in der Datenbank", async () => {
   const { db, a, tenant } = await zweiInstanzen();
@@ -93,7 +93,7 @@ test("Kriterium 15: A sieht die eigene Kopie zahlung_offen, sobald das Schreiben
 
   await kopieSetzen(a, tenant, KOPIE_OFFEN);
 
-  assert.equal(kopieVon(a, tenant), KOPIE_OFFEN);
+  assert.equal(await kopieVon(a, tenant), KOPIE_OFFEN);
 });
 
 test("Kriterium 15: nach dem eigenen Schreiben zieht die Kopie den Status aus der Datenbank nach", async () => {
@@ -174,7 +174,7 @@ test("Kriterium 17: zwei Sperr-Schreiben hintereinander: die Kopie springt nicht
   zweites.freigeben();
   await dann;
 
-  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV);
+  assert.equal(await kopieVon(b, tenant), KOPIE_AKTIV);
   assert.equal((await sperreZeile(db, tenant)).abo_zustand, KOPIE_AKTIV);
 });
 

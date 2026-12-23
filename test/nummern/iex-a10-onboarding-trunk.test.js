@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { provisionNumber, makeProvisioningOrchestrator, makeMemoryQueue } from "../../src/nummern/eingang.ts";
+import { makeProvisioningOrchestrator, makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { fetchPhoneNumber } from "../../src/elevenlabs/convai.ts";
 import {
   inboundTrunkKoerper,
@@ -21,13 +21,12 @@ import {
   markNumberElInboundTrunkBelegt,
   markProvisioningJob,
   recordProvisioningJob,
-  registerTenant,
-  requestNumber,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { speicherMitNummern } from "../pg-helpers.js";
+import { nummerZumKaufen } from "./kauf-hilfen.js";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
 import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 
@@ -51,7 +50,6 @@ const EINZEL_PFAD = "/v1/convai/phone-numbers/";
 const ANGELEGTE_ID = "phnum_a10_neu";
 const TRUNK_ADRESSE = "sip.telnyx.com";
 const ONBOARDING_ARGS = Object.freeze({ countryCode: "US", connectionId: "conn_a10" });
-const CAPS = Object.freeze({ maxNumbers: 5, maxNumbersPerTenant: 1 });
 const ISO_MUSTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const SWEEP_ZEILE_PRAEFIX = "[el-trunk] sweep fertig";
 
@@ -244,13 +242,11 @@ test("IEX-A10-3: Produktionspfad - runProvisioningDrain injiziert den Schreiber 
 });
 
 async function onboarde({ el, inboundTrunkSchreiber, logger = fakeLogger() }) {
-  const state = makeDefaultState();
-  registerTenant(state, TENANT);
-  const { number } = requestNumber(state, { tenantId: TENANT, ...CAPS }).wert;
+  const { kaufen, nummer } = await nummerZumKaufen({ tenantId: TENANT });
   const sipRegistrar = makeElSipRegistrar({ el: EL_OUTBOUND, sipUser: "trunk_user", sipPasswort: "trunk_pw", fetchImpl: el.fetchImpl });
   const deps = { provisioner: fakeProvisioner(), sipRegistrar, inboundTrunkSchreiber, logger };
-  const aktiviert = await provisionNumber(state, deps, { numberId: number.id, ...ONBOARDING_ARGS });
-  return { aktiviert, gespeichert: findNumber(state, number.id), logger };
+  const { number: aktiviert } = await kaufen({ ...deps, opts: ONBOARDING_ARGS });
+  return { aktiviert, gespeichert: await nummer(), logger };
 }
 
 test("IEX-A10-4: Onboarding Erfolg - PATCH, Nach-GET, Beleg mit laufendem Fingerabdruck, Logs ohne Werte", async () => {

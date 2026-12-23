@@ -6,6 +6,7 @@ import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
@@ -21,6 +22,7 @@ const KONFIG = withConfigNamespaces({
   stripeBusinessPriceId: "price_business_frisch",
   stripeNumberSetupPriceId: "price_einrichtung_frisch",
   stripeCustomerRetryDelayMs: 0,
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 
 function runnerFuer(db, vorQuery = () => {}) {

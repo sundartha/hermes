@@ -69,8 +69,8 @@ test("Gegenprobe: der Treiber liefert die BIGINT-Spalte des Periodenendes als Te
   assert.equal(typeof roh.rows[0].stripe_endet_am, "string");
 });
 
-test("nach dem Setzen liefert das Abo Periodenende, Periodenbeginn und Abo-Ende als Zahl", () => {
-  assert.deepStrictEqual(zeitpunkte(speicher.tenantSubscription(TENANT)), ERWARTET);
+test("nach dem Setzen liefert das Abo Periodenende, Periodenbeginn und Abo-Ende als Zahl", async () => {
+  assert.deepStrictEqual(zeitpunkte((await speicher.tenantSubscription(TENANT))), ERWARTET);
 });
 
 test("das frisch aus der Datenbank gelesene Abo liefert die drei Zeitpunkte als Zahl", async () => {
