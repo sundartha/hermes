@@ -94,7 +94,7 @@ function persistFehler(ursache) {
   console.error("[onboard] Persistenz fehlgeschlagen:", ursache.message);
 }
 
-async function mandantAnlegen(store, tenantId, { angaben, geo, ergaenzung }) {
+async function mandantAnlegen(store, tenantId, { angaben, geo }) {
   const gesichert = await store.withStoreLock(() => {
     const s = store.load();
     registerTenant(s, tenantId, angaben);
@@ -105,10 +105,9 @@ async function mandantAnlegen(store, tenantId, { angaben, geo, ergaenzung }) {
     return { schreiben };
   });
   await gesichert.schreiben;
-  await speicherBereiche(store).mandantProfil.onboardingErgaenzen(tenantId, ergaenzung);
 }
 
-async function bucheNummer({ store, config }, tenantId, numberCountry) {
+async function bucheNummer({ store, config }, tenantId, { numberCountry, ergaenzung }) {
   const { kaufbild, legeNummerAn, vermerkeKauf } = speicherBereiche(store).nummernkauf;
   const { maxNumbers, maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
   const angefragt = requestNumber(await kaufbild(tenantId), {
@@ -128,6 +127,7 @@ async function bucheNummer({ store, config }, tenantId, numberCountry) {
     number,
     hoechstens: maxNumbersPerTenant,
     plattformHoechstens: maxNumbers,
+    ergaenzung,
     auftrag: provisioningEnabled
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetztMs()).toISOString() }
       : null,
@@ -203,13 +203,13 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       await mandantAnlegen(store, tenantId, {
         angaben: { firstName, lastName, privateNumber, idpSubject: sub, country },
         geo,
-        ergaenzung: { firstName, lastName, privateNumber: eigeneNummer, ...geo },
       });
     } catch (ursache) {
       persistFehler(ursache);
       return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
     }
-    const gebucht = await bucheNummer({ store, config }, tenantId, numberCountry).catch(persistFehler);
+    const ergaenzung = { firstName, lastName, privateNumber: eigeneNummer, ...geo };
+    const gebucht = await bucheNummer({ store, config }, tenantId, { numberCountry, ergaenzung }).catch(persistFehler);
     if (!gebucht) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
     if (!gebucht.ok) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=${gebucht.fehler}`);

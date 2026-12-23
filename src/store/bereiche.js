@@ -210,6 +210,7 @@ async function legeNummerAn(speicher, eingabe) {
   if (gebucht.grund === "plattform") vermerkeKauf(speicher, eingabe.tenantId, GLOBAL_CAP_REASON);
   if (!gebucht.ok) return gebucht;
   vermerkeKauf(speicher, eingabe.tenantId, null);
+  if (gebucht.kunde) speicher.kundeAlsGeschrieben(eingabe.tenantId, gebucht.kunde);
   const zustand = speicher.load();
   gleicheAn(zustand.numbers, eingabe.number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
   if (gebucht.job) gleicheAn(zustand.provisioningJobs, gebucht.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));

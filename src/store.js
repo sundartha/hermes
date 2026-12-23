@@ -255,6 +255,7 @@ export const {
   anrufpauseGelesen,
   mandantSperreGelesen,
   stammdatenSchreiben,
+  kundeAlsGeschrieben,
   rueckfrageGelesen,
   zustellzeitGelesen,
   ausfallSql,

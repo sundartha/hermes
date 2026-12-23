@@ -7,6 +7,7 @@ import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
+import { onboardingSchreiben } from "./kunde-sql.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 const SPERRE_SQL = `SELECT id FROM tenant WHERE id = $1 FOR UPDATE`;
@@ -63,15 +64,17 @@ const nummerEinfuegen = (client, tenantId, number) =>
     number.country ?? null,
   ]);
 
-async function nummerAnlegen(client, kennung, { tenantId, number, hoechstens, plattformHoechstens, auftrag = null }) {
+async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
+  const { tenantId, number, hoechstens, plattformHoechstens, auftrag = null, ergaenzung = null } = eingabe;
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   await client.query(PLATTFORM_SPERRE_SQL);
   const { rows: plattform } = await client.query(PLATTFORM_LEBENDE_SQL, [number.id, NICHT_ZAEHLEND]);
   if (plattform[0].anzahl >= plattformHoechstens) return { ok: false, grund: "plattform" };
+  const kunde = ergaenzung && (await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung }));
   await nummerEinfuegen(client, tenantId, number);
-  if (!auftrag) return { ok: true };
-  return { ok: true, job: await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }) };
+  const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
+  return { ok: true, ...(job && { job }), ...(kunde && { kunde }) };
 }
 
 async function auftragAnlegen(client, kennung, eingabe) {
@@ -205,7 +208,7 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ freigabeSql, einreihen, runner, zeileZuNummer, belegSql, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ freigabeSql, einreihen, runner, zeileZuNummer, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const schreiben = (arbeit) => einreihen((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit) =>
     schreiben((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
@@ -217,7 +220,7 @@ export function macheNummernSql({ freigabeSql, einreihen, runner, zeileZuNummer,
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
     nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
-    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, kennung, eingabe)),
+    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
