@@ -268,7 +268,7 @@ test("tenant-prolif-b: Retry ohne aktiven, verifizierten Subscriber -> 403 und P
 
 test("tenant-prolif-b: abgelehnter Retry ohne eigene Meldung -> 409 mit dem Grund als Kennung und Protokoll onboard_retry", async () => {
   const { store } = await makePgTestStore();
-  store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
+  await store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
   const onboarding = await onboardingStarten({
     store,
     retryErgebnis: { ok: false, fehler: "already_provisioned" },
@@ -450,7 +450,7 @@ test("Fehlertabelle POST /api/onboard/retry: ungueltige tenantId und fehlender S
 test("Fehlertabelle POST /api/onboard/retry: je Ablehnungsgrund Status wie heute und der Grund als Kennung", async () => {
   for (const [grund, status, kennung] of WIEDERHOLUNG_FEHLERTABELLE) {
     const { store } = await makePgTestStore();
-    store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
+    await store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
     const app = await onboardTabellenApp({ store, retryErgebnis: { ok: false, fehler: grund } });
     try {
       const antwort = await app.senden("/api/onboard/retry", { tenantId: BOOTSTRAP_TENANT_ID });
@@ -465,7 +465,7 @@ test("Fehlertabelle POST /api/onboard/retry: je Ablehnungsgrund Status wie heute
 
 test("POST /api/onboard/retry: Fehlschlag ohne Grund antwortet 400 mit der Kennung retry_rejected", async () => {
   const { store } = await makePgTestStore();
-  store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
+  await store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
   const app = await onboardTabellenApp({ store, retryErgebnis: { ok: false, fehler: {} } });
   try {
     const antwort = await app.senden("/api/onboard/retry", { tenantId: BOOTSTRAP_TENANT_ID });
