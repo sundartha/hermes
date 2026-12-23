@@ -223,11 +223,10 @@ async function legeNummerAn(speicher, eingabe) {
   return gebucht;
 }
 
-function gleicheBuchungAn(speicher, { tenantId, number }, { ok, kunde, job }) {
+function gleicheBuchungAn(speicher, { tenantId, number }, { ok, kunde }) {
   if (kunde) speicher.kundeAlsGeschrieben(tenantId, kunde);
   if (!ok) return;
   gleicheNummerAn(speicher, number);
-  if (job) gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
 }
 
 async function meldeKundenAn(speicher, eingabe) {
