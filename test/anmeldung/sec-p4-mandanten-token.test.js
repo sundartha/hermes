@@ -153,8 +153,10 @@ async function logSchranke(t, srv) {
   await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("SEC-P4-1: erfundene Kennung und GEBUNDENER fremder Anruf sind in Status UND Rumpf ununterscheidbar", async () => {
-  await withP4Server({}, async ({ srv, exa }) => {
+const OHNE_SUCHSCHLUESSEL = Object.freeze({ EXA_API_KEY: "" });
+
+test("SEC-P4-1: erfundene Kennung und GEBUNDENER Anruf ohne freigegebenes Nachschlagen sind in Status UND Rumpf ununterscheidbar", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await withP4Server({ env: OHNE_SUCHSCHLUESSEL }, async ({ srv, exa }) => {
     const erfunden = await antwortVon(
       await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(INVENTED_CONVERSATION_ID)),
     );
@@ -165,6 +167,9 @@ test("SEC-P4-1: erfundene Kennung und GEBUNDENER fremder Anruf sind in Status UN
     assert.deepEqual(gebunden, erfunden);
     assert.equal(erfunden.status, HTTP_NOT_FOUND);
     assert.equal(exa.requests.length, 0, "keiner der beiden Aufrufe erreicht den Suchdienst");
+    await srv.warteBis(t, () =>
+      new RegExp(`\\[el-lookup\\] abgelehnt grund=kanal_nicht_freigegeben[^\\n]*${LOCKED_CALL_ID}`).test(srv.stdout),
+    );
   });
 });
 
