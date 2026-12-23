@@ -50,7 +50,7 @@ export function makeTenantResolver({ store }) {
     if (req.tenant) return req.tenant.tenantId || TENANT_REJECT;
     const forwarded = internalTenant(req);
     if (forwarded) return forwarded;
-    if (!anmeldungVon(req)) return operatorChannelTenant(req);
+    if (!anmeldungVon(req)) return req.auth ? TENANT_REJECT : operatorChannelTenant(req);
     return aufgeloest.get(req) || TENANT_REJECT;
   }
 
