@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
-import { createTtsStore } from "../../src/tts/store.ts";
 import { say, gather, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { runPlayTtsProbe, playTtsSynthConfig } from "../helpers/play-tts-stimm-probe.mjs";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth, createTtsStore } = await ladeSprachdienste();
 
 const AGENT_STIMME = "v_agent";
 const AGENT_STIMME_B = "v_agent_b";

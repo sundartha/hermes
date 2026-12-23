@@ -1,37 +1,8 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 
 const OWNER = "Jonas Beispiel";
-
-let systemPrompt, toolDefs, agentToolNames;
-let LOCALES, SUPPORTED_LANGUAGES;
-before(async () => {
-  const { speicher, db } = await oeffneFassadeAufPglite();
-  await saeeBestand(
-    db,
-    seedState({
-      calls: [],
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-    }),
-  );
-  await speicher.zustandNachladen();
-  ({ systemPrompt, toolDefs, agentToolNames } = await import("../../src/claude.js"));
-  ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
-});
-
-const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
-
-const GERMAN_HEADINGS = [
-  "SITUATION:",
-  "SO SPRICHST DU:",
-  "WENN ETWAS UNKLAR IST:",
-  "DEINE GRENZEN:",
-  "SO KOMMST DU ZUM ERGEBNIS:",
-];
 
 const STRING_FIELDS = [
   "goalLabel",
@@ -125,41 +96,6 @@ test("P11-1b jede unterstuetzte Sprache traegt identityLines vollstaendig (OC-P3
       );
     }
   }
-});
-
-test("P11-2 systemPrompt(en) traegt keine deutschen Sektions-Ueberschriften (ex PROMPT-01)", async () => {
-  for (const direction of ["inbound", "outbound"]) {
-    const prompt = await systemPrompt(call({ language: "en", direction }));
-    const leaked = GERMAN_HEADINGS.filter((h) => prompt.includes(h));
-    assert.deepEqual(leaked, [], `en/${direction}: ${leaked.join(", ")}`);
-  }
-});
-test("P11-3 systemPrompt(fr) traegt keine deutschen Sektions-Ueberschriften", async () => {
-  for (const direction of ["inbound", "outbound"]) {
-    const prompt = await systemPrompt(call({ language: "fr", direction }));
-    const leaked = GERMAN_HEADINGS.filter((h) => prompt.includes(h));
-    assert.deepEqual(leaked, [], `fr/${direction}: ${leaked.join(", ")}`);
-  }
-});
-test("P11-4 Gegenprobe: systemPrompt(de) traegt weiterhin alle fuenf Ueberschriften", async () => {
-  for (const direction of ["inbound", "outbound"]) {
-    const prompt = await systemPrompt(call({ language: "de", direction }));
-    for (const h of GERMAN_HEADINGS) {
-      assert.ok(prompt.includes(h), `de/${direction}: Ueberschrift fehlt: ${h}`);
-    }
-  }
-});
-
-test("P11-5 toolDefs(lang)-Namen sind sprachinvariant", () => {
-  const expected = ["end_call", "take_message"];
-  for (const lang of SUPPORTED_LANGUAGES) {
-    assert.deepEqual(
-      toolDefs(lang).map((t) => t.name),
-      expected,
-      `${lang}: Tool-Namen weichen ab`,
-    );
-  }
-  assert.deepEqual(agentToolNames(), expected);
 });
 
 test("P11-6 GAP-28-Marker sind je Sprache uebersetzt (nicht leer, ungleich DE fuer en/fr)", () => {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
-import { fasseFehlerZusammen } from "./ergebnis.js";
+import { fasseFehlerZusammen, leseAnrufBelege } from "./ergebnis.js";
 import { bewerteLauf, nurFehlerquoteUeberGrenze } from "./schwellen.mjs";
 import { fuehreAusWennErlaubt } from "./ziel.mjs";
 import { starteLokaleUmgebung } from "./umgebung.mjs";
@@ -32,8 +32,9 @@ function fuehreK6Aus(k6Befehl, dateien) {
     });
     kind.on("error", fehler);
     kind.on("close", (code) => {
-      for (const zeile of fasseFehlerZusammen(ausgabe.split("\n"))) process.stderr.write(`${zeile}\n`);
-      if (code === 0) fertig();
+      const zeilen = ausgabe.split("\n");
+      for (const zeile of fasseFehlerZusammen(zeilen)) process.stderr.write(`${zeile}\n`);
+      if (code === 0) fertig(zeilen);
       else fehler(new Error(`k6 endete mit ${code}`));
     });
   });
@@ -49,8 +50,9 @@ export async function laufeMitDateien(k6Befehl, konfiguration) {
     const konfigDatei = join(ordner, "konfiguration.json");
     const ergebnisDatei = join(ordner, "ergebnis.json");
     await writeFile(konfigDatei, JSON.stringify({ ...konfiguration, ablehnungstexte: ablehnungstexte() }));
-    await fuehreK6Aus(k6Befehl, { LAST_KONFIG: konfigDatei, LAST_ERGEBNIS: ergebnisDatei });
-    return JSON.parse(await readFile(ergebnisDatei, "utf8"));
+    const zeilen = await fuehreK6Aus(k6Befehl, { LAST_KONFIG: konfigDatei, LAST_ERGEBNIS: ergebnisDatei });
+    const ergebnis = JSON.parse(await readFile(ergebnisDatei, "utf8"));
+    return konfiguration.belege ? { ...ergebnis, anrufe: leseAnrufBelege(zeilen) } : ergebnis;
   } finally {
     await rm(ordner, { recursive: true, force: true });
   }

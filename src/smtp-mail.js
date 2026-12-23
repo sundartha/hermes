@@ -1,12 +1,14 @@
 import nodemailer from "nodemailer";
 
+const IMPLICIT_TLS_PORT = 465;
+
 export function buildTransporter(config, _nodemailer) {
   const port = config.mail.smtpPort;
   return _nodemailer.createTransport({
     host: config.mail.smtpHost,
     port,
-    secure: port === 465,
-    requireTLS: port !== 465,
+    secure: port === IMPLICIT_TLS_PORT,
+    requireTLS: port !== IMPLICIT_TLS_PORT,
     auth: { user: config.mail.smtpUser, pass: config.mail.smtpPassword },
   });
 }

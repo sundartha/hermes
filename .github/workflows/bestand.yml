@@ -56,6 +56,10 @@ jobs:
     needs: vorbereiten
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    concurrency:
+      group: staging-belegt
+      queue: max
+      cancel-in-progress: false
     outputs:
       grund: ${{ steps.teil.outputs.grund }}
     strategy:

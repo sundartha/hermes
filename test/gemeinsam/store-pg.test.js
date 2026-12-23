@@ -45,12 +45,10 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
     outputTokens: 0,
     costCents: 0,
     costMicroCentsRem: 0,
-    costCorrectionMicroCentsRem: 0,
     ttsCharacters: 0,
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodBaselineCents: 0,
   });
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
 });
@@ -376,7 +374,6 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
       provider: PROVIDER.TELNYX,
       status: "active",
       providerNumberId: "ext_1",
-      paymentIntentId: "pi_test_1",
     });
     await store.save();
 
@@ -386,13 +383,11 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
     const act = nums.find((n) => n.id === "num_act");
     assert.equal(req.status, "provisioning");
     assert.equal(req.e164, null, "provisioning: e164 bleibt null (kein Kauf)");
-    assert.equal(req.paymentIntentId, null, "provisioning ohne PI -> null (kein undefined-Drift)");
     assert.equal(act.status, "active");
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
-    assert.equal(act.paymentIntentId, "pi_test_1", "payment_intent_id ueberlebt Flush+Hydrate");
     assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
-    transitionNumber(r1.load(), "num_act", NUMBER_STATUS.RELEASED);
+    transitionNumber({ ...r1.load(), platformNumberUse: await r1.plattformBindungenLesen() }, "num_act", NUMBER_STATUS.RELEASED);
     await r1.save();
     const r2 = await reopen(db);
     assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");

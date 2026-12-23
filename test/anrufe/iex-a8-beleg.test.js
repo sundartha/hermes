@@ -231,7 +231,7 @@ test("IEX-A8-4: trunkSweepHindernis in fester Reihenfolge", () => {
 });
 
 function opsState(numbers) {
-  return { ...ops.makeDefaultState(), numbers };
+  return { ...ops.makeDefaultState(), numbers, platformNumberUse: [] };
 }
 
 test("IEX-A8-5: markNumberElInboundTrunkBelegt - setzt beide Felder, set-once je Fingerabdruck", () => {
