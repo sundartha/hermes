@@ -106,7 +106,7 @@ interface Speicher extends Endespeicher {
   tenantContext: (tenantId: string | undefined) => { ownerName: unknown };
   tenantPrivateNumber: (tenantId: string) => unknown;
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
-  tenantSubscription: (tenantId: string) => { planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null };
+  tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   load: () => unknown;

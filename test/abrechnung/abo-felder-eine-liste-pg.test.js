@@ -21,13 +21,13 @@ test("5389 pg: jedes Abo-Feld der gemeinsamen Liste wird fuer einen bestehenden 
     const { store, runner } = await makePgTestStore();
     await legeMandantAn(store, TENANT);
     await store.init();
-    const standard = store.tenantSubscription(TENANT)[feld];
+    const standard = (await store.tenantSubscription(TENANT))[feld];
     const wert = wertFuer(feld, standard);
     await store.setTenantSubscription(TENANT, { [feld]: wert });
     await store.drainFlushes();
 
     const store2 = makePgStore(runner);
     await store2.init();
-    assert.equal(store2.tenantSubscription(TENANT)[feld], wert, `Feld ${feld} steht nach dem Neuladen in der Datenbank`);
+    assert.equal((await store2.tenantSubscription(TENANT))[feld], wert, `Feld ${feld} steht nach dem Neuladen in der Datenbank`);
   }
 });

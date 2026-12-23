@@ -147,7 +147,7 @@ function fakeAbgleichStore(s) {
   };
   return {
     ...speicher,
-    aboGelesen: async (tenantId) => ({ abo: speicher.tenantSubscription(tenantId), stripe: speicher.tenantStripe(tenantId) }),
+    aboGelesen: async (tenantId) => ({ abo: (await speicher.tenantSubscription(tenantId)), stripe: speicher.tenantStripe(tenantId) }),
   };
 }
 

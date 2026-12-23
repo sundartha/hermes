@@ -314,7 +314,7 @@ async function mandantenstatus(h) {
 
 async function stand(h) {
   return {
-    kopie: h.store.tenantSubscription(MANDANT),
+    kopie: (await h.store.tenantSubscription(MANDANT)),
     zahlungsart: h.store.tenantStripe(MANDANT),
     status: (await mandantenstatus(h)).status,
   };
@@ -342,7 +342,7 @@ test("Kriterium 2 und 12: eine Meldung weckt Hermes, die Kopie kommt aus dem Abo
   await mitHermes({ stripe: { abos: [abo({})] } }, async (h) => {
     const antwort = await h.melde(aboGeaendert({ status: "active" }));
     assert.equal(antwort.status, HTTP_OK);
-    istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT));
+    istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
     assert.equal((await mandantenstatus(h)).status, "active");
     assert.ok(
       h.anfragen.some(({ methode, pfad }) => methode === "GET" && pfad === "/v1/subscriptions"),
@@ -361,7 +361,7 @@ test("Kriterium 2: der Inhalt der Meldung zählt nicht, eine Meldung mit status 
       items: { data: [{ price: { id: BUSINESS_PREIS }, current_period_start: BEGINN_AUS_DER_MELDUNG, current_period_end: ENDE_AUS_DER_MELDUNG }] },
     };
     assert.equal((await h.melde(aboGeaendert(inhalt))).status, HTTP_OK);
-    istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT));
+    istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
     assert.equal((await mandantenstatus(h)).status, "active");
     assert.notEqual(h.store.tenantStripe(MANDANT).paymentMethodId, "pm_aus_der_meldung");
   });
@@ -386,7 +386,7 @@ for (const [reihenfolge, meldungen] of [
     const abos = [abo({ id: ALT, status: "canceled" }), abo({ id: NEU })];
     await mitHermes({ stripe: { abos } }, async (h) => {
       for (const eine of meldungen()) assert.equal((await h.melde(eine)).status, HTTP_OK);
-      istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT));
+      istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
       assert.equal((await mandantenstatus(h)).status, "active");
     });
   });
@@ -396,7 +396,7 @@ test("Kriterium 3c: eine Meldung zum alten, beendeten Abo bei neuem laufendem Ab
   const abos = [abo({ id: ALT, status: "canceled" }), abo({ id: NEU })];
   await mitHermes({ stripe: { abos }, status: "active", kopie: { zustand: "aktiv", subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
     assert.equal((await h.melde(aboGeloescht(ALT))).status, HTTP_OK);
-    istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT));
+    istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
     assert.equal((await mandantenstatus(h)).status, "active");
   });
 });
@@ -426,7 +426,7 @@ for (const [fall, abos] of [
       const vorher = await stand(h);
       assert.equal((await h.melde(aboGeloescht(NEU))).status, HTTP_OK);
       assert.deepEqual(await stand(h), vorher, "Kopie, Zahlungsart und Mandantenstatus feldgleich");
-      assert.equal(h.store.tenantSubscription(MANDANT).zustand, "aktiv", "der Kunde bleibt aktiv");
+      assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "der Kunde bleibt aktiv");
     });
   });
 }
@@ -435,7 +435,7 @@ test("Kriterium 5: Stripe liefert für das Abo aus der Kopie canceled, der Zusta
   const abos = [abo({ id: ALT, status: "canceled" })];
   await mitHermes({ stripe: { abos }, status: "active", kopie: { zustand: "aktiv", subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
     assert.equal((await h.melde(aboGeaendert({ id: ALT, status: "active" }))).status, HTTP_OK);
-    const kopie = h.store.tenantSubscription(MANDANT);
+    const kopie = (await h.store.tenantSubscription(MANDANT));
     assert.equal(kopie.zustand, "beendet", "Kopie hat den Zustand beendet");
     assert.equal(kopie.subscriptionId, ALT, "die Kopie behält die Kennung des beendeten Abos");
     const { status, suspended_at: gesperrtSeit } = await mandantenstatus(h);
@@ -460,7 +460,7 @@ for (const [fall, kuendigung, endetAm] of [
   test(`Kriterium 6: ${fall} steht als endet am in der Kopie, der Zustand bleibt aktiv`, async () => {
     await mitHermes({ stripe: { abos: [abo(kuendigung)] }, ...AKTIV_MIT_KOPIE }, async (h) => {
       assert.equal((await h.melde(aboGeaendert({ cancel_at_period_end: false, cancel_at: null }))).status, HTTP_OK);
-      const kopie = h.store.tenantSubscription(MANDANT);
+      const kopie = (await h.store.tenantSubscription(MANDANT));
       assert.equal(kopie.endetAm, endetAm, `endet am ist ${endetAm}`);
       assert.equal(kopie.zustand, "aktiv");
     });
@@ -470,7 +470,7 @@ for (const [fall, kuendigung, endetAm] of [
 test("Kriterium 6: ohne Kündigung bei Stripe ist endet am leer, auch wenn die Meldung eine Kündigung nennt", async () => {
   await mitHermes({ stripe: { abos: [abo({})] }, status: "active", kopie: { ...AKTIVE_KOPIE, endetAm: KUENDIGUNG_ZUM } }, async (h) => {
     assert.equal((await h.melde(aboGeaendert({ cancel_at_period_end: true, cancel_at: KUENDIGUNG_ZUM }))).status, HTTP_OK);
-    const kopie = h.store.tenantSubscription(MANDANT);
+    const kopie = (await h.store.tenantSubscription(MANDANT));
     assert.equal(kopie.zustand, "aktiv", "Kopie hat den Zustand aktiv");
     assert.equal(kopie.endetAm ?? null, null, "endet am ist leer");
   });
@@ -554,7 +554,7 @@ for (const [fall, status, zustand] of [
   test(`Kriterium 15: bei Zustand ${fall} bindet der Abgleich die Zahlungsart aus dem Abo bei Stripe`, async () => {
     await mitHermes({ stripe: { abos: [abo({ status, zahlungsart: karte() })] } }, async (h) => {
       assert.equal((await h.melde(aboGeaendert({ default_payment_method: null }))).status, HTTP_OK);
-      assert.equal(h.store.tenantSubscription(MANDANT).zustand, zustand);
+      assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, zustand);
       const { paymentMethodId, paymentMethodType } = h.store.tenantStripe(MANDANT);
       assert.equal(paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
       assert.equal(paymentMethodType, "card");
@@ -573,7 +573,7 @@ test("Kriterium 15: eine schon gebundene Zahlungsart bleibt, auch wenn Stripe ei
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] }, zahlungsart: ALTE_KARTE }, async (h) => {
     const vorher = h.store.tenantStripe(MANDANT);
     assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
-    assert.equal(h.store.tenantSubscription(MANDANT).zustand, "aktiv", "Kopie hat den Zustand aktiv");
+    assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
     assert.deepEqual(h.store.tenantStripe(MANDANT), vorher, "die gebundene Zahlungsart bleibt");
     assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, ALTE_KARTE);
   });
@@ -583,7 +583,7 @@ test("Kriterium 15: bei beendet wird keine Zahlungsart gebunden", async () => {
   const abos = [abo({ id: ALT, status: "canceled", zahlungsart: karte() })];
   await mitHermes({ stripe: { abos }, status: "active", kopie: { zustand: "aktiv", subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
     assert.equal((await h.melde(aboGeloescht(ALT))).status, HTTP_OK);
-    assert.equal(h.store.tenantSubscription(MANDANT).zustand, "beendet", "Kopie hat den Zustand beendet");
+    assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "beendet", "Kopie hat den Zustand beendet");
     assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, null, "keine Zahlungsart gebunden");
   });
 });
@@ -631,7 +631,7 @@ const aktivierungsAlarme = (vorfaelle) => vorfaelle.filter((text) => text.starts
 test("Kriterium 17: Abgleich ergibt aktiv, die Nummer lässt sich nicht einrichten, genau ein Alarm nennt den Mandanten", async () => {
   await mitHermes({ stripe: { abos: [abo({})] }, provision: NUMMER_ZURUECKGEHALTEN }, async (h) => {
     assert.equal((await h.melde(aboGeaendert({ status: "canceled" }))).status, HTTP_OK);
-    assert.equal(h.store.tenantSubscription(MANDANT).zustand, "aktiv", "Kopie hat den Zustand aktiv");
+    assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
     const alarme = aktivierungsAlarme(h.vorfaelle);
     assert.equal(alarme.length, 1, "genau ein Alarm Aktivierung wartet auf Provisioning");
     assert.match(alarme[0], new RegExp(`tenant=${MANDANT} provision=withheld:tenant_cap`));

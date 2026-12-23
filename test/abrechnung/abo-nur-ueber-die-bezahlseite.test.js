@@ -138,7 +138,7 @@ test("Angemeldeter Kunde ruft das Direkt-Abo auf: die Route gibt es nicht mehr (
       [],
       "ein Abo entsteht nur auf der Stripe-Bezahlseite",
     );
-    assert.equal(app.store.tenantSubscription(TENANT).zustand, "ohne_abo");
+    assert.equal((await app.store.tenantSubscription(TENANT)).zustand, "ohne_abo");
   });
 });
 
