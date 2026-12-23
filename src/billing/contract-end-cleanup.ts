@@ -14,8 +14,8 @@ interface AuditStore {
 
 type Store = object & {
   tenantSubscription: (tenantId: string) => Promise<{ zustand?: string | null | undefined }>;
-  setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
-  tenantsPendingContractEndCleanup: () => { id: string }[];
+  setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => Promise<unknown>;
+  tenantsPendingContractEndCleanup: () => Promise<{ id: string }[]>;
 }
 
 interface NumberProvisioner {
@@ -107,17 +107,21 @@ export async function runContractEndCleanupSweep({
   logger = console,
   sipRegistrar,
 }: Omit<CleanupDeps, "logger"> & { logger?: Logger }): Promise<{ attempted: number }> {
-  const pending = store.tenantsPendingContractEndCleanup();
+  const pending = await store.tenantsPendingContractEndCleanup();
   for (const tenant of pending) {
-    await attemptContractEndCleanup({
-      store,
-      numberProvisioner,
-      nummernFreigabe,
-      auditStore,
-      logger,
-      tenantId: tenant.id,
-      sipRegistrar,
-    });
+    try {
+      await attemptContractEndCleanup({
+        store,
+        numberProvisioner,
+        nummernFreigabe,
+        auditStore,
+        logger,
+        tenantId: tenant.id,
+        sipRegistrar,
+      });
+    } catch (err) {
+      logger.warn(`[contract-end] Aufraeumen fehlgeschlagen tenant=${tenant.id}: ${fehlerText(err)}`);
+    }
   }
   return { attempted: pending.length };
 }
