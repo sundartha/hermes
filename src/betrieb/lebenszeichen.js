@@ -1,9 +1,9 @@
 import { createHistogram } from "node:perf_hooks";
 import pg from "pg";
-import { config } from "./config.ts";
+import { config } from "../config.ts";
 import { fehlerart, verzugUeberGrenze } from "./lebenszeichen-regeln.js";
-import { anfrage } from "./utils/anfrage.ts";
-import { monotonMs, stelleTakt } from "./utils/zeitquelle.ts";
+import { anfrage } from "../utils/anfrage.ts";
+import { monotonMs, stelleTakt } from "../utils/zeitquelle.ts";
 
 const MESSTAKT_MS = 10;
 const NS_JE_MS = 1e6;
