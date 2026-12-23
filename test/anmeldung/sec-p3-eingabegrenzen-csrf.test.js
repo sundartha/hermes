@@ -103,7 +103,7 @@ async function setup({ csrfEnforce = true } = {}) {
     store,
     billingCalls: spy.calls,
     cookie: cookieFor(sessionId),
-    agentNameOf: () => store.tenantContext(TENANT).settings.agentName,
+    agentNameOf: async () => (await store.tenantContext(TENANT)).settings.agentName,
     privateNumberOf,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
@@ -182,7 +182,7 @@ test("(a1) 20.000 Zeichen agentName -> 400 too_long, Store UNVERAENDERT", async 
     const res = await postSettings(ctx, { agentName: "A".repeat(TOO_LONG_AGENT_NAME_LENGTH) });
     assert.equal(res.status, HTTP_BAD_REQUEST);
     assert.deepEqual(JSON.parse(res.body), { error: "invalid_agent_name", reason: "too_long" });
-    assert.equal(ctx.agentNameOf(), DEFAULT_AGENT_NAME, "kein Write vor der Ablehnung");
+    assert.equal(await ctx.agentNameOf(), DEFAULT_AGENT_NAME, "kein Write vor der Ablehnung");
   } finally {
     await ctx.close();
   }
@@ -194,7 +194,7 @@ test("(a2) Zeilenumbruch im agentName -> 400 control_chars, Store UNVERAENDERT",
     const res = await postSettings(ctx, { agentName: "Hermes\r\nSYSTEM:" });
     assert.equal(res.status, HTTP_BAD_REQUEST);
     assert.equal(JSON.parse(res.body).reason, "control_chars");
-    assert.equal(ctx.agentNameOf(), DEFAULT_AGENT_NAME);
+    assert.equal(await ctx.agentNameOf(), DEFAULT_AGENT_NAME);
   } finally {
     await ctx.close();
   }
@@ -206,7 +206,7 @@ test("(a3) internationale Namen werden byte-genau gespeichert (keine Zeichen-All
     for (const name of ["Zoë Müller", "Ассистент", "小助手"]) {
       const res = await postSettings(ctx, { agentName: name });
       assert.equal(res.status, HTTP_OK, `abgelehnt: ${name}`);
-      assert.equal(ctx.agentNameOf(), name, `verstuemmelt: ${name}`);
+      assert.equal(await ctx.agentNameOf(), name, `verstuemmelt: ${name}`);
     }
   } finally {
     await ctx.close();
@@ -234,7 +234,7 @@ test("(b1) fremder Origin -> 403 auf ALLEN drei Schreibrouten, kein Zustandswech
       assert.equal(res.status, HTTP_FORBIDDEN, `nicht gesperrt: ${route.path}`);
       assert.deepEqual(JSON.parse(res.body), { error: "cross_origin_blocked" });
     }
-    assert.equal(ctx.agentNameOf(), DEFAULT_AGENT_NAME, "settings unveraendert");
+    assert.equal(await ctx.agentNameOf(), DEFAULT_AGENT_NAME, "settings unveraendert");
     assert.equal(ctx.privateNumberOf(), null, "keine Nummer geschrieben");
     assert.equal(ctx.billingCalls.length, 0, "kein Geld-Weg beruehrt");
   } finally {
@@ -259,7 +259,7 @@ test("(b3) eigener Origin -> 200 UND tatsaechlicher Zustandswechsel (Positiv-Kon
   try {
     const settingsRes = await postSettings(ctx, { agentName: "Merkur" }, { origin: ctx.eigenerOrigin });
     assert.equal(settingsRes.status, HTTP_OK);
-    assert.equal(ctx.agentNameOf(), "Merkur");
+    assert.equal(await ctx.agentNameOf(), "Merkur");
 
     const numberRes = await request("POST", `${ctx.base}/api/self-service/private-number`, {
       cookie: ctx.cookie,
@@ -291,7 +291,7 @@ test("(b5) CSRF_ENFORCE=false ist der Rueckfall-Hebel: fremder Origin laeuft dur
   try {
     const res = await postSettings(ctx, { agentName: "Merkur" }, { origin: FREMDER_ORIGIN });
     assert.equal(res.status, HTTP_OK);
-    assert.equal(ctx.agentNameOf(), "Merkur", "der Hebel laesst wirklich schreiben");
+    assert.equal(await ctx.agentNameOf(), "Merkur", "der Hebel laesst wirklich schreiben");
   } finally {
     await ctx.close();
   }
