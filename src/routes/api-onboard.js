@@ -210,7 +210,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       aktiv = await store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN);
     } catch (ursache) {
       persistFehler(ursache);
-      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persist_error");
+      aktiv = false;
     }
     if (!aktiv) {
       audit("onboard_retry_denied", req, `tenant=${tenantId} grund=kein_aktiver_subscriber`);
