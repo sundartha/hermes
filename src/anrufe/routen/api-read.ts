@@ -21,7 +21,6 @@ interface Speicher {
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
   leseCallUngebunden: (id: string) => Promise<AnrufSicht | null | undefined>;
-  einstellungenNachladen?: (tenantId: string) => unknown;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -273,17 +272,10 @@ export function makeReadRoutes({
   const router = Router();
   const bereiche = speicherBereiche(store);
 
-  const einstellungenNachladen = (req: Request, _res: Response, next: NextFunction): void => {
-    Promise.resolve(store.einstellungenNachladen?.(requestTenant(req))).then(() => {
-      next();
-    }, next);
-  };
-
   router.get(
     "/api/state",
     internalOnly,
     neuerBegrenzer(),
-    einstellungenNachladen,
     (req, res, next) => {
       const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
       if (!abfrage) return;

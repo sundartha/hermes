@@ -6,13 +6,13 @@ import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
   tenantsForPaymentMethodTypeReconcile,
-  tenantsMitProfilen,
 } from "./zustand/listen.js";
 import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   kaufVermerkSetzen,
   mandantenMitHaengenderNummer,
+  nummerntauschKandidaten,
   unbindOwnPlatformBindings,
 } from "./zustand/nummern.ts";
 import { SKIP_VERMERK_SCHLUESSEL, GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
@@ -78,7 +78,11 @@ function ausfallBereich(speicher) {
     offeneMarkerListe: ueberSql("offeneMarkerListe"),
     holdKandidaten: async (eingabe) =>
       ausfall.holdKandidaten(
-        { ...speicher.load(), numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }) },
+        {
+          ...speicher.load(),
+          tenants: await speicher.mandantenSperren(),
+          numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+        },
         eingabe,
       ),
   };
@@ -87,7 +91,6 @@ function ausfallBereich(speicher) {
 function abgleichBereich(speicher) {
   return {
     zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
-    mandantenMitProfilen: async () => tenantsMitProfilen(speicher.load()),
   };
 }
 
@@ -232,7 +235,7 @@ async function legeAuftragAn(speicher, eingabe) {
 
 function vermerkeKauf(speicher, tenantId, grund) {
   kaufVermerkSetzen(speicher.load(), tenantId, grund);
-  speicher.stammdatenSchreiben?.(tenantId, SKIP_VERMERK_SCHLUESSEL);
+  speicher.stammdatenSchreiben(tenantId, SKIP_VERMERK_SCHLUESSEL);
 }
 
 async function auftragMarkieren(speicher, eingabe) {
@@ -242,7 +245,8 @@ async function auftragMarkieren(speicher, eingabe) {
 
 function nummernBereich(speicher) {
   return {
-    nummerntauschKandidaten: async () => speicher.nummerntauschKandidaten(),
+    nummerntauschKandidaten: async () =>
+      nummerntauschKandidaten({ ...speicher.load(), tenants: await speicher.mandantenSperren() }),
     ersatzNummerAnfordern: async (eingabe) => speicher.ersatzNummerAnfordern(eingabe),
     registrierungAnhaengen: async (numberId, phoneNumberId) =>
       speicher.registrierungAnhaengen(numberId, phoneNumberId),
@@ -302,8 +306,8 @@ function nummernkaufBereich(speicher) {
     registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
     trunkBelegSetzen: async (eingabe) => trunkBelegSetzen(speicher, eingabe),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
-    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
-    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
+    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
+    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),

@@ -82,7 +82,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/mcp/anruf-ergebnis.js",
       "src/mcp/kontext.js",
       "src/self-service-routes.js",
-      "src/store/greeting-notice-migration.js",
       "src/telephony/outbound-gates.ts",
     ],
     meldung:

@@ -8,7 +8,7 @@ process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-tausch-id-offen";
 
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makePgTestStore } = await import("../pg-helpers.js");
+const { makePgTestStore, legeMandantAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
@@ -52,6 +52,7 @@ async function mitAlterNummer() {
   const { store } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: TENANT, status: "active" });
+  await legeMandantAn(store, TENANT);
   state.numbers.push({
     id: `num_${TENANT}`,
     tenantId: TENANT,

@@ -12,13 +12,16 @@ import {
 } from "../helpers.js";
 import { hashEmail } from "../../src/util.ts";
 import { maskNumber } from "../../src/util.ts";
-import { makeDefaultState, updateSettings } from "../../src/store/state-ops.js";
-import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+
+const PROFILE_LESEN = `SELECT tenant_id, data FROM profile`;
+const alsProfilMap = ({ rows }) => Object.fromEntries(rows.map((zeile) => [zeile.tenant_id, zeile.data]));
+const profileImDienst = async (srv) => alsProfilMap(await srv.sql(PROFILE_LESEN));
+const profileInDerDatenbank = async (db) => alsProfilMap(await db.query(PROFILE_LESEN));
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -177,17 +180,17 @@ test("pro-Nutzer-Stundenlimit: Profil kann nur senken (min global/profil)", asyn
   }
 });
 
-test("(e) updateSettings({profiles}) aendert die Profile nicht", () => {
-  const state = makeDefaultState();
-  state.settings[BOOTSTRAP_TENANT_ID] = defaultSettings();
-  state.profiles = { "carol@team.test": { unrestricted: false } };
-  const { changed } = updateSettings(state, BOOTSTRAP_TENANT_ID, {
+test("(e) updateSettings({profiles}) aendert die Profile nicht", async () => {
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [BOOTSTRAP_TENANT_ID, JSON.stringify({ unrestricted: false })]);
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     profiles: { "evil@x": { unrestricted: true } },
     evil: "x",
   });
   assert.equal(changed.includes("profiles"), false, "settings darf keinen profiles-Key uebernehmen");
-  assert.equal("evil@x" in state.profiles, false, "settings darf kein Profil anlegen");
-  assert.deepEqual(state.profiles, { "carol@team.test": { unrestricted: false } });
+  const profile = await profileInDerDatenbank(db);
+  assert.equal("evil@x" in profile, false, "settings darf kein Profil anlegen");
+  assert.deepEqual(profile, { [BOOTSTRAP_TENANT_ID]: { unrestricted: false } });
 });
 
 test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
@@ -206,7 +209,7 @@ test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
   });
   try {
     await ctx.test("Profilspeicher bleibt leer: PROFILES_JSON legt kein Profil fuer t_persist an", async () => {
-      const { profiles } = await srv.leseSpeicher();
+      const profiles = await profileImDienst(srv);
       assert.equal(profiles.t_persist, undefined, "PROFILES_JSON darf kein Profil fuer t_persist anlegen");
       assert.deepEqual(profiles, {}, "der Profilspeicher ist leer wie ohne PROFILES_JSON");
     });
@@ -225,7 +228,7 @@ test("PROFILES_JSON seedet Profile beim Start", async (ctx) => {
 test("PROFILES_JSON kaputt -> Start crasht nicht, Store bleibt leer", async () => {
   const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, PROFILES_JSON: "{kein json" } });
   try {
-    assert.deepEqual((await srv.leseSpeicher()).profiles, {});
+    assert.deepEqual(await profileImDienst(srv), {});
     const hinweise = hinweiseZu(srv.stdout, "PROFILES_JSON");
     assert.equal(hinweise.length, 1, `genau eine Hinweiszeile zu PROFILES_JSON erwartet, gefunden:\n${hinweise.join("\n")}`);
     assert.match(hinweise[0], /nicht mehr gelesen/, "auch bei kaputtem JSON sagt der Start, dass PROFILES_JSON nicht mehr gelesen wird");

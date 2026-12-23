@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import express from "express";
 import {
   BOOTSTRAP_TENANT_ID,
-  einstellungenNachladenVon,
   makePgStore,
   pgliteAlsRolleOhneSuperuser,
   warteBis,
@@ -27,7 +26,6 @@ const TENANT_ID = "t_sub-einstellungen-lesen";
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const HTTP_OK = 200;
-const GLEICHZEITIGE_ANRUFE = 5;
 const BOOT_NUMMER = "+15005550006";
 const ANRUFER = "+4915112345678";
 const OWNER_NAME = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
@@ -51,15 +49,10 @@ function runnerFuer(db, vorQuery = async () => {}) {
   return { withClient: (fn) => fn(client) };
 }
 
-const mitFassade = (store) =>
-  Object.assign(store, {
-    einstellungenNachladen: (tenantId) => einstellungenNachladenVon(store.load(), tenantId),
-  });
-
 async function instanz(runner, optionen) {
   const store = makePgStore(runner, optionen);
   await store.init();
-  return mitFassade(store);
+  return store;
 }
 
 const sprache = async (store) => (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings.agentName;
@@ -199,7 +192,6 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
 
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   await a.drainFlushes();
-  await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID);
 
   assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
 });
@@ -266,31 +258,6 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
     log.wiederherstellen();
   }
   assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowBankData, true, "nach dem Haenger heilt der Stand");
-});
-
-test("Kriterium 10: bei fuenf gleichzeitigen Eingaengen desselben Mandanten liest B hoechstens einmal zugleich", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  let zugleich = 0;
-  let hoechstens = 0;
-  let lesungen = 0;
-  const runner = runnerFuer(db, async (text) => {
-    if (!/FROM settings WHERE/.test(text)) return;
-    lesungen += 1;
-    zugleich += 1;
-    hoechstens = Math.max(hoechstens, zugleich);
-    await new Promise((fertig) => setImmediate(fertig));
-    zugleich -= 1;
-  });
-  const b = await instanz(runner);
-  const vorher = lesungen;
-
-  const ergebnisse = await Promise.all(
-    Array.from({ length: GLEICHZEITIGE_ANRUFE }, () => b.einstellungenNachladen(BOOTSTRAP_TENANT_ID)),
-  );
-
-  assert.deepEqual(ergebnisse, Array(GLEICHZEITIGE_ANRUFE).fill(true));
-  assert.equal(hoechstens, 1);
-  assert.ok(lesungen - vorher >= 1 && lesungen - vorher < GLEICHZEITIGE_ANRUFE, "Anfragen teilen sich das Lesen");
 });
 
 test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Felder gegen den Stand der Datenbank", async () => {

@@ -14,14 +14,14 @@ test("AL-P10-14 updateSettings: Admin-Pfad schreibt true, Nicht-Boolean wird ver
   const { store } = await makePgTestStore();
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
   assert.ok(changed.includes("allowResearch"), "Key ist in der updateSettings-Whitelist");
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].allowResearch, true);
+  assert.equal((await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowResearch, true);
 
   const { changed: changedGarbage } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     allowResearch: "ja",
   });
   assert.ok(!changedGarbage.includes("allowResearch"), "Nicht-Boolean wird abgelehnt (Typcheck)");
   assert.equal(
-    store.load().settings[BOOTSTRAP_TENANT_ID].allowResearch,
+    (await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowResearch,
     true,
     "vorheriger Wert bleibt stehen",
   );
@@ -36,7 +36,7 @@ test("AL-P10-15 selfServicePatch: allowResearch landet in rejected, nie in clean
 test("AL-P10-16 pg: allowResearch ueberlebt Flush + Hydrierung (Reopen)", async () => {
   const { store, runner } = await makePgTestStore();
   assert.equal(
-    store.load().settings[BOOTSTRAP_TENANT_ID].allowResearch,
+    (await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowResearch,
     false,
     "frischer Owner-Bucket traegt den Default false",
   );
@@ -47,7 +47,7 @@ test("AL-P10-16 pg: allowResearch ueberlebt Flush + Hydrierung (Reopen)", async 
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
-    reopened.load().settings[BOOTSTRAP_TENANT_ID].allowResearch,
+    (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.allowResearch,
     true,
     "true ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
   );
