@@ -206,8 +206,7 @@ At the end, say goodbye in one sentence and then call end_call.`,
       "NEVER quote verbatim what the other person said, and do not mention names, " +
       "numbers or details that the decision does not need. " +
       "An answer is NOT guaranteed: if none arrives, decide within your mandate " +
-      "or record the request as a message. " +
-      "If your task covers the question, decide yourself and do NOT call this tool.",
+      "or record the request as a message.",
     getConsultQuestionParam: "The factual question, in your own words, without any verbatim quote",
     lookUpDescription:
       "Looks up ONE short factual question and adds the result to your BACKGROUND. " +

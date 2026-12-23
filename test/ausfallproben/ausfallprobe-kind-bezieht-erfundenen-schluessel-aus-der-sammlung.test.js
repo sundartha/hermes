@@ -6,7 +6,6 @@ import { kindUmgebung } from "../../scripts/ausfallproben/hermes-kind.mjs";
 const UMGEBUNG = kindUmgebung({
   weicheUrl: "http://127.0.0.1:1",
   datenVerzeichnis: "/tmp/ausfallprobe-daten",
-  port: 4000,
   datenbankUrl: "postgres://ausfallprobe@127.0.0.1:5432/ausfallprobe_platzhalter",
 });
 
