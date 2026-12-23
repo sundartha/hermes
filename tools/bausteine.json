@@ -33,12 +33,12 @@
         "src/lebenszeichen.js",
         "src/lebenszeichen-regeln.js",
         "src/app.js",
-        "src/boot-guard.ts",
+        "src/wiring/web-login.js",
         "src/mcp-server.js",
         "src/process-guards.js",
         "src/mail-boot-probe.js"
       ],
-      "eingaenge": ["src/boot-guard.ts"],
+      "eingaenge": [],
       "nutzt": [],
       "fachlogik": [
         "^src/lebenszeichen-regeln\\.[jt]s$"
@@ -83,8 +83,8 @@
     {
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
-      "quellen": ["src/config.ts", "src/konfiguration/"],
-      "eingaenge": ["src/config.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
+      "quellen": ["src/config.ts", "src/konfiguration/", "src/boot-guard.ts"],
+      "eingaenge": ["src/config.ts", "src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
       "nutzt": []
     },
     {
@@ -177,17 +177,15 @@
     },
     {
       "baustein": "betrieb",
-      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe) und Eingabeprüfung.",
+      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe).",
       "quellen": [
         "src/routes/api-deploy-info.js",
         "src/routes/bearer-schluessel.js",
         "src/routes/intern-anrufe-laufend.js",
         "src/routes/intern-anrufpause.js",
-        "src/routes/intern-status.js",
-        "src/routes/_validation.ts"
+        "src/routes/intern-status.js"
       ],
       "eingaenge": [
-        "src/routes/_validation.ts",
         "src/routes/bearer-schluessel.js",
         "src/routes/intern-anrufe-laufend.js",
         "src/routes/intern-anrufpause.js",
@@ -258,7 +256,7 @@
         "src/workos-management.js",
         "src/orphan-account-reconcile.js",
         "src/portal-pool.js",
-        "src/wiring/",
+        "src/wiring/session-aufbewahrung.ts",
         "src/routes/_tenant.js"
       ],
       "eingaenge": [
@@ -266,7 +264,7 @@
         "src/request-tenant.js",
         "src/routes/_tenant.js"
       ],
-      "nutzt": ["telefonie"]
+      "nutzt": []
     },
     {
       "baustein": "selbstbedienung",
@@ -279,7 +277,8 @@
         "src/newsletter-recipients.ts",
         "src/onboard-guard.js",
         "src/geo/",
-        "src/routes/api-onboard.js"
+        "src/routes/api-onboard.js",
+        "src/routes/_validation.ts"
       ],
       "eingaenge": [
         "src/cookie-consent-log.js",
@@ -385,14 +384,10 @@
     }
   ],
   "altlast": [
-    { "von": "anmeldung", "nach": "abrechnung" },
     { "von": "anmeldung", "nach": "selbstbedienung" },
-    { "von": "anmeldung", "nach": "start" },
     { "von": "basis", "nach": "konfiguration" },
     { "von": "basis", "nach": "sperrdaten" },
-    { "von": "konfiguration", "nach": "start" },
-    { "von": "posteingang", "nach": "anrufe" },
-    { "von": "selbstbedienung", "nach": "betrieb" }
+    { "von": "posteingang", "nach": "anrufe" }
   ],
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
