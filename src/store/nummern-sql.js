@@ -16,13 +16,13 @@ import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
-const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
+export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
 const LOGIN_SETZEN = ", idp_subject = COALESCE(idp_subject, $4)";
 const anmeldeVermerkSql = (login) => `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3${login}
   WHERE id = $1 RETURNING idp_subject, number_provision_skip_reason, number_provision_skip_at`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
-const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
-const PLATTFORM_LEBENDE_SQL = `SELECT (nummern_lebend_gesamt() - (SELECT count(*) FROM number WHERE id = $1 AND status <> ALL($2)))::int AS anzahl`;
+export const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
+export const PLATTFORM_LEBENDE_SQL = `SELECT (nummern_lebend_gesamt() - (SELECT count(*) FROM number WHERE id = $1 AND status <> ALL($2)))::int AS anzahl`;
 const NUMMER_SQL = `INSERT INTO number (id, tenant_id, provider, status, country)
   VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`;
 const STARTNUMMER_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, country)
@@ -48,10 +48,10 @@ const AUFTRAG_MARKIEREN_SQL = `UPDATE provisioning_job SET status = $3, last_err
 const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_aller_mandanten() WHERE status <> $1`;
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
-const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
+export const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
 const AKTIVE_SPERREN_SQL = `SELECT id FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' FOR UPDATE`;
-const SPUR_LESEN_SQL = `SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}' AND idempotency_key = $2`;
-const SPUR_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at)
+export const SPUR_LESEN_SQL = `SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}' AND idempotency_key = $2`;
+export const SPUR_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at)
   VALUES ($1, $2, $3, '${NUMBER_SWAP_JOB}', '${PROVISIONING_JOB_STATUS.DONE}', $4, 1, $5)`;
 const REGISTRIERUNG_SQL = `UPDATE number SET provider_agent_phone_number_id = $3
   WHERE tenant_id = $1 AND id = $2 AND provider_agent_phone_number_id IS NULL RETURNING *`;
