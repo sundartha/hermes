@@ -16,10 +16,11 @@ process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-kauf-aufgegeben";
 
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
-const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { speicher } = await oeffneFassadeAufPglite();
+const { legeNummernAn, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { kaufAn } = await import("./kauf-hilfen.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+const kaufe = kaufAn(speicher);
 const { NUMBER_STATUS } = speicher;
 
 const AUFGEGEBEN_ZAEHLER = "hermes.number_order.given_up";
@@ -30,23 +31,12 @@ const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const TENANT = "t_kauf_aufgegeben";
 const STILL = { log: () => {}, warn: () => {} };
 
-function angefragteNummer(numberId) {
-  const state = speicher.load();
-  if (!state.tenants.some((tenant) => tenant.id === TENANT)) state.tenants.push({ id: TENANT, status: "active" });
-  state.numbers.push({
-    id: numberId,
-    e164: null,
-    tenantId: TENANT,
-    provider: "telnyx",
-    country: "US",
-    language: "en",
-    status: NUMBER_STATUS.PROVISIONING,
-    providerNumberId: null,
-  });
-  return state;
-}
+const angefragteNummer = (numberId) =>
+  db.transaction((transaktion) =>
+    legeNummernAn(transaktion, { numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING, country: "US" }] }),
+  );
 
-const nummerVon = (state, numberId) => state.numbers.find((nummer) => nummer.id === numberId);
+const nummerVon = async (numberId) => (await speicher.nummernbildVon(TENANT)).numbers.find((nummer) => nummer.id === numberId);
 
 const gescheitert = (numberId, anzahl) =>
   Array.from({ length: anzahl }, (_, stelle) => ({
@@ -55,15 +45,11 @@ const gescheitert = (numberId, anzahl) =>
     e164: KANDIDATEN[stelle],
   }));
 
-async function kaufLauf(telnyx, state, numberId) {
+async function kaufLauf(telnyx, numberId) {
   let ergebnis;
   await mitKurzerFrist(() =>
     withFetch(telnyx.fetchImpl, async () => {
-      ergebnis = await handleProvisionJob(
-        state,
-        { payload: { numberId } },
-        { provisioner: numberProvisioning(), logger: STILL, opts: ARGS },
-      ).then(
+      ergebnis = await kaufe({ numberId, tenantId: TENANT }, { provisioner: numberProvisioning(), logger: STILL, opts: ARGS }).then(
         (wert) => ({ wert }),
         (fehler) => ({ fehler }),
       );
@@ -100,7 +86,7 @@ async function mitMessung(lauf) {
 
 test("Drei Bestellungen der Kundenreferenz sind bei Telnyx gescheitert: kein vierter Kauf, Nummer failed mit Kennzeichnung Kauf aufgegeben, Zähler steigt um 1", async () => {
   await mitMessung(async (messung) => {
-    const state = angefragteNummer("num_drei_gescheitert");
+    await angefragteNummer("num_drei_gescheitert");
     const telnyx = telnyxMitBestellungen({
       e164: KANDIDATEN[0],
       kandidaten: KANDIDATEN,
@@ -108,15 +94,15 @@ test("Drei Bestellungen der Kundenreferenz sind bei Telnyx gescheitert: kein vie
     });
     const vorher = await aufgegebenGezaehlt(messung);
 
-    await kaufLauf(telnyx, state, "num_drei_gescheitert");
+    await kaufLauf(telnyx, "num_drei_gescheitert");
 
     assert.equal(telnyx.bestellungen.length, 0, "nach drei gescheiterten Bestellungen der Kundenreferenz bestellt Hermes kein viertes Mal");
-    const nummer = nummerVon(state, "num_drei_gescheitert");
+    const nummer = await nummerVon("num_drei_gescheitert");
     assert.equal(nummer.status, NUMBER_STATUS.FAILED);
     assert.ok(nummer.kaufAufgegebenAt, "der Nummernsatz trägt die Kennzeichnung Kauf aufgegeben");
     assert.equal(await aufgegebenGezaehlt(messung), vorher + 1, `${AUFGEGEBEN_ZAEHLER} steigt beim Aufgeben um genau 1`);
 
-    await kaufLauf(telnyx, state, "num_drei_gescheitert");
+    await kaufLauf(telnyx, "num_drei_gescheitert");
     assert.equal(telnyx.bestellungen.length, 0, "ein weiterer Lauf für die aufgegebene Nummer kauft nicht");
   });
 });
@@ -129,7 +115,7 @@ for (const [beiTelnyxGescheitert, erwarteteBestellungen] of [
   test(`${beiTelnyxGescheitert} Bestellungen bei Telnyx gescheitert, jede neue wird sofort abgelehnt: Hermes bestellt ${erwarteteBestellungen}-mal mit der Kundenreferenz und gibt nach der dritten gescheiterten auf`, async () => {
     await mitMessung(async (messung) => {
       const numberId = `num_abgelehnt_${beiTelnyxGescheitert}`;
-      const state = angefragteNummer(numberId);
+      await angefragteNummer(numberId);
       const telnyx = telnyxMitBestellungen({
         e164: KANDIDATEN[0],
         kandidaten: KANDIDATEN,
@@ -138,7 +124,7 @@ for (const [beiTelnyxGescheitert, erwarteteBestellungen] of [
       telnyx.bestellantwort = BESTELLANTWORT.ABGELEHNT;
       const vorher = await aufgegebenGezaehlt(messung);
 
-      await kaufLauf(telnyx, state, numberId);
+      await kaufLauf(telnyx, numberId);
 
       assert.equal(
         telnyx.bestellungen.length,
@@ -149,7 +135,7 @@ for (const [beiTelnyxGescheitert, erwarteteBestellungen] of [
         telnyx.bestellungen.every((bestellung) => bestellung.koerper.customer_reference === kundenreferenz(numberId)),
         "jede Bestellung trägt die Kundenreferenz der Nummer",
       );
-      const nummer = nummerVon(state, numberId);
+      const nummer = await nummerVon(numberId);
       assert.equal(nummer.status, NUMBER_STATUS.FAILED);
       assert.ok(nummer.kaufAufgegebenAt, "der Nummernsatz trägt die Kennzeichnung Kauf aufgegeben");
       assert.equal(await aufgegebenGezaehlt(messung), vorher + 1, `${AUFGEGEBEN_ZAEHLER} steigt beim Aufgeben um genau 1`);
@@ -159,25 +145,25 @@ for (const [beiTelnyxGescheitert, erwarteteBestellungen] of [
 
 test("Nur das Aufgeben nach drei gescheiterten Bestellungen kennzeichnet und zählt: eine leere Suche lässt die Nummer failed ohne Kennzeichnung und ohne Zähler", async () => {
   await mitMessung(async (messung) => {
-    const leer = angefragteNummer("num_leere_suche");
+    await angefragteNummer("num_leere_suche");
     const ohneKandidaten = telnyxMitBestellungen({ e164: KANDIDATEN[0], kandidaten: [] });
     const vorher = await aufgegebenGezaehlt(messung);
 
-    await kaufLauf(ohneKandidaten, leer, "num_leere_suche");
+    await kaufLauf(ohneKandidaten, "num_leere_suche");
 
-    assert.equal(nummerVon(leer, "num_leere_suche").status, NUMBER_STATUS.FAILED);
-    assert.ok(!nummerVon(leer, "num_leere_suche").kaufAufgegebenAt, "eine leere Suche ist kein Aufgeben des Kaufs");
+    assert.equal((await nummerVon("num_leere_suche")).status, NUMBER_STATUS.FAILED);
+    assert.ok(!(await nummerVon("num_leere_suche")).kaufAufgegebenAt, "eine leere Suche ist kein Aufgeben des Kaufs");
     assert.equal(await aufgegebenGezaehlt(messung), vorher, "eine leere Suche zählt nicht als aufgegebener Kauf");
 
-    const aufgegeben = angefragteNummer("num_nach_leerer_suche");
+    await angefragteNummer("num_nach_leerer_suche");
     const telnyx = telnyxMitBestellungen({
       e164: KANDIDATEN[0],
       kandidaten: KANDIDATEN,
       vorhandene: gescheitert("num_nach_leerer_suche", GESCHEITERTE_BESTELLUNGEN_BIS_AUFGABE),
     });
-    await kaufLauf(telnyx, aufgegeben, "num_nach_leerer_suche");
+    await kaufLauf(telnyx, "num_nach_leerer_suche");
 
-    assert.ok(nummerVon(aufgegeben, "num_nach_leerer_suche").kaufAufgegebenAt, "drei gescheiterte Bestellungen kennzeichnen den Nummernsatz");
+    assert.ok((await nummerVon("num_nach_leerer_suche")).kaufAufgegebenAt, "drei gescheiterte Bestellungen kennzeichnen den Nummernsatz");
     assert.equal(await aufgegebenGezaehlt(messung), vorher + 1, "Kennzeichnung und Zähler entstehen nur zusammen");
   });
 });
@@ -190,7 +176,7 @@ for (const stoerungsstatus of [HTTP_ZU_VIELE_ANFRAGEN, HTTP_SERVERFEHLER, HTTP_D
   test(`Telnyx antwortet auf die Bestellung mit ${stoerungsstatus}: kein zweiter Kandidat, Nummer bleibt provisioning, kein Aufgeben und kein Zähler`, async () => {
     await mitMessung(async (messung) => {
       const numberId = `num_stoerung_${stoerungsstatus}`;
-      const state = angefragteNummer(numberId);
+      await angefragteNummer(numberId);
       const telnyx = telnyxMitBestellungen({
         e164: KANDIDATEN[0],
         kandidaten: KANDIDATEN,
@@ -200,10 +186,10 @@ for (const stoerungsstatus of [HTTP_ZU_VIELE_ANFRAGEN, HTTP_SERVERFEHLER, HTTP_D
       telnyx.stoerungsstatus = stoerungsstatus;
       const vorher = await aufgegebenGezaehlt(messung);
 
-      await kaufLauf(telnyx, state, numberId);
+      await kaufLauf(telnyx, numberId);
 
       assert.equal(telnyx.bestellungen.length, 1, `nach ${stoerungsstatus} bestellt Hermes im selben Lauf keinen weiteren Kandidaten`);
-      const nummer = nummerVon(state, numberId);
+      const nummer = await nummerVon(numberId);
       assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING, `nach ${stoerungsstatus} bleibt die Nummer provisioning`);
       assert.ok(!nummer.kaufAufgegebenAt, `${stoerungsstatus} zählt nicht als gescheiterte Bestellung`);
       assert.equal(await aufgegebenGezaehlt(messung), vorher, `${stoerungsstatus} erhöht ${AUFGEGEBEN_ZAEHLER} nicht`);
@@ -213,20 +199,20 @@ for (const stoerungsstatus of [HTTP_ZU_VIELE_ANFRAGEN, HTTP_SERVERFEHLER, HTTP_D
 
 test("Telnyx legt die Bestellung trotz 503 an: der nächste Anstoß findet sie über die Kundenreferenz und kauft nicht ein zweites Mal", async () => {
   const numberId = "num_angelegt_trotz_stoerung";
-  const state = angefragteNummer(numberId);
+  await angefragteNummer(numberId);
   const telnyx = telnyxMitBestellungen({ e164: KANDIDATEN[0], kandidaten: KANDIDATEN });
   telnyx.bestellantwort = BESTELLANTWORT.STOERUNG;
   telnyx.angelegtTrotzStoerung = true;
 
-  await kaufLauf(telnyx, state, numberId);
+  await kaufLauf(telnyx, numberId);
   assert.equal(telnyx.bestellungen.length, 1, "nach 503 bestellt Hermes im selben Lauf keinen weiteren Kandidaten");
-  assert.equal(nummerVon(state, numberId).status, NUMBER_STATUS.PROVISIONING, "nach 503 bleibt die Nummer provisioning");
+  assert.equal((await nummerVon(numberId)).status, NUMBER_STATUS.PROVISIONING, "nach 503 bleibt die Nummer provisioning");
 
   telnyx.bestellantwort = BESTELLANTWORT.OK;
-  await kaufLauf(telnyx, state, numberId);
+  await kaufLauf(telnyx, numberId);
 
   assert.equal(telnyx.bestellungen.length, 1, "es gibt genau eine Bestellung");
-  const nummer = nummerVon(state, numberId);
+  const nummer = await nummerVon(numberId);
   assert.equal(nummer.status, NUMBER_STATUS.ACTIVE, "der nächste Anstoß übernimmt die trotz 503 angelegte Bestellung");
   assert.equal(nummer.e164, KANDIDATEN[0]);
 });

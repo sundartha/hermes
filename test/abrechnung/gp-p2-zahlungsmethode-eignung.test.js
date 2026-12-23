@@ -4,16 +4,13 @@ import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/eingang.ts";
 import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
-import { provisionNumber } from "../../src/nummern/eingang.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { nummerZumKaufen } from "../nummern/kauf-hilfen.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import {
-  makeDefaultState,
   registerTenant,
-  requestNumber,
   setTenantStripe,
-  findNumber,
 } from "../../src/store/state-ops.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -189,33 +186,24 @@ test("GP-P2: der Typ ueberlebt Flush und frische Hydrierung (Schema + flushTenan
   });
 });
 
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const ZAHLUNGSARTEN = ["card", "klarna", "link", "xyz_wallet", null];
 
-function tenantMitZahlungsmethode(zustand, { id, paymentMethodType }) {
-  registerTenant(zustand, id);
-  setTenantStripe(zustand, id, {
-    customerId: `cus_${id}`,
-    paymentMethodId: `pm_${id}`,
-    paymentMethodType,
-  });
-  return requestNumber(zustand, { tenantId: id, ...CAPS }).wert.number;
-}
-
-async function provisioniere({ zustand, number, billing, prov }) {
-  const ausgang = await provisionNumber(zustand, { provisioner: prov, billing }, { numberId: number.id, ...ARGS }).catch((fehler) => fehler);
-  return { ausgang, status: findNumber(zustand, number.id).status };
+async function kaufeMitZahlungsmethode(tenantId, stripe, { billing, prov }) {
+  const { store, kaufen, nummer } = await nummerZumKaufen({ tenantId });
+  await store.setTenantStripe(tenantId, stripe);
+  const ausgang = await kaufen({ provisioner: prov, billing, opts: ARGS }).catch((fehler) => fehler);
+  return { ausgang, status: (await nummer()).status };
 }
 
 for (const paymentMethodType of ZAHLUNGSARTEN) {
   test(`GP-P2: Zahlungsart ${String(paymentMethodType)} kauft die Nummer ohne Geld-Aufruf, Nummer ACTIVE`, async () => {
-    const zustand = makeDefaultState();
-    const number = tenantMitZahlungsmethode(zustand, { id: `t_${String(paymentMethodType)}`, paymentMethodType });
+    const tenantId = `t_${String(paymentMethodType)}`;
+    const stripe = { customerId: `cus_${tenantId}`, paymentMethodId: `pm_${tenantId}`, paymentMethodType };
     const billing = fakeBilling();
     const prov = fakeProvisioner();
 
-    const { ausgang, status } = await provisioniere({ zustand, number, billing, prov });
+    const { ausgang, status } = await kaufeMitZahlungsmethode(tenantId, stripe, { billing, prov });
 
     assert.equal(status, NUMBER_STATUS.ACTIVE, `Zahlungsart ${String(paymentMethodType)} bekommt eine aktive Nummer (${String(ausgang?.message)})`);
     assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
@@ -224,13 +212,9 @@ for (const paymentMethodType of ZAHLUNGSARTEN) {
 }
 
 test("GP-P2: ohne hinterlegtes Zahlungsmittel kauft der Nummernkauf trotzdem, Nummer ACTIVE", async () => {
-  const zustand = makeDefaultState();
-  registerTenant(zustand, "t_ohne");
-  setTenantStripe(zustand, "t_ohne", { customerId: "cus_ohne", paymentMethodId: null });
-  const number = requestNumber(zustand, { tenantId: "t_ohne", ...CAPS }).wert.number;
   const billing = fakeBilling();
 
-  const { ausgang, status } = await provisioniere({ zustand, number, billing, prov: fakeProvisioner() });
+  const { ausgang, status } = await kaufeMitZahlungsmethode("t_ohne", { customerId: "cus_ohne", paymentMethodId: null }, { billing, prov: fakeProvisioner() });
 
   assert.equal(status, NUMBER_STATUS.ACTIVE, `die Nummer haengt nicht an einer hinterlegten Karte (${String(ausgang?.message)})`);
   assert.deepEqual(billing.log, []);
