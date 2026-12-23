@@ -16,7 +16,6 @@ import {
   zugangsFingerabdruck,
 } from "../../src/begriffe/inbound-path-decision.ts";
 import {
-  clearNumberElInboundTrunkBeleg,
   findNumber,
   makeDefaultState,
   markNumberElInboundTrunkBelegt,
@@ -342,9 +341,15 @@ function sweepStore(numbers) {
   return {
     state,
     load: () => state,
-    alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
-    markNumberElInboundTrunkBelegt: (numberId, eingabe) => markNumberElInboundTrunkBelegt(state, numberId, eingabe),
-    clearNumberElInboundTrunkBeleg: (numberId) => clearNumberElInboundTrunkBeleg(state, numberId),
+    aktiveNummern: async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE),
+    trunkBelegSetzen: async ({ numberId, nowIso, zugangFp }) => {
+      markNumberElInboundTrunkBelegt(state, numberId, { nowIso, zugangFp });
+    },
+    trunkBelegLoeschen: async ({ numberId }) => {
+      const nummer = findNumber(state, numberId);
+      delete nummer.elInboundTrunkBelegtAt;
+      delete nummer.elInboundTrunkZugangFp;
+    },
   };
 }
 

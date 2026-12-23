@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { markNumberElInboundTrunkBelegtImZustand, speicherBereiche } from "../../src/store.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_nr_a";
@@ -57,7 +58,7 @@ test("Registrierungskennung und Trunk-Beleg einer Instanz stehen nach dem Speich
   const { a, zeile } = await zweiInstanzen();
   await aktivieren(a);
   nummerVon(a).providerAgentPhoneNumberId = "phnum_1";
-  a.markNumberElInboundTrunkBelegt(NUMMER, { nowIso: "2026-11-01T10:00:00.000Z", zugangFp: "fp_1" });
+  markNumberElInboundTrunkBelegtImZustand(a.load(), NUMMER, { nowIso: "2026-11-01T10:00:00.000Z", zugangFp: "fp_1" });
   await a.save();
   const stand = await zeile();
   assert.equal(stand.provider_agent_phone_number_id, "phnum_1");
@@ -68,10 +69,9 @@ test("Registrierungskennung und Trunk-Beleg einer Instanz stehen nach dem Speich
 test("Der Trunk-Beleg wird beim Loeschen in der Zeile geleert", async () => {
   const { a, zeile } = await zweiInstanzen();
   await aktivieren(a);
-  a.markNumberElInboundTrunkBelegt(NUMMER, { nowIso: "2026-11-01T10:00:00.000Z", zugangFp: "fp_1" });
+  markNumberElInboundTrunkBelegtImZustand(a.load(), NUMMER, { nowIso: "2026-11-01T10:00:00.000Z", zugangFp: "fp_1" });
   await a.save();
-  a.clearNumberElInboundTrunkBeleg(NUMMER);
-  await a.save();
+  await speicherBereiche(a).nummern.trunkBelegLoeschen({ tenantId: MANDANT, numberId: NUMMER });
   const stand = await zeile();
   assert.equal(stand.el_inbound_trunk_belegt_at, null);
   assert.equal(stand.el_inbound_trunk_zugang_fp, null);

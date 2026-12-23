@@ -7,12 +7,14 @@ import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
+import { SWEEP_FEHLER, SWEEP_FINGERABDRUCK, passendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
 const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const ABLEHNUNG = "Testaufbau: Nummer gesperrt";
 const NUMMER_ANLEGEN = /^INSERT INTO number/;
+const NUMMER_AENDERN = /^\s*UPDATE\s+number\b/i;
 const ZEITGRENZE_MS = 120_000;
 
 const db = await neuePglite();
@@ -151,4 +153,50 @@ test("K3: eine abgelehnte Zeile ist kein Haenger, die Verbindung geht in den Poo
 
   assert.deepEqual(freigaben, [null]);
   await db.exec("DROP TRIGGER test_frist_gesperrt ON number;");
+});
+
+test("Haengt das Schreiben eines Trunk-Belegs, meldet der Sweep nach der Frist einen Fehler, die Verbindung wird verworfen und der naechste Sweep schreibt den Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const tenantId = "t_frist_beleg";
+  const e164 = "+12025558372";
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
+  await db.query(
+    `INSERT INTO number (id, tenant_id, e164, provider, status, provider_agent_phone_number_id)
+     VALUES ('num_frist_beleg', $1, $2, 'telnyx', 'active', 'phnum_frist_beleg')`,
+    [tenantId, e164],
+  );
+  const sweepe = () =>
+    sweepeLeitungen({
+      nummern: speicher.speicherBereiche(speicher).nummern,
+      leitungen: { phnum_frist_beleg: () => passendeLeitung(e164) },
+      jetztIso: "2026-12-23T09:30:00.000Z",
+    });
+  const verworfen = () => freigaben.filter((meldung) => meldung !== null);
+  haengtBei = NUMMER_AENDERN;
+  freigaben.length = 0;
+  t.after(haengenLoesen);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  let zeilen = null;
+  const ersterSweep = sweepe().then((ergebnis) => {
+    zeilen = ergebnis;
+    aenderungen.emit("aenderung");
+  });
+  await warteBis(t, { quellen: [aenderungen] }, () => haengende.length > 0 || zeilen !== null);
+  assert.equal(haengende.length, 1, `der Sweep schreibt den Beleg in die Datenbank, stattdessen endete er mit: ${zeilen?.join(" | ")}`);
+  haengtBei = null;
+
+  t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs - 1);
+  await runde();
+  assert.equal(zeilen, null, "vor Ablauf der Frist wartet der Sweep");
+  assert.deepEqual(verworfen(), []);
+
+  t.mock.timers.tick(1);
+  await ersterSweep;
+  assert.equal(zeilen.at(-1), SWEEP_FEHLER);
+  assert.equal(verworfen().length, 1, "die haengende Verbindung geht nicht in den Pool zurueck");
+
+  const zweiter = await sweepe();
+  assert.equal(zweiter.includes(SWEEP_FEHLER), false, zweiter.join(" | "));
+  const { rows } = await db.query("SELECT el_inbound_trunk_zugang_fp AS fingerabdruck FROM number WHERE id = 'num_frist_beleg'");
+  assert.deepEqual(rows, [{ fingerabdruck: SWEEP_FINGERABDRUCK }]);
 });

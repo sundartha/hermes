@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeGracefulShutdown } from "../../src/abschalten.js";
+import { speicherBereiche } from "../../src/store/bereiche.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const KLEINER_BESTAND = 10;
@@ -105,10 +106,9 @@ async function speichern(store) {
   await store.drainFlushes();
 }
 
-async function ueberFassade(store) {
-  const gesetzt = store.markNumberElInboundTrunkBelegt(nummerVon(KUNDE_A), TRUNK_BELEG);
-  assert.equal(gesetzt.changed, true, "die Nummer von Kunde A bekommt den Trunk-Beleg");
-  await gesetzt.geschrieben;
+async function ueberFassade(store, protokoll) {
+  await speicherBereiche(store).nummern.trunkBelegSetzen({ tenantId: KUNDE_A, numberId: nummerVon(KUNDE_A), ...TRUNK_BELEG });
+  assert.equal(schreibtFuer(protokoll, KUNDE_A).length, 1, "die Nummer von Kunde A bekommt den Trunk-Beleg");
 }
 
 function imZustand(store) {
@@ -118,7 +118,7 @@ function imZustand(store) {
 async function abfragenFuerEineNummer(anzahl, aendern = ueberFassade) {
   const { store, protokoll } = await bestand(anzahl);
   protokoll.length = 0;
-  await aendern(store);
+  await aendern(store, protokoll);
   await speichern(store);
   return { protokoll: [...protokoll], kunden: store.load().tenants.map(({ id }) => id) };
 }

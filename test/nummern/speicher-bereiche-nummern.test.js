@@ -32,7 +32,10 @@ test("nummern: jede Bereichsfunktion liefert ein Promise mit Argumenten und Erge
   const { speicher, aufrufe } = attrappe(NUMMERN);
   speicher.load = () => ({ numbers: [] });
   const funktionen = speicherBereiche(speicher).nummern;
-  assert.deepEqual(Object.keys(funktionen), [...NUMMERN.map(([name]) => name), "nummernsicht", "aktiveNummern"]);
+  assert.deepEqual(
+    Object.keys(funktionen).sort(),
+    [...NUMMERN.map(([name]) => name), "nummernsicht", "aktiveNummern", "trunkBelegSetzen", "trunkBelegLoeschen"].sort(),
+  );
   for (const [name, args, ergebnis] of NUMMERN) {
     const antwort = funktionen[name](...args);
     assert.ok(antwort instanceof Promise, name);

@@ -13,13 +13,14 @@ import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite, warteBis } from "..
 import { neuePglite } from "../pglite-helfer.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
-let beleg, ops, makePgStore, NUMBER_STATUS, BOOTSTRAP, pfad;
+let beleg, ops, makePgStore, speicherBereiche, NUMBER_STATUS, BOOTSTRAP, pfad;
 
 before(async () => {
   beleg = await import("../../src/elevenlabs/inbound-trunk-beleg.ts");
   pfad = await import("../../src/begriffe/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
+  ({ speicherBereiche } = await import("../../src/store/bereiche.js"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
@@ -104,19 +105,21 @@ function fakeLogger() {
 
 function fakeStore(numbers, ueberschreibungen = {}) {
   const state = { ...ops.makeDefaultState(), numbers };
-  const aufrufe = { mark: 0, clear: 0 };
+  const aufrufe = { setzen: 0, loeschen: 0 };
   return {
     state,
     aufrufe,
     load: () => state,
-    alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
-    markNumberElInboundTrunkBelegt(numberId, eingabe) {
-      aufrufe.mark += 1;
-      return ops.markNumberElInboundTrunkBelegt(state, numberId, eingabe);
+    aktiveNummern: async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE),
+    async trunkBelegSetzen({ numberId, nowIso, zugangFp }) {
+      aufrufe.setzen += 1;
+      ops.markNumberElInboundTrunkBelegt(state, numberId, { nowIso, zugangFp });
     },
-    clearNumberElInboundTrunkBeleg(numberId) {
-      aufrufe.clear += 1;
-      return ops.clearNumberElInboundTrunkBeleg(state, numberId);
+    async trunkBelegLoeschen({ numberId }) {
+      aufrufe.loeschen += 1;
+      const nummer = ops.findNumber(state, numberId);
+      delete nummer.elInboundTrunkBelegtAt;
+      delete nummer.elInboundTrunkZugangFp;
     },
     ...ueberschreibungen,
   };
@@ -273,20 +276,6 @@ test("IEX-A8-5: markNumberElInboundTrunkBelegt - fehlende Eingaben werfen mit Fu
   );
 });
 
-test("IEX-A8-6: clearNumberElInboundTrunkBeleg - entfernt beide Felder, ohne Beleg changed=false", () => {
-  const state = opsState([
-    nummer({ index: 1, elInboundTrunkBelegtAt: T0_ISO, elInboundTrunkZugangFp: "fp" }),
-    nummer({ index: 2 }),
-  ]);
-  const geloescht = ops.clearNumberElInboundTrunkBeleg(state, "num_a8_1");
-  assert.equal(geloescht.changed, true);
-  assert.equal("elInboundTrunkBelegtAt" in state.numbers[0], false);
-  assert.equal("elInboundTrunkZugangFp" in state.numbers[0], false);
-  assert.equal(ops.clearNumberElInboundTrunkBeleg(state, "num_a8_1").changed, false);
-  assert.equal(ops.clearNumberElInboundTrunkBeleg(state, "num_a8_2").changed, false);
-  assert.equal(ops.clearNumberElInboundTrunkBeleg(state, "num_unbekannt").changed, false);
-});
-
 test("IEX-A8-7: releaseNumber entfernt den Beleg zusammen mit der Registrierung", () => {
   const state = opsState([nummer({ index: 1, elInboundTrunkBelegtAt: T0_ISO, elInboundTrunkZugangFp: "fp" })]);
   const number = ops.releaseNumber(state, "num_a8_1");
@@ -323,51 +312,13 @@ function pgNummer(store, numberId) {
   return store.load().numbers.find((eintrag) => eintrag.id === numberId);
 }
 
-test("IEX-A8-8: pg-Wrapper speichert nur bei Aenderung und die Felder ueberleben einen frischen Start", async () => {
-  const { store, runner } = await makePgTestStore();
-  const numberId = aktiveNummerIn(store.load(), { tenantId: "t_a8_pg_wrapper", e164: didFuer(1) });
-  await store.save();
-  const ohneZaehlung = runner.withClient;
-  let speicherLaeufe = 0;
-  runner.withClient = (arbeit) => {
-    speicherLaeufe += 1;
-    return ohneZaehlung(arbeit);
-  };
-
-  const ergebnis = store.markNumberElInboundTrunkBelegt(numberId, { nowIso: T0_ISO, zugangFp: "fp_wrapper" });
-  assert.equal(ergebnis.changed, true);
-  await store.drainFlushes();
-  assert.equal(speicherLaeufe, 2, "Positiv-Kontrolle: die Aenderung loest den Flush und das gezielte Schreiben aus");
-  const [zeile] = await runner.withClient(async (client) => {
-    const sql = "SELECT el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp FROM number WHERE id = $1";
-    return (await client.query(sql, [numberId])).rows;
-  });
-  assert.equal(zeile.el_inbound_trunk_belegt_at.toISOString(), T0_ISO);
-  assert.equal(zeile.el_inbound_trunk_zugang_fp, "fp_wrapper");
-
-  const vorher = speicherLaeufe;
-  assert.equal(store.markNumberElInboundTrunkBelegt(numberId, { nowIso: T1_ISO, zugangFp: "fp_wrapper" }).changed, false);
-  await store.drainFlushes();
-  assert.equal(speicherLaeufe, vorher, "kein Save ohne Aenderung");
-
-  const frisch = await reopen(runner);
-  const hydriert = pgNummer(frisch, numberId);
-  assert.equal(hydriert.elInboundTrunkBelegtAt, T0_ISO);
-  assert.equal(hydriert.elInboundTrunkZugangFp, "fp_wrapper");
-
-  assert.equal(frisch.clearNumberElInboundTrunkBeleg(numberId).changed, true);
-  await frisch.drainFlushes();
-  const ohneBeleg = pgNummer(await reopen(runner), numberId);
-  assert.equal("elInboundTrunkBelegtAt" in ohneBeleg, false);
-  assert.equal("elInboundTrunkZugangFp" in ohneBeleg, false);
-});
-
 test("IEX-A8-9: pg - Beleg ueberlebt Reopen und Folge-Flush, Clear und Bestand ohne Beleg sind abwesend", async () => {
   const { store, runner } = await makePgTestStore();
   const mitBeleg = aktiveNummerIn(store.load(), { tenantId: "t_a8_pg1", e164: didFuer(1) });
   const ohneBeleg = aktiveNummerIn(store.load(), { tenantId: "t_a8_pg2", e164: didFuer(ZWEITE_NUMMER) });
-  store.markNumberElInboundTrunkBelegt(mitBeleg, { nowIso: T0_ISO, zugangFp: "fp_pg" });
   await store.save();
+  await speicherBereiche(store).nummern.trunkBelegSetzen({ tenantId: "t_a8_pg1", numberId: mitBeleg, nowIso: T0_ISO, zugangFp: "fp_pg" });
+  assert.equal(pgNummer(store, mitBeleg).elInboundTrunkZugangFp, "fp_pg", "die eigene Kopie zieht nach");
 
   const erster = await reopen(runner);
   assert.equal(pgNummer(erster, mitBeleg).elInboundTrunkBelegtAt, T0_ISO, "identischer ISO-String (Millisekunden)");
@@ -381,8 +332,8 @@ test("IEX-A8-9: pg - Beleg ueberlebt Reopen und Folge-Flush, Clear und Bestand o
   assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkBelegtAt, T0_ISO);
   assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkZugangFp, "fp_pg");
 
-  assert.equal(zweiter.clearNumberElInboundTrunkBeleg(mitBeleg).changed, true);
-  await zweiter.save();
+  await speicherBereiche(zweiter).nummern.trunkBelegLoeschen({ tenantId: "t_a8_pg1", numberId: mitBeleg });
+  assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkBelegtAt ?? null, null, "die eigene Kopie zieht nach");
   const dritter = await reopen(runner);
   assert.equal("elInboundTrunkBelegtAt" in pgNummer(dritter, mitBeleg), false);
   assert.equal("elInboundTrunkZugangFp" in pgNummer(dritter, mitBeleg), false);
@@ -547,28 +498,21 @@ test("IEX-A8-13: Hindernis -> genau die Uebersprungen-Zeile, kein GET, keine Sto
   await laeuft;
   assert.deepEqual(logger.zeilen, [{ stufe: "log", zeile: "[el-trunk] sweep uebersprungen grund=zugang_unvollstaendig" }]);
   assert.equal(elRead.abrufe.length, 0);
-  assert.deepEqual(store.aufrufe, { mark: 0, clear: 0 });
+  assert.deepEqual(store.aufrufe, { setzen: 0, loeschen: 0 });
 });
 
 function wirftGeheim() {
   throw new Error(GEHEIMER_FEHLERTEXT);
 }
 
-const WURF_FAELLE = [
-  ["store.alleNummern wirft", { alleNummern: wirftGeheim }],
-  ["store.markNumberElInboundTrunkBelegt wirft", { markNumberElInboundTrunkBelegt: wirftGeheim }],
-];
-
-for (const [label, sabotage] of WURF_FAELLE) {
-  test(`IEX-A8-14: ${label} -> runBootSweep resolved, genau "sweep fehler", kein Fehlertext`, async () => {
-    const store = fakeStore([nummer({ index: 1 })], sabotage);
-    const elRead = fakeElRead({ phnum_a8_1: () => passendeRegistrierung(didFuer(1)) });
-    const { logger, laeuft } = lauf({ store, elRead });
-    await assert.doesNotReject(laeuft);
-    assert.deepEqual(logger.zeilen, [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
-    assert.equal(logger.text().includes(GEHEIMER_FEHLERTEXT), false);
-  });
-}
+test('IEX-A8-14: scheitert das Lesen der aktiven Nummern -> runBootSweep resolved, genau "sweep fehler", kein Fehlertext, kein Abruf', async () => {
+  const store = fakeStore([nummer({ index: 1 })], { aktiveNummern: async () => wirftGeheim() });
+  const elRead = fakeElRead({ phnum_a8_1: () => passendeRegistrierung(didFuer(1)) });
+  const { logger, laeuft } = lauf({ store, elRead });
+  await assert.doesNotReject(laeuft);
+  assert.deepEqual(logger.zeilen, [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
+  assert.deepEqual(elRead.abrufe, []);
+});
 
 test("IEX-A8-15: Log-Hygiene ueber einen Voll-Lauf - kein sipUser, kein Fingerabdruck, keine Nummer, keine Id", async () => {
   const { numbers, elRead } = mischfall();
@@ -655,10 +599,10 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
 });
 
 const SCHREIB_FAELLE = [
-  ["gesetzter Beleg", "markNumberElInboundTrunkBelegt", {}, () => passendeRegistrierung(didFuer(1))],
+  ["gesetzter Beleg", "trunkBelegSetzen", {}, () => passendeRegistrierung(didFuer(1))],
   [
     "geleerter Beleg",
-    "clearNumberElInboundTrunkBeleg",
+    "trunkBelegLoeschen",
     { elInboundTrunkBelegtAt: T0_ISO, elInboundTrunkZugangFp: "fp_alt" },
     () => ({ phone_number: didFuer(1), inbound_trunk: null }),
   ],
@@ -670,21 +614,41 @@ for (const [label, methode, beleg_, antwort] of SCHREIB_FAELLE) {
     const schreiben = new Promise((resolve) => setImmediate(resolve)).then(() => {
       geschrieben = true;
     });
-    const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: () => ({ changed: true, geschrieben: schreiben }) });
+    const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: () => schreiben });
     const { laeuft } = lauf({ store, elRead: fakeElRead({ phnum_a8_1: antwort }) });
     await laeuft;
     assert.equal(geschrieben, true);
   });
 
   test(`IEX-A8-20: ${label} - scheitert das Schreiben des Speichers, meldet der Sweep genau "sweep fehler"`, async () => {
-    const geschrieben = Promise.reject(new Error(GEHEIMER_FEHLERTEXT));
-    const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: () => ({ changed: true, geschrieben }) });
+    const store = fakeStore([nummer({ index: 1, ...beleg_ })], { [methode]: async () => wirftGeheim() });
     const { logger, laeuft } = lauf({ store, elRead: fakeElRead({ phnum_a8_1: antwort }) });
     await assert.doesNotReject(laeuft);
     assert.deepEqual(logger.zeilen.slice(-1), [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
     assert.equal(logger.text().includes(GEHEIMER_FEHLERTEXT), false);
   });
 }
+
+test("IEX-A8-20: scheitert ein Schreiben, waehrend ein anderer Abruf noch laeuft, wird die andere Nummer trotzdem geprueft und beschrieben", async () => {
+  const geschrieben = [];
+  const store = fakeStore([nummer({ index: 1 }), nummer({ index: 2 })], {
+    trunkBelegSetzen: async ({ tenantId, numberId }) => {
+      if (numberId === "num_a8_1") wirftGeheim();
+      geschrieben.push({ tenantId, numberId });
+    },
+  });
+  const elRead = fakeElRead({
+    phnum_a8_1: () => passendeRegistrierung(didFuer(1)),
+    phnum_a8_2: async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return passendeRegistrierung(didFuer(ZWEITE_NUMMER));
+    },
+  });
+  const { logger, laeuft } = lauf({ store, elRead });
+  await laeuft;
+  assert.deepEqual(geschrieben, [{ tenantId: "tenant_a8", numberId: "num_a8_2" }]);
+  assert.deepEqual(logger.zeilen.slice(-1), [{ stufe: "error", zeile: "[el-trunk] sweep fehler" }]);
+});
 
 const SWEEP_KUNDE = "tenant_a8";
 const SWEEP_ANDERER = "tenant_a8_anderer";
@@ -728,7 +692,7 @@ test("IEX-A8-16: der Sweep prueft die laut Datenbank aktiven Nummern, auch die e
   await db.aktiveNummer({ id: "num_a8_neu", tenantId: SWEEP_ANDERER, e164: didFuer(ZWEITE_NUMMER), registrierung: "phnum_a8_neu" });
 
   const elRead = fakeElRead({ phnum_a8_alt: () => passendeRegistrierung(didFuer(1)), phnum_a8_neu: () => passendeRegistrierung(didFuer(ZWEITE_NUMMER)) });
-  const { laeuft } = lauf({ store: b, elRead });
+  const { laeuft } = lauf({ store: speicherBereiche(b).nummern, elRead });
   await laeuft;
   assert.deepEqual(elRead.abrufe, ["phnum_a8_neu"], "geprueft wird genau die Nummer, die laut Datenbank aktiv ist");
 });
