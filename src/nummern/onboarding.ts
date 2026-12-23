@@ -1,12 +1,3 @@
-import {
-  activateNumber,
-  attachNumberRegistration,
-  markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
-  failNumber,
-  kaufAufgeben,
-  setzeMonatspreis,
-  findNumber,
-} from "../store.js";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "../begriffe/nummern-vergabe.ts";
 import { TRUNK_BELEG } from "../elevenlabs/inbound-trunk-beleg.ts";
@@ -15,8 +6,29 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleNummernkaufAufgegeben } from "../utils/betriebsmessung.ts";
 
-type OnboardingState = Parameters<typeof failNumber>[0] & Parameters<typeof activateNumber>[0];
-type OnboardingNumber = ReturnType<typeof activateNumber>;
+export interface KaufNummer {
+  id: string;
+  tenantId: string;
+  status: string;
+  e164: string | null;
+  country?: string | undefined;
+  providerNumberId?: string | null;
+  providerAgentPhoneNumberId?: string | null;
+  monthlyCostCents?: number;
+}
+
+interface Ziel {
+  tenantId: string;
+  numberId: string;
+}
+
+export interface KaufSchreiben {
+  preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null }) => Promise<KaufNummer | null>;
+  nummerAktivieren: (eingabe: Ziel & { e164: string; providerNumberId: string }) => Promise<KaufNummer>;
+  nummerScheitern: (eingabe: Ziel & { lauf: string; aufgegebenAm: string | null }) => Promise<KaufNummer | null>;
+  registrierungSetzen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<KaufNummer>;
+  trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<void>;
+}
 type ProviderPreis = Parameters<typeof monthlyCostCentsForProviderPrice>[0];
 
 interface Kandidat {
@@ -66,13 +78,11 @@ interface OnboardingDeps {
   sipRegistrar?: OnboardingSipRegistrar | null | undefined;
   inboundTrunkSchreiber?: OnboardingInboundTrunkSchreiber | null | undefined;
   logger?: OnboardingLogger;
-  sichern?: ((tenantId: string) => Promise<unknown>) | undefined;
 }
 
-type Sichern = () => Promise<unknown>;
-
 interface ProvisionAuftrag {
-  numberId: string;
+  number: KaufNummer;
+  lauf: string;
   countryCode: string | undefined;
   connectionId?: string | undefined;
   type?: string | undefined;
@@ -80,44 +90,43 @@ interface ProvisionAuftrag {
 
 const PROVISION_SEARCH_LIMIT = 10;
 
-type Nummernsatz = NonNullable<ReturnType<typeof findNumber>>;
-
 interface KaufKontext {
-  state: OnboardingState;
+  nummernkauf: KaufSchreiben;
   deps: OnboardingDeps;
-  number: Nummernsatz;
+  number: KaufNummer;
+  lauf: string;
 }
 
+const zielVon = ({ number }: KaufKontext): Ziel => ({ tenantId: number.tenantId, numberId: number.id });
 
-const sichernFuer = ({ deps, number }: KaufKontext): Sichern => () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
-
-async function sichereVorBestellung(kontext: KaufKontext, { nochNieBestellt }: { nochNieBestellt: boolean }): Promise<void> {
-  const { state, number } = kontext;
+async function scheitere(kontext: KaufKontext, fehler: unknown, aufgegebenAm: string | null = null): Promise<boolean> {
+  const { nummernkauf, deps, number, lauf } = kontext;
   try {
-    await sichernFuer(kontext)();
+    return Boolean(await nummernkauf.nummerScheitern({ ...zielVon(kontext), lauf, aufgegebenAm }));
   } catch (err) {
-    if (nochNieBestellt) failNumber(state, number.id);
-    throw err;
+    (deps.logger ?? console).warn(
+      `[nummern-sichern] FEHLGESCHLAGEN number=${number.id}: ${fehlerText(err)} - Nummer bleibt provisioning, der naechste Lauf nimmt sie auf (Kauffehler: ${fehlerText(fehler)})`,
+    );
+    return false;
   }
 }
 
 const bestellungOffen = (err: unknown) => Reflect.get(Object(err), "bestellungOffen") === true;
 
 async function gibKaufAuf(kontext: KaufKontext): Promise<never> {
-  const { state, deps, number } = kontext;
-  kaufAufgeben(state, number.id, jetztDatum().toISOString());
-  zaehleNummernkaufAufgegeben();
-  (deps.logger ?? console).log(`[nummernkauf-aufgegeben] number=${number.id}`);
-  await sichereFailSoft(sichernFuer(kontext), deps.logger ?? console, number.id);
-  throw new Error(
+  const { deps, number } = kontext;
+  const aufgabe = new Error(
     `provisionNumber: Kauf aufgegeben nach ${String(KAUF_BESTELLUNGEN_JE_LAUF)} gescheiterten Bestellungen (${number.id})`,
   );
+  if (await scheitere(kontext, aufgabe, jetztDatum().toISOString())) {
+    zaehleNummernkaufAufgegeben();
+    (deps.logger ?? console).log(`[nummernkauf-aufgegeben] number=${number.id}`);
+  }
+  throw aufgabe;
 }
 
 async function scheitereOhneAufgabe(kontext: KaufKontext, err: unknown): Promise<never> {
-  const { state, deps, number } = kontext;
-  failNumber(state, number.id);
-  await sichereFailSoft(sichernFuer(kontext), deps.logger ?? console, number.id);
+  await scheitere(kontext, err);
   throw err;
 }
 
@@ -131,20 +140,20 @@ async function bestelleKandidat(kontext: KaufKontext, kandidat: Kandidat, connec
   }
 }
 
-async function merkePreisVorBestellung(kontext: KaufKontext, price: ProviderPreis): Promise<void> {
-  setzeMonatspreis(kontext.state, kontext.number.id, monthlyCostCentsForProviderPrice(price));
-  await sichernFuer(kontext)();
+async function merkePreisVorBestellung(kontext: KaufKontext, price: ProviderPreis): Promise<boolean> {
+  const cents = monthlyCostCentsForProviderPrice(price);
+  return Boolean(await kontext.nummernkauf.preisMerken({ ...zielVon(kontext), lauf: kontext.lauf, cents }));
 }
 
 async function bestelleBisErfolg(
   kontext: KaufKontext,
   { kandidaten, connectionId, gescheitert }: { kandidaten: Kandidat[]; connectionId: string | undefined; gescheitert: number },
-): Promise<OnboardingNumber> {
+): Promise<KaufNummer> {
   let anzahl = gescheitert;
   let letzterFehler: unknown = new Error("provisionNumber: keine Bestellung moeglich");
   for (const kandidat of kandidaten) {
-    pruefeKandidat(kontext, kandidat);
-    await merkePreisVorBestellung(kontext, kandidat.price);
+    await pruefeKandidat(kontext, kandidat);
+    if (!(await merkePreisVorBestellung(kontext, kandidat.price))) return kontext.number;
     const antwort = await bestelleKandidat(kontext, kandidat, connectionId);
     if (antwort.bestellt) return schliesseKaufAb(kontext, antwort.bestellt);
     letzterFehler = antwort.abgelehnt;
@@ -155,15 +164,14 @@ async function bestelleBisErfolg(
 }
 
 export async function provisionNumber(
-  state: OnboardingState,
+  nummernkauf: KaufSchreiben,
   deps: OnboardingDeps,
-  { numberId, countryCode, connectionId, type }: ProvisionAuftrag,
-): Promise<OnboardingNumber> {
-  const number = findNumber(state, numberId);
-  if (!number) throw new Error(`provisionNumber: Nummer ${numberId} nicht gefunden`);
-  const kontext: KaufKontext = { state, deps, number };
+  { number, lauf, countryCode, connectionId, type }: ProvisionAuftrag,
+): Promise<KaufNummer> {
+  const kontext: KaufKontext = { nummernkauf, deps, number, lauf };
+  const referenz = kundenreferenz(number.id);
 
-  const bisher = await deps.provisioner.bestellungenZurReferenz(kundenreferenz(numberId));
+  const bisher = await deps.provisioner.bestellungenZurReferenz(referenz);
   const erfolgreich = bisher.find((bestellung) => bestellung.status === BESTELLSTATUS.ERFOLG);
   if (erfolgreich?.e164 && erfolgreich.providerNumberId)
     return schliesseKaufAb(kontext, { e164: erfolgreich.e164, providerNumberId: erfolgreich.providerNumberId });
@@ -172,8 +180,7 @@ export async function provisionNumber(
   const gescheitert = bisher.filter((bestellung) => bestellung.status === BESTELLSTATUS.GESCHEITERT);
   if (gescheitert.length >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
 
-  await sichereVorBestellung(kontext, { nochNieBestellt: bisher.length === 0 });
-  const kandidaten = await sucheKandidaten(state, numberId, { provisioner: deps.provisioner, countryCode, type });
+  const kandidaten = await sucheKandidaten(kontext, { countryCode, type });
   const versucht = new Set(gescheitert.map((bestellung) => bestellung.e164));
   return bestelleBisErfolg(kontext, {
     kandidaten: [...kandidaten.filter((kandidat) => !versucht.has(kandidat.e164)), ...kandidaten.filter((kandidat) => versucht.has(kandidat.e164))],
@@ -185,61 +192,36 @@ export async function provisionNumber(
 async function schliesseKaufAb(
   kontext: KaufKontext,
   gekauft: { e164: string; providerNumberId: string },
-): Promise<OnboardingNumber> {
-  const { state, deps, number } = kontext;
-  const { sipRegistrar, inboundTrunkSchreiber, logger = console } = deps;
-  const activatedNumber = activateNumber(state, number.id, {
-    e164: gekauft.e164,
-    providerNumberId: gekauft.providerNumberId,
-  });
-  await sichereFailSoft(sichernFuer(kontext), logger, number.id);
-  await registriereNummerFailSoft(state, activatedNumber, { sipRegistrar, logger });
-  if (activatedNumber.providerAgentPhoneNumberId) await sichereFailSoft(sichernFuer(kontext), logger, number.id);
-  await schreibeInboundTrunkFailSoft(state, activatedNumber, { e164: gekauft.e164, inboundTrunkSchreiber, logger });
-  return activatedNumber;
+): Promise<KaufNummer> {
+  const aktiv = await kontext.nummernkauf.nummerAktivieren({ ...zielVon(kontext), ...gekauft });
+  const registriert = await registriereNummerFailSoft(kontext, aktiv);
+  await schreibeInboundTrunkFailSoft(kontext, registriert, gekauft.e164);
+  return registriert;
 }
 
-async function sichereFailSoft(sichern: Sichern, logger: OnboardingLogger, numberId: string) {
-  try {
-    await sichern();
-  } catch (err) {
-    logger.warn(`[nummern-sichern] FEHLGESCHLAGEN number=${numberId}: ${fehlerText(err)} - Stand bleibt im Speicher, die Wiederholung schreibt ihn`);
-  }
-}
-
-async function registriereNummerFailSoft(
-  state: OnboardingState,
-  number: OnboardingNumber,
-  { sipRegistrar, logger = console }: { sipRegistrar: OnboardingSipRegistrar | null | undefined; logger?: OnboardingLogger },
-) {
-  if (!sipRegistrar || number.providerAgentPhoneNumberId) return;
+async function registriereNummerFailSoft(kontext: KaufKontext, number: KaufNummer): Promise<KaufNummer> {
+  const { nummernkauf, deps } = kontext;
+  const { sipRegistrar, logger = console } = deps;
+  if (!sipRegistrar || number.providerAgentPhoneNumberId) return number;
   try {
     const { phoneNumberId, angelegt } = await sipRegistrar.ensureRegistration({
       e164: number.e164,
       numberId: number.id,
     });
-    attachNumberRegistration(state, number.id, phoneNumberId);
+    const registriert = await nummernkauf.registrierungSetzen({ ...zielVon(kontext), phoneNumberId });
     logger.log(`[el-registrierung] number=${number.id} angelegt=${String(angelegt)}`);
+    return registriert;
   } catch (err) {
     logger.warn(
       `[el-registrierung] FEHLGESCHLAGEN number=${number.id}: ${fehlerText(err)} - DID bleibt nutzbar, Registrierung nachholbar`,
     );
+    return number;
   }
 }
 
-async function schreibeInboundTrunkFailSoft(
-  state: OnboardingState,
-  number: OnboardingNumber,
-  {
-    e164,
-    inboundTrunkSchreiber,
-    logger = console,
-  }: {
-    e164: string;
-    inboundTrunkSchreiber: OnboardingInboundTrunkSchreiber | null | undefined;
-    logger?: OnboardingLogger;
-  },
-) {
+async function schreibeInboundTrunkFailSoft(kontext: KaufKontext, number: KaufNummer, e164: string): Promise<void> {
+  const { nummernkauf, deps } = kontext;
+  const { inboundTrunkSchreiber, logger = console } = deps;
   const agentNummernId = number.providerAgentPhoneNumberId;
   if (!inboundTrunkSchreiber || !agentNummernId) return;
   try {
@@ -249,7 +231,8 @@ async function schreibeInboundTrunkFailSoft(
       providerAgentPhoneNumberId: agentNummernId,
     });
     if (beleg === TRUNK_BELEG.BELEGT)
-      markNumberElInboundTrunkBelegt(state, number.id, {
+      await nummernkauf.trunkBelegSetzen({
+        ...zielVon(kontext),
         nowIso: jetztDatum().toISOString(),
         zugangFp: inboundTrunkSchreiber.zugangFp,
       });
@@ -261,27 +244,21 @@ async function schreibeInboundTrunkFailSoft(
   }
 }
 
-function pruefeKandidat(kontext: KaufKontext, kandidat: Kandidat): void {
+async function pruefeKandidat(kontext: KaufKontext, kandidat: Kandidat): Promise<void> {
   try {
     assertKaufbareRufnummer(kandidat.e164, "provisionNumber");
   } catch (err) {
-    failNumber(kontext.state, kontext.number.id);
-    throw err;
+    await scheitereOhneAufgabe(kontext, err);
   }
 }
 
 async function sucheKandidaten(
-  state: OnboardingState,
-  numberId: string,
-  {
-    provisioner,
-    countryCode,
-    type,
-  }: { provisioner: OnboardingProvisioner; countryCode: string | undefined; type: string | undefined },
+  kontext: KaufKontext,
+  { countryCode, type }: { countryCode: string | undefined; type: string | undefined },
 ): Promise<Kandidat[]> {
   try {
     assertKaufbaresLand(countryCode, "provisionNumber");
-    const candidates = await provisioner.searchNumbers({
+    const candidates = await kontext.deps.provisioner.searchNumbers({
       countryCode,
       type,
       limit: PROVISION_SEARCH_LIMIT,
@@ -290,7 +267,6 @@ async function sucheKandidaten(
       throw new Error(`provisionNumber: keine kaufbare Nummer fuer ${String(countryCode)} verfuegbar`);
     return candidates;
   } catch (err) {
-    failNumber(state, numberId);
-    throw err;
+    return scheitereOhneAufgabe(kontext, err);
   }
 }

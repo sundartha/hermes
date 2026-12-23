@@ -1,27 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { provisionNumber } from "../../src/nummern/eingang.ts";
-import { makeDefaultState, registerTenant, requestNumber, findNumber } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
+import { nummerZumKaufen } from "./kauf-hilfen.js";
 import { fehlendeZugangsdaten, makeElSipRegistrar, registrierungsKoerper } from "../../src/elevenlabs/nummern-registrierung.ts";
 
 const EL_ACCOUNT = Object.freeze({ apiKey: "xi_test_key", apiBase: "https://api.elevenlabs.io", agentId: "agent_x" });
 const SIP_USER = "sip_user_test";
 const SIP_PASSWORT = "GEHEIMES_PASSWORT_XYZ";
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const GEKAUFTE_E164 = "+12025550101";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const TEST_DID = "+18643028341";
-
-function seedRequested() {
-  const state = makeDefaultState();
-  registerTenant(state, "t_user1");
-  const { number } = requestNumber(state, { tenantId: "t_user1", ...CAPS }).wert;
-  return { state, numberId: number.id };
-}
 
 function fetchAttrappe({ listResponse = [], createStatus = HTTP_OK, createBody = { phone_number_id: "phnum_new" } } = {}) {
   const calls = [];
@@ -65,16 +56,16 @@ test("C1: frische DID, leere Anbieterliste -> genau 1 POST mit byte-genauem Koer
 });
 
 test("C2: Idempotenz 1 (Zustand) - Feld bereits gesetzt -> 0 Anbieter-Aufrufe", async () => {
-  const { state, numberId } = seedRequested();
-  findNumber(state, numberId).providerAgentPhoneNumberId = "phnum_bereits_da";
+  const { db, kaufen, nummer } = await nummerZumKaufen();
+  await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_bereits_da'");
   const { fetchImpl, calls } = fetchAttrappe();
   const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
   const { logger } = captureLogger();
   const prov = fakeProvisioner();
-  const result = await provisionNumber(state, { provisioner: prov, sipRegistrar, logger }, { numberId, ...ARGS });
+  const { number: result } = await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
   assert.equal(result.status, NUMBER_STATUS.ACTIVE);
   assert.equal(calls.length, 0, "kein einziger Anbieter-Aufruf, auch kein GET");
-  assert.equal(findNumber(state, numberId).providerAgentPhoneNumberId, "phnum_bereits_da", "Kennung unveraendert");
+  assert.equal((await nummer()).providerAgentPhoneNumberId, "phnum_bereits_da", "Kennung unveraendert");
 });
 
 test("C3: Idempotenz 2 (Wiederanlauf) - Anbieterliste enthaelt die e164 -> 0 POSTs, Kennung uebernommen", async () => {
@@ -88,35 +79,35 @@ test("C3: Idempotenz 2 (Wiederanlauf) - Anbieterliste enthaelt die e164 -> 0 POS
 });
 
 test("C4: Anbieter-500 beim Anlegen -> Nummer bleibt active, Feld bleibt unangelegt, EINE Warn-Zeile", async () => {
-  const { state, numberId } = seedRequested();
+  const { kaufen, nummer } = await nummerZumKaufen();
   const { fetchImpl } = fetchAttrappe({ listResponse: [], createStatus: HTTP_SERVER_ERROR, createBody: {} });
   const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
   const { logger, warns } = captureLogger();
   const prov = fakeProvisioner();
-  const result = await provisionNumber(state, { provisioner: prov, sipRegistrar, logger }, { numberId, ...ARGS });
+  const { number: result } = await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
   assert.equal(result.status, NUMBER_STATUS.ACTIVE, "die DID bleibt nutzbar");
-  assert.equal(findNumber(state, numberId).providerAgentPhoneNumberId, undefined);
+  assert.equal((await nummer()).providerAgentPhoneNumberId, null);
   assert.equal(warns.length, 1, "genau eine Warn-Zeile");
   assert.match(warns[0], /FEHLGESCHLAGEN/);
   assert.ok(!prov.log.some((zeile) => zeile.startsWith("release")), "kein Provider-Release");
 });
 
 test("C5: sipRegistrar nicht injiziert -> byte-identisch zum Bestand (0 Aufrufe, Feld nicht angelegt)", async () => {
-  const { state, numberId } = seedRequested();
+  const { kaufen, nummer } = await nummerZumKaufen();
   const prov = fakeProvisioner();
-  const result = await provisionNumber(state, { provisioner: prov }, { numberId, ...ARGS });
+  const { number: result } = await kaufen({ provisioner: prov, opts: ARGS });
   assert.equal(result.status, NUMBER_STATUS.ACTIVE);
   assert.equal(result.e164, GEKAUFTE_E164);
-  assert.equal(findNumber(state, numberId).providerAgentPhoneNumberId, undefined);
+  assert.equal((await nummer()).providerAgentPhoneNumberId, null);
 });
 
 test("C6: das SIP-Passwort erscheint in keiner Log-/Warn-Zeile", async () => {
-  const { state, numberId } = seedRequested();
+  const { kaufen } = await nummerZumKaufen();
   const { fetchImpl } = fetchAttrappe({ listResponse: [], createStatus: HTTP_SERVER_ERROR, createBody: {} });
   const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, sipUser: SIP_USER, sipPasswort: SIP_PASSWORT, fetchImpl });
   const { logger, logs, warns } = captureLogger();
   const prov = fakeProvisioner();
-  await provisionNumber(state, { provisioner: prov, sipRegistrar, logger }, { numberId, ...ARGS });
+  await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
   for (const zeile of [...logs, ...warns]) assert.ok(!zeile.includes(SIP_PASSWORT), `Passwort-Leak: ${zeile}`);
 });
 

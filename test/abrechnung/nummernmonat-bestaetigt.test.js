@@ -6,14 +6,14 @@ import { test } from "node:test";
 
 import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
+import { createQueue, handleProvisionJob, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { markProvisioningJob } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { BASE_ENV, ROOT, elFakeFuerStart, makeConfigOverrides } from "../helpers.js";
+import { BASE_ENV, ROOT, elFakeFuerStart, fakeProvisioner, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, auftraegeIn, makePgTestStore } from "../pg-helpers.js";
 import { EREIGNIS_HEILUNG, JETZT, MANDANT_A, MS_JE_MINUTE, abzugMit, ereignisStoerung, kindAnbinden, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
@@ -238,8 +238,7 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   t.mock.method(console, "log", () => {});
   const { store, db } = await makePgTestStore();
-  const nummer = aktiveNummer("num_job", "+14155550103", { tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning" });
-  store.load().numbers.push(nummer);
+  store.load().numbers.push(aktiveNummer("num_job", null, { tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning" }));
   store.save();
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const einreihen = t.mock.method(queue, "enqueue");
@@ -255,11 +254,8 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
       recordDueNumberMonthMeters: async () => ({ faellig: 1, gebucht: ablehnung ? 0 : 1, ohnePreis: 0, fehler: ablehnung ? 1 : 0, abgelehnt }),
       nachzuholendeMandanten: () => [BOOTSTRAP_TENANT_ID],
     },
-    numberProvisioning: () => ({}),
-    handleProvisionJob: async () => {
-      nummer.status = "active";
-      return { number: nummer };
-    },
+    numberProvisioning: () => fakeProvisioner(),
+    handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "tenant_cap" }),
     audit: () => {},
     recordProvisioningJob: () => {

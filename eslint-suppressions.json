@@ -782,11 +782,6 @@
       "count": 1
     }
   },
-  "test/nummern/provisioning-worker.test.js": {
-    "max-params": {
-      "count": 2
-    }
-  },
   "test/posteingang/f2-sms-opt-in-persist.test.js": {
     "no-restricted-syntax": {
       "count": 3

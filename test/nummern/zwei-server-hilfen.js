@@ -22,6 +22,7 @@ export const NUMMERN = "SELECT id, status FROM number";
 export const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
 export const VERMERK = `SELECT number_provision_skip_reason AS grund, number_provision_skip_at IS NOT NULL AS mit_zeitpunkt FROM tenant WHERE id = '${MANDANT}'`;
 export const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
+const KAUFANSPRUCH_SETZEN = /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/;
 export const ABO_BEENDEN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;";
 export const OFFENER_KAUF = {
   numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }],
@@ -56,10 +57,11 @@ function nacheinander() {
 }
 
 function anbieter() {
-  const stand = { anfragen: 0, bestellungen: [], beiTelnyx: [], angebote: [{ e164: E164 }], lehntAb: [], nachAnnahme: async () => {} };
+  const stand = { anfragen: 0, bestellungen: [], beiTelnyx: [], angebote: [{ e164: E164 }], lehntAb: [], beiSuche: async () => {}, nachAnnahme: async () => {} };
   stand.provisioner = {
     searchNumbers: async () => {
       stand.anfragen += 1;
+      await stand.beiSuche();
       return stand.angebote;
     },
     bestellungenZurReferenz: async (referenz) => {
@@ -115,6 +117,31 @@ const abgleiche = (store, orchestrator) => ({
     }),
 });
 
+function abfrageMitEingriffen(db) {
+  const stoerung = { bei: null, warteschlange: false };
+  const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null };
+  const query = async (text, werte) => {
+    if (/^\s*INSERT INTO number\b/.test(text)) {
+      const eingreifen = eingriff.vorNummernanlage;
+      eingriff.vorNummernanlage = null;
+      await eingreifen?.();
+    }
+    if (KAUFANSPRUCH_SETZEN.test(text)) {
+      const eingreifen = eingriff.vorKaufanspruch;
+      eingriff.vorKaufanspruch = null;
+      await eingreifen?.();
+    }
+    if (ABO_LESEN.test(text)) {
+      const eingreifen = eingriff.beimLesenDesAbos;
+      eingriff.beimLesenDesAbos = null;
+      eingreifen?.();
+    }
+    if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
+    return db.query(text, werte);
+  };
+  return { stoerung, eingriff, query };
+}
+
 export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, mitMiete = false } = {}) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
   const db = await pgliteAlsRolleOhneSuperuser();
@@ -129,22 +156,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
   const telnyx = anbieter();
 
   async function server() {
-    const stoerung = { bei: null, warteschlange: false };
-    const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null };
-    const query = async (text, werte) => {
-      if (/^\s*INSERT INTO number\b/.test(text)) {
-        const eingreifen = eingriff.vorNummernanlage;
-        eingriff.vorNummernanlage = null;
-        await eingreifen?.();
-      }
-      if (ABO_LESEN.test(text)) {
-        const eingreifen = eingriff.beimLesenDesAbos;
-        eingriff.beimLesenDesAbos = null;
-        eingreifen?.();
-      }
-      if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
-      return db.query(text, werte);
-    };
+    const { stoerung, eingriff, query } = abfrageMitEingriffen(db);
     const store = makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit({ query, exec: (sql) => db.exec(sql) })) });
     await store.init();
     const config = konfiguration({ maxNumbers, provisioningEnabled });
@@ -191,6 +203,13 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       eingriff.beimLesenDesAbos = () =>
         store.addNewsletterRecipient(MANDANT, { email: "freund@example.test", tokenHash: "h", tokenExpiresAt: "2027-01-01T00:00:00.000Z", unsubToken: "u" });
     };
+    const nummerVerschwindetVorDemKaufanspruch = () => {
+      eingriff.vorKaufanspruch = async () => {
+        await db.query("DELETE FROM provisioning_job WHERE tenant_id = $1", [MANDANT]);
+        await db.query("DELETE FROM number WHERE tenant_id = $1", [MANDANT]);
+      };
+    };
+    const nummern = async () => (await store.nummernbildVon(MANDANT)).numbers;
     const abarbeiten = async () => {
       await new Promise((weiter) => setImmediate(weiter));
       await orchestrator.runProvisioningDrainExclusive();
@@ -201,7 +220,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, abarbeiten };
+    return { monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, abarbeiten };
   }
 
   return {

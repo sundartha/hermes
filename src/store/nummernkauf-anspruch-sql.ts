@@ -9,7 +9,6 @@ const BEANSPRUCHEN_SQL = `
 const FREIGEBEN_SQL = `
   UPDATE number SET kauf_lauf = NULL, kauf_anspruch_bis = NULL
   WHERE tenant_id = $1 AND id = $2 AND kauf_lauf = $3`;
-const ZEILE_SQL = `SELECT 1 FROM number WHERE tenant_id = $1 AND id = $2`;
 const ROLLBACK_FEHLER = "[pg] nummernkauf-anspruch rollback fehlgeschlagen:";
 
 export interface KaufAnspruchEingabe {
@@ -24,10 +23,10 @@ export interface KaufAnspruch {
 }
 
 interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rowCount: number | null }>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rowCount: number | null; rows: unknown[] }>;
 }
 
-interface Runner {
+export interface Runner {
   withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
@@ -35,7 +34,7 @@ function meldeRollback(fehler: Error): void {
   console.error(ROLLBACK_FEHLER, fehler.message);
 }
 
-async function inTransaktion<T>(runner: Runner, tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
+export async function inTransaktion<T>(runner: Runner, tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
   return runner.withClient(async (client) => {
     await client.query("BEGIN");
     try {
@@ -60,21 +59,10 @@ export function macheNummernkaufAnspruch(runner: Runner): KaufAnspruch {
           lauf,
           KAUF_ANSPRUCH_MS / MS_PER_SECOND,
         ]);
-        if (rowCount === 1) return true;
-        return (await client.query(ZEILE_SQL, [tenantId, numberId])).rowCount === 0;
+        return rowCount === 1;
       }),
     freigeben: async ({ tenantId, numberId, lauf }) => {
       await inTransaktion(runner, tenantId, (client) => client.query(FREIGEBEN_SQL, [tenantId, numberId, lauf]));
     },
   };
-}
-
-const anspruchJeZustand = new WeakMap<object, KaufAnspruch>();
-
-export function bindeKaufAnspruch(zustand: object, anspruch: KaufAnspruch): void {
-  anspruchJeZustand.set(zustand, anspruch);
-}
-
-export function kaufAnspruchVon(zustand: object): KaufAnspruch | undefined {
-  return anspruchJeZustand.get(zustand);
 }

@@ -1,111 +1,55 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeMemoryQueue, handleProvisionJob } from "../../src/nummern/eingang.ts";
+import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeProvisioner, fakeBilling } from "../helpers.js";
-import {
-  makeDefaultState,
-  registerTenant,
-  requestNumber,
-  findNumber,
-  recordProvisioningJob,
-  setTenantStripe,
-} from "../../src/store/state-ops.js";
+import { kaufAn, nummerZumKaufen } from "./kauf-hilfen.js";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const ARGS = { countryCode: "US", connectionId: "conn_1" };
-const PAY_ARGS = { ...ARGS, holdAmountCents: 500, currency: "eur" };
 
-function seedRequested() {
-  const s = makeDefaultState();
-  registerTenant(s, "t_user1");
-  setTenantStripe(s, "t_user1", {
-    customerId: "cus_1",
-    paymentMethodId: "pm_1",
-    paymentMethodType: "card",
-  });
-  const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  return { s, numberId: number.id };
-}
+const auftragFuer = (numberId) => ({ kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey: `provision_${numberId}` });
 
-function drainWith(queue, s, deps, opts) {
-  return queue.drain(async (queuedJob) => {
-    const record = s.provisioningJobs.find((j) => j.idempotencyKey === queuedJob.idempotencyKey);
-    try {
-      await handleProvisionJob(s, queuedJob, { ...deps, opts: opts });
-      if (record) record.status = PROVISIONING_JOB_STATUS.DONE;
-    } catch (err) {
-      if (record) record.status = PROVISIONING_JOB_STATUS.FAILED;
-      throw err;
-    }
-  });
-}
-
-function enqueueProvision(queue, s, tenantId, numberId) {
-  const idempotencyKey = `provision_${numberId}`;
-  const queueJobId = queue.enqueue({
-    kind: PROVISION_NUMBER_JOB,
-    payload: { numberId },
-    idempotencyKey,
-  });
-  const record = recordProvisioningJob(s, { numberId, tenantId, idempotencyKey });
-  return { record, queueJobId };
-}
-
-test("enqueue -> drain -> active: Number aktiv, e164 gesetzt, assignment + Job 'done'", async () => {
-  const { s, numberId } = seedRequested();
+test("enqueue -> drain -> active: Number aktiv, e164 gesetzt, Job 'done'", async () => {
+  const { kaufen, nummer, numberId } = await nummerZumKaufen();
   const queue = makeMemoryQueue();
-  const prov = fakeProvisioner();
-  const billing = fakeBilling();
-  const { record, queueJobId } = enqueueProvision(queue, s, "t_user1", numberId);
+  const queueJobId = queue.enqueue(auftragFuer(numberId));
 
-  const processed = await drainWith(queue, s, { provisioner: prov, billing }, PAY_ARGS);
+  const processed = await queue.drain(() => kaufen({ provisioner: fakeProvisioner(), opts: ARGS }));
 
   assert.equal(processed, 1);
-  const num = findNumber(s, numberId);
+  const num = await nummer();
   assert.equal(num.status, NUMBER_STATUS.ACTIVE);
   assert.equal(num.e164, "+12025550101");
-  assert.ok(
-    s.numberAssignments.find((a) => a.numberId === numberId && !a.releasedAt),
-    "assignment angelegt",
-  );
-  assert.equal(
-    s.provisioningJobs.find((j) => j.id === record.id).status,
-    PROVISIONING_JOB_STATUS.DONE,
-  );
   assert.equal(queue.jobStatus(queueJobId), PROVISIONING_JOB_STATUS.DONE, "Adapter-Job 'done'");
 });
 
 test("Worker nur fuer 'provisioning': andere Zustaende -> skipped, KEIN Provider-Call", async () => {
-  const { s, numberId } = seedRequested();
+  const { kaufen } = await nummerZumKaufen();
   const prov = fakeProvisioner();
-  await handleProvisionJob(s, { payload: { numberId } }, { provisioner: prov, opts: ARGS });
+  await kaufen({ provisioner: prov, opts: ARGS });
   prov.log.length = 0;
 
-  const result = await handleProvisionJob(s, { payload: { numberId } }, { provisioner: prov, opts: ARGS });
+  const result = await kaufen({ provisioner: prov, opts: ARGS });
 
   assert.deepEqual(result, { skipped: true, status: NUMBER_STATUS.ACTIVE });
   assert.deepEqual(prov.log, [], "kein Provider-Call fuer eine Nummer, die nicht provisioning ist");
 });
 
 test("Idempotenz: doppeltes enqueue = ein Job; zweiter drain ist No-op (kein Doppelkauf)", async () => {
-  const { s, numberId } = seedRequested();
+  const { kaufen, numberId } = await nummerZumKaufen();
   const queue = makeMemoryQueue();
   const prov = fakeProvisioner();
-  const idempotencyKey = `provision_${numberId}`;
-  const id1 = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey });
-  const id2 = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey });
+  const id1 = queue.enqueue(auftragFuer(numberId));
+  const id2 = queue.enqueue(auftragFuer(numberId));
   assert.equal(id1, id2, "gleicher idempotencyKey -> derselbe Job (kein Duplikat)");
-  recordProvisioningJob(s, { numberId, tenantId: "t_user1", idempotencyKey });
 
-  await drainWith(queue, s, { provisioner: prov }, ARGS);
-  const processedAgain = await drainWith(queue, s, { provisioner: prov }, ARGS);
+  await queue.drain(() => kaufen({ provisioner: prov, opts: ARGS }));
+  const processedAgain = await queue.drain(() => kaufen({ provisioner: prov, opts: ARGS }));
 
   assert.equal(processedAgain, 0, "Job ist 'done' -> drain verarbeitet ihn nicht erneut");
   assert.equal(prov.log.filter((l) => l.startsWith("order")).length, 1, "order GENAU einmal");
-  assert.equal(s.provisioningJobs.length, 1, "nur ein persistenter Job-Record");
 });
 
 const KEIN_TEXT = 7;
@@ -126,14 +70,12 @@ test("Queue: enqueue ohne, mit leerem oder mit nicht-textlichem idempotencyKey w
 });
 
 test("payment-off byte-identisch: ohne billing -> active, kein Hold/Capture", async () => {
-  const { s, numberId } = seedRequested();
-  const queue = makeMemoryQueue();
+  const { kaufen, nummer, numberId } = await nummerZumKaufen();
   const prov = fakeProvisioner();
-  enqueueProvision(queue, s, "t_user1", numberId);
 
-  await drainWith(queue, s, { provisioner: prov }, ARGS);
+  await kaufen({ provisioner: prov, opts: ARGS });
 
-  const num = findNumber(s, numberId);
+  const num = await nummer();
   assert.equal(num.status, NUMBER_STATUS.ACTIVE);
   assert.equal(num.paymentIntentId, null, "kein PI ohne billing");
   assert.deepEqual(prov.log, ["search:US", `order:+12025550101:hermes-${numberId}`]);
@@ -143,27 +85,19 @@ test("K1-7: nach Absturz nach dem Kauf stellt pg-boss den Auftrag erneut zu, der
   const clock = neueUhr();
   const umgebung = await pgBossUmgebung(t, { clock });
   const { db, queue } = umgebung;
-  const { s, numberId } = seedRequested();
+  const { kaufen, nummer, numberId } = await nummerZumKaufen();
   const prov = fakeProvisioner();
-  const idempotencyKey = `provision_${numberId}`;
-  const queueId = await queue.enqueue({
-    kind: PROVISION_NUMBER_JOB,
-    payload: { numberId },
-    idempotencyKey,
-  });
-  recordProvisioningJob(s, { numberId, tenantId: "t_user1", idempotencyKey });
-  const kaufen = (job) =>
-    handleProvisionJob(s, job, { provisioner: prov, billing: fakeBilling(), opts: PAY_ARGS });
+  const queueId = await queue.enqueue(auftragFuer(numberId));
 
-  await queue.drain(kaufen);
-  assert.equal(findNumber(s, numberId).status, NUMBER_STATUS.ACTIVE);
+  await queue.drain(() => kaufen({ provisioner: prov, opts: ARGS }));
+  assert.equal((await nummer()).status, NUMBER_STATUS.ACTIVE);
   await db.abfragen(
     "UPDATE pgboss.job SET state = 'active', completed_on = NULL, started_on = to_timestamp($1 / 1000.0) WHERE name = $2",
     [clock.now(), PROVISION_NUMBER_JOB],
   );
   await clock.tick(30 * 60 * 1000);
   const ergebnisse = [];
-  const verarbeitet = await queue.drain(async (job) => ergebnisse.push(await kaufen(job)));
+  const verarbeitet = await queue.drain(async () => ergebnisse.push(await kaufen({ provisioner: prov, opts: ARGS })));
 
   assert.equal(verarbeitet, 1, "der Auftrag wird nach dem Absturz erneut zugestellt");
   assert.deepEqual(ergebnisse, [{ skipped: true, status: NUMBER_STATUS.ACTIVE }]);
@@ -174,49 +108,36 @@ test("K1-7: nach Absturz nach dem Kauf stellt pg-boss den Auftrag erneut zu, der
 test("K1-8: ein erneutes enqueue nach erledigtem Auftrag kauft keine zweite Nummer", async (t) => {
   const umgebung = await pgBossUmgebung(t);
   const { queue } = umgebung;
-  const { s, numberId } = seedRequested();
+  const { kaufen, numberId } = await nummerZumKaufen();
   const prov = fakeProvisioner();
-  const idempotencyKey = `provision_${numberId}`;
-  recordProvisioningJob(s, { numberId, tenantId: "t_user1", idempotencyKey });
-  const auftrag = { kind: PROVISION_NUMBER_JOB, payload: { numberId }, idempotencyKey };
-  const kaufen = (job) =>
-    handleProvisionJob(s, job, { provisioner: prov, billing: fakeBilling(), opts: PAY_ARGS });
 
-  await queue.enqueue(auftrag);
-  await queue.drain(kaufen);
-  await queue.enqueue(auftrag);
-  await queue.drain(kaufen);
+  for (let mal = 0; mal < 2; mal += 1) {
+    await queue.enqueue(auftragFuer(numberId));
+    await queue.drain(() => kaufen({ provisioner: prov, opts: ARGS }));
+  }
 
   assert.equal(prov.orderCalls.length, 1, "Nummernkauf genau einmal");
 });
 
 test("Nummernkauf-Auftrag: Landescode und Anschluss kommen mit den Abhaengigkeiten in einem dritten Argument, ohne Reservierung", async () => {
-  const { s, numberId } = seedRequested();
+  const { kaufen, nummer } = await nummerZumKaufen();
   const prov = fakeProvisioner();
   const billing = fakeBilling();
 
-  const ergebnis = await handleProvisionJob(
-    s,
-    { payload: { numberId } },
-    { provisioner: prov, billing, opts: { ...ARGS, connectionId: "conn_9" } },
-  );
+  const ergebnis = await kaufen({ provisioner: prov, billing, opts: { ...ARGS, connectionId: "conn_9" } });
 
   assert.equal(ergebnis.number.status, NUMBER_STATUS.ACTIVE);
-  assert.equal(findNumber(s, numberId).e164, "+12025550101");
+  assert.equal((await nummer()).e164, "+12025550101");
   assert.equal(prov.log[0], "search:US");
   assert.equal(prov.orderCalls[0].connectionId, "conn_9");
   assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
 });
 
 test("Nummernkauf-Auftrag: unbekannte Nummer wird uebersprungen, ohne Anbieteraufruf", async () => {
-  const { s } = seedRequested();
+  const { store } = await nummerZumKaufen();
   const prov = fakeProvisioner();
 
-  const ergebnis = await handleProvisionJob(
-    s,
-    { payload: { numberId: "num_gibt_es_nicht" } },
-    { provisioner: prov, opts: ARGS },
-  );
+  const ergebnis = await kaufAn(store)({ numberId: "num_gibt_es_nicht", tenantId: "t_user1" }, { provisioner: prov, opts: ARGS });
 
   assert.deepEqual(ergebnis, { skipped: true, status: null });
   assert.deepEqual(prov.log, []);
