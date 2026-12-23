@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
+import { neueCheckoutSitzung } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { mitStripeKundeFallsLeer } from "../helpers/abo-gelesen-attrappe.js";
 
@@ -15,11 +15,41 @@ function fakeStore({ customerId = null, paymentMethodId = null, paymentMethodTyp
   });
 }
 
+function ohneOffeneSitzungen(billing) {
+  return {
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => assert.fail("ohne offene Sitzung wird nichts ungueltig gemacht"),
+    ...billing,
+  };
+}
+
+function oeffne({ store, billing, retryDelayMs = 0 }, legeAn) {
+  return neueCheckoutSitzung({ store, billing: ohneOffeneSitzungen(billing), tenant: TENANT, retryDelayMs }, legeAn);
+}
+
+async function ohneZeitablauf(laufend) {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const ausgang = laufend.then(
+      (wert) => ({ wert }),
+      (fehler) => ({ fehler }),
+    );
+    let fertig = null;
+    ausgang.then((a) => (fertig = a));
+    for (let i = 0; i < 50 && !fertig; i += 1) await Promise.resolve();
+    assert.ok(fertig, "der Checkout endet, ohne dass Zeit vergeht (kein Warten)");
+    if ("fehler" in fertig) throw fertig.fehler;
+    return fertig.wert;
+  } finally {
+    mock.timers.reset();
+  }
+}
+
 test("Checkout: existierender Customer wird wiederverwendet, kein zweiter Stripe-Call", async () => {
   const store = fakeStore({ customerId: "cus_x" });
   const billing = { createCustomer: async () => assert.fail("kein zweiter createCustomer-Call erwartet") };
   const checkoutKunden = [];
-  await startCheckoutWithStaleCustomerHeal({ store, billing, tenant: TENANT, retryDelayMs: 0 }, async (customerId) =>
+  await oeffne({ store, billing }, async (customerId) =>
     checkoutKunden.push(customerId),
   );
   assert.deepEqual(checkoutKunden, ["cus_x"]);
@@ -35,7 +65,7 @@ test("Checkout: kein Customer -> legt ihn an und persistiert", async () => {
     },
   };
   const checkoutKunden = [];
-  await startCheckoutWithStaleCustomerHeal({ store, billing, tenant: TENANT, retryDelayMs: 0 }, async (customerId) =>
+  await oeffne({ store, billing }, async (customerId) =>
     checkoutKunden.push(customerId),
   );
   assert.deepEqual(angelegt, [TENANT], "genau ein Stripe-Customer für den Mandanten angelegt");
@@ -43,21 +73,16 @@ test("Checkout: kein Customer -> legt ihn an und persistiert", async () => {
   assert.equal(store.state.stripe.customerId, "cus_new");
 });
 
-test("startCheckoutWithStaleCustomerHeal: Happy-Path - Checkout gelingt sofort -> healed:false, kein createCustomer-Zusatzaufruf, kein sleep", async () => {
+test("neueCheckoutSitzung: Happy-Path - Checkout gelingt sofort -> healed:false, kein createCustomer-Zusatzaufruf, kein Warten", async () => {
   const store = fakeStore({ customerId: "cus_x" });
-  const sleeps = [];
   const billing = { createCustomer: async () => assert.fail("kein createCustomer erwartet") };
   const startCheckout = async (customerId) => ({ url: `https://stripe.test/${customerId}` });
-  const result = await startCheckoutWithStaleCustomerHeal(
-    { store, billing, tenant: TENANT, retryDelayMs: 1500, sleep: async (ms) => sleeps.push(ms) },
-    startCheckout,
-  );
+  const result = await ohneZeitablauf(oeffne({ store, billing, retryDelayMs: 1500 }, startCheckout));
   assert.deepEqual(result, { session: { url: "https://stripe.test/cus_x" }, healed: false });
-  assert.deepEqual(sleeps, [], "kein Retry -> kein Warten");
   assert.equal(store.state.stripe.customerId, "cus_x", "Store unveraendert");
 });
 
-test("startCheckoutWithStaleCustomerHeal: gespeicherter Customer stale (CustomerMissingError) -> heilt, EIN Retry mit frischem Customer, PM mit geloescht, sleep mit retryDelayMs", async () => {
+test("neueCheckoutSitzung: gespeicherter Customer stale (CustomerMissingError) -> heilt, EIN Retry mit frischem Customer, PM mit geloescht, ", async () => {
   const store = fakeStore({
     customerId: "cus_stale",
     paymentMethodId: "pm_stale",
@@ -65,17 +90,13 @@ test("startCheckoutWithStaleCustomerHeal: gespeicherter Customer stale (Customer
   });
   const billing = { createCustomer: async () => ({ customerId: "cus_fresh" }) };
   const calls = [];
-  const sleeps = [];
   const startCheckout = async (customerId) => {
     calls.push(customerId);
     if (customerId === "cus_stale")
       throw new CustomerMissingError("Stripe createSetupCheckoutSession fehlgeschlagen: HTTP 400 resource_missing");
     return { url: "https://stripe.test/ok" };
   };
-  const result = await startCheckoutWithStaleCustomerHeal(
-    { store, billing, tenant: TENANT, retryDelayMs: 1500, sleep: async (ms) => sleeps.push(ms) },
-    startCheckout,
-  );
+  const result = await oeffne({ store, billing }, startCheckout);
   assert.deepEqual(result, { session: { url: "https://stripe.test/ok" }, healed: true });
   assert.deepEqual(calls, ["cus_stale", "cus_fresh"], "Retry mit dem frisch angelegten Customer");
   assert.equal(store.state.stripe.customerId, "cus_fresh");
@@ -85,10 +106,9 @@ test("startCheckoutWithStaleCustomerHeal: gespeicherter Customer stale (Customer
     null,
     "GP-P2: der Typ verschwindet mit - sonst bescheinigte er der naechsten Methode Eignung",
   );
-  assert.deepEqual(sleeps, [1500], "Wartezeit vor dem Retry");
 });
 
-test("startCheckoutWithStaleCustomerHeal: auch ein FRISCH angelegter Customer kann CustomerMissing treffen (Nachtrag 3, Sichtbarkeits-Verzoegerung) -> heilt trotzdem, 2 createCustomer-Calls", async () => {
+test("neueCheckoutSitzung: auch ein FRISCH angelegter Customer kann CustomerMissing treffen (Nachtrag 3, Sichtbarkeits-Verzoegerung) -> heilt trotzdem, 2 createCustomer-Calls", async () => {
   const store = fakeStore();
   let customerCallCount = 0;
   const billing = {
@@ -104,16 +124,13 @@ test("startCheckoutWithStaleCustomerHeal: auch ein FRISCH angelegter Customer ka
       throw new CustomerMissingError("Stripe createSetupCheckoutSession fehlgeschlagen: HTTP 400 resource_missing");
     return { url: "https://stripe.test/ok" };
   };
-  const result = await startCheckoutWithStaleCustomerHeal(
-    { store, billing, tenant: TENANT, retryDelayMs: 0 },
-    startCheckout,
-  );
+  const result = await oeffne({ store, billing }, startCheckout);
   assert.equal(result.healed, true);
   assert.equal(customerCallCount, 2, "ensureCustomer legt zweimal an (initial + Heal)");
   assert.deepEqual(calls, ["cus_1", "cus_2"]);
 });
 
-test("startCheckoutWithStaleCustomerHeal: zweiter Fehlschlag propagiert unveraendert (kein Loop)", async () => {
+test("neueCheckoutSitzung: zweiter Fehlschlag propagiert unveraendert (kein Loop)", async () => {
   const store = fakeStore({ customerId: "cus_stale" });
   const billing = { createCustomer: async () => ({ customerId: "cus_fresh" }) };
   let checkoutCallCount = 0;
@@ -123,50 +140,40 @@ test("startCheckoutWithStaleCustomerHeal: zweiter Fehlschlag propagiert unveraen
   };
   await assert.rejects(
     () =>
-      startCheckoutWithStaleCustomerHeal({ store, billing, tenant: TENANT, retryDelayMs: 0 }, startCheckout),
+      oeffne({ store, billing }, startCheckout),
     CustomerMissingError,
   );
   assert.equal(checkoutCallCount, 2, "genau EIN Retry (kein Loop, kein dritter Versuch)");
 });
 
-test("startCheckoutWithStaleCustomerHeal: fremder Fehler propagiert sofort, kein Heal-Versuch, Store unveraendert", async () => {
+test("neueCheckoutSitzung: fremder Fehler propagiert sofort, kein Heal-Versuch, Store unveraendert", async () => {
   const store = fakeStore({ customerId: "cus_x", paymentMethodId: "pm_x" });
   const billing = { createCustomer: async () => assert.fail("kein Heal bei fremdem Fehler erwartet") };
-  const sleeps = [];
   const startCheckout = async () => {
     throw new Error("irgendein anderer Stripe-Fehler");
   };
   await assert.rejects(
     () =>
-      startCheckoutWithStaleCustomerHeal(
-        { store, billing, tenant: TENANT, retryDelayMs: 1500, sleep: async (ms) => sleeps.push(ms) },
-        startCheckout,
-      ),
+      ohneZeitablauf(oeffne({ store, billing, retryDelayMs: 1500 }, startCheckout)),
     /irgendein anderer Stripe-Fehler/,
   );
   assert.equal(store.state.stripe.customerId, "cus_x", "Store unveraendert");
   assert.equal(store.state.stripe.paymentMethodId, "pm_x");
-  assert.deepEqual(sleeps, [], "kein Heal -> kein Warten");
 });
 
-test("startCheckoutWithStaleCustomerHeal: retryDelayMs 0 -> Heal laeuft, sleep wird NICHT gerufen (T5-Grenzfall)", async () => {
+test("neueCheckoutSitzung: retryDelayMs 0 -> Heal laeuft ohne Warten (T5-Grenzfall)", async () => {
   const store = fakeStore({ customerId: "cus_stale" });
   const billing = { createCustomer: async () => ({ customerId: "cus_fresh" }) };
-  const sleeps = [];
   const startCheckout = async (customerId) => {
     if (customerId === "cus_stale")
       throw new CustomerMissingError("Stripe createSetupCheckoutSession fehlgeschlagen: HTTP 400 resource_missing");
     return { url: "ok" };
   };
-  const result = await startCheckoutWithStaleCustomerHeal(
-    { store, billing, tenant: TENANT, retryDelayMs: 0, sleep: async (ms) => sleeps.push(ms) },
-    startCheckout,
-  );
-  assert.equal(result.healed, true);
-  assert.deepEqual(sleeps, [], "0 = sofortiger Retry, kein sleep-Aufruf");
+  const result = await ohneZeitablauf(oeffne({ store, billing, retryDelayMs: 0 }, startCheckout));
+  assert.equal(result.healed, true, "0 = sofortiger Retry ohne Warten");
 });
 
-test("startCheckoutWithStaleCustomerHeal: ohne eigenes sleep wartet der Retry retryDelayMs ab, bevor der zweite Checkout startet", async () => {
+test("neueCheckoutSitzung: der Retry wartet retryDelayMs ab, bevor der zweite Checkout startet", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     const store = fakeStore({ customerId: "cus_stale" });
@@ -177,7 +184,7 @@ test("startCheckoutWithStaleCustomerHeal: ohne eigenes sleep wartet der Retry re
       if (customerId === "cus_stale") throw new CustomerMissingError("resource_missing");
       return { url: "https://stripe.test/ok" };
     };
-    const laufend = startCheckoutWithStaleCustomerHeal({ store, billing, tenant: TENANT, retryDelayMs: 1500 }, startCheckout);
+    const laufend = oeffne({ store, billing, retryDelayMs: 1500 }, startCheckout);
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     assert.deepEqual(calls, ["cus_stale"], "Retry wartet auf die Frist");
     mock.timers.tick(1500);
