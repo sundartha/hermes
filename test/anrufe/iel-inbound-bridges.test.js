@@ -11,9 +11,9 @@ import {
   elRueckfallUrl,
   makeInboundBridges,
   umleitenOderAuflegen,
+  makeFristenLauf,
 } from "../../src/anrufe/eingang.ts";
 import * as ops from "../../src/store/state-ops.js";
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,

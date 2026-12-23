@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
 import { endConversation, REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 import {
   makeElevenLabsOutbound,
@@ -12,7 +12,6 @@ import {
 } from "../../src/elevenlabs/outbound.js";
 import { elevenLabsHangUpAction, hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
