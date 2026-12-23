@@ -23,19 +23,45 @@ function brichtAb(concurrency, kontext) {
   return wert === true || wert === "true";
 }
 
-test("Ein Merge auf master landet in der Gruppe des laufenden Lastlaufs und bricht ihn nicht ab, er wartet", () => {
-  assert.equal(gruppe(STAGING.concurrency, PUSH), "staging-push");
-  assert.equal(gruppe(LASTLAUF.concurrency, HANDSTART_MIT_LASTLAUF), gruppe(STAGING.concurrency, PUSH), "der Push-Lauf teilt die Gruppe mit dem Lastlauf-Job und wartet dahinter");
-  assert.equal(brichtAb(STAGING.concurrency, PUSH), false, "ein Push-Lauf darf den laufenden Lastlauf nicht abbrechen, er wartet");
-  assert.equal(brichtAb(LASTLAUF.concurrency, HANDSTART_MIT_LASTLAUF), false);
+function stagingGruppe(name, kontext) {
+  const { concurrency } = STAGING.jobs[name];
+  assert.ok(concurrency, `der Job ${name} belegt Staging nicht: ohne Concurrency-Gruppe am Job laufen Deploy und Lastlauf gleichzeitig`);
+  return gruppe(concurrency, kontext);
+}
+
+test("Ein Merge deployt Staging erst nach dem laufenden Lastlauf und bricht ihn nicht ab, umgekehrt ebenso", () => {
+  assert.equal(stagingGruppe("staging", PUSH), stagingGruppe("lastlauf", HANDSTART_MIT_LASTLAUF), "Deploy und Lastlauf müssen dieselbe Gruppe belegen, sonst rollt ein Merge Staging mitten in der Messung neu aus");
+  assert.equal(brichtAb(STAGING.jobs.staging.concurrency, PUSH), false, "der Deploy darf den laufenden Lastlauf nicht abbrechen");
+  assert.equal(brichtAb(LASTLAUF.concurrency, HANDSTART_MIT_LASTLAUF), false, "der Lastlauf darf den laufenden Deploy nicht abbrechen");
 });
 
-test("Mehrere Merges während eines laufenden Laufs: kein Lauf bricht ab, nur der Lastlauf hat eine eigene Gruppe", () => {
-  assert.equal(brichtAb(STAGING.concurrency, PUSH), false, "für push darf kein cancel-in-progress true ergeben, der neueste wartende Lauf ersetzt die älteren");
+for (const [name, kontext] of [["Nachtlauf", NACHTLAUF], ["Handstart", HANDSTART_OHNE_LASTLAUF]]) {
+  test(`Auch der Deploy im ${name} wartet, bis Staging frei ist, und bricht nichts ab`, () => {
+    assert.equal(stagingGruppe("staging", kontext), stagingGruppe("lastlauf", HANDSTART_MIT_LASTLAUF), `der Deploy im ${name} muss dieselbe Gruppe belegen wie der Lastlauf`);
+    assert.equal(brichtAb(STAGING.jobs.staging.concurrency, kontext), false);
+  });
+}
+
+test("Warten mehrere Deploys und Lastläufe auf Staging, wird keiner davon abgebrochen", () => {
+  const belegt = stagingGruppe("lastlauf", HANDSTART_MIT_LASTLAUF);
+  const mitglieder = Object.entries(STAGING.jobs).filter(([, job]) => job.concurrency && gruppe(job.concurrency, PUSH) === belegt);
+  assert.deepEqual(mitglieder.map(([name]) => name).sort(), ["lastlauf", "staging"], "genau Deploy und Lastlauf belegen Staging");
+  for (const [name, job] of mitglieder) assert.equal(job.concurrency.queue, "max", `ohne queue: max am Job ${name} bricht GitHub den wartenden Eintrag ab, sobald ein weiterer dazukommt`);
+});
+
+test("Warten mehrere Merges, läuft danach nur der neueste, und der laufende wird nicht abgebrochen", () => {
+  assert.equal(gruppe(STAGING.concurrency, PUSH), "staging-push");
+  assert.notEqual(STAGING.concurrency.queue, "max", "mit queue: max am Workflow stauen sich die Merges und deployen einzeln nacheinander");
+  assert.equal(brichtAb(STAGING.concurrency, PUSH), false, "ein neuer Merge darf den laufenden Deploy nicht abbrechen");
+});
+
+test("Ein Merge ohne nötigen Deploy belegt Staging nicht, und kein Lauf wartet auf sich selbst", () => {
+  assert.equal(STAGING.jobs.entscheiden.concurrency, undefined, "die Entscheidung, ob gebaut wird, braucht Staging nicht");
+  const kontexte = [PUSH, NACHTLAUF, HANDSTART_OHNE_LASTLAUF, HANDSTART_MIT_LASTLAUF];
+  const workflowGruppen = kontexte.map((kontext) => gruppe(STAGING.concurrency, kontext));
   for (const [name, job] of Object.entries(STAGING.jobs)) {
-    if (job.concurrency === undefined) continue;
-    assert.equal(name, "lastlauf", `nur der Lastlauf hat eine eigene Concurrency-Gruppe, nicht ${name}`);
-    assert.equal(brichtAb(job.concurrency, PUSH), false);
+    if (!job.concurrency) continue;
+    for (const kontext of kontexte) assert.ok(!workflowGruppen.includes(gruppe(job.concurrency, kontext)), `der Job ${name} teilt die Gruppe ${gruppe(job.concurrency, kontext)} mit einem ganzen Workflow-Lauf, der sie auch ohne Deploy belegt`);
   }
 });
 
