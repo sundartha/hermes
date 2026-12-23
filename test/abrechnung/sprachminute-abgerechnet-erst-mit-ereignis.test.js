@@ -11,6 +11,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
@@ -52,7 +53,6 @@ const ANRUF_SQL = `SELECT ended_at IS NOT NULL AS beendet, billed_at IS NOT NULL
 const STATUS_SQL = "SELECT status FROM call WHERE tenant_id = $1 AND id = $2";
 const NUTZUNG_SQL = "SELECT COALESCE(sum(spend_month_cost_cents), 0)::int AS cent FROM usage WHERE tenant_id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE tenant_id = $1 AND call_id = $2";
-const MINUTENWACHE_NICHT_FAELLIG_SQL = "UPDATE call SET frist_geld_at = now() + interval '1 day' WHERE id = $1";
 const GESPRAECH_S = 61;
 const ALTBESTAND_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
 const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level)
@@ -67,7 +67,7 @@ async function anrufAnlegen({ speicher, db }, { angenommen, beendet }) {
   await speicher.drainFlushes();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   if (beendet) await db.query(ALTBESTAND_ENDE_SQL, [call.id, BEENDET]);
-  else await db.query(MINUTENWACHE_NICHT_FAELLIG_SQL, [call.id]);
+  else await setzeFrist((text, werte) => db.query(text, werte), { callId: call.id, art: "geld", inZeit: "1 day" });
   return call.id;
 }
 

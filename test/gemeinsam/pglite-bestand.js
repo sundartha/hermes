@@ -1,6 +1,7 @@
 import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
 import { markenLesen } from "./ausfall-speicher.js";
+import { setzeFrist } from "./frist-setzen.js";
 
 const CENT_JE_EURO = 100;
 
@@ -54,9 +55,10 @@ async function fuegeZeileEin(db, { tabelle, konflikt, spalten = {} }, { werte, p
 }
 
 async function fuegeAnrufEin(db, anruf, pfad) {
-  const { transcript = [], ...ohneVerlauf } = anruf;
+  const { transcript = [], fristAbfrageAt = null, ...ohneVerlauf } = anruf;
   const zeile = Object.fromEntries(Object.entries(ohneVerlauf).filter(([feld]) => feld !== "actionItemIds"));
   await fuegeZeileEin(db, ZEILENBEREICHE.calls, { werte: { streamToken: "", ...zeile }, pfad });
+  if (fristAbfrageAt !== null) await setzeFrist((text, werte) => db.query(text, werte), { callId: anruf.id, art: "abfrage", um: fristAbfrageAt });
   for (const [index, satz] of transcript.entries()) {
     const werte = { callId: anruf.id, tenantId: anruf.tenantId, at: anruf.startedAt, ...satz };
     await fuegeZeileEin(db, { tabelle: "transcript_segment" }, { werte, pfad: `${pfad}.transcript.${index}` });
@@ -156,11 +158,11 @@ function pruefeWertgleich(bestand, gelesen) {
   }
 }
 
-const FRIST_ABFRAGE_SQL = "SELECT id, frist_abfrage_at FROM call WHERE frist_abfrage_at IS NOT NULL";
+const FRIST_ABFRAGE_SQL = "SELECT call_id, faellig_um FROM anruf_frist WHERE art = 'abfrage'";
 
 async function ergaenzeFristAbfrage(abzug, calls) {
   const { rows } = await abzug.query(FRIST_ABFRAGE_SQL);
-  const fristen = new Map(rows.map((zeile) => [zeile.id, new Date(zeile.frist_abfrage_at).toISOString()]));
+  const fristen = new Map(rows.map((zeile) => [zeile.call_id, new Date(zeile.faellig_um).toISOString()]));
   for (const anruf of calls) if (fristen.has(anruf.id)) anruf.fristAbfrageAt = fristen.get(anruf.id);
 }
 

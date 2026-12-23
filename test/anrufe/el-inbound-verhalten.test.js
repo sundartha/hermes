@@ -6,6 +6,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BASE_ENV, seedCall, seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { INBOUND_FROM, INBOUND_TO, TRAEGER_SID, elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 
 const HTTP_OK = 200;
@@ -61,7 +62,15 @@ const ausgehend = (id, extra = {}) =>
 
 const gebunden = (sekundenHer) => ({ elevenlabsConversationId: "conv_r6", elBoundAt: () => isoVor(sekundenHer) });
 
-const ZEITSPALTE_NACH_START = Object.freeze({ elBoundAt: "el_bound_at", fristUebergabeAt: "frist_uebergabe_at" });
+const EL_BOUND_AT_SQL = "UPDATE call SET el_bound_at = $2 WHERE id = $1 RETURNING id";
+
+const NACH_START_SETZEN = Object.freeze({
+  elBoundAt: async (srv, id, zeitpunkt) => {
+    const { rows } = await srv.sql(EL_BOUND_AT_SQL, [id, zeitpunkt]);
+    assert.equal(rows.length, 1, `${id}.elBoundAt steht in der Datenbank`);
+  },
+  fristUebergabeAt: (srv, id, zeitpunkt) => setzeFrist(srv.sql, { callId: id, art: "uebergabe", um: zeitpunkt }),
+});
 
 const zeitfelderNachStart = (call) => Object.entries(call).filter(([, wert]) => typeof wert === "function");
 
@@ -71,8 +80,7 @@ const ohneZeitfelderNachStart = (call) =>
 async function setzeZeitfelderNachStart(srv, calls) {
   for (const call of calls) {
     for (const [feld, zeitpunkt] of zeitfelderNachStart(call)) {
-      const { rows } = await srv.sql(`UPDATE call SET ${ZEITSPALTE_NACH_START[feld]} = $2 WHERE id = $1 RETURNING id`, [call.id, zeitpunkt()]);
-      assert.equal(rows.length, 1, `${call.id}.${feld} steht in der Datenbank`);
+      await NACH_START_SETZEN[feld](srv, call.id, zeitpunkt());
     }
   }
 }
