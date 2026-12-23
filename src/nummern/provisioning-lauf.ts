@@ -175,7 +175,7 @@ export function makeProvisioningTakt({
 }: TaktAbhaengigkeiten): { startQueue: () => Promise<void>; stopQueue: () => Promise<boolean> } {
   let anrufstartGestoppt = false;
 
-  const laufendeAnrufstarts = new Set<Promise<void>>();
+  let offeneAnrufstarts: Promise<void> = Promise.resolve();
 
   function meldeAnrufstartFehler(fehler: unknown) {
     console.error("[anrufstart-takt]", Reflect.get(Object(fehler), "message"));
@@ -184,10 +184,8 @@ export function makeProvisioningTakt({
   function beginneAnrufstartTakt() {
     if (anrufstartGestoppt) return;
     const drain = Promise.resolve().then(() => queue.drain(anrufstartHandler, ANRUFSTART_JOB, { gleichzeitig: true }));
-    const abruf: Promise<void> = drain.then(() => undefined, meldeAnrufstartFehler).finally(() => {
-      laufendeAnrufstarts.delete(abruf);
-    });
-    laufendeAnrufstarts.add(abruf);
+    const abruf = drain.then(() => undefined, meldeAnrufstartFehler);
+    offeneAnrufstarts = Promise.all([offeneAnrufstarts, abruf]).then(() => undefined);
   }
 
   function macheTakt(abruf: () => Promise<void>, praefix: string) {
@@ -223,7 +221,7 @@ export function makeProvisioningTakt({
   async function stopQueue() {
     loescheTakt(anrufstartTakt);
     anrufstartGestoppt = true;
-    await Promise.allSettled([...laufendeAnrufstarts]);
+    await offeneAnrufstarts;
     if (typeof queue.stop !== "function") return false;
     loescheTakt(takt);
     merkeStopp();

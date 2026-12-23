@@ -56,7 +56,6 @@ type Pruefung = (marker: Marker | undefined) => boolean;
 type Entscheide<T> = (marker: Marker | undefined) => Entscheidung<T>;
 
 interface Abhaengigkeiten {
-  einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
 }
 
@@ -123,9 +122,9 @@ interface AusfallSql {
   offeneAusfallZustand: (calls: unknown) => Promise<{ calls: unknown; outageAlerts: Marker[] }>;
 }
 
-export function macheAusfallSql({ einreihen, runner }: Abhaengigkeiten): AusfallSql {
+export function macheAusfallSql({ runner }: Abhaengigkeiten): AusfallSql {
   const inTransaktion = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
-    einreihen(async (client) => {
+    runner.withClient(async (client) => {
       await client.query("BEGIN");
       try {
         const ergebnis = await arbeit(client);

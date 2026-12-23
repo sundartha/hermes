@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { seedCall } from "../helpers.js";
+import { ausfallSpeicher } from "./ausfall-speicher.js";
 
 const ACCOUNT_EMAIL = "kunde@example.test";
 const PUBLIC_URL = "https://hermes.example.test";
@@ -25,13 +26,11 @@ const config = {
 };
 
 function makeState(calls) {
-  return { calls, outageAlerts: [], platformNumberUse: [] };
+  return { calls, platformNumberUse: [] };
 }
 
-function makeFakeStore(state) {
+function fakeMethoden() {
   return {
-    load: () => state,
-    withStoreLock: (fn) => Promise.resolve().then(fn),
     releaseOutboundReserve: async () => {},
     save: () => {},
     addNotification: () => {},
@@ -45,6 +44,20 @@ function makeFakeStore(state) {
     tenantNewsletterConsent: () => ({ consent: false }),
     confirmedNewsletterRecipients: () => [],
   };
+}
+
+function makeFakeStore(state) {
+  return {
+    load: () => state,
+    withStoreLock: (fn) => Promise.resolve().then(fn),
+    ...fakeMethoden(),
+  };
+}
+
+async function speicherMitMarken(calls) {
+  const { store, marken } = await ausfallSpeicher({ calls });
+  Object.assign(store, fakeMethoden());
+  return { store, marken };
 }
 
 function fakeAccountsRef(email = ACCOUNT_EMAIL) {
@@ -84,16 +97,16 @@ test("E3B-01: not-placed-Anruf loest den Betreiber-Melder ueber den echten finis
     endedAt: "2026-08-27T10:00:00.000Z",
     failureReason: "not-placed:invite-403",
   });
-  const state = makeState([call]);
-  const store = makeFakeStore(state);
+  const { store, marken } = await speicherMitMarken([call]);
   const { calls: auditCalls, audit } = auditSpy();
 
   await makeFinish({ store, audit }).finishCall(call);
 
   const outageAudits = auditCalls.filter((entry) => entry.action === "outage_detected");
   assert.equal(outageAudits.length, 1, "der Melder muss ueber finishCall genau einmal urteilen (K0/Erstbefund)");
-  assert.equal(state.outageAlerts.length, 1, "ein durabler Marker entsteht");
-  assert.equal(state.outageAlerts[0].code, "not-placed:invite-403");
+  const marker = await marken();
+  assert.equal(marker.length, 1, "ein durabler Marker entsteht");
+  assert.equal(marker[0].code, "not-placed:invite-403");
 });
 
 test("E3B-01/G-Fix (Review-Blocker Runde 2): sendNotPlacedMail wirft (z.B. pg-Pool erschoepft) - der Betreiber-Melder laeuft TROTZDEM", async () => {
@@ -104,8 +117,7 @@ test("E3B-01/G-Fix (Review-Blocker Runde 2): sendNotPlacedMail wirft (z.B. pg-Po
     endedAt: "2026-08-27T10:00:00.000Z",
     failureReason: "not-placed:invite-403",
   });
-  const state = makeState([call]);
-  const store = makeFakeStore(state);
+  const { store, marken } = await speicherMitMarken([call]);
   const { calls: auditCalls, audit } = auditSpy();
   const werfenderAccountsRef = { current: { accountByTenant: async () => { throw new Error("pg-pool-erschoepft"); } } };
 
@@ -125,7 +137,7 @@ test("E3B-01/G-Fix (Review-Blocker Runde 2): sendNotPlacedMail wirft (z.B. pg-Po
 
   const outageAudits = auditCalls.filter((entry) => entry.action === "outage_detected");
   assert.equal(outageAudits.length, 1, "der Betreiber-Melder muss trotz werfender Nutzer-Mail laufen (K0/Erstbefund)");
-  assert.equal(state.outageAlerts.length, 1, "ein durabler Marker entsteht trotz werfender Nutzer-Mail");
+  assert.equal((await marken()).length, 1, "ein durabler Marker entsteht trotz werfender Nutzer-Mail");
 });
 
 test("E3B-01: ein completed-Anruf loest den Betreiber-Melder NICHT aus", async () => {
@@ -137,15 +149,14 @@ test("E3B-01: ein completed-Anruf loest den Betreiber-Melder NICHT aus", async (
     endedAt: "2026-08-27T10:05:00.000Z",
     transcript: [{ role: "caller", text: "Hallo", at: "2026-08-27T10:00:00.000Z" }],
   });
-  const state = makeState([call]);
-  const store = makeFakeStore(state);
+  const { store, marken } = await speicherMitMarken([call]);
   const { calls: auditCalls, audit } = auditSpy();
 
   await makeFinish({ store, audit }).finishCall(call);
 
   const outageAudits = auditCalls.filter((entry) => entry.action.startsWith("outage_"));
   assert.equal(outageAudits.length, 0, "ein erfolgreicher Anruf darf den Ausfall-Melder nicht anstossen");
-  assert.equal(state.outageAlerts.length, 0, "kein Marker ohne Ausfall");
+  assert.equal((await marken()).length, 0, "kein Marker ohne Ausfall");
 });
 
 test("Beim Abschluss eines Anrufs wird keine Ausgangsreserve freigegeben, auch nicht bei einem Schreibfehler beim Buchen", async () => {

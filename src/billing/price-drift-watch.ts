@@ -10,7 +10,6 @@ interface Alert {
 }
 
 interface Store {
-  load: () => { outageAlerts: Alert[] };
   save: () => unknown;
   withStoreLock: <Result>(fn: () => Result) => Promise<Result>;
 }

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
 import { beurteileAusfall, OUTAGE_VERDICT } from "../../src/telephony/outage-detection.ts";
-import * as ops from "../../src/store/state-ops.js";
 import { speicherBereiche } from "../../src/store.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
@@ -57,7 +56,7 @@ test("N2: KEIN ZWEITER ALARM NACH DEM AUFWACHEN (die eigentliche PM-23-Aussage)"
 
 test("N3: NEGATIV-KONTROLLE der Mechanik - ohne save()/reopen() gibt es keinen Marker", async () => {
   const { store } = await makePgTestStore();
-  const marker = ops.openOutageAlert(store.load(), BUCKET);
+  const marker = await speicherBereiche(store).ausfall.offenerMarker({ code: BUCKET });
   assert.equal(marker, undefined, "kein Marker geschrieben -> nichts zu finden");
   const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
   const urteil = beurteileAusfall({ fenster, marker, schwellen: SCHWELLEN, nowMs: EINE_MINUTE_SPAETER_MS });
