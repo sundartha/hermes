@@ -19,6 +19,8 @@ const BESTAND = {
   "src/ui/widgets/call/geruest.html": "<div>Anruf</div>\n",
   ".github/actions/chromium/fest.json": `${JSON.stringify({ version: "131.0.6778.85", sha256: "0".repeat(64) })}\n`,
   ".github/actions/chromium/action.yml": "name: Chromium\n",
+  ".github/actions/ffmpeg/fest.json": `${JSON.stringify({ version: "6.0.1", sha256: "0".repeat(64) })}\n`,
+  ".github/actions/ffmpeg/action.yml": "name: ffmpeg\n",
   ".github/workflows/ci.yml": "name: CI\n",
   "tools/pruefen.mjs": "export {};\n",
   "test/testbaenke-run.mjs": "export {};\n",
@@ -172,7 +174,7 @@ test("Der Bestand bleibt grün: widget-im-rahmen.js, Hilfen mit importiertem fin
 });
 
 test("Ändert ein PR nur eine Datei, die Einrichtung, Auswahl oder Prüfung trägt, laufen alle Widget-Browserdateien", () => {
-  const traeger = [".github/actions/chromium/fest.json", ".github/actions/chromium/action.yml", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
+  const traeger = [".github/actions/chromium/fest.json", ".github/actions/chromium/action.yml", ".github/actions/ffmpeg/fest.json", ".github/actions/ffmpeg/action.yml", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
   for (const pfad of traeger) {
     mitProbe(({ auswahl }) => erwarteAlleBrowserdateien(auswahl(aendere(pfad)), `nur ${pfad} geändert`));
   }

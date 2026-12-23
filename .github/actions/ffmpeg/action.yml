@@ -1,0 +1,47 @@
+name: Festes ffmpeg
+description: Richtet ffmpeg (statischer Linux-Build von johnvansickle.com, old-releases) in der Version und mit der Prüfsumme aus fest.json ein und legt es in den PATH; die Prüfsumme gilt auch für Treffer aus dem Zwischenspeicher.
+runs:
+  using: composite
+  steps:
+    - name: Feste Version und Prüfsumme lesen
+      id: fest
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "version=$(jq -r .version "$GITHUB_ACTION_PATH/fest.json")" >> "$GITHUB_OUTPUT"
+        echo "sha256=$(jq -r .sha256 "$GITHUB_ACTION_PATH/fest.json")" >> "$GITHUB_OUTPUT"
+
+    - name: Zwischenspeicher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ffmpeg-archiv
+        key: ffmpeg-${{ steps.fest.outputs.version }}-${{ steps.fest.outputs.sha256 }}
+
+    - name: Laden, Prüfsumme prüfen und entpacken
+      shell: bash
+      env:
+        VERSION: ${{ steps.fest.outputs.version }}
+        SHA256: ${{ steps.fest.outputs.sha256 }}
+      run: |
+        set -euo pipefail
+        archiv="$RUNNER_TEMP/ffmpeg-archiv/ffmpeg-${VERSION}-amd64-static.tar.xz"
+        if [ ! -f "$archiv" ]; then
+          mkdir -p "$(dirname "$archiv")"
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o "$archiv" "https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-${VERSION}-amd64-static.tar.xz"
+        fi
+        echo "${SHA256}  ${archiv}" | sha256sum -c -
+        ziel="$RUNNER_TEMP/ffmpeg"
+        rm -rf "$ziel"
+        mkdir -p "$ziel"
+        tar -xJf "$archiv" -C "$ziel" --strip-components=1 --wildcards '*/ffmpeg'
+        echo "$ziel" >> "$GITHUB_PATH"
+
+    - name: Encoder libvpx-vp9 prüfen
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PATH="$RUNNER_TEMP/ffmpeg:$PATH"
+        version=$(ffmpeg -version)
+        head -n 1 <<< "$version"
+        encoders=$(ffmpeg -hide_banner -encoders)
+        grep -qw libvpx-vp9 <<< "$encoders"

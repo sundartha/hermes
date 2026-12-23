@@ -29,6 +29,8 @@ const PRODUKT = "prod_ersatz";
 
 const KUNDEN = "/v1/customers";
 const CHECKOUT = "/v1/checkout/sessions";
+const SITZUNG_ENDE_VORLAGE = "/v1/checkout/sessions/{session}/expire";
+const SITZUNG_ENDE_MUSTER = musterVon(SITZUNG_ENDE_VORLAGE);
 const ABOS = "/v1/subscriptions";
 const EREIGNISSE = "/v1/events";
 const PORTAL = "/v1/billing_portal/sessions";
@@ -108,6 +110,7 @@ function sitzungNeu(kundeId, modus) {
     mode: modus ?? "subscription",
     payment_method_types: ["card"],
     payment_status: "paid",
+    status: "complete",
     shipping_options: [],
     url: `https://stripe.ersatz.invalid/pay/${id}`,
   };
@@ -170,9 +173,7 @@ export function erzeugeStripe(umgebung) {
 
   const hatLaufendesAbo = (kundeId) => [...abos.values()].some((abo) => abo.customer === kundeId && abo.status === "active");
 
-  const checkout = (antwort, roh, schluessel) => {
-    const bekannt = sitzungen.get(schluessel);
-    if (bekannt) return antworteJson(antwort, HTTP_OK, bekannt);
+  const checkout = (antwort, roh) => {
     const form = new URLSearchParams(roh);
     const kundeId = form.get("customer");
     if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, sitzungNeu(kundeId, form.get("mode")));
@@ -180,9 +181,23 @@ export function erzeugeStripe(umgebung) {
     legeAboAn(kundeId, roh);
     const sitzung = sitzungNeu(kundeId, form.get("mode"));
     const ereignis = legeEreignisAn(sitzung);
-    if (schluessel) sitzungen.set(schluessel, sitzung);
+    sitzungen.set(sitzung.id, sitzung);
     antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
+  };
+
+  const listeSitzungen = (antwort, abfrage) => {
+    const kundeId = abfrage.get("customer");
+    const status = abfrage.get("status");
+    const treffer = [...sitzungen.values()].filter((sitzung) => (!kundeId || sitzung.customer === kundeId) && (!status || sitzung.status === status));
+    return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
+  };
+
+  const beendeSitzung = (antwort, id) => {
+    const sitzung = sitzungen.get(id);
+    if (!sitzung) return antworteJson(antwort, HTTP_UNGUELTIG, { error: { message: "unbekannte Sitzung" } });
+    if (sitzung.status === "open") sitzung.status = "expired";
+    return antworteJson(antwort, HTTP_OK, sitzung);
   };
 
   const listeAbos = (antwort, abfrage) => {
@@ -211,7 +226,9 @@ export function erzeugeStripe(umgebung) {
 
   const behandler = [
     [weg("POST", KUNDEN), ({ antwort, roh }) => legeKundeAn(antwort, roh)],
-    [weg("POST", CHECKOUT), ({ anfrage, antwort, roh }) => checkout(antwort, roh, anfrage.headers["idempotency-key"])],
+    [weg("POST", CHECKOUT), ({ antwort, roh }) => checkout(antwort, roh)],
+    [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
+    [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
     [weg("POST", PORTAL), ({ antwort, roh }) => zeigePortal(antwort, roh)],
     [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
     [weg("GET", ABO_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],

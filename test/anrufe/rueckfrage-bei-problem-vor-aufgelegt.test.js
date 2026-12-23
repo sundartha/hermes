@@ -30,13 +30,23 @@ for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   });
 }
 
-test("staging.json: der Agent darf beliebig oft zurueckfragen, der Prompt nennt keine Hoechstzahl fuer get_consult", () => {
-  const { prompt } = agentKonfig("staging.json").agent.prompt;
+const abschnittTools = (prompt) => {
   const [, abToolsUeberschrift = ""] = prompt.split("\n# Tools\n");
-  const [section] = abToolsUeberschrift.split("\n## ");
-  assert.match(section, /get_consult/, "Vorbedingung: der Abschnitt zur Rueckfrage steht im Prompt");
-  assert.doesNotMatch(section, HOECHSTZAHL.en);
-});
+  return abToolsUeberschrift.split("\n## ")[0];
+};
+
+const RUECKFRAGE_ABSCHNITT = {
+  "staging.json": abschnittTools,
+  "produktion.json": (prompt) => sectionOf(prompt, "CONSULT TOOL (get_consult):"),
+};
+
+for (const [datei, abschnittVon] of Object.entries(RUECKFRAGE_ABSCHNITT)) {
+  test(`${datei}: der Agent darf beliebig oft zurueckfragen, der Prompt nennt keine Hoechstzahl fuer get_consult`, () => {
+    const section = abschnittVon(agentKonfig(datei).agent.prompt.prompt);
+    assert.match(section, /get_consult/, "Vorbedingung: der Abschnitt zur Rueckfrage steht im Prompt");
+    assert.doesNotMatch(section, HOECHSTZAHL.en);
+  });
+}
 
 test("Werkzeugbeschreibung von get_consult nennt keine Hoechstzahl fuer Rueckfragen", () => {
   assert.doesNotMatch(ladeWerkzeug("get_consult").description, HOECHSTZAHL.en);
