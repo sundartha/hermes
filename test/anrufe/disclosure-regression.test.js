@@ -26,8 +26,8 @@ before(async () => {
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });
 
-test("T-P2-09: disclosureSentence - fester Wortlaut + Tenant-ownerName (callerName ignoriert, G1)", () => {
-  const sentence = disclosureSentence({
+test("T-P2-09: disclosureSentence - fester Wortlaut + Tenant-ownerName (callerName ignoriert, G1)", async () => {
+  const sentence = await disclosureSentence({
     callerName: "Klaus",
     tenantId: BOOTSTRAP_TENANT_ID,
     language: "de",
@@ -41,8 +41,8 @@ test("T-P2-09: disclosureSentence - fester Wortlaut + Tenant-ownerName (callerNa
   assert.ok(sentence.includes(DISCLOSURE_TAIL), `Zusammenfassungs-Hinweis fehlt: ${sentence}`);
 });
 
-test("P10-S1-1: disclosureSentence ohne language faellt auf Englisch (LOCALES.en) zurueck", () => {
-  const sentence = disclosureSentence({ tenantId: BOOTSTRAP_TENANT_ID });
+test("P10-S1-1: disclosureSentence ohne language faellt auf Englisch (LOCALES.en) zurueck", async () => {
+  const sentence = await disclosureSentence({ tenantId: BOOTSTRAP_TENANT_ID });
   assert.equal(sentence, LOCALES.en.disclosure(OWNER_NAME));
   assert.ok(
     sentence.startsWith("Hello, this is an AI assistant"),
@@ -50,9 +50,9 @@ test("P10-S1-1: disclosureSentence ohne language faellt auf Englisch (LOCALES.en
   );
 });
 
-test("T-P2-10: Outbound-Prompt weist den LLM an, die LLM-frei gesprochene Offenlegung NICHT zu wiederholen (G2)", () => {
+test("T-P2-10: Outbound-Prompt weist den LLM an, die LLM-frei gesprochene Offenlegung NICHT zu wiederholen (G2)", async () => {
   const call = seedCall({ direction: "outbound", goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID });
-  const prompt = systemPrompt(call);
+  const prompt = await systemPrompt(call);
   assert.ok(
     prompt.includes(NO_REPEAT_CLAUSE),
     "Nicht-wiederholen-Klausel muss im Outbound-Prompt stehen",
@@ -63,9 +63,9 @@ test("T-P2-10: Outbound-Prompt weist den LLM an, die LLM-frei gesprochene Offenl
   );
 });
 
-test("T-P2-10b: Inbound-Prompt traegt die Outbound-Klausel NICHT (Gegenprobe)", () => {
+test("T-P2-10b: Inbound-Prompt traegt die Outbound-Klausel NICHT (Gegenprobe)", async () => {
   const call = seedCall({ direction: "inbound", tenantId: BOOTSTRAP_TENANT_ID });
-  const prompt = systemPrompt(call);
+  const prompt = await systemPrompt(call);
   assert.ok(
     !prompt.includes(NO_REPEAT_CLAUSE),
     "Inbound darf die Outbound-Klausel nicht enthalten",

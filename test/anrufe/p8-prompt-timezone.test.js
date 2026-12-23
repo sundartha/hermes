@@ -35,17 +35,17 @@ before(async () => {
 const nowLine = (prompt) => prompt.match(/Heute ist [^\n]+\./)?.[0];
 const call = (tenantId) => seedCall({ tenantId });
 
-test("unterschiedliche Tenant-Zeitzonen faerben die 'Heute ist'-Zeile unterschiedlich", () => {
-  const auckland = nowLine(systemPrompt(call(T_AUCKLAND)));
-  const berlin = nowLine(systemPrompt(call(T_BERLIN)));
+test("unterschiedliche Tenant-Zeitzonen faerben die 'Heute ist'-Zeile unterschiedlich", async () => {
+  const auckland = nowLine(await systemPrompt(call(T_AUCKLAND)));
+  const berlin = nowLine(await systemPrompt(call(T_BERLIN)));
   assert.ok(auckland);
   assert.ok(berlin);
   assert.notEqual(auckland, berlin, "unterschiedliche IANA-Zonen muessen unterschiedliche Uhrzeiten ergeben");
 });
 
-test("Muell-Zeitzone -> Prompt baut ohne Throw, Ergebnis stimmt mit DEFAULT_TIMEZONE ueberein", mitFesterUhr(() => {
-  assert.doesNotThrow(() => systemPrompt(call(T_GARBAGE)));
-  const garbage = nowLine(systemPrompt(call(T_GARBAGE)));
+test("Muell-Zeitzone -> Prompt baut ohne Throw, Ergebnis stimmt mit DEFAULT_TIMEZONE ueberein", mitFesterUhr(async () => {
+  await assert.doesNotReject(async () => systemPrompt(call(T_GARBAGE)));
+  const garbage = nowLine(await systemPrompt(call(T_GARBAGE)));
   const expected = new Date().toLocaleString("de-DE", {
     timeZone: DEFAULT_TIMEZONE,
     weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -53,8 +53,8 @@ test("Muell-Zeitzone -> Prompt baut ohne Throw, Ergebnis stimmt mit DEFAULT_TIME
   assert.equal(garbage, `Heute ist ${expected}.`);
 }));
 
-test("Tenant ohne timezone -> identisch zu Europe/Berlin (Bestands-Neutralitaet fuer DE)", mitFesterUhr(() => {
-  const noTz = nowLine(systemPrompt(call(T_NO_TZ)));
-  const berlin = nowLine(systemPrompt(call(T_BERLIN)));
+test("Tenant ohne timezone -> identisch zu Europe/Berlin (Bestands-Neutralitaet fuer DE)", mitFesterUhr(async () => {
+  const noTz = nowLine(await systemPrompt(call(T_NO_TZ)));
+  const berlin = nowLine(await systemPrompt(call(T_BERLIN)));
   assert.equal(noTz, berlin);
 }));

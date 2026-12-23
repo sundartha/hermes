@@ -138,7 +138,7 @@ test("P2b: setTenantIdentityIfAbsent persistiert ownerName auf einem bestehenden
   await store.drainFlushes();
   const r = await reopen(db);
   assert.equal(
-    r.tenantContext("t_web").ownerName,
+    (await r.tenantContext("t_web")).ownerName,
     "Web User",
     "ownerName round-trippt durch Postgres -> Outbound-Identitaets-Gate passiert",
   );

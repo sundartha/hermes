@@ -81,7 +81,7 @@ test("Erase persistiert ueber Restart, auch ohne Calls (pglite, save-Gate)", asy
   await store.save();
 
   assert.equal(
-    (await reopen(db)).tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
+    await (await reopen(db)).tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
     NUM,
     "Nummer vor Erase persistiert",
   );
@@ -93,7 +93,7 @@ test("Erase persistiert ueber Restart, auch ohne Calls (pglite, save-Gate)", asy
 
   const reopened = await reopen(db);
   assert.equal(
-    reopened.tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
+    await reopened.tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
     null,
     "Nummer nach Erase weg (ueberlebt den Restart)",
   );

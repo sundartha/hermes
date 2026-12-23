@@ -23,13 +23,13 @@ async function speicherMitMandanten() {
 
 test("tenantContext: gespeicherter Name und Vorname haben Vorrang, ohne Namen und ohne Mandant bleiben sie leer", async () => {
   const store = await speicherMitMandanten();
-  const mit = store.tenantContext(MIT_NAMEN);
+  const mit = await store.tenantContext(MIT_NAMEN);
   assert.equal(mit.ownerName, "Anna Berg");
   assert.equal(mit.firstName, "Annchen");
-  const ohne = store.tenantContext(OHNE_NAMEN);
+  const ohne = await store.tenantContext(OHNE_NAMEN);
   assert.equal(ohne.ownerName, "");
   assert.equal(ohne.firstName, "");
-  const unbekannt = store.tenantContext(UNBEKANNT);
+  const unbekannt = await store.tenantContext(UNBEKANNT);
   assert.equal(unbekannt.ownerName, "");
   assert.equal(unbekannt.firstName, "");
 });
@@ -72,7 +72,7 @@ test("tenantContext: ohne gespeicherten Vorname ist der Vorname das erste Wort d
   await legeMandantAn(store, MIT_NAMEN);
   await db.query(`UPDATE tenant SET owner_name = 'Anna Beispiel' WHERE id = $1`, [MIT_NAMEN]);
   await store.init();
-  const kontext = store.tenantContext(MIT_NAMEN);
+  const kontext = await store.tenantContext(MIT_NAMEN);
   assert.equal(kontext.ownerName, "Anna Beispiel");
   assert.equal(kontext.firstName, "Anna");
 });

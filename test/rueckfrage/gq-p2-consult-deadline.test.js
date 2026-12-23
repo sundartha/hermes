@@ -92,7 +92,7 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   });
   assert.equal(outcome, defaults.CONSULT_ANSWER.ACCEPTED);
   assert.ok(mergedFacts >= 1);
-  assert.match(claude.systemPrompt(await store.leseCall(call.id)), /Freitag passt auch/);
+  assert.match(await claude.systemPrompt(await store.leseCall(call.id)), /Freitag passt auch/);
 
   const call2 = inCallReadyCall();
   const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());

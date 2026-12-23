@@ -200,48 +200,48 @@ const deCall = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language
 const frCall = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language: "fr", ...over });
 const enCall = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language: "en", ...over });
 
-test("DE-Wortlaut: disclosureSentence(de) == gepinnter Offenlegungssatz", () => {
-  assert.equal(disclosureSentence(deCall()), DE_DISCLOSURE);
+test("DE-Wortlaut: disclosureSentence(de) == gepinnter Offenlegungssatz", async () => {
+  assert.equal(await disclosureSentence(deCall()), DE_DISCLOSURE);
 });
 
-test("DE byte-identisch: systemPrompt(de) traegt die deutsche Output-Sprach-Regel", () => {
-  const prompt = systemPrompt(deCall({ direction: "inbound" }));
+test("DE byte-identisch: systemPrompt(de) traegt die deutsche Output-Sprach-Regel", async () => {
+  const prompt = await systemPrompt(deCall({ direction: "inbound" }));
   assert.ok(prompt.includes(DE_SPEECH_CLAUSE), `DE-Sprach-Regel fehlt: ${prompt}`);
 });
 
-test("FR: disclosureSentence(fr) liefert die kuratierte FR-Variante (mit ownerName, NICHT die DE-Variante)", () => {
-  const fr = disclosureSentence(frCall());
+test("FR: disclosureSentence(fr) liefert die kuratierte FR-Variante (mit ownerName, NICHT die DE-Variante)", async () => {
+  const fr = await disclosureSentence(frCall());
   assert.equal(fr, LOCALES.fr.disclosure(OWNER_NAME), "FR-Offenlegung muss aus dem Bundle kommen");
   assert.ok(fr.includes(OWNER_NAME), "ownerName muss gebunden sein");
   assert.notEqual(fr, DE_DISCLOSURE, "FR darf nicht die DE-Offenlegung sein");
   assert.ok(!fr.includes("Guten Tag"), `FR darf keinen DE-Rest tragen: ${fr}`);
 });
 
-test("FR-Offenlegung ist fest verdrahtet (R8): nicht per Call-Parameter waehlbar/abschaltbar", () => {
-  const a = disclosureSentence(frCall({ callerName: "Klaus", direction: "inbound" }));
-  const b = disclosureSentence(frCall({ goal: "etwas ganz anderes", direction: "outbound" }));
+test("FR-Offenlegung ist fest verdrahtet (R8): nicht per Call-Parameter waehlbar/abschaltbar", async () => {
+  const a = await disclosureSentence(frCall({ callerName: "Klaus", direction: "inbound" }));
+  const b = await disclosureSentence(frCall({ goal: "etwas ganz anderes", direction: "outbound" }));
   assert.equal(a, b, "FR-Offenlegung muss byte-stabil sein (kein Call-Parameter faerbt sie)");
   assert.equal(a, LOCALES.fr.disclosure(OWNER_NAME));
   assert.ok(!a.includes("Klaus"), "callerName darf nicht in die Offenlegung sickern");
 });
 
-test("FR: systemPrompt(fr) traegt die FR-Sprach-Regel und NICHT die deutsche (kein DE-Abfaerben umgekehrt)", () => {
-  const prompt = systemPrompt(frCall({ direction: "inbound" }));
+test("FR: systemPrompt(fr) traegt die FR-Sprach-Regel und NICHT die deutsche (kein DE-Abfaerben umgekehrt)", async () => {
+  const prompt = await systemPrompt(frCall({ direction: "inbound" }));
   assert.ok(prompt.includes(LOCALES.fr.speechClause), `FR-Sprach-Regel fehlt: ${prompt}`);
   assert.ok(!prompt.includes(DE_SPEECH_CLAUSE), "DE-Sprach-Regel darf im FR-Prompt nicht stehen");
 });
 
-test("Gegenprobe: ein FR-Call faerbt einen parallelen DE-Call nicht ab (Resolver ist call-lokal)", () => {
-  const frText = disclosureSentence(frCall());
-  const deText = disclosureSentence(deCall());
+test("Gegenprobe: ein FR-Call faerbt einen parallelen DE-Call nicht ab (Resolver ist call-lokal)", async () => {
+  const frText = await disclosureSentence(frCall());
+  const deText = await disclosureSentence(deCall());
   assert.equal(deText, DE_DISCLOSURE, "DE bleibt unveraendert, auch nachdem FR aufgeloest wurde");
   assert.notEqual(frText, deText);
 });
 
 test("PROMPT-18 (Mechanismus, gruen) - paralleler EN- und DE-Call faerben sich nicht gegenseitig ab", async () => {
   const [de, en] = await Promise.all([
-    Promise.resolve(systemPrompt(deCall())),
-    Promise.resolve(systemPrompt(enCall())),
+    Promise.resolve(await systemPrompt(deCall())),
+    Promise.resolve(await systemPrompt(enCall())),
   ]);
   assert.ok(de.includes(DE_SPEECH_CLAUSE));
   assert.ok(!de.includes(LOCALES.en.speechClause));
@@ -249,8 +249,8 @@ test("PROMPT-18 (Mechanismus, gruen) - paralleler EN- und DE-Call faerben sich n
   assert.ok(!en.includes(DE_SPEECH_CLAUSE));
 });
 
-test("LAW-02 (Mechanismus, gruen) - EN: disclosureSentence(en) liefert die kuratierte EN-Offenlegung end-to-end", () => {
-  const en = disclosureSentence(enCall());
+test("LAW-02 (Mechanismus, gruen) - EN: disclosureSentence(en) liefert die kuratierte EN-Offenlegung end-to-end", async () => {
+  const en = await disclosureSentence(enCall());
   assert.equal(en, LOCALES.en.disclosure(OWNER_NAME), "EN-Offenlegung muss aus dem Bundle kommen");
   assert.ok(en.includes(OWNER_NAME), "ownerName muss gebunden sein");
   assert.notEqual(en, DE_DISCLOSURE, "EN darf nicht die DE-Offenlegung sein");

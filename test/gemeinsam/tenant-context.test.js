@@ -42,7 +42,7 @@ test("Fassade pg.js (pglite) exportiert tenantContext, leerer Owner-Fallback (P2
     "function",
     "pg.tenantContext fehlt (Re-Export-Landmine)",
   );
-  assert.equal(store.tenantContext(BOOTSTRAP_TENANT_ID).ownerName, "");
+  assert.equal((await store.tenantContext(BOOTSTRAP_TENANT_ID)).ownerName, "");
 });
 
 test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer routbar", async () => {

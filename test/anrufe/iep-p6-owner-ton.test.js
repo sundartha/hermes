@@ -306,32 +306,32 @@ const antwortFuer = (callerIsOwner) => {
 
 const eroeffnungDer = (antwort) => antwort.conversation_config_override.agent.first_message;
 
-test("IEP-P6-60: callerIsOwner=true -> Owner-Eroeffnung; false -> Fremd-Eroeffnung", () => {
-  assert.equal(eroeffnungDer(antwortFuer(true)), EROEFFNUNG_OWNER.de);
-  assert.equal(eroeffnungDer(antwortFuer(false)), EROEFFNUNG_FREMD.de);
+test("IEP-P6-60: callerIsOwner=true -> Owner-Eroeffnung; false -> Fremd-Eroeffnung", async () => {
+  assert.equal(eroeffnungDer(await antwortFuer(true)), EROEFFNUNG_OWNER.de);
+  assert.equal(eroeffnungDer(await antwortFuer(false)), EROEFFNUNG_FREMD.de);
 });
 
-test("IEP-P6-61: strikt === true - fehlendes Feld und Rohwerte heissen FREMD", () => {
+test("IEP-P6-61: strikt === true - fehlendes Feld und Rohwerte heissen FREMD", async () => {
   const { store, call } = initHarness();
   assert.ok(!("callerIsOwner" in call) || call.callerIsOwner === false, "Vorbedingung");
   for (const wert of [undefined, "true", 1, {}]) {
     call.callerIsOwner = wert;
-    const antwort = buildInitiationResponse({ store, config: INIT_CONFIG, call, jetzt: () => new Date() });
+    const antwort = await buildInitiationResponse({ store, config: INIT_CONFIG, call, jetzt: () => new Date() });
     assert.equal(eroeffnungDer(antwort), EROEFFNUNG_FREMD.de, JSON.stringify(wert));
   }
 });
 
-test("IEP-P6-62: callerIsOwner=true, aber kein Vorname -> die freigegebene Fremd-Eroeffnung", () => {
+test("IEP-P6-62: callerIsOwner=true, aber kein Vorname -> die freigegebene Fremd-Eroeffnung", async () => {
   const { store, call } = initHarness();
   store.tenantContext = () => ({ ownerName: OWNER_NAME, firstName: "", settings: {} });
   call.callerIsOwner = true;
-  const antwort = buildInitiationResponse({ store, config: INIT_CONFIG, call, jetzt: () => new Date() });
+  const antwort = await buildInitiationResponse({ store, config: INIT_CONFIG, call, jetzt: () => new Date() });
   assert.equal(eroeffnungDer(antwort), EROEFFNUNG_FREMD.de);
 });
 
-test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, keinen Datenkanal", () => {
-  const owner = antwortFuer(true);
-  const fremd = antwortFuer(false);
+test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, keinen Datenkanal", async () => {
+  const owner = await antwortFuer(true);
+  const fremd = await antwortFuer(false);
 
   assert.deepEqual(Object.keys(owner).sort(), Object.keys(fremd).sort());
   assert.deepEqual(Object.keys(owner.dynamic_variables).sort(), Object.keys(fremd.dynamic_variables).sort());
@@ -361,10 +361,10 @@ test("IEP-P6-64: der Owner-Prompt-Baustein traegt den Pflicht-Rueckfall FERTIG u
   assert.ok(!/[0-9]/.test(block), "Datenminimierung: keine Ziffer, also auch keine Rufnummer");
 });
 
-test("IEP-P6-65: die Budget-Engine kennt das Feld nicht - ihr Systemprompt bleibt byte-identisch", () => {
+test("IEP-P6-65: die Budget-Engine kennt das Feld nicht - ihr Systemprompt bleibt byte-identisch", async () => {
   const felder = { direction: "inbound", from: EIGENE_NUMMER, to: INIT_TO, language: "de" };
-  const ohne = freezeNow(systemPrompt(seedCall(felder)));
-  const mit = freezeNow(systemPrompt(seedCall({ ...felder, callerIsOwner: true })));
+  const ohne = freezeNow(await systemPrompt(seedCall(felder)));
+  const mit = freezeNow(await systemPrompt(seedCall({ ...felder, callerIsOwner: true })));
   assert.equal(mit, ohne);
 });
 

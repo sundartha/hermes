@@ -499,19 +499,19 @@ test("IEX-A3-6: Positiv-Kontrolle (sauberer Name bindet genau einmal) und Stufen
   assert.ok(!zeilen.some((zeile) => zeile.includes("grund=kein_el_weg")));
 });
 
-test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", () => {
+test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", async () => {
   const { state, call } = baueZustand({ ownerName: PLATZHALTER_NAME });
-  assert.throws(
-    () => buildInitiationResponse({ store: baueInitStore(state), config: baueConfig(), call, jetzt: () => new Date() }),
+  await assert.rejects(
+    async () => buildInitiationResponse({ store: baueInitStore(state), config: baueConfig(), call, jetzt: () => new Date() }),
     (err) => err.message.includes("eroeffnung.platzhalter") && !err.message.includes(NAMENS_TEIL),
   );
 });
 
-test("IEX-A3-7b: der Riegel prueft auch die Override-Werte - ein Platzhalter in agent.first_message wird als Feld genannt", () => {
+test("IEX-A3-7b: der Riegel prueft auch die Override-Werte - ein Platzhalter in agent.first_message wird als Feld genannt", async () => {
   const zustand = baueZustand({ ownerName: PLATZHALTER_NAME });
   let meldung = "";
   try {
-    buildInitiationResponse({ store: baueInitStore(zustand.state), config: baueConfig(), call: zustand.call, jetzt: () => new Date() });
+    await buildInitiationResponse({ store: baueInitStore(zustand.state), config: baueConfig(), call: zustand.call, jetzt: () => new Date() });
   } catch (err) {
     meldung = err.message;
   }

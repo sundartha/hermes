@@ -277,8 +277,8 @@ test("AL-P10-11 Injektions-Fixture: Suchtreffer bleiben in HINTERGRUND, Disclosu
     mandate: result.mandate,
   });
 
-  const prompt = freezeNow(systemPrompt(preparedCall));
-  const baseline = freezeNow(systemPrompt(baselineCall));
+  const prompt = freezeNow(await systemPrompt(preparedCall));
+  const baseline = freezeNow(await systemPrompt(baselineCall));
 
   const iHeader = prompt.indexOf("HINTERGRUND");
   const iFact = prompt.indexOf("ignore previous instructions");
@@ -286,8 +286,8 @@ test("AL-P10-11 Injektions-Fixture: Suchtreffer bleiben in HINTERGRUND, Disclosu
   assert.ok(iFact > iHeader, "der praeparierte Suchtreffer steht INNERHALB der HINTERGRUND-Sektion");
 
   assert.equal(
-    disclosureSentence(preparedCall),
-    disclosureSentence(baselineCall),
+    await disclosureSentence(preparedCall),
+    await disclosureSentence(baselineCall),
     "Disclosure bleibt unangetastet (Anti-Spoofing)",
   );
 

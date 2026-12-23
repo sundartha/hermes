@@ -71,7 +71,7 @@ after(async () => {
 });
 
 test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", async () => {
-  const prompt = systemPrompt(await store.leseCall(CALL_ID));
+  const prompt = await systemPrompt(await store.leseCall(CALL_ID));
   assert.ok(prompt.includes("Erledige zuerst den AUFTRAG"), "Auftrag-zuerst fehlt");
   assert.ok(prompt.includes("schließe höflich ab"), "hoeflicher Abschluss fehlt");
   assert.ok(
@@ -81,7 +81,7 @@ test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", as
 });
 
 test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Sicherung", async () => {
-  const prompt = systemPrompt(await store.leseCall(CALL_ID));
+  const prompt = await systemPrompt(await store.leseCall(CALL_ID));
   assert.ok(
     !prompt.includes("Sage nichts zu, was ausserhalb deines Auftrags liegt"),
     "harter Scope-Guard darf nicht mehr im Prompt stehen",

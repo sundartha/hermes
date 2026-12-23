@@ -245,7 +245,7 @@ test("PROMPT-07 (Luecke, gruen) - der Briefing-System-Prompt enthaelt keine Spra
   assert.doesNotMatch(lastRequest.system, /english|englisch|reply in|answer in|antworte auf|sprache/i);
 });
 
-test("B12 Byte-Identitaet (Abnahme b): systemPrompt nach fehlgeschlagenem Briefing ist byte-identisch zur Baseline", () => {
+test("B12 Byte-Identitaet (Abnahme b): systemPrompt nach fehlgeschlagenem Briefing ist byte-identisch zur Baseline", async () => {
   const base = {
     tenantId: BOOTSTRAP_TENANT_ID,
     direction: "outbound",
@@ -254,9 +254,9 @@ test("B12 Byte-Identitaet (Abnahme b): systemPrompt nach fehlgeschlagenem Briefi
     briefing: "Kontext X",
     constraints: "Nur vormittags",
   };
-  const baseline = freezeNow(systemPrompt(seedCall({ ...base })));
+  const baseline = freezeNow(await systemPrompt(seedCall({ ...base })));
   const afterFailedBriefing = freezeNow(
-    systemPrompt(seedCall({ ...base, context: null, mandate: null })),
+    await systemPrompt(seedCall({ ...base, context: null, mandate: null })),
   );
   assert.equal(afterFailedBriefing, baseline, "context:null/mandate:null muss byte-identisch bleiben");
 });

@@ -73,12 +73,12 @@ const promptFor = (opts, lookupOn = false) =>
   withLookup(lookupOn, () => systemPrompt(callFor(opts)));
 const countOf = (text, needle) => text.split(needle).length - 1;
 
-test("WW-P3-1: get_consult angeboten - der Rueckfrage-Weg steht woertlich im Prompt (Faelle a, a2, c, d)", () => {
+test("WW-P3-1: get_consult angeboten - der Rueckfrage-Weg steht woertlich im Prompt (Faelle a, a2, c, d)", async () => {
   const cases = {
-    a: promptFor({ mandate: FULL_MANDATE }, false),
-    a2: promptFor({ mandate: FULL_MANDATE }, true),
-    c: promptFor({ mandate: null }, false),
-    d: promptFor({ mandate: { decide_freely: FULL_MANDATE.decide_freely } }, false),
+    a: await promptFor({ mandate: FULL_MANDATE }, false),
+    a2: await promptFor({ mandate: FULL_MANDATE }, true),
+    c: await promptFor({ mandate: null }, false),
+    d: await promptFor({ mandate: { decide_freely: FULL_MANDATE.decide_freely } }, false),
   };
   for (const [name, prompt] of Object.entries(cases)) {
     assert.ok(prompt.includes(DE_CONSULT_HEADING), `Fall ${name}: Rueckfrage-Block fehlt`);
@@ -91,8 +91,8 @@ test("WW-P3-1: get_consult angeboten - der Rueckfrage-Weg steht woertlich im Pro
   }
 });
 
-test("WW-P3-2: get_consult NICHT angeboten - kein get_consult im Prompt, Bestandswortlaut unveraendert", () => {
-  const prompt = promptFor({ mandate: FULL_MANDATE, consultPolling: false }, false);
+test("WW-P3-2: get_consult NICHT angeboten - kein get_consult im Prompt, Bestandswortlaut unveraendert", async () => {
+  const prompt = await promptFor({ mandate: FULL_MANDATE, consultPolling: false }, false);
 
   assert.equal(countOf(prompt, CONSULT), 0, "Prompt zeigt auf ein Werkzeug, das im Zug fehlt");
   assert.ok(!prompt.includes(DE_CONSULT_HEADING), "Rueckfrage-Block rendert ohne Werkzeug");
@@ -107,8 +107,8 @@ test("WW-P3-2: get_consult NICHT angeboten - kein get_consult im Prompt, Bestand
   );
 });
 
-test("WW-P3-3: Inbound (Fall b) - das Richtungs-Gate haelt, kein get_consult im Prompt", () => {
-  const prompt = promptFor({ direction: "inbound", consultPolling: true }, false);
+test("WW-P3-3: Inbound (Fall b) - das Richtungs-Gate haelt, kein get_consult im Prompt", async () => {
+  const prompt = await promptFor({ direction: "inbound", consultPolling: true }, false);
   assert.equal(
     countOf(prompt, CONSULT),
     0,
@@ -117,8 +117,8 @@ test("WW-P3-3: Inbound (Fall b) - das Richtungs-Gate haelt, kein get_consult im 
   assert.ok(!prompt.includes(DE_CONSULT_HEADING));
 });
 
-test("WW-P3-4: die drei Routing-Bloecke schicken den Fall nicht mehr exklusiv auf die Nachricht", () => {
-  const prompt = promptFor({ mandate: FULL_MANDATE }, false);
+test("WW-P3-4: die drei Routing-Bloecke schicken den Fall nicht mehr exklusiv auf die Nachricht", async () => {
+  const prompt = await promptFor({ mandate: FULL_MANDATE }, false);
 
   assert.ok(
     !prompt.includes(BESTAND_DE.outOfScope),
@@ -132,8 +132,8 @@ test("WW-P3-4: die drei Routing-Bloecke schicken den Fall nicht mehr exklusiv au
   assert.ok(prompt.includes(TAKE_MESSAGE), "take_message verschwindet aus dem Prompt");
 });
 
-test("WW-P3-5: die Entscheidungsschwelle steht im Block - verbindlich zusagen nur im eigenen Rahmen, samt Gegenrichtung", () => {
-  const prompt = promptFor({ mandate: FULL_MANDATE }, false);
+test("WW-P3-5: die Entscheidungsschwelle steht im Block - verbindlich zusagen nur im eigenen Rahmen, samt Gegenrichtung", async () => {
+  const prompt = await promptFor({ mandate: FULL_MANDATE }, false);
   const block = prompt.slice(prompt.indexOf(DE_CONSULT_HEADING));
 
   assert.match(block, /auch dann, wenn dein Gegenüber gar nicht ausdrücklich danach fragt/);
@@ -142,8 +142,8 @@ test("WW-P3-5: die Entscheidungsschwelle steht im Block - verbindlich zusagen nu
   assert.match(block, /fragst du nie zurück/);
 });
 
-test("WW-P3-6: DECLINE-Mandat behaelt seinen Wortlaut, auch wenn get_consult im Zug steht", () => {
-  const prompt = promptFor(
+test("WW-P3-6: DECLINE-Mandat behaelt seinen Wortlaut, auch wenn get_consult im Zug steht", async () => {
+  const prompt = await promptFor(
     { mandate: { ...FULL_MANDATE, on_out_of_scope: MANDATE_OUT_OF_SCOPE.DECLINE } },
     false,
   );
@@ -151,11 +151,11 @@ test("WW-P3-6: DECLINE-Mandat behaelt seinen Wortlaut, auch wenn get_consult im 
   assert.ok(prompt.includes(DE_CONSULT_HEADING));
 });
 
-test("WW-P3-7: Sprach-Paritaet - der Block rendert in DE/EN/FR, nennt get_consult und mischt die Sprachen nicht", () => {
+test("WW-P3-7: Sprach-Paritaet - der Block rendert in DE/EN/FR, nennt get_consult und mischt die Sprachen nicht", async () => {
   const headings = { de: DE_CONSULT_HEADING, en: EN_CONSULT_HEADING, fr: FR_CONSULT_HEADING };
   const prompts = {};
   for (const language of Object.keys(headings)) {
-    prompts[language] = promptFor({ language, mandate: FULL_MANDATE }, false);
+    prompts[language] = await promptFor({ language, mandate: FULL_MANDATE }, false);
   }
   for (const [language, heading] of Object.entries(headings)) {
     assert.equal(
@@ -171,9 +171,9 @@ test("WW-P3-7: Sprach-Paritaet - der Block rendert in DE/EN/FR, nennt get_consul
   assert.ok(!prompts.fr.includes(DE_CONSULT_HEADING));
 });
 
-test("WW-P3-8: der Block ist die EINZIGE Differenz - ohne Werkzeug bleibt der Prompt Bestand", () => {
-  const withConsult = promptFor({ mandate: FULL_MANDATE }, false);
-  const withoutConsult = promptFor({ mandate: FULL_MANDATE, consultPolling: false }, false);
+test("WW-P3-8: der Block ist die EINZIGE Differenz - ohne Werkzeug bleibt der Prompt Bestand", async () => {
+  const withConsult = await promptFor({ mandate: FULL_MANDATE }, false);
+  const withoutConsult = await promptFor({ mandate: FULL_MANDATE, consultPolling: false }, false);
 
   const blockStart = withConsult.indexOf(DE_CONSULT_HEADING);
   const blockEnd = withConsult.indexOf("\n\n", blockStart) + 2;
@@ -203,12 +203,12 @@ const PROBLEM_REGEX = {
 };
 
 for (const language of ["de", "en", "fr"]) {
-  test(`WW-P3-Problem: Claude-Weg (${language}) fragt bei blockierendem Problem per get_consult vor Nachricht und Auflegen`, () => {
-    assert.match(promptFor({ language, mandate: FULL_MANDATE }), PROBLEM_REGEX[language]);
+  test(`WW-P3-Problem: Claude-Weg (${language}) fragt bei blockierendem Problem per get_consult vor Nachricht und Auflegen`, async () => {
+    assert.match(await promptFor({ language, mandate: FULL_MANDATE }), PROBLEM_REGEX[language]);
   });
 }
 
-test("WW-P3-Problem: ohne Rueckfrage-Werkzeug steht keine Problemregel im Prompt", () => {
-  const prompt = promptFor({ mandate: FULL_MANDATE, consultPolling: false });
+test("WW-P3-Problem: ohne Rueckfrage-Werkzeug steht keine Problemregel im Prompt", async () => {
+  const prompt = await promptFor({ mandate: FULL_MANDATE, consultPolling: false });
   assert.doesNotMatch(prompt, /kein passender Termin/);
 });

@@ -409,9 +409,9 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     }
   });
 
-  it("E1 E9: das Vorspann-Gegenstueck hat denselben Text, der Pflichtsatz ist sein Anfang und traegt den KI-Satz", () => {
+  it("E1 E9: das Vorspann-Gegenstueck hat denselben Text, der Pflichtsatz ist sein Anfang und traegt den KI-Satz", async () => {
     for (const sprache of Object.keys(ZIEL_JE_SPRACHE)) {
-      const { text, pflichtsatz } = vorspann3488(anrufIn3488(sprache));
+      const { text, pflichtsatz } = await vorspann3488(anrufIn3488(sprache));
       assert.equal(text, ERWARTET_3488[sprache], `Sprache ${sprache}`);
       assert.ok(text.startsWith(pflichtsatz), `Sprache ${sprache}: Anfang`);
       assert.ok(pflichtsatz.endsWith(KI_HINWEIS_3488[sprache]), `Sprache ${sprache}: KI-Satz im Pflichtsatz`);
@@ -421,7 +421,7 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
 
   it("E2: leerer Name -> Ersatzname, nie eine leere Stelle", async () => {
     const leer = namensStore3488("   ");
-    assert.ok(vorspann3488(anrufIn3488("de"), leer).text.includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
+    assert.ok((await vorspann3488(anrufIn3488("de"), leer)).text.includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
     const koerper = await koerperFuer({ call: anrufIn3488("de"), store: leer });
     for (const datei of AGENT_DATEIEN) {
       const karte = karteGesprochen3488(koerper, "de", datei);
@@ -429,10 +429,10 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     }
   });
 
-  it("G6: ein Name mit Satzzeichen steht im KI-Satz, auch ein Fragezeichen im Namen bricht den Waechter nicht", () => {
-    const mitPunkt = vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller")).text;
+  it("G6: ein Name mit Satzzeichen steht im KI-Satz, auch ein Fragezeichen im Namen bricht den Waechter nicht", async () => {
+    const mitPunkt = (await vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller"))).text;
     assert.ok(mitPunkt.includes("ich bin der KI-Assistent von Dr. M. Müller,"), mitPunkt);
-    const mitFrage = vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?")).text;
+    const mitFrage = (await vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?"))).text;
     assert.ok(mitFrage.includes("ich bin der KI-Assistent von Max Wer?,"), mitFrage);
     waechterStart3488(mitFrage);
   });
@@ -459,16 +459,16 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     }
   });
 
-  it("G3: eine ausdrückliche Anrufsprache gilt auch für den KI-Satz, nicht das Land der Nummer", () => {
-    const { text, pflichtsatz } = vorspann3488(anrufIn3488("en", { to: ZIEL_JE_SPRACHE.de }));
-    assert.equal(text, vorspann3488(anrufIn3488("en")).text);
+  it("G3: eine ausdrückliche Anrufsprache gilt auch für den KI-Satz, nicht das Land der Nummer", async () => {
+    const { text, pflichtsatz } = await vorspann3488(anrufIn3488("en", { to: ZIEL_JE_SPRACHE.de }));
+    assert.equal(text, (await vorspann3488(anrufIn3488("en"))).text);
     assert.ok(text.startsWith(pflichtsatz) && pflichtsatz.includes(KI_HINWEIS_3488.en), text);
   });
 
   it("E7 G4: Anruf an die eigene Nummer spricht die gespeicherte Zeile unveraendert, auch die Voicemail eines Dritt-Anrufs traegt sie ohne angehaengte Frage", async () => {
     const zeile = begruessungszeile(GESPEICHERTE_ZEILE_3488);
     const eigene = { ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }), ...zeile };
-    const { text } = vorspann3488(eigene);
+    const { text } = await vorspann3488(eigene);
     assert.equal(text, `Hey, hier ist Hermes, dein KI-Assistent. ${GESPEICHERTE_ZEILE_3488}`);
     const koerper = await koerperFuer({ call: eigene });
     assert.equal(uebersteuerungVon(koerper).agent.first_message, text);
