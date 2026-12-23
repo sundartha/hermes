@@ -43,7 +43,7 @@ interface ZustellSpeicher {
     afterEventId: string | null | undefined,
   ): Rueckfrage | null | undefined | Promise<Rueckfrage | null | undefined>;
   leseCallUngebunden(callId: string): Promise<AnrufSicht | null | undefined>;
-  tenantContext(tenantId: string): { settings: { allowSummaries?: unknown } };
+  tenantContext(tenantId: string): Promise<{ settings: { allowSummaries?: unknown } }> | { settings: { allowSummaries?: unknown } };
   konsultPlaetze?: KonsultPlaetze;
   rueckfrageGelesen?: RueckfrageLeser;
 }
@@ -143,7 +143,7 @@ export function makeConsultDelivery({
   async function awaitsSummary(callId: string) {
     const call = await store.leseCallUngebunden(callId);
     if (call?.status !== "completed" || call.summary || !call.transcript?.length) return false;
-    return store.tenantContext(call.tenantId).settings.allowSummaries === true;
+    return (await store.tenantContext(call.tenantId)).settings.allowSummaries === true;
   }
 
   function summaryWait() {

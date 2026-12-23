@@ -45,7 +45,7 @@ function nurProbeWerkzeuge(server) {
 const weichtAb = (ist, soll) => ist.trim() !== soll.trim();
 
 async function mandantMaengel(store, soll) {
-  const { ownerName, firstName } = store.tenantContext(BOOTSTRAP_TENANT_ID);
+  const { ownerName, firstName } = await store.tenantContext(BOOTSTRAP_TENANT_ID);
   const befunde = {
     [PROBE_MANGEL.MANDANT_NICHT_AKTIV]: await store.tenantInactive(BOOTSTRAP_TENANT_ID),
     [PROBE_MANGEL.AUFTRAGGEBER_FEHLT]: !ownerName,

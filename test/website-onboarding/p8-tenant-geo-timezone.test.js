@@ -79,10 +79,10 @@ test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () =>
   await store.setTenantGeo("owner", { timezone: "Europe/Paris" });
   await store.save();
   const reopened = await reopen(db);
-  assert.equal(reopened.tenantTimezone("owner"), "Europe/Paris");
+  assert.equal(await reopened.tenantTimezone("owner"), "Europe/Paris");
 });
 
 test("pg: Owner ohne Timezone -> tenantTimezone liefert null (kein Backfill)", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.tenantTimezone("owner"), null);
+  assert.equal(await store.tenantTimezone("owner"), null);
 });

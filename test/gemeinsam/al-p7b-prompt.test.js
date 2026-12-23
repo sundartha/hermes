@@ -30,10 +30,10 @@ before(async () => {
 const callFor = (language) =>
   seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language, direction: "outbound" });
 
-test("AL-P7b-6: Flag aus -> Prompt byte-identisch zu einem Lauf ohne Block, kein thinkingSignal-Text drin", mitFesterUhr(() => {
+test("AL-P7b-6: Flag aus -> Prompt byte-identisch zu einem Lauf ohne Block, kein thinkingSignal-Text drin", mitFesterUhr(async () => {
   const call = callFor("de");
-  const withoutFlag = withConfigOverrides({ thinkingSignalEnabled: false }, () => systemPrompt(call));
-  const withFlag = withConfigOverrides({ thinkingSignalEnabled: true }, () => systemPrompt(call));
+  const withoutFlag = await withConfigOverrides({ thinkingSignalEnabled: false }, () => systemPrompt(call));
+  const withFlag = await withConfigOverrides({ thinkingSignalEnabled: true }, () => systemPrompt(call));
 
   assert.ok(!withoutFlag.includes(DE_HEADING), "Block fehlt komplett bei ausgeschaltetem Flag");
   assert.ok(withFlag.includes(DE_HEADING), "Gegenprobe: der Block existiert ueberhaupt, wenn an");
@@ -45,11 +45,11 @@ test("AL-P7b-6: Flag aus -> Prompt byte-identisch zu einem Lauf ohne Block, kein
   assert.equal(beforeBlock + "\n\n" + afterBlock, withoutFlag);
 }));
 
-test("AL-P7b-7: Flag an, DE/EN/FR - Block genau einmal, Verbot drin, DE mit echten Umlauten, Sprachen getrennt", () => {
+test("AL-P7b-7: Flag an, DE/EN/FR - Block genau einmal, Verbot drin, DE mit echten Umlauten, Sprachen getrennt", async () => {
   const languages = { de: DE_HEADING, en: EN_HEADING, fr: FR_HEADING };
   const prompts = {};
   for (const lang of Object.keys(languages)) {
-    prompts[lang] = withConfigOverrides({ thinkingSignalEnabled: true }, () => systemPrompt(callFor(lang)));
+    prompts[lang] = await withConfigOverrides({ thinkingSignalEnabled: true }, () => systemPrompt(callFor(lang)));
   }
 
   for (const [lang, heading] of Object.entries(languages)) {

@@ -14,8 +14,8 @@ before(async () => {
   ({ systemPrompt } = await import("../../src/claude.js"));
 });
 
-test("G2: Outbound-systemPrompt verhindert Doppel-Nennung (nicht wiederholen, kein 'allererster Satz')", () => {
-  const prompt = systemPrompt(
+test("G2: Outbound-systemPrompt verhindert Doppel-Nennung (nicht wiederholen, kein 'allererster Satz')", async () => {
+  const prompt = await systemPrompt(
     seedCall({ direction: "outbound", goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID }),
   );
   assert.ok(prompt.includes("Wiederhole sie NICHT"), `Nicht-wiederholen-Hinweis fehlt: ${prompt}`);

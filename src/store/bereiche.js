@@ -429,7 +429,10 @@ export function speicherBereiche(speicher) {
       platformTtsUsageView: async (nowIso) => speicher.platformTtsUsageView(nowIso),
     },
     mandant: {
-      tenantContext: async (tenantId) => kontextAusKunde(tenantId, await speicher.kundeOderRueckfall(tenantId)),
+      tenantContext: async (tenantId) => {
+        const kunde = await speicher.kundeOderRueckfall(tenantId);
+        return { ...kontextAusKunde(tenantId, kunde), profile: kunde.profile };
+      },
       kunde: async (tenantId) => speicher.kunde(tenantId),
     },
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },

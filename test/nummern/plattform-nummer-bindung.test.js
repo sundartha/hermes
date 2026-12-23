@@ -150,7 +150,7 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
       auditStore: fakeAudit(),
       logger: fakeLogger(),
     });
-    return welt.store.tenantsPendingContractEndCleanup().some((tenant) => tenant.id === "t1");
+    return (await welt.store.tenantsPendingContractEndCleanup()).some((tenant) => tenant.id === "t1");
   }
   assert.equal(await vertragsende(await datenbankMitNummer({ bound: true })), true);
   assert.equal(await vertragsende(await datenbankMitNummer({ bound: false })), false);

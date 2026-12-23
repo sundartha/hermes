@@ -126,7 +126,8 @@ function warteschlange(stoerung) {
       }
     }, ...rest);
   const stelleGescheiterteErneutZu = () => Promise.all(gescheitert.splice(0).map((auftrag) => enqueue(auftrag)));
-  return { ...queue, enqueue, drain, stelleGescheiterteErneutZu };
+  const gescheiterte = () => gescheitert.length;
+  return { ...queue, enqueue, drain, stelleGescheiterteErneutZu, gescheiterte };
 }
 
 const ohneMiete = () => ({
@@ -266,7 +267,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten };
+    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {

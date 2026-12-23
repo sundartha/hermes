@@ -50,12 +50,12 @@ test("SG-23 Anfrage mit manipuliertem Sitzungs-Cookie wird abgelehnt", async (co
 test("SG-24 Einstellungs-Aufruf mit gesperrtem Feld ändert nichts", async (context) => {
   const hermes = await startHermesMitAnmeldung(context);
   const cookie = await anmelden(hermes);
-  const before = structuredClone(hermes.store.tenantContext(hermes.tenantId).settings);
+  const before = structuredClone((await hermes.store.tenantContext(hermes.tenantId)).settings);
   const locked = await postSettings(hermes, cookie, { country: "US" });
   assert.equal(locked.status, HTTP_CONFLICT);
   const escalation = { allowBankData: true, allowSummaries: false, disclosureSentence: "" };
   const mixed = await postSettings(hermes, cookie, { ...escalation, agentName: ALLOWED_NAME });
   assert.equal(mixed.status, HTTP_OK);
-  const after = hermes.store.tenantContext(hermes.tenantId).settings;
+  const after = (await hermes.store.tenantContext(hermes.tenantId)).settings;
   assert.deepEqual(after, { ...before, agentName: ALLOWED_NAME });
 });

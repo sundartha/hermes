@@ -662,11 +662,19 @@ export function makeConfigOverrides(configObj) {
     const saved = {};
     for (const k of Object.keys(overrides)) saved[k] = readValue(k);
     for (const k of Object.keys(overrides)) writeValue(k, overrides[k]);
-    try {
-      return fn();
-    } finally {
+    const zuruecksetzen = () => {
       for (const k of Object.keys(saved)) writeValue(k, saved[k]);
+    };
+    let ergebnis;
+    try {
+      ergebnis = fn();
+    } catch (fehler) {
+      zuruecksetzen();
+      throw fehler;
     }
+    if (typeof ergebnis?.then === "function") return ergebnis.finally(zuruecksetzen);
+    zuruecksetzen();
+    return ergebnis;
   }
   return { withConfig, withBlankedConfig, withConfigOverrides };
 }

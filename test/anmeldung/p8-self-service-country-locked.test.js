@@ -82,7 +82,7 @@ test("{country:US, agentName:X} -> 409 UND agentName bleibt unveraendert (kein T
     const res = await postSettings(srv.base, srv.cookie, { country: "US", agentName: "X" });
     assert.equal(res.status, 409);
 
-    const ctx = srv.store.tenantContext(TENANT_ID);
+    const ctx = await srv.store.tenantContext(TENANT_ID);
     assert.notEqual(ctx.settings.agentName, "X", "agentName darf trotz Mischpatch nicht durchsickern");
   } finally {
     await srv.close();
@@ -94,7 +94,7 @@ test("{agentName:X} ohne country -> weiterhin 200 (keine Regression)", async () 
   try {
     const res = await postSettings(srv.base, srv.cookie, { agentName: "X" });
     assert.equal(res.status, 200);
-    const ctx = srv.store.tenantContext(TENANT_ID);
+    const ctx = await srv.store.tenantContext(TENANT_ID);
     assert.equal(ctx.settings.agentName, "X");
   } finally {
     await srv.close();

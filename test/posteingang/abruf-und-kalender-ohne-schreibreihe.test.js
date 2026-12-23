@@ -149,7 +149,7 @@ test("Der Speicher fuehrt keine Kopie des Kalenders: load() hat keinen Schluesse
   const { b } = await instanzMitProtokoll();
   await b.addCalendarEvent(TERMIN);
   assert.equal(b.load().calendar, undefined);
-  assert.equal(Object.hasOwn(b.tenantContext(K), "calendar"), false);
+  assert.equal(Object.hasOwn(await b.tenantContext(K), "calendar"), false);
 });
 
 test("Holt A einen neuen Eintrag ab, liefert B ihn nicht mehr als neu, mit includeSeen weiterhin, und die Marke steht in der Datenbank", async () => {
