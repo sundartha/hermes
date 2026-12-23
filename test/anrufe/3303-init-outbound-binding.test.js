@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { INIT_ANTWORT } from "../../src/routes/webhooks-elevenlabs-init.ts";
@@ -72,6 +71,14 @@ async function init(srv, call, extra = {}) {
 }
 
 const eroeffnungVon = ({ json }) => json.conversation_config_override.agent.first_message;
+const ENGLISCHER_KOPF = "Hello, this is Hermes. ";
+const ENGLISCHER_KI_SATZ = " – I am the AI assistant of ";
+const assertDrittEroeffnungEnglisch = (antwort) => {
+  assert.equal(eroeffnungVon(antwort), undefined, "bei Dritten gibt es kein first_message");
+  const eroeffnung = antwort.json.dynamic_variables.eroeffnung;
+  assert.ok(eroeffnung.startsWith(ENGLISCHER_KOPF), eroeffnung);
+  assert.ok(eroeffnung.includes(ENGLISCHER_KI_SATZ), eroeffnung);
+};
 
 const CALLS = {
   gleicheSprache: ausgehenderAnruf(1),
@@ -106,10 +113,10 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       assert.equal(override.agent.language, "de");
       assert.equal(override.agent.first_message, undefined);
     });
-    await ctx.test("K2c(ii): Sprache ohne eigenen Pflichtsatz -> first_message beginnt mit dem englischen Pflichtsatz", async () => {
+    await ctx.test("K2c(ii): Sprache ohne vorbefuellte Saetze, Uebersetzung nicht verfuegbar -> kein first_message, Eroeffnung mit englischen festen Saetzen und KI-Satz nach dem Anlass", async () => {
       const antwort = await init(srv, CALLS.andereSprache);
       assert.equal(antwort.status, HTTP_OK, antwort.text);
-      assert.ok(eroeffnungVon(antwort).startsWith(disclosurePrefixFor("en")), eroeffnungVon(antwort));
+      assertDrittEroeffnungEnglisch(antwort);
     });
     await ctx.test("K2c(iii): calleeIsOwner -> Owner-Eroeffnung", async () => {
       const antwort = await init(srv, CALLS.eigenerAnruf);
@@ -123,7 +130,7 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       assert.ok(!srv.stdout.includes(`gebunden call=${CALLS.verletzend.id}`));
       const zwilling = await init(srv, CALLS.konformerZwilling);
       assert.equal(zwilling.status, HTTP_OK, zwilling.text);
-      assert.ok(eroeffnungVon(zwilling).startsWith(disclosurePrefixFor("en")));
+      assertDrittEroeffnungEnglisch(zwilling);
     });
     await ctx.test("K8: Outbound nur mit called_number = call.from; Inbound unveraendert", async () => {
       for (const [call, extra] of [

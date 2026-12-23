@@ -1,7 +1,8 @@
 import { HTTP_NOT_FOUND, HTTP_UNAUTHORIZED } from "../utils/http.ts";
 import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
 import { callLocaleOf } from "./call-locale.ts";
-import { PLACEHOLDER_OPENER, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
+import { BEGRUESSUNG_BESTAND, PLACEHOLDER_OPENER, begruessungAus, besitzerEroeffnung, sprachwahlAus, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
+import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";
 import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
@@ -140,8 +141,8 @@ const LIST_DASH = /^-\s+/;
 
 const alsText = (wert) => (typeof wert === "string" ? wert.trim() : "");
 
-export function auftraggeberAusdruck(ownerName, locale) {
-  return alsText(ownerName) || locale.disclosureOwnerFallback;
+export function auftraggeberAusdruck(ownerName, ersatz) {
+  return alsText(ownerName) || ersatz;
 }
 
 const roleOf = (role) => (role === AGENT_ROLE ? AGENT_ROLE : CALLER_ROLE);
@@ -271,14 +272,14 @@ function backgroundText({ context, briefing, openQuestions = "" }) {
 
 export { PLACEHOLDER_OPENER };
 
-function calleeRelationText({ call, owner, offenlegung }) {
+function calleeRelationText({ call, owner, begruessung }) {
   if (call.calleeIsOwner !== true) return "";
-  const block = `\n${EN_PROMPT.calleeRelation({ owner, disclosure: offenlegungssatz(offenlegung, owner) })}`;
+  const block = `\n${EN_PROMPT.calleeRelation({ owner, disclosure: offenlegungssatz(sprachwahlAus(begruessung), owner) })}`;
   return block.includes(PLACEHOLDER_OPENER) ? "" : block;
 }
 
-function voicemailText({ owner, offenlegung, openingLine }) {
-  const text = providerVoicemailMessage({ locale: offenlegung, ownerName: owner, openingLine });
+function voicemailText({ owner, begruessung, openingLine }) {
+  const text = providerVoicemailMessage({ locale: sprachwahlAus(begruessung), ownerName: owner, openingLine });
   return text.includes(PLACEHOLDER_OPENER) ? "" : text;
 }
 
@@ -345,7 +346,7 @@ const ohneRechercheTor = () => false;
 export function dynamicVariables({
   call,
   owner,
-  offenlegung,
+  begruessung,
   openingLine,
   eroeffnung = "",
   time,
@@ -369,8 +370,8 @@ export function dynamicVariables({
     owner_timezone: alsText(time.ownerZone),
     callee_timezone: calleeTimezoneText(time),
     today: alsText(time.today),
-    callee_relation: calleeRelationText({ call, owner, offenlegung }),
-    voicemail_line: voicemailText({ owner, offenlegung, openingLine }),
+    callee_relation: calleeRelationText({ call, owner, begruessung }),
+    voicemail_line: voicemailText({ owner, begruessung, openingLine }),
     call_limit_s: callLimitS,
     inbound_situation: "",
     tenant_token: tenantToken,
@@ -465,9 +466,9 @@ async function persistProviderResult({ store, ergebnisSchreiben, callId, convers
   if (speicherFehler ?? kennungFehler) throw (speicherFehler ?? kennungFehler).fehler;
 }
 
-function ownerFirstMessage({ call, offenlegung, firstName, openingLine }) {
+function ownerFirstMessage({ call, begruessung, firstName, openingLine }) {
   if (call.calleeIsOwner !== true) return "";
-  return sichereEroeffnung([besitzerAnlassEroeffnung({ ownerOpening: offenlegung.ownerOpening, firstName, openingLine })]);
+  return sichereEroeffnung([besitzerAnlassEroeffnung({ ownerOpening: (vorname) => besitzerEroeffnung(begruessung, vorname), firstName, openingLine })]);
 }
 
 function sichereEroeffnung(teile) {
@@ -475,18 +476,13 @@ function sichereEroeffnung(teile) {
   return !text || text.includes(PLACEHOLDER_OPENER) ? "" : text;
 }
 
-function drittEroeffnung({ locale, offenlegung, owner, firstName, openingLine }) {
-  if (locale.providerLanguage === locale.disclosureLanguage) {
-    const { text, pflichtsatz } = drittEroeffnungText({
-      language: locale.language,
-      ownerName: owner,
-      firstName: vornameOhnePlatzhalter(firstName),
-      reason: openingLine,
-    });
-    return { text: sichereEroeffnung([text]), pflichtsatz };
-  }
-  const pflichtsatz = offenlegungssatz(offenlegung, owner);
-  return { text: sichereEroeffnung([pflichtsatz, openingLine]), pflichtsatz };
+function drittEroeffnung({ begruessung, owner, firstName, openingLine }) {
+  const { text, pflichtsatz, kiSatz } = drittEroeffnungText(begruessung, {
+    ownerName: owner,
+    firstName: vornameOhnePlatzhalter(firstName),
+    reason: openingLine,
+  });
+  return { text: sichereEroeffnung([text]), pflichtsatz, kiSatz };
 }
 
 function vornameOhnePlatzhalter(firstName) {
@@ -507,18 +503,22 @@ function gepruefteZeile(call) {
   return zeile;
 }
 
-export async function eroeffnungFuerAnruf({ store, call }) {
+async function begruessungFuer(texte, call) {
+  return begruessungAus(await texte.texteFuer(BEGRUESSUNG_BESTAND, call.language ?? RUECKFALL_SPRACHE));
+}
+
+export async function eroeffnungFuerAnruf({ store, texte, call }) {
   const { ownerName, firstName } = await store.tenantContext(call.tenantId);
   const locale = callLocaleOf({ call });
-  const offenlegung = locale.offenlegungTexte;
-  const owner = auftraggeberAusdruck(ownerName, offenlegung);
+  const begruessung = await begruessungFuer(texte, call);
+  const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
   const openingLine = gespeicherteZeile(call);
   if (openingLine === null) return { text: "", pflichtsatz: "", voiceId: locale.voiceId };
-  const ownerEroeffnung = ownerFirstMessage({ call, offenlegung, firstName, openingLine });
+  const ownerEroeffnung = ownerFirstMessage({ call, begruessung, firstName, openingLine });
   if (ownerEroeffnung) {
-    return { text: ownerEroeffnung, pflichtsatz: offenlegung.ownerOpening(alsText(firstName)), voiceId: locale.voiceId };
+    return { text: ownerEroeffnung, pflichtsatz: besitzerEroeffnung(begruessung, alsText(firstName)), voiceId: locale.voiceId };
   }
-  const { text, pflichtsatz } = drittEroeffnung({ locale, offenlegung, owner, firstName, openingLine });
+  const { text, pflichtsatz } = drittEroeffnung({ begruessung, owner, firstName, openingLine });
   return { text, pflichtsatz, voiceId: locale.voiceId };
 }
 
@@ -536,26 +536,26 @@ export function initiationContent({
   firstName,
   time,
   locale,
+  begruessung,
   consultAllowed,
   lookupAllowed,
   tenantToken,
   eroeffnungGesagt,
   environment,
 }) {
-  const offenlegung = locale.offenlegungTexte;
   const openingLine = gepruefteZeile(call);
-  const owner = auftraggeberAusdruck(ownerName, offenlegung);
+  const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
   const start = anrufStart({
     sprachen: locale,
-    dritt: drittEroeffnung({ locale, offenlegung, owner, firstName, openingLine }).text,
-    ownerEroeffnung: ownerFirstMessage({ call, offenlegung, firstName, openingLine }),
+    dritt: drittEroeffnung({ begruessung, owner, firstName, openingLine }).text,
+    ownerEroeffnung: ownerFirstMessage({ call, begruessung, firstName, openingLine }),
     eroeffnungGesagt: Boolean(eroeffnungGesagt),
   });
   return nurSprechtext({
     dynamic_variables: dynamicVariables({
       call,
       owner,
-      offenlegung,
+      begruessung,
       openingLine,
       eroeffnung: start.eroeffnung,
       time,
@@ -575,7 +575,7 @@ const PRUEFZEILE = ".";
 export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   try {
     const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
-    initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }) });
+    initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }), begruessung: begruessungAus(null) });
     return false;
   } catch (fehler) {
     return fehler instanceof KlammerImSprechtext;
@@ -786,7 +786,7 @@ async function deleteConversationAtProvider({ account, callId, conversationId })
     console.warn(`[el-outbound] Loeschversuch beim Anbieter fehlgeschlagen (call=${callId}) status=${String(status)}`);
 }
 
-function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor }) {
+function makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, lookupAvailableFor }) {
   return async function inhaltsAnfrageFor(call, kunde) {
     const { ownerName, firstName, timezone, profile } = kunde ?? (await store.tenantContext(call.tenantId));
     const frischesProfil = resolveProfileFrom(call.tenantId, profile);
@@ -796,6 +796,7 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
       jetzt: () => jetztDatum(),
     });
     const locale = callLocaleOf({ call });
+    const begruessung = await begruessungFuer(texte, call);
     const consultAllowed = consultAllowedForCall(call, frischesProfil);
     const lookupAllowed = await lookupAvailableFor(call, () => frischesProfil);
     const tenantToken = tenantToolToken({
@@ -803,16 +804,20 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
       tenantId: call.tenantId,
     });
     const { environment } = config.voice.elevenLabsOutbound;
-    return { call, ownerName, firstName, time, locale, consultAllowed, lookupAllowed, tenantToken, environment };
+    return { call, ownerName, firstName, time, locale, begruessung, consultAllowed, lookupAllowed, tenantToken, environment };
   };
 }
 
 const uebergebeneEroeffnung = ({ conversation_config_override: override, dynamic_variables: variablen }) =>
   [override.agent.first_message, variablen.eroeffnung, variablen.eroeffnung_gesagt].find(Boolean) ?? "";
 
-function begruessungsRahmen(call, locale, ownerEroeffnung) {
-  if (call.calleeIsOwner === true && ownerEroeffnung) return "eigen";
-  return locale.providerLanguage === locale.disclosureLanguage ? "dritt" : "offenlegung";
+function begruessungsRahmen(call, ownerEroeffnung) {
+  return call.calleeIsOwner === true && ownerEroeffnung ? "eigen" : "dritt";
+}
+
+function kiSatzDesAnrufs({ begruessung, ownerName, firstName }, call) {
+  const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
+  return drittEroeffnung({ begruessung, owner, firstName, openingLine: call.openingLine }).kiSatz;
 }
 
 function makeInitInhalt(inhaltsAnfrageFor) {
@@ -827,14 +832,14 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     };
     assertEroeffnungGeprueft(pruefkoerper, call.id, {
       calleeIsOwner: call.calleeIsOwner === true,
-      disclosureLanguage: anfrage.locale.disclosureLanguage,
+      kiHinweis: kiSatzDesAnrufs(anfrage, call),
     });
     const gesendet = eroeffnungGesagt ? initiationContent({ ...anfrage, eroeffnungGesagt }) : inhalt;
     meldeVorspannEroeffnung({ callId: call.id, text: uebergebeneEroeffnung(gesendet) });
     meldeBegruessung({
       callId: call.id,
       weg: eroeffnungGesagt ? "vorspann" : "agent",
-      rahmen: begruessungsRahmen(call, anfrage.locale, ownerFirstMessage({ call, offenlegung: anfrage.locale.offenlegungTexte, firstName: anfrage.firstName, openingLine: call.openingLine })),
+      rahmen: begruessungsRahmen(call, ownerFirstMessage({ call, begruessung: anfrage.begruessung, firstName: anfrage.firstName, openingLine: call.openingLine })),
       sprache: anfrage.locale.providerLanguage,
       satz: call.openingLine,
     });
@@ -870,6 +875,7 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
 
 export function makeElevenLabsOutbound({
   store,
+  texte,
   config,
   beendeAnruf,
   ergebnisSchreiben,
@@ -883,7 +889,7 @@ export function makeElevenLabsOutbound({
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
   const settings = () => config.voice.elevenLabsOutbound;
-  const inhaltsAnfrageFor = makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor });
+  const inhaltsAnfrageFor = makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, lookupAvailableFor });
   const initInhaltFor = makeInitInhalt(inhaltsAnfrageFor);
 
   const resultPollMs = () => settings().resultPollMs ?? 0;

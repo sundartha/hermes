@@ -88,7 +88,7 @@ const kennung = (name) => `call_4059_termin_${name}`;
 const erwartet = (fall) => [KURZ, fall.satz].filter(Boolean).join(" ");
 const einheitlich = (satz) => satz.replace(/\s+/g, " ");
 
-const UEBERSETZUNGSAUFTRAG = "You translate the fixed user-interface labels";
+const UEBERSETZUNGSAUFTRAG = "You translate the fixed texts";
 
 let modell;
 let srv;
