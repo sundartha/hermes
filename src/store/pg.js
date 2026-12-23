@@ -794,7 +794,7 @@ function aktionKalenderMethoden({ requireState, posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ requireState, save, runner, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ runner, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage: (tenantId, tokens, cfg) =>

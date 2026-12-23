@@ -970,9 +970,7 @@ export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {
-  const result = bumpPlatformTtsQuota(s, { chars, cfg, nowIso });
-  if (result.changed && Number.isSafeInteger(chars) && chars > 0) s.kostenstelleZeichen += chars;
-  return result;
+  return bumpPlatformTtsQuota(s, { chars, cfg, nowIso });
 }
 
 function pruneExpiredRecords(s, days) {
