@@ -78,6 +78,7 @@ const NAMEN_DES_EINGANGS = [
   "msSeitBindung",
   "placeCallHopFristMs",
   "platformAlertSender",
+  "pruefeUebersetzung",
   "reattachActiveCall",
   "reportSystematicOutage",
   "resolveBootstrapAlertSender",
