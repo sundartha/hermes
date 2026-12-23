@@ -1,14 +1,4 @@
 import { TEXT_LIMITS, type TextName } from "../begriffe/anruf-pruefung.ts";
-export { E164, TEXT_LIMITS } from "../begriffe/anruf-pruefung.ts";
-export {
-  invalidText,
-  invalidStringArray,
-  invalidEnum,
-  validateAssistantContext,
-  validateMandate,
-} from "../i18n/anruf-eingabe-texte.ts";
-export type { TextName } from "../begriffe/anruf-pruefung.ts";
-export { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 
 export const IDENTITY_MAX_LEN = 254;
 export const validIdentity = (e: unknown): boolean =>

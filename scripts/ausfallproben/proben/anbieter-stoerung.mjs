@@ -2,6 +2,7 @@ import { legeDatenbankAn, lokaleDatenbank } from "../datenbank.mjs";
 import {
   legeDatenVerzeichnisAn,
   messeHealthz,
+  mitKind,
   raeumeDatenVerzeichnisAuf,
   saeNummer,
   starteKind,
@@ -57,7 +58,7 @@ async function startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl }) {
   const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   const bereit = await warteBereit(kind);
   await stoppeKind(kind);
-  return bereit;
+  return { kind, bereit };
 }
 
 export async function anbieterStoerung(kontext, SCHWELLE) {
@@ -71,12 +72,12 @@ export async function anbieterStoerung(kontext, SCHWELLE) {
   kontext.aufraeumer.push(() => weiche.beende());
   const datenVerzeichnis = legeDatenVerzeichnisAn();
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));
-  if (!(await startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl })))
-    return rot(SCHWELLE, "Hermes wurde nicht bereit");
+  const phaseEins = await startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl });
+  if (!phaseEins.bereit) return mitKind(phaseEins.kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
   if (!kontext.ohneSaat) await saeNummer(datenbankUrl);
   const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   kontext.aufraeumer.push(() => stoppeKind(kind));
-  if (!(await warteBereit(kind))) return rot(SCHWELLE, "Hermes wurde nicht bereit");
+  if (!(await warteBereit(kind))) return mitKind(kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
   const messweiche = await starteMessweiche({
     zielPort: kind.port,
     verzugMs: kontext.messVerzugMs,
