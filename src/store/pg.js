@@ -263,7 +263,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
   const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
-  Object.assign(kontext, { nummernSichern, nummernSql, anlegenGescheitert });
+  Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
     init,
@@ -939,14 +939,12 @@ const macheIdentitaetSetzen = (kunde, requireState) => async (tenantId, identita
   if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
 };
 
-async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant, kycStufe }) {
+async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant }) {
   const { requireState, anleger, nummernSql } = kontext;
   const number = ops.startnummer(e164, { tenantId, provider });
-  const { kycLevel, nummer } = await nummernSql.startnummerAnlegen({ tenantId, number, mandant, kycStufe });
+  const nummer = await nummernSql.startnummerAnlegen({ tenantId, number, mandant });
   anleger.alsBekannt(tenantId);
   await ensureTenantLaden(kontext, tenantId);
-  const kunde = ops.findTenant(requireState(), tenantId);
-  if (kunde && kycLevel) kunde.kycLevel = kycLevel;
   gleicheNummerAn({ load: requireState, nummerAlsGelesen: nummernSchreiber.alsGelesen }, nummer);
 }
 
@@ -1030,8 +1028,7 @@ function mandantEinstellungenMethoden(kontext) {
     async bootstrapTenant(e164, tenantId, provider) {
       const neu = { id: tenantId, status: TENANT_STATUS.ACTIVE };
       const mandant = ops.findTenant(requireState(), tenantId) ?? neu;
-      const kycStufe = tenantId === BOOTSTRAP_TENANT_ID ? KYC_LEVEL.ID_VERIFIED : undefined;
-      await startnummerEintragen(kontext, { e164, tenantId, provider, mandant, kycStufe });
+      await startnummerEintragen(kontext, { e164, tenantId, provider, mandant });
     },
   };
 }

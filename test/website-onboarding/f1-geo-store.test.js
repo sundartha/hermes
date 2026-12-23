@@ -4,7 +4,6 @@ import { neuePglite } from "../pglite-helfer.js";
 import {
   makeDefaultState,
   registerTenant,
-  seedBootstrapNumber,
   requestNumber,
   setTenantGeo,
   findTenant,
@@ -57,30 +56,6 @@ test("updateSettings: language in jeder Form wird nicht uebernommen", () => {
     assert.deepEqual(updateSettings(s, BOOTSTRAP_TENANT_ID, { language: wert }).changed, []);
   }
   assert.equal("language" in s.settings[BOOTSTRAP_TENANT_ID], false);
-});
-
-test("seedBootstrapNumber: Default-Geo = DE/de (bestehende Aufrufe verhaltens-erhaltend)", () => {
-  const s = makeDefaultState();
-  seedBootstrapNumber(s, "+491511234567", BOOTSTRAP_TENANT_ID);
-  const num = s.numbers.find((n) => n.e164 === "+491511234567");
-  assert.equal(num.country, DEFAULT_COUNTRY);
-  assert.equal("language" in num, false);
-});
-
-test("seedBootstrapNumber: explizites country landet auf dem Record, language nicht (FR/+33)", () => {
-  const s = makeDefaultState();
-  seedBootstrapNumber(s, "+33123456789", BOOTSTRAP_TENANT_ID, undefined, "FR", "fr");
-  const num = s.numbers.find((n) => n.e164 === "+33123456789");
-  assert.equal(num.country, "FR");
-  assert.equal("language" in num, false);
-});
-
-test("seedBootstrapNumber: country=FR ohne language -> keine Sprache an der Nummer", () => {
-  const s = makeDefaultState();
-  seedBootstrapNumber(s, "+33987654321", BOOTSTRAP_TENANT_ID, undefined, "FR");
-  const num = s.numbers.find((n) => n.e164 === "+33987654321");
-  assert.equal(num.country, "FR");
-  assert.equal("language" in num, false);
 });
 
 test("requestNumber: Default-Geo = DE/de", () => {

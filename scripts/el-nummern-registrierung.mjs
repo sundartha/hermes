@@ -13,7 +13,6 @@ import {
   registrierungsKlasse,
 } from "../src/elevenlabs/nummern-registrierung.ts";
 import { deletePhoneNumber, fetchPhoneNumber, listPhoneNumbers } from "../src/elevenlabs/convai.ts";
-import { attachNumberRegistration } from "../src/store/state-ops.js";
 import { elevenLabsSchluessel, SCHLUESSELBUND_HINWEIS } from "./lib/schluesselbund.mjs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -113,7 +112,7 @@ export async function pruefen({ state, el, nurNumberId }) {
   return ohneRegistrierung === 0 && abweichend === 0 && waisenListe.length === 0 ? 0 : 1;
 }
 
-export async function anlegen({ state, saveState, el, nurNumberId, fetchImpl }) {
+export async function anlegen({ state, eintragen, el, nurNumberId, fetchImpl }) {
   const registrar = makeElSipRegistrar({ el, ...(fetchImpl ? { fetchImpl } : {}) });
   const kandidaten = aktiveTelnyxNummern(state, nurNumberId).filter(
     (number) => !number.providerAgentPhoneNumberId,
@@ -125,8 +124,7 @@ export async function anlegen({ state, saveState, el, nurNumberId, fetchImpl }) 
         e164: number.e164,
         numberId: number.id,
       });
-      attachNumberRegistration(state, number.id, phoneNumberId);
-      await saveState();
+      await eintragen({ tenantId: number.tenantId, numberId: number.id, phoneNumberId });
       console.log(`${LOG_PREFIX} number=${number.id} angelegt=${angelegt}`);
     } catch (err) {
       fehlgeschlagen++;
@@ -265,25 +263,18 @@ async function laufeStoreModus(modus) {
     console.error(`${LOG_PREFIX} Fehler (fail-closed): ${grundZugang}`);
     return 1;
   }
-  let store;
+  let nummern;
+  let state;
   try {
-    store = await import("../src/store.js");
+    const store = await import("../src/store.js");
     await store.oeffneSpeicher();
+    nummern = store.speicherBereiche(store).nummern;
+    state = { numbers: await store.nummernSql().alleNummern() };
   } catch (err) {
     console.error(`${LOG_PREFIX} Fehler (fail-closed): Store nicht erreichbar: ${err.message}`);
     return 1;
   }
-  const state = store.load();
-  if (modus.anlegen)
-    return anlegen({
-      state,
-      saveState: async () => {
-        await store.save();
-        await store.drainFlushes();
-      },
-      el,
-      nurNumberId: modus.nur,
-    });
+  if (modus.anlegen) return anlegen({ state, eintragen: nummern.registrierungEintragen, el, nurNumberId: modus.nur });
   return pruefen({ state, el, nurNumberId: modus.nur });
 }
 
