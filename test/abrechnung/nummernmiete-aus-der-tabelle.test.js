@@ -8,7 +8,7 @@ import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern
 import { zustandsFunktionen } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
-import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { legeNummernAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -21,7 +21,7 @@ const MIETE_CENT = 92;
 const KONTINGENT = KONTINGENT_JE_TARIF.starter;
 const KUNDE_X = "t_nummernmiete_x";
 const KUNDE_Y = "t_nummernmiete_y";
-const LESEFEHLER = "gebuchte nummernmonate gestoert";
+const LESEFEHLER = "Lesen gestoert";
 const BUCHUNG_FEHLGESCHLAGEN = "[number-month] Buchung fehlgeschlagen:";
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
@@ -34,14 +34,18 @@ const EREIGNIS_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, numbe
 const MANDANT_GESETZT = /app\.current_tenant/;
 const VORLAUF = /^\s*(BEGIN\b|SELECT set_config\()/i;
 const LESEN_AUS_NUTZUNGSEREIGNISSEN = /\bFROM\s+usage_event\b/i;
+const NICHT_LESBAR = [
+  ["der gebuchten Nummernmonate", LESEN_AUS_NUTZUNGSEREIGNISSEN],
+  ["der Nummern", /\bFROM\s+number\b/i],
+];
 
 const mieteId = (numberId) => `ue_numbermonth_${numberId}_${MONAT}`;
 
 function haltbarerLaeufer(runner) {
   const halte = [];
-  const stoerungen = new Set();
+  const stoerungen = new Map();
   function eingriff(mandant, text) {
-    if (stoerungen.has(mandant) && LESEN_AUS_NUTZUNGSEREIGNISSEN.test(text)) return { fehler: new Error(LESEFEHLER) };
+    if (stoerungen.get(mandant)?.test(text)) return { fehler: new Error(LESEFEHLER) };
     const stelle = halte.findIndex((halt) => halt.mandant === mandant && halt.muster.test(text));
     return stelle === -1 ? null : { halt: halte.splice(stelle, 1)[0] };
   }
@@ -85,7 +89,7 @@ function haltbarerLaeufer(runner) {
   return {
     laeufer,
     halte: halte_,
-    stoere: (mandant) => stoerungen.add(mandant),
+    stoere: (mandant, muster) => stoerungen.set(mandant, muster),
     heile: (mandant) => stoerungen.delete(mandant),
   };
 }
@@ -115,7 +119,7 @@ function orchestratorAuf(store) {
   });
 }
 
-async function zweiInstanzen(t) {
+async function zweiInstanzen(t, bestand) {
   t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
   t.mock.method(console, "log", () => {});
   const fehlerausgabe = t.mock.method(console, "error", () => {});
@@ -124,6 +128,7 @@ async function zweiInstanzen(t) {
     await db.query(MANDANT_SETZEN, [kunde]);
     await db.query(KUNDE_ANLEGEN, [kunde, PERIODENBEGINN_SEKUNDEN]);
   }
+  await legeNummernAn(db, bestand);
   const a = haltbarerLaeufer(runner);
   const storeA = await oeffneSpeicher(a.laeufer);
   const storeB = await oeffneSpeicher(runner);
@@ -138,35 +143,16 @@ async function zweiInstanzen(t) {
   return { db, a, storeA, storeB, lauf: orchestratorAuf(storeA), mieten, meldungen };
 }
 
-function aktiveNummer(store, id, tenantId = KUNDE_X) {
-  const { numbers } = store.load();
-  numbers.push({
-    id,
-    e164: `+1415555${String(numbers.length).padStart(4, "0")}`,
-    provider: "telnyx",
-    tenantId,
-    status: "active",
-    country: "US",
-    providerNumberId: `pn_${id}`,
-    monthlyCostCents: MIETE_CENT,
-  });
+const aktiveNummern = (...ids) => ids.map((id, stelle) => aktiveNummer(id, stelle));
+
+function aktiveNummer(id, stelle = 0, tenantId = KUNDE_X) {
+  return { id, tenantId, status: "active", country: "US", e164: `+1415555${String(stelle).padStart(4, "0")}`, monthlyCostCents: MIETE_CENT };
 }
 
-function ersatzFuer(store, alt, ersatz) {
-  aktiveNummer(store, alt);
-  aktiveNummer(store, ersatz);
-  store.load().provisioningJobs.push({
-    id: `job_${ersatz}`,
-    numberId: ersatz,
-    tenantId: KUNDE_X,
-    kind: NUMBER_SWAP_JOB,
-    idempotencyKey: `tausch_${alt}`,
-    status: "done",
-    attempts: 0,
-    lastError: null,
-    createdAt: JETZT,
-  });
-}
+const ERSATZ_FUER_ALT = {
+  numbers: aktiveNummern("num_alt", "num_ersatz"),
+  provisioningJobs: [{ id: "job_num_ersatz", numberId: "num_ersatz", tenantId: KUNDE_X, kind: NUMBER_SWAP_JOB, idempotencyKey: "tausch_num_alt", status: "done" }],
+};
 
 const monatsbeleg = (numberId, tenantId = KUNDE_X) => ({
   id: mieteId(numberId),
@@ -191,8 +177,7 @@ function vorDerFreigabe(t, versprechen, was) {
 }
 
 test("Bucht Instanz B den Monat der alten Nummer, bucht ein Lauf auf Instanz A fuer die aktive Ersatznummer im selben Monat keinen zweiten Beleg", GRENZE, async (t) => {
-  const { storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
-  ersatzFuer(storeA, "num_alt", "num_ersatz");
+  const { storeB, lauf, mieten } = await zweiInstanzen(t, ERSATZ_FUER_ALT);
 
   await storeB.recordUsageEventBestaetigt(monatsbeleg("num_alt"));
   const ergebnis = await lauf.settleDueNumberMonthMeters();
@@ -202,8 +187,7 @@ test("Bucht Instanz B den Monat der alten Nummer, bucht ein Lauf auf Instanz A f
 });
 
 test("Steht der Monatsbeleg einer Nummer schon von Instanz B in der Tabelle, ist sie auf Instanz A nicht faellig", GRENZE, async (t) => {
-  const { storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_eins");
+  const { storeB, lauf, mieten } = await zweiInstanzen(t, { numbers: aktiveNummern("num_eins") });
 
   await storeB.recordUsageEventBestaetigt(monatsbeleg("num_eins"));
   const ergebnis = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
@@ -213,8 +197,7 @@ test("Steht der Monatsbeleg einer Nummer schon von Instanz B in der Tabelle, ist
 });
 
 test("Belege, die den Monat einer Nummer nicht bezahlen (Vormonat, andere Art, ohne Nummer), lassen sie faellig", GRENZE, async (t) => {
-  const { db, storeA, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_offen");
+  const { db, lauf, mieten } = await zweiInstanzen(t, { numbers: aktiveNummern("num_offen") });
   await db.query(MANDANT_SETZEN, [KUNDE_X]);
   await db.query(EREIGNIS_ANLEGEN, ["ue_numbermonth_num_offen_2027-02", KUNDE_X, "num_offen", USAGE_EVENT_KIND.NUMBER_MONTH, 1, VORMONAT]);
   await db.query(EREIGNIS_ANLEGEN, ["ue_andere_art", KUNDE_X, "num_offen", USAGE_EVENT_KIND.VOICE_MINUTE, 3, JETZT]);
@@ -226,39 +209,38 @@ test("Belege, die den Monat einer Nummer nicht bezahlen (Vormonat, andere Art, o
   assert.deepEqual(await mieten(), ["ue_numbermonth_num_offen_2027-02", mieteId("num_offen"), "ue_ohne_nummer"]);
 });
 
-test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer den Kunden nichts und meldet es; der naechste Lauf bucht genau einen Beleg", GRENZE, async (t) => {
-  const { a, storeA, lauf, mieten, meldungen } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_stoerung");
-  a.stoere(KUNDE_X);
+for (const [was, abfrage] of NICHT_LESBAR)
+  test(`Ist das Lesen ${was} gestoert, bucht der Lauf fuer den Kunden nichts und meldet es; der naechste Lauf bucht genau einen Beleg`, GRENZE, async (t) => {
+    const { a, lauf, mieten, meldungen } = await zweiInstanzen(t, { numbers: aktiveNummern("num_stoerung") });
+    a.stoere(KUNDE_X, abfrage);
 
-  const gestoert = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
+    const gestoert = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
 
-  assert.deepEqual(gestoert, { gebucht: 0 });
-  assert.deepEqual(await mieten(), [], "ohne gelesene Belege wird nichts gebucht, im Zweifel lieber gar nicht als doppelt");
-  assert.ok(
-    meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)),
-    `der Lauf meldet ${BUCHUNG_FEHLGESCHLAGEN}, bekommen: ${JSON.stringify(meldungen())}`,
-  );
+    assert.deepEqual(gestoert, { gebucht: 0 });
+    assert.deepEqual(await mieten(), [], "ohne gelesenen Stand wird nichts gebucht, im Zweifel lieber gar nicht als doppelt");
+    assert.ok(
+      meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)),
+      `der Lauf meldet ${BUCHUNG_FEHLGESCHLAGEN}, bekommen: ${JSON.stringify(meldungen())}`,
+    );
 
-  a.heile(KUNDE_X);
-  const geheilt = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
+    a.heile(KUNDE_X);
+    const geheilt = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
 
-  assert.deepEqual(geheilt, { gebucht: 1 });
-  assert.deepEqual(await mieten(), [mieteId("num_stoerung")]);
-});
+    assert.deepEqual(geheilt, { gebucht: 1 });
+    assert.deepEqual(await mieten(), [mieteId("num_stoerung")]);
+  });
 
-test("Scheitert im Lauf ueber alle Kunden das Lesen fuer Kunde X, bucht derselbe Lauf fuer Kunde Y genau einen Beleg", GRENZE, async (t) => {
-  const { a, storeA, lauf, mieten, meldungen } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_x", KUNDE_X);
-  aktiveNummer(storeA, "num_y", KUNDE_Y);
-  a.stoere(KUNDE_X);
+for (const [was, abfrage] of NICHT_LESBAR)
+  test(`Scheitert im Lauf ueber alle Kunden das Lesen ${was} fuer Kunde X, bucht derselbe Lauf fuer Kunde Y genau einen Beleg`, GRENZE, async (t) => {
+    const { a, lauf, mieten, meldungen } = await zweiInstanzen(t, { numbers: [aktiveNummer("num_x"), aktiveNummer("num_y", 1, KUNDE_Y)] });
+    a.stoere(KUNDE_X, abfrage);
 
-  await lauf.settleDueNumberMonthMeters();
+    await lauf.settleDueNumberMonthMeters();
 
-  assert.deepEqual(await mieten(KUNDE_Y), [mieteId("num_y")], "der Fehler bei X haelt Y nicht auf");
-  assert.deepEqual(await mieten(KUNDE_X), [], "fuer X wird ohne gelesene Belege nichts gebucht");
-  assert.ok(meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)), `bekommen: ${JSON.stringify(meldungen())}`);
-});
+    assert.deepEqual(await mieten(KUNDE_Y), [mieteId("num_y")], "der Fehler bei X haelt Y nicht auf");
+    assert.deepEqual(await mieten(KUNDE_X), [], "fuer X wird ohne gelesenen Stand nichts gebucht");
+    assert.ok(meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)), `bekommen: ${JSON.stringify(meldungen())}`);
+  });
 
 async function minutenBuchen(storeB, menge, kennung) {
   await storeB.recordUsageEventBestaetigt({
@@ -276,8 +258,7 @@ const urteilFuerY = (storeA) =>
   storeA.withStoreLock(() => liesRestminuten({ store: storeA, minutenJeTarif: KONTINGENT_JE_TARIF, tenantId: KUNDE_Y, jetztMs: JETZT_MS }));
 
 test("Haengt das Lesen der gebuchten Nummernmonate fuer Kunde X, bekommt ein ausgehender Anruf fuer Kunde Y unter der Speichersperre sein Minuten-Urteil vor der Freigabe", GRENZE, async (t) => {
-  const { a, storeA, storeB, lauf, mieten } = await zweiInstanzen(t);
-  aktiveNummer(storeA, "num_haengt", KUNDE_X);
+  const { a, storeA, storeB, lauf, mieten } = await zweiInstanzen(t, { numbers: aktiveNummern("num_haengt") });
   await minutenBuchen(storeB, 10, "zehn");
   const halt = a.halte(KUNDE_X, LESEN_AUS_NUTZUNGSEREIGNISSEN);
   const laufend = lauf.settleDueNumberMonthMeters();
@@ -297,8 +278,7 @@ test("Haengt das Lesen der gebuchten Nummernmonate fuer Kunde X, bekommt ein aus
 });
 
 test("Zwei gleichzeitige Laeufe im selben Prozess fuer denselben Kunden mit alter Nummer und aktiver Ersatznummer buchen den Monat einmal", GRENZE, async (t) => {
-  const { storeA, lauf, mieten } = await zweiInstanzen(t);
-  ersatzFuer(storeA, "num_alt", "num_ersatz");
+  const { lauf, mieten } = await zweiInstanzen(t, ERSATZ_FUER_ALT);
 
   await Promise.all([lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X }), lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X })]);
 

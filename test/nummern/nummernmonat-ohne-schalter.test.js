@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { speicherMitNummern } from "../pg-helpers.js";
 
 const MANDANT = "t_nummernmonat";
 const BUCHUNGSZEIT = "2027-03-10T08:15:00.000Z";
@@ -14,8 +14,9 @@ const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id =
 async function taktOhneSchalter(t, optionen) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(BUCHUNGSZEIT) });
   t.mock.method(console, "log", () => {});
-  const { store } = await makePgTestStore();
-  store.load().numbers.push({ id: "num_nummernmonat", tenantId: MANDANT, status: "active", e164: "+14155550190", country: "US", monthlyCostCents: 92 });
+  const { store } = await speicherMitNummern({
+    numbers: [{ id: "num_nummernmonat", tenantId: MANDANT, status: "active", e164: "+14155550190", country: "US", monthlyCostCents: 92 }],
+  });
   const monatslaeufe = [];
   const orchestrator = makeProvisioningOrchestrator({
     store,

@@ -124,11 +124,11 @@ export async function makePgTestStore() {
 }
 
 async function legeAuftraegeAn(db, provisioningJobs) {
-  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}`, instanz = null } of provisioningJobs) {
+  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}`, instanz = null, kind = "provision_number" } of provisioningJobs) {
     await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
     await db.query(
-      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz) VALUES ($1, $2, $3, 'provision_number', $4, $5, $6)",
-      [id, tenantId, numberId, status, idempotencyKey, instanz],
+      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [id, tenantId, numberId, kind, status, idempotencyKey, instanz],
     );
   }
 }
@@ -136,9 +136,12 @@ async function legeAuftraegeAn(db, provisioningJobs) {
 export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
-  for (const { id, tenantId, status, country = null, e164 = null } of numbers) {
+  for (const { id, tenantId, status, country = null, e164 = null, monthlyCostCents = null } of numbers) {
     await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
+    await db.query(
+      "INSERT INTO number (id, tenant_id, provider, status, country, e164, monthly_cost_cents) VALUES ($1, $2, 'telnyx', $3, $4, $5, $6)",
+      [id, tenantId, status, country, e164, monthlyCostCents],
+    );
   }
   await legeAuftraegeAn(db, provisioningJobs);
 }
