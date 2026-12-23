@@ -249,9 +249,10 @@ async function mitRoute(router, run) {
     const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
   });
   const basis = `http://127.0.0.1:${server.address().port}`;
-  const post = async (pfad, felder = {}) => {
+  const post = async (pfad, felder = {}, pruefeAntwort = () => {}) => {
     const res = await abrufMitFrist(`${basis}${pfad}`, { method: "POST", body: new URLSearchParams(felder) });
     assert.equal(res.status, HTTP_OK);
+    pruefeAntwort(res);
     return res.text();
   };
   try {
@@ -261,7 +262,12 @@ async function mitRoute(router, run) {
   }
 }
 
-const postRueckfall = (post, { callId, quelle }) => post(elRueckfallUrl({ callId, quelle }));
+function pruefeAlsXmlGekennzeichnet(res) {
+  const typ = res.headers.get("content-type") ?? "";
+  assert.ok(typ.startsWith("text/xml"), `Telnyx erkennt die Ansage nur als text/xml, Content-Type war: "${typ}"`);
+}
+
+const postRueckfall = (post, { callId, quelle }) => post(elRueckfallUrl({ callId, quelle }), {}, pruefeAlsXmlGekennzeichnet);
 
 function fehlersatzOhneAufloesungXml({ language, ownerName }) {
   const bundle = localeFor(language);
