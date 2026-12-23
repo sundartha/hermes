@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makePgTestStore } = await import("../pg-helpers.js");
+const { makePgTestStore, legeMandantAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 const TENANT = "t_tausch_manuell";
@@ -46,6 +46,7 @@ async function nachErstemFehlschlag() {
   const { store } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: TENANT, status: "active" });
+  await legeMandantAn(store, TENANT);
   state.numbers.push({
     id: ALT,
     tenantId: TENANT,
@@ -116,6 +117,7 @@ test("Scheitert der Kauf, steht der Grund des Anbieters im Fehlerprotokoll und d
   const { store } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: TENANT, status: "active" });
+  await legeMandantAn(store, TENANT);
   state.numbers.push({
     id: ALT,
     tenantId: TENANT,

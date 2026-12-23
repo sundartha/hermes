@@ -9,7 +9,7 @@ import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { makePgTestStore, nummernIn } from "../pg-helpers.js";
+import { makePgTestStore, nummernIn, legeMandantAn } from "../pg-helpers.js";
 
 const MANDANT = "t_nummernbestand";
 const ALT = "num_bestand_alt";
@@ -20,6 +20,7 @@ async function tauschbestand() {
   const { store } = await makePgTestStore();
   const zustand = store.load();
   zustand.tenants.push({ id: MANDANT, status: "active" });
+  await legeMandantAn(store, MANDANT);
   zustand.numbers.push({
     id: ALT,
     tenantId: MANDANT,

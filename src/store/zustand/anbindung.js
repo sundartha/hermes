@@ -1,7 +1,6 @@
 import * as nummern from "./nummern.ts";
 
 export function zustandsFunktionen(speicher) {
-  const lesend = (funktion) => (...argumente) => funktion(speicher.load(), ...argumente);
   const schreibend = (funktion) => (...argumente) => {
     const { ergebnis, geaendert } = funktion(speicher.load(), ...argumente);
     if (geaendert) speicher.save();
@@ -9,7 +8,6 @@ export function zustandsFunktionen(speicher) {
   };
   return {
     registrierungAnhaengen: schreibend(nummern.registrierungAnhaengen),
-    nummerntauschKandidaten: lesend(nummern.nummerntauschKandidaten),
     ersatzNummerAnfordern: schreibend(nummern.ersatzNummerAnfordern),
   };
 }
