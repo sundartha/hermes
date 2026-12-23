@@ -86,7 +86,7 @@ const hatKlammerImSprechtext: (anfrage: {
   store: Speicher;
   tenantId: string;
   language: string | undefined;
-}) => boolean = elevenlabsOutbound().anrufSprechtextHatKlammer;
+}) => Promise<boolean> = elevenlabsOutbound().anrufSprechtextHatKlammer;
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {
@@ -456,8 +456,8 @@ function beobachteAblehnung({ audit, denial, req, country, language }: { audit: 
   }
 }
 
-function sprechtextAblehnung({ store, ctx, tenantId, language }: { store: Speicher; ctx: Kontext; tenantId: string; language: string | undefined }): Ablehnung | null {
-  if (!hatKlammerImSprechtext({ store, tenantId, language })) return null;
+async function sprechtextAblehnung({ store, ctx, tenantId, language }: { store: Speicher; ctx: Kontext; tenantId: string; language: string | undefined }): Promise<Ablehnung | null> {
+  if (!(await hatKlammerImSprechtext({ store, tenantId, language }))) return null;
   return klammerImSprechtextAblehnung({ ctx, tenantId });
 }
 
@@ -792,7 +792,7 @@ export function makeCallRoutes({
     const callId = newId("call");
     const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
     const tenantId = requestTenant(req);
-    const klammer = sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
+    const klammer = await sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
     if (klammer) return lehneAb({ denial: klammer, country: null, language: ctx.language, req, res });
     const ergebnis = await torePruefen({ gates: outboundGates, ctx });
     if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });

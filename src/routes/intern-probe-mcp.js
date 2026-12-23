@@ -44,8 +44,8 @@ function nurProbeWerkzeuge(server) {
 
 const weichtAb = (ist, soll) => ist.trim() !== soll.trim();
 
-function mandantMaengel(store, soll) {
-  const { ownerName, firstName } = store.tenantContext(BOOTSTRAP_TENANT_ID);
+async function mandantMaengel(store, soll) {
+  const { ownerName, firstName } = await store.tenantContext(BOOTSTRAP_TENANT_ID);
   const befunde = {
     [PROBE_MANGEL.MANDANT_NICHT_AKTIV]: store.tenantInactive(BOOTSTRAP_TENANT_ID),
     [PROBE_MANGEL.AUFTRAGGEBER_FEHLT]: !ownerName,
@@ -59,7 +59,7 @@ async function vorabBeantworten({ store, config }, req, res) {
   const anfrage = pruefeKoerper(res, { schema: VORAB_ANFRAGE }, req.body);
   if (anfrage === undefined) return undefined;
   const agent = await elevenlabsConvai().probeAgentMaengel(config.voice.elevenLabsOutbound);
-  const maengel = [...mandantMaengel(store, anfrage.params), ...agent];
+  const maengel = [...(await mandantMaengel(store, anfrage.params)), ...agent];
   return res.json({ jsonrpc: "2.0", id: anfrage.id, result: { maengel } });
 }
 

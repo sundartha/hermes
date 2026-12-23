@@ -56,7 +56,7 @@ interface Speicher extends Ergebnisspeicher {
   callActionItems: (callId: string) => Promise<{ text: string }[]>;
   purgeTranscript: (callId: string) => Promise<unknown>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
-  tenantContext: (tenantId: string) => { settings: Einstellungen };
+  tenantContext: (tenantId: string) => { settings: Einstellungen } | Promise<{ settings: Einstellungen }>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
@@ -194,15 +194,15 @@ async function reportFailedCall({ store, config, call, mailer, audit, messaging,
   await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
 }
 
-function keepsForCustomer({ store, config, call, summaryCreated }: {
+async function keepsForCustomer({ store, config, call, summaryCreated }: {
   store: Speicher;
   config: Konfiguration;
   call: Anruf;
   summaryCreated: boolean;
-}): boolean {
+}): Promise<boolean> {
   return keepsTranscriptForCustomer({
     call,
-    settings: store.tenantContext(call.tenantId).settings,
+    settings: (await store.tenantContext(call.tenantId)).settings,
     privacy: config.privacy,
     summaryCreated,
   });
@@ -331,7 +331,7 @@ export function makeCallFinish({
     const result = await summaryOf({ store, config, summarizeCall, call });
     const aktuell = await neuGelesen(store, call);
     const kept =
-      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call: aktuell, summaryCreated: Boolean(result) });
+      keepsTranscriptForDiagnosis(call, config.privacy) || await keepsForCustomer({ store, config, call: aktuell, summaryCreated: Boolean(result) });
     if (!kept) await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
@@ -339,7 +339,7 @@ export function makeCallFinish({
   }
 
   async function finishCompletedCall(call: Anruf, texts: Texte): Promise<void> {
-    const inboxWorthy = qualifiesAsInboxEntry(call, store.tenantContext(call.tenantId).settings);
+    const inboxWorthy = qualifiesAsInboxEntry(call, (await store.tenantContext(call.tenantId)).settings);
     try {
       await deliverSummary(call, texts);
     } catch (err) {

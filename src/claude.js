@@ -19,12 +19,13 @@ import { jetztDatum } from "./utils/zeitquelle.ts";
 
 const bereiche = speicherBereiche(store);
 
-function promptInputs(call, memory) {
-  const ctx = store.tenantContext(call.tenantId);
+async function promptInputs(call, memory) {
+  const [ctx, zeitzone] = await Promise.all([store.tenantContext(call.tenantId), store.tenantTimezone(call.tenantId)]);
   const loc = kundentext(call.language, (paket) => paket);
-  const timeZone = resolveTimezone(store.tenantTimezone(call.tenantId));
+  const timeZone = resolveTimezone(zeitzone);
   return {
     call,
+    disclosure: offenlegungssatz(loc, ctx.ownerName),
     settings: ctx.settings,
     owner: ctx.firstName,
     loc,
@@ -87,7 +88,7 @@ function identityLineFor(inputs) {
   const lines = inputs.loc.prompt.identityLines;
   if (inputs.isInbound) return lines.inbound(inputs.owner);
   if (!inputs.calleeIsOwner) return lines.outbound(inputs.owner);
-  return lines.outboundOwner({ owner: inputs.owner, disclosure: disclosureSentence(inputs.call) });
+  return lines.outboundOwner({ owner: inputs.owner, disclosure: inputs.disclosure });
 }
 
 function researchBoundaryLine(b, { lookupAvailable, consultAvailable }) {
@@ -153,8 +154,8 @@ function consultRules(p) {
   return p.consultAvailable ? p.loc.prompt.consultRules(p.owner) : "";
 }
 
-export function systemPrompt(call, memory = counterpartyMemoryFor(call), aufgezeichnet) {
-  const p = { ...promptInputs(call, memory), aufgezeichnet };
+export async function systemPrompt(call, memory = counterpartyMemoryFor(call), aufgezeichnet) {
+  const p = { ...(await promptInputs(call, memory)), aufgezeichnet };
   return [
     personaHeader(p),
     p.isInbound ? inboundSituation(p) : outboundSituation(p),
@@ -206,8 +207,8 @@ function callMemorySection({ memory, loc }) {
   return `\n${m.heading}\n${lines.map((line) => `${m.entryPrefix}${line}`).join("\n")}\n${m.guardrail}`;
 }
 
-export function disclosureSentence(call) {
-  const name = store.tenantContext(call.tenantId).ownerName;
+export async function disclosureSentence(call) {
+  const name = (await store.tenantContext(call.tenantId)).ownerName;
   return offenlegungssatz(kundentext(call.language, (paket) => paket), name);
 }
 
@@ -328,7 +329,7 @@ export async function summarizeCall(call) {
     guardrail: loc.prompt.recorded.summaryGuardrail,
   });
   const callMoment = call.startedAt || call.createdAt;
-  const timeZone = resolveTimezone(store.tenantTimezone(call.tenantId));
+  const timeZone = resolveTimezone(await store.tenantTimezone(call.tenantId));
   const callDate = callMoment
     ? new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(callMoment))
     : null;

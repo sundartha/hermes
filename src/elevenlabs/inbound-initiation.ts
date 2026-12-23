@@ -24,7 +24,7 @@ export interface Bindungskoerper {
 }
 
 interface EroeffnungsSpeicher {
-  tenantContext(tenantId: string): { ownerName: unknown; firstName: string };
+  tenantContext(tenantId: string): Promise<{ ownerName: unknown; firstName: string }> | { ownerName: unknown; firstName: string };
 }
 
 export interface InitiationsSpeicher extends EroeffnungsSpeicher {
@@ -154,10 +154,10 @@ function inboundSituationFuer({ variante, owner, fremdEroeffnung }: { variante: 
     : vorlage.inboundSituation({ owner });
 }
 
-function inboundEroeffnungFuer({ store, call }: Eroeffnungsauftrag): Eroeffnung {
+async function inboundEroeffnungFuer({ store, call }: Eroeffnungsauftrag): Promise<Eroeffnung> {
   const locale = inboundElLocaleOf({ call });
   const bundle = locale.gespraechTexte;
-  const { ownerName, firstName } = store.tenantContext(call.tenantId);
+  const { ownerName, firstName } = await store.tenantContext(call.tenantId);
   const fremd = bundle.inboundEroeffnung(ownerName);
   const ownerText = call.callerIsOwner === true ? bundle.inboundEroeffnungOwner(firstName) : "";
   const variante = ownerText ? EROEFFNUNG_VARIANTE.OWNER : EROEFFNUNG_VARIANTE.FREMD;
@@ -175,8 +175,8 @@ function defekteDerEroeffnung(text: unknown, sollform: Sollform) {
   return [...inboundEroeffnungDefekte({ text, ...sollform }), ...klammer];
 }
 
-export function inboundEroeffnungsDefekteFuer({ store, config, call }: Eroeffnungsauftrag): string[] {
-  const { text, sollform } = inboundEroeffnungFuer({ store, config, call });
+export async function inboundEroeffnungsDefekteFuer({ store, config, call }: Eroeffnungsauftrag): Promise<string[]> {
+  const { text, sollform } = await inboundEroeffnungFuer({ store, config, call });
   return defekteDerEroeffnung(text, sollform);
 }
 
@@ -214,18 +214,18 @@ function assertAntwortSicher(antwort: Antwort, { callId, sollform }: { callId: s
   throw new Error(`Init-Antwort abgebrochen (call=${callId}): unsichere Felder ${[...new Set(befunde)].join(", ")}`);
 }
 
-export function buildInitiationResponse({
+export async function buildInitiationResponse({
   store,
   config,
   call,
   jetzt,
-}: Eroeffnungsauftrag & { store: InitiationsSpeicher; jetzt: () => Date }): Antwort {
-  const eroeffnung = inboundEroeffnungFuer({ store, config, call });
+}: Eroeffnungsauftrag & { store: InitiationsSpeicher; jetzt: () => Date }): Promise<Antwort> {
+  const eroeffnung = await inboundEroeffnungFuer({ store, config, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
   const owner = String(auftraggeberAusdruck(ownerName, bundle));
   const time = callTimeContext({
-    tenantTimezone: store.tenantTimezone(call.tenantId),
+    tenantTimezone: await store.tenantTimezone(call.tenantId),
     callee: OHNE_GEGENSTELLE,
     jetzt,
   });

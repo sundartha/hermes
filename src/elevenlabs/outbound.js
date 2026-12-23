@@ -504,8 +504,8 @@ function gepruefteZeile(call) {
   return zeile;
 }
 
-export function eroeffnungFuerAnruf({ store, call }) {
-  const { ownerName, firstName } = store.tenantContext(call.tenantId);
+export async function eroeffnungFuerAnruf({ store, call }) {
+  const { ownerName, firstName } = await store.tenantContext(call.tenantId);
   const locale = callLocaleOf({ call });
   const offenlegung = locale.offenlegungTexte;
   const owner = auftraggeberAusdruck(ownerName, offenlegung);
@@ -569,9 +569,9 @@ export function initiationContent({
 
 const PRUEFZEILE = ".";
 
-export function anrufSprechtextHatKlammer({ store, tenantId, language }) {
+export async function anrufSprechtextHatKlammer({ store, tenantId, language }) {
   try {
-    const { ownerName, firstName } = store.tenantContext(tenantId);
+    const { ownerName, firstName } = await store.tenantContext(tenantId);
     const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
     initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }) });
     return false;
@@ -785,10 +785,10 @@ async function deleteConversationAtProvider({ account, callId, conversationId })
 }
 
 function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor }) {
-  return function inhaltsAnfrageFor(call) {
-    const { ownerName, firstName } = store.tenantContext(call.tenantId);
+  return async function inhaltsAnfrageFor(call) {
+    const { ownerName, firstName } = await store.tenantContext(call.tenantId);
     const time = callTimeContext({
-      tenantTimezone: store.tenantTimezone(call.tenantId),
+      tenantTimezone: await store.tenantTimezone(call.tenantId),
       callee: call.to,
       jetzt: () => jetztDatum(),
     });
@@ -813,8 +813,8 @@ function begruessungsRahmen(call, locale, ownerEroeffnung) {
 }
 
 function makeInitInhalt(inhaltsAnfrageFor) {
-  return function initInhaltFor(call, eroeffnungGesagt) {
-    const anfrage = inhaltsAnfrageFor(call);
+  return async function initInhaltFor(call, eroeffnungGesagt) {
+    const anfrage = await inhaltsAnfrageFor(call);
     const inhalt = initiationContent(anfrage);
     const pruefkoerper = {
       conversation_initiation_client_data: {
