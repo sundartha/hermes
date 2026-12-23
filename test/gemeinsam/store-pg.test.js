@@ -392,7 +392,7 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
     assert.equal(act.paymentIntentId, "pi_test_1", "payment_intent_id ueberlebt Flush+Hydrate");
     assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
-    transitionNumber(r1.load(), "num_act", NUMBER_STATUS.RELEASED);
+    transitionNumber({ ...r1.load(), platformNumberUse: await r1.plattformBindungenLesen() }, "num_act", NUMBER_STATUS.RELEASED);
     await r1.save();
     const r2 = await reopen(db);
     assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");
