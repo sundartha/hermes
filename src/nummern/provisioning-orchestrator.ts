@@ -106,7 +106,6 @@ export function makeProvisioningOrchestrator({
   }
 
   const { queueProvisioning, settleDueNumberMonthMeters } = makeProvisioningVergabe({
-    store,
     bereiche,
     metering,
     einreihen,

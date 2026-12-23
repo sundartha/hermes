@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { inboundSprechpfadBannerLine } from "../../src/boot.js";
-import { classifySprechpfad, SPRECHPFAD } from "../../src/telephony/sprechpfad.ts";
+import { classifySprechpfad, SPRECHPFAD } from "../../src/anrufe/sprechpfad.ts";
 import { seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";

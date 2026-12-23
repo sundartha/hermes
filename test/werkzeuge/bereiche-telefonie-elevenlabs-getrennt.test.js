@@ -174,7 +174,7 @@ function fachlogikVerstoesse(von) {
   return verstoesseAus(JSON.parse(lauf.stdout)).filter((eintrag) => eintrag.startsWith(`${FACHLOGIK_REGEL}: `));
 }
 
-for (const von of ["src/telephony/directives.ts", "src/telephony/stt-profile.ts", "src/elevenlabs/medienweg.ts", "src/telephony/call-dedup.ts"]) {
+for (const von of ["src/telephony/directives.ts", "src/telephony/stt-profile.ts", "src/elevenlabs/medienweg.ts", "src/anrufe/call-dedup.ts"]) {
   test(`Regel ${FACHLOGIK_REGEL} mit der echten Karte: ${von} → ${SPEICHER} ist ein Verstoß`, () => {
     assert.deepEqual(fachlogikVerstoesse(von), [`${FACHLOGIK_REGEL}: ${von} → ${SPEICHER}`]);
   });

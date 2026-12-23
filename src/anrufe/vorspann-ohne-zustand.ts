@@ -1,13 +1,13 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
-import type { Abschlusswege, Endespeicher } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf } from "./anruf-abschluss.ts";
+import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
-import { hangUpAction } from "../telephony/call-termination.ts";
-import type { Anspruchsspeicher, Endefehler } from "../telephony/ende-anspruch.ts";
+import { hangUpAction } from "./call-termination.ts";
+import type { Anspruchsspeicher, Endefehler } from "./ende-anspruch.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
-import { meldeVorspannRueckfall } from "./vorspann-erzeugen.ts";
-import { VORSPANN_WAHL_GRUND } from "./vorspann-pruefung.ts";
+import { meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
+import { VORSPANN_WAHL_GRUND } from "../elevenlabs/vorspann-pruefung.ts";
 
 interface Anruf {
   id: string;

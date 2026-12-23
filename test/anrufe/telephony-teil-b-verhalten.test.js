@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EMERGENCY_SHORT_CODES, deniedPrefix, isDenied } from "../../src/begriffe/number-denylist.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
-import { SPRECHPFAD, armedInboundSprechpfad, classifySprechpfad } from "../../src/telephony/sprechpfad.ts";
+import { SPRECHPFAD, armedInboundSprechpfad, classifySprechpfad } from "../../src/anrufe/sprechpfad.ts";
 import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/telephony/stt-profile.ts";
 import { sttLocaleForVoiceProfile } from "../../src/telephony/voice-locale.ts";
 import {
@@ -15,12 +15,12 @@ import {
   meldeErlaubt,
   outageBucket,
   outageWindow,
-} from "../../src/telephony/outage-detection.ts";
+} from "../../src/anrufe/outage-detection.ts";
 import {
   AUSFALL_KLASSE,
   INBOUND_EL_OUTAGE_CODE,
   OUTBOUND_EL_OUTAGE_CODE,
-} from "../../src/telephony/outage-classes.ts";
+} from "../../src/anrufe/outage-classes.ts";
 
 function tabelle(name, faelle, fn) {
   for (const [eingabe, erwartet] of faelle) {

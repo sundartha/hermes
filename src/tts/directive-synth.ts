@@ -15,7 +15,7 @@ import { ttsQuotaExhausted } from "../store.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../elevenlabs/stimme-festlegen.ts";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../turn-budget.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../anrufe/turn-budget.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {

@@ -6,7 +6,7 @@ import {
   outageBucket,
   outageWindow,
   beurteileAusfall,
-} from "../../src/telephony/outage-detection.ts";
+} from "../../src/anrufe/outage-detection.ts";
 import { reasonWithoutCarrier } from "../../src/begriffe/failure-reason.ts";
 
 const SCHWELLEN_FENSTER_MS = 3600000;

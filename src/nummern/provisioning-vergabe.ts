@@ -5,7 +5,6 @@ import {
 } from "../begriffe/nummern-vergabe.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex } from "../chain-mutex.ts";
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { fehler as ablehnung, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
 
@@ -24,6 +23,7 @@ export interface JobEingabe {
 export type JobSpur = Ergebnis<{ jobId: string }>;
 
 export interface VergabeNummernkauf {
+  nummernbild: (tenantId: string) => Promise<Zustand>;
   legeAuftragAn: (eingabe: JobEingabe & { jetztIso: string }) => Promise<Bereitstellung>;
 }
 
@@ -39,7 +39,7 @@ export interface VergabeMessung {
   recordDueNumberMonthMeters: (eingabe: {
     nowIso: string;
     tenantId: string;
-    unterSperre: <T>(arbeit: (zustand: Zustand) => T) => Promise<T>;
+    bild: Zustand;
   }) => Promise<Monatsbilanz>;
   nachzuholendeMandanten: () => string[];
 }
@@ -49,21 +49,14 @@ export interface Vergabe {
   settleDueNumberMonthMeters: (optionen?: { tenantId?: string | null }) => Promise<{ gebucht: number }>;
 }
 
-interface VergabeSpeicher {
-  withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
-  load: () => Zustand;
-}
-
 interface VergabeDeps {
-  store: VergabeSpeicher;
-  bereiche: { nummernkauf: VergabeNummernkauf };
+  bereiche: { nummernkauf: VergabeNummernkauf; nummern: { aktiveNummern: () => Promise<Nummer[]> } };
   metering: VergabeMessung;
   einreihen: (auftrag: Auftrag) => unknown;
   jetzt: () => number;
 }
 
 export function makeProvisioningVergabe({
-  store,
   bereiche,
   metering,
   einreihen,
@@ -88,21 +81,16 @@ export function makeProvisioningVergabe({
 
   const monatslaufJeMandant = makeKeyedChainMutex();
 
-  function mandantenMitMonatslauf(tenantId: string | null): string[] {
+  async function mandantenMitMonatslauf(tenantId: string | null): Promise<string[]> {
     if (tenantId !== null) return [tenantId];
-    const { numbers } = store.load();
-    const aktive = numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE).map((nummer) => nummer.tenantId);
+    const aktive = (await bereiche.nummern.aktiveNummern()).map((nummer) => nummer.tenantId);
     return [...new Set([...aktive, ...metering.nachzuholendeMandanten()])];
   }
 
   async function bucheMonateFuer(tenantId: string, nowIso: string): Promise<Monatsbilanz> {
     try {
-      return await monatslaufJeMandant(tenantId, () =>
-        metering.recordDueNumberMonthMeters({
-          nowIso,
-          tenantId,
-          unterSperre: (arbeit) => store.withStoreLock(() => arbeit(store.load())),
-        }),
+      return await monatslaufJeMandant(tenantId, async () =>
+        metering.recordDueNumberMonthMeters({ nowIso, tenantId, bild: await bereiche.nummernkauf.nummernbild(tenantId) }),
       );
     } catch (fehler) {
       console.error("[number-month] Buchung fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
@@ -114,7 +102,7 @@ export function makeProvisioningVergabe({
     try {
       const nowIso = new Date(jetzt()).toISOString();
       const summe: Monatsbilanz = { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };
-      for (const kunde of mandantenMitMonatslauf(tenantId)) {
+      for (const kunde of await mandantenMitMonatslauf(tenantId)) {
         const bilanz = await bucheMonateFuer(kunde, nowIso);
         summe.faellig += bilanz.faellig;
         summe.gebucht += bilanz.gebucht;

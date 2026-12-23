@@ -1,8 +1,8 @@
 import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "./inbound-bridges.ts";
-import { elSipUri } from "./inbound-sip-uri.ts";
+import { elSipUri } from "../elevenlabs/inbound-sip-uri.ts";
 import { dialSip, hangup, redirect, sayWithVoiceId } from "../telephony/directives.ts";
-import { callMaxDurationMs } from "../call-duration.ts";
+import { callMaxDurationMs } from "./call-duration.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, EL_BEGRUESSUNGSLAUT_PFAD } from "../begriffe/anrufe.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";

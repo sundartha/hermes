@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const lade = () => import("../../src/telephony/gates-bestanden.ts").catch(() => ({}));
+const lade = () => import("../../src/anrufe/gates-bestanden.ts").catch(() => ({}));
 
 const ABLEHNUNG = { status: 403, body: { error: "nein" }, audit: { event: "e", grund: "g", detail: "d" } };
 const ctx = { to: "+491711234567" };

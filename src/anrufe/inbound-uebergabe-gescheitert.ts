@@ -1,4 +1,4 @@
-import { vermerkeFehlergrund } from "../telephony/call-termination.ts";
+import { vermerkeFehlergrund } from "./call-termination.ts";
 
 export const INBOUND_EL_GRUND = Object.freeze({
   EL_UEBERGABE_GESCHEITERT: "el_uebergabe_gescheitert",
