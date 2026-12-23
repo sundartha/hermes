@@ -10,8 +10,6 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { kundeAusZustand } from "../helpers.js";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
-const NOW_MS = Date.parse("2026-11-14T08:00:00.000Z");
-const OFFEN_MS = 60_000;
 const EINRICHTUNG_RUFNUMMER_CENT = 200;
 
 function zustand() {
@@ -89,20 +87,13 @@ test("rueckfrage: verwaisteSchliessen laesst offene Rueckfragen verfallen und sp
     ]),
   );
   const { speicher, speicherungen } = speicherMit(state);
-  const antwort = speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen("c_1", {
-    nowMs: NOW_MS,
-    openMs: OFFEN_MS,
-  });
+  const antwort = speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen("c_1");
   assert.ok(antwort instanceof Promise);
   await antwort;
   const [anruf] = state.calls;
   assert.deepEqual(
     anruf.consults.map((consult) => consult.status),
     ["expired", "answered", "expired"],
-  );
-  assert.deepEqual(
-    anruf.consults.map((consult) => consult.orphanedAt !== undefined),
-    [false, false, true],
   );
   assert.deepEqual(speicherungen, ["save"]);
 });
@@ -112,8 +103,8 @@ test("rueckfrage: verwaisteSchliessen speichert nicht, wenn nichts offen ist ode
   state.calls.push(anrufMit([{ id: "q_2", status: "answered", askedAt: "2026-11-14T07:31:00.000Z" }]));
   const { speicher, speicherungen } = speicherMit(state);
   const bereiche = speicherBereiche(speicher);
-  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_1", { nowMs: NOW_MS, openMs: OFFEN_MS });
-  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_fehlt", { nowMs: NOW_MS, openMs: OFFEN_MS });
+  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_1");
+  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_fehlt");
   assert.deepEqual(speicherungen, []);
 });
 

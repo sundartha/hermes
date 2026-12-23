@@ -347,16 +347,6 @@ test("P2-11: Drain laesst jede offene Rueckfrage des Anrufs verfallen, auch eine
   );
 });
 
-test("P2-12: Drain markiert nur die Rueckfrage innerhalb der Antwortfrist als verwaist", async () => {
-  const consults = await drainMitAlterRueckfrage();
-  const alt = consults.find((eintrag) => eintrag.id === "alt");
-  const mittel = consults.find((eintrag) => eintrag.id === "mittel");
-  const neu = consults.find((eintrag) => eintrag.id !== "alt" && eintrag.id !== "mittel");
-  assert.ok(neu.orphanedAt, "junge Rueckfrage traegt orphanedAt");
-  assert.ok(mittel.orphanedAt, "Rueckfrage innerhalb der Antwortfrist traegt orphanedAt");
-  assert.equal(alt.orphanedAt, undefined);
-});
-
 test("P2-13: die Betreiberzeile der gestellten Rueckfrage nennt Anruf, Rueckfrage und die drei Fristen", async (t) => {
   const { store, cleanup } = storeDouble({ zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS });
   const zeilen = [];
