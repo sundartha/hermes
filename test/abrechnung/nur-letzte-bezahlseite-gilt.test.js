@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
+import { ANTWORTFRIST_MS } from "../gemeinsam/antwortfrist.mjs";
 import {
   STRIPE_ABGLEICH_SCHLUESSEL,
   STRIPE_ROUTEN_GEHEIMNIS,
@@ -10,8 +11,9 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const KUNDE_SUB = "letzte-bezahlseite";
-const MANDANT = `t_${KUNDE_SUB}`;
 const STRIPE_KUNDE = "cus_letzte_bezahlseite";
+const KUNDE_A = { sub: KUNDE_SUB, stripeKunde: STRIPE_KUNDE, email: "kunde@letzte-bezahlseite.invalid" };
+const KUNDE_B = { sub: "zweiter-kunde-bezahlseite", stripeKunde: "cus_zweiter_kunde", email: "zweiter@letzte-bezahlseite.invalid" };
 const FREMDER_STRIPE_KUNDE = "cus_fremder_kunde";
 const STRIPE_BASIS = "https://stripe.letzte-bezahlseite.invalid";
 const STARTER_PREIS = "price_starter_letzte";
@@ -21,6 +23,7 @@ const SETUP_CHECKOUT = "/api/self-service/billing/setup-checkout";
 const LOKAL = "127.0.0.1";
 const SITZUNG_TTL_S = 3600;
 const STRIPE_DENKT_MS = 30;
+const STRIPE_GIBT_AUF_MS = ANTWORTFRIST_MS - 1_000;
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -79,7 +82,12 @@ function stripeAttrappe() {
     const kunde = adresse.searchParams.get("customer");
     const status = adresse.searchParams.get("status");
     verlauf.push({ vorgang: "auflisten", kunde });
-    if (stoerung.auflisten) return stoerung.auflisten();
+    const liste = () => offeneListe(kunde, status);
+    if (stoerung.auflisten) return stoerung.auflisten({ kunde, liste });
+    return liste();
+  }
+
+  function offeneListe(kunde, status) {
     const treffer = [...sitzungen.values()].filter(
       (sitzung) => (!kunde || sitzung.customer === kunde) && (!status || sitzung.status === status),
     );
@@ -141,17 +149,16 @@ function runnerAuf(db) {
   };
 }
 
-async function kundeAnmelden(db, runner) {
+async function kundeAnmelden(db, runner, { sub, stripeKunde, email }) {
+  const mandant = `t_${sub}`;
   await db.query(
     `INSERT INTO tenant (id, status, idp_subject, owner_name, first_name, country, timezone, stripe_customer_id)
      VALUES ($1, 'suspended', $2, 'Kunde Letzte', 'Kunde', 'DE', 'Europe/Berlin', $3)`,
-    [MANDANT, KUNDE_SUB, STRIPE_KUNDE],
+    [mandant, sub, stripeKunde],
   );
-  const { tenantId } = await webAuth
-    .makeAccounts(runner)
-    .upsertOnFirstLogin({ sub: KUNDE_SUB, email: "kunde@letzte-bezahlseite.invalid" });
-  if (tenantId !== MANDANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${MANDANT}`);
-  const { id } = await webAuth.makeSessions(runner).create({ sub: KUNDE_SUB, tenantId, ttlSeconds: SITZUNG_TTL_S });
+  const { tenantId } = await webAuth.makeAccounts(runner).upsertOnFirstLogin({ sub, email });
+  if (tenantId !== mandant) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${mandant}`);
+  const { id } = await webAuth.makeSessions(runner).create({ sub, tenantId, ttlSeconds: SITZUNG_TTL_S });
   return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(id, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
@@ -159,7 +166,8 @@ async function hermesStarten() {
   const { speicher, db } = await oeffneFassadeAufPglite();
   assert.ok(speicher.stripeEreignisRegister, "Testaufbau: der Speicher wie im Betrieb bringt das Register mit");
   const runner = runnerAuf(db);
-  const cookie = await kundeAnmelden(db, runner);
+  const cookie = await kundeAnmelden(db, runner, KUNDE_A);
+  const cookieB = await kundeAnmelden(db, runner, KUNDE_B);
   const app = express();
   installGlobalMiddleware({ app, config });
   await wireWebLogin({
@@ -180,6 +188,7 @@ async function hermesStarten() {
   return {
     db,
     cookie,
+    cookieB,
     basis: `http://${LOKAL}:${server.address().port}`,
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
@@ -200,9 +209,9 @@ async function mitStripe(ablauf) {
   }
 }
 
-async function bezahlfensterOeffnen(plan) {
+async function bezahlfensterOeffnen(plan, cookie = hermes.cookie) {
   const antwort = await request("POST", `${hermes.basis}${SETUP_CHECKOUT}`, {
-    cookie: hermes.cookie,
+    cookie,
     body: { plan, sprache: "de" },
   });
   return { status: antwort.status, koerper: JSON.parse(antwort.body) };
@@ -344,5 +353,50 @@ test("offene Fenster eines anderen Stripe-Kunden bleiben unberührt, und Hermes 
       [STRIPE_KUNDE],
       "Hermes listet nur die Sitzungen des eigenen Stripe-Kunden",
     );
+  });
+});
+
+function zusage() {
+  let erfuellen;
+  const versprochen = new Promise((weiter) => {
+    erfuellen = weiter;
+  });
+  return { versprochen, erfuellen };
+}
+
+function bisAbgebrochen(signal) {
+  return new Promise((_, scheitern) => signal.addEventListener("abort", () => scheitern(signal.reason), { once: true }));
+}
+
+test("hängt Stripe beim Bezahlfenster von Kunde A, bekommt Kunde B trotzdem sofort seine eigene Sitzung, und danach auch A seine", async () => {
+  await mitStripe(async (stripe) => {
+    const aBeiStripe = zusage();
+    const bBeiStripe = zusage();
+    stripe.stoere("auflisten", async ({ kunde, liste }) => {
+      if (kunde === KUNDE_B.stripeKunde) {
+        bBeiStripe.erfuellen();
+        return liste();
+      }
+      aBeiStripe.erfuellen();
+      await Promise.race([bBeiStripe.versprochen, bisAbgebrochen(AbortSignal.timeout(STRIPE_GIBT_AUF_MS))]);
+      return liste();
+    });
+
+    const antwortA = bezahlfensterOeffnen("starter");
+    await Promise.race([aBeiStripe.versprochen, antwortA]);
+    const wartetB = bezahlfensterOeffnen("starter", hermes.cookieB);
+    const fertigA = await antwortA;
+
+    const sitzungVon = (kunde) => stripe.angelegt().map((s) => stripe.sitzung(s.sitzung)).find((s) => s.customer === kunde);
+    assert.equal(
+      fertigA.status,
+      HTTP_OK,
+      `Kunde B kam nicht bei Stripe an, solange Stripe für Kunde A hing: ${JSON.stringify(fertigA.koerper)}`,
+    );
+    assert.deepEqual(fertigA.koerper, { url: sitzungVon(KUNDE_A.stripeKunde)?.url });
+    const antwortB = await wartetB;
+    assert.equal(antwortB.status, HTTP_OK, JSON.stringify(antwortB.koerper));
+    assert.deepEqual(antwortB.koerper, { url: sitzungVon(KUNDE_B.stripeKunde)?.url });
+    assert.notEqual(fertigA.koerper.url, antwortB.koerper.url, "jeder Kunde bekommt seine eigene Sitzung");
   });
 });

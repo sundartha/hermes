@@ -26,6 +26,7 @@ const STRIPE_BASIS = "https://api.stripe.test";
 const TENANT = "t_dev-user";
 const KUNDE = "cus_abo";
 const SITZUNG = "cs_abo";
+const ALTES_FENSTER = "cs_alt";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-abo@example.test";
 
 const echtesFetch = globalThis.fetch;
@@ -88,15 +89,26 @@ const VORGAENGE = [
     vorbereitung: {},
     aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
   },
+  {
+    vorgang: "checkout-ungueltig-machen",
+    ziel: `POST /v1/checkout/sessions/${ALTES_FENSTER}/expire`,
+    vorbereitung: {},
+    aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
+    stripe: {
+      "GET /v1/checkout/sessions": { object: "list", data: [{ id: ALTES_FENSTER, status: "open" }], has_more: false },
+      [`POST /v1/checkout/sessions/${ALTES_FENSTER}/expire`]: { id: ALTES_FENSTER, status: "expired" },
+    },
+  },
 ];
 
 const fehlerAntwort = (status, text) => Response.json({ error: { message: text } }, { status });
 
-function stripeAntwort(ziel, abweichung) {
+function stripeAntwort(ziel, abweichung, eigene = {}) {
+  const antworten = { ...ERFOLG, ...eigene };
   return (pfad, methode) => {
     const schluessel = `${methode} ${pfad}`;
     if (schluessel === ziel && abweichung) return abweichung();
-    const koerper = ERFOLG[schluessel];
+    const koerper = antworten[schluessel];
     return koerper ? Response.json(koerper) : Response.json({}, { status: 404 });
   };
 }
@@ -131,8 +143,8 @@ async function meldeAn(s, store, { stripe }) {
   return cookie;
 }
 
-async function ruf({ ziel, vorbereitung, aufruf: [methode, pfad, body] }, abweichung) {
-  attrappe.stripe = stripeAntwort(ziel, abweichung);
+async function ruf({ ziel, vorbereitung, aufruf: [methode, pfad, body], stripe }, abweichung) {
+  attrappe.stripe = stripeAntwort(ziel, abweichung, stripe);
   const { store, runner } = await makePgTestStore();
   const s = await starteServer({ store, runner });
   try {
