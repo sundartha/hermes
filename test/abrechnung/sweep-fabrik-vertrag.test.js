@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutageWatch } from "../../src/telephony/outage-report.ts";
+import { makeOutageWatch } from "../../src/anrufe/eingang.ts";
 import { makePriceDriftWatch } from "../../src/billing/eingang.ts";
 import { runSweepTick } from "../../src/boot.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

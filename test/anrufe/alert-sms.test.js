@@ -1,11 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { sendFailSoftAlertSms, resolveBootstrapAlertSender, sendBootstrapAlertSms } from "../../src/telephony/alert-sms.ts";
+import {
+  platformAlertSender,
+  resolveBootstrapAlertSender,
+  sendBootstrapAlertSms,
+  sendeVorfall,
+  sendFailSoftAlertSms,
+} from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { mock } from "node:test";
-import { platformAlertSender, sendeVorfall } from "../../src/telephony/alert-sms.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { warteBis } from "../pg-helpers.js";
