@@ -165,9 +165,6 @@ export async function pgliteAlsRolleOhneSuperuser() {
   return { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
 }
 
-export const einstellungenNachladenVon = (zustand, tenantId) =>
-  pgSpeicher.einstellungenNachladenVon(zustand, tenantId);
-
 export const mandantSperreGelesenVon = (zustand, tenantId) =>
   pgSpeicher.mandantSperreGelesenVon(zustand, tenantId);
 

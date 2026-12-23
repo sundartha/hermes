@@ -99,9 +99,20 @@ async function nummernInDatenbank(db, nummern) {
   }
 }
 
+const MANDANT_MIT_RUECKGABE_SQL = `INSERT INTO tenant (id, status, number_release_pending, suspended_at)
+  VALUES ($1, 'active', $2, $3) ON CONFLICT (id) DO NOTHING`;
+
+async function mandantenInDatenbank(db, mandanten) {
+  for (const { id, numberReleasePending = null, suspendedAt = null } of mandanten) {
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [id]);
+    await db.query(MANDANT_MIT_RUECKGABE_SQL, [id, numberReleasePending, suspendedAt]);
+  }
+}
+
 async function makeStore(state, { db, nummernInKopie = [] } = {}) {
   const { calls, numbers, ...rest } = state;
   const speicher = await ausfallSpeicher({ calls, zustand: { ...rest, numbers: nummernInKopie }, db });
+  await mandantenInDatenbank(speicher.db, rest.tenants ?? []);
   await nummernInDatenbank(speicher.db, numbers);
   return Object.assign(speicher.store, { marken: speicher.marken, db: speicher.db });
 }

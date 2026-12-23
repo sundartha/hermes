@@ -440,10 +440,7 @@ async function hermesAufbauen({
       [tenantId, "Kai Betreiber", kontingent.stripePlanSlug, kontingent.stripeCurrentPeriodStart],
     );
     Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingent });
-    state.profiles[tenantId] = { ...planProfileFor("starter") };
-    const gewuenschtesProfil = state.profiles[tenantId];
-    delete state.profiles[tenantId];
-    await store.setProfile(tenantId, gewuenschtesProfil);
+    await store.setProfile(tenantId, { ...planProfileFor("starter") });
     if (!state.numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
       state.numbers.push({ id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
     store.save();

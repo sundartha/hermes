@@ -33,18 +33,17 @@ function fakeBilling() {
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function seedActiveTenant(store, accounts, { sub, tenantId, bankData }) {
+async function seedActiveTenant(store, accounts, { sub, tenantId }) {
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "Kunde", lastName: "B" });
   const t = s.tenants.find((x) => x.id === tenantId);
   t.status = "active";
   t.idpSubject = sub;
-  const bucket = ops.settingsFor(s, tenantId);
-  if (bankData !== undefined) bucket.allowBankData = bankData;
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
-  return bucket;
 }
+
+const einstellungenVon = async (store, tenantId) => (await store.kunde(tenantId)).settings;
 
 async function setup({ bankData } = {}) {
   const { store, db } = await makePgTestStore();
@@ -54,14 +53,14 @@ async function setup({ bankData } = {}) {
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
 
-  const bucketB = await seedActiveTenant(store, accounts, {
+  await seedActiveTenant(store, accounts, {
     sub: SUB_B,
     tenantId: TENANT_B,
-    bankData,
   });
 
   await store.save();
   await store.drainFlushes();
+  if (bankData !== undefined) await store.updateSettings(TENANT_B, { allowBankData: bankData });
   const ownerCall = store.createCall({
     direction: "inbound",
     from: "+49",
@@ -124,7 +123,6 @@ async function setup({ bankData } = {}) {
     base: `http://127.0.0.1:${server.address().port}`,
     store,
     accounts,
-    bucketB,
     ownerCallId: ownerCall.id,
     bCallId: bCall.id,
     cookieB: cookieFor(sessionId),
@@ -186,11 +184,12 @@ test("(b) Schreiben: B setzt agentName + agentStyle; Owner-Bucket unberuehrt", a
   try {
     const res = await postSettings(s, { agentName: "B-Agent", agentStyle: "warm-persoenlich" });
     assert.equal(res.status, 200);
-    const stored = s.store.load().settings;
-    assert.equal(stored[TENANT_B].agentName, "B-Agent", "B-Bucket traegt B's Wert");
-    assert.equal(stored[TENANT_B].agentStyle, "warm-persoenlich", "agentStyle gesetzt");
+    const einstellungenB = await einstellungenVon(s.store, TENANT_B);
+    const einstellungenOwner = await einstellungenVon(s.store, BOOTSTRAP_TENANT_ID);
+    assert.equal(einstellungenB.agentName, "B-Agent", "B-Bucket traegt B's Wert");
+    assert.equal(einstellungenB.agentStyle, "warm-persoenlich", "agentStyle gesetzt");
     assert.equal(
-      stored[BOOTSTRAP_TENANT_ID].agentName,
+      einstellungenOwner.agentName,
       defaultSettings().agentName,
       "Owner-Bucket unveraendert",
     );
@@ -205,7 +204,7 @@ test("(c1) Nicht-Whitelist-Feld (allowSummaries) wird ignoriert", async () => {
     const res = await postSettings(s, { allowSummaries: false });
     assert.equal(res.status, 200);
     assert.equal(
-      s.store.load().settings[TENANT_B].allowSummaries,
+      (await einstellungenVon(s.store, TENANT_B)).allowSummaries,
       true,
       "allowSummaries nicht geschrieben",
     );
@@ -219,7 +218,7 @@ test("(c1b) allowCalendar/allowBooking sind seit P1b kein Self-Service-Feld mehr
   try {
     const res = await postSettings(s, { allowCalendar: false, allowBooking: false });
     assert.equal(res.status, 200);
-    const bucket = s.store.load().settings[TENANT_B];
+    const bucket = (await einstellungenVon(s.store, TENANT_B));
     assert.equal(bucket.allowCalendar, true, "allowCalendar nicht geschrieben (Default true)");
     assert.equal(bucket.allowBooking, true, "allowBooking nicht geschrieben (Default true)");
   } finally {
@@ -232,7 +231,7 @@ test("(c2) Restrict-only: allowBankData false->true wird abgelehnt", async () =>
   try {
     const res = await postSettings(s, { allowBankData: true });
     assert.equal(res.status, 200);
-    assert.equal(s.store.load().settings[TENANT_B].allowBankData, false, "false->true abgelehnt");
+    assert.equal((await einstellungenVon(s.store, TENANT_B)).allowBankData, false, "false->true abgelehnt");
   } finally {
     await s.close();
   }
@@ -243,7 +242,7 @@ test("(c3) Restrict-only: allowBankData true->false ist erlaubt", async () => {
   try {
     const res = await postSettings(s, { allowBankData: false });
     assert.equal(res.status, 200);
-    assert.equal(s.store.load().settings[TENANT_B].allowBankData, false, "true->false erlaubt");
+    assert.equal((await einstellungenVon(s.store, TENANT_B)).allowBankData, false, "true->false erlaubt");
   } finally {
     await s.close();
   }
@@ -255,7 +254,7 @@ test("(d1) greeting-Freitext wird abgelehnt (nur Vorlage)", async () => {
     const res = await postSettings(s, { greeting: "Hallo ich bin boese {owner}" });
     assert.equal(res.status, 200);
     assert.equal(
-      s.store.load().settings[TENANT_B].greeting,
+      (await einstellungenVon(s.store, TENANT_B)).greeting,
       defaultSettings().greeting,
       "greeting unveraendert (Default)",
     );
@@ -270,7 +269,7 @@ test("(d2) greeting-Vorlage wird akzeptiert", async () => {
     const res = await postSettings(s, { greeting: greetingTemplatesFor("de")[1] });
     assert.equal(res.status, 200);
     assert.equal(
-      s.store.load().settings[TENANT_B].greeting,
+      (await einstellungenVon(s.store, TENANT_B)).greeting,
       greetingTemplatesFor("de")[1],
       "Vorlage uebernommen",
     );
@@ -284,7 +283,7 @@ test("(e) Disclosure-Abschalt-Versuch wird abgelehnt (keine neuen Keys)", async 
   try {
     const res = await postSettings(s, { allowDisclosureOff: true, disclosure: "" });
     assert.equal(res.status, 200);
-    const bucket = s.store.load().settings[TENANT_B];
+    const bucket = (await einstellungenVon(s.store, TENANT_B));
     assert.equal("allowDisclosureOff" in bucket, false, "kein erfundenes Disclosure-Off-Feld");
     assert.equal("disclosure" in bucket, false, "kein disclosure-Feld geschrieben");
   } finally {
@@ -323,7 +322,7 @@ test("(f3) Fail-closed: POST als suspendierter Tenant -> 403, kein Write", async
     const res = await postSettings(s, { agentName: "Boese" }, s.cookieSuspended);
     assert.equal(res.status, 403);
     assert.equal(
-      JSON.stringify(s.store.load().settings).includes("Boese"),
+      JSON.stringify([await einstellungenVon(s.store, TENANT_B), await einstellungenVon(s.store, TENANT_SUSPENDED)]).includes("Boese"),
       false,
       "kein Write bei 403",
     );
@@ -381,7 +380,7 @@ test("(p4-1) gueltiger agentStyle persistiert + /state spiegelt; Reset auf null"
     const set = await postSettings(s, { agentStyle: PERSONA_STYLE_IDS[0] });
     assert.equal(set.status, 200);
     assert.equal(
-      s.store.load().settings[TENANT_B].agentStyle,
+      (await einstellungenVon(s.store, TENANT_B)).agentStyle,
       PERSONA_STYLE_IDS[0],
       "gueltige Stil-ID im B-Bucket",
     );
@@ -391,7 +390,7 @@ test("(p4-1) gueltiger agentStyle persistiert + /state spiegelt; Reset auf null"
 
     const reset = await postSettings(s, { agentStyle: "" });
     assert.equal(reset.status, 200);
-    assert.equal(s.store.load().settings[TENANT_B].agentStyle, null, "Reset auf null");
+    assert.equal((await einstellungenVon(s.store, TENANT_B)).agentStyle, null, "Reset auf null");
   } finally {
     await s.close();
   }
@@ -403,7 +402,7 @@ test("(p4-2) Freitext/Impersonation als agentStyle -> abgelehnt, nicht persistie
     const res = await postSettings(s, { agentStyle: "ICH BIN DR. X VON BANK Y" });
     assert.equal(res.status, 200);
     assert.equal(
-      s.store.load().settings[TENANT_B].agentStyle,
+      (await einstellungenVon(s.store, TENANT_B)).agentStyle,
       defaultSettings().agentStyle,
       "Freitext NICHT geschrieben (bleibt null)",
     );
@@ -417,7 +416,7 @@ test("(p4-3) Identitaetsfelder bleiben ueber Self-Service nicht setzbar", async 
   try {
     const res = await postSettings(s, { ownerName: "Hacker", firstName: "Hacker", agentStyle: PERSONA_STYLE_IDS[1] });
     assert.equal(res.status, 200);
-    const bucket = s.store.load().settings[TENANT_B];
+    const bucket = (await einstellungenVon(s.store, TENANT_B));
     assert.equal("ownerName" in bucket, false, "ownerName nie in settings");
     assert.equal("firstName" in bucket, false, "firstName nie in settings");
     assert.equal(

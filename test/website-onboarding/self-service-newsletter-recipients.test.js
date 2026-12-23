@@ -304,7 +304,7 @@ test("(l) Newsletter-Zusatzempfaenger NIE in settings (H4)", async () => {
   const s = await setup();
   try {
     await addRecipient(s, "freund@example.test");
-    const settings = s.store.load().settings[TENANT] || {};
+    const { settings } = await s.store.kunde(TENANT);
     assert.equal("newsletterRecipients" in settings, false);
   } finally {
     await s.close();

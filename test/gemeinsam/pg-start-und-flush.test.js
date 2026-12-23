@@ -127,7 +127,7 @@ test("[NIE3] beim Start trägt keine Schreibanweisung des Nachziehens von Zugang
   );
 });
 
-test("[NIE4] beim Start steht vor jedem Schreiben in settings der Mandant gesetzt, dessen Einstellungen geschrieben werden", async () => {
+test("[NIE4] beim Start steht vor jedem Schreiben in settings der Mandant gesetzt, dessen Einstellungen geschrieben werden, und die Begrüßung fremder Mandanten ohne KI-Hinweis wird nicht überschrieben", async () => {
   const { protokoll, startAnweisungen } = await startOhnePostgres();
   let gesetzt = null;
   const geschrieben = [];
@@ -138,8 +138,10 @@ test("[NIE4] beim Start steht vor jedem Schreiben in settings der Mandant gesetz
       geschrieben.push(eintrag.params[0]);
     }
   }
-  assert.ok(geschrieben.includes(FREMDER_MANDANT));
-  assert.ok(geschrieben.includes(ZWEITER_FREMDER_MANDANT));
+  assert.deepEqual(
+    geschrieben.filter((mandant) => [FREMDER_MANDANT, ZWEITER_FREMDER_MANDANT].includes(mandant)),
+    [],
+  );
 });
 
 test("[NIE1] beim Start steht nach der Startfrist der Bootstrap-Mandant vor dem Aufbau des Schemas", async () => {

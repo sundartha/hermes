@@ -25,7 +25,7 @@ async function reopen(db) {
 test("Owner-only-pg: frischer Zustand byte-identisch (Bestands-Invariante haelt)", async () => {
   const { store } = await makePgTestStore();
   const s = store.load();
-  assert.deepEqual(s.settings[BOOTSTRAP_TENANT_ID], defaultSettings());
+  assert.deepEqual((await store.kunde(BOOTSTRAP_TENANT_ID)).settings, defaultSettings());
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
   assert.equal(s.tenants.length, 1);
   assert.equal(s.tenants[0].id, BOOTSTRAP_TENANT_ID);
@@ -84,8 +84,8 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   const r = await reopen(db);
   const rs = r.load();
 
-  assert.equal(rs.settings[TENANT_B].agentName, "B-Agent");
-  assert.equal(rs.settings[BOOTSTRAP_TENANT_ID].agentName, defaultSettings().agentName);
+  assert.equal((await r.kunde(TENANT_B)).settings.agentName, "B-Agent");
+  assert.equal((await r.kunde(BOOTSTRAP_TENANT_ID)).settings.agentName, defaultSettings().agentName);
   assert.deepEqual(
     (await r.getCalendar(TENANT_B)).map((e) => e.title),
     ["B-Termin"],
@@ -121,7 +121,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.deepEqual((await r.exportTenantDataGelesen(TENANT_B)).actionItems.map((a) => a.text), ["B-Item"]);
   assert.ok((await r.exportTenantDataGelesen(TENANT_B)).notifications.some((n) => n.callId === cb.id && n.title === "B-Notif"));
 
-  assert.equal("undefined" in rs.settings, false);
+  assert.deepEqual((await r.kunde("undefined")).settings, defaultSettings(), "keine Einstellungszeile unter dem Kunden undefined");
   assert.equal((await r.usageOf("undefined")).inputTokens, 0, "kein Verbrauch unter dem Kunden undefined");
 });
 
