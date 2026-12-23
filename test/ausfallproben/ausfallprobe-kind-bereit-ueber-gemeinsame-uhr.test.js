@@ -69,3 +69,25 @@ test("kind-bereit: eine Messung, die selbst die Frist verbraucht, zaehlt ihre ve
   });
   assert.equal(bereit, false);
 });
+
+test("kind-bereit: solange das Kind seinen Port noch nicht genannt hat, wird nicht gemessen", async () => {
+  const uhr = { jetzt: 0 };
+  const gemessen = [];
+  const kind = {
+    get url() {
+      return uhr.jetzt >= 1000 ? "x" : null;
+    },
+    kennung: KENNUNG,
+    prozess: { exitCode: null },
+  };
+  const bereit = await warteBereit(kind, {
+    messe: async (url) => {
+      gemessen.push(url);
+      return url ? OK : NICHT_DA;
+    },
+    jetzt: () => uhr.jetzt,
+    pause: async (ms) => void (uhr.jetzt += ms),
+  });
+  assert.equal(bereit, true);
+  assert.deepEqual(gemessen, ["x"]);
+});
