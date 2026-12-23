@@ -14,7 +14,7 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.t
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { hatKaufbareVorwahl, kauflandFuer, normNum } from "../../begriffe/rufnummern.ts";
+import { hatKaufbareVorwahl, normNum } from "../../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
 import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
@@ -102,10 +102,6 @@ export type NummernZustand = MandantUndNummern &
   MitZuweisungen;
 
 type Kennung = string | null | undefined;
-interface Tauschergebnis {
-  ergebnis: Ergebnis<{ number: Nummernsatz; purchase: boolean }>;
-  geaendert?: boolean;
-}
 
 function occupiesCapacity(number: Nummernsatz): boolean {
   return number.status !== NUMBER_STATUS.RELEASED && number.status !== NUMBER_STATUS.FAILED;
@@ -216,65 +212,35 @@ export function nummerntauschKandidaten(state: MandantUndNummern & MitJobs & Mit
   return state.numbers.filter((number) => isSwapCandidate(state, number));
 }
 
-function capReached(state: MitNummern, maxNumbers: number, ownNumber: Nummernsatz | null = null): boolean {
-  return liveNumbers(state).filter((number) => number !== ownNumber).length >= maxNumbers;
+export interface ErsatzLage {
+  altStatus: string;
+  spur: { attempts: number } | null;
+  ersatz: { status: string; e164: string | null } | null;
+  anspruchGilt: boolean;
+  lebendOhneErsatz: number;
+  maxNumbers: number;
 }
 
-function openReplacement(state: MitNummern & MitJobs, old: Nummernsatz, maxNumbers: number): Tauschergebnis {
-  if (capReached(state, maxNumbers)) return { ergebnis: fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE) };
-  const number: Nummernsatz = {
-    id: newId("num"),
-    e164: null,
-    tenantId: old.tenantId,
-    provider: old.provider ?? DEFAULT_PROVIDER,
-    country: kauflandFuer(old.country),
-    status: NUMBER_STATUS.PROVISIONING,
-    providerNumberId: null,
-    paymentIntentId: null,
-  };
-  state.numbers.push(number);
-  state.provisioningJobs.push({
-    id: newId("job"),
-    numberId: number.id,
-    tenantId: old.tenantId,
-    kind: NUMBER_SWAP_JOB,
-    status: PROVISIONING_JOB_STATUS.DONE,
-    idempotencyKey: swapKey(old.id),
-    attempts: 1,
-    lastError: null,
-    createdAt: jetztDatum().toISOString(),
-  });
-  return { ergebnis: ok({ number, purchase: true }), geaendert: true };
+export type ErsatzSchritt = "neu" | "fertig" | "fortsetzen";
+
+function ersatzKaufBestaetigt(ersatz: { status: string; e164: string | null }): boolean {
+  return ersatz.status === NUMBER_STATUS.PROVISIONING && Boolean(ersatz.e164);
 }
 
-function kaufBestaetigt(number: Nummernsatz): boolean {
-  return number.status === NUMBER_STATUS.PROVISIONING && Boolean(number.e164);
+function ersatzFortsetzen({ spur, ersatz, anspruchGilt, lebendOhneErsatz, maxNumbers }: ErsatzLage & { spur: { attempts: number } }): Ergebnis<ErsatzSchritt> {
+  if (ersatz?.status === NUMBER_STATUS.ACTIVE) return ok("fertig");
+  if (!ersatz || ersatz.status === NUMBER_STATUS.RELEASED || spur.attempts >= SWAP_ATTEMPTS_MAX || ersatzKaufBestaetigt(ersatz))
+    return fehler(TAUSCH_ERGEBNIS.MANUELL);
+  if (anspruchGilt) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
+  if (lebendOhneErsatz >= maxNumbers) return fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE);
+  return ok("fortsetzen");
 }
 
-function resumeReplacement(
-  state: MitNummern & MitJobs,
-  trace: Bereitstellung,
-  maxNumbers: number,
-): Tauschergebnis {
-  const number = findNumber(state, trace.numberId);
-  if (number?.status === NUMBER_STATUS.ACTIVE) return { ergebnis: ok({ number, purchase: false }) };
-  if (!number || number.status === NUMBER_STATUS.RELEASED || trace.attempts >= SWAP_ATTEMPTS_MAX || kaufBestaetigt(number))
-    return { ergebnis: fehler(TAUSCH_ERGEBNIS.MANUELL) };
-  if (capReached(state, maxNumbers, number))
-    return { ergebnis: fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE) };
-  number.status = NUMBER_STATUS.PROVISIONING;
-  Object.assign(trace, { attempts: trace.attempts + 1 });
-  return { ergebnis: ok({ number, purchase: true }), geaendert: true };
-}
-
-export function ersatzNummerAnfordern(
-  state: MitNummern & MitJobs,
-  { oldNumberId, maxNumbers }: { oldNumberId: string; maxNumbers: number },
-): Tauschergebnis {
-  const old = findNumber(state, oldNumberId);
-  if (!old) throw new Error(`ersatzNummerAnfordern: Nummer ${oldNumberId} nicht gefunden`);
-  const trace = findSwapTrace(state, oldNumberId);
-  return trace ? resumeReplacement(state, trace, maxNumbers) : openReplacement(state, old, maxNumbers);
+export function ersatzEntscheidung(lage: ErsatzLage): Ergebnis<ErsatzSchritt> {
+  if (lage.spur) return ersatzFortsetzen({ ...lage, spur: lage.spur });
+  if (lage.altStatus !== NUMBER_STATUS.ACTIVE) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
+  if (lage.lebendOhneErsatz >= lage.maxNumbers) return fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE);
+  return ok("neu");
 }
 
 function isOpenBinding(binding: PlattformBindung): boolean {
