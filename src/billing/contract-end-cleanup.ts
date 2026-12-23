@@ -1,8 +1,5 @@
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
-import type { releaseNumber, tenantNumbersForErase } from "../store.js";
-
-type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof tenantNumbersForErase>[0];
 
 type Logger = Console;
 
@@ -15,18 +12,10 @@ interface AuditStore {
   }) => Promise<unknown>;
 }
 
-interface Store {
+type Store = object & {
   tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
-  load: () => ReleaseState;
-  save: () => unknown;
-  withStoreLock: <T>(fn: () => T) => Promise<T>;
-  bewachteAnrufe?: (() => ReleaseState["calls"]) | undefined;
-  nummernSichern?: ((tenantId: string) => Promise<unknown>) | undefined;
-  numberHasActiveCall?: ((e164: string | null) => Promise<boolean>) | undefined;
-  plattformBindungenNachladen?: (() => Promise<unknown>) | undefined;
-  plattformBindungenSchreiben?: (() => Promise<unknown>) | undefined;
 }
 
 interface NumberProvisioner {
