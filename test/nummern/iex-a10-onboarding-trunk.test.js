@@ -20,8 +20,6 @@ import {
   findNumber,
   makeDefaultState,
   markNumberElInboundTrunkBelegt,
-  markProvisioningJob,
-  recordProvisioningJob,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
@@ -220,8 +218,6 @@ async function drainDeps(voice) {
     },
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });

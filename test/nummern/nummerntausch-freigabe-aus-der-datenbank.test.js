@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
-import { zustandsFunktionen } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
@@ -91,7 +90,6 @@ function gestoerterLaeufer(runner) {
 async function serverStarten(runner) {
   const { laeufer, stoerung } = gestoerterLaeufer(runner);
   const store = makePgStoreMitSperre(laeufer);
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   const zeilen = [];
   const logger = {

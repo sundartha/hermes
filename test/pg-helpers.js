@@ -117,8 +117,6 @@ export async function makePgTestStore() {
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
   store.withStoreLock = macheSpeicherSperre();
-  const { zustandsFunktionen } = await import("../src/store.js");
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   datenbankJeSpeicher.set(store, db);
   return { store, db, runner };

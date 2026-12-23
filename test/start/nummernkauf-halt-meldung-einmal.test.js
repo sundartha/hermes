@@ -70,8 +70,6 @@ async function instanz(umgebung, kennung) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => {},
     classifyQueuedProvisioningJobs: (zustand) => ({
       close: [],
       hold: zustand.provisioningJobs

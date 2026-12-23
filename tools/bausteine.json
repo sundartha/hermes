@@ -16,7 +16,7 @@
       "telefonie",
       "elevenlabs"
     ],
-    ["mcp", "oberflaeche", "betrieb"],
+    ["mcp", "betrieb"],
     ["start"]
   ],
   "bausteine": [
@@ -127,26 +127,12 @@
       ]
     },
     {
-      "baustein": "oberflaeche",
-      "zweck": "Widgets und Karten für die MCP-Oberfläche.",
-      "quellen": ["src/ui/"],
-      "eingaenge": [
-        "src/ui/adapters/mcp-native.ts",
-        "src/ui/chatgpt-egress.ts",
-        "src/ui/contract.ts",
-        "src/ui/registry.ts",
-        "src/ui/widget-catalog.ts",
-        "src/ui/widgets/gemeinsam/woerterbuch.ts"
-      ],
-      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
-      "nutzt": []
-    },
-    {
       "baustein": "mcp",
-      "zweck": "MCP-Werkzeuge: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten.",
+      "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
       "quellen": [
         "src/mcp-tools.js",
         "src/mcp/",
+        "src/ui/",
         "src/mcp-server-info.js",
         "src/mcp-rate-limit.js",
         "src/mcp-no-tenant.js",
@@ -154,8 +140,9 @@
         "src/routes/mcp.js",
         "src/routes/intern-probe-mcp.js"
       ],
-      "eingaenge": ["src/routes/intern-probe-mcp.js"],
-      "nutzt": ["oberflaeche"]
+      "eingaenge": ["src/mcp/eingang.ts"],
+      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
+      "nutzt": []
     },
     {
       "baustein": "mail",
@@ -296,7 +283,7 @@
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|turn-budget|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
+        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
         "^src/llm/(messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
@@ -315,7 +302,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/telephony/(answered-by|directives|voice-locale)\\.[jt]s$"
+        "^src/telephony/(answered-by|voice-locale)\\.[jt]s$"
       ]
     },
     {
@@ -371,6 +358,7 @@
     "^src/app\\.[jt]s$",
     "^src/middleware\\.[jt]s$",
     "^src/routes/[^_/][^/]*\\.[jt]s$",
+    "^src/mcp/eingang\\.ts$",
     "^src/mcp-tools\\.[jt]s$",
     "^src/mcp-server-info\\.[jt]s$",
     "^src/store\\.[jt]s$",
@@ -466,7 +454,6 @@
     "src/store/vorspann-fristen-sql.js",
     "src/store/vorspann-zustand.js",
     "src/store/webhook-zustellung.js",
-    "src/store/zustand/anbindung.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/listen.js",
