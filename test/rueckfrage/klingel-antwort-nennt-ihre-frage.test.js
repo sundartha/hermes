@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { CONSULT_POLL_HOLD_MS } from "../../src/consult/delivery.ts";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, nowSeconds, readToolResult, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -25,7 +24,7 @@ const EIGENES_EREIGNIS = "c1";
 const SPRACHEN = ["de", "en", "fr"];
 
 const ANTWORTFRIST_MS = 20_000;
-const HALTEZEIT_MS = ANTWORTFRIST_MS + CONSULT_POLL_HOLD_MS;
+const HALTEZEIT_MS = 45_000;
 const ANRUF_DAUER_S = 600;
 const GEFRAGT_VOR_S = 60;
 const VERBUNDEN_VOR_S = 30;
