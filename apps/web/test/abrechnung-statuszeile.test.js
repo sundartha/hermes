@@ -15,6 +15,7 @@ const run = promisify(execFile);
 
 const PORTAL = "/api/self-service/billing/portal";
 const KUENDIGEN_IM_PORTAL = "/api/self-service/billing/portal?ziel=kuendigen";
+const PRO_IM_PORTAL = "/api/self-service/billing/portal?ziel=pro";
 const PERIODENENDE_2027_01_31 = 1_801_353_600;
 
 const ZEILEN = Object.freeze({
@@ -50,42 +51,69 @@ const FAELLE = [
     subscription: { planSlug: "starter", zustand: "aktiv", cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_2027_01_31 },
     zeilen: ZEILEN.aktiv,
     laufend: true,
+    wechselZuPro: true,
+  },
+  {
+    name: "aktiv, schon Pro",
+    subscription: { planSlug: "business", zustand: "aktiv", cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_2027_01_31 },
+    zeilen: ZEILEN.aktiv,
+    laufend: true,
+    wechselZuPro: false,
   },
   {
     name: "aktiv mit vorgemerkter Kündigung",
     subscription: { planSlug: "starter", zustand: "aktiv", cancelAtPeriodEnd: true, currentPeriodEnd: PERIODENENDE_2027_01_31 },
     zeilen: ZEILEN.aktivGekuendigt,
     laufend: true,
+    wechselZuPro: false,
   },
   {
     name: "zahlung_offen",
     subscription: { planSlug: "business", zustand: "zahlung_offen", cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_2027_01_31 },
     zeilen: ZEILEN.zahlungOffen,
     laufend: true,
+    wechselZuPro: false,
+  },
+  {
+    name: "zahlung_offen mit Starter",
+    subscription: { planSlug: "starter", zustand: "zahlung_offen", cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_2027_01_31 },
+    zeilen: ZEILEN.zahlungOffen,
+    laufend: true,
+    wechselZuPro: false,
   },
   {
     name: "beendet, Tarif und Periode noch in der Kopie",
     subscription: { planSlug: "starter", zustand: "beendet", cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_2027_01_31 },
     zeilen: ZEILEN.beendet,
     laufend: false,
+    wechselZuPro: false,
   },
   {
     name: "ohne_abo",
     subscription: { planSlug: null, zustand: "ohne_abo", cancelAtPeriodEnd: false, currentPeriodEnd: null },
     zeilen: ZEILEN.ohneAbo,
     laufend: false,
+    wechselZuPro: false,
   },
   {
     name: "Zustand leer",
     subscription: { planSlug: null, zustand: null, cancelAtPeriodEnd: false, currentPeriodEnd: null },
     zeilen: ZEILEN.ohneZustand,
     laufend: false,
+    wechselZuPro: false,
+  },
+  {
+    name: "Zustand leer, Starter noch in der Kopie",
+    subscription: { planSlug: "starter", zustand: null, cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_2027_01_31 },
+    zeilen: ZEILEN.ohneZustand,
+    laufend: false,
+    wechselZuPro: false,
   },
 ];
 
 const BESCHRIFTUNG = Object.freeze({
-  de: { portal: "Abo verwalten", cancel: "Verträge hier kündigen" },
-  en: { portal: "Manage subscription", cancel: "Cancel contracts here" },
+  de: { portal: "Abo verwalten", switchPro: "Auf Pro wechseln", cancel: "Verträge hier kündigen" },
+  en: { portal: "Manage subscription", switchPro: "Switch to Pro", cancel: "Cancel contracts here" },
 });
 
 let distDir;
@@ -137,6 +165,25 @@ for (const fall of FAELLE) {
         assert.equal(pathOf(seen.cancel.href), KUENDIGEN_IM_PORTAL, `${label}: Kündigungslink zeigt auf den Direktlink ins Portal`);
       }
       assert.equal(seen.tilesShown, !fall.laufend, `${label}: Tarifkacheln ${fall.laufend ? "dürfen mit laufendem Abo nicht stehen" : "fehlen ohne laufendes Abo"}`);
+    });
+  }
+}
+
+for (const fall of FAELLE) {
+  for (const lang of ["de", "en"]) {
+    test(`Knopf „${BESCHRIFTUNG[lang].switchPro}“ (${lang}), ${fall.name}: ${fall.wechselZuPro ? "sichtbar und führt auf den Wechsel zu Pro" : "nicht sichtbar"}`, async () => {
+      const seen = await openCard("/app/", lang, { subscription: fall.subscription, statusLines: fall.zeilen });
+      const label = `${fall.name} (${lang})`;
+      assertRunsClean(seen, label);
+      assert.equal(
+        seen.switchPro.shown,
+        fall.wechselZuPro,
+        `${label}: Knopf zum Wechsel auf Pro ${fall.wechselZuPro ? "fehlt" : "darf nur bei laufendem Starter-Abo ohne vorgemerkte Kündigung stehen"}`,
+      );
+      if (fall.wechselZuPro) {
+        assert.equal(seen.switchPro.text, BESCHRIFTUNG[lang].switchPro, `${label}: Beschriftung des Knopfs`);
+        assert.equal(pathOf(seen.switchPro.href), PRO_IM_PORTAL, `${label}: Knopf führt auf die Stripe-Bestätigungsseite für Pro`);
+      }
     });
   }
 }
