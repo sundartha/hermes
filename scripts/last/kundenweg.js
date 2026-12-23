@@ -6,6 +6,7 @@ import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN, teileVon } from "./bestand-stufen.mjs";
+import { belegZeile } from "./ergebnis.js";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -17,6 +18,10 @@ const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const NUMMER_TAKT_S = 4;
 const NUMMER_VERSUCHE = 90;
 const ANRUF_FRIST_MS = 90000;
+const ERGEBNIS_TAKT_S = 4;
+const MS_JE_SEKUNDE = 1000;
+const AUSGEHEND = "ausgehend";
+const EINGEHEND = "eingehend";
 const PROZENT = 100;
 const MS_JE_MINUTE = 60000;
 const WEB_ERSTER_BESUCH_MIN = 1;
@@ -187,11 +192,19 @@ function holeToken(kunde, email) {
   return token ?? fehler(kunde, "route_mcp_anmeldung", `mcp_token_fehlt HTTP ${antwort.status}`);
 }
 
+function inDerFrist(kunde, anruf) {
+  return Date.now() - anruf.beginn < (kunde.konfig.anrufFristMs ?? ANRUF_FRIST_MS);
+}
+
+function frageStand(kunde, anruf) {
+  const argumente = { call_id: anruf.id, language: SPRACHE };
+  return kunde.hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_status", name: "get_call_status", argumente });
+}
+
 function warteBisGespraech(kunde, anruf) {
   const { hilfen } = kunde;
-  while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
-    const argumente = { call_id: anruf.id, language: SPRACHE };
-    const stand = hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_status", name: "get_call_status", argumente });
+  while (inDerFrist(kunde, anruf)) {
+    const stand = frageStand(kunde, anruf);
     if (stand && stand.status !== "dialing" && stand.status !== "queued") {
       hilfen.wartezeit.add(Date.now() - anruf.beginn);
       return stand.status;
@@ -217,7 +230,7 @@ function frageEreignis(kunde, anruf, letztes) {
 
 function warteAufEreignisse(kunde, anruf) {
   let letztes;
-  while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
+  while (inDerFrist(kunde, anruf)) {
     const ereignis = frageEreignis(kunde, anruf, letztes);
     if (ereignis?.event === "done") return ereignis.status;
     if (ereignis?.event === "consult" && ereignis.event_id) beantworteRueckfrage(kunde, anruf, ereignis);
@@ -234,8 +247,62 @@ function mobilnummer() {
   return zielnummer(exec.scenario.iterationInTest);
 }
 
+function sendeAnErsatz(kunde, { route, pfad, werte }) {
+  const { konfig, hilfen } = kunde;
+  return hilfen.senden({
+    route,
+    url: `${konfig.ersatz}${pfad}`,
+    koerper: JSON.stringify(werte),
+    kopf: { ...JSON_KOPF, Authorization: `Bearer ${konfig.ersatzZugang}` },
+    erwartet: HTTP_OK,
+  });
+}
+
+function meldeGespraechsdauer(kunde, nummer) {
+  const { gespraechMs } = kunde.konfig;
+  if (gespraechMs === undefined) return true;
+  const antwort = sendeAnErsatz(kunde, { pfad: "/ersatz/gespraechsdauer", werte: { nummer, dauerMs: gespraechMs } });
+  if (antwort.status === HTTP_OK) return true;
+  fehler(kunde, "ersatz_gespraechsdauer", `HTTP ${antwort.status}`);
+  return false;
+}
+
+function meldeBeleg(kunde, beleg) {
+  if (kunde.konfig.belege) kunde.hilfen.meldeBeleg(belegZeile({ kennung: exec.scenario.iterationInTest, ...beleg }));
+}
+
+function holeErgebnis(kunde, anruf) {
+  const abfrage = { ...anruf.zugang, route: "route_anruf_ergebnis", name: "get_call_result", argumente: { call_id: anruf.id, language: SPRACHE } };
+  let ergebnis = kunde.hilfen.werkzeugErgebnis(abfrage);
+  while (kunde.konfig.belege && (!ergebnis || ergebnis.result_pending) && inDerFrist(kunde, anruf)) {
+    sleep(ERGEBNIS_TAKT_S);
+    ergebnis = kunde.hilfen.werkzeugErgebnis(abfrage);
+  }
+  return ergebnis;
+}
+
+function serverZeiten(stand) {
+  const beginn = Date.parse(stand?.answered_at);
+  return Number.isNaN(beginn) ? {} : { beginn, ende: beginn + stand.duration_s * MS_JE_SEKUNDE };
+}
+
+function schliesseAb(kunde, anruf, status) {
+  const ergebnis = holeErgebnis(kunde, anruf);
+  if (ergebnis && status === "completed") kunde.hilfen.beendet.add(1);
+  if (!kunde.konfig.belege) return;
+  meldeBeleg(kunde, {
+    status,
+    ...serverZeiten(frageStand(kunde, anruf)),
+    result_state: ergebnis?.result_state,
+    result_reason: ergebnis?.result_reason,
+    objective_achieved: ergebnis?.objective_achieved,
+    zusammenfassung: Boolean(ergebnis?.result_summary) && !ergebnis.result_pending,
+  });
+}
+
 function rufeAn(kunde, token, ziel) {
   const { konfig, hilfen } = kunde;
+  if (!meldeGespraechsdauer(kunde, ziel)) return false;
   const zugang = { ziel: konfig.ziele[0], token };
   const beginn = Date.now();
   const argumente = { to: ziel, objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
@@ -243,11 +310,11 @@ function rufeAn(kunde, token, ziel) {
   if (!angelegt) return false;
   hilfen.gestartet.add(1);
   const anruf = { id: angelegt.call_id, beginn, zugang };
+  meldeBeleg(kunde, { richtung: AUSGEHEND, beginn });
   const status = warteBisGespraech(kunde, anruf);
   const ende = ENDSTATUS.includes(status) ? status : warteAufEreignisse(kunde, anruf);
-  const abfrage = { ...zugang, route: "route_anruf_ergebnis", name: "get_call_result", argumente: { call_id: anruf.id, language: SPRACHE } };
-  const ergebnis = hilfen.werkzeugErgebnis(abfrage);
-  if (ergebnis && ende === "completed") hilfen.beendet.add(1);
+  if (konfig.belege && !ENDSTATUS.includes(ende)) return true;
+  schliesseAb(kunde, anruf, ende);
   return true;
 }
 
@@ -273,36 +340,33 @@ function leseEingehendeVorher(kunde, zugang) {
 }
 
 function warteAufEingehenden(kunde, anruf, bekannt) {
-  const { hilfen } = kunde;
-  while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
+  const endstatus = kunde.konfig.belege ? ENDSTATUS : ["completed"];
+  while (inDerFrist(kunde, anruf)) {
     const eingehende = leseEingehende(kunde, anruf.zugang) ?? [];
-    if (eingehende.some((eintrag) => !bekannt.has(eintrag.id) && eintrag.status === "completed")) {
-      hilfen.beendet.add(1);
-      return;
-    }
+    const fertig = eingehende.find((eintrag) => !bekannt.has(eintrag.id) && endstatus.includes(eintrag.status));
+    if (fertig) return fertig;
     sleep(ANRUFLISTE_TAKT_S);
   }
+  return undefined;
 }
 
 function lasseAnrufen(kunde, token, { nummer, von }) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
   const vorher = leseEingehendeVorher(kunde, zugang);
-  if (!vorher) return false;
+  if (!vorher || !meldeGespraechsdauer(kunde, von)) return false;
   const beginn = Date.now();
-  const antwort = hilfen.senden({
-    route: "route_eingehend",
-    url: `${konfig.ersatz}/ersatz/eingehend`,
-    koerper: JSON.stringify({ from: von, to: nummer }),
-    kopf: { ...JSON_KOPF, Authorization: `Bearer ${konfig.ersatzZugang}` },
-    erwartet: HTTP_OK,
-  });
+  const antwort = sendeAnErsatz(kunde, { route: "route_eingehend", pfad: "/ersatz/eingehend", werte: { from: von, to: nummer } });
   if (antwort.status !== HTTP_OK) {
     fehler(kunde, "route_eingehend", `HTTP ${antwort.status}`);
     return false;
   }
   hilfen.gestartet.add(1);
-  warteAufEingehenden(kunde, { beginn, zugang }, new Set(vorher.map((eintrag) => eintrag.id)));
+  meldeBeleg(kunde, { richtung: EINGEHEND, beginn });
+  const fertig = warteAufEingehenden(kunde, { beginn, zugang }, new Set(vorher.map((eintrag) => eintrag.id)));
+  if (!fertig) return true;
+  if (konfig.belege) schliesseAb(kunde, { id: fertig.id, beginn, zugang }, fertig.status);
+  else hilfen.beendet.add(1);
   return true;
 }
 

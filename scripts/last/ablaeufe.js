@@ -87,6 +87,10 @@ function meldeFehler(route, text) {
   ablaufFehler.add(1);
 }
 
+function meldeBeleg(zeile) {
+  console.log(zeile);
+}
+
 function werkzeugFehlertext(antwort, ergebnis) {
   if (antwort.status !== HTTP_OK) return `HTTP ${antwort.status}`;
   if (!ergebnis) return "ohne Ergebnis";
@@ -201,7 +205,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugErgebnis, meldeFehler, gestartet, beendet, wartezeit, rueckfragen } };
+  return { konfig, hilfen: { senden, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
 }
 
 export function kunde() {
