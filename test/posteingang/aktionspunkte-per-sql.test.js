@@ -155,7 +155,7 @@ test("Die Mandanten-Loeschung entfernt auch Aktionspunkte, die nur eine andere I
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
-test("Die Aufbewahrung loescht erledigte abgelaufene Aktionspunkte, auch fremde, und laesst offene und frische stehen", async () => {
+test("Die Aufbewahrung loescht abgelaufene Aktionspunkte, ob offen oder erledigt, auch fremde, und laesst frische stehen", async () => {
   const { a, b, db, callId } = await zweiInstanzen();
   const alt = new Date(Date.now() - 2 * FRIST_TAGE * MS_JE_TAG).toISOString();
   const frisch = new Date().toISOString();
@@ -167,9 +167,10 @@ test("Die Aufbewahrung loescht erledigte abgelaufene Aktionspunkte, auch fremde,
   await einfuegen("ai_alt_erledigt", true, alt);
   await einfuegen("ai_alt_offen", false, alt);
   await einfuegen("ai_frisch_erledigt", true, frisch);
+  await einfuegen("ai_frisch_offen", false, frisch);
   await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
   const ids = (await db.query(`SELECT id FROM action_item ORDER BY id`)).rows.map((z) => z.id);
-  assert.deepEqual(ids, ["ai_alt_offen", "ai_frisch_erledigt"]);
+  assert.deepEqual(ids, ["ai_frisch_erledigt", "ai_frisch_offen"]);
   await b.pruneOldData(0, FRIST_TAGE, FRIST_TAGE);
   assert.equal((await db.query(`SELECT id FROM action_item`)).rows.length, 2);
 });
