@@ -426,10 +426,10 @@
       "count": 1
     },
     "id-length": {
-      "count": 12
+      "count": 11
     },
     "max-params": {
-      "count": 9
+      "count": 8
     },
     "no-magic-numbers": {
       "count": 1
@@ -472,25 +472,6 @@
     },
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/telephony/alert-sms.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
-  "src/telephony/outbound-gates.ts": {
-    "id-length": {
-      "count": 7
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 10
-    },
-    "no-param-reassign": {
-      "count": 11
     }
   },
   "src/tts/store.ts": {
