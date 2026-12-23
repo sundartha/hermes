@@ -55,10 +55,10 @@ async function kundeOhneAbo(store, runner) {
     ownerName: "Kunde Abo",
     idpSubject: KUNDE_SUB,
   });
-  store.setTenantStripe(KUNDE_TENANT, { customerId: STRIPE_KUNDE, paymentMethodId: STRIPE_KARTE });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== KUNDE_TENANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KUNDE_TENANT}`);
+  await store.setTenantStripe(KUNDE_TENANT, { customerId: STRIPE_KUNDE, paymentMethodId: STRIPE_KARTE });
   const sitzung = await webAuth.makeSessions(runner).create({
     sub: KUNDE_SUB,
     tenantId: KUNDE_TENANT,

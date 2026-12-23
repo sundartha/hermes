@@ -24,7 +24,7 @@ const BISHER_SOFORT = [
   "src/telephony/call-finish.ts",
   "src/routes/voice.ts",
   "src/elevenlabs/convai.ts",
-  "src/conversation/agent-stimme.ts",
+  "src/elevenlabs/agent-stimme.ts",
   "src/anrufe/eingang.ts",
   "scripts/anruf-probe/anrufer.mjs",
 ];

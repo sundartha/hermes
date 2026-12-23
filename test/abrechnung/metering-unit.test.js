@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeMetering } from "../../src/billing/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makeDefaultState, recordUsageEvent } from "../../src/store/state-ops.js";
+import { makeDefaultState } from "../../src/store/state-ops.js";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 
 const TENANT_A = "tenant_a";
@@ -91,9 +91,12 @@ const MONATE = Object.freeze([
 ]);
 const [ERSTER_MONAT] = MONATE;
 
+const belegeJeZustand = new WeakMap();
+
 function gebuchteMonateAus(s) {
   return async (tenantId) =>
-    s.usageEvents
+    belegeJeZustand
+      .get(s)
       .filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH && e.tenantId === tenantId && e.numberId)
       .map((e) => ({ numberId: e.numberId, occurredAt: e.occurredAt }));
 }
@@ -101,14 +104,20 @@ function gebuchteMonateAus(s) {
 function stateWithNumbers(numbers) {
   const s = makeDefaultState();
   s.numbers = numbers;
-  return { s, store: { recordUsageEvent: (ev) => recordUsageEvent(s, ev), gebuchteNummernmonate: gebuchteMonateAus(s) } };
+  const belege = [];
+  belegeJeZustand.set(s, belege);
+  const buchen = (ev) => {
+    if (!belege.some((beleg) => beleg.id === ev.id)) belege.push({ stripeMeterSent: false, ...ev });
+    return ev;
+  };
+  return { s, store: { recordUsageEvent: buchen, gebuchteNummernmonate: gebuchteMonateAus(s) } };
 }
 
 const monatslauf = (recordDueNumberMonthMeters, s) => (nowIso, tenantId = TENANT_A) =>
   recordDueNumberMonthMeters({ nowIso, tenantId, unterSperre: (arbeit) => arbeit(s) });
 
 function numberMonthBelege(s) {
-  return s.usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
+  return belegeJeZustand.get(s).filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
 }
 
 test("recordNumberMonthMeter: undefined (uebersprungener Job) -> kein Event", () => {

@@ -51,7 +51,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "tokenCostMicroCents",
   "ttsQuotaExhausted",
   "unbindOwnPlatformBindings",
-  "voiceMinutesUsedSince",
   "zustellbareKlingelAntwort",
 ];
 

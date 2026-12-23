@@ -107,17 +107,6 @@ async function setup({
 
   const s = store.load();
   ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "BK2", idpSubject: SUB });
-  ops.setTenantStripe(s, TENANT, {
-    customerId: CUSTOMER,
-    ...(cardOnFile ? { paymentMethodId: "pm_old" } : {}),
-  });
-  if (subscribed) {
-    ops.setTenantSubscription(s, TENANT, {
-      subscriptionId: "sub_old",
-      planSlug: "starter",
-      currentPeriodEnd: PERIOD_END,
-    });
-  }
 
   const billingSpy = { kundenAbfragen: [], portalAufrufe: [] };
   const provisionSpy = [];
@@ -137,6 +126,17 @@ async function setup({
       return { ok: true, wert: { reason: PROVISIONING_GRUND } };
     },
   });
+  await store.setTenantStripe(TENANT, {
+    customerId: CUSTOMER,
+    ...(cardOnFile ? { paymentMethodId: "pm_old" } : {}),
+  });
+  if (subscribed) {
+    await store.setTenantSubscription(TENANT, {
+      subscriptionId: "sub_old",
+      planSlug: "starter",
+      currentPeriodEnd: PERIOD_END,
+    });
+  }
   return { ...app, store, billingSpy, provisionSpy, auditCalls };
 }
 
@@ -458,7 +458,7 @@ test("(32) setup-checkout mit plan als Zahl, Array oder Objekt -> 400 plan_requi
 async function aboRueckkehrScheitert({ setupOptionen = {}, vorbereiten = () => {}, outcome }) {
   const s = await setup(setupOptionen);
   try {
-    vorbereiten(s);
+    await vorbereiten(s);
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet ohne Absturz weiter");
     assert.equal(ret.location, "/app?sub=failed", "ein nicht aktiver Abgleich fuehrt auf den Fehlschlag-Weg");
@@ -480,7 +480,7 @@ test("(33) return ?plan=starter, Stripe antwortet mit 500 -> sub=failed, Audit o
 
 test("(34) return ?plan=starter, Mandant ohne Stripe-Kunde -> sub=failed, Audit outcome=stripe_error ohne Profil und Provisioning", () =>
   aboRueckkehrScheitert({
-    vorbereiten: (s) => ops.setTenantStripe(s.store.load(), TENANT, { customerId: null }),
+    vorbereiten: (s) => s.store.setTenantStripe(TENANT, { customerId: null }),
     outcome: "stripe_error",
   }));
 

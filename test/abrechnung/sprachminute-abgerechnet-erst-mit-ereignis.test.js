@@ -13,7 +13,7 @@ import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/e
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
@@ -261,8 +261,8 @@ test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt 
   assert.equal(await gebucht(lauf), KEINE_CENT);
 });
 
-test("Ein zweites Erfassen derselben Ereignis-Id legt weder im Speicher noch in der Tabelle ein zweites Ereignis an", async () => {
-  const { store, db } = await makePgTestStore();
+test("Ein zweites Erfassen derselben Ereignis-Id legt in der Tabelle kein zweites Ereignis an", async () => {
+  const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
   await store.drainFlushes();
@@ -271,10 +271,10 @@ test("Ein zweites Erfassen derselben Ereignis-Id legt weder im Speicher noch in 
   const anderes = store.recordUsageEvent({ ...minute, id: "ue_voice_call_anderer", callId: "call_anderer" });
   const erstes = store.recordUsageEvent(minute);
   const zweites = store.recordUsageEvent(minute);
-  await store.drainFlushes();
+  await bisDatenbankRuhig(runner);
 
-  assert.equal(zweites, erstes);
-  assert.deepEqual(store.load().usageEvents, [anderes, erstes]);
+  assert.equal(zweites.id, erstes.id);
+  assert.notEqual(anderes.id, erstes.id);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   const { rows } = await db.query(ZEILEN_SQL, [MANDANT]);
   assert.deepEqual(

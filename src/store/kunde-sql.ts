@@ -96,7 +96,7 @@ export function kontextAusKunde(tenantId: string, kunde: Kunde): KundenKontext {
   };
 }
 
-async function inTransaktion<T>(client: Client, tenantId: string, arbeit: () => Promise<T>): Promise<T> {
+export async function inTransaktion<T>(client: Client, tenantId: string, arbeit: () => Promise<T>): Promise<T> {
   await client.query("BEGIN");
   try {
     await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenantId]);

@@ -31,7 +31,7 @@ test("tenantSubscription: Tenant ohne Anker -> currentPeriodStart === null (nie 
 
 test("pg-Round-Trip: setTenantSubscription via Fassade -> tenantSubscription liest currentPeriodStart", async () => {
   const { store } = await makePgTestStore();
-  store.setTenantSubscription(BOOTSTRAP_TENANT_ID, {
+  await store.setTenantSubscription(BOOTSTRAP_TENANT_ID, {
     subscriptionId: SUB,
     planSlug: "starter",
     currentPeriodEnd: 1893456000,

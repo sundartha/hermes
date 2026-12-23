@@ -127,7 +127,7 @@ test("Vertragsende-Lauf: offener Vermerk, die Kopie ist beendet -> der Lauf gibt
 function fakeAbgleichStore(s) {
   const inner = fakeStore(s);
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
-  return {
+  const speicher = {
     ...inner,
     tenantExists: (tenantId) => Boolean(findTenant(tenantId)),
     setSuspendedAtIfAbsent: () => {},
@@ -143,6 +143,11 @@ function fakeAbgleichStore(s) {
       if (t && patch.zustand !== undefined) t.zustand = patch.zustand;
       return t ?? null;
     },
+    ensureTenant: async (tenantId) => Boolean(findTenant(tenantId)),
+  };
+  return {
+    ...speicher,
+    aboGelesen: async (tenantId) => ({ abo: speicher.tenantSubscription(tenantId), stripe: speicher.tenantStripe(tenantId) }),
   };
 }
 

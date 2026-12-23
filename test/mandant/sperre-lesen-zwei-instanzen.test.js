@@ -74,7 +74,7 @@ const sperreVon = async (speicher, tenantId) =>
     : sperreAusKopie(speicher, tenantId);
 const sperreZeile = async (db, tenantId) => (await db.query(SPERRE_ZEILE_SQL, [tenantId])).rows[0];
 
-const kopieSetzen = (speicher, tenantId, zustand) => speicher.setTenantSubscription(tenantId, { zustand, dauerhaft: true });
+const kopieSetzen = (speicher, tenantId, zustand) => speicher.setTenantSubscription(tenantId, { zustand });
 
 const kopieVon = (speicher, tenantId) => speicher.tenantSubscription(tenantId).zustand;
 
@@ -96,17 +96,17 @@ test("Kriterium 15: eine Kopie zahlung_offen, die A setzt, sieht B sofort in der
   const { a, b, tenant } = await zweiInstanzen();
   assert.equal((await sperreVon(b, tenant)).aboZustand(), null, "Ausgangslage: keine Sperre");
 
-  kopieSetzen(a, tenant, KOPIE_OFFEN);
+  await kopieSetzen(a, tenant, KOPIE_OFFEN);
   await a.drainFlushes();
 
   assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_OFFEN);
   assert.equal(kopieVon(b, tenant), KOPIE_OFFEN, "die Kopie von B zieht nach");
 });
 
-test("Kriterium 15: A sieht die eigene Kopie zahlung_offen sofort, auch wenn das Schreiben noch aussteht", async () => {
+test("Kriterium 15: A sieht die eigene Kopie zahlung_offen, sobald das Schreiben zurueckkehrt", async () => {
   const { a, tenant } = await zweiInstanzen();
 
-  kopieSetzen(a, tenant, KOPIE_OFFEN);
+  await kopieSetzen(a, tenant, KOPIE_OFFEN);
 
   assert.equal((await sperreVon(a, tenant)).aboZustand(), KOPIE_OFFEN);
 });
@@ -135,7 +135,7 @@ test("Kriterium 15: B sieht die Sperre eines Mandanten, den A nach dem Start von
 
 test("Kriterium 16: der letzte Flush von B hebt Kopie zahlung_offen und Suspendierung nicht auf", async () => {
   const { db, a, b, tenant } = await zweiInstanzen();
-  kopieSetzen(a, tenant, KOPIE_OFFEN);
+  await kopieSetzen(a, tenant, KOPIE_OFFEN);
   a.setSuspendedAtIfAbsent(tenant);
   await a.drainFlushes();
   await db.query(`UPDATE tenant SET status = 'suspended' WHERE id = $1`, [tenant]);
@@ -179,30 +179,29 @@ test("Kriterium 16: hebt A die Suspendierung auf, schreibt B, die sie gelesen ha
 
 test("Kriterium 17: setzt A die Kopie wieder auf aktiv, sieht B, dieselbe Instanz, das sofort", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  kopieSetzen(a, tenant, KOPIE_OFFEN);
+  await kopieSetzen(a, tenant, KOPIE_OFFEN);
   await a.drainFlushes();
   assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_OFFEN);
 
-  kopieSetzen(a, tenant, KOPIE_AKTIV);
+  await kopieSetzen(a, tenant, KOPIE_AKTIV);
   await a.drainFlushes();
 
   assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_AKTIV);
   assert.equal(kopieVon(b, tenant), KOPIE_AKTIV, "die Kopie von B zieht nach");
 });
 
-test("Kriterium 17: das Lesen wartet auf das eigene Schreiben, danach zieht die Kopie wieder aus der Datenbank nach", async () => {
+test("Kriterium 17: nach zwei eigenen Schreiben liest B den neueren Wert, danach zieht die Kopie wieder aus der Datenbank nach", async () => {
   const zweites = angehalten(SPERRE_SCHREIBEN, 2);
   const { db, b, tenant } = await zweiInstanzen(undefined, zweites.haken);
 
   const erst = kopieSetzen(b, tenant, KOPIE_OFFEN);
   const dann = kopieSetzen(b, tenant, KOPIE_AKTIV);
   await erst;
-  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV, "die Kopie behaelt den neueren Wert");
-
-  const lesen = sperreVon(b, tenant);
   zweites.freigeben();
-  assert.equal((await lesen).aboZustand(), KOPIE_AKTIV, "das Lesen wartet auf das eigene Schreiben");
   await dann;
+
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_AKTIV);
+  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV);
 
   await db.query(SPERRE_SETZEN_SQL, [tenant, KOPIE_BEENDET]);
   await sperreVon(b, tenant);
@@ -246,7 +245,7 @@ test("Kriterium 18: einen Mandanten, den die Datenbank nicht kennt, liest B als 
   assert.equal(sperre.activeSubscriber(KYC_ZIEL), false);
 });
 
-test("Kriterium 16: eine gescheiterte Kopie zahlung_offen bleibt in der Kopie von B, auch wenn B danach liest", async () => {
+test("Kriterium 16: eine gescheiterte Kopie zahlung_offen steht weder in der Datenbank noch in der Kopie von B", async () => {
   let schreibenKaputt = false;
   const { b, tenant } = await zweiInstanzen(undefined, (text) => {
     if (schreibenKaputt && SPERRE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
@@ -254,10 +253,11 @@ test("Kriterium 16: eine gescheiterte Kopie zahlung_offen bleibt in der Kopie vo
   await sperreVon(b, tenant);
 
   schreibenKaputt = true;
-  await assert.rejects(kopieSetzen(b, tenant, KOPIE_OFFEN));
-  await sperreVon(b, tenant);
+  await assert.rejects(kopieSetzen(b, tenant, KOPIE_OFFEN), /Datenbank weg/);
+  schreibenKaputt = false;
 
-  assert.equal(kopieVon(b, tenant), KOPIE_OFFEN);
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), null);
+  assert.equal(kopieVon(b, tenant), null);
 });
 
 test("Kriterium 16: eine gescheiterte Suspendierung schreibt B beim naechsten Setzen erneut", async () => {

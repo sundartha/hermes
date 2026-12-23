@@ -20,7 +20,7 @@ import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 import { macheProfilSql } from "./profil-sql.js";
-import { macheAnrufeSql, uebernehmeGebuchtes, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
+import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
@@ -37,11 +37,12 @@ import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
-import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
+import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } from "./mandant-sql.js";
+import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, identitaetJeZustand, onboardingJeZustand } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
-import { ereignisseUebernehmen, macheNutzungsereignisSql, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
+import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
@@ -117,21 +118,6 @@ export function nutzungAuffrischenVon(zustand, tenantId) {
   return nutzungJeZustand.get(zustand)(tenantId);
 }
 
-const ereignisPflichtJeZustand = new WeakMap();
-
-const ereignisEinmalJeZustand = new WeakMap();
-
-export const pflichtSchreibwegeVon = (speicher) => ({
-  recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
-  recordUsageEventOhneVormerkung: (eingabe) => ereignisEinmalJeZustand.get(speicher.load())(eingabe),
-});
-
-async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
-  const ereignis = ops.baueUsageEvent(state, eingabe);
-  if (state.usageEvents.includes(ereignis)) return;
-  if (await nutzungsereignisse.schreibenEinmal(ereignis)) ereignisseUebernehmen(state.usageEvents, [ereignis]);
-}
-
 export { macheRueckfrageSql };
 
 const nummernSchreiber = macheNummernSchreiber({
@@ -162,10 +148,8 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding, nutzung, ereignisPflicht, ereignisEinmal }) {
+function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding, nutzung }) {
   nutzungJeZustand.set(zustand, nutzung);
-  ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
-  ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -215,10 +199,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
-    const ereignisPflicht = (eingabe) => kontext.nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
-    const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse: kontext.nutzungsereignisse }, eingabe);
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung, ereignisPflicht, ereignisEinmal });
+    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung });
     return state;
   }
 
@@ -257,10 +239,13 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
-  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]) });
+  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
 
+  const nutzungsereignisse = macheNutzungsereignisSql({ runner });
+
   async function drainFlushes() {
+    await nutzungsereignisse.abwarten();
     let ref = flushChain;
     for (;;) {
       await ref;
@@ -272,7 +257,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen, runner }), ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -836,25 +821,19 @@ function suspendierungSchreiben(mandant, tenantId, changed) {
 }
 
 function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
+  const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
     recordUsageEvent(input) {
-      const event = ops.recordUsageEvent(requireState(), input);
+      const event = ops.baueUsageEvent(input);
       void nutzungsereignisse.schreiben([event]);
       return event;
     },
+    recordUsageEventBestaetigt: schreiben,
+    async recordUsageEventOhneVormerkung(eingabe) {
+      await nutzungsereignisse.schreibenEinmal(ops.baueUsageEvent(eingabe));
+    },
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
-    async nutzungsereignisseNachladen(tenantId, { abIso } = {}) {
-      const state = requireState();
-      const mandanten = tenantId ? [tenantId] : state.tenants.map((tenant) => tenant.id);
-      let alleGelesen = true;
-      for (const id of mandanten) {
-        const gelesen = await nutzungsereignisse.nachladen(id, abIso);
-        if (gelesen) ereignisseUebernehmen(state.usageEvents, gelesen);
-        else alleGelesen = false;
-      }
-      return alleGelesen;
-    },
 
     setKycLevel(tenantId, level) {
       const tenant = ops.setKycLevel(requireState(), tenantId, level);
@@ -898,30 +877,36 @@ const KUENDIGUNGSMAIL_SCHLUESSEL = [
   ["sprache", "cancellationMailLanguage"],
 ];
 
+const direktInKopie = ({ mandant, requireState }, schluesselListe) => async (tenantId, patch) => {
+  const werte = {};
+  for (const [feld, key] of schluesselListe) {
+    if (patch[feld] !== undefined) werte[key] = patch[feld];
+  }
+  const zeile = await mandant.direktSchreiben(tenantId, werte);
+  if (!zeile) return null;
+  const felder = aboAusZeile(zeile);
+  inKopieUebertragen(requireState, tenantId, felder);
+  return felder;
+};
+
 function aboAbrechnungMethoden({ requireState, save, mandant }) {
+  const schreibeStripe = direktInKopie({ mandant, requireState }, STRIPE_SCHLUESSEL);
+  const schreibeAbo = direktInKopie({ mandant, requireState }, ABO_SCHLUESSEL);
   return {
-    setTenantStripe(tenantId, patch = {}) {
-      const tenant = ops.setTenantStripe(requireState(), tenantId, patch);
-      const schluessel = STRIPE_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
-      if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
-      return tenant;
-    },
+    setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
     tenantStripe: (tenantId) => ops.tenantStripe(requireState(), tenantId),
 
-    setTenantSubscription(tenantId, patch) {
-      const tenant = ops.setTenantSubscription(requireState(), tenantId, patch);
-      save();
-      const schluessel = ABO_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
-      const keys = schluessel.map(([, key]) => key);
-      if (patch.dauerhaft === true && keys.length > 0) return mandant.schreibenPflicht(tenantId, keys).then(() => tenant);
-      if (keys.length > 0) mandant.schreiben(tenantId, keys);
-      return tenant;
+    async setTenantSubscription(tenantId, patch) {
+      assertKnownPlanSlugIfSet(patch?.planSlug);
+      return schreibeAbo(tenantId, patch);
     },
+    aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
     tenantSubscription: (tenantId) => ops.tenantSubscription(requireState(), tenantId),
     findTenantBySubscription: (subscriptionId) =>
       ops.findTenantBySubscription(requireState(), subscriptionId),
 
-    findTenantByCustomer: (customerId) => ops.findTenantByCustomer(requireState(), customerId),
+    findTenantByCustomer: async (customerId) =>
+      customerId ? mandant.mandantZuStripeKunde(customerId) : null,
     tenantExists: (tenantId) => ops.tenantExists(requireState(), tenantId),
 
     setContractEndCleanupPending(tenantId, patch) {
@@ -989,7 +974,6 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
       return nummer;
     },
     tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(requireState(), tenantId),
-    tenantPrivateNumberLesen: async (tenantId) => (await kunde.lesen(tenantId)).privateNumber,
 
     async setTenantGeo(tenantId, patch) {
       const geschrieben = await kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone });
@@ -1264,19 +1248,11 @@ async function loadTenantRows(client, tenantId) {
       [tenantId],
     )
   ).rows;
-  const ueRows = (
-    await client.query(
-      `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent
-       FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`,
-      [tenantId],
-    )
-  ).rows;
   return {
     settingsRows,
     usageRows,
     numberRows,
     jobRows,
-    ueRows,
   };
 }
 
@@ -1302,7 +1278,6 @@ async function hydrateTenantInto(client, state, tenantId) {
   nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
   state.numbers.push(...rows.numberRows.map(rowToNumber));
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
-  state.usageEvents.push(...rows.ueRows.map(zeileZuNutzungsereignis));
   state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
 }
 
@@ -1740,30 +1715,22 @@ function gemerkteAenderung(anrufAnlegen, aendern) {
   };
 }
 
-function anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht }) {
+function anlegenMitMerkmal({ einreihen, anlegenGescheitert }) {
   return macheAnrufAnlegen({
     einreihen,
-    schreiben: (client, call) => anrufZeileAnlegen(client, call, gebucht).catch((fehler) => {
+    schreiben: (client, call) => anrufZeileAnlegen(client, call).catch((fehler) => {
       anlegenGescheitert.add(call.id);
       throw fehler;
     }),
   });
 }
 
-const SPIEGEL_NACH_ANLEGEN_FEHLER = "[pg] Minute nach dem Anlegen nicht in den Spiegel übernommen:";
-
-async function anrufZeileAnlegen(client, call, gebucht) {
-  const inTransaktion = (arbeit) => inMandantTransaktion(client, call.tenantId, arbeit);
-  const gebuchte = await inTransaktion(async () => {
+async function anrufZeileAnlegen(client, call) {
+  await inMandantTransaktion(client, call.tenantId, async () => {
     const status = await schreibeAnrufZeile(client, call.tenantId, call);
-    if (status === null || status === ANRUF_AKTIV) return [];
-    return (await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call))).rows;
+    if (status === null || status === ANRUF_AKTIV) return;
+    await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
   });
-  try {
-    for (const zeile of gebuchte) uebernehmeGebuchtes(gebucht, zeile);
-  } catch (fehler) {
-    console.error(SPIEGEL_NACH_ANLEGEN_FEHLER, fehler.message);
-  }
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {

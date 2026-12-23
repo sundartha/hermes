@@ -107,7 +107,7 @@ for (const pfad of [
   "src/telephony/adapters/telnyx/voice.js",
   "src/routes/voice.ts",
   "src/elevenlabs/convai.ts",
-  "src/conversation/agent-stimme.ts",
+  "src/elevenlabs/agent-stimme.ts",
   "scripts/anruf-probe/lauf.mjs",
 ]) {
   test(`Merge an ${pfad} baut sofort, auch bei 1 von 30`, async () => {
