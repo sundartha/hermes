@@ -9,9 +9,9 @@ import {
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
-import { makeTrunkSweep } from "./inbound-trunk-beleg.ts";
 
 export type { ConvaiKonto } from "./convai.ts";
+export { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
 
 interface KontoPort {
   fetchConversation: typeof fetchConversation;
@@ -30,10 +30,6 @@ interface AnrufstartPort {
   ANSWERED_REASON_NOT_ANSWERED: typeof ANSWERED_REASON_NOT_ANSWERED;
 }
 
-interface EingehendPort {
-  makeTrunkSweep: typeof makeTrunkSweep;
-}
-
 const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, fetchPhoneNumber, probeAgentMaengel });
 const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   makeElevenLabsOutbound,
@@ -46,8 +42,5 @@ const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   ANSWERED_REASON_NOT_ANSWERED,
 });
 
-const ADAPTER_EINGEHEND: EingehendPort = Object.freeze({ makeTrunkSweep });
-
 export const elevenlabsConvai = (): KontoPort => ADAPTER_CONVAI;
 export const elevenlabsOutbound = (): AnrufstartPort => ADAPTER_OUTBOUND;
-export const elevenlabsEingehend = (): EingehendPort => ADAPTER_EINGEHEND;

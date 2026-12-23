@@ -25,6 +25,9 @@ export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/anrufe/**",
   "src/begriffe/**",
   "src/utils/ergebnis-oder-null.ts",
+  "src/nummern/inbound-trunk-beleg.ts",
+  "src/nummern/nummern-port.ts",
+  "src/nummern/nummern-registrierung.ts",
   "scripts/anruf-probe/**",
 ]);
 export const RENDER_AUSGENOMMENE_PFADE = Object.freeze([

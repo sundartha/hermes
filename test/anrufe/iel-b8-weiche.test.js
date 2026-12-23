@@ -149,12 +149,12 @@ test("IEL-B8-9: der SIP-Zugang hat in src/anrufe/routen/voice.ts und im Inbound-
     "src/anrufe/routen/voice.ts",
     "src/begriffe/inbound-path-decision.ts",
     "src/config.ts",
-    "src/elevenlabs/inbound-trunk-beleg.ts",
-    "src/elevenlabs/nummern-registrierung.ts",
+    "src/nummern/inbound-trunk-beleg.ts",
+    "src/nummern/nummern-registrierung.ts",
   ]);
   assert.equal(dateien["src/anrufe/routen/voice.ts"], EINMAL);
-  assert.equal(dateien["src/elevenlabs/nummern-registrierung.ts"], EINMAL);
-  assert.equal(dateien["src/elevenlabs/inbound-trunk-beleg.ts"], EINMAL);
+  assert.equal(dateien["src/nummern/nummern-registrierung.ts"], EINMAL);
+  assert.equal(dateien["src/nummern/inbound-trunk-beleg.ts"], EINMAL);
 });
 
 test("IEX-A3-10: first_message hat genau einen Schreiber je Richtung - Inbound-Builder und Outbound-Anrufstart", () => {

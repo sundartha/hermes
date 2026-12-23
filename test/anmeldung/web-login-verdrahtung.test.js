@@ -78,6 +78,7 @@ function makeStore({ tenants = [] } = {}) {
   const log = { saves: 0, calls: meldendeListe() };
   const base = {
     load: () => state,
+    mandantenSperren: async () => state.tenants,
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     save() {
       log.saves++;
@@ -535,7 +536,7 @@ const aktiveTimer = () => process.getActiveResourcesInfo().filter((r) => r === "
 
 test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und der Abgleich fragt Stripe jede Stunde", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", status: "active" }] });
+  const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
   const laeufe = (zahl) => ({ log }) =>
     anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl && anzahl(log.calls, "tenantsPendingCancellationMail") >= zahl;
   const abgleiche = (zahl) => () => w.ereignisAbrufe.length >= zahl;
@@ -633,7 +634,7 @@ async function abgleichNachErstemLauf(t, w, plaene) {
 }
 
 test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo eines Kunden mit Ereignis bei Stripe ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fake = makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", status: "active" }] });
+  const fake = makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", stripeAboZustand: "aktiv", status: "active" }] });
   const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({ fake, deps: { zeitplan } });
   try {
@@ -647,7 +648,7 @@ test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant u
 });
 
 test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo eines Kunden mit Ereignis abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", status: "active" }] });
+  const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
   const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({
     fake,
