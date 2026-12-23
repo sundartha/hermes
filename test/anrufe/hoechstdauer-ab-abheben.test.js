@@ -118,10 +118,12 @@ const abgehobenUnd = (t, callId) =>
     return zeile?.answered_at && zeile.max_duration_s && zeile.hoechstdauer_um ? zeile : null;
   });
 
-const elBeinSteht = (t, callId) =>
+const agentAngewaehlt = (t, callId) =>
   umgebung.srv.warteBis(t, async () => {
-    const { rows } = await umgebung.srv.sql("SELECT el_call_control_id FROM call WHERE id = $1", [callId]);
-    return Boolean(rows[0]?.el_call_control_id);
+    const {
+      rows: [zeile],
+    } = await umgebung.srv.sql("SELECT el_call_control_id FROM call WHERE id = $1", [callId]);
+    return zeile.el_call_control_id;
   });
 
 function pruefeFristAbAbheben(zeile, dauerS) {
@@ -233,7 +235,7 @@ test("Ausgehend: Waehlen bei t0, call.answered bei t0+60 s, Auflegen bei t0+121 
   assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
   const zeile = await abgehobenUnd(t, callId);
   pruefeFristAbAbheben(zeile, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
-  await elBeinSteht(t, callId);
+  await agentAngewaehlt(t, callId);
   await uhrVorstellen(umgebung.srv, GESPRAECH_61_S * MS_JE_SEKUNDE);
   assert.equal((await telnyxEreignis(callId, "call.hangup")).status, HTTP_OK);
   const [buchung, ...weitere] = await umgebung.srv.warteBis(t, async () => {
@@ -263,7 +265,7 @@ test("Ausgehend, 3 Restminuten: nach 180 s ab dem Abheben beendet Hermes den Anr
   await uhrVorstellen(umgebung.srv, KLINGELZEIT_S * MS_JE_SEKUNDE);
   assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
   pruefeFristAbAbheben(await abgehobenUnd(t, callId), DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
-  await elBeinSteht(t, callId);
+  await agentAngewaehlt(t, callId);
   await uhrVorstellen(umgebung.srv, (DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE + 1) * MS_JE_SEKUNDE);
   await umgebung.srv.sql(FRIST_JETZT_FAELLIG_SQL, [callId]);
   const ende = await umgebung.srv.warteBis(t, async () => {
