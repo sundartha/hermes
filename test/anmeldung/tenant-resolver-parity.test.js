@@ -136,7 +136,7 @@ for (const [label, build] of RESOLVER_FACTORIES) {
       const { weiter, res } = await durchlaufen(resolver.mandantAufloesen, req);
       assert.equal(weiter, false, "die Anfrage erreicht keine Route");
       assert.equal(res.statusCode, 503);
-      assert.ok(res.body && typeof res.body.error === "string", "503 traegt eine error-Kennung");
+      assert.deepEqual(res.body, { error: "tenant_lookup_failed" }, "503 traegt die Kennung tenant_lookup_failed");
       assert.equal(resolver.requestTenant(req), canonical.TENANT_REJECT, "nie ein Kunde, nie der Betreiber");
     }
   });

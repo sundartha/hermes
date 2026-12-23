@@ -138,7 +138,6 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
   }
 
   async function mandantZuAnmeldung(sub) {
-    if (!sub) return null;
     const { rows } = await runner.withClient(async (client) => {
       const konto = await client.query("SELECT tenant_id FROM account WHERE sub = $1 LIMIT 1", [sub]);
       if (konto.rows.length > 0) return konto;
