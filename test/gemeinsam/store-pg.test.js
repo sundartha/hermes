@@ -36,7 +36,7 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
   assert.equal(s.actionItems, undefined);
   assert.equal(s.notifications, undefined);
   assert.deepEqual(s.profiles, {});
-  assert.deepEqual(s.usage[BOOTSTRAP_TENANT_ID], {
+  assert.deepEqual(await store.usageOf(BOOTSTRAP_TENANT_ID), {
     inputTokens: 0,
     outputTokens: 0,
     costCents: 0,

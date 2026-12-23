@@ -106,6 +106,17 @@ const nummernInDatenbank = (tenantId) =>
 const ersatzInDatenbank = async (tenantId) =>
   (await nummernInDatenbank(tenantId)).filter((zeile) => !zeile.id.startsWith("num_alt_"));
 
+const aktiviereAufAnderemServer = (tenantId, { e164, providerNumberId }) =>
+  laufendesHermes().db.transaction(async (transaktion) => {
+    await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    const { rows } = await transaktion.query(
+      `UPDATE number SET status = 'active', e164 = $2, provider_number_id = $3
+       WHERE tenant_id = $1 AND status = 'provisioning' RETURNING id`,
+      [tenantId, e164, providerNumberId],
+    );
+    return rows;
+  });
+
 async function sperre(name, tenantId, bedingung) {
   await laufendesHermes().db.exec(`
     CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql
@@ -206,4 +217,28 @@ test("K12: sind Ersatz und Registrierung geschrieben, wird die alte Nummer freig
   assert.deepEqual(gegenstelle.spur.freigaben, [`pnum_alt_${zaehler}`]);
   const [ersatz] = await ersatzInDatenbank(tenantId);
   assert.deepEqual([ersatz.status, ersatz.provider_agent_phone_number_id], ["active", `phnum_${ersatz.id}`]);
+});
+
+test("Hat ein anderer Server die bestellte Ersatznummer schon aktiviert, schliesst der Tausch ab und gibt die alte Nummer frei", async () => {
+  const tenantId = await mandantMitDeutscherNummer();
+  const gegenstelle = anbieter();
+  const bestellen = gegenstelle.orderNumber;
+  let vomAnderenServerAktiviert = [];
+  gegenstelle.orderNumber = async (auftrag) => {
+    const bestellung = await bestellen(auftrag);
+    vomAnderenServerAktiviert = await aktiviereAufAnderemServer(tenantId, bestellung);
+    return bestellung;
+  };
+
+  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
+
+  assert.equal(vomAnderenServerAktiviert.length, 1, "Aufbau: der andere Server hat genau den Ersatz aktiviert");
+  assert.match(zeilen[0], /ergebnis=getauscht$/);
+  assert.equal(gegenstelle.spur.bestellungen, 1);
+  assert.deepEqual(gegenstelle.spur.freigaben, [`pnum_alt_${zaehler}`], "sonst zahlt der Kunde zwei Nummern");
+  const ersatz = await ersatzInDatenbank(tenantId);
+  assert.deepEqual(
+    ersatz.map((zeile) => [zeile.id, zeile.status, zeile.provider_agent_phone_number_id]),
+    vomAnderenServerAktiviert.map(({ id }) => [id, "active", `phnum_${id}`]),
+  );
 });

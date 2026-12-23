@@ -1,4 +1,3 @@
-import { emptyUsage } from "../leerzustaende.js";
 import {
   USAGE_EVENT_KIND,
   MICRO_CENTS_PER_CENT,
@@ -19,38 +18,6 @@ import {
 } from "../cost-evidence.ts";
 import { newId, getCall } from "./grundlagen.js";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
-
-export function usageFor(state, tenantId) {
-  return (state.usage[tenantId] ||= emptyUsage());
-}
-
-export function usageOf(state, tenantId) {
-  return usageFor(state, tenantId);
-}
-
-export function globalUsageTotals(state) {
-  let inputTokens = 0,
-    outputTokens = 0,
-    calls = 0,
-    microTotal = 0;
-  for (const [tenantId, bucket] of Object.entries(state.usage)) {
-    inputTokens += bucket.inputTokens;
-    outputTokens += bucket.outputTokens;
-    calls += bucket.calls;
-    if (!isBookableCents(bucket.costCents)) {
-      console.error(`[usage] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Kosten nicht in der Plattform-Summe`);
-      continue;
-    }
-    microTotal += bucket.costCents * MICRO_CENTS_PER_CENT + (bucket.costMicroCentsRem || 0);
-  }
-  return {
-    inputTokens,
-    outputTokens,
-    calls,
-    costCents: Math.floor(microTotal / MICRO_CENTS_PER_CENT),
-    costMicroCentsRem: microTotal % MICRO_CENTS_PER_CENT,
-  };
-}
 
 export function inputTokensOf(tokens) {
   return tokens.inputUncachedTokens + tokens.inputCacheWriteTokens + tokens.inputCacheReadTokens;
@@ -183,39 +150,9 @@ export function spendMonthWindowKey(bucket, nowIso) {
   return authoritativeSpendMonthKey(bucket.spendMonthKey, spendMonthKeyOf(nowIso));
 }
 
-export function bookCents(state, { tenantId, cents, nowIso }) {
-  const usage = usageFor(state, tenantId);
-  usage.costCents += cents;
-  const key = authoritativeSpendMonthKey(usage.spendMonthKey, spendMonthKeyOf(nowIso));
-  if (key === null) return;
-  usage.spendMonthCostCents = key === usage.spendMonthKey ? usage.spendMonthCostCents + cents : cents;
-  usage.spendMonthKey = key;
-}
-
 export function carryMicroRemainder(remMicro, incrementMicro, divisor) {
   const totalMicro = remMicro + incrementMicro;
   return { carryCents: Math.floor(totalMicro / divisor), remMicro: totalMicro % divisor };
-}
-
-export function tokenNutzungBuchen(state, { tenantId, tokens, cfg, nowIso }) {
-  const usage = usageFor(state, tenantId);
-  const microInc = tokenCostMicroCents(tokens, cfg);
-  if (!turnIncrementsBookable(tokens, microInc))
-    return discardCorruptWrite(usage, `trackUsage tenant:${tenantId}`, microInc);
-  usage.inputTokens += inputTokensOf(tokens);
-  usage.outputTokens += tokens.outputTokens;
-  const { carryCents, remMicro } = carryMicroRemainder(usage.costMicroCentsRem, microInc, MICRO_CENTS_PER_CENT);
-  bookCents(state, { tenantId, cents: carryCents, nowIso });
-  usage.costMicroCentsRem = remMicro;
-  return usage;
-}
-
-export function kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle }) {
-  const usage = usageFor(state, tenantId);
-  if (!isBookableCents(costCents))
-    return discardCorruptWrite(usage, `${quelle} tenant:${tenantId}`, costCents);
-  bookCents(state, { tenantId, cents: costCents, nowIso });
-  return usage;
 }
 
 export const CORRECTION_DIVISOR = MICRO_CENTS_PER_CENT * PROVIDER_RATE_SCALE;
