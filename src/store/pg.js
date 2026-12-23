@@ -76,11 +76,11 @@ function mitLesefrist(runner) {
   const frist = String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL));
   return {
     withClient: (fn) =>
-      runner.withClient(async (client) => {
+      runner.withClient(async (client, verwerfen) => {
         const { rows } = await client.query(FRISTEN_LESEN_SQL);
         await client.query(FRISTEN_SETZEN_SQL, [frist, frist]);
         try {
-          return await fn(client);
+          return await fn(client, verwerfen);
         } finally {
           await client.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
         }
@@ -397,10 +397,10 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
     }
   }
 
-  async function anrufLesen(client, id) {
+  async function anrufLesen(client, id, verwerfen) {
     const schluessel = await schluesselZu(client, id);
     if (!schluessel) return null;
-    return imMandantenArbeit(client, { tenantId: schluessel.tenantId }, async () => {
+    return imMandantenArbeit(client, { tenantId: schluessel.tenantId, verwerfen }, async () => {
       const rows = (await client.query(CALL_ZEILE_SQL, [schluessel.callId])).rows;
       return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
     });
@@ -410,7 +410,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
     try {
       const lesen = client ? { withClient: (fn) => fn(client) } : mitLesefrist(runner);
       if (!client) await aufAnlegenWarten(anrufAnlegen, id);
-      const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
+      const gelesen = await mitZeitgrenze(lesen, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
       if (!gelesen) {
         wache.austragenWennBestaetigt(id);
         return null;
@@ -426,7 +426,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
   const leseAnrufMitClient = (id, client) => leseAusDatenbank(id, client);
   const leseAnruf = (id) => leseAnrufMitClient(id);
   const leseAnrufUngebunden = (id) => leseAusDatenbank(id);
-  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch) => anrufLesen(frisch, id), nurFrist: true });
+  const leseAnrufOhneMeldung = (id) => mitZeitgrenze(runner, { arbeit: (frisch, verwerfen) => anrufLesen(frisch, id, verwerfen), nurFrist: true });
   const leseAnrufAusDatenbank = async (id) => {
     try {
       return await leseAnrufOhneMeldung(id);

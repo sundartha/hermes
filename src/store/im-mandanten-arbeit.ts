@@ -21,7 +21,10 @@ export async function imMandantenArbeit<Verbindungsart extends Verbindung, Ergeb
     await client.query("COMMIT");
     return ergebnis;
   } catch (fehler) {
-    await client.query("ROLLBACK").catch((rueckFehler: unknown) => verwerfen?.(rueckFehler));
+    await client.query("ROLLBACK").catch((rueckFehler: unknown) => {
+      console.error("[im-mandanten-arbeit] ROLLBACK fehlgeschlagen, Verbindung wird verworfen:", rueckFehler instanceof Error ? rueckFehler.message : rueckFehler);
+      verwerfen?.(rueckFehler);
+    });
     throw fehler;
   }
 }
