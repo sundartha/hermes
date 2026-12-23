@@ -912,6 +912,11 @@ function aboAbrechnungMethoden({ requireState, save, mandant }) {
       return schreibeAbo(tenantId, patch);
     },
     aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
+    async stripeKundeSetzenFallsLeer(tenantId, customerId) {
+      const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);
+      inKopieUebertragen(requireState, tenantId, { stripeCustomerId: felder.stripeCustomerId });
+      return felder.stripeCustomerId;
+    },
     tenantSubscription: (tenantId) => ops.tenantSubscription(requireState(), tenantId),
     findTenantBySubscription: (subscriptionId) =>
       ops.findTenantBySubscription(requireState(), subscriptionId),

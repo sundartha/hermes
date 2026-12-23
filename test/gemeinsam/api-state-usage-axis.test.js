@@ -6,11 +6,12 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundeAttrappe } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const PLATFORM_CAP_EUR_TEXT = "7.79";
 
 function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 350, calls: 3 }) {
-  return {
+  return mitAboGelesen({
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async () => 0,
@@ -26,7 +27,7 @@ function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 35
       periodCreditRevoked: false,
     }),
     getCalendar: () => [],
-  };
+  });
 }
 
 function makeConfig() {

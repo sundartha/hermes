@@ -7,6 +7,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { kundeAttrappe } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const MS_PER_SECOND = 1000;
 const PERIOD_END_SEC = Date.UTC(2026, 6, 15) / MS_PER_SECOND;
@@ -29,7 +30,7 @@ function seedQuotaState({ usedMinutes = 0 } = {}) {
 }
 
 function makeMockStore({ state, subscription = {} } = {}) {
-  return {
+  return mitAboGelesen({
     load: () => ({ ...state, calls: [], actionItems: [], notifications: [], numbers: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async (_tenantId, abIso) => state.gebuchtAb(abIso),
@@ -46,7 +47,7 @@ function makeMockStore({ state, subscription = {} } = {}) {
       ...subscription,
     }),
     getCalendar: () => [],
-  };
+  });
 }
 
 function makeConfig({ minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
