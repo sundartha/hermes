@@ -238,7 +238,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -489,17 +489,12 @@ function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anle
   };
 }
 
-function plattformBindungMethoden({ requireState, plattformNutzung }) {
+function plattformBindungMethoden({ plattformNutzung }) {
   return {
-    plattformBindungenNachladen: () => plattformNutzung.nachladen(requireState().platformNumberUse),
-    plattformBindungenSchreiben: () => plattformNutzung.schreiben(requireState().platformNumberUse),
-    async mitPlattformBindungen(arbeit) {
-      const spiegel = requireState().platformNumberUse;
-      await plattformNutzung.nachladen(spiegel);
-      const ergebnis = arbeit();
-      await plattformNutzung.schreiben(spiegel);
-      return ergebnis;
-    },
+    plattformBindungenLesen: () => plattformNutzung.lesen(),
+    plattformBindungenAbgleichen: (gewuenscht) => plattformNutzung.abgleichen(gewuenscht),
+    eigenePlattformBindungenSchliessen: (nummer) => plattformNutzung.eigeneSchliessen(nummer),
+    plattformBindungenWiederOeffnen: (ids) => plattformNutzung.wiederOeffnen(ids),
   };
 }
 
