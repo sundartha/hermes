@@ -1,83 +1,74 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  cancellationMailPending,
-  findTenant,
-  makeDefaultState,
-  registerTenant,
-  setCancellationMailPending,
-  tenantIdpSubject,
-  tenantsPendingCancellationMail,
-} from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const TENANT = "t_vermerk";
+const ANDERER = "t_vermerk_anderer";
 const UNBEKANNT = "t_unbekannt";
+const EINGANG = "2026-08-14T10:00:00.000Z";
+const SPAETERER_EINGANG = "2026-08-15T10:00:00.000Z";
+const OHNE_VERMERK = { pending: false, receivedAt: null, sprache: null };
 
-function freshTenantState() {
-  const zustand = makeDefaultState();
-  registerTenant(zustand, TENANT, { firstName: "Kunde", lastName: "N" });
-  return zustand;
+async function speicherMitKunden() {
+  const { store, runner } = await makePgTestStore();
+  await runner.withClient((c) =>
+    c.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', 'sub-123'), ($2, 'active', NULL)", [TENANT, ANDERER]),
+  );
+  await store.init();
+  return store;
 }
 
-test("tenantIdpSubject: liefert den Subject-Wert, sonst null (auch unbekannter Tenant)", () => {
-  const zustand = freshTenantState();
-  assert.equal(tenantIdpSubject(zustand, TENANT), null);
-  assert.equal(tenantIdpSubject(zustand, UNBEKANNT), null);
-  findTenant(zustand, TENANT).idpSubject = "sub-123";
-  assert.equal(tenantIdpSubject(zustand, TENANT), "sub-123");
+async function vermerk(store, tenantId = TENANT) {
+  const { pending, receivedAt, sprache } = await store.cancellationMailPending(tenantId);
+  return { pending, receivedAt: receivedAt && new Date(receivedAt).toISOString(), sprache };
+}
+
+test("Anmeldekonto zum Kunden: der gespeicherte Wert, ohne Konto und bei unbekanntem Kunden null", async () => {
+  const store = await speicherMitKunden();
+  assert.equal(store.tenantIdpSubject(TENANT), "sub-123");
+  assert.equal(store.tenantIdpSubject(ANDERER), null);
+  assert.equal(store.tenantIdpSubject(UNBEKANNT), null);
 });
 
-test("setCancellationMailPending: setzt nur die uebergebenen Felder, unbekannter Tenant -> null", () => {
-  const zustand = freshTenantState();
-  assert.equal(setCancellationMailPending(zustand, UNBEKANNT, { pending: true }), null);
-  const tenant = setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z" });
-  assert.equal(tenant.cancellationMailPending, true);
-  assert.equal(tenant.cancellationMailReceivedAt, "2026-08-14T10:00:00.000Z");
-  setCancellationMailPending(zustand, TENANT, { pending: false });
-  assert.equal(tenant.cancellationMailPending, false);
-  assert.equal(tenant.cancellationMailReceivedAt, "2026-08-14T10:00:00.000Z", "receivedAt bleibt");
-  setCancellationMailPending(zustand, TENANT, { receivedAt: "2026-08-15T10:00:00.000Z" });
-  assert.equal(tenant.cancellationMailPending, false, "pending bleibt");
-  assert.equal(tenant.cancellationMailReceivedAt, "2026-08-15T10:00:00.000Z");
-  setCancellationMailPending(zustand, TENANT);
-  assert.equal(tenant.cancellationMailReceivedAt, "2026-08-15T10:00:00.000Z");
+test("Vermerk zur Kündigungsmail: eine Teiländerung lässt die übrigen Angaben stehen, für einen unbekannten Kunden geht er nicht still verloren", async () => {
+  const store = await speicherMitKunden();
+  await assert.rejects(store.setCancellationMailPending(UNBEKANNT, { pending: true }), /Mandant nicht in der Datenbank/);
+
+  await store.setCancellationMailPending(TENANT, { pending: true, receivedAt: EINGANG });
+  assert.deepEqual(await vermerk(store), { pending: true, receivedAt: EINGANG, sprache: null });
+
+  await store.setCancellationMailPending(TENANT, { pending: false });
+  assert.deepEqual(await vermerk(store), { pending: false, receivedAt: EINGANG, sprache: null }, "der Eingang bleibt");
+
+  await store.setCancellationMailPending(TENANT, { receivedAt: SPAETERER_EINGANG });
+  assert.deepEqual(await vermerk(store), { pending: false, receivedAt: SPAETERER_EINGANG, sprache: null }, "erledigt bleibt erledigt");
+
+  await store.setCancellationMailPending(TENANT);
+  assert.deepEqual(await vermerk(store), { pending: false, receivedAt: SPAETERER_EINGANG, sprache: null });
 });
 
-test("cancellationMailPending: Standard false/null, sonst die gespeicherten Werte", () => {
-  const zustand = freshTenantState();
-  assert.deepEqual(
-    cancellationMailPending(zustand, UNBEKANNT),
-    { pending: false, receivedAt: null, sprache: null },
-    "ohne Vermerk keine Sprache",
-  );
-  assert.deepEqual(cancellationMailPending(zustand, TENANT), { pending: false, receivedAt: null, sprache: null });
-  setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z" });
-  assert.deepEqual(cancellationMailPending(zustand, TENANT), {
-    pending: true,
-    receivedAt: "2026-08-14T10:00:00.000Z",
-    sprache: null,
-  });
-  setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z", sprache: "de" });
-  assert.deepEqual(cancellationMailPending(zustand, TENANT), {
-    pending: true,
-    receivedAt: "2026-08-14T10:00:00.000Z",
-    sprache: "de",
-  });
-  setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z", sprache: "en" });
-  assert.deepEqual(cancellationMailPending(zustand, TENANT).sprache, "en");
-  setCancellationMailPending(zustand, TENANT, { pending: false });
-  assert.deepEqual(
-    cancellationMailPending(zustand, TENANT),
-    { pending: false, receivedAt: "2026-08-14T10:00:00.000Z", sprache: null },
-    "mit dem erledigten Versandauftrag verfällt die Sprache",
-  );
+test("Vermerk zur Kündigungsmail: ohne Eintrag leer, die Sprache gilt bis zum Versand und verfällt danach", async () => {
+  const store = await speicherMitKunden();
+  assert.deepEqual(await vermerk(store, UNBEKANNT), OHNE_VERMERK);
+  assert.deepEqual(await vermerk(store), OHNE_VERMERK);
+
+  for (const sprache of ["de", "en"]) {
+    await store.setCancellationMailPending(TENANT, { pending: true, receivedAt: EINGANG, sprache });
+    assert.deepEqual(await vermerk(store), { pending: true, receivedAt: EINGANG, sprache });
+  }
+
+  await store.setCancellationMailPending(TENANT, { pending: false });
+  assert.deepEqual(await vermerk(store), { pending: false, receivedAt: EINGANG, sprache: null });
 });
 
-test("tenantsPendingCancellationMail: nur Tenants mit ausstehender Kuendigungsmail", () => {
-  const zustand = freshTenantState();
-  registerTenant(zustand, "t_vermerk_anderer", { firstName: "Anderer", lastName: "N" });
-  assert.deepEqual(tenantsPendingCancellationMail(zustand), []);
-  setCancellationMailPending(zustand, TENANT, { pending: true });
-  assert.deepEqual(tenantsPendingCancellationMail(zustand).map((tenant) => tenant.id), [TENANT]);
+test("Offene Kündigungsmails: nur Kunden, deren Bestätigung noch aussteht", async () => {
+  const store = await speicherMitKunden();
+  assert.deepEqual(await store.tenantsPendingCancellationMail(), []);
+
+  await store.setCancellationMailPending(TENANT, { pending: true });
+  assert.deepEqual((await store.tenantsPendingCancellationMail()).map(({ id }) => id), [TENANT]);
+
+  await store.setCancellationMailPending(TENANT, { pending: false });
+  assert.deepEqual(await store.tenantsPendingCancellationMail(), []);
 });
