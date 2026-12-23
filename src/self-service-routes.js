@@ -5,7 +5,7 @@ import { createRateLimiter, createSameOriginGuard } from "./middleware.ts";
 import { config } from "./config.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
 import { promptLineRejection } from "./routes/_validation.ts";
-import { selfServicePatch, hasCardOnFile, lockedSelfServiceKeys } from "./self-service.js";
+import { selfServicePatch, lockedSelfServiceKeys } from "./self-service.js";
 import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
 import {
@@ -20,6 +20,7 @@ import {
   provisionAuditDetail,
   tenantQuotaView,
   statuszeileAusKopie,
+  hasCardOnFile,
 } from "./billing/eingang.ts";
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { nummerStatusText } from "./i18n/nummer-status-text.ts";

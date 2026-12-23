@@ -267,9 +267,7 @@
       "eingaenge": [
         "src/auth.js",
         "src/request-tenant.js",
-        "src/routes/_tenant.js",
-        "src/wiring/internal-only.ts",
-        "src/wiring/operator-routes.ts"
+        "src/routes/_tenant.js"
       ],
       "nutzt": ["telefonie", "elevenlabs"]
     },
@@ -390,16 +388,12 @@
     }
   ],
   "altlast": [
-    { "von": "abrechnung", "nach": "anmeldung" },
-    { "von": "abrechnung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "abrechnung" },
-    { "von": "anmeldung", "nach": "betrieb" },
     { "von": "anmeldung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "start" },
     { "von": "basis", "nach": "konfiguration" },
     { "von": "basis", "nach": "sperrdaten" },
     { "von": "konfiguration", "nach": "start" },
-    { "von": "posteingang", "nach": "anmeldung" },
     { "von": "posteingang", "nach": "anrufe" },
     { "von": "selbstbedienung", "nach": "betrieb" }
   ],

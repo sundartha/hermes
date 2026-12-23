@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { STATUS_PATH } from "../begriffe/betriebswege.ts";
 import { AUTH_FAILED_GRUND } from "../util.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
 import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
@@ -7,12 +8,10 @@ import { createRateLimiter } from "../middleware.ts";
 import { HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
 import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
-export const STATUS_PATH = "/intern/status";
 export const ANRUFE_KOPF = "x-hermes-anrufe";
 const STATUS_TOKEN_MIN_LENGTH = 32;
 const DATENBANK_FRIST_MS = 2000;
 const ABRUFE_PRO_MINUTE = 30;
-
 
 function statusSchluesselAbgewiesen(config, req, res) {
   const schluessel = {
