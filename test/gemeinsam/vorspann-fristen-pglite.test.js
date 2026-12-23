@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_vf_a";
@@ -27,11 +28,11 @@ for (const id of [A, B]) {
 async function zeileAnlegen(tenantId, callId, fristen = {}) {
   await kontext(tenantId);
   await db.query(
-    `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, frist_klingel_at, frist_wiedergabe_at, frist_el_bein_at)
-     VALUES ($1, $2, 'tok', 'satz', now() + interval '1 hour',
-       now() + $3::interval, now() + $4::interval, now() + $5::interval)`,
-    [callId, tenantId, fristen.klingel ?? null, fristen.wiedergabe ?? null, fristen.elBein ?? null],
+    `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at)
+     VALUES ($1, $2, 'tok', 'satz', now() + interval '1 hour')`,
+    [callId, tenantId],
   );
+  for (const [art, inZeit] of Object.entries(fristen)) await setzeFrist((text, werte) => db.query(text, werte), { callId, art, inZeit });
 }
 
 async function fristen(callId) {

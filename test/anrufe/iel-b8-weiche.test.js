@@ -51,6 +51,7 @@ import {
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall, starteAnbieterAttrappe } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -552,6 +553,7 @@ async function anrufSpaltenSetzen(srv, t, spalten) {
   const zuweisungen = namen.map((name, index) => `${name} = $${index + 2}`).join(", ");
   const { rows } = await srv.sql(`UPDATE call SET ${zuweisungen} WHERE id = $1 RETURNING id`, [id, ...Object.values(spalten)]);
   if (rows.length !== EINMAL) throw new Error(`Testaufbau: Anruf ${id} nicht bearbeitet`);
+  return id;
 }
 
 async function mitNeustart({ env, vorbereiten, bearbeiten = async () => {} }, run) {
@@ -729,7 +731,10 @@ test("IEL-B8-22: Neustart waehrend WARTET, abgelaufene Frist - Umleitung scheite
   const telnyx = await starteTelnyxAttrappe();
   const env2 = { ...EL_AN_ENV, TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "test", TELNYX_ACCOUNT_SID: "acc_b8", FRISTEN_TAKT_MS: "40" };
   const abgehobenAt = new Date(Date.now() - FRIST_UEBERSCHRITTEN_MS).toISOString();
-  const bearbeiten = (srv) => anrufSpaltenSetzen(srv, t, { answered_at: abgehobenAt, frist_uebergabe_at: abgehobenAt, instanz: null });
+  const bearbeiten = async (srv) => {
+    const callId = await anrufSpaltenSetzen(srv, t, { answered_at: abgehobenAt, instanz: null });
+    await setzeFrist(srv.sql, { callId, art: "uebergabe", um: abgehobenAt });
+  };
   try {
     await mitNeustart({ env: env2, vorbereiten: (srv) => incomingText(srv), bearbeiten }, async (srv) => {
       const { id } = await einzigerCall(srv, t);

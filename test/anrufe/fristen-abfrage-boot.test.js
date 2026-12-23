@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -44,24 +45,28 @@ async function datenbankAnlegen(storeHolen) {
   return db;
 }
 
-const imMandanten = (db, anweisung, parameter = []) =>
+const alsMandant = (db, arbeit) =>
   db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
-    return (await tx.query(anweisung, parameter)).rows;
+    return arbeit((anweisung, parameter) => tx.query(anweisung, parameter));
   });
+
+const imMandanten = (db, anweisung, parameter = []) => alsMandant(db, async (sql) => (await sql(anweisung, parameter)).rows);
 
 const fristVon = async (db, id) =>
   (await imMandanten(db, "SELECT (SELECT faellig_um FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage') AS frist, now() AS jetzt", [id]))[0];
 
 const fremderAnruf = (db, id) =>
-  imMandanten(
-    db,
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
-       elevenlabs_conversation_id, frist_abfrage_at)
-     VALUES ($1, $2, $3, 'inbound', 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-       'telnyx', 600, $4, now() - interval '1 minute')`,
-    [id, MANDANT, `tok_${id}`, `conv_${id}`],
-  );
+  alsMandant(db, async (sql) => {
+    await sql(
+      `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
+         elevenlabs_conversation_id)
+       VALUES ($1, $2, $3, 'inbound', 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+         'telnyx', 600, $4)`,
+      [id, MANDANT, `tok_${id}`, `conv_${id}`],
+    );
+    await setzeFrist(sql, { callId: id, art: "abfrage", inZeit: "-1 minute" });
+  });
 
 async function beenden(db, id) {
   await imMandanten(db, "UPDATE call SET status = 'completed' WHERE id = $1", [id]);
@@ -161,13 +166,7 @@ test("Kriterium 5: scheitert das Schreiben der Frist, steht der Fehler mit Anruf
 
 const frischFaellig = async (db, id) => {
   await imMandanten(db, "UPDATE call SET status = 'active' WHERE id = $1", [id]);
-  await imMandanten(
-    db,
-    `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
-       SELECT id, 'abfrage', tenant_id, now() - interval '1 minute', instanz FROM call WHERE id = $1
-     ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = NULL`,
-    [id],
-  );
+  await alsMandant(db, (sql) => setzeFrist(sql, { callId: id, art: "abfrage", inZeit: "-1 minute" }));
 };
 
 test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, startet der Boot-Takt bei erneut faelliger Frist genau eine zweite Abfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
