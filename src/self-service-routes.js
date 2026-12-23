@@ -11,6 +11,7 @@ import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
 import {
   startCheckoutWithStaleCustomerHeal,
   requirePublicUrl,
+  proWechselFuer,
   priceIdForPlan,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
@@ -135,7 +136,8 @@ const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
 const PORTAL_ZIEL_KUENDIGEN = "kuendigen";
-const PORTAL_ABFRAGE = z.object({ ziel: z.literal(PORTAL_ZIEL_KUENDIGEN).optional() });
+const PORTAL_ZIEL_PRO = "pro";
+const PORTAL_ABFRAGE = z.object({ ziel: z.enum([PORTAL_ZIEL_KUENDIGEN, PORTAL_ZIEL_PRO]).optional() });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
@@ -186,13 +188,20 @@ async function kuendbaresAbo(bereiche, tenant) {
   return laeuft && !cancelAtPeriodEnd ? subscriptionId : null;
 }
 
-async function legePortalSitzungAn({ bereiche, billing, config }, tenant, kuendigenAbo) {
+async function portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }) {
+  if (ziel === PORTAL_ZIEL_PRO) return proWechselFuer({ billing, config, customerId });
+  if (ziel !== PORTAL_ZIEL_KUENDIGEN) return null;
+  const abo = await kuendbaresAbo(bereiche, tenant);
+  return abo ? { abo } : null;
+}
+
+async function legePortalSitzungAn({ bereiche, billing, config }, tenant, ziel) {
   const { customerId } = await bereiche.konto.tenantStripe(tenant);
   if (!customerId) return null;
   return billing.createPortalSession({
     customerId,
     returnUrl: `${config.server.publicUrl.replace(/\/$/, "")}${PORTAL_RETURN}`,
-    kuendigenAbo,
+    ablauf: await portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }),
   });
 }
 
@@ -200,8 +209,7 @@ async function oeffneKundenportal({ bereiche, billing, config }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: PORTAL_ABFRAGE }, req.query);
   if (!abfrage || !requirePublicUrl(res, config)) return;
   const tenant = req.tenant.tenantId;
-  const kuendigenAbo = abfrage.ziel === PORTAL_ZIEL_KUENDIGEN ? await kuendbaresAbo(bereiche, tenant) : null;
-  const session = await legePortalSitzungAn({ bereiche, billing, config }, tenant, kuendigenAbo);
+  const session = await legePortalSitzungAn({ bereiche, billing, config }, tenant, abfrage.ziel);
   if (!session) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
   res.redirect(HTTP_SEE_OTHER, session.url);
 }
@@ -501,7 +509,7 @@ export function makeSelfServiceRoutes({
         const locale = seitenSprache(sprache);
         if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
         if (await hasActiveSubscription(store, tenant)) {
-          const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant, null);
+          const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
           if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
           audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
           return res.json({ url: portal.url });

@@ -187,6 +187,12 @@ Hermes legt das Portal nicht per API an.
    fehl): Das Abo zeigt bei Stripe weiter den alten Preis und `pending_update`;
    in Hermes bleibt der alte Tarif. Mit einer funktionierenden Karte gilt der neue
    Tarif mit der nächsten Meldung sofort.
+   Prüfschritt: In der App öffnet „Auf Pro wechseln“
+   (`/api/self-service/billing/portal?ziel=pro`) bei laufendem Starter-Abo direkt die
+   Bestätigungsseite mit anteiligem Betrag und führt danach zu `/app#abrechnung`.
+   Nach der fehlgeschlagenen Nachzahlung oben den Link noch einmal öffnen: Lehnt
+   Stripe die Sitzung ab, antwortet die App mit `502`, und „Abo verwalten“ bleibt
+   der Weg.
 4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
    „Invoice history“) einschalten.
    Prüfschritt: Karte wechseln, alte Rechnung öffnen.
@@ -199,7 +205,10 @@ Hermes legt das Portal nicht per API an.
 **Live-Bedingung:** Der Kündigungslink der App darf erst live gehen, wenn die
 Live-Konfiguration gespeichert ist. Prüfschritt: Im Live-Konto zeigt
 Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
-„Cancel subscriptions“ an. Die Live-Einstellungen setzt Antonio selbst.
+„Cancel subscriptions“ an. Dasselbe gilt für „Auf Pro wechseln“: Die
+Live-Konfiguration muss den Tarifwechsel eingeschaltet haben und den Pro-Preis zur
+Auswahl anbieten, sonst antwortet die App mit `502`. Die Live-Einstellungen setzt
+Antonio selbst.
 
 ## 12. Stripe Tax
 

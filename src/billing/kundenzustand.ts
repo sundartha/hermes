@@ -29,7 +29,7 @@ const TEXTFASSUNG = z.object({ sprache: TEXT_ODER_LEER, widerruf_beginn_text: TE
 const METADATEN = TEXTFASSUNG.nullish().catch(null);
 const PREIS = z.object({ id: z.string() });
 const PREIS_ODER_LEER = PREIS.nullish().catch(null);
-const POSTEN = z.object({ price: PREIS_ODER_LEER }).passthrough();
+const POSTEN = z.object({ id: TEXT_ODER_LEER, price: PREIS_ODER_LEER }).passthrough();
 const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
 const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
 const STRIPE_ABO = z
@@ -51,6 +51,7 @@ type StripeAbo = z.infer<typeof STRIPE_ABO>;
 export interface Kundenzustand {
   ergebnis: Zustand | (typeof ABGLEICH_ERGEBNIS)[keyof typeof ABGLEICH_ERGEBNIS];
   aboKennung: string | null;
+  postenKennung: string | null;
   planSlug: string | null;
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
@@ -70,6 +71,7 @@ interface Optionen {
 const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = []): Kundenzustand => ({
   ergebnis,
   aboKennung: null,
+  postenKennung: null,
   planSlug: null,
   currentPeriodStart: null,
   currentPeriodEnd: null,
@@ -101,12 +103,18 @@ const spracheDesAbos = (abo: StripeAbo): Kundenzustand["sprache"] => {
   return abo.metadata?.widerruf_beginn_text?.endsWith("-de") ? "de" : "en";
 };
 
+function einzigerPosten(abo: StripeAbo): string | null {
+  const posten = abo.items?.data ?? [];
+  return posten.length === 1 ? (posten[0]?.id ?? null) : null;
+}
+
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
   const periodenende = periode.currentPeriodEnd ?? null;
   return {
     ergebnis: ZUSTAND_JE_STATUS[abo.status] ?? ABGLEICH_ERGEBNIS.WEISS_NICHT,
     aboKennung: abo.id,
+    postenKennung: einzigerPosten(abo),
     planSlug,
     currentPeriodStart: periode.currentPeriodStart ?? null,
     currentPeriodEnd: periodenende,
