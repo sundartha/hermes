@@ -452,6 +452,7 @@ export {
   elevenLabsLookupCount,
   failNumber,
   kaufAufgeben,
+  setzeMonatspreis,
   kaufAufgegebenFuer,
   findNumber,
   hasPrunedSomething,

@@ -14,8 +14,10 @@ const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
 const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const ABLEHNUNG = "Testaufbau: Nummer gesperrt";
 const NUMMER_ANLEGEN = /^INSERT INTO number/;
+const STARTNUMMER_ANLEGEN = /^\s*INSERT\s+INTO\s+number\b/i;
 const NUMMER_AENDERN = /^\s*UPDATE\s+number\b/i;
 const ZEITGRENZE_MS = 120_000;
+const RUNDEN_NACH_DER_FRIST = 200;
 
 const db = await neuePglite();
 const haengende = [];
@@ -199,4 +201,31 @@ test("Haengt das Schreiben eines Trunk-Belegs, meldet der Sweep nach der Frist e
   assert.equal(zweiter.includes(SWEEP_FEHLER), false, zweiter.join(" | "));
   const { rows } = await db.query("SELECT el_inbound_trunk_zugang_fp AS fingerabdruck FROM number WHERE id = 'num_frist_beleg'");
   assert.deepEqual(rows, [{ fingerabdruck: SWEEP_FINGERABDRUCK }]);
+});
+
+test("Haengt das Anlegen der Startnummer, meldet es nach der Frist einen Fehler, die Verbindung wird verworfen, und der naechste Versuch legt Kunde und Nummer an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const tenantId = "t_frist_startnummer";
+  const e164 = "+12025558373";
+  const verworfen = () => freigaben.filter((meldung) => meldung !== null);
+  haengtBei = STARTNUMMER_ANLEGEN;
+  freigaben.length = 0;
+  t.after(haengenLoesen);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  const anlegen = ausgangVon(speicher.bootstrapTenant(e164, tenantId, "telnyx"));
+  await bisHaengt(t);
+  haengtBei = null;
+  t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs - 1);
+  await runde();
+  assert.equal(anlegen.stand, "offen");
+
+  t.mock.timers.tick(1);
+  for (let warten = 0; warten < RUNDEN_NACH_DER_FRIST && anlegen.stand === "offen"; warten += 1) await runde();
+  assert.notEqual(anlegen.stand, "offen", "nach Ablauf der Frist wartet das Anlegen nicht weiter");
+  assert.notEqual(anlegen.stand, "geschrieben");
+  assert.equal(verworfen().length, 1, "die haengende Verbindung geht nicht in den Pool zurueck");
+
+  await speicher.bootstrapTenant(e164, tenantId, "telnyx");
+  const { rows } = await db.query("SELECT e164, status FROM number WHERE tenant_id = $1", [tenantId]);
+  assert.deepEqual(rows, [{ e164, status: "active" }]);
 });

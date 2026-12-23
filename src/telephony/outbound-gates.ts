@@ -16,7 +16,13 @@ import { liesRestminuten } from "../billing/eingang.ts";
 import { deniedPrefix, isDenied } from "../begriffe/number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
-import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
+import {
+  HTTP_BAD_REQUEST,
+  HTTP_FORBIDDEN,
+  HTTP_PAYMENT_REQUIRED,
+  HTTP_SERVICE_UNAVAILABLE,
+  HTTP_TOO_MANY_REQUESTS,
+} from "../utils/http.ts";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR } from "../utils/timer.ts";
@@ -131,7 +137,7 @@ const liesSperre = async (store: Speicher, tenantId: string) => {
   return sperre;
 };
 
-const matchesPrefix = (to: string, codes: readonly string[]) => codes.includes("*") || codes.some((c) => to.startsWith(c));
+const matchesPrefix = (to: string, codes: readonly string[]) => codes.includes("*") || codes.some((code) => to.startsWith(code));
 const hourWindowStart = () => new Date(jetztMs() - MS_PER_HOUR).toISOString();
 
 export const isTrunkZeroFormatError = (to: string): boolean => !isDenied(to) && hasTrunkZeroAfterCountryCode(to);
@@ -228,23 +234,36 @@ interface Aufrufer {
   ctx: Kontext;
 }
 
-export function makeOutboundGates({
-  store,
-  config = defaultConfig,
-  requestTenant,
-  internalIdentity,
-  OWNER_ID,
-  TENANT_REJECT,
-}: Abhaengigkeiten): {
-  gates: Tor<Kontext, OffeneAblehnung>[];
-  callQuotaDenial: (ctx: Kontext, leser: Zaehlleser) => Promise<OffeneAblehnung | null>;
-} {
-  function countryGateAllowed(to: string, profile: Profil) {
-    if (!matchesPrefix(to, config.safety.allowedCountryCodes)) return false;
-    const p = profile.allowedCountryCodes;
-    return !p?.length || matchesPrefix(to, p);
-  }
+type SperreVon = (ctx: Kontext) => Promise<Sperre>;
+type Kontingentpruefung = (to: string, caller: Aufrufer, zaehle: Zaehlfunktion) => Promise<Fehlschlag | null>;
+type Nummernpruefung = (to: string, caller: Aufrufer) => Promise<Fehlschlag | null>;
+type EigeneNummern = WeakMap<Kontext, EigeneNummer | null | undefined>;
 
+interface Umgebung {
+  store: Speicher;
+  config: Konfiguration;
+}
+
+const ergaenze = (ctx: Kontext, felder: Partial<Kontext>): void => {
+  Object.assign(ctx, felder);
+};
+
+const deny = (status: number, body: { error: string }, audit: OffeneAblehnung["audit"] = null) => ({
+  status,
+  body,
+  audit,
+});
+
+function makeSperrLeser(store: Speicher): SperreVon {
+  const sperrenJeAnfrage = new WeakMap<object, Promise<Sperre>>();
+  return (ctx) => {
+    const sperre = sperrenJeAnfrage.get(ctx) ?? liesSperre(store, ctx.tenantId);
+    sperrenJeAnfrage.set(ctx, sperre);
+    return sperre;
+  };
+}
+
+function makeKontingentpruefung(config: Konfiguration): Kontingentpruefung {
   const perTargetWindowStart = () =>
     new Date(jetztMs() - config.safety.perTargetWindowMs).toISOString();
   async function tenantHourReached(profile: Profil, tenantId: string, zaehle: Zaehlfunktion) {
@@ -272,103 +291,78 @@ export function makeOutboundGates({
     );
   }
 
-  const sperrenJeAnfrage = new WeakMap<object, Promise<Sperre>>();
+  return async (to, caller, zaehle) => {
+    const { profile, tenantId, ctx } = caller;
+    if (await tenantHourReached(profile, tenantId, zaehle))
+      return { status: HTTP_TOO_MANY_REQUESTS, grund: "stundenlimit" };
+    if (await perTargetCapReached({ tenantId, to, kunde: ctx.kunde }, zaehle))
+      return { status: HTTP_TOO_MANY_REQUESTS, grund: "ziel_limit" };
+    return null;
+  };
+}
 
-  function sperreVon(ctx: Kontext) {
-    const sperre = sperrenJeAnfrage.get(ctx) ?? liesSperre(store, ctx.tenantId);
-    sperrenJeAnfrage.set(ctx, sperre);
-    return sperre;
-  }
-
-  async function kycGateError(ctx: Kontext): Promise<Fehlschlag | null> {
-    if ((await sperreVon(ctx)).kycReached(KYC_OUTBOUND_MIN)) return null;
-    return {
-      status: 403,
-      grund: "kyc",
-    };
+function makeNummernpruefung({
+  store,
+  config,
+  sperreVon,
+  callQuotaError,
+}: Umgebung & { sperreVon: SperreVon; callQuotaError: Kontingentpruefung }): Nummernpruefung {
+  function countryGateAllowed(to: string, profile: Profil) {
+    if (!matchesPrefix(to, config.safety.allowedCountryCodes)) return false;
+    const erlaubt = profile.allowedCountryCodes;
+    return !erlaubt?.length || matchesPrefix(to, erlaubt);
   }
 
   async function allowlistError(to: string, { profile, ctx }: Aufrufer): Promise<Fehlschlag | null> {
     const sperre = await sperreVon(ctx);
     if (sperre.inactive())
       return {
-        status: 403,
+        status: HTTP_FORBIDDEN,
         grund: "abo",
       };
     const aboZustand = sperre.aboZustand();
     if (aboZustand === KUNDENZUSTAND.ZAHLUNG_OFFEN || aboZustand === KUNDENZUSTAND.BEENDET)
       return {
-        status: 403,
+        status: HTTP_FORBIDDEN,
         grund: "abo",
       };
     if (profile.unrestricted) return null;
     if (profile.allowedNumbers?.includes(to)) return null;
     if (sperre.activeSubscriber(KYC_OUTBOUND_MIN)) return null;
     return {
-      status: 403,
+      status: HTTP_FORBIDDEN,
       grund: "allowlist",
     };
   }
 
-  async function callQuotaError(to: string, caller: Aufrufer, zaehle: Zaehlfunktion): Promise<Fehlschlag | null> {
-    const { profile, tenantId, ctx } = caller;
-    if (await tenantHourReached(profile, tenantId, zaehle))
-      return { status: 429, grund: "stundenlimit" };
-    if (await perTargetCapReached({ tenantId, to, kunde: ctx.kunde }, zaehle))
-      return { status: 429, grund: "ziel_limit" };
-    return null;
-  }
-
-  async function callQuotaDenial(ctx: Kontext, leser: Zaehlleser) {
-    const fehler = await callQuotaError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx }, leser.zaehleAusgehend);
-    return fehler ? quotaDenialOf(fehler, ctx) : null;
-  }
-
-  async function numberGateError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
+  return async (to, caller) => {
     const { profile } = caller;
     const denied = deniedPrefix(to);
     if (denied)
       return {
-        status: 403,
+        status: HTTP_FORBIDDEN,
         grund: "denylist",
         praefix: denied,
       };
-    if (!E164.test(to)) return { status: 400, grund: "format" };
+    if (!E164.test(to)) return { status: HTTP_BAD_REQUEST, grund: "format" };
     if (!countryGateAllowed(to, profile))
       return {
-        status: 403,
+        status: HTTP_FORBIDDEN,
         grund: "land",
       };
     return (await callQuotaError(to, caller, (sinceIso, filter) => store.countOutboundCallsSince(sinceIso, filter))) ?? (await allowlistError(to, caller));
-  }
+  };
+}
 
-  function outboundFrom(own: EigeneNummer | null | undefined) {
-    return own ? { fromNumber: own.e164, provider: own.provider, numberRecord: own } : null;
-  }
-
-  function originGateError(ctx: Kontext): Fehlschlag | null {
-    if (soldByPlatform(ctx.fromNumber)) return null;
-    const foreign = foreignOriginOnHomeCall({
-      to: ctx.to,
-      fromNumber: ctx.fromNumber,
-      tenantCountry: ctx.kunde.country,
-    });
-    if (!foreign) return null;
-    return {
-      status: 403,
-      grund: "herkunft",
-    };
-  }
-
-  const eigeneNummern = new WeakMap<Kontext, EigeneNummer | null | undefined>();
-
-  const deny = (status: number, body: { error: string }, audit: OffeneAblehnung["audit"] = null) => ({
-    status,
-    body,
-    audit,
-  });
-
-  const gates: Tor<Kontext, OffeneAblehnung>[] = [
+function identitaetsTore({
+  store,
+  config,
+  requestTenant,
+  internalIdentity,
+  OWNER_ID,
+  TENANT_REJECT,
+}: Required<Abhaengigkeiten>): Tor<Kontext, OffeneAblehnung>[] {
+  return [
     {
       name: "outbound_frozen",
       async run(ctx) {
@@ -384,8 +378,7 @@ export function makeOutboundGates({
       name: "resolve_identity",
       run(ctx) {
         const identity = internalIdentity(ctx.req);
-        ctx.requestedBy = identity ?? OWNER_ID;
-        ctx.tenantId = requestTenant(ctx.req);
+        ergaenze(ctx, { requestedBy: identity ?? OWNER_ID, tenantId: requestTenant(ctx.req) });
         return null;
       },
     },
@@ -394,7 +387,7 @@ export function makeOutboundGates({
       run(ctx) {
         if (ctx.tenantId !== TENANT_REJECT) return null;
         return deny(
-          403,
+          HTTP_FORBIDDEN,
           { error: "tenant_unbekannt" },
           denialAudit("tenant_unbekannt", ctx, ` requestedBy=${ctx.requestedBy}`),
         );
@@ -403,19 +396,26 @@ export function makeOutboundGates({
     {
       name: "kunde_lesen",
       async run(ctx) {
-        ctx.kunde = await store.kunde(ctx.tenantId);
+        ergaenze(ctx, { kunde: await store.kunde(ctx.tenantId) });
         return null;
       },
     },
+  ];
+}
+
+function zielTore(store: Speicher, eigeneNummern: EigeneNummern): Tor<Kontext, OffeneAblehnung>[] {
+  return [
     {
       name: "normalize_target",
       async run(ctx) {
         const eigene = await store.aktiveNummerVon(ctx.tenantId);
         eigeneNummern.set(ctx, eigene);
-        ctx.to = resolveDialTarget({
-          kunde: ctx.kunde,
-          to: ctx.to,
-          eigeneE164: eigene?.e164,
+        ergaenze(ctx, {
+          to: resolveDialTarget({
+            kunde: ctx.kunde,
+            to: ctx.to,
+            eigeneE164: eigene?.e164,
+          }),
         });
         return null;
       },
@@ -424,18 +424,22 @@ export function makeOutboundGates({
       name: "trunk_zero_normalized",
       run(ctx) {
         if (!isTrunkZeroFormatError(ctx.to)) return null;
-        return deny(400, { error: E164_FORMAT_ERROR });
+        return deny(HTTP_BAD_REQUEST, { error: E164_FORMAT_ERROR });
       },
     },
+  ];
+}
+
+function berechtigungsTore(sperreVon: SperreVon, numberGateError: Nummernpruefung): Tor<Kontext, OffeneAblehnung>[] {
+  return [
     {
       name: "kyc",
       async run(ctx) {
-        const e = await kycGateError(ctx);
-        if (!e) return null;
+        if ((await sperreVon(ctx)).kycReached(KYC_OUTBOUND_MIN)) return null;
         return deny(
-          e.status,
-          { error: e.grund },
-          denialAudit(e.grund, ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
+          HTTP_FORBIDDEN,
+          { error: "kyc" },
+          denialAudit("kyc", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },
     },
@@ -444,7 +448,7 @@ export function makeOutboundGates({
       run(ctx) {
         if (ctx.kunde.ownerName) return null;
         return deny(
-          403,
+          HTTP_FORBIDDEN,
           { error: "keine_identitaet" },
           denialAudit("keine_identitaet", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
@@ -453,24 +457,29 @@ export function makeOutboundGates({
     {
       name: "resolve_profile",
       run(ctx) {
-        ctx.profile = resolveProfileFrom(ctx.tenantId, ctx.kunde.profile);
+        ergaenze(ctx, { profile: resolveProfileFrom(ctx.tenantId, ctx.kunde.profile) });
         return null;
       },
     },
     {
       name: "number_gate",
       async run(ctx) {
-        const e = await numberGateError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
-        if (!e) return null;
-        if (e.status === 400) return deny(400, { error: E164_FORMAT_ERROR });
-        const praefix = e.praefix ? ` praefix=${e.praefix}` : "";
+        const fehler = await numberGateError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
+        if (!fehler) return null;
+        if (fehler.status === HTTP_BAD_REQUEST) return deny(HTTP_BAD_REQUEST, { error: E164_FORMAT_ERROR });
+        const praefix = fehler.praefix ? ` praefix=${fehler.praefix}` : "";
         return deny(
-          e.status,
-          { error: e.grund },
-          denialAudit(e.grund, ctx, `${praefix} requestedBy=${ctx.requestedBy}`),
+          fehler.status,
+          { error: fehler.grund },
+          denialAudit(fehler.grund, ctx, `${praefix} requestedBy=${ctx.requestedBy}`),
         );
       },
     },
+  ];
+}
+
+function eingabeTore(config: Konfiguration): Tor<Kontext, OffeneAblehnung>[] {
+  return [
     {
       name: "valid_text",
       run(ctx) {
@@ -479,43 +488,68 @@ export function makeOutboundGates({
           invalidText("briefing", ctx.b.briefing) ??
           invalidText("constraints", ctx.b.constraints);
         if (!err) return null;
-        return deny(400, eingabefehlerKoerper(err));
+        return deny(HTTP_BAD_REQUEST, eingabefehlerKoerper(err));
       },
     },
     {
       name: "valid_mandate",
       run(ctx) {
-        const r = validateMandate(ctx.b.mandate);
-        if (r.error) return deny(400, eingabefehlerKoerper(r.error));
-        ctx.mandate = r.value;
+        const geprueft = validateMandate(ctx.b.mandate);
+        if (geprueft.error) return deny(HTTP_BAD_REQUEST, eingabefehlerKoerper(geprueft.error));
+        ergaenze(ctx, { mandate: geprueft.value });
         return null;
       },
     },
     {
       name: "assistant_context",
       run(ctx) {
-        ctx.context = null;
+        ergaenze(ctx, { context: null });
         if (!config.tenancy.assistantContextEnabled) return null;
-        const r = validateAssistantContext(ctx.b.context);
-        if (r.error) return deny(400, eingabefehlerKoerper(r.error));
-        ctx.context = r.value;
+        const geprueft = validateAssistantContext(ctx.b.context);
+        if (geprueft.error) return deny(HTTP_BAD_REQUEST, eingabefehlerKoerper(geprueft.error));
+        ergaenze(ctx, { context: geprueft.value });
         return null;
       },
     },
+  ];
+}
+
+function outboundFrom(own: EigeneNummer | null | undefined) {
+  return own ? { fromNumber: own.e164, provider: own.provider, numberRecord: own } : null;
+}
+
+function originGateError(ctx: Kontext): Fehlschlag | null {
+  if (soldByPlatform(ctx.fromNumber)) return null;
+  const foreign = foreignOriginOnHomeCall({
+    to: ctx.to,
+    fromNumber: ctx.fromNumber,
+    tenantCountry: ctx.kunde.country,
+  });
+  if (!foreign) return null;
+  return {
+    status: HTTP_FORBIDDEN,
+    grund: "herkunft",
+  };
+}
+
+function abschlussTore({ store, config }: Umgebung, eigeneNummern: EigeneNummern): Tor<Kontext, OffeneAblehnung>[] {
+  return [
     {
       name: "resolve_outbound",
       run(ctx) {
-        const o = outboundFrom(eigeneNummern.get(ctx));
-        if (!o) {
+        const absender = outboundFrom(eigeneNummern.get(ctx));
+        if (!absender) {
           return deny(
-            403,
+            HTTP_FORBIDDEN,
             { error: "keine_tenant_nummer" },
             denialAudit("keine_tenant_nummer", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
           );
         }
-        ctx.fromNumber = o.fromNumber;
-        ctx.outboundProvider = o.provider;
-        ctx.numberRecord = o.numberRecord;
+        ergaenze(ctx, {
+          fromNumber: absender.fromNumber,
+          outboundProvider: absender.provider,
+          numberRecord: absender.numberRecord,
+        });
         const originError = originGateError(ctx);
         if (!originError) return null;
         return deny(
@@ -537,12 +571,42 @@ export function makeOutboundGates({
         });
         if (rest > 0) return null;
         return deny(
-          402,
+          HTTP_PAYMENT_REQUIRED,
           { error: "minutes" },
           denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`),
         );
       },
     },
+  ];
+}
+
+export function makeOutboundGates({
+  store,
+  config = defaultConfig,
+  requestTenant,
+  internalIdentity,
+  OWNER_ID,
+  TENANT_REJECT,
+}: Abhaengigkeiten): {
+  gates: Tor<Kontext, OffeneAblehnung>[];
+  callQuotaDenial: (ctx: Kontext, leser: Zaehlleser) => Promise<OffeneAblehnung | null>;
+} {
+  const sperreVon = makeSperrLeser(store);
+  const callQuotaError = makeKontingentpruefung(config);
+  const numberGateError = makeNummernpruefung({ store, config, sperreVon, callQuotaError });
+  const eigeneNummern: EigeneNummern = new WeakMap();
+
+  async function callQuotaDenial(ctx: Kontext, leser: Zaehlleser) {
+    const fehler = await callQuotaError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx }, leser.zaehleAusgehend);
+    return fehler ? quotaDenialOf(fehler, ctx) : null;
+  }
+
+  const gates = [
+    ...identitaetsTore({ store, config, requestTenant, internalIdentity, OWNER_ID, TENANT_REJECT }),
+    ...zielTore(store, eigeneNummern),
+    ...berechtigungsTore(sperreVon, numberGateError),
+    ...eingabeTore(config),
+    ...abschlussTore({ store, config }, eigeneNummern),
   ];
 
   if (gates.length !== GATE_CHAIN_LENGTH)
