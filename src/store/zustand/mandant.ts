@@ -234,6 +234,14 @@ export function findTenantByCustomer(state: MandantZustand, customerId: Kennung)
   return state.tenants.find((tenant) => tenant.stripeCustomerId === customerId) ?? null;
 }
 
+export function bestandsKundennummern(state: Pick<MandantZustand, "tenants">): string[] {
+  const offen = state.tenants.filter(
+    ({ status, stripeAboZustand }) =>
+      status === TENANT_STATUS.ACTIVE && (!stripeAboZustand || stripeAboZustand === KUNDENZUSTAND.ZAHLUNG_OFFEN),
+  );
+  return [...new Set(offen.flatMap(({ stripeCustomerId }) => (stripeCustomerId ? [stripeCustomerId] : [])))];
+}
+
 export function tenantExists(state: MandantZustand, tenantId: string): boolean {
   return findTenant(state, tenantId) !== null;
 }
