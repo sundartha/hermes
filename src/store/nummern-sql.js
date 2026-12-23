@@ -1,5 +1,9 @@
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
+import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
+import { normNum } from "../begriffe/rufnummern.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
+import { newId } from "./zustand/grundlagen.js";
+import { startnummer, swapKey } from "./zustand/nummern.ts";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
@@ -41,6 +45,19 @@ const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_a
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
+const AKTIVE_SPERREN_SQL = `SELECT id FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' FOR UPDATE`;
+const SPUR_LESEN_SQL = `SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}' AND idempotency_key = $2`;
+const SPUR_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at)
+  VALUES ($1, $2, $3, '${NUMBER_SWAP_JOB}', '${PROVISIONING_JOB_STATUS.DONE}', $4, 1, $5)`;
+const REGISTRIERUNG_SQL = `UPDATE number SET provider_agent_phone_number_id = $3
+  WHERE tenant_id = $1 AND id = $2 AND provider_agent_phone_number_id IS NULL RETURNING *`;
+
+export const ERSATZ_GRUND = Object.freeze({
+  ALTE_NICHT_AKTIV: "alte_nummer_nicht_aktiv",
+  NEUE_NICHT_AKTIV: "neue_nummer_nicht_aktiv",
+  ANDERER_ERSATZ: "andere_ersatz_spur",
+  KEINE_SPUR: "keine_spur",
+});
 
 async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
   await client.query("BEGIN");
@@ -50,7 +67,7 @@ async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
     const { rows } = await client.query(SPERRE_SQL, [tenantId]);
     if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
     const ergebnis = await arbeit();
-    await client.query("COMMIT");
+    await client.query(ergebnis?.ok === false ? "ROLLBACK" : "COMMIT");
     return ergebnis;
   } catch (fehler) {
     await client.query("ROLLBACK").catch(() => {});
@@ -86,6 +103,47 @@ async function startnummerAnlegen(client, { tenantId, number, kycStufe }) {
   const werte = number && [number.id, tenantId, number.e164, number.provider, number.status, number.country];
   const zeile = werte ? (await client.query(STARTNUMMER_SQL, werte)).rows[0] : null;
   return { kycLevel: kunde?.kyc_level ?? null, zeile };
+}
+
+async function aktiveSperren(client, tenantId, e164) {
+  const { rows } = await client.query(AKTIVE_SPERREN_SQL, [tenantId, normNum(e164)]);
+  return rows[0]?.id ?? null;
+}
+
+async function spurLesen(client, tenantId, alteNummerId) {
+  const { rows } = await client.query(SPUR_LESEN_SQL, [tenantId, swapKey(alteNummerId)]);
+  return rows[0] ?? null;
+}
+
+async function ersatzSpurEintragen(client, { e164, alteE164, tenantId, provider }) {
+  const alt = await aktiveSperren(client, tenantId, alteE164);
+  if (!alt) return { ok: false, grund: ERSATZ_GRUND.ALTE_NICHT_AKTIV };
+  await startnummerAnlegen(client, { tenantId, number: startnummer(e164, { tenantId, provider }) });
+  const neu = await aktiveSperren(client, tenantId, e164);
+  if (!neu) return { ok: false, grund: ERSATZ_GRUND.NEUE_NICHT_AKTIV };
+  const spur = await spurLesen(client, tenantId, alt);
+  if (spur) return spur.number_id === neu ? { ok: true } : { ok: false, grund: ERSATZ_GRUND.ANDERER_ERSATZ };
+  await client.query(SPUR_SQL, [newId("job"), tenantId, neu, swapKey(alt), jetztDatum().toISOString()]);
+  return { ok: true };
+}
+
+async function ersatzSpurEntfernen(client, { e164, alteE164, tenantId }) {
+  const alt = await aktiveSperren(client, tenantId, alteE164);
+  if (!alt) return { ok: false, grund: ERSATZ_GRUND.ALTE_NICHT_AKTIV };
+  const neu = await aktiveSperren(client, tenantId, e164);
+  const spur = await spurLesen(client, tenantId, alt);
+  if (!spur) return neu ? { ok: true } : { ok: false, grund: ERSATZ_GRUND.KEINE_SPUR };
+  if (spur.number_id !== neu) return { ok: false, grund: ERSATZ_GRUND.ANDERER_ERSATZ };
+  await client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, spur.id]);
+  return { ok: true };
+}
+
+async function registrierungEintragen(client, { tenantId, numberId, phoneNumberId }) {
+  const { rows } = await client.query(REGISTRIERUNG_SQL, [tenantId, numberId, phoneNumberId]);
+  if (rows[0]) return rows[0];
+  const { rows: vorhandene } = await client.query(NUMMER_ZUM_AUFTRAG_SQL, [tenantId, numberId]);
+  if (!vorhandene[0]) throw new Error(`Registrierung ohne Nummer: number=${numberId}`);
+  return vorhandene[0];
 }
 
 async function auftragAnlegen(client, kennung, eingabe) {
@@ -240,6 +298,12 @@ export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeile
       );
       return { kycLevel, nummer: zeile ? zeileZuNummer(zeile) : null };
     },
+    ersatzSpurEintragen: (eingabe) => unterSperre(eingabe.tenantId, (client) => ersatzSpurEintragen(client, eingabe)),
+    ersatzSpurEntfernen: (eingabe) => unterSperre(eingabe.tenantId, (client) => ersatzSpurEntfernen(client, eingabe)),
+    registrierungEintragen: async (eingabe) =>
+      zeileZuNummer(
+        await schreiben((client) => imMandanten(client, eingabe.tenantId, () => registrierungEintragen(client, eingabe))),
+      ),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),

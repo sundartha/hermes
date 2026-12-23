@@ -4,7 +4,6 @@ import { test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { ersatzSpurEntfernen } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -12,9 +11,7 @@ import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_zeilen_zwei";
 const E164 = "+12025550178";
-const ALT = "+12025550179";
 const NEU = "+12025550180";
-const LEER = { numbers: [], provisioningJobs: [] };
 const NUMMERN = "SELECT id, e164, status FROM number ORDER BY id";
 const AUFTRAEGE = "SELECT id, kind, idempotency_key FROM provisioning_job ORDER BY id";
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
@@ -161,22 +158,6 @@ test("Eine nach dem Anlegen zurueckgegebene Nummer verschwindet auch aus der Dat
   assert.equal((await lesen(db, NUMMERN)).length, 1);
   await eingang.nummerEntfernen({ tenantId: MANDANT, numberId: "num_zurueck" });
   assert.deepEqual(await lesen(db, NUMMERN), []);
-});
-
-test("Entfernt eine Instanz die Ersatz-Spur, ist der Auftrag in der Datenbank weg und die Nummern bleiben", async () => {
-  const db = await aufbau();
-  await kontext(db);
-  await db.query("INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_alt', $1, $2, 'telnyx', 'active'), ('num_neu', $1, $3, 'telnyx', 'active')", [MANDANT, ALT, NEU]);
-  await db.query("INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at) VALUES ('job_spur', $1, 'num_neu', 'number_swap', 'done', 'tausch_num_alt', 1, now()), ('job_fremd', $1, 'num_alt', 'provision_number', 'done', 'provision_num_alt', 1, now())", [MANDANT]);
-  const b = await neueInstanz(db);
-  const ergebnis = ersatzSpurEntfernen(b.load(), { e164: NEU, alteE164: ALT, tenantId: MANDANT });
-  assert.deepEqual(ergebnis, { ok: true, geaendert: true, auftragId: "job_spur" });
-  await b.nummernSql().auftragEntfernen({ tenantId: MANDANT, jobId: ergebnis.auftragId });
-  b.save();
-  await b.drainFlushes();
-  assert.deepEqual((await lesen(db, AUFTRAEGE)).map((zeile) => zeile.id), ["job_fremd"]);
-  assert.deepEqual((await lesen(db, NUMMERN)).map((zeile) => zeile.id), ["num_alt", "num_neu"]);
-  assert.deepEqual(ersatzSpurEntfernen(LEER, { e164: NEU, alteE164: ALT, tenantId: MANDANT }), { ok: false, grund: "alte_nummer_nicht_aktiv" });
 });
 
 test("Scheitert das Pruefen der Nummern, steht der Grund im Log und weder Kopie noch Datenbank haben eine Nummer", async (t) => {

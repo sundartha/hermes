@@ -533,7 +533,6 @@
     "src/store/anrufstart-marker.js",
     "src/store/bereiche.js",
     "src/store/einstellungen-sql.js",
-    "src/store/ersatz-spur.js",
     "src/store/fristen-sql.js",
     "src/store/greeting-notice-migration.js",
     "src/store/instanz-besitz.js",

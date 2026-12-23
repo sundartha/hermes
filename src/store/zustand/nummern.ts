@@ -663,25 +663,6 @@ export function startnummer(
   };
 }
 
-export function bootstrapNummerAnlegen(
-  state: MitNummern,
-  e164: string,
-  vorgabe: { tenantId: string; provider?: string; country?: string },
-): void {
-  const nummer = startnummer(e164, vorgabe);
-  if (!nummer || state.numbers.some((number) => number.e164 === nummer.e164)) return;
-  state.numbers.push(nummer);
-}
-
-export function bootstrapNummerAusKonfigAnlegen(
-  state: MitNummern,
-  e164: string,
-  { tenantId, provider }: { tenantId: string; provider: string },
-): void {
-  if (!Object.values<string>(PROVIDER).includes(provider)) return;
-  bootstrapNummerAnlegen(state, e164, { tenantId, provider });
-}
-
 export function provisioningJobMarkieren(
   state: MitJobs,
   jobId: string,
