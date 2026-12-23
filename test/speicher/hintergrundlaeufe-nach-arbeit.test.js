@@ -903,3 +903,34 @@ test("Aufbewahrung: keine Zeile wird vor ihrer Grenze gelöscht, auch nicht 1 ms
   assert.deepEqual(await bestandVon(welt, A), { anrufe: [], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 });
   assert.deepEqual(await bestandVon(welt, B), { anrufe: [], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 });
 });
+
+test("Aufbewahrung: ein Diagnose-Transkript, das erst nach dem Ende des Anrufs und nach einem Lauf ankommt, wird nach seiner Frist trotzdem gelöscht", async () => {
+  steuereTestUhr({ art: "anhalten" });
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  await aufbewahren(welt);
+  const A = kunde(7);
+  await jetztBeendeterAnruf(welt, A, { diagnostic: true });
+  zeitVergeht((DIAGNOSE_TAGE + 1) * TAG_MS);
+  const spaet = welt.store.createCall({
+    direction: "outbound", from: welt.naechsterAbsender(), to: ZIEL, goal: "Test 8322", tenantId: A, provider: "telnyx", diagnostic: true,
+  });
+  await welt.store.persistCall(spaet.id);
+  await welt.store.endCallRecord(spaet.id);
+
+  assert.deepEqual(
+    geloescht((await aufbewahren(welt)).ergebnis),
+    { ...nichtsGeloescht, diagnosticTranscripts: 1 },
+    "der Lauf löscht das Transkript des älteren Diagnoseanrufs; der gerade beendete hat noch keins",
+  );
+  await welt.store.addTranscript(spaet.id, "agent", "Diagnose-Satz, vom Anbieter nachgeliefert");
+  assert.equal((await bestandVon(welt, A)).transkripte, 1, "das nachgelieferte Transkript ist angekommen");
+  assert.deepEqual(geloescht((await aufbewahren(welt)).ergebnis), nichtsGeloescht, "innerhalb der Frist bleibt es");
+
+  zeitVergeht((DIAGNOSE_TAGE + 1) * TAG_MS);
+  assert.deepEqual(
+    geloescht((await aufbewahren(welt)).ergebnis),
+    { ...nichtsGeloescht, diagnosticTranscripts: 1 },
+    "nach seiner Frist löscht der Lauf das nachgelieferte Transkript, obwohl es nach dem letzten Lauf kam",
+  );
+  assert.equal((await bestandVon(welt, A)).transkripte, 0, "von A ist kein Diagnose-Transkript mehr da");
+});
