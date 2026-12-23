@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { provisionNumber, type KaufNummer, type KaufSchreiben } from "./onboarding.ts";
+import { provisionNumber, richteNummerEin, type KaufNummer, type KaufSchreiben } from "./onboarding.ts";
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { KAUF_LAEUFT_STATUS } from "../begriffe/nummern-vergabe.ts";
 
@@ -27,7 +27,9 @@ type ProvisionDepsMitOpts = ProvisionDeps & {
   opts: Omit<ProvisionAuftrag, "number" | "lauf">;
 };
 
-type ProvisionErgebnis = { skipped: true; status: string | null } | { number: KaufNummer };
+type ProvisionErgebnis =
+  | { skipped: true; status: string | null; registrierungOffen?: boolean }
+  | { number: KaufNummer; registrierungOffen: boolean };
 
 export async function mitKaufAnspruch<T>(
   nummernkauf: Nummernkauf,
@@ -43,18 +45,24 @@ export async function mitKaufAnspruch<T>(
   }
 }
 
+async function ohneKauf(nummernkauf: Nummernkauf, deps: ProvisionDeps, number: KaufNummer | null): Promise<ProvisionErgebnis> {
+  const status = number?.status ?? null;
+  if (!number || status !== NUMBER_STATUS.ACTIVE || number.providerAgentPhoneNumberId) return { skipped: true, status };
+  const { registrierungOffen } = await richteNummerEin(nummernkauf, deps, number);
+  return { skipped: true, status, ...(registrierungOffen && { registrierungOffen }) };
+}
+
 export async function handleProvisionJob(
   nummernkauf: Nummernkauf,
   job: ProvisionJob,
   { opts, number, ...deps }: ProvisionDepsMitOpts,
 ): Promise<ProvisionErgebnis> {
   const { numberId } = job.payload;
-  if (number?.status !== NUMBER_STATUS.PROVISIONING)
-    return { skipped: true, status: number?.status ?? null };
+  if (number?.status !== NUMBER_STATUS.PROVISIONING) return ohneKauf(nummernkauf, deps, number);
   const ergebnis = await mitKaufAnspruch(nummernkauf, { tenantId: number.tenantId, numberId }, (lauf) =>
     provisionNumber(nummernkauf, deps, { number, lauf, ...opts }),
   );
   if ("skipped" in ergebnis) return ergebnis;
-  if (ergebnis.status !== NUMBER_STATUS.ACTIVE) return { skipped: true, status: ergebnis.status };
-  return { number: ergebnis };
+  if (ergebnis.number.status !== NUMBER_STATUS.ACTIVE) return { skipped: true, status: ergebnis.number.status };
+  return ergebnis;
 }
