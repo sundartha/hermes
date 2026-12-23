@@ -78,6 +78,8 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, schon Testkunden da sind (dann erst `loeschen`) oder die Datenbank die Größengrenze erreicht hat. Die Zusammenfassung nennt Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
 
+Jeder Teil belegt Staging (Gruppe `staging-belegt`), Deploys warten bis zu seinem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
+
 ## `GET /ersatz/pfade`
 
 Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.
