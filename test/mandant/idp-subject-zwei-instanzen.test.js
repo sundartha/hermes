@@ -95,7 +95,7 @@ test("Kriterium 1: die idp_subject von A steht nach den letzten Flushs beider In
 
   assert.equal(await gespeichert(tenant), sub);
   const neu = await instanz(runnerFuer(gemeinsam));
-  assert.equal(neu.resolveTenant(sub), tenant);
+  assert.equal(await neu.mandantZuAnmeldung(sub), tenant);
 });
 
 test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt die idp_subject nicht zurück", async () => {

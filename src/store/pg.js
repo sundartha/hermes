@@ -869,6 +869,7 @@ function aboAbrechnungMethoden({ requireState, mandant }) {
       return schreibeAbo(tenantId, patch);
     },
     aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
+    mandantZuAnmeldung: (sub) => mandant.mandantZuAnmeldung(sub),
     async stripeKundeSetzenFallsLeer(tenantId, customerId) {
       const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);
       inKopieUebertragen(requireState, tenantId, { stripeCustomerId: felder.stripeCustomerId });
@@ -1069,8 +1070,6 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, a
     updateSettings: (tenantId, patch) => kunde.einstellungenAendern(tenantId, patch),
 
     resolveProfile: async (tenantId) => resolveProfileFrom(tenantId, (await kunde.lesenOderRueckfall(tenantId)).profile),
-    resolveTenant: (idpSubject) => ops.resolveTenant(requireState(), idpSubject),
-    bindSubToTenant: (sub, tenantId) => ops.bindSubToTenant(requireState(), sub, tenantId),
 
     ensureTenant: (tenantId) => ensureTenantLaden({ requireState, runner, anleger }, tenantId),
     setProfile: (tenantId, patch) => kunde.profilAendern(tenantId, patch),
@@ -1108,13 +1107,7 @@ async function hydrate(client) {
   for (const tenant of state.tenants) {
     await hydrateTenant(client, state, tenant.id);
   }
-  await hydrateSubIndex(client, state);
   return state;
-}
-
-async function hydrateSubIndex(client, state) {
-  const rows = (await client.query(`SELECT sub, tenant_id FROM account`)).rows;
-  for (const r of rows) ops.bindSubToTenant(state, r.sub, r.tenant_id);
 }
 
 const TENANT_COLUMNS =

@@ -79,10 +79,6 @@ import {
   provisioningJobMarkieren,
 } from "./zustand/nummern.ts";
 export {
-  bindSubToTenant,
-  resolveTenant,
-} from "./zustand/einstellungen.ts";
-export {
   tenantHasLiveNumber,
   startnummer,
   requestNumber,
@@ -143,7 +139,6 @@ export function makeDefaultState() {
     provisioningJobs: [],
     callCostEvidence: [],
     reservations: {},
-    subIndex: {},
   };
 }
 

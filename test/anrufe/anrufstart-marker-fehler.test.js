@@ -5,6 +5,7 @@ import * as auftragsModul from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const { ANRUFSTART_AUSGANG, ANRUFSTART_GRUND, makeAnrufstartAuftrag } = auftragsModul;
 
@@ -141,6 +142,7 @@ test("Anrufstart ohne Orchestrator: bei voller Plattform antwortet POST /api/cal
     callQuotaDenial: () => null,
     requestTenant: () => MANDANT,
     requireTenant: () => MANDANT,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     vorspannAblauf: { pruefe: async () => ({}), waehle: async (a) => gewaehlt.push(a) },
   });
   const antwort = await abrufMitFrist(`${basis}/api/calls`, {

@@ -20,7 +20,6 @@ const baseConfig = webLoginBasisKonfiguration("https://api.workos.test");
 
 const fakeStore = {
   ensureTenant() {},
-  bindSubToTenant() {},
   withStoreLock: async (fn) => fn(),
   load: () => ({}),
   save() {},

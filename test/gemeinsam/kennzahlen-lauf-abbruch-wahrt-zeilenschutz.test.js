@@ -42,7 +42,7 @@ test("B2: nach einem durch die Frist abgebrochenen Lauf enthält der Portal-Stat
   const hermes = laufendesHermes();
   const { sessionCookie } = await hermes.anmelden();
   const store = await import("../../src/store.js");
-  const kundeA = store.resolveTenant(LOGIN_SUB);
+  const kundeA = await store.mandantZuAnmeldung(LOGIN_SUB);
   await hermes.db.query("UPDATE tenant SET status = 'active' WHERE id = $1", [kundeA]);
   await hermes.db.query("INSERT INTO tenant (id, status) VALUES ('tenant_kunde_b', 'active')");
   await anrufFuer(hermes.db, kundeA, "call_kunde_a");

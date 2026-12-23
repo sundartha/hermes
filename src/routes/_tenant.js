@@ -1,5 +1,5 @@
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { HTTP_FORBIDDEN, antworteFehler } from "../utils/http.ts";
+import { HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
 import { isLocalSocket, isTrustedLocalCaller } from "../utils/vertrauter-aufruf.ts";
 
 export { isLocalSocket, isTrustedLocalCaller };
@@ -24,16 +24,34 @@ export const operatorChannelTenant = (req) =>
 
 export const tenantOwnsCall = (call, tenant) => call.tenantId === tenant;
 
+const aufgeloest = new WeakMap();
+
+const anmeldungVon = (req) => {
+  const sub = req.auth ? req.auth.sub : null;
+  const internal = req.auth ? null : internalIdentity(req);
+  return sub || internal || null;
+};
+
 export function makeTenantResolver({ store }) {
+  async function mandantAufloesen(req, res, next) {
+    if (req.tenant || internalTenant(req)) return next();
+    const anmeldung = anmeldungVon(req);
+    if (!anmeldung) return next();
+    try {
+      aufgeloest.set(req, (await store.mandantZuAnmeldung(anmeldung)) || null);
+    } catch (fehler) {
+      console.error("[mandant] Anmeldung nicht aufgeloest:", fehler?.name || "Fehler");
+      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "tenant_lookup_failed" });
+    }
+    return next();
+  }
+
   function requestTenant(req) {
     if (req.tenant) return req.tenant.tenantId || TENANT_REJECT;
     const forwarded = internalTenant(req);
     if (forwarded) return forwarded;
-    const sub = req.auth ? req.auth.sub : null;
-    const internal = req.auth ? null : internalIdentity(req);
-    if (!req.auth && !internal) return operatorChannelTenant(req);
-    const tenantId = store.resolveTenant(sub || internal);
-    return tenantId || TENANT_REJECT;
+    if (!anmeldungVon(req)) return req.auth ? TENANT_REJECT : operatorChannelTenant(req);
+    return aufgeloest.get(req) || TENANT_REJECT;
   }
 
   function requireTenant(req, res) {
@@ -46,6 +64,7 @@ export function makeTenantResolver({ store }) {
   }
 
   return {
+    mandantAufloesen,
     isLocalSocket,
     internalIdentity,
     internalTenant,
@@ -61,6 +80,6 @@ export function makeTenantResolver({ store }) {
 export const createTenantResolver = makeTenantResolver;
 
 export function makeRequestTenant(store) {
-  const { requestTenant, requireTenant } = makeTenantResolver({ store });
-  return { requestTenant, requireTenant };
+  const { requestTenant, requireTenant, mandantAufloesen } = makeTenantResolver({ store });
+  return { requestTenant, requireTenant, mandantAufloesen };
 }

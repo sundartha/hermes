@@ -7,7 +7,6 @@ import {
   mandantenAbruf,
   postgresVorhanden,
   seedeMandant,
-  sperreDatenbank,
   starteHermesAufEchtemPostgres,
 } from "../anrufe/hermes-mit-postgres.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -71,11 +70,15 @@ test("CONSULT-POLL-B-2: Poll auf Instanz B: anderer Mandant bekommt 404", async 
   });
 });
 
-test("CONSULT-POLL-B-3: Poll auf Instanz B: Lesefehler liefert weder done noch 404", async (t) => {
+test("CONSULT-POLL-B-3: Poll auf Instanz B: Lesefehler der Anruf-Tabelle bei lesbarer Anmeldung liefert weder done noch 404", async (t) => {
   await mitZweiInstanzen(t, async ({ b, db, sql }) => {
     await legeAnrufAn(sql, "completed");
-    await sperreDatenbank(sql, db);
-    const antwort = await mandantenAbruf(b, MANDANT_M.sub).hole(`/api/calls/${CALL_ID}/consult`);
-    assert.equal(antwort.status, HTTP_SERVER_ERROR);
+    await sql(`REVOKE SELECT ON call FROM ${db.rolle}`);
+    try {
+      const antwort = await mandantenAbruf(b, MANDANT_M.sub).hole(`/api/calls/${CALL_ID}/consult`);
+      assert.equal(antwort.status, HTTP_SERVER_ERROR, `Lesefehler der Route: ${await antwort.text()}`);
+    } finally {
+      await sql(`GRANT SELECT ON call TO ${db.rolle}`);
+    }
   });
 });

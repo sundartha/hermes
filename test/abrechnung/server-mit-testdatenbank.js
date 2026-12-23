@@ -431,7 +431,7 @@ async function hermesAufbauen({
   const { warteBis, warteAufProtokoll } = protokollWege(db, ereignisse);
 
   async function betreiberDarfAnrufen() {
-    const tenantId = store.resolveTenant(LOGIN_SUB);
+    const tenantId = await store.mandantZuAnmeldung(LOGIN_SUB);
     const state = store.load();
     const tenant = state.tenants.find((eintrag) => eintrag.id === tenantId);
     const kontingent = kontingentSaat();
