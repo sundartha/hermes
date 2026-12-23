@@ -45,20 +45,6 @@ export function seitenSprache(angabe: unknown): Seitensprache {
   return spracheVon(angabe) === "de" ? "de" : "en";
 }
 
-export function checkoutSessionIdempotencyKey({
-  tenant,
-  planSlug,
-  priceId,
-  customerId,
-}: {
-  tenant: string;
-  planSlug: string;
-  priceId: string;
-  customerId: string;
-}): string {
-  return `subcs_${tenant}_${planSlug}_${priceId}_${customerId}`;
-}
-
 export async function hasActiveSubscription(store: SubscriptionReader, tenant: string): Promise<boolean> {
   const { zustand, subscriptionId } = (await store.aboGelesen(tenant)).abo;
   if (zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) return true;
