@@ -153,7 +153,7 @@ function gleicheAn(liste, neu, alsGelesen) {
   alsGelesen(neu);
 }
 
-function gleicheNummerAn(speicher, nummer) {
+export function gleicheNummerAn(speicher, nummer) {
   if (!nummer) return;
   const zustand = speicher.load();
   if (!zustand.tenants.some(({ id }) => id === nummer.tenantId)) return;

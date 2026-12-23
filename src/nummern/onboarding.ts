@@ -4,6 +4,7 @@ import {
   markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
   failNumber,
   kaufAufgeben,
+  setzeMonatspreis,
   findNumber,
 } from "../store.js";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
@@ -130,6 +131,11 @@ async function bestelleKandidat(kontext: KaufKontext, kandidat: Kandidat, connec
   }
 }
 
+async function merkePreisVorBestellung(kontext: KaufKontext, price: ProviderPreis): Promise<void> {
+  setzeMonatspreis(kontext.state, kontext.number.id, monthlyCostCentsForProviderPrice(price));
+  await sichernFuer(kontext)();
+}
+
 async function bestelleBisErfolg(
   kontext: KaufKontext,
   { kandidaten, connectionId, gescheitert }: { kandidaten: Kandidat[]; connectionId: string | undefined; gescheitert: number },
@@ -138,8 +144,9 @@ async function bestelleBisErfolg(
   let letzterFehler: unknown = new Error("provisionNumber: keine Bestellung moeglich");
   for (const kandidat of kandidaten) {
     pruefeKandidat(kontext, kandidat);
+    await merkePreisVorBestellung(kontext, kandidat.price);
     const antwort = await bestelleKandidat(kontext, kandidat, connectionId);
-    if (antwort.bestellt) return schliesseKaufAb(kontext, antwort.bestellt, kandidat.price);
+    if (antwort.bestellt) return schliesseKaufAb(kontext, antwort.bestellt);
     letzterFehler = antwort.abgelehnt;
     anzahl += 1;
     if (anzahl >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
@@ -178,14 +185,12 @@ export async function provisionNumber(
 async function schliesseKaufAb(
   kontext: KaufKontext,
   gekauft: { e164: string; providerNumberId: string },
-  price?: ProviderPreis,
 ): Promise<OnboardingNumber> {
   const { state, deps, number } = kontext;
   const { sipRegistrar, inboundTrunkSchreiber, logger = console } = deps;
   const activatedNumber = activateNumber(state, number.id, {
     e164: gekauft.e164,
     providerNumberId: gekauft.providerNumberId,
-    monthlyCostCents: monthlyCostCentsForProviderPrice(price),
   });
   await sichereFailSoft(sichernFuer(kontext), logger, number.id);
   await registriereNummerFailSoft(state, activatedNumber, { sipRegistrar, logger });

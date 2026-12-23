@@ -426,10 +426,10 @@
       "count": 1
     },
     "id-length": {
-      "count": 12
+      "count": 11
     },
     "max-params": {
-      "count": 9
+      "count": 8
     },
     "no-magic-numbers": {
       "count": 1

@@ -18,8 +18,6 @@ if (!e164 || !validProviders.includes(provider)) {
 
 await store.oeffneSpeicher();
 await store.bootstrapTenant(e164, tenantId, provider);
-await store.save();
-await store.drainFlushes();
 console.log(
   `[bootstrap-tenant] Tenant ${tenantId} + aktive Nummer (${provider}) eingetragen (idempotent).`,
 );

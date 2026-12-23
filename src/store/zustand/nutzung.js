@@ -284,7 +284,7 @@ export function bumpPlatformTtsQuota(state, { chars, cfg, nowIso }) {
   const charactersBefore = key === row.cycleKey ? row.characters : 0;
   row.characters = charactersBefore + chars;
   row.cycleKey = key;
-  if (Number.isSafeInteger(chars) && chars > 0) state.kostenstelleZeichen += chars;
+  state.kostenstelleZeichen += chars;
   const notice = { characters: row.characters, quota: cfg.ttsCharacterQuota, cycleKey: key };
   if (ttsQuotaExhausted({ characters: charactersBefore, quota: cfg.ttsCharacterQuota }))
     return { changed: true, warning: { ...notice, exhausted: true } };
