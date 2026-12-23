@@ -176,3 +176,22 @@ test("7868: bleibt die Anrufzeile bei markAnswered erhalten, bleibt der Anruf be
   await a.markAnswered(call.id);
   assert.equal(a.anrufHierBewacht(call.id), true);
 });
+
+test("8438: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAnswered, faellt nur dieser Anruf aus der Bewachung, ohne Fehler", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await mitKunde(db);
+  const { runner, geloescht } = runnerLoeschtVorAbheben(db);
+  const a = makePgStore(runner);
+  await a.init();
+  const call = await legeAn(a);
+  const anderer = await legeAn(a);
+  await a.markAnswered(call.id);
+  assert.equal(geloescht(), true, "die Zeile muss genau vor dem Schreiben von markAnswered geloescht worden sein");
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  const { rows } = await db.query(`SELECT count(*)::int AS n FROM call WHERE id = $1`, [call.id]);
+  assert.equal(rows[0].n, 0);
+  assert.equal(a.anrufHierBewacht(call.id), false, "ein Anruf ohne Zeile darf auf der Instanz nicht mehr bewacht sein");
+  assert.equal(a.bewachteAnrufe().map((eintrag) => eintrag.id).includes(call.id), false, "ein Anruf ohne Zeile darf nicht als laufend zaehlen");
+  assert.equal(a.anrufHierBewacht(anderer.id), true, "ein anderer Anruf desselben Kunden bleibt bewacht");
+  assert.equal(a.bewachteAnrufe().map((eintrag) => eintrag.id).includes(anderer.id), true);
+});
