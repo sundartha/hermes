@@ -71,7 +71,7 @@ interface Speicher extends PausenSpeicher {
     sinceIso: string,
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
-  tenantSubscription: (tenantId: string) => Abonnement;
+  tenantSubscription: (tenantId: string) => Promise<Abonnement>;
   activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;

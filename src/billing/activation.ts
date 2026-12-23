@@ -10,7 +10,7 @@ interface Subscription {
 }
 
 interface Store {
-  tenantSubscription: (tenant: string) => Subscription;
+  tenantSubscription: (tenant: string) => Promise<Subscription>;
   setProfile: (tenant: string, tier: unknown) => Promise<{ changed: string[] }>;
   setKycLevel: (tenant: string, level: string) => Promise<unknown>;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
@@ -32,7 +32,7 @@ interface ProfileResult {
 }
 
 async function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): Promise<ProfileResult> {
-  const { tier, skip } = resolveTierForTenant({ store, tenant });
+  const { tier, skip } = await resolveTierForTenant({ store, tenant });
   if (skip) return { provisioned: false, reason: skip, keys: 0 };
   const { changed } = await store.setProfile(tenant, tier);
   return { provisioned: true, reason: null, keys: changed.length };

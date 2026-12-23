@@ -13,7 +13,7 @@ interface Abo {
 }
 
 export interface RestminutenSpeicher {
-  tenantSubscription: (tenantId: string) => Abo;
+  tenantSubscription: (tenantId: string) => Abo | Promise<Abo>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
 }
@@ -27,7 +27,7 @@ interface LeseAuftrag {
 
 async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   try {
-    const abo = store.tenantSubscription(tenantId);
+    const abo = await store.tenantSubscription(tenantId);
     const periodenbeginn = resolvePeriodStartIso(abo);
     if (!periodenbeginn) return 0;
     const laufende = await store.activeCallsForSql(tenantId);
