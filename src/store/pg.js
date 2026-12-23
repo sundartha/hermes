@@ -3,7 +3,8 @@ import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
 import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../begriffe/mandant.ts";
+import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, TENANT_STATUS } from "../begriffe/mandant.ts";
+import { gleicheNummerAn } from "./bereiche.js";
 import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emptyUsage } from "./leerzustaende.js";
@@ -246,7 +247,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung });
+  const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung, anleger });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -268,7 +269,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
   const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse, ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
-  Object.assign(kontext, { nummernSichern, anlegenGescheitert });
+  Object.assign(kontext, { nummernSichern, nummernSql, anlegenGescheitert });
 
   return {
     init,
@@ -970,7 +971,19 @@ const macheOnboardingErgaenzen = (kunde, requireState) => async (tenantId, werte
   if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
 };
 
-function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant, kunde }) {
+async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant, kycStufe }) {
+  const { requireState, anleger, nummernSql } = kontext;
+  const number = ops.startnummer(e164, { tenantId, provider });
+  const { kycLevel, nummer } = await nummernSql.startnummerAnlegen({ tenantId, number, mandant, kycStufe });
+  anleger.alsBekannt(tenantId);
+  await ensureTenantLaden(kontext, tenantId);
+  const kunde = ops.findTenant(requireState(), tenantId);
+  if (kunde && kycLevel) kunde.kycLevel = kycLevel;
+  gleicheNummerAn({ load: requireState, nummerAlsGelesen: nummernSchreiber.alsGelesen }, nummer);
+}
+
+function mandantEinstellungenMethoden(kontext) {
+  const { requireState, save, posteingang, mandant, kunde } = kontext;
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
 
@@ -1041,15 +1054,15 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
     },
 
     async seedBootstrapNumber(e164, tenantId, provider) {
-      ops.seedBootstrapNumber(requireState(), e164, tenantId, provider);
-      save();
-      await nummernSichern(tenantId);
+      const vorgemerkt = ops.findTenant(requireState(), tenantId);
+      await startnummerEintragen(kontext, { e164, tenantId, provider, mandant: vorgemerkt });
     },
 
     async bootstrapTenant(e164, tenantId, provider) {
-      ops.bootstrapTenant(requireState(), e164, tenantId, provider);
-      save();
-      await nummernSichern(tenantId);
+      const neu = { id: tenantId, status: TENANT_STATUS.ACTIVE };
+      const mandant = ops.findTenant(requireState(), tenantId) ?? neu;
+      const kycStufe = tenantId === BOOTSTRAP_TENANT_ID ? KYC_LEVEL.ID_VERIFIED : undefined;
+      await startnummerEintragen(kontext, { e164, tenantId, provider, mandant, kycStufe });
     },
   };
 }
@@ -1275,6 +1288,11 @@ async function pruefeAnrufZustaende(client, tenantId) {
   unbekannt.forEach(pruefeAnrufZustand);
 }
 
+function nochNichtInKopie(liste, zeilen) {
+  const vorhanden = new Set(liste.map(({ id }) => id));
+  return zeilen.filter(({ id }) => !vorhanden.has(id));
+}
+
 async function hydrateTenantInto(client, state, tenantId) {
   const rows = await loadTenantRows(client, tenantId);
   await pruefeAnrufZustaende(client, tenantId);
@@ -1285,8 +1303,8 @@ async function hydrateTenantInto(client, state, tenantId) {
     Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0], tenantId) });
   }
   nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
-  state.numbers.push(...rows.numberRows.map(rowToNumber));
-  state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
+  state.numbers.push(...nochNichtInKopie(state.numbers, rows.numberRows).map(rowToNumber));
+  state.provisioningJobs.push(...nochNichtInKopie(state.provisioningJobs, rows.jobRows).map(rowToProvisioningJob));
   state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
 }
 

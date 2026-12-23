@@ -633,19 +633,17 @@ export function registrierungAnhaengen(
   return { ergebnis: number, geaendert: number.providerAgentPhoneNumberId === providerAgentPhoneNumberId };
 }
 
-export function bootstrapNummerAnlegen(
-  state: MitNummern,
+export function startnummer(
   e164: string,
   {
     tenantId,
     provider = DEFAULT_PROVIDER,
     country = DEFAULT_COUNTRY,
   }: { tenantId: string; provider?: string; country?: string },
-): void {
+): Nummernsatz | null {
   const norm = normNum(e164);
-  if (!norm) return;
-  if (state.numbers.some((number) => number.e164 === norm)) return;
-  state.numbers.push({
+  if (!norm) return null;
+  return {
     id: newId("num"),
     e164: norm,
     tenantId,
@@ -653,7 +651,17 @@ export function bootstrapNummerAnlegen(
     country,
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: null,
-  });
+  };
+}
+
+export function bootstrapNummerAnlegen(
+  state: MitNummern,
+  e164: string,
+  vorgabe: { tenantId: string; provider?: string; country?: string },
+): void {
+  const nummer = startnummer(e164, vorgabe);
+  if (!nummer || state.numbers.some((number) => number.e164 === nummer.e164)) return;
+  state.numbers.push(nummer);
 }
 
 export function bootstrapNummerAusKonfigAnlegen(

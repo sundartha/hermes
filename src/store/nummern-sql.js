@@ -15,6 +15,9 @@ const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
 const PLATTFORM_LEBENDE_SQL = `SELECT (nummern_lebend_gesamt() - (SELECT count(*) FROM number WHERE id = $1 AND status <> ALL($2)))::int AS anzahl`;
 const NUMMER_SQL = `INSERT INTO number (id, tenant_id, provider, status, country)
   VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`;
+const STARTNUMMER_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, country)
+  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING *`;
+const KYC_ERGAENZEN_SQL = `UPDATE tenant SET kyc_level = COALESCE(kyc_level, $2) WHERE id = $1 RETURNING kyc_level`;
 const AUFTRAG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at, instanz)
   VALUES ($1, $2, $3, $4, $5, $6, 0, NULL, $7, $8) ON CONFLICT DO NOTHING`;
 const AUFTRAG_LESEN_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 AND idempotency_key = $2`;
@@ -38,9 +41,10 @@ const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text 
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
 
-async function unterMandantenSperre(client, tenantId, arbeit) {
+async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
   await client.query("BEGIN");
   try {
+    await vorher?.();
     await client.query(KONTEXT_SQL, [tenantId]);
     const { rows } = await client.query(SPERRE_SQL, [tenantId]);
     if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
@@ -71,6 +75,13 @@ async function nummerAnlegen(client, { tenantId, number, hoechstens, plattformHo
   if (plattform[0].anzahl >= plattformHoechstens) return { ok: false };
   await nummerEinfuegen(client, tenantId, number);
   return { ok: true };
+}
+
+async function startnummerAnlegen(client, { tenantId, number, kycStufe }) {
+  const kunde = kycStufe ? (await client.query(KYC_ERGAENZEN_SQL, [tenantId, kycStufe])).rows[0] : null;
+  const werte = number && [number.id, tenantId, number.e164, number.provider, number.status, number.country];
+  const zeile = werte ? (await client.query(STARTNUMMER_SQL, werte)).rows[0] : null;
+  return { kycLevel: kunde?.kyc_level ?? null, zeile };
 }
 
 async function auftragAnlegen(client, kennung, { tenantId, numberId, idempotencyKey, number, jetztIso }) {
@@ -199,10 +210,10 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ einreihen, runner, zeileZuNummer, belegSql, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ einreihen, runner, anleger, zeileZuNummer, belegSql, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const schreiben = (arbeit) => einreihen((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
-  const unterSperre = (tenantId, arbeit) =>
-    schreiben((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
+  const unterSperre = (tenantId, arbeit, vorher) =>
+    schreiben((client) => unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, () => arbeit(client)));
   const nummerAendern = async (tenantId, sql, werte) => {
     const { rows } = await schreiben((client) => imMandanten(client, tenantId, () => client.query(sql, werte)));
     return rows[0] ? zeileZuNummer(rows[0]) : null;
@@ -212,6 +223,14 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, belegSql, ke
     aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
     nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
+    startnummerAnlegen: async ({ mandant, ...eingabe }) => {
+      const { kycLevel, zeile } = await unterSperre(
+        eingabe.tenantId,
+        (client) => startnummerAnlegen(client, eingabe),
+        mandant && ((client) => anleger.anlegen(client, [mandant])),
+      );
+      return { kycLevel, nummer: zeile ? zeileZuNummer(zeile) : null };
+    },
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),

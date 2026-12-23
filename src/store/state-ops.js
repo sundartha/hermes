@@ -33,7 +33,7 @@ export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
-import { findTenant, seedBootstrapKyc } from "./zustand/mandant.ts";
+import { findTenant } from "./zustand/mandant.ts";
 export { tenantContext, registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   seedBootstrapIdpSubject,
@@ -109,6 +109,7 @@ export {
 } from "./zustand/einstellungen.ts";
 export {
   tenantHasLiveNumber,
+  startnummer,
   requestNumber,
   platformNumberBindings,
   openPlatformBindingByPurpose,
@@ -961,12 +962,6 @@ export function seedBootstrapNumberFromConfig(state, e164, tenantId, provider) {
 
 export function markProvisioningJob(state, jobId, status, lastError) {
   return provisioningJobMarkieren(state, jobId, { status, lastError });
-}
-
-export function bootstrapTenant(s, e164, tenantId, provider = DEFAULT_PROVIDER) {
-  if (!findTenant(s, tenantId)) s.tenants.push({ id: tenantId, status: TENANT_STATUS.ACTIVE });
-  seedBootstrapNumber(s, e164, tenantId, provider);
-  if (tenantId === BOOTSTRAP_TENANT_ID) seedBootstrapKyc(s, tenantId);
 }
 
 export function trackUsage(state, tenantId, tokens, cfg, nowIso) {
