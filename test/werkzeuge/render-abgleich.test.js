@@ -282,6 +282,13 @@ test("S11: MAX_BUDGET_EUR bei Render, sonst gleich: Exit 0, steht unter bei Rend
   assertVerborgen(ergebnis, "50013");
 });
 
+test("S11 (#8549): LOOKUP_ENABLED steht nach dem Wegfall des Schalters noch bei Render: Exit 0, steht unter bei Render überholt", async () => {
+  const ergebnis = await abgleich({ stand: renderVariablen({ LOOKUP_ENABLED: "true" }) });
+  assertExit(ergebnis, GLEICH, "der alte Schalter bei Render ist kein Unterschied");
+  assertKeinUnterschied(ergebnis, AGENT, "LOOKUP_ENABLED");
+  assert.ok(nennt(ergebnis.ueberholt, AGENT, ["LOOKUP_ENABLED"]), `Dienst und Name stehen unter „${UEBERHOLT_ABSCHNITT}“:\n${ergebnis.text}`);
+});
+
 test("S11: überholte und unbekannte Variable bei Render: Exit 1, nur die unbekannte ist ein Unterschied", async () => {
   const ergebnis = await abgleich({ stand: renderVariablen({ MAX_BUDGET_EUR: "50013", UNBEKANNT_NUR_RENDER: RENDER_ABGLEICH_GEHEIMER_WERT }) });
   assertExit(ergebnis, UNTERSCHIEDE, "die unbekannte Variable ist ein Unterschied");

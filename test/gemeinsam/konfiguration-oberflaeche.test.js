@@ -107,7 +107,6 @@ provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
 research.exaApiBase
 research.exaApiKey
-research.lookupEnabled
 research.lookupSearchFeeCents
 research.researchEnabled
 research.researchMaxUses

@@ -55,7 +55,7 @@ const BRIEFING_ENV = {
   LLM_BACKOFF_MS: "1",
 };
 
-const LOOKUP_VERFUEGBAR = { LOOKUP_ENABLED: "true", EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL };
+const LOOKUP_VERFUEGBAR = { EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL };
 
 async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
   anfragen = [];
@@ -90,7 +90,7 @@ function werkzeugeIn(system) {
   return treffer[1].split(",").map((name) => name.trim());
 }
 
-test("Briefing-Lookup-1: look_up verfuegbar (Schalter an, Exa-Schluessel gesetzt, Mandant darf nachschlagen) - Werkzeugliste nennt look_up, kein Satz 'Er kann nichts nachschlagen'", async () => {
+test("Briefing-Lookup-1: look_up verfuegbar (Exa-Schluessel gesetzt) - Werkzeugliste nennt look_up, kein Satz 'Er kann nichts nachschlagen'", async () => {
   const system = await systemtextDesBriefings(LOOKUP_VERFUEGBAR);
   const werkzeuge = werkzeugeIn(system);
   assert.ok(
@@ -111,13 +111,6 @@ test("Briefing-Lookup-1: look_up verfuegbar (Schalter an, Exa-Schluessel gesetzt
   );
 });
 
-test("Briefing-Lookup-2: look_up-Schalter aus - Systemtext wie heute: nur end_call und take_message, 'Er kann nichts nachschlagen'", async () => {
-  const system = await systemtextDesBriefings({ ...LOOKUP_VERFUEGBAR, LOOKUP_ENABLED: "false" });
-  assert.ok(system.includes(WERKZEUGE_HEUTE));
-  assert.match(system, KANN_NICHT_NACHSCHLAGEN);
-  assert.doesNotMatch(system, /look_up/);
-});
-
 test("Briefing-Lookup-3: Exa-Schluessel fehlt - Systemtext wie heute: nur end_call und take_message, 'Er kann nichts nachschlagen'", async () => {
   const system = await systemtextDesBriefings({ ...LOOKUP_VERFUEGBAR, EXA_API_KEY: "" });
   assert.ok(system.includes(WERKZEUGE_HEUTE));
@@ -125,11 +118,9 @@ test("Briefing-Lookup-3: Exa-Schluessel fehlt - Systemtext wie heute: nur end_ca
   assert.doesNotMatch(system, /look_up/);
 });
 
-test("Briefing-Lookup-4: ohne look_up ist der Systemtext Zeichen fuer Zeichen gleich, egal welcher Grund es sperrt", async () => {
-  const schalterAus = await systemtextDesBriefings({ ...LOOKUP_VERFUEGBAR, LOOKUP_ENABLED: "false" });
+test("Briefing-Lookup-4: ohne Exa-Schluessel ist der Systemtext Zeichen fuer Zeichen gleich dem Grundzustand", async () => {
   const ohneSchluessel = await systemtextDesBriefings({ ...LOOKUP_VERFUEGBAR, EXA_API_KEY: "" });
   const grundzustand = await systemtextDesBriefings({});
-  assert.equal(schalterAus, grundzustand);
   assert.equal(ohneSchluessel, grundzustand);
 });
 

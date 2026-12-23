@@ -30,7 +30,6 @@ const WERKZEUG_ENV = Object.freeze({
   CONSULT_ENABLED: "true",
   ASSISTANT_CONTEXT_ENABLED: "true",
   IN_CALL_CONSULT_ENABLED: "true",
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
 });
 

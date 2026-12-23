@@ -704,7 +704,6 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     researchEnabled: false,
     researchMaxUses: 1,
     researchSearchFeeCents: 1,
-    lookupEnabled: false,
     lookupSearchFeeCents: 1,
     exaApiKey: "",
     exaApiBase: "https://api.exa.ai",
@@ -755,7 +754,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
   const ist = ladeRohwerte({
     RESEARCH_ENABLED: "true",
     RESEARCH_SEARCH_FEE_CENTS: "7",
-    LOOKUP_ENABLED: "true",
     LOOKUP_SEARCH_FEE_CENTS: "9",
     EXA_API_KEY: "  exa-key  ",
     EXA_API_BASE: " https://exa.test/ ",
@@ -794,7 +792,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     researchEnabled: true,
     researchMaxUses: 1,
     researchSearchFeeCents: 7,
-    lookupEnabled: true,
     lookupSearchFeeCents: 9,
     exaApiKey: "exa-key",
     exaApiBase: "https://exa.test",
@@ -938,13 +935,12 @@ test("Rohwerte kleine Namensraeume: ueber dem Maximum gilt das Maximum, am Maxim
 });
 
 test("Rohwerte kleine Namensraeume: ungueltige Schalter in Metrik und Recherche melden den Namen und gelten als aus", () => {
-  const namen = ["METRICS_ENABLED", "LOG_REQUEST_ID", "RESEARCH_ENABLED", "LOOKUP_ENABLED"];
+  const namen = ["METRICS_ENABLED", "LOG_REQUEST_ID", "RESEARCH_ENABLED"];
   const ist = ladeRohwerte(Object.fromEntries(namen.map((name) => [name, "kaputt"])));
   assert.equal(ist.metrics.metricsEnabled, false);
   assert.equal(ist.metrics.logRequestId, false);
   assert.equal(ist.research.researchEnabled, false);
-  assert.equal(ist.research.lookupEnabled, false);
-  assert.equal(ist.fehler.length, 4);
+  assert.equal(ist.fehler.length, 3);
   for (const name of namen) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}="kaputt"`)).length, 1, name);
   }
