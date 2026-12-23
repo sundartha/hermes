@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -97,10 +96,12 @@ describe("eine Sprache je Anruf: Offenlegung und Gespraech folgen der Anrufsprac
     { name: "ja an eine +49-Nummer", language: "ja", erwartet: "ja" },
   ];
   for (const fall of OHNE_TEXT)
-    it(`${fall.name}: der Anbieter bekommt die Anrufsprache, der Pflichtsatz kommt einmal auf Englisch, nie auf Deutsch`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    it(`${fall.name}: der Anbieter bekommt die Anrufsprache, ohne erreichbare Uebersetzung kommt die Begruessung als englischer Dritt-Satz mit KI-Satz nach dem Anlass, nie auf Deutsch`, { timeout: ZEITGRENZE_MS }, async (t) => {
       const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER, language: fall.language });
       assert.equal(inhalt.conversation_config_override.agent.language, fall.erwartet);
-      assert.ok(gesagt(inhalt).startsWith(disclosurePrefixFor("en")), JSON.stringify(gesagt(inhalt)));
+      assert.ok(gesagt(inhalt).startsWith("Hello, this is Hermes. "), JSON.stringify(gesagt(inhalt)));
+      assert.match(gesagt(inhalt), / – I am the AI assistant of /, JSON.stringify(gesagt(inhalt)));
+      assert.doesNotMatch(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
     });
 
   it("pt-BR an eine +49-Nummer: der Anbieter bekommt den primaeren Sprachcode pt", { timeout: ZEITGRENZE_MS }, async (t) => {

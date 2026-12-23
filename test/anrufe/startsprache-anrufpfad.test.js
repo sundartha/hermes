@@ -103,7 +103,8 @@ test("SA-2: place_call mit language es startet in der Anbietersprache es", async
     const { calls } = await srv.leseSpeicher();
     assert.equal(calls.at(-1).language, "es");
     const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-    assert.ok(eroeffnung.startsWith(disclosurePrefixFor("en")), JSON.stringify(eroeffnung));
+    assert.ok(eroeffnung.startsWith("Hello, this is Hermes. "), `ohne erreichbare Uebersetzung kommt der englische Dritt-Satz: ${JSON.stringify(eroeffnung)}`);
+    assert.match(eroeffnung, / – I am the AI assistant of /, JSON.stringify(eroeffnung));
     assert.doesNotMatch(eroeffnung, /KI-Assistent/);
     assert.ok(!eroeffnung.includes(disclosurePrefixFor("fr")), JSON.stringify(eroeffnung));
   });

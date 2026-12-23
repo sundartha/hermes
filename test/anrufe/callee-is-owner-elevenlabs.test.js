@@ -445,15 +445,14 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
       `Haben Sie kurz Zeit? ${ANLASS_3488} ${KI_SATZ_3488}`,
       `${ANLASS_3488} ich bin der KI-Assistent von `,
     ]) {
-      assert.throws(() => waechterStart3488(text), /agent\.first_message/, text);
+      assert.throws(() => waechterStart3488(text), /KI-Satz vor der ersten Frage/, text);
     }
   });
 
-  it("E6: KI-Satz nur am Ende, KI-Satz zuerst und der alte Pflichtsatz zuerst gehen durch", () => {
+  it("E6: KI-Satz nur am Ende und KI-Satz zuerst gehen durch", () => {
     for (const text of [
       `${ANLASS_3488} ${KI_SATZ_3488}`,
       `${KI_SATZ_3488} ${ANLASS_3488}`,
-      `${LOCALES.de.disclosure("Max")} Ich rufe an, um einen Termin zu vereinbaren.`,
     ]) {
       assert.doesNotThrow(() => waechterStart3488(text), text);
     }
@@ -484,9 +483,18 @@ const GESPEICHERTE_ZEILE_3488 = "Ich rufe an wegen der neuesten Nachrichten.";
 const ANLASS_3488 = "Hallo, hier ist Hermes. Ich rufe an, um einen Termin zu vereinbaren –";
 const KI_SATZ_3488 = "ich bin der KI-Assistent von Max, und ich fasse das Gespräch für Max zusammen.";
 
-function waechterStart3488(firstMessage) {
-  const body = koerperMitUebersteuerung({ agent: { language: "en", first_message: firstMessage } });
-  return assertEroeffnungGeprueft(body, WAECHTER_CALL_ID, { calleeIsOwner: false, disclosureLanguage: "de" });
+const KI_HINWEIS_DIESES_ANRUFS_3488 = "ich bin der KI-Assistent von ";
+
+function waechterStart3488(eroeffnung) {
+  const body = {
+    agent_id: "pin-agent",
+    to_number: "+491737250000",
+    conversation_initiation_client_data: {
+      dynamic_variables: { eroeffnung, opening_line: GESPEICHERTE_ZEILE_3488 },
+      conversation_config_override: { agent: { language: "de" } },
+    },
+  };
+  return assertEroeffnungGeprueft(body, WAECHTER_CALL_ID, { calleeIsOwner: false, kiHinweis: KI_HINWEIS_DIESES_ANRUFS_3488 });
 }
 
 describe("EROEFFNUNG-3735: Variable eroeffnung am Anrufstart", () => {
