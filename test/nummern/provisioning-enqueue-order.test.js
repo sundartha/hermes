@@ -117,6 +117,7 @@ function makeOrchestrator(
     numberProvisioning = () => fakeProvisioner(),
     konfig = {},
     redrive = [],
+    close = [],
   } = {},
 ) {
   const queue = makeMemoryQueue();
@@ -138,7 +139,7 @@ function makeOrchestrator(
     audit: () => {},
     recordProvisioningJob,
     markProvisioningJob,
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive }),
+    classifyQueuedProvisioningJobs: () => ({ close, hold: [], redrive }),
     findNumber,
   });
   return { orchestrator, queue };
@@ -377,7 +378,7 @@ test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und
 });
 
 test("K1-23: ohne verwaiste Nummernaufträge wird beim Start nichts abgearbeitet", async (t) => {
-  const store = makeFakeStore(withNumbers(makeNumber("num1", "t1")));
+  const { store } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   const { orchestrator, queue } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG });
   const abfluss = t.mock.method(queue, "drain");
 
@@ -389,8 +390,8 @@ test("K1-23: ohne verwaiste Nummernaufträge wird beim Start nichts abgearbeitet
 
 test("K1-24: scheitert das erneute Einreihen beim Start, wird es gemeldet und nichts abgearbeitet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const errors = silenceErrors(t);
-  const store = makeFakeStore(withNumbers(makeNumber("num1", "t1")));
   const verwaist = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
+  const { store } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")], provisioningJobs: [verwaist] });
   const { orchestrator, queue } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
   t.mock.method(queue, "enqueue", async () => {
     throw new Error("Warteschlange nicht erreichbar");
@@ -473,37 +474,19 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
   assert.deepEqual(await auftragZu(db, res.wert.numberId), { status: PROVISIONING_JOB_STATUS.QUEUED, lastError: null });
 });
 
-function makeOrchestratorMitSchliessen(store, erledigt) {
-  const orchestrator = makeProvisioningOrchestrator({
-    store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, ...REDRIVE_KONFIG }),
-    queue: makeMemoryQueue(),
-    billing: {},
-    metering: meteringStub(),
-    numberProvisioning: () => ({}),
-    handleProvisionJob: kaufeUndMelde,
-    resolveProvisionRetry: () => ({ ok: false }),
-    audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob: () => {
-      throw new Error("Store nicht schreibbar");
-    },
-    classifyQueuedProvisioningJobs: () => ({ close: [erledigt], hold: [], redrive: [] }),
-    findNumber,
-  });
-  return { orchestrator };
-}
-
-test("Scheitert das Abschliessen erledigter Nummernauftraege beim Start, wird die Meldung mit [provision-reconcile] close: geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert das Abschliessen erledigter Nummernauftraege beim Start, wird die Meldung mit [provision-reconcile] close: und dem Kunden geloggt", async (t) => {
   const errors = silenceErrors(t);
-  const store = makeFakeStore(withNumbers(makeNumber("num1", "t1")));
-  const erledigt = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
-  const { orchestrator } = makeOrchestratorMitSchliessen(store, erledigt);
+  const erledigt = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1", instanz: "ausgefallen" };
+  const { store, db } = await speicherMitNummern({ numbers: [{ ...makeNumber("num1", "t1"), status: NUMBER_STATUS.ACTIVE }], provisioningJobs: [erledigt] });
+  await db.exec(`
+    CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+    CREATE TRIGGER test_sperre BEFORE UPDATE ON provisioning_job FOR EACH ROW EXECUTE FUNCTION test_sperre();`);
+  const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, close: [erledigt] });
 
-  orchestrator.reconcileOrphanedProvisioning();
-  await bisFehlerGemeldet(t);
+  await orchestrator.reconcileOrphanedProvisioning();
 
-  assert.deepEqual(loggedErrors(errors), ["[provision-reconcile] close: Store nicht schreibbar"]);
+  const vomAbgleich = loggedErrors(errors).filter((zeile) => zeile.startsWith("[provision-reconcile]"));
+  assert.deepEqual(vomAbgleich, ["[provision-reconcile] close: tenant=t1 Testaufbau: gesperrt"]);
 });
 
 test("Scheitert die Monatsbuchung der Nummern, wird die Meldung mit [number-month] Buchung fehlgeschlagen: geloggt und nichts gebucht", async (t) => {
