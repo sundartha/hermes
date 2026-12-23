@@ -14,7 +14,6 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import { zustandsFunktionen } from "../../src/store.js";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/web-auth.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
@@ -53,7 +52,6 @@ let laufendeNummer = 0;
 
 async function oeffneSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }

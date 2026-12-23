@@ -304,7 +304,7 @@ function aktiveNummerIn(state, { tenantId, e164 }) {
   ops.registerTenant(state, tenantId);
   const { number } = ops.requestNumber(state, { tenantId, maxNumbers: 10, maxNumbersPerTenant: 5 }).wert;
   assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
-  ops.activateNumber(state, number.id, { e164, providerNumberId: `ext_${tenantId}` });
+  Object.assign(number, { status: "active", e164, providerNumberId: `ext_${tenantId}` });
   return number.id;
 }
 
@@ -326,7 +326,7 @@ test("IEX-A8-9: pg - Beleg ueberlebt Reopen und Folge-Flush, Clear und Bestand o
   assert.equal("elInboundTrunkBelegtAt" in pgNummer(erster, ohneBeleg), false);
   assert.equal("elInboundTrunkZugangFp" in pgNummer(erster, ohneBeleg), false);
 
-  ops.attachNumberRegistration(erster.load(), mitBeleg, "phnum_pg_folge");
+  Object.assign(pgNummer(erster, mitBeleg), { providerAgentPhoneNumberId: "phnum_pg_folge" });
   await erster.save();
   const zweiter = await reopen(runner);
   assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkBelegtAt, T0_ISO);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sayWithVoiceId, VOICE_PROFILE } from "../../src/telephony/directives.ts";
+import { sayWithVoiceId, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { runPlayTtsProbe, playTtsVoiceIdsFor } from "../helpers/play-tts-stimm-probe.mjs";
 
 const EINE_STIMME = "cqPdIo76zSHFDcSZpFov";

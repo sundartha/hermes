@@ -76,19 +76,9 @@ const konfig = (aenderung = {}) => withConfigNamespaces({
 });
 
 function stubs() {
-  const job = (numberId, tenantId, idempotencyKey) => ({
-    id: `job_${randomUUID()}`, numberId, tenantId, kind: "provision_number", status: "queued", idempotencyKey,
-    attempts: 0, lastError: null, createdAt: "2026-11-22T10:00:00.000Z",
-  });
   return {
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id),
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    recordProvisioningJob: (zustand, { numberId, tenantId, idempotencyKey }) => {
-      const neu = job(numberId, tenantId, idempotencyKey);
-      zustand.provisioningJobs.push(neu);
-      return neu;
-    },
-    markProvisioningJob: (zustand, id, status) => Object.assign(zustand.provisioningJobs.find((eintrag) => eintrag.id === id), { status }),
     resolveProvisionRetry: (zustand, { tenantId }) => {
       const number = {
         id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en",

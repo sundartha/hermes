@@ -143,8 +143,6 @@ test("Aufrufer: triggerTenantProvisioning legt den Mandanten ueber den Speicher-
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false, fehler: "grund_nk" }),
     audit: (aktion, _akteur, detail) => audit.push([aktion, detail]),
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });

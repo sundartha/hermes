@@ -35,8 +35,6 @@ async function taktOhneSchalter(t, optionen) {
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });

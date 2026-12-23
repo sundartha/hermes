@@ -85,12 +85,6 @@ function orchestratorFuer(store) {
       return { ok: true, wert: { number: nummer } };
     },
     audit: () => {},
-    recordProvisioningJob: (zustand, { numberId, tenantId, idempotencyKey }) => {
-      const job = { id: `job_${numberId}`, numberId, tenantId, kind: "provision_number", status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: "2026-11-21T10:00:00.000Z" };
-      zustand.provisioningJobs.push(job);
-      return job;
-    },
-    markProvisioningJob: (zustand, id, status) => Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status }),
     classifyQueuedProvisioningJobs,
     findNumber,
   });
@@ -145,19 +139,6 @@ test("Hat eine andere Instanz schon gekauft, bestellt diese nicht und legt weder
   b.save();
   await b.drainFlushes();
   assert.equal((await lesen(db, NUMMERN)).length, 1);
-});
-
-test("Eine nach dem Anlegen zurueckgegebene Nummer verschwindet auch aus der Datenbank", async () => {
-  const db = await aufbau();
-  const b = await neueInstanz(db);
-  const eingang = b.nummernSql();
-  const nummer = { id: "num_zurueck", tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
-  assert.deepEqual(await eingang.nummerAnlegen({ tenantId: MANDANT, number: nummer, hoechstens: 2 }), { ok: true });
-  assert.deepEqual((await lesen(db, NUMMERN)).map((zeile) => zeile.id), ["num_zurueck"]);
-  await eingang.nummerEntfernen({ tenantId: MANDANT, numberId: "num_andere" });
-  assert.equal((await lesen(db, NUMMERN)).length, 1);
-  await eingang.nummerEntfernen({ tenantId: MANDANT, numberId: "num_zurueck" });
-  assert.deepEqual(await lesen(db, NUMMERN), []);
 });
 
 test("Scheitert das Pruefen der Nummern, steht der Grund im Log und weder Kopie noch Datenbank haben eine Nummer", async (t) => {

@@ -119,7 +119,7 @@ export function meldungAnUns(
       "",
       bestaetigt
         ? "Die Eingangsbestätigung ist verschickt."
-        : "Die Eingangsbestätigung ging noch nicht raus. Bitte notfalls von Hand bestätigen.",
+        : "Die Eingangsbestätigung ging noch nicht raus. Hermes versucht es bis 14 Tage nach Eingang weiter, bitte notfalls von Hand bestätigen.",
       "",
       "Zu tun:",
       "1. Prüfen, ob die Angaben zum Konto passen. Das Formular ist öffentlich, die Angaben sind nicht geprüft.",
