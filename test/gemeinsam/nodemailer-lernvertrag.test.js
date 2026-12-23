@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import nodemailer from "nodemailer";
-import { buildTransporter, makeSmtpMailer } from "../../src/smtp-mail.js";
+import { buildTransporter, makeSmtpMailer } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 function smtpCommandName(line) {

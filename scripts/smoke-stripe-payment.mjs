@@ -84,7 +84,7 @@ async function main() {
     paymentMethodType: "card",
   });
 
-  const requested = requestNumber(state, {
+  const requested = requestNumber({ ...state, numbers: [], provisioningJobs: [] }, {
     tenantId: SMOKE_TENANT,
     maxNumbers: SMOKE_MAX_NUMBERS,
     maxNumbersPerTenant: SMOKE_MAX_NUMBERS,

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { laufeMitDateien } from "./lauf.mjs";
 import { oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
-import { GESPRAECH_MS_HOECHSTENS, GROESSE_GRENZE_BYTES, STUFEN, teileVon } from "./bestand-stufen.mjs";
+import { GESPRAECH_MS_HOECHSTENS, GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
 import { leseErsatzUrsprung, pruefeErsatzStatus, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie } from "./staging.mjs";
 import { abbruch } from "./stress.mjs";
 import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
@@ -63,6 +63,11 @@ async function mitDatenbank(oeffne, adresse, arbeit) {
   }
 }
 
+function pruefeAusgangsbestand(stufe, gefunden) {
+  const erlaubt = [0, STUFEN[vorigeStufe(stufe)]?.kunden].filter((zahl) => zahl !== undefined);
+  if (!erlaubt.includes(gefunden)) abbruch(`bestand_passt_nicht: ${gefunden} Testkunden gefunden, erlaubt sind ${erlaubt.join(" oder ")}`);
+}
+
 function vorbereiten(stufe, kontext) {
   const werte = leseWerte(kontext.umgebung, GEHEIMNISSE);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
@@ -73,10 +78,10 @@ function vorbereiten(stufe, kontext) {
     await pruefeLoginAmErsatz({ abfrage: kontext.abfrage, basis, ersatz });
     return mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, async (datenbank) => {
       const bestand = await datenbank.zaehleBestand();
-      if (bestand.kunden > 0) abbruch("bestand_vorhanden_erst_loeschen");
+      pruefeAusgangsbestand(stufe, bestand.kunden);
       const groesse = await datenbank.groesse();
-      const teile = teileVon(stufe).map(({ teil }) => teil);
-      kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, `teile=${JSON.stringify(teile)}\ngroesse_vorher=${groesse}\nbeginn_ms=${kontext.jetztMs()}\n`);
+      const teile = teileVon(stufe, bestand.kunden).map(({ teil }) => teil);
+      kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, `teile=${JSON.stringify(teile)}\nkunden_vorher=${bestand.kunden}\ngroesse_vorher=${groesse}\nbeginn_ms=${kontext.jetztMs()}\n`);
       return EXIT_GRUEN;
     });
   });
@@ -86,7 +91,7 @@ function teil(stufe, kontext) {
   const werte = leseWerte(kontext.umgebung, GEHEIMNISSE);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
   const nummer = leseZahl(kontext.umgebung, "TEIL");
-  const eintrag = teileVon(stufe)[nummer];
+  const eintrag = teileVon(stufe, leseZahl(kontext.umgebung, "KUNDEN_VORHER"))[nummer];
   if (eintrag === undefined) abbruch("teil_unbekannt");
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeTelefonie({ abfrage: kontext.abfrage, basis, statusToken: werte.statusToken });
@@ -118,6 +123,7 @@ function fasseZusammen(ergebnis) {
     `## Bestand ${ergebnis.stufe}`,
     "",
     `- Testkunden: ${ergebnis.kunden} von ${ergebnis.sollKunden}`,
+    `- Davon vorhanden: ${ergebnis.kundenVorher}, neu angelegt: ${ergebnis.kundenNeu}`,
     `- Anrufe gezählt: ${ergebnis.anrufe} (Soll ${ergebnis.sollAnrufe})`,
     `- Laufzeit in Sekunden: ${ergebnis.laufzeitS}`,
     `- Größe der Datenbank vorher in Bytes: ${ergebnis.groesseVorherBytes}`,
@@ -131,15 +137,18 @@ async function abschliessen(stufe, kontext) {
   const { datenbank: adresse } = leseWerte(kontext.umgebung, NUR_DATENBANK);
   const vorher = leseZahl(kontext.umgebung, "GROESSE_VORHER");
   const beginn = leseZahl(kontext.umgebung, "BEGINN_MS");
+  const kundenVorher = leseZahl(kontext.umgebung, "KUNDEN_VORHER");
   const { bestand, nachher } = await mitDatenbank(kontext.oeffneDatenbank, adresse, async (datenbank) => ({
     bestand: await datenbank.zaehleBestand(),
     nachher: await datenbank.groesse(),
   }));
-  const { kunden, anrufe } = STUFEN[stufe];
+  const { kunden } = STUFEN[stufe];
   const ergebnis = {
     stufe,
     sollKunden: kunden,
-    sollAnrufe: kunden * anrufe,
+    sollAnrufe: sollAnrufe(stufe, kundenVorher),
+    kundenVorher,
+    kundenNeu: bestand.kunden - kundenVorher,
     kunden: bestand.kunden,
     anrufe: bestand.anrufe,
     laufzeitS: Math.round((kontext.jetztMs() - beginn) / MS_JE_SEKUNDE),
