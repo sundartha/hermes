@@ -552,7 +552,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
         summary: summary ?? null,
         objectiveAchieved: serializeObjective(objectiveAchieved),
         result: result ? JSON.stringify(result) : null,
-        actionItems: actionItems ?? [],
+        actionItems,
       }),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
