@@ -51,14 +51,13 @@ import { audit } from "./util.ts";
 import { turnBudgetOverrun } from "./begriffe/turn-budget.ts";
 import { evidenceRetentionEnabled } from "./begriffe/call-result.ts";
 import { diagnosticRetentionEnabled } from "./anrufe/diagnostic-retention.ts";
-import { probeMailBoot } from "./mail-boot-probe.js";
+import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
-import { starteLebenszeichen } from "./lebenszeichen.js";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";

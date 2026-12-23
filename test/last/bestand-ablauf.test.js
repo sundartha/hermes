@@ -55,18 +55,23 @@ globalThis.__ENV = { LAST_KONFIG: "k", LAST_ERGEBNIS: "e" };
 register("./k6-module-attrappe.mjs", import.meta.url);
 const k6 = globalThis.__k6;
 
+async function ladeEintrag(stufe, eintrag, laden) {
+  globalThis.open = () => JSON.stringify(bestandKonfig(stufe, eintrag));
+  return { modul: await laden(), eintrag, stufe, anrufe: SOLL[stufe].anrufe };
+}
+
 async function ladeAblauf(stufe, stelle, laden) {
   const { anrufe } = SOLL[stufe];
   if (typeof stufenModul.teileVon !== "function") return { modul: { options: { scenarios: {} } }, eintrag: { teil: stelle, kundenAb: 0, kunden: 1 }, stufe, anrufe };
-  const eintrag = teileVon(stufe)[stelle];
-  globalThis.open = () => JSON.stringify(bestandKonfig(stufe, eintrag));
-  return { modul: await laden(), eintrag, stufe, anrufe };
+  return ladeEintrag(stufe, teileVon(stufe)[stelle], laden);
 }
 
 const ABLAUF_S1 = await ladeAblauf("S1", 0, () => import("../../scripts/last/ablaeufe.js?bestand=S1-erster"));
 const ABLAUF_S2_ZWEITER = await ladeAblauf("S2", ZWEITER_TEIL, () => import("../../scripts/last/ablaeufe.js?bestand=S2-zweiter"));
 const LETZTER_TEIL_S3 = typeof stufenModul.teileVon === "function" ? teileVon("S3").length - 1 : 0;
 const ABLAUF_S3_LETZTER = await ladeAblauf("S3", LETZTER_TEIL_S3, () => import("../../scripts/last/ablaeufe.js?bestand=S3-letzter"));
+const ERSTER_TEIL_NACH_S1 = Object.freeze({ teil: 0, kundenAb: SOLL.S1.kunden, kunden: 40 });
+const ABLAUF_S2_NACH_S1 = await ladeEintrag("S2", ERSTER_TEIL_NACH_S1, () => import("../../scripts/last/ablaeufe.js?bestand=S2-nach-S1"));
 const kundenwegModul = await import("../../scripts/last/kundenweg.js");
 
 function bestandEmail(nummer) {
@@ -233,7 +238,7 @@ for (const [stufe, soll] of Object.entries(SOLL)) {
 
   test(`Bestand H1: das k6-Szenario je Teil von ${stufe} verteilt genau die Kunden des Teils auf hoechstens so viele VUs wie gleichzeitig erlaubt`, () => {
     for (const eintrag of teileVon(stufe)) {
-      const szenario = szenarioFuer({ stufe, teil: eintrag.teil });
+      const szenario = szenarioFuer(eintrag);
       assert.equal(szenario.executor, "shared-iterations");
       assert.equal(szenario.iterations, eintrag.kunden, `Teil ${eintrag.teil} hat so viele Iterationen wie Kunden`);
       assert.equal(szenario.vus, Math.min(GLEICHZEITIG, eintrag.kunden));
@@ -260,7 +265,7 @@ test("Bestand H1: mit Bestand-Konfiguration laeuft genau das Szenario des Teils 
   for (const ablauf of [ABLAUF_S1, ABLAUF_S2_ZWEITER, ABLAUF_S3_LETZTER]) {
     const szenarien = Object.values(szenarienVon(ablauf));
     assert.equal(szenarien.length, 1, "genau ein Szenario je Teil");
-    assert.deepEqual(szenarien[0], szenarioFuer({ stufe: ablauf.stufe, teil: ablauf.eintrag.teil }));
+    assert.deepEqual(szenarien[0], szenarioFuer(ablauf.eintrag));
   }
 });
 
@@ -276,6 +281,19 @@ test("Bestand H1: ein Bestandskunde meldet sich mit k6-bestand-<kundenAb + Itera
   assert.ok(stand.anfragen.some(({ url }) => url.pathname === "/api/self-service/billing/setup-checkout"), "der Kunde schliesst das Abo ab");
   assert.ok(stand.anfragen.some(({ url }) => url.pathname === "/oauth/token"), "der Kunde holt das MCP-Token");
   assert.equal(zaehler("ablauf_fehler"), 0);
+});
+
+test("Bestand Stufen: setzt S2 auf den 1000 Kunden von S1 auf, meldet sich als erster k6-bestand-1000 an und kein vorhandener Kunde noch einmal", (t) => {
+  for (let iteration = 0; iteration < ERSTER_TEIL_NACH_S1.kunden; iteration += 1) {
+    const { stand } = laufeBestandskunde(t, { ablauf: ABLAUF_S2_NACH_S1, iteration });
+    assert.deepEqual([...new Set(loginHinweise(stand))], [`k6-bestand-${SOLL.S1.kunden + iteration}@last.invalid`]);
+  }
+});
+
+test("Bestand Stufen: k6 legt genau so viele Kunden an, wie der Teil nennt, und nicht mehr gleichzeitig, als es Kunden sind", () => {
+  const [szenario] = Object.values(szenarienVon(ABLAUF_S2_NACH_S1));
+  assert.equal(szenario.iterations, ERSTER_TEIL_NACH_S1.kunden);
+  assert.equal(szenario.vus, ERSTER_TEIL_NACH_S1.kunden);
 });
 
 for (const ablauf of [ABLAUF_S1, ABLAUF_S3_LETZTER]) {
