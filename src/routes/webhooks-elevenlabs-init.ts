@@ -9,6 +9,7 @@ import {
   buildInitiationResponse,
   callBindingTokenOf,
   inboundEroeffnungsDefekteFuer,
+  type Kundenstand,
   sipHeadersFormOf,
   type Bindungskoerper,
   type InitiationsSpeicher,
@@ -74,13 +75,13 @@ interface Abhaengigkeiten {
   bridges: { clearDeadlines(callId: string): void };
   now: () => number;
   speicherFristMs: number;
-  outboundInitInhalt?: ((call: Anruf, vorspann: unknown) => Record<string, unknown>) | undefined;
+  outboundInitInhalt?: ((call: Anruf, vorspann: unknown, kunde: Kundenstand) => Record<string, unknown> | Promise<Record<string, unknown>>) | undefined;
   vorspannText: (callId: string, tenantId: string) => unknown;
 }
 
 type Zaehler = (ip: string | undefined) => { allowed: boolean; retryAfterS: number };
 type InitGrund = (typeof INIT_GRUND)[keyof typeof INIT_GRUND];
-type Zuordnung = { grund: InitGrund; call: Anruf | null } | { grund: null; call: Anruf };
+type Zuordnung = { grund: InitGrund; call: null } | { grund: InitGrund | null; call: Anruf };
 
 interface Bindbar {
   call: Anruf;
@@ -130,9 +131,8 @@ function initTokenGueltig(config: Konfiguration, req: Request): boolean {
   return safeEqual(req.get(INIT_TOKEN_HEADER) ?? "", erwartet);
 }
 
-function meldeEingang({ res, call, store }: { res: Response; call: Anruf | null; store: Speicher }): void {
-  if (!call) return;
-  const { ownerName, firstName } = store.tenantContext(call.tenantId);
+function meldeEingang({ res, call, kunde }: { res: Response; call: Anruf; kunde: Kundenstand }): void {
+  const { ownerName, firstName } = kunde;
   ANRUF_JE_ANTWORT.set(res, { id: call.id, namen: [ownerName, firstName] });
   console.log(`[${INIT_LOG_TAG}] eingang call=${call.id}`);
 }
@@ -265,7 +265,7 @@ async function zuordnungFuer({
 const elWegFuer = async ({ store, config, call }: Dienste): Promise<boolean> =>
   inboundElPathFor({ config, tenantId: call.tenantId, numberRecord: await store.numberRecordByE164(call.to) });
 
-const eroeffnungSicher = ({ store, config, call }: Dienste): boolean => inboundEroeffnungsDefekteFuer({ store, config, call }).length === 0;
+const eroeffnungSicher = ({ kunde, config, call }: { kunde: Kundenstand; config: Konfiguration; call: Anruf }): boolean => inboundEroeffnungsDefekteFuer({ kunde, config, call }).length === 0;
 
 function bindungsLogZeile({
   bindung,
@@ -298,10 +298,10 @@ function meldeBindung({
   if (outboundAntwort && zeile.bindung.changed) meldeFirstMessageErgebnis({ callId: zeile.call.id, antwort: outboundAntwort });
 }
 
-async function inboundSperrgrundFuer({ store, config, call }: Dienste): Promise<InitGrund | null> {
+async function inboundSperrgrundFuer({ store, config, call, kunde }: Dienste & { kunde: Kundenstand }): Promise<InitGrund | null> {
   if (istOutboundElProfil(call)) return null;
   if (!(await elWegFuer({ store, config, call }))) return INIT_GRUND.KEIN_EL_WEG;
-  if (!eroeffnungSicher({ store, config, call })) return INIT_GRUND.EROEFFNUNG;
+  if (!eroeffnungSicher({ kunde, config, call })) return INIT_GRUND.EROEFFNUNG;
   return null;
 }
 
@@ -309,10 +309,11 @@ async function outboundAntwortFuer({
   outboundInitInhalt,
   vorspannText,
   call,
-}: Pick<Abhaengigkeiten, "outboundInitInhalt" | "vorspannText"> & { call: Anruf }): Promise<Record<string, unknown> | null> {
+  kunde,
+}: Pick<Abhaengigkeiten, "outboundInitInhalt" | "vorspannText"> & { call: Anruf; kunde: Kundenstand }): Promise<Record<string, unknown> | null> {
   if (!istOutboundElProfil(call)) return null;
   if (typeof outboundInitInhalt !== "function") throw new Error("Outbound-Init ohne Inhaltsfabrik");
-  return { type: INITIATION_RESPONSE_TYPE, ...outboundInitInhalt(call, await vorspannText(call.id, call.tenantId)) };
+  return { type: INITIATION_RESPONSE_TYPE, ...(await outboundInitInhalt(call, await vorspannText(call.id, call.tenantId), kunde)) };
 }
 
 async function bindungDauerhaft({ dauerhaft, fristMs }: { dauerhaft: unknown; fristMs: number }): Promise<boolean> {
@@ -365,14 +366,16 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   const body: InitKoerper = INIT_KOERPER.parse(pruefeKoerper(res, { schema: INIT_KOERPER }, req.body));
   const nowMs = now();
   const zuordnung = await zuordnungFuer({ store, config, body, nowMs });
-  meldeEingang({ res, call: zuordnung.call, store });
-  if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: zuordnung.call?.id });
-  const call = zuordnung.call;
+  if (!zuordnung.call) return keinAnruf({ res, body, grund: zuordnung.grund });
+  const { call } = zuordnung;
+  const kunde = await store.tenantContext(call.tenantId);
+  meldeEingang({ res, call, kunde });
+  if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: call.id });
 
-  const sperrgrund = await inboundSperrgrundFuer({ store, config, call });
+  const sperrgrund = await inboundSperrgrundFuer({ store, config, call, kunde });
   if (sperrgrund) return keinAnruf({ res, body, grund: sperrgrund, callId: call.id });
 
-  const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call });
+  const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call, kunde });
 
   const angehaengt = await leseOderAnhaengen(store, call.id);
   if (!angehaengt)
@@ -389,7 +392,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
   meldeBindung({ bindung, call, nowMs, eingangMs, outboundAntwort });
 
-  const antwort = outboundAntwort ?? buildInitiationResponse({ store, config, call: bindung.call, jetzt: () => jetztDatum() });
+  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: bindung.call, jetzt: () => jetztDatum() });
   return sendeAntwort({ res, status: HTTP_OK, antwort });
 }
 

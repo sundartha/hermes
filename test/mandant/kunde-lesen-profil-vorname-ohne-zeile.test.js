@@ -23,10 +23,16 @@ const VORNAMEN = [
   { ownerName: "Ada Lovelace", firstName: "", erwartet: "Ada" },
   { ownerName: "  Grace  Brewster Hopper ", firstName: "", erwartet: "Grace" },
   { ownerName: "  Grace  Brewster Hopper ", firstName: "Gracie", erwartet: "Gracie" },
+  { ownerName: "  \tAnna Berg", firstName: null, erwartet: "Anna" },
+  { ownerName: "Mara", firstName: null, erwartet: "Mara" },
+  { ownerName: "   ", firstName: null, erwartet: "" },
+  { ownerName: null, firstName: null, erwartet: "" },
+  { kennung: "FMT-23 ", ownerName: "田中太郎", firstName: null, erwartet: "田中太郎" },
+  { kennung: "FMT-23 ", ownerName: "田中 太郎", firstName: null, erwartet: "田中" },
 ];
 
-for (const [nr, { ownerName, firstName, erwartet }] of VORNAMEN.entries()) {
-  test(`kunde: Anrede-Vorname fuer owner_name ${JSON.stringify(ownerName)} und first_name ${JSON.stringify(firstName)} ist ${erwartet}`, async () => {
+for (const [nr, { kennung = "", ownerName, firstName, erwartet }] of VORNAMEN.entries()) {
+  test(`${kennung}kunde: Anrede-Vorname fuer owner_name ${JSON.stringify(ownerName)} und first_name ${JSON.stringify(firstName)} ist ${JSON.stringify(erwartet)}`, async () => {
     const { db, bereiche } = await aufbau();
     const id = `t_v${nr}`;
     await db.query(`INSERT INTO tenant (id, status, owner_name, first_name) VALUES ($1, 'active', $2, $3)`, [

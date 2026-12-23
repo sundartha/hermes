@@ -12,7 +12,7 @@ let store;
 let offenerCall;
 let geschlossenerCall;
 
-const namen = (call) => claude.agentTools(call).map((werkzeug) => werkzeug.name).sort();
+const namen = async (call) => (await claude.agentTools(call)).map((werkzeug) => werkzeug.name).sort();
 
 before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
@@ -32,10 +32,10 @@ before(async () => {
   geschlossenerCall = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+15005550006", tenantId: BOOTSTRAP_TENANT_ID });
 });
 
-test("SEC-P6-13: bei offenen Kanaelen ist der Werkzeugsatz EXAKT diese vier", () => {
-  assert.deepEqual(namen(offenerCall), WERKZEUGSATZ_OFFEN);
+test("SEC-P6-13: bei offenen Kanaelen ist der Werkzeugsatz EXAKT diese vier", async () => {
+  assert.deepEqual(await namen(offenerCall), WERKZEUGSATZ_OFFEN);
 });
 
-test("SEC-P6-14: ohne Kanaele bleibt exakt der Basissatz", () => {
-  assert.deepEqual(namen(geschlossenerCall), WERKZEUGSATZ_BASIS);
+test("SEC-P6-14: ohne Kanaele bleibt exakt der Basissatz", async () => {
+  assert.deepEqual(await namen(geschlossenerCall), WERKZEUGSATZ_BASIS);
 });

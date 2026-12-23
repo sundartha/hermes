@@ -180,10 +180,13 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
       provisioningRedriveMaxAgeMs: number;
     };
   };
-  bereiche: { nummernkauf: AusloeserNummernkauf };
+  bereiche: {
+    nummernkauf: AusloeserNummernkauf;
+    mandantProfil: { tenantGeo: (tenantId: string) => Promise<{ country: string | null | undefined }> };
+  };
   resolveProvisionRetry: (
     zustand: Zustand,
-    eingabe: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
+    eingabe: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number; tenantCountry: string | null | undefined },
   ) => Wiederaufnahme;
   audit: (aktion: string, kennung: string | null, detail: string) => unknown;
   reiheKaufEin: (job: Bereitstellung) => unknown;
@@ -221,8 +224,10 @@ export function makeProvisioningAusloeser({
 
   async function entscheideKauf(tenantId: string): Promise<Kaufentscheid> {
     const bild = await bereiche.nummernkauf.kaufbild(tenantId);
+    const { country: tenantCountry } = await bereiche.mandantProfil.tenantGeo(tenantId);
     const retry = resolveProvisionRetry(bild, {
       tenantId,
+      tenantCountry,
       maxNumbers: config.provisioning.maxNumbers,
       maxNumbersPerTenant: config.provisioning.maxNumbersPerTenant,
     });

@@ -59,7 +59,7 @@ await store.oeffneSpeicher();
 
 const provisioningQueue = createQueue();
 
-const { requestTenant, requireTenant } = makeRequestTenant(store);
+const { requestTenant, requireTenant, mandantAufloesen } = makeRequestTenant(store);
 
 const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   store,
@@ -147,7 +147,7 @@ const { terminateAndBillCall } = abrechnungsverfolgung;
 const callFinish = {
   ...callFinishOhneUrteil,
   finishCall: abschluesse.umhuelle(
-    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall, lieseKunde: (id) => store.tenantContext(id) }),
   ),
 };
 
@@ -279,6 +279,7 @@ const deps = {
   callQuotaDenial,
   requestTenant,
   requireTenant,
+  mandantAufloesen,
   ttsStore,
   directiveSynth,
   voiceRender,

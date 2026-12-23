@@ -6,6 +6,7 @@ import { buildApp } from "../../src/app.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const ABHAENGIGKEITEN_OHNE_BELANG = [
   "store audit callFinish lifecycle provisioning ttsStore directiveSynth voiceRender messaging",
@@ -20,6 +21,7 @@ const leererDienst = new Proxy(function leererDienst() {}, {
 const abhaengigkeitenOhneTexterzeugung = () => ({
   ...Object.fromEntries(ABHAENGIGKEITEN_OHNE_BELANG.map((name) => [name, leererDienst])),
   config,
+  mandantAufloesen: kundeKommtVomTestSelbst,
 });
 
 const werkzeugServer = () => ({ registerTool() {}, registerResource() {} });

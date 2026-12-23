@@ -15,18 +15,10 @@ import {
   assertGateAbsent,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { anmeldungsSpeicher, mitAufloesung } from "../helpers/mandant-aufloesen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-function makeStore(map = {}) {
-  const calls = [];
-  return {
-    calls,
-    resolveTenant(id) {
-      calls.push(id);
-      return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : null;
-    },
-  };
-}
+const makeStore = (map = {}) => anmeldungsSpeicher(map);
 
 function reqWith({ remoteAddress = "203.0.113.7", headers = {}, auth, tenant } = {}) {
   const req = { socket: { remoteAddress }, headers };
@@ -82,28 +74,28 @@ test("AUTH-P3-3: operatorChannelTenant, externer Socket -> TENANT_REJECT (mit un
   );
 });
 
-test("AUTH-P3-4: requestTenant, keinerlei Identitaet, externer Socket -> TENANT_REJECT, kein Lookup", () => {
+test("AUTH-P3-4: requestTenant, keinerlei Identitaet, externer Socket -> TENANT_REJECT, kein Lookup", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
-  assert.equal(requestTenant(reqWith({ remoteAddress: EXTERNAL_ADDR })), TENANT_REJECT);
-  assert.deepEqual(store.calls, [], "der identitaetslose Pfad darf store.resolveTenant nie aufrufen");
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  assert.equal(await requestTenant(reqWith({ remoteAddress: EXTERNAL_ADDR })), TENANT_REJECT);
+  assert.deepEqual(store.calls, [], "der identitaetslose Pfad darf store.mandantZuAnmeldung nie aufrufen");
 });
 
-test("AUTH-P3-5: requestTenant, keinerlei Identitaet, Loopback ohne XFF (stdio/MCP) -> BOOTSTRAP_TENANT_ID, kein Lookup", () => {
+test("AUTH-P3-5: requestTenant, keinerlei Identitaet, Loopback ohne XFF (stdio/MCP) -> BOOTSTRAP_TENANT_ID, kein Lookup", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   assert.equal(
-    requestTenant(reqWith({ remoteAddress: "127.0.0.1", headers: {} })),
+    await requestTenant(reqWith({ remoteAddress: "127.0.0.1", headers: {} })),
     BOOTSTRAP_TENANT_ID,
   );
   assert.deepEqual(store.calls, [], "In-Process-Pfad bleibt byte-identisch (kein Lookup)");
 });
 
-test("AUTH-P3-8: requireTenant, externer Aufrufer -> 403, null", () => {
+test("AUTH-P3-8: requireTenant, externer Aufrufer -> 403, null", async () => {
   const store = makeStore();
-  const { requireTenant } = makeRequestTenant(store);
+  const { requireTenant } = mitAufloesung(makeRequestTenant(store));
   const res = fakeRes();
-  const out = requireTenant(reqWith({ remoteAddress: EXTERNAL_ADDR }), res);
+  const out = await requireTenant(reqWith({ remoteAddress: EXTERNAL_ADDR }), res);
   assert.equal(out, null);
   assert.equal(res.statusCode, 403);
   assert.ok(res.body && typeof res.body.error === "string", "403-Body traegt eine Fehlermeldung");

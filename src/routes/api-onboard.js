@@ -155,11 +155,17 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     const { sub, tenantId } = identitaet;
     const { firstName, lastName, privateNumber } = koerper;
 
-    const onboardGuardHit = checkSubAlreadyMerged({
-      sub,
-      tenantId,
-      resolveTenant: store.resolveTenant,
-    });
+    let onboardGuardHit;
+    try {
+      onboardGuardHit = await checkSubAlreadyMerged({
+        sub,
+        tenantId,
+        mandantZuAnmeldung: store.mandantZuAnmeldung,
+      });
+    } catch (ursache) {
+      persistFehler(ursache);
+      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
+    }
     if (onboardGuardHit) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=sub_already_merged`);
       return antworteFehler(res, onboardGuardHit.status, onboardGuardHit.error);

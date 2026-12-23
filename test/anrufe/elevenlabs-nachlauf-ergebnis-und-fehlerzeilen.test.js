@@ -346,10 +346,10 @@ function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
   });
 }
 
-test("Die Hoechstdauer im Anrufstart folgt dem Anruf, ohne eigene Dauer gilt der ElevenLabs-Hoechstwert 7200", () => {
+test("Die Hoechstdauer im Anrufstart folgt dem Anruf, ohne eigene Dauer gilt der ElevenLabs-Hoechstwert 7200", async () => {
   const tabelle = [[120, "120"], [900, "900"], [0, "7200"], [null, "7200"], [undefined, "7200"]];
   for (const [maxDurationS, erwartet] of tabelle) {
-    const inhalt = baueStart().initInhaltFor({ ...pinCallMitZeile(), maxDurationS });
+    const inhalt = await baueStart().initInhaltFor({ ...pinCallMitZeile(), maxDurationS });
 
     assert.equal(inhalt.dynamic_variables.call_limit_s, erwartet);
   }
@@ -359,7 +359,7 @@ test("Die Startzeile nennt die Laenge der wirklich uebergebenen Eroeffnung", asy
   for (const gesagt of [undefined, "Schon gesagt."]) {
     let inhalt;
     const meldungen = await captureConsole(async () => {
-      inhalt = baueStart().initInhaltFor(pinCallMitZeile(), gesagt);
+      inhalt = await baueStart().initInhaltFor(pinCallMitZeile(), gesagt);
     });
     const uebergeben = gesagt ? inhalt.dynamic_variables.eroeffnung_gesagt : inhalt.conversation_config_override.agent.first_message ?? inhalt.dynamic_variables.eroeffnung;
 

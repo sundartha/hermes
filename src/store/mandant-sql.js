@@ -104,7 +104,19 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
       Object.entries(zeile ? aboAusZeile(zeile) : {}).filter(([, wert]) => wert !== null),
     );
     const zustand = { tenants: [{ id: tenantId, ...felder }] };
-    return { abo: tenantSubscription(zustand, tenantId), stripe: tenantStripe(zustand, tenantId) };
+    return {
+      abo: tenantSubscription(zustand, tenantId),
+      stripe: tenantStripe(zustand, tenantId),
+      felder,
+    };
+  }
+
+  async function mandantenMitVermerk(schluessel) {
+    const spalte = SPALTE_JE_SCHLUESSEL[schluessel];
+    const { rows } = await runner.withClient((client) =>
+      client.query(`SELECT id FROM tenant WHERE ${spalte} = true`),
+    );
+    return rows.map((zeile) => ({ id: zeile.id }));
   }
 
   async function mandantZuStripeKunde(customerId) {
@@ -113,6 +125,16 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     );
     if (rows.length > 1) throw new Error("[stripe-webhook] Kundennummer mehrfach in der Datenbank");
     return rows[0] ? { id: rows[0].id } : null;
+  }
+
+  async function mandantZuAnmeldung(sub) {
+    if (!sub) return null;
+    const { rows } = await runner.withClient(async (client) => {
+      const konto = await client.query("SELECT tenant_id FROM account WHERE sub = $1 LIMIT 1", [sub]);
+      if (konto.rows.length > 0) return konto;
+      return client.query("SELECT id AS tenant_id FROM tenant WHERE idp_subject = $1 ORDER BY id LIMIT 1", [sub]);
+    });
+    return rows[0]?.tenant_id ?? null;
   }
 
   async function direktSchreiben(tenantId, werte) {
@@ -157,7 +179,9 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
 
   return {
     aboLesen,
+    mandantenMitVermerk,
     mandantZuStripeKunde,
+    mandantZuAnmeldung,
     direktSchreiben,
     stripeKundeSetzenFallsLeer,
     suspendierungSetzenFallsLeer,

@@ -9,17 +9,9 @@ import {
   makeRequestTenant,
   TENANT_REJECT,
 } from "../../src/request-tenant.js";
+import { anmeldungsSpeicher, mitAufloesung } from "../helpers/mandant-aufloesen.js";
 
-function makeStore(map = {}) {
-  const calls = [];
-  return {
-    calls,
-    resolveTenant(id) {
-      calls.push(id);
-      return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : null;
-    },
-  };
-}
+const makeStore = (map = {}) => anmeldungsSpeicher(map);
 
 function reqWith({ remoteAddress = "203.0.113.7", headers = {}, auth, tenant } = {}) {
   const req = { socket: { remoteAddress }, headers };
@@ -169,181 +161,181 @@ test("isTrustedLocalCaller: externe Socket-Adresse -> false (mit und ohne XFF)",
   );
 });
 
-test("requestTenant: gesetzte Identitaet gewinnt - Web-Session und sub loesen auf (kein Kurzschluss mehr)", () => {
+test("requestTenant: gesetzte Identitaet gewinnt - Web-Session und sub loesen auf (kein Kurzschluss mehr)", async () => {
   const store = makeStore({ "sub-b": "B" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const local = { remoteAddress: "127.0.0.1", headers: {} };
-  assert.equal(requestTenant(reqWith({ ...local, tenant: { tenantId: "B" } })), "B");
-  assert.equal(requestTenant(reqWith({ ...local, auth: { sub: "sub-b" } })), "B");
+  assert.equal(await requestTenant(reqWith({ ...local, tenant: { tenantId: "B" } })), "B");
+  assert.equal(await requestTenant(reqWith({ ...local, auth: { sub: "sub-b" } })), "B");
   assert.deepEqual(store.calls, ["sub-b"], "der Web-Session-Pfad loest ohne Lookup auf (R7)");
 });
 
-test("requestTenant: bekannter sub -> abgeleiteter Tenant", () => {
+test("requestTenant: bekannter sub -> abgeleiteter Tenant", async () => {
   const store = makeStore({ "sub-b": "B" });
-  const { requestTenant } = makeRequestTenant(store);
-  assert.equal(requestTenant(reqWith({ auth: { sub: "sub-b" } })), "B");
-  assert.deepEqual(store.calls, ["sub-b"], "resolveTenant wird mit dem sub-Claim aufgeloest");
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  assert.equal(await requestTenant(reqWith({ auth: { sub: "sub-b" } })), "B");
+  assert.deepEqual(store.calls, ["sub-b"], "mandantZuAnmeldung wird mit dem sub-Claim aufgeloest");
 });
 
-test("requestTenant: sub vorhanden, resolveTenant=null -> TENANT_REJECT (NIE Owner)", () => {
+test("requestTenant: sub vorhanden, mandantZuAnmeldung=null -> TENANT_REJECT (NIE Owner)", async () => {
   const store = makeStore({ "sub-b": "B" });
-  const { requestTenant } = makeRequestTenant(store);
-  const out = requestTenant(reqWith({ auth: { sub: "sub-unbekannt" } }));
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  const out = await requestTenant(reqWith({ auth: { sub: "sub-unbekannt" } }));
   assert.equal(out, TENANT_REJECT);
   assert.notEqual(out, BOOTSTRAP_TENANT_ID);
 });
 
-test("requestTenant: verifiziertes Token OHNE sub -> TENANT_REJECT (NIE Owner)", () => {
+test("requestTenant: verifiziertes Token OHNE sub -> TENANT_REJECT (NIE Owner)", async () => {
   const store = makeStore({ "sub-b": "B" });
-  const { requestTenant } = makeRequestTenant(store);
-  const out = requestTenant(reqWith({ auth: { email: "evil@attacker.test" } }));
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  const out = await requestTenant(reqWith({ auth: { email: "evil@attacker.test" } }));
   assert.equal(out, TENANT_REJECT);
   assert.notEqual(out, BOOTSTRAP_TENANT_ID, "subloses Token darf NIE auf Owner fallen");
 });
 
-test("requestTenant: subloses Token, externer Loopback+XFF -> TENANT_REJECT", () => {
+test("requestTenant: subloses Token, externer Loopback+XFF -> TENANT_REJECT", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({
     remoteAddress: "127.0.0.1",
     headers: { "x-forwarded-for": "203.0.113.9", "x-internal-identity": "evil@x.test" },
     auth: { email: "evil@attacker.test" },
   });
-  const out = requestTenant(req);
+  const out = await requestTenant(req);
   assert.equal(out, TENANT_REJECT);
   assert.notEqual(out, BOOTSTRAP_TENANT_ID);
 });
 
-test("requestTenant: kein auth/tenant/internal -> Bootstrap-Bindung (localhost/stdio)", () => {
+test("requestTenant: kein auth/tenant/internal -> Bootstrap-Bindung (localhost/stdio)", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({ remoteAddress: "127.0.0.1", headers: {} });
-  assert.equal(requestTenant(req), BOOTSTRAP_TENANT_ID);
+  assert.equal(await requestTenant(req), BOOTSTRAP_TENANT_ID);
   assert.deepEqual(store.calls, []);
 });
 
-test("requestTenant: localhost internalIdentity, bekannt -> Tenant", () => {
+test("requestTenant: localhost internalIdentity, bekannt -> Tenant", async () => {
   const store = makeStore({ "alice@team.test": "B" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({
     remoteAddress: "127.0.0.1",
     headers: { "x-internal-identity": "alice@team.test" },
   });
-  assert.equal(requestTenant(req), "B");
+  assert.equal(await requestTenant(req), "B");
   assert.deepEqual(
     store.calls,
     ["alice@team.test"],
-    "resolveTenant wird mit der internal-Identitaet aufgeloest",
+    "mandantZuAnmeldung wird mit der internal-Identitaet aufgeloest",
   );
 });
 
-test("requestTenant: localhost internalIdentity, unbekannt -> TENANT_REJECT", () => {
+test("requestTenant: localhost internalIdentity, unbekannt -> TENANT_REJECT", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({
     remoteAddress: "127.0.0.1",
     headers: { "x-internal-identity": "fremd@x.test" },
   });
-  assert.equal(requestTenant(req), TENANT_REJECT);
+  assert.equal(await requestTenant(req), TENANT_REJECT);
 });
 
-test("requestTenant: req.auth hat Vorrang vor localhost-internalIdentity-Header", () => {
+test("requestTenant: req.auth hat Vorrang vor localhost-internalIdentity-Header", async () => {
   const store = makeStore({ "sub-b": "B", "evil@attacker.test": "X" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({
     remoteAddress: "127.0.0.1",
     headers: { "x-internal-identity": "evil@attacker.test" },
     auth: { sub: "sub-b" },
   });
-  assert.equal(requestTenant(req), "B");
+  assert.equal(await requestTenant(req), "B");
   assert.deepEqual(store.calls, ["sub-b"], "nur der sub-Claim wird aufgeloest, nicht der Header");
 });
 
-test("requestTenant: localhost x-internal-tenant -> direkter Tenant, KEIN resolveTenant", () => {
+test("requestTenant: localhost x-internal-tenant -> direkter Tenant, KEIN mandantZuAnmeldung", async () => {
   const store = makeStore({ "sub-b": "B" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-tenant": "B" } });
-  assert.equal(requestTenant(req), "B");
+  assert.equal(await requestTenant(req), "B");
   assert.deepEqual(store.calls, [], "der durchgereichte Tenant kurzschliesst (kein zweiter Lookup)");
 });
 
-test("requestTenant: x-internal-tenant=reject -> TENANT_REJECT (fail-closed, NIE Owner)", () => {
+test("requestTenant: x-internal-tenant=reject -> TENANT_REJECT (fail-closed, NIE Owner)", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({
     remoteAddress: "127.0.0.1",
     headers: { "x-internal-tenant": TENANT_REJECT },
   });
-  const out = requestTenant(req);
+  const out = await requestTenant(req);
   assert.equal(out, TENANT_REJECT);
   assert.notEqual(out, BOOTSTRAP_TENANT_ID);
 });
 
-test("requestTenant: extern + x-internal-tenant -> ignoriert, kein Lookup, TENANT_REJECT", () => {
+test("requestTenant: extern + x-internal-tenant -> ignoriert, kein Lookup, TENANT_REJECT", async () => {
   const store = makeStore({ B: "B" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({ remoteAddress: "203.0.113.7", headers: { "x-internal-tenant": "B" } });
-  const out = requestTenant(req);
+  const out = await requestTenant(req);
   assert.equal(out, TENANT_REJECT);
   assert.notEqual(out, BOOTSTRAP_TENANT_ID);
   assert.deepEqual(store.calls, [], "externer X-Internal-Tenant wird ignoriert (kein Lookup)");
 });
 
-test("requestTenant: Web-Session (req.tenant) gueltig -> direkter Tenant, kein zweiter Lookup", () => {
+test("requestTenant: Web-Session (req.tenant) gueltig -> direkter Tenant, kein zweiter Lookup", async () => {
   const store = makeStore({ "sub-c": "C" });
-  const { requestTenant } = makeRequestTenant(store);
-  assert.equal(requestTenant(reqWith({ tenant: { tenantId: "B" } })), "B");
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  assert.equal(await requestTenant(reqWith({ tenant: { tenantId: "B" } })), "B");
   assert.deepEqual(
     store.calls,
     [],
-    "req.tenant.tenantId wird direkt zurueckgegeben (R7: kein resolveTenant)",
+    "req.tenant.tenantId wird direkt zurueckgegeben (R7: kein mandantZuAnmeldung)",
   );
 });
 
-test("requestTenant: Web-Session mit leerer tenantId -> TENANT_REJECT (fail-closed, ||)", () => {
+test("requestTenant: Web-Session mit leerer tenantId -> TENANT_REJECT (fail-closed, ||)", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
-  assert.equal(requestTenant(reqWith({ tenant: { tenantId: "" } })), TENANT_REJECT);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  assert.equal(await requestTenant(reqWith({ tenant: { tenantId: "" } })), TENANT_REJECT);
 });
 
-test("requestTenant: Web-Session ohne tenantId-Feld -> TENANT_REJECT (fail-closed)", () => {
+test("requestTenant: Web-Session ohne tenantId-Feld -> TENANT_REJECT (fail-closed)", async () => {
   const store = makeStore();
-  const { requestTenant } = makeRequestTenant(store);
-  assert.equal(requestTenant(reqWith({ tenant: {} })), TENANT_REJECT);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
+  assert.equal(await requestTenant(reqWith({ tenant: {} })), TENANT_REJECT);
 });
 
-test("requestTenant: req.tenant hat Vorrang vor req.auth (staerkere Session-Identitaet)", () => {
+test("requestTenant: req.tenant hat Vorrang vor req.auth (staerkere Session-Identitaet)", async () => {
   const store = makeStore({ "sub-c": "C" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   const req = reqWith({ tenant: { tenantId: "B" }, auth: { sub: "sub-c" } });
-  assert.equal(requestTenant(req), "B", "req.tenant gewinnt gegen req.auth");
+  assert.equal(await requestTenant(req), "B", "req.tenant gewinnt gegen req.auth");
   assert.deepEqual(store.calls, [], "der req.auth-Pfad wird gar nicht erst betreten");
 });
 
-test("requireTenant: TENANT_REJECT -> 403 + Rueckgabe null", () => {
+test("requireTenant: TENANT_REJECT -> 403 + Rueckgabe null", async () => {
   const store = makeStore();
-  const { requireTenant } = makeRequestTenant(store);
+  const { requireTenant } = mitAufloesung(makeRequestTenant(store));
   const res = fakeRes();
-  const out = requireTenant(reqWith({ tenant: { tenantId: "" } }), res);
+  const out = await requireTenant(reqWith({ tenant: { tenantId: "" } }), res);
   assert.equal(out, null);
   assert.equal(res.statusCode, 403);
   assert.ok(res.body && typeof res.body.error === "string", "403-Body traegt eine Fehlermeldung");
 });
 
-test("requireTenant: gueltiger Tenant -> Tenant-String, kein 403", () => {
+test("requireTenant: gueltiger Tenant -> Tenant-String, kein 403", async () => {
   const store = makeStore({ "sub-b": "B" });
-  const { requireTenant } = makeRequestTenant(store);
+  const { requireTenant } = mitAufloesung(makeRequestTenant(store));
   const res = fakeRes();
-  const out = requireTenant(reqWith({ auth: { sub: "sub-b" } }), res);
+  const out = await requireTenant(reqWith({ auth: { sub: "sub-b" } }), res);
   assert.equal(out, "B");
   assert.equal(res.statusCode, null, "kein Status-Write auf dem Erfolgs-Pfad");
 });
 
-test("requireTenant: Web-Session-Tenant -> dessen tenantId, kein 403", () => {
+test("requireTenant: Web-Session-Tenant -> dessen tenantId, kein 403", async () => {
   const store = makeStore();
-  const { requireTenant } = makeRequestTenant(store);
+  const { requireTenant } = mitAufloesung(makeRequestTenant(store));
   const res = fakeRes();
-  const out = requireTenant(
+  const out = await requireTenant(
     reqWith({ remoteAddress: "127.0.0.1", headers: {}, tenant: { tenantId: "B" } }),
     res,
   );
@@ -351,14 +343,14 @@ test("requireTenant: Web-Session-Tenant -> dessen tenantId, kein 403", () => {
   assert.equal(res.statusCode, null);
 });
 
-test("P3 fail-closed: VORHANDENE-aber-unbekannte Identitaet -> NIE realer Tenant", () => {
+test("P3 fail-closed: VORHANDENE-aber-unbekannte Identitaet -> NIE realer Tenant", async () => {
   const store = makeStore({ "sub-real": "REAL" });
-  const { requestTenant } = makeRequestTenant(store);
+  const { requestTenant } = mitAufloesung(makeRequestTenant(store));
   for (const req of [
     reqWith({ auth: { sub: "ghost" }, remoteAddress: "203.0.113.7" }),
     reqWith({ remoteAddress: "127.0.0.1", headers: { "x-internal-identity": "ghost@x.test" } }),
   ]) {
-    const out = requestTenant(req);
+    const out = await requestTenant(req);
     assert.equal(out, TENANT_REJECT, "unbekannte Identitaet -> REJECT");
     assert.notEqual(out, "REAL", "darf NIE auf einen realen Tenant fallen");
   }

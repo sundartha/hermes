@@ -142,11 +142,15 @@ async function sperren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void>
 
 async function nummerFreigeben({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
   const { store, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar } = deps;
+  await attemptContractEndCleanup({ store, numberProvisioner, nummernFreigabe, auditStore, tenantId: tenant, sipRegistrar });
+}
+
+async function vermerkLoeschen({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
   try {
-    await attemptContractEndCleanup({ store, numberProvisioner, nummernFreigabe, auditStore, tenantId: tenant, sipRegistrar });
+    await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
   } catch (fehler) {
     const grund = fehler instanceof Error ? fehler.message : String(fehler);
-    console.error(`[contract-end] Aufraeumen fehlgeschlagen tenant=${tenant}: ${grund}`);
+    console.error(`[contract-end] Vermerk loeschen fehlgeschlagen tenant=${tenant}: ${grund}`);
   }
 }
 
@@ -175,10 +179,13 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
-async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten, sprache: Kundenzustand["sprache"]): Promise<void> {
+async function kuendigungVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, sprache: Kundenzustand["sprache"]): Promise<void> {
+  await deps.store.setCancellationMailPending(tenant, { pending: true, receivedAt: jetztDatum().toISOString(), sprache });
+}
+
+async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
   const { store, mailer, accounts, config, auditStore } = deps;
   try {
-    await store.setCancellationMailPending(tenant, { pending: true, receivedAt: jetztDatum().toISOString(), sprache });
     await attemptCancellationMailConfirm({ store, mailer, accounts, config, auditStore, tenantId: tenant });
   } catch (fehler) {
     const art = fehler instanceof Error ? fehler.name : typeof fehler;
@@ -187,15 +194,15 @@ async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten, 
 }
 
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
-  const { tenant, deps } = auftrag;
+  const { deps } = auftrag;
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
   const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
+  const neuVorgemerkt = zustand.kuendigungVorgemerkt && !warVorgemerkt;
+  if (neuVorgemerkt) await kuendigungVormerken(auftrag, zustand.sprache);
   await kopieSchreiben(auftrag, zustand);
-  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) {
-    await kuendigungBestaetigen(auftrag, zustand.sprache);
-  }
-  if (vorher === KUNDENZUSTAND.BEENDET) await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
+  if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
+  if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();

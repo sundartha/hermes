@@ -31,8 +31,8 @@ before(async () => {
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });
 
-test("R1 Flag an + Kontext: HINTERGRUND-Block zwischen EINSCHRÄNKUNGEN und SO SPRICHST DU, alle Teilzeilen + Guardrail", () => {
-  const prompt = systemPrompt(
+test("R1 Flag an + Kontext: HINTERGRUND-Block zwischen EINSCHRÄNKUNGEN und SO SPRICHST DU, alle Teilzeilen + Guardrail", async () => {
+  const prompt = await systemPrompt(
     call({
       direction: "outbound",
       language: "de",
@@ -63,40 +63,40 @@ test("R1 Flag an + Kontext: HINTERGRUND-Block zwischen EINSCHRÄNKUNGEN und SO S
   assert.ok(iHeader < iSpeechRules, "HINTERGRUND steht VOR SO SPRICHST DU");
 });
 
-test("R2 Flag an + context null: systemPrompt byte-identisch zur kontextlosen Baseline (kein HINTERGRUND)", () => {
+test("R2 Flag an + context null: systemPrompt byte-identisch zur kontextlosen Baseline (kein HINTERGRUND)", async () => {
   const base = {
     direction: "outbound",
     language: "de",
     briefing: "Kontext X",
     constraints: "Nur vormittags",
   };
-  const withNull = freezeNow(systemPrompt(call({ ...base, context: null })));
-  const without = freezeNow(systemPrompt(call({ ...base })));
+  const withNull = freezeNow(await systemPrompt(call({ ...base, context: null })));
+  const without = freezeNow(await systemPrompt(call({ ...base })));
   assert.equal(withNull, without, "context null == kein context-Feld (byte-identisch)");
   assert.ok(!withNull.includes("HINTERGRUND"), "kein HINTERGRUND-Block bei context null");
 });
 
-test("R3 Flag an: disclosureSentence byte-identisch mit/ohne Kontext (Anti-Spoofing)", () => {
+test("R3 Flag an: disclosureSentence byte-identisch mit/ohne Kontext (Anti-Spoofing)", async () => {
   const withCtx = call({ language: "de", goal: "Testziel", context: CTX });
   const withoutCtx = call({ language: "de", goal: "Testziel" });
   assert.equal(
-    disclosureSentence(withCtx),
-    disclosureSentence(withoutCtx),
+    await disclosureSentence(withCtx),
+    await disclosureSentence(withoutCtx),
     "Kontext beruehrt die Offenlegung nie",
   );
 });
 
-test("R4 Flag an + leeres key_facts: kein HINTERGRUND-Block (Grenzfall, Section leer)", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "de", context: { key_facts: [] } }));
+test("R4 Flag an + leeres key_facts: kein HINTERGRUND-Block (Grenzfall, Section leer)", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "de", context: { key_facts: [] } }));
   assert.ok(!prompt.includes("HINTERGRUND"), "leere Teilfelder -> Section '' -> kein Block");
 });
 
-test("AL-P9-8 open_questions veraendert den gesprochenen Prompt nicht", () => {
+test("AL-P9-8 open_questions veraendert den gesprochenen Prompt nicht", async () => {
   const without = freezeNow(
-    systemPrompt(call({ direction: "outbound", language: "de", context: CTX })),
+    await systemPrompt(call({ direction: "outbound", language: "de", context: CTX })),
   );
   const withOpenQuestions = freezeNow(
-    systemPrompt(
+    await systemPrompt(
       call({
         direction: "outbound",
         language: "de",
@@ -107,8 +107,8 @@ test("AL-P9-8 open_questions veraendert den gesprochenen Prompt nicht", () => {
   assert.equal(withOpenQuestions, without, "open_questions ist Eingabe fuer Phase 13, nicht Sprechstoff");
 });
 
-test("PROMPT-08 (Sprachreinheit, gruen) - HINTERGRUND-Labels eines EN-Calls sind englisch", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "en", context: CTX }));
+test("PROMPT-08 (Sprachreinheit, gruen) - HINTERGRUND-Labels eines EN-Calls sind englisch", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "en", context: CTX }));
   assert.ok(prompt.includes("BACKGROUND (for your information only):"));
   assert.ok(prompt.includes("- What it's about: "));
   assert.ok(prompt.includes("- Relationship to the person being called: "));

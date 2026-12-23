@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -30,40 +30,40 @@ const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${
 const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
 
 let systemPrompt, disclosureSentence, toolDefs;
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
   await speicher.zustandNachladen();
   ({ systemPrompt, disclosureSentence, toolDefs } = await import("../../src/claude.js"));
-});
+}
 
-test("M1 kein mandate: keine SPIELRAUM-Sektion, Prompt deterministisch (reine Funktion des Calls)", () => {
+test("M1 kein mandate: keine SPIELRAUM-Sektion, Prompt deterministisch (reine Funktion des Calls)", async () => {
   const c = call({ direction: "outbound", language: "de" });
-  const first = freezeNow(systemPrompt(c));
-  const second = freezeNow(systemPrompt(call({ direction: "outbound", language: "de" })));
+  const first = freezeNow(await systemPrompt(c));
+  const second = freezeNow(await systemPrompt(call({ direction: "outbound", language: "de" })));
   assert.equal(first, second, "systemPrompt haengt nur vom Call ab");
   assert.ok(!first.includes("SPIELRAUM"), "kein SPIELRAUM-Marker ohne Mandat");
 });
 
-test("M2 mandate: {} und mandate: null sind Grenzfaelle, byte-identisch zur mandatlosen Baseline (Muster R4)", () => {
+test("M2 mandate: {} und mandate: null sind Grenzfaelle, byte-identisch zur mandatlosen Baseline (Muster R4)", async () => {
   const base = { direction: "outbound", language: "de" };
-  const baseline = freezeNow(systemPrompt(call({ ...base })));
-  const withEmpty = freezeNow(systemPrompt(call({ ...base, mandate: {} })));
-  const withNull = freezeNow(systemPrompt(call({ ...base, mandate: null })));
+  const baseline = freezeNow(await systemPrompt(call({ ...base })));
+  const withEmpty = freezeNow(await systemPrompt(call({ ...base, mandate: {} })));
+  const withNull = freezeNow(await systemPrompt(call({ ...base, mandate: null })));
   assert.equal(withEmpty, baseline, "mandate: {} rendert keine Sektion");
   assert.equal(withNull, baseline, "mandate: null rendert keine Sektion");
 });
 
-test("M3 volles Mandat: woertlicher Pin der kompletten Mandats-Sektion", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
+test("M3 volles Mandat: woertlicher Pin der kompletten Mandats-Sektion", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
   assert.ok(
     prompt.includes(EXPECTED_MANDATE_SECTION_NO_CONSTRAINTS),
     `Mandats-Sektion weicht vom Pin ab:\n${prompt}`,
   );
 });
 
-test("M4 Position: DEINE GRENZEN vor DEIN SPIELRAUM vor SO KOMMST DU ZUM ERGEBNIS", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
+test("M4 Position: DEINE GRENZEN vor DEIN SPIELRAUM vor SO KOMMST DU ZUM ERGEBNIS", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
   const iBoundaries = prompt.indexOf("DEINE GRENZEN:");
   const iSpielraum = prompt.indexOf("DEIN SPIELRAUM:");
   const iOutcome = prompt.indexOf("SO KOMMST DU ZUM ERGEBNIS:");
@@ -72,8 +72,8 @@ test("M4 Position: DEINE GRENZEN vor DEIN SPIELRAUM vor SO KOMMST DU ZUM ERGEBNI
   assert.ok(iSpielraum < iOutcome, "DEIN SPIELRAUM steht vor SO KOMMST DU ZUM ERGEBNIS");
 });
 
-test("M5 nur decide_freely: DEIN SPIELRAUM + AUSSERHALB, kein WENN DER ERSTWUNSCH", () => {
-  const prompt = systemPrompt(
+test("M5 nur decide_freely: DEIN SPIELRAUM + AUSSERHALB, kein WENN DER ERSTWUNSCH", async () => {
+  const prompt = await systemPrompt(
     call({ direction: "outbound", language: "de", mandate: { decide_freely: "X" } }),
   );
   assert.ok(prompt.includes("DEIN SPIELRAUM: X"));
@@ -81,8 +81,8 @@ test("M5 nur decide_freely: DEIN SPIELRAUM + AUSSERHALB, kein WENN DER ERSTWUNSC
   assert.ok(prompt.includes("AUSSERHALB DEINES SPIELRAUMS:"), "AUSSERHALB rendert immer mit");
 });
 
-test("M5 nur fallback_order: WENN DER ERSTWUNSCH + AUSSERHALB, kein DEIN SPIELRAUM", () => {
-  const prompt = systemPrompt(
+test("M5 nur fallback_order: WENN DER ERSTWUNSCH + AUSSERHALB, kein DEIN SPIELRAUM", async () => {
+  const prompt = await systemPrompt(
     call({ direction: "outbound", language: "de", mandate: { fallback_order: "Y" } }),
   );
   assert.ok(!prompt.includes("DEIN SPIELRAUM:"));
@@ -90,8 +90,8 @@ test("M5 nur fallback_order: WENN DER ERSTWUNSCH + AUSSERHALB, kein DEIN SPIELRA
   assert.ok(prompt.includes("AUSSERHALB DEINES SPIELRAUMS:"), "AUSSERHALB rendert immer mit");
 });
 
-test("M5 nur on_out_of_scope: nur AUSSERHALB, weder DEIN SPIELRAUM noch WENN DER ERSTWUNSCH", () => {
-  const prompt = systemPrompt(
+test("M5 nur on_out_of_scope: nur AUSSERHALB, weder DEIN SPIELRAUM noch WENN DER ERSTWUNSCH", async () => {
+  const prompt = await systemPrompt(
     call({ direction: "outbound", language: "de", mandate: { on_out_of_scope: "decline" } }),
   );
   assert.ok(!prompt.includes("DEIN SPIELRAUM:"));
@@ -99,20 +99,20 @@ test("M5 nur on_out_of_scope: nur AUSSERHALB, weder DEIN SPIELRAUM noch WENN DER
   assert.ok(prompt.includes("AUSSERHALB DEINES SPIELRAUMS:"));
 });
 
-test("M6 alle drei Enum-Werte rendern ihren eigenen Satz; unbekannter Wert faellt auf take_message zurueck", () => {
+test("M6 alle drei Enum-Werte rendern ihren eigenen Satz; unbekannter Wert faellt auf take_message zurueck", async () => {
   const promptFor = (onOutOfScope) =>
     systemPrompt(call({ direction: "outbound", language: "de", mandate: { on_out_of_scope: onOutOfScope } }));
 
-  assert.match(promptFor("take_message"), /Halte das Angebot mit allen Details fest/);
-  assert.match(promptFor("decline"), /lehne höflich ab, ohne ein Gegenangebot zu machen/);
-  assert.match(promptFor("accept_best"), /Nimm die beste angebotene Möglichkeit an/);
+  assert.match(await promptFor("take_message"), /Halte das Angebot mit allen Details fest/);
+  assert.match(await promptFor("decline"), /lehne höflich ab, ohne ein Gegenangebot zu machen/);
+  assert.match(await promptFor("accept_best"), /Nimm die beste angebotene Möglichkeit an/);
 
-  assert.doesNotThrow(() => promptFor("irgendwas_unbekanntes"));
-  assert.match(promptFor("irgendwas_unbekanntes"), /Halte das Angebot mit allen Details fest/);
+  await assert.doesNotReject(async () => promptFor("irgendwas_unbekanntes"));
+  assert.match(await promptFor("irgendwas_unbekanntes"), /Halte das Angebot mit allen Details fest/);
 });
 
-test("M7 Vorrangsatz nur mit gesetzten constraints", () => {
-  const withConstraints = systemPrompt(
+test("M7 Vorrangsatz nur mit gesetzten constraints", async () => {
+  const withConstraints = await systemPrompt(
     call({
       direction: "outbound",
       language: "de",
@@ -120,7 +120,7 @@ test("M7 Vorrangsatz nur mit gesetzten constraints", () => {
       mandate: { decide_freely: "X" },
     }),
   );
-  const withoutConstraints = systemPrompt(
+  const withoutConstraints = await systemPrompt(
     call({ direction: "outbound", language: "de", mandate: { decide_freely: "X" } }),
   );
   assert.ok(withConstraints.includes("Die EINSCHRÄNKUNGEN gehen deinem Spielraum immer vor."));
@@ -138,8 +138,8 @@ const UNCONDITIONAL_LINES = [
   "- Du buchst KEINE Termine fest.",
 ];
 
-test("M8 E1-Invariante: volles Mandat traegt keinen entfernten Marker, beide unbedingten Zeilen bleiben, toolDefs unveraendert", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
+test("M8 E1-Invariante: volles Mandat traegt keinen entfernten Marker, beide unbedingten Zeilen bleiben, toolDefs unveraendert", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
   for (const marker of REMOVED_PROMPT_MARKERS) {
     assert.ok(!prompt.includes(marker), `"${marker}" steht trotz Mandat im Prompt`);
   }
@@ -152,18 +152,18 @@ test("M8 E1-Invariante: volles Mandat traegt keinen entfernten Marker, beide unb
   );
 });
 
-test("M10 Anti-Spoofing: disclosureSentence byte-identisch mit/ohne Mandat", () => {
+test("M10 Anti-Spoofing: disclosureSentence byte-identisch mit/ohne Mandat", async () => {
   const withMandate = call({ language: "de", goal: "Testziel", mandate: FULL_MANDATE });
   const withoutMandate = call({ language: "de", goal: "Testziel" });
   assert.equal(
-    disclosureSentence(withMandate),
-    disclosureSentence(withoutMandate),
+    await disclosureSentence(withMandate),
+    await disclosureSentence(withoutMandate),
     "Mandat beruehrt die Offenlegung nie",
   );
 });
 
-test("PROMPT-22 (Sprachreinheit, gruen) - Mandats-Sektion eines EN-Calls ist englisch", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "en", mandate: FULL_MANDATE }));
+test("PROMPT-22 (Sprachreinheit, gruen) - Mandats-Sektion eines EN-Calls ist englisch", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "en", mandate: FULL_MANDATE }));
   assert.ok(prompt.includes("YOUR LEEWAY:"));
   assert.ok(prompt.includes("IF THE FIRST CHOICE DOESN'T WORK:"));
   assert.ok(prompt.includes("OUTSIDE YOUR LEEWAY:"));
@@ -172,8 +172,8 @@ test("PROMPT-22 (Sprachreinheit, gruen) - Mandats-Sektion eines EN-Calls ist eng
   assert.ok(!prompt.includes("WENN DER ERSTWUNSCH NICHT GEHT:"));
 });
 
-test("M11 Mandats-Sektion traegt keine ASCII-Transliteration und mindestens einen echten Umlaut", () => {
-  const prompt = systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
+test("M11 Mandats-Sektion traegt keine ASCII-Transliteration und mindestens einen echten Umlaut", async () => {
+  const prompt = await systemPrompt(call({ direction: "outbound", language: "de", mandate: FULL_MANDATE }));
   const iStart = prompt.indexOf("DEIN SPIELRAUM:");
   const iEnd = prompt.indexOf("SO KOMMST DU ZUM ERGEBNIS:");
   const section = prompt.slice(iStart, iEnd);

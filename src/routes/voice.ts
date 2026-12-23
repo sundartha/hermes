@@ -103,14 +103,13 @@ interface Speicher extends Endespeicher {
   leseCall?: (callId: string) => Promise<AnrufOderLeer>;
   leseCallUngebunden?: (callId: string) => Promise<AnrufOderLeer>;
   anrufHierBewacht: (callId: string) => boolean;
-  tenantContext: (tenantId: string | undefined) => { ownerName: unknown };
+  tenantContext: (tenantId: string | undefined) => { ownerName: unknown } | Promise<{ ownerName: unknown }>;
   tenantPrivateNumber: (tenantId: string) => unknown;
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   load: () => unknown;
-  einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
   persistCall: (callId: string) => Promise<unknown>;
   markAnswered: (callId: string) => unknown;
@@ -223,12 +222,12 @@ interface RueckfallWeg {
   entscheide: (anfrage: { call: AnrufOderLeer; nowMs: number }) => string;
   antworten: Readonly<Record<string, (fall: Antwortfall, deps: VoiceDeps) => unknown>>;
   vermerkNachFehler: Readonly<Record<string, ((fall: Vermerkfall, deps: VoiceDeps) => unknown) | undefined>>;
-  antworteNachFehler: (fall: { res: Antwort; call: AnrufOderLeer }, deps: VoiceDeps) => void;
+  antworteNachFehler: (fall: { res: Antwort; call: AnrufOderLeer }, deps: VoiceDeps) => void | Promise<void>;
 }
 
 const RUNNING_DOCUMENT_UNTOUCHED: unknown[] = [];
 
-function repeatDeliveryXml(call: AnrufTeil, deps: VoiceDeps): string {
+function repeatDeliveryXml(call: AnrufTeil, deps: VoiceDeps): string | Promise<string> {
   if (inboundAbgewiesen(call)) return fehlersatzOhneAufloesungXml({ call }, deps);
   return deps.render(RUNNING_DOCUMENT_UNTOUCHED, call.provider);
 }
@@ -467,23 +466,23 @@ async function vermerkeNachFehlerBestEffort(
   }
 }
 
-function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, { store }: VoiceDeps): unknown {
+async function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, { store }: VoiceDeps): Promise<unknown> {
   if (!call) return "";
   try {
-    return store.tenantContext(call.tenantId).ownerName;
+    return (await store.tenantContext(call.tenantId)).ownerName;
   } catch {
     return "";
   }
 }
 
-function fehlersatzOhneAufloesungXml({ call }: { call: AnrufTeil | null | undefined }, deps: VoiceDeps): string {
+async function fehlersatzOhneAufloesungXml({ call }: { call: AnrufTeil | null | undefined }, deps: VoiceDeps): Promise<string> {
   const bundle = kundentext(call?.language, (paket) => paket);
-  const satz = sayD(bundle.inboundFehlersatz(ownerNameBestEffort({ call }, deps)), bundle.voiceProfile);
+  const satz = sayD(bundle.inboundFehlersatz(await ownerNameBestEffort({ call }, deps)), bundle.voiceProfile);
   return deps.render([satz, hangupD()], call?.provider ?? DEFAULT_PROVIDER);
 }
 
-function sendFehlersatzOhneAufloesung({ res, call }: { res: Antwort; call: AnrufOderLeer }, deps: VoiceDeps): void {
-  res.type("text/xml").send(fehlersatzOhneAufloesungXml({ call }, deps));
+async function sendFehlersatzOhneAufloesung({ res, call }: { res: Antwort; call: AnrufOderLeer }, deps: VoiceDeps): Promise<void> {
+  res.type("text/xml").send(await fehlersatzOhneAufloesungXml({ call }, deps));
 }
 
 const EINGEHENDER_RUECKFALL: RueckfallWeg = Object.freeze({
@@ -536,7 +535,7 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
     console.error(EL_RUECKFALL_LOG_PREFIX, fehlerText(err));
     const weg = rueckfallWegFuer(call);
     const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: jetztMs(), weg }, deps);
-    weg.antworteNachFehler({ res, call }, deps);
+    await weg.antworteNachFehler({ res, call }, deps);
     await vermerkt;
   }
 }
@@ -652,21 +651,21 @@ async function antworteAufVorspannEreignis(
   console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));
 }
 
-function ownerTonFuer({ from, tenantId }: { from: string; tenantId: string }, { store, config }: VoiceDeps): boolean {
+async function ownerTonFuer({ from, tenantId }: { from: string; tenantId: string }, { store, config }: VoiceDeps): Promise<boolean> {
   return callerIsOwnerGranted({
     from: normNum(from),
-    ownNumber: store.tenantPrivateNumber(tenantId),
+    ownNumber: await store.tenantPrivateNumber(tenantId),
     tenantId,
     enabled: config.voice.inboundOwnerGreetingEnabled,
     allowedTenantIds: config.voice.inboundOwnerGreetingTenantIds,
   });
 }
 
-function erzeugeInboundCall({ leg, maxDurationS }: { leg: InboundLeg; maxDurationS: number }, deps: VoiceDeps): Anruf {
+async function erzeugeInboundCall({ leg, maxDurationS }: { leg: InboundLeg; maxDurationS: number }, deps: VoiceDeps): Promise<Anruf> {
   const call = deps.store.createCall({
     ...leg,
     maxDurationS,
-    callerIsOwner: ownerTonFuer({ from: leg.from, tenantId: leg.tenantId }, deps),
+    callerIsOwner: await ownerTonFuer({ from: leg.from, tenantId: leg.tenantId }, deps),
   });
   zaehleAnrufGestartet("inbound");
   return call;
@@ -783,7 +782,6 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       return;
     }
     const tenantId = numberRecord.tenantId;
-    await store.einstellungenNachladen?.(tenantId);
     const language = RUECKFALL_SPRACHE;
     const locale = kundentext(language, (paket) => paket);
 
@@ -804,7 +802,7 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       language,
       costProfile: pfad.kostenprofil,
     };
-    const angelegt = erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, deps);
+    const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, deps);
     call = angelegt;
     try {
       await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);

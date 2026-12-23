@@ -9,7 +9,6 @@ import {
   type Bereitstellung,
   type Besitzlage,
   type Einteilbar,
-  type OffeneAuftraege,
   type Zustand,
 } from "./provisioning-abgleich.ts";
 import {
@@ -18,17 +17,14 @@ import {
   type Auftrag,
   type Ausloeser,
   type AusloeserDeps,
-  type AusloeserNummernkauf,
   type Vergabe,
   type VergabeMessung,
-  type VergabeNummernkauf,
 } from "./provisioning-vergabe.ts";
 import {
   makeProvisioningLauf,
   makeProvisioningTakt,
   type LaufAbhaengigkeiten,
   type TaktWarteschlange,
-  type LaufNummernkauf,
   type WarteschlangenJob,
 } from "./provisioning-lauf.ts";
 
@@ -48,10 +44,6 @@ interface Speicher {
   besitzLage?: () => Promise<Besitzlage>;
 }
 
-interface NummernkaufBereich extends VergabeNummernkauf, AusloeserNummernkauf, LaufNummernkauf {
-  ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<OffeneAuftraege>;
-  uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
-}
 
 interface Orchestrator extends Vergabe, Ausloeser {
   startQueue: () => Promise<void>;
@@ -105,7 +97,7 @@ export function makeProvisioningOrchestrator({
   classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
 }: Abhaengigkeiten): Orchestrator {
-  const bereiche: { nummernkauf: NummernkaufBereich } = speicherBereiche(store);
+  const bereiche = speicherBereiche(store);
   let gestoppt = false;
 
   function einreihen(auftrag: Auftrag) {

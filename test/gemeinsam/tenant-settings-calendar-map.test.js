@@ -3,11 +3,8 @@ import assert from "node:assert/strict";
 import {
   makeDefaultState,
   settingsFor,
-  bindSubToTenant,
-  resolveTenant,
   setProfile,
   updateSettings,
-  tenantContext,
 } from "../../src/store/state-ops.js";
 import {
   BOOTSTRAP_TENANT_ID,
@@ -37,21 +34,6 @@ test("settingsFor liefert verschiedene Buckets pro Tenant; updateSettings(B) lae
 test("neuer Tenant ohne Bucket: settingsFor liefert frische Defaults", () => {
   const s = makeDefaultState();
   assert.deepEqual(settingsFor(s, TENANT_B), defaultSettings(), "frische Default-Settings");
-});
-
-test("tenantContext(owner).settings ist die Owner-Bucket-Referenz; der Kontext fuehrt keinen Kalender", () => {
-  const s = makeDefaultState();
-  const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
-  assert.equal(ctx.settings, settingsFor(s, BOOTSTRAP_TENANT_ID));
-  assert.equal(ctx.settings, s.settings[BOOTSTRAP_TENANT_ID], "Owner-Bucket-Referenz, nicht die Map");
-  assert.equal(Object.hasOwn(ctx, "calendar"), false, "der Kalender kommt nur aus der Datenbank");
-});
-
-test("tenantContext(owner) bei frischem State: settings == defaults; der Zustand hat keinen Kalender", () => {
-  const s = makeDefaultState();
-  const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
-  assert.deepEqual(ctx.settings, defaultSettings());
-  assert.equal(Object.hasOwn(s, "calendar"), false);
 });
 
 const JAHR = 2027;
@@ -129,23 +111,6 @@ test("updateSettings: unbekannte Schluessel werden ignoriert", () => {
   const ergebnis = updateSettings(zustand, TENANT_B, { unbekannt: undefined, toString: undefined });
   assert.deepEqual(ergebnis.changed, []);
   assert.equal(Object.hasOwn(settingsFor(zustand, TENANT_B), "unbekannt"), false);
-});
-
-test("bindSubToTenant: ohne Subjekt oder ohne Mandant wird nichts eingetragen", () => {
-  const zustand = makeDefaultState();
-  bindSubToTenant(zustand, "sub-1", "");
-  bindSubToTenant(zustand, "", TENANT_A);
-  bindSubToTenant(zustand, "sub-2", undefined);
-  assert.deepEqual(zustand.subIndex, {});
-  bindSubToTenant(zustand, "sub-3", TENANT_B);
-  assert.deepEqual(zustand.subIndex, { "sub-3": TENANT_B });
-});
-
-test("resolveTenant: ohne Subjekt gibt es null, auch wenn ein Mandant kein Subjekt hat", () => {
-  const zustand = makeDefaultState();
-  zustand.tenants.push({ id: TENANT_B });
-  assert.equal(resolveTenant(zustand, undefined), null);
-  assert.equal(resolveTenant(zustand, ""), null);
 });
 
 test("setProfile: spaetere Aenderung behaelt die frueheren Felder des Mandanten", () => {

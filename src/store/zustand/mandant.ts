@@ -5,7 +5,7 @@ import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../begriffe/plans.ts";
 import { isDenied } from "../../begriffe/number-denylist.ts";
 import { tenantsOf } from "./grundlagen.js";
-import { settingsFor, type EinstellungenZustand } from "./einstellungen.ts";
+import type { EinstellungenZustand } from "./einstellungen.ts";
 import type { MandantRef } from "./grundzugriffe.ts";
 
 export interface Mandant extends MandantRef {
@@ -268,11 +268,6 @@ export function setPrivateNumber(state: MandantZustand, tenantId: string, raw: u
   return tenant;
 }
 
-export function tenantPrivateNumber(state: MandantZustand, tenantId: string): string | null {
-  const tenant = findTenant(state, tenantId);
-  return tenant?.privateNumber ?? null;
-}
-
 export function setTenantGeo(
   state: MandantZustand,
   tenantId: string,
@@ -293,10 +288,6 @@ export function tenantGeo(
   return { country: tenant?.country ?? null };
 }
 
-export function tenantTimezone(state: MandantZustand, tenantId: string): string | null {
-  return findTenant(state, tenantId)?.timezone ?? null;
-}
-
 export function tenantMayRequestNumber(state: MandantZustand, tenantId: string): boolean {
   const tenant = findTenant(state, tenantId);
   if (!tenant) return false;
@@ -304,28 +295,6 @@ export function tenantMayRequestNumber(state: MandantZustand, tenantId: string):
   if (tenant.status === TENANT_STATUS.CLOSED) return false;
   if (tenant.suspendedAt) return false;
   return tenant.stripeAboZustand === KUNDENZUSTAND.AKTIV;
-}
-
-interface MandantKontext {
-  tenantId: string;
-  ownerName: unknown;
-  firstName: string;
-  settings: ReturnType<typeof settingsFor>;
-}
-
-export function tenantContext(state: MandantZustand, ownerName: unknown, tenantId: string): MandantKontext {
-  const tenant = findTenant(state, tenantId);
-  const effectiveOwner = (tenant?.ownerName ?? "") || ownerName;
-  return {
-    tenantId,
-    ownerName: effectiveOwner,
-    firstName: (tenant?.firstName ?? "") || firstNameOf(effectiveOwner),
-    settings: settingsFor(state, tenantId),
-  };
-}
-
-function firstNameOf(fullName: unknown): string {
-  return typeof fullName === "string" ? fullName.trim().split(/\s+/)[0] ?? "" : "";
 }
 
 export function registerTenant(

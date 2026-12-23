@@ -10,7 +10,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
 const SPALTEN_SQL = `SELECT number_provision_skip_reason, number_provision_skip_at, number_release_pending,
   workos_delete_pending, cancellation_mail_pending, cancellation_mail_received_at FROM tenant WHERE id = $1`;
 const GLOBALE_DECKE = "global_cap";
@@ -98,7 +97,7 @@ async function letzteFlushs(...speicher) {
 test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs beider Instanzen in der Zeile, ein Vermerk zur Login-Löschung nicht", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setContractEndCleanupPending(tenant, { numberReleasePending: true, workosDeletePending: true });
+  await a.setContractEndCleanupPending(tenant, { numberReleasePending: true, workosDeletePending: true });
   await letzteFlushs(a, b);
 
   const zeile = await gespeichert(tenant);
@@ -109,7 +108,7 @@ test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs be
 test("Kriterium 1+2: Kuendigungsmail-Vermerk samt Eingangszeit von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setCancellationMailPending(tenant, { pending: true, receivedAt: EINGANG });
+  await a.setCancellationMailPending(tenant, { pending: true, receivedAt: EINGANG });
   await letzteFlushs(a, b);
 
   const zeile = await gespeichert(tenant);
@@ -172,31 +171,31 @@ test("Kriterium 2: ein letzter Flush der veralteten Instanz setzt vorhandene Ver
   assert.ok(zeile.number_provision_skip_at);
 });
 
-test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, steht der Fehler im Log und der Aufrufer bekommt keinen", async (t) => {
+test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, bekommt der Aufrufer den Fehler und die Zeile bleibt unveraendert", async (t) => {
   const zustand = { kaputt: false };
   const { b, tenant } = await zweiInstanzen((text) => {
     if (zustand.kaputt && /^UPDATE tenant SET (number_release_pending|cancellation_mail_pending)/.test(text))
       throw new Error("Datenbank weg");
   });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => {});
 
   zustand.kaputt = true;
-  b.setContractEndCleanupPending(tenant, { numberReleasePending: true });
-  b.setCancellationMailPending(tenant, { pending: true });
+  await assert.rejects(b.setContractEndCleanupPending(tenant, { numberReleasePending: true }), /Datenbank weg/);
+  await assert.rejects(b.setCancellationMailPending(tenant, { pending: true }), /Datenbank weg/);
+  zustand.kaputt = false;
   await b.drainFlushes();
 
-  const gemeldet = fehlerausgabe.mock.calls.filter(
-    (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
-  );
-  assert.equal(gemeldet.length, 2);
+  const zeile = await gespeichert(tenant);
+  assert.equal(zeile.number_release_pending, null);
+  assert.equal(zeile.cancellation_mail_pending, null);
 });
 
 test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrieben", async () => {
   const abfragen = [];
   const { b, tenant } = await zweiInstanzen((text) => abfragen.push(text));
 
-  b.setContractEndCleanupPending(tenant, { workosDeletePending: true });
-  b.setCancellationMailPending(tenant, { receivedAt: EINGANG });
+  await b.setContractEndCleanupPending(tenant, { workosDeletePending: true });
+  await b.setCancellationMailPending(tenant, { receivedAt: EINGANG });
   await b.drainFlushes();
 
   const gezielt = abfragen.filter((text) => /^UPDATE tenant SET/.test(text));
@@ -204,7 +203,7 @@ test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrie
   assert.ok(/SET cancellation_mail_received_at = \$2 WHERE/.test(gezielt[0]));
 });
 
-test("Kriterium 3: ein Aufruf ohne Patch wirft nicht, gibt den Mandanten zurueck und laesst die Zeile unveraendert", async () => {
+test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unveraendert", async () => {
   const abfragen = [];
   const { a, b, tenant } = await zweiInstanzen(
     (text) => abfragen.push(text),
@@ -212,12 +211,10 @@ test("Kriterium 3: ein Aufruf ohne Patch wirft nicht, gibt den Mandanten zurueck
   );
   await b.tenantExists(tenant);
 
-  const aufraeumen = b.setContractEndCleanupPending(tenant, undefined);
-  const kuendigung = b.setCancellationMailPending(tenant, undefined);
+  await b.setContractEndCleanupPending(tenant, undefined);
+  await b.setCancellationMailPending(tenant, undefined);
   await b.drainFlushes();
 
-  assert.equal(aufraeumen?.id, tenant);
-  assert.equal(kuendigung?.id, tenant);
   assert.equal(abfragen.filter((text) => /^UPDATE tenant SET/.test(text)).length, 0);
   await letzteFlushs(a);
   const zeile = await gespeichert(tenant);
@@ -233,10 +230,10 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
   );
   const fehlerausgabe = t.mock.method(console, "error", () => {});
 
-  b.setContractEndCleanupPending(tenant, {});
-  b.setContractEndCleanupPending(tenant, { unbekannt: true });
-  b.setCancellationMailPending(tenant, {});
-  b.setCancellationMailPending(tenant, { unbekannt: true });
+  await b.setContractEndCleanupPending(tenant, {});
+  await b.setContractEndCleanupPending(tenant, { unbekannt: true });
+  await b.setCancellationMailPending(tenant, {});
+  await b.setCancellationMailPending(tenant, { unbekannt: true });
   await b.drainFlushes();
 
   assert.equal(abfragen.filter((text) => /^UPDATE tenant SET/.test(text)).length, 0);

@@ -14,6 +14,7 @@ const EXPECTED_ORDER = [
   "resolve_identity",
   "tenant_reject",
   "kunde_lesen",
+  "klammer_im_sprechtext",
   "normalize_target",
   "trunk_zero_normalized",
   "kyc",
@@ -504,9 +505,9 @@ test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async
   assert.equal(ctx.tenantId, "T");
 });
 
-const EXPECTED_CHAIN_LENGTH = 15;
+const EXPECTED_CHAIN_LENGTH = 16;
 
-test("die Gate-Kette hat 15 Glieder (OUT-14)", () => {
+test("die Gate-Kette hat 16 Glieder (OUT-14)", () => {
   const { gates } = makeOutboundGates(makeDeps());
   assert.equal(gates.length, EXPECTED_CHAIN_LENGTH);
 });

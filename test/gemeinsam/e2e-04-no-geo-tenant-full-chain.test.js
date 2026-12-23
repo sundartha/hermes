@@ -21,6 +21,7 @@ test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-
 
   const r = requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
+    tenantCountry: null,
     maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
   });
@@ -43,6 +44,7 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
   registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
+    tenantCountry: null,
     maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
   });
@@ -69,6 +71,7 @@ test("Zusammenfassung fuer den US-DID-Tenant enthaelt kein 'Anruf' (ex E2E-04)",
   registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
   requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
+    tenantCountry: null,
     maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
   });
