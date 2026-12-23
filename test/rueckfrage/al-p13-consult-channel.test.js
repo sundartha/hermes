@@ -695,8 +695,6 @@ test("AL-P13-32: pruneOldData raeumt sie mit dem Call ab", () => {
   assert.equal(s.calls.length, 0, "der Call - und damit die Kette - ist weg");
 });
 
-const RUECKFRAGE_LANGE_OFFEN_MS = 3_600_000;
-
 async function speicherMitAnrufImGespraech() {
   const store = await import("../../src/store.js");
   const call = store.createCall({
@@ -727,39 +725,25 @@ async function datenbankInhalt() {
   return inhalt;
 }
 
-test("6759 K15: expireOpenConsults mit Eingabe laesst die lebende Rueckfrage verfallen, markiert sie als verwaist und speichert das", async () => {
+test("6759 K15: expireOpenConsults speichert nicht, wenn keine Rueckfrage mehr offen ist", async () => {
   const { store, callId } = await speicherMitAnrufImGespraech();
-
-  const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
-
-  assert.equal(ergebnis?.orphaned, 1, "expireOpenConsults mit Eingabe zaehlt die lebende Rueckfrage als verwaist");
-  assert.equal(ergebnis?.changed, true);
-  const [rueckfrage] = await rueckfragenInDerDatenbank(callId);
-  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Datenbank");
-  assert.ok(rueckfrage.orphanedAt, "die Marke orphanedAt steht in der Datenbank");
-});
-
-test("6759 K15: expireOpenConsults mit Eingabe speichert nicht, wenn keine Rueckfrage mehr offen ist", async () => {
-  const { store, callId } = await speicherMitAnrufImGespraech();
-  await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
+  await store.expireOpenConsults(callId);
   const datenbankVorher = await datenbankInhalt();
   assert.ok(datenbankVorher.call.some((zeile) => zeile.includes(callId)), "der Abzug vorher enthaelt den angelegten Anruf");
 
-  const ergebnis = await store.expireOpenConsults(callId, { nowMs: Date.now(), openMs: RUECKFRAGE_LANGE_OFFEN_MS });
+  await store.expireOpenConsults(callId);
 
-  assert.deepEqual([ergebnis?.changed, ergebnis?.orphaned], [false, 0], "ohne offene Rueckfrage aendert expireOpenConsults mit Eingabe nichts und meldet keine verwaiste");
   assert.deepEqual(await datenbankInhalt(), datenbankVorher, "ohne Aenderung schreibt der Speicher nichts in die Datenbank");
 });
 
-test("6759 K15: expireOpenConsults ohne Eingabe liefert den Anruf, laesst die offene Rueckfrage verfallen und markiert sie nicht als verwaist", async () => {
+test("6759 K15: expireOpenConsults liefert den Anruf, laesst die offene Rueckfrage verfallen und speichert das", async () => {
   const { store, callId } = await speicherMitAnrufImGespraech();
 
   const anruf = await store.expireOpenConsults(callId);
 
-  assert.equal(anruf?.id, callId, "expireOpenConsults ohne Eingabe liefert wie bisher den Anruf selbst");
+  assert.equal(anruf?.id, callId, "expireOpenConsults liefert den Anruf selbst");
   const [rueckfrage] = await rueckfragenInDerDatenbank(callId);
   assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Datenbank");
-  assert.equal(rueckfrage.orphanedAt, undefined, "ohne Eingabe bekommt die Rueckfrage keine Marke orphanedAt");
 });
 
 test("AL-P13-34: Kanal aus -> Consult-Routen 404, Bestands-Routen unberuehrt", async () => {
