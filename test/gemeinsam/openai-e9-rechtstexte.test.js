@@ -18,7 +18,11 @@ const WIDERLEGTE_AUSSAGEN = Object.freeze([
   "vollständige Löschung",
 ]);
 
-const LEGAL_DOCUMENTS = Object.freeze({ [PRIVACY_FILE]: privacy, [IMPRINT_FILE]: imprint, [TERMS_FILE]: terms });
+const LEGAL_DOCUMENTS = Object.freeze({
+  [PRIVACY_FILE]: privacy,
+  [IMPRINT_FILE]: imprint,
+  [TERMS_FILE]: terms,
+});
 
 function legalDocument(fileName) {
   return LEGAL_DOCUMENTS[fileName];
@@ -54,14 +58,20 @@ test("Assistenten-Anbindung hat einen eigenen Abschnitt - mit Wortprotokoll und 
   assert.ok(abschnitt.text.includes(KEIN_AUDIO_SATZ), "Abschnitt sagt nicht, dass kein Audio geht");
 });
 
-test("Datenschutzerklaerung nennt Zoho nicht als EU-Verarbeiter, solange der SMTP-Ersatzweg offen ist", () => {
+test("Datenschutzerklaerung nennt beide E-Mail-Dienste: Brevo fuer den Versand, Zoho fuer das Postfach", () => {
   const text = documentText(legalDocument(PRIVACY_FILE));
-  assert.ok(!text.includes("Zoho"), "Zoho darf nicht mehr genannt werden - der Ersatzweg-Anbieter ist [OFFEN]");
+  assert.deepEqual(
+    { brevo: text.includes("Brevo"), zoho: text.includes("Zoho") },
+    { brevo: true, zoho: true },
+  );
 });
 
 test("Datenschutzerklaerung nennt Microsoft/Azure als Unterauftragsverarbeiter auf dem Telnyx-Weg", () => {
   const text = documentText(legalDocument(PRIVACY_FILE));
-  assert.ok(text.includes("Microsoft"), "Microsoft/Azure fehlt als Unterauftragsverarbeiter der Telnyx-Sprachausgabe");
+  assert.ok(
+    text.includes("Microsoft"),
+    "Microsoft/Azure fehlt als Unterauftragsverarbeiter der Telnyx-Sprachausgabe",
+  );
 });
 
 test("[abgenommen E9-1] Impressum und AGB tragen keine [OFFEN]-Marke mehr", () => {
