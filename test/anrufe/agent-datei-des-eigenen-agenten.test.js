@@ -15,7 +15,7 @@ env[AUSTAUSCH_DATEI_VARIABLE] = "staging.json";
 env[TTS_AUSTAUSCH_VARIABLE] = JSON.stringify(NUR_STAGING_TTS);
 
 const { config } = await import("../../src/config.ts");
-const agentStimme = await import("../../src/conversation/agent-stimme.ts");
+const agentStimme = await import("../../src/elevenlabs/agent-stimme.ts");
 
 const lies = (rel) => JSON.parse(readFileSync(new URL(`../../elevenlabs/${rel}`, import.meta.url), "utf8"));
 const ZUORDNUNG = lies("agents.json");

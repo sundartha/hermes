@@ -1,4 +1,4 @@
-import { agentStimme } from "../conversation/elevenlabs-agent-config.ts";
+import { agentStimme } from "../elevenlabs/elevenlabs-agent-config.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { synthesizeSpeechStream, type SynthErgebnis } from "./synth.ts";
 import { providerSupports, CAPABILITY } from "../telephony/registry.ts";

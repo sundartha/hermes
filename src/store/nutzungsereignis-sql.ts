@@ -8,8 +8,6 @@ const TAGE_NACH_MONATSENDE = 2;
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
 const VERLOREN = "[billing] ki-token-ereignis verloren:";
-const LESEN_SQL = `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents,
-  occurred_at, stripe_meter_sent FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`;
 export const MENGE_SQL = (teiler: string): string => `CASE
     WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
       AND answered_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$' AND ended_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$'
@@ -65,16 +63,15 @@ interface Client {
 }
 
 interface Abhaengigkeiten {
-  einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-  runner?: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
 export interface NutzungsereignisSql {
   schreiben: (ereignisse: Nutzungsereignis[]) => Promise<unknown>;
+  abwarten: () => Promise<void>;
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
   schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<boolean>;
-  nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
   gebuchteMinuten: (tenantId: string, abIso: string) => Promise<number>;
   gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<GebuchterMonat[]>;
 }
@@ -82,31 +79,6 @@ export interface NutzungsereignisSql {
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
 
 const inTransaktion: InTransaktion = inMandantTransaktion;
-
-export function zeileZuNutzungsereignis(zeile: Zeile): Nutzungsereignis {
-  const mikro = zeile.cost_micro_cents ?? null;
-  return {
-    id: zeile.id,
-    tenantId: zeile.tenant_id,
-    callId: zeile.call_id,
-    numberId: zeile.number_id ?? null,
-    kind: zeile.kind,
-    quantity: Number(zeile.quantity),
-    costCents: Number(zeile.cost_cents),
-    costMicroCents: mikro === null ? null : Number(mikro),
-    occurredAt: zeile.occurred_at,
-    stripeMeterSent: zeile.stripe_meter_sent,
-  };
-}
-
-export function ereignisseUebernehmen(spiegel: Nutzungsereignis[], gelesen: Nutzungsereignis[]): void {
-  const eigene = new Map(spiegel.map((ereignis) => [ereignis.id, ereignis]));
-  for (const ereignis of gelesen) {
-    const eigenes = eigene.get(ereignis.id);
-    if (!eigenes) spiegel.push(ereignis);
-    else if (ereignis.stripeMeterSent) eigenes.stripeMeterSent = true;
-  }
-}
 
 function werte(ereignis: Nutzungsereignis): unknown[] {
   return [
@@ -123,52 +95,43 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
   ];
 }
 
-export function macheNutzungsereignisSql({ einreihen, runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
-  const inTabelleGesendet = new Set<string>();
-
-  const leser = (): NonNullable<Abhaengigkeiten["runner"]> => {
-    if (!runner) throw new Error("Kein Laeufer zum Lesen");
-    return runner;
-  };
-
+export function macheNutzungsereignisSql({ runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
   const fehlerMelden = (grund: string): void => {
     protokoll.error(FEHLER, grund);
   };
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, { melden = fehlerMelden, direkt = false }: { melden?: (grund: string) => void; direkt?: boolean } = {}): Promise<T | null> {
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden: (grund: string) => void = fehlerMelden): Promise<T | null> {
     try {
-      const lauf = (client: Client) => inTransaktion(client, tenantId, arbeit);
-      return await (direkt && runner ? runner.withClient(lauf) : einreihen(lauf));
+      return await runner.withClient((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
       melden(fehlerText(fehler));
       return null;
     }
   }
 
-  async function jetztSchreiben(ereignisse: Nutzungsereignis[], direkt = false): Promise<Set<string>> {
+  async function jetztSchreiben(ereignisse: Nutzungsereignis[]): Promise<Set<string>> {
     const gescheitert = new Set<string>();
-    const offene = ereignisse.filter((ereignis) => !(ereignis.stripeMeterSent && inTabelleGesendet.has(ereignis.id)));
-    const jeMandant = Map.groupBy(offene, (ereignis) => ereignis.tenantId);
+    const jeMandant = Map.groupBy(ereignisse, (ereignis) => ereignis.tenantId);
     await Promise.all(
       [...jeMandant].map(async ([tenantId, gruppe]) => {
-        const zeilen = gruppe.map(werte);
         const geschrieben = await ausfuehren(tenantId, async (client) => {
-          for (const zeile of zeilen) await client.query(SCHREIBEN_SQL, zeile);
+          for (const ereignis of gruppe) await client.query(SCHREIBEN_SQL, werte(ereignis));
           return true;
-        }, { direkt });
-        if (geschrieben === null) {
-          gescheitert.add(tenantId);
-          return;
-        }
-        for (const { id, stripeMeterSent } of gruppe) if (stripeMeterSent) inTabelleGesendet.add(id);
+        });
+        if (geschrieben === null) gescheitert.add(tenantId);
       }),
     );
     return gescheitert;
   }
 
+  const offen = new Set<Promise<unknown>>();
+
   return {
+    abwarten: async () => {
+      while (offen.size > 0) await Promise.allSettled([...offen]);
+    },
     gebuchteMinuten: async (tenantId, abIso) => {
-      const ergebnis = await leser().withClient((client) =>
+      const ergebnis = await runner.withClient((client) =>
         inTransaktion(client, tenantId, (verbunden) =>
           verbunden.query(MINUTEN_SQL, [tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, abIso, MS_PER_MINUTE / MS_PER_SECOND]),
         ),
@@ -181,38 +144,32 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
         new Date(monthStart(imMonat).getTime() - MS_PER_DAY).toISOString(),
         new Date(lastDayOfMonth(imMonat).getTime() + TAGE_NACH_MONATSENDE * MS_PER_DAY).toISOString(),
       ];
-      const ergebnis = await leser().withClient((client) =>
+      const ergebnis = await runner.withClient((client) =>
         inTransaktion(client, tenantId, (verbunden) =>
           verbunden.query(MONATSBELEGE_SQL, [tenantId, USAGE_EVENT_KIND.NUMBER_MONTH, ...fenster]),
         ),
       );
       return ergebnis.rows.map((zeile) => ({ numberId: String(Reflect.get(Object(zeile), "number_id")), occurredAt: String(Reflect.get(Object(zeile), "occurred_at")) }));
     },
-    schreiben: (ereignisse) => jetztSchreiben(ereignisse),
+    schreiben: (ereignisse) => {
+      const lauf = jetztSchreiben(ereignisse);
+      offen.add(lauf);
+      const weg = (): void => {
+        offen.delete(lauf);
+      };
+      lauf.then(weg, weg);
+      return lauf;
+    },
     schreibenPflicht: async (ereignis) => {
-      if ((await jetztSchreiben([ereignis], true)).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
+      if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
     },
     schreibenEinmal: async (ereignis) => {
       const { tenantId, callId, quantity, costCents } = ereignis;
       const verlustMelden = (grund: string): void => {
         protokoll.error(VERLOREN, `mandant=${tenantId} anruf=${String(callId)} menge=${String(quantity)} cost_cents=${String(costCents)}`, grund);
       };
-      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), { melden: verlustMelden, direkt: true });
+      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), verlustMelden);
       return geschrieben !== null;
-    },
-    nachladen: async (tenantId, abIso) => {
-      const zeilen = await ausfuehren(tenantId, (client) =>
-        abIso === undefined
-          ? client.query(LESEN_SQL, [tenantId])
-          : client.query(
-              `SELECT * FROM (${LESEN_SQL}) AS periode WHERE occurred_at COLLATE "C" >= $2 ORDER BY id ASC`,
-              [tenantId, abIso],
-            ),
-      );
-      if (zeilen === null) return null;
-      const gelesen = zeilen.rows.map(zeileZuNutzungsereignis);
-      for (const ereignis of gelesen) if (ereignis.stripeMeterSent) inTabelleGesendet.add(ereignis.id);
-      return gelesen;
     },
   };
 }

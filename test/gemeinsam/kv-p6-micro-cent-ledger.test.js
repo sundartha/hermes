@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   makeDefaultState,
   trackUsage,
-  recordUsageEvent,
+  baueUsageEvent,
   aiCostCents,
   tokenCostMicroCents,
   usageFor,
@@ -25,7 +25,7 @@ test("KV-P6-1 Kerntest: 100 Turns unterhalb eines halben Cents - Ledger-Summe co
   for (let i = 0; i < TURNS; i++) {
     trackUsage(s, TENANT, SUBCENT_TOKENS, PRICES);
     const costMicroCents = tokenCostMicroCents(SUBCENT_TOKENS, PRICES);
-    recordUsageEvent(s, {
+    baueUsageEvent({
       tenantId: TENANT,
       kind: USAGE_EVENT_KIND.AI_TOKEN,
       quantity: inputTokensOf(SUBCENT_TOKENS) + SUBCENT_TOKENS.outputTokens,
@@ -48,9 +48,8 @@ test("KV-P6-1 Kerntest: 100 Turns unterhalb eines halben Cents - Ledger-Summe co
 });
 
 test("KV-P6-2 cost_cents bleibt unveraendert (gerundeter Betrag, byte-identisch zum Bestand)", () => {
-  const s = makeDefaultState();
   const erwartet = aiCostCents(SUBCENT_TOKENS, PRICES);
-  const ev = recordUsageEvent(s, {
+  const ev = baueUsageEvent({
     tenantId: TENANT,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
     quantity: inputTokensOf(SUBCENT_TOKENS) + SUBCENT_TOKENS.outputTokens,
@@ -65,9 +64,8 @@ test("KV-P6-2 cost_cents bleibt unveraendert (gerundeter Betrag, byte-identisch 
 });
 
 test("KV-P6-3 Grenzfall: Betrag exakt 0", () => {
-  const s = makeDefaultState();
   const NULL_TOKENS = tokensOf(0, 0, TEST_MODEL_CHEAP);
-  const ev = recordUsageEvent(s, {
+  const ev = baueUsageEvent({
     tenantId: TENANT,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
     quantity: 0,
@@ -79,8 +77,7 @@ test("KV-P6-3 Grenzfall: Betrag exakt 0", () => {
 });
 
 test("KV-P6-4 Grenzfall: Betrag rundet auf 0 Cent, traegt aber Mikro-Cent > 0 (der Kern des Befunds)", () => {
-  const s = makeDefaultState();
-  const ev = recordUsageEvent(s, {
+  const ev = baueUsageEvent({
     tenantId: TENANT,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
     quantity: inputTokensOf(SUBCENT_TOKENS) + SUBCENT_TOKENS.outputTokens,
@@ -92,8 +89,7 @@ test("KV-P6-4 Grenzfall: Betrag rundet auf 0 Cent, traegt aber Mikro-Cent > 0 (d
 });
 
 test("KV-P6-3b Grenzfall: fehlender Wert bleibt NULL (additiv-nullable), kein '0 statt unbekannt'", () => {
-  const s = makeDefaultState();
-  const ev = recordUsageEvent(s, {
+  const ev = baueUsageEvent({
     tenantId: TENANT,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 1,

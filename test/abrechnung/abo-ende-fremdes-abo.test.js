@@ -51,10 +51,10 @@ async function kundeOhneAbo(store, runner) {
     ownerName: "Kunde Abo",
     idpSubject: KUNDE_SUB,
   });
-  store.setTenantStripe(KUNDE_TENANT, { customerId: STRIPE_KUNDE, paymentMethodId: STRIPE_KARTE });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== KUNDE_TENANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KUNDE_TENANT}`);
+  await store.setTenantStripe(KUNDE_TENANT, { customerId: STRIPE_KUNDE, paymentMethodId: STRIPE_KARTE });
   const sitzung = await webAuth.makeSessions(runner).create({
     sub: KUNDE_SUB,
     tenantId: KUNDE_TENANT,
@@ -181,7 +181,7 @@ async function aktivMit(h, gespeichert) {
   await h.accounts.setStatus(KUNDE_TENANT, "active");
   const patch = { cancelAtPeriodEnd: true, planSlug: "starter" };
   if (gespeichert) patch.subscriptionId = gespeichert;
-  h.store.setTenantSubscription(KUNDE_TENANT, patch);
+  await h.store.setTenantSubscription(KUNDE_TENANT, patch);
 }
 
 function ereignis(typ, object) {

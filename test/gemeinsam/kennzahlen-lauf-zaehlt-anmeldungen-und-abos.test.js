@@ -85,7 +85,9 @@ async function kundeMitKonto(kennung, tageVorher) {
   const { db } = laufendesHermes();
   const tenantId = `t_${kennung}`;
   store.load().tenants.push({ id: tenantId, status: "suspended", firstName: kennung, ownerName: kennung });
-  store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
   store.save();
   await store.drainFlushes();
   await db.query("INSERT INTO account (sub, email, tenant_id, created_at) VALUES ($1, $2, $3, $4)", [

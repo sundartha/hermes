@@ -85,6 +85,7 @@ function makeStore({ tenants = [] } = {}) {
     withStoreLock: async (fn) => fn(),
     ensureTenant(t) {
       log.calls.push(["ensureTenant", t]);
+      return true;
     },
     bindSubToTenant(sub, t) {
       log.calls.push(["bindSubToTenant", sub, t]);
@@ -110,6 +111,7 @@ function makeStore({ tenants = [] } = {}) {
     tenantStripe: (id) => ({ customerId: state.tenants.find((t) => t.id === id)?.stripeCustomerId }),
     findTenantByCustomer: (kunde) => state.tenants.find((t) => t.stripeCustomerId === kunde) ?? null,
   };
+  base.aboGelesen = async (id) => ({ abo: base.tenantSubscription(id), stripe: base.tenantStripe(id) });
   const store = new Proxy(base, {
     get(t, k) {
       if (k in t || typeof k === "symbol" || k === "then") return t[k];

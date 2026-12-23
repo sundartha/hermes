@@ -123,8 +123,14 @@ async function monatsabrechnungAnstossen(tenantId) {
   });
 }
 
-const monatsbelegeVon = (tenantId) =>
-  store.load().usageEvents.filter((ereignis) => ereignis.kind === MONATSBELEG && ereignis.tenantId === tenantId);
+const MONATSBELEGE_SQL = "SELECT number_id FROM usage_event WHERE kind = $1 AND tenant_id = $2 ORDER BY id";
+async function monatsbelegeVon(tenantId) {
+  return hermes.db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    const { rows } = await tx.query(MONATSBELEGE_SQL, [MONATSBELEG, tenantId]);
+    return rows.map((zeile) => ({ numberId: zeile.number_id }));
+  });
+}
 
 test("Kriterium 6: der Tausch hat fuer jeden Mandanten eine aktive Ersatznummer hinter der alten Nummer abgelegt", () => {
   assert.deepEqual(
@@ -157,7 +163,7 @@ test("Kriterium 6: das Dashboard zeigt ueber GET /api/state die Ersatznummer als
 
 test("Kriterium 7: ist die alte Nummer im Monat schon gebucht, bucht die Monatsabrechnung fuer die Ersatznummer keinen Beleg", async () => {
   const { alt } = paarVon(MANDANT_GEBUCHT);
-  store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
     tenantId: MANDANT_GEBUCHT,
     numberId: alt.id,
     kind: MONATSBELEG,
@@ -165,20 +171,19 @@ test("Kriterium 7: ist die alte Nummer im Monat schon gebucht, bucht die Monatsa
     costCents: MONATSMIETE_CENTS,
     occurredAt: new Date().toISOString(),
   });
-  await store.drainFlushes();
 
   await monatsabrechnungAnstossen(MANDANT_GEBUCHT);
 
-  assert.deepEqual(monatsbelegeVon(MANDANT_GEBUCHT).map((ereignis) => ereignis.numberId), [alt.id]);
+  assert.deepEqual((await monatsbelegeVon(MANDANT_GEBUCHT)).map((ereignis) => ereignis.numberId), [alt.id]);
 });
 
 test("Kriterium 7: wechselt der Monat bei zwei aktiven Nummern, entsteht genau ein Beleg je Mandant", async () => {
-  assert.equal(monatsbelegeVon(MANDANT_UNGEBUCHT).length, 0);
+  assert.equal((await monatsbelegeVon(MANDANT_UNGEBUCHT)).length, 0);
 
   await monatsabrechnungAnstossen(MANDANT_UNGEBUCHT);
   await monatsabrechnungAnstossen(MANDANT_UNGEBUCHT);
 
-  assert.equal(monatsbelegeVon(MANDANT_UNGEBUCHT).length, 1);
+  assert.equal((await monatsbelegeVon(MANDANT_UNGEBUCHT)).length, 1);
 });
 
 test("Kriterium 6: ohne aktive Ersatznummer bleibt die alte Nummer der Absender und die aktive Nummer im Dashboard", async () => {

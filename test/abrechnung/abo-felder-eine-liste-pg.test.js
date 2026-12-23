@@ -23,7 +23,7 @@ test("5389 pg: jedes Abo-Feld der gemeinsamen Liste wird fuer einen bestehenden 
     await store.init();
     const standard = store.tenantSubscription(TENANT)[feld];
     const wert = wertFuer(feld, standard);
-    store.setTenantSubscription(TENANT, { [feld]: wert });
+    await store.setTenantSubscription(TENANT, { [feld]: wert });
     await store.drainFlushes();
 
     const store2 = makePgStore(runner);
