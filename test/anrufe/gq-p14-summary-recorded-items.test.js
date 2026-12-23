@@ -122,18 +122,12 @@ for (const lang of ["de", "en", "fr"]) {
   });
 }
 
-test("GQ-P14-4: der Block haengt an der ZUSAMMENFASSUNG, nicht am Gespraechs-Systemprompt", async () => {
+test("GQ-P14-4: die Zusammenfassung traegt den Nachbereitungs-Hinweis, nicht die Gespraechs-Guardrail", async () => {
   const call = await store.leseCall("call_gqp14_split");
   await store.addActionItem(call.id, FIRST, "todo");
 
-  const prompt = await claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
   await claude.summarizeCall(call);
 
-  assert.ok(prompt.includes(rec().guardrail), "Gespraechs-Guardrail fehlt im Systemprompt");
-  assert.ok(
-    !prompt.includes(rec().summaryGuardrail),
-    "summaryGuardrail darf NICHT im Gespraechs-Systemprompt stehen",
-  );
   assert.ok(
     userContent().includes(rec().summaryGuardrail),
     "summaryGuardrail fehlt im Zusammenfassungs-Prompt",
@@ -158,16 +152,14 @@ test("GQ-P14-5: jede Sprache traegt einen eigenen Nachbereitungs-Hinweis", () =>
   }
 });
 
-test("GQ-P14-6: Gespraech und Zusammenfassung zeigen DIESELBE Liste in derselben Form", async () => {
+test("GQ-P14-6: die Zusammenfassung zeigt alle Notizen als Liste in Gespraechs-Reihenfolge", async () => {
   const call = await store.leseCall("call_gqp14_format");
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
-  const prompt = await claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
   await claude.summarizeCall(call);
 
   const lines = `- ${FIRST}\n- ${REPHRASED}`;
-  assert.ok(prompt.includes(lines), "Zeilenfolge fehlt im Gespraechs-Systemprompt");
   assert.ok(userContent().includes(lines), "Zeilenfolge fehlt im Zusammenfassungs-Prompt");
 });
 

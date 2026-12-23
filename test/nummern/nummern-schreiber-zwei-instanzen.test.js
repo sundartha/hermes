@@ -8,7 +8,7 @@ const MANDANT = "tenant_nr_a";
 const ANDERER = "tenant_nr_b";
 const NUMMER = "num_nr_a";
 const FREMDE = "num_nr_b";
-const SPALTEN = `SELECT id, tenant_id, e164, provider, status, provider_number_id, payment_intent_id, country,
+const SPALTEN = `SELECT id, tenant_id, e164, provider, status, provider_number_id, country,
   monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp
   FROM number WHERE id = $1`;
 const ANLEGEN = `INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')`;
@@ -36,19 +36,17 @@ async function aktivieren(store) {
     e164: "+12025550101",
     providerNumberId: "pnum_1",
     monthlyCostCents: 125,
-    paymentIntentId: "pi_1",
   });
   await store.save();
 }
 
-test("Aktivierung: Status, Rufnummer, Anbieterkennung, Zahlungskennung und Miete stehen nach dem Speichern in der Zeile", async () => {
+test("Aktivierung: Status, Rufnummer, Anbieterkennung und Miete stehen nach dem Speichern in der Zeile", async () => {
   const { a, zeile } = await zweiInstanzen();
   await aktivieren(a);
   const stand = await zeile();
   assert.equal(stand.status, "active");
   assert.equal(stand.e164, "+12025550101");
   assert.equal(stand.provider_number_id, "pnum_1");
-  assert.equal(stand.payment_intent_id, "pi_1");
   assert.equal(stand.monthly_cost_cents, 125);
   assert.equal(stand.provider, "telnyx");
   assert.equal(stand.country, "US");
@@ -94,7 +92,6 @@ test("Eine Instanz mit veralteter Kopie schreibt nur das, was sie selbst geaende
   const stand = await zeile();
   assert.equal(stand.provider_agent_phone_number_id, "phnum_b");
   assert.equal(stand.status, "active");
-  assert.equal(stand.payment_intent_id, "pi_1");
   assert.equal(eigene(b).status, "provisioning");
 });
 
@@ -108,7 +105,6 @@ test("Eine neue Nummer im Speicher wird beim Speichern mit allen Spalten angeleg
     country: "DE",
     status: "provisioning",
     providerNumberId: null,
-    paymentIntentId: null,
   });
   await a.save();
   const { rows } = await db.query(SPALTEN, ["num_nr_neu"]);

@@ -25,18 +25,11 @@ before(async () => {
 test("H4c-1a: claude.js bietet keinen Gespraechsrunden-Eingang agentTurn mehr", () => {
   assert.equal(claudeExports.agentTurn, undefined);
   assert.equal(typeof claudeExports.summarizeCall, "function");
-  assert.equal(typeof claudeExports.systemPrompt, "function");
 });
 
-test("H4c-1b: claude.js exportiert nur noch Prompt, Werkzeugliste, Zusammenfassung und die zwei Hilfen mit Importeur", () => {
+test("H4c-1b: claude.js exportiert nur noch die Zusammenfassung und die Pruefung auf echten Anrufertext", () => {
   assert.deepEqual(Object.keys(claudeExports).sort(), [
-    "agentToolNames",
-    "agentTools",
-    "disclosureSentence",
-    "isSideEffectOnlyTool",
     "isSubstantialCallerText",
     "summarizeCall",
-    "systemPrompt",
-    "toolDefs",
   ]);
 });
