@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
+import type { ProWechsel } from "./pro-wechsel.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
@@ -182,6 +183,23 @@ async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
   return { ereignisse: EREIGNIS_SEITE.parse(json.data), weitere: json.has_more === true };
 }
 
+type PortalAblauf = { abo: string } | ProWechsel;
+
+function setzeAblauf(body: URLSearchParams, ablauf: PortalAblauf, returnUrl: string): void {
+  if (!("posten" in ablauf)) {
+    body.set("flow_data[type]", "subscription_cancel");
+    body.set("flow_data[subscription_cancel][subscription]", ablauf.abo);
+    return;
+  }
+  body.set("flow_data[type]", "subscription_update_confirm");
+  body.set("flow_data[subscription_update_confirm][subscription]", ablauf.abo);
+  body.set("flow_data[subscription_update_confirm][items][0][id]", ablauf.posten);
+  body.set("flow_data[subscription_update_confirm][items][0][quantity]", "1");
+  body.set("flow_data[subscription_update_confirm][items][0][price]", ablauf.preis);
+  body.set("flow_data[after_completion][type]", "redirect");
+  body.set("flow_data[after_completion][redirect][return_url]", returnUrl);
+}
+
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
@@ -285,17 +303,14 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   async createPortalSession({
     customerId,
     returnUrl,
-    kuendigenAbo,
+    ablauf,
   }: {
     customerId: string;
     returnUrl: string;
-    kuendigenAbo?: string | null | undefined;
+    ablauf?: PortalAblauf | null | undefined;
   }) {
     const body = new URLSearchParams({ customer: customerId, return_url: returnUrl });
-    if (kuendigenAbo) {
-      body.set("flow_data[type]", "subscription_cancel");
-      body.set("flow_data[subscription_cancel][subscription]", kuendigenAbo);
-    }
+    if (ablauf) setzeAblauf(body, ablauf, returnUrl);
     const res = await anfrage(url(PORTAL_SESSIONS_PATH), {
       method: "POST",
       headers: authHeaders(),

@@ -73,6 +73,7 @@ export async function logout() {
 export const BILLING_SETUP_CHECKOUT_PATH = "/api/self-service/billing/setup-checkout";
 export const BILLING_PORTAL_PATH = "/api/self-service/billing/portal";
 export const BILLING_PORTAL_CANCEL_PATH = `${BILLING_PORTAL_PATH}?ziel=kuendigen`;
+export const BILLING_PORTAL_PRO_PATH = `${BILLING_PORTAL_PATH}?ziel=pro`;
 
 export async function startBillingSetupCheckout(plan) {
   const body = { plan, sprache: getLang() };
@@ -84,13 +85,6 @@ export async function startBillingSetupCheckout(plan) {
 
 export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
-}
-
-export function addNewsletterRecipient(email) {
-  return apiRequest("/api/self-service/newsletter-recipients", { method: "POST", body: { email, sprache: getLang() } });
-}
-export function removeNewsletterRecipient(email) {
-  return apiRequest("/api/self-service/newsletter-recipients", { method: "DELETE", body: { email } });
 }
 
 export function agentInfo(data) {

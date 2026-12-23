@@ -11,7 +11,7 @@ const EINGANG_MIT_EINZIGEM_IMPORTEUR_INNERHALB_ELEVENLABS = "src/elevenlabs/conv
 const GESPERRTE_ADAPTER = [
   "src/elevenlabs/outbound.js",
   "src/elevenlabs/outbound-vorspann.ts",
-  "src/elevenlabs/nummern-registrierung.ts",
+  "src/nummern/nummern-registrierung.ts",
 ];
 
 const alleEingaenge = karte.bausteine.flatMap((baustein) =>
@@ -26,7 +26,7 @@ test("Kein Eingang der Karte ist outbound-vorspann.ts", () => {
   assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[1]), []);
 });
 
-test("Kein Eingang der Karte ist nummern-registrierung.js", () => {
+test("Kein Eingang der Karte ist nummern-registrierung.ts", () => {
   assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[2]), []);
 });
 

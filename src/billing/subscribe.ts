@@ -30,6 +30,15 @@ export function priceIdForPlan(slug: string, config: Config): string | null {
   return config.billing[key] || null;
 }
 
+export function tarifZuPreis(config: Config): Record<string, string> {
+  const tarife: Record<string, string> = {};
+  for (const slug of PLAN_SLUGS) {
+    const preis = priceIdForPlan(slug, config);
+    if (preis) tarife[slug] = preis;
+  }
+  return tarife;
+}
+
 export type Seitensprache = "de" | "en";
 
 export function seitenSprache(angabe: unknown): Seitensprache {

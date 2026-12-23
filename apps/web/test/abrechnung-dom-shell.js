@@ -139,6 +139,7 @@ async function openBillingCard({ dir, target, lang, scenario }) {
       cardShown: drawn(),
       statusText: plainText(document.querySelector("#billing-card .billing-status")),
       portal: linkView(document.getElementById("billing-portal")),
+      switchPro: linkView(document.getElementById("billing-switch-pro")),
       cancel: linkView(document.getElementById("cancel-link")),
       tilesShown: tiles ? isDrawn(tiles) && tiles.children.length > 0 : false,
       stateQueries: requests
