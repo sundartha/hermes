@@ -43,7 +43,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
   const leaks = [];
   const callEn = seedCall({ tenantId: TENANT_EN, language: "en", direction: "outbound", goal: "Termin verschieben" });
 
-  leaksOf("systemPrompt", systemPrompt(callEn), leaks);
+  leaksOf("systemPrompt", await systemPrompt(callEn), leaks);
   leaksOf("toolDefs", JSON.stringify(toolDefs("en")), leaks);
 
   const srv = await starteHermesAufPglite({

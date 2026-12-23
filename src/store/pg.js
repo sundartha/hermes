@@ -40,7 +40,7 @@ import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
-import { macheKundeSql, identitaetJeZustand } from "./kunde-sql.ts";
+import { macheKundeSql, identitaetJeZustand, kontextAusKunde } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
@@ -765,7 +765,7 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
   };
 }
 
-function aktionKalenderMethoden({ requireState, posteingang, kalender }) {
+function aktionKalenderMethoden({ requireState, posteingang, kalender, kunde }) {
   return {
     addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
     callActionItems: (callId) => posteingang.lesen(callId),
@@ -775,7 +775,10 @@ function aktionKalenderMethoden({ requireState, posteingang, kalender }) {
     addCalendarEvent: (event) => kalender.hinzufuegen(event),
     findConflict: (tenantId, startIso, endIso) => kalender.konflikt(tenantId, startIso, endIso),
 
-    tenantContext: (tenantId) => ops.tenantContext(requireState(), "", tenantId),
+    tenantContext: async (tenantId) => {
+      const gelesen = await kunde.lesenOderRueckfall(tenantId);
+      return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null, profile: gelesen.profile };
+    },
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(requireState(), tenantId),
   };
 }
@@ -963,7 +966,7 @@ function mandantEinstellungenMethoden(kontext) {
       inKopieUebertragen(requireState, tenantId, { privateNumber: nummer });
       return nummer;
     },
-    tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(requireState(), tenantId),
+    tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
     async setTenantGeo(tenantId, patch) {
       const geschrieben = await kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone });
@@ -971,7 +974,7 @@ function mandantEinstellungenMethoden(kontext) {
       return geschrieben;
     },
     tenantGeo: (tenantId) => ops.tenantGeo(requireState(), tenantId),
-    tenantTimezone: (tenantId) => ops.tenantTimezone(requireState(), tenantId),
+    tenantTimezone: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).timezone ?? null,
 
     async setNewsletterConsent(tenantId, consent) {
       const geschrieben = await kunde.newsletterZustimmungSetzen(tenantId, consent);

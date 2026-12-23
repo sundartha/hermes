@@ -55,7 +55,7 @@ test("GQ-P10-1: callActionItems liefert die Notizen DIESES Calls in Gespraechs-R
 
 test("GQ-P10-2: nichts notiert -> KEIN Block, der Bestandsprompt bleibt unberuehrt", async () => {
   const call = await nextCall();
-  const prompt = claude.systemPrompt(call);
+  const prompt = await claude.systemPrompt(call);
   assert.ok(!prompt.includes(heading()), "ohne Notizen darf der Prompt nicht driften");
 });
 
@@ -64,7 +64,7 @@ test("GQ-P10-3: notierte Nachrichten stehen wortgetreu im Prompt", async () => {
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
-  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
+  const prompt = await claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
 
   assert.ok(prompt.includes(heading()));
   assert.ok(prompt.includes(`- ${FIRST}`));
@@ -83,7 +83,7 @@ test("GQ-P10-5: der Block rendert auch INBOUND - dort entstehen Nachrichten haup
   assert.equal(call.direction, "inbound", "Vorbedingung des Tests");
   await store.addActionItem(call.id, FIRST, "todo");
 
-  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
+  const prompt = await claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
 
   assert.ok(prompt.includes(heading()), "Inbound-Prompt muss den Block tragen");
   assert.ok(prompt.includes(`- ${FIRST}`));
@@ -93,7 +93,7 @@ test("6759 K17: am pg-Speicher ohne dritten Parameter kein Block", async () => {
   const call = await nextCall();
   await store.addActionItem(call.id, FIRST, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = await claude.systemPrompt(call);
 
   assert.ok(
     !prompt.includes(heading()),

@@ -60,6 +60,7 @@ export interface KundeLesung {
   privateNumber?: string | null | undefined;
   country?: string | null | undefined;
   ownerName?: string | null | undefined;
+  firstName?: string | null | undefined;
   profile?: Parameters<typeof resolveProfileFrom>[1];
 }
 
