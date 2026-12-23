@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createPublicKey, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { connect, createServer } from "node:net";
+import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -14,45 +14,17 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const STATUS_PFAD = "/status";
 const UNERREICHBARE_HERMES_ADRESSE = "http://127.0.0.1:9";
+const STARTZEILE = /^\[ersatz\] lauscht auf (\d+)\r?\n/m;
 
 export const ERSATZ_VORGABEN = Object.freeze({
   ERSATZ_FEHLERQUOTE: "0",
   ERSATZ_STRIPE_GEHEIMNIS: ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   HERMES_ADRESSE: UNERREICHBARE_HERMES_ADRESSE,
+  PORT: "0",
 });
 
-export function freierPort() {
-  return new Promise((fertig, fehlschlag) => {
-    const probe = createServer();
-    probe.once("error", fehlschlag);
-    probe.listen({ port: 0, host: "127.0.0.1" }, () => {
-      const { port } = probe.address();
-      probe.close(() => fertig(port));
-    });
-  });
-}
-
 const beendet = (kind) => kind.exitCode !== null || kind.signalCode !== null;
-
-async function antwortetAufStatus(url, signal) {
-  try {
-    const antwort = await abrufMitFrist(`${url}${STATUS_PFAD}`, { signal });
-    await antwort.arrayBuffer();
-    return antwort.ok;
-  } catch {
-    return false;
-  }
-}
-
-async function warteAufBereitschaft(t, { url, kind, ausgabe }) {
-  while (!t.signal.aborted) {
-    if (beendet(kind)) assert.fail(`der Ersatz-Server soll lauschen und GET /status mit 200 beantworten; beendet mit code ${kind.exitCode}. Ausgabe:\n${ausgabe()}`);
-    if (await antwortetAufStatus(url, t.signal)) return;
-    await new Promise((weiter) => setImmediate(weiter));
-  }
-  assert.fail(`der Ersatz-Server soll bis zur Zeitgrenze des Tests GET /status mit 200 beantworten. Ausgabe:\n${ausgabe()}`);
-}
 
 function beende(kind) {
   if (beendet(kind)) return Promise.resolve();
@@ -61,28 +33,35 @@ function beende(kind) {
   return ende;
 }
 
-function starteKind(umgebung, port) {
-  return spawn(process.execPath, ["scripts/ersatz/server.mjs"], {
+function starteKind(t, umgebung) {
+  const kind = spawn(process.execPath, ["scripts/ersatz/server.mjs"], {
     cwd: WURZEL,
-    env: kindUmgebung({ ...ERSATZ_VORGABEN, ...umgebung, PORT: port }),
+    env: kindUmgebung({ ...ERSATZ_VORGABEN, ...umgebung }),
     stdio: ["ignore", "pipe", "pipe"],
   });
+  const text = { wert: "" };
+  const ereignisse = new EventEmitter();
+  const lauscht = new Promise((fertig) => {
+    for (const strom of [kind.stdout, kind.stderr]) {
+      strom.on("data", (teil) => {
+        text.wert += teil;
+        const port = STARTZEILE.exec(text.wert)?.[1];
+        if (port !== undefined) fertig({ port: Number(port) });
+        ereignisse.emit("aenderung", "ersatz");
+      });
+    }
+  });
+  const ende = new Promise((fertig) => kind.once("close", (code) => fertig({ code })));
+  const stoppe = () => beende(kind);
+  t.after(stoppe);
+  return { kind, ereignisse, ausgabe: () => text.wert, stoppe, lauschtOderEndet: Promise.race([lauscht, ende]) };
 }
 
 export async function ersatzStartEndet(t, umgebung) {
-  const port = String(await freierPort());
-  const kind = starteKind(umgebung, port);
-  const text = { wert: "" };
-  for (const strom of [kind.stdout, kind.stderr]) strom.on("data", (teil) => (text.wert += teil));
-  const ende = new Promise((fertig) => kind.once("close", (code) => fertig(code)));
-  t.after(() => beende(kind));
-  const url = `http://127.0.0.1:${port}`;
-  while (!beendet(kind) && !t.signal.aborted) {
-    if (await antwortetAufStatus(url, t.signal)) assert.fail(`der Ersatz-Server soll ohne Pflicht-Einstellung mit Exit-Code 1 enden, lauscht aber auf ${port}. Ausgabe:\n${text.wert}`);
-    await new Promise((weiter) => setImmediate(weiter));
-  }
-  const code = await ende;
-  return { code, ausgabe: text.wert };
+  const { ausgabe, lauschtOderEndet } = starteKind(t, umgebung);
+  const { port, code } = await lauschtOderEndet;
+  if (port !== undefined) assert.fail(`der Ersatz-Server soll beim Start enden, lauscht aber auf ${port}. Ausgabe:\n${ausgabe()}`);
+  return { code, ausgabe: ausgabe() };
 }
 
 export function rohAnfrage(url, { methode = "POST", pfad, kopf = {}, koerper = Buffer.alloc(0), laenge = koerper.length, beenden = true }) {
@@ -127,24 +106,14 @@ export function unfertigeAnfrage(url, { pfad, kopf, teile }) {
 }
 
 export async function starteErsatz(t, umgebung = {}) {
-  const port = umgebung.PORT ?? String(await freierPort());
-  const kind = starteKind(umgebung, port);
-  const text = { wert: "" };
-  const ereignisse = new EventEmitter();
-  for (const strom of [kind.stdout, kind.stderr]) {
-    strom.on("data", (teil) => {
-      text.wert += teil;
-      ereignisse.emit("aenderung", "ersatz");
-    });
-  }
-  const ausgabe = () => text.wert;
-  const stoppe = () => beende(kind);
-  t.after(stoppe);
+  const { kind, ereignisse, ausgabe, stoppe, lauschtOderEndet } = starteKind(t, umgebung);
+  const { port, code } = await lauschtOderEndet;
+  if (port === undefined) assert.fail(`der Ersatz-Server soll lauschen, endet aber mit code ${code}. Ausgabe:\n${ausgabe()}`);
+  assert.ok(port > 0, `der Ersatz-Server soll in der Startzeile den Port nennen, auf dem er wirklich lauscht. Ausgabe:\n${ausgabe()}`);
   const url = `http://127.0.0.1:${port}`;
-  await warteAufBereitschaft(t, { url, kind, ausgabe });
   return {
     url,
-    port: Number(port),
+    port,
     kind,
     ereignisse,
     ausgabe,
