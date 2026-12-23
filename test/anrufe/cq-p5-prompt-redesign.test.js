@@ -29,31 +29,31 @@ before(async () => {
 const promptFor = (language, direction) =>
   systemPrompt(seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language, direction }));
 
-test("P5-O1 systemPrompt(de) traegt in keiner Richtung eine Umlaut-Transliteration", () => {
+test("P5-O1 systemPrompt(de) traegt in keiner Richtung eine Umlaut-Transliteration", async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("de", direction);
+    const prompt = await promptFor("de", direction);
     const hit = prompt.match(TRANSLITERATION_STEMS);
     assert.equal(hit, null, `de/${direction}: Transliteration "${hit?.[0]}" gefunden`);
   }
 });
 
-test("P5-O2 Gegenprobe - jeder DE-Prompt traegt echte Umlaut-Zeichen", () => {
+test("P5-O2 Gegenprobe - jeder DE-Prompt traegt echte Umlaut-Zeichen", async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("de", direction);
+    const prompt = await promptFor("de", direction);
     assert.match(prompt, REAL_UMLAUT, `de/${direction}: kein echter Umlaut gefunden`);
   }
 });
 
-test("P5-O1b systemPrompt(fr) traegt in keiner Richtung eine Akzent-Transliteration", () => {
+test("P5-O1b systemPrompt(fr) traegt in keiner Richtung eine Akzent-Transliteration", async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("fr", direction);
+    const prompt = await promptFor("fr", direction);
     const hit = prompt.match(FR_TRANSLITERATION_STEMS);
     assert.equal(hit, null, `fr/${direction}: Transliteration "${hit?.[0]}" gefunden`);
   }
 });
-test("P5-O2b Gegenprobe - jeder FR-Prompt traegt echte Akzent-Zeichen", () => {
+test("P5-O2b Gegenprobe - jeder FR-Prompt traegt echte Akzent-Zeichen", async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("fr", direction);
+    const prompt = await promptFor("fr", direction);
     assert.match(prompt, REAL_ACCENT, `fr/${direction}: kein echter Akzent gefunden`);
   }
 });
@@ -66,9 +66,9 @@ test("P5-O3 end_call- und take_message-Description (de) sind frei von Transliter
   }
 });
 
-test("P5-O4 SITUATION steht vor SO SPRICHST DU und vor DEINE GRENZEN", () => {
+test("P5-O4 SITUATION steht vor SO SPRICHST DU und vor DEINE GRENZEN", async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("de", direction);
+    const prompt = await promptFor("de", direction);
     const iSituation = prompt.indexOf("SITUATION:");
     const iSpeech = prompt.indexOf("SO SPRICHST DU:");
     const iBoundaries = prompt.indexOf("DEINE GRENZEN:");
@@ -80,9 +80,9 @@ test("P5-O4 SITUATION steht vor SO SPRICHST DU und vor DEINE GRENZEN", () => {
   }
 });
 
-test("P5-O5 inbound traegt keinen DEIN AUFTRAG-Block, outbound schon", () => {
-  const inbound = promptFor("de", "inbound");
-  const outbound = promptFor("de", "outbound");
+test("P5-O5 inbound traegt keinen DEIN AUFTRAG-Block, outbound schon", async () => {
+  const inbound = await promptFor("de", "inbound");
+  const outbound = await promptFor("de", "outbound");
   assert.ok(!inbound.includes("DEIN AUFTRAG:"), "inbound darf keinen DEIN AUFTRAG-Block tragen");
   assert.ok(outbound.includes("DEIN AUFTRAG:"), "outbound muss einen DEIN AUFTRAG-Block tragen");
 });
@@ -95,18 +95,18 @@ const NEW_TELEPHONY_MARKERS = [
   "Handle sparsam",
   "Du kannst nichts nachschlagen",
 ];
-test("P5-O6 die vier neuen Telefonie-Punkte stehen im Prompt", () => {
+test("P5-O6 die vier neuen Telefonie-Punkte stehen im Prompt", async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("de", direction);
+    const prompt = await promptFor("de", direction);
     for (const marker of NEW_TELEPHONY_MARKERS) {
       assert.ok(prompt.includes(marker), `${direction}: Marker fehlt: "${marker}"`);
     }
   }
 });
 
-test('P5-O7 die Beispiel-Floskel "Alles klar," steht nicht mehr im Prompt', () => {
+test('P5-O7 die Beispiel-Floskel "Alles klar," steht nicht mehr im Prompt', async () => {
   for (const direction of DIRECTIONS) {
-    const prompt = promptFor("de", direction);
+    const prompt = await promptFor("de", direction);
     assert.ok(!prompt.includes("Alles klar,"), `${direction}: alte Floskel "Alles klar," noch im Prompt`);
   }
 });

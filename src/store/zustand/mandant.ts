@@ -311,6 +311,7 @@ interface MandantKontext {
   ownerName: unknown;
   firstName: string;
   settings: ReturnType<typeof settingsFor>;
+  timezone: string | null;
 }
 
 export function tenantContext(state: MandantZustand, ownerName: unknown, tenantId: string): MandantKontext {
@@ -321,6 +322,7 @@ export function tenantContext(state: MandantZustand, ownerName: unknown, tenantI
     ownerName: effectiveOwner,
     firstName: (tenant?.firstName ?? "") || firstNameOf(effectiveOwner),
     settings: settingsFor(state, tenantId),
+    timezone: tenant?.timezone ?? null,
   };
 }
 

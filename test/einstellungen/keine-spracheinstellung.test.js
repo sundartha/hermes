@@ -53,7 +53,7 @@ const post = (app, pfad, body) =>
 test("Einstellungen kennen kein language: die Standardwerte enthalten es nicht", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitMandant(db, runnerFuer(db));
-  assert.equal("language" in store.tenantContext(TENANT_ID).settings, false);
+  assert.equal("language" in (await store.tenantContext(TENANT_ID)).settings, false);
 });
 
 test("Einstellungen kennen kein language: updateSettings uebernimmt es nicht", async () => {

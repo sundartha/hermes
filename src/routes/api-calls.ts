@@ -83,8 +83,8 @@ const vorabBriefing: (args: {
   callId: string;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
 const hatKlammerImSprechtext: (anfrage: {
-  store: Speicher;
-  tenantId: string;
+  ownerName: string | null | undefined;
+  firstName: string | null | undefined;
   language: string | undefined;
 }) => boolean = elevenlabsOutbound().anrufSprechtextHatKlammer;
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
@@ -190,7 +190,6 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
-  einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
@@ -454,11 +453,6 @@ function beobachteAblehnung({ audit, denial, req, country, language }: { audit: 
   } catch (fehler) {
     console.error("[place_call] Ablehnung nicht protokollierbar:", nachrichtOf(fehler));
   }
-}
-
-function sprechtextAblehnung({ store, ctx, tenantId, language }: { store: Speicher; ctx: Kontext; tenantId: string; language: string | undefined }): Ablehnung | null {
-  if (!hatKlammerImSprechtext({ store, tenantId, language })) return null;
-  return klammerImSprechtextAblehnung({ ctx, tenantId });
 }
 
 function denialResponseBody(denial: Ablehnung) {
@@ -855,14 +849,18 @@ interface Anlage {
 }
 
 async function pruefeSperren(werk: Werk, { req, res, ctx, eingabe }: Anlage): Promise<GatesBestanden | null> {
-  const { store, outboundGates, tenant } = werk;
+  const { outboundGates, tenant } = werk;
   const language = eingabe.requestedLanguage;
-  const klammer = sprechtextAblehnung({ store, ctx, tenantId: tenant.requestTenant(req), language });
-  if (klammer) {
-    lehneAb(werk, { denial: klammer, country: null, language: ctx.language, req, res });
-    return null;
-  }
-  const ergebnis = await torePruefen({ gates: outboundGates, ctx });
+  const klammerTor: Tor<Kontext, OffeneAblehnung> = {
+    name: "klammer_im_sprechtext",
+    run: (anfrage) =>
+      hatKlammerImSprechtext({ ownerName: anfrage.kunde?.ownerName, firstName: anfrage.kunde?.firstName, language })
+        ? klammerImSprechtextAblehnung({ ctx: anfrage, tenantId: tenant.requestTenant(req) })
+        : null,
+  };
+  const kundeAb = outboundGates.findIndex((tor) => tor.name === "kunde_lesen") + 1;
+  const gates = [...outboundGates.slice(0, kundeAb), klammerTor, ...outboundGates.slice(kundeAb)];
+  const ergebnis = await torePruefen({ gates, ctx });
   if (ergebnis instanceof GatesBestanden) return ergebnis;
   lehneAb(werk, { denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
   return null;
@@ -924,7 +922,6 @@ async function legeUnterSperreAn(werk: Werk, anlage: Anlage): Promise<Angelegt |
       return null;
     }
     const wartet = vorab?.wartet === true;
-    await store.einstellungenNachladen?.(ctx.tenantId);
     await ergaenzeBriefing(anlage);
     const felder = anrufFelder(config, anlage);
     const stoppeSperre = vorlauf.starte("ms_sperre");

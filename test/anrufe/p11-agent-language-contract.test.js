@@ -127,23 +127,23 @@ test("P11-1b jede unterstuetzte Sprache traegt identityLines vollstaendig (OC-P3
   }
 });
 
-test("P11-2 systemPrompt(en) traegt keine deutschen Sektions-Ueberschriften (ex PROMPT-01)", () => {
+test("P11-2 systemPrompt(en) traegt keine deutschen Sektions-Ueberschriften (ex PROMPT-01)", async () => {
   for (const direction of ["inbound", "outbound"]) {
-    const prompt = systemPrompt(call({ language: "en", direction }));
+    const prompt = await systemPrompt(call({ language: "en", direction }));
     const leaked = GERMAN_HEADINGS.filter((h) => prompt.includes(h));
     assert.deepEqual(leaked, [], `en/${direction}: ${leaked.join(", ")}`);
   }
 });
-test("P11-3 systemPrompt(fr) traegt keine deutschen Sektions-Ueberschriften", () => {
+test("P11-3 systemPrompt(fr) traegt keine deutschen Sektions-Ueberschriften", async () => {
   for (const direction of ["inbound", "outbound"]) {
-    const prompt = systemPrompt(call({ language: "fr", direction }));
+    const prompt = await systemPrompt(call({ language: "fr", direction }));
     const leaked = GERMAN_HEADINGS.filter((h) => prompt.includes(h));
     assert.deepEqual(leaked, [], `fr/${direction}: ${leaked.join(", ")}`);
   }
 });
-test("P11-4 Gegenprobe: systemPrompt(de) traegt weiterhin alle fuenf Ueberschriften", () => {
+test("P11-4 Gegenprobe: systemPrompt(de) traegt weiterhin alle fuenf Ueberschriften", async () => {
   for (const direction of ["inbound", "outbound"]) {
-    const prompt = systemPrompt(call({ language: "de", direction }));
+    const prompt = await systemPrompt(call({ language: "de", direction }));
     for (const h of GERMAN_HEADINGS) {
       assert.ok(prompt.includes(h), `de/${direction}: Ueberschrift fehlt: ${h}`);
     }

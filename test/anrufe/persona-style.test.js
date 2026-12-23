@@ -51,8 +51,8 @@ test("PS1 defaultSettings().agentStyle === null", () => {
   assert.equal(defaultSettings().agentStyle, null);
 });
 
-test("PS2 agentStyle=null: Siez-Zeile byte-identisch im fixen Kontext, kein Stilsatz", () => {
-  const p = systemPrompt(call({ direction: "outbound", language: "de" }));
+test("PS2 agentStyle=null: Siez-Zeile byte-identisch im fixen Kontext, kein Stilsatz", async () => {
+  const p = await systemPrompt(call({ direction: "outbound", language: "de" }));
   assert.ok(
     p.includes(`- ${NEUTRAL} Freundlich, konkret, ohne Floskelketten.`),
     "Bestands-Siez-Zeile unveraendert, direkt gefolgt von der fixen Kontext-Klausel",
@@ -62,15 +62,15 @@ test("PS2 agentStyle=null: Siez-Zeile byte-identisch im fixen Kontext, kein Stil
 
 const SPEECH_SECTION_INDEX = 2;
 for (const lang of ["de", "fr", "en"]) {
-  test(`PS3 ${lang}: warm/formell ersetzen die Anrede-Klausel, fixe Zeilen bleiben unveraendert`, () => {
-    const neutralSections = systemPrompt(
+  test(`PS3 ${lang}: warm/formell ersetzen die Anrede-Klausel, fixe Zeilen bleiben unveraendert`, async () => {
+    const neutralSections = (await systemPrompt(
       call({ direction: "inbound", language: lang }),
-    ).split("\n\n");
+    )).split("\n\n");
     const neutralSpeech = neutralSections[SPEECH_SECTION_INDEX];
     const lastIdx = neutralSections.length - 1;
 
-    const warmPrompt = systemPrompt(call({ tenantId: T_WARM, direction: "inbound", language: lang }));
-    const formellPrompt = systemPrompt(
+    const warmPrompt = await systemPrompt(call({ tenantId: T_WARM, direction: "inbound", language: lang }));
+    const formellPrompt = await systemPrompt(
       call({ tenantId: T_FORMELL, direction: "inbound", language: lang }),
     );
     const warmSections = warmPrompt.split("\n\n");
@@ -109,16 +109,16 @@ test("PS4 Freitext/Impersonation wird verworfen (changed ohne agentStyle, Wert b
   });
   assert.ok(!changed.includes("agentStyle"), "ungueltiger Wert nicht in changed");
   assert.equal(settings.agentStyle, null, "agentStyle bleibt null (kein Schreiben)");
-  const p = systemPrompt(call({ direction: "outbound", language: "de" }));
+  const p = await systemPrompt(call({ direction: "outbound", language: "de" }));
   assert.ok(!p.includes("DR. X"), "Freitext erreicht den Prompt nicht");
   assert.ok(p.includes(NEUTRAL), "neutral/Siezen bleibt");
 });
 
-test("PS5 disclosureSentence byte-identisch null vs. gesetzt", () => {
+test("PS5 disclosureSentence byte-identisch null vs. gesetzt", async () => {
   for (const lang of ["de", "fr", "en"]) {
     assert.equal(
-      disclosureSentence(call({ tenantId: T_WARM, language: lang })),
-      disclosureSentence(call({ tenantId: BOOTSTRAP_TENANT_ID, language: lang })),
+      await disclosureSentence(call({ tenantId: T_WARM, language: lang })),
+      await disclosureSentence(call({ tenantId: BOOTSTRAP_TENANT_ID, language: lang })),
       `disclosure ${lang} unabhaengig vom Stil`,
     );
   }

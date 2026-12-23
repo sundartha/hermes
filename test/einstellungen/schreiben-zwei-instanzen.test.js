@@ -39,7 +39,7 @@ async function instanz(runner) {
   return store;
 }
 
-const sprache = (store) => store.tenantContext(BOOTSTRAP_TENANT_ID).settings.agentName;
+const sprache = async (store) => (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings.agentName;
 const zeile = async (db, tenantId) => {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
   return (await db.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])).rows[0];
@@ -110,7 +110,7 @@ test("Kriterium 1 (#3305): der letzte Flush der alten Instanz ueberschreibt die 
   await a.save();
   await a.drainFlushes();
 
-  assert.equal(sprache(await instanz(runner)), "Neu");
+  assert.equal(await sprache(await instanz(runner)), "Neu");
 });
 
 test("Kriterium 2: zwei Instanzen speichern das volle Formular, beide Aenderungen bleiben", async () => {
@@ -172,7 +172,7 @@ test("Kriterium 3: scheitert das Schreiben, antwortet die Route 503 und die Zeil
   t.mock.method(console, "error", () => {});
   try {
     schreibenKaputt = true;
-    const res = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Verloren" }));
+    const res = await speichern(app, formular((await a.tenantContext(TENANT_ID)).settings, { agentName: "Verloren" }));
     schreibenKaputt = false;
 
     assert.equal(res.status, 503);
@@ -204,7 +204,7 @@ test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, ein Folge-
   t.mock.method(console, "error", () => {});
   try {
     verbindungKaputt = true;
-    const res = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Verloren" }));
+    const res = await speichern(app, formular((await a.tenantContext(TENANT_ID)).settings, { agentName: "Verloren" }));
     verbindungKaputt = false;
 
     assert.equal(res.status, 503);
@@ -216,7 +216,7 @@ test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, ein Folge-
     schreibenKaputt = false;
     assert.deepEqual(await zeile(db, TENANT_ID), vorher);
 
-    const res2 = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Drei" }));
+    const res2 = await speichern(app, formular((await a.tenantContext(TENANT_ID)).settings, { agentName: "Drei" }));
     assert.equal(res2.status, 200);
     assert.equal((await zeile(db, TENANT_ID)).agent_name, "Drei");
   } finally {
@@ -231,7 +231,7 @@ test("Kriterium 4: Antworten tragen keinen stand und bleiben schluesselgleich", 
   const app = await startApp(a, runner);
   try {
     const erwartet = EINSTELLUNGS_SCHLUESSEL;
-    const res = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Neu" }));
+    const res = await speichern(app, formular((await a.tenantContext(TENANT_ID)).settings, { agentName: "Neu" }));
     assert.equal(res.status, 200);
     assert.deepEqual(Object.keys(await res.json()).sort(), erwartet);
 
@@ -239,7 +239,7 @@ test("Kriterium 4: Antworten tragen keinen stand und bleiben schluesselgleich", 
       headers: { Cookie: app.cookie },
     });
     assert.deepEqual(Object.keys((await zustand.json()).settings).sort(), erwartet);
-    assert.deepEqual(Object.keys(a.tenantContext(TENANT_ID).settings).sort(), erwartet);
+    assert.deepEqual(Object.keys((await a.tenantContext(TENANT_ID)).settings).sort(), erwartet);
   } finally {
     await app.close();
   }
@@ -255,7 +255,7 @@ test("Kriterium 5: ein neuer Mandant bekommt beim ersten Speichern eine vollstae
   await a.drainFlushes();
 
   const gespeichert = await zeile(db, TENANT_ID);
-  const vorgaben = a.tenantContext(TENANT_ID).settings;
+  const vorgaben = (await a.tenantContext(TENANT_ID)).settings;
   assert.equal(gespeichert.agent_name, vorgaben.agentName);
   assert.equal(gespeichert.greeting, vorgaben.greeting);
   for (const spalte of [

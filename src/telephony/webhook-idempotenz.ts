@@ -88,7 +88,7 @@ interface Zeitgeber {
 
 interface IdempotenzAbhaengigkeiten extends Zeitgeber {
   store: WebhookStore;
-  keepAliveXml: (call: Anruf) => string;
+  keepAliveXml: (call: Anruf) => string | Promise<string>;
   elPasswort: Geheimnis;
 }
 
@@ -448,7 +448,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
       const known = gelesenBekannt.wert;
       if (known) {
         releaseAnchors(anchors, deferred.answer);
-        return liefereKeepAlive({ deferred, weg, res, xml: keepAliveXml(known) });
+        return liefereKeepAlive({ deferred, weg, res, xml: await keepAliveXml(known) });
       }
       const ablegen = antwortAblegen({ ablage, weg, angenommen, bindung, geheimnis, freigeben });
       const verwerfen = () => {

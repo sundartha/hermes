@@ -88,10 +88,10 @@ const outOfScopeLine = (prompt, label) => {
   return prompt.slice(start, prompt.indexOf("\n", start));
 };
 
-test("WW-F1-1: ohne Mandat bleibt die Bestandszeile woertlich stehen (byte-identisch, alle Sprachen)", () => {
+test("WW-F1-1: ohne Mandat bleibt die Bestandszeile woertlich stehen (byte-identisch, alle Sprachen)", async () => {
   for (const language of LANGUAGES) {
     const L = LANGS[language];
-    const prompt = promptFor({ language });
+    const prompt = await promptFor({ language });
     assert.ok(prompt.includes(L.legacy), `${language}: Bestandszeile veraendert`);
     assert.ok(
       !prompt.includes(L.withMandate),
@@ -101,7 +101,7 @@ test("WW-F1-1: ohne Mandat bleibt die Bestandszeile woertlich stehen (byte-ident
   }
 });
 
-test("WW-F1-2: Mandat OHNE decide_freely - kein SPIELRAUM-Block, also weiter die Bestandszeile", () => {
+test("WW-F1-2: Mandat OHNE decide_freely - kein SPIELRAUM-Block, also weiter die Bestandszeile", async () => {
   const mandates = [
     { fallback_order: "zuerst Donnerstag, sonst Freitag" },
     { on_out_of_scope: MANDATE_OUT_OF_SCOPE.TAKE_MESSAGE },
@@ -109,7 +109,7 @@ test("WW-F1-2: Mandat OHNE decide_freely - kein SPIELRAUM-Block, also weiter die
   for (const language of LANGUAGES) {
     const L = LANGS[language];
     for (const mandate of mandates) {
-      const prompt = promptFor({ language, mandate });
+      const prompt = await promptFor({ language, mandate });
       assert.ok(!hasBlock(prompt, L.scopeLabel), `${language}: SPIELRAUM-Block ohne decide_freely`);
       assert.ok(
         prompt.includes(L.legacy),
@@ -120,10 +120,10 @@ test("WW-F1-2: Mandat OHNE decide_freely - kein SPIELRAUM-Block, also weiter die
   }
 });
 
-test("WW-F1-3: INNERHALB des Spielraums - keine zusaetzliche Nachricht, beide Regeln sagen dasselbe", () => {
+test("WW-F1-3: INNERHALB des Spielraums - keine zusaetzliche Nachricht, beide Regeln sagen dasselbe", async () => {
   for (const language of LANGUAGES) {
     const L = LANGS[language];
-    const prompt = promptFor({ language, mandate: { decide_freely: SCOPE } });
+    const prompt = await promptFor({ language, mandate: { decide_freely: SCOPE } });
 
     assert.ok(
       !prompt.includes(L.legacy),
@@ -139,7 +139,7 @@ test("WW-F1-3: INNERHALB des Spielraums - keine zusaetzliche Nachricht, beide Re
   }
 });
 
-test("WW-F1-4: AUSSERHALB geht nicht verloren - das Verweisziel rendert und nennt einen konkreten Weg", () => {
+test("WW-F1-4: AUSSERHALB geht nicht verloren - das Verweisziel rendert und nennt einen konkreten Weg", async () => {
   const exits = [
     { on_out_of_scope: MANDATE_OUT_OF_SCOPE.TAKE_MESSAGE, marker: () => "take_message" },
     { on_out_of_scope: MANDATE_OUT_OF_SCOPE.ACCEPT_BEST, marker: () => "take_message" },
@@ -148,7 +148,7 @@ test("WW-F1-4: AUSSERHALB geht nicht verloren - das Verweisziel rendert und nenn
   for (const language of LANGUAGES) {
     const L = LANGS[language];
     for (const exit of exits) {
-      const prompt = promptFor({
+      const prompt = await promptFor({
         language,
         mandate: { decide_freely: SCOPE, on_out_of_scope: exit.on_out_of_scope },
       });
@@ -166,22 +166,22 @@ test("WW-F1-4: AUSSERHALB geht nicht verloren - das Verweisziel rendert und nenn
   }
 });
 
-test("WW-F1-5: mit get_consult im Zug nennt das Verweisziel die Rueckfrage - die Buchungs-Zeile bleibt gleich", () => {
+test("WW-F1-5: mit get_consult im Zug nennt das Verweisziel die Rueckfrage - die Buchungs-Zeile bleibt gleich", async () => {
   const mandate = { decide_freely: SCOPE, on_out_of_scope: MANDATE_OUT_OF_SCOPE.TAKE_MESSAGE };
   for (const language of LANGUAGES) {
     const L = LANGS[language];
-    const prompt = promptFor({ language, mandate, consultPolling: true });
+    const prompt = await promptFor({ language, mandate, consultPolling: true });
     assert.ok(prompt.includes(L.withMandate), `${language}: Variante haengt am Werkzeugsatz`);
     const line = outOfScopeLine(prompt, L.outOfScopeLabel);
     assert.ok(line.includes("get_consult"), `${language}: Rueckfrage-Weg fehlt im Verweisziel`);
   }
 });
 
-test("WW-F1-6: E1-Invariante - 'du buchst KEINE Termine fest' steht in BEIDEN Lagen", () => {
+test("WW-F1-6: E1-Invariante - 'du buchst KEINE Termine fest' steht in BEIDEN Lagen", async () => {
   for (const language of LANGUAGES) {
     const L = LANGS[language];
     for (const mandate of [null, { decide_freely: SCOPE }]) {
-      const prompt = promptFor({ language, mandate });
+      const prompt = await promptFor({ language, mandate });
       assert.ok(
         prompt.includes(L.noBookingCapability),
         `${language}: Buchungs-Verbot fehlt (mandate=${JSON.stringify(mandate)})`,
@@ -190,9 +190,9 @@ test("WW-F1-6: E1-Invariante - 'du buchst KEINE Termine fest' steht in BEIDEN La
   }
 });
 
-test("WW-F1-7: Sprachreinheit - die Mandats-Variante mischt die Sprachen nicht", () => {
+test("WW-F1-7: Sprachreinheit - die Mandats-Variante mischt die Sprachen nicht", async () => {
   for (const language of LANGUAGES) {
-    const prompt = promptFor({ language, mandate: { decide_freely: SCOPE } });
+    const prompt = await promptFor({ language, mandate: { decide_freely: SCOPE } });
     for (const other of LANGUAGES) {
       if (other === language) continue;
       assert.ok(
