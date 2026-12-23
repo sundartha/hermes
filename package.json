@@ -27,6 +27,7 @@
     "elevenlabs:uebernehmen": "node scripts/elevenlabs-schluessel-uebernehmen.mjs",
     "exa:key": "node scripts/exa-key-setzen.mjs",
     "reconcile:orphan-accounts": "node scripts/reconcile-orphan-accounts.js",
+    "nummern:ohne-konto": "node scripts/nummern-ohne-konto.mjs",
     "elevenlabs:nummern": "node scripts/el-nummern-registrierung.mjs",
     "spike1:consult-echo": "node scripts/spike1-consult-echo.mjs",
     "spike1:setup": "node scripts/spike1-setup.mjs",

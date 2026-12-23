@@ -53,18 +53,16 @@ const meldeAnrufstart = (srv) =>
   });
 
 const FAELLE = [
-  { lage: "Suche an und Suchschlüssel gesetzt", schalter: "true", schluessel: EXA_SCHLUESSEL_BEISPIEL, erwartet: "available" },
-  { lage: "Suche abgeschaltet", schalter: "false", schluessel: EXA_SCHLUESSEL_BEISPIEL, erwartet: "unavailable" },
-  { lage: "Suchschlüssel fehlt", schalter: "true", schluessel: "", erwartet: "unavailable" },
+  { lage: "Suchschlüssel gesetzt", schluessel: EXA_SCHLUESSEL_BEISPIEL, erwartet: "available" },
+  { lage: "Suchschlüssel fehlt", schluessel: "", erwartet: "unavailable" },
 ];
 
-for (const { lage, schalter, schluessel, erwartet } of FAELLE) {
+for (const { lage, schluessel, erwartet } of FAELLE) {
   test(`Start eines ausgehenden Anrufs, ${lage}: der Sprachagent erfährt, dass Nachschlagen „${erwartet}“ ist`, async () => {
     const srv = await starteHermesAufPglite({
       env: {
         ...elInboundInitSpawnEnv(AGENT_ID),
         ELEVENLABS_TOOL_TOKEN: "el-tool-token-nachschlagen",
-        LOOKUP_ENABLED: schalter,
         EXA_API_KEY: schluessel,
       },
       seed: seedMitAusgehendemAnruf(),

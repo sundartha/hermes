@@ -11,7 +11,7 @@ export { runNummerntausch, starteNummerntausch } from "./nummerntausch.ts";
 export { makeProvisioningOrchestrator } from "./provisioning-orchestrator.ts";
 export { handleProvisionJob } from "./provisioning.ts";
 
-export { runNummernAbgleich } from "./nummern-abgleich.ts";
+export { nummernOhneKonto, runNummernAbgleich } from "./nummern-abgleich.ts";
 
 export { elevenlabsNummern } from "./nummern-port.ts";
 export {

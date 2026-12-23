@@ -35,7 +35,6 @@ export function precallResearchProvider({ tenantAllows }: { tenantAllows: boolea
 }
 
 export function inCallSearchProvider(): typeof exaSearch | null {
-  if (!config.research.lookupEnabled) return null;
   if (!config.research.exaApiKey) return null;
   return IN_CALL_ADAPTERS[IN_CALL_PROVIDER];
 }

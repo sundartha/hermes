@@ -1,4 +1,18 @@
-import { meldeAuftragBisKlingeln } from "../elevenlabs/anrufstart-messung.ts";
+import {
+  meldeAuftragBisKlingeln,
+  EL_CALL_BINDING_SIP_HEADER,
+  elSipZiel,
+  NICHT_ABGESPIELT_URSACHE,
+  instanzKennung,
+  meldeVorspannRueckfall,
+  mitInstanz,
+  setzeInstanzKennung,
+  VORSPANN_ABLAGE_TTL_MS,
+  VORSPANN_WAHL_GRUND,
+  vorspannZeileTtlMs,
+  wahlSperrGrund,
+  type Vorspann,
+} from "../elevenlabs/registry.ts";
 import { fristenEinstellungen } from "../config.ts";
 import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
@@ -10,16 +24,12 @@ import { beendeAnruf } from "./anruf-abschluss.ts";
 import { hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "./call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
-import { EL_CALL_BINDING_SIP_HEADER, elSipZiel } from "../elevenlabs/inbound-sip-uri.ts";
 import { STAND, elBeinVon, makeVorspannBruecke, messeSeit, standAusObjekt, standNachObjekt } from "./vorspann-bruecke.ts";
-import { NICHT_ABGESPIELT_URSACHE, instanzKennung, meldeVorspannRueckfall, mitInstanz, setzeInstanzKennung } from "../elevenlabs/vorspann-erzeugen.ts";
-import { VORSPANN_ABLAGE_TTL_MS, VORSPANN_WAHL_GRUND, vorspannZeileTtlMs, wahlSperrGrund } from "../elevenlabs/vorspann-pruefung.ts";
 import { beiVorspannFrist, setzeKlingelfrist, setzeVorspannFristen } from "./vorspann-fristen.ts";
 import { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import type { HangUp } from "./call-termination.ts";
 import type { Bein, Stand, VorspannZustand } from "./vorspann-bruecke.ts";
-import type { Vorspann } from "../elevenlabs/vorspann-erzeugen.ts";
 import type { Abhaengigkeiten, Anfrage, Annahmefehler, Anruf, Aufgelegt, Auftrag, Beine, Bezug, EreignisAuftrag, Ergebnisabruf, Fehlschlag, Konfiguration, LadeZustand, Speicher, Steuerung, TtsAblage, Ursache, VorspannAblauf, Zeile, Zugang, Zustand, ZustandsAblage } from "./vorspann-ablauf-typen.ts";
 
 export const VORSPANN_PFAD = "/voice/vorspann";
