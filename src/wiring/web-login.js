@@ -144,6 +144,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     numberProvisioner: telnyxProvisioner,
     auditStore,
     eigeneVerbindung: () => globaleConfig.telephony.telnyxConnectionId,
+    loeschenFreigegeben: () => globaleConfig.provisioning.nummernOhneKontoLoeschen,
   }, nummern);
 }
 
