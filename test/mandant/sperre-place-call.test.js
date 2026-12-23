@@ -172,3 +172,72 @@ test("Kriterium 18: sind die Sperr-Spalten nicht lesbar, lehnt B ab und der Grun
     assert.equal(anbieter.starts().length, 1);
   });
 });
+
+const AKTIVER_KUNDE = "cus_aktiv_nach_start";
+const AKTIVES_ABO = "sub_aktiv_nach_start";
+const ZAHLART_DES_ABOS = "pm_aktiv_nach_start";
+const PERIODENBEGINN = 1_893_456_000;
+const PERIODENENDE = 1_896_134_400;
+const ABO_ZEILE_SQL = "SELECT abo_zustand, stripe_payment_method_id FROM tenant WHERE id = $1";
+
+const aktivesAbo = () => ({
+  id: AKTIVES_ABO,
+  object: "subscription",
+  customer: AKTIVER_KUNDE,
+  status: "active",
+  cancel_at_period_end: false,
+  default_payment_method: ZAHLART_DES_ABOS,
+  items: {
+    object: "list",
+    data: [{ id: `si_${AKTIVES_ABO}`, price: { id: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID }, current_period_start: PERIODENBEGINN, current_period_end: PERIODENENDE }],
+  },
+});
+
+async function stripeMitAktivemAbo(t) {
+  const server = http.createServer((anfrage, antwort) => {
+    const adresse = new URL(anfrage.url, "http://stripe.invalid");
+    antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
+    if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === AKTIVER_KUNDE)
+      return antwort.end(JSON.stringify({ object: "list", data: [aktivesAbo()], has_more: false }));
+    if (adresse.pathname.startsWith("/v1/payment_methods/"))
+      return antwort.end(JSON.stringify({ id: ZAHLART_DES_ABOS, object: "payment_method", type: "card" }));
+    return antwort.end(JSON.stringify(aktivesAbo()));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((zu) => server.close(zu)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+const aktivEreignis = (id) => ({
+  id,
+  type: "customer.subscription.updated",
+  created: Math.floor(Date.now() / MS_JE_SEKUNDE),
+  data: { object: { object: "subscription", id: AKTIVES_ABO, customer: AKTIVER_KUNDE } },
+});
+
+test("Stripe-Kundennummer erst nach dem Start von A gesetzt: eine Meldung aktiv an A schreibt das Abo, danach startet B place_call", async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitAktivemAbo(t) };
+  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
+    const { rufeAn } = neueAnrufe();
+    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, KOPIE_OFFEN]);
+    await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
+    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=abo" });
+
+    const { rumpf, signatur } = signiert(aktivEreignis("evt_aktiv_nach_start"));
+    const eingang = await abrufMitFrist(`${a.localUrl}${WEBHOOK_PFAD}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "stripe-signature": signatur },
+      body: rumpf,
+    });
+    assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+    assert.doesNotMatch(a.stdout, /stripe_webhook_ignored.*no_tenant/, "A findet den Kunden in der Datenbank");
+    const { rows } = await sql(ABO_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
+    assert.equal(rows[0].abo_zustand, "aktiv");
+    assert.equal(rows[0].stripe_payment_method_id, ZAHLART_DES_ABOS);
+
+    assert.equal((await rufeAn(b)).status, HTTP_OK, "B lehnt nicht mehr mit dem Grund abo ab");
+    assert.equal(anbieter.starts().length, 1);
+  });
+});

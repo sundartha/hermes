@@ -69,18 +69,13 @@ async function aufbau(t) {
   await db.query(AUSFALL_AUS_SQL);
 
   const eingabe = (id, quantity) => ({ id, tenantId, kind: "ai_token", quantity, costCents: CENT });
-  const imSpiegel = (id) => {
-    const { usageEvents } = store.load();
-    return usageEvents.filter((ereignis) => ereignis.id === id).map((ereignis) => ereignis.quantity);
-  };
   const zeilen = (id) =>
     db.transaction(async (transaktion) => {
       await transaktion.query(MANDANT_SQL, [tenantId]);
       return (await transaktion.query(ZEILEN_SQL, [tenantId, id])).rows.map((zeile) => zeile.menge);
     });
   async function vormerken(id) {
-    store.recordUsageEvent(eingabe(id, MENGE_VORHANDEN));
-    await store.drainFlushes();
+    await store.recordUsageEventBestaetigt(eingabe(id, MENGE_VORHANDEN));
   }
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
@@ -88,18 +83,18 @@ async function aufbau(t) {
   const verlustZeile = (quantity) => [VERLOREN_LOG, `mandant=${tenantId} anruf=null menge=${quantity} cost_cents=${CENT}`, "Datenbank weg"];
 
   const stoeren = () => db.query(AUSFALL_AN_SQL);
-  return { eingabe, imSpiegel, zeilen, vormerken, verloren, verlustZeile, stoeren };
+  return { eingabe, zeilen, vormerken, verloren, verlustZeile, stoeren };
 }
 
-test("Scheitert das Schreiben bei vorhandener Id, steht keine Verlustzeile im Log und die erste Menge bleibt im Spiegel", async (t) => {
+test("Scheitert das Schreiben bei vorhandener Id, bleibt die erste Menge in der Datenbank, und die Logzeile nennt den moeglichen Verlust", async (t) => {
   const lauf = await aufbau(t);
   await lauf.vormerken("ue_vorhanden_ausfall");
   await lauf.stoeren();
 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_vorhanden_ausfall", MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(lauf.verloren(), []);
-  assert.deepEqual(lauf.imSpiegel("ue_vorhanden_ausfall"), [MENGE_VORHANDEN]);
+  assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_ZWEITER_VERSUCH)], "ohne Kopie im Prozess weiss die Instanz nicht, dass die Id schon steht, und meldet lieber einmal zu viel");
+  assert.deepEqual(await lauf.zeilen("ue_vorhanden_ausfall"), [MENGE_VORHANDEN]);
 });
 
 test("Bei vorhandener Id und funktionierender Datenbank bleibt genau eine Zeile mit der ersten Menge", async (t) => {
@@ -109,7 +104,6 @@ test("Bei vorhandener Id und funktionierender Datenbank bleibt genau eine Zeile 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_vorhanden_gelingt", MENGE_ZWEITER_VERSUCH));
 
   assert.deepEqual(await lauf.zeilen("ue_vorhanden_gelingt"), [MENGE_VORHANDEN]);
-  assert.deepEqual(lauf.imSpiegel("ue_vorhanden_gelingt"), [MENGE_VORHANDEN]);
   assert.deepEqual(lauf.verloren(), []);
 });
 
@@ -119,6 +113,6 @@ test("Scheitert das Schreiben eines neuen Ereignisses, nennt genau eine Verlustz
 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_wirklich_neu_ausfall", MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(lauf.imSpiegel("ue_wirklich_neu_ausfall"), []);
+  assert.deepEqual(await lauf.zeilen("ue_wirklich_neu_ausfall"), []);
   assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_ZWEITER_VERSUCH)]);
 });

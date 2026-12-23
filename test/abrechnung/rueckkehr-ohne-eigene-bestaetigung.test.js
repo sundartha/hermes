@@ -76,7 +76,9 @@ async function bestandskundeMitAlterZustimmung() {
     widerrufBeginnAt: ALTE_ZUSTIMMUNG.at,
     widerrufBeginnVersion: ALTE_ZUSTIMMUNG.version,
   });
-  store.setTenantStripe(MANDANT, { customerId: KUNDE });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(MANDANT, { customerId: KUNDE });
   const mails = [];
   const nachweise = [];
   const app = await starteSelfServiceApp({

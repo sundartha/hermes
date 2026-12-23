@@ -8,6 +8,7 @@ import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL, ELEVENLABS_FEHLERSTATUS_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { config } from "../../src/config.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
@@ -255,6 +256,8 @@ async function eingehenderElAnruf() {
     config: withConfigNamespaces({
       elevenLabsOutbound: { apiKey: ELEVENLABS_FEHLERSTATUS_SCHLUESSEL, apiBase: "https://el.test", resultPollMs: ABFRAGEABSTAND_ERGEBNIS_MS },
     }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: async () => {},
     billThunk: () => async () => {},
     finishCall: async () => {},

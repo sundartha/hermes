@@ -9,7 +9,7 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
-import { echteKarte } from "../helpers/bausteinkarte.js";
+import { echteKarte, fachlogikMuster } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const ANRUFE = "anrufe";
@@ -29,6 +29,10 @@ const NUTZER_DES_EINGANGS = [
 ];
 
 const NAMEN_DES_EINGANGS = [
+  "SPRECHPFAD",
+  "beendeAnruf",
+  "classifySprechpfad",
+  "ergebnisSchreiben",
   "ergebnisZustand",
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
@@ -69,7 +73,11 @@ const GESTRICHENE_EINGAENGE = [
   "src/anrufe/start/anrufstart.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
   "src/routes/webhooks-elevenlabs-init.ts",
+  "src/telephony/anruf-abschluss.ts",
 ];
+
+const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
+const ANRUFABSCHLUSS = "src/telephony/anruf-abschluss.ts";
 
 const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js", "src/routes/stripe-webhook.ts"];
 
@@ -108,9 +116,21 @@ const NUTZT_AUF_MASTER = {
   elevenlabs: ["anrufe", "abrechnung"],
 };
 
+const START = "start";
+const ELEVENLABS = "elevenlabs";
+const DARF_HINEIN = new Set([ANRUFE, START]);
+const AUSNAHME_BELEG_SKRIPT = "scripts/iel-geheimnisse-belege.mjs → src/tts/synth.ts";
+const AGENT_STIMME = "src/elevenlabs/agent-stimme.ts";
+const AGENT_KONFIGURATION = "src/elevenlabs/elevenlabs-agent-config.ts";
+const AGENT_VORLAGE_UMZUG = [
+  { frueher: "src/conversation/agent-stimme.ts", jetzt: AGENT_STIMME },
+  { frueher: "src/conversation/elevenlabs-agent-config.ts", jetzt: AGENT_KONFIGURATION },
+];
+
 const roh = echteKarte();
 const karte = karteAus(roh);
 const anrufe = roh.bausteine.find((eintrag) => eintrag.baustein === ANRUFE);
+const elevenlabs = roh.bausteine.find((eintrag) => eintrag.baustein === ELEVENLABS);
 const bausteinVon = (pfad) => zuordnung(karte, pfad).baustein?.baustein;
 
 function befunde(importe) {
@@ -147,11 +167,8 @@ function importZiele(dateien = NUTZER_DES_EINGANGS) {
 
 const quellenVon = (name) => roh.bausteine.find((eintrag) => eintrag.baustein === name).quellen;
 
-test("Anrufe-Eingang: eingaenge von anrufe nennt src/anrufe/eingang.ts", () => {
-  assert.ok(
-    anrufe.eingaenge.includes(EINGANG),
-    `eingaenge von anrufe nennt ${EINGANG}, bekommen: ${JSON.stringify(anrufe.eingaenge)}`,
-  );
+test("Anrufe-Eingang: src/anrufe/eingang.ts ist der einzige Eingang von anrufe", () => {
+  assert.deepEqual(anrufe.eingaenge, [EINGANG], `eingaenge von anrufe nennt genau ${EINGANG}`);
 });
 
 test("Anrufe-Eingang: der Eingang src/anrufe/eingang.ts gehört zum Baustein anrufe", () => {
@@ -215,6 +232,57 @@ test("Anrufe-Eingang: die Preisdrift-Wache, der Web-Login und der Stripe-Webhook
     [],
     `Meldefunktionen, Anruf-Abgleich und Aktivierungsalarm kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`,
   );
+});
+
+test("Anrufe-Eingang: der ausgehende ElevenLabs-Weg bekommt den Anrufabschluss übergeben und importiert ihn weder direkt noch über den Eingang", () => {
+  const kanten = importZiele([ANBIETER_AUSGEHEND])
+    .filter(({ nach }) => nach === ANRUFABSCHLUSS || nach === EINGANG)
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(kanten, [], `beendeAnruf und ergebnisSchreiben kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`);
+});
+
+test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, einzige Ausnahme ist das Beleg-Skript mit der Sprachausgabe", () => {
+  const vorbei = importZiele(["src/", "scripts/"])
+    .filter(({ von, nach }) => bausteinVon(nach) === ANRUFE && nach !== EINGANG && !DARF_HINEIN.has(bausteinVon(von)))
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(
+    vorbei,
+    [AUSNAHME_BELEG_SKRIPT],
+    `wer etwas aus dem Bereich Anrufe braucht, importiert ${EINGANG}; hier stehen alle Importe daran vorbei`,
+  );
+});
+
+test("Anrufe-Eingang: keine Datei des Bausteins elevenlabs importiert etwas aus anrufe, auch keinen Typ", () => {
+  const kanten = importZiele(["src/"])
+    .filter(({ von, nach }) => bausteinVon(von) === ELEVENLABS && bausteinVon(nach) === ANRUFE)
+    .map(({ von, nach, nurTyp }) => `${von} → ${nach}${nurTyp ? " (nur Typ)" : ""}`);
+  assert.deepEqual(kanten, [], `elevenlabs bekommt, was es aus anrufe braucht, beim Aufbau übergeben; gefunden: ${kanten.join(", ")}`);
+});
+
+test("Anrufe-Eingang: elevenlabs nutzt in der Karte nur abrechnung", () => {
+  assert.deepEqual(elevenlabs.nutzt, ["abrechnung"], "elevenlabs → anrufe ist nicht mehr erlaubt");
+});
+
+test("Anrufe-Eingang: die Agent-Vorlage liegt bei elevenlabs, und src/conversation/ gehört nicht mehr zu anrufe", () => {
+  for (const { frueher, jetzt } of AGENT_VORLAGE_UMZUG) {
+    assert.ok(vorhanden(jetzt), `${jetzt} fehlt am neuen Ort`);
+    assert.equal(vorhanden(frueher), false, `${frueher} liegt noch am früheren Ort, auch keine Weiterleitung ist erlaubt`);
+    assert.equal(bausteinVon(jetzt), ELEVENLABS, `${jetzt} gehört zu elevenlabs`);
+  }
+  assert.equal(anrufe.quellen.includes("src/conversation/"), false, "quellen von anrufe nennt src/conversation/ nicht mehr");
+});
+
+test("Anrufe-Eingang: von der Agent-Vorlage ist nur elevenlabs-agent-config.ts ein Eingang von elevenlabs, agent-stimme.ts ist dort Fachlogik", () => {
+  const alsEingang = AGENT_VORLAGE_UMZUG.map(({ jetzt }) => jetzt).filter((pfad) => elevenlabs.eingaenge.includes(pfad));
+  assert.deepEqual(alsEingang, [AGENT_KONFIGURATION], "die Sprachausgabe holt die Stimme über diesen einen Eingang");
+  assert.ok(
+    fachlogikMuster(roh, ELEVENLABS).some((muster) => muster.test(AGENT_STIMME)),
+    `fachlogik von elevenlabs nennt ${AGENT_STIMME}`,
+  );
+  const nochBeiAnrufe = AGENT_VORLAGE_UMZUG.flatMap(({ frueher, jetzt }) => [frueher, jetzt]).filter((pfad) =>
+    fachlogikMuster(roh, ANRUFE).some((muster) => muster.test(pfad)),
+  );
+  assert.deepEqual(nochBeiAnrufe, [], "fachlogik von anrufe nennt die Agent-Vorlage nicht mehr");
 });
 
 test("Anrufe-Eingang: kein Baustein bekommt einen neuen nutzt-Eintrag", () => {
@@ -335,6 +403,7 @@ const LADEN_OHNE_EINGANG = [
   "src/config.ts",
   "src/i18n/failure-reason-texts.ts",
   "src/route-policy.js",
+  "src/elevenlabs/registry.ts",
 ];
 const NICHT_BEIM_LADEN = new Set(["type-only", "dynamic-import"]);
 const WEICHE = "src/begriffe/inbound-path-decision.ts";

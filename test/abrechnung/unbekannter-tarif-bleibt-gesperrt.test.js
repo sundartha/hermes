@@ -20,16 +20,16 @@ async function speicherMitMandant(tenantId, spalten = {}) {
 
 test("ein unbekannter Tarif im Abo wird abgelehnt (fail-closed)", async () => {
   const { store } = await speicherMitMandant("t_h");
-  assert.throws(
-    () => store.setTenantSubscription("t_h", { planSlug: UNBEKANNTER_TARIF }),
+  await assert.rejects(
+    store.setTenantSubscription("t_h", { planSlug: UNBEKANNTER_TARIF }),
     /unbekannter Plan-Slug 'enterprise'/,
   );
 });
 
 test("ein unbekannter Tarif ändert den Mandanten nicht, auch nicht nach einem späteren Speichern", async () => {
   const { store, runner } = await speicherMitMandant("t_h2");
-  assert.throws(
-    () => store.setTenantSubscription("t_h2", { planSlug: UNBEKANNTER_TARIF, subscriptionId: "sub_h2" }),
+  await assert.rejects(
+    store.setTenantSubscription("t_h2", { planSlug: UNBEKANNTER_TARIF, subscriptionId: "sub_h2" }),
     /unbekannter Plan-Slug 'enterprise'/,
   );
   assert.equal(store.tenantSubscription("t_h2").planSlug, null, "Tarif bleibt leer");

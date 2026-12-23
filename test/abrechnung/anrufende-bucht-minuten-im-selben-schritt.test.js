@@ -55,33 +55,6 @@ const minutenEreignis = ({ callId, angenommen, minuten }) => ({
   stripe_meter_sent: false,
 });
 
-const spiegelEreignis = ({ callId, angenommen, minuten }) => ({
-  id: `ue_voice_${callId}`,
-  tenantId: MANDANT,
-  callId,
-  kind: "voice_minute",
-  quantity: minuten,
-  costCents: 0,
-  occurredAt: angenommen,
-  stripeMeterSent: false,
-});
-
-function spiegelVon(store, callId) {
-  const { usageEvents } = store.load();
-  return usageEvents
-    .filter((ereignis) => ereignis.callId === callId)
-    .map(({ id, tenantId, kind, quantity, costCents, occurredAt, stripeMeterSent }) => ({
-      id,
-      tenantId,
-      callId,
-      kind,
-      quantity,
-      costCents,
-      occurredAt,
-      stripeMeterSent,
-    }));
-}
-
 async function speicherMitMandant() {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
@@ -95,7 +68,6 @@ async function speicherMitMandant() {
     runner,
     ereignisse: (callId) => lies(EREIGNISSE_SQL, [callId]),
     anruf: async (callId) => (await lies(ANRUF_SQL, [callId]))[0],
-    spiegel: (callId) => spiegelVon(store, callId),
   };
 }
 
@@ -163,7 +135,7 @@ const ENDE_WEGE = [
 
 describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in derselben Anweisung", () => {
   for (const { name, beende } of ENDE_WEGE) {
-    test(`${name}: 61 s Gespräch stehen mit dem Ende als genau ein Ereignis ue_voice_<id> mit 2 Minuten in Tabelle und Spiegel`, async () => {
+    test(`${name}: 61 s Gespräch stehen mit dem Ende als genau ein Ereignis ue_voice_<id> mit 2 Minuten in der Tabelle`, async () => {
       const speicher = await speicherMitMandant();
       const callId = await laufenderAnruf(speicher);
 
@@ -175,11 +147,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
         await speicher.ereignisse(callId),
         [minutenEreignis(erwartet)],
         "das Ende schreibt im selben Schritt das Ereignis voice_minute, ohne auf den Abschluss zu warten",
-      );
-      assert.deepEqual(
-        speicher.spiegel(callId),
-        [spiegelEreignis(erwartet)],
-        "das Ereignis steht mit dem Ende auch im Spiegel",
       );
       assert.equal(
         (await speicher.anruf(callId)).billed_at,
@@ -240,7 +207,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
     assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
-    assert.deepEqual(speicher.spiegel(callId), [spiegelEreignis(erwartet)]);
     assert.deepEqual(
       {
         status: (await speicher.anruf(callId)).status,
@@ -268,7 +234,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
     assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
-    assert.deepEqual(speicher.spiegel(callId), [spiegelEreignis(erwartet)]);
   });
 });
 
@@ -308,7 +273,7 @@ describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit d
     });
   }
 
-  test("Beendet eine zweite Instanz den schon beendeten Anruf mit anderem Ende, bleibt die Menge der Datenbank und ihr Spiegel bekommt kein Ereignis", async () => {
+  test("Beendet eine zweite Instanz den schon beendeten Anruf mit anderem Ende, bleibt die Menge der Datenbank", async () => {
     const speicher = await speicherMitMandant();
     const callId = await laufenderAnruf(speicher);
     const zweite = await zweiteInstanz(speicher);
@@ -322,11 +287,6 @@ describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit d
       await speicher.ereignisse(callId),
       [minutenEreignis(erwartet)],
       "das zweite Ende ändert die Menge aus dem ersten Ende nicht",
-    );
-    assert.deepEqual(
-      spiegelVon(zweite, callId),
-      [],
-      "das zweite Ende hat nichts gebucht, also übernimmt der Spiegel der zweiten Instanz auch nichts",
     );
   });
 });
@@ -346,7 +306,6 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
       await speicher.store.setCallEndedAt(callId, "completed", ende);
 
       assert.deepEqual(await speicher.ereignisse(callId), []);
-      assert.deepEqual(speicher.spiegel(callId), []);
       const zeile = await speicher.anruf(callId);
       assert.deepEqual(
         { status: zeile.status, ende: zeile.ended_at },
@@ -376,7 +335,7 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
 });
 
 describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit dem Einfügen gebucht", () => {
-  test("61 s Gespräch: nach dem Einfügen steht genau ein Ereignis ue_voice_<id> mit 2 Minuten in Tabelle und Spiegel, ein weiteres Ende ändert es nicht", async () => {
+  test("61 s Gespräch: nach dem Einfügen steht genau ein Ereignis ue_voice_<id> mit 2 Minuten in der Tabelle, ein weiteres Ende ändert es nicht", async () => {
     const speicher = await speicherMitMandant();
     const ende = nachSekunden(ANGENOMMEN, 61);
 
@@ -393,12 +352,10 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
       [minutenEreignis(erwartet)],
       "ein beendet eingefügter Anruf hat sein Ereignis voice_minute",
     );
-    assert.deepEqual(speicher.spiegel(callId), [spiegelEreignis(erwartet)]);
 
     await speicher.store.setCallEndedAt(callId, "completed", EIN_ENDE_SPAETER);
 
     assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
-    assert.deepEqual(speicher.spiegel(callId), [spiegelEreignis(erwartet)]);
   });
 
   test("Ohne Abhebezeit wird der beendete Anruf eingefügt, ohne ein Ereignis zu schreiben", async () => {
@@ -411,7 +368,6 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
 
     assert.equal((await speicher.anruf(callId)).status, "completed");
     assert.deepEqual(await speicher.ereignisse(callId), []);
-    assert.deepEqual(speicher.spiegel(callId), []);
   });
 
   test("Lehnt die Datenbank das Ereignis beim Einfügen ab, scheitert das Anlegen mit Fehler, und es gibt weder Zeile noch Ereignis für den Anruf", async () => {
@@ -443,10 +399,9 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
       "es gibt keine Zeile für den Anruf, weder beendet ohne Ereignis noch aktiv ohne echtes Ende",
     );
     assert.deepEqual(await speicher.ereignisse(call.id), []);
-    assert.deepEqual(speicher.spiegel(call.id), []);
   });
 
-  test("Steht die beendete Zeile ohne Ereignis schon in der Datenbank, schreibt das Anlegen desselben Anrufs kein Ereignis, weder in die Tabelle noch in den Spiegel", async () => {
+  test("Steht die beendete Zeile ohne Ereignis schon in der Datenbank, schreibt das Anlegen desselben Anrufs kein Ereignis", async () => {
     const speicher = await speicherMitMandant();
     const ende = nachSekunden(ANGENOMMEN, 61);
     await speicher.db.query(VORHANDENE_BEENDETE_ZEILE_SQL, [VORHANDENER_ANRUF, MANDANT, ANGENOMMEN, ende]);
@@ -462,27 +417,6 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
       await speicher.ereignisse(VORHANDENER_ANRUF),
       [],
       "wurde die Zeile wegen des Konflikts nicht eingefügt, schreibt das Anlegen kein Ereignis",
-    );
-    assert.deepEqual(speicher.spiegel(VORHANDENER_ANRUF), [], "und übernimmt keins in den Spiegel");
-  });
-
-  test("Scheitert nach dem Einfügen nur die Übernahme in den Spiegel, gilt das Anlegen als gelungen, und Zeile und Ereignis bleiben in der Datenbank", async () => {
-    const speicher = await speicherMitMandant();
-    Object.freeze(speicher.store.load().usageEvents);
-    const ende = nachSekunden(ANGENOMMEN, 61);
-
-    const callId = await schonBeendetAngelegterAnruf(speicher, { angenommen: ANGENOMMEN, ende });
-
-    assert.deepEqual(await speicher.anruf(callId), {
-      status: "completed",
-      answered_at: ANGENOMMEN,
-      ended_at: ende,
-      billed_at: null,
-    });
-    assert.deepEqual(
-      await speicher.ereignisse(callId),
-      [minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 2 })],
-      "das Ereignis bleibt in der Datenbank, auch wenn der Spiegel es nicht übernehmen konnte",
     );
   });
 });
@@ -504,7 +438,6 @@ test("Lehnt die Datenbank das Ereignis ab, wird auch das Ende nicht gespeichert;
     "ohne gespeichertes Ereignis bleibt der Anruf aktiv und zählt in den Restminuten als laufend",
   );
   assert.deepEqual(await speicher.ereignisse(callId), []);
-  assert.deepEqual(speicher.spiegel(callId), []);
 
   await speicher.db.exec(EREIGNIS_HEILUNG);
   await speicher.store.setCallEndedAt(callId, "completed", ende);

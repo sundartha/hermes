@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 import {
@@ -51,6 +52,8 @@ function makeOutbound(store, extra) {
   return makeElevenLabsOutbound({
     store,
     config: elConfig(),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: () => {},

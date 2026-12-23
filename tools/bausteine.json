@@ -340,7 +340,6 @@
         "src/elevenlabs/vorspann-fristen.ts",
         "src/elevenlabs/vorspann-ohne-zustand.ts",
         "src/anrufe/",
-        "src/conversation/",
         "src/llm/",
         "src/tts/",
         "src/research/",
@@ -359,15 +358,12 @@
         "src/routes/_call-request.ts"
       ],
       "eingaenge": [
-        "src/anrufe/eingang.ts",
-        "src/conversation/agent-stimme.ts",
-        "src/telephony/anruf-abschluss.ts"
+        "src/anrufe/eingang.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
         "^src/(call-duration|callee-is-owner|diagnostic-retention|turn-budget)\\.[jt]s$",
         "^src/anrufe/vorfall-koerper\\.[jt]s$",
-        "^src/conversation/agent-stimme\\.[jt]s$",
         "^src/telephony/(anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
         "^src/llm/(messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
@@ -412,7 +408,8 @@
         "src/elevenlabs/stimme-festlegen.ts",
         "src/elevenlabs/call-locale.ts",
         "src/elevenlabs/vorspann-erzeugen.ts",
-        "src/elevenlabs/vorspann-pruefung.ts"
+        "src/elevenlabs/vorspann-pruefung.ts",
+        "src/elevenlabs/elevenlabs-agent-config.ts"
       ],
       "innereien": [
         {
@@ -436,9 +433,9 @@
           "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
         }
       ],
-      "nutzt": ["anrufe", "abrechnung"],
+      "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$"
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$"
       ]
     }
   ],

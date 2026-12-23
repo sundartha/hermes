@@ -265,7 +265,7 @@ const gateAnswerFor = (kase) =>
   );
 
 const SEAM = Object.freeze({
-  module: "../../src/conversation/elevenlabs-agent-config.ts",
+  module: "../../src/elevenlabs/elevenlabs-agent-config.ts",
   export: "outboundAgentConfigFor",
 });
 

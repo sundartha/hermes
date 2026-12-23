@@ -13,7 +13,6 @@ interface Abrechnung {
 interface Speicher {
   load: () => unknown;
   save: () => unknown;
-  nutzungsereignisseNachladen?: (tenantId?: string) => Promise<void>;
 }
 
 type Weiter = (fehler?: unknown) => void;
