@@ -48,6 +48,22 @@ for (const [anlass, starten] of NAECHSTE_ANSTOESSE) {
   });
 }
 
+test("Faellt nur die Warteschlange aus, nachdem Nummer und Auftrag angelegt sind, setzt der naechste Anstoss sie fort und kauft genau eine Nummer", async (t) => {
+  const umgebung = await aufbau(t);
+  const a = await umgebung.server();
+  a.stoerung.warteschlange = true;
+
+  assert.deepEqual(await a.anmelden(), NICHT_GESPEICHERT);
+  const [{ id: numberId }] = await umgebung.lesen(NUMMERN);
+
+  a.stoerung.warteschlange = false;
+  const fortgesetzt = await a.ausloesen();
+  await a.abarbeiten();
+  assert.equal(fortgesetzt.status, 200, JSON.stringify(fortgesetzt));
+  assert.equal(fortgesetzt.numberId, numberId, "dieselbe Nummer, keine zweite");
+  await eineGekaufteNummer(umgebung, fortgesetzt);
+});
+
 test("Hat Server A den Kunden angemeldet, sieht Server B dessen Nummer und lehnt eine zweite Anmeldung mit tenant_cap ab", async (t) => {
   const umgebung = await aufbau(t);
   const a = await umgebung.server();

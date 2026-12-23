@@ -4,7 +4,7 @@ import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { classifyQueuedProvisioningJobs, findNumber, markProvisioningJob, speicherBereiche } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs, markProvisioningJob, speicherBereiche } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
@@ -76,6 +76,15 @@ function anbieter() {
   return stand;
 }
 
+function warteschlange(stoerung) {
+  const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
+  const enqueue = async (...auftrag) => {
+    if (stoerung.warteschlange) throw new Error("Warteschlange antwortet nicht");
+    return queue.enqueue(...auftrag);
+  };
+  return { ...queue, enqueue };
+}
+
 const abgleiche = (store, orchestrator) => ({
   stundenabgleich: () =>
     runNummernAbgleich({
@@ -110,7 +119,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } 
   const telnyx = anbieter();
 
   async function server() {
-    const stoerung = { bei: null };
+    const stoerung = { bei: null, warteschlange: false };
     const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null };
     const query = async (text, werte) => {
       if (/^\s*INSERT INTO number\b/.test(text)) {
@@ -132,7 +141,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } 
     const orchestrator = makeProvisioningOrchestrator({
       store,
       config,
-      queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),
+      queue: warteschlange(stoerung),
       billing: fakeBilling(),
       metering: {
         recordNumberMonthMeter: () => {},
@@ -144,7 +153,6 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } 
       audit: () => {},
       markProvisioningJob,
       classifyQueuedProvisioningJobs,
-      findNumber,
     });
     const meldeAnkunft = (_req, _res, next) => {
       eingriff.beiAnkunft?.();
