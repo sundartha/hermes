@@ -190,6 +190,7 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
+  einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
@@ -802,6 +803,7 @@ export function makeCallRoutes({
       const vorab = await vorabAblehnung({ store, leitungsplaetze, ctx });
       if (vorab?.denial) return antwortOhneAnruf({ claim: vorab, ctx, req, res, audit, config });
       wartet = vorab?.wartet === true;
+      await store.einstellungenNachladen?.(ctx.tenantId);
       const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
 
       const briefed = ctx.context
