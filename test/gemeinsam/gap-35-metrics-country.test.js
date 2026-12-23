@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createMetrics } from "../../src/metrics.ts";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
+import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, placeCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";

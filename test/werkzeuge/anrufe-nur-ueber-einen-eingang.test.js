@@ -29,11 +29,13 @@ const NUTZER_DES_EINGANGS = [
 ];
 
 const NAMEN_DES_EINGANGS = [
+  "E164_FORMAT_ERROR",
   "EL_BINDING_AFTER_ANSWER_MS",
   "EL_BRIDGE_START_DEADLINE_MS",
   "EL_DIAL_RING_TIMEOUT_S",
   "EL_MIN_CONVERSATION_MS",
   "EL_RUECKFALL_QUELLE",
+  "GATE_ERROR_GRUND",
   "INBOUND_EL_GRUND",
   "RUECKFALL_ENTSCHEIDUNG",
   "SPRECHPFAD",
@@ -42,25 +44,34 @@ const NAMEN_DES_EINGANGS = [
   "beendeAnruf",
   "classifySprechpfad",
   "elBegruessungslautUrl",
+  "elBeinAnchors",
   "elFehlersatzDirektiven",
+  "elRueckfallAnchors",
   "elRueckfallUrl",
   "elUebergabeDirektiven",
   "ergebnisSchreiben",
   "ergebnisZustand",
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
+  "incomingAnchors",
   "isSubstantialCallerText",
+  "isTrunkZeroFormatError",
+  "leitungsplatzAblehnung",
   "makeInboundBridges",
+  "makeOutboundGates",
   "meldeBetreiberNotiz",
   "meldeVollBefund",
   "msSeitAnnahme",
   "msSeitBindung",
   "placeCallHopFristMs",
   "rueckfallEntscheidungFuer",
+  "runOutboundGates",
   "sendBootstrapAlertSms",
+  "statusAnchors",
   "terminLage",
   "umleitenOderAuflegen",
   "vermerkeUebergabeGescheitert",
+  "vorspannAnchors",
 ];
 
 const MCP = "mcp";
@@ -99,6 +110,8 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/elevenlabs/inbound-bridges.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
   "src/elevenlabs/inbound-uebergabe-gescheitert.ts",
+  "src/telephony/outbound-gates.ts",
+  "src/telephony/webhook-idempotenz.ts",
 ];
 
 const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
@@ -239,7 +252,7 @@ test("Anrufe-Eingang: testEingaenge nennt src/anrufe/eingang.ts", () => {
   );
 });
 
-test("Anrufe-Eingang: kein Test importiert die Innenteile des Anrufstarts direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
+test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart und Prüfung vor dem Anruf direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
   const fehlen = INNENTEILE_NUR_UEBER_DEN_EINGANG.filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Pfade gibt es nicht mehr, dann prüft dieser Test nichts; neuen Pfad eintragen: ${fehlen.join(", ")}`);
   const vorbei = importZiele(["test/"])
