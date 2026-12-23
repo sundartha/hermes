@@ -1,40 +1,48 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { makePgTestStore } = await import("../pg-helpers.js");
-const { speicherBereiche } = await import("../../src/store.js");
+const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
+const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
+const { speicherMitNummern, tauschspurEinfuegen } = await import("../helpers/nummern-in-datenbank.js");
 
 const DECKE = 50;
+const MANDANT = "t_ersatz_aktiv";
+const ALT = `num_${MANDANT}`;
+const ERSATZ = `num_${MANDANT}_ersatz`;
 
-async function mitAngefragterErsatznummer(tenantId, endung) {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  const altId = `num_${tenantId}`;
-  state.tenants.push({ id: tenantId, status: "active" });
-  state.numbers.push({
-    id: altId,
-    tenantId,
-    e164: `+49157555001${endung}`,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: `pnum_${tenantId}`,
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
+async function mitAktiverErsatznummer() {
+  const { store, db, nummernzeile } = await speicherMitNummern({
+    nummern: [
+      { id: ALT, tenantId: MANDANT, e164: "+4915755500105", providerNumberId: `pnum_${MANDANT}`, country: "DE" },
+      { id: ERSATZ, tenantId: MANDANT, e164: "+12025550188", providerNumberId: "pnum_ersatz", providerAgentPhoneNumberId: "phnum_ersatz", country: "US" },
+    ],
   });
-  const nummern = speicherBereiche(store).nummern;
-  const erster = await nummern.ersatzNummerAnfordern({ oldNumberId: altId, maxNumbers: DECKE });
-  assert.equal(erster.wert.purchase, true);
-  return { nummern, altId, ersatz: erster.wert.number };
+  await tauschspurEinfuegen(db, { tenantId: MANDANT, alt: ALT, ersatz: ERSATZ, createdAt: "2026-12-01T10:00:00.000Z" });
+  await store.init();
+  return { store, nummernzeile };
 }
 
-test("ersatzNummerAnfordern: eine schon aktive Ersatznummer wird nicht noch einmal gekauft", async () => {
-  const { nummern, altId, ersatz } = await mitAngefragterErsatznummer("t_ersatz_aktiv", "05");
-  ersatz.status = "active";
+test("Nummerntausch: eine schon aktive Ersatznummer wird nicht noch einmal gekauft", async () => {
+  const { store, nummernzeile } = await mitAktiverErsatznummer();
+  const anbieter = { anfragen: 0 };
+  const zaehlen = async () => {
+    anbieter.anfragen += 1;
+    return [];
+  };
+  const zeilen = [];
 
-  const zweiter = await nummern.ersatzNummerAnfordern({ oldNumberId: altId, maxNumbers: DECKE });
+  await runNummerntausch({
+    store,
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: DECKE, maxNumbersPerTenant: 1, paymentEnabled: true }),
+    numberProvisioning: () => ({ searchNumbers: zaehlen, bestellungenZurReferenz: zaehlen, orderNumber: zaehlen, releaseNumber: zaehlen }),
+    sipRegistrar: null,
+    inboundTrunkSchreiber: null,
+    logger: { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} },
+  });
 
-  assert.equal(zweiter.ok, true);
-  assert.equal(zweiter.wert.purchase, false);
-  assert.equal(ersatz.status, "active");
+  assert.equal(anbieter.anfragen, 0, "der Anbieter wird nicht gefragt");
+  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")), [
+    `[nummerntausch] tenant=${MANDANT} alt=…0105 neu=…0188 ergebnis=ersatz_aktiv`,
+  ]);
+  assert.equal((await nummernzeile(ERSATZ)).status, "active");
 });

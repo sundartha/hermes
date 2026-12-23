@@ -4,7 +4,7 @@ import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { gleicheNummerAn } from "./bereiche.js";
+import { gleicheAn, gleicheNummerAn } from "./bereiche.js";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -49,6 +49,7 @@ import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
+import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
@@ -223,7 +224,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
-  const nummernkaufSql = { ...macheNummernkaufAnspruch(runner), ...macheNummernkaufSchreiben(runner, rowToNumber) };
+  const nummernkaufSql = { ...macheNummernkaufAnspruch(runner), ...macheNummernkaufSchreiben(runner, rowToNumber), ...macheErsatzAnfordern(runner, rowToNumber) };
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -270,7 +271,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...aboAbrechnungMethoden(kontext),
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden({ ...kontext, anrufAnlegen }),
-    ...nummerMethoden({ requireState, runner, nummernSql, anleger }),
+    ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
 }
@@ -464,8 +465,19 @@ async function nummerAusDatenbankUndKopie(zustand, e164, nummernSql) {
   return gelesen.id === kopie.id && gelesen.tenantId === kopie.tenantId ? kopie : gelesen;
 }
 
-function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
+async function ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe) {
+  if (!(await ensureTenantLaden({ requireState, runner, anleger }, eingabe.tenantId)))
+    throw new Error(`Ersatz nicht anforderbar: tenant=${eingabe.tenantId}`);
+  const { ergebnis, auftrag } = await nummernkaufSql.ersatzAnfordern(eingabe);
+  const zustand = requireState();
+  if (ergebnis.ok) gleicheNummerAn({ load: requireState, nummerAlsGelesen: nummernSchreiber.alsGelesen }, ergebnis.wert.number);
+  if (auftrag) gleicheAn(zustand.provisioningJobs, auftrag, (...zeilen) => auftraegeSchreiber.alsGelesen(...zeilen));
+  return ergebnis;
+}
+
+function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }) {
   return {
+    ersatzAnfordern: (eingabe) => ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe),
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
@@ -534,7 +546,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
       return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(wert);
     },
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
-    purgeTranscript: (callId) => anrufe.transkriptLoeschen(requireState(), callId),
+    purgeTranscript: (callId) => anrufe.transkriptSchliessen(requireState(), callId),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
       try {
@@ -1416,6 +1428,7 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...anrufStammFelder(zeile),
     ...anrufVerlaufFelder(zeile),
     endedAt: zeile.ended_at,
+    menuOnly: zeile.menu_only ?? null,
     transcript: segmentsByCall.get(zeile.id) || [],
     ...anrufAbschlussFelder(zeile),
     ...anrufKostenFelder(zeile),

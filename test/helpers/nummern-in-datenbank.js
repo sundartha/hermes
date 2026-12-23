@@ -36,6 +36,19 @@ export async function nummerEinfuegen(db, eingabe) {
   ]);
 }
 
+const SPALTE_JE_FELD = { status: "status", e164: "e164" };
+
+export async function nummerAendern(db, { id, tenantId, ...felder }) {
+  const namen = Object.keys(felder);
+  const zuweisungen = namen.map((name, stelle) => `${SPALTE_JE_FELD[name]} = $${stelle + 2}`).join(", ");
+  await kontext(db, tenantId);
+  await db.query(`UPDATE number SET ${zuweisungen} WHERE id = $1`, [id, ...namen.map((name) => felder[name])]);
+}
+
+export async function bindungEinfuegen(db, { id, e164, purpose = "ani_override", tenantId = null }) {
+  await db.query(BINDUNG_SQL, [id, e164, purpose, tenantId]);
+}
+
 export async function tauschspurEinfuegen(db, { tenantId, alt, ersatz, createdAt }) {
   await kontext(db, tenantId);
   await db.query(SPUR_SQL, [`job_tausch_${ersatz}`, tenantId, ersatz, `tausch_${alt}`, createdAt]);
@@ -45,9 +58,7 @@ export async function speicherMitNummern({ mandanten = [], nummern = [], bindung
   const { store, db, runner } = await makePgTestStore();
   for (const tenantId of new Set([...mandanten, ...nummern.map((nummer) => nummer.tenantId)])) await legeMandantAn(store, tenantId);
   for (const nummer of nummern) await nummerEinfuegen(db, nummer);
-  for (const { id, e164, purpose = "ani_override", tenantId = null } of bindungen) {
-    await db.query(BINDUNG_SQL, [id, e164, purpose, tenantId]);
-  }
+  for (const bindung of bindungen) await bindungEinfuegen(db, bindung);
   await store.init();
   async function nummernzeile(id) {
     const [zeile] = (await db.query(ZEILE_SQL, [id])).rows;
