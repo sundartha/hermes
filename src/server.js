@@ -150,7 +150,7 @@ const { terminateAndBillCall } = abrechnungsverfolgung;
 const callFinish = {
   ...callFinishOhneUrteil,
   finishCall: abschluesse.umhuelle(
-    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall, lieseKunde: (tenantId) => store.tenantContext(tenantId) }),
   ),
 };
 

@@ -326,14 +326,20 @@ function merkeBewertet(bewertet, callId) {
   bewertet.add(callId);
 }
 
-export function mitAuftragsurteil({ finishCall, summarizeCall }) {
+export function mitAuftragsurteil({ finishCall, summarizeCall, lieseKunde }) {
   const bewertet = new Set();
   return async (call) => {
+    let kunde;
     if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call.id)) {
       merkeBewertet(bewertet, call.id);
-      await summarizeCall(call).catch(meldeZusammenfassungsfehler);
+      try {
+        kunde = await lieseKunde(call.tenantId);
+        await summarizeCall(call, kunde);
+      } catch (err) {
+        meldeZusammenfassungsfehler(err);
+      }
     }
-    return finishCall(call);
+    return finishCall(call, kunde);
   };
 }
 

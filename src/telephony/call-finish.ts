@@ -86,7 +86,7 @@ interface Leitungsplaetze {
 }
 
 interface Abschluss {
-  finishCall: (call: Anruf | null | undefined) => Promise<void>;
+  finishCall: (call: Anruf | null | undefined, kunde?: Kundenkontext) => Promise<void>;
   settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
 }
 
@@ -343,8 +343,8 @@ export function makeCallFinish({
     await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id, reason: grundZu(aktuell) });
   }
 
-  async function finishCompletedCall(call: Anruf, texts: Texte): Promise<void> {
-    const kunde = await store.tenantContext(call.tenantId);
+  async function finishCompletedCall(call: Anruf, texts: Texte, gelesen?: Kundenkontext): Promise<void> {
+    const kunde = gelesen ?? (await store.tenantContext(call.tenantId));
     const inboxWorthy = qualifiesAsInboxEntry(call, kunde.settings);
     try {
       await deliverSummary(call, texts, kunde);
@@ -355,7 +355,7 @@ export function makeCallFinish({
     }
   }
 
-  async function finishCall(call: Anruf | null | undefined): Promise<void> {
+  async function finishCall(call: Anruf | null | undefined, kunde?: Kundenkontext): Promise<void> {
     if (!call || finishedCalls.has(call.id)) return;
     merkeAbgeschlossen(finishedCalls, call.id);
     if (lehneUnbekanntenZustandAb(call)) return;
@@ -364,11 +364,11 @@ export function makeCallFinish({
     const texts = kundentext(call.language, (paket) => paket.postCall);
     const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));
     if (abrechnungsfehler) nachholliste?.merke({ callId: call.id });
-    await schliesseAb(call, texts);
+    await schliesseAb(call, texts, kunde);
     if (abrechnungsfehler) throw abrechnungsfehler.grund;
   }
 
-  async function schliesseAb(call: Anruf, texts: Texte): Promise<void> {
+  async function schliesseAb(call: Anruf, texts: Texte, kunde?: Kundenkontext): Promise<void> {
     await store.save();
 
     if (uebergabeGescheitert(call)) {
@@ -384,7 +384,7 @@ export function makeCallFinish({
       return;
     }
 
-    await finishCompletedCall(call, texts);
+    await finishCompletedCall(call, texts, kunde);
   }
 
   return { finishCall, settleBilling };
