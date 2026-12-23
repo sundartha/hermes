@@ -265,8 +265,6 @@ function nummernBereich(speicher) {
   return {
     nummerntauschKandidaten: async () => nummerntauschKandidatenGelesen(speicher),
     ersatzAnfordern: async (eingabe) => speicher.ersatzAnfordern(eingabe),
-    registrierungAnhaengen: async (numberId, phoneNumberId) =>
-      speicher.registrierungAnhaengen(numberId, phoneNumberId),
     aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
     nummernsicht: async (tenantId) => {
       const bild = await speicher.nummernbildVon(tenantId);
