@@ -440,7 +440,6 @@ export {
   callLookups,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
-  consultQuotaUsed,
   convertProviderMicroToBucketCents,
   elevenLabsLookupCount,
   failNumber,

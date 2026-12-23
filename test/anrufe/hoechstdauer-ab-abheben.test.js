@@ -118,6 +118,14 @@ const abgehobenUnd = (t, callId) =>
     return zeile?.answered_at && zeile.max_duration_s && zeile.hoechstdauer_um ? zeile : null;
   });
 
+const agentAngewaehlt = (t, callId) =>
+  umgebung.srv.warteBis(t, async () => {
+    const {
+      rows: [zeile],
+    } = await umgebung.srv.sql("SELECT el_call_control_id FROM call WHERE id = $1", [callId]);
+    return zeile.el_call_control_id;
+  });
+
 function pruefeFristAbAbheben(zeile, dauerS) {
   const abgehobenMs = Date.parse(new Date(zeile.answered_at).toISOString());
   const fristMs = Date.parse(new Date(zeile.hoechstdauer_um).toISOString());
@@ -256,6 +264,7 @@ test("Ausgehend, 3 Restminuten: nach 180 s ab dem Abheben beendet Hermes den Anr
   await uhrVorstellen(umgebung.srv, KLINGELZEIT_S * MS_JE_SEKUNDE);
   assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
   pruefeFristAbAbheben(await abgehobenUnd(t, callId), DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
+  await agentAngewaehlt(t, callId);
   await uhrVorstellen(umgebung.srv, (DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE + 1) * MS_JE_SEKUNDE);
   await umgebung.srv.sql(FRIST_JETZT_FAELLIG_SQL, [callId]);
   const ende = await umgebung.srv.warteBis(t, async () => {

@@ -194,22 +194,19 @@ test("AL-P13-9: context===null wird angelegt, ohne andere Felder zu erfinden", (
   assert.deepEqual(s.calls[0].context, { key_facts: ["Nur das"] });
 });
 
-test("AL-P13-10: der Ueberhang faellt am GETEILTEN Deckel KEY_FACTS_LIMITS.maxItems", () => {
+test("AL-P13-10: eine Antwort wird vollstaendig uebernommen, auch wenn das Briefing schon alle erlaubten Fakten enthaelt", () => {
   const max = defaults.KEY_FACTS_LIMITS.maxItems;
-  const existing = Array.from({ length: max - 1 }, (_, i) => `alt${i}`);
-  const s = stateWithCall({ context: { key_facts: [...existing] } });
-  ops.emitConsult(s, CALL_ID, ["A"]);
-  const r = ops.answerConsult(s, CALL_ID, { eventId: "c0", facts: ["neu1", "neu2", "neu3"] });
-  assert.equal(r.mergedFacts, 1, "gemeldet wird das tatsaechlich Uebernommene");
-  assert.equal(s.calls[0].context.key_facts.length, max);
-  assert.equal(s.calls[0].consults[0].answeredFacts, 1);
-
-  const full = stateWithCall({ context: { key_facts: Array.from({ length: max }, (_, i) => `x${i}`) } });
-  ops.emitConsult(full, CALL_ID, ["A"]);
-  const r2 = ops.answerConsult(full, CALL_ID, { eventId: "c0", facts: ["ueberzaehlig"] });
-  assert.equal(r2.mergedFacts, 0);
-  assert.equal(r2.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
-  assert.equal(full.calls[0].context.key_facts.length, max);
+  const antwort = ["neu1", "neu2", "neu3"];
+  for (const anzahl of [max - 1, max]) {
+    const briefing = Array.from({ length: anzahl }, (_, i) => `alt${i}`);
+    const s = stateWithCall({ context: { key_facts: [...briefing] } });
+    ops.emitConsult(s, CALL_ID, ["A"]);
+    const r = ops.answerConsult(s, CALL_ID, { eventId: "c0", facts: antwort });
+    assert.equal(r.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
+    assert.equal(r.mergedFacts, antwort.length, `bei ${anzahl} Fakten im Briefing geht keine Antwort verloren`);
+    assert.deepEqual(s.calls[0].context.key_facts, [...briefing, ...antwort]);
+    assert.equal(s.calls[0].consults[0].answeredFacts, antwort.length);
+  }
 });
 
 function makeRouteStore({ allowConsult = true, tenantId = TENANT, status = "active" } = {}) {
