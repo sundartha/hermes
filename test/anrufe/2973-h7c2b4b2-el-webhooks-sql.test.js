@@ -53,7 +53,7 @@ before(async () => {
 
 const profilFreigegeben = (store) =>
   Object.assign(Object.create(store), {
-    resolveProfile: () => ({ allowConsult: true, allowLookup: true }),
+    resolveProfile: () => ({ allowConsult: true }),
   });
 
 async function zweiInstanzen() {

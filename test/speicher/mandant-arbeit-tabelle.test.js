@@ -189,14 +189,14 @@ test("Eine neue Nummer meldet sofort Arbeit für die Startprüfung", async () =>
   assert.deepEqual(await arbeit("t_ma_nummer"), { nummer: NIE });
 });
 
-test("Ein erledigter Aktionspunkt meldet Aufbewahrung ab seiner Anlage, ein offener nicht", async () => {
+test("Ein offener Aktionspunkt meldet Aufbewahrung ab seiner Anlage, und Abhaken ändert daran nichts", async () => {
   await mandant("t_ma_punkt");
   await imKontext(
     "t_ma_punkt",
     "INSERT INTO action_item (id, tenant_id, text, type, done, created_at) VALUES ('ai_ma_1', $1, 'Rückruf', 'todo', false, $2)",
     ["t_ma_punkt", PUNKT_ANGELEGT],
   );
-  assert.deepEqual(await arbeit("t_ma_punkt"), {}, "ein offener Punkt wird nicht gelöscht");
+  assert.deepEqual(await arbeit("t_ma_punkt"), { aufbewahren: ms(PUNKT_ANGELEGT) }, "auch ein offener Punkt läuft ab");
   await imKontext("t_ma_punkt", "UPDATE action_item SET done = true WHERE id = 'ai_ma_1'");
   assert.deepEqual(await arbeit("t_ma_punkt"), { aufbewahren: ms(PUNKT_ANGELEGT) });
 });

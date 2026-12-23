@@ -429,7 +429,7 @@ async function handleLookup(
     });
   const call = bindung.call;
 
-  const provider = await elevenLabsLookupProviderFor(call, store.resolveProfile);
+  const provider = elevenLabsLookupProviderFor(call);
   if (!provider)
     return denyBoundCall({
       res,

@@ -60,13 +60,13 @@ test("AL-P16-3: In-Call-Nachschlag ist zweiteilig - Flag UND Anbieter-Schluessel
   const bothOff = probe("In-Call-Nachschlag", probeConfig());
   assert.equal(
     bothOff,
-    "In-Call-Nachschlag: aus (LOOKUP_ENABLED=false) - EXA_API_KEY fehlt, wirkt nur mit allowLookup am Tenant",
+    "In-Call-Nachschlag: aus (LOOKUP_ENABLED=false) - EXA_API_KEY fehlt",
   );
 
   const flagOnKeyMissing = probe("In-Call-Nachschlag", probeConfig({ research: { lookupEnabled: true } }));
   assert.equal(
     flagOnKeyMissing,
-    "In-Call-Nachschlag: AKTIV (LOOKUP_ENABLED=true) - EXA_API_KEY fehlt, wirkt nur mit allowLookup am Tenant",
+    "In-Call-Nachschlag: AKTIV (LOOKUP_ENABLED=true) - EXA_API_KEY fehlt",
   );
 
   const flagOnKeySet = probe(
@@ -75,7 +75,7 @@ test("AL-P16-3: In-Call-Nachschlag ist zweiteilig - Flag UND Anbieter-Schluessel
   );
   assert.equal(
     flagOnKeySet,
-    "In-Call-Nachschlag: AKTIV (LOOKUP_ENABLED=true) - EXA_API_KEY gesetzt, wirkt nur mit allowLookup am Tenant",
+    "In-Call-Nachschlag: AKTIV (LOOKUP_ENABLED=true) - EXA_API_KEY gesetzt",
   );
 });
 

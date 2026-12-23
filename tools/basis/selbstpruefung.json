@@ -49,7 +49,6 @@
     "test/anrufe/2940-h1-consult-profil.test.js",
     "test/anrufe/2973-h6b-idempotenz-liest-per-sql.test.js",
     "test/anrufe/2973-h7a-zaehler-per-sql.test.js",
-    "test/anrufe/2973-h7b-nummern-per-sql.test.js",
     "test/anrufe/2973-h7b-start-helfer.js",
     "test/anrufe/2973-h7c1-flush-schreibt-nur-geaenderte-anrufe.test.js",
     "test/anrufe/2973-h7c2b4a-leser-ohne-spiegel.test.js",

@@ -115,7 +115,7 @@ function initRouter(store) {
 
 function werkzeugRouter(store, gefragt) {
   const freigegeben = Object.assign(Object.create(store), {
-    resolveProfile: () => ({ allowConsult: true, allowLookup: true }),
+    resolveProfile: () => ({ allowConsult: true }),
   });
   return makeElevenLabsWebhookRoutes({
     store: freigegeben,

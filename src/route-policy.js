@@ -120,7 +120,7 @@ export const PUBLIC_ROUTES = Object.freeze([
       "laufenden Anruf UND an dessen Mandanten (SEC-P4: der Anrufstart gibt dem Agenten " +
       "einen aus dem Mandanten abgeleiteten Wert mit, den die Werkzeug-Definition " +
       "zurueckschickt; ein Aufruf fuer Mandant A passt an keinem Anruf von Mandant B), " +
-      "danach das Recherche-Gate (LOOKUP_ENABLED + EXA_API_KEY + per-Tenant allowLookup + " +
+      "danach das Recherche-Gate (LOOKUP_ENABLED + EXA_API_KEY + " +
       "Richtung outbound, research/registry.ts), die pro-Tenant-Kostendecke und der " +
       "Deckel LOOKUP_MAX_PER_CALL. Jede dieser drei Ablehnungen antwortet mit demselben " +
       "Grund (404), nur das Log unterscheidet sie. Egress-Filter sanitizeLookupQuery vor " +

@@ -11,7 +11,6 @@ before(async () => {
 
 const NUMMERN = [
   ["ersatzAnfordern", [{ tenantId: "t_1", oldNumberId: "num_1", maxNumbers: 3, lauf: "lauf_1" }], { ok: true, purchase: false }],
-  ["registrierungAnhaengen", ["num_1", "phn_1"], { id: "num_1" }],
   ["aktiveNummerVon", ["t_1"], { id: "num_1", e164: "+4930111", provider: "telnyx" }],
 ];
 
@@ -98,8 +97,8 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
 test("nummern: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
   const { speicher } = attrappe(NUMMERN);
   const funktionen = speicherBereiche(speicher).nummern;
-  speicher.registrierungAnhaengen = () => "spaet";
-  assert.equal(await funktionen.registrierungAnhaengen("num_1", "phn_1"), "spaet");
+  speicher.aktiveNummerVon = () => "spaet";
+  assert.equal(await funktionen.aktiveNummerVon("t_1"), "spaet");
 });
 
 test("nummern: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {

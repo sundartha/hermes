@@ -8,6 +8,7 @@ import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vors
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 
 const HTTP_OK = 200;
 const ZIEL = "+4915112345678";
@@ -66,7 +67,7 @@ async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
         { id: MANDANT_OHNE_LOOKUP, status: "active", ownerName: "Kunde ohne Nachschlagen", kycLevel: "id_verified", ...kontingentSaat() },
       ],
       numbers: [vorspannSeedNummer({ tenantId: MANDANT_OHNE_LOOKUP, nummer: ABSENDER_OHNE_LOOKUP })],
-      profiles: { [MANDANT_OHNE_LOOKUP]: { allowLookup: false, maxCallsPerHour: ANRUFE_JE_STUNDE } },
+      profiles: { [MANDANT_OHNE_LOOKUP]: { ...planProfileFor("starter"), allowLookup: false, maxCallsPerHour: ANRUFE_JE_STUNDE } },
     }),
   });
   try {
@@ -132,15 +133,15 @@ test("Briefing-Lookup-4: ohne look_up ist der Systemtext Zeichen fuer Zeichen gl
   assert.equal(ohneSchluessel, grundzustand);
 });
 
-test("Briefing-Lookup-5: Schalter an und Exa-Schluessel gesetzt, aber der Mandant darf nicht nachschlagen - Systemtext wie heute: nur end_call und take_message, 'Er kann nichts nachschlagen'", async () => {
+test("Briefing-Lookup-5 (#8549): Konto mit Tarif-Profil und gespeichertem allowLookup: false startet einen Anruf mit Briefing - Werkzeugliste nennt look_up, kein Satz 'Er kann nichts nachschlagen'", async () => {
   const system = await systemtextDesBriefings(
     { ...LOOKUP_VERFUEGBAR, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, MANDANT_OHNE_LOOKUP]) },
     { kopfzeilen: { "x-internal-identity": "kunde", "x-internal-tenant": MANDANT_OHNE_LOOKUP } },
   );
+  const werkzeuge = werkzeugeIn(system);
   assert.ok(
-    system.includes(WERKZEUGE_HEUTE),
-    "ohne allowLookup am Mandanten nennt die Werkzeugliste nur end_call und take_message",
+    werkzeuge.includes("look_up"),
+    `ein Kunde mit altem allowLookup: false im Profil bekommt look_up im Briefing, Werkzeugliste war: ${werkzeuge.join(", ")}`,
   );
-  assert.match(system, KANN_NICHT_NACHSCHLAGEN, "ohne allowLookup am Mandanten steht 'Er kann nichts nachschlagen' im Systemtext");
-  assert.doesNotMatch(system, /look_up/, "ohne allowLookup am Mandanten nennt der Systemtext look_up nicht");
+  assert.doesNotMatch(system, KANN_NICHT_NACHSCHLAGEN, "beim Kunden steht nicht mehr 'Er kann nichts nachschlagen' im Systemtext");
 });
