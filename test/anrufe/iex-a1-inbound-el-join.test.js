@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
@@ -42,6 +42,7 @@ const pgStore = await pgSpeicherMitAbfrageFristen();
 
 function ergebnisweg(abschluesse) {
   return makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store: pgStore,
     config: {
       voice: {

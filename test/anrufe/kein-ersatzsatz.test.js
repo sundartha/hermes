@@ -22,6 +22,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pinCall, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { erzeugeTexte } from "../../src/anrufe/eingang.ts";
 
 const HTTP_OK = 200;
 const EIGENE_NUMMER = "+491713920012";
@@ -171,7 +172,7 @@ test("Fehlt die gespeicherte Zeile oder passt sie nicht zum Hash, fällt der Vor
     syntheseTexte.push(text);
     return { ok: false };
   };
-  const erzeuger = elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), synthese });
+  const erzeuger = elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), texte: erzeugeTexte(), synthese });
   for (const [fall, call] of [
     ["Alt-Datensatz ohne Zeile", pinCall()],
     ["Zeile passt nicht zum Hash", { ...pinCall(), ...begruessungszeile(GESPEICHERTE_ZEILE), openingLine: VERAENDERTE_ZEILE }],
