@@ -13,8 +13,12 @@ import {
   EL_RUECKFALL_QUELLE,
   INBOUND_EL_GRUND,
   RUECKFALL_ENTSCHEIDUNG,
+  elBeinAnchors,
+  elRueckfallAnchors,
   elRueckfallUrl,
   elUebergabeDirektiven,
+  statusAnchors,
+  vorspannAnchors,
 } from "../../src/anrufe/eingang.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -28,7 +32,6 @@ import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { logInboundPath } from "../../src/telephony/inbound-path.ts";
 import { billThunk } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { elBeinAnchors, elRueckfallAnchors } from "../../src/telephony/webhook-idempotenz.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from ".././fixtures/elevenlabs-conversations.js";
@@ -756,7 +759,6 @@ test("IEX-A9-13: registrierte_dids, Kunde ohne Restminuten - die Minutengrenze g
 });
 
 import crypto from "node:crypto";
-import { statusAnchors, vorspannAnchors } from "../../src/telephony/webhook-idempotenz.ts";
 
 const umschlagAnker = (zeitstempel, rohkoerper) => `e:${crypto.createHash("sha256").update(`${zeitstempel}|${rohkoerper}`).digest("hex")}`;
 
