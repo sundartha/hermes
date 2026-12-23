@@ -22,7 +22,6 @@ async function setup() {
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "kunde@example.test" });
   await accounts.setStatus(TENANT, "active");
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: 3600 });
-  const sent = [];
   const app = express();
   app.use(express.json());
   app.use(
@@ -35,7 +34,6 @@ async function setup() {
       billing: {},
       accounts,
       provision: async () => {},
-      mailer: { sendMail: async (p) => sent.push(p) },
     }),
   );
   const server = await new Promise((r) => {
@@ -43,16 +41,10 @@ async function setup() {
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    sent,
     cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(sessionId, SECRET))}`,
-    recordOf: () => store.load().tenants.find((x) => x.id === TENANT),
     close: () => new Promise((r) => server.close(r)),
   };
 }
-
-const de = localeFor("de");
-const es = localeFor("es");
-const deNewsletter = de.newsletter;
 
 const zustand = async (s, abfrage) =>
   JSON.parse((await request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie: s.cookie })).body);
@@ -86,34 +78,6 @@ test("Seite ohne Anruf: Self-Service-Zustand folgt der Abfrage sprache, unbekann
   }
 });
 
-test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmeldeseite sind deutsch", async () => {
-  assert.notEqual(deNewsletter.confirmedPageTitle, es.newsletter.confirmedPageTitle);
-  const s = await setup();
-  try {
-    await request("POST", `${s.base}/api/self-service/newsletter-recipients`, {
-      cookie: s.cookie,
-      body: { email: "freund@example.test", sprache: "de" },
-    });
-    const [mail] = s.sent;
-    assert.equal(mail.subject, deNewsletter.confirmMailSubject);
-    const token = mail.text.match(/newsletter\/confirm\?token=([a-f0-9]+)/)[1];
-    assert.ok(
-      mail.text.includes(`/newsletter/confirm?token=${token}&sprache=de`),
-      "der Bestätigungslink trägt die Sprache der Seite",
-    );
-    const confirmed = await request("GET", `${s.base}/newsletter/confirm?token=${token}&sprache=de`);
-    assert.match(confirmed.body, /<html lang="de">/);
-    assert.ok(confirmed.body.includes(deNewsletter.confirmedPageTitle));
-    const [empfaenger] = s.recordOf().newsletterRecipients;
-    const unsubToken = empfaenger.unsubToken;
-    const unsub = await request("GET", `${s.base}/newsletter/unsubscribe?token=${unsubToken}&sprache=de`);
-    assert.match(unsub.body, /<html lang="de">/);
-    assert.ok(unsub.body.includes(deNewsletter.unsubscribedPageTitle));
-  } finally {
-    await s.close();
-  }
-});
-
 test("Seite ohne Anruf: eine Begrüßung ohne Hinweis liest der Speicher mit dem englischen Pflichtsatz vorn", async () => {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, "t_es");
@@ -125,20 +89,6 @@ test("Seite ohne Anruf: eine Begrüßung ohne Hinweis liest der Speicher mit dem
   await geoeffnet.init();
   const { greeting } = (await geoeffnet.kunde("t_es")).settings;
   assert.ok(greeting.startsWith(localeFor("en").inboundNotice), `ohne Sprache steht der englische Hinweis vorn: ${greeting}`);
-});
-
-test("Seite ohne Anruf: Fehlerseiten bei ungueltigem Newsletter-Token sind deutsch", async () => {
-  const s = await setup();
-  try {
-    for (const pfad of ["confirm", "unsubscribe"]) {
-      const res = await request("GET", `${s.base}/newsletter/${pfad}?token=${"0".repeat(64)}&sprache=de`);
-      assert.equal(res.status, 400);
-      assert.match(res.body, /<html lang="de">/);
-      assert.ok(res.body.includes(deNewsletter.invalidPageTitle));
-    }
-  } finally {
-    await s.close();
-  }
 });
 
 test("Seite ohne Anruf: Self-Service-Zustand mit doppelter Sprachangabe ist englisch und scheitert nicht", async () => {

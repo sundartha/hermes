@@ -19,7 +19,6 @@ import * as begriffeKontakt from "../../src/begriffe/kontakt.ts";
 import * as begriffeKostenUmrechnung from "../../src/begriffe/kosten-umrechnung.ts";
 import * as begriffeKostenarten from "../../src/begriffe/kostenarten.ts";
 import * as begriffeMandant from "../../src/begriffe/mandant.ts";
-import * as begriffeNewsletterLinks from "../../src/begriffe/newsletter-links.ts";
 import * as begriffeNummernVergabe from "../../src/begriffe/nummern-vergabe.ts";
 import * as begriffeNummern from "../../src/begriffe/nummern.ts";
 import * as begriffePeriod from "../../src/begriffe/period.ts";
@@ -391,7 +390,6 @@ const MODULE_DER_BEGRIFFE = [
   begriffeKostenUmrechnung,
   begriffeKostenarten,
   begriffeMandant,
-  begriffeNewsletterLinks,
   begriffeNummernVergabe,
   begriffeNummern,
   begriffePeriod,

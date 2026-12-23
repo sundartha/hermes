@@ -2,6 +2,7 @@ import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from
 import { ELEVENLABS_INIT_PATH } from "./begriffe/anrufe.ts";
 import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH, STATUS_PATH } from "./begriffe/betriebswege.ts";
 import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
+import { WIDERRUF_PATH } from "./begriffe/abrechnung.ts";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
   "webAuthGateMiddleware",
@@ -28,6 +29,14 @@ const ALIAS_REASON =
   "Eingabe. Die Sicherung liegt am ZIEL, nicht hier.";
 
 export const PUBLIC_ROUTES = Object.freeze([
+  {
+    method: "POST",
+    path: WIDERRUF_PATH,
+    reason:
+      "Widerrufsfunktion nach § 356a BGB, muss ohne Anmeldung erreichbar sein. Speichert nur die Erklaerung " +
+      "und verschickt Mails. Beendet kein Abo und erstattet nichts. Die Antwort verraet nie, ob es zu " +
+      "einer E-Mail-Adresse ein Konto gibt. Drossel je IP und Obergrenze je Adresse und Tag.",
+  },
   {
     method: "GET",
     path: "/healthz",
@@ -189,24 +198,6 @@ export const PUBLIC_ROUTES = Object.freeze([
       "HANDLER-INTERNE AUTH (Runbook-Fall 1): Einmal-Token mit TTL, im Handler per takeOnce " +
       "verbraucht. Liegt bewusst VOR der Signatur-Middleware, weil der Provider das Audio " +
       "ohne Signatur abholt.",
-  },
-  {
-    method: "GET",
-    path: "/newsletter/confirm",
-    reason:
-      "HANDLER-INTERNE AUTH (F2-Newsletter-Recipients): der Empfaenger hat kein Dashboard/keine " +
-      "Session - Sicherung ist der kryptografisch unratbare Bestaetigungs-Token (32 Byte, nur " +
-      "als SHA256-Hash gespeichert, 48h Ablauf, Einmalverwendung), timing-sicher verglichen " +
-      "(safeEqual, state-ops.js confirmNewsletterRecipientByToken). Idempotenter GET ohne " +
-      "Zustandsaenderung am Aufrufer, kein CSRF-Risiko.",
-  },
-  {
-    method: "GET",
-    path: "/newsletter/unsubscribe",
-    reason:
-      "HANDLER-INTERNE AUTH (F2-Newsletter-Recipients): Muster /newsletter/confirm oben, " +
-      "permanenter Abmelde-Token (kein Ablauf, das Opt-out muss jederzeit moeglich sein), " +
-      "timing-sicher verglichen (safeEqual, state-ops.js unsubscribeNewsletterRecipientByToken).",
   },
   {
     method: "POST",
