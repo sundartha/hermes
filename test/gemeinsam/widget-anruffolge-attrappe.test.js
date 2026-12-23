@@ -148,8 +148,8 @@ test("Attrappe ändert die Dauer-Folge, wenn die Server-Uhr erst ab dem Abheben 
 test("Gemeinsame Anruffolge-Hilfe führt das Auslesen nach dem Fertig-Signal aus und beendet danach den Server, auch wenn es wirft", OPTIONS, async () => {
   const { call } = await ausgelieferteWidgets();
   let gesehen;
-  const lies = async (gemeldet, { port, send }) => {
-    gesehen = { gemeldet: JSON.parse(gemeldet), port };
+  const lies = async (gemeldet, { port, lauscht, send }) => {
+    gesehen = { gemeldet: JSON.parse(gemeldet), lauscht };
     assert.equal((await abrufMitFrist(`http://127.0.0.1:${port}/`)).status, 200);
     assert.equal(typeof send, "function");
     return "ausgelesen";
@@ -157,14 +157,14 @@ test("Gemeinsame Anruffolge-Hilfe führt das Auslesen nach dem Fertig-Signal aus
   const ergebnis = await attrappe.mitAnruffolge(chrome, call, { szenario: "voll_de", tempo: TEMPO_KURZ, lies });
   assert.equal(ergebnis, "ausgelesen");
   assert.equal(gesehen.gemeldet.karte.dauer, "2:06");
-  await assert.rejects(abrufMitFrist(`http://127.0.0.1:${gesehen.port}/`));
-  let wurf;
-  const kaputt = (_gemeldet, { port }) => {
-    wurf = port;
+  assert.equal(gesehen.lauscht(), false, "nach dem Auslesen ist der Server beendet");
+  let lauschtNachWurf;
+  const kaputt = (_gemeldet, { lauscht }) => {
+    lauschtNachWurf = lauscht;
     throw new Error("Auslesen kaputt");
   };
   await assert.rejects(attrappe.mitAnruffolge(chrome, call, { szenario: "voll_de", tempo: TEMPO_KURZ, lies: kaputt }), /Auslesen kaputt/);
-  await assert.rejects(abrufMitFrist(`http://127.0.0.1:${wurf}/`));
+  assert.equal(lauschtNachWurf(), false, "auch nach einem Wurf beim Auslesen ist der Server beendet");
 });
 
 test("Attrappe meldet fertig erst, wenn die Karte den Ergebnistext zeigt, auch bei langsamer Antwort des Hosts", OPTIONS, async () => {
