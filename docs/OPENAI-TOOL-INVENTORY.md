@@ -277,12 +277,12 @@ model in the field description, not a server-side check.
 - `objective` - one first-person sentence, the goal the agent works towards; it is not spoken as the greeting.
 - `opening_sentence` - the reason for the call as one declarative sentence written by the caller; Hermes speaks it unchanged inside its greeting (required, max. 200 characters, no `?`, no brackets or braces).
 - `briefing` - only the context this call needs, summarised, no secrets or payment data,
-  sensitive details only as needed. It reaches the voice agent on both call paths
-  (`src/claude.js`, `src/elevenlabs/outbound.js#backgroundText`).
+  sensitive details only as needed. It reaches the voice agent
+  (`src/elevenlabs/outbound.js#backgroundText`).
 - `context` - optional structured background, only for what the briefing lacks; a subfield is
   to be filled only when the call needs it. It remains a second optional field next to
   `briefing`; the schema does not force the limit. Why the field exists next to `briefing`:
-  it is rendered as a separate, labelled background block (`src/claude.js#assistantContextSection`), so facts
+  it is rendered as a separate, labelled background block (`src/elevenlabs/outbound.js#backgroundText`), so facts
   the agent must state correctly (`key_facts`) stay apart from free text, and `open_questions`
   is the only way to put a question to the principal while the phone is ringing
   (`src/anrufe/routen/api-calls.ts#emitOpeningConsult`). Where it overlaps: `summary`, `recipient_relationship`
@@ -290,9 +290,8 @@ model in the field description, not a server-side check.
   is about, tone, desired outcome); the descriptions tell the model to put such content in
   context only when the briefing lacks it, nothing in the schema enforces that. The server accepts it only while the
   assistant-context switch is on: otherwise the outbound gate sets it to null before the call
-  is created (`src/anrufe/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes into the
-  prompt on the budget path (`src/claude.js#assistantContextSection`) and to the voice agent together with the
-  briefing on the voice-agent path (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
+  is created (`src/anrufe/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes to the voice agent together with the
+  briefing (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
   needed, as its description states it:
   - `summary` (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.summary`) - so the agent can state why it calls; 1-3 sentences,
     not a copy of the chat.

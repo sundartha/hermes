@@ -251,10 +251,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 24
-    },
-    "no-restricted-syntax": {
-      "count": 4
+      "count": 2
     }
   },
   "src/db/migrate.js": {
@@ -560,7 +557,7 @@
   },
   "test/anrufe/gq-p10-recorded-messages.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/anrufe/llm-sdk-learning.test.js": {
@@ -736,7 +733,7 @@
   },
   "test/rueckfrage/gq-p8-consult-arrival-marker.test.js": {
     "no-restricted-syntax": {
-      "count": 6
+      "count": 5
     }
   },
   "test/start/gap-38-plan-free-predeploy.test.js": {
