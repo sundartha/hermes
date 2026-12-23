@@ -6,7 +6,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite, legeMandantAn } from "../pg-helpers.js";
 import { seedState } from "../helpers.js";
 
 const HTTP_OK = 200;
@@ -122,6 +122,7 @@ test("Nummerntausch: eine Nummer, die dem alten PLATFORM_ANI_E164 gleicht, ist w
   const { store } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: "t_tausch", status: "active" });
+  await legeMandantAn(store, "t_tausch");
   state.numbers.push({
     id: "num_t_tausch",
     tenantId: "t_tausch",

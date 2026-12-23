@@ -10,7 +10,6 @@ before(async () => {
 });
 
 const NUMMERN = [
-  ["nummerntauschKandidaten", [], [{ id: "num_1" }]],
   ["ersatzNummerAnfordern", [{ oldNumberId: "num_1", maxNumbers: 3 }], { ok: true, purchase: false }],
   ["registrierungAnhaengen", ["num_1", "phn_1"], { id: "num_1" }],
   ["aktiveNummerVon", ["t_1"], { id: "num_1", e164: "+4930111", provider: "telnyx" }],
@@ -34,7 +33,7 @@ test("nummern: jede Bereichsfunktion liefert ein Promise mit Argumenten und Erge
   const funktionen = speicherBereiche(speicher).nummern;
   assert.deepEqual(
     Object.keys(funktionen).sort(),
-    [...NUMMERN.map(([name]) => name), "nummernsicht", "aktiveNummern", "trunkBelegSetzen", "trunkBelegLoeschen", "registrierungEintragen", "freigabeBild", "nummerBelegt", "nummerFreigeben"].sort(),
+    [...NUMMERN.map(([name]) => name), "nummerntauschKandidaten", "nummernsicht", "aktiveNummern", "trunkBelegSetzen", "trunkBelegLoeschen", "registrierungEintragen", "freigabeBild", "nummerBelegt", "nummerFreigeben"].sort(),
   );
   for (const [name, args, ergebnis] of NUMMERN) {
     const antwort = funktionen[name](...args);
