@@ -25,6 +25,7 @@ const KEINE = 0;
 const SCHRANKE_PFAD = "/schranke";
 const MS_JE_SEKUNDE = 1_000;
 const HALT_ZWECK = "bootstrap_number_hold";
+const ZEITPUNKT = "2026-01-01T00:00:00.000Z";
 const HALT_NOTIZ = "abgeleitet aus der aktiven Bootstrap-Nummer (Halt gegen Freigabe)";
 const ABO = "sub_bootstrap_halt";
 const STRIPE_KUNDE = "cus_bootstrap_halt";
@@ -146,7 +147,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     id: "a_halt",
     numberId: "num_halt",
     tenantId: BOOTSTRAP_MANDANT,
-    assignedAt: "x",
+    assignedAt: ZEITPUNKT,
     releasedAt: null,
   });
   zustand.platformNumberUse.push({
@@ -156,9 +157,10 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     provider: "telnyx",
     tenantId: null,
     note: HALT_NOTIZ,
-    boundAt: "x",
+    boundAt: ZEITPUNKT,
     releasedAt: null,
   });
+  await inDieDatenbank(store);
   await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const provisioner = fakeProvisioner();
@@ -181,11 +183,22 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   await handler({ rawBody: Buffer.from(anfrage.body), headers: anfrage.headers }, antwort);
   const nachher = store.load();
   const mandant = nachher.tenants.find((eintrag) => eintrag.id === BOOTSTRAP_MANDANT);
-  const nummer = nachher.numbers.find((eintrag) => eintrag.id === "num_halt");
   assert.equal(mandant.numberReleasePending, true);
   assert.deepEqual(provisioner.log, []);
-  assert.equal(nummer.status, "active");
+  assert.equal(await nummernStatus(store, "num_halt"), "active");
 });
+
+async function inDieDatenbank(store) {
+  store.save();
+  await store.drainFlushes();
+  await store.plattformBindungenSchreiben();
+  await store.nummernSichern(BOOTSTRAP_MANDANT);
+}
+
+async function nummernStatus(store, id) {
+  const { numbers } = await store.nummernbildVon(BOOTSTRAP_MANDANT);
+  return numbers.find((eintrag) => eintrag.id === id)?.status;
+}
 
 async function haltelinien(srv) {
   return offeneHalte(await bestandVon(srv));
@@ -269,10 +282,11 @@ async function kuendigeMitStartzeilen(gestartet) {
     id: "a_halt",
     numberId: "num_halt",
     tenantId: BOOTSTRAP_MANDANT,
-    assignedAt: "x",
+    assignedAt: ZEITPUNKT,
     releasedAt: null,
   });
-  zustand.platformNumberUse.find((zeile) => zeile.purpose === ALERT_ZWECK).releasedAt = "geschlossen";
+  zustand.platformNumberUse.find((zeile) => zeile.purpose === ALERT_ZWECK).releasedAt = ZEITPUNKT;
+  await inDieDatenbank(store);
   await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const vorher = offeneZeilen(store.load(), ALERT_ZWECK).length;
@@ -295,7 +309,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };
   await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
-  return { nachher: store.load(), provisioner, eintraege, alertOffenVorher: vorher };
+  return { nachher: store.load(), nummerStatus: await nummernStatus(store, "num_halt"), provisioner, eintraege, alertOffenVorher: vorher };
 }
 
 test("K2: nach dem Start haelt allein die abgeleitete Haltezeile die Bootstrap-Nummer bei der Kuendigung, Grund platform_number_in_use", async () => {
@@ -308,12 +322,11 @@ test("K2: nach dem Start haelt allein die abgeleitete Haltezeile die Bootstrap-N
   }
   assert.equal(offeneHalte(gestartet).length, EINMAL);
   assert.equal(offeneZeilen(gestartet, ALERT_ZWECK).length, EINMAL);
-  const { nachher, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(gestartet);
+  const { nachher, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(gestartet);
   assert.equal(alertOffenVorher, KEINE);
   const mandant = nachher.tenants.find((eintrag) => eintrag.id === BOOTSTRAP_MANDANT);
-  const nummer = nachher.numbers.find((eintrag) => eintrag.id === "num_halt");
   assert.deepEqual(provisioner.log, []);
-  assert.equal(nummer.status, "active");
+  assert.equal(nummerStatus, "active");
   assert.equal(mandant.numberReleasePending, true);
   assert.equal(eintraege.filter((eintrag) => GRUND_PLATTFORM.test(eintrag.detail)).length, EINMAL);
 });

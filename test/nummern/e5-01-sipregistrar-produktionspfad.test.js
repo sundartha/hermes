@@ -6,6 +6,8 @@ import { sipRegistrarWennAktiv } from "../../src/elevenlabs/nummern-registrierun
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner, fakeSipRegistrar } from "../helpers.js";
+import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
+import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 
 const TENANT = "t_e5_01";
 
@@ -18,10 +20,9 @@ const fakeAudit = () => ({
 });
 const fakeLogger = () => ({ log: () => {}, warn: () => {} });
 
-function seedState(over = {}) {
-  return {
-    tenants: [{ id: TENANT, zustand: "beendet", numberReleasePending: true }],
-    numbers: [
+async function beendeterMandantMitNummer() {
+  const welt = await speicherMitNummern({
+    nummern: [
       {
         id: "n1",
         tenantId: TENANT,
@@ -32,36 +33,20 @@ function seedState(over = {}) {
         providerAgentPhoneNumberId: "phnum_e5_01",
       },
     ],
-    numberAssignments: [{ id: "a1", numberId: "n1", tenantId: TENANT, assignedAt: "x", releasedAt: null }],
-    calls: [],
-    platformNumberUse: [],
-    ...over,
-  };
+  });
+  await welt.store.setTenantSubscription(TENANT, { dauerhaft: true, zustand: KUNDENZUSTAND.BEENDET });
+  await welt.store.setContractEndCleanupPending(TENANT, { numberReleasePending: true });
+  return welt;
 }
 
-function fakeStore(state) {
-  const findTenant = (tenantId) => state.tenants.find((tenant) => tenant.id === tenantId);
-  return {
-    load: () => state,
-    save: () => {},
-    withStoreLock: (fn) => fn(),
-    tenantSubscription: (tenantId) => ({ zustand: findTenant(tenantId)?.zustand ?? null }),
-    setContractEndCleanupPending: (tenantId, patch) => {
-      const tenant = findTenant(tenantId);
-      if (tenant) Object.assign(tenant, patch);
-      return tenant ?? null;
-    },
-    tenantsPendingContractEndCleanup: () =>
-      state.tenants.filter((tenant) => tenant.numberReleasePending),
-  };
-}
+const freigabeOffen = ({ store }) => store.tenantsPendingContractEndCleanup().some((tenant) => tenant.id === TENANT);
 
 test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - genau EIN Loeschversuch mit der richtigen Kennung", async () => {
-  const state = seedState();
+  const welt = await beendeterMandantMitNummer();
   const sipRegistrar = fakeSipRegistrar();
 
   await runContractEndCleanupSweep({
-    store: fakeStore(state),
+    store: welt.store,
     numberProvisioner: fakeProvisioner(),
     nummernFreigabe,
     auditStore: fakeAudit(),
@@ -69,8 +54,8 @@ test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - g
     sipRegistrar,
   });
 
-  assert.equal(state.tenants[0].numberReleasePending, false);
-  assert.equal(state.numbers[0].status, NUMBER_STATUS.RELEASED);
+  assert.equal(freigabeOffen(welt), false);
+  assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED);
   assert.deepEqual(
     sipRegistrar.removeCalls,
     ["phnum_e5_01"],
@@ -79,18 +64,18 @@ test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - g
 });
 
 test("E5-01 Positiv-Kontrolle: Vertragsende-Lauf OHNE sipRegistrar -> Freigabe byte-identisch zum Bestand, 0 EL-Aufrufe", async () => {
-  const state = seedState();
+  const welt = await beendeterMandantMitNummer();
 
   await runContractEndCleanupSweep({
-    store: fakeStore(state),
+    store: welt.store,
     numberProvisioner: fakeProvisioner(),
     nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
   });
 
-  assert.equal(state.tenants[0].numberReleasePending, false);
-  assert.equal(state.numbers[0].status, NUMBER_STATUS.RELEASED, "Freigabe laeuft unveraendert - der EL-Schritt ist rein additiv");
+  assert.equal(freigabeOffen(welt), false);
+  assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED, "Freigabe laeuft unveraendert - der EL-Schritt ist rein additiv");
 });
 
 const BASE_CONFIG = {

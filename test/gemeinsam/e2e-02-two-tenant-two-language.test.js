@@ -82,7 +82,7 @@ function makeFakeStore(notifyCapture) {
     addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     markSummarySmsSent: () => {},
     markBilled: () => {},
     markInboxEntry: () => {},

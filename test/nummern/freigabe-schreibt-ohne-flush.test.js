@@ -121,9 +121,7 @@ test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht die freige
   assert.deepEqual(await alteNummerInDatenbank(tenantId), { status: "released", provider_agent_phone_number_id: null });
 });
 
-test("K14: scheitert das Schreiben nach der Loeschung beim Anbieter, steht ein Abbruch im Audit und die Wiederholung schreibt die Freigabe", async (t) => {
-  const takt = await store.starteInstanzTakt();
-  t.after(() => takt.abmelden());
+test("K14: scheitert das Schreiben nach der Loeschung beim Anbieter, steht ein Abbruch im Audit und der naechste Lauf schreibt die Freigabe", async (t) => {
   t.mock.method(console, "error", () => {});
   const tenantId = await mandantMitDeutscherNummer();
   await laufendesHermes().db.exec(`
@@ -144,7 +142,7 @@ test("K14: scheitert das Schreiben nach der Loeschung beim Anbieter, steht ein A
   assert.equal((await alteNummerInDatenbank(tenantId)).status, "active");
 
   await laufendesHermes().db.exec("DROP TRIGGER test_freigabe_gesperrt ON number;");
-  await takt.nachschreiben();
+  await tausche(anbieter());
 
   assert.deepEqual(await alteNummerInDatenbank(tenantId), { status: "released", provider_agent_phone_number_id: null });
 });
