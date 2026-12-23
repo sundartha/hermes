@@ -2,6 +2,7 @@ import { legeDatenbankAn, lokaleDatenbank } from "../datenbank.mjs";
 import {
   legeDatenVerzeichnisAn,
   messeHealthz,
+  mitKind,
   raeumeDatenVerzeichnisAuf,
   starteKind,
   stoppeKind,
@@ -21,10 +22,6 @@ export function letzteZeilen(text) {
 
 function rot(schwelle, grund, extra = {}) {
   return { ergebnis: "rot", schwelle: schwelle.wiederBereitMs, gemessen: null, grund, ...extra };
-}
-
-function mitKind(kind, ergebnis) {
-  return { ...ergebnis, kindAusgabeVoll: kind.ausgabe.text };
 }
 
 export async function warteAufWiederkehr(kind, url, optionen) {

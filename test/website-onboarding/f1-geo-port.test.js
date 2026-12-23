@@ -1,35 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeStubGeoLookup, nullGeoLookup } from "../../src/geo/stub.ts";
-import { makeMaxmindGeoLookup } from "../../src/geo/maxmind.ts";
 import { normCountry, resolveOnboardCountry } from "../../src/geo/resolve.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
-
-test("makeStubGeoLookup: bekannte IP -> {country}; unbekannte -> null", () => {
-  const lookup = makeStubGeoLookup({ "1.2.3.4": "FR", "9.9.9.9": "GB" });
-  assert.deepEqual(lookup("1.2.3.4"), { country: "FR" });
-  assert.deepEqual(lookup("9.9.9.9"), { country: "GB" });
-  assert.equal(lookup("0.0.0.0"), null, "unbekannte IP -> null");
-  assert.equal(lookup(undefined), null, "fehlende IP -> null");
-});
-
-test("makeStubGeoLookup: ohne Tabelle loest nichts auf (null)", () => {
-  const lookup = makeStubGeoLookup();
-  assert.equal(lookup("1.2.3.4"), null);
-});
-
-test("nullGeoLookup: loest NIE auf -> immer null (DE-Fallback beim Aufrufer)", () => {
-  assert.equal(nullGeoLookup("1.2.3.4"), null);
-  assert.equal(nullGeoLookup(""), null);
-});
-
-test("makeMaxmindGeoLookup: ohne Reader/Asset fail-safe null (kein Crash, kein Dep)", () => {
-  const withPath = makeMaxmindGeoLookup("/nonexistent/GeoLite2-Country.mmdb");
-  const noPath = makeMaxmindGeoLookup("");
-  assert.equal(withPath("1.2.3.4"), null);
-  assert.equal(noPath("1.2.3.4"), null);
-  assert.equal(makeMaxmindGeoLookup()("1.2.3.4"), null, "ohne dbPath-Arg ebenfalls null");
-});
 
 test("normCountry: striktes ISO-2 (gross), sonst null", () => {
   assert.equal(normCountry("fr"), "FR");

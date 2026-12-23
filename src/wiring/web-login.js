@@ -29,8 +29,7 @@ import {
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
-import { makeSmtpMailer } from "../smtp-mail.js";
-import { makeBrevoMailer } from "../brevo-mail.js";
+import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "./session-aufbewahrung.ts";

@@ -155,7 +155,7 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
     [["test", "gibtsnicht", "x-y"], /Unbekannter Bereich gibtsnicht/],
     [["fachdatei", "abrechnung", "GrossName"], /muss klein geschrieben/],
     [["route", "betrieb", "intern-status"], /gibt es schon/],
-    [["fachdatei", "betrieb", "x-y"], /keinen Ordner/],
+    [["fachdatei", "posteingang", "x-y"], /keinen Ordner/],
   ];
   for (const [argumente, meldung] of faelle) {
     const ergebnis = neu(root, ...argumente);

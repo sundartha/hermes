@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
-import { KARTE, echteKarte, testZugangsMuster } from "../helpers/bausteinkarte.js";
+import { KARTE, echteKarte, fachlogikMuster, testZugangsMuster } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const KUNDENKONTO = "kundenkonto";
@@ -60,13 +60,23 @@ function importZiele(datei) {
   return [...text.matchAll(IMPORT)].map(([, angabe]) => normalize(join(dirname(datei), angabe)));
 }
 
+function quelltexte(...ordner) {
+  const ausgabe = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", ...ordner], { cwd: WURZEL, encoding: "utf8" });
+  return ausgabe.split("\n").filter((datei) => QUELLTEXT.test(datei) && existsSync(join(WURZEL, datei)));
+}
+
 function importeAmEingangVorbei() {
-  const ausgabe = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "src", "scripts"], { cwd: WURZEL, encoding: "utf8" });
-  const fremde = ausgabe.split("\n").filter((datei) => QUELLTEXT.test(datei) && existsSync(join(WURZEL, datei)) && !imBereich(datei) && bausteinVon(datei) !== START);
+  const fremde = quelltexte("src", "scripts").filter((datei) => !imBereich(datei) && bausteinVon(datei) !== START);
   return fremde.flatMap((datei) => {
     const vorbei = importZiele(datei).filter((nach) => nach !== EINGANG && imBereich(nach));
     return vorbei.map((nach) => `${datei} → ${nach}`);
   });
+}
+
+function testImporteInnererDateien() {
+  const erlaubt = [...testZugangsMuster(roh), ...fachlogikMuster(roh, KUNDENKONTO)];
+  const innere = (pfad) => imBereich(pfad) && !erlaubt.some((muster) => muster.test(pfad));
+  return quelltexte("test").flatMap((datei) => importZiele(datei).filter(innere).map((nach) => `${datei} → ${nach}`));
 }
 
 function kettenAbEingang() {
@@ -117,6 +127,10 @@ test("Kundenkonto-Eingang: Tests dürfen den Eingang importieren", () => {
 
 test("Kundenkonto-Eingang: kein Code in src/ und scripts/ außerhalb von kundenkonto und start importiert am Eingang vorbei", () => {
   assert.deepEqual(importeAmEingangVorbei(), [], `diese Importe müssen über ${EINGANG} laufen`);
+});
+
+test("Kundenkonto-Eingang: kein Test importiert eine innere Datei von kundenkonto, die weder Test-Zugang noch Fachlogik ist", () => {
+  assert.deepEqual(testImporteInnererDateien(), [], `diese Tests müssen über ${EINGANG} oder einen anderen Eintrag aus testEingaenge in ${KARTE} laufen`);
 });
 
 test("Kundenkonto-Eingang: der Eingang lädt weder eine Datei der Abrechnung noch Routen, auch nicht über Umwege", () => {
