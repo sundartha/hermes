@@ -4,7 +4,7 @@ import { beendeAnruf, billThunk, ergebnisSchreiben, erzeugeTexte, makeCallFinish
 import { voiceMinutesOf } from "../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
-import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../src/elevenlabs/registry.ts";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
@@ -13,6 +13,8 @@ import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
 import { kundenkontextAusZustand } from "./gemeinsam/kundenkontext-aus-zustand.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, storeOpsFacade, withFetch } from "./helpers.js";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 export const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 export const CONV_ID = "conv_iel_b4";

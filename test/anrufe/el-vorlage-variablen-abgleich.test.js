@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 
 import { sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { AGENT_DATEIEN, agentKonfig, templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const EXPECTED_VARIABLE_COUNT = 18;
 const UEBERGANG_VARIABLEN = ["opening_line"];
