@@ -473,6 +473,7 @@ export {
   registerTenant,
   releaseNumber,
   requestNumber,
+  tenantMayRequestNumber,
   syncPlatformBindings,
   tenantHasLiveNumber,
   tenantNumbersForErase,
