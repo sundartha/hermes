@@ -44,7 +44,7 @@ const PROBEN = [
   "src/nummern/queue/zeitplan-frist.ts",
   "src/nummern/provisioning-geo.ts",
   "src/consult/question.ts",
-  "src/conversation/elevenlabs-agent-config.ts",
+  "src/elevenlabs/elevenlabs-agent-config.ts",
 ];
 
 for (const probe of PROBEN) {

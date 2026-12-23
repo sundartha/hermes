@@ -7,3 +7,4 @@ export { isSubstantialCallerText } from "../claude.js";
 export { meldeBetreiberNotiz, meldeVollBefund } from "../telephony/outage-report.ts";
 export { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
 export { beendeAnruf, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
+export { classifySprechpfad, SPRECHPFAD } from "../telephony/sprechpfad.ts";
