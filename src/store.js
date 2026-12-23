@@ -260,6 +260,7 @@ export const {
   zustellzeitGelesen,
   ausfallSql,
   nummernSql,
+  nummernkaufSql,
   nummerAlsGelesen,
   auftragAlsGelesen,
   newsletterAbgleichen,
@@ -497,7 +498,6 @@ export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/
 export { zustandsFunktionen };
 export { ersatzNummerEintragen, ersatzSpurEntfernen } from "./store/ersatz-spur.js";
 export { speicherBereiche } from "./store/bereiche.js";
-export { kaufAnspruchVon } from "./store/nummernkauf-anspruch-sql.ts";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
 export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
