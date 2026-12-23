@@ -248,6 +248,8 @@ function nummernBereich(speicher) {
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+    registrierungEintragen: async (eingabe) =>
+      gleicheNummerAn(speicher, await speicher.nummernSql().registrierungEintragen(eingabe)),
     freigabeBild: async (tenantId) => {
       await speicher.plattformBindungenNachladen?.();
       const zustand = speicher.load();
