@@ -4,14 +4,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
-import tseslint from "typescript-eslint";
 
-import hermesRegeln from "../../tools/eslint-rules/index.js";
+import { wortNurInOhneDatei } from "../helpers/wort-nur-in-ohne-datei.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
 const FRUEHERER_ORT = "src/anrufe/start/anrufstart.ts";
-const WORT_NUR_IN = "hermes/wort-nur-in";
 
 const NAMEN = ["eroeffnung-platzhalter", "eroeffnung-schreiben", "offenlegung-lesen"];
 
@@ -25,21 +23,7 @@ async function meldungen(datei, quelltext) {
 }
 
 async function meldungenOhneDatei(datei, quelltext) {
-  const { rules } = await eslint.calculateConfigForFile(resolve(WURZEL, datei));
-  const nurDieseRegel = new ESLint({
-    cwd: WURZEL,
-    overrideConfigFile: true,
-    overrideConfig: [
-      {
-        files: ["**/*.ts"],
-        plugins: { hermes: hermesRegeln },
-        languageOptions: { parser: tseslint.parser },
-        rules: { [WORT_NUR_IN]: rules[WORT_NUR_IN] },
-      },
-    ],
-  });
-  const [ergebnis] = await nurDieseRegel.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  return dieseRegeln(ergebnis);
+  return dieseRegeln({ messages: await wortNurInOhneDatei(datei, quelltext) });
 }
 
 const VERSTOESSE = [

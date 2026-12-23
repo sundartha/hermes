@@ -84,7 +84,7 @@ const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
 await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active', $2)`, [MANDANT, "Jonas Beispiel"]);
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
 const platzDauer = { jetzt: DAUER.platz };
 const nenntSperre = (sql, werte, namensraum) =>

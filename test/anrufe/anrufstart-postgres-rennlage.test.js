@@ -11,7 +11,7 @@ import {
 } from "../../src/begriffe/anrufe.ts";
 import {
   makeElevenLabsInitWebhookRoutes,
-} from "../../src/routes/webhooks-elevenlabs-init.ts";
+} from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
@@ -33,7 +33,7 @@ globaleKonfig.voice.elevenLabsOutbound.agentId = AGENT_ID;
 let makeCallRoutes;
 
 before(async () => {
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 const routenKonfig = () =>

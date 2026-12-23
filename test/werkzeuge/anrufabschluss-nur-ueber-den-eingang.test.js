@@ -7,7 +7,7 @@ import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
-const ROUTE = "src/routes/api-read.ts";
+const ROUTE = "src/anrufe/routen/api-read.ts";
 const TELEFONIE = "src/telephony/webhook-idempotenz.ts";
 const ANBIETER = "src/elevenlabs/probe-abschluss.js";
 const EINGANG = "src/telephony/anruf-abschluss.ts";
@@ -100,7 +100,7 @@ test("anrufabschluss: der Abschluss als Vorgabewert einer Umbenennung ist doppel
 });
 
 test("anrufabschluss: der umgestellte Statusweg ruft nicht mehr selbst auf", async () => {
-  const gefunden = await meldungen("src/routes/voice.ts", "export const a = (wege) => wege.terminateAndBillCall({});\n");
+  const gefunden = await meldungen("src/anrufe/routen/voice.ts", "export const a = (wege) => wege.terminateAndBillCall({});\n");
   assert.equal(gefunden.length, 1);
 });
 
@@ -146,6 +146,7 @@ test("anrufabschluss: src hat keinen Aufruf ausserhalb des Eingangs und der List
   const ergebnisse = await eslint.lintFiles([
     "src/{app,server}.js",
     "src/routes/*.{js,ts}",
+    "src/anrufe/routen/*.{js,ts}",
     "src/telephony/*.{js,ts}",
     "src/elevenlabs/*.{js,ts}",
   ]);

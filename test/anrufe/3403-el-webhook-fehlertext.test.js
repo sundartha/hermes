@@ -6,7 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
-const { makeElevenLabsWebhookRoutes } = await import("../../src/routes/webhooks-elevenlabs.ts");
+const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs.ts");
 const { config } = await import("../../src/config.ts");
 
 const TOOL_TOKEN = "fehlertext-tool-token-testgeheim";

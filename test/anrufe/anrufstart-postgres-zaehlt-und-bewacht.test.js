@@ -20,7 +20,7 @@ globaleKonfig.voice.elevenLabsOutbound.agentId = "agent_8388";
 let makeCallRoutes;
 
 before(async () => {
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 const routenKonfig = () =>

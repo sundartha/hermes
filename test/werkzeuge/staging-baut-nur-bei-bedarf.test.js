@@ -105,7 +105,7 @@ test("Nachtlauf baut immer, auch ohne Merge seit dem letzten Stand", async () =>
 
 for (const pfad of [
   "src/telephony/adapters/telnyx/voice.js",
-  "src/routes/voice.ts",
+  "src/anrufe/routen/voice.ts",
   "src/elevenlabs/convai.ts",
   "src/elevenlabs/agent-stimme.ts",
   "scripts/anruf-probe/lauf.mjs",

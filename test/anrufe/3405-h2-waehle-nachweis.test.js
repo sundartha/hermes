@@ -42,7 +42,7 @@ function diagnosen(datei, textFuer) {
 
 test("waehleAnruf verlangt den Nachweis: ein Aufruf ohne ihn uebersetzt nicht, mit ihm schon", () => {
   const kopf = [
-    'import type { WaehleAnruf } from "../routes/api-calls.ts";',
+    'import type { WaehleAnruf } from "../anrufe/routen/api-calls.ts";',
     'import type { GatesBestanden } from "./gates-bestanden.ts";',
     "declare const waehle: WaehleAnruf;",
     "declare const anruf: Parameters<WaehleAnruf>[0];",

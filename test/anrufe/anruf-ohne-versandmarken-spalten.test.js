@@ -13,7 +13,7 @@ const ENTFERNTE_SPALTEN = ["summary_sms_sent_at", "summary_mail_sent_at", "not_p
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { makePgStore } = await import("../pg-helpers.js");
-const { makeReadRoutes } = await import("../../src/routes/api-read.ts");
+const { makeReadRoutes } = await import("../../src/anrufe/routen/api-read.ts");
 
 const alsKunde = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 

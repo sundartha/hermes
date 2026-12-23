@@ -58,7 +58,7 @@ before(async () => {
     }),
     () => import("../../src/consult/delivery.ts"),
     () => import("../../src/consult/gate.ts"),
-    () => import("../../src/routes/api-calls.ts"),
+    () => import("../../src/anrufe/routen/api-calls.ts"),
     () => import("../../src/boot.js"),
     () => import("../../src/mcp-server-info.js"),
     () => import("../../src/routes/mcp.js"),

@@ -26,7 +26,7 @@ schalteNebenkanaeleAb();
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
 await speicher.zustandNachladen();
-const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 const { makeOutboundGates, GATE_ERROR_GRUND } = await import("../../src/anrufe/eingang.ts");
 
 let nummernZaehler = 0;

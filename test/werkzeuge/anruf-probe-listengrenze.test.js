@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import * as modul from "../../scripts/anruf-probe/anrufer.mjs";
-import { STATE_CALLS } from "../../src/routes/api-read.ts";
+import { STATE_CALLS } from "../../src/anrufe/routen/api-read.ts";
 
 const ZIEL = "+12722205602";
 const FREMD = "+4930555000199";

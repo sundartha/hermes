@@ -12,7 +12,7 @@ import {
 } from "../../src/begriffe/anrufe.ts";
 import {
   makeElevenLabsInitWebhookRoutes,
-} from "../../src/routes/webhooks-elevenlabs-init.ts";
+} from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { H7C2B4B2_BINDUNGS_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";

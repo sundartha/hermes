@@ -9,7 +9,7 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes/anruf-felder-nur-in";
 const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
-const ROUTEN = ["src/routes/api-read.ts", "src/routes/api-calls.ts", "src/routes/voice.ts"];
+const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
 const TELEFONIE = ["src/telephony/anruf-abschluss.ts", "src/telephony/call-lifecycle.ts", "src/telephony/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/elevenlabs/vorspann-ablauf.ts", "src/claude.js"];
@@ -114,11 +114,11 @@ test("anruf-felder: Object.assign auf ein Literal als Ziel ist rot", async () =>
 });
 
 test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.js ist rot", async () => {
-  await istRot(["src/routes/api-read.ts", "src/store/state-ops.js", "src/claude.js"], `entry.summary = "x"`);
+  await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/claude.js"], `entry.summary = "x"`);
 });
 
 test("anruf-felder: Object.assign auf einen neuen Error ausserhalb von deepseek.ts ist rot", async () => {
-  await istRot(["src/llm/adapters/anthropic.ts", "src/routes/api-read.ts"], `Object.assign(new Error("x"), { status: 1 })`);
+  await istRot(["src/llm/adapters/anthropic.ts", "src/anrufe/routen/api-read.ts"], `Object.assign(new Error("x"), { status: 1 })`);
 });
 
 test("anruf-felder: Object.assign auf einen anderen Konstruktor in deepseek.ts ist rot", async () => {
@@ -157,7 +157,7 @@ test("anruf-felder: jedes Listenpaar erlaubt Zuweisung und Object.assign fuer ge
 });
 
 test("anruf-felder: ein Listenpaar gilt nicht in einer anderen Datei", async () => {
-  for (const [, objekt] of FREIE_PAARE) await istRot(["src/routes/voice.ts"], `alt.${objekt}.status = 1`);
+  for (const [, objekt] of FREIE_PAARE) await istRot(["src/anrufe/routen/voice.ts"], `alt.${objekt}.status = 1`);
 });
 
 test("anruf-felder: die Speicherdatei darf alle drei Felder schreiben", async () => {

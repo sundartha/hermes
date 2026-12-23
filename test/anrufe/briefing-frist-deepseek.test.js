@@ -30,7 +30,7 @@ globalThis.fetch = async (_url, { signal }) =>
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
 await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active', $2)`, [MANDANT, "Jonas Beispiel"]);
-const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
 after(() => {
   globalThis.fetch = echterAbruf;

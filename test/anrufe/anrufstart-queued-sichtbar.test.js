@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import express from "express";
 
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import * as speicher from "../../src/store.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { seedState } from "../helpers.js";
