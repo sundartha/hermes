@@ -1,5 +1,5 @@
 import { provisionNumber } from "./onboarding.ts";
-import { mitKaufAnspruch } from "./provisioning.ts";
+import { mitKaufAnspruch, type Nummernkauf } from "./provisioning.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
@@ -21,6 +21,7 @@ interface NummernBereich {
 
 interface Bereiche {
   nummern: NummernBereich;
+  nummernkauf: Nummernkauf;
 }
 
 type Ausgang = (typeof TAUSCH_ERGEBNIS)[keyof typeof TAUSCH_ERGEBNIS];
@@ -35,8 +36,7 @@ type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
 type Speicher = FreigabeDeps["store"] & {
   nummernSichern: (tenantId: string) => Promise<unknown>;
   withStoreLock: <T>(fn: () => T) => Promise<T>;
-  save: () => unknown;
-  load: () => Parameters<typeof provisionNumber>[0];
+  load: () => { numbers: Nummer[] };
 };
 
 interface Logger {
@@ -92,24 +92,19 @@ async function fordereErsatzAn({ store, bereiche, config }: Kontext, alt: Alt): 
   });
 }
 
-async function kaufeErsatz({ store, deps }: Kontext, number: Nummer): Promise<Ausgang> {
+async function kaufeErsatz({ bereiche, deps }: Kontext, number: Nummer): Promise<{ ergebnis: Ausgang; number: Nummer }> {
+  const gescheitert = { ergebnis: TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN, number };
   try {
-    const zustand = store.load();
-    const ergebnis = await mitKaufAnspruch(zustand, { tenantId: number.tenantId, numberId: number.id }, () =>
-      provisionNumber(zustand, deps, {
-        numberId: number.id,
-        ...searchParamsForCountry(number.country),
-      }),
+    const gekauft = await mitKaufAnspruch(bereiche.nummernkauf, { tenantId: number.tenantId, numberId: number.id }, (lauf) =>
+      provisionNumber(bereiche.nummernkauf, deps, { number, lauf, ...searchParamsForCountry(number.country) }),
     );
-    if ("skipped" in ergebnis || ergebnis.status !== NUMBER_STATUS.ACTIVE) return TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN;
-    return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
+    if ("skipped" in gekauft || gekauft.status !== NUMBER_STATUS.ACTIVE) return gescheitert;
+    return { ergebnis: TAUSCH_ERGEBNIS.ERSATZ_AKTIV, number: gekauft };
   } catch (err) {
     deps.logger.error(
       `${LOG_PREFIX} Kauf fehlgeschlagen number=${number.id}: ${String(Reflect.get(Object(err), "message"))}`,
     );
-    return TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN;
-  } finally {
-    store.save();
+    return gescheitert;
   }
 }
 
@@ -191,10 +186,10 @@ async function tausche(
 ): Promise<Pick<Eintrag, "ergebnis"> & { neu?: Nummer }> {
   const anspruch = await fordereErsatzAn(kontext, alt);
   if (!anspruch.ok) return { ergebnis: anspruch.fehler };
-  const { number, purchase } = anspruch.wert;
-  const gekauft = purchase
-    ? await kaufeErsatz(kontext, number)
-    : TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
+  const { purchase } = anspruch.wert;
+  const { ergebnis: gekauft, number } = purchase
+    ? await kaufeErsatz(kontext, anspruch.wert.number)
+    : { ergebnis: TAUSCH_ERGEBNIS.ERSATZ_AKTIV, number: anspruch.wert.number };
   const registriert = await pruefeRegistrierung(kontext, number, gekauft);
   const ergebnis =
     registriert === TAUSCH_ERGEBNIS.ERSATZ_AKTIV
@@ -249,7 +244,6 @@ export async function runNummerntausch({
     inboundTrunkSchreiber,
     audit,
     logger,
-    sichern: (tenantId: string) => store.nummernSichern(tenantId),
   };
   const bereiche: Bereiche = speicherBereiche(store);
   const kandidaten = await bereiche.nummern.nummerntauschKandidaten();

@@ -1,50 +1,58 @@
 import { randomUUID } from "node:crypto";
-import { findNumber, kaufAnspruchVon } from "../store.js";
-import { provisionNumber } from "./onboarding.ts";
+import { provisionNumber, type KaufNummer, type KaufSchreiben } from "./onboarding.ts";
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { KAUF_LAEUFT_STATUS } from "../begriffe/nummern-vergabe.ts";
 
 type ProvisionArgs = Parameters<typeof provisionNumber>;
-type ProvisionState = ProvisionArgs[0];
 type ProvisionDeps = ProvisionArgs[1];
 type ProvisionAuftrag = ProvisionArgs extends [unknown, unknown, infer Auftrag] ? Auftrag : never;
-type ProvisionNumber = Awaited<ReturnType<typeof provisionNumber>>;
+
+interface KaufAnspruchEingabe {
+  tenantId: string;
+  numberId: string;
+  lauf: string;
+}
+
+export interface Nummernkauf extends KaufSchreiben {
+  kaufBeanspruchen: (eingabe: KaufAnspruchEingabe) => Promise<boolean>;
+  kaufFreigeben: (eingabe: KaufAnspruchEingabe) => Promise<void>;
+}
 
 interface ProvisionJob {
   payload: { numberId: string };
 }
 
-type ProvisionDepsMitOpts = ProvisionDeps & { opts: Omit<ProvisionAuftrag, "numberId"> };
+type ProvisionDepsMitOpts = ProvisionDeps & {
+  number: KaufNummer | null;
+  opts: Omit<ProvisionAuftrag, "number" | "lauf">;
+};
 
-type ProvisionErgebnis = { skipped: true; status: string | null } | { number: ProvisionNumber };
+type ProvisionErgebnis = { skipped: true; status: string | null } | { number: KaufNummer };
 
 export async function mitKaufAnspruch<T>(
-  state: ProvisionState,
+  nummernkauf: Nummernkauf,
   { tenantId, numberId }: { tenantId: string; numberId: string },
-  arbeit: () => Promise<T>,
+  arbeit: (lauf: string) => Promise<T>,
 ): Promise<T | { skipped: true; status: string }> {
-  const anspruch = kaufAnspruchVon(state);
-  if (!anspruch) return arbeit();
   const eingabe = { tenantId, numberId, lauf: randomUUID() };
-  if (!(await anspruch.beanspruchen(eingabe))) return { skipped: true, status: KAUF_LAEUFT_STATUS };
+  if (!(await nummernkauf.kaufBeanspruchen(eingabe))) return { skipped: true, status: KAUF_LAEUFT_STATUS };
   try {
-    return await arbeit();
+    return await arbeit(eingabe.lauf);
   } finally {
-    await anspruch.freigeben(eingabe);
+    await nummernkauf.kaufFreigeben(eingabe);
   }
 }
 
 export async function handleProvisionJob(
-  state: ProvisionState,
+  nummernkauf: Nummernkauf,
   job: ProvisionJob,
-  { opts, ...deps }: ProvisionDepsMitOpts,
+  { opts, number, ...deps }: ProvisionDepsMitOpts,
 ): Promise<ProvisionErgebnis> {
   const { numberId } = job.payload;
-  const number = findNumber(state, numberId);
   if (number?.status !== NUMBER_STATUS.PROVISIONING)
     return { skipped: true, status: number?.status ?? null };
-  const ergebnis = await mitKaufAnspruch(state, { tenantId: number.tenantId, numberId }, () =>
-    provisionNumber(state, deps, { numberId, ...opts }),
+  const ergebnis = await mitKaufAnspruch(nummernkauf, { tenantId: number.tenantId, numberId }, (lauf) =>
+    provisionNumber(nummernkauf, deps, { number, lauf, ...opts }),
   );
   if ("skipped" in ergebnis) return ergebnis;
   if (ergebnis.status !== NUMBER_STATUS.ACTIVE) return { skipped: true, status: ergebnis.status };
