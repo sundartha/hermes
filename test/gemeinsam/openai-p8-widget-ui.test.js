@@ -15,7 +15,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
@@ -324,8 +324,7 @@ function widgetLocaleTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [WIDGET_LOCALE_TENANT_DE, WIDGET_LOCALE_TENANT_EN]) {
-    registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { country: tenant.country });
+    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

@@ -343,7 +343,8 @@ test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", as
       const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_ANTWORT_ZUR_BINDUNG) });
       assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
       assert.equal(ergebnis.body.status, "answered", `eine Antwort nicht vor elBoundAt wird beim Abruf zugestellt (${ergebnis.text})`);
-      assert.equal(ergebnis.body.answer, ANTWORT_GENAU_ZUR_BINDUNG, `der Abruf liefert genau die Fakten der Klingel-Antwort und nichts dazu (${ergebnis.text})`);
+      assert.ok(ergebnis.body.answer.includes(ANTWORT_GENAU_ZUR_BINDUNG), `der Abruf liefert die Klingel-Antwort (${ergebnis.text})`);
+      assert.ok(ergebnis.body.answer.includes(KLINGEL_FRAGE), `der Abruf nennt die Klingelfrage, zu der die Antwort gehoert (${ergebnis.text})`);
       assert.equal((await rueckfragenVon(srv, ANRUF_ANTWORT_ZUR_BINDUNG)).length, 1, "der Abruf stellt keine neue Rueckfrage");
     });
   });

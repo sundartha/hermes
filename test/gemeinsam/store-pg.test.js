@@ -185,7 +185,6 @@ test("trackUsage Kostenformel", async () => {
   const { store } = await makePgTestStore();
   await store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 1_000_000), PRICES);
   const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
-  const expectedUsd = 1.0 + 5.0;
   assert.equal(usage.inputTokens, 1_000_000);
   assert.equal(usage.outputTokens, 1_000_000);
   assert.equal(usage.costCents, 558);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
@@ -47,7 +47,6 @@ test("BK3 Webhook-/Aktivierungspfad legt die Nummer ohne Sprache an (ex DID-03)"
 test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache bleibt am Herkunftsland (DE)", () => {
   const s = makeDefaultState();
   registerTenant(s, "t_force", {});
-  setTenantGeo(s, "t_force", { country: "DE" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_force",
     tenantCountry: "DE",
@@ -62,7 +61,6 @@ test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache ble
 test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
   const s = makeDefaultState();
   registerTenant(s, "t_geo_de", {});
-  setTenantGeo(s, "t_geo_de", { country: "DE" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_geo_de",
     tenantCountry: "DE",

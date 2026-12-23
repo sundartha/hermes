@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { TAUSCH_ERGEBNIS } from "../../src/store.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const KUNDE = "t_h7b_kunde";
@@ -134,18 +135,16 @@ const KONFIGURATION = withConfigNamespaces({
   paymentEnabled: true,
 });
 
-function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
-  store.load().numbers.push({
+async function tauschFuer(store, db, { vorRegistrierung = async () => {} } = {}) {
+  await nummerEinfuegen(db, {
     id: "n_h7b",
     tenantId: KUNDE,
     status: "active",
-    provider: "telnyx",
     providerNumberId: "ext_h7b",
     e164: ALTE_NUMMER,
     country: "DE",
-    language: "de",
-    paymentIntentId: null,
   });
+  await store.init();
   const freigaben = [];
   const ergebnisse = [];
   const anbieter = {
@@ -178,9 +177,9 @@ function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
 }
 
 test("H7b-9: der Tausch gibt die alte Nummer nicht frei, solange A einen Anruf auf ihr fuehrt", async () => {
-  const { a, b } = await zweiInstanzen();
+  const { a, b, db } = await zweiInstanzen();
   await aktiverAnruf(a, { from: ALTE_NUMMER });
-  const { lauf, freigaben, ergebnis } = tauschFuer(b);
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db);
   await lauf;
   assert.deepEqual(freigaben, []);
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN}`), ergebnis());
@@ -188,7 +187,7 @@ test("H7b-9: der Tausch gibt die alte Nummer nicht frei, solange A einen Anruf a
 
 test("H7b-10: ein Lesefehler vor der Freigabe laesst die alte Nummer beim Anbieter", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b, {
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db, {
     vorRegistrierung: () => db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg"),
   });
   await ohneLogs(() => lauf);
@@ -197,8 +196,8 @@ test("H7b-10: ein Lesefehler vor der Freigabe laesst die alte Nummer beim Anbiet
 });
 
 test("H7b-11: ohne aktiven Anruf wird die alte Nummer freigegeben", async () => {
-  const { b } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b);
+  const { b, db } = await zweiInstanzen();
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db);
   await lauf;
   assert.deepEqual(freigaben, ["ext_h7b"]);
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.GETAUSCHT}`), ergebnis());
@@ -227,7 +226,7 @@ function nachDemSchreibenInDerDatenbank(store, db, sql) {
 
 test("H7b-15: eine Nummer, die vor der Freigabe aus der Datenbank verschwindet, wird nicht beim Anbieter geloescht", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b);
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db);
   nachDemSchreibenInDerDatenbank(b, db, "DELETE FROM number WHERE id = $1");
   await lauf;
   assert.deepEqual(freigaben, []);
@@ -235,19 +234,16 @@ test("H7b-15: eine Nummer, die vor der Freigabe aus der Datenbank verschwindet, 
 });
 
 test("H7b-16: eine Nummer, die vor der Freigabe nicht mehr aktiv ist, wird nicht beim Anbieter geloescht", async () => {
-  const { b } = await zweiInstanzen();
-  const { lauf, freigaben } = tauschFuer(b);
-  nachDemSchreibenVerandern(b, (state) => {
-    const nummer = state.numbers.find((eintrag) => eintrag.id === "n_h7b");
-    Object.assign(nummer, { status: "released" });
-  });
+  const { b, db } = await zweiInstanzen();
+  const { lauf, freigaben } = await tauschFuer(b, db);
+  nachDemSchreibenInDerDatenbank(b, db, "UPDATE number SET status = 'released' WHERE id = $1");
   await lauf;
   assert.deepEqual(freigaben, []);
 });
 
 test("H7b-17: eine Nummer, die vor der Freigabe plattformseitig belegt wird, bleibt beim Anbieter", async () => {
-  const { b } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = tauschFuer(b);
+  const { b, db } = await zweiInstanzen();
+  const { lauf, freigaben, ergebnis } = await tauschFuer(b, db);
   nachDemSchreibenVerandern(b, (state) => {
     const belegung = { id: "pnu_h7b", e164: ALTE_NUMMER, purpose: "test", provider: "telnyx", tenantId: null };
     state.platformNumberUse.push({ ...belegung, boundAt: new Date().toISOString(), releasedAt: null });

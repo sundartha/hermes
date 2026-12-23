@@ -957,7 +957,7 @@ export async function startServer({
       () => reject(new Error(`Server-Start Timeout. Output:\n${output.text}`)),
       STARTUP_TIMEOUT_MS,
     );
-    const onData = (d) => {
+    const onData = () => {
       const m = output.text.match(/laeuft auf http:\/\/localhost:(\d+)/);
       if (m) {
         clearTimeout(timer);

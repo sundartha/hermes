@@ -1,4 +1,6 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
 import { activeNumberFor, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { expireOrphanedConsults } from "./state-ops.js";
@@ -136,7 +138,7 @@ function kuendigungBereich(speicher) {
   };
 }
 
-function gleicheAn(liste, neu, alsGelesen) {
+export function gleicheAn(liste, neu, alsGelesen) {
   const vorhanden = liste.find((eintrag) => eintrag.id === neu.id);
   if (vorhanden) return alsGelesen(vorhanden, neu);
   liste.push(neu);
@@ -196,9 +198,9 @@ const registrierungEintragen = (speicher, eingabe) => angeglichen(speicher, spei
 const trunkBelegSetzen = (speicher, eingabe) => angeglichen(speicher, speicher.nummernSql().trunkBelegSetzen(eingabe));
 
 async function kaufbild(speicher, tenantId) {
-  if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  if (!speicher.nummernSql?.()) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const { felder } = await speicher.mandantSperreGelesen(tenantId);
-  if (!felder) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  if (!felder || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const bild = await speicher.nummernbildVon(tenantId);
   const eigene = speicher.load().tenants.filter(({ id }) => id === tenantId);
   return { ...bild, tenants: eigene.map((tenant) => ({ ...tenant, ...felder })) };
@@ -245,11 +247,26 @@ async function auftragMarkieren(speicher, eingabe) {
   if (job) gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
 }
 
+async function nummerntauschKandidatenGelesen(speicher) {
+  const aktive = (await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE })).filter(
+    ({ e164, tenantId }) => !hatKaufbareVorwahl(e164) && tenantId !== BOOTSTRAP_TENANT_ID,
+  );
+  const bilder = [];
+  for (const tenantId of new Set(aktive.map((nummer) => nummer.tenantId))) bilder.push(await kaufbild(speicher, tenantId));
+  await speicher.plattformBindungenNachladen?.();
+  const zustand = {
+    numbers: bilder.flatMap((bild) => bild.numbers),
+    provisioningJobs: bilder.flatMap((bild) => bild.provisioningJobs),
+    tenants: bilder.flatMap((bild) => bild.tenants),
+    platformNumberUse: speicher.load().platformNumberUse,
+  };
+  return nummerntauschKandidaten(zustand);
+}
+
 function nummernBereich(speicher) {
   return {
-    nummerntauschKandidaten: async () =>
-      nummerntauschKandidaten({ ...speicher.load(), tenants: await speicher.mandantenSperren() }),
-    ersatzNummerAnfordern: async (eingabe) => speicher.ersatzNummerAnfordern(eingabe),
+    nummerntauschKandidaten: async () => nummerntauschKandidatenGelesen(speicher),
+    ersatzAnfordern: async (eingabe) => speicher.ersatzAnfordern(eingabe),
     registrierungAnhaengen: async (numberId, phoneNumberId) =>
       speicher.registrierungAnhaengen(numberId, phoneNumberId),
     aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),

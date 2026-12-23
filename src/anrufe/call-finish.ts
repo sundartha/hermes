@@ -284,15 +284,16 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   texts: Texte;
 }): Promise<void> {
   await abbruchErgebnisSichern({ store, call });
-  if (call.transcript.length && !keepsTranscriptForDiagnosis(call, config.privacy)) {
+  if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
     await store.purgeTranscript(call.id);
   }
+  const aktuell = await neuGelesen(store, call);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
     title: call.status === "cancelled" ? texts.cancelledTitle : texts.failedTitle,
     body: texts.statusBody(target, call.status, call.failureReason),
     callId: call.id,
-    reason: grundZu(call),
+    reason: grundZu(aktuell),
   });
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
@@ -375,6 +376,7 @@ export function makeCallFinish({
       logGescheiterteUebergabe(call);
       if (!istOutboundElProfil(call)) {
         await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
+        if (!keepsTranscriptForDiagnosis(call, config.privacy)) await store.purgeTranscript(call.id);
         return;
       }
     }

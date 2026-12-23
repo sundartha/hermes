@@ -91,7 +91,6 @@ test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {
   assert.deepEqual(removed, {
     calls: 2,
     transcriptSegments: 2,
-    privateNumber: 0,
   });
 });
 
@@ -102,7 +101,6 @@ test("eraseTenantData ist idempotent: zweiter Lauf loescht nichts mehr", () => {
   assert.deepEqual(removed, {
     calls: 0,
     transcriptSegments: 0,
-    privateNumber: 0,
   });
 });
 

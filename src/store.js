@@ -391,12 +391,10 @@ export const {
   setPrivateNumber,
   tenantPrivateNumber,
   setTenantGeo,
-  tenantGeo,
   tenantTimezone,
   seedBootstrapNumber,
   bootstrapTenant,
   setNewsletterConsent,
-  tenantNewsletterConsent,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
@@ -406,7 +404,7 @@ export const {
   unsubscribeNewsletterRecipientByToken,
   anrufpauseSetzen,
   registrierungAnhaengen,
-  ersatzNummerAnfordern,
+  ersatzAnfordern,
 } = backend;
 
 export async function letzterFlushGelungen() {
@@ -474,9 +472,7 @@ export {
   markNumberElInboundTrunkBelegt as markNumberElInboundTrunkBelegtImZustand,
   newId as newIdImZustand,
   pendingConsult as pendingConsultImZustand,
-  setTenantGeo as setTenantGeoImZustand,
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
-  tenantGeo as tenantGeoImZustand,
   tenantInactive as tenantInactiveImZustand,
   tenantStripe as tenantStripeImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
