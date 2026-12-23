@@ -1,5 +1,6 @@
 import { config as defaultConfig } from "../config.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
+import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   E164,
   countryForE164,
@@ -49,10 +50,16 @@ interface Abonnement {
   currentPeriodEnd?: number | null | undefined;
 }
 
+export interface KundeLesung {
+  privateNumber?: string | null | undefined;
+  country?: string | null | undefined;
+  ownerName?: string | null | undefined;
+  profile?: Parameters<typeof resolveProfileFrom>[1];
+}
+
 interface Speicher extends PausenSpeicher {
   mandantSperreGelesen: (tenantId: string) => Sperre | Promise<Sperre>;
-  tenantPrivateNumber: (tenantId: string) => string | null | undefined;
-  tenantGeo: (tenantId: string) => { country?: string | null | undefined };
+  kunde: (tenantId: string) => Promise<KundeLesung>;
   aktiveNummerVon: (tenantId: string) => Promise<EigeneNummer | null | undefined>;
   countOutboundCallsSince: (
     sinceIso: string,
@@ -61,8 +68,6 @@ interface Speicher extends PausenSpeicher {
   tenantSubscription: (tenantId: string) => Abonnement;
   activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
-  tenantContext: (tenantId: string) => { ownerName?: string | null | undefined };
-  resolveProfile: (tenantId: string) => Profil;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
@@ -93,7 +98,7 @@ interface Kontext extends AblehnungsKontext {
   callId: string;
   objective: unknown;
   b: Koerper;
-  ownerName: string | null | undefined;
+  kunde: KundeLesung;
   profile: Profil;
   fromNumber: string | null;
   outboundProvider: string | undefined;
@@ -143,7 +148,7 @@ function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
   return countryForE164(fromNumber) !== targetCountry;
 }
 
-const GATE_CHAIN_LENGTH = 14;
+const GATE_CHAIN_LENGTH = 15;
 
 function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehnung {
   return {
@@ -153,11 +158,8 @@ function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehn
   };
 }
 
-export function resolveDialTarget({ store, tenantId, to, eigeneE164 }: { store: Speicher; tenantId: string; to: string; eigeneE164: string | undefined }): string {
-  const homeCountry = homeCountryCode(
-    [store.tenantPrivateNumber(tenantId), eigeneE164],
-    store.tenantGeo(tenantId).country,
-  );
+export function resolveDialTarget({ kunde, to, eigeneE164 }: { kunde: KundeLesung; to: string; eigeneE164: string | undefined }): string {
+  const homeCountry = homeCountryCode([kunde.privateNumber, eigeneE164], kunde.country);
   return normalizeDialTarget(to, homeCountry);
 }
 
@@ -252,17 +254,18 @@ export function makeOutboundGates({
         : Math.min(config.safety.maxCallsPerHour, profile.maxCallsPerHour);
     return (await zaehle(hourWindowStart(), { tenantId })) >= limit;
   }
-  function ownNumberExempt(tenantId: string, to: string) {
+  function ownNumberExempt(tenantId: string, to: string, kunde: KundeLesung) {
     return ownerSelfCallGranted({
       to,
-      ownNumber: () => store.tenantPrivateNumber(tenantId),
+      ownNumber: () => kunde.privateNumber,
       tenantId,
       enabled: config.voice.ownerSelfCallEnabled,
       allowedTenantIds: config.voice.ownerSelfCallTenantIds,
     });
   }
-  async function perTargetCapReached(tenantId: string, to: string, zaehle: Zaehlfunktion) {
-    if (ownNumberExempt(tenantId, to)) return false;
+  async function perTargetCapReached(ziel: { tenantId: string; to: string; kunde: KundeLesung }, zaehle: Zaehlfunktion) {
+    const { tenantId, to, kunde } = ziel;
+    if (ownNumberExempt(tenantId, to, kunde)) return false;
     return (
       (await zaehle(perTargetWindowStart(), { tenantId, to })) >=
       config.safety.perTargetCallCap
@@ -308,10 +311,10 @@ export function makeOutboundGates({
   }
 
   async function callQuotaError(to: string, caller: Aufrufer, zaehle: Zaehlfunktion): Promise<Fehlschlag | null> {
-    const { profile, tenantId } = caller;
+    const { profile, tenantId, ctx } = caller;
     if (await tenantHourReached(profile, tenantId, zaehle))
       return { status: 429, grund: "stundenlimit" };
-    if (await perTargetCapReached(tenantId, to, zaehle))
+    if (await perTargetCapReached({ tenantId, to, kunde: ctx.kunde }, zaehle))
       return { status: 429, grund: "ziel_limit" };
     return null;
   }
@@ -348,7 +351,7 @@ export function makeOutboundGates({
     const foreign = foreignOriginOnHomeCall({
       to: ctx.to,
       fromNumber: ctx.fromNumber,
-      tenantCountry: store.tenantGeo(ctx.tenantId).country,
+      tenantCountry: ctx.kunde.country,
     });
     if (!foreign) return null;
     return {
@@ -398,13 +401,19 @@ export function makeOutboundGates({
       },
     },
     {
+      name: "kunde_lesen",
+      async run(ctx) {
+        ctx.kunde = await store.kunde(ctx.tenantId);
+        return null;
+      },
+    },
+    {
       name: "normalize_target",
       async run(ctx) {
         const eigene = await store.aktiveNummerVon(ctx.tenantId);
         eigeneNummern.set(ctx, eigene);
         ctx.to = resolveDialTarget({
-          store,
-          tenantId: ctx.tenantId,
+          kunde: ctx.kunde,
           to: ctx.to,
           eigeneE164: eigene?.e164,
         });
@@ -433,8 +442,7 @@ export function makeOutboundGates({
     {
       name: "owner_name",
       run(ctx) {
-        ctx.ownerName = store.tenantContext(ctx.tenantId).ownerName;
-        if (ctx.ownerName) return null;
+        if (ctx.kunde.ownerName) return null;
         return deny(
           403,
           { error: "keine_identitaet" },
@@ -445,7 +453,7 @@ export function makeOutboundGates({
     {
       name: "resolve_profile",
       run(ctx) {
-        ctx.profile = store.resolveProfile(ctx.tenantId);
+        ctx.profile = resolveProfileFrom(ctx.tenantId, ctx.kunde.profile);
         return null;
       },
     },
