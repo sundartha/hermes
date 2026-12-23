@@ -11,7 +11,7 @@ import {
   revokedCategories,
   shouldPrompt,
 } from "../../apps/web/src/scripts/consent-core.js";
-import { COOKIE_CONSENT_PATH, parseConsentRecord } from "../../src/cookie-consent-log.js";
+import { mitCookieProtokoll } from "../helpers/cookie-consent-dienst.js";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const NOW = new Date("2026-09-25T12:00:00.000Z");
@@ -47,15 +47,9 @@ test("buildConsent: Altbestand ohne Kennung bekommt beim naechsten Entscheiden e
   );
 });
 
-test("logPayload: genau vier Felder - und genau die, die der Gateway annimmt", () => {
+test("logPayload: genau vier Felder", () => {
   const payload = logPayload(consentWith({ statistics: true }));
   assert.deepEqual(Object.keys(payload).sort(), ["id", "marketing", "statistics", "version"]);
-  assert.deepEqual(parseConsentRecord(JSON.stringify(payload)), {
-    consentId: ID,
-    version: CONSENT_VERSION,
-    statistics: true,
-    marketing: false,
-  });
 });
 
 test("revokedCategories: nur, was vorher erlaubt war und jetzt nicht mehr", () => {
@@ -104,10 +98,19 @@ const gatewayOrigin = webService.match(
   /key:\s*PUBLIC_GATEWAY_URL[\s\S]*?value:\s*"?(https:\/\/[^"\s]+)"?/,
 )[1];
 
-test("routes.js: COOKIE_CONSENT_URL zeigt auf COOKIE_CONSENT_PATH des Gateways", async () => {
+test("Die Website schickt die Entscheidung an eine Adresse des Gateways, die sie annimmt und richtig speichert", async () => {
   process.env.PUBLIC_GATEWAY_URL = gatewayOrigin;
   const { COOKIE_CONSENT_URL } = await import("../../apps/web/src/lib/routes.js");
-  assert.equal(COOKIE_CONSENT_URL, `${gatewayOrigin}${COOKIE_CONSENT_PATH}`);
+  const ziel = new URL(COOKIE_CONSENT_URL);
+  assert.equal(ziel.origin, gatewayOrigin);
+  await mitCookieProtokoll(async ({ sende, zeilen }) => {
+    const body = JSON.stringify(logPayload(consentWith({ statistics: true })));
+    const antwort = await sende({ pfad: ziel.pathname, body, origin: "https://sundartha.com" });
+    assert.equal(antwort.status, 204);
+    assert.deepEqual(await zeilen(), [
+      { consent_id: ID, version: CONSENT_VERSION, statistics: true, marketing: false, site: "sundartha.com" },
+    ]);
+  });
 });
 
 test("render.yaml: CSP der Static Site erlaubt den Beacon an den Gateway (connect-src)", () => {

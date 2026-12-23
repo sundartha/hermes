@@ -15,7 +15,7 @@ import {
   ALERT_CHANNEL_FINDING,
   BOOTSTRAP_HEAL,
 } from "../../src/boot-guard.ts";
-import { createPortalRunner } from "../../src/portal-pool.js";
+import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 
