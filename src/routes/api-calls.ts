@@ -21,7 +21,6 @@ import {
 import {
   E164_FORMAT_ERROR,
   isTrunkZeroFormatError,
-  klammerImSprechtextAblehnung,
   leitungsplatzAblehnung,
   runOutboundGates,
   type KundeLesung,
@@ -82,11 +81,6 @@ const vorabBriefing: (args: {
   tenantId: string | undefined;
   callId: string;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
-const hatKlammerImSprechtext: (anfrage: {
-  ownerName: string | null | undefined;
-  firstName: string | null | undefined;
-  language: string | undefined;
-}) => boolean = elevenlabsOutbound().anrufSprechtextHatKlammer;
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {
@@ -848,19 +842,8 @@ interface Anlage {
   vorlauf: Vorlauf;
 }
 
-async function pruefeSperren(werk: Werk, { req, res, ctx, eingabe }: Anlage): Promise<GatesBestanden | null> {
-  const { outboundGates, tenant } = werk;
-  const language = eingabe.requestedLanguage;
-  const klammerTor: Tor<Kontext, OffeneAblehnung> = {
-    name: "klammer_im_sprechtext",
-    run: (anfrage) =>
-      hatKlammerImSprechtext({ ownerName: anfrage.kunde?.ownerName, firstName: anfrage.kunde?.firstName, language })
-        ? klammerImSprechtextAblehnung({ ctx: anfrage, tenantId: tenant.requestTenant(req) })
-        : null,
-  };
-  const kundeAb = outboundGates.findIndex((tor) => tor.name === "kunde_lesen") + 1;
-  const gates = [...outboundGates.slice(0, kundeAb), klammerTor, ...outboundGates.slice(kundeAb)];
-  const ergebnis = await torePruefen({ gates, ctx });
+async function pruefeSperren(werk: Werk, { req, res, ctx }: Anlage): Promise<GatesBestanden | null> {
+  const ergebnis = await torePruefen({ gates: werk.outboundGates, ctx });
   if (ergebnis instanceof GatesBestanden) return ergebnis;
   lehneAb(werk, { denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
   return null;
