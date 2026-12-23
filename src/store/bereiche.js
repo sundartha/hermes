@@ -147,6 +147,13 @@ function gleicheAn(liste, neu, alsGelesen) {
   alsGelesen(neu);
 }
 
+function gleicheNummerAn(speicher, nummer) {
+  if (!nummer) return;
+  const zustand = speicher.load();
+  if (!zustand.tenants.some(({ id }) => id === nummer.tenantId)) return;
+  gleicheAn(zustand.numbers, nummer, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+}
+
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
   const kandidaten = [];
   for (const { job, nummer, instanz } of await sql.offene()) {
@@ -178,6 +185,8 @@ function nummernBereich(speicher) {
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+    trunkBelegSetzen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegSetzen(eingabe)),
+    trunkBelegLoeschen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegLoeschen(eingabe)),
   };
 }
 
