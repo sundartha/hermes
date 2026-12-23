@@ -5,6 +5,7 @@ import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
@@ -23,7 +24,6 @@ const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl F
 
 const MANDANT_AKTIONSPUNKTE_SQL = `WITH weg AS (DELETE FROM action_item WHERE tenant_id = $1 RETURNING id) SELECT count(*)::int AS anzahl FROM weg`;
 
-const MANDANTEN_SQL = `SELECT id FROM tenant`;
 const ANZAHL = (cte) => `WITH weg AS (${cte}) SELECT count(*)::int AS anzahl FROM weg`;
 const MANDANT_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 RETURNING id`);
 const ABGELAUFEN = `ended_at IS NOT NULL AND ended_at < $2 COLLATE "C"`;
@@ -144,27 +144,38 @@ async function mandantPostfachLoeschen(verbindung, tenantId) {
   return { actionItems: aktionspunkte[0].anzahl, notifications: meldungen[0].anzahl };
 }
 
-async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
+const FRIST = (spalte) => `anruf_frist_lesbar(${spalte}, '-infinity')`;
+const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
+  SELECT ${FRIST("ended_at")} AS ab FROM call WHERE status <> 'active' AND ended_at IS NOT NULL
+  UNION ALL SELECT ${FRIST("created_at")} FROM action_item WHERE done = true
+  UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
+const NAECHSTES_DIAGNOSE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call
+  WHERE diagnostic = true AND ended_at IS NOT NULL AND (EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id) OR ended_at >= $3 COLLATE "C")`;
+const NAECHSTES_BELEGE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call WHERE ended_at IS NOT NULL AND result ? 'evidence'`;
+
+async function aufbewahrenJeMandant(runner, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
   const summe = { calls: 0, actionItems: 0, notifications: 0, diagnosticTranscripts: 0, resultEvidence: 0, kennungen: [] };
-  const grenzen = [GRENZE(retentionDays), GRENZE(diagnosticRetentionDays), GRENZE(evidenceRetentionDays)];
-  const { rows: mandanten } = await client.query(MANDANTEN_SQL);
-  for (const { id } of mandanten) {
-    await imMandantenArbeit(client, { tenantId: id }, async () => {
-      const zaehle = async (sql, grenze) => {
-        const { rows } = await client.query(sql, [id, grenze]);
-        return rows[0].anzahl;
-      };
-      if (retentionDays > 0) summe.actionItems += await zaehle(AUFBEWAHREN_AKTIONSPUNKTE_SQL, grenzen[0]);
-      if (retentionDays > 0) {
-        const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, [id, grenzen[0]]);
-        summe.calls += rows.length;
-        summe.kennungen.push(...rows.map((zeile) => zeile.id));
-      }
-      if (retentionDays > 0) summe.notifications += await zaehle(AUFBEWAHREN_MELDUNGEN_SQL, grenzen[0]);
-      summe.diagnosticTranscripts += await zaehle(AUFBEWAHREN_DIAGNOSE_SQL, grenzen[1]);
-      summe.resultEvidence += await zaehle(AUFBEWAHREN_BELEGE_SQL, grenzen[2]);
+  const lauf = ({ art, grenze, naechstesSql, werte }, arbeit) =>
+    jeMandantMitArbeit(runner, { art, bis: grenze, naechstesSql, werte, arbeit: (client, id) => arbeit(client, [id, grenze]) });
+  const zaehle = async (client, sql, werte) => {
+    const { rows } = await client.query(sql, werte);
+    return rows[0].anzahl;
+  };
+  if (retentionDays > 0) {
+    await lauf({ art: "aufbewahren", grenze: GRENZE(retentionDays), naechstesSql: NAECHSTES_AUFBEWAHREN_SQL }, async (client, werte) => {
+      summe.actionItems += await zaehle(client, AUFBEWAHREN_AKTIONSPUNKTE_SQL, werte);
+      const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, werte);
+      summe.calls += rows.length;
+      summe.kennungen.push(...rows.map((zeile) => zeile.id));
+      summe.notifications += await zaehle(client, AUFBEWAHREN_MELDUNGEN_SQL, werte);
     });
   }
+  await lauf({ art: "diagnose", grenze: GRENZE(diagnosticRetentionDays), naechstesSql: NAECHSTES_DIAGNOSE_SQL, werte: [GRENZE(diagnosticRetentionDays)] }, async (client, werte) => {
+    summe.diagnosticTranscripts += await zaehle(client, AUFBEWAHREN_DIAGNOSE_SQL, werte);
+  });
+  await lauf({ art: "belege", grenze: GRENZE(evidenceRetentionDays), naechstesSql: NAECHSTES_BELEGE_SQL }, async (client, werte) => {
+    summe.resultEvidence += await zaehle(client, AUFBEWAHREN_BELEGE_SQL, werte);
+  });
   return summe;
 }
 
@@ -184,7 +195,7 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke }) {
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -252,9 +263,10 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
           return zaehlung;
         }),
       ),
-    aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant(client, fristen)),
-    gedaechtnis: async (state, tenantId, e164) => {
-      if (!ops.callMemoryAllowed(state, tenantId, e164)) return [];
+    aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
+    gedaechtnis: async (tenantId, e164) => {
+      const { settings } = await kundeOderRueckfall(tenantId);
+      if (!ops.callMemoryAllowed(settings, e164)) return [];
       const gelesen = await runner
         .withClient((client) => imMandanten(client, tenantId, [GEDAECHTNIS_SQL, [tenantId, e164]]))
         .catch((err) => {

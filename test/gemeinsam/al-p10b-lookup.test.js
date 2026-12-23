@@ -126,20 +126,20 @@ after(async () => {
 test("AL-P10b-5: jeder einzelne Faktor ist fail-closed (Secret, Tenant-Recht, Kontext-Kanal)", async () => {
   const call = await store.leseCall("call_alp10b_5");
   await withConfig("exaApiKey", "", async () => {
-    assert.equal(inCall.lookupAvailableFor(call), false, "ohne Secret aktiv");
+    assert.equal(await inCall.lookupAvailableFor(call), false, "ohne Secret aktiv");
   });
   await withConfig("assistantContextEnabled", false, async () => {
-    assert.equal(inCall.lookupAvailableFor(call), false, "ohne HINTERGRUND-Kanal aktiv");
+    assert.equal(await inCall.lookupAvailableFor(call), false, "ohne HINTERGRUND-Kanal aktiv");
   });
   const originalTenant = call.tenantId;
   call.tenantId = "tenant_ohne_recht";
   try {
-    assert.equal(inCall.lookupAvailableFor(call), false, "ohne Tenant-Recht aktiv");
+    assert.equal(await inCall.lookupAvailableFor(call), false, "ohne Tenant-Recht aktiv");
   } finally {
     call.tenantId = originalTenant;
   }
   const ended = { ...call, status: "completed" };
-  assert.equal(inCall.lookupAvailableFor(ended), false, "beendeter Call aktiv");
+  assert.equal(await inCall.lookupAvailableFor(ended), false, "beendeter Call aktiv");
 });
 
 const EXA_REQUEST_PRICE_CENTS = 0.7;
@@ -158,16 +158,16 @@ test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kan
   const call = await store.leseCall("call_alp10b_6");
   assert.equal(call.direction, "outbound");
   assert.equal(call.status, "active");
-  assert.notEqual(inCall.lookupProviderFor(call), null, "alle Faktoren an");
+  assert.notEqual(await inCall.lookupProviderFor(call), null, "alle Faktoren an");
   await withConfig("lookupEnabled", false, async () => {
     assert.equal(config.tenancy.assistantContextEnabled, true);
-    assert.equal(inCall.lookupProviderFor(call), null, "ohne lookupEnabled");
+    assert.equal(await inCall.lookupProviderFor(call), null, "ohne lookupEnabled");
   });
   await withConfig("assistantContextEnabled", false, async () => {
     assert.equal(config.research.lookupEnabled, true);
-    assert.equal(inCall.lookupProviderFor(call), null, "ohne Kontext-Kanal");
+    assert.equal(await inCall.lookupProviderFor(call), null, "ohne Kontext-Kanal");
   });
-  assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
+  assert.notEqual(await inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
 });
 
 test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles andere passt", async () => {
@@ -176,14 +176,14 @@ test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles ande
   assert.equal(call.status, "active");
   assert.equal(config.research.lookupEnabled, true);
   assert.equal(config.tenancy.assistantContextEnabled, true);
-  assert.notEqual(inCall.lookupProviderFor(call), null, "Kontrolle mit lookupEnabled an");
+  assert.notEqual(await inCall.lookupProviderFor(call), null, "Kontrolle mit lookupEnabled an");
   await withConfig("lookupEnabled", false, async () => {
     assert.equal(config.tenancy.assistantContextEnabled, true);
-    assert.equal(inCall.lookupProviderFor(call), null, "nur lookupEnabled aus");
+    assert.equal(await inCall.lookupProviderFor(call), null, "nur lookupEnabled aus");
   });
   await withConfig("assistantContextEnabled", false, async () => {
     assert.equal(config.research.lookupEnabled, true);
-    assert.equal(inCall.lookupProviderFor(call), null, "nur assistantContextEnabled aus");
+    assert.equal(await inCall.lookupProviderFor(call), null, "nur assistantContextEnabled aus");
   });
-  assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
+  assert.notEqual(await inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
 });

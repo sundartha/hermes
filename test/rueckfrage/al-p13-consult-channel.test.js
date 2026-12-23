@@ -501,8 +501,8 @@ test("AL-P13-19: eine praeparierte Antwort erreicht NUR den HINTERGRUND-Block", 
     language: "de",
   });
   const before = {
-    prompt: claude.systemPrompt(call),
-    disclosure: claude.disclosureSentence(call),
+    prompt: await claude.systemPrompt(call),
+    disclosure: await claude.disclosureSentence(call),
     to: call.to,
     goal: call.goal,
     mandate: JSON.stringify(call.mandate),
@@ -512,11 +512,11 @@ test("AL-P13-19: eine praeparierte Antwort erreicht NUR den HINTERGRUND-Block", 
   assert.equal(r.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
 
   const gelesen = await store.leseCall(call.id);
-  const after = claude.systemPrompt(gelesen);
+  const after = await claude.systemPrompt(gelesen);
   assert.ok(after.includes(INJECTION), "der Text steht im Prompt (als HINTERGRUND)");
   const background = after.slice(after.indexOf(INJECTION) - 400, after.indexOf(INJECTION));
   assert.match(background, /HINTERGRUND/, "und zwar ausschliesslich in dieser Sektion");
-  assert.equal(claude.disclosureSentence(gelesen), before.disclosure);
+  assert.equal(await claude.disclosureSentence(gelesen), before.disclosure);
   assert.equal(gelesen.to, before.to);
   assert.equal(gelesen.goal, before.goal);
   assert.equal(JSON.stringify(gelesen.mandate), before.mandate);

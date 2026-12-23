@@ -2,6 +2,8 @@ import express from "express";
 import * as ops from "../../src/store/state-ops.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
+import { kundeAusZustand } from "../helpers.js";
 
 function makeHarnessConfig() {
   return {
@@ -24,8 +26,8 @@ function makeHarnessStore(state) {
     createCall: (input) => ops.createCall(state, input),
     persistCall: async () => {},
     markAnswered: (callId) => ops.markAnswered(state, callId),
-    tenantContext: (tenantId) => ops.tenantContext(state, "", tenantId),
-    tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(state, tenantId),
+    tenantContext: (tenantId) => kundenkontextAusZustand(state, tenantId),
+    tenantPrivateNumber: (tenantId) => kundeAusZustand(state, tenantId).privateNumber,
     addTranscript: (callId, role, text) => ops.addTranscript(state, callId, role, text),
     getCall: (id) => ops.getCall(state, id),
     anrufHierBewacht: (id) => ops.getCall(state, id)?.status === "active",

@@ -1,3 +1,5 @@
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
+
 const ABHAENGIGKEITEN_OHNE_BELANG = [
   "callFinish lifecycle provisioning ttsStore directiveSynth voiceRender messaging",
   "elevenLabsOutbound inboundBridges consultDelivery durableAuditFor",
@@ -27,6 +29,7 @@ async function stummGebaut(abhaengigkeiten) {
 export async function appOhneAbhaengigkeiten(t, abhaengigkeiten) {
   const app = await stummGebaut({
     ...Object.fromEntries(ABHAENGIGKEITEN_OHNE_BELANG.map((name) => [name, leererDienst])),
+    mandantAufloesen: kundeKommtVomTestSelbst,
     ...abhaengigkeiten,
   });
   const server = await new Promise((fertig) => {

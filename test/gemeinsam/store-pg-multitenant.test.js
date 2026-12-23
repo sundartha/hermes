@@ -47,7 +47,6 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
 
   const iso1 = "2030-02-01T10:00:00.000Z";
   const iso2 = "2030-02-01T11:00:00.000Z";
-  ops.trackUsage(s, TENANT_B, tokensOf(1_000_000, 0), PRICES);
   s.numbers.push({
     id: "num_b",
     e164: "+49999000111",
@@ -59,6 +58,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
 
   await store.save();
   await store.drainFlushes();
+  await store.trackUsage(TENANT_B, tokensOf(1_000_000, 0), PRICES);
 
   const cb = store.createCall({
     direction: "inbound",
@@ -91,8 +91,8 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
     ["B-Termin"],
   );
   assert.deepEqual(await r.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
-  assert.equal(rs.usage[TENANT_B].inputTokens, 1_000_000);
-  assert.equal(rs.usage[BOOTSTRAP_TENANT_ID].inputTokens, 0);
+  assert.equal((await r.usageOf(TENANT_B)).inputTokens, 1_000_000);
+  assert.equal((await r.usageOf(BOOTSTRAP_TENANT_ID)).inputTokens, 0);
   assert.equal((await r.numberRecordByE164("+49999000111"))?.tenantId ?? null, TENANT_B);
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).ownerName, "Maria");
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
@@ -122,7 +122,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.ok((await r.exportTenantDataGelesen(TENANT_B)).notifications.some((n) => n.callId === cb.id && n.title === "B-Notif"));
 
   assert.equal("undefined" in rs.settings, false);
-  assert.equal("undefined" in rs.usage, false);
+  assert.equal((await r.usageOf("undefined")).inputTokens, 0, "kein Verbrauch unter dem Kunden undefined");
 });
 
 test("P2b: setTenantIdentityIfAbsent persistiert ownerName auf einem bestehenden Tenant (pg-Round-Trip)", async () => {
@@ -138,7 +138,7 @@ test("P2b: setTenantIdentityIfAbsent persistiert ownerName auf einem bestehenden
   await store.drainFlushes();
   const r = await reopen(db);
   assert.equal(
-    r.tenantContext("t_web").ownerName,
+    (await r.tenantContext("t_web")).ownerName,
     "Web User",
     "ownerName round-trippt durch Postgres -> Outbound-Identitaets-Gate passiert",
   );

@@ -8,7 +8,7 @@ export {
 } from "../telephony/call-termination.ts";
 export { makeCallFinish } from "../telephony/call-finish.ts";
 export { reattachActiveCall } from "../telephony/reattach.ts";
-export { erzeugeTexte } from "./texte-erzeugen.ts";
+export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
 export { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
 export { ergebnisZustand, terminLage } from "../telephony/ergebnis-zustand.ts";

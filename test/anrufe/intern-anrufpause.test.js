@@ -17,6 +17,7 @@ import {
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -299,6 +300,7 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
     ...Object.fromEntries(STANDIN_NAMEN.map((name) => [name, standIn])),
     config,
     store: speicher,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     audit: () => {},
   };
   const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)))).app);
@@ -392,10 +394,6 @@ function tenantListe() {
   const stand = speicher.load();
   stand.tenants ??= [];
   return stand.tenants;
-}
-
-function legeTenantAn(tenant) {
-  tenantListe().push(tenant);
 }
 
 function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn = false } = {}) {
@@ -523,7 +521,7 @@ test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit der Ken
 test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 je Grund", async () => {
   for (const [grund, nummern, erwartet] of ONBOARD_ABLEHNUNGEN) {
     const tenantId = `t_fehlerantwort_nie1_${grund}`;
-    if (grund === "tenant_inactive") legeTenantAn({ id: tenantId, status: "closed" });
+    if (grund === "tenant_inactive") await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'closed')", [tenantId]);
     const { router } = onboardRouten({ nummern });
     const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
     assert.deepEqual(

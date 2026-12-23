@@ -220,6 +220,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     callQuotaDenial,
     requestTenant,
     requireTenant,
+    mandantAufloesen,
     consultDelivery,
     elevenLabsOutbound,
     anrufstartVerdrahtung,
@@ -233,6 +234,8 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     abrechnungsverfolgung,
   } = deps;
   const { terminateAndBillCall } = abrechnungsverfolgung;
+
+  app.use("/api", mandantAufloesen);
 
 
   app.use(
@@ -301,7 +304,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   app.use(makeDeployInfoRoutes({ config, operatorAuth }));
 
   app.use(
-    makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyParsers: mcpBodyParsers, texte }),
+    makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers: mcpBodyParsers, texte }),
   );
 }
 

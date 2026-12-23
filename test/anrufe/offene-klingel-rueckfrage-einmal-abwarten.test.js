@@ -44,6 +44,10 @@ const gespraechVon = (callId) => `conv_${callId}`;
 const ANRUF_DECKE_OFFENE_KLINGEL = "call_7658_h2_decke_offene_klingel";
 const ANRUF_EINGEHEND_OFFENE_KLINGEL = "call_7658_h2_eingehend_offene_klingel";
 const UNBEKANNTER_ANRUF = "call_7658_h2_unbekannt";
+const ANRUF_OHNE_RUECKFRAGERECHT = "call_8518_klingel_ohne_rueckfragerecht";
+const ANRUF_MIT_RUECKFRAGERECHT = "call_8518_klingel_mit_rueckfragerecht";
+const MANDANT_OHNE_RUECKFRAGERECHT = "tenant_8518_ohne_rueckfragerecht";
+const MANDANT_MIT_RUECKFRAGERECHT = "tenant_8518_mit_rueckfragerecht";
 const BINDUNG_IN_DER_VERGANGENHEIT = "2026-01-01T10:00:00.000Z";
 const KLINGEL_RUECKFRAGE_GESTELLT = "2026-01-01T09:58:00.000Z";
 
@@ -94,8 +98,8 @@ async function oeffneGeseedeteKlingelRueckfragen(srv, anrufe) {
   assert.equal(rows.length, ids.length, "Vorbedingung: die geseedeten Anrufe tragen nach dem Start ihre offene Klingel-Rueckfrage");
 }
 
-async function mitServer(env, lauf, { anrufe = [], usage } = {}) {
-  const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: anrufe });
+async function mitServer(env, lauf, { anrufe = [], usage, mandanten = [], profiles = {} } = {}) {
+  const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }, ...mandanten], calls: anrufe, profiles });
   const srv = await starteHermesAufPglite({ env, seed: usage ? { ...seed, usage } : seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
     await oeffneGeseedeteKlingelRueckfragen(srv, anrufe);
@@ -330,6 +334,37 @@ test("offene Klingel-Rueckfrage bei gerissener Kostendecke und bei eingehendem A
       assert.ok(!rueckfragen[0].openingAwaitedAt, "beim eingehenden Anruf wird nicht gewartet");
     });
   }, { anrufe, usage: gerisseneDecke() });
+});
+
+test("offene Klingel-Rueckfrage bei einem Mandanten, dessen Profil Rueckfragen verbietet", async (ctx) => {
+  const anrufe = [
+    offeneKlingelAm({ id: ANRUF_OHNE_RUECKFRAGERECHT, to: "+4915122349981", tenantId: MANDANT_OHNE_RUECKFRAGERECHT }),
+    offeneKlingelAm({ id: ANRUF_MIT_RUECKFRAGERECHT, to: "+4915122349982", tenantId: MANDANT_MIT_RUECKFRAGERECHT }),
+  ];
+  const mandanten = [
+    { id: MANDANT_OHNE_RUECKFRAGERECHT, status: "active", ownerName: "Ohne Rueckfragen" },
+    { id: MANDANT_MIT_RUECKFRAGERECHT, status: "active", ownerName: "Mit Rueckfragen" },
+  ];
+  const profiles = {
+    [MANDANT_OHNE_RUECKFRAGERECHT]: { allowConsult: false },
+    [MANDANT_MIT_RUECKFRAGERECHT]: { allowConsult: true },
+  };
+  await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_KURZ_MS, imGespraech: false }), async (srv) => {
+    await ctx.test("Gegenprobe: derselbe Aufbau mit Rueckfragerecht im Profil wartet auf die offene Klingel-Rueckfrage", { timeout: ZEITGRENZE_MS }, async () => {
+      assert.equal((await rueckfragenVon(srv, ANRUF_MIT_RUECKFRAGERECHT))[0]?.status, "open", "Vorbedingung: die Klingel-Rueckfrage ist offen");
+      assertFristAbgelaufen(await abruf(srv, { conversationId: gespraechVon(ANRUF_MIT_RUECKFRAGERECHT) }));
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_MIT_RUECKFRAGERECHT);
+      assert.ok(rueckfragen[0].openingAwaitedAt, "mit Rueckfragerecht hat der Abruf auf die Klingel-Rueckfrage gewartet");
+    });
+
+    await ctx.test("ohne Rueckfragerecht im Profil wartet der Abruf nicht auf die offene Klingel-Rueckfrage, sondern wird sofort abgelehnt", { timeout: ZEITGRENZE_MS }, async () => {
+      assert.equal((await rueckfragenVon(srv, ANRUF_OHNE_RUECKFRAGERECHT))[0]?.status, "open", "Vorbedingung: die Klingel-Rueckfrage ist offen");
+      assertWieHeuteAbgelehnt(await abruf(srv, { conversationId: gespraechVon(ANRUF_OHNE_RUECKFRAGERECHT) }));
+      const rueckfragen = await rueckfragenVon(srv, ANRUF_OHNE_RUECKFRAGERECHT);
+      assert.equal(rueckfragen.length, 1, "ohne Rueckfragerecht entsteht keine neue Rueckfrage");
+      assert.ok(!rueckfragen[0].openingAwaitedAt, "ohne Rueckfragerecht wird das einmalige Warten nicht verbraucht");
+    });
+  }, { anrufe, mandanten, profiles });
 });
 
 test("Speicher: ohne Anruf gibt es keine offene Klingel-Rueckfrage, auf die gewartet werden kann", async () => {

@@ -11,12 +11,7 @@ import { fehler, ok } from "../utils/ergebnis.ts";
 import { KYC_OUTBOUND_MIN, tenantIdForSubject } from "../begriffe/mandant.ts";
 import { provisionReason } from "../billing/eingang.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
-import {
-  registerTenant,
-  setTenantGeoImZustand as setTenantGeo,
-  normalizePrivateNumber,
-  requestNumber,
-} from "../store.js";
+import { kaufNummer, normalizePrivateNumber } from "../store.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
 import {
   HTTP_BAD_REQUEST,
@@ -33,6 +28,12 @@ const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,
   tenant_cap: HTTP_CONFLICT,
   global_cap: HTTP_TOO_MANY_REQUESTS,
+};
+
+const ABLEHNUNG_JE_GRUND = {
+  inaktiv: REQUEST_NUMBER_REASON.TENANT_INACTIVE,
+  plattform: GLOBAL_CAP_REASON,
+  mandant: REQUEST_NUMBER_REASON.TENANT_CAP,
 };
 
 const RETRY_REASON_STATUS = {
@@ -94,36 +95,12 @@ function persistFehler(ursache) {
   console.error("[onboard] Persistenz fehlgeschlagen:", ursache.message);
 }
 
-async function mandantAnlegen(store, tenantId, { angaben, geo }) {
-  const gesichert = await store.withStoreLock(() => {
-    const s = store.load();
-    registerTenant(s, tenantId, angaben);
-    setTenantGeo(s, tenantId, geo);
-    store.save();
-    const schreiben = Promise.resolve(store.nummernSichern?.(tenantId, { neuanlageZuruecknehmen: true }));
-    if (angaben.idpSubject) store.stammdatenSchreiben?.(tenantId, ["idpSubject"]);
-    return { schreiben };
-  });
-  await gesichert.schreiben;
-}
-
-async function bucheNummer({ store, config }, tenantId, { numberCountry, ergaenzung }) {
-  const { kaufbild, legeNummerAn, vermerkeKauf } = speicherBereiche(store).nummernkauf;
+async function meldeKundenAn({ store, config }, tenantId, { idpSubject, numberCountry, ergaenzung }) {
   const { maxNumbers, maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
-  const angefragt = requestNumber(await kaufbild(tenantId), {
+  const number = kaufNummer({ tenantId, provider: PROVIDER.TELNYX, country: numberCountry });
+  const gebucht = await speicherBereiche(store).nummernkauf.meldeKundenAn({
     tenantId,
-    provider: PROVIDER.TELNYX,
-    country: numberCountry,
-    maxNumbers,
-    maxNumbersPerTenant,
-  });
-  if (!angefragt.ok) {
-    if (angefragt.fehler === GLOBAL_CAP_REASON) await vermerkeKauf(tenantId, GLOBAL_CAP_REASON);
-    return angefragt;
-  }
-  const { number } = angefragt.wert;
-  const gebucht = await legeNummerAn({
-    tenantId,
+    idpSubject,
     number,
     hoechstens: maxNumbersPerTenant,
     plattformHoechstens: maxNumbers,
@@ -132,9 +109,7 @@ async function bucheNummer({ store, config }, tenantId, { numberCountry, ergaenz
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetztMs()).toISOString() }
       : null,
   });
-  if (gebucht.grund === "mandant") return fehler(REQUEST_NUMBER_REASON.TENANT_CAP);
-  if (gebucht.grund === "plattform") return fehler(GLOBAL_CAP_REASON);
-  return ok({ number });
+  return gebucht.ok ? ok({ number }) : fehler(ABLEHNUNG_JE_GRUND[gebucht.grund]);
 }
 
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
@@ -180,11 +155,17 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     const { sub, tenantId } = identitaet;
     const { firstName, lastName, privateNumber } = koerper;
 
-    const onboardGuardHit = checkSubAlreadyMerged({
-      sub,
-      tenantId,
-      resolveTenant: store.resolveTenant,
-    });
+    let onboardGuardHit;
+    try {
+      onboardGuardHit = await checkSubAlreadyMerged({
+        sub,
+        tenantId,
+        mandantZuAnmeldung: store.mandantZuAnmeldung,
+      });
+    } catch (ursache) {
+      persistFehler(ursache);
+      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
+    }
     if (onboardGuardHit) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=sub_already_merged`);
       return antworteFehler(res, onboardGuardHit.status, onboardGuardHit.error);
@@ -199,17 +180,9 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_private_number");
     }
 
-    try {
-      await mandantAnlegen(store, tenantId, {
-        angaben: { firstName, lastName, privateNumber, idpSubject: sub, country },
-        geo,
-      });
-    } catch (ursache) {
-      persistFehler(ursache);
-      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
-    }
     const ergaenzung = { firstName, lastName, privateNumber: eigeneNummer, ...geo };
-    const gebucht = await bucheNummer({ store, config }, tenantId, { numberCountry, ergaenzung }).catch(persistFehler);
+    const anmeldung = { idpSubject: sub, numberCountry, ergaenzung };
+    const gebucht = await meldeKundenAn({ store, config }, tenantId, anmeldung).catch(persistFehler);
     if (!gebucht) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
     if (!gebucht.ok) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=${gebucht.fehler}`);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { before, mock, test } from "node:test";
+import { before, test } from "node:test";
 
 const MANDANT_BEZAHLT = "t_k9_bezahlt";
 const MANDANT_OHNE = "t_k9_ohne";
@@ -54,7 +54,6 @@ const classifyQueuedProvisioningJobs = (zustand) => ({
   redrive: [],
 });
 
-const warnungstexte = ({ mock: attrappe }) => attrappe.calls.map(({ arguments: argumente }) => argumente[0]).join("\n");
 const auftragImSpeicher = (id) => speicher.load().provisioningJobs.find((job) => job.id === id);
 
 const auftragMitNummer = (tenantId, nummernId, status) => ({
@@ -254,8 +253,7 @@ test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag o
 
 test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die Datenbank", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_ABGLEICH);
-  nummer.status = "active";
-  await speicher.nummernSichern(MANDANT_ABGLEICH);
+  await imMandanten(MANDANT_ABGLEICH, "UPDATE number SET status = 'active' WHERE tenant_id = $1");
   assert.deepEqual((await auftragZeilen(MANDANT_ABGLEICH)).map((zeile) => zeile.status), ["queued"]);
 
   await orchestrator({ provisioner: fakeProvisioner() }).instanz.reconcileOrphanedProvisioning();
@@ -274,7 +272,6 @@ test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt n
 });
 
 const MANDANT_OHNE_EINTRAG = "t_k9_ohne_eintrag";
-const MANDANT_JSON = "t_k9_json";
 
 test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und schreibt sie", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE_EINTRAG);
@@ -298,17 +295,4 @@ test("K9: ohne Auftragseintrag und ohne Nummer endet der Lauf ohne Fehler und oh
   await orchestrator({ provisioner }).kaufen({ id: "num_ohne_nummer" }, auftrag);
 
   assert.deepEqual(provisioner.log, []);
-});
-
-test("K9: ein Speicher ohne nummernSichern schliesst den Auftrag im Abgleich ohne Fehlermeldung", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_JSON);
-  nummer.status = "active";
-  await speicher.nummernSichern(MANDANT_JSON);
-  const fehler = mock.method(console, "error", () => {});
-
-  await orchestrator({ fassade: { ...speicher, nummernSichern: undefined }, provisioner: fakeProvisioner() }).instanz.reconcileOrphanedProvisioning();
-  fehler.mock.restore();
-
-  assert.equal(auftragImSpeicher(auftrag.id).status, "done");
-  assert.doesNotMatch(warnungstexte(fehler), /\[provision-reconcile\] close:/);
 });

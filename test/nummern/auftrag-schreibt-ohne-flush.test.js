@@ -4,7 +4,6 @@ import { before, mock, test } from "node:test";
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
-const WARTENDE_NUMMER = "num_k8_wartend";
 const ANBIETER = "https://telnyx.k8.invalid";
 
 process.env.MAX_NUMBERS = "20";
@@ -47,7 +46,10 @@ const zwischenstandAlsProvisioning = (zeilen) => zeilen.map((z) => (STATUS_EINER
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
-const flushScheitert = () => assert.rejects(speicher.drainFlushes(), /provisioning_job/);
+const flushScheitert = () => {
+  speicher.save();
+  return assert.rejects(speicher.drainFlushes(), /provisioning_job/);
+};
 
 const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
 
@@ -81,10 +83,6 @@ async function bezahlterMandant(tenantId) {
   assert.equal(await speicher.ensureTenant(tenantId), true);
 }
 
-function ungeschriebeneNummer(tenantId, id, status) {
-  speicher.load().numbers.push({ id, tenantId, provider: "telnyx", status, country: "DE" });
-}
-
 async function auftragAnlegenSperren(tenantId) {
   await laufendesHermes().db.exec(`
     CREATE OR REPLACE FUNCTION test_k8_gesperrt() RETURNS trigger LANGUAGE plpgsql
@@ -97,7 +95,6 @@ async function auftragAnlegenSperren(tenantId) {
 test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", async () => {
   const tenantId = "t_k8_onboard";
   await bezahlterMandant(tenantId);
-  ungeschriebeneNummer(tenantId, WARTENDE_NUMMER, "released");
 
   const antwort = await senden("/api/onboard", { tenantId, country: "DE" });
   assert.equal(antwort.status, HTTP_OK, await antwort.clone().text());
@@ -105,10 +102,7 @@ test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und
   await flushScheitert();
 
   assert.equal(jobId, `job_${numberId}`);
-  assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [
-    { id: numberId, status: "provisioning" },
-    { id: WARTENDE_NUMMER, status: "released" },
-  ].sort((a, b) => a.id.localeCompare(b.id)));
+  assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [{ id: numberId, status: "provisioning" }]);
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
   assert.deepEqual(await auftragZeilen(BOOTSTRAP_TENANT_ID), []);
   await flushAbwarten();

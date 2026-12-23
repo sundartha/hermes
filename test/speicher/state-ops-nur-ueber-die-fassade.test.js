@@ -38,9 +38,7 @@ const DOPPELTE_NAMEN = [
 
 const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
   "src/boot.js": ["pendingConsult"],
-  "src/nummern/provision-trigger.ts": ["tenantGeo"],
   "src/anrufe/routen/api-calls.ts": ["newId"],
-  "src/routes/api-onboard.js": ["setTenantGeo"],
 };
 
 const karte = JSON.parse(readFileSync(path.join(ROOT, "tools/bausteine.json"), "utf8"));

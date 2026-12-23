@@ -30,7 +30,7 @@ function zustandsSpeicher(state) {
     load: () => state,
     save: () => {},
     withStoreLock: (fn) => Promise.resolve().then(fn),
-    resolveTenant: (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
+    mandantZuAnmeldung: async (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
   };
 }
 

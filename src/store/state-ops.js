@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import {
   defaultSettingsMap,
-  emptyUsageMap,
 } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
@@ -33,7 +32,7 @@ export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant } from "./zustand/mandant.ts";
-export { tenantContext, registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
+export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   seedBootstrapIdpSubject,
   canTransitionNumber,
@@ -58,24 +57,17 @@ export {
   tenantExists,
   normalizePrivateNumber,
   setPrivateNumber,
-  tenantPrivateNumber,
   setTenantGeo,
   tenantGeo,
-  tenantTimezone,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 import {
   bumpPlatformTtsQuota,
-  tokenNutzungBuchen,
-  kostenCentsBuchen,
 } from "./zustand/nutzung.js";
 export {
   tokenCostMicroCents,
   aiCostCents,
   laterMonotonicKey,
-  usageFor,
-  usageOf,
-  globalUsageTotals,
   inputTokensOf,
   baueUsageEvent,
   recordCallCostEvidence,
@@ -93,8 +85,6 @@ export {
   settingsFor,
   updateSettings,
   resolveProfile,
-  bindSubToTenant,
-  resolveTenant,
   listProfiles,
   setProfile,
   deleteProfile,
@@ -103,6 +93,7 @@ export {
   tenantHasLiveNumber,
   startnummer,
   requestNumber,
+  kaufNummer,
   platformNumberBindings,
   openPlatformBindingByPurpose,
   numberBusyReason,
@@ -153,7 +144,6 @@ export function makeDefaultState() {
   return {
     settings: defaultSettingsMap(),
     calls: [],
-    usage: emptyUsageMap(),
     profiles: {},
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
     numbers: [],
@@ -162,7 +152,6 @@ export function makeDefaultState() {
     provisioningJobs: [],
     callCostEvidence: [],
     reservations: {},
-    subIndex: {},
   };
 }
 
@@ -175,8 +164,7 @@ function ownerMarkierungen({ calleeIsOwner, callerIsOwner }) {
   return { calleeIsOwner: calleeIsOwner === true, callerIsOwner: callerIsOwner === true };
 }
 
-export function createCall(
-  s,
+export function neuerAnruf(
   {
     direction,
     from,
@@ -199,7 +187,7 @@ export function createCall(
     callerIsOwner, instanz, id,
   },
 ) {
-  const call = {
+  return {
     id: id || newId("call"),
     streamToken: crypto.randomBytes(16).toString("hex"),
     twilioSid: twilioSid || null,
@@ -266,6 +254,10 @@ export function createCall(
     webhookAnchors: [],
     actionItemIds: [],
   };
+}
+
+export function createCall(s, felder) {
+  const call = neuerAnruf(felder);
   s.calls.unshift(call);
   return call;
 }
@@ -906,8 +898,8 @@ export function activeCallsFor(state, tenantId) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
 }
 
-export function callMemoryAllowed(state, tenantId, e164) {
-  return Boolean(e164) && settingsFor(state, tenantId).allowCallMemory === true;
+export function callMemoryAllowed(settings, e164) {
+  return Boolean(e164) && settings.allowCallMemory === true;
 }
 
 function memoryCandidates(state, tenantId, e164) {
@@ -923,7 +915,7 @@ export function memoryEntries(calls) {
 }
 
 export function counterpartyMemory(state, tenantId, e164) {
-  if (!callMemoryAllowed(state, tenantId, e164)) return [];
+  if (!callMemoryAllowed(settingsFor(state, tenantId), e164)) return [];
   return memoryEntries(memoryCandidates(state, tenantId, e164));
 }
 
@@ -945,14 +937,6 @@ export function actionItemKey(text) {
 
 export function markProvisioningJob(state, jobId, status, lastError) {
   return provisioningJobMarkieren(state, jobId, { status, lastError });
-}
-
-export function trackUsage(state, tenantId, tokens, cfg, nowIso) {
-  return tokenNutzungBuchen(state, { tenantId, tokens, cfg, nowIso });
-}
-
-export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
-  return kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle: "addResearchFeeCostCents" });
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

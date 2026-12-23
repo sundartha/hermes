@@ -12,7 +12,7 @@ const { KOSTENPROFIL } = await import("../../src/begriffe/kostenarten.ts");
 const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs.ts");
 const { H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_BINDUNGS_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
-const { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, nutzungAuffrischenVon } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } = await import("../pg-helpers.js");
 
 const HTTP_NOT_FOUND = 404;
 const KONVERSATION = "conv_5271_consult";
@@ -88,7 +88,6 @@ test("5271-4: der Consult-Webhook antwortet 404, wenn der Anruf beim Lesen der l
   const gefragt = [];
   const store = Object.assign(Object.create(a), {
     resolveProfile: () => ({ allowConsult: true, allowLookup: true }),
-    nutzungAuffrischen: (tenantId) => nutzungAuffrischenVon(a.load(), tenantId),
   });
   const router = makeElevenLabsWebhookRoutes({
     store,

@@ -23,7 +23,7 @@ const MANDANTENBEREICHE = Object.freeze({
 
 const KALENDERTABELLE = { tabelle: "calendar_event", konflikt: "id", spalten: { start: "starts_at", end: "ends_at" } };
 
-const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "reservations", "platformTtsUsage", "platformNumberUse"]);
+const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "usage", "reservations", "platformNumberUse"]);
 
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
 
@@ -171,6 +171,11 @@ async function leseKalender(speicher, mandanten) {
   return Object.fromEntries(eintraege);
 }
 
+async function leseVerbrauch(speicher, mandanten) {
+  const eintraege = await Promise.all(mandanten.map(async ({ id }) => [id, await speicher.usageOf(id)]));
+  return Object.fromEntries(eintraege);
+}
+
 const AUFGABEN_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at AS "createdAt" FROM action_item ORDER BY seq DESC`;
 
 const MELDUNGEN_SQL = `SELECT id, title, body, call_id AS "callId", reason, at FROM notification ORDER BY seq DESC`;
@@ -199,6 +204,7 @@ export async function leseBestand(abzug) {
     const outageAlerts = await markenLesen(abzug);
     const gelesen = Object.entries({ ...zustand, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
+    gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {
     await abzug.close();

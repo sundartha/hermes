@@ -102,7 +102,6 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
     resolveProfile: () => ({ allowConsult: true }),
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
-    nutzungAuffrischen: async () => true,
     liveBudgetExceeded: () => false,
   };
   return { state, store, cleanup: () => timers.forEach(clearTimeout) };

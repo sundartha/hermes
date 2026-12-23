@@ -83,13 +83,51 @@ function anbieter() {
   return stand;
 }
 
+function elevenlabs() {
+  const stand = { registrierungen: [], leitungen: [], beiRegistrierung: async () => {}, beiLeitung: async () => {} };
+  stand.sipRegistrar = {
+    ensureRegistration: async () => {
+      const [vorhanden] = stand.registrierungen;
+      if (vorhanden) return { phoneNumberId: vorhanden, angelegt: false };
+      await stand.beiRegistrierung();
+      const phoneNumberId = `phnum_${stand.registrierungen.length + 1}`;
+      stand.registrierungen.push(phoneNumberId);
+      return { phoneNumberId, angelegt: true };
+    },
+  };
+  stand.inboundTrunkSchreiber = {
+    zugangFp: "fp_zwei_server",
+    ensureInboundTrunk: async ({ providerAgentPhoneNumberId }) => {
+      stand.leitungen.push(providerAgentPhoneNumberId);
+      await stand.beiLeitung();
+      return "belegt";
+    },
+  };
+  return stand;
+}
+
+const kaufMitElevenlabs = ({ sipRegistrar, inboundTrunkSchreiber }) => (nummernkauf, auftrag, deps) =>
+  handleProvisionJob(nummernkauf, auftrag, { ...deps, sipRegistrar, inboundTrunkSchreiber });
+
 function warteschlange(stoerung) {
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const enqueue = async (...auftrag) => {
     if (stoerung.warteschlange) throw new Error("Warteschlange antwortet nicht");
     return queue.enqueue(...auftrag);
   };
-  return { ...queue, enqueue };
+  const gescheitert = [];
+  const drain = (handler, ...rest) =>
+    queue.drain(async (auftrag) => {
+      try {
+        return await handler(auftrag);
+      } catch (fehler) {
+        gescheitert.push(auftrag);
+        throw fehler;
+      }
+    }, ...rest);
+  const stelleGescheiterteErneutZu = () => Promise.all(gescheitert.splice(0).map((auftrag) => enqueue(auftrag)));
+  const gescheiterte = () => gescheitert.length;
+  return { ...queue, enqueue, drain, stelleGescheiterteErneutZu, gescheiterte };
 }
 
 const ohneMiete = () => ({
@@ -142,7 +180,7 @@ function abfrageMitEingriffen(db) {
   return { stoerung, eingriff, query };
 }
 
-export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, mitMiete = false } = {}) {
+export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, mitMiete = false, mitElevenlabs = false } = {}) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
   const db = await pgliteAlsRolleOhneSuperuser();
   const allein = nacheinander();
@@ -154,20 +192,22 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
   await makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit(db)) }).init();
   await imMandanten(MANDANT, () => db.query("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, 'active', 'card', 'US')", [MANDANT]));
   const telnyx = anbieter();
+  const el = elevenlabs();
 
   async function server() {
     const { stoerung, eingriff, query } = abfrageMitEingriffen(db);
     const store = makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit({ query, exec: (sql) => db.exec(sql) })) });
     await store.init();
     const config = konfiguration({ maxNumbers, provisioningEnabled });
+    const queue = warteschlange(stoerung);
     const orchestrator = makeProvisioningOrchestrator({
       store,
       config,
-      queue: warteschlange(stoerung),
+      queue,
       billing: fakeBilling(),
       metering: mitMiete ? makeMetering({ store }) : ohneMiete(),
       numberProvisioning: () => telnyx.provisioner,
-      handleProvisionJob,
+      handleProvisionJob: mitElevenlabs ? kaufMitElevenlabs(el) : handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
       markProvisioningJob,
@@ -210,24 +250,32 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       };
     };
     const nummern = async () => (await store.nummernbildVon(MANDANT)).numbers;
+    const auftraege = async (tenantId = MANDANT) => (await store.nummernbildVon(tenantId)).provisioningJobs.map(({ id, status }) => ({ id, status }));
+    const offeneAuftraegeAbgleichen = () => orchestrator.reconcileOrphanedProvisioning();
     const abarbeiten = async () => {
       await new Promise((weiter) => setImmediate(weiter));
       await orchestrator.runProvisioningDrainExclusive();
       await orchestrator.runProvisioningDrainExclusive();
       await store.drainFlushes();
     };
+    const weiterlaufen = async () => {
+      await queue.stelleGescheiterteErneutZu();
+      await abarbeiten();
+      await store.nummernWiederholen();
+    };
     const monatslauf = async () => {
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, abarbeiten };
+    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {
     telnyx,
+    el,
     server,
     ausfuehren: (sql) => imMandanten(MANDANT, () => db.exec(sql)),
-    lesen: async (sql) => (await imMandanten(MANDANT, () => db.query(sql))).rows.map((zeile) => ({ ...zeile })),
+    lesen: async (sql, tenantId = MANDANT) => (await imMandanten(tenantId, () => db.query(sql))).rows.map((zeile) => ({ ...zeile })),
     anlegen: (bestand, tenantId = MANDANT) => imMandanten(tenantId, () => legeNummernAn(db, bestand)),
   };
 }

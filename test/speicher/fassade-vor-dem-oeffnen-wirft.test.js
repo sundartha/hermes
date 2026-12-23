@@ -11,7 +11,6 @@ const ERGEBNIS_ZEILE = "ERGEBNIS ";
 const AUFRUFE = [
   ["getCall", 'fassade.getCall("x")'],
   ["newId", 'fassade.newId("x")'],
-  ["nutzungAuffrischen", 'fassade.nutzungAuffrischen("t")'],
   ["leitungsplaetze.belegung", "fassade.leitungsplaetze.belegung()"],
   [
     "leitungsplaetze.pruefenAusgehend",

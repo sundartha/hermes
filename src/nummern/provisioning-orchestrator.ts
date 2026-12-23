@@ -8,7 +8,7 @@ import {
   makeProvisioningAbgleich,
   type Bereitstellung,
   type Besitzlage,
-  type FremderAuftrag,
+  type Einteilbar,
   type Zustand,
 } from "./provisioning-abgleich.ts";
 import {
@@ -17,17 +17,14 @@ import {
   type Auftrag,
   type Ausloeser,
   type AusloeserDeps,
-  type AusloeserNummernkauf,
   type Vergabe,
   type VergabeMessung,
-  type VergabeNummernkauf,
 } from "./provisioning-vergabe.ts";
 import {
   makeProvisioningLauf,
   makeProvisioningTakt,
   type LaufAbhaengigkeiten,
   type TaktWarteschlange,
-  type LaufNummernkauf,
   type WarteschlangenJob,
 } from "./provisioning-lauf.ts";
 
@@ -47,10 +44,6 @@ interface Speicher {
   besitzLage?: () => Promise<Besitzlage>;
 }
 
-interface NummernkaufBereich extends VergabeNummernkauf, AusloeserNummernkauf, LaufNummernkauf {
-  ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<FremderAuftrag[] | null>;
-  uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
-}
 
 interface Orchestrator extends Vergabe, Ausloeser {
   startQueue: () => Promise<void>;
@@ -71,9 +64,8 @@ interface Abhaengigkeiten {
   handleProvisionJob: LaufAbhaengigkeiten["handleProvisionJob"];
   resolveProvisionRetry: AusloeserDeps["resolveProvisionRetry"];
   audit: AusloeserDeps["audit"];
-  markProvisioningJob: (zustand: Zustand, jobId: string, ...ergebnis: [status: string, lastError?: unknown]) => unknown;
   classifyQueuedProvisioningJobs: (
-    zustand: Zustand,
+    zustand: Einteilbar,
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
@@ -102,11 +94,10 @@ export function makeProvisioningOrchestrator({
   handleProvisionJob,
   resolveProvisionRetry,
   audit,
-  markProvisioningJob,
   classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
 }: Abhaengigkeiten): Orchestrator {
-  const bereiche: { nummernkauf: NummernkaufBereich } = speicherBereiche(store);
+  const bereiche = speicherBereiche(store);
   let gestoppt = false;
 
   function einreihen(auftrag: Auftrag) {
@@ -161,7 +152,6 @@ export function makeProvisioningOrchestrator({
     config,
     bereiche,
     classifyQueuedProvisioningJobs,
-    markProvisioningJob,
     redriveProvisioningJobs,
     jetzt: jetztMs,
   });

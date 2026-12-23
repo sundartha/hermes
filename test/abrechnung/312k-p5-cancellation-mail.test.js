@@ -310,7 +310,7 @@ test("Integration: Kuendigung im Kundenportal, die Stripe-Meldung loest den Vers
     assert.match(mail.text, /Starter/);
     assert.ok(mail.text.includes(wirkungsdatum("de-DE")));
 
-    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, false, "Vermerk erledigt");
+    assert.equal((await h.store.cancellationMailPending(TENANT_M)).pending, false, "Vermerk erledigt");
   });
 });
 
@@ -318,14 +318,14 @@ test("Integration: SMTP nicht konfiguriert (kein Mailer) -> Kuendigung bleibt gu
   await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
     assert.equal((await portalKuendigung(h)).status, 200, "die Stripe-Meldung scheitert NIE an der Mail");
     assert.equal((await h.store.tenantSubscription(TENANT_M)).cancelAtPeriodEnd, true, "Kuendigung ist gueltig");
-    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Bestaetigung bleibt offen vermerkt");
+    assert.equal((await h.store.cancellationMailPending(TENANT_M)).pending, true, "Bestaetigung bleibt offen vermerkt");
   });
 });
 
 test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt keine Kuendigungsbestaetigung", async (t) => {
   await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
     assert.equal((await portalKuendigung(h)).status, 200);
-    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk offen nach Kuendigung");
+    assert.equal((await h.store.cancellationMailPending(TENANT_M)).pending, true, "Vermerk offen nach Kuendigung");
     assert.equal((await portalRuecknahme(h)).status, 200);
     assert.equal((await h.store.tenantSubscription(TENANT_M)).cancelAtPeriodEnd, false);
 
@@ -333,13 +333,13 @@ test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt kein
     await sweepWith(h, mailer);
 
     assert.equal(mailer.calls.length, 0, "Kündigungsbestätigung nach Rücknahme der Kündigung verschickt");
-    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk bleibt offen");
+    assert.equal((await h.store.cancellationMailPending(TENANT_M)).pending, true, "Vermerk bleibt offen");
 
     await runCancellationMailSweep({
       store: h.store, mailer, accounts: makeAccounts(h.runner), config: fakeConfig(), auditStore: makeAuditStore(h.runner),
       logger: fakeLogger(),
     });
-    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "direkter Versuch meldet den Vermerk als offen");
+    assert.equal((await h.store.cancellationMailPending(TENANT_M)).pending, true, "direkter Versuch meldet den Vermerk als offen");
     assert.equal(mailer.calls.length, 0, "auch der direkte Versuch verschickt nichts");
   });
 });
@@ -352,7 +352,7 @@ test("[NIE1] Kuendigung ohne Mailer, Sweep ohne Fortsetzen: genau eine Bestaetig
 
     assert.equal(mailer.calls.length, 1, "der Sweep verschickt die offene Bestätigung genau einmal");
     assert.equal(mailer.calls[0].to, ACCOUNT_EMAIL);
-    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, false, "Vermerk erledigt");
+    assert.equal((await h.store.cancellationMailPending(TENANT_M)).pending, false, "Vermerk erledigt");
   });
 });
 

@@ -44,23 +44,23 @@ test("seedState-Erweiterung ist route-faehig: B's Nummer loest auf Tenant B auf"
   assert.equal((await store.numberRecordByE164(B_NUMBER))?.tenantId ?? null, TENANT_B);
 });
 
-test("systemPrompt zieht B's ownerName ueber tenantContext", () => {
-  assert.ok(systemPrompt(callFor(TENANT_B)).includes(B_OWNER));
+test("systemPrompt zieht B's ownerName ueber tenantContext", async () => {
+  assert.ok((await systemPrompt(callFor(TENANT_B))).includes(B_OWNER));
 });
 
-test("Owner-Call-Persona nennt den Vornamen (G1: systemPrompt = firstName)", () => {
-  assert.ok(systemPrompt(callFor(BOOTSTRAP_TENANT_ID)).includes(OWNER_NAME.split(" ")[0]));
+test("Owner-Call-Persona nennt den Vornamen (G1: systemPrompt = firstName)", async () => {
+  assert.ok((await systemPrompt(callFor(BOOTSTRAP_TENANT_ID))).includes(OWNER_NAME.split(" ")[0]));
 });
 
-test("disclosureSentence ohne callerName folgt B's ownerName (Fallback bleibt)", () => {
-  assert.ok(disclosureSentence(callFor(TENANT_B)).includes(B_OWNER));
+test("disclosureSentence ohne callerName folgt B's ownerName (Fallback bleibt)", async () => {
+  assert.ok((await disclosureSentence(callFor(TENANT_B))).includes(B_OWNER));
 });
 
-test("disclosureSentence Owner-Call nennt den geseedeten Owner-ownerName (voll)", () => {
-  assert.ok(disclosureSentence(callFor(BOOTSTRAP_TENANT_ID)).includes(OWNER_NAME));
+test("disclosureSentence Owner-Call nennt den geseedeten Owner-ownerName (voll)", async () => {
+  assert.ok((await disclosureSentence(callFor(BOOTSTRAP_TENANT_ID))).includes(OWNER_NAME));
 });
 
-test("callerName wird ignoriert - Tenant-ownerName bindet (G1)", () => {
-  assert.ok(disclosureSentence(callFor(TENANT_B, { callerName: "Klaus" })).includes(B_OWNER));
-  assert.ok(!disclosureSentence(callFor(TENANT_B, { callerName: "Klaus" })).includes("Klaus"));
+test("callerName wird ignoriert - Tenant-ownerName bindet (G1)", async () => {
+  assert.ok((await disclosureSentence(callFor(TENANT_B, { callerName: "Klaus" }))).includes(B_OWNER));
+  assert.ok(!(await disclosureSentence(callFor(TENANT_B, { callerName: "Klaus" }))).includes("Klaus"));
 });

@@ -141,7 +141,7 @@ test("GQ-P8-6: jede unterstuetzte Sprache traegt den Ankunfts-Steuertext", () =>
 test("GQ-P9-1: der Systemprompt verbietet, die Gegenstelle nach Auftraggeber-Angaben zu fragen", async () => {
   const { systemPrompt } = claude;
   const call = callWithArrivedAnswer();
-  const prompt = systemPrompt(call);
+  const prompt = await systemPrompt(call);
   const owner = LOCALES.de.prompt.boundaries.noAskingCounterpartAboutOwner("Jonas Beispiel");
 
   assert.ok(prompt.includes("fragst du NIEMALS dein Gegenüber danach"), "Regel fehlt im Prompt");
@@ -149,8 +149,8 @@ test("GQ-P9-1: der Systemprompt verbietet, die Gegenstelle nach Auftraggeber-Ang
 });
 
 test("GQ-P9-2: die Regel steht in JEDEM Turn - sie haengt an keinem Flag und keinem Werkzeug", async () => {
-  const withConsult = claude.systemPrompt(callWithArrivedAnswer());
-  const plain = claude.systemPrompt(callWithArrivedAnswer({ status: "open", answeredAt: null }));
+  const withConsult = await claude.systemPrompt(callWithArrivedAnswer());
+  const plain = await claude.systemPrompt(callWithArrivedAnswer({ status: "open", answeredAt: null }));
   for (const prompt of [withConsult, plain])
     assert.ok(prompt.includes("fragst du NIEMALS dein Gegenüber danach"));
 });

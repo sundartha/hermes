@@ -119,7 +119,7 @@ function mitFehlerBei(runner, muster) {
   return { laeufer, lage };
 }
 
-test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile genau einmal angelegt", async () => {
+test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile erst mit der ersten Buchung, und zwar genau eine", async () => {
   const { db, runner } = await makePgTestStore();
   const anlegen = [];
   const mitschnitt = {
@@ -136,13 +136,21 @@ test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile genau einmal
   };
   const a = await zweiteInstanz(mitschnitt);
   a.load().tenants.push({ id: "t_nutzung_neu", status: "active" });
+  const zeilenVon = async () => (await db.query("SELECT input_tokens FROM usage WHERE tenant_id = $1", ["t_nutzung_neu"])).rows;
 
   await a.save();
   await a.save();
 
-  assert.deepEqual(anlegen.filter((kennung) => kennung === "t_nutzung_neu"), ["t_nutzung_neu"]);
-  const gespeichert = await db.query("SELECT calls FROM usage WHERE tenant_id = $1", ["t_nutzung_neu"]);
-  assert.equal(gespeichert.rows.length, 1);
+  assert.deepEqual(anlegen.filter((kennung) => kennung === "t_nutzung_neu"), [], "das Speichern des Bestands legt keine Nutzungszeile an");
+  assert.deepEqual(await zeilenVon(), []);
+  assert.equal((await a.usageOf("t_nutzung_neu")).inputTokens, 0, "ohne Zeile liest der Mandant eine leere Nutzung");
+
+  await a.trackUsage("t_nutzung_neu", TOKENS, PRICES);
+  await a.trackUsage("t_nutzung_neu", KLEIN, PRICES);
+
+  const zeilen = await zeilenVon();
+  assert.equal(zeilen.length, 1, "zwei Buchungen nacheinander ergeben genau eine Zeile");
+  assert.equal(Number(zeilen[0].input_tokens), EINGABE_GROSS + EINGABE_KLEIN);
 });
 
 test("Nutzung direkt: scheitert das Schreiben, wird die verlorene Buchung mit Mandant gemeldet, die Buchung wirft nicht, und die naechste Buchung zaehlt", async (t) => {

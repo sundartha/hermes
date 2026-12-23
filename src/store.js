@@ -27,7 +27,6 @@ async function createPgBackend() {
   const {
     makePgStore,
     einstellungenNachladenVon,
-    nutzungAuffrischenVon,
     mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
@@ -60,7 +59,6 @@ async function createPgBackend() {
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
   const einstellungenNachladen = (tenantId) => einstellungenNachladenVon(store.load(), tenantId);
-  const nutzungAuffrischen = (tenantId) => nutzungAuffrischenVon(store.load(), tenantId);
   return {
     ...store,
     poolZustand,
@@ -102,7 +100,6 @@ async function createPgBackend() {
     rolleVorhanden,
     zustandNachladen: () => store.init(),
     einstellungenNachladen,
-    nutzungAuffrischen,
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
   };
@@ -251,7 +248,6 @@ export const {
   rolleVorhanden,
   zustandNachladen,
   einstellungenNachladen,
-  nutzungAuffrischen,
   anrufpauseGelesen,
   mandantSperreGelesen,
   stammdatenSchreiben,
@@ -369,8 +365,7 @@ export const {
   tenantContext,
   kunde,
   kundeOderRueckfall,
-  resolveTenant,
-  bindSubToTenant,
+  mandantZuAnmeldung,
   ensureTenant,
   gebuchteSprachminuten,
   gebuchteNummernmonate,
@@ -473,6 +468,7 @@ export {
   registerTenant,
   releaseNumber,
   requestNumber,
+  kaufNummer,
   tenantMayRequestNumber,
   syncPlatformBindings,
   tenantHasLiveNumber,
@@ -503,6 +499,6 @@ export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
 export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";
 export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./store/views.ts";
 export { makePortalStore, makeLoginBremse } from "./store/portal.js";
-export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyPlatformTtsUsage, emptyUsage, emptyUsageMap } from "./store/leerzustaende.js";
+export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyPlatformTtsUsage, emptyUsage } from "./store/leerzustaende.js";
 
 export const withStoreLock = macheSpeicherSperre();

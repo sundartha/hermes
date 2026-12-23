@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -14,7 +14,7 @@ const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${
 const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
 
 let systemPrompt, disclosureSentence, store;
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(
     db,
@@ -30,7 +30,7 @@ before(async () => {
   store = await import("../../src/store.js");
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
   await store.updateSettings(T_PERMISSIVE, { allowPersonalData: true, allowBankData: true });
-});
+}
 
 const EXPECTED_SP_DE_DEFAULT_OUT = `Du bist "Hermes", der persönliche KI-Telefonassistent von Jonas.
 Du telefonierst gerade LIVE. Heute ist ${NOW_TOKEN}.
@@ -204,16 +204,16 @@ Bekommst du mehrere Optionen angeboten, nenne zuerst deine Wahl, zum Beispiel "D
 Ist der Auftrag erledigt, darfst du einen hilfreichen Folgeschritt anbieten. Fehlt dir dafür eine Information oder macht dein Gegenüber nicht weiter mit, schließe höflich ab. Lass den Anruf nie an einem Nebenthema hängen, das du selbst eröffnet hast.
 Am Ende verabschiedest du dich in einem Satz und rufst danach end_call auf.`;
 
-test("SP1 systemPrompt outbound de default (ohne briefing/constraints) byte-identisch", () => {
+test("SP1 systemPrompt outbound de default (ohne briefing/constraints) byte-identisch", async () => {
   assert.equal(
-    freezeNow(systemPrompt(call({ direction: "outbound", language: "de" }))),
+    freezeNow(await systemPrompt(call({ direction: "outbound", language: "de" }))),
     EXPECTED_SP_DE_DEFAULT_OUT,
   );
 });
-test("SP2 systemPrompt outbound de default (mit briefing+constraints) byte-identisch", () => {
+test("SP2 systemPrompt outbound de default (mit briefing+constraints) byte-identisch", async () => {
   assert.equal(
     freezeNow(
-      systemPrompt(
+      await systemPrompt(
         call({
           direction: "outbound",
           language: "de",
@@ -225,16 +225,16 @@ test("SP2 systemPrompt outbound de default (mit briefing+constraints) byte-ident
     EXPECTED_SP_DE_DEFAULT_OUT_FULL,
   );
 });
-test("SP3 systemPrompt inbound de default byte-identisch", () => {
+test("SP3 systemPrompt inbound de default byte-identisch", async () => {
   assert.equal(
-    freezeNow(systemPrompt(call({ direction: "inbound", language: "de" }))),
+    freezeNow(await systemPrompt(call({ direction: "inbound", language: "de" }))),
     EXPECTED_SP_DE_INBOUND,
   );
 });
-test("SP6 systemPrompt outbound de permissive (allow personal+bank) byte-identisch", () => {
+test("SP6 systemPrompt outbound de permissive (allow personal+bank) byte-identisch", async () => {
   assert.equal(
     freezeNow(
-      systemPrompt(
+      await systemPrompt(
         call({
           tenantId: T_PERMISSIVE,
           direction: "outbound",
@@ -251,23 +251,23 @@ const DISCLOSURE_DE = `Guten Tag, hier spricht ein KI-Assistent im Auftrag von J
 const DISCLOSURE_FR = `Bonjour, ceci est un assistant IA mandaté par Jonas Beispiel. Cette conversation sera résumée pour mon mandant.`;
 const DISCLOSURE_EN = `Hello, this is an AI assistant calling on behalf of Jonas Beispiel. This conversation will be summarised for the person I represent.`;
 
-test("D1 disclosureSentence de fester Wortlaut + voller ownerName", () => {
-  assert.equal(disclosureSentence(call({ language: "de" })), DISCLOSURE_DE);
+test("D1 disclosureSentence de fester Wortlaut + voller ownerName", async () => {
+  assert.equal(await disclosureSentence(call({ language: "de" })), DISCLOSURE_DE);
 });
-test("D2 disclosureSentence fr fester Wortlaut", () => {
-  assert.equal(disclosureSentence(call({ language: "fr" })), DISCLOSURE_FR);
+test("D2 disclosureSentence fr fester Wortlaut", async () => {
+  assert.equal(await disclosureSentence(call({ language: "fr" })), DISCLOSURE_FR);
 });
-test("D3 disclosureSentence en fester Wortlaut", () => {
-  assert.equal(disclosureSentence(call({ language: "en" })), DISCLOSURE_EN);
+test("D3 disclosureSentence en fester Wortlaut", async () => {
+  assert.equal(await disclosureSentence(call({ language: "en" })), DISCLOSURE_EN);
 });
 
-test("5543-K4 Prompt-Stellen: de, en und fr tragen die Rausch-Zeilen-Regel", () => {
+test("5543-K4 Prompt-Stellen: de, en und fr tragen die Rausch-Zeilen-Regel", async () => {
   const erwartet = {
     de: "Eine Nutzerzeile ohne Wörter, nur Punkte oder Satzzeichen, vor der ersten echten Äußerung ist Rauschen: bleibe still, keine Begrüßung und keine Frage.",
     en: "A user line without any words, only dots or punctuation marks, before the first real utterance is noise: stay silent, no greeting and no question.",
     fr: "Une ligne sans aucun mot, uniquement des points ou des signes de ponctuation, avant la première vraie parole est du bruit : reste silencieux, ni salutation ni question.",
   };
   for (const [sprache, satz] of Object.entries(erwartet)) {
-    assert.ok(systemPrompt(call({ direction: "outbound", language: sprache })).includes(satz), sprache);
+    assert.ok((await systemPrompt(call({ direction: "outbound", language: sprache }))).includes(satz), sprache);
   }
 });

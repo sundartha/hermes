@@ -18,6 +18,7 @@ interface JobErgebnis {
   skipped?: boolean;
   status?: string | null;
   number?: Nummer;
+  registrierungOffen?: boolean;
 }
 type NummernPort = ReturnType<typeof elevenlabsNummern>;
 type SipRegistrar = ReturnType<NummernPort["sipRegistrarWennAktiv"]>;
@@ -102,6 +103,7 @@ export function makeProvisioningLauf({
     const monatsbeleg = meterNewNumber(result);
     if (istErledigt(result)) await markiere(stand, PROVISIONING_JOB_STATUS.DONE);
     await monatsbeleg;
+    if (result.registrierungOffen) throw new Error(`Registrierung nicht gespeichert, Auftrag wird wiederholt: number=${String(stand.number?.id)}`);
   }
 
   async function kaufe(queuedJob: WarteschlangenJob, { deps, stand }: { deps: LaufDeps; stand: Kaufstand }) {

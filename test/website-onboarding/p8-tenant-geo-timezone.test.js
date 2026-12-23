@@ -7,7 +7,6 @@ import {
   registerTenant,
   setTenantGeo,
   tenantGeo,
-  tenantTimezone,
   findTenant,
 } from "../../src/store/state-ops.js";
 import { DEFAULT_TIMEZONE, resolveTimezone } from "../../src/begriffe/sprache-zeit.ts";
@@ -54,24 +53,17 @@ test("resolveTimezone: gueltige IANA-Zone durchgereicht, Muell/leer/non-string -
   );
 });
 
-test("setTenantGeo/tenantTimezone: selektiver Patch, tenantGeo() bleibt ohne timezone (D2)", () => {
+test("setTenantGeo: selektiver Patch, tenantGeo() bleibt ohne timezone (D2)", () => {
   const s = makeDefaultState();
   registerTenant(s, A);
   setTenantGeo(s, A, { timezone: "Pacific/Auckland" });
-  assert.equal(tenantTimezone(s, A), "Pacific/Auckland");
+  assert.equal(findTenant(s, A).timezone, "Pacific/Auckland");
   assert.equal(findTenant(s, A).country, undefined, "country bleibt vom timezone-Patch unberuehrt");
   assert.deepEqual(tenantGeo(s, A), { country: null });
 
   setTenantGeo(s, A, { country: "FR" });
   assert.deepEqual(tenantGeo(s, A), { country: "FR" });
-  assert.equal(tenantTimezone(s, A), "Pacific/Auckland", "timezone bleibt vom geo-Patch unberuehrt");
-});
-
-test("tenantTimezone: fehlender Tenant/fehlendes Feld -> null", () => {
-  const s = makeDefaultState();
-  registerTenant(s, A);
-  assert.equal(tenantTimezone(s, A), null);
-  assert.equal(tenantTimezone(s, "ghost"), null);
+  assert.equal(findTenant(s, A).timezone, "Pacific/Auckland", "timezone bleibt vom geo-Patch unberuehrt");
 });
 
 test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () => {
@@ -79,10 +71,10 @@ test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () =>
   await store.setTenantGeo("owner", { timezone: "Europe/Paris" });
   await store.save();
   const reopened = await reopen(db);
-  assert.equal(reopened.tenantTimezone("owner"), "Europe/Paris");
+  assert.equal(await reopened.tenantTimezone("owner"), "Europe/Paris");
 });
 
 test("pg: Owner ohne Timezone -> tenantTimezone liefert null (kein Backfill)", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.tenantTimezone("owner"), null);
+  assert.equal(await store.tenantTimezone("owner"), null);
 });

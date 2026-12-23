@@ -54,11 +54,10 @@ export function pinStore({
   tenantContext = () => ({ ownerName: "Pin Testowner", firstName: "Pin" }),
 } = {}) {
   return {
-    tenantContext,
+    tenantContext: async (tenantId) => ({ profile: profil, ...(await tenantContext(tenantId)) }),
     tenantTimezone: () => "Europe/Berlin",
     load: () => PIN_STATE,
     numberRecordByE164: async (e164) => (e164 === PIN_FROM ? PIN_NUMBER : null),
-    resolveProfile: () => profil,
     recordElevenlabsConversationId: () => {},
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
@@ -108,7 +107,7 @@ export async function sendeAnrufstartKoerper({
     consultAllowedForCall,
     lookupAvailableFor,
   });
-  return JSON.parse(JSON.stringify({ conversation_initiation_client_data: initInhaltFor(call) }));
+  return JSON.parse(JSON.stringify({ conversation_initiation_client_data: await initInhaltFor(call) }));
 }
 
 export async function sendeAnrufstart(args) {

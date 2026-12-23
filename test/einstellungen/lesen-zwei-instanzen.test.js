@@ -24,7 +24,6 @@ const GEPINNTER_TENANT = { ELEVENLABS_INBOUND_SCOPE: "allowlist", ELEVENLABS_INB
 const SECRET = "einstellungen-lesen-secret-0123456789";
 const SUB = "sub-einstellungen-lesen";
 const TENANT_ID = "t_sub-einstellungen-lesen";
-const NACHLADEN_LOG = "[pg] einstellungen nachladen fehlgeschlagen";
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const HTTP_OK = 200;
@@ -63,8 +62,9 @@ async function instanz(runner, optionen) {
   return mitFassade(store);
 }
 
-const sprache = (store) => store.tenantContext(BOOTSTRAP_TENANT_ID).settings.agentName;
-const einstellungen = (store) => store.tenantContext(TENANT_ID).settings;
+const sprache = async (store) => (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings.agentName;
+const KUNDE_ODER_EINSTELLUNGEN_LESEN = /FROM settings WHERE|^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
+const RECHTE = ["allowCalendar", "allowBooking", "allowSummaries", "allowCallMemory", "allowBankData", "allowPersonalData", "allowResearch"];
 const zeile = async (db, tenantId) => {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
   return (await db.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])).rows[0];
@@ -118,7 +118,7 @@ function haengendesLesen() {
   const tor = new Promise((weiter) => (freigeben = weiter));
   const zustandLesen = { haengt: false };
   const vorQuery = async (text) => {
-    if (zustandLesen.haengt && /FROM settings WHERE/.test(text)) await tor;
+    if (zustandLesen.haengt && KUNDE_ODER_EINSTELLUNGEN_LESEN.test(text)) await tor;
   };
   return { zustandLesen, vorQuery, freigeben };
 }
@@ -132,7 +132,6 @@ test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderun
   const b = await instanz(runner);
   await a.updateSettings(TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
-  assert.equal(einstellungen(b).agentName, "Alt", "B ist veraltet");
 
   const app = await startApp(b, runner);
   try {
@@ -181,11 +180,8 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
-  assert.equal(sprache(b), "Alt", "B ist veraltet");
 
-  assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-
-  assert.equal(sprache(b), "Neu");
+  assert.equal(await sprache(b), "Neu", "B liest beim naechsten Mal den Stand der Datenbank, ohne nachzuladen");
 });
 
 test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten Anruf nicht mehr", async () => {
@@ -208,11 +204,11 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
 });
 
-test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die Rechte-Felder gelten als false und das Log meldet es", async () => {
+test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der alte Stand gilt nicht, das Log meldet es und der naechste Leser heilt", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   let lesenKaputt = false;
   const runner = runnerFuer(db, async (text) => {
-    if (lesenKaputt && /FROM settings WHERE/.test(text)) throw new Error("Datenbank weg");
+    if (lesenKaputt && KUNDE_ODER_EINSTELLUNGEN_LESEN.test(text)) throw new Error("Datenbank weg");
   });
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, {
@@ -229,25 +225,23 @@ test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die
   const log = fehlerSammeln();
   try {
     lesenKaputt = true;
-    assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), false);
+    const kontext = await b.tenantContext(BOOTSTRAP_TENANT_ID);
     lesenKaputt = false;
 
-    const kopie = b.tenantContext(BOOTSTRAP_TENANT_ID).settings;
-    assert.equal(sprache(b), "Alt", "Sprache des alten Stands");
-    for (const recht of ["allowCallMemory", "allowBankData", "allowPersonalData", "allowResearch"]) {
-      assert.equal(kopie[recht], false, recht);
-    }
-    assert.ok(log.meldungen.some((m) => m.includes(NACHLADEN_LOG)), "Fehler wird geloggt");
+    for (const recht of RECHTE) assert.equal(kontext.settings[recht], false, recht);
+    assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
+    assert.equal(kontext.ownerName, "", "kein alter Name aus einer Kopie");
+    assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fehler wird geloggt");
 
-    assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true, "naechster Eingang heilt");
-    assert.equal(sprache(b), "Neu");
-    assert.equal(b.tenantContext(BOOTSTRAP_TENANT_ID).settings.allowBankData, true);
+    const danach = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+    assert.equal(danach.settings.agentName, "Neu", "naechster Leser heilt");
+    assert.equal(danach.settings.allowBankData, true);
   } finally {
     log.wiederherstellen();
   }
 });
 
-test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Eingang laeuft mit abgeschalteten Rechten weiter", async (t) => {
+test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser bekommt abgeschaltete Rechte", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const lesen = haengendesLesen();
   const runner = runnerFuer(db, lesen.vorQuery);
@@ -259,20 +253,19 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Eingang
   try {
     lesen.zustandLesen.haengt = true;
     t.mock.timers.enable({ apis: ["setTimeout"] });
-    const nachladen = b.einstellungenNachladen(BOOTSTRAP_TENANT_ID);
+    const gelesen = b.tenantContext(BOOTSTRAP_TENANT_ID);
     t.mock.timers.tick(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
-    const lesbar = await nachladen;
+    const kontext = await gelesen;
     t.mock.timers.reset();
-    assert.equal(lesbar, false, "kehrt nach der Frist zurueck, nicht nach dem Haenger");
-    assert.equal(sprache(b), "Alt");
-    assert.equal(b.tenantContext(BOOTSTRAP_TENANT_ID).settings.allowBankData, false);
-    assert.ok(log.meldungen.some((m) => m.includes(NACHLADEN_LOG)), "Fristablauf wird geloggt");
+    for (const recht of RECHTE) assert.equal(kontext.settings[recht], false, recht);
+    assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
+    assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fristablauf wird geloggt");
   } finally {
+    lesen.zustandLesen.haengt = false;
     lesen.freigeben();
     log.wiederherstellen();
   }
-  assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-  assert.equal(b.tenantContext(BOOTSTRAP_TENANT_ID).settings.allowBankData, true, "nach dem Haenger heilt der Stand");
+  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowBankData, true, "nach dem Haenger heilt der Stand");
 });
 
 test("Kriterium 10: bei fuenf gleichzeitigen Eingaengen desselben Mandanten liest B hoechstens einmal zugleich", async () => {
@@ -309,7 +302,6 @@ test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Fe
   const b = await instanz(runner);
   await a.updateSettings(TENANT_ID, { allowBankData: false });
   await a.drainFlushes();
-  assert.equal(einstellungen(b).allowBankData, true, "B haelt die Kopie noch offen");
   const audits = [];
   const app = await startApp(b, runner, (...teile) => audits.push(teile.join(" ")));
   try {
@@ -485,7 +477,7 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     const erster = await eingangAuf(a, signer, "CAlesen_basis");
     assert.equal(erster.status, HTTP_OK);
     await sprachenBis(t, { sql, aenderungen }, 1);
-    assert.doesNotMatch(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
+    assert.doesNotMatch(a.stdout, /\[pg\] kunde lesen fehlgeschlagen/);
 
     await sql("BEGIN");
     await sql("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");
@@ -498,15 +490,15 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
 
     assert.equal(zweiter.status, HTTP_OK);
     assert.match(await zweiter.text(), /<Dial/, "normaler Antwortpfad, kein technisches Ende");
-    assert.match(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
+    assert.match(a.stdout, /\[pg\] kunde lesen fehlgeschlagen/);
     const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
     assert.deepEqual(sprachen, ["en", "en"], "Eingangssprache en, die Einstellung fr wirkt nicht");
 
-    const meldungen = a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length;
+    const meldungen = a.stdout.match(/\[pg\] kunde lesen fehlgeschlagen/g).length;
     const dritter = await eingangAuf(a, signer, "CAlesen_danach");
     assert.equal(dritter.status, HTTP_OK);
     const danach = await sprachenBis(t, { sql, aenderungen }, 3);
     assert.deepEqual(danach, ["en", "en", "en"], "auch der naechste Eingang startet auf Englisch");
-    assert.equal(a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length, meldungen, "der naechste Eingang heilt: keine neue Fehlermeldung");
+    assert.equal(a.stdout.match(/\[pg\] kunde lesen fehlgeschlagen/g).length, meldungen, "der naechste Eingang heilt: keine neue Fehlermeldung");
   });
 });

@@ -16,6 +16,7 @@ import { ANRUFE_LAUFEND_PATH, DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/i
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -56,6 +57,7 @@ const inventoryDeps = () => ({
   provisioning: { triggerTenantProvisioning: asyncNoop },
   outboundGates: [],
   requestTenant: noop,
+  mandantAufloesen: kundeKommtVomTestSelbst,
   requireTenant: noop,
   conversationWatchdog: {},
   ttsStore: {},

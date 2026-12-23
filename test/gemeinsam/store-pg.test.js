@@ -36,7 +36,7 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
   assert.equal(s.actionItems, undefined);
   assert.equal(s.notifications, undefined);
   assert.deepEqual(s.profiles, {});
-  assert.deepEqual(s.usage[BOOTSTRAP_TENANT_ID], {
+  assert.deepEqual(await store.usageOf(BOOTSTRAP_TENANT_ID), {
     inputTokens: 0,
     outputTokens: 0,
     costCents: 0,
@@ -241,15 +241,15 @@ test("updateSettings Whitelist (unbekannte Keys/Typen ignoriert) + persistiert (
 
 test("Profile: resolveProfile Owner/Default + setProfile/deleteProfile/listProfiles", async () => {
   const { store, db } = await makePgTestStore();
-  assert.equal(store.resolveProfile(BOOTSTRAP_TENANT_ID).allowCalendar, true);
-  assert.equal(store.resolveProfile("unbekannt@x").allowCalendar, false);
+  assert.equal((await store.resolveProfile(BOOTSTRAP_TENANT_ID)).allowCalendar, true);
+  assert.equal((await store.resolveProfile("unbekannt@x")).allowCalendar, false);
   await store.setProfile("a@x", { unrestricted: true, maxCallsPerHour: 6, fremd: 1 });
-  assert.equal(store.resolveProfile("a@x").unrestricted, true);
-  assert.equal(store.resolveProfile("a@x").maxCallsPerHour, 6);
+  assert.equal((await store.resolveProfile("a@x")).unrestricted, true);
+  assert.equal((await store.resolveProfile("a@x")).maxCallsPerHour, 6);
   assert.deepEqual(Object.keys(store.listProfiles()), ["a@x"]);
   await store.save();
   const reopened = await reopen(db);
-  assert.equal(reopened.resolveProfile("a@x").unrestricted, true);
+  assert.equal((await reopened.resolveProfile("a@x")).unrestricted, true);
   assert.equal(await store.deleteProfile("a@x"), true);
   assert.equal(await store.deleteProfile("a@x"), false);
   await store.save();

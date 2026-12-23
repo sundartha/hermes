@@ -28,6 +28,7 @@ import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR } from "../utils/timer.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
+import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 
 type Konfiguration = typeof defaultConfig;
 
@@ -60,6 +61,7 @@ export interface KundeLesung {
   privateNumber?: string | null | undefined;
   country?: string | null | undefined;
   ownerName?: string | null | undefined;
+  firstName?: string | null | undefined;
   profile?: Parameters<typeof resolveProfileFrom>[1];
 }
 
@@ -154,7 +156,7 @@ function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
   return countryForE164(fromNumber) !== targetCountry;
 }
 
-const GATE_CHAIN_LENGTH = 15;
+const GATE_CHAIN_LENGTH = 16;
 
 function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehnung {
   return {
@@ -203,14 +205,6 @@ export async function runOutboundGates<K extends { to: string }>({
   ctx: K;
 }): Promise<OffeneAblehnung | GatesBestanden> {
   return await fuehreToreAus(gates, ctx, torFehlerAblehnung);
-}
-
-export function klammerImSprechtextAblehnung({ ctx, tenantId }: { ctx: AblehnungsKontext; tenantId: string }): OffeneAblehnung {
-  return {
-    status: HTTP_BAD_REQUEST,
-    body: { error: "klammer_im_sprechtext" },
-    audit: denialAudit("klammer_im_sprechtext", ctx, ` tenant=${tenantId}`),
-  };
 }
 
 interface Abhaengigkeiten {
@@ -398,6 +392,18 @@ function identitaetsTore({
       async run(ctx) {
         ergaenze(ctx, { kunde: await store.kunde(ctx.tenantId) });
         return null;
+      },
+    },
+    {
+      name: "klammer_im_sprechtext",
+      run(ctx) {
+        const { ownerName, firstName } = ctx.kunde;
+        if (!elevenlabsOutbound().anrufSprechtextHatKlammer({ ownerName, firstName, language: ctx.language })) return null;
+        return deny(
+          HTTP_BAD_REQUEST,
+          { error: "klammer_im_sprechtext" },
+          denialAudit("klammer_im_sprechtext", ctx, ` tenant=${ctx.tenantId}`),
+        );
       },
     },
   ];

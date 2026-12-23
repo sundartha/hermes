@@ -31,8 +31,8 @@ const GERMAN_HEADINGS = [
   "SO KOMMST DU ZUM ERGEBNIS:",
 ];
 
-test("systemPrompt(en) traegt keine deutschen Sektions-Ueberschriften (ex PROMPT-01)", () => {
-  const prompt = systemPrompt(enCall({ direction: "inbound" }));
+test("systemPrompt(en) traegt keine deutschen Sektions-Ueberschriften (ex PROMPT-01)", async () => {
+  const prompt = await systemPrompt(enCall({ direction: "inbound" }));
   const leaked = GERMAN_HEADINGS.filter((h) => prompt.includes(h));
   assert.deepEqual(
     leaked,

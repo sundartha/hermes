@@ -33,6 +33,7 @@ import { kundeAusZustand, storeOpsFacade } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
 
 const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
@@ -198,7 +199,7 @@ function baueRouteStore(state, spione = neueSpione()) {
       spione.gruende.push(grund);
       return fassade.recordFailureReason(id, grund);
     },
-    tenantContext: (id) => ops.tenantContext(state, "", id),
+    tenantContext: (id) => kundenkontextAusZustand(state, id),
     kunde: async (id) => kundeAusZustand(state, id),
     kundeOderRueckfall: async (id) => kundeAusZustand(state, id),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
@@ -249,9 +250,10 @@ async function mitRoute(router, run) {
     const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
   });
   const basis = `http://127.0.0.1:${server.address().port}`;
-  const post = async (pfad, felder = {}) => {
+  const post = async (pfad, felder = {}, pruefeAntwort = () => {}) => {
     const res = await abrufMitFrist(`${basis}${pfad}`, { method: "POST", body: new URLSearchParams(felder) });
     assert.equal(res.status, HTTP_OK);
+    pruefeAntwort(res);
     return res.text();
   };
   try {
@@ -261,7 +263,12 @@ async function mitRoute(router, run) {
   }
 }
 
-const postRueckfall = (post, { callId, quelle }) => post(elRueckfallUrl({ callId, quelle }));
+function pruefeAlsXmlGekennzeichnet(res) {
+  const typ = res.headers.get("content-type") ?? "";
+  assert.ok(typ.startsWith("text/xml"), `Telnyx erkennt die Ansage nur als text/xml, Content-Type war: "${typ}"`);
+}
+
+const postRueckfall = (post, { callId, quelle }) => post(elRueckfallUrl({ callId, quelle }), {}, pruefeAlsXmlGekennzeichnet);
 
 function fehlersatzOhneAufloesungXml({ language, ownerName }) {
   const bundle = localeFor(language);
@@ -327,6 +334,47 @@ test("8323: ist die Kundenzeile nicht lesbar, antwortet der Rückfall trotzdem m
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       const fehlersatz = { text: FEHLERSATZ_OHNE_NAME.de, voiceProfile: LOCALES.de.voiceProfile, voiceId: erwarteteStimme };
       assert.equal(text, renderDirectives(elFehlersatzDirektiven(fehlersatz)));
+    });
+    pruefeVermerkt(call);
+    assert.ok(zeilen.error.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), zeilen.error.join(" | "));
+  });
+});
+
+async function speicherMitAlterKopieUndNichtLesbaremKunden() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const kaputt = { an: false };
+  const client = {
+    query: async (text, werte) => {
+      if (kaputt.an && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
+      return db.query(text, werte);
+    },
+    exec: (sql) => db.exec(sql),
+  };
+  const runner = { withClient: (fn) => fn(client) };
+  await makePgStoreMitSperre(runner).init();
+  await db.query(`UPDATE tenant SET owner_name = $2, first_name = $2 WHERE id = $1`, [BOOTSTRAP_TENANT_ID, OWNER_NAME]);
+  const speicher = makePgStoreMitSperre(runner);
+  await speicher.init();
+  kaputt.an = true;
+  return speicher;
+}
+
+test("8323: ist die Kundenzeile nicht lesbar und scheitert die Synthese, spricht der Rueckfall den Fehlersatz ohne Namen, auch wenn der Speicher den Namen vom Start kennt", async () => {
+  const datenbank = await speicherMitAlterKopieUndNichtLesbaremKunden();
+  const state = baueRouteState();
+  const call = seedWartend(state);
+  const spione = neueSpione();
+  const store = {
+    ...baueRouteStore(state, spione),
+    tenantContext: datenbank.tenantContext,
+    kunde: datenbank.kunde,
+    kundeOderRueckfall: datenbank.kundeOderRueckfall,
+  };
+  const ersetzt = { directiveSynth: { synthesizeDirectiveAudio: async () => Promise.reject(new Error("synthese kaputt")) } };
+  await mitKonsole(async (zeilen) => {
+    await mitRoute(baueRouter({ store, spione, ersetzt }), async (post) => {
+      const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
+      assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: "" }), "kein alter Name aus der Kopie");
     });
     pruefeVermerkt(call);
     assert.ok(zeilen.error.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), zeilen.error.join(" | "));

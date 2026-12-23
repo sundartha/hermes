@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -21,7 +21,7 @@ const UNCONDITIONAL_LINES = [
 ];
 
 let systemPrompt, toolDefs, store;
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(
     db,
@@ -33,10 +33,10 @@ before(async () => {
   await speicher.zustandNachladen();
   store = await import("../../src/store.js");
   ({ systemPrompt, toolDefs } = await import("../../src/claude.js"));
-});
+}
 
-test("P1b-1 Bestands-Settings tragen weiterhin true/true (Vorbedingung des Beweises)", () => {
-  const s = store.tenantContext(BOOTSTRAP_TENANT_ID).settings;
+test("P1b-1 Bestands-Settings tragen weiterhin true/true (Vorbedingung des Beweises)", async () => {
+  const s = (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings;
   assert.equal(s.allowCalendar, true, "Seed muss den Bestandszustand abbilden");
   assert.equal(s.allowBooking, true, "Seed muss den Bestandszustand abbilden");
 });
@@ -48,9 +48,9 @@ test("P1b-2 toolDefs liefert genau end_call + take_message", () => {
   );
 });
 
-test("P1b-3 systemPrompt nennt inbound wie outbound keine Kalender-/Buchungsflaeche", () => {
+test("P1b-3 systemPrompt nennt inbound wie outbound keine Kalender-/Buchungsflaeche", async () => {
   for (const direction of ["inbound", "outbound"]) {
-    const prompt = systemPrompt(
+    const prompt = await systemPrompt(
       seedCall({ tenantId: BOOTSTRAP_TENANT_ID, direction, language: "de" }),
     );
     for (const marker of REMOVED_PROMPT_MARKERS) {

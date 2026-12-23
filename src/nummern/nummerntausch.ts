@@ -6,7 +6,7 @@ import { performNumberRelease } from "./release-reconcile.ts";
 import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store.js";
 import type { Ergebnis } from "../utils/ergebnis.ts";
 
-type Nummer = Awaited<ReturnType<typeof provisionNumber>>;
+type Nummer = Awaited<ReturnType<typeof provisionNumber>>["number"];
 type Alt = Nummer;
 type Anspruch = Ergebnis<{ number: Nummer; purchase: boolean }>;
 
@@ -98,8 +98,8 @@ async function kaufeErsatz({ bereiche, deps }: Kontext, number: Nummer): Promise
     const gekauft = await mitKaufAnspruch(bereiche.nummernkauf, { tenantId: number.tenantId, numberId: number.id }, (lauf) =>
       provisionNumber(bereiche.nummernkauf, deps, { number, lauf, ...searchParamsForCountry(number.country) }),
     );
-    if ("skipped" in gekauft || gekauft.status !== NUMBER_STATUS.ACTIVE) return gescheitert;
-    return { ergebnis: TAUSCH_ERGEBNIS.ERSATZ_AKTIV, number: gekauft };
+    if ("skipped" in gekauft || gekauft.number.status !== NUMBER_STATUS.ACTIVE) return gescheitert;
+    return { ergebnis: TAUSCH_ERGEBNIS.ERSATZ_AKTIV, number: gekauft.number };
   } catch (err) {
     deps.logger.error(
       `${LOG_PREFIX} Kauf fehlgeschlagen number=${number.id}: ${String(Reflect.get(Object(err), "message"))}`,

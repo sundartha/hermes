@@ -30,10 +30,7 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./telephony/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./telephony/reattach.ts";
 import { makeCallLifecycle } from "./telephony/call-lifecycle.ts";
-import {
-  markProvisioningJob,
-  classifyQueuedProvisioningJobs,
-} from "./store.js";
+import { classifyQueuedProvisioningJobs } from "./store.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
 import { handleProvisionJob, makeProvisioningOrchestrator, createQueue, resolveProvisionRetry } from "./nummern/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
@@ -62,7 +59,7 @@ await store.oeffneSpeicher();
 
 const provisioningQueue = createQueue();
 
-const { requestTenant, requireTenant } = makeRequestTenant(store);
+const { requestTenant, requireTenant, mandantAufloesen } = makeRequestTenant(store);
 
 const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   store,
@@ -150,7 +147,7 @@ const { terminateAndBillCall } = abrechnungsverfolgung;
 const callFinish = {
   ...callFinishOhneUrteil,
   finishCall: abschluesse.umhuelle(
-    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall }),
+    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall, lieseKunde: (id) => store.tenantContext(id) }),
   ),
 };
 
@@ -211,7 +208,6 @@ const provisioning = makeProvisioningOrchestrator({
   handleProvisionJob,
   resolveProvisionRetry,
   audit,
-  markProvisioningJob,
   classifyQueuedProvisioningJobs,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
 });
@@ -283,6 +279,7 @@ const deps = {
   callQuotaDenial,
   requestTenant,
   requireTenant,
+  mandantAufloesen,
   ttsStore,
   directiveSynth,
   voiceRender,

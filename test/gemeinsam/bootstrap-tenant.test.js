@@ -7,7 +7,6 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { tenantContext } from "../../src/store/state-ops.js";
 import { markProvisioningJob } from "../../src/store/state-ops.js";
 
 const E164 = "+15005550006";
@@ -96,48 +95,6 @@ test("Boot-Gate: aktive Nummer eines BELIEBIGEN Tenants (nicht Bootstrap) -> Boo
   } finally {
     await srv.stop();
   }
-});
-
-test("Vorname ist das erste Wort des Inhabernamens", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: "Anna Maria Berg" } }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "Anna");
-});
-
-test("Vorname ignoriert führende Leerzeichen und Tabs im Inhabernamen", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: "  \tAnna Berg" } }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "Anna");
-});
-
-test("Vorname bleibt ganz, wenn der Inhabername nur ein Wort hat", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: "Mara" } }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "Mara");
-});
-
-test("Vorname ist leer, wenn der Inhabername nur aus Leerzeichen besteht", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: "   " } }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "");
-});
-
-test("Vorname ist leer, wenn der Inhabername keine Zeichenkette ist", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: 42 } }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "");
-});
-
-test("Vorname ist leer, wenn der Mandant keinen Namen hat", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{} }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "");
-});
-
-test("Vorname des Mandanten gewinnt vor dem Inhabernamen", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: "Anna Berg", firstName: "Annie" } }];
-  assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "Annie");
 });
 
 test("Provisioning-Markierung: unbekannter Auftrag gibt null zurueck und aendert nichts", () => {
