@@ -150,6 +150,26 @@ test("Eine Vorspann-Zeile meldet Arbeit fürs Aufräumen ab ihrem Ablauf", async
   assert.deepEqual(await arbeit("t_ma_vorspann"), { vorspann: ms(VORSPANN_BIS) });
 });
 
+test("Marken während des Anrufs melden keine Vorspann-Arbeit, erst ein neuer Ablauf meldet sie", async () => {
+  await mandant("t_ma_vorspann_marke");
+  await imKontext(
+    "t_ma_vorspann_marke",
+    "INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at) VALUES ('c_ma_vorspann_marke', $1, 'tok_ma_vorspann_marke', 'Hallo', $2)",
+    ["t_ma_vorspann_marke", VORSPANN_BIS],
+  );
+  await vergessen("t_ma_vorspann_marke");
+
+  await imKontext("t_ma_vorspann_marke", "UPDATE vorspann_zustand SET abgehoben = true WHERE call_id = 'c_ma_vorspann_marke'");
+  await imKontext(
+    "t_ma_vorspann_marke",
+    "UPDATE vorspann_zustand SET stand = stand || jsonb_build_object('offenlegung', 1::bigint) WHERE call_id = 'c_ma_vorspann_marke'",
+  );
+  assert.deepEqual(await arbeit("t_ma_vorspann_marke"), {}, "abheben und Marken setzen ändern den Ablauf nicht");
+
+  await imKontext("t_ma_vorspann_marke", "UPDATE vorspann_zustand SET expires_at = $1 WHERE call_id = 'c_ma_vorspann_marke'", [SPAETER]);
+  assert.deepEqual(await arbeit("t_ma_vorspann_marke"), { vorspann: ms(SPAETER) });
+});
+
 test("Ein offener KI-Kostenvermerk meldet sofort Arbeit für die KI-Kosten", async () => {
   await mandant("t_ma_ki");
   await anrufAnlegen("t_ma_ki", "c_ma_ki");
