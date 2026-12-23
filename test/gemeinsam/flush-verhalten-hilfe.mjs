@@ -1,7 +1,27 @@
 import { mock } from "node:test";
 
-export const TABELLE_DES_FLUSHS = "usage";
-const TABELLE_VERSTECKT = "usage_versteckt";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
+
+export const TABELLE_DES_FLUSHS = "number";
+const TABELLE_VERSTECKT = "number_versteckt";
+const SCHREIBEN_DES_FLUSHS = /^\s*INSERT INTO number\b/;
+
+let laufendeNummer = 0;
+
+export function offeneAenderungFuerDenFlush(speicher) {
+  laufendeNummer += 1;
+  speicher.load().numbers.push({
+    id: `num_flush_${String(process.pid)}_${String(laufendeNummer)}`,
+    tenantId: BOOTSTRAP_TENANT_ID,
+    e164: null,
+    provider: "telnyx",
+    country: "US",
+    status: NUMBER_STATUS.RELEASED,
+    providerNumberId: null,
+    paymentIntentId: null,
+  });
+}
 
 async function umbenennen(db, von, nach) {
   const { rows } = await db.query("SELECT current_user AS rolle");
@@ -10,15 +30,24 @@ async function umbenennen(db, von, nach) {
   );
 }
 
+export async function tabelleDesFlushsVerstecken(db) {
+  await umbenennen(db, TABELLE_DES_FLUSHS, TABELLE_VERSTECKT);
+}
+
+export async function tabelleDesFlushsZurueck(db) {
+  await umbenennen(db, TABELLE_VERSTECKT, TABELLE_DES_FLUSHS);
+}
+
 export async function mitGescheitertemFlush(db, speicher, aufruf) {
   await speicher.drainFlushes();
-  await umbenennen(db, TABELLE_DES_FLUSHS, TABELLE_VERSTECKT);
+  await tabelleDesFlushsVerstecken(db);
   try {
+    offeneAenderungFuerDenFlush(speicher);
     speicher.save();
     await speicher.drainFlushes().catch(() => {});
     return await aufruf();
   } finally {
-    await umbenennen(db, TABELLE_VERSTECKT, TABELLE_DES_FLUSHS);
+    await tabelleDesFlushsZurueck(db);
     speicher.save();
     await speicher.drainFlushes();
   }
@@ -33,7 +62,7 @@ export async function mitHaengendemFlush(pool, speicher, aufruf) {
     return {
       release: () => client.release(),
       query: (text, ...weitere) => {
-        if (!String(text).includes(TABELLE_DES_FLUSHS)) return client.query(text, ...weitere);
+        if (!SCHREIBEN_DES_FLUSHS.test(String(text))) return client.query(text, ...weitere);
         return new Promise((fertig, fehler) => {
           festgehalten.push(() => client.query(text, ...weitere).then(fertig, fehler));
         });
@@ -41,6 +70,7 @@ export async function mitHaengendemFlush(pool, speicher, aufruf) {
     };
   });
   try {
+    offeneAenderungFuerDenFlush(speicher);
     speicher.save();
     return await aufruf();
   } finally {

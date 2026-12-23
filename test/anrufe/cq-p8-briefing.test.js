@@ -181,9 +181,9 @@ test("B6 D8: accept_best wird abgestreift; ein NUR-accept_best-Mandat wird null"
 
 test("B7 Kostenbuchung (P7a): 1M Input-Token buchen zur Sonnet-Rate, nicht zur Haiku-Rate", async () => {
   nextUsage = { input_tokens: 1_000_000, output_tokens: 0 };
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   await fetchPrecallBriefing(briefingArgs());
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
 
   const sonnetPrice = config.llm.modelPricesUsd[config.llm.briefingModel];
   const haikuPrice = config.llm.modelPricesUsd["claude-haiku-4-5"];
@@ -196,10 +196,10 @@ test("B7 Kostenbuchung (P7a): 1M Input-Token buchen zur Sonnet-Rate, nicht zur H
 test("B8 Kosten fallen auch bei unbrauchbarer Antwort an (D4)", async () => {
   nextToolInput = { garbage: true };
   nextUsage = { input_tokens: 1_000_000, output_tokens: 0 };
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null, "kein bekanntes Feld -> null");
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
+  const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   assert.ok(after > before, "Kosten steigen trotzdem (Regel 1: kein Loch im Budget-Gate)");
 });
 
@@ -263,10 +263,10 @@ test("B12 Byte-Identitaet (Abnahme b): systemPrompt nach fehlgeschlagenem Briefi
 
 test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () => {
   mode = "delay";
-  const before = { ...store.usageOf(BOOTSTRAP_TENANT_ID) };
+  const before = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null);
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID);
+  const after = await store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(
     after.outputTokens - before.outputTokens,
     lastRequest.max_tokens,
@@ -278,10 +278,10 @@ test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () =>
 
 test("AL-P9-2 HTTP 500 zaehlt ebenfalls als gesendeter Versuch (bewusste Ueberbuchung)", async () => {
   mode = "error500";
-  const before = { ...store.usageOf(BOOTSTRAP_TENANT_ID) };
+  const before = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null);
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID);
+  const after = await store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(
     after.outputTokens - before.outputTokens,
     lastRequest.max_tokens,
@@ -291,10 +291,10 @@ test("AL-P9-2 HTTP 500 zaehlt ebenfalls als gesendeter Versuch (bewusste Ueberbu
 
 test("AL-P9-3 nicht-transienter Fehler (HTTP 400) bucht NICHT", async () => {
   mode = "error400";
-  const before = { ...store.usageOf(BOOTSTRAP_TENANT_ID) };
+  const before = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };
   const result = await fetchPrecallBriefing(briefingArgs());
   assert.equal(result, null);
-  const after = store.usageOf(BOOTSTRAP_TENANT_ID);
+  const after = await store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(after, before, "400 wird sofort geworfen, kein retries-exhausted -> keine Buchung");
 });
 
@@ -306,14 +306,14 @@ async function anzahlNutzungsereignisse() {
 test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event", async () => {
   mode = "delay";
   const eventsBefore = await anzahlNutzungsereignisse();
-  const gateMicroCents = () => {
-    const usage = store.usageOf(BOOTSTRAP_TENANT_ID);
+  const gateMicroCents = async () => {
+    const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
     return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
   };
-  const costBefore = gateMicroCents();
+  const costBefore = await gateMicroCents();
   await fetchPrecallBriefing(briefingArgs());
   assert.equal(await anzahlNutzungsereignisse(), eventsBefore, "kein Ledger-Beleg fuer eine Schaetzung");
-  assert.ok(gateMicroCents() > costBefore, "Budget-Achse bucht trotzdem");
+  assert.ok((await gateMicroCents()) > costBefore, "Budget-Achse bucht trotzdem");
 });
 
 test("AL-P9-5 open_questions kommt durch", async () => {

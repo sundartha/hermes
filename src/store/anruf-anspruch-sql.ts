@@ -30,7 +30,7 @@ interface Abhaengigkeiten {
   zeilenZuAnrufen: (zeilen: unknown[], segmente: unknown[], punkte: unknown[]) => unknown[];
   baueAnruf: (felder: object) => Anruf;
   schreibeAnrufZeile: (client: Verbindung, tenantId: string, call: Anruf) => Promise<unknown>;
-  uebernehme: (call: Anruf) => void;
+  uebernehme: (call: Anruf) => void | Promise<void>;
   zuruecknehmen: (call: Anruf) => Promise<void>;
 }
 
@@ -139,7 +139,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten) {
       if (stand.unklar) await gleicheAus(call);
       throw fehler;
     }
-    if ("call" in ergebnis) abh.uebernehme(ergebnis.call);
+    if ("call" in ergebnis) await abh.uebernehme(ergebnis.call);
     return ergebnis;
   };
 }

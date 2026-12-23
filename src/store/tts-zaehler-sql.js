@@ -17,12 +17,17 @@ function zeileZuAnsicht(zeile) {
   if (!zeile) return { platformTtsUsage: emptyPlatformTtsUsage(), usage: {} };
   const kostenstelle = { ...emptyUsage(), ttsCharacters: Number(zeile.kostenstelle_zeichen) };
   return {
-    platformTtsUsage: { cycleKey: zeile.cycle_key, characters: Number(zeile.characters), warnedCycle: zeile.warned_cycle },
+    platformTtsUsage: {
+      cycleKey: zeile.cycle_key,
+      characters: Number(zeile.characters),
+      warnedCycle: zeile.warned_cycle,
+    },
     usage: { [PLATFORM_TTS_COST_CENTER_ID]: kostenstelle },
   };
 }
 
-const ohneZyklus = (cfg, nowIso) => platformTtsUsageView(zeileZuAnsicht(null), cfg, nowIso).cycleKey === null;
+const ohneZyklus = (cfg, nowIso) =>
+  platformTtsUsageView(zeileZuAnsicht(null), cfg, nowIso).cycleKey === null;
 
 async function imZaehler(client, arbeit) {
   await client.query("BEGIN");
@@ -36,7 +41,22 @@ async function imZaehler(client, arbeit) {
   }
 }
 
-export function macheTtsZaehlerSql({ einreihen, runner, protokoll = console }) {
+export function macheTtsZaehlerSql({ runner, protokoll = console }) {
+  let kette = Promise.resolve();
+  const offen = new Set();
+
+  function nacheinander(arbeit) {
+    const lauf = kette.then(arbeit);
+    const fertig = lauf.then(
+      () => {},
+      () => {},
+    );
+    kette = fertig;
+    offen.add(fertig);
+    fertig.then(() => offen.delete(fertig));
+    return lauf;
+  }
+
   async function ausfuehren(arbeit) {
     try {
       return await arbeit();
@@ -49,28 +69,33 @@ export function macheTtsZaehlerSql({ einreihen, runner, protokoll = console }) {
   function buchen({ zeichen, cfg, nowIso, kostenstelle }) {
     if (ohneZyklus(cfg, nowIso)) return Promise.resolve(null);
     return ausfuehren(() =>
-      einreihen((client) =>
-        imZaehler(client, async () => {
-          await client.query(ANLEGEN_SQL);
-          const { rows } = await client.query(SPERREN_SQL);
-          const ansicht = zeileZuAnsicht(rows[0]);
-          const ergebnis = kostenstelle
-            ? recordTtsCharacters(ansicht, zeichen, cfg, nowIso)
-            : bumpPlatformTtsQuota(ansicht, { chars: zeichen, cfg, nowIso });
-          const { platformTtsUsage: zaehler, usage } = ansicht;
-          await client.query(SCHREIBEN_SQL, [
-            zaehler.cycleKey,
-            zaehler.characters,
-            zaehler.warnedCycle,
-            usage[PLATFORM_TTS_COST_CENTER_ID].ttsCharacters,
-          ]);
-          return ergebnis.warning;
-        }),
+      nacheinander(() =>
+        runner.withClient((client) =>
+          imZaehler(client, async () => {
+            await client.query(ANLEGEN_SQL);
+            const { rows } = await client.query(SPERREN_SQL);
+            const ansicht = zeileZuAnsicht(rows[0]);
+            const ergebnis = kostenstelle
+              ? recordTtsCharacters(ansicht, zeichen, cfg, nowIso)
+              : bumpPlatformTtsQuota(ansicht, { chars: zeichen, cfg, nowIso });
+            const { platformTtsUsage: zaehler, usage } = ansicht;
+            await client.query(SCHREIBEN_SQL, [
+              zaehler.cycleKey,
+              zaehler.characters,
+              zaehler.warnedCycle,
+              usage[PLATFORM_TTS_COST_CENTER_ID].ttsCharacters,
+            ]);
+            return ergebnis.warning;
+          }),
+        ),
       ),
     );
   }
 
   return {
+    abwarten: async () => {
+      while (offen.size > 0) await Promise.allSettled([...offen]);
+    },
     ansicht: (cfg, nowIso) =>
       ausfuehren(async () => {
         const { rows } = await runner.withClient((client) => client.query(LESEN_SQL));
