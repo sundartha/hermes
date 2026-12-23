@@ -1171,7 +1171,6 @@ async function hydrate(client) {
     await hydrateTenant(client, state, tenant.id);
   }
   state.profiles = await hydrateProfiles(client);
-  state.outageAlerts = await hydrateOutageAlerts(client);
   await hydrateSubIndex(client, state);
   return state;
 }
@@ -1179,26 +1178,6 @@ async function hydrate(client) {
 async function hydrateProfiles(client) {
   const rows = (await client.query(`SELECT tenant_id, data FROM profile`)).rows;
   return Object.fromEntries(rows.map((r) => [r.tenant_id, r.data]));
-}
-
-async function hydrateOutageAlerts(client) {
-  const rows = (
-    await client.query(
-      `SELECT id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at,
-              delivered_channels, closed_at
-         FROM outage_alert ORDER BY first_seen_at`,
-    )
-  ).rows;
-  return rows.map((row) => ({
-    id: row.id,
-    code: row.code,
-    firstSeenAt: row.first_seen_at instanceof Date ? row.first_seen_at.toISOString() : row.first_seen_at,
-    lastSeenAt: row.last_seen_at instanceof Date ? row.last_seen_at.toISOString() : row.last_seen_at,
-    lastAttemptAt: row.last_attempt_at instanceof Date ? row.last_attempt_at.toISOString() : (row.last_attempt_at ?? null),
-    reportedAt: row.reported_at instanceof Date ? row.reported_at.toISOString() : (row.reported_at ?? null),
-    deliveredChannels: row.delivered_channels,
-    closedAt: row.closed_at instanceof Date ? row.closed_at.toISOString() : (row.closed_at ?? null),
-  }));
 }
 
 async function hydrateSubIndex(client, state) {
