@@ -255,7 +255,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -962,6 +962,7 @@ const macheOnboardingErgaenzen = (kunde, requireState) => async (tenantId, werte
 function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant, kunde }) {
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
+    kundeAlsGeschrieben: (tenantId, felder) => inKopieUebertragen(requireState, tenantId, felder),
 
     kunde: (tenantId) => kunde.lesen(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),

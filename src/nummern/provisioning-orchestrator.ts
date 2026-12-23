@@ -9,7 +9,6 @@ import {
   type Bereitstellung,
   type Besitzlage,
   type FremderAuftrag,
-  type Nummer,
   type Zustand,
 } from "./provisioning-abgleich.ts";
 import {
@@ -19,7 +18,6 @@ import {
   type Ausloeser,
   type AusloeserDeps,
   type AusloeserNummernkauf,
-  type JobEingabe,
   type Vergabe,
   type VergabeMessung,
   type VergabeNummernkauf,
@@ -73,13 +71,11 @@ interface Abhaengigkeiten {
   handleProvisionJob: LaufAbhaengigkeiten["handleProvisionJob"];
   resolveProvisionRetry: AusloeserDeps["resolveProvisionRetry"];
   audit: AusloeserDeps["audit"];
-  recordProvisioningJob: (zustand: Zustand, eingabe: JobEingabe) => Bereitstellung;
   markProvisioningJob: (zustand: Zustand, jobId: string, ...ergebnis: [status: string, lastError?: unknown]) => unknown;
   classifyQueuedProvisioningJobs: (
     zustand: Zustand,
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
-  findNumber: (zustand: Zustand, numberId: string) => Nummer | null;
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
 }
 
@@ -106,10 +102,8 @@ export function makeProvisioningOrchestrator({
   handleProvisionJob,
   resolveProvisionRetry,
   audit,
-  recordProvisioningJob,
   markProvisioningJob,
   classifyQueuedProvisioningJobs,
-  findNumber,
   anrufstartHandler = null,
 }: Abhaengigkeiten): Orchestrator {
   const bereiche: { nummernkauf: NummernkaufBereich } = speicherBereiche(store);
@@ -124,8 +118,6 @@ export function makeProvisioningOrchestrator({
     store,
     bereiche,
     metering,
-    findNumber,
-    recordProvisioningJob,
     einreihen,
     jetzt: jetztMs,
   });
@@ -155,7 +147,6 @@ export function makeProvisioningOrchestrator({
 
   const { triggerTenantProvisioning } = makeProvisioningAusloeser({
     config,
-    store,
     bereiche,
     resolveProvisionRetry,
     audit,

@@ -5,19 +5,7 @@ import { auftrag, geschriebeneNummern, mandant, nummer, speicher, sperren, statu
 
 const ZURUECKGENOMMEN = "[pg] gezieltes Schreiben der Nummern: Neuanlage zurueckgenommen";
 const ANLEGEN = { ereignis: "INSERT" };
-const ANGEFRAGT_AM = "2026-11-30T10:00:00.000Z";
-
-const { nummernkauf } = speicher.speicherBereiche(speicher);
-
-function anlage(tenantId, numberId) {
-  return nummernkauf.legeAuftragAn({
-    tenantId,
-    numberId,
-    idempotencyKey: `provision_${numberId}`,
-    number: speicher.load().numbers.find((zeile) => zeile.id === numberId),
-    jetztIso: ANGEFRAGT_AM,
-  });
-}
+const anlage = (tenantId) => speicher.nummernSichern(tenantId, { neuanlageZuruecknehmen: true });
 
 function imSpeicher(liste, tenantId) {
   const zeilen = speicher.load()[liste];
@@ -42,7 +30,7 @@ test("K5: die gescheiterte Neuanlage verschwindet mit ihrem Auftrag aus dem Spei
   const anlageFrei = await sperren("k5_neu_gesperrt", "NEW.id = 'num_k5_neu'", ANLEGEN);
   const aenderungFrei = await sperren("k5_aenderung_gesperrt", "NEW.id = 'num_k5_bestehend'");
 
-  await assert.rejects(anlage(tenantId, "num_k5_neu"), { message: "k5_aenderung_gesperrt" });
+  await assert.rejects(anlage(tenantId), { message: "k5_aenderung_gesperrt" });
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_bestehend"]);
   assert.deepEqual(imSpeicher("provisioningJobs", tenantId), []);
@@ -66,7 +54,7 @@ test("K5: bei teilweiser Ablehnung bleibt die geschriebene Zeile, nur die abgele
   speicher.load().numbers.push(nummer(tenantId, "num_k5_geschrieben"), nummer(tenantId, "num_k5_abgelehnt"));
   const aufheben = await sperren("k5_teil_gesperrt", "NEW.id = 'num_k5_abgelehnt'", ANLEGEN);
 
-  await assert.rejects(anlage(tenantId, "num_k5_abgelehnt"), { message: "k5_teil_gesperrt" });
+  await assert.rejects(anlage(tenantId), { message: "k5_teil_gesperrt" });
   await aufheben();
 
   assert.deepEqual(imSpeicher("numbers", tenantId), ["num_k5_geschrieben"]);
@@ -78,7 +66,7 @@ test("K5: eine erst nach dem Aufruf angelegte Zeile gehoert nicht zur gescheiter
   speicher.load().numbers.push(nummer(tenantId, "num_k5_frueh"));
   const aufheben = await sperren("k5_spaeter_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
 
-  const lauf = anlage(tenantId, "num_k5_frueh");
+  const lauf = anlage(tenantId);
   speicher.load().numbers.push(nummer(tenantId, "num_k5_spaet"));
   await assert.rejects(lauf, { message: "k5_spaeter_gesperrt" });
   await aufheben();
@@ -92,8 +80,8 @@ test("K5: ein wartender zweiter Aufruf zur selben Neuanlage meldet keinen Erfolg
   speicher.load().numbers.push(nummer(tenantId, "num_k5_doppelt"));
   const aufheben = await sperren("k5_doppelt_gesperrt", `NEW.tenant_id = '${tenantId}'`, ANLEGEN);
 
-  const erster = anlage(tenantId, "num_k5_doppelt");
-  const zweiter = anlage(tenantId, "num_k5_doppelt");
+  const erster = anlage(tenantId);
+  const zweiter = anlage(tenantId);
   await Promise.all([
     assert.rejects(erster, { message: "k5_doppelt_gesperrt" }),
     assert.rejects(zweiter, { message: ZURUECKGENOMMEN }),
@@ -101,7 +89,7 @@ test("K5: ein wartender zweiter Aufruf zur selben Neuanlage meldet keinen Erfolg
   await aufheben();
 
   speicher.load().numbers.push(nummer(tenantId, "num_k5_danach"));
-  await anlage(tenantId, "num_k5_danach");
+  await anlage(tenantId);
   assert.deepEqual(await statusIn(tenantId), [["num_k5_danach", "provisioning"]]);
 });
 
@@ -142,7 +130,7 @@ test("K5: ein schon geschriebener Auftrag desselben Mandanten bleibt bei der Rue
   speicher.load().provisioningJobs.push(auftrag(tenantId, "job_k5_neu_a", "num_k5_neu_a"));
   const aufheben = await sperren("k5_auftrag_gesperrt", "NEW.id = 'num_k5_neu_a'", ANLEGEN);
 
-  await assert.rejects(speicher.nummernSichern(tenantId, { neuanlageZuruecknehmen: true }), {
+  await assert.rejects(anlage(tenantId), {
     message: "k5_auftrag_gesperrt",
   });
   await aufheben();

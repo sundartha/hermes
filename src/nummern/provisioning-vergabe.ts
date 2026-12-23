@@ -1,6 +1,7 @@
 import {
   GLOBAL_CAP_REASON,
   PROVISION_NUMBER_JOB,
+  kaufSchluessel,
 } from "../begriffe/nummern-vergabe.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex } from "../chain-mutex.ts";
@@ -23,10 +24,8 @@ export interface JobEingabe {
 export type JobSpur = Ergebnis<{ jobId: string }>;
 
 export interface VergabeNummernkauf {
-  legeAuftragAn: (eingabe: JobEingabe & { number: Nummer; jetztIso: string }) => Promise<Bereitstellung | null>;
+  legeAuftragAn: (eingabe: JobEingabe & { jetztIso: string }) => Promise<Bereitstellung>;
 }
-
-const kaufSchluessel = (numberId: string) => `provision_${numberId}`;
 
 interface Monatsbilanz {
   faellig: number;
@@ -53,15 +52,12 @@ export interface Vergabe {
 interface VergabeSpeicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
-  save: () => void;
 }
 
 interface VergabeDeps {
   store: VergabeSpeicher;
   bereiche: { nummernkauf: VergabeNummernkauf };
   metering: VergabeMessung;
-  findNumber: (zustand: Zustand, numberId: string) => Nummer | null;
-  recordProvisioningJob: (zustand: Zustand, eingabe: JobEingabe) => Bereitstellung;
   einreihen: (auftrag: Auftrag) => unknown;
   jetzt: () => number;
 }
@@ -70,43 +66,24 @@ export function makeProvisioningVergabe({
   store,
   bereiche,
   metering,
-  findNumber,
-  recordProvisioningJob,
   einreihen,
   jetzt,
 }: VergabeDeps): Vergabe {
-  async function jobAnlegen(zustand: Zustand, eingabe: JobEingabe) {
-    const number = findNumber(zustand, eingabe.numberId);
-    if (!number) return recordProvisioningJob(zustand, eingabe);
-    const inDatenbank = await bereiche.nummernkauf.legeAuftragAn({
-      ...eingabe,
-      number,
-      jetztIso: new Date(jetzt()).toISOString(),
-    });
-    if (!inDatenbank) return recordProvisioningJob(zustand, eingabe);
-    const vorhanden = zustand.provisioningJobs.find((job) => job.idempotencyKey === eingabe.idempotencyKey);
-    if (vorhanden) return vorhanden;
-    zustand.provisioningJobs.push(inDatenbank);
-    return inDatenbank;
-  }
-
   async function queueProvisioning(numberId: string, tenantId: string): Promise<JobSpur> {
     const idempotencyKey = kaufSchluessel(numberId);
-    return store
-      .withStoreLock(async (): Promise<JobSpur> => {
-        const zustand = store.load();
-        const job = await jobAnlegen(zustand, { numberId, tenantId, idempotencyKey });
-        store.save();
-        return ok({ jobId: job.id });
-      })
-      .then(async (res) => {
-        await einreihen({ kind: PROVISION_NUMBER_JOB, payload: { numberId, tenantId }, idempotencyKey });
-        return res;
-      })
-      .catch((fehler: unknown): JobSpur => {
-        console.error("[provision] Job-Spur fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
-        return ablehnung(PROVISION_REASON.PERSIST_ERROR);
+    try {
+      const job = await bereiche.nummernkauf.legeAuftragAn({
+        numberId,
+        tenantId,
+        idempotencyKey,
+        jetztIso: new Date(jetzt()).toISOString(),
       });
+      await einreihen({ kind: PROVISION_NUMBER_JOB, payload: { numberId, tenantId }, idempotencyKey });
+      return ok({ jobId: job.id });
+    } catch (fehler) {
+      console.error("[provision] Job-Spur fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
+      return ablehnung(PROVISION_REASON.PERSIST_ERROR);
+    }
   }
 
   const monatslaufJeMandant = makeKeyedChainMutex();
@@ -203,7 +180,6 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
       provisioningRedriveMaxAgeMs: number;
     };
   };
-  store: Pick<VergabeSpeicher, "withStoreLock">;
   bereiche: { nummernkauf: AusloeserNummernkauf };
   resolveProvisionRetry: (
     zustand: Zustand,
@@ -218,7 +194,6 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
 
 export function makeProvisioningAusloeser({
   config,
-  store,
   bereiche,
   resolveProvisionRetry,
   audit,
@@ -240,11 +215,7 @@ export function makeProvisioningAusloeser({
       auftrag,
     });
     if (gebucht.grund === "mandant") return ablehnung(PROVISION_REASON.ALREADY_PROVISIONED);
-    if (gebucht.grund === "plattform") {
-      await bereiche.nummernkauf.vermerkeKauf(tenantId, GLOBAL_CAP_REASON);
-      return ablehnung(GLOBAL_CAP_REASON);
-    }
-    await bereiche.nummernkauf.vermerkeKauf(tenantId, null);
+    if (gebucht.grund === "plattform") return ablehnung(GLOBAL_CAP_REASON);
     return ok({ numberId: number.id, job: gebucht.job, wiederaufnahme: false });
   }
 
@@ -279,7 +250,7 @@ export function makeProvisioningAusloeser({
     await settleDueNumberMonthMeters({ tenantId }).catch((fehler: unknown) => {
       console.error("[number-month]", Reflect.get(Object(fehler), "message"));
     });
-    const kauf = await store.withStoreLock(() => entscheideKauf(tenantId)).catch((fehler: unknown): Kaufentscheid => {
+    const kauf = await entscheideKauf(tenantId).catch((fehler: unknown): Kaufentscheid => {
       console.error(
         "[webhook-provision] Persistenz fehlgeschlagen:",
         Reflect.get(Object(fehler), "message"),

@@ -52,10 +52,6 @@ function stoerbar(runner, stoerung) {
   };
 }
 
-function auftragNurInDerDatenbank() {
-  throw new Error("Testaufbau: der Auftrag entsteht in der Datenbank");
-}
-
 const nummerMitKennung = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
 
 function konfiguration({ provisioningEnabled, maxNumbers }) {
@@ -90,7 +86,6 @@ async function instanz(t, runner, { provisioningEnabled = true, maxNumbers = PLA
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false, fehler: "unbenutzt" }),
     audit: () => {},
-    recordProvisioningJob: auftragNurInDerDatenbank,
     markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: nummerMitKennung,
