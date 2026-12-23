@@ -3,6 +3,7 @@ import express from "express";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
+import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 export const STATUS_PATH = "/intern/status";
 export const ANRUFE_LAUFEND_PATH = "/intern/anrufe-laufend";
@@ -93,6 +94,7 @@ export async function mitApp({ config, speicher, buildApp }, aufruf) {
     ...Object.fromEntries(STANDIN_NAMEN.map((name) => [name, standIn])),
     config,
     store: speicher,
+    mandantAufloesen: kundeKommtVomTestSelbst,
     audit: () => {},
   };
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");

@@ -87,9 +87,6 @@ function makeStore({ tenants = [] } = {}) {
       log.calls.push(["ensureTenant", t]);
       return true;
     },
-    bindSubToTenant(sub, t) {
-      log.calls.push(["bindSubToTenant", sub, t]);
-    },
     tenantsPendingContractEndCleanup() {
       log.calls.push(["tenantsPendingContractEndCleanup"]);
       return [];
@@ -270,7 +267,7 @@ async function nameInDerKundenzeile(runner, tenantId) {
   return rows[0];
 }
 
-test("OIDC-Login: Callback legt Tenant an, bindet Subject, setzt Namen genau einmal", async () => {
+test("OIDC-Login: Callback legt Tenant an, die Anmeldung ist aus der Datenbank aufloesbar, setzt Namen genau einmal", async () => {
   const sub = "user_cb";
   const tenantId = tenantIdForSubject(sub);
   const { store, runner } = await makePgTestStore();
@@ -295,8 +292,10 @@ test("OIDC-Login: Callback legt Tenant an, bindet Subject, setzt Namen genau ein
     );
     assert.deepEqual(
       aufrufe.filter((c) => c[0] === "bindSubToTenant"),
-      [["bindSubToTenant", sub, tenantId]],
+      [],
+      "keine Zuordnung Anmeldung -> Kunde im Speicher",
     );
+    assert.equal(await store.mandantZuAnmeldung(sub), tenantId, "die Anmeldung ist aus der Datenbank aufloesbar");
     assert.deepEqual(await nameInDerKundenzeile(runner, tenantId), { owner_name: "Anna Muster", first_name: "Anna" });
 
     const zweit = await oidcLogin(w.url, { ...user, first_name: "Berta", last_name: "Neu" });

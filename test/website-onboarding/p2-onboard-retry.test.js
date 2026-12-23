@@ -36,7 +36,7 @@ async function startRetryApp({ state, provisioning }) {
         load: () => state,
         save: () => {},
         withStoreLock: (fn) => Promise.resolve().then(fn),
-        resolveTenant: () => null,
+        mandantZuAnmeldung: async () => null,
         tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
       },
       config: withConfigNamespaces({

@@ -115,7 +115,6 @@ export function makeWebAuthRoutes(deps) {
   const postLogoutUrl = deps.postLogoutUrl;
   const ensureTenant = deps.ensureTenant || (async () => {});
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
-  const bindSub = deps.bindSub || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
   const router = Router();
   const begrenzer = createRateLimiter(
@@ -125,7 +124,6 @@ export function makeWebAuthRoutes(deps) {
   async function mintSession(res, { sub, email, firstName, lastName, workosSessionId }) {
     const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email });
     await ensureTenant(tenantId);
-    await bindSub(sub, tenantId);
     if (firstName || lastName) await applyTenantIdentity(tenantId, { firstName, lastName });
     const { id } = await sessions.create({ sub, tenantId, ttlSeconds, workosSessionId });
     res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));

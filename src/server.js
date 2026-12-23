@@ -59,7 +59,7 @@ await store.oeffneSpeicher();
 
 const provisioningQueue = createQueue();
 
-const { requestTenant, requireTenant } = makeRequestTenant(store);
+const { requestTenant, requireTenant, mandantAufloesen } = makeRequestTenant(store);
 
 const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   store,
@@ -281,6 +281,7 @@ const deps = {
   callQuotaDenial,
   requestTenant,
   requireTenant,
+  mandantAufloesen,
   ttsStore,
   directiveSynth,
   voiceRender,

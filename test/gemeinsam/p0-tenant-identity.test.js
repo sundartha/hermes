@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { registerTenant, resolveTenant } from "../../src/store/state-ops.js";
+import { registerTenant } from "../../src/store/state-ops.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { makePgStore } from "../../src/store/pg.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -9,11 +9,11 @@ import { makePgTestStore } from "../pg-helpers.js";
 const SUB_X = "sub-x";
 const ID_X = tenantIdForSubject(SUB_X);
 
-test("registerTenant: set-on-create bindet idpSubject -> resolveTenant findet ihn (json)", () => {
+test("registerTenant: set-on-create bindet idpSubject (json)", () => {
   const s = seedState({ tenants: [] });
   registerTenant(s, ID_X, { idpSubject: SUB_X, firstName: "A" });
-  assert.equal(resolveTenant(s, SUB_X), ID_X);
   const t = s.tenants.find((x) => x.id === ID_X);
+  assert.equal(t.idpSubject, SUB_X);
   assert.equal(t.ownerName, "A");
   assert.equal(t.status, "active");
 });
@@ -25,7 +25,7 @@ test("registerTenant: idpSubject round-trippt durch pg flush + hydrate (pglite)"
   await store.save();
   const reborn = makePgStore(runner);
   await reborn.init();
-  assert.equal(reborn.resolveTenant(SUB_X), ID_X);
+  assert.equal(await reborn.mandantZuAnmeldung(SUB_X), ID_X);
 });
 
 test("registerTenant: complete-if-absent ergaenzt Namen, laesst Status/idpSubject unberuehrt", () => {
