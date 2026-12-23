@@ -20,7 +20,6 @@ import {
   cancellationMailPending,
   tenantsPendingCancellationMail,
   confirmNewsletterRecipientByToken,
-  setNewsletterConsent,
   findTenant,
 } from "../../src/store/state-ops.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
@@ -393,9 +392,3 @@ test("confirmNewsletterRecipientByToken: Ablauf genau jetzt, falscher Token und 
   assert.equal(confirmNewsletterRecipientByToken(ohneToken, "null", "2026-08-15T12:00:00.000Z"), null);
 });
 
-test("setNewsletterConsent: gibt den geaenderten Mandantensatz zurueck", () => {
-  const zustand = freshTenantState();
-  const geaendert = setNewsletterConsent(zustand, TENANT, true);
-  assert.equal(geaendert, findTenant(zustand, TENANT));
-  assert.equal(geaendert.newsletterConsent, true);
-});

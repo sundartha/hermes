@@ -44,6 +44,7 @@ async function startOnboardApp({ config = onboardConfig() } = {}) {
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     state,
+    kunde: (tenantId) => store.kunde(tenantId),
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -64,7 +65,7 @@ test("Onboard mit body.country=FR -> tenant.country/timezone und number.country,
     assert.equal(json.country, "FR");
     assert.equal("language" in json, false);
 
-    const tenant = app.state.tenants.find((t) => t.id === "t_fr");
+    const tenant = (await app.kunde("t_fr"));
     assert.equal(tenant.country, "FR", "tenant.country persistiert");
     assert.equal(tenant.timezone, "Europe/Paris", "tenant.timezone persistiert");
     const num = app.state.numbers.find((n) => n.id === json.numberId);
@@ -82,7 +83,7 @@ test("Onboard mit body.country=GB -> GB mit Londoner Zeitzone (case-insensitiv)"
     const json = await res.json();
     assert.equal(json.country, "GB", "case-insensitiv normalisiert");
     assert.equal("language" in json, false);
-    assert.equal(app.state.tenants.find((t) => t.id === "t_gb").timezone, "Europe/London");
+    assert.equal((await app.kunde("t_gb")).timezone, "Europe/London");
     assert.equal("language" in app.state.numbers.find((n) => n.id === json.numberId), false);
   } finally {
     await app.close();
@@ -103,8 +104,8 @@ test("LANG-23 (Mechanismus, gruen) - parallele Onboards bleiben isoliert (kein G
     assert.equal(frJson.country, "FR");
     assert.equal(gbJson.country, "GB");
 
-    assert.equal(app.state.tenants.find((t) => t.id === "t_par_fr").timezone, "Europe/Paris");
-    assert.equal(app.state.tenants.find((t) => t.id === "t_par_gb").timezone, "Europe/London");
+    assert.equal((await app.kunde("t_par_fr")).timezone, "Europe/Paris");
+    assert.equal((await app.kunde("t_par_gb")).timezone, "Europe/London");
     const frNum = app.state.numbers.find((n) => n.id === frJson.numberId);
     const gbNum = app.state.numbers.find((n) => n.id === gbJson.numberId);
     assert.equal("language" in frNum, false);
@@ -130,8 +131,8 @@ test("LAW-22 (Mechanismus, gruen) - zwei parallele US-Onboards bleiben isoliert 
       assert.equal("language" in json, false);
     }
     for (const id of ["t_us_par_a", "t_us_par_b"]) {
-      const tenant = app.state.tenants.find((t) => t.id === id);
-      assert.ok(tenant, `${id} ist angelegt (kein Record ging im Rennen verloren)`);
+      assert.ok(app.state.tenants.find((t) => t.id === id), `${id} ist angelegt (kein Record ging im Rennen verloren)`);
+      const tenant = await app.kunde(id);
       assert.equal(tenant.country, "US");
       assert.equal(tenant.timezone, "America/New_York");
     }
@@ -148,7 +149,7 @@ test("Onboard ohne country (Geo aus) -> Fallback DE", async () => {
     const json = await res.json();
     assert.equal(json.country, DEFAULT_COUNTRY);
     assert.equal("language" in json, false);
-    const tenant = app.state.tenants.find((t) => t.id === "t_de");
+    const tenant = (await app.kunde("t_de"));
     assert.equal(tenant.country, "DE");
     assert.equal(tenant.timezone, "Europe/Berlin");
     assert.equal("language" in app.state.numbers.find((n) => n.id === json.numberId), false);
@@ -163,7 +164,7 @@ test("Onboard mit ungueltigem country -> ignoriert, Fallback DE (fail-safe)", as
     const res = await postJson(app, { tenantId: "t_junk", country: "ZZZ!" });
     const json = await res.json();
     assert.equal(json.country, DEFAULT_COUNTRY);
-    assert.equal(app.state.tenants.find((t) => t.id === "t_junk").country, "DE");
+    assert.equal((await app.kunde("t_junk")).country, "DE");
   } finally {
     await app.close();
   }
@@ -175,7 +176,7 @@ test("Onboard ohne country erbt PROVISIONING_COUNTRY (Fallback-Stufe) -> FR", as
     const res = await postJson(app, { tenantId: "t_cfg" });
     const json = await res.json();
     assert.equal(json.country, "FR");
-    const tenant = app.state.tenants.find((t) => t.id === "t_cfg");
+    const tenant = (await app.kunde("t_cfg"));
     assert.equal(tenant.timezone, "Europe/Paris");
   } finally {
     await app.close();
@@ -191,7 +192,7 @@ test("Onboard mit body.country=US -> tenant.country US mit US-Zeitzone, ohne Spr
     assert.equal(json.country, "US");
     assert.equal("language" in json, false);
 
-    const tenant = app.state.tenants.find((t) => t.id === "t_us");
+    const tenant = (await app.kunde("t_us"));
     assert.equal(tenant.country, "US", "tenant.country persistiert");
     assert.equal(tenant.timezone, "America/New_York", "tenant.timezone persistiert");
     const num = app.state.numbers.find((n) => n.id === json.numberId);
@@ -208,7 +209,7 @@ test("FORCE_NUMBER_COUNTRY=US: number.country US, tenant am Herkunftsland (DE)",
     const res = await postJson(app, { tenantId: "t_force", country: "DE" });
     const json = await res.json();
     assert.equal(json.country, "DE", "Antwort meldet das Herkunftsland");
-    const tenant = app.state.tenants.find((t) => t.id === "t_force");
+    const tenant = (await app.kunde("t_force"));
     assert.equal(tenant.country, "DE", "tenant.country = Herkunftsland (nicht US)");
     assert.equal(tenant.timezone, "Europe/Berlin", "Zeitzone am Herkunftsland");
     const num = app.state.numbers.find((n) => n.id === json.numberId);

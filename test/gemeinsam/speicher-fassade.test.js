@@ -15,9 +15,9 @@ test("store.js re-exportiert die F2-Private-Number-API (sonst TypeError zur Lauf
 
 test("store.js re-exportiert die Newsletter-Consent-API (sonst TypeError zur Laufzeit)", () => {
   assert.equal(
-    typeof store.tenantNewsletterConsent,
+    typeof store.speicherBereiche(store).newsletter.tenantNewsletterConsent,
     "function",
-    "tenantNewsletterConsent fehlt in der Fassade",
+    "tenantNewsletterConsent fehlt im Bereich newsletter",
   );
   assert.equal(
     typeof store.setNewsletterConsent,

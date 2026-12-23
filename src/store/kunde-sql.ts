@@ -166,7 +166,7 @@ function macheLeser({ runner, spalteJeFeld, fristMs, protokoll }: Optionen): {
 export async function onboardingSchreiben(
   client: Client,
   { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
-): Promise<Zeile | null> {
+): Promise<void> {
   const { firstName, lastName, privateNumber, ...standort } = werte;
   const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
   applyOwnerIdentity(neu, firstName, lastName);
@@ -174,11 +174,9 @@ export async function onboardingSchreiben(
   const setzen = felder.map(
     (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
   );
-  const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1 RETURNING ${Object.values(spalteJeFeld).join(", ")}`;
+  const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`;
   const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, privateNumber, ...felder.map((feld) => standort[feld])];
-  const zeile = (await client.query(sql, parameter)).rows[0];
-  if (zeile === undefined) return null;
-  return Object.fromEntries(Object.entries(spalteJeFeld).map(([feld, spalte]) => [feld, zeile[spalte] ?? null]));
+  await client.query(sql, parameter);
 }
 
 function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
