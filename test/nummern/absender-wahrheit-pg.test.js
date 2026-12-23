@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { neuePglite } from "../pglite-helfer.js";
 
-let makePgStore, BOOTSTRAP, requestNumber, activateNumber, attachNumberRegistration, registerTenant, FROM_SOURCE;
+let makePgStore, BOOTSTRAP, requestNumber, registerTenant, FROM_SOURCE;
 
 before(async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-absender-wahrheit-pg-"));
@@ -13,7 +13,7 @@ before(async () => {
   await import("../../src/config.ts");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
-  ({ requestNumber, activateNumber, attachNumberRegistration, registerTenant, FROM_SOURCE } =
+  ({ requestNumber, registerTenant, FROM_SOURCE } =
     await import("../../src/store/state-ops.js"));
 });
 
@@ -61,8 +61,7 @@ test("number.providerAgentPhoneNumberId ueberlebt einen echten Reopen", async ()
     maxNumbersPerTenant: 5,
   }).wert;
   assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
-  activateNumber(state, number.id, { e164: "+18643028341", providerNumberId: "ext_1" });
-  attachNumberRegistration(state, number.id, "phnum_pg_test1");
+  Object.assign(number, { status: "active", e164: "+18643028341", providerNumberId: "ext_1", providerAgentPhoneNumberId: "phnum_pg_test1" });
   await store.save();
 
   const reopened = await reopen(runner);
@@ -86,7 +85,7 @@ test("Bestandszeile ohne gesetzte Werte hydriert als null (kein Backfill, kein u
     maxNumbersPerTenant: 5,
   }).wert;
   assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
-  activateNumber(state, number.id, { e164: "+15005559999", providerNumberId: "ext_2" });
+  Object.assign(number, { status: "active", e164: "+15005559999", providerNumberId: "ext_2" });
   await store.save();
 
   const reopened = await reopen(runner);

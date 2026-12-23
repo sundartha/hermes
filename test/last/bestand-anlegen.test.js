@@ -27,8 +27,10 @@ const KURZES_GESPRAECH_MS = 1500;
 const STANDARD_GESPRAECH_MS = 50_000;
 const GROESSE_VORHER = 400_000_000;
 const GROESSE_NACHHER = 600_000_000;
-const ACHTZIG_PROZENT_VON_1_GB_DEZIMAL = 800_000_000;
-const ACHTZIG_PROZENT_VON_1_GB_BINAER = 0.8 * 2 ** 30;
+const STAGING_SPEICHER_5_GB = 5_000_000_000;
+const ACHTZIG_PROZENT_VON_5_GB = 4_000_000_000;
+const KNAPP_UNTER_4_GB = 3_999_999_999;
+const KNAPP_UEBER_ALTER_1_GB_GRENZE = 800_000_001;
 const SOLL = Object.freeze({ S1: { kunden: 1000, anrufe: 50 }, S2: { kunden: 10_000, anrufe: 50 }, S3: { kunden: 100_000, anrufe: 5 } });
 const ZWEITER_TEIL = 1;
 const S1_ANRUFE_GEZAEHLT = 48_000;
@@ -286,9 +288,28 @@ test("Bestand H2 Teil: ohne STAGING_DATENBANK_URL keine Anfrage, keine Datenbank
   assert.deepEqual([stand.urls, stand.datenbanken, stand.k6], [[], [], []]);
 });
 
-test("Bestand H2 Groessengrenze: sie liegt bei 80 Prozent von 1 GB", () => {
-  const grenze = grenzeBytes();
-  assert.ok(grenze >= ACHTZIG_PROZENT_VON_1_GB_DEZIMAL && grenze <= ACHTZIG_PROZENT_VON_1_GB_BINAER, `80 % von 1 GB, war ${grenze}`);
+test("Bestand H2 Groessengrenze: die Speichergroesse der Staging-Datenbank steht als 5 GB in bestand-stufen.mjs, die Grenze liegt bei 80 Prozent davon", () => {
+  assert.equal(stufenModul.STAGING_SPEICHER_BYTES, STAGING_SPEICHER_5_GB, "scripts/last/bestand-stufen.mjs exportiert STAGING_SPEICHER_BYTES = 5 GB");
+  assert.equal(grenzeBytes(), ACHTZIG_PROZENT_VON_5_GB, "die Groessengrenze ist 80 % der Speichergroesse");
+});
+
+test("Bestand H2 Teil: bei 5 GB Speicher legt der Bestand bis knapp unter 4 GB an", async () => {
+  const { stand, optionen } = aufbau({ groesse: KNAPP_UNTER_4_GB, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
+  await fuehreBestandAus("teil", optionen);
+  assert.equal(stand.k6.length, 1, "bei 3_999_999_999 Bytes startet k6 genau einmal");
+});
+
+test("Bestand H2 Teil: bei 4 GB gemessener Groesse bricht der Teil mit groessengrenze ab", async () => {
+  const { stand, optionen } = aufbau({ groesse: ACHTZIG_PROZENT_VON_5_GB, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
+  await assert.rejects(fuehreBestandAus("teil", optionen), /groessengrenze/);
+  assert.deepEqual(stand.k6, [], "bei 4 GB startet k6 nicht");
+  assert.equal(ausgabeWerte(stand).grund, "groessengrenze", "die Job-Ausgabe lautet grund=groessengrenze");
+});
+
+test("Bestand H2 Teil: ueber der alten 1-GB-Grenze (800_000_001 Bytes) startet der Teil", async () => {
+  const { stand, optionen } = aufbau({ groesse: KNAPP_UEBER_ALTER_1_GB_GRENZE, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
+  await fuehreBestandAus("teil", optionen);
+  assert.equal(stand.k6.length, 1, "die alte Grenze von 80 % aus 1 GB haelt den Teil nicht mehr auf");
 });
 
 function abschluss({ kunden, anrufe }) {

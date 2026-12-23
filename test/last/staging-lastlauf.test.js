@@ -98,9 +98,8 @@ test("H3 Workflow: der Lastlauf startet nachts und per Eingabe ohne Adresse, die
   assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
 });
 
-test("H3 Workflow: der Lastlauf teilt die Concurrency-Gruppe des Deploy-Prueffjobs, liest Status-Token, Ersatz-Zugang und Ersatz-Adresse und nennt keine Adresse", () => {
+test("H3 Workflow: der Lastlauf liest Status-Token, Ersatz-Zugang und Ersatz-Adresse und nennt keine Adresse", () => {
   const text = job("lastlauf");
-  assert.match(text, /^ {4}concurrency:\n {6}group: staging-push\n {6}cancel-in-progress: false$/m);
   const geheim = [...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1]).sort();
   assert.deepEqual(geheim, ["STAGING_ERSATZ_ZUGANG", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL", "STAGING_STATUS_TOKEN"], "der Lastlauf liest kein Testtoken und keinen Telnyx-Schluessel mehr");
   assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);

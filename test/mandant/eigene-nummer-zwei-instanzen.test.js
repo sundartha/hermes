@@ -185,8 +185,6 @@ test("ein Mandant ausserhalb der Allowlist bleibt kein Eigentuemer, auch mit gle
 async function speicherInstanz(db) {
   const runner = { withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) };
   const store = makePgStoreMitSperre(runner);
-  const { zustandsFunktionen } = await import("../../src/store.js");
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }
