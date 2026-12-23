@@ -33,6 +33,7 @@ export async function starteMailAttrappe() {
       const mail = JSON.parse(roh);
       const an = mail.to[0].email;
       versuche.push(an);
+      attrappe.ereignisse.emit("aenderung", "versuch");
       await angehalten.get(an);
       if (abgelehnt.has(an)) return antworte(res, HTTP_SERVER_ERROR);
       angekommen.push({ an, betreff: mail.subject, text: mail.textContent });
@@ -45,6 +46,7 @@ export async function starteMailAttrappe() {
       MAIL_FROM: ABSENDER,
       NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(umleitungNachBrevo(attrappe.url))}`,
     },
+    fetchMitUmleitung: (echt) => (url, optionen) => echt(String(url).replace(BREVO_ADRESSE, attrappe.url), optionen),
     ereignisse: attrappe.ereignisse,
     lehneAb: (adresse) => {
       abgelehnt.add(adresse);

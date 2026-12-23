@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { speicherBereiche } from "../store.js";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
 import { makeWiderrufRoutes } from "./widerruf-route.ts";
-import type { ZustellDienste } from "./widerruf-zustellung.ts";
+import { widerrufLauf, type ZustellDienste } from "./widerruf-zustellung.ts";
 
 const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
   sendMail: () =>
@@ -26,7 +26,7 @@ export function mountWiderruf({
   runner: Runner;
   store: unknown;
   versucheJeFenster: number;
-}): void {
+}): () => Promise<void> {
   const { konto }: Bereiche = speicherBereiche(store);
   const dienste: ZustellDienste = {
     ablage: makeWiderrufAblage(runner),
@@ -35,4 +35,5 @@ export function mountWiderruf({
     publicUrl,
   };
   app.use(makeWiderrufRoutes({ dienste, versucheJeFenster }));
+  return () => widerrufLauf(dienste);
 }

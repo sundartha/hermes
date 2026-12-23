@@ -35,8 +35,6 @@ async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provi
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: vergabe,
     audit: (aktion, _kennung, detail) => spur.audit.push([aktion, detail]),
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });

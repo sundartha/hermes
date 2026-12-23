@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
-import { markProvisioningJob } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -258,10 +257,6 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "tenant_cap" }),
     audit: () => {},
-    recordProvisioningJob: () => {
-      throw new Error("Testaufbau: der Auftrag entsteht in der Datenbank");
-    },
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((eintrag) => eintrag.id === id) ?? null,
   });

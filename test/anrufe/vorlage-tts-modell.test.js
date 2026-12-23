@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { checkElevenlabsTests } from "../../scripts/check-elevenlabs-tests.js";
-import { say } from "../../src/telephony/directives.ts";
+import { say } from "../../src/begriffe/directives.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   AUSTAUSCH_DATEI_VARIABLE,

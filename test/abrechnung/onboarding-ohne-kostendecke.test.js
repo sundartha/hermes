@@ -86,7 +86,6 @@ async function instanz(t, runner, { provisioningEnabled = true, maxNumbers = PLA
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false, fehler: "unbenutzt" }),
     audit: () => {},
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: nummerMitKennung,
   });

@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 import { config } from "../src/config.ts";
-import { makeAccounts } from "../src/web-auth.js";
-import { makeWorkosManagement } from "../src/workos-management.js";
-import { createPortalRunner } from "../src/portal-pool.js";
-import { reconcileOrphanAccounts } from "../src/orphan-account-reconcile.js";
+import { makeAccounts, makeWorkosManagement, createPortalRunner, reconcileOrphanAccounts } from "../src/kundenkonto/eingang.ts";
 
 const apply = process.argv.includes("--apply");
 
