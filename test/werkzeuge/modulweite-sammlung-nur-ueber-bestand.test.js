@@ -14,7 +14,7 @@ const REGEL = "hermes/modulweite-sammlung";
 const BESTAND = "tools/basis/modulweite-sammlung.json";
 const eslint = new ESLint({ cwd: WURZEL });
 
-const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/telephony/call-lifecycle.ts", "src/routes/api-calls.ts"];
+const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/telephony/call-lifecycle.ts", "src/routes/stripe-webhook.ts", "src/anrufe/routen/api-calls.ts"];
 const WEITERE_ENDUNGEN = ["src/elevenlabs/neu.mts", "src/telephony/neu.mts", "src/routes/neu.mts", "src/telephony/neu.mjs", "src/telephony/neu.cts", "src/telephony/neu.cjs"];
 const AUSSERHALB = ["src/billing/abrechnung-nachholen.ts", "src/store/anruf-ende.ts"];
 const HEUTIGE_STELLEN_JE_DATEI = {
@@ -52,7 +52,7 @@ async function regelEingeschaltet(datei) {
   assert.ok(konfiguriert.rules[REGEL], `${REGEL} soll mit ${BESTAND} für ${datei} eingeschaltet sein`);
 }
 
-test("modulweite-sammlung: eine neue Map oder ein neues Set auf Modulebene unter elevenlabs, telephony und routes ist rot", async () => {
+test("modulweite-sammlung: eine neue Map oder ein neues Set auf Modulebene unter elevenlabs, telephony, routes und anrufe/routen ist rot", async () => {
   for (const datei of IN_DEN_ORDNERN) {
     for (const quelltext of NEUE_SAMMLUNGEN) {
       const gefunden = await regelMeldungen(datei, quelltext);

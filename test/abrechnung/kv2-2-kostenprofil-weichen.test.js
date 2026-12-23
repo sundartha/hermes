@@ -53,7 +53,7 @@ await speicher.seedBootstrapNumber(
 );
 
 async function startBudgetRouter() {
-  const { makeVoiceRoutes } = await import("../../src/routes/voice.ts");
+  const { makeVoiceRoutes } = await import("../../src/anrufe/routen/voice.ts");
   const app = express();
   app.use(express.urlencoded({ extended: false }));
   app.use(express.json());

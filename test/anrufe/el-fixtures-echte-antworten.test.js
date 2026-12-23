@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import {
   FROM_SOURCE,
@@ -91,6 +91,7 @@ async function pollFixtureConversation(t, fixture) {
   let billed = false;
   const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
@@ -364,6 +365,7 @@ async function pollMitAgent(t, { agentAntwort, richtung = "outbound", sprache = 
   let billed = false;
   const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, agentId: STIMMEN_AGENT_ID },
@@ -469,6 +471,7 @@ test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die 
   Object.assign(call, { direction: "outbound", from: "+15005550006", to: "+4915112345678", language: "de" });
   store.numberRecordByE164 = async () => null;
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, agentId: STIMMEN_AGENT_ID },

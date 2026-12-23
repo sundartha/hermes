@@ -9,7 +9,7 @@ import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { registerTools } from "../../src/mcp-tools.js";
 import { registerTenant } from "../../src/store.js";
 

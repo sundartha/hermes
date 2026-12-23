@@ -1,9 +1,9 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, inboundElPathFor } from "../begriffe/inbound-path-decision.ts";
+import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
+import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, inboundElPathFor } from "../../begriffe/inbound-path-decision.ts";
 import {
   INITIATION_RESPONSE_TYPE,
   buildInitiationResponse,
@@ -13,16 +13,16 @@ import {
   sipHeadersFormOf,
   type Bindungskoerper,
   type InitiationsSpeicher,
-} from "../elevenlabs/inbound-initiation.ts";
-import { eroeffnungsFelder, meldeFirstMessageErgebnis } from "../elevenlabs/anrufstart-messung.ts";
-import { msSeitAnnahme } from "../elevenlabs/inbound-rueckfall.ts";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../begriffe/anrufe.ts";
-import { RATE_WINDOW_MS, respondTooManyRequests } from "../middleware.ts";
-import { normNum } from "../begriffe/rufnummern.ts";
-import { safeEqual } from "../util.ts";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVER_ERROR } from "../utils/http.ts";
-import { jetztDatum, jetztMs, stelleWecker } from "../utils/zeitquelle.ts";
+} from "../../elevenlabs/inbound-initiation.ts";
+import { eroeffnungsFelder, meldeFirstMessageErgebnis } from "../../elevenlabs/anrufstart-messung.ts";
+import { msSeitAnnahme } from "../../elevenlabs/inbound-rueckfall.ts";
+import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../begriffe/anrufe.ts";
+import { RATE_WINDOW_MS, respondTooManyRequests } from "../../middleware.ts";
+import { normNum } from "../../begriffe/rufnummern.ts";
+import { safeEqual } from "../../util.ts";
+import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVER_ERROR } from "../../utils/http.ts";
+import { jetztDatum, jetztMs, stelleWecker } from "../../utils/zeitquelle.ts";
 
 interface Anruf {
   id: string;

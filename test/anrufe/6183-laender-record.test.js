@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { BASE_ENV, TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { PORTUGIESISCH, starteBegruessungsUebersetzer } from "../helpers/begruessung-uebersetzer.js";
 
 process.env.WORLD_DEFAULT_LANGUAGE_ENABLED = BASE_ENV.WORLD_DEFAULT_LANGUAGE_ENABLED;
 const { starteHermesAufPglite } = await import("../pg-helpers.js");
@@ -17,6 +17,7 @@ const USA = "+15125550143";
 const JAPAN = "+819012345678";
 const DEUTSCHLAND = "+4915123456789";
 const OBJECTIVE = "Termin vereinbaren (6183)";
+const GRUND_PT = "Estou a ligar para marcar uma consulta.";
 
 const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -26,8 +27,9 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function mitServer(lauf, zusatzEnv = {}) {
+  const modell = await starteBegruessungsUebersetzer();
   const srv = await starteHermesAufPglite({
-    env: { ...VORSPANN_ENV, ...zusatzEnv },
+    env: { ...VORSPANN_ENV, ANTHROPIC_BASE_URL: modell.url, ...zusatzEnv },
     seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
@@ -35,6 +37,7 @@ async function mitServer(lauf, zusatzEnv = {}) {
     await lauf(srv);
   } finally {
     await srv.stop();
+    await modell.close();
   }
 }
 
@@ -42,19 +45,26 @@ async function anrufInhalt(srv, to, language) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, language), ...(language === undefined ? {} : { language }) }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: language === "pt" ? GRUND_PT : satzAusAuftrag(OBJECTIVE, language), ...(language === undefined ? {} : { language }) }),
   });
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, antwort);
   return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
 
-describe("Offenlegung en fuer Ziele ohne eigenen Text, ueber POST /api/calls", () => {
-  it("Startsprache pt und Ziel +55: Offenlegung en, Gespraech auf pt", async () => {
+const PT_BEGINN = `${PORTUGIESISCH.kopf} ${GRUND_PT.slice(0, -1)} – `;
+
+function beginntPortugiesisch(inhalt, wo = "") {
+  const gesagt = inhalt.dynamic_variables.eroeffnung_gesagt;
+  assert.ok(gesagt.startsWith(PT_BEGINN), `${wo} die Begruessung kommt in der Anrufsprache pt: ${gesagt}`);
+}
+
+describe("Begruessung in der Anrufsprache, nie in der Sprache der Nummer, ueber POST /api/calls", () => {
+  it("Startsprache pt und Ziel +55: Begruessung und Gespraech auf pt", async () => {
     await mitServer(async (srv) => {
       const inhalt = await anrufInhalt(srv, BRASILIEN, "pt");
       assert.equal(inhalt.conversation_config_override.agent.language, "pt");
-      assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt.startsWith(disclosurePrefixFor("en")));
+      beginntPortugiesisch(inhalt);
     });
   });
 
@@ -79,28 +89,28 @@ describe("Offenlegung en fuer Ziele ohne eigenen Text, ueber POST /api/calls", (
     });
   });
 
-  it("Startsprache pt und Ziel +1 oder +81: Offenlegung en", async () => {
+  it("Startsprache pt und Ziel +1 oder +81: Begruessung auf pt", async () => {
     await mitServer(async (srv) => {
       for (const ziel of [USA, JAPAN]) {
         const inhalt = await anrufInhalt(srv, ziel, "pt");
-        assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt.startsWith(disclosurePrefixFor("en")), ziel);
+        beginntPortugiesisch(inhalt, ziel);
       }
     });
   });
 
-  it("Ziel in DE mit Startsprache pt: Offenlegung en, nie die Sprache der Nummer", async () => {
+  it("Ziel in DE mit Startsprache pt: Begruessung auf pt, nie die Sprache der Nummer", async () => {
     await mitServer(async (srv) => {
       const inhalt = await anrufInhalt(srv, DEUTSCHLAND, "pt");
       assert.equal(inhalt.conversation_config_override.agent.language, "pt");
-      assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt.startsWith(disclosurePrefixFor("en")));
+      beginntPortugiesisch(inhalt);
     });
   });
 
-  it("Startsprache pt, Ziel +55 und Weltstandard de: Offenlegung bleibt en", async () => {
+  it("Startsprache pt, Ziel +55 und Weltstandard de: Begruessung bleibt pt", async () => {
     await mitServer(async (srv) => {
       const inhalt = await anrufInhalt(srv, BRASILIEN, "pt");
       assert.equal(inhalt.conversation_config_override.agent.language, "pt");
-      assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt.startsWith(disclosurePrefixFor("en")));
+      beginntPortugiesisch(inhalt);
     }, { WORLD_DEFAULT_LANGUAGE_ENABLED: "false" });
   });
 });

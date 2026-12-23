@@ -226,15 +226,17 @@ for (const [fall, extra] of FAELLE) {
   });
 }
 
-test("5183-K3: ohne Vorspann tragen eroeffnung und eroeffnung_gesagt die Eroeffnung, first_message bleibt wie bisher und die Offenlegung steht vorn", async () => {
+test("5183-K3: ohne Vorspann tragen eroeffnung und eroeffnung_gesagt die Eroeffnung in jeder Sprache, bei Dritten gibt es kein first_message, und die Offenlegung steht vor der ersten Frage", async () => {
   const gleiche = await init(VERWAISTE.gleicheSprache);
   assert.equal(gleiche.dynamic_variables.eroeffnung_gesagt, gleiche.dynamic_variables.eroeffnung);
   assert.match(gleiche.dynamic_variables.eroeffnung, /^Hallo, .*KI-Assistent von Jonas Beispiel/);
   assert.equal(gleiche.conversation_config_override.agent.first_message, undefined);
   const andere = await init(VERWAISTE.andereSprache);
+  assert.equal(andere.conversation_config_override.agent.first_message, undefined, "bei Dritten spricht der Agent die Eroeffnung aus der Variable, nicht aus first_message");
+  assert.equal(
+    andere.dynamic_variables.eroeffnung,
+    "Hello, this is Hermes. Here's what I'm calling about: Testziel – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
+    "ohne Uebersetzung fuer ar gelten die englischen festen Saetze im Dritt-Satz",
+  );
   assert.equal(andere.dynamic_variables.eroeffnung_gesagt, andere.dynamic_variables.eroeffnung);
-  assert.ok(andere.dynamic_variables.eroeffnung.length > 0);
-  const ersteNachricht = andere.conversation_config_override.agent.first_message;
-  assert.equal(ersteNachricht, andere.dynamic_variables.eroeffnung);
-  assert.ok(ersteNachricht.startsWith("Hello, this is an AI assistant"));
 });

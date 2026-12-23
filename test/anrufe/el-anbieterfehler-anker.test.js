@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { answeredAnchorOutcome, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import * as ops from "../../src/store/state-ops.js";
@@ -57,6 +57,7 @@ async function pollFixtureConversation(t, fixture) {
   let billed = false;
   const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
@@ -136,6 +137,7 @@ test("Poll-Obergrenze ueberschritten (Zombie-Anruf): failureReason = result-unkn
   let billed = false;
   const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
@@ -167,6 +169,7 @@ test("dauerhafter Abruf-Fehler (HTTP 404, 3x in Folge): failureReason traegt den
   let billed = false;
   const abrechnung = new EventEmitter();
   takt.el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
@@ -201,6 +204,7 @@ test("Abfrage ohne Ergebnis: die naechste Abfrage steht nur als Frist an der Anr
   };
   let abrufe = 0;
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: ABFRAGE_TAKT_MS } }),
     beendeAnruf,

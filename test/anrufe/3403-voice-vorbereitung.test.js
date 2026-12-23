@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test, mock } from "node:test";
 import express from "express";
-import { makeVoiceRoutes } from "../../src/routes/voice.ts";
+import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";

@@ -7,7 +7,7 @@ import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
-const ROUTEN = ["src/routes/api-read.ts", "src/routes/api-calls.ts", "src/routes/voice.ts"];
+const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const TELEFONIE = ["src/telephony/webhook-idempotenz.ts", "src/telephony/call-lifecycle.ts", "src/telephony/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/elevenlabs/vorspann-ablauf.ts", "src/elevenlabs/vorspann-ohne-zustand.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
@@ -95,6 +95,7 @@ test("anrufende-schreiber: src nennt die Schreiber nur im Eingang und in der Spe
   const ergebnisse = await eslint.lintFiles([
     "src/{app,server,store}.js",
     "src/routes/*.{js,ts}",
+    "src/anrufe/routen/*.{js,ts}",
     "src/telephony/*.{js,ts}",
     "src/elevenlabs/*.{js,ts}",
     "src/store/*.{js,ts}",

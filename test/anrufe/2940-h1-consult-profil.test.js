@@ -87,7 +87,7 @@ before(async () => {
   config.tenancy.consultEnabled = true;
   config.tenancy.assistantContextEnabled = true;
   ({ speicher } = await oeffneFassadeAufPglite());
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 async function mitKundenLeser(tenantId, kundeOderRueckfall, run) {

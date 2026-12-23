@@ -75,6 +75,7 @@ const WAHL_MANDANTEN = Object.freeze([
   mandant("t_french", { ownerName: NAME_MIT_KLAMMER }),
   mandant("t_fremdsprache", { firstName: VORNAME_MIT_KLAMMER }),
   mandant("t_sauber", {}),
+  mandant("t_arabisch", {}),
 ]);
 
 const absender = (index) => `+49151124618${String(index).padStart(2, "0")}`;
@@ -154,6 +155,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
       ["t_name", "de"],
       ["t_vorname", "en"],
       ["t_french", "fr"],
+      ["t_fremdsprache", "ar"],
     ]) {
       const abgelehnt = await legeAnruf(srv, tenantId, { language: sprache });
       assert.deepEqual(abgelehnt.body, { error: GRUND, reason: GRUND }, `${tenantId}: error ist in jeder Startsprache die Kennung des Sperrgrunds`);
@@ -163,7 +165,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
     assert.deepEqual(anfragen.filter(istAnrufAnfrage), []);
     assert.deepEqual((await srv.leseSpeicher()).calls, []);
 
-    const fremdsprache = await legeAnruf(srv, "t_fremdsprache", { language: "ar" });
+    const fremdsprache = await legeAnruf(srv, "t_arabisch", { language: "ar" });
     assert.equal(fremdsprache.status, HTTP_OK, JSON.stringify(fremdsprache.body));
     const sauber = await legeAnruf(srv, "t_sauber");
     assert.equal(sauber.status, HTTP_OK, JSON.stringify(sauber.body));

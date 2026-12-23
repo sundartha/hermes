@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 
 import type { AnrufStart } from "../../src/begriffe/anrufstart.ts";
 
-const DE = { language: "de", providerLanguage: "de", disclosureLanguage: "de", voiceId: "voice-1" };
-const PT_EN = { language: "pt", providerLanguage: "pt", disclosureLanguage: "en", voiceId: "voice-1" };
+const DE = { language: "de", providerLanguage: "de", voiceId: "voice-1" };
+const PT = { language: "pt", providerLanguage: "pt", voiceId: "voice-1" };
 const DRITT = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.";
 const BESITZER = "Hallo Jonas. Ich rufe an wegen Ihres Termins.";
 
@@ -35,25 +35,24 @@ describe("anrufStart: ein Erzeuger fuer Sprache und Eroeffnung", () => {
     const start = anrufStart(EINGABE);
     assert.equal(start.sprecher, "agent");
     assert.equal(start.sprache, "de");
-    assert.equal(start.offenlegungssprache, "de");
     assert.equal(start.firstMessage, null);
     assert.equal(start.eroeffnung, DRITT);
     assert.deepEqual(start.override, { agent: { language: "de" }, tts: { voice_id: "voice-1" } });
   });
 
-  it("Offenlegung in anderer Sprache: Eroeffnung ist Variable und erste Nachricht", async () => {
+  it("Dritter auf Portugiesisch: wie auf Deutsch steht die Eroeffnung nur als Variable, ohne erste Nachricht", async () => {
     const { anrufStart } = await modul();
-    const start = anrufStart({ ...EINGABE, sprachen: PT_EN });
+    const start = anrufStart({ ...EINGABE, sprachen: PT });
+    assert.equal(start.sprecher, "agent");
     assert.equal(start.sprache, "pt");
-    assert.equal(start.offenlegungssprache, "en");
     assert.equal(start.eroeffnung, DRITT);
-    assert.equal(start.firstMessage, DRITT);
-    assert.deepEqual(start.override, { agent: { language: "pt", first_message: DRITT }, tts: { voice_id: "voice-1" } });
+    assert.equal(start.firstMessage, null);
+    assert.deepEqual(start.override, { agent: { language: "pt" }, tts: { voice_id: "voice-1" } });
   });
 
-  it("leere Eroeffnung bei anderer Sprache: keine erste Nachricht", async () => {
+  it("leere Eroeffnung auf Portugiesisch: keine erste Nachricht", async () => {
     const { anrufStart } = await modul();
-    const start = anrufStart({ ...EINGABE, sprachen: PT_EN, dritt: "" });
+    const start = anrufStart({ ...EINGABE, sprachen: PT, dritt: "" });
     assert.equal(start.eroeffnung, "");
     assert.equal(start.firstMessage, null);
     assert.deepEqual(start.override, { agent: { language: "pt" }, tts: { voice_id: "voice-1" } });
@@ -76,9 +75,9 @@ describe("anrufStart: ein Erzeuger fuer Sprache und Eroeffnung", () => {
     assert.deepEqual(start.override, { agent: { language: "de", first_message: "" }, tts: { voice_id: "voice-1" } });
   });
 
-  it("Vorspann in anderer Offenlegungssprache: erste Nachricht ebenfalls ausdruecklich leer", async () => {
+  it("Vorspann auf Portugiesisch: erste Nachricht ebenfalls ausdruecklich leer", async () => {
     const { anrufStart } = await modul();
-    const start = vorspannStart(anrufStart, { ...EINGABE, sprachen: PT_EN, eroeffnungGesagt: true });
+    const start = vorspannStart(anrufStart, { ...EINGABE, sprachen: PT, eroeffnungGesagt: true });
     assert.equal(start.sprecher, "vorspann");
     assert.deepEqual(start.override, { agent: { language: "pt", first_message: "" }, tts: { voice_id: "voice-1" } });
   });

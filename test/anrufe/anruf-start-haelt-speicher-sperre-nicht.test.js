@@ -26,7 +26,7 @@ Object.assign(process.env, {
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
 const config = ({ tenant, maxCallsPerHour }) =>
   withConfigNamespaces({

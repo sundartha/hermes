@@ -4,14 +4,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
-import tseslint from "typescript-eslint";
 
-import hermesRegeln from "../../tools/eslint-rules/index.js";
+import { wortNurInOhneDatei } from "../helpers/wort-nur-in-ohne-datei.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
 const FRUEHERER_ORT = "src/anrufe/start/anrufstart.ts";
-const WORT_NUR_IN = "hermes/wort-nur-in";
 
 async function meldungen(datei, quelltext) {
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
@@ -19,21 +17,7 @@ async function meldungen(datei, quelltext) {
 }
 
 async function meldungenOhneDatei(datei, quelltext) {
-  const { rules } = await eslint.calculateConfigForFile(resolve(WURZEL, datei));
-  const nurDieseRegel = new ESLint({
-    cwd: WURZEL,
-    overrideConfigFile: true,
-    overrideConfig: [
-      {
-        files: ["**/*.ts"],
-        plugins: { hermes: hermesRegeln },
-        languageOptions: { parser: tseslint.parser },
-        rules: { [WORT_NUR_IN]: rules[WORT_NUR_IN] },
-      },
-    ],
-  });
-  const [ergebnis] = await nurDieseRegel.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  return ergebnis.messages.filter((meldung) => meldung.ruleId === WORT_NUR_IN && meldung.message.startsWith("anrufsprache:"));
+  return (await wortNurInOhneDatei(datei, quelltext)).filter((meldung) => meldung.ruleId === "hermes/wort-nur-in" && meldung.message.startsWith("anrufsprache:"));
 }
 
 const VERSTOESSE = [
@@ -76,7 +60,7 @@ for (const datei of MANDANTENSPRACHE) {
 }
 
 test("anrufsprache: src hat keinen Leser der Anrufsprache außerhalb von kundentext und anrufstart.ts", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/claude.js", "src/elevenlabs/*.{js,ts}", "src/routes/*.{js,ts}", "src/telephony/*.{js,ts}", "src/consult/*.{js,ts}", "src/research/*.{js,ts}", "src/mcp/*.{js,ts}"]);
+  const ergebnisse = await eslint.lintFiles(["src/claude.js", "src/elevenlabs/*.{js,ts}", "src/routes/*.{js,ts}", "src/anrufe/routen/*.{js,ts}", "src/telephony/*.{js,ts}", "src/consult/*.{js,ts}", "src/research/*.{js,ts}", "src/mcp/*.{js,ts}"]);
   const treffer = ergebnisse.flatMap((ergebnis) => ergebnis.messages.filter((m) => m.ruleId === "hermes/wort-nur-in" && m.message.startsWith("anrufsprache:")).map((m) => `${ergebnis.filePath}:${m.line}`));
   assert.deepEqual(treffer, []);
 });

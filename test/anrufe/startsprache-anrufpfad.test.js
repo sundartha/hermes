@@ -10,7 +10,7 @@ import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-d
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { disclosurePrefixFor, LOCALES } from "../../src/i18n/locales.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
-import { makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
+import { makeElevenLabsInitWebhookRoutes } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -103,7 +103,8 @@ test("SA-2: place_call mit language es startet in der Anbietersprache es", async
     const { calls } = await srv.leseSpeicher();
     assert.equal(calls.at(-1).language, "es");
     const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-    assert.ok(eroeffnung.startsWith(disclosurePrefixFor("en")), JSON.stringify(eroeffnung));
+    assert.ok(eroeffnung.startsWith("Hello, this is Hermes. "), `ohne erreichbare Uebersetzung kommt der englische Dritt-Satz: ${JSON.stringify(eroeffnung)}`);
+    assert.match(eroeffnung, / – I am the AI assistant of /, JSON.stringify(eroeffnung));
     assert.doesNotMatch(eroeffnung, /KI-Assistent/);
     assert.ok(!eroeffnung.includes(disclosurePrefixFor("fr")), JSON.stringify(eroeffnung));
   });

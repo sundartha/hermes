@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   ELEVENLABS_CONSULT_PATH,
   ELEVENLABS_LOOKUP_PATH,
-} from "../../src/routes/webhooks-elevenlabs.ts";
+} from "../../src/anrufe/routen/webhooks-elevenlabs.ts";
 import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
 const HOST_VARIABLE = "{{system__env_hermes_host}}";

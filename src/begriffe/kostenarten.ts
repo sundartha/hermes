@@ -181,7 +181,7 @@ export const KOSTENARTEN = Object.freeze({
     pflicht: false,
     preisquelle:
       "Konfigurationswert (Exa-Suchgebuehr), kein Anbieter-Beleg noetig. Faellt AUCH " +
-      "auf dem EL-Weg an (routes/webhooks-elevenlabs.js bucht live waehrend eines " +
+      "auf dem EL-Weg an (anrufe/routen/webhooks-elevenlabs.ts bucht live waehrend eines " +
       "EL-Gespraechs).",
   },
   [KOSTENART.SMS]: {

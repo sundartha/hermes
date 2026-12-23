@@ -6,7 +6,7 @@ import express from "express";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 test("anmeldung-importrichtung: die Anruf-Lese-Route antwortet nur dem eigenen Prozess und sonst mit 403", async () => {
-  const { makeReadRoutes } = await import("../../src/routes/api-read.ts");
+  const { makeReadRoutes } = await import("../../src/anrufe/routen/api-read.ts");
   const erreicht = [];
   const tenant = {
     requestTenant: () => {
@@ -41,7 +41,7 @@ test("anmeldung-importrichtung: die Anruf-Lese-Route antwortet nur dem eigenen P
 });
 
 test("anmeldung-importrichtung: die Audit-Zeile der abgewiesenen Anruf-Lese-Route nennt die Adresse des Aufrufers", async () => {
-  const { makeReadRoutes } = await import("../../src/routes/api-read.ts");
+  const { makeReadRoutes } = await import("../../src/anrufe/routen/api-read.ts");
   const tenant = { requestTenant: () => "t", requireTenant: () => "t", tenantOwnsCall: () => true };
   const app = express();
   app.use(makeReadRoutes({ store: {}, config: {}, audit: () => {}, tenant }));
