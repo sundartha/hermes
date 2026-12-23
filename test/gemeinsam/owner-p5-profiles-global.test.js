@@ -22,7 +22,7 @@ test("P5: Profile ueberleben Flush/Hydrate ohne Owner-Tenant", async () => {
   await store.save();
 
   const r = await reopen(db);
-  assert.equal(r.resolveProfile("x@t").maxCallsPerHour, 7, "Profil round-trippt persistent");
+  assert.equal((await r.resolveProfile("x@t")).maxCallsPerHour, 7, "Profil round-trippt persistent");
 });
 
 test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () => {
@@ -32,7 +32,7 @@ test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () =
   await store.save();
 
   const r = await reopen(db);
-  assert.equal(r.resolveProfile("y@t").unrestricted, true, "global, vom Owner-Tenant entkoppelt");
+  assert.equal((await r.resolveProfile("y@t")).unrestricted, true, "global, vom Owner-Tenant entkoppelt");
 });
 
 test("P5: profile traegt die Policy profile_global (nicht tenant_isolation)", async () => {

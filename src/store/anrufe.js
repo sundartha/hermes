@@ -184,7 +184,7 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke }) {
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -253,8 +253,9 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         }),
       ),
     aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant(client, fristen)),
-    gedaechtnis: async (state, tenantId, e164) => {
-      if (!ops.callMemoryAllowed(state, tenantId, e164)) return [];
+    gedaechtnis: async (tenantId, e164) => {
+      const { settings } = await kundeOderRueckfall(tenantId);
+      if (!ops.callMemoryAllowed(settings, e164)) return [];
       const gelesen = await runner
         .withClient((client) => imMandanten(client, tenantId, [GEDAECHTNIS_SQL, [tenantId, e164]]))
         .catch((err) => {
