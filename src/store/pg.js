@@ -278,7 +278,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,
     ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner) }),
-    beanspruecheAnruf: macheAnspruch({ runner, wache, requireState, save }),
+    beanspruecheAnruf: macheAnspruch({ runner, wache, save }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
     ...rueckfrageRechercheMethoden({ ...kontext, anrufZeileAendern }),
     ...aktionKalenderMethoden(kontext),
@@ -313,7 +313,7 @@ async function aufAnlegenWarten(anrufAnlegen, id) {
   }
 }
 
-function macheAnspruch({ runner, wache, requireState, save }) {
+function macheAnspruch({ runner, wache, save }) {
   return macheAnrufAnspruch({
     runner,
     wache,
@@ -1033,7 +1033,7 @@ function mandantEinstellungenMethoden(kontext) {
   };
 }
 
-function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, einstellungen, profil, anrufe, anrufExport, posteingang, kunde, anleger }) {
+function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, anrufe, anrufExport, posteingang, kunde, anleger }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
     async pruneOldData(
