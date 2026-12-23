@@ -16,7 +16,7 @@ const { makeElevenLabsInitWebhookRoutes } = await import("../../src/routes/webho
 const { EXA_SCHLUESSEL_BEISPIEL, H7C2B4B2_UNBEKANNTER_BINDUNGS_TOKEN, H7C2B4B2_FEHLER_NACH_DEM_SENDEN, H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_TOKEN_EINES_ANDEREN_MANDANTEN, H7C2B4B2_BINDUNGS_TOKEN, H7C2B4B2_FREMDER_BINDUNGS_TOKEN, H7C2B4B2_ERFUNDENES_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
-const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -54,7 +54,6 @@ before(async () => {
 const profilFreigegeben = (store) =>
   Object.assign(Object.create(store), {
     resolveProfile: () => ({ allowConsult: true, allowLookup: true }),
-    nutzungAuffrischen: (tenantId) => nutzungAuffrischenVon(store.load(), tenantId),
   });
 
 async function zweiInstanzen() {

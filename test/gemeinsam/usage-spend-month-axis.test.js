@@ -1,23 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  makeDefaultState,
-  usageFor,
-  trackUsage,
-  addResearchFeeCostCents,
-} from "../../src/store/state-ops.js";
 import { emptyUsage } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 import { makePgStore } from "../../src/store/pg.js";
 import { applySchema } from "../../src/db/migrate.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { jetztDatum } from "../../src/utils/zeitquelle.ts";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const TENANT_A = "tenant_a";
-const JUNE_ISO = "2026-06-15T12:00:00.000Z";
-const JULY_ISO = "2026-07-19T10:00:00.000Z";
-const SEPT_ISO = "2026-09-01T00:00:00.000Z";
+const VORMONAT = "2020-01";
+const ZUKUNFTSMONAT = "2999-12";
+const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
 
 const TOKENS_60_CENT = tokensOf(650_000, 0);
 const CENT_TRANSFER = 60;
@@ -25,6 +20,25 @@ const REMAINDER_AFTER_TRANSFER = 450_000;
 
 const TOKENS_SUBCENT = tokensOf(1_000, 0);
 const MICRO_PER_SUBCENT_TURN = 93_000;
+
+const laufenderMonat = () => jetztDatum().toISOString().slice(0, "YYYY-MM".length);
+
+async function speicherMitKunde(bestand = null) {
+  const { store, db } = await makePgTestStore();
+  await legeMandantAn(store, TENANT_A);
+  if (bestand) {
+    await db.query(
+      `INSERT INTO usage (tenant_id, cost_eur, spend_month_key, spend_month_cost_cents) VALUES ($1, $2, $3, $4)`,
+      [TENANT_A, bestand.costCents / 100, bestand.spendMonthKey, bestand.spendMonthCostCents],
+    );
+  }
+  return { store, db };
+}
+
+async function setzeMonat(db, monat) {
+  await db.query(MANDANT_SETZEN, [TENANT_A]);
+  await db.query(`UPDATE usage SET spend_month_key = $2 WHERE tenant_id = $1`, [TENANT_A, monat]);
+}
 
 async function reopen(db) {
   const runner = {
@@ -35,56 +49,44 @@ async function reopen(db) {
   return store;
 }
 
-test("(a) trackUsage: Monatswechsel verwirft den alten Monats-Zaehler, costCents bleibt additive Lebenszeit-Summe", () => {
-  const s = makeDefaultState();
-  s.usage[TENANT_A] = { ...emptyUsage(), costCents: 1000, spendMonthKey: "2026-06", spendMonthCostCents: 500 };
-  trackUsage(s, TENANT_A, TOKENS_60_CENT, PRICES, JULY_ISO);
-  const usage = usageFor(s, TENANT_A);
+test("(a) trackUsage: Monatswechsel verwirft den alten Monats-Zaehler, costCents bleibt additive Lebenszeit-Summe", async () => {
+  const { store } = await speicherMitKunde({ costCents: 1000, spendMonthKey: VORMONAT, spendMonthCostCents: 500 });
+  await store.trackUsage(TENANT_A, TOKENS_60_CENT, PRICES);
+  const usage = await store.usageOf(TENANT_A);
   assert.equal(usage.costCents, 1000 + CENT_TRANSFER, "Lebenszeit-Zaehler bleibt additiv (1000+60)");
   assert.equal(usage.spendMonthCostCents, CENT_TRANSFER, "neuer Monat startet frisch - der alte Wert (500) zaehlt NICHT mit");
-  assert.equal(usage.spendMonthKey, "2026-07");
+  assert.equal(usage.spendMonthKey, laufenderMonat());
 });
 
-test("(c) MONOTONIE: ein Schreibvorgang mit AELTEREM Anker stempelt den Schluessel nicht zurueck", () => {
-  const s = makeDefaultState();
-  addResearchFeeCostCents(s, TENANT_A, 700, JULY_ISO);
-  let usage = usageFor(s, TENANT_A);
-  assert.equal(usage.spendMonthKey, "2026-07");
-  assert.equal(usage.spendMonthCostCents, 700);
-  addResearchFeeCostCents(s, TENANT_A, 50, JUNE_ISO);
-  usage = usageFor(s, TENANT_A);
+test("(c/d) MONOTONIE: ein gespeicherter spaeterer Monat wird nicht auf den laufenden zurueckgestempelt", async () => {
+  const { store } = await speicherMitKunde({ costCents: 700, spendMonthKey: ZUKUNFTSMONAT, spendMonthCostCents: 700 });
+  await store.addResearchFeeCostCents(TENANT_A, 50);
+  const usage = await store.usageOf(TENANT_A);
   assert.equal(usage.spendMonthCostCents, 750, "akkumuliert weiter auf dem autoritativen (spaeteren) Schluessel");
-  assert.equal(usage.spendMonthKey, "2026-07", "kein Rueckwaerts-Stempel auf Juni");
+  assert.equal(usage.spendMonthKey, ZUKUNFTSMONAT, "kein Rueckwaerts-Stempel auf den laufenden Monat");
 });
 
-test("(d) ZUKUNFT: ein Schluessel in der Zukunft wird nicht zurueckgestempelt", () => {
-  const s = makeDefaultState();
-  addResearchFeeCostCents(s, TENANT_A, 300, SEPT_ISO);
-  addResearchFeeCostCents(s, TENANT_A, 20, JULY_ISO);
-  const usage = usageFor(s, TENANT_A);
-  assert.equal(usage.spendMonthKey, "2026-09", "kein Rueckwaerts-Stempel auf Juli");
-  assert.equal(usage.spendMonthCostCents, 320, "akkumuliert weiter auf dem Zukunfts-Schluessel");
-});
-
-test("(e1) kein Cent geht ueber die Monatsgrenze verloren (200 Sub-Cent-Turns, Monatswechsel mittendrin)", () => {
-  const s = makeDefaultState();
+test("(e1) kein Cent geht ueber die Monatsgrenze verloren (200 Sub-Cent-Turns, Monatswechsel mittendrin)", async () => {
+  const { store, db } = await speicherMitKunde();
   const TURNS_PER_MONTH = 100;
-  for (let i = 0; i < TURNS_PER_MONTH; i++) trackUsage(s, TENANT_A, TOKENS_SUBCENT, PRICES, JUNE_ISO);
-  for (let i = 0; i < TURNS_PER_MONTH; i++) trackUsage(s, TENANT_A, TOKENS_SUBCENT, PRICES, JULY_ISO);
-  const usage = usageFor(s, TENANT_A);
+  for (let i = 0; i < TURNS_PER_MONTH; i++) await store.trackUsage(TENANT_A, TOKENS_SUBCENT, PRICES);
+  await setzeMonat(db, VORMONAT);
+  for (let i = 0; i < TURNS_PER_MONTH; i++) await store.trackUsage(TENANT_A, TOKENS_SUBCENT, PRICES);
+  const usage = await store.usageOf(TENANT_A);
   const expectedTotalMicro = MICRO_PER_SUBCENT_TURN * TURNS_PER_MONTH * 2;
   const actualTotalMicro = usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
   assert.equal(actualTotalMicro, expectedTotalMicro, "Summe in Mikro-Cents ist EXAKT - kein verlorener Cent am Monatswechsel");
 });
 
-test("(e2) costMicroCentsRem ueberlebt den Monatswechsel unveraendert (kein Reset beim Uebertritt)", () => {
-  const s = makeDefaultState();
-  trackUsage(s, TENANT_A, TOKENS_SUBCENT, PRICES, JUNE_ISO);
-  const remBefore = usageFor(s, TENANT_A).costMicroCentsRem;
+test("(e2) costMicroCentsRem ueberlebt den Monatswechsel unveraendert (kein Reset beim Uebertritt)", async () => {
+  const { store, db } = await speicherMitKunde();
+  await store.trackUsage(TENANT_A, TOKENS_SUBCENT, PRICES);
+  const remBefore = (await store.usageOf(TENANT_A)).costMicroCentsRem;
   assert.equal(remBefore, MICRO_PER_SUBCENT_TURN);
 
-  trackUsage(s, TENANT_A, TOKENS_SUBCENT, PRICES, JULY_ISO);
-  const remAfter = usageFor(s, TENANT_A).costMicroCentsRem;
+  await setzeMonat(db, VORMONAT);
+  await store.trackUsage(TENANT_A, TOKENS_SUBCENT, PRICES);
+  const remAfter = (await store.usageOf(TENANT_A)).costMicroCentsRem;
   assert.equal(
     remAfter,
     (remBefore + MICRO_PER_SUBCENT_TURN) % MICRO_CENTS_PER_CENT,
@@ -135,36 +137,16 @@ test("(j) pg-Bestandszeile (Seed-Insert nur tenant_id, s. db/migrate.js seedDefa
   assert.equal(usage.spendMonthCostCents, 0);
 });
 
-test("(l) ops-Ebene OHNE nowIso: die BESTANDS-Felder bleiben bit-identisch, der Schluessel bleibt ungestempelt", () => {
-  const s = makeDefaultState();
-  addResearchFeeCostCents(s, TENANT_A, 100);
-  trackUsage(s, TENANT_A, TOKENS_60_CENT, PRICES);
-  const usage = usageFor(s, TENANT_A);
+test("(l) Suchgebuehr plus Turn: die Bestands-Felder bleiben bit-identisch zum Bestand", async () => {
+  const { store } = await speicherMitKunde();
+  await store.addResearchFeeCostCents(TENANT_A, 100);
+  await store.trackUsage(TENANT_A, TOKENS_60_CENT, PRICES);
+  const usage = await store.usageOf(TENANT_A);
   assert.equal(usage.costCents, 100 + CENT_TRANSFER, "100 (Suchgebuehr) + 60 (Cent-Uebertrag) - Preisformel bit-identisch zum Bestand");
   assert.equal(usage.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "Sub-Cent-Rest bit-identisch zum Bestand");
   assert.equal(usage.inputTokens, 650_000);
-  assert.equal(usage.spendMonthKey, null, "ohne Anker wird NIE gestempelt (fail-closed: kein frischer Monat ohne Uhr)");
-  assert.equal(
-    usage.spendMonthCostCents,
-    0,
-    "Review-Blocker Runde 1 (G3/T5): OHNE Anker bleibt auch der Monats-Zaehler bei 0 - " +
-      "kein Phantom-Betrag ueber die null===null-Gleichheit in bookCents",
-  );
-});
-
-test("(m) unlesbarer Anker: Schluessel bleibt erhalten, Zaehler akkumuliert, kein Reset auf 0", () => {
-  const s = makeDefaultState();
-  s.usage[TENANT_A] = { ...emptyUsage(), spendMonthKey: "2026-07", spendMonthCostCents: 400 };
-  addResearchFeeCostCents(s, TENANT_A, 50, "kaputt");
-  const usage = usageFor(s, TENANT_A);
-  assert.equal(usage.spendMonthKey, "2026-07", "ein unlesbarer Anker darf den Schluessel nicht loeschen");
-  assert.equal(usage.spendMonthCostCents, 450, "Zaehler akkumuliert trotz unlesbarem Anker weiter");
-});
-
-test("(n) UTC-Ableitung schlaegt naive lokale Ableitung: ein Offset-ISO faellt in den korrekten UTC-Monat", () => {
-  const s = makeDefaultState();
-  addResearchFeeCostCents(s, TENANT_A, 10, "2026-08-01T01:00:00+02:00");
-  assert.equal(usageFor(s, TENANT_A).spendMonthKey, "2026-07");
+  assert.equal(usage.spendMonthKey, laufenderMonat());
+  assert.equal(usage.spendMonthCostCents, 100 + CENT_TRANSFER, "beide Buchungen zaehlen im laufenden Monat");
 });
 
 test("(o) Migrations-Idempotenz: zweiter applySchema()-Lauf wirft nicht, Spaltenzahl+Bestand unveraendert", async () => {
