@@ -54,11 +54,10 @@ export function pinStore({
   tenantContext = () => ({ ownerName: "Pin Testowner", firstName: "Pin" }),
 } = {}) {
   return {
-    tenantContext,
+    tenantContext: async (tenantId) => ({ profile: profil, ...(await tenantContext(tenantId)) }),
     tenantTimezone: () => "Europe/Berlin",
     load: () => PIN_STATE,
     numberRecordByE164: async (e164) => (e164 === PIN_FROM ? PIN_NUMBER : null),
-    resolveProfile: () => profil,
     recordElevenlabsConversationId: () => {},
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
