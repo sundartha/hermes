@@ -18,7 +18,7 @@ import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js"
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
-import { MS_PER_DAY, MS_PER_HOUR } from "../utils/timer.ts";
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
 import {
   stripeBilling,
   makeStripeWebhookRoute,
@@ -42,7 +42,7 @@ const limitJeInstanz = () =>
 const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
 
 function verdrahteWiderruf({ app, runner, store, mailer, config }) {
-  mountWiderruf({
+  return mountWiderruf({
     app,
     runner,
     store,
@@ -77,6 +77,13 @@ function scheduleAbgleich(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "abgleich", logTag: "[abgleich]", intervalMs: ABGLEICH_INTERVAL_MS }, () =>
     runStuendlicherAbgleich(deps),
   );
+}
+
+const WIDERRUF_INTERVAL_MINUTEN = 15;
+const WIDERRUF_INTERVAL_MS = WIDERRUF_INTERVAL_MINUTEN * MS_PER_MINUTE;
+
+function scheduleWiderruf(zeitplan, nachlauf) {
+  return scheduleSweep(zeitplan, { name: "widerruf", logTag: "[widerruf]", intervalMs: WIDERRUF_INTERVAL_MS }, nachlauf);
 }
 
 const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
@@ -120,8 +127,9 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern }) {
+async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
+  await scheduleWiderruf(zeitplan, widerrufNachlauf);
   await scheduleContractEndCleanup(zeitplan, {
     store,
     numberProvisioner: telnyxProvisioner,
@@ -199,7 +207,7 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
-  verdrahteWiderruf({ app, runner: portalRunner, store, mailer, config });
+  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, config });
 
   if (isSelfServiceLive(config)) {
     app.use(
@@ -240,7 +248,7 @@ export async function wireWebLogin({
     },
   };
   const zeitplaeneAnmelden = () =>
-    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern });
+    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }
