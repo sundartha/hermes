@@ -97,10 +97,19 @@ test("die Art test liegt unter test/<bereich>/ und importiert nur den Eingang de
   assert.match(text, /^import \* as eingang from "\.\.\/\.\.\/src\/consult\/question\.ts";$/m);
 });
 
-test("die Datei der Art route steht in der Bausteinkarte unter quellen und eingaenge von betrieb", () => {
+test("die Datei der Art route steht in der Bausteinkarte unter quellen von betrieb, nicht unter eingaenge", () => {
   const betrieb = JSON.parse(inhalt(wurzel, KARTE)).bausteine.find(({ baustein }) => baustein === "betrieb");
   assert.ok(betrieb.quellen.includes(ROUTE));
-  assert.ok(betrieb.eingaenge.includes(ROUTE));
+  assert.ok(!betrieb.eingaenge.includes(ROUTE), "eine Route ist kein Eingang: andere Bereiche dürfen sie nicht importieren");
+});
+
+test("eine neue Route der Abrechnung lässt src/billing/eingang.ts den einzigen Eingang", () => {
+  const root = wegwerfWurzel();
+  const ergebnis = neu(root, "route", "abrechnung", "probe-route");
+  assert.equal(ergebnis.status, EXIT_OK, ergebnis.stderr);
+  const abrechnung = JSON.parse(inhalt(root, KARTE)).bausteine.find(({ baustein }) => baustein === "abrechnung");
+  assert.ok(abrechnung.quellen.includes("src/routes/probe-route.ts"));
+  assert.deepEqual(abrechnung.eingaenge, ["src/billing/eingang.ts"]);
 });
 
 test("die Datei in einem Ordner des Bausteins braucht keinen Kartenzusatz", () => {
