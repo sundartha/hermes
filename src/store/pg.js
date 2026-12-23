@@ -320,7 +320,7 @@ function macheAnspruch({ runner, wache, save }) {
     wache,
     zeilenZuAnrufen,
     schreibeAnrufZeile,
-    baueAnruf: (felder) => ops.createCall({ calls: [] }, { ...felder, instanz: EIGENE_KENNUNG }),
+    baueAnruf: (felder) => ops.neuerAnruf({ ...felder, instanz: EIGENE_KENNUNG }),
     uebernehme: async (call) => {
       wache.eintragen(call, true);
       save();
@@ -522,7 +522,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
   const angehobenNachgefuehrt = nachgefuehrt(wache, (callId) => anrufe.markAnswered(requireState(), callId));
   return {
     createCall(input) {
-      const call = ops.createCall({ calls: [] }, { ...input, instanz: EIGENE_KENNUNG });
+      const call = ops.neuerAnruf({ ...input, instanz: EIGENE_KENNUNG });
       wache.eintragen(call, false);
       neuAngelegte.set(call.id, call);
       save();
