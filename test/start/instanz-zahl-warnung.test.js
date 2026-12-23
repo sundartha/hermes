@@ -46,8 +46,15 @@ await db.query("INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES 
 mock.timers.enable({ apis: ["setInterval"] });
 const server = await serverImportieren();
 
+const KUNDE = "t_instanz_zahl";
+
+async function imKundenkontext(sql, werte) {
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
+  return db.query(sql, werte);
+}
+
 async function besitzerVon(callId) {
-  const { rows } = await db.query("SELECT instanz FROM call WHERE id = $1", [callId]);
+  const { rows } = await imKundenkontext("SELECT instanz FROM call WHERE id = $1", [callId]);
   return rows[0].instanz;
 }
 
@@ -62,7 +69,7 @@ test("Instanzzahl: zwei lebende Instanzen bei SERVER_INSTANCES=1 geben beim Star
 });
 
 test("Instanzzahl: der Takt, den der Start mit der Warnung aufsetzt, uebernimmt den Anruf einer ausgefallenen Instanz", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await db.query(
+  await imKundenkontext(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, max_duration_s, instanz)
      VALUES ('call_instanz_zahl', 't_instanz_zahl', 'token', 'outbound', 'active', now()::text, 3600, $1)`,
     [TOTER],

@@ -75,10 +75,12 @@ async function beendeteKopie({ eigen, zeile }) {
   await a.persistCall(call.id);
   await a.endCallRecord(call.id, "completed");
   Object.assign(call, eigen);
-  await db.query(
-    `UPDATE call SET status = 'failed', summary = $2, failure_reason = $3, answered_at = $4, ended_at = $5 WHERE id = $1`,
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
+  const geaendert = await db.query(
+    `UPDATE call SET status = 'failed', summary = $2, failure_reason = $3, answered_at = $4, ended_at = $5 WHERE id = $1 RETURNING id`,
     [call.id, zeile.summary ?? null, zeile.failureReason ?? null, zeile.answeredAt ?? null, zeile.endedAt ?? null],
   );
+  assert.equal(geaendert.rows.length, 1, "die Zeile des Anrufs wird geändert");
   for (const [role, text] of [["agent", "Erste Zeile"], ["user", "Zweite Zeile"]])
     await db.query(`INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`, [call.id, KUNDE, role, text, JETZT]);
   return { a, id: call.id };

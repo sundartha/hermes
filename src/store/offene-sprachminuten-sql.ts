@@ -1,7 +1,7 @@
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const OFFENE_SQL = `SELECT call.*, EXISTS (SELECT 1 FROM usage_event
     WHERE usage_event.tenant_id = $1 AND usage_event.call_id = call.id AND usage_event.kind = $3) AS ereignis_vorhanden
@@ -32,9 +32,10 @@ export function macheOffeneSprachminutenSql<Anruf>({ runner, zeileZuAnruf }: Abh
     runner.withClient(async (client) => {
       const offene: OffeneSprachminute<Anruf>[] = [];
       for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-        await client.query(KONTEXT_SQL, [id]);
-        const { rows } = await client.query(OFFENE_SQL, [id, seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV]);
-        offene.push(...rows.map((zeile) => ({ call: zeileZuAnruf(zeile), ereignisVorhanden: zeile.ereignis_vorhanden })));
+        const { rows } = await imMandantenArbeit(client, { tenantId: id }, () =>
+          client.query(OFFENE_SQL, [id, seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV]),
+        );
+        offene.push(...rows.map((zeile: Zeile) => ({ call: zeileZuAnruf(zeile), ereignisVorhanden: zeile.ereignis_vorhanden })));
       }
       return offene;
     });

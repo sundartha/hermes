@@ -122,6 +122,17 @@ test("Meldung im Kind: das Ergebnis einer schreibenden Anfrage kommt unveraender
   assert.equal(meldungen, 1, "eine lesende Anfrage meldet nichts");
 });
 
+test("Meldung im Kind: ein COMMIT meldet nur, wenn die Transaktion geschrieben hat", { timeout: ZEITGRENZE_MS }, async () => {
+  let meldungen = 0;
+  const abfrage = meldeNachSchreiben(async () => ({ rows: [] }), () => (meldungen += 1));
+  for (const text of ["BEGIN", "SELECT set_config('app.current_tenant', $1, true)", "SELECT * FROM call WHERE id = $1", "COMMIT"]) await abfrage(text, []);
+  assert.equal(meldungen, 0, "eine lesende Transaktion meldet keine Änderung, sonst liest warteBis endlos");
+  for (const text of ["BEGIN", "UPDATE call SET summary = $1 WHERE id = $2", "COMMIT"]) await abfrage(text, []);
+  assert.equal(meldungen, 2, "die Schreibung meldet, das COMMIT danach noch einmal, weil die Änderung erst dann sichtbar ist");
+  for (const text of ["BEGIN", "INSERT INTO call (id) VALUES ($1)", "ROLLBACK", "BEGIN", "COMMIT"]) await abfrage(text, []);
+  assert.equal(meldungen, 3, "nach ROLLBACK zählt die verworfene Schreibung nicht für das nächste COMMIT");
+});
+
 test("Meldung im Kind: eine Anfrage von Hermes schlaegt fehl -> derselbe Fehler, keine Meldung", { timeout: ZEITGRENZE_MS }, async () => {
   const kaputt = new Error("duplicate key value violates unique constraint");
   let meldungen = 0;

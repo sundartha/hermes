@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { istSchreibend } from "../helpers/speicher-aenderung-melden.js";
+import { istSchreibend, schreibBeobachter } from "../helpers/speicher-aenderung-melden.js";
 
 const EREIGNIS_AENDERUNG = "aenderung";
 
@@ -68,11 +68,12 @@ export function abfragenZaehlendeHuelle(pg, laufend) {
     return versprechen;
   };
   const transaktionMitMeldung = transaktionenBeobachten(pg);
+  const meldet = schreibBeobachter();
   const gezaehlt = {
-    query: (text, ...rest) => mitzaehlen(meldenWennSchreibend(pg.query(text, ...rest), istSchreibend(text))),
-    exec: (text, ...rest) => mitzaehlen(meldenWennSchreibend(pg.exec(text, ...rest), istSchreibend(text))),
+    query: (text, ...rest) => mitzaehlen(meldenWennSchreibend(pg.query(text, ...rest), meldet(text))),
+    exec: (text, ...rest) => mitzaehlen(meldenWennSchreibend(pg.exec(text, ...rest), meldet(text))),
     transaction: (...argumente) => mitzaehlen(transaktionMitMeldung(...argumente)),
-    sql: (teile, ...rest) => mitzaehlen(meldenWennSchreibend(pg.sql(teile, ...rest), istSchreibend(sqlText(teile)))),
+    sql: (teile, ...rest) => mitzaehlen(meldenWennSchreibend(pg.sql(teile, ...rest), meldet(sqlText(teile)))),
   };
   return mitErsetzten(pg, gezaehlt);
 }
