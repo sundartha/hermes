@@ -1,8 +1,8 @@
 import { HTTP_NOT_FOUND, HTTP_UNAUTHORIZED } from "../utils/http.ts";
 import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
 import { callLocaleOf } from "./call-locale.ts";
-import { BEGRUESSUNG_BESTAND, PLACEHOLDER_OPENER, begruessungAus, besitzerEroeffnung, sprachwahlAus, drittEroeffnung as drittEroeffnungText, kiHinweisRahmen } from "../i18n/eroeffnung.ts";
-import { RUECKFALL_SPRACHE, spracheVon } from "../i18n/sprache.ts";
+import { BEGRUESSUNG_BESTAND, PLACEHOLDER_OPENER, begruessungAus, besitzerEroeffnung, sprachwahlAus, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
+import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";
 import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
@@ -477,12 +477,12 @@ function sichereEroeffnung(teile) {
 }
 
 function drittEroeffnung({ begruessung, owner, firstName, openingLine }) {
-  const { text, pflichtsatz } = drittEroeffnungText(begruessung, {
+  const { text, pflichtsatz, kiSatz } = drittEroeffnungText(begruessung, {
     ownerName: owner,
     firstName: vornameOhnePlatzhalter(firstName),
     reason: openingLine,
   });
-  return { text: sichereEroeffnung([text]), pflichtsatz };
+  return { text: sichereEroeffnung([text]), pflichtsatz, kiSatz };
 }
 
 function vornameOhnePlatzhalter(firstName) {
@@ -503,13 +503,11 @@ function gepruefteZeile(call) {
   return zeile;
 }
 
-const nurVorbefuellt = { texteFuer: async (bestand, sprache) => bestand.vorbefuellt?.[spracheVon(sprache)] ?? null };
-
 async function begruessungFuer(texte, call) {
   return begruessungAus(await texte.texteFuer(BEGRUESSUNG_BESTAND, call.language ?? RUECKFALL_SPRACHE));
 }
 
-export async function eroeffnungFuerAnruf({ store, texte = nurVorbefuellt, call }) {
+export async function eroeffnungFuerAnruf({ store, texte, call }) {
   const { ownerName, firstName } = await store.tenantContext(call.tenantId);
   const locale = callLocaleOf({ call });
   const begruessung = await begruessungFuer(texte, call);
@@ -817,6 +815,11 @@ function begruessungsRahmen(call, ownerEroeffnung) {
   return call.calleeIsOwner === true && ownerEroeffnung ? "eigen" : "dritt";
 }
 
+function kiSatzDesAnrufs({ begruessung, ownerName, firstName }, call) {
+  const owner = auftraggeberAusdruck(ownerName, begruessung.ersatz);
+  return drittEroeffnung({ begruessung, owner, firstName, openingLine: call.openingLine }).kiSatz;
+}
+
 function makeInitInhalt(inhaltsAnfrageFor) {
   return async function initInhaltFor(call, eroeffnungGesagt, kunde) {
     const anfrage = await inhaltsAnfrageFor(call, kunde);
@@ -829,7 +832,7 @@ function makeInitInhalt(inhaltsAnfrageFor) {
     };
     assertEroeffnungGeprueft(pruefkoerper, call.id, {
       calleeIsOwner: call.calleeIsOwner === true,
-      kiHinweis: kiHinweisRahmen(anfrage.begruessung).pre,
+      kiHinweis: kiSatzDesAnrufs(anfrage, call),
     });
     const gesendet = eroeffnungGesagt ? initiationContent({ ...anfrage, eroeffnungGesagt }) : inhalt;
     meldeVorspannEroeffnung({ callId: call.id, text: uebergebeneEroeffnung(gesendet) });
@@ -872,7 +875,7 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
 
 export function makeElevenLabsOutbound({
   store,
-  texte = nurVorbefuellt,
+  texte,
   config,
   beendeAnruf,
   ergebnisSchreiben,

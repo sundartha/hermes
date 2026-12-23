@@ -1,3 +1,5 @@
+import { kiSatzVorErsterFrage } from "../i18n/eroeffnung.ts";
+
 const CONVERSATION_PATH = "/v1/convai/conversations/";
 const PHONE_NUMBER_PATH = "/v1/convai/phone-numbers/";
 const PHONE_NUMBERS_PATH = "/v1/convai/phone-numbers";
@@ -131,16 +133,6 @@ function assertOverrideWhitelisted(
 const eroeffnungOderNull = (eroeffnung: unknown): string | null =>
   typeof eroeffnung === "string" && eroeffnung ? eroeffnung : null;
 
-function kiSatzNachAnlass(eroeffnung: string, pre: string): boolean {
-  const stelle = eroeffnung.indexOf(pre);
-  return (
-    stelle !== -1 &&
-    stelle === eroeffnung.lastIndexOf(pre) &&
-    stelle + pre.length < eroeffnung.length &&
-    !eroeffnung.slice(0, stelle).includes("?")
-  );
-}
-
 function keineEroeffnungFehler(callId: string): Error {
   return new Error(
     `Anrufstart abgebrochen (call=${callId}): dynamic_variables.eroeffnung oder opening_line fehlt oder traegt ` +
@@ -154,7 +146,7 @@ function assertEroeffnungVariable(body: Anrufkoerper | undefined, callId: string
   if (
     eroeffnung === null ||
     eroeffnungOderNull(variablen?.opening_line) === null ||
-    !kiSatzNachAnlass(eroeffnung, kiHinweis)
+    !kiSatzVorErsterFrage(eroeffnung, kiHinweis)
   )
     throw keineEroeffnungFehler(callId);
 }

@@ -24,6 +24,7 @@ export interface Bestand {
   name: string;
   schluessel: readonly string[];
   vorbefuellt?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  brauchbar?: (texte: Readonly<Record<string, string>>) => boolean;
 }
 
 type Texte = Record<string, string>;
@@ -76,6 +77,11 @@ export function pruefeUebersetzung(bestand: readonly string[], antwort: unknown)
   return texte;
 }
 
+function geprueft(bestand: Bestand, antwort: unknown): Texte | null {
+  const texte = pruefeUebersetzung(bestand.schluessel, antwort);
+  return texte && (bestand.brauchbar?.(texte) ?? true) ? texte : null;
+}
+
 const hashVon = (schluessel: readonly string[]): string =>
   createHash("sha256").update(JSON.stringify(schluessel)).digest("hex");
 
@@ -111,7 +117,7 @@ async function vomModell(bestand: Bestand, sprache: string): Promise<Texte | nul
     toolChoice: forcedTool(UEBERSETZUNG_TOOL),
   });
   const aufruf = turn.toolCalls.find((eintrag) => eintrag.name === UEBERSETZUNG_TOOL);
-  return pruefeUebersetzung(bestand.schluessel, aufruf?.input?.texte);
+  return geprueft(bestand, aufruf?.input?.texte);
 }
 
 interface Lauf {
@@ -147,7 +153,7 @@ async function texteFuerMit(
   if (code === QUELLSPRACHE || SPRACHNAMEN.of(code) === undefined) return null;
   const ort = { bestand: bestand.name, sprache: code, schluesselHash: hashVon(bestand.schluessel) };
   const schluessel = `${bestand.name}:${code}`;
-  const vorbefuellt = pruefeUebersetzung(bestand.schluessel, bestand.vorbefuellt?.[code]);
+  const vorbefuellt = geprueft(bestand, bestand.vorbefuellt?.[code]);
   if (vorbefuellt) return vorbefuellt;
   try {
     const gespeichert = await texteErzeugt.lesen(ort);

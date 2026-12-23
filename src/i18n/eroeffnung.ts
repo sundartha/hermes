@@ -48,6 +48,7 @@ export const BEGRUESSUNG_BESTAND = Object.freeze({
   name: "begruessung",
   schluessel: Object.freeze([...SCHLUESSEL]),
   vorbefuellt: Object.freeze({ de: zuSchluesseln(DE), fr: zuSchluesseln(FR) }),
+  brauchbar: begruessungBrauchbar,
 });
 
 const VORBEFUELLT_NACH_SPRACHE = new Map(Object.entries(BEGRUESSUNG_BESTAND.vorbefuellt));
@@ -73,15 +74,6 @@ export function begruessungAus(texte: Readonly<Record<string, string>> | null): 
 
 export type Begruessung = ReturnType<typeof begruessungAus>;
 
-function umOwner(vorlage: string): [string, string] {
-  const stelle = vorlage.indexOf("{owner}");
-  return [vorlage.slice(0, stelle), vorlage.slice(stelle + "{owner}".length)];
-}
-
-export function kiHinweisRahmen(saetze: Begruessung): { pre: string } {
-  return { pre: umOwner(saetze.mitName)[0] };
-}
-
 export function offenlegung(saetze: Begruessung, ownerName: string): string {
   return einsetzen(saetze.offenlegung, { owner: ownerName || saetze.ersatz });
 }
@@ -106,13 +98,28 @@ export function besitzerEroeffnung(saetze: Begruessung, firstName: unknown): str
   return saetze.besitzer;
 }
 
-export function drittEroeffnung(saetze: Begruessung, { ownerName, firstName, reason }: { ownerName: string; firstName: string; reason: string }): { text: string; pflichtsatz: string } {
+export function kiSatzVorErsterFrage(text: string, kiSatz: string): boolean {
+  if (kiSatz === "") return false;
+  const stelle = text.indexOf(kiSatz);
+  return stelle !== -1 && stelle === text.lastIndexOf(kiSatz) && !text.slice(0, stelle).includes("?");
+}
+
+export function drittEroeffnung(
+  saetze: Begruessung,
+  { ownerName, firstName, reason }: { ownerName: string; firstName: string; reason: string },
+): { text: string; pflichtsatz: string; kiSatz: string } {
   const anlass = reason.replace(/[.!]+$/, "");
-  const vorlage = firstName ? saetze.mitName : saetze.ohneName;
-  const [vorOwner, nachOwner] = umOwner(vorlage);
-  const kopf = `${saetze.kopf} ${anlass} ${GEDANKENSTRICH} `;
-  const pflichtsatz = `${kopf}${vorOwner}${ownerName}`;
-  return { text: `${pflichtsatz}${einsetzen(nachOwner, { name: firstName })}`, pflichtsatz };
+  const kiSatz = einsetzen(firstName ? saetze.mitName : saetze.ohneName, { owner: ownerName, name: firstName });
+  const text = `${saetze.kopf} ${anlass} ${GEDANKENSTRICH} ${kiSatz}`;
+  return { text, pflichtsatz: text, kiSatz };
+}
+
+function begruessungBrauchbar(texte: Readonly<Record<string, string>>): boolean {
+  const saetze = begruessungAus(texte);
+  return ["Name", ""].every((firstName) => {
+    const { text, kiSatz } = drittEroeffnung(saetze, { ownerName: "Owner", firstName, reason: "Reason" });
+    return kiSatzVorErsterFrage(text, kiSatz);
+  });
 }
 
 function begruessungFor(language: string): Begruessung {
