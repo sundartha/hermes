@@ -15,6 +15,7 @@ const anfrage: (
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown()).catch([]);
+const OFFENE_SITZUNGEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
@@ -80,7 +81,7 @@ const AUTHENTICATION_REQUIRED_CODE = "authentication_required";
 export const STRIPE_API_VERSION = "2026-05-27.dahlia";
 
 const STRIPE_LESEN_FRIST_MS = 10_000;
-const STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
+const STRIPE_SCHREIBEN_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
 
 function stripeKonfig(): z.infer<typeof STRIPE_KONFIG>["billing"] {
@@ -96,10 +97,6 @@ function authHeaders(extra: Kopfzeilen = {}): Kopfzeilen {
     "Stripe-Version": STRIPE_API_VERSION,
     ...extra,
   };
-}
-
-function idempotentHeaders(idempotencyKey: string | undefined): Kopfzeilen {
-  return authHeaders(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {});
 }
 
 function failureMessage(op: string, status: number, detail = ""): string {
@@ -222,7 +219,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     planSlug,
     successUrl,
     cancelUrl,
-    idempotencyKey,
     einrichtungPriceId,
     locale,
   }: {
@@ -232,11 +228,9 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     planSlug: string;
     successUrl: string;
     cancelUrl: string;
-    idempotencyKey?: string | undefined;
     einrichtungPriceId?: string | undefined;
     locale?: "de" | "en" | undefined;
   }) {
-    const headers = idempotentHeaders(idempotencyKey);
     const body = new URLSearchParams({
       mode: CHECKOUT_SUBSCRIPTION_MODE,
       customer: customerId,
@@ -267,13 +261,36 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
-      headers,
+      headers: authHeaders(),
       body,
-      fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
     await assertOkWithDetail(res, "createSubscriptionCheckoutSession");
     const json = await leseJsonKoerper(res);
     return { url: json.url, sessionId: json.id };
+  },
+
+  async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
+    const abfrage = `customer=${encodeURIComponent(customerId)}&status=open&limit=100`;
+    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}?${abfrage}`, {
+      method: "GET",
+      headers: authHeaders(),
+      fristMs: STRIPE_LESEN_FRIST_MS,
+    });
+    await assertOkWithDetail(res, "listOpenCheckoutSessions");
+    const json: StripeAntwort = await res.json();
+    if (json.has_more === true) throw new Error("listOpenCheckoutSessions: mehr als eine Seite offener Sitzungen");
+    return OFFENE_SITZUNGEN.parse(json.data);
+  },
+
+  async expireCheckoutSession(sessionId: string): Promise<void> {
+    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${encodeURIComponent(sessionId)}/expire`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: new URLSearchParams(),
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
+    });
+    await assertOkWithDetail(res, "expireCheckoutSession");
   },
 
   async retrievePaymentMethodType(paymentMethodId: string) {
@@ -315,7 +332,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       method: "POST",
       headers: authHeaders(),
       body,
-      fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
     assertOk(res, "createPortalSession");
     return PORTAL_SITZUNG.parse(await res.json());

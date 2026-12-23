@@ -62,6 +62,8 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
       spy.successUrl = p.successUrl;
       return { url: "https://stripe.test/c/cs_b", sessionId: SESSION };
     },
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async (p) => {
       subCheckoutCallCount += 1;
       spy.subCheckoutParams = p;
@@ -285,18 +287,14 @@ test("(13) doppelter return derselben Session -> beide sub=ok, die zweite Rueckk
   }
 });
 
-test("(14) TOCTOU-Regression: zwei setup-checkout-Aufrufe (Doppelklick/zwei Tabs, VOR jeder abgeschlossenen Session) erhalten DENSELBEN Idempotency-Key", async () => {
+test("(14) zwei setup-checkout-Aufrufe (Doppelklick/zwei Tabs, VOR jeder abgeschlossenen Session) bekommen beide 200", async () => {
   const s = await setup();
   try {
     const first = await setupCheckout(s, "starter");
     assert.equal(first.status, 200);
-    const firstKey = s.billingSpy.subCheckoutParams.idempotencyKey;
-    assert.ok(firstKey, "Idempotency-Key wird gesetzt");
 
     const second = await setupCheckout(s, "starter");
-    assert.equal(second.status, 200, "der Vor-Check erlaubt beide Aufrufe (das ist die Luecke)");
-    const secondKey = s.billingSpy.subCheckoutParams.idempotencyKey;
-    assert.equal(secondKey, firstKey, "gleicher Tenant+Plan -> gleicher Key, Stripe dedupt die zweite Session");
+    assert.equal(second.status, 200, "der Vor-Check erlaubt beide Aufrufe");
   } finally {
     await s.close();
   }
