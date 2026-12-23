@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
+import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { classifyQueuedProvisioningJobs, findNumber, markProvisioningJob, recordProvisioningJob } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs, findNumber, markProvisioningJob, recordProvisioningJob, speicherBereiche } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
@@ -55,14 +55,14 @@ function anbieter() {
       stand.anfragen += 1;
       return [{ e164: E164 }];
     },
-    bestellungenZurReferenz: async () => {
+    bestellungenZurReferenz: async (referenz) => {
       stand.anfragen += 1;
-      return stand.beiTelnyx;
+      return stand.beiTelnyx.filter(({ customerReference }) => customerReference === referenz);
     },
     orderNumber: async ({ e164, customerReference }) => {
       stand.anfragen += 1;
       stand.bestellungen.push(customerReference);
-      stand.beiTelnyx = [{ status: BESTELLSTATUS.ERFOLG, e164, providerNumberId: "pn_ausloesen" }];
+      stand.beiTelnyx.push({ customerReference, status: BESTELLSTATUS.ERFOLG, e164, providerNumberId: "pn_ausloesen" });
       return { e164, providerNumberId: "pn_ausloesen" };
     },
   };
@@ -84,7 +84,13 @@ async function aufbau(t, { maxNumbers = 50 } = {}) {
 
   async function server() {
     const stoerung = { bei: null };
+    const eingriff = { vorNummernanlage: null, beiAnkunft: null };
     const query = async (text, werte) => {
+      if (/^\s*INSERT INTO number\b/.test(text)) {
+        const eingreifen = eingriff.vorNummernanlage;
+        eingriff.vorNummernanlage = null;
+        await eingreifen?.();
+      }
       if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
       return db.query(text, werte);
     };
@@ -109,23 +115,47 @@ async function aufbau(t, { maxNumbers = 50 } = {}) {
       classifyQueuedProvisioningJobs,
       findNumber,
     });
-    const app = await startRouterApp(makeOnboardRoutes({ store, config, audit: () => {}, provisioning: orchestrator, operatorAuth: operatorAuthPassThrough() }));
+    const meldeAnkunft = (_req, _res, next) => {
+      eingriff.beiAnkunft?.();
+      next();
+    };
+    const operatorAuth = { ...operatorAuthPassThrough(), adminMw: meldeAnkunft };
+    const app = await startRouterApp(makeOnboardRoutes({ store, config, audit: () => {}, provisioning: orchestrator, operatorAuth }));
     t.after(app.close);
-    const ausloesen = async () => {
-      const antwort = await abrufMitFrist(`${app.base}/api/onboard/retry`, {
+    const senden = async (pfad) => {
+      const antwort = await abrufMitFrist(`${app.base}${pfad}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tenantId: MANDANT }),
       });
-      return { status: antwort.status, ...(await antwort.json()) };
+      return { ...(await antwort.json()), status: antwort.status };
     };
+    const ausloesen = () => senden("/api/onboard/retry");
+    const anmelden = () => senden("/api/onboard");
+    const waehrendDerNummernanlage = (anfrage) =>
+      new Promise((fertig, gescheitert) => {
+        eingriff.vorNummernanlage = async () => {
+          const angekommen = new Promise((weiter) => (eingriff.beiAnkunft = weiter));
+          anfrage().then(fertig, gescheitert);
+          await angekommen;
+          await new Promise((weiter) => setImmediate(weiter));
+        };
+      });
+    const stundenabgleich = () =>
+      runNummernAbgleich({
+        bereiche: speicherBereiche(store),
+        provision: orchestrator.triggerTenantProvisioning,
+        numberProvisioner: null,
+        auditStore: { record: async () => {} },
+        eigeneVerbindung: () => null,
+      });
     const abarbeiten = async () => {
       await new Promise((weiter) => setImmediate(weiter));
       await orchestrator.runProvisioningDrainExclusive();
       await orchestrator.runProvisioningDrainExclusive();
       await store.drainFlushes();
     };
-    return { stoerung, ausloesen, abarbeiten };
+    return { stoerung, ausloesen, anmelden, waehrendDerNummernanlage, stundenabgleich, abarbeiten };
   }
 
   return {
@@ -223,6 +253,7 @@ const LESEAUSFAELLE = [
   ["die Nummern", /^\s*SELECT[\s\S]*FROM (number|nummern_aller_mandanten)\b/],
   ["die Auftraege", /^\s*SELECT[\s\S]*FROM provisioning_job\b/],
   ["der Mandant", /^\s*SELECT[\s\S]*FROM tenant\b/],
+  ["das Abo des Kunden", /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/],
 ];
 
 for (const [was, bei] of LESEAUSFAELLE) {
@@ -252,4 +283,53 @@ test("Loesen zwei Server gleichzeitig aus, gibt es eine Nummer, einen Auftrag un
   const [neu, ...weitere] = antworten.filter(({ reason }) => reason === "queued");
   assert.deepEqual(weitere, [], JSON.stringify(antworten));
   await eineGekaufteNummer(umgebung, neu);
+});
+
+const KAUFANLAESSE = [
+  ["der Anstoss", (server) => server.ausloesen()],
+  ["der Stundenabgleich", (server) => server.stundenabgleich()],
+];
+
+for (const [anlass, starten] of KAUFANLAESSE) {
+  test(`Hat Server A das Abo beendet und die Nummer freigegeben, kauft ${anlass} auf Server B keine neue Nummer`, async (t) => {
+    const umgebung = await aufbau(t);
+    await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
+    await umgebung.anlegen({ numbers: [{ ...OFFENER_KAUF.numbers[0], status: "active", e164: E164 }] });
+    const b = await umgebung.server();
+    await umgebung.ausfuehren(`
+      UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;
+      UPDATE number SET status = 'released', e164 = NULL;`);
+
+    await starten(b);
+    await b.abarbeiten();
+
+    assert.deepEqual(await umgebung.lesen(NUMMERN), [{ id: NUMMER_ID, status: "released" }], "fuer ein beendetes Abo entsteht keine neue Nummer");
+    assert.equal(umgebung.telnyx.anfragen, 0);
+  });
+}
+
+test("Kommt die Anmeldung an, waehrend der Anstoss die Nummer desselben Kunden anlegt, bleibt es bei einer Nummer", async (t) => {
+  const umgebung = await aufbau(t);
+  const a = await umgebung.server();
+  const anmeldung = a.waehrendDerNummernanlage(a.anmelden);
+
+  const angestossen = await a.ausloesen();
+  assert.deepEqual(await anmeldung, { status: 409, error: "tenant_cap" });
+  await a.abarbeiten();
+
+  assert.equal(angestossen.status, 200);
+  await eineGekaufteNummer(umgebung, angestossen);
+});
+
+test("Kommt der Anstoss an, waehrend die Anmeldung die Nummer desselben Kunden anlegt, bleibt es bei einer Nummer", async (t) => {
+  const umgebung = await aufbau(t);
+  const a = await umgebung.server();
+  const anstoss = a.waehrendDerNummernanlage(a.ausloesen);
+
+  const angemeldet = await a.anmelden();
+  await anstoss;
+  await a.abarbeiten();
+
+  assert.equal(angemeldet.status, 200);
+  await eineGekaufteNummer(umgebung, angemeldet);
 });
