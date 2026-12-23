@@ -33,9 +33,7 @@ function ausZeile(zeile, tenantId) {
     costCents: hydratedCostCents(zeile.cost_eur, tenantId),
     spendMonthKey: zeile.spend_month_key ?? null,
     spendMonthCostCents: Number(zeile.spend_month_cost_cents),
-    costCorrectionMicroCentsRem: Number(zeile.cost_correction_micro_cents_rem),
     costMicroCentsRem: Number(zeile.cost_micro_cents_rem ?? 0),
-    budgetPeriodBaselineCents: Number(zeile.budget_period_baseline_cents),
   };
 }
 
