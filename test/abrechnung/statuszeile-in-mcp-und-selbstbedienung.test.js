@@ -134,11 +134,13 @@ const FAELLE = [
 
 const NUMMER_ANLEGEN_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_statuszeile', $1, $2, 'telnyx', $3)";
 
-function bestandAnlegen(store, { abo }) {
+async function bestandAnlegen(store, { abo }) {
   const zustand = store.load();
   zustand.tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
-  store.setTenantSubscription(TENANT, abo);
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
+  await store.setTenantSubscription(TENANT, abo);
 }
 
 async function verbrauchBuchen(store, verbraucht) {
@@ -160,7 +162,7 @@ const NUR_DIESER_MANDANT = {
 
 async function setup(fall) {
   const { store, db, runner } = await makePgTestStore();
-  bestandAnlegen(store, fall);
+  await bestandAnlegen(store, fall);
   const app = express();
   app.use(express.json());
   app.use(makeReadRoutes({ store, config: konfiguration(), audit: () => {}, tenant: NUR_DIESER_MANDANT }));

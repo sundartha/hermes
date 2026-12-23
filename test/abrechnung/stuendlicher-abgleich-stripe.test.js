@@ -309,3 +309,51 @@ test("Stundenabgleich-6: ohne hineingereichte Freigabe gibt der Lauf von abgleic
     assert.ok(meldungen.some((zeile) => zeile.includes("[contract-end]") && zeile.includes("Freigabe offen")), `eine Warnung nennt [contract-end] … Freigabe offen, Log: ${meldungen.join(" | ")}`);
   });
 });
+
+const ABO_ZUSTAND_SQL = "SELECT abo_zustand FROM tenant WHERE id = $1";
+const KUNDENNUMMER_SETZEN_SQL = "UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1";
+
+async function aboZustand(db, tenant) {
+  const { rows } = await db.query(ABO_ZUSTAND_SQL, [tenant]);
+  return rows[0]?.abo_zustand ?? null;
+}
+
+const VON_ANDERER_INSTANZ = Object.freeze({ tenant: "t_abgleich_andere_instanz", kunde: "cus_abgleich_andere_instanz" });
+
+test("Stundenabgleich-7: der Lauf gleicht einen Kunden ab, dessen Kundennummer eine andere Instanz nach dem Start gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const vorbereiten = ({ db }) => db.query(KUNDENNUMMER_SETZEN_SQL, [VON_ANDERER_INSTANZ.tenant, VON_ANDERER_INSTANZ.kunde]);
+  await mitHermes(t, { mandanten: [{ tenant: VON_ANDERER_INSTANZ.tenant }], vorbereiten }, async (umgebung) => {
+    const { db, stripe } = umgebung;
+    const lauf = await abgleichLaufen(t, umgebung);
+    stripe.abos[VON_ANDERER_INSTANZ.kunde] = [stripeAbo({ id: `sub_${VON_ANDERER_INSTANZ.kunde}` })];
+    stripe.seiten = [[ereignis(VON_ANDERER_INSTANZ.kunde)]];
+    await lauf();
+    assert.deepEqual(stripe.aboAbrufe, [VON_ANDERER_INSTANZ.kunde], "der Lauf fragt die Abos des Kunden bei Stripe ab");
+    assert.equal(await aboZustand(db, VON_ANDERER_INSTANZ.tenant), "aktiv");
+  });
+});
+
+const DOPPELT_KUNDE = "cus_abgleich_doppelt";
+const DOPPELT = Object.freeze([{ tenant: "t_abgleich_doppelt_1" }, { tenant: "t_abgleich_doppelt_2" }]);
+const DANEBEN = Object.freeze({ tenant: "t_abgleich_daneben", kunde: "cus_abgleich_daneben" });
+
+test("Stundenabgleich-8: hat eine Kundennummer zwei Kunden, meldet der Lauf den Fehler und gleicht die übrigen Kunden trotzdem ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const vorbereiten = async ({ db }) => {
+    for (const { tenant } of DOPPELT) await db.query(KUNDENNUMMER_SETZEN_SQL, [tenant, DOPPELT_KUNDE]);
+  };
+  await mitHermes(t, { mandanten: [...DOPPELT, DANEBEN], vorbereiten }, async (umgebung) => {
+    const { db, stripe, meldungen } = umgebung;
+    const lauf = await abgleichLaufen(t, umgebung);
+    stripe.abos[DOPPELT_KUNDE] = [stripeAbo({ id: `sub_${DOPPELT_KUNDE}` })];
+    stripe.abos[DANEBEN.kunde] = [stripeAbo({ id: `sub_${DANEBEN.kunde}` })];
+    stripe.seiten = [[ereignis(DOPPELT_KUNDE), ereignis(DANEBEN.kunde)]];
+    meldungen.length = 0;
+    await lauf();
+    assert.ok(
+      meldungen.some((zeile) => zeile.includes("[abgleich] stripe Abgleich fehlgeschlagen") && zeile.includes("Kundennummer mehrfach")),
+      `eine Logzeile nennt den fehlgeschlagenen Abgleich der doppelten Kundennummer, Log: ${meldungen.join(" | ")}`,
+    );
+    for (const { tenant } of DOPPELT) assert.equal(await aboZustand(db, tenant), null, `${tenant} bleibt unverändert`);
+    assert.equal(await aboZustand(db, DANEBEN.tenant), "aktiv", "der andere Kunde wird trotzdem abgeglichen");
+  });
+});

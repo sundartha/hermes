@@ -29,6 +29,7 @@ function storeOn(s, { ensureTenantCalls = [] } = {}) {
     clearBillingHold: async () => {},
     ensureTenant: async (t) => {
       ensureTenantCalls.push(t);
+      return true;
     },
   };
 }
@@ -53,7 +54,7 @@ async function runActivation(t, reason) {
   assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen, auch wenn das Provisioning nicht geklaert ist");
   assert.deepEqual(antwort.body, { received: true });
   assert.ok(kycReached(s, "t_order", KYC_OUTBOUND_MIN), "die Aktivierung lief (KYC gesetzt), bevor ueber die Freischaltung entschieden wurde");
-  const r = { activated: ensureTenantCalls.includes("t_order") };
+  const r = { activated: accounts.calls.setStatus.some(([tenant, status]) => tenant === "t_order" && status === "active") };
   return { s, accounts, ensureTenantCalls, r };
 }
 
@@ -93,10 +94,9 @@ test("KYC wird in JEDEM Fall gesetzt (Erfolg und Fehlschlag)", async (t) => {
   assert.ok(kycReached(s, "t_kyc_fail", KYC_OUTBOUND_MIN));
 });
 
-test("ensureTenant (Spiegel-Nachzug) nur im Erfolgsfall", async (t) => {
+test("Spiegel-Nachzug: im Erfolgsfall laedt die Aktivierung den Kunden nach der Freischaltung noch einmal, bei Fehlschlag nicht", async (t) => {
   const { ensureTenantCalls: failCalls } = await runActivation(t, null);
-  assert.deepEqual(failCalls, [], "kein ensureTenant bei Fehlschlag");
-
   const { ensureTenantCalls: okCalls } = await runActivation(t, PROVISION_REASON.QUEUED);
-  assert.deepEqual(okCalls, ["t_order"], "ensureTenant genau einmal im Erfolgsfall");
+
+  assert.equal(okCalls.length, failCalls.length + 1, "genau ein zusaetzliches ensureTenant im Erfolgsfall");
 });

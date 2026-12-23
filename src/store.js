@@ -394,6 +394,7 @@ export const {
   tenantSubscription,
   findTenantBySubscription,
   findTenantByCustomer,
+  aboGelesen,
   tenantExists,
   setContractEndCleanupPending,
   contractEndCleanupPending,

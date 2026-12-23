@@ -79,8 +79,8 @@ function mitErsatznummer({ speicher }) {
   speicher.save();
 }
 
-function mitBestellterNummer({ speicher }) {
-  speicher.setTenantStripe(MANDANT_A, { customerId: "cus_miete", paymentMethodId: "pm_miete", paymentMethodType: "card" });
+async function mitBestellterNummer({ speicher }) {
+  await speicher.setTenantStripe(MANDANT_A, { customerId: "cus_miete", paymentMethodId: "pm_miete", paymentMethodType: "card" });
   const zustand = speicher.load();
   zustand.numbers.push(aktiveNummer("num_neu", null, { status: "provisioning", providerNumberId: null, monthlyCostCents: undefined }));
   zustand.provisioningJobs.push(auftrag("job_neu", "num_neu", { kind: PROVISION_NUMBER_JOB, idempotencyKey: "provision_num_neu", status: "queued" }));

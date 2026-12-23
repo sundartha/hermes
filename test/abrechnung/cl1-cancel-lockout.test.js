@@ -44,12 +44,12 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
 
   const sub = tenantId.replace(/^t_/, "");
   const state = store.load();
-  const { registerTenant: reg, setTenantStripe, setTenantSubscription: setSub } = await import("../../src/store/state-ops.js");
+  const { registerTenant: reg } = await import("../../src/store/state-ops.js");
   reg(state, tenantId, { firstName: "Kunde", lastName: "CL1", idpSubject: sub });
-  setTenantStripe(state, tenantId, { customerId: CUSTOMER, paymentMethodId: "pm_cl1" });
-  setSub(state, tenantId, { subscriptionId: priorSubscriptionId, planSlug: "starter", currentPeriodEnd: 1893456000 });
 
   await accounts.upsertOnFirstLogin({ sub, email: `${tenantId}@kunde.de` });
+  await store.setTenantStripe(tenantId, { customerId: CUSTOMER, paymentMethodId: "pm_cl1" });
+  await store.setTenantSubscription(tenantId, { subscriptionId: priorSubscriptionId, planSlug: "starter", currentPeriodEnd: 1893456000 });
 
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });

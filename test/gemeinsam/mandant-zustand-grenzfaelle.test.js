@@ -9,6 +9,8 @@ const OHNE_NAMEN = "t_ohne_namen";
 const UNBEKANNT = "t_unbekannt";
 const NUMMER = "+4930123456";
 const ABO_ENDET_AM_S = 1893456000;
+const PERIODE_BEGINN_S = 1893456000;
+const PERIODE_ENDE_S = 1896134400;
 
 async function speicherMitMandanten() {
   const { store, db } = await makePgTestStore();
@@ -91,8 +93,8 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
   assert.deepEqual(store.tenantSubscription(UNBEKANNT), standard);
   await store.setTenantSubscription(MIT_NAMEN, {
     subscriptionId: "sub_x1",
-    currentPeriodEnd: "2030-02-01T00:00:00.000Z",
-    currentPeriodStart: "2030-01-01T00:00:00.000Z",
+    currentPeriodEnd: PERIODE_ENDE_S,
+    currentPeriodStart: PERIODE_BEGINN_S,
     numberSetupFeeExempt: true,
     cancelAtPeriodEnd: true,
     zustand: "zahlung_offen",
@@ -101,8 +103,8 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
   assert.deepEqual(store.tenantSubscription(MIT_NAMEN), {
     subscriptionId: "sub_x1",
     planSlug: null,
-    currentPeriodEnd: "2030-02-01T00:00:00.000Z",
-    currentPeriodStart: "2030-01-01T00:00:00.000Z",
+    currentPeriodEnd: PERIODE_ENDE_S,
+    currentPeriodStart: PERIODE_BEGINN_S,
     numberSetupFeeExempt: true,
     cancelAtPeriodEnd: true,
     zustand: "zahlung_offen",

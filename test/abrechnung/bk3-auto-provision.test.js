@@ -110,7 +110,9 @@ test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent"
   const { store } = await makePgTestStore();
   const s = store.load();
   registerTenant(s, "t4", {});
-  kundeAnlegen(store, "t4", "cus_t4");
+  store.save();
+  await store.drainFlushes();
+  await kundeAnlegen(store, "t4", "cus_t4");
   const body = JSON.stringify({
     type: "customer.subscription.created",
     data: { object: { id: "sub_4", customer: "cus_t4" } },

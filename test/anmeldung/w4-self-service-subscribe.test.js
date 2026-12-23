@@ -59,10 +59,10 @@ async function setup({ card = true, billing } = {}) {
   ops.registerTenant(s, TENANT_B, { firstName: "Kunde", lastName: "B" });
   const t = s.tenants.find((x) => x.id === TENANT_B);
   t.idpSubject = SUB_B;
-  if (card) {
-    ops.setTenantStripe(s, TENANT_B, { customerId: "cus_b", paymentMethodId: "pm_b" });
-  }
   await accounts.upsertOnFirstLogin({ sub: SUB_B, email: "b@kunde.de" });
+  if (card) {
+    await store.setTenantStripe(TENANT_B, { customerId: "cus_b", paymentMethodId: "pm_b" });
+  }
   await accounts.setStatus(TENANT_B, "active");
   const { id: sessionId } = await sessions.create({ sub: SUB_B, tenantId: TENANT_B, ttlSeconds: 3600 });
 

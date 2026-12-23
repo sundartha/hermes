@@ -35,7 +35,7 @@ function storeOn(s) {
     billingHoldActive: () => null,
     stampBudgetPeriod: () => false,
     clearBillingHold: async () => {},
-    ensureTenant: async () => {},
+    ensureTenant: async () => true,
   };
 }
 
@@ -126,6 +126,8 @@ test("Preis ohne Tarif im Katalog -> Abgleich weiss nicht: Meldung angenommen, k
 test("Webhook-ACTIVATE mit plan_slug provisioniert identisch (auf die tenantId)", async () => {
   const { store } = await makePgTestStore();
   registerTenant(store.load(), "t_a", {});
+  store.save();
+  await store.drainFlushes();
   await abgleichMitAbos({ tenant: "t_a", store, abos: [stripeAbo({ id: "sub_1", tarif: "business" })], accounts: fakeAccounts() });
   assert.deepEqual(store.load().profiles["t_a"], planProfileFor("business"));
 });
