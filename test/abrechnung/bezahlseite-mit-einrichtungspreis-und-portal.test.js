@@ -208,6 +208,23 @@ for (const [sprache, nurPrivat] of NUR_PRIVAT_JE_SPRACHE) {
   });
 }
 
+const AGB_JE_SPRACHE = [
+  ["de", "](https://sundartha.com/agb)"],
+  ["en", "](https://sundartha.com/legal/terms)"],
+];
+
+for (const [sprache, link] of AGB_JE_SPRACHE) {
+  test(`Bezahlseite in Sprache ${sprache}: das Pflicht-Häkchen verlinkt die AGB in dieser Sprache`, async () => {
+    await mitApp("ohne_abo", async (app, stripe) => {
+      const res = await bezahlen(app, { plan: "starter", sprache });
+      assert.equal(res.status, 200, res.body);
+      const text = einzigeSession(stripe).get("custom_text[terms_of_service_acceptance][message]") ?? "";
+      assert.ok(text.includes(link), `der eigene Text ersetzt bei Stripe den Standardsatz zu den AGB, der Link fehlt aber: ${text}`);
+      assert.ok(text.length <= 1200, `Stripe nimmt höchstens 1200 Zeichen an, es sind ${text.length}`);
+    });
+  });
+}
+
 for (const zustand of ["aktiv", "zahlung_offen"]) {
   test(`Kunde mit laufendem Abo (${zustand}) klickt Abonnieren: Kundenportal statt zweiter Checkout-Session`, async () => {
     await mitApp(zustand, async (app, stripe) => {
