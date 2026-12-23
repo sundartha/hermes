@@ -152,16 +152,16 @@ const vorspannAnlegen = (welt, { tenantId, callId, ablauf }) =>
 const vorspannZeilen = async (welt, tenantId) =>
   (await imKunden(welt.db, tenantId, ["SELECT call_id FROM vorspann_zustand ORDER BY call_id"])).map((zeile) => zeile.call_id);
 
-const dienstVerbindung = { db: await pgliteAlsRolleOhneSuperuser(), zaehler: { abfragen: 0 } };
+const dienstVerbindung = { db: await pgliteAlsRolleOhneSuperuser(), zaehler: { abfragen: 0 }, nachAbfrage: null };
+async function gezaehlt(abfrage) {
+  dienstVerbindung.zaehler.abfragen += 1;
+  const ergebnis = await abfrage();
+  if (dienstVerbindung.nachAbfrage) await dienstVerbindung.nachAbfrage();
+  return ergebnis;
+}
 poolAufPglite({
-  query: (text, werte) => {
-    dienstVerbindung.zaehler.abfragen += 1;
-    return dienstVerbindung.db.query(text, werte);
-  },
-  exec: (sql) => {
-    dienstVerbindung.zaehler.abfragen += 1;
-    return dienstVerbindung.db.exec(sql);
-  },
+  query: (text, werte) => gezaehlt(() => dienstVerbindung.db.query(text, werte)),
+  exec: (sql) => gezaehlt(() => dienstVerbindung.db.exec(sql)),
 });
 const { config } = await import("../../src/config.ts");
 Object.assign(config.store, pgSpeicherKonfiguration("postgres://hintergrundlaeufe.invalid/hermes"));
@@ -254,4 +254,228 @@ test("Startprüfung: hat ein Kunde eine Nummer, auch eine freigegebene, ist die 
     assert.equal(viele.ergebnis, true, `Nummer mit Status ${status} bei ${VIELE} Kunden`);
     assert.equal(viele.abfragen, wenige.abfragen, `Nummer mit Status ${status}: bei ${WENIGE} und bei ${VIELE} Kunden`);
   }
+});
+
+const MINUTE_MS = 60_000;
+const STUNDE_MS = 60 * MINUTE_MS;
+const KOSTEN_WARTEZEIT_MS = 2 * MINUTE_MS;
+const KOSTEN_REIFEZEIT_MS = 5 * STUNDE_MS;
+const KOSTEN_FENSTER_MS = 72 * STUNDE_MS;
+const iso = (ms) => new Date(ms).toISOString();
+const T = Date.parse("2026-06-01T12:00:00.000Z");
+
+const kostenLaufZu = (jetzt) => ({
+  seitIso: iso(jetzt - KOSTEN_FENSTER_MS),
+  bisIso: iso(jetzt - KOSTEN_WARTEZEIT_MS),
+  reifBisIso: iso(jetzt - KOSTEN_REIFEZEIT_MS),
+});
+
+const offeneKostenLesen = (welt, jetzt) => imDienst(welt, () => speicher.anrufkosten.offeneAnrufe(kostenLaufZu(jetzt)));
+const offeneKiLesen = (welt) => imDienst(welt, () => speicher.anrufkosten.offeneKiAntworten());
+const imDienstOhneMessung = async (welt, schritt) => (await imDienst(welt, schritt)).ergebnis;
+
+async function beendeterAnruf(welt, tenantId, endeIso) {
+  const call = await anrufAnlegen(welt, tenantId);
+  await welt.store.markAnswered(call.id);
+  await welt.store.endCallRecord(call.id);
+  await imKunden(welt.db, tenantId, ["UPDATE call SET ended_at = $1 WHERE id = $2", [endeIso, call.id]]);
+  return call;
+}
+
+const kostenAblegen = (welt, call, geprueft) =>
+  imDienstOhneMessung(welt, () =>
+    speicher.anrufkosten.ablegen({ tenantId: call.tenantId, callId: call.id, elevenlabsMikroUsd: 40, geprueft, telnyxMinuten: 1, telnyxMikroUsd: 900 }),
+  );
+
+const kiAntwort = (tenantId, callId, nr) => ({
+  id: `ki_8322_${nr}`, tenantId, callId, zweck: "zusammenfassung", modell: "test-modell",
+  eingabeTokens: 120, cacheSchreibTokens: 0, cacheLeseTokens: 0, ausgabeTokens: 30,
+});
+
+async function kostenLaeufeAufwaermen(welt, jetzt) {
+  await offeneKiLesen(welt);
+  await offeneKostenLesen(welt, jetzt);
+}
+
+async function welteMitErledigtenAnrufen(anzahl) {
+  const welt = await datenbankWieNachStartAufBestand(anzahl);
+  for (let nr = 0; nr < anzahl; nr += 1) await kostenAblegen(welt, await beendeterAnruf(welt, kunde(nr), iso(T - STUNDE_MS)), true);
+  return welt;
+}
+
+const offen = (zeilen) => zeilen.map((zeile) => [zeile.tenantId, zeile.id, zeile.zeileVorhanden]);
+
+test("Anrufkosten und KI-Kosten: bei 10 und bei 200 Kunden mit je einem erledigten Anruf brauchen beide Läufe gleich viele Abfragen", async (t) => {
+  const wenigeWelt = await welteMitErledigtenAnrufen(WENIGE);
+  const vieleWelt = await welteMitErledigtenAnrufen(VIELE);
+
+  await t.test("offene KI-Kosten: ohne Vermerk gleich viele Abfragen", async () => {
+    await offeneKiLesen(wenigeWelt);
+    await offeneKiLesen(vieleWelt);
+    const wenige = await offeneKiLesen(wenigeWelt);
+    const viele = await offeneKiLesen(vieleWelt);
+    assert.deepEqual([wenige.ergebnis, viele.ergebnis], [[], []]);
+    assert.equal(viele.abfragen, wenige.abfragen, `offene KI-Kosten bei ${WENIGE} und bei ${VIELE} Kunden ohne Vermerk`);
+  });
+
+  await t.test("offene Anrufkosten: mit erledigtem Anruf gleich viele Abfragen", async () => {
+    await offeneKostenLesen(wenigeWelt, T);
+    await offeneKostenLesen(vieleWelt, T);
+    const wenige = await offeneKostenLesen(wenigeWelt, T);
+    const viele = await offeneKostenLesen(vieleWelt, T);
+    assert.deepEqual([wenige.ergebnis, viele.ergebnis], [[], []]);
+    assert.equal(viele.abfragen, wenige.abfragen, `offene Anrufkosten bei ${WENIGE} und bei ${VIELE} Kunden mit erledigtem Anruf`);
+  });
+});
+
+test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und lässt den Kunden los, wenn alles abgelegt ist", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  await kostenLaeufeAufwaermen(welt, T);
+  const leer = await offeneKostenLesen(welt, T);
+  assert.deepEqual(leer.ergebnis, []);
+
+  const A = kunde(2);
+  const B = kunde(6);
+  const anrufA = await beendeterAnruf(welt, A, iso(T - 10 * MINUTE_MS));
+  const anrufB = await beendeterAnruf(welt, B, iso(T - 2 * STUNDE_MS));
+  await kostenAblegen(welt, anrufB, false);
+
+  assert.deepEqual(offen((await offeneKostenLesen(welt, T - 9 * MINUTE_MS)).ergebnis), [], "noch ist keiner fällig");
+  assert.deepEqual(offen((await offeneKostenLesen(welt, T)).ergebnis), [[A, anrufA.id, false]], "A ist fällig, B ist noch nicht reif");
+  const spaeter = T + 3 * STUNDE_MS + MINUTE_MS;
+  assert.deepEqual(
+    offen((await offeneKostenLesen(welt, spaeter)).ergebnis),
+    [[A, anrufA.id, false], [B, anrufB.id, true]],
+    "A ohne Kostenzeile und B mit ungeprüfter Kostenzeile",
+  );
+
+  await kostenAblegen(welt, anrufA, true);
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.elevenlabsGeprueft({ tenantId: B, callId: anrufB.id, elevenlabsMikroUsd: 55 }));
+  assert.deepEqual((await offeneKostenLesen(welt, spaeter)).ergebnis, [], "nach Ablegen und Prüfen ist nichts mehr offen");
+  const danach = await offeneKostenLesen(welt, spaeter);
+  assert.deepEqual(danach.ergebnis, []);
+  assert.equal(danach.abfragen, leer.abfragen, "A und B werden nicht mehr besucht");
+});
+
+test("Anrufkosten: ein Anruf ohne Ende-Zeit oder außerhalb des Fensters hält den Kunden nicht im Lauf", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  await kostenLaeufeAufwaermen(welt, T);
+  const leer = await offeneKostenLesen(welt, T);
+
+  const ohneEnde = await anrufAnlegen(welt, kunde(3));
+  await imKunden(welt.db, kunde(3), ["UPDATE call SET status = 'failed', ended_at = NULL WHERE id = $1", [ohneEnde.id]]);
+  await beendeterAnruf(welt, kunde(4), iso(T - KOSTEN_FENSTER_MS - STUNDE_MS));
+
+  assert.deepEqual((await offeneKostenLesen(welt, T)).ergebnis, [], "beide Anrufe liefert der Lauf wie heute nicht");
+  const danach = await offeneKostenLesen(welt, T);
+  assert.deepEqual(danach.ergebnis, []);
+  assert.equal(danach.abfragen, leer.abfragen, "die Kunden werden nach einem Besuch nicht mehr besucht");
+});
+
+test("KI-Kosten: ein Vermerk kommt wie heute im Lauf, nach dem Ablegen nicht mehr, und der Kunde wird losgelassen", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  await kostenLaeufeAufwaermen(welt, T);
+  const leer = await offeneKiLesen(welt);
+  assert.deepEqual(leer.ergebnis, []);
+
+  const A = kunde(3);
+  const anruf = await beendeterAnruf(welt, A, iso(T));
+  const antwort = kiAntwort(A, anruf.id, "a");
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.kiAntwortVormerken(antwort, "preis"));
+
+  const gelesen = await offeneKiLesen(welt);
+  assert.equal(gelesen.ergebnis.length, 1);
+  const { erfasstAm, ...ohneZeit } = gelesen.ergebnis[0];
+  assert.deepEqual(ohneZeit, { ...antwort, grund: "preis" });
+  assert.ok(!Number.isNaN(Date.parse(erfasstAm)));
+  assert.equal((await offeneKiLesen(welt)).ergebnis.length, 1, "solange nichts abgelegt ist, bleibt der Vermerk offen");
+
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.kiAntwortAblegen(antwort, 77));
+  assert.deepEqual((await offeneKiLesen(welt)).ergebnis, [], "nach dem Ablegen ist der Vermerk weg");
+  const danach = await offeneKiLesen(welt);
+  assert.deepEqual(danach.ergebnis, []);
+  assert.equal(danach.abfragen, leer.abfragen, "der Kunde wird nicht mehr besucht");
+});
+
+async function alsBetreiber(db, sql, werte) {
+  const { rows } = await db.query("SELECT current_user AS rolle");
+  await db.query("RESET ROLE");
+  await db.query(sql, werte);
+  await db.query(`SET ROLE ${rows[0].rolle}`);
+}
+
+async function laufMitEinschub({ welt, lauf, nachAbfrage, einschub }) {
+  const stand = { abfragen: 0, eingeschoben: nachAbfrage === 0 };
+  if (stand.eingeschoben) await einschub();
+  dienstVerbindung.nachAbfrage = async () => {
+    stand.abfragen += 1;
+    if (stand.abfragen !== nachAbfrage) return;
+    stand.eingeschoben = true;
+    await einschub();
+  };
+  try {
+    const { ergebnis } = await imDienst(welt, lauf);
+    if (!stand.eingeschoben) await einschub();
+    return { ergebnis, eingeschoben: stand.eingeschoben };
+  } finally {
+    dienstVerbindung.nachAbfrage = null;
+  }
+}
+
+async function anJederStelleDesLaufs(aufbauen, pruefen) {
+  for (let nachAbfrage = 0; ; nachAbfrage += 1) {
+    const eingeschoben = await pruefen(await aufbauen(), nachAbfrage);
+    if (!eingeschoben) return nachAbfrage;
+  }
+}
+
+test("Anrufkosten: endet ein Anruf, während der Lauf läuft, liefert ihn spätestens der nächste Lauf", async () => {
+  const A = kunde(1);
+  const B = kunde(2);
+  const aufbauen = async () => {
+    const welt = await datenbankWieNachStartAufBestand(4);
+    await kostenLaeufeAufwaermen(welt, T);
+    const laufend = await anrufAnlegen(welt, A);
+    await welt.store.markAnswered(laufend.id);
+    const faellig = await beendeterAnruf(welt, B, iso(T - 30 * MINUTE_MS));
+    return { welt, laufend, faellig };
+  };
+  const stellen = await anJederStelleDesLaufs(aufbauen, async ({ welt, laufend, faellig }, nachAbfrage) => {
+    const anrufEndet = () =>
+      alsBetreiber(welt.db, "UPDATE call SET status = 'completed', ended_at = $1 WHERE id = $2", [iso(T - 10 * MINUTE_MS), laufend.id]);
+    const erster = await laufMitEinschub({ welt, lauf: () => speicher.anrufkosten.offeneAnrufe(kostenLaufZu(T)), nachAbfrage, einschub: anrufEndet });
+    const naechster = (await offeneKostenLesen(welt, T)).ergebnis.map((zeile) => zeile.id);
+    assert.ok(erster.ergebnis.some((zeile) => zeile.id === faellig.id), `Ende nach Abfrage ${nachAbfrage}: B ist im ersten Lauf`);
+    assert.deepEqual(naechster, [laufend.id, faellig.id], `Ende nach Abfrage ${nachAbfrage}: der nächste Lauf liefert den beendeten Anruf von A`);
+    return erster.eingeschoben;
+  });
+  assert.ok(stellen > 1, "der Einschub kam an mehr als einer Stelle des Laufs");
+});
+
+test("KI-Kosten: entsteht ein Vermerk, während der Lauf läuft, liefert ihn spätestens der nächste Lauf", async () => {
+  const A = kunde(1);
+  const B = kunde(2);
+  const aufbauen = async () => {
+    const welt = await datenbankWieNachStartAufBestand(4);
+    await kostenLaeufeAufwaermen(welt, T);
+    const anrufA = await beendeterAnruf(welt, A, iso(T));
+    const anrufB = await beendeterAnruf(welt, B, iso(T));
+    await imDienstOhneMessung(welt, () => speicher.anrufkosten.kiAntwortVormerken(kiAntwort(B, anrufB.id, "b"), "speicher"));
+    return { welt, anrufA };
+  };
+  const stellen = await anJederStelleDesLaufs(aufbauen, async ({ welt, anrufA }, nachAbfrage) => {
+    const vermerkEntsteht = () =>
+      alsBetreiber(
+        welt.db,
+        `INSERT INTO anruf_ki_offen (id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, grund)
+          VALUES ('ki_8322_a', $1, $2, 'zusammenfassung', 'test-modell', 120, 0, 0, 30, 'speicher')`,
+        [A, anrufA.id],
+      );
+    const erster = await laufMitEinschub({ welt, lauf: () => speicher.anrufkosten.offeneKiAntworten(), nachAbfrage, einschub: vermerkEntsteht });
+    const naechster = (await offeneKiLesen(welt)).ergebnis.map((zeile) => zeile.id);
+    assert.ok(erster.ergebnis.some((zeile) => zeile.id === "ki_8322_b"), `Vermerk nach Abfrage ${nachAbfrage}: B ist im ersten Lauf`);
+    assert.deepEqual(naechster, ["ki_8322_a", "ki_8322_b"], `Vermerk nach Abfrage ${nachAbfrage}: der nächste Lauf liefert den Vermerk von A`);
+    return erster.eingeschoben;
+  });
+  assert.ok(stellen > 1, "der Einschub kam an mehr als einer Stelle des Laufs");
 });

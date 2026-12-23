@@ -45,7 +45,7 @@ import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
-import { macheKundeSql, identitaetJeZustand, onboardingJeZustand, kontextAusKunde } from "./kunde-sql.ts";
+import { macheKundeSql, identitaetJeZustand, kontextAusKunde } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
@@ -168,7 +168,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding, nutzung }) {
+function anbinden(zustand, { einstellungen, profil, mandant, identitaet, nutzung }) {
   nutzungJeZustand.set(zustand, nutzung);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
@@ -178,7 +178,6 @@ function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboard
   });
   mandantJeZustand.set(zustand, mandant);
   identitaetJeZustand.set(zustand, identitaet);
-  onboardingJeZustand.set(zustand, onboarding);
 }
 
 export function mandantSperreGelesenVon(zustand, tenantId) {
@@ -220,7 +219,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     );
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung });
+    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), nutzung });
     return state;
   }
 
@@ -955,11 +954,6 @@ function inKopieUebertragen(requireState, tenantId, felder) {
 
 const macheIdentitaetSetzen = (kunde, requireState) => async (tenantId, identitaet) => {
   const geschrieben = await kunde.identitaetSetzenFallsLeer(tenantId, identitaet);
-  if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
-};
-
-const macheOnboardingErgaenzen = (kunde, requireState) => async (tenantId, werte) => {
-  const geschrieben = await kunde.onboardingErgaenzen(tenantId, werte);
   if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
 };
 
