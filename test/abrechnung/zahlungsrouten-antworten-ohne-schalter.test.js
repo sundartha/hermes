@@ -26,6 +26,8 @@ const ABO = "sub_stripe_ohne_schalter";
 const CHECKOUT_ADRESSE = `https://stripe.test/c/${SITZUNG}`;
 
 const stripeAttrappe = (config) => ({
+  listOpenCheckoutSessions: async () => [],
+  expireCheckoutSession: async () => {},
   createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
   listCustomerSubscriptions: async () => [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })],
   retrievePaymentMethodType: async () => null,

@@ -76,9 +76,10 @@ const KONFIGURATION = {
 const brevoOk = () => Response.json({}, { status: HTTP_CREATED });
 const brevoFrist = () => Promise.reject(new DOMException("Frist", "TimeoutError"));
 
-const stripeMit = (checkout) => (ziel) => {
+const stripeMit = (checkout) => (ziel, init) => {
   const pfad = new URL(ziel).pathname;
   if (pfad === "/v1/customers") return Response.json({ id: KUNDE });
+  if (pfad === "/v1/checkout/sessions" && (init.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
   if (pfad === "/v1/checkout/sessions") return checkout();
   return Response.json({}, { status: 404 });
 };
@@ -232,6 +233,7 @@ test("S4: scheitert das Anlegen der Abo-Sitzung mit 500, zaehlt stripe/checkout-
   const { exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_FEHLER, "kaputt")));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "fehler", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
 });
@@ -242,6 +244,7 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
   assert.deepEqual(antwortVon(ergebnis), antwortVon(ohne));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "429", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
   attrappe.stripe = (ziel) =>
@@ -267,11 +270,13 @@ test("Stripe-Erfolg zaehlt ok fuer beide Vorgaenge, je genau ein Dauer-Eintrag m
   const { exporte } = await gemessen(() => karteMitStripe(checkoutOk));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
   const dauer = dauerPunkte(exporte).sort((a, b) => a.attribute.vorgang.localeCompare(b.attribute.vorgang));
   assert.deepEqual(dauer, [
     { attribute: { anbieter: "stripe", vorgang: "checkout-abo-anlegen" }, anzahl: 1 },
+    { attribute: { anbieter: "stripe", vorgang: "checkout-offene-lesen" }, anzahl: 1 },
     { attribute: { anbieter: "stripe", vorgang: "kunde-anlegen" }, anzahl: 1 },
   ]);
 });

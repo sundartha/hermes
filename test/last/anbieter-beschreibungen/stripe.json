@@ -36844,6 +36844,79 @@
    }
   },
   "/v1/checkout/sessions": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "items": {
+            "$ref": "#/components/schemas/checkout.session"
+           },
+           "type": "array"
+          },
+          "has_more": {
+           "type": "boolean"
+          },
+          "object": {
+           "enum": [
+            "list"
+           ],
+           "type": "string"
+          },
+          "url": {
+           "maxLength": 5000,
+           "type": "string"
+          }
+         },
+         "required": [
+          "data",
+          "has_more",
+          "object",
+          "url"
+         ],
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/checkout.session"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/checkout/sessions/{session}/expire": {
    "post": {
     "responses": {
      "200": {
