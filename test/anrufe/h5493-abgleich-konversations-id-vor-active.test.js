@@ -28,6 +28,11 @@ const istAbfrageFristSetzen = (text, params) =>
 const ZEILE_SQL = `SELECT c.status, c.answered_at, c.elevenlabs_conversation_id AS id, f.faellig_um AS abfrage_um
   FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
 
+async function zeileLesen(db, sql, callId) {
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
+  return (await db.query(sql, [callId])).rows;
+}
+
 const naechsterDurchlauf = () => new Promise((fertig) => setImmediate(fertig));
 
 async function bremse(schritte) {
@@ -134,7 +139,7 @@ test("h5493 K1: bei verzoegertem Speichern steht die Konversations-ID schon in d
   assert.equal(ausgang, "abgeglichen");
   assert.ok(beobachtung.gebremst > 0, "die Bremse hat das Speichern der ID verzoegert");
   assert.equal(beobachtung.idBeiAbfrageFrist, KONVERSATION);
-  const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
+  const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.id, KONVERSATION);
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
@@ -148,7 +153,7 @@ test("h5493 K2: scheitert das Speichern der ID, steht das im Protokoll, der Anru
   assert.equal(ausgang, "abgeglichen");
   assert.equal(beobachtung.abgelehnt, 1);
   assert.ok(meldungen.some((meldung) => meldung.includes(FLUSH_MELDUNG) && meldung.includes(SPEICHERN_FEHLER)), meldungen.join("\n"));
-  const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
+  const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
   assert.ok(zeile.abfrage_um);
@@ -175,7 +180,7 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
   });
   assert.deepEqual(await lauf.takt(), { beendet: 1, offen: 0, gelesen: true });
   assert.ok(anfragen.includes(`DELETE https://el.test/v1/convai/conversations/${KONVERSATION}`), anfragen.join("\n"));
-  const [zeile] = (await db.query("SELECT status FROM call WHERE id = $1", [call.id])).rows;
+  const [zeile] = await zeileLesen(db, "SELECT status FROM call WHERE id = $1", call.id);
   assert.notEqual(zeile.status, "active");
 });
 
@@ -192,7 +197,7 @@ test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Feh
   const { ausgang } = await gleicheAb({ store: abgelehnt, call });
   assert.equal(ausgang, "abgeglichen");
   assert.ok(meldungen.includes(`${FLUSH_MELDUNG} Zeile lehnt die ID ab`), meldungen.join("\n"));
-  const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
+  const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
 });
