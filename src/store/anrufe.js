@@ -150,13 +150,13 @@ const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
   UNION ALL SELECT ${FRIST("created_at")} FROM action_item WHERE done = true
   UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
 const NAECHSTES_DIAGNOSE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call
-  WHERE diagnostic = true AND ended_at IS NOT NULL AND EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id)`;
+  WHERE diagnostic = true AND ended_at IS NOT NULL AND (EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id) OR ended_at >= $3 COLLATE "C")`;
 const NAECHSTES_BELEGE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call WHERE ended_at IS NOT NULL AND result ? 'evidence'`;
 
 async function aufbewahrenJeMandant(runner, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
   const summe = { calls: 0, actionItems: 0, notifications: 0, diagnosticTranscripts: 0, resultEvidence: 0, kennungen: [] };
-  const lauf = ({ art, grenze, naechstesSql }, arbeit) =>
-    jeMandantMitArbeit(runner, { art, bis: grenze, naechstesSql, arbeit: (client, id) => arbeit(client, [id, grenze]) });
+  const lauf = ({ art, grenze, naechstesSql, werte }, arbeit) =>
+    jeMandantMitArbeit(runner, { art, bis: grenze, naechstesSql, werte, arbeit: (client, id) => arbeit(client, [id, grenze]) });
   const zaehle = async (client, sql, werte) => {
     const { rows } = await client.query(sql, werte);
     return rows[0].anzahl;
@@ -170,7 +170,7 @@ async function aufbewahrenJeMandant(runner, { retentionDays, diagnosticRetention
       summe.notifications += await zaehle(client, AUFBEWAHREN_MELDUNGEN_SQL, werte);
     });
   }
-  await lauf({ art: "diagnose", grenze: GRENZE(diagnosticRetentionDays), naechstesSql: NAECHSTES_DIAGNOSE_SQL }, async (client, werte) => {
+  await lauf({ art: "diagnose", grenze: GRENZE(diagnosticRetentionDays), naechstesSql: NAECHSTES_DIAGNOSE_SQL, werte: [GRENZE(diagnosticRetentionDays)] }, async (client, werte) => {
     summe.diagnosticTranscripts += await zaehle(client, AUFBEWAHREN_DIAGNOSE_SQL, werte);
   });
   await lauf({ art: "belege", grenze: GRENZE(evidenceRetentionDays), naechstesSql: NAECHSTES_BELEGE_SQL }, async (client, werte) => {
