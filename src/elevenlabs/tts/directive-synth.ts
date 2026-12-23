@@ -11,7 +11,7 @@ import {
   type SayMitStimme,
 } from "../../begriffe/directives.ts";
 import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
-import { ttsQuotaExhausted } from "../../store.js";
+import { ttsQuotaExhausted } from "../../store/zustand/nutzung.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprechtext.ts";
 import { entferneKlammern } from "../../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";

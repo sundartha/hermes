@@ -429,11 +429,6 @@
       "count": 1
     }
   },
-  "src/elevenlabs/tts/store.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/util.ts": {
     "id-length": {
       "count": 4

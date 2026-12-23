@@ -83,10 +83,10 @@ export function createTtsStore({ ttlMs, ablage = null, bisFreigabeAblage = null 
   }
 
   async function takeOnce(token: string): Promise<TtsAbruf | null> {
-    const e = entries.get(token);
-    if (!e) return (ablage ? await ablage.holen(token) : null) ?? (bisFreigabeAblage ? await bisFreigabeAblage.lesen(token) : null);
-    if (!e.bisFreigabe) release(token);
-    return { bytes: await e.audio.bytes, contentType: e.audio.contentType };
+    const eintrag = entries.get(token);
+    if (!eintrag) return (ablage ? await ablage.holen(token) : null) ?? (bisFreigabeAblage ? await bisFreigabeAblage.lesen(token) : null);
+    if (!eintrag.bisFreigabe) release(token);
+    return { bytes: await eintrag.audio.bytes, contentType: eintrag.audio.contentType };
   }
 
   return { put, takeOnce, release };
