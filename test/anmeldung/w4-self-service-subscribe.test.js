@@ -145,6 +145,8 @@ function throwingBilling() {
   };
   return {
     createCustomer: boom("createCustomer"),
+    listOpenCheckoutSessions: boom("listOpenCheckoutSessions"),
+    expireCheckoutSession: boom("expireCheckoutSession"),
     createSubscriptionCheckoutSession: boom("createSubscriptionCheckoutSession"),
     listCustomerSubscriptions: boom("listCustomerSubscriptions"),
   };

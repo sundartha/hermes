@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, types } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 import { abfragenZaehlendeHuelle, abwartenBisNichtsMehrLaeuft } from "./gemeinsam/pglite-instanz.js";
@@ -13,6 +13,8 @@ const PGLITE_PAKET = paketDateiFinden(PGLITE_NAME);
 const PAKETE_ORDNER = path.resolve(path.dirname(PGLITE_PAKET), ...PGLITE_NAME.split("/").map(() => ".."));
 export const VORLAGEN_ORDNER = path.join(PAKETE_ORDNER, ".cache", "hermes-pglite-vorlagen");
 const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
+const DATENBANK_VARIABLE = "HERMES_TESTDATENBANK";
+const AUF_POSTGRES = "postgres";
 
 function paketDateiFinden(name) {
   let ordner = path.dirname(fileURLToPath(import.meta.resolve(name)));
@@ -41,6 +43,17 @@ function pruefwert(schluesselTeile) {
   return hash.digest("hex");
 }
 
+async function postgresWennGewuenscht() {
+  const wunsch = process.env[DATENBANK_VARIABLE];
+  if (!wunsch) return null;
+  if (wunsch !== AUF_POSTGRES)
+    throw new Error(`${DATENBANK_VARIABLE}=${wunsch} gibt es nicht. Erlaubt ist ${DATENBANK_VARIABLE}=${AUF_POSTGRES}; ohne die Variable laufen die Tests auf PGlite.`);
+  const { testdatenbankenAufPostgres } = await import("./gemeinsam/postgres-datenbank.js");
+  return testdatenbankenAufPostgres({ pruefwert, types });
+}
+
+const postgres = await postgresWennGewuenscht();
+
 async function abbildBauen(einrichten) {
   const pg = new PGlite();
   await einrichten(pg);
@@ -50,7 +63,9 @@ async function abbildBauen(einrichten) {
 }
 
 export async function vorlage(name, einrichten, schluesselTeile) {
-  if (process.env[STRYKER_VARIABLE] !== undefined) return abbildBauen(einrichten);
+  const unterMutant = process.env[STRYKER_VARIABLE] !== undefined;
+  if (postgres) return unterMutant ? postgres.vorlageFuerDiesenProzess(einrichten) : postgres.vorlage(name, einrichten, schluesselTeile);
+  if (unterMutant) return abbildBauen(einrichten);
   return ausDemCache(name, einrichten, schluesselTeile);
 }
 
@@ -104,7 +119,7 @@ export function aufraeumenVormerken(storeHolen) {
   return async (abbild) => {
     const beginn = performance.now();
     try {
-      eintrag.pg = await PGlite.create({ loadDataDir: abbild });
+      eintrag.pg = postgres ? await postgres.oeffnen(abbild) : await PGlite.create({ loadDataDir: abbild });
     } finally {
       datenbankStarts.zaehle(performance.now() - beginn);
     }
@@ -119,7 +134,12 @@ export function neuePglite() {
 
 nachDemLauf(() => Promise.all([...offene].map(aufraeumen)));
 
+function nurMitPglite(funktion) {
+  if (postgres) throw new Error(`${funktion} spricht das Protokoll von PGlite und geht mit ${DATENBANK_VARIABLE}=${AUF_POSTGRES} nicht (Issue #8633).`);
+}
+
 export function pgliteSocketServer(db, optionen = {}) {
+  nurMitPglite("pgliteSocketServer");
   return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
 }
 
@@ -145,6 +165,7 @@ function bereitNachFehlerFilter() {
 }
 
 export function pgliteSocketServerMitVerbindungen(db, hoechstens) {
+  nurMitPglite("pgliteSocketServerMitVerbindungen");
   const server = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: hoechstens });
   const warteschlange = server.queryQueue;
   const einreihen = warteschlange.enqueue.bind(warteschlange);

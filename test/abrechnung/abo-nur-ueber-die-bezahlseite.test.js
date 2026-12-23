@@ -32,6 +32,7 @@ function stripeAttrappe() {
   const fetchAttrappe = async (url, opts = {}) => {
     const pfad = new URL(String(url)).pathname;
     aufrufe.push({ pfad, methode: opts.method });
+    if (pfad === "/v1/checkout/sessions" && (opts.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
     if (pfad === "/v1/checkout/sessions") return Response.json({ id: "cs_nur_bezahlseite", url: "https://checkout.stripe.test/c/x" });
     if (pfad === "/v1/subscriptions") return Response.json({ id: "sub_nur_bezahlseite", status: "active" });
     return Response.json({ id: CUSTOMER });

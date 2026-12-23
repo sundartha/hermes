@@ -55,6 +55,8 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
     vorgaenge: Object.freeze({
       createCustomer: "kunde-anlegen",
       createSubscriptionCheckoutSession: "checkout-abo-anlegen",
+      listOpenCheckoutSessions: "checkout-offene-lesen",
+      expireCheckoutSession: "checkout-ungueltig-machen",
       createPortalSession: "kundenportal-oeffnen",
       retrieveSubscription: "abo-lesen",
       retrievePaymentMethodType: "zahlart-lesen",
