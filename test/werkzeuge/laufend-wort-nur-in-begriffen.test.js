@@ -18,7 +18,7 @@ const AUSSERHALB_JS = [
 ];
 const AUSSERHALB_TS = [
   "src/billing/activation.ts",
-  "src/routes/api-calls.ts",
+  "src/anrufe/routen/api-calls.ts",
   "src/store/anruf-ende.ts",
   "src/telephony/anruf-abschluss.ts",
 ];

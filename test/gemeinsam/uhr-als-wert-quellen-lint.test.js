@@ -38,7 +38,7 @@ const ORDNER = ["store", "routes", "billing", "queue", "worker", "consult", "con
 const PROBEN = [
   ...ORDNER.map((ordner) => `src/${ordner}/probe-uhr.js`),
   "src/store/cost-evidence.ts",
-  "src/routes/_call-request.ts",
+  "src/anrufe/routen/_call-request.ts",
   "src/billing/activation.ts",
   "src/nummern/probe-uhr.js",
   "src/nummern/queue/zeitplan-frist.ts",

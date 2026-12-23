@@ -57,7 +57,7 @@ export async function startInboundHarness({ seed = {}, configureState } = {}) {
   if (configureState) configureState(state);
   const store = makeHarnessStore(state);
   const config = makeHarnessConfig();
-  const { makeVoiceRoutes } = await import("../../src/routes/voice.ts");
+  const { makeVoiceRoutes } = await import("../../src/anrufe/routen/voice.ts");
   const { makeVoiceRender } = await import("../../src/telephony/voice-render.ts");
 
   const app = express();

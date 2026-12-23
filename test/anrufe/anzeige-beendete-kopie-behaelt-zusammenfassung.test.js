@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_anzeige_beendet_kopie";

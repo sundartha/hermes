@@ -217,7 +217,7 @@ const RESERVE_CENTS = 60;
 schalteNebenkanaeleAb();
 const { speicher, db } = await oeffneFassadeAufPglite();
 await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [TENANT]);
-const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
 const innereConfig = (zusatz = {}) =>
   withConfigNamespaces({

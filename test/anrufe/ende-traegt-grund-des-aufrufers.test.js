@@ -27,7 +27,7 @@ let makeCallRoutes;
 schalteNebenkanaeleAb();
 
 before(async () => {
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 const runnerFuer = (db) => ({

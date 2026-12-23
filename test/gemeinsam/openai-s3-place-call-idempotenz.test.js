@@ -224,7 +224,7 @@ function testConfig(overrides = {}) {
 async function postCallTeilB({ store, config, tenant = TENANT, audit = () => {} }) {
   let wahlversuche = 0;
   const { makeOutboundGates } = await import("../../src/anrufe/eingang.ts");
-  const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+  const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
   const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
     store,
     config,

@@ -40,7 +40,7 @@ const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
   "src/boot.js": ["pendingConsult"],
   "src/nummern/onboarding.ts": ["markNumberElInboundTrunkBelegt"],
   "src/nummern/provision-trigger.ts": ["tenantGeo"],
-  "src/routes/api-calls.ts": ["newId"],
+  "src/anrufe/routen/api-calls.ts": ["newId"],
   "src/routes/api-onboard.js": ["setTenantGeo"],
 };
 
