@@ -85,7 +85,7 @@ async function legeErsatzAn(client: Client, { tenantId, lauf }: Anspruchseingabe
   const ersatzId = newId("num");
   const alteId = text(alt, "id");
   const land = kauflandFuer(textOderNull(alt, "country") ?? undefined);
-  await client.query(ERSATZ_ANLEGEN_SQL, [ersatzId, tenantId, textOderNull(alt, "provider") ?? DEFAULT_PROVIDER, land]);
+  await client.query(ERSATZ_ANLEGEN_SQL, [ersatzId, tenantId, DEFAULT_PROVIDER, land]);
   await client.query(SPUR_SQL, [newId("job"), tenantId, ersatzId, swapKey(alteId), jetztDatum().toISOString()]);
   await anspruchSetzen(client, { tenantId, numberId: ersatzId, lauf });
   return { ersatzId, spur: await erste(client, SPUR_MIT_ZEILE_SQL, [tenantId, swapKey(alteId)]) };
@@ -99,7 +99,7 @@ async function setzeErsatzFort(client: Client, { tenantId, lauf }: Anspruchseing
 }
 
 async function sperren(client: Client, tenantId: string): Promise<void> {
-  if (!(await erste(client, SPERRE_SQL, [tenantId]))) throw new Error(`ersatzAnfordern: Mandant ${tenantId} nicht in der Datenbank`);
+  await client.query(SPERRE_SQL, [tenantId]);
   await client.query(PLATTFORM_SPERRE_SQL);
 }
 

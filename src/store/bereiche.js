@@ -196,7 +196,6 @@ const registrierungEintragen = (speicher, eingabe) => angeglichen(speicher, spei
 const trunkBelegSetzen = (speicher, eingabe) => angeglichen(speicher, speicher.nummernSql().trunkBelegSetzen(eingabe));
 
 async function kaufbild(speicher, tenantId) {
-  if (!speicher.nummernSql?.()) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const { felder } = await speicher.mandantSperreGelesen(tenantId);
   if (!felder || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const bild = await speicher.nummernbildVon(tenantId);
@@ -251,7 +250,7 @@ async function nummerntauschKandidatenGelesen(speicher) {
   );
   const bilder = [];
   for (const tenantId of new Set(aktive.map((nummer) => nummer.tenantId))) bilder.push(await kaufbild(speicher, tenantId));
-  await speicher.plattformBindungenNachladen?.();
+  await speicher.plattformBindungenNachladen();
   const zustand = {
     numbers: bilder.flatMap((bild) => bild.numbers),
     provisioningJobs: bilder.flatMap((bild) => bild.provisioningJobs),
