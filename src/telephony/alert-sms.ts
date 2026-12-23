@@ -65,8 +65,8 @@ export function sendFailSoftAlertSms({
     messaging(sender.provider)
       .sendSms({ from: sender.e164, to, body })
       .catch(onError);
-  } catch (e) {
-    onError(e);
+  } catch (fehler) {
+    onError(fehler);
   }
 }
 
