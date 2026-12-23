@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import http from "node:http";
+import { json } from "node:stream/consumers";
 import { test } from "node:test";
 import pg from "pg";
 
 import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { SWEEP_FEHLER, SWEEP_FINGERABDRUCK, passendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
+import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
@@ -58,6 +62,8 @@ Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 await speicher.drainFlushes();
 const { warteBis } = await import("../pg-helpers.js");
+const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 
 const runde = () => new Promise((fertig) => setImmediate(fertig));
 
@@ -229,3 +235,64 @@ test("Haengt das Anlegen der Startnummer, meldet es nach der Frist einen Fehler,
   const { rows } = await db.query("SELECT e164, status FROM number WHERE tenant_id = $1", [tenantId]);
   assert.deepEqual(rows, [{ e164, status: "active" }]);
 });
+
+function meldeAn(basis, tenantId) {
+  return new Promise((fertig, gescheitert) => {
+    const anfrage = mitAntwortfrist(http.request(`${basis}/api/onboard`, { method: "POST", agent: false, headers: { "Content-Type": "application/json" } }, (antwort) => {
+      json(antwort).then((koerper) => fertig({ ...koerper, status: antwort.statusCode }), gescheitert);
+    }));
+    anfrage.on("error", gescheitert).end(JSON.stringify({ tenantId }));
+  });
+}
+
+for (const { was, haengt } of [
+  { was: "des Kunden", haengt: /^\s*INSERT\s+INTO\s+tenant\b/i },
+  { was: "der Nummer", haengt: STARTNUMMER_ANLEGEN },
+]) {
+  test(`Haengt bei der Anmeldung eines neuen Kunden das Schreiben ${was}, antwortet sie nach der Frist 503, Kunde und Nummer sind beide da oder beide nicht, und die naechste Anmeldung gelingt`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const app = await startRouterApp(
+      makeOnboardRoutes({
+        store: speicher,
+        config: withConfigNamespaces({
+          ...OHNE_EL_ZUGANG,
+          provisioningEnabled: false,
+          geoEnabled: false,
+          provisioningCountry: "US",
+          forceNumberCountry: "",
+          maxNumbers: 50,
+          maxNumbersPerTenant: 1,
+        }),
+        audit: () => {},
+        provisioning: {},
+        operatorAuth: operatorAuthPassThrough(),
+      }),
+    );
+    t.after(app.close);
+    const anmelden = (tenantId) => meldeAn(app.base, tenantId);
+    const kennung = `t_frist_anmeldung_${was.split(" ").at(-1).toLowerCase()}`;
+    haengtBei = haengt;
+    freigaben.length = 0;
+    t.after(haengenLoesen);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    let antwort = null;
+    const gescheitert = anmelden(kennung).then((ergebnis) => {
+      antwort = ergebnis;
+    });
+    await bisHaengt(t);
+    haengtBei = null;
+    t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs - 1);
+    await runde();
+    assert.equal(antwort, null, "vor Ablauf der Frist wartet die Anmeldung");
+
+    t.mock.timers.tick(1);
+    await gescheitert;
+    assert.deepEqual(antwort, { status: 503, error: "persistence_failed" });
+    assert.equal(freigaben.filter((meldung) => meldung !== null).length, 1, "die haengende Verbindung geht nicht in den Pool zurueck");
+    const { rows: kunden } = await db.query("SELECT id FROM tenant WHERE id = $1", [kennung]);
+    assert.equal(kunden.length, (await nummernIn(kennung)).length, "kein Kunde ohne Nummer und keine Nummer ohne Kunden");
+
+    assert.equal((await anmelden(`${kennung}_naechster`)).status, 200);
+    assert.deepEqual((await nummernIn(`${kennung}_naechster`)).map(({ status }) => status), ["provisioning"]);
+  });
+}

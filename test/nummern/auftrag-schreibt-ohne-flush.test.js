@@ -47,7 +47,10 @@ const zwischenstandAlsProvisioning = (zeilen) => zeilen.map((z) => (STATUS_EINER
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
-const flushScheitert = () => assert.rejects(speicher.drainFlushes(), /provisioning_job/);
+const flushScheitert = () => {
+  speicher.save();
+  return assert.rejects(speicher.drainFlushes(), /provisioning_job/);
+};
 
 const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
 
