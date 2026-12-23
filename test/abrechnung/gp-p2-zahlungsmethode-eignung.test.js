@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/eingang.ts";
-import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
+import { neueCheckoutSitzung, stripeBilling } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -146,10 +145,14 @@ test("GP-P2: Mandant MIT Karte -> weder Nachschlag noch Schreibung (der Aufruf h
 test("GP-P2: der Stale-Customer-Heal loescht auch den Typ (sonst bescheinigt er der naechsten Methode Eignung)", async () => {
   const store = fakeStore({ paymentMethodId: "pm_stale", paymentMethodType: "card" });
   store.state.stripe.customerId = "cus_stale";
-  await startCheckoutWithStaleCustomerHeal(
+  await neueCheckoutSitzung(
     {
       store,
-      billing: { createCustomer: async () => ({ customerId: "cus_fresh" }) },
+      billing: {
+        createCustomer: async () => ({ customerId: "cus_fresh" }),
+        listOpenCheckoutSessions: async () => [],
+        expireCheckoutSession: async () => assert.fail("ohne offene Sitzung wird nichts ungueltig gemacht"),
+      },
       tenant: TENANT,
       retryDelayMs: 0,
     },

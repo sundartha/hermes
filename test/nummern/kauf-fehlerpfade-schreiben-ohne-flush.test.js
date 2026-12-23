@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const MANDANT_BESTELLFEHLER = "t_f1_bestellfehler";
 const MANDANT_AUFTRAG = "t_f1_auftrag";
 const MANDANT_SICHERN_BESTELL = "t_f1_sichern_bestell";
@@ -15,7 +14,6 @@ const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
-const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
 
 const ohneGesamtFlush = { ...speicher, save: () => {} };
 
@@ -33,17 +31,6 @@ const auftragZeilen = (tenantId) =>
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
 const meldungen = ({ mock: attrappe }) => attrappe.calls.map(({ arguments: argumente }) => argumente.join(" ")).join("\n");
-
-function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
-  const job = { id: `job_${numberId}`, numberId, tenantId, kind: PROVISION_NUMBER_JOB, status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: ANGELEGT_AM };
-  zustand.provisioningJobs.push(job);
-  return job;
-}
-
-function markProvisioningJob(zustand, id, ...ausgang) {
-  const [status, lastError = null] = ausgang;
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status, lastError });
-}
 
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
@@ -85,8 +72,6 @@ function kaufen({ nummer, auftrag, tenantId }, { provisioner, bezahlt = false, b
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "nicht_gebraucht" }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   }).runProvisioningDrainExclusive();

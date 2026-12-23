@@ -3,8 +3,6 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import {
-  recordProvisioningJob,
-  markProvisioningJob,
   findNumber,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
@@ -117,8 +115,6 @@ function makeOrchestrator(
     handleProvisionJob: kaufen,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close, hold: [], redrive }),
     findNumber,
   });
@@ -440,8 +436,6 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
     handleProvisionJob: kaufeUndMelde,
     resolveProvisionRetry,
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });

@@ -185,8 +185,7 @@ const altlastSchluessel = ({ von, nach }) => `${von} → ${nach}`;
 const NUTZT_AUF_MASTER = {
   mcp: ["oberflaeche"],
   nummern: ["abrechnung", "elevenlabs"],
-  anmeldung: ["telefonie", "elevenlabs"],
-  selbstbedienung: ["abrechnung", "anmeldung"],
+  kundenkonto: ["abrechnung"],
   anrufe: ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
   elevenlabs: ["anrufe", "abrechnung"],
 };
@@ -825,7 +824,7 @@ test(`Anrufe-Eingang: ${WAEHLENDE_ROUTE} darf Anrufe starten`, async () => {
 
 const ANRUFE_ORDNER = "src/anrufe/";
 const UEBRIGE_ANRUFDATEIEN = [
-  ...["call-duration", "callee-is-owner", "diagnostic-retention", "turn-budget"].map((name) => ({ frueher: `src/${name}.ts`, name })),
+  ...["call-duration", "callee-is-owner", "diagnostic-retention"].map((name) => ({ frueher: `src/${name}.ts`, name })),
   ...[
     "inbound-bridges",
     "inbound-fristen",
@@ -874,12 +873,21 @@ const SERVER = "src/server.js";
 const PFLICHT_AUSFALL = "server-baut-ausfall-meldung";
 const TESTREGEL = "tests-nur-ueber-eingaenge";
 
-test("Anrufe-Eingang: die 38 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
-  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 38, "der Plan nennt 38 Dateien");
+test("Anrufe-Eingang: die 37 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
+  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 37, "der Plan nennt 37 Dateien");
   const fehlen = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Dateien fehlen noch unter ${ANRUFE_ORDNER}: ${fehlen.join(", ")}`);
   const frueher = UEBRIGE_ANRUFDATEIEN.map(({ frueher }) => frueher).filter(vorhanden);
   assert.deepEqual(frueher, [], `diese Dateien liegen noch am früheren Ort: ${frueher.join(", ")}`);
+});
+
+const ZUGBUDGET_FRUEHER = `${ANRUFE_ORDNER}turn-budget.ts`;
+const ZUGBUDGET = "src/begriffe/turn-budget.ts";
+
+test("Anrufe-Eingang: das Zugbudget liegt als reines Wissen bei den Begriffen, unter src/anrufe/ liegt keine Weiterleitung", () => {
+  assert.equal(vorhanden(ZUGBUDGET_FRUEHER), false, `${ZUGBUDGET_FRUEHER} liegt noch am früheren Ort`);
+  assert.ok(vorhanden(ZUGBUDGET), `${ZUGBUDGET} fehlt`);
+  assert.equal(bausteinVon(ZUGBUDGET), "begriffe");
 });
 
 test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und leitet nicht mehr nach src/telephony/ weiter", () => {

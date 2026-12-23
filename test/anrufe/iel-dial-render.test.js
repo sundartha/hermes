@@ -27,7 +27,7 @@ process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 
 const { telnyxVoice } = await import("../../src/telephony/adapters/telnyx/voice.js");
 const { renderDirectives } = await import("../../src/telephony/adapters/telnyx/render.ts");
-const { say, redirect, dialSip } = await import("../../src/telephony/directives.ts");
+const { say, redirect, dialSip } = await import("../../src/begriffe/directives.ts");
 const { elSipUri, EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
 const initiation = await import("../../src/elevenlabs/inbound-initiation.ts");
 const { config } = await import("../../src/config.ts");

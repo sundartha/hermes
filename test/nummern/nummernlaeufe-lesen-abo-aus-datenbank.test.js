@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche, zustandsFunktionen } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store.js";
 import { runNummernAbgleich, starteNummerntausch } from "../../src/nummern/eingang.ts";
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
@@ -47,7 +47,6 @@ async function datenbank() {
 async function instanzA(db) {
   const stand = { tenantKaputt: false, zaehlen: false, tenantAbfragen: 0 };
   const store = makePgStoreMitSperre(runnerFuer(db, stand), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return { store, stand, bereiche: speicherBereiche(store) };
 }

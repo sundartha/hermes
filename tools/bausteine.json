@@ -11,13 +11,12 @@
       "posteingang",
       "nummern",
       "abrechnung",
-      "anmeldung",
-      "selbstbedienung",
+      "kundenkonto",
       "anrufe",
       "telefonie",
       "elevenlabs"
     ],
-    ["mcp", "oberflaeche", "betrieb"],
+    ["mcp", "betrieb"],
     ["start"]
   ],
   "bausteine": [
@@ -128,26 +127,12 @@
       ]
     },
     {
-      "baustein": "oberflaeche",
-      "zweck": "Widgets und Karten für die MCP-Oberfläche.",
-      "quellen": ["src/ui/"],
-      "eingaenge": [
-        "src/ui/adapters/mcp-native.ts",
-        "src/ui/chatgpt-egress.ts",
-        "src/ui/contract.ts",
-        "src/ui/registry.ts",
-        "src/ui/widget-catalog.ts",
-        "src/ui/widgets/gemeinsam/woerterbuch.ts"
-      ],
-      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
-      "nutzt": []
-    },
-    {
       "baustein": "mcp",
-      "zweck": "MCP-Werkzeuge: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten.",
+      "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
       "quellen": [
         "src/mcp-tools.js",
         "src/mcp/",
+        "src/ui/",
         "src/mcp-server-info.js",
         "src/mcp-rate-limit.js",
         "src/mcp-no-tenant.js",
@@ -155,8 +140,9 @@
         "src/routes/mcp.js",
         "src/routes/intern-probe-mcp.js"
       ],
-      "eingaenge": ["src/routes/intern-probe-mcp.js"],
-      "nutzt": ["oberflaeche"]
+      "eingaenge": ["src/mcp/eingang.ts"],
+      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
+      "nutzt": []
     },
     {
       "baustein": "mail",
@@ -246,9 +232,10 @@
       "nutzt": ["abrechnung", "elevenlabs"]
     },
     {
-      "baustein": "anmeldung",
-      "zweck": "Login, Mandant zur Anfrage und Rechte.",
+      "baustein": "kundenkonto",
+      "zweck": "Login, Mandant zur Anfrage, Rechte, Website-Anmeldung, Portal und Geo.",
       "quellen": [
+        "src/kundenkonto/",
         "src/auth.js",
         "src/web-auth.js",
         "src/route-policy.js",
@@ -257,19 +244,7 @@
         "src/orphan-account-reconcile.js",
         "src/portal-pool.js",
         "src/wiring/session-aufbewahrung.ts",
-        "src/routes/_tenant.js"
-      ],
-      "eingaenge": [
-        "src/auth.js",
-        "src/request-tenant.js",
-        "src/routes/_tenant.js"
-      ],
-      "nutzt": []
-    },
-    {
-      "baustein": "selbstbedienung",
-      "zweck": "Website-Anmeldung, Portal und Geo.",
-      "quellen": [
+        "src/routes/_tenant.js",
         "src/self-service-routes.js",
         "src/self-service.js",
         "src/portal-paths.js",
@@ -280,14 +255,10 @@
         "src/routes/_validation.ts"
       ],
       "eingaenge": [
-        "src/cookie-consent-log.js",
-        "src/geo/resolve.ts",
-        "src/portal-paths.js",
-        "src/self-service-routes.js",
-        "src/self-service.js"
+        "src/kundenkonto/eingang.ts"
       ],
-      "nutzt": ["abrechnung", "anmeldung"],
-      "testordner": "website-onboarding",
+      "nutzt": ["abrechnung"],
+      "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
         "^src/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
         "^src/geo/resolve\\.[jt]s$"
@@ -310,7 +281,7 @@
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|turn-budget|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
+        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
         "^src/llm/(messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
@@ -329,7 +300,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/telephony/(answered-by|directives|voice-locale)\\.[jt]s$"
+        "^src/telephony/(answered-by|voice-locale)\\.[jt]s$"
       ]
     },
     {
@@ -338,17 +309,8 @@
       "quellen": ["src/elevenlabs/"],
       "eingaenge": [
         "src/elevenlabs/registry.ts",
-        "src/elevenlabs/nachlauf-politik.ts",
-        "src/elevenlabs/anrufstart-auftrag.ts",
-        "src/elevenlabs/anrufstart-messung.ts",
-        "src/elevenlabs/inbound-initiation.ts",
-        "src/elevenlabs/inbound-sip-uri.ts",
-        "src/elevenlabs/tenant-tool-token.ts",
         "src/elevenlabs/sprechtext.ts",
         "src/elevenlabs/stimme-festlegen.ts",
-        "src/elevenlabs/call-locale.ts",
-        "src/elevenlabs/vorspann-erzeugen.ts",
-        "src/elevenlabs/vorspann-pruefung.ts",
         "src/elevenlabs/elevenlabs-agent-config.ts"
       ],
       "innereien": [
@@ -375,7 +337,6 @@
     }
   ],
   "altlast": [
-    { "von": "anmeldung", "nach": "selbstbedienung" },
     { "von": "basis", "nach": "konfiguration" },
     { "von": "basis", "nach": "sperrdaten" },
     { "von": "posteingang", "nach": "anrufe" }
@@ -387,6 +348,7 @@
     "^src/routes/api-inbox\\.[jt]s$",
     "^src/billing/eingang\\.ts$",
     "^src/nummern/eingang\\.ts$",
+    "^src/kundenkonto/eingang\\.ts$",
     "^src/wiring/web-login\\.[jt]s$",
     "^src/(auth|web-auth)\\.[jt]s$",
     "^src/self-service-routes\\.[jt]s$",
@@ -394,6 +356,7 @@
     "^src/app\\.[jt]s$",
     "^src/middleware\\.[jt]s$",
     "^src/routes/[^_/][^/]*\\.[jt]s$",
+    "^src/mcp/eingang\\.ts$",
     "^src/mcp-tools\\.[jt]s$",
     "^src/mcp-server-info\\.[jt]s$",
     "^src/store\\.[jt]s$",
@@ -489,7 +452,6 @@
     "src/store/vorspann-fristen-sql.js",
     "src/store/vorspann-zustand.js",
     "src/store/webhook-zustellung.js",
-    "src/store/zustand/anbindung.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/listen.js",

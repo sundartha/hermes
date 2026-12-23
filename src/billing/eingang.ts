@@ -5,7 +5,8 @@ export {
   buildCancellationMailText,
   runCancellationMailSweep,
 } from "./cancellation-mail.ts";
-export { hasCardOnFile, startCheckoutWithStaleCustomerHeal } from "./card-setup.ts";
+export { hasCardOnFile } from "./card-setup.ts";
+export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export {
@@ -39,7 +40,6 @@ export { statuszeileAusKopie } from "./statuszeile.ts";
 export { stripeBilling } from "./stripe.ts";
 export { runStuendlicherAbgleich } from "./stuendlicher-abgleich.ts";
 export {
-  checkoutSessionIdempotencyKey,
   hasActiveSubscription,
   PLAN_SLUGS,
   priceIdForPlan,

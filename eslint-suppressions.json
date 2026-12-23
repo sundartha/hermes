@@ -384,7 +384,7 @@
       "count": 11
     },
     "max-params": {
-      "count": 4
+      "count": 3
     },
     "no-magic-numbers": {
       "count": 1
@@ -479,11 +479,6 @@
     }
   },
   "test/abrechnung/b2-quota-gate.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "test/abrechnung/billing-subscribe.test.js": {
     "max-params": {
       "count": 1
     }
@@ -667,11 +662,6 @@
   "test/gemeinsam/scripts-config-namespace.test.js": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "test/gemeinsam/store-pg-multitenant.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "test/gemeinsam/store-pg-rls.test.js": {

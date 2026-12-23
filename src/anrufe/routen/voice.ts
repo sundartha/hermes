@@ -6,8 +6,7 @@ import { normNum } from "../../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../begriffe/anrufe.ts";
-import { say as sayD, hangup as hangupD } from "../../telephony/registry.ts";
-import type { VoiceProfile } from "../../telephony/registry.ts";
+import { say as sayD, hangup as hangupD, type VoiceProfile } from "../../begriffe/directives.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
 import { callFailureReason } from "../../begriffe/failure-reason.ts";
@@ -21,7 +20,7 @@ import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
 import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
 import { e164Endung, inboundPfadEntscheidung } from "../../begriffe/inbound-path-decision.ts";
-import { inboundElLocaleOf } from "../../elevenlabs/call-locale.ts";
+import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
 import { EL_RUECKFALL_PFAD } from "../inbound-bridges.ts";
 import {
   AUSGEHENDE_RUECKFALL_ENTSCHEIDUNG,
@@ -413,7 +412,7 @@ function sendAuflegen({ res, call }: { res: Antwort; call: AnrufOderLeer }, { re
 }
 
 async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps) {
-  const aufloesung = inboundElLocaleOf({ call });
+  const aufloesung = elevenlabsOutbound().inboundElLocaleOf({ call });
   const bundle = kundentext(aufloesung.language, (paket) => paket);
   return {
     text: bundle.inboundFehlersatz((await bereiche.mandant.tenantContext(call.tenantId)).ownerName),

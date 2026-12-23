@@ -11,8 +11,6 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import {
   transitionNumber,
-  recordProvisioningJob,
-  markProvisioningJob,
   registerTenant,
   requestNumber,
 } from "../../src/store/state-ops.js";
@@ -424,7 +422,7 @@ test("numberProvisionSkipReason/-At ueberleben store.save() + Re-Hydrierung (Fix
   assert.ok(tenant.numberProvisionSkipAt, "Zeitstempel persistiert");
 });
 
-test("provisioning_job ueberlebt Flush+Re-Hydrierung; markProvisioningJob -> done persistiert (P6b2)", async () => {
+test("provisioning_job ueberlebt Flush+Re-Hydrierung; ein erledigter Auftrag persistiert (P6b2)", async () => {
   const { store, db } = await makePgTestStore();
   const s = store.load();
   s.numbers.push({
@@ -435,11 +433,18 @@ test("provisioning_job ueberlebt Flush+Re-Hydrierung; markProvisioningJob -> don
     status: "provisioning",
     providerNumberId: null,
   });
-  const job = recordProvisioningJob(s, {
+  const job = {
+    id: "job_p6b2",
     numberId: "num_job1",
     tenantId: BOOTSTRAP_TENANT_ID,
+    kind: "provision_number",
+    status: PROVISIONING_JOB_STATUS.QUEUED,
     idempotencyKey: "provision_num_job1",
-  });
+    attempts: 0,
+    lastError: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  s.provisioningJobs.push(job);
   await store.save();
 
   const r1 = await reopen(db);
@@ -452,7 +457,7 @@ test("provisioning_job ueberlebt Flush+Re-Hydrierung; markProvisioningJob -> don
   assert.equal(persisted.attempts, 0);
   assert.equal(persisted.lastError, null, "ohne Fehler -> null (kein undefined-Drift)");
 
-  markProvisioningJob(r1.load(), job.id, PROVISIONING_JOB_STATUS.DONE);
+  Object.assign(r1.load().provisioningJobs.find((j) => j.id === job.id), { status: PROVISIONING_JOB_STATUS.DONE, attempts: 1 });
   await r1.save();
   const r2 = await reopen(db);
   const after = r2.load().provisioningJobs.find((j) => j.id === job.id);

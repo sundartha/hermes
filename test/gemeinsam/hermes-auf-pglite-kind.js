@@ -4,6 +4,7 @@ import fs from "node:fs";
 import pg from "pg";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
+import { auftraegeBedienen, UHR_AUFTRAEGE } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
@@ -110,19 +111,7 @@ const AUFTRAEGE = Object.freeze({
     await drainFlushes();
     return leseBestand(await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.clone())));
   },
-  async uhrAnhalten() {
-    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-    steuereTestUhr({ art: "anhalten" });
-  },
-  async uhrVorstellen(_datenbank, { ms }) {
-    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-    steuereTestUhr({ art: "vorstellen", ms });
-  },
-  async uhrStellen(_datenbank, { zeitpunkt }) {
-    const { jetztMs, steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-    steuereTestUhr({ art: "anhalten" });
-    steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
-  },
+  ...UHR_AUFTRAEGE,
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
     return kennung;
@@ -162,15 +151,6 @@ const AUFTRAEGE = Object.freeze({
   },
 });
 
-function bediene(datenbank) {
-  process.on("message", ({ id, art, ...auftrag }) => {
-    AUFTRAEGE[art](datenbank, auftrag).then(
-      (ergebnis) => process.send({ id, ergebnis }),
-      (fehler) => process.send({ id, fehler: fehler.message }),
-    );
-  });
-}
-
 async function starten() {
   const bestellt = once(process, "message");
   process.send({ art: "wartet" });
@@ -182,7 +162,7 @@ async function starten() {
   poolAufPglite(db, { exklusiv: !POOL_GETEILT });
   const Unbeobachtet = anfragenBeobachten();
   const server = await serverImportieren();
-  bediene({ db, pool: new Unbeobachtet() });
+  auftraegeBedienen(AUFTRAEGE, { db, pool: new Unbeobachtet() });
   process.send({ art: "bereit", port: server.address().port });
   bereitGemeldet = true;
 }

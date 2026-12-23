@@ -45,6 +45,8 @@ function fakeBilling() {
       url: "https://stripe.test/c/cs_mirror",
       sessionId: SESSION,
     }),
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async () => ({
       url: "https://stripe.test/c/cs_mirror",
       sessionId: SESSION,

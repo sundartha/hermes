@@ -194,6 +194,22 @@ test("ERSATZ-OAUTH-2: mit ERSATZ_ADRESSE stehen issuer und alle Endpunkte unter 
   assert.equal(decodeJwt(token).iss, OEFFENTLICHE_ADRESSE, "das MCP-Token trägt ERSATZ_ADRESSE als iss");
 });
 
+test("ERSATZ-OAUTH-6: mit PORT=0 und ohne ERSATZ_ADRESSE ist der issuer genau http://127.0.0.1:<wirklicher Port>, jwks_uri und token_endpoint sind dort erreichbar und das Token trägt ihn als iss", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { PORT: "0", ERSATZ_ADRESSE: undefined });
+  for (const pfad of DISCOVERY_PFADE) {
+    const dokument = await discovery(ersatz, pfad);
+    assert.equal(dokument.issuer, ersatz.url, `${pfad}: issuer nennt den Port, auf dem der Ersatz wirklich lauscht`);
+    for (const feld of ["jwks_uri", "authorization_endpoint", "token_endpoint"]) {
+      assert.equal(new URL(dokument[feld]).origin, ersatz.url, `${pfad}: ${feld} liegt auf dem Port, auf dem der Ersatz wirklich lauscht`);
+    }
+    const schluessel = await abrufMitFrist(dokument.jwks_uri);
+    await schluessel.arrayBuffer();
+    assert.equal(schluessel.status, HTTP_OK, `${pfad}: jwks_uri antwortet 200`);
+  }
+  const token = await mcpToken(ersatz);
+  assert.equal(decodeJwt(token).iss, ersatz.url, "das MCP-Token trägt die wirkliche Adresse als iss");
+});
+
 test("ERSATZ-OAUTH-3: mit demselben login_hint ist sub des MCP-Tokens gleich user.id aus dem WorkOS-Login, und das Token ist mit dem Schlüssel aus /jwks signiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   const { daten } = await workosLogin(ersatz);
