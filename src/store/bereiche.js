@@ -232,7 +232,7 @@ async function legeAuftragAn(speicher, eingabe) {
 
 function vermerkeKauf(speicher, tenantId, grund) {
   kaufVermerkSetzen(speicher.load(), tenantId, grund);
-  speicher.stammdatenSchreiben?.(tenantId, SKIP_VERMERK_SCHLUESSEL);
+  speicher.stammdatenSchreiben(tenantId, SKIP_VERMERK_SCHLUESSEL);
 }
 
 async function auftragMarkieren(speicher, eingabe) {
