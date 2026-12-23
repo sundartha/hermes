@@ -76,7 +76,7 @@ const sperreZeile = async (db, tenantId) => (await db.query(SPERRE_ZEILE_SQL, [t
 
 const kopieSetzen = (speicher, tenantId, zustand) => speicher.setTenantSubscription(tenantId, { zustand });
 
-const kopieVon = (speicher, tenantId) => speicher.tenantSubscription(tenantId).zustand;
+const kopieVon = async (speicher, tenantId) => (await speicher.tenantSubscription(tenantId)).zustand;
 
 function angehalten(muster, nummer) {
   const zustand = { gesehen: 0 };
@@ -100,7 +100,7 @@ test("Kriterium 15: eine Kopie zahlung_offen, die A setzt, sieht B sofort in der
   await a.drainFlushes();
 
   assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_OFFEN);
-  assert.equal(kopieVon(b, tenant), KOPIE_OFFEN, "die Kopie von B zieht nach");
+  assert.equal(await kopieVon(b, tenant), KOPIE_OFFEN, "die Kopie von B zieht nach");
 });
 
 test("Kriterium 15: A sieht die eigene Kopie zahlung_offen, sobald das Schreiben zurueckkehrt", async () => {
@@ -188,7 +188,7 @@ test("Kriterium 17: setzt A die Kopie wieder auf aktiv, sieht B, dieselbe Instan
   await a.drainFlushes();
 
   assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_AKTIV);
-  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV, "die Kopie von B zieht nach");
+  assert.equal(await kopieVon(b, tenant), KOPIE_AKTIV, "die Kopie von B zieht nach");
 });
 
 test("Kriterium 17: nach zwei eigenen Schreiben liest B den neueren Wert, danach zieht die Kopie wieder aus der Datenbank nach", async () => {
@@ -202,11 +202,11 @@ test("Kriterium 17: nach zwei eigenen Schreiben liest B den neueren Wert, danach
   await dann;
 
   assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_AKTIV);
-  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV);
+  assert.equal(await kopieVon(b, tenant), KOPIE_AKTIV);
 
   await db.query(SPERRE_SETZEN_SQL, [tenant, KOPIE_BEENDET]);
   await sperreVon(b, tenant);
-  assert.equal(kopieVon(b, tenant), KOPIE_BEENDET);
+  assert.equal(await kopieVon(b, tenant), KOPIE_BEENDET);
 });
 
 test("Kriterium 17: ein spaet ankommendes aelteres Lesen setzt die Kopie von B nicht zurueck", async () => {
@@ -219,7 +219,7 @@ test("Kriterium 17: ein spaet ankommendes aelteres Lesen setzt die Kopie von B n
   erstesLesen.freigeben();
   await alt;
 
-  assert.equal(kopieVon(b, tenant), KOPIE_OFFEN);
+  assert.equal(await kopieVon(b, tenant), KOPIE_OFFEN);
 });
 
 test("Kriterium 18: sind die Sperr-Spalten nicht lesbar, wirft das Lesen statt zu erlauben", async () => {
@@ -258,7 +258,7 @@ test("Kriterium 16: eine gescheiterte Kopie zahlung_offen steht weder in der Dat
   schreibenKaputt = false;
 
   assert.equal((await sperreVon(b, tenant)).aboZustand(), null);
-  assert.equal(kopieVon(b, tenant), null);
+  assert.equal(await kopieVon(b, tenant), null);
 });
 
 test("Kriterium 16: eine gescheiterte Suspendierung schreibt B beim naechsten Setzen erneut", async () => {

@@ -35,7 +35,7 @@ if (!tenant) {
 }
 
 const suspendedAt = await store.tenantSuspendedAt(tenantId);
-const { subscriptionId, planSlug, cancelAtPeriodEnd } = store.tenantSubscription(tenantId);
+const { subscriptionId, planSlug, cancelAtPeriodEnd } = await store.tenantSubscription(tenantId);
 console.log(`[unlock-tenant] mode=${apply ? "APPLY" : "DRY-RUN"} tenant=${tenantId}`);
 console.log(
   `  status=${tenant.status} suspendedAt=${suspendedAt ?? "-"} ` +

@@ -366,22 +366,6 @@
       "count": 1
     }
   },
-  "src/routes/api-calls.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/routes/voice.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/self-service-routes.js": {
     "id-length": {
       "count": 6

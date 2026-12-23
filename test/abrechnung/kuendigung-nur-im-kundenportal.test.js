@@ -13,8 +13,8 @@ const HTTP_OK = 200;
 const HTTP_NICHT_DA = 404;
 const ABO_SCHREIBEN = `/v1/subscriptions/${KUENDIGUNG.abo}`;
 
-function kopie(store) {
-  return store.tenantSubscription(KUENDIGUNG.tenant);
+async function kopie(store) {
+  return (await store.tenantSubscription(KUENDIGUNG.tenant));
 }
 
 for (const route of ["cancel", "resume"]) {
@@ -25,7 +25,7 @@ for (const route of ["cancel", "resume"]) {
       assert.equal(antwort.status, HTTP_NICHT_DA, `die eigene Route ${route} antwortet 404`);
       const kuendigungen = h.anbieter.stripeSchreibzugriffe.filter((zugriff) => zugriff.pfad === ABO_SCHREIBEN);
       assert.deepEqual(kuendigungen, [], "kein POST /v1/subscriptions/<id> mit cancel_at_period_end");
-      assert.equal(kopie(h.store).cancelAtPeriodEnd, false);
+      assert.equal((await kopie(h.store)).cancelAtPeriodEnd, false);
       assert.deepEqual(h.anbieter.mails, []);
     });
   });
@@ -35,7 +35,7 @@ test("Kriterium 5: Stripe meldet die Kündigung im Portal, Sprache de am Abo, ge
   await mitHermes(t, { abos: [gekuendigtesAbo({ metadata: { sprache: "de" } })] }, async (h) => {
     assert.equal((await h.sende(aboGeaendert(gekuendigtesAbo()))).status, HTTP_OK);
 
-    assert.equal(kopie(h.store).cancelAtPeriodEnd, true, "die Kopie hat die Kündigung vorgemerkt");
+    assert.equal((await kopie(h.store)).cancelAtPeriodEnd, true, "die Kopie hat die Kündigung vorgemerkt");
     assert.equal(h.anbieter.mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt genau eine Bestätigung");
     pruefeDeutscheMail(h.anbieter.mails[0]);
   });
@@ -81,7 +81,7 @@ test("Kriterium 5: hat die Kopie die Kündigung schon vorgemerkt, kommt keine Be
 
     h.setzeAbos([laufend]);
     assert.equal((await h.sende(aboGeaendert(laufend))).status, HTTP_OK);
-    assert.equal(kopie(h.store).cancelAtPeriodEnd, false, "die Kopie zeigt das Abo wieder ohne Kündigung");
+    assert.equal((await kopie(h.store)).cancelAtPeriodEnd, false, "die Kopie zeigt das Abo wieder ohne Kündigung");
     assert.deepEqual(h.anbieter.mails, [], "die Rücknahme verschickt keine Bestätigung");
 
     h.setzeAbos([gekuendigtesAbo()]);
@@ -100,7 +100,7 @@ test("Kriterium 5: nimmt der Kunde die Kündigung im Portal zurück, geht keine 
     h.setzeAbos([laufend]);
     assert.equal((await h.sende(aboGeaendert(laufend))).status, HTTP_OK);
 
-    assert.equal(kopie(h.store).cancelAtPeriodEnd, false, "die Kopie zeigt das Abo wieder ohne Kündigung");
+    assert.equal((await kopie(h.store)).cancelAtPeriodEnd, false, "die Kopie zeigt das Abo wieder ohne Kündigung");
     assert.equal(h.anbieter.mails.length, 1, "die Rücknahme verschickt keine Bestätigung");
   });
 });

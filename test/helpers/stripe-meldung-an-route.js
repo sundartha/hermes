@@ -42,7 +42,7 @@ export function speicherMitStripeKunde(store, { tenant, kunde = `cus_${tenant}` 
     ...store,
   };
   return {
-    aboGelesen: async (id) => ({ abo: speicher.tenantSubscription(id), stripe: speicher.tenantStripe(id) }),
+    aboGelesen: async (id) => ({ abo: (await speicher.tenantSubscription(id)), stripe: speicher.tenantStripe(id) }),
     ...speicher,
   };
 }

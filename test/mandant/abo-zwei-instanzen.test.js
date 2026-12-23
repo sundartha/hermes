@@ -53,7 +53,7 @@ test("Kriterium 19: der neuere Plan von A bleibt nach dem letzten Flush einer ve
 
   assert.equal((await aboZeile(tenant)).stripe_plan_slug, "starter");
   const neu = await instanz(runnerFuer(gemeinsam));
-  assert.equal(neu.tenantSubscription(tenant).planSlug, "starter");
+  assert.equal((await neu.tenantSubscription(tenant)).planSlug, "starter");
 });
 
 test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Kündigungsvermerk werden gezielt geschrieben", async () => {
@@ -141,7 +141,7 @@ test("Kriterium 19: ein leeres Setzen schreibt nichts und die Kopie bleibt unver
 
   assert.equal(fehlerausgabe.mock.calls.length, 0);
   assert.equal((await aboZeile(tenant)).stripe_plan_slug, "starter");
-  assert.equal(a.tenantSubscription(tenant).planSlug, "starter");
+  assert.equal((await a.tenantSubscription(tenant)).planSlug, "starter");
 });
 
 test("Kriterium 19: scheitert das Schreiben, bekommt der Aufrufer den Fehler und die Spalte bleibt leer", async () => {

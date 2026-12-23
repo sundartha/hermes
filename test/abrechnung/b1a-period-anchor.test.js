@@ -37,5 +37,5 @@ test("pg-Round-Trip: setTenantSubscription via Fassade -> tenantSubscription lie
     currentPeriodEnd: 1893456000,
     currentPeriodStart: START,
   });
-  assert.equal(store.tenantSubscription(BOOTSTRAP_TENANT_ID).currentPeriodStart, START);
+  assert.equal((await store.tenantSubscription(BOOTSTRAP_TENANT_ID)).currentPeriodStart, START);
 });

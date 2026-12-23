@@ -317,7 +317,7 @@ test("Integration: Kuendigung im Kundenportal, die Stripe-Meldung loest den Vers
 test("Integration: SMTP nicht konfiguriert (kein Mailer) -> Kuendigung bleibt gueltig, Vermerk offen", async (t) => {
   await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
     assert.equal((await portalKuendigung(h)).status, 200, "die Stripe-Meldung scheitert NIE an der Mail");
-    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, true, "Kuendigung ist gueltig");
+    assert.equal((await h.store.tenantSubscription(TENANT_M)).cancelAtPeriodEnd, true, "Kuendigung ist gueltig");
     assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Bestaetigung bleibt offen vermerkt");
   });
 });
@@ -327,7 +327,7 @@ test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt kein
     assert.equal((await portalKuendigung(h)).status, 200);
     assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk offen nach Kuendigung");
     assert.equal((await portalRuecknahme(h)).status, 200);
-    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, false);
+    assert.equal((await h.store.tenantSubscription(TENANT_M)).cancelAtPeriodEnd, false);
 
     const mailer = successfulMailer();
     await sweepWith(h, mailer);
@@ -375,10 +375,10 @@ test("[NIE3] veraltetes Stripe-Ereignis cancel_at_period_end false, dann true: z
     const mailer = successfulMailer();
 
     assert.equal((await portalRuecknahme(h)).status, 200);
-    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, false);
+    assert.equal((await h.store.tenantSubscription(TENANT_M)).cancelAtPeriodEnd, false);
     await sweepWith(h, mailer);
     assert.equal((await portalKuendigung(h)).status, 200);
-    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, true);
+    assert.equal((await h.store.tenantSubscription(TENANT_M)).cancelAtPeriodEnd, true);
     await sweepWith(h, mailer);
 
     assert.equal(mailer.calls.length, 1, "der Sweep verschickt die offene Bestätigung genau einmal");
