@@ -30,7 +30,7 @@ export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant } from "./zustand/mandant.ts";
-export { tenantContext, registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
+export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   seedBootstrapIdpSubject,
   canTransitionNumber,
@@ -55,10 +55,8 @@ export {
   tenantExists,
   normalizePrivateNumber,
   setPrivateNumber,
-  tenantPrivateNumber,
   setTenantGeo,
   tenantGeo,
-  tenantTimezone,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 import {

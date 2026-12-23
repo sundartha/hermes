@@ -17,6 +17,7 @@ import {
   seedWithTelnyxNumber,
   storeOpsFacade,
 } from ".././helpers.js";
+import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite } from ".././pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
@@ -291,17 +292,16 @@ function initHarness() {
   const store = {
     ...storeOpsFacade(state),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
-    tenantTimezone: (id) => ops.tenantTimezone(state, id),
-    tenantContext: (id) => ops.tenantContext(state, "", id),
+    tenantContext: (id) => kundenkontextAusZustand(state, id),
   };
   const call = ops.createCall(state, inboundInput({ to: INIT_TO, language: "de" }));
   return { store, call };
 }
 
-const antwortFuer = (callerIsOwner) => {
+const antwortFuer = async (callerIsOwner) => {
   const { store, call } = initHarness();
   call.callerIsOwner = callerIsOwner;
-  return buildInitiationResponse({ kunde: store.tenantContext(call.tenantId), config: INIT_CONFIG, call, jetzt: () => new Date() });
+  return buildInitiationResponse({ kunde: await store.tenantContext(call.tenantId), config: INIT_CONFIG, call, jetzt: () => new Date() });
 };
 
 const eroeffnungDer = (antwort) => antwort.conversation_config_override.agent.first_message;
@@ -316,7 +316,7 @@ test("IEP-P6-61: strikt === true - fehlendes Feld und Rohwerte heissen FREMD", a
   assert.ok(!("callerIsOwner" in call) || call.callerIsOwner === false, "Vorbedingung");
   for (const wert of [undefined, "true", 1, {}]) {
     call.callerIsOwner = wert;
-    const antwort = await buildInitiationResponse({ kunde: store.tenantContext(call.tenantId), config: INIT_CONFIG, call, jetzt: () => new Date() });
+    const antwort = await buildInitiationResponse({ kunde: await store.tenantContext(call.tenantId), config: INIT_CONFIG, call, jetzt: () => new Date() });
     assert.equal(eroeffnungDer(antwort), EROEFFNUNG_FREMD.de, JSON.stringify(wert));
   }
 });

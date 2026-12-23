@@ -4,7 +4,6 @@ import {
   makeDefaultState,
   bindSubToTenant,
   resolveTenant,
-  tenantContext,
 } from "../../src/store/state-ops.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import {
@@ -38,19 +37,6 @@ test("Einstellungen je Mandant: updateSettings(B) laesst A unberuehrt", async ()
 test("neuer Mandant ohne Einstellungen: der Speicher liefert frische Defaults", async () => {
   const store = await speicherMitMandantB();
   assert.deepEqual(await einstellungenVon(store, TENANT_B), defaultSettings(), "frische Default-Settings");
-});
-
-test("tenantContext(owner): der Kontext fuehrt keinen Kalender", () => {
-  const s = makeDefaultState();
-  const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
-  assert.equal(Object.hasOwn(ctx, "calendar"), false, "der Kalender kommt nur aus der Datenbank");
-});
-
-test("tenantContext(owner) bei frischem Speicher: settings == defaults; der Zustand hat keinen Kalender", async () => {
-  const { store } = await makePgTestStore();
-  const ctx = await store.tenantContext(BOOTSTRAP_TENANT_ID);
-  assert.deepEqual(ctx.settings, defaultSettings());
-  assert.equal(Object.hasOwn(makeDefaultState(), "calendar"), false);
 });
 
 const JAHR = 2027;
