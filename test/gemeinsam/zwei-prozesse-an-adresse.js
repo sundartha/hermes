@@ -7,6 +7,7 @@ import path from "node:path";
 import { BASE_ENV, ROOT, elFakeFuerStart } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
+import { uhrDesKindes } from "./kind-fragen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { vorspannFuerStart } from "./vorspann-fahrzeug.js";
@@ -42,7 +43,7 @@ async function starteProzess(adresse, env) {
   const child = spawn(process.execPath, [SERVER_SKRIPT], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, ...elFakeFuerStart(fahrzeug.env), DATA_DIR: mkdtempSync(path.join(tmpdir(), "hermes-test-")) }),
-    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   const ausgabe = { text: "" };
   const beendet = once(child, "exit");
@@ -67,6 +68,7 @@ async function starteProzess(adresse, env) {
     port,
     child,
     localUrl: `http://localhost:${port}`,
+    uhr: uhrDesKindes(child),
     get stdout() {
       return ausgabe.text;
     },
@@ -79,12 +81,14 @@ async function starteProzess(adresse, env) {
   };
 }
 
+export async function prozessAnAdresse(t, adresse, env = {}) {
+  const prozess = await starteProzess(adresse, env);
+  t.after(() => prozess.stop());
+  return prozess;
+}
+
 export async function zweiProzesseAnAdresse(t, adresse, env = {}) {
-  const gestartet = [];
-  t.after(() => Promise.all(gestartet.map((prozess) => prozess.stop())));
-  const a = await starteProzess(adresse, env);
-  gestartet.push(a);
-  const b = await starteProzess(adresse, env);
-  gestartet.push(b);
+  const a = await prozessAnAdresse(t, adresse, env);
+  const b = await prozessAnAdresse(t, adresse, env);
   return { a, b };
 }
