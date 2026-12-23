@@ -64,7 +64,7 @@ async function warnIfNotSubscriber(store, tenantId) {
 
 async function warnIfInsideCostWindow(store, tenantId, endedAtIso) {
   const calls = await leseSeedAnrufe(store, tenantId);
-  const inside = zaehleSeedAnrufeImFenster(store, tenantId, { endedAtIso, calls });
+  const inside = await zaehleSeedAnrufeImFenster(store, tenantId, { endedAtIso, calls });
   if (inside === 0) return;
   console.warn(
     `${PREFIX} Hinweis: ${inside} vorhandene Seed-Anrufe liegen in den Fenstern der ` +

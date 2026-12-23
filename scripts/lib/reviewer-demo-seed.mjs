@@ -31,14 +31,14 @@ export const REVIEWER_SEED_CALLS = Object.freeze([
   }),
 ]);
 
-function assertSeedableTenant(store, tenantId) {
+async function assertSeedableTenant(store, tenantId) {
   if (typeof tenantId !== "string" || tenantId.trim() === "") {
     throw new Error("Mandanten-Kennung fehlt.");
   }
   if (tenantId === BOOTSTRAP_TENANT_ID) {
     throw new Error("Der Betreiber-Mandant bekommt keine Beispieldaten.");
   }
-  if (!store.tenantExists(tenantId)) {
+  if (!(await store.mandantenSperren()).some((mandant) => mandant.id === tenantId)) {
     throw new Error("Mandant unbekannt - das Skript legt keinen Mandanten an.");
   }
 }
@@ -61,8 +61,8 @@ export async function leseSeedAnrufe(store, tenantId) {
   return (await leseSeedAuszug(store, tenantId)).calls;
 }
 
-export function planReviewerSeed(store, tenantId, auszug) {
-  assertSeedableTenant(store, tenantId);
+export async function planReviewerSeed(store, tenantId, auszug) {
+  await assertSeedableTenant(store, tenantId);
   const { calls, actionItems } = auszug;
   const openTexts = new Set(actionItems.filter((item) => !item.done).map((item) => item.text));
   return REVIEWER_SEED_CALLS.map((entry) => ({
@@ -114,7 +114,7 @@ async function seedCallIdGespeichert(store, tenantId, schritt) {
 async function applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug }) {
   assertEndedAtIso(endedAtIso);
   const counts = { callsCreated: 0, itemsCreated: 0 };
-  for (const step of planReviewerSeed(store, tenantId, auszug)) {
+  for (const step of await planReviewerSeed(store, tenantId, auszug)) {
     const callId = await seedCallIdGespeichert(store, tenantId, { step, endedAtIso });
     if (step.callId === null) counts.callsCreated += 1;
     counts.itemsCreated += await addMissingItemsAbwarten(store, callId, step.missingItems);
@@ -130,9 +130,9 @@ export async function applyReviewerSeedAndPersist(store, tenantId, endedAtIso) {
   return counts;
 }
 
-export function zaehleSeedAnrufeImFenster(store, tenantId, { endedAtIso, calls }) {
+export async function zaehleSeedAnrufeImFenster(store, tenantId, { endedAtIso, calls }) {
   assertEndedAtIso(endedAtIso);
-  assertSeedableTenant(store, tenantId);
+  await assertSeedableTenant(store, tenantId);
   const windowStartMs = Date.parse(endedAtIso);
   return REVIEWER_SEED_CALLS.map((entry) => findSeedCall(calls, entry)).filter(
     (call) => call !== undefined && Date.parse(call.endedAt) > windowStartMs,
