@@ -97,7 +97,7 @@ test("BR1 ein fehlschlagender Briefing-Aufruf oeffnet den Briefing-Breaker: zwei
   assert.equal(first, null, "erster Aufruf scheitert am HTTP-500");
   const afterFirst = requestCount;
   assert.equal(afterFirst, before + 1, "erster Aufruf loest genau EINEN Request aus");
-  const usageAfterFirst = { ...store.usageOf(BOOTSTRAP_TENANT_ID) };
+  const usageAfterFirst = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };
   assert.ok(
     usageAfterFirst.costCents * MICRO_CENTS_PER_CENT + usageAfterFirst.costMicroCentsRem > 0,
     "der gesendete 500er bucht eine Schaetzung",
@@ -107,7 +107,7 @@ test("BR1 ein fehlschlagender Briefing-Aufruf oeffnet den Briefing-Breaker: zwei
   assert.equal(second, null, "zweiter Aufruf ist sofort null (Breaker offen)");
   assert.equal(requestCount, afterFirst, "Breaker offen -> KEIN zweiter HTTP-Request");
   assert.deepEqual(
-    store.usageOf(BOOTSTRAP_TENANT_ID),
+    await store.usageOf(BOOTSTRAP_TENANT_ID),
     usageAfterFirst,
     "Breaker-open darf keine weitere Buchung ausloesen",
   );

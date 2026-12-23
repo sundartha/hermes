@@ -112,7 +112,7 @@ test("(t4) pg-Rundlauf (PGlite): tts_characters -> save -> reopen -> hydriert", 
   const { makePgStore } = await import("../../src/store/pg.js");
   const reopened = makePgStore(runner);
   await reopened.init();
-  assert.equal(reopened.usageOf(BOOTSTRAP_TENANT_ID).ttsCharacters, 238, "der Zaehler ueberlebt Re-Init aus der DB");
+  assert.equal((await reopened.usageOf(BOOTSTRAP_TENANT_ID)).ttsCharacters, 238, "der Zaehler ueberlebt Re-Init aus der DB");
 });
 
 test("(j3) pg-Rundlauf (PGlite): recordTtsCharacters -> save -> reopen -> Zeile hydriert (Singleton id=1)", async () => {

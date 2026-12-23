@@ -210,7 +210,6 @@ test("Speichern H5-8: die Kennung steht in der Zeile; auf einen bestaetigt angel
   assert.equal(a.anrufHierBewacht(zweite), false);
 });
 
-const NUTZUNG_SCHREIBEN = /\busage\b/;
 const KONVERSATION_SETZEN_SQL = "UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1";
 const KONVERSATION_VON_A = "konversation-h5-anruf-a";
 const FREMDE_KONVERSATION = "konversation-h5-niemand";
@@ -277,33 +276,6 @@ test("Speichern H5-9a: scheitert nur das Flush-Schreiben, wirft save() nicht, dr
   await assert.rejects(a.drainFlushes(), (fehler) => fehler === flushFehler, "solange kein Speichern gelang, meldet auch ein zweiter Abruf den Fehler des Flushs");
   await pruefeAnrufUnberuehrt(fall);
   await pruefeErholung(a, fall.stoerung);
-});
-
-test("Speichern H5-9b: scheitert nur das Schreiben der Nutzung, lehnt drainFlushes() mit genau diesem Fehler ab", async () => {
-  const fall = await mitStoerbaremAnruf();
-  const { a, stoerung } = fall;
-  const nutzungFehler = new Error("nutzung abgelehnt h5-9b");
-  stoerung.schreiber = [{ muster: NUTZUNG_SCHREIBEN, fehler: nutzungFehler }];
-
-  await a.save();
-
-  await assert.rejects(a.drainFlushes(), (fehler) => fehler === nutzungFehler, "scheitert nur die Nutzung, meldet drainFlushes() genau deren Fehler");
-  await pruefeAnrufUnberuehrt(fall);
-  await pruefeErholung(a, stoerung);
-});
-
-test("Speichern H5-9d: scheitern Flush und Nutzung, lehnt drainFlushes() mit dem Fehler des Flushs ab, nicht mit dem der Nutzung", async () => {
-  const fall = await mitStoerbaremAnruf();
-  const { a, stoerung } = fall;
-  const flushFehler = new Error("flush abgelehnt h5-9d");
-  const nutzungFehler = new Error("nutzung abgelehnt h5-9d");
-  stoerung.schreiber = [{ muster: NUTZUNG_SCHREIBEN, fehler: nutzungFehler }];
-
-  await a.save(scheiterndesFlushen(flushFehler));
-
-  await assert.rejects(a.drainFlushes(), (fehler) => fehler === flushFehler, "scheitern mehrere Schreiber, geht der Fehler des Flushs vor");
-  await pruefeAnrufUnberuehrt(fall);
-  await pruefeErholung(a, stoerung);
 });
 
 test("Speichern H5-10: die Suche ueber die Datenbank findet den angelegten Anruf des Mandanten und seine Konversation", async () => {

@@ -18,7 +18,7 @@ type AnrufSicht = Parameters<typeof publicCall>[0];
 
 interface Speicher {
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
-  usageOf: (tenantId: string) => { inputTokens: number; outputTokens: number; calls: number };
+  usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
   leseCallUngebunden: (id: string) => Promise<AnrufSicht | null | undefined>;
   einstellungenNachladen?: (tenantId: string) => unknown;
@@ -157,7 +157,7 @@ async function zeigeZustand({
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
-      usage: store.usageOf(tenantId),
+      usage: await store.usageOf(tenantId),
       quota,
       callsThisMonth,
     }),

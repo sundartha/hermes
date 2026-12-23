@@ -26,13 +26,13 @@ async function starteMitGesperrterTabelle(t, gesamtfristMs) {
   t.after(() => prozess.stop());
   const sperre = await db.verbinden();
   await sperre.query("BEGIN");
-  await sperre.query("LOCK TABLE usage IN ACCESS EXCLUSIVE MODE");
+  await sperre.query("LOCK TABLE instanz_lebenszeichen IN ACCESS EXCLUSIVE MODE");
   t.after(() => sperre.query("ROLLBACK").catch(() => {}));
   return { prozess, sperre };
 }
 
 test(
-  "S4: haengender finaler Flush endet nach der Gesamtfrist mit Exit 1 und Logzeile",
+  "S4: haengt das letzte Schreiben beim Stopp, endet der Prozess nach der Gesamtfrist mit Exit 1 und Logzeile",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const aufbau = await starteMitGesperrterTabelle(t, GESAMTFRIST_MS);
@@ -55,7 +55,7 @@ test(
 );
 
 test(
-  "S3: nach der Teilfrist ist die haengende Verbindung zu, bevor der haengende Flush endet",
+  "S3: nach der Teilfrist ist die haengende Verbindung zu, bevor das haengende letzte Schreiben endet",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const aufbau = await starteMitGesperrterTabelle(t, LANGE_GESAMTFRIST_MS);

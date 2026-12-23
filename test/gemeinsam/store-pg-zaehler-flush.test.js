@@ -61,7 +61,7 @@ test("recordTenantTtsCharacters persistiert die Mandanten-Zeichen ueber einen Ne
   await store.drainFlushes();
 
   const geoeffnet = await neuGeoeffnet(runner);
-  assert.equal(geoeffnet.usageOf(BOOTSTRAP_TENANT_ID).ttsCharacters, TENANT_CHARS);
+  assert.equal((await geoeffnet.usageOf(BOOTSTRAP_TENANT_ID)).ttsCharacters, TENANT_CHARS);
 });
 
 test("recordTenantTtsCharacters mit 0 Zeichen flusht nicht", async () => {
@@ -78,7 +78,7 @@ test("recordRelayTtsCharacters persistiert Mandanten- und Plattform-Zeichen uebe
   await store.drainFlushes();
 
   const geoeffnet = await neuGeoeffnet(runner);
-  assert.equal(geoeffnet.usageOf(BOOTSTRAP_TENANT_ID).ttsCharacters, TENANT_CHARS);
+  assert.equal((await geoeffnet.usageOf(BOOTSTRAP_TENANT_ID)).ttsCharacters, TENANT_CHARS);
   assert.equal((await geoeffnet.platformTtsUsageView(NOW_ISO)).characters, TENANT_CHARS);
 });
 

@@ -50,8 +50,8 @@ function contractUsage(scale = 1) {
   };
 }
 
-function bookedMicroCents(tenantId) {
-  const usage = store.usageOf(tenantId);
+async function bookedMicroCents(tenantId) {
+  const usage = await store.usageOf(tenantId);
   return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
 }
 
@@ -67,10 +67,10 @@ test("B4A-BUCH-1 (Attrappe): ein Turn nach dem Port-Vertrag bucht den von Hand g
   };
   const turn = await provider.complete({ model: BILLING_MODEL, messages: [] });
 
-  bookTokenUsage({ tenantId: TENANT_CONTRACT, callId: "b4a_call_vertrag", usage: turn.usage });
+  await bookTokenUsage({ tenantId: TENANT_CONTRACT, callId: "b4a_call_vertrag", usage: turn.usage });
 
   assert.equal(
-    bookedMicroCents(TENANT_CONTRACT),
+    await bookedMicroCents(TENANT_CONTRACT),
     EXPECTED_MICRO_CENTS,
     "auf der Budget-Achse muss der je Token-Sorte gerechnete Betrag stehen, nicht die alte Faltung (14720)",
   );
@@ -85,10 +85,10 @@ test("B4A-BUCH-2 (Adapter Anthropic): dieselbe Rohantwort ergibt ueber den ECHTE
   const turn = await provider.complete({ model: BILLING_MODEL, messages: [] });
 
   assert.equal(turn.usage.estimated, false, "die Antwort meldet Verbrauch - keine Schaetzung");
-  bookTokenUsage({ tenantId: TENANT_ADAPTER, callId: "b4a_call_adapter", usage: turn.usage });
+  await bookTokenUsage({ tenantId: TENANT_ADAPTER, callId: "b4a_call_adapter", usage: turn.usage });
 
   assert.equal(
-    bookedMicroCents(TENANT_ADAPTER),
+    await bookedMicroCents(TENANT_ADAPTER),
     EXPECTED_MICRO_CENTS,
     "die Kette Adapter -> Vertrag -> Buchung ist durchgemessen, nicht nur der Vertrag",
   );
@@ -111,7 +111,7 @@ async function aiTokenBelege(tenantId) {
 }
 
 test("B4A-BUCH-3 (Ledger-Achse): derselbe Betrag im Stripe-Beleg, die MENGE unveraendert", async () => {
-  bookTokenUsage({ tenantId: TENANT_LEDGER, callId: "b4a_call_ledger", usage: contractUsage() });
+  await bookTokenUsage({ tenantId: TENANT_LEDGER, callId: "b4a_call_ledger", usage: contractUsage() });
 
   const events = await aiTokenBelege(TENANT_LEDGER);
   assert.equal(events.length, 1, "genau ein ai_token-Beleg je Buchung");
@@ -127,15 +127,15 @@ test("B4A-BUCH-3 (Ledger-Achse): derselbe Betrag im Stripe-Beleg, die MENGE unve
   );
 });
 
-test("B4A-BUCH-4: der skalierte Betrag steht in GANZEN Cents im Verbrauch", () => {
-  bookTokenUsage({
+test("B4A-BUCH-4: der skalierte Betrag steht in GANZEN Cents im Verbrauch", async () => {
+  await bookTokenUsage({
     tenantId: TENANT_GATE,
     callId: "b4a_call_gate",
     usage: contractUsage(GATE_SCALE),
   });
 
   assert.equal(
-    store.usageOf(TENANT_GATE).costCents,
+    (await store.usageOf(TENANT_GATE)).costCents,
     EXPECTED_GATE_CENTS,
     "dieselbe Sortenmischung, um 1e6 skaliert - der Betrag steht in GANZEN Cents",
   );

@@ -6,6 +6,7 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { offeneAenderungFuerDenFlush } from "./flush-verhalten-hilfe.mjs";
 
 const BOOTSTRAP_MANDANT = "owner";
 const FREMDER_MANDANT = "fremd-a";
@@ -83,6 +84,7 @@ const mandantenAnweisungen = (anweisungen) =>
 
 test("[NIE1] der Flush beginnt mit BEGIN, setzt vor der ersten Schreibanweisung die lokale Flush-Frist von zwei Minuten und schreibt danach", async () => {
   const { speicher, protokoll, startAnweisungen } = await startOhnePostgres();
+  offeneAenderungFuerDenFlush(speicher);
   await speicher.save();
   await speicher.drainFlushes();
   const flush = protokoll.slice(startAnweisungen);
