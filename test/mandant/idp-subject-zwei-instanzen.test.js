@@ -9,7 +9,6 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
 const ZEILE_SQL = `SELECT idp_subject FROM tenant WHERE id = $1`;
 
 function runnerFuer(db, vorQuery = () => {}) {
@@ -110,10 +109,10 @@ test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt die idp_subj
   assert.equal(await gespeichert(tenant), sub);
 });
 
-test("Kriterium 3: scheitert das gezielte Schreiben der idp_subject, steht der Fehler im Log und der Aufrufer bekommt keinen", async (t) => {
+test("Kriterium 3: scheitert das Schreiben der idp_subject, antwortet das Onboarding 503, es bleibt keine Nummer zurueck, und der Fehler steht im Log", async (t) => {
   const zustand = { kaputt: false };
   const { b, tenant, sub } = await zweiInstanzen((text) => {
-    if (zustand.kaputt && /^UPDATE tenant SET idp_subject = /.test(text)) throw new Error("Datenbank weg");
+    if (zustand.kaputt && /^\s*UPDATE\s+tenant\b[\s\S]*\bidp_subject\s*=/i.test(text)) throw new Error("Datenbank weg");
   });
   const fehlerausgabe = t.mock.method(console, "error", () => {});
 
@@ -121,13 +120,11 @@ test("Kriterium 3: scheitert das gezielte Schreiben der idp_subject, steht der F
   const antwort = await onboard(b, { idpSubject: sub });
   await b.drainFlushes();
 
-  assert.equal(antwort.status, 200);
-  assert.ok(
-    fehlerausgabe.mock.calls.some(
-      (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
-    ),
-  );
+  assert.equal(antwort.status, 503);
+  assert.deepEqual(await antwort.json(), { error: "persistence_failed" });
+  assert.ok(fehlerausgabe.mock.calls.some((aufruf) => aufruf.arguments.includes("Datenbank weg")));
   assert.equal(await gespeichert(tenant), null);
+  assert.deepEqual((await b.nummernbildVon(tenant)).numbers, []);
 });
 
 test("Kriterium 3: ein Onboarding ohne idpSubject schreibt keine idp_subject", async (t) => {

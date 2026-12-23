@@ -126,7 +126,8 @@ function warteschlange(stoerung) {
       }
     }, ...rest);
   const stelleGescheiterteErneutZu = () => Promise.all(gescheitert.splice(0).map((auftrag) => enqueue(auftrag)));
-  return { ...queue, enqueue, drain, stelleGescheiterteErneutZu };
+  const gescheiterte = () => gescheitert.length;
+  return { ...queue, enqueue, drain, stelleGescheiterteErneutZu, gescheiterte };
 }
 
 const ohneMiete = () => ({
@@ -249,6 +250,8 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       };
     };
     const nummern = async () => (await store.nummernbildVon(MANDANT)).numbers;
+    const auftraege = async (tenantId = MANDANT) => (await store.nummernbildVon(tenantId)).provisioningJobs.map(({ id, status }) => ({ id, status }));
+    const offeneAuftraegeAbgleichen = () => orchestrator.reconcileOrphanedProvisioning();
     const abarbeiten = async () => {
       await new Promise((weiter) => setImmediate(weiter));
       await orchestrator.runProvisioningDrainExclusive();
@@ -264,7 +267,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, abarbeiten };
+    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {
@@ -272,7 +275,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
     el,
     server,
     ausfuehren: (sql) => imMandanten(MANDANT, () => db.exec(sql)),
-    lesen: async (sql) => (await imMandanten(MANDANT, () => db.query(sql))).rows.map((zeile) => ({ ...zeile })),
+    lesen: async (sql, tenantId = MANDANT) => (await imMandanten(tenantId, () => db.query(sql))).rows.map((zeile) => ({ ...zeile })),
     anlegen: (bestand, tenantId = MANDANT) => imMandanten(tenantId, () => legeNummernAn(db, bestand)),
   };
 }

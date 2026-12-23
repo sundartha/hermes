@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,7 +35,7 @@ const LANGS = ["de", "fr", "en"];
 let systemPrompt, disclosureSentence;
 let LOCALES;
 
-before(async () => {
+{
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(
     db,
@@ -50,16 +50,16 @@ before(async () => {
   await speicher.zustandNachladen();
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
   ({ LOCALES } = await import("../../src/i18n/locales.ts"));
-});
+}
 
 const ownerCall = (over = {}) =>
   seedCall({ tenantId: BOOTSTRAP_TENANT_ID, direction: OUTBOUND, calleeIsOwner: true, ...over });
 const foreignCall = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, direction: OUTBOUND, ...over });
 
 for (const lang of LANGS) {
-  test(`OC-P3-B systemPrompt Owner-Ziel ${lang}: Owner-SITUATION ersetzt die Bestandszeile`, () => {
+  test(`OC-P3-B systemPrompt Owner-Ziel ${lang}: Owner-SITUATION ersetzt die Bestandszeile`, async () => {
     const call = ownerCall({ language: lang });
-    const prompt = systemPrompt(call);
+    const prompt = await systemPrompt(call);
     const localePrompt = LOCALES[lang].prompt;
     const ownerSituation = localePrompt.situationOutboundOwner({ owner: OWNER_TEST_FIRST_NAME });
     const bestandSituation = localePrompt.situationOutbound({ call, owner: OWNER_TEST_FIRST_NAME });
@@ -69,11 +69,11 @@ for (const lang of LANGS) {
 }
 
 for (const lang of LANGS) {
-  test(`OC-P3-B systemPrompt Owner-Ziel ${lang}: Owner-Identitaetszeile ersetzt die Bestandszeile`, () => {
+  test(`OC-P3-B systemPrompt Owner-Ziel ${lang}: Owner-Identitaetszeile ersetzt die Bestandszeile`, async () => {
     const call = ownerCall({ language: lang });
-    const prompt = systemPrompt(call);
+    const prompt = await systemPrompt(call);
     const localePrompt = LOCALES[lang].prompt;
-    const disclosure = disclosureSentence(call);
+    const disclosure = await disclosureSentence(call);
     const ownerIdentity = localePrompt.identityLines.outboundOwner({ owner: OWNER_TEST_FIRST_NAME, disclosure });
     const bestandIdentity = localePrompt.identityLines.outbound(OWNER_TEST_FIRST_NAME);
     assert.ok(prompt.includes(ownerIdentity), `${lang}: Owner-Identitaetszeile fehlt`);
@@ -82,28 +82,28 @@ for (const lang of LANGS) {
 }
 
 for (const lang of LANGS) {
-  test(`OC-P3-B systemPrompt Owner-Ziel ${lang}: Pflicht-Rueckfallzeile traegt den woertlichen Offenlegungssatz`, () => {
+  test(`OC-P3-B systemPrompt Owner-Ziel ${lang}: Pflicht-Rueckfallzeile traegt den woertlichen Offenlegungssatz`, async () => {
     const call = ownerCall({ language: lang });
-    const prompt = systemPrompt(call);
-    const disclosure = disclosureSentence(call);
+    const prompt = await systemPrompt(call);
+    const disclosure = await disclosureSentence(call);
     assert.equal(disclosure, LOCALES[lang].disclosure(OWNER), `${lang}: disclosureSentence-Quelle abweichend`);
     assert.ok(prompt.includes(disclosure), `${lang}: Offenlegungssatz fehlt woertlich in der Rueckfallzeile`);
   });
 }
 
 for (const lang of LANGS) {
-  test(`OC-P3-B systemPrompt Fremd-Ziel outbound ${lang}: byte-identisch zum Golden`, () => {
+  test(`OC-P3-B systemPrompt Fremd-Ziel outbound ${lang}: byte-identisch zum Golden`, async () => {
     const call = foreignCall({ language: lang });
-    assert.equal(maskSecondLine(systemPrompt(call)), GOLDEN.systemPrompt[lang].outbound);
+    assert.equal(maskSecondLine(await systemPrompt(call)), GOLDEN.systemPrompt[lang].outbound);
   });
 }
 
 for (const lang of LANGS) {
-  test(`OC-P3-B systemPrompt Inbound ${lang}: byte-identisch zum Golden, calleeIsOwner ohne Wirkung`, () => {
+  test(`OC-P3-B systemPrompt Inbound ${lang}: byte-identisch zum Golden, calleeIsOwner ohne Wirkung`, async () => {
     const withOwnerFlag = seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language: lang, direction: "inbound", calleeIsOwner: true });
     const withoutOwnerFlag = seedCall({ tenantId: BOOTSTRAP_TENANT_ID, language: lang, direction: "inbound" });
-    assert.equal(maskSecondLine(systemPrompt(withOwnerFlag)), GOLDEN.systemPrompt[lang].inbound);
-    assert.equal(maskSecondLine(systemPrompt(withoutOwnerFlag)), GOLDEN.systemPrompt[lang].inbound);
+    assert.equal(maskSecondLine(await systemPrompt(withOwnerFlag)), GOLDEN.systemPrompt[lang].inbound);
+    assert.equal(maskSecondLine(await systemPrompt(withoutOwnerFlag)), GOLDEN.systemPrompt[lang].inbound);
   });
 }
 
@@ -112,22 +112,22 @@ const FR_TRANSLITERATION_STEMS = /\betre\b|\bmeme\b|\bresponsable\b|\bnumero\b/i
 const REAL_UMLAUT = /[äöüÄÖÜ]/u;
 const REAL_ACCENT = /[éèêëàâäùûüôöîïç]/iu;
 
-test("OC-P3-E1 DE-Owner-Prompt traegt keine Umlaut-Transliteration", () => {
-  const prompt = systemPrompt(ownerCall({ language: "de" }));
+test("OC-P3-E1 DE-Owner-Prompt traegt keine Umlaut-Transliteration", async () => {
+  const prompt = await systemPrompt(ownerCall({ language: "de" }));
   const hit = prompt.match(TRANSLITERATION_STEMS);
   assert.equal(hit, null, `Transliteration "${hit?.[0]}" gefunden`);
 });
 
-test("OC-P3-E2 Gegenprobe - DE-Owner-Prompt traegt echte Umlaut-Zeichen", () => {
-  assert.match(systemPrompt(ownerCall({ language: "de" })), REAL_UMLAUT);
+test("OC-P3-E2 Gegenprobe - DE-Owner-Prompt traegt echte Umlaut-Zeichen", async () => {
+  assert.match(await systemPrompt(ownerCall({ language: "de" })), REAL_UMLAUT);
 });
 
-test("OC-P3-E3 FR-Owner-Prompt traegt keine Akzent-Transliteration", () => {
-  const prompt = systemPrompt(ownerCall({ language: "fr" }));
+test("OC-P3-E3 FR-Owner-Prompt traegt keine Akzent-Transliteration", async () => {
+  const prompt = await systemPrompt(ownerCall({ language: "fr" }));
   const hit = prompt.match(FR_TRANSLITERATION_STEMS);
   assert.equal(hit, null, `Transliteration "${hit?.[0]}" gefunden`);
 });
 
-test("OC-P3-E4 Gegenprobe - FR-Owner-Prompt traegt echte Akzent-Zeichen", () => {
-  assert.match(systemPrompt(ownerCall({ language: "fr" })), REAL_ACCENT);
+test("OC-P3-E4 Gegenprobe - FR-Owner-Prompt traegt echte Akzent-Zeichen", async () => {
+  assert.match(await systemPrompt(ownerCall({ language: "fr" })), REAL_ACCENT);
 });

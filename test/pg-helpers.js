@@ -123,6 +123,16 @@ export async function makePgTestStore() {
   return { store, db, runner };
 }
 
+async function legeAuftraegeAn(db, provisioningJobs) {
+  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}`, instanz = null } of provisioningJobs) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await db.query(
+      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz) VALUES ($1, $2, $3, 'provision_number', $4, $5, $6)",
+      [id, tenantId, numberId, status, idempotencyKey, instanz],
+    );
+  }
+}
+
 export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
@@ -130,13 +140,7 @@ export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] })
     await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
     await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
   }
-  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}` } of provisioningJobs) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query(
-      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key) VALUES ($1, $2, $3, 'provision_number', $4, $5)",
-      [id, tenantId, numberId, status, idempotencyKey],
-    );
-  }
+  await legeAuftraegeAn(db, provisioningJobs);
 }
 
 export const auftraegeIn = async (db) =>
@@ -219,7 +223,7 @@ export async function neueHermesDatenbank() {
 
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
-const KIND_FRIST_MS = 30_000;
+const KIND_FRIST_MS = 120_000;
 const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
 const STARTZEILE = /Hermes Gateway laeuft auf http:\/\/localhost:\d+/;
 

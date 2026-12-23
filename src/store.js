@@ -469,6 +469,7 @@ export {
   registerTenant,
   releaseNumber,
   requestNumber,
+  kaufNummer,
   tenantMayRequestNumber,
   syncPlatformBindings,
   tenantHasLiveNumber,

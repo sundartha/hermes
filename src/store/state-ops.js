@@ -97,6 +97,7 @@ export {
   tenantHasLiveNumber,
   startnummer,
   requestNumber,
+  kaufNummer,
   platformNumberBindings,
   openPlatformBindingByPurpose,
   numberBusyReason,
@@ -168,8 +169,7 @@ function ownerMarkierungen({ calleeIsOwner, callerIsOwner }) {
   return { calleeIsOwner: calleeIsOwner === true, callerIsOwner: callerIsOwner === true };
 }
 
-export function createCall(
-  s,
+export function neuerAnruf(
   {
     direction,
     from,
@@ -192,7 +192,7 @@ export function createCall(
     callerIsOwner, instanz, id,
   },
 ) {
-  const call = {
+  return {
     id: id || newId("call"),
     streamToken: crypto.randomBytes(16).toString("hex"),
     twilioSid: twilioSid || null,
@@ -259,6 +259,10 @@ export function createCall(
     webhookAnchors: [],
     actionItemIds: [],
   };
+}
+
+export function createCall(s, felder) {
+  const call = neuerAnruf(felder);
   s.calls.unshift(call);
   return call;
 }

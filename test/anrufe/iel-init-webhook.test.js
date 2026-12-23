@@ -406,13 +406,14 @@ test("IEL-B6-11: das Log nennt Grund, bereinigte Schluesselnamen und sip_headers
 });
 
 test("IEL-B6-12: Builder wirft nach der Bindung -> 500 ohne Daten (Restrisiko: Call bleibt GEBUNDEN)", async () => {
-  const ergebnis = await einzelFall({
-    storeUeberschreibung: {
-      tenantTimezone: () => {
+  const zustand = baueZustand();
+  const zeitzoneErstImBuilderDefekt = (id) =>
+    Object.defineProperty({ ...ops.tenantContext(zustand.state, "", id) }, "timezone", {
+      get() {
         throw new Error("zeitzone nicht lesbar");
       },
-    },
-  });
+    });
+  const ergebnis = await einzelFall({ zustand, storeUeberschreibung: { tenantContext: zeitzoneErstImBuilderDefekt } });
   assert.equal(ergebnis.status, HTTP_SERVER_ERROR);
   assert.equal(ergebnis.text, JSON.stringify(INIT_ANTWORT.INTERN));
   assert.ok(!ergebnis.text.includes("dynamic_variables"));
@@ -499,19 +500,24 @@ test("IEX-A3-6: Positiv-Kontrolle (sauberer Name bindet genau einmal) und Stufen
   assert.ok(!zeilen.some((zeile) => zeile.includes("grund=kein_el_weg")));
 });
 
-test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", () => {
+test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", async () => {
   const { state, call } = baueZustand({ ownerName: PLATZHALTER_NAME });
-  assert.throws(
-    () => buildInitiationResponse({ store: baueInitStore(state), config: baueConfig(), call, jetzt: () => new Date() }),
+  await assert.rejects(
+    async () => buildInitiationResponse({ kunde: baueInitStore(state).tenantContext(call.tenantId), config: baueConfig(), call, jetzt: () => new Date() }),
     (err) => err.message.includes("eroeffnung.platzhalter") && !err.message.includes(NAMENS_TEIL),
   );
 });
 
-test("IEX-A3-7b: der Riegel prueft auch die Override-Werte - ein Platzhalter in agent.first_message wird als Feld genannt", () => {
+test("IEX-A3-7b: der Riegel prueft auch die Override-Werte - ein Platzhalter in agent.first_message wird als Feld genannt", async () => {
   const zustand = baueZustand({ ownerName: PLATZHALTER_NAME });
   let meldung = "";
   try {
-    buildInitiationResponse({ store: baueInitStore(zustand.state), config: baueConfig(), call: zustand.call, jetzt: () => new Date() });
+    await buildInitiationResponse({
+      kunde: baueInitStore(zustand.state).tenantContext(zustand.call.tenantId),
+      config: baueConfig(),
+      call: zustand.call,
+      jetzt: () => new Date(),
+    });
   } catch (err) {
     meldung = err.message;
   }
@@ -671,12 +677,13 @@ async function fehlerZeilenBei(fehler) {
   try {
     const ergebnis = await einzelFall({
       storeUeberschreibung: {
-        tenantTimezone: () => {
+        tenantContext: () => {
           throw fehler;
         },
       },
     });
     assert.equal(ergebnis.status, HTTP_SERVER_ERROR);
+    assert.equal(ergebnis.text, JSON.stringify(INIT_ANTWORT.INTERN));
   } finally {
     console.error = original;
   }

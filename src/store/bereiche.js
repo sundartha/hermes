@@ -166,7 +166,7 @@ async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
     if (instanz === eigene || !(await speicher.ensureTenant(job.tenantId))) continue;
     kandidaten.push({ job, nummer, instanz });
   }
-  return kandidaten;
+  return { tenants: speicher.load().tenants, kandidaten };
 }
 
 async function uebernimmAuftrag(speicher, sql, eingabe) {
@@ -219,10 +219,22 @@ async function legeNummerAn(speicher, eingabe) {
   if (gebucht.grund === "plattform") vermerkeKauf(speicher, eingabe.tenantId, GLOBAL_CAP_REASON);
   if (!gebucht.ok) return gebucht;
   vermerkeKauf(speicher, eingabe.tenantId, null);
-  if (gebucht.kunde) speicher.kundeAlsGeschrieben(eingabe.tenantId, gebucht.kunde);
-  const zustand = speicher.load();
-  gleicheAn(zustand.numbers, eingabe.number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
-  if (gebucht.job) gleicheAn(zustand.provisioningJobs, gebucht.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+  gleicheBuchungAn(speicher, eingabe, gebucht);
+  return gebucht;
+}
+
+function gleicheBuchungAn(speicher, { tenantId, number }, { ok, kunde, job }) {
+  if (kunde) speicher.kundeAlsGeschrieben(tenantId, kunde);
+  if (!ok) return;
+  gleicheNummerAn(speicher, number);
+  if (job) gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+}
+
+async function meldeKundenAn(speicher, eingabe) {
+  const gebucht = await speicher.nummernSql().anmeldungEintragen(eingabe);
+  if (!gebucht.festhalten) return gebucht;
+  const inKopie = speicher.load().tenants.some(({ id }) => id === eingabe.tenantId);
+  if (inKopie || (await speicher.ensureTenant(eingabe.tenantId))) gleicheBuchungAn(speicher, eingabe, gebucht);
   return gebucht;
 }
 
@@ -311,16 +323,11 @@ function nummernkaufBereich(speicher) {
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
+    meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
     legeAuftragAn: async (eingabe) => legeAuftragAn(speicher, eingabe),
-    ladeFremdeOffeneAuftraege: async (eigene) => {
-      const sql = speicher.nummernSql?.();
-      return sql ? ladeFremdeOffeneAuftraege(speicher, sql, eigene) : null;
-    },
-    uebernimmAuftrag: async (eingabe) => {
-      const sql = speicher.nummernSql?.();
-      return sql ? uebernimmAuftrag(speicher, sql, eingabe) : true;
-    },
+    ladeFremdeOffeneAuftraege: async (eigene) => ladeFremdeOffeneAuftraege(speicher, speicher.nummernSql(), eigene),
+    uebernimmAuftrag: async (eingabe) => uebernimmAuftrag(speicher, speicher.nummernSql(), eingabe),
   };
 }
 
@@ -422,7 +429,10 @@ export function speicherBereiche(speicher) {
       platformTtsUsageView: async (nowIso) => speicher.platformTtsUsageView(nowIso),
     },
     mandant: {
-      tenantContext: async (tenantId) => kontextAusKunde(tenantId, await speicher.kundeOderRueckfall(tenantId)),
+      tenantContext: async (tenantId) => {
+        const kunde = await speicher.kundeOderRueckfall(tenantId);
+        return { ...kontextAusKunde(tenantId, kunde), profile: kunde.profile };
+      },
       kunde: async (tenantId) => speicher.kunde(tenantId),
     },
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },

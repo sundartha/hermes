@@ -278,7 +278,7 @@ async function nummerDesMandanten({ store, db }) {
   await store.init();
 }
 
-const freigabeOffen = (store, tenant) => store.tenantsPendingContractEndCleanup().some((eintrag) => eintrag.id === tenant);
+const freigabeOffen = async (store, tenant) => (await store.tenantsPendingContractEndCleanup()).some((eintrag) => eintrag.id === tenant);
 
 test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleich bei einem bei Stripe beendeten Abo die Nummer bei Telnyx frei, danach ist keine Freigabe offen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const nummern = { freigabe: nummernFreigabe, abgleich: runNummernAbgleich };
@@ -291,7 +291,7 @@ test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleic
     await store.drainFlushes();
     assert.equal((await store.tenantSubscription(MIT_NUMMER.tenant)).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
     assert.deepEqual(stripe.telnyxFreigaben, [NUMMER.anbieterId], "der stuendliche Abgleich gibt die Nummer des beendeten Vertrags bei Telnyx frei");
-    assert.equal(freigabeOffen(store, MIT_NUMMER.tenant), false, "nach gelungener Freigabe ist numberReleasePending: false");
+    assert.equal(await freigabeOffen(store, MIT_NUMMER.tenant), false, "nach gelungener Freigabe ist numberReleasePending: false");
   });
 });
 
@@ -305,7 +305,7 @@ test("Stundenabgleich-6: ohne hineingereichte Freigabe gibt der Lauf von abgleic
     await lauf();
     await store.drainFlushes();
     assert.deepEqual(stripe.telnyxFreigaben, [], "ohne hineingereichte Freigabe geht keine Freigabe an Telnyx");
-    assert.equal(freigabeOffen(store, MIT_NUMMER.tenant), true, "ohne hineingereichte Freigabe bleibt numberReleasePending: true");
+    assert.equal(await freigabeOffen(store, MIT_NUMMER.tenant), true, "ohne hineingereichte Freigabe bleibt numberReleasePending: true");
     assert.ok(meldungen.some((zeile) => zeile.includes("[contract-end]") && zeile.includes("Freigabe offen")), `eine Warnung nennt [contract-end] … Freigabe offen, Log: ${meldungen.join(" | ")}`);
   });
 });

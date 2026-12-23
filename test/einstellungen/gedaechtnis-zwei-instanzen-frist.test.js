@@ -30,7 +30,7 @@ async function instanz(runner, optionen) {
   });
 }
 
-const gedaechtnisAn = (store) => store.tenantContext(BOOTSTRAP_TENANT_ID).settings.allowCallMemory;
+const gedaechtnisAn = async (store) => (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory;
 
 async function mitGedaechtnisAufA(runner) {
   const a = await instanz(runner);
@@ -46,7 +46,7 @@ test("Kriterium 1 (Frist): B laedt das Anrufgedaechtnis von A nach, solange das 
   const b = await instanz(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
 
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-  assert.equal(gedaechtnisAn(b), true);
+  assert.equal(await gedaechtnisAn(b), true);
 });
 
 test("Kriterium 2 (Frist): schaltet A das Anrufgedaechtnis ab, liest B danach false", async () => {
@@ -55,13 +55,13 @@ test("Kriterium 2 (Frist): schaltet A das Anrufgedaechtnis ab, liest B danach fa
   const a = await mitGedaechtnisAufA(runner);
   const b = await instanz(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-  assert.equal(gedaechtnisAn(b), true);
+  assert.equal(await gedaechtnisAn(b), true);
 
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   await a.drainFlushes();
 
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-  assert.equal(gedaechtnisAn(b), false);
+  assert.equal(await gedaechtnisAn(b), false);
 });
 
 test("Kriterium 3 (Frist): haengt das Lesen laenger als die Frist, schaltet B das Anrufgedaechtnis fail-closed ab", async () => {
@@ -70,12 +70,12 @@ test("Kriterium 3 (Frist): haengt das Lesen laenger als die Frist, schaltet B da
   const tor = new Promise((weiter) => (freigeben = weiter));
   const haengt = { an: false };
   const runner = runnerFuer(db, async (text) => {
-    if (haengt.an && /FROM settings WHERE/.test(text)) await tor;
+    if (haengt.an && /FROM settings WHERE|FROM tenant t\s/.test(text)) await tor;
   });
   await mitGedaechtnisAufA(runner);
   const b = await instanz(runner, { einstellungenFristMs: KURZE_FRIST_MS });
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
-  assert.equal(gedaechtnisAn(b), true);
+  assert.equal(await gedaechtnisAn(b), true);
 
   const meldungen = [];
   const original = console.error;
@@ -83,7 +83,7 @@ test("Kriterium 3 (Frist): haengt das Lesen laenger als die Frist, schaltet B da
   try {
     haengt.an = true;
     assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), false);
-    assert.equal(gedaechtnisAn(b), false);
+    assert.equal(await gedaechtnisAn(b), false);
     assert.ok(meldungen.some((m) => m.includes("[pg] einstellungen nachladen fehlgeschlagen")));
   } finally {
     freigeben();

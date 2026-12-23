@@ -29,6 +29,7 @@ import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { resolveProfileFrom } from "../begriffe/profil.ts";
 
 const PROVIDER_DONE = "done";
 const PROVIDER_FAILED = "failed";
@@ -326,14 +327,16 @@ function merkeBewertet(bewertet, callId) {
   bewertet.add(callId);
 }
 
-export function mitAuftragsurteil({ finishCall, summarizeCall }) {
+export function mitAuftragsurteil({ finishCall, summarizeCall, lieseKunde }) {
   const bewertet = new Set();
   return async (call) => {
+    let kunde;
     if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call.id)) {
       merkeBewertet(bewertet, call.id);
-      await summarizeCall(call).catch(meldeZusammenfassungsfehler);
+      kunde = await lieseKunde?.(call.tenantId).catch(() => undefined);
+      await summarizeCall(call, kunde).catch(meldeZusammenfassungsfehler);
     }
-    return finishCall(call);
+    return finishCall(call, kunde);
   };
 }
 
@@ -504,8 +507,8 @@ function gepruefteZeile(call) {
   return zeile;
 }
 
-export function eroeffnungFuerAnruf({ store, call }) {
-  const { ownerName, firstName } = store.tenantContext(call.tenantId);
+export async function eroeffnungFuerAnruf({ store, call }) {
+  const { ownerName, firstName } = await store.tenantContext(call.tenantId);
   const locale = callLocaleOf({ call });
   const offenlegung = locale.offenlegungTexte;
   const owner = auftraggeberAusdruck(ownerName, offenlegung);
@@ -569,9 +572,8 @@ export function initiationContent({
 
 const PRUEFZEILE = ".";
 
-export function anrufSprechtextHatKlammer({ store, tenantId, language }) {
+export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   try {
-    const { ownerName, firstName } = store.tenantContext(tenantId);
     const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
     initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }) });
     return false;
@@ -785,16 +787,17 @@ async function deleteConversationAtProvider({ account, callId, conversationId })
 }
 
 function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor }) {
-  return function inhaltsAnfrageFor(call) {
-    const { ownerName, firstName } = store.tenantContext(call.tenantId);
+  return async function inhaltsAnfrageFor(call, kunde) {
+    const { ownerName, firstName, timezone, profile } = kunde ?? (await store.tenantContext(call.tenantId));
+    const frischesProfil = resolveProfileFrom(call.tenantId, profile);
     const time = callTimeContext({
-      tenantTimezone: store.tenantTimezone(call.tenantId),
+      tenantTimezone: timezone ?? null,
       callee: call.to,
       jetzt: () => jetztDatum(),
     });
     const locale = callLocaleOf({ call });
-    const consultAllowed = consultAllowedForCall(call, store.resolveProfile(call.tenantId));
-    const lookupAllowed = lookupAvailableFor(call, store.resolveProfile);
+    const consultAllowed = consultAllowedForCall(call, frischesProfil);
+    const lookupAllowed = lookupAvailableFor(call, () => frischesProfil);
     const tenantToken = tenantToolToken({
       secret: config.voice.elevenLabsToolToken,
       tenantId: call.tenantId,
@@ -813,8 +816,8 @@ function begruessungsRahmen(call, locale, ownerEroeffnung) {
 }
 
 function makeInitInhalt(inhaltsAnfrageFor) {
-  return function initInhaltFor(call, eroeffnungGesagt) {
-    const anfrage = inhaltsAnfrageFor(call);
+  return async function initInhaltFor(call, eroeffnungGesagt, kunde) {
+    const anfrage = await inhaltsAnfrageFor(call, kunde);
     const inhalt = initiationContent(anfrage);
     const pruefkoerper = {
       conversation_initiation_client_data: {

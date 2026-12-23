@@ -125,9 +125,9 @@ for (const [sprache, pruefeMail] of NACHVERSAND) {
 
       assert.equal((await kuendigen({ metadata: { sprache } })).status, HTTP_OK);
       assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
-      assert.equal(store.cancellationMailPending(TENANT).pending, true, "der Versandauftrag bleibt offen");
+      assert.equal((await store.cancellationMailPending(TENANT)).pending, true, "der Versandauftrag bleibt offen");
       assert.equal(await spracheInDatenbank(), sprache, "solange der Versand offen ist, steht die Sprache am Mandanten");
-      const eingangVorDemVersand = store.cancellationMailPending(TENANT).receivedAt;
+      const eingangVorDemVersand = (await store.cancellationMailPending(TENANT)).receivedAt;
       assert.ok(eingangVorDemVersand, "der offene Auftrag hat einen Eingangszeitpunkt");
 
       brevo.istZurueck();
@@ -135,14 +135,14 @@ for (const [sprache, pruefeMail] of NACHVERSAND) {
 
       assert.equal(brevo.mails.length, 1, "der Nachversand hat die Bestätigung verschickt");
       pruefeMail(brevo.mails[0]);
-      const vermerk = store.cancellationMailPending(TENANT);
+      const vermerk = (await store.cancellationMailPending(TENANT));
       assert.deepEqual(
         { pending: vermerk.pending, sprache: vermerk.sprache },
         { pending: false, sprache: null },
         "nach dem Versand ist der Auftrag erledigt und die Sprache gelöscht",
       );
       assert.equal(await spracheInDatenbank(), null, "nach dem Versand steht keine Sprache mehr in der Datenbank");
-      assert.equal(vermerk.receivedAt, eingangVorDemVersand, "receivedAt bleibt nach dem Versand stehen");
+      assert.equal(new Date(vermerk.receivedAt).toISOString(), new Date(eingangVorDemVersand).toISOString(), "receivedAt bleibt nach dem Versand stehen");
     });
   });
 }
@@ -150,7 +150,7 @@ for (const [sprache, pruefeMail] of NACHVERSAND) {
 test("Nachversand eines alten offenen Vermerks ohne Sprache: die Bestätigung kommt englisch", async (t) => {
   await mitHermes(t, async ({ store, brevo, nachversand }) => {
     await store.setTenantSubscription(TENANT, { cancelAtPeriodEnd: true, currentPeriodEnd: NEUES_PERIODENENDE });
-    store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
+    await store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
 
     await nachversand();
 
@@ -162,7 +162,7 @@ test("Nachversand eines alten offenen Vermerks ohne Sprache: die Bestätigung ko
 test("Nachversand ohne bekannten Tarif und ohne Periodenende: die englische Bestätigung nennt die Rückfälle, den Eingang mit Uhrzeit und den Anbieter", async (t) => {
   await mitHermes(t, async ({ store, brevo, nachversand }) => {
     await store.setTenantSubscription(TENANT, { planSlug: null, currentPeriodEnd: null, cancelAtPeriodEnd: true });
-    store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
+    await store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
 
     await nachversand();
 
@@ -190,7 +190,7 @@ for (const [fall, sprache, wirkungsdatumOhneUhrzeit, absatz] of ABSAETZE_UND_WIR
   test(`Nachversand "${fall}" mit Tarif und Periodenende: das Wirkungsdatum steht ohne Uhrzeit, Absätze trennt genau eine Leerzeile`, async (t) => {
     await mitHermes(t, async ({ store, brevo, nachversand }) => {
       await store.setTenantSubscription(TENANT, { cancelAtPeriodEnd: true, currentPeriodEnd: NEUES_PERIODENENDE });
-      store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT, sprache });
+      await store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT, sprache });
 
       await nachversand();
 
@@ -207,11 +207,11 @@ test("Neustart aus Postgres: der offene Versandauftrag behält die Sprache aus d
     brevo.faelltAus();
     assert.equal((await kuendigen({ metadata: { sprache: "de" } })).status, HTTP_OK);
     assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
-    const eingangVorDemNeustart = store.cancellationMailPending(TENANT).receivedAt;
+    const eingangVorDemNeustart = (await store.cancellationMailPending(TENANT)).receivedAt;
 
     const neu = await neustart();
 
-    const vermerk = neu.store.cancellationMailPending(TENANT);
+    const vermerk = (await neu.store.cancellationMailPending(TENANT));
     assert.deepEqual(
       { pending: vermerk.pending, sprache: vermerk.sprache },
       { pending: true, sprache: "de" },
@@ -225,6 +225,6 @@ test("Neustart aus Postgres: der offene Versandauftrag behält die Sprache aus d
 
     assert.equal(brevo.mails.length, 1, "der Nachversand der neuen Instanz hat die Bestätigung verschickt");
     pruefeDeutscheMail(brevo.mails[0]);
-    assert.equal(neu.store.cancellationMailPending(TENANT).pending, false, "nach dem Versand ist der Auftrag erledigt");
+    assert.equal((await neu.store.cancellationMailPending(TENANT)).pending, false, "nach dem Versand ist der Auftrag erledigt");
   });
 });

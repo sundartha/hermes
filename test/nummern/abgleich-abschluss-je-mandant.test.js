@@ -3,38 +3,22 @@ import { before, mock, test } from "node:test";
 
 const MANDANT_GESPERRT = "t_6811_a";
 const MANDANT_DANACH = "t_6811_b";
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const SPERRE = "test_sperre_6811";
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@abgleich.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const speicher = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
+const { legeNummernAn } = await import("../pg-helpers.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 
-const auftrag = (tenantId, numberId) => ({
-  id: `job_${tenantId}`,
-  tenantId,
-  numberId,
-  kind: PROVISION_NUMBER_JOB,
-  status: "queued",
-  idempotencyKey: `${PROVISION_NUMBER_JOB}_${numberId}`,
-  createdAt: ANGELEGT_AM,
-  attempts: 0,
-});
-
-async function erledigtenAuftragAnlegen(tenantId) {
-  await laufendesHermes().db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
-  await speicher.ensureTenant(tenantId);
-  const zustand = speicher.load();
-  if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
-  const numberId = `num_${tenantId}`;
-  zustand.numbers.push({ id: numberId, tenantId, provider: "telnyx", status: "active", country: "US", e164: null, providerNumberId: null, paymentIntentId: null });
-  zustand.provisioningJobs.push(auftrag(tenantId, numberId));
-  await speicher.nummernSichern(tenantId);
-}
+const erledigtenAuftragAnlegen = (tenantId) =>
+  laufendesHermes().db.transaction((transaktion) =>
+    legeNummernAn(transaktion, {
+      numbers: [{ id: `num_${tenantId}`, tenantId, status: "active", country: "US" }],
+      provisioningJobs: [{ id: `job_${tenantId}`, tenantId, numberId: `num_${tenantId}` }],
+    }),
+  );
 
 const auftragStatus = (tenantId) =>
   laufendesHermes().db.transaction(async (transaktion) => {
@@ -48,15 +32,13 @@ const abgleich = () =>
     store: speicher,
     config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3_600_000 }),
     queue: {},
-    markProvisioningJob: (zustand, jobId, status) => Object.assign(zustand.provisioningJobs.find((job) => job.id === jobId), { status }),
-    classifyQueuedProvisioningJobs: (zustand) => ({ close: zustand.provisioningJobs, hold: [], redrive: [] }),
+    markProvisioningJob: speicher.markProvisioningJob,
+    classifyQueuedProvisioningJobs: speicher.classifyQueuedProvisioningJobs,
   }).reconcileOrphanedProvisioning();
 
 const gemeldet = [];
 
 before(async () => {
-  await speicher.drainFlushes();
-  speicher.load().provisioningJobs.push(auftrag(BOOTSTRAP_TENANT_ID, "num_gibt_es_nicht"));
   await erledigtenAuftragAnlegen(MANDANT_GESPERRT);
   await erledigtenAuftragAnlegen(MANDANT_DANACH);
   await laufendesHermes().db.exec(`

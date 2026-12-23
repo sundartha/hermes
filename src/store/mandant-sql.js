@@ -104,7 +104,19 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
       Object.entries(zeile ? aboAusZeile(zeile) : {}).filter(([, wert]) => wert !== null),
     );
     const zustand = { tenants: [{ id: tenantId, ...felder }] };
-    return { abo: tenantSubscription(zustand, tenantId), stripe: tenantStripe(zustand, tenantId) };
+    return {
+      abo: tenantSubscription(zustand, tenantId),
+      stripe: tenantStripe(zustand, tenantId),
+      felder,
+    };
+  }
+
+  async function mandantenMitVermerk(schluessel) {
+    const spalte = SPALTE_JE_SCHLUESSEL[schluessel];
+    const { rows } = await runner.withClient((client) =>
+      client.query(`SELECT id FROM tenant WHERE ${spalte} = true`),
+    );
+    return rows.map((zeile) => ({ id: zeile.id }));
   }
 
   async function mandantZuStripeKunde(customerId) {
@@ -157,6 +169,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
 
   return {
     aboLesen,
+    mandantenMitVermerk,
     mandantZuStripeKunde,
     direktSchreiben,
     stripeKundeSetzenFallsLeer,

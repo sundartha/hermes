@@ -394,10 +394,6 @@ function tenantListe() {
   return stand.tenants;
 }
 
-function legeTenantAn(tenant) {
-  tenantListe().push(tenant);
-}
-
 function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn = false } = {}) {
   tenantListe();
   const auditZeilen = [];
@@ -523,7 +519,7 @@ test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit der Ken
 test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 je Grund", async () => {
   for (const [grund, nummern, erwartet] of ONBOARD_ABLEHNUNGEN) {
     const tenantId = `t_fehlerantwort_nie1_${grund}`;
-    if (grund === "tenant_inactive") legeTenantAn({ id: tenantId, status: "closed" });
+    if (grund === "tenant_inactive") await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'closed')", [tenantId]);
     const { router } = onboardRouten({ nummern });
     const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
     assert.deepEqual(

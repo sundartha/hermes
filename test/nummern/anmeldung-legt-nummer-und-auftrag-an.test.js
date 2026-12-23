@@ -109,6 +109,18 @@ test("Ist die Plattformgrenze durch Nummern erreicht, die Server B nicht kennt, 
   await nichtsAngelegt(umgebung);
 });
 
+test("Meldet sich ein ganz neuer Kunde an, wird fuer ihn genau eine Nummer gekauft", async (t) => {
+  const umgebung = await aufbau(t);
+  const a = await umgebung.server();
+
+  const angemeldet = await a.anmelden({ tenantId: "t_ganz_neu" });
+  await a.abarbeiten();
+
+  assert.equal(angemeldet.status, 200, JSON.stringify(angemeldet));
+  assert.equal(angemeldet.provisioning, "queued");
+  assert.deepEqual(umgebung.telnyx.bestellungen, [`hermes-${angemeldet.numberId}`]);
+});
+
 test("Ist der Nummernkauf abgeschaltet, legt die Anmeldung eine Nummer ohne Auftrag an und kauft nichts", async (t) => {
   const umgebung = await aufbau(t, { provisioningEnabled: false });
   const a = await umgebung.server();

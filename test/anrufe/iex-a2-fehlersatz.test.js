@@ -333,6 +333,47 @@ test("8323: ist die Kundenzeile nicht lesbar, antwortet der Rückfall trotzdem m
   });
 });
 
+async function speicherMitAlterKopieUndNichtLesbaremKunden() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const kaputt = { an: false };
+  const client = {
+    query: async (text, werte) => {
+      if (kaputt.an && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
+      return db.query(text, werte);
+    },
+    exec: (sql) => db.exec(sql),
+  };
+  const runner = { withClient: (fn) => fn(client) };
+  await makePgStoreMitSperre(runner).init();
+  await db.query(`UPDATE tenant SET owner_name = $2, first_name = $2 WHERE id = $1`, [BOOTSTRAP_TENANT_ID, OWNER_NAME]);
+  const speicher = makePgStoreMitSperre(runner);
+  await speicher.init();
+  kaputt.an = true;
+  return speicher;
+}
+
+test("8323: ist die Kundenzeile nicht lesbar und scheitert die Synthese, spricht der Rueckfall den Fehlersatz ohne Namen, auch wenn der Speicher den Namen vom Start kennt", async () => {
+  const datenbank = await speicherMitAlterKopieUndNichtLesbaremKunden();
+  const state = baueRouteState();
+  const call = seedWartend(state);
+  const spione = neueSpione();
+  const store = {
+    ...baueRouteStore(state, spione),
+    tenantContext: datenbank.tenantContext,
+    kunde: datenbank.kunde,
+    kundeOderRueckfall: datenbank.kundeOderRueckfall,
+  };
+  const ersetzt = { directiveSynth: { synthesizeDirectiveAudio: async () => Promise.reject(new Error("synthese kaputt")) } };
+  await mitKonsole(async (zeilen) => {
+    await mitRoute(baueRouter({ store, spione, ersetzt }), async (post) => {
+      const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
+      assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: "" }), "kein alter Name aus der Kopie");
+    });
+    pruefeVermerkt(call);
+    assert.ok(zeilen.error.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), zeilen.error.join(" | "));
+  });
+});
+
 test("IEX-A2-8: GEBUNDEN jung + frist -> Fehlersatz, Marker; ms_seit_bindung unter der Mindestdauer", async () => {
   const state = baueRouteState();
   const call = seedGebunden(state);

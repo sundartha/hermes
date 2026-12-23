@@ -366,11 +366,6 @@
       "count": 1
     }
   },
-  "src/routes/api-onboard.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/self-service-routes.js": {
     "id-length": {
       "count": 6
