@@ -9,6 +9,7 @@ import {
   type Bereitstellung,
   type Besitzlage,
   type Einteilbar,
+  type Nummer,
   type OffeneAuftraege,
   type Zustand,
 } from "./provisioning-abgleich.ts";
@@ -105,7 +106,10 @@ export function makeProvisioningOrchestrator({
   classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
 }: Abhaengigkeiten): Orchestrator {
-  const bereiche: { nummernkauf: NummernkaufBereich } = speicherBereiche(store);
+  const bereiche: {
+    nummern: { aktiveNummern: () => Promise<Nummer[]> };
+    nummernkauf: NummernkaufBereich;
+  } = speicherBereiche(store);
   let gestoppt = false;
 
   function einreihen(auftrag: Auftrag) {
@@ -114,7 +118,6 @@ export function makeProvisioningOrchestrator({
   }
 
   const { queueProvisioning, settleDueNumberMonthMeters } = makeProvisioningVergabe({
-    store,
     bereiche,
     metering,
     einreihen,

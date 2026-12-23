@@ -182,11 +182,15 @@ async function mandantDerNummer(speicher, numberId) {
   return (await speicher.alleNummern()).find((nummer) => nummer.id === numberId)?.tenantId ?? null;
 }
 
+async function frischesNummernbild(speicher, tenantId) {
+  if (!(await speicher.ensureTenant(tenantId))) throw new Error(`Nummernbild nicht lesbar: tenant=${tenantId}`);
+  return speicher.nummernbildVon(tenantId);
+}
+
 async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
   const mandant = tenantId ?? (await mandantDerNummer(speicher, numberId));
   if (!mandant) return { number: null, job: null };
-  if (!(await speicher.ensureTenant(mandant))) throw new Error(`Kaufstand nicht lesbar: tenant=${mandant}`);
-  const bild = await speicher.nummernbildVon(mandant);
+  const bild = await frischesNummernbild(speicher, mandant);
   const number = bild.numbers.find((nummer) => nummer.id === numberId) ?? null;
   const job = bild.provisioningJobs.find((auftrag) => auftrag.idempotencyKey === idempotencyKey) ?? null;
   const zustand = speicher.load();
@@ -322,6 +326,7 @@ function nummernkaufBereich(speicher) {
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
+    mietbild: async (tenantId) => frischesNummernbild(speicher, tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
     meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
