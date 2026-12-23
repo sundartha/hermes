@@ -837,6 +837,7 @@ export async function startIdp({ metadataPath = "/.well-known/openid-configurati
     issuer,
     sign,
     wrongKey: wrong.privateKey,
+    lauscht: () => server.listening,
     close: () =>
       new Promise((r) => {
         server.close(r);

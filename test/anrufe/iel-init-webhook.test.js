@@ -279,6 +279,24 @@ test("IEL-B6-6a: Treffer -> 200, Variablenmenge = Vorlage, Inbound-Leerwerte, ke
   assert.ok(!variablen.inbound_situation.includes("{{"));
 });
 
+function pruefeKalenderUndTerminverbot(ergebnis) {
+  const situation = JSON.parse(ergebnis.text).dynamic_variables.inbound_situation;
+  const saetze = situation.split(/(?<=[.!?])\s+|\n+/);
+  const mitAllen = (...begriffe) => saetze.some((satz) => begriffe.every((begriff) => begriff.test(satz)));
+  assert.ok(
+    mitAllen(/\b(?:cannot|can't|do not) see\b|\bno access\b/i, /\bcalendar\b/i),
+    `der Agent erfaehrt nicht, dass er den Kalender nicht sieht: ${situation}`,
+  );
+  assert.ok(
+    mitAllen(/\b(?:do not|never|cannot)\b[^.]*\bconfirm\b[^.]*\bpromise\b[^.]*\bappointment/i),
+    `der Agent darf einem Anrufer einen Termin bestaetigen oder zusagen: ${situation}`,
+  );
+}
+
+test("IEL-B6-6a (Termin): ein fremder Anrufer bekommt keinen Termin zugesagt, der Agent sieht den Kalender nicht", async () => {
+  pruefeKalenderUndTerminverbot(await einzelFall());
+});
+
 test("IEL-B6-6b: Treffer -> first_message = inboundEroeffnung(ownerName) der aufgeloesten Sprache, Sprache und Stimme aus inboundElLocaleOf", async () => {
   const ergebnis = await einzelFall();
   const override = JSON.parse(ergebnis.text).conversation_config_override;
@@ -548,6 +566,18 @@ test("IEX-A3-8b: callerIsOwner=true -> Owner-Eroeffnung als first_message; ohne 
 
   const fremd = agentDerAntwort(await einzelFall({ zustand: baueZustand() }));
   assert.equal(fremd.first_message, VORLAGE_DE.inboundEroeffnung(OWNER_NAME));
+});
+
+test("IEX-A3-8b (Termin): auch dem Auftraggeber selbst sagt der Agent keinen Termin zu, er sieht den Kalender nicht", async () => {
+  const owner = baueZustand();
+  owner.call.callerIsOwner = true;
+  const ergebnis = await einzelFall({ zustand: owner });
+  assert.equal(
+    agentDerAntwort(ergebnis).first_message,
+    VORLAGE_DE.inboundEroeffnungOwner("Jonas"),
+    "Vorbedingung: der Anruf laeuft als Anruf des Auftraggebers",
+  );
+  pruefeKalenderUndTerminverbot(ergebnis);
 });
 
 test("IEX-A3-9: [el-init] gebunden traegt ms_seit_annahme deterministisch, die Wiederholung nicht", async () => {

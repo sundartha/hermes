@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const NAME = "BETTER_STACK_HEARTBEAT_NACHTLAUF";
+const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = "http://127.0.0.1:2/geheim-pfad";
 const server = [];
 
 after(() => {
@@ -87,13 +88,7 @@ test("Heartbeat: Grenze der 2xx, Exit bleibt immer 0, bei Fehlern nur der Status
 });
 
 test("Heartbeat: Better Stack nicht erreichbar, Exit 0 und nicht zugestellt (HTTP 0)", async () => {
-  const { port } = await dienstStarten(200);
-  const frei = createServer();
-  await new Promise((fertig) => frei.listen(0, "127.0.0.1", fertig));
-  const toter = frei.address().port;
-  await new Promise((fertig) => frei.close(fertig));
-  assert.notEqual(port, toter);
-  const { code, sichtbar } = await aufrufen({ wert: `http://127.0.0.1:${toter}/geheim-pfad` });
+  const { code, sichtbar } = await aufrufen({ wert: PRIVILEGIERTER_PORT_OHNE_LAUSCHER });
   assert.equal(code, 0);
   assert.match(sichtbar, /^Heartbeat nachtlauf: nicht zugestellt \(HTTP 0\)$/m);
 });

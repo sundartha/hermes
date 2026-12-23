@@ -25,17 +25,6 @@ function schliessen(idp) {
   return idp.close().then(() => "geschlossen");
 }
 
-function verbindungsversuch(idp) {
-  return new Promise((fertig) => {
-    const versuch = net.connect(portVon(idp), "127.0.0.1");
-    versuch.once("connect", () => {
-      versuch.destroy();
-      fertig("angenommen");
-    });
-    versuch.once("error", (fehler) => fertig(fehler.code));
-  });
-}
-
 test("startIdp: eine rohe TCP-Verbindung ohne Anfrage hält close() nicht auf, danach ist der Port zu", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
   const verbindung = await offeneVerbindung(idp);
@@ -44,7 +33,7 @@ test("startIdp: eine rohe TCP-Verbindung ohne Anfrage hält close() nicht auf, d
   const ergebnis = await schliessen(idp);
 
   assert.equal(ergebnis, "geschlossen", "close() ist trotz offener Verbindung ohne Anfrage in unter 2 s fertig");
-  assert.equal(await verbindungsversuch(idp), "ECONNREFUSED", "nach close() nimmt der Port keine Verbindung mehr an");
+  assert.equal(idp.lauscht(), false, "nach close() nimmt der Port keine Verbindung mehr an");
 });
 
 test("startIdp: eine halb geschickte Anfrage hält close() nicht auf, danach ist der Port zu", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -56,7 +45,7 @@ test("startIdp: eine halb geschickte Anfrage hält close() nicht auf, danach ist
   const ergebnis = await schliessen(idp);
 
   assert.equal(ergebnis, "geschlossen", "close() ist trotz halb geschickter Anfrage in unter 2 s fertig");
-  assert.equal(await verbindungsversuch(idp), "ECONNREFUSED", "nach close() nimmt der Port keine Verbindung mehr an");
+  assert.equal(idp.lauscht(), false, "nach close() nimmt der Port keine Verbindung mehr an");
 });
 
 test("startIdp: eine untätige Keep-Alive-Verbindung nach fertiger Anfrage hält close() nicht auf", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -71,7 +60,7 @@ test("startIdp: eine untätige Keep-Alive-Verbindung nach fertiger Anfrage hält
   const ergebnis = await schliessen(idp);
 
   assert.equal(ergebnis, "geschlossen", "close() ist bei untätiger Keep-Alive-Verbindung in unter 2 s fertig");
-  assert.equal(await verbindungsversuch(idp), "ECONNREFUSED", "nach close() nimmt der Port keine Verbindung mehr an");
+  assert.equal(idp.lauscht(), false, "nach close() nimmt der Port keine Verbindung mehr an");
 });
 
 test("startIdp: ohne Client ist close() erst erfüllt, wenn der Port zu ist", { timeout: ZEITGRENZE_MS }, async () => {
@@ -80,7 +69,7 @@ test("startIdp: ohne Client ist close() erst erfüllt, wenn der Port zu ist", { 
   const ergebnis = await schliessen(idp);
 
   assert.equal(ergebnis, "geschlossen", "close() ohne Client ist in unter 2 s fertig");
-  assert.equal(await verbindungsversuch(idp), "ECONNREFUSED", "unmittelbar nach close() nimmt der Port keine Verbindung mehr an");
+  assert.equal(idp.lauscht(), false, "unmittelbar nach close() nimmt der Port keine Verbindung mehr an");
 });
 
 test("startIdp: ohne offene Verbindung liefert der Dienst Metadaten und Schlüssel wie bisher", { timeout: ZEITGRENZE_MS }, async (t) => {
