@@ -141,6 +141,21 @@ test("Nummern ohne Konto: gehoert jede Nummer zu einem Konto, gelingt der Befehl
   assertListe(await listeAbrufen(t, { nummern: [telnyxNummer(BEKANNT)] }), []);
 });
 
+test("Nummern ohne Konto: liefert Telnyx eine unbekannte Nummer ohne Rufnummer, steht sie in der Liste, auch wenn Hermes selbst eine Nummer ohne Rufnummer fuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await listeAbrufen(t, {
+    nummern: [telnyxNummer({ id: BEKANNT.id }), telnyxNummer({ id: WAISE.id })],
+    aufbau: (db) => nummerAnlegen(db, { id: "num_nur_kennung", anbieterId: BEKANNT.id }),
+  });
+
+  assert.equal(lauf.code, 0, `der Befehl gelingt:\n${lauf.ausgabe}${lauf.fehlerausgabe}`);
+  const zeilenDerUnbekannten = lauf.zeilen.filter((zeile) => zeile.includes(WAISE.id));
+  assert.equal(zeilenDerUnbekannten.length, 1, `die unbekannte Nummer steht genau einmal in der Liste:\n${lauf.ausgabe}`);
+  assert.match(zeilenDerUnbekannten[0], /ohne Rufnummer/);
+  assert.ok(!lauf.ausgabe.includes(BEKANNT.id), `die ueber ihre Telnyx-Kennung bekannte Nummer fehlt in der Liste:\n${lauf.ausgabe}`);
+  const uebrige = lauf.zeilen.filter((zeile) => !zeile.includes(WAISE.id));
+  assert.ok(uebrige.some((zeile) => /\b1\b/.test(zeile)), `die Ausgabe nennt die Gesamtzahl 1:\n${lauf.ausgabe}`);
+});
+
 const ABBRUCH_FAELLE = [
   ["scheitert die zweite Seite der Nummernliste bei Telnyx", { telnyx: { kaputteSeite: 2 } }, /Telnyx/],
   ["nennt Telnyx keine Seitenzahl", { telnyx: { ohneSeitenzahl: true } }, /Telnyx/],
