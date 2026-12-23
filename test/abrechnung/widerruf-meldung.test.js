@@ -12,6 +12,8 @@ const EINGANG_DEUTSCH = "23.12.2026, 15:10 Uhr (deutsche Zeit)";
 const KEIN_EINDEUTIGES_KONTO = /kein eindeutiges Konto/i;
 const BESTAETIGUNG_FEHLT = /Eingangsbestätigung[^\n]*\bnicht\b/i;
 const KONTOSUCHE = /\baccount\b/i;
+const ANGABEN_UNGEPRUEFT = /nicht geprüft/i;
+const LEERER_WERT = /^[^\n]*: (,|$)/m;
 
 const MANDANTEN = [
   { id: "t_widerruf_einzel", abo: "sub_widerruf_einzel", kunde: "cus_widerruf_einzel" },
@@ -75,6 +77,18 @@ async function warteAufMail(t, bedingung, fehlt) {
   });
 }
 
+async function gemeldetAt(email) {
+  const { rows } = await hermes.srv.sql("SELECT gemeldet_at FROM widerruf WHERE email = $1", [email]);
+  return rows.map(({ gemeldet_at }) => gemeldet_at);
+}
+
+async function warteAufVermerk(t, email) {
+  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(MAIL_FRIST_MS)]);
+  await hermes.srv.warteBis({ signal }, async () => (await gemeldetAt(email)).some(Boolean)).catch((ursache) => {
+    throw new Error(`zum Widerruf von ${email} steht kein Vermerk „gemeldet“ in der Datenbank (gewartet: ${MAIL_FRIST_MS} ms)`, { cause: ursache });
+  });
+}
+
 async function meldungZu(t, email) {
   await warteAufMail(t, () => meldungenZu(email).length > 0, `keine Mail an ${UNSERE_ADRESSE} zum Widerruf von ${email}`);
   const meldungen = meldungenZu(email);
@@ -106,8 +120,20 @@ for (const { fall, email, mandant } of EINDEUTIG) {
     assert.match(text, /\baktiv\b/i, "der Zustand des Abos steht in der Meldung");
     assert.doesNotMatch(text, KEIN_EINDEUTIGES_KONTO);
     assert.doesNotMatch(text, BESTAETIGUNG_FEHLT);
+    assert.match(text, ANGABEN_UNGEPRUEFT, "unsere Meldung sagt, dass die Angaben aus dem öffentlichen Formular nicht geprüft sind");
   });
 }
+
+test("Ist unsere Meldung angenommen, steht der Widerruf mit dem Zeitpunkt als gemeldet in der Datenbank", ZEITGRENZE, async (t) => {
+  const email = "vermerk@kunde.example";
+  assert.equal((await widerrufe(hermes.srv, erklaerung(email))).status, HTTP_OK);
+  await meldungZu(t, email);
+
+  await warteAufVermerk(t, email);
+  const vermerke = await gemeldetAt(email);
+  assert.equal(vermerke.length, 1, "genau ein Widerruf zu dieser Adresse");
+  assert.equal(new Date(vermerke[0]).toISOString(), new Date(EINGANG_ISO).toISOString(), "gemeldet zum Zeitpunkt der Meldung");
+});
 
 test("Widerruf eines Kunden ohne Abo: unsere Mail nennt sein Konto und keine leeren Platzhalter", ZEITGRENZE, async (t) => {
   const email = "ohne-abo@kunde.example";
@@ -116,6 +142,7 @@ test("Widerruf eines Kunden ohne Abo: unsere Mail nennt sein Konto und keine lee
   const { text } = await meldungZu(t, email);
   pruefeNennt(text, [OHNE_ABO]);
   assert.doesNotMatch(text, /\b(null|undefined)\b/);
+  assert.doesNotMatch(text, LEERER_WERT, "keine Angabe in unserer Meldung bleibt leer");
 });
 
 const NICHT_EINDEUTIG = [
@@ -214,6 +241,8 @@ test("Nur unsere Mail scheitert: der Kunde hat seine Bestätigung, und seine Dat
   const danach = "nach-meldungsfehler@kunde.example";
   assert.equal((await widerrufe(srv, erklaerung(danach))).status, HTTP_OK, "Hermes nimmt weiter Widerrufe an");
   await meldungZu(t, danach);
+  await warteAufVermerk(t, danach);
+  assert.deepEqual(await gemeldetAt(angegeben.email), [null], "die gescheiterte Meldung steht nicht als gemeldet in der Datenbank");
   for (const angabe of [angegeben.name, angegeben.email]) assert.ok(!srv.stdout.includes(angabe), `„${angabe}“ steht nicht im Log`);
 });
 
