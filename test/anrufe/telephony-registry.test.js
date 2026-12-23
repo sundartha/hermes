@@ -18,7 +18,6 @@ import { telnyxNumberProvisioning } from "../../src/telephony/adapters/telnyx/nu
 import {
   makeDefaultState,
   createCall,
-  seedBootstrapNumberFromConfig,
 } from "../../src/store/state-ops.js";
 import { DIRECTIVE, VOICE_PROFILE } from "../../src/telephony/directives.ts";
 
@@ -117,8 +116,4 @@ test("call.provider-Eintrittspfade produzieren nur Enum-Werte", () => {
     tenantId: BOOTSTRAP_TENANT_ID,
   });
   assert.equal(c.provider, DEFAULT_PROVIDER);
-  seedBootstrapNumberFromConfig(s, "+15005550006", BOOTSTRAP_TENANT_ID, "twillio");
-  assert.equal(s.numbers.length, 0, "Muell-Provider wird NICHT als Nummer geseedet");
-  seedBootstrapNumberFromConfig(s, "+15005550006", BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  assert.equal(s.numbers.length, 1);
 });

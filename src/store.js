@@ -496,7 +496,6 @@ export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESA
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
 export { zustandsFunktionen };
-export { ersatzNummerEintragen, ersatzSpurEntfernen } from "./store/ersatz-spur.js";
 export { speicherBereiche } from "./store/bereiche.js";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";

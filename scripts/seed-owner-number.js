@@ -19,21 +19,15 @@ if (!aufrufOk) {
   process.exit(1);
 }
 
-async function speichern() {
-  await store.save();
-  await store.drainFlushes();
-}
-
 await store.oeffneSpeicher();
 if (mitErsatz || mitRueckbau) {
-  const aufgabe = mitErsatz ? store.ersatzNummerEintragen : store.ersatzSpurEntfernen;
-  const ergebnis = aufgabe(store.load(), { e164, alteE164, tenantId: BOOTSTRAP_TENANT_ID, provider });
+  const sql = store.nummernSql();
+  const aufgabe = mitErsatz ? sql.ersatzSpurEintragen : sql.ersatzSpurEntfernen;
+  const ergebnis = await aufgabe({ e164, alteE164, tenantId: BOOTSTRAP_TENANT_ID, provider });
   if (!ergebnis.ok) {
     console.error(`[seed-owner-number] Abbruch (${ergebnis.grund}): ${option} ${alteE164} mit ${e164} nicht moeglich, nichts geschrieben.`);
     process.exit(1);
   }
-  if (ergebnis.geaendert !== false) await speichern();
-  if (ergebnis.auftragId) await store.nummernSql()?.auftragEntfernen({ tenantId: BOOTSTRAP_TENANT_ID, jobId: ergebnis.auftragId });
   if (mitRueckbau) {
     console.log(`[seed-owner-number] Rueckbau ok: ${alteE164} ist wieder die gewaehlte Absendernummer.`);
     process.exit(0);

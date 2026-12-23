@@ -87,8 +87,6 @@ export {
 } from "./zustand/nutzung.js";
 import { settingsFor } from "./zustand/einstellungen.ts";
 import {
-  bootstrapNummerAnlegen,
-  bootstrapNummerAusKonfigAnlegen,
   provisioningJobMarkieren,
 } from "./zustand/nummern.ts";
 export {
@@ -943,14 +941,6 @@ export function actionItemKey(text) {
     .trim()
     .toLowerCase()
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
-export function seedBootstrapNumber(state, e164, tenantId, provider, country) {
-  bootstrapNummerAnlegen(state, e164, { tenantId, provider, country });
-}
-
-export function seedBootstrapNumberFromConfig(state, e164, tenantId, provider) {
-  bootstrapNummerAusKonfigAnlegen(state, e164, { tenantId, provider });
 }
 
 export function markProvisioningJob(state, jobId, status, lastError) {

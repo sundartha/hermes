@@ -429,7 +429,7 @@
       "count": 11
     },
     "max-params": {
-      "count": 8
+      "count": 6
     },
     "no-magic-numbers": {
       "count": 1

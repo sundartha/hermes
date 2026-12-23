@@ -34,9 +34,9 @@ async function datenbank({ mitAlt = false } = {}) {
   return db;
 }
 
-async function schreibenVerbieten(db, tabelle) {
+async function schreibenVerbieten(db, tabelle, bedingung = "") {
   await db.exec(`CREATE FUNCTION schreiben_verboten() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'schreiben verboten'; END $$;
-    CREATE TRIGGER ${tabelle}_gesperrt BEFORE INSERT OR UPDATE ON ${tabelle} FOR EACH ROW EXECUTE FUNCTION schreiben_verboten();`);
+    CREATE TRIGGER ${tabelle}_gesperrt BEFORE INSERT OR UPDATE ON ${tabelle} FOR EACH ROW ${bedingung} EXECUTE FUNCTION schreiben_verboten();`);
 }
 
 const lauf = skriptLaufGegenPglite;
@@ -87,6 +87,7 @@ test("seed-owner-number --ersetzt: scheitert das Schreiben des Auftrags, endet d
   const ergebnis = await lauf(db, ["scripts/seed-owner-number.js", NEU, "telnyx", "--ersetzt", ALT]);
   assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
   assert.doesNotMatch(ergebnis.ausgabe, /eingetragen/);
+  assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), [{ e164: ALT, registrierung: null }], "auch die neue Nummer ist nicht eingetragen");
 });
 
 test("seed-owner-number: gelingt das Schreiben, steht die Nummer in der Datenbank und Status 0", async () => {
@@ -98,26 +99,39 @@ test("seed-owner-number: gelingt das Schreiben, steht die Nummer in der Datenban
   assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, MANDANTEN), [{ id: BOOTSTRAP_TENANT_ID }]);
 });
 
-function anbieterAttrappe() {
-  const server = http.createServer((anfrage, antwort) => {
+function anbieterAttrappe(beimAnlegen) {
+  const angelegt = [];
+  const server = http.createServer(async (anfrage, antwort) => {
     antwort.setHeader("content-type", "application/json");
-    antwort.end(JSON.stringify(anfrage.method === "POST" ? { phone_number_id: "phnum_neu" } : []));
+    if (anfrage.method !== "POST") return antwort.end("[]");
+    const teile = [];
+    for await (const teil of anfrage) teile.push(teil);
+    angelegt.push(JSON.parse(Buffer.concat(teile)).phone_number);
+    await beimAnlegen?.();
+    return antwort.end(JSON.stringify({ phone_number_id: "phnum_neu" }));
   });
-  return new Promise((fertig) => server.listen(0, "127.0.0.1", () => fertig(server)));
+  return new Promise((fertig) => server.listen(0, "127.0.0.1", () => fertig({ server, angelegt })));
 }
 
-async function elAnlegen(db) {
-  const anbieter = await anbieterAttrappe();
+async function elAnlegen(db, beimAnlegen) {
+  const { server, angelegt } = await anbieterAttrappe(beimAnlegen);
   try {
-    const { port } = anbieter.address();
-    return await lauf(db, ["scripts/el-nummern-registrierung.mjs", "--anlegen", "--ja-wirklich"], {
+    const { port } = server.address();
+    const ergebnis = await lauf(db, ["scripts/el-nummern-registrierung.mjs", "--anlegen", "--ja-wirklich"], {
       ...EL_ENV,
       ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
     });
+    return { ...ergebnis, angelegt };
   } finally {
-    await new Promise((fertig) => anbieter.close(fertig));
+    await new Promise((fertig) => server.close(fertig));
   }
 }
+
+const alsAndereInstanz = (db, tenantId, text) => () =>
+  db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await tx.query(text);
+  });
 
 test("el-nummern-registrierung --anlegen: scheitert das Speichern der Registrierung, endet das Skript mit Status 1", async () => {
   const db = await datenbank({ mitAlt: true });
@@ -133,4 +147,37 @@ test("el-nummern-registrierung --anlegen: gelingt das Speichern, steht die Regis
   const ergebnis = await elAnlegen(db);
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
   assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), [{ e164: ALT, registrierung: "phnum_neu" }]);
+});
+
+test("el-nummern-registrierung --anlegen: traegt eine andere Instanz waehrend des Anbieter-Aufrufs eine Kennung ein, bleibt sie stehen", async () => {
+  const db = await datenbank({ mitAlt: true });
+  const ergebnis = await elAnlegen(
+    db,
+    alsAndereInstanz(db, BOOTSTRAP_TENANT_ID, "UPDATE number SET provider_agent_phone_number_id = 'phnum_andere' WHERE id = 'num_alt'"),
+  );
+  assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), [{ e164: ALT, registrierung: "phnum_andere" }]);
+  assert.deepEqual(ergebnis.angelegt, [ALT], "genau ein Anlege-Versuch beim Anbieter");
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+});
+
+test("el-nummern-registrierung --anlegen: gibt es die Nummer beim Schreiben nicht mehr, meldet das Skript den Fehlschlag und Status 1", async () => {
+  const db = await datenbank({ mitAlt: true });
+  const ergebnis = await elAnlegen(db, alsAndereInstanz(db, BOOTSTRAP_TENANT_ID, "DELETE FROM number WHERE id = 'num_alt'"));
+  assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, /number=num_alt FEHLGESCHLAGEN/);
+  assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), []);
+});
+
+test("el-nummern-registrierung --anlegen: scheitert eine Nummer, wird die Nummer eines anderen Mandanten trotzdem registriert, und das Skript endet mit Status 1", async () => {
+  const db = await datenbank({ mitAlt: true });
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [ANDERER_MANDANT]);
+  await db.query("INSERT INTO tenant (id, status, country) VALUES ($1, 'active', 'US')", [ANDERER_MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_anderer', $1, $2, 'telnyx', 'active')", [ANDERER_MANDANT, FRISCH]);
+  await schreibenVerbieten(db, "number", "WHEN (NEW.id = 'num_alt')");
+  const ergebnis = await elAnlegen(db);
+  assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, /number=num_alt FEHLGESCHLAGEN/);
+  assert.match(ergebnis.ausgabe, /1 von 2 angelegt/);
+  assert.deepEqual(await zeilen(db, ANDERER_MANDANT, NUMMERN), [{ e164: FRISCH, registrierung: "phnum_neu" }]);
+  assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), [{ e164: ALT, registrierung: null }]);
 });

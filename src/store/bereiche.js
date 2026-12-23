@@ -8,7 +8,7 @@ import {
   tenantsForPaymentMethodTypeReconcile,
   tenantsMitProfilen,
 } from "./zustand/listen.js";
-import { kontextAusKunde, identitaetSetzenFallsLeerVon, onboardingErgaenzenVon } from "./kunde-sql.ts";
+import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   attachNumberRegistration,
@@ -49,7 +49,6 @@ function mandantProfilBereich(speicher) {
   return {
     tenantGeo: async (tenantId) => ({ country: (await speicher.kunde(tenantId)).country }),
     identitaetSetzen: async (tenantId, identitaet) => identitaetSetzenFallsLeerVon(speicher.load(), tenantId, identitaet),
-    onboardingErgaenzen: async (tenantId, werte) => onboardingErgaenzenVon(speicher.load(), tenantId, werte),
   };
 }
 
@@ -267,6 +266,8 @@ function nummernBereich(speicher) {
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+    registrierungEintragen: async (eingabe) =>
+      gleicheNummerAn(speicher, await speicher.nummernSql().registrierungEintragen(eingabe)),
     freigabeBild: async (tenantId) => {
       await speicher.plattformBindungenNachladen?.();
       const zustand = speicher.load();

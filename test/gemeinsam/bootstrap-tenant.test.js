@@ -8,7 +8,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { tenantContext } from "../../src/store/state-ops.js";
-import { seedBootstrapNumber, seedBootstrapNumberFromConfig, markProvisioningJob } from "../../src/store/state-ops.js";
+import { markProvisioningJob } from "../../src/store/state-ops.js";
 
 const E164 = "+15005550006";
 
@@ -138,28 +138,6 @@ test("Vorname des Mandanten gewinnt vor dem Inhabernamen", () => {
   const s = makeDefaultState();
   s.tenants = [{ id: "t-vorname", status: "active", ...{ ownerName: "Anna Berg", firstName: "Annie" } }];
   assert.equal(tenantContext(s, undefined, "t-vorname").firstName, "Annie");
-});
-
-test("Bootstrap-Nummer: neue Nummer wird einmal mit Kennung num_ angelegt, eine zweite gleiche nicht", () => {
-  const state = makeDefaultState();
-  seedBootstrapNumber(state, "+4930111111", "t1");
-  seedBootstrapNumber(state, "+4930111111", "t2");
-  seedBootstrapNumber(state, "+4930222222", "t2");
-  assert.equal(state.numbers.length, 2);
-  assert.match(state.numbers[0].id, /^num_/);
-  assert.equal(state.numbers[0].tenantId, "t1");
-  assert.equal(state.numbers[1].tenantId, "t2");
-  seedBootstrapNumber(state, "", "t3");
-  assert.equal(state.numbers.length, 2);
-});
-
-test("Bootstrap-Nummer aus Konfiguration: unbekannter Anbieter legt nichts an, bekannter schon", () => {
-  const state = makeDefaultState();
-  seedBootstrapNumberFromConfig(state, "+4930333333", "t1", "unbekannt");
-  assert.equal(state.numbers.length, 0);
-  seedBootstrapNumberFromConfig(state, "+4930333333", "t1", PROVIDER.TELNYX);
-  assert.equal(state.numbers.length, 1);
-  assert.equal(state.numbers[0].provider, PROVIDER.TELNYX);
 });
 
 test("Provisioning-Markierung: unbekannter Auftrag gibt null zurueck und aendert nichts", () => {
