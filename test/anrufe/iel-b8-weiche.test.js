@@ -30,7 +30,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_INIT_PATH, INBOUND_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
-import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
+import { DIRECTIVE, hangup, say } from "../../src/begriffe/directives.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";

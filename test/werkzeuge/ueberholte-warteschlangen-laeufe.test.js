@@ -24,7 +24,7 @@ const API_HOECHSTENS_LAEUFE = 1000;
 const PROZESS_FRIST_MS = 60_000;
 const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
 const SETUP_NODE_PIN = "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1";
-const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf"];
+const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf", "widget-auswahl"];
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;

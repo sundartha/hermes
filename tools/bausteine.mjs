@@ -35,7 +35,7 @@ function bausteinAus(eintrag, schicht) {
   const dateien = new Set(eintrag.quellen.filter((quelle) => !quelle.endsWith(ORDNER_ENDE)).map(javascriptPfad));
   const eingaenge = eintrag.eingaenge === ALLE ? ALLE : new Set(eintrag.eingaenge.map(javascriptPfad));
   const innereien = (eintrag.innereien ?? []).map((sperre) => ({ ...sperre, pfad: normalisiert(sperre.pfad), nurAus: sperre.nurAus.map(normalisiert) }));
-  return { ...eintrag, ordner, dateien, eingaenge, schicht, innereien, nutzt: new Set(eintrag.nutzt ?? []) };
+  return { ...eintrag, ordner, dateien, eingaenge, eingangsNamen: eintrag.eingaenge, schicht, innereien, nutzt: new Set(eintrag.nutzt ?? []) };
 }
 
 function normalisiert(pfad) {
@@ -103,7 +103,7 @@ function zuordnungsBefund(karte, pfad, importe) {
 }
 
 function naheEingaenge(nach, pfad) {
-  const alle = [...nach.eingaenge].toSorted();
+  const alle = nach.eingangsNamen.toSorted();
   const nah = alle.filter((eingang) => dirname(eingang) === dirname(javascriptPfad(pfad)));
   return [...new Set([...nah, ...alle])].slice(0, VORSCHLAEGE).join(", ");
 }

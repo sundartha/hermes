@@ -76,11 +76,6 @@ async function kaufe(price) {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    markProvisioningJob: (zustand, jobId, status) => {
-      const job = zustand.provisioningJobs.find((kandidat) => kandidat.id === jobId);
-      Object.assign(job, { status });
-      return job;
-    },
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((number) => number.id === id) ?? null,
   });

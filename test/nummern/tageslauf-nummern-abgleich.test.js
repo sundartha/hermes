@@ -8,8 +8,6 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import {
-  recordProvisioningJob,
-  markProvisioningJob,
   classifyQueuedProvisioningJobs,
   findNumber,
   requestNumber,
@@ -135,8 +133,6 @@ function orchestratorAufSpeicher(store) {
     handleProvisionJob,
     resolveProvisionRetry: neueNummerAnfragen,
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   });

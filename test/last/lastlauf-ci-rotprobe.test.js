@@ -143,7 +143,8 @@ const JOB_ZEITGRENZEN = {
   wiederholung: 60,
   ci: 45,
   ueberholt: 5,
-  "widget-browser": 30,
+  "widget-browser": 20,
+  "widget-auswahl": 15,
   "nachgestellter-anruf": 20,
 };
 
