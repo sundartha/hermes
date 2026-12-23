@@ -247,7 +247,7 @@ test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend 
 
 const fensterS = (eintrag) => {
   const frage = eintrag.adresse.searchParams.get("query");
-  const treffer = frage.match(/^max_over_time\(max\(\w+\)\[(\d+)s:\]\)$/);
+  const treffer = frage.match(/^max_over_time\(max\(\w+(?:\{[^}]*\})?\)\[(\d+)s:\]\)$/);
   assert.ok(treffer, `Fenster in Sekunden, Abfrage war ${frage}`);
   return Number(treffer[1]);
 };
@@ -261,9 +261,9 @@ test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ue
   assert.equal(erste.frist, true);
   assert.equal(erste.adresse.pathname, "/api/v1/query");
   assert.deepEqual(erste.kopf, { authorization: "Bearer metrik-token-nur-im-test" });
-  assert.match(erste.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_eventloop_delay_p99_milliseconds\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
-  assert.match(zweite.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_db_pool_waiting\)\[\d+s:\]\)$/);
-  assert.match(dritte.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_queue_oldest_age_seconds\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
+  assert.match(erste.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_eventloop_delay_p99_milliseconds(?:\{[^}]*\})?\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
+  assert.match(zweite.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_db_pool_waiting(?:\{[^}]*\})?\)\[\d+s:\]\)$/);
+  assert.match(dritte.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_queue_oldest_age_seconds(?:\{[^}]*\})?\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
   for (const eintrag of stand.metrikUrls) {
     assert.ok(fensterS(eintrag) >= STUFE_LAST_S, `das Fenster deckt mindestens die 3 Minuten Last, war ${fensterS(eintrag)} s`);
   }
