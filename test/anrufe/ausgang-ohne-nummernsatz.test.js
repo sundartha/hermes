@@ -20,7 +20,7 @@ await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] })
 await speicher.zustandNachladen();
 
 before(async () => {
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 const freieGates = [

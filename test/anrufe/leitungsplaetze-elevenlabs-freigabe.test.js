@@ -5,7 +5,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import express from "express";
 import { makeLeitungsplaetze } from "../../src/store.js";
-import { makeCallRoutes } from "../../src/routes/api-calls.ts";
+import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, legeMandantAn, starteHermesAufPglite } from "../pg-helpers.js";
 import { seedState, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";

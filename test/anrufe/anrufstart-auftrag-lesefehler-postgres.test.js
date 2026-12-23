@@ -25,7 +25,7 @@ const UHR_MS = Date.parse("2026-01-01T00:00:00.000Z");
 let makeCallRoutes;
 
 before(async () => {
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 const routenKonfig = () =>

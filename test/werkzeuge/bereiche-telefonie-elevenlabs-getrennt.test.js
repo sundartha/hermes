@@ -79,9 +79,9 @@ for (const datei of GESPERRTE_ELEVENLABS_DATEIEN) {
   });
 }
 
-test("Karten-Prüfung: src/routes/voice.ts → convai.ts und der Nummern-Arbeiter → nummern-registrierung.ts sind rot", () => {
+test("Karten-Prüfung: src/anrufe/routen/voice.ts → convai.ts und der Nummern-Arbeiter → nummern-registrierung.ts sind rot", () => {
   const importe = [
-    { von: "src/routes/voice.ts", nach: "src/elevenlabs/convai.ts" },
+    { von: "src/anrufe/routen/voice.ts", nach: "src/elevenlabs/convai.ts" },
     { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-registrierung.ts" },
   ];
   assert.equal(bausteinPruefung(karte, { dateien: [], importe }).eingaenge.length, 2, "beide Importe müssen einen Befund in eingaenge ergeben");
@@ -90,7 +90,7 @@ test("Karten-Prüfung: src/routes/voice.ts → convai.ts und der Nummern-Arbeite
 test("Karten-Prüfung: der Nummern-Arbeiter über nummern-port.ts und voice.ts über die Telefonie-Registry sind grün", () => {
   const importe = [
     { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" },
-    { von: "src/routes/voice.ts", nach: "src/telephony/registry.ts" },
+    { von: "src/anrufe/routen/voice.ts", nach: "src/telephony/registry.ts" },
   ];
   const befunde = bausteinPruefung(karte, { dateien: [], importe });
   assert.deepEqual([...befunde.eingaenge, ...befunde.richtung], []);

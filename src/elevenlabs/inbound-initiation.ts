@@ -12,6 +12,7 @@ import {
   overrideValueAtPath,
   verboteneOverridePfade,
 } from "./convai.ts";
+import { begruessungAus } from "../i18n/eroeffnung.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
@@ -125,12 +126,10 @@ export function callBindingTokenOf(body: Bindungskoerper | null | undefined): st
 
 function inboundDynamicVariables({
   owner,
-  bundle,
   time,
   situation,
 }: {
   owner: string;
-  bundle: Textpaket;
   time: ReturnType<typeof callTimeContext>;
   situation: string;
 }) {
@@ -138,7 +137,7 @@ function inboundDynamicVariables({
     ...dynamicVariables({
       call: OHNE_AUFTRAG,
       owner,
-      offenlegung: bundle,
+      begruessung: begruessungAus(null),
       openingLine: "",
       time,
       consultAllowed: false,
@@ -226,7 +225,7 @@ export function buildInitiationResponse({
   const eroeffnung = inboundEroeffnungFuer({ kunde, config, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
-  const owner = String(auftraggeberAusdruck(ownerName, bundle));
+  const owner = String(auftraggeberAusdruck(ownerName, bundle.disclosureOwnerFallback));
   const time = callTimeContext({
     tenantTimezone: kunde.timezone ?? null,
     callee: OHNE_GEGENSTELLE,
@@ -236,7 +235,6 @@ export function buildInitiationResponse({
     type: INITIATION_RESPONSE_TYPE,
     dynamic_variables: inboundDynamicVariables({
       owner,
-      bundle,
       time,
       situation: inboundSituationFuer({ variante, owner, fremdEroeffnung: fremd }),
     }),

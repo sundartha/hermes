@@ -24,7 +24,7 @@ import {
 } from "../../src/anrufe/eingang.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { makeVoiceRoutes } from "../../src/routes/voice.ts";
+import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_INIT_PATH, INBOUND_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
@@ -140,19 +140,19 @@ test("IEL-B8-8: INBOUND_PATH.ELEVENLABS und seine eine Sonden-Zeile", async () =
   assert.deepEqual(zeilen, ['[inbound-path] inbound_path {"callId":"c","path":"elevenlabs"}']);
 });
 
-test("IEL-B8-9: der SIP-Zugang hat in src/routes/voice.ts und im Inbound-Trunk-Schreiber je genau EINE Lesestelle, sonst nur config und Praedikat", () => {
+test("IEL-B8-9: der SIP-Zugang hat in src/anrufe/routen/voice.ts und im Inbound-Trunk-Schreiber je genau EINE Lesestelle, sonst nur config und Praedikat", () => {
   const vorkommen = quelltexteUnter("src")
     .map(([datei, inhalt]) => [datei, inhalt.split("sipPassword").length - EINMAL])
     .filter(([, anzahl]) => anzahl > 0);
   const dateien = Object.fromEntries(vorkommen);
   assert.deepEqual(Object.keys(dateien).sort(), [
+    "src/anrufe/routen/voice.ts",
     "src/begriffe/inbound-path-decision.ts",
     "src/config.ts",
     "src/elevenlabs/inbound-trunk-beleg.ts",
     "src/elevenlabs/nummern-registrierung.ts",
-    "src/routes/voice.ts",
   ]);
-  assert.equal(dateien["src/routes/voice.ts"], EINMAL);
+  assert.equal(dateien["src/anrufe/routen/voice.ts"], EINMAL);
   assert.equal(dateien["src/elevenlabs/nummern-registrierung.ts"], EINMAL);
   assert.equal(dateien["src/elevenlabs/inbound-trunk-beleg.ts"], EINMAL);
 });

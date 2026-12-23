@@ -48,6 +48,7 @@ export const BEGRUESSUNG_BESTAND = Object.freeze({
   name: "begruessung",
   schluessel: Object.freeze([...SCHLUESSEL]),
   vorbefuellt: Object.freeze({ de: zuSchluesseln(DE), fr: zuSchluesseln(FR) }),
+  brauchbar: begruessungBrauchbar,
 });
 
 const VORBEFUELLT_NACH_SPRACHE = new Map(Object.entries(BEGRUESSUNG_BESTAND.vorbefuellt));
@@ -71,16 +72,7 @@ export function begruessungAus(texte: Readonly<Record<string, string>> | null): 
   });
 }
 
-type Begruessung = ReturnType<typeof begruessungAus>;
-
-function umOwner(vorlage: string): [string, string] {
-  const stelle = vorlage.indexOf("{owner}");
-  return [vorlage.slice(0, stelle), vorlage.slice(stelle + "{owner}".length)];
-}
-
-function kiHinweisRahmen(saetze: Begruessung): { pre: string } {
-  return { pre: umOwner(saetze.mitName)[0] };
-}
+export type Begruessung = ReturnType<typeof begruessungAus>;
 
 export function offenlegung(saetze: Begruessung, ownerName: string): string {
   return einsetzen(saetze.offenlegung, { owner: ownerName || saetze.ersatz });
@@ -90,19 +82,44 @@ export function voicemail(saetze: Begruessung, reason: string): string {
   return einsetzen(saetze.mailbox, { reason });
 }
 
-function besitzerEroeffnung(saetze: Begruessung, firstName: unknown): string {
+export function sprachwahlAus(saetze: Begruessung): {
+  disclosure: (ownerName: string | null) => string;
+  voicemailBody: (openingLine: string) => string;
+} {
+  return {
+    disclosure: (ownerName) => offenlegung(saetze, ownerName?.trim() ?? ""),
+    voicemailBody: (openingLine) => voicemail(saetze, openingLine),
+  };
+}
+
+export function besitzerEroeffnung(saetze: Begruessung, firstName: unknown): string {
   const vorname = typeof firstName === "string" ? firstName.trim() : "";
   if (!vorname || vorname.includes(PLACEHOLDER_OPENER)) return "";
   return saetze.besitzer;
 }
 
-function dritt(saetze: Begruessung, { ownerName, firstName, reason }: { ownerName: string; firstName: string; reason: string }): { text: string; pflichtsatz: string } {
+export function kiSatzVorErsterFrage(text: string, kiSatz: string): boolean {
+  if (kiSatz === "") return false;
+  const stelle = text.indexOf(kiSatz);
+  return stelle !== -1 && stelle === text.lastIndexOf(kiSatz) && !text.slice(0, stelle).includes("?");
+}
+
+export function drittEroeffnung(
+  saetze: Begruessung,
+  { ownerName, firstName, reason }: { ownerName: string; firstName: string; reason: string },
+): { text: string; pflichtsatz: string; kiSatz: string } {
   const anlass = reason.replace(/[.!]+$/, "");
-  const vorlage = firstName ? saetze.mitName : saetze.ohneName;
-  const [vorOwner, nachOwner] = umOwner(vorlage);
-  const kopf = `${saetze.kopf} ${anlass} ${GEDANKENSTRICH} `;
-  const pflichtsatz = `${kopf}${vorOwner}${ownerName}`;
-  return { text: `${pflichtsatz}${einsetzen(nachOwner, { name: firstName })}`, pflichtsatz };
+  const kiSatz = einsetzen(firstName ? saetze.mitName : saetze.ohneName, { owner: ownerName, name: firstName });
+  const text = `${saetze.kopf} ${anlass} ${GEDANKENSTRICH} ${kiSatz}`;
+  return { text, pflichtsatz: text, kiSatz };
+}
+
+function begruessungBrauchbar(texte: Readonly<Record<string, string>>): boolean {
+  const saetze = begruessungAus(texte);
+  return ["Name", ""].every((firstName) => {
+    const { text, kiSatz } = drittEroeffnung(saetze, { ownerName: "Owner", firstName, reason: "Reason" });
+    return kiSatzVorErsterFrage(text, kiSatz);
+  });
 }
 
 function begruessungFor(language: string): Begruessung {
@@ -110,10 +127,6 @@ function begruessungFor(language: string): Begruessung {
   const texte = VORBEFUELLT_NACH_SPRACHE.get(language);
   if (texte === undefined) throw new TypeError(`Unbekannte Sprache: ${language}`);
   return begruessungAus(texte);
-}
-
-export function kiHinweisRahmenFor(language: string): { pre: string } {
-  return kiHinweisRahmen(begruessungFor(language));
 }
 
 export function afterGreeting(reason: string): string {
@@ -125,8 +138,4 @@ export const PLACEHOLDER_OPENER = "{{";
 
 export function besitzerEroeffnungFor({ language, firstName }: { language: string; firstName?: unknown }): string {
   return besitzerEroeffnung(begruessungFor(language), firstName);
-}
-
-export function drittEroeffnung({ language, ownerName, firstName, reason }: { language: string; ownerName: string; firstName: string; reason: string }): { text: string; pflichtsatz: string } {
-  return dritt(begruessungFor(language), { ownerName, firstName, reason });
 }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 

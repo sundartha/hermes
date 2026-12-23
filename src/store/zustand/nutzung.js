@@ -9,14 +9,7 @@ import {
   PROVIDER_RATE_SCALE,
 } from "../../begriffe/abrechnung.ts";
 import { yearMonthKey, oneMonthBack } from "../../utils/month.ts";
-import {
-  assertCostEvidenceInput,
-  buildCostEvidenceRow,
-  canSetEvidenceMaturity,
-  costEvidenceFortschreibung,
-  isTerminalMaturity,
-} from "../cost-evidence.ts";
-import { newId, getCall } from "./grundlagen.js";
+import { newId } from "./grundlagen.js";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 export function inputTokensOf(tokens) {
@@ -51,12 +44,6 @@ export function baueUsageEvent(
     stripeMeterSent: false,
   };
   return event;
-}
-
-export function callCostEvidence(state, callId) {
-  return state.callCostEvidence
-    .filter((zeile) => zeile.callId === callId)
-    .sort((links, rechts) => links.traeger.localeCompare(rechts.traeger));
 }
 
 export const PLATFORM_TTS_COST_CENTER_ID = "platform:play-tts";
@@ -166,35 +153,6 @@ export function convertProviderMicroToBucketCents({ remMicro, actualCostMicroCen
     CORRECTION_DIVISOR,
   );
   return { bucketCents: carryCents, remMicro: carriedRem };
-}
-
-function findCostEvidence(state, callId, traeger) {
-  return state.callCostEvidence.find((zeile) => zeile.callId === callId && zeile.traeger === traeger);
-}
-
-export function recordCallCostEvidence(state, eingabe) {
-  const { callId, traeger, reife } = eingabe;
-  const call = getCall(state, callId);
-  if (!call) throw new Error(`recordCallCostEvidence: Anruf '${callId}' nicht gefunden`);
-  assertCostEvidenceInput(eingabe);
-  const vorhanden = findCostEvidence(state, callId, traeger);
-  if (!vorhanden) {
-    const zeile = buildCostEvidenceRow({
-      id: newId("cce"), tenantId: call.tenantId, callId, eingabe,
-    });
-    state.callCostEvidence.push(zeile);
-    return { evidence: zeile, changed: true };
-  }
-  if (!canSetEvidenceMaturity(vorhanden.reife, reife))
-    throw new Error(
-      `recordCallCostEvidence: Reife-Rueckschritt '${vorhanden.reife}' -> '${reife}' ` +
-        `(call=${callId}, traeger=${traeger})`,
-    );
-  if (vorhanden.reife === reife && isTerminalMaturity(reife))
-    return { evidence: vorhanden, changed: false };
-  vorhanden.reife = reife;
-  Object.assign(vorhanden, costEvidenceFortschreibung(vorhanden, eingabe));
-  return { evidence: vorhanden, changed: true };
 }
 
 const PERCENT_SCALE = 100;

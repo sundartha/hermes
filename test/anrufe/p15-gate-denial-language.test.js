@@ -181,7 +181,7 @@ test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", 
 });
 
 test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen Gates mit der Kennung invalid_e164 ab", async () => {
-  const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+  const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
   const gelaufeneGates = [];
   const router = makeCallRoutes({
     ...vorspannDiAttrappe(),

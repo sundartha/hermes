@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
@@ -336,6 +336,7 @@ test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schr
 
 function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
   return elevenlabsOutbound().makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config,
     beendeAnruf,
@@ -375,7 +376,7 @@ test("Der Vorspann spricht die Eroeffnung mit dem Namen des Auftraggebers", asyn
     return { ok: false };
   };
 
-  await captureConsole(() => elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), synthese })(pinCallMitZeile()));
+  await captureConsole(() => elevenlabsOutbound().makeVorspannErzeuger({ store: pinStore(), texte: erzeugeTexte(), synthese })(pinCallMitZeile()));
 
   assert.equal(gesprochen.length, 1);
   assert.match(gesprochen[0], /Pin Testowner/);

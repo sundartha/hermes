@@ -24,9 +24,8 @@ const SATZ_SPANISCH = "Llamo para confirmar la cita del sábado.";
 const VORSPANN_EIGENE_NUMMER = `Hey, hier ist Hermes, dein KI-Assistent. ${SATZ_EIGENE_NUMMER}`;
 const VORSPANN_DRITTE =
   "Hallo, hier ist Hermes. Ich rufe an, um einen Termin für einen Herrenhaarschnitt am Samstagvormittag zu vereinbaren – ich bin der KI-Assistent von Max Mustermann, und ich fasse das Gespräch für Max zusammen.";
-const OFFENLEGUNG_EN =
-  "Hello, this is an AI assistant calling on behalf of Max Mustermann. This conversation will be summarised for the person I represent.";
-const VORSPANN_SPANISCH = `${OFFENLEGUNG_EN} ${SATZ_SPANISCH}`;
+const VORSPANN_SPANISCH =
+  "Hello, this is Hermes. Llamo para confirmar la cita del sábado – I am the AI assistant of Max Mustermann, and I will summarise this conversation for Max.";
 
 const ALTE_AUFFORDERUNGEN = ["Bitte sprechen Sie.", "Please go ahead.", "Je vous écoute."];
 
@@ -96,7 +95,7 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
     keineAufforderung(start);
   });
 
-  test("Gesprächssprache es, Offenlegung in anderer Sprache (en): first_message ist leer, der Anrufstart bricht nicht ab, eroeffnung_gesagt trägt die Offenlegung", async () => {
+  test("Gesprächssprache es ohne Übersetzung der festen Sätze: first_message ist leer, der Anrufstart bricht nicht ab, eroeffnung_gesagt ist der Dritt-Satz mit KI-Hinweis", async () => {
     const callId = await placeCall({ to: SPANISCHE_NUMMER, language: "es", satz: SATZ_SPANISCH });
     const start = await initInhaltAufPglite(srv, { callId });
     leereErsteNachricht(start);
@@ -165,11 +164,13 @@ describe("Init im Weg ohne Vorspann", () => {
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_DRITTE);
   });
 
-  test("Gesprächssprache es, Offenlegung in anderer Sprache (en): die erste Nachricht ist Offenlegungssatz und Satz", async () => {
+  test("Gesprächssprache es ohne Übersetzung der festen Sätze: die Eröffnung ist der Dritt-Satz mit KI-Hinweis, kein first_message", async () => {
     const { status, text } = await init(ANRUF_SPANISCH);
     assert.equal(status, HTTP_OK, `der Init startet den Anruf: ${text}`);
     const start = JSON.parse(text);
-    assert.equal(start.conversation_config_override.agent.first_message, VORSPANN_SPANISCH);
+    assert.equal(start.conversation_config_override.agent.first_message, undefined, "bei Dritten gibt es kein first_message");
+    assert.equal(start.dynamic_variables.eroeffnung, VORSPANN_SPANISCH);
+    assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_SPANISCH);
   });
 
   test("Dritte, KI-Satz erst nach einer Frage: die Offenlegungsprüfung bricht den Anrufstart ab", async () => {

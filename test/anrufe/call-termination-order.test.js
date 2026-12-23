@@ -53,8 +53,8 @@ for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND, AKTIV_ABBRUCH]) await
 
 before(async () => {
   ({ withConfigNamespaces } = await import("../config-namespaces-helper.js"));
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-  ({ makeVoiceRoutes } = await import("../../src/routes/voice.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
+  ({ makeVoiceRoutes } = await import("../../src/anrufe/routen/voice.ts"));
   ({ webhookEvents } = await import("../../src/telephony/registry.ts"));
 });
 

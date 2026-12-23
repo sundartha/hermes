@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { beendeAnruf, ergebnisSchreiben, makeCallLifecycle, elevenLabsHangUpAction, hangUpAction, billThunk } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, billThunk, elevenLabsHangUpAction, ergebnisSchreiben, erzeugeTexte, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
 import { endConversation, REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 import {
   makeElevenLabsOutbound,
@@ -11,7 +11,7 @@ import {
   PERMANENT_ERROR_STREAK_LIMIT,
 } from "../../src/elevenlabs/outbound.js";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { makeCallRoutes } from "../../src/routes/api-calls.ts";
+import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
@@ -83,6 +83,7 @@ function spyStore(call) {
 
 function makeOutbound(store) {
   return makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: elConfig(),
     beendeAnruf,
@@ -567,6 +568,7 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert 
   let billed = false;
   const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: elConfig(),
     beendeAnruf,
@@ -625,6 +627,7 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
     const abrechnung = new EventEmitter();
     let pollAttempts = 0;
     takt.el = makeElevenLabsOutbound({
+      texte: erzeugeTexte(),
       store,
       config: elConfig(),
       beendeAnruf,
@@ -692,6 +695,7 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
   let getAttempts = 0;
   const TRANSIENT_FAILURES_BEFORE_SUCCESS = 2;
   takt.el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, resultPollMs: WAIT_UNTIL_POLL_INTERVAL_MS },

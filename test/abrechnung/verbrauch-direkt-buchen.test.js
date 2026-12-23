@@ -7,7 +7,7 @@ import { bisDatenbankRuhig, makePgStore, makePgTestStore } from "../pg-helpers.j
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config } from "../../src/config.ts";
 import { MICRO_CENTS_PER_CENT, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { jetztDatum } from "../../src/utils/zeitquelle.ts";
 import * as fassade from "../../src/store.js";
 

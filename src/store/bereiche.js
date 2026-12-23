@@ -93,14 +93,8 @@ function abgleichBereich(speicher) {
 
 function kostenbelegeBereich(speicher) {
   return {
-    callCostEvidence: async (callId) => {
-      await speicher.callCostEvidenceNachladen?.(callId);
-      return speicher.callCostEvidence(callId);
-    },
-    recordCallCostEvidence: async (eintrag) => {
-      await speicher.callCostEvidenceNachladen?.(eintrag.callId);
-      return speicher.recordCallCostEvidence(eintrag);
-    },
+    callCostEvidence: async (callId) => speicher.callCostEvidence(callId),
+    recordCallCostEvidence: async (eintrag) => speicher.recordCallCostEvidence(eintrag),
   };
 }
 
@@ -121,16 +115,7 @@ async function kandidatenGebunden(speicher, istKandidat) {
 }
 
 function kostenkorrekturBereich(speicher) {
-  const zustandMitAnrufen = async () => {
-    const zustand = speicher.load();
-    const calls = await anrufeFuerBericht(speicher);
-    return calls === zustand.calls ? zustand : { ...zustand, calls };
-  };
   return {
-    abgleichZustand: async () => {
-      const zustand = await zustandMitAnrufen();
-      return { calls: zustand.calls, callCostEvidence: zustand.callCostEvidence };
-    },
     sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
   };
 }

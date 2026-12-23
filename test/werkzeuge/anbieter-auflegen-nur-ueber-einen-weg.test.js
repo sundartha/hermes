@@ -8,7 +8,7 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes/wort-nur-in";
 const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
-const ROUTE = "src/routes/api-calls.ts";
+const ROUTE = "src/anrufe/routen/api-calls.ts";
 const VORSPANN = "src/elevenlabs/vorspann-ablauf.ts";
 const FRISTEN = "src/telephony/call-lifecycle.ts";
 const START = "src/server.js";

@@ -10,6 +10,7 @@ import tseslint from "typescript-eslint";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
 import { echteKarte, fachlogikMuster, testZugangsMuster } from "../helpers/bausteinkarte.js";
+import { wortNurInOhneDatei } from "../helpers/wort-nur-in-ohne-datei.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const ANRUFE = "anrufe";
@@ -531,18 +532,18 @@ test("Anrufe-Eingang: INBOUND_PATH, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER und 
 });
 
 test("Anrufe-Eingang: die Init-Route exportiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht, nur src/begriffe/anrufe.ts liefert sie", async () => {
-  const route = await import("../../src/routes/webhooks-elevenlabs-init.ts");
+  const route = await import("../../src/anrufe/routen/webhooks-elevenlabs-init.ts");
   const nochExportiert = KONSTANTEN_DER_ROUTE.filter((name) => route[name] !== undefined);
   assert.deepEqual(
     nochExportiert,
     [],
-    `src/routes/webhooks-elevenlabs-init.ts exportiert diese Konstanten noch, sie kommen nur aus ${BEGRIFFE_ANRUFE}: ${nochExportiert.join(", ")}`,
+    `src/anrufe/routen/webhooks-elevenlabs-init.ts exportiert diese Konstanten noch, sie kommen nur aus ${BEGRIFFE_ANRUFE}: ${nochExportiert.join(", ")}`,
   );
-  assert.equal(typeof route.makeElevenLabsInitWebhookRoutes, "function", "die Route selbst bleibt am alten Ort");
+  assert.equal(typeof route.makeElevenLabsInitWebhookRoutes, "function", `${INIT_ROUTE} liefert die Route`);
 });
 
-const INIT_ROUTE = "src/routes/webhooks-elevenlabs-init.ts";
-const QUELLE_DER_WEITERLEITUNG = "../begriffe/anrufe.ts";
+const INIT_ROUTE = "src/anrufe/routen/webhooks-elevenlabs-init.ts";
+const QUELLE_DER_WEITERLEITUNG = "/^(\\.\\.\\/)+begriffe\\/anrufe\\.ts$/";
 const FRUEHERE_ORTE_DER_KONSTANTEN = [
   "src/telephony/inbound-path.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
@@ -571,12 +572,12 @@ async function stellenDerKonstanten() {
             message: WEITERGEREICHT,
           },
           {
-            selector: `ExportNamedDeclaration[source.value='${QUELLE_DER_WEITERLEITUNG}'] > ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+            selector: `ExportNamedDeclaration[source.value=${QUELLE_DER_WEITERLEITUNG}] > ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
             message: WEITERGEREICHT_AUS_BEGRIFFEN,
           },
           { selector: "ExportAllDeclaration", message: ALLES_WEITERGEREICHT },
           {
-            selector: `ImportDeclaration[source.value='${QUELLE_DER_WEITERLEITUNG}'] > ImportSpecifier[imported.name=${NAMEN_DER_KONSTANTEN}]`,
+            selector: `ImportDeclaration[source.value=${QUELLE_DER_WEITERLEITUNG}] > ImportSpecifier[imported.name=${NAMEN_DER_KONSTANTEN}]`,
             message: IMPORTIERT_AUS_BEGRIFFEN,
           },
         ],
@@ -756,4 +757,66 @@ test("Anrufe-Eingang: in der Weiche src/begriffe/inbound-path-decision.ts dürfe
     .filter((meldung) => meldung.ruleId === REGEL_WORT_NUR_IN && meldung.message.startsWith(`${TRUNK_BELEG}:`))
     .map((meldung) => `${WEICHE}:${String(meldung.line)}`);
   assert.deepEqual(befunde, [], `trunk-beleg-felder nennt die Weiche am neuen Ort in nurIn; gemeldet: ${befunde.join(", ")}`);
+});
+
+const ROUTEN_ORDNER = "src/anrufe/routen/";
+const FRUEHERER_ROUTEN_ORDNER = "src/routes/";
+const HILFSDATEI_DER_ROUTEN = "_call-request.ts";
+const ROUTEN = ["api-calls.ts", "api-read.ts", "voice.ts", "webhooks-elevenlabs-init.ts", "webhooks-elevenlabs.ts"];
+const ROUTEN_FUER_TESTS = "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$";
+const WAEHLENDE_ROUTE = `${ROUTEN_ORDNER}api-calls.ts`;
+const DARF_NICHT_WAEHLEN = [
+  `${FRUEHERER_ROUTEN_ORDNER}api-calls.ts`,
+  `${ROUTEN_ORDNER}voice.ts`,
+  `${ROUTEN_ORDNER}webhooks-elevenlabs.ts`,
+  EINGANG,
+];
+const WAHLWEGE = [
+  { aufruf: "originateCall", sperre: "anruf-starten" },
+  { aufruf: "originateElevenLabsCall", sperre: "anruf-starten" },
+  { aufruf: "originateViaCallControl", sperre: "tote-wahlwege" },
+];
+
+test("Anrufe-Eingang: die Anruf-Routen liegen unter src/anrufe/routen/, und unter src/routes/ liegt auch keine Weiterleitung", () => {
+  const dateien = [...ROUTEN, HILFSDATEI_DER_ROUTEN];
+  const fehlen = dateien.map((name) => ROUTEN_ORDNER + name).filter((pfad) => !vorhanden(pfad));
+  assert.deepEqual(fehlen, [], `diese Dateien fehlen noch am neuen Ort: ${fehlen.join(", ")}`);
+  const frueher = dateien.map((name) => FRUEHERER_ROUTEN_ORDNER + name).filter(vorhanden);
+  assert.deepEqual(frueher, [], `diese Dateien liegen noch am früheren Ort: ${frueher.join(", ")}`);
+});
+
+test("Anrufe-Eingang: die Anruf-Routen gehören über den Ordner src/anrufe/ zu anrufe, quellen nennt keine Datei unter src/routes/", () => {
+  const einzeln = anrufe.quellen.filter((quelle) => quelle.startsWith(FRUEHERER_ROUTEN_ORDNER) || quelle.startsWith(ROUTEN_ORDNER));
+  assert.deepEqual(einzeln, [], `quellen von anrufe nennt noch einzelne Routen: ${einzeln.join(", ")}`);
+  const falsch = ROUTEN.map((name) => ROUTEN_ORDNER + name).filter((pfad) => bausteinVon(pfad) !== ANRUFE);
+  assert.deepEqual(falsch, [], `diese Routen gehören nicht zu anrufe: ${falsch.join(", ")}`);
+});
+
+test("Anrufe-Eingang: Tests erreichen jede Anruf-Route unter src/anrufe/routen/, ihre Hilfsdatei nicht", () => {
+  assert.ok(roh.testEingaenge.includes(ROUTEN_FUER_TESTS), `testEingaenge nennt ${ROUTEN_FUER_TESTS}`);
+  const offen = (name) => testZugangsMuster(roh).some((muster) => muster.test(ROUTEN_ORDNER + name));
+  assert.deepEqual(ROUTEN.filter((name) => !offen(name)), [], "jede Route ist ein Test-Zugang");
+  assert.equal(offen(HILFSDATEI_DER_ROUTEN), false, `${HILFSDATEI_DER_ROUTEN} ist kein Test-Zugang`);
+});
+
+for (const { aufruf, sperre } of WAHLWEGE) {
+  const quelltext = `export const a = (anbieter) => anbieter.${aufruf}();\n`;
+  const meldungen = async (datei) =>
+    (await wortNurInOhneDatei(datei, quelltext)).filter(({ message }) => message.startsWith(`${sperre}:`));
+
+  test(`Anrufe-Eingang: ${aufruf} außerhalb von ${WAEHLENDE_ROUTE} meldet ESLint und nennt diese Datei als einzigen Ort zum Wählen (SEC-P6)`, async () => {
+    for (const datei of DARF_NICHT_WAEHLEN) {
+      const gefunden = await meldungen(datei);
+      assert.equal(gefunden.length, 1, `${datei} darf keinen Anruf starten, sonst laufen die Sperren vor dem Anruf nicht`);
+      assert.ok(gefunden[0].message.includes(WAEHLENDE_ROUTE), `die Meldung zeigt auf ${WAEHLENDE_ROUTE}: ${gefunden[0].message}`);
+    }
+  });
+}
+
+test(`Anrufe-Eingang: ${WAEHLENDE_ROUTE} darf Anrufe starten`, async () => {
+  const gefunden = await wortNurInOhneDatei(
+    WAEHLENDE_ROUTE,
+    "export const a = (anbieter) => [anbieter.originateCall(), anbieter.originateElevenLabsCall()];\n",
+  );
+  assert.deepEqual(gefunden.map(({ message }) => message), [], "die Anrufroute ist der eine erlaubte Ort");
 });

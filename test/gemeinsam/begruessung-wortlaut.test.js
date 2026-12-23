@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LOCALES } from "../../src/i18n/locales.ts";
+import { BEGRUESSUNG_BESTAND, LOCALES } from "../../src/i18n/locales.ts";
 
 
 const WORTLAUT = {
@@ -43,5 +43,41 @@ for (const [sprache, erwartet] of Object.entries(WORTLAUT)) {
         nurLeerzeichen: erwartet.ohneName,
       },
     );
+  });
+}
+
+const KOPF_EN = "Hello, this is Hermes.";
+const MIT_NAME_EN = "I am the AI assistant of {owner}, and I will summarise this conversation for {name}.";
+const OHNE_NAME_EN = "I am the AI assistant of {owner}, and I will summarise this conversation for the person I represent.";
+const mitSaetzen = (texte, ersetzt) => ({ ...texte, ...ersetzt });
+const { de: DE, fr: FR } = BEGRUESSUNG_BESTAND.vorbefuellt;
+
+const BRAUCHBAR = [
+  ["vorbefuelltes Deutsch", DE, true],
+  ["vorbefuelltes Franzoesisch", FR, true],
+  ["Satz 1 fragt vor dem KI-Satz", mitSaetzen(DE, { [KOPF_EN]: "Hallo, hier ist Hermes, haben Sie kurz Zeit?" }), false],
+  [
+    "KI-Satz beginnt mit dem Auftraggeber (ja)",
+    mitSaetzen(DE, {
+      [KOPF_EN]: "こんにちは、Hermesです。",
+      [MIT_NAME_EN]: "{owner}のAIアシスタントです。{name}さんのためにこの会話を要約します。",
+      [OHNE_NAME_EN]: "{owner}のAIアシスタントです。依頼人のためにこの会話を要約します。",
+    }),
+    true,
+  ],
+  [
+    "Vorname steht vor dem Auftraggeber (ja)",
+    mitSaetzen(DE, {
+      [KOPF_EN]: "こんにちは、Hermesです。",
+      [MIT_NAME_EN]: "{name}さんのために、{owner}のAIアシスタントがこの会話を要約します。",
+      [OHNE_NAME_EN]: "{owner}のAIアシスタントです。依頼人のためにこの会話を要約します。",
+    }),
+    true,
+  ],
+];
+
+for (const [fall, texte, erwartet] of BRAUCHBAR) {
+  test(`Begrüßungstexte ${fall}: ${erwartet ? "brauchbar" : "unbrauchbar"} für den KI-Hinweis vor der ersten Frage`, () => {
+    assert.equal(BEGRUESSUNG_BESTAND.brauchbar(texte), erwartet);
   });
 }

@@ -91,7 +91,7 @@ test("K5: die Kundensicht der Anrufabfrage enthaelt keines der beiden Felder", a
   const stehend = await store.leseCall(call.id);
   stehend.bridgedAt = BRUECKE_ZEIT;
   stehend.elCallControlId = EL_BEIN;
-  const { makeReadRoutes } = await import("../../src/routes/api-read.ts");
+  const { makeReadRoutes } = await import("../../src/anrufe/routen/api-read.ts");
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
   const app = express();
   app.use(
