@@ -9,8 +9,8 @@
 //   3. verbrauchtes/verbleibendes Kontingent (nur mit aktivem Abo, quotaFrom) +
 //      Minuten-Fortschrittsbalken (quotaUsedPercent, §10)
 //   4. Tarifwechsel: die Plan-Kacheln (aus dem Build-Spiegel lib/plans.js), NUR ohne
-//      laufendes Abo (zustand) -- eine BESTEHENDE Buchung umzustellen bietet der Server nicht an
-//      (kein neuer Endpunkt). Subscribe-Klick -> Zustandsmaschine (lib/subscribe.js):
+//      laufendes Abo (zustand). Ein laufendes Starter-Abo wechselt stattdessen ueber den Link
+//      "Auf Pro wechseln" unter der Statuszeile (billing/portal?ziel=pro). Subscribe-Klick -> Zustandsmaschine (lib/subscribe.js):
 //      ok -> Tenant aktiv + alle Inseln refreshen; 409 no_card -> gefuehrter Stripe-
 //      Checkout MIT Plan; 409 sonst -> "bereits abonniert"; 401 -> Session.
 //   5. Kuendigung (312k-P3, § 312k BGB): ruhig ganz unten, ein Text-Link statt eines
@@ -23,7 +23,11 @@
 // Optik lebt in styles/app/panels.css (Trupp-C-Stylesheet, Muster shell.css/calls.css)
 // -- kein inline-Style-Block mehr hier.
 import { CANCEL_BUTTON_LABEL } from "../../lib/subscribe.js";
-import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.js";
+import {
+  BILLING_PORTAL_PATH,
+  BILLING_PORTAL_CANCEL_PATH,
+  BILLING_PORTAL_PRO_PATH,
+} from "../../lib/api.js";
 ---
 
 <!-- Default versteckt: ohne hasCard (kein Boolean) bleibt der
@@ -35,6 +39,9 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   <!-- 1. Statuszeile des Servers (statusLine, dieselbe wie im MCP), nur als Text. -->
   <p id="billing-status" class="billing-status"></p>
   <p id="billing-msg" class="billing-msg" hidden></p>
+  <div id="billing-switch-pro-section" class="billing-section" hidden>
+    <a id="billing-switch-pro" class="btn" href={BILLING_PORTAL_PRO_PATH}>Switch to Pro</a>
+  </div>
   <div id="billing-portal-section" class="billing-section" hidden>
     <a id="billing-portal" class="btn" href={BILLING_PORTAL_PATH}>Manage subscription</a>
   </div>
@@ -104,6 +111,8 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
     wireSubscribe,
     showsPortalLink,
     manageSubscriptionLabel,
+    showsSwitchToPro,
+    switchToProLabel,
     cancelButtonLabel,
   } from "../../lib/subscribe.js";
   import { t } from "../../lib/i18n.js";
@@ -128,6 +137,8 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   const msgEl = document.getElementById("billing-msg");
   const portalSectionEl = document.getElementById("billing-portal-section");
   const portalLinkEl = document.getElementById("billing-portal");
+  const switchProSectionEl = document.getElementById("billing-switch-pro-section");
+  const switchProLinkEl = document.getElementById("billing-switch-pro");
   const cardStatusEl = document.getElementById("billing-card-status");
   const quotaSectionEl = document.getElementById("billing-quota-section");
   const quotaBarEl = document.getElementById("quota-bar");
@@ -170,6 +181,11 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   function renderPortalLink(zustand) {
     portalSectionEl.hidden = !showsPortalLink(zustand);
     portalLinkEl.textContent = manageSubscriptionLabel();
+  }
+
+  function renderSwitchProLink(subscription) {
+    switchProSectionEl.hidden = !showsSwitchToPro(subscription);
+    switchProLinkEl.textContent = switchToProLabel();
   }
 
   // 2. Zahlungsmittel: Karten-Status.
@@ -218,6 +234,7 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
     const zustand = data.subscription?.zustand;
     renderStatus(data);
     renderPortalLink(zustand);
+    renderSwitchProLink(data.subscription);
     renderCardSection(hasCard);
     renderQuotaSection(quotaFrom(data));
     renderPlanTiles(data, zustand);

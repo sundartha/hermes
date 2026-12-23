@@ -153,6 +153,17 @@ export function manageSubscriptionLabel() {
   return getLang() === "de" ? "Abo verwalten" : "Manage subscription";
 }
 
+export function showsSwitchToPro(subscription) {
+  return (
+    subscription?.zustand === "aktiv" &&
+    subscription.planSlug === "starter" &&
+    subscription.cancelAtPeriodEnd === false
+  );
+}
+export function switchToProLabel() {
+  return getLang() === "de" ? "Auf Pro wechseln" : "Switch to Pro";
+}
+
 export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";
 export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts here";
 export function cancelButtonLabel() {
