@@ -706,8 +706,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
   antwortet trotzdem mit den gespeicherten Einstellungen (`src/self-service-routes.js#router.post("/api/self-service/settings")`) und
   nennt die Ablehnung nur im Audit-Log (`src/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
   nur der Betreiber durch einen Eingriff im Datenbestand.
-- Konto loeschen: keine Route. Die einzige DELETE-Route im Self-Service betrifft
-  Newsletter-Empfaenger (`src/self-service-routes.js#router.delete("/api/self-service/newsletter-recipients")`). Der Code sagt selbst, dass die
+- Konto loeschen: keine Route. Im Self-Service gibt es keine DELETE-Route. Der Code sagt selbst, dass die
   Loeschung keinen Endpunkt hat (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`); es gibt dafuer nur ein
   Betreiber-Skript (`scripts/erase-tenant.js`).
 - Datenexport: `GET /api/tenant-data/export` existiert, ist aber nur fuer den lokalen,
@@ -966,7 +965,6 @@ src/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
 src/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
 src/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
-src/self-service-routes.js#router.delete("/api/self-service/newsletter-recipients") | router.delete("/api/self-service/newsletter-recipients"
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
 src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
