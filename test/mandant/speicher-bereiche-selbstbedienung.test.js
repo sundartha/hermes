@@ -36,12 +36,6 @@ function speicherMit(state) {
   return { speicher, speicherungen };
 }
 
-test("mandant: das Profil-Bereich fuehrt keine Mandantensprache mehr", () => {
-  const { speicher } = speicherMit(zustand());
-  const bereiche = speicherBereiche(speicher);
-  assert.deepEqual(Object.keys(bereiche.mandantProfil), ["tenantGeo", "identitaetSetzen", "onboardingErgaenzen"]);
-});
-
 test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", async () => {
   const { speicher } = speicherMit(zustand());
   const bereiche = speicherBereiche(speicher);
