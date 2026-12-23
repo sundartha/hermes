@@ -140,6 +140,20 @@ test("Kriterium 9: hat der bestehende Kunde schon Nummer und Namen, bleiben sie 
   assert.equal(kunde.timezone, "Europe/Berlin");
 });
 
+for (const [eingabe, privateNumber] of [["fehlt", undefined], ["ist leer", ""]]) {
+  test(`Onboarding ohne private Nummer (Feld ${eingabe}) gelingt, speichert den Namen und lässt die private Nummer leer`, async () => {
+    const { db, a } = await zweiInstanzen();
+    const { provisioning } = provisioningZaehler();
+
+    const antwort = await onboarden(a, { ...ONBOARDING, privateNumber }, { provisioning });
+
+    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+    const zeile = (await db.query(ZEILE_SQL, [TENANT])).rows[0];
+    assert.equal(zeile.owner_name, "Ada Lovelace");
+    assert.equal(zeile.private_number, null);
+  });
+}
+
 test("Kriterium 9: scheitert das Ergänzen in der Datenbank, antwortet das Onboarding 503 persistence_failed, stellt keine Nummer bereit und die Kundenzeile bleibt unverändert", async (t) => {
   const kaputt = { an: false };
   const { db, a } = await zweiInstanzen({}, (text) => {
