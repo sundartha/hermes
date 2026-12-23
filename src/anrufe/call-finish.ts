@@ -360,7 +360,7 @@ export function makeCallFinish({
       }
     }
 
-    if (call.status === "completed" && (await store.transkriptGeschlossen?.(call.id))) return;
+    if (call.status === "completed" && !call.transcript.length && (await store.transkriptGeschlossen?.(call.id))) return;
 
     if (call.status !== "completed" || !call.transcript.length) {
       await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics });
