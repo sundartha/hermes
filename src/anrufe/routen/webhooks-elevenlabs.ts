@@ -1,36 +1,36 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { consultAllowedForCall } from "../consult/gate.ts";
-import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.ts";
-import { CONSULT_RESULT } from "../conversation/consult-raised.ts";
-import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../elevenlabs/tenant-tool-token.ts";
-import { kundentext } from "../i18n/kundentext.ts";
-import { bookLookupSearchFee } from "../billing/eingang.ts";
-import { lookupFactsFrom, sanitizeLookupQuery } from "../research/lookup-guard.ts";
+import { consultAllowedForCall } from "../../consult/gate.ts";
+import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../../consult/in-call.ts";
+import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
+import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/tenant-tool-token.ts";
+import { kundentext } from "../../i18n/kundentext.ts";
+import { bookLookupSearchFee } from "../../billing/eingang.ts";
+import { lookupFactsFrom, sanitizeLookupQuery } from "../../research/lookup-guard.ts";
 import {
   LOOKUP_MAX_PER_CALL,
   elevenLabsLookupProviderFor,
-} from "../research/registry.ts";
-import { speicherBereiche } from "../store.js";
+} from "../../research/registry.ts";
+import { speicherBereiche } from "../../store.js";
 import {
   consultQuotaUsed,
   elevenLabsLookupCount,
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
-} from "../store.js";
-import { safeEqual } from "../util.ts";
+} from "../../store.js";
+import { safeEqual } from "../../util.ts";
 import {
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_NOT_FOUND,
   HTTP_SERVER_ERROR,
   antworteFehler,
-} from "../utils/http.ts";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import type { TranscriptLine } from "../utils/text.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+} from "../../utils/http.ts";
+import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import type { TranscriptLine } from "../../utils/text.ts";
+import { jetztMs } from "../../utils/zeitquelle.ts";
 
 export const ELEVENLABS_CONSULT_PATH = "/webhooks/elevenlabs/consult";
 export const ELEVENLABS_LOOKUP_PATH = "/webhooks/elevenlabs/lookup";

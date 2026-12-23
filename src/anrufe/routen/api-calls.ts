@@ -1,23 +1,23 @@
 import { Router } from "express";
-import { makeKeyedChainMutex } from "../chain-mutex.ts";
+import { makeKeyedChainMutex } from "../../chain-mutex.ts";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { normNum } from "../begriffe/rufnummern.ts";
-import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
-import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../i18n/anruf-eingabe-texte.ts";
-import { consultAllowedFor } from "../consult/gate.ts";
-import { CONSULT_OPEN_MS } from "../consult/in-call.ts";
-import { CONSULT_EVENT } from "../consult/delivery.ts";
-import { isConsultEventId, newIdImZustand as newId } from "../store.js";
+import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import { normNum } from "../../begriffe/rufnummern.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../../begriffe/anrufe.ts";
+import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
+import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../../begriffe/rueckfrage.ts";
+import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../../i18n/anruf-eingabe-texte.ts";
+import { consultAllowedFor } from "../../consult/gate.ts";
+import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
+import { CONSULT_EVENT } from "../../consult/delivery.ts";
+import { isConsultEventId, newIdImZustand as newId } from "../../store.js";
 import {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,
   LEITUNGSPLATZ_ENTSCHEIDUNG,
   speicherBereiche,
-} from "../store.js";
+} from "../../store.js";
 import {
   E164_FORMAT_ERROR,
   isTrunkZeroFormatError,
@@ -25,36 +25,36 @@ import {
   leitungsplatzAblehnung,
   runOutboundGates,
   type KundeLesung,
-} from "../telephony/outbound-gates.ts";
-import { resolveProfileFrom } from "../begriffe/profil.ts";
-import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
-import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../begriffe/failure-reason.ts";
-import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../begriffe/speicher.ts";
-import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
-import { mapStatus } from "../begriffe/call-result.ts";
-import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
-import { ownerSelfCallGranted } from "../callee-is-owner.ts";
-import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
-import type { Abschlusswege, Endespeicher } from "../telephony/anruf-abschluss.ts";
-import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
-import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../telephony/call-termination.ts";
-import type { BeendeUndRechneAb, billThunk } from "../telephony/call-termination.ts";
-import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
-import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
-import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
-import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
-import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
-import { beginneVorlauf, type Vorlauf } from "../telephony/anruf-vorlauf.ts";
-import { RUECKFALL_SPRACHE, sprachangabeOf } from "../i18n/sprache.ts";
-import { fetchPrecallBriefing } from "../precall-briefing.js";
-import { metrics } from "../metrics.ts";
-import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
-import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../elevenlabs/anrufstart-auftrag.ts";
-import { anrufpauseGilt } from "../utils/anrufpause.ts";
-import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
-import { callMaxDurationMs } from "../call-duration.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { internalOnly } from "../utils/vertrauter-aufruf.ts";
+} from "../../telephony/outbound-gates.ts";
+import { resolveProfileFrom } from "../../begriffe/profil.ts";
+import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../../telephony/gates-bestanden.ts";
+import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../../begriffe/failure-reason.ts";
+import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../../begriffe/speicher.ts";
+import { findDuplicateOutboundCall } from "../../telephony/call-dedup.ts";
+import { mapStatus } from "../../begriffe/call-result.ts";
+import { diagnosticRetentionGranted } from "../../diagnostic-retention.ts";
+import { ownerSelfCallGranted } from "../../callee-is-owner.ts";
+import { beendeAnruf } from "../../telephony/anruf-abschluss.ts";
+import type { Abschlusswege, Endespeicher } from "../../telephony/anruf-abschluss.ts";
+import type { Anspruchsspeicher } from "../../telephony/ende-anspruch.ts";
+import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../../telephony/call-termination.ts";
+import type { BeendeUndRechneAb, billThunk } from "../../telephony/call-termination.ts";
+import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
+import { nachlaufPolitikFuer } from "../../elevenlabs/nachlauf-politik.ts";
+import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../../elevenlabs/outbound-weg.ts";
+import { meldeVorspannBereit, meldeVorspannRueckfall } from "../../elevenlabs/vorspann-erzeugen.ts";
+import { beginneAnrufstartMessung } from "../../elevenlabs/anrufstart-messung.ts";
+import { beginneVorlauf, type Vorlauf } from "../../telephony/anruf-vorlauf.ts";
+import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
+import { fetchPrecallBriefing } from "../../precall-briefing.js";
+import { metrics } from "../../metrics.ts";
+import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
+import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../../elevenlabs/anrufstart-auftrag.ts";
+import { anrufpauseGilt } from "../../utils/anrufpause.ts";
+import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
+import { callMaxDurationMs } from "../../call-duration.ts";
+import { MS_PER_SECOND } from "../../utils/timer.ts";
+import { internalOnly } from "../../utils/vertrauter-aufruf.ts";
 import { invalidLanguageBody } from "./_call-request.ts";
 import {
   antworteFehler,
@@ -66,7 +66,7 @@ import {
   HTTP_OK,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
-} from "../utils/http.ts";
+} from "../../utils/http.ts";
 
 
 export type WaehleAnruf = (call: Anruf, bestanden: GatesBestanden, vorlauf?: Vorlauf) => Promise<Wahlausgang>;

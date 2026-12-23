@@ -349,13 +349,7 @@
         "src/call-duration.ts",
         "src/callee-is-owner.ts",
         "src/diagnostic-retention.ts",
-        "src/turn-budget.ts",
-        "src/routes/voice.ts",
-        "src/routes/webhooks-elevenlabs-init.ts",
-        "src/routes/webhooks-elevenlabs.ts",
-        "src/routes/api-calls.ts",
-        "src/routes/api-read.ts",
-        "src/routes/_call-request.ts"
+        "src/turn-budget.ts"
       ],
       "eingaenge": [
         "src/anrufe/eingang.ts"
@@ -456,6 +450,7 @@
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
     "^src/anrufe/eingang\\.ts$",
+    "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$",
     "^src/routes/api-inbox\\.[jt]s$",
     "^src/billing/eingang\\.ts$",
     "^src/nummern/eingang\\.ts$",
