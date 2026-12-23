@@ -51,7 +51,6 @@ const PAID_PLAN_PROFILE = Object.freeze({
   unrestricted: false,
   allowCalendar: false,
   allowConsult: true,
-  allowLookup: false,
   allowBooking: false,
   maxCallsPerHour: null,
 });

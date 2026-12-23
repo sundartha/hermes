@@ -362,7 +362,7 @@ function lookupProbeLine(research) {
   return probeLine(
     "In-Call-Nachschlag",
     envFlagState("LOOKUP_ENABLED", research.lookupEnabled),
-    `EXA_API_KEY ${research.exaApiKey ? "gesetzt" : "fehlt"}, wirkt nur mit allowLookup am Tenant`,
+    `EXA_API_KEY ${research.exaApiKey ? "gesetzt" : "fehlt"}`,
   );
 }
 
