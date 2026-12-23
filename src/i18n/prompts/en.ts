@@ -221,8 +221,7 @@ At the end, say goodbye in one sentence and then call end_call.`,
       "other person, and NEVER quote them verbatim. " +
       "Speak ONE short bridging sentence in the SAME turn in which you call look_up, " +
       "not only later. " +
-      "NEVER say that you are looking something up, and NEVER name a source. " +
-      "At most twice per conversation.",
+      "NEVER say that you are looking something up, and NEVER name a source.",
     lookUpQueryParam: "The factual question, in your own words, without personal details",
   },
 

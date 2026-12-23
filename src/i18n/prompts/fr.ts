@@ -196,8 +196,7 @@ Clarifie la demande, résous-la directement si possible, sinon prends un message
       "d'argent de ton interlocuteur, et ne le cite JAMAIS mot pour mot. " +
       "Prononce UNE brève phrase de transition dans le tour MÊME où tu appelles look_up, " +
       "pas seulement plus tard. " +
-      "Ne dis JAMAIS que tu consultes quelque chose, et ne cite JAMAIS de source. " +
-      "Deux fois au maximum par conversation.",
+      "Ne dis JAMAIS que tu consultes quelque chose, et ne cite JAMAIS de source.",
     lookUpQueryParam: "La question factuelle, avec tes propres mots, sans donnée personnelle",
   },
 
