@@ -17,10 +17,8 @@ const ZEITGRENZE_MS = 120_000;
 const MANDANT = "t_kauf_zwei";
 const E164 = "+12025550177";
 const POOL_GROESSE = 4;
-const DREI = 3;
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, false)";
 const ALTE_NUMMER = "INSERT INTO number (id, tenant_id, status) VALUES ($1, $2, $3)";
-const SPERRE_ZEILE = "DELETE FROM tenant WHERE id = $1";
 const ZAEHLEN = "SELECT (SELECT count(*)::int FROM number) AS nummern, (SELECT count(*)::int FROM provisioning_job) AS auftraege";
 
 function runnerFuer(pool, vorQuery = () => {}) {

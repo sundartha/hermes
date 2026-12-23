@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
@@ -21,6 +22,8 @@ const E164 = "+12025550167";
 const NUMMERN = "SELECT id, status FROM number";
 const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
 const VERMERK = `SELECT number_provision_skip_reason AS grund, number_provision_skip_at IS NOT NULL AS mit_zeitpunkt FROM tenant WHERE id = '${MANDANT}'`;
+const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
+const ABO_BEENDEN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;";
 const OFFENER_KAUF = {
   numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }],
   provisioningJobs: [{ id: AUFTRAG_ID, tenantId: MANDANT, numberId: NUMMER_ID }],
@@ -69,6 +72,26 @@ function anbieter() {
   return stand;
 }
 
+const abgleiche = (store, orchestrator) => ({
+  stundenabgleich: () =>
+    runNummernAbgleich({
+      bereiche: speicherBereiche(store),
+      provision: orchestrator.triggerTenantProvisioning,
+      numberProvisioner: null,
+      auditStore: { record: async () => {} },
+      eigeneVerbindung: () => null,
+    }),
+  bestellungsabgleich: () =>
+    runStuendlicherAbgleich({
+      store,
+      bereiche: speicherBereiche(store),
+      provision: orchestrator.triggerTenantProvisioning,
+      anrufe: async () => {},
+      billing: { listEvents: async () => [] },
+      abgleichDeps: {},
+    }),
+});
+
 async function aufbau(t, { maxNumbers = 50 } = {}) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
   const db = await pgliteAlsRolleOhneSuperuser();
@@ -84,12 +107,17 @@ async function aufbau(t, { maxNumbers = 50 } = {}) {
 
   async function server() {
     const stoerung = { bei: null };
-    const eingriff = { vorNummernanlage: null, beiAnkunft: null };
+    const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null };
     const query = async (text, werte) => {
       if (/^\s*INSERT INTO number\b/.test(text)) {
         const eingreifen = eingriff.vorNummernanlage;
         eingriff.vorNummernanlage = null;
         await eingreifen?.();
+      }
+      if (ABO_LESEN.test(text)) {
+        const eingreifen = eingriff.beimLesenDesAbos;
+        eingriff.beimLesenDesAbos = null;
+        eingreifen?.();
       }
       if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
       return db.query(text, werte);
@@ -141,21 +169,17 @@ async function aufbau(t, { maxNumbers = 50 } = {}) {
           await new Promise((weiter) => setImmediate(weiter));
         };
       });
-    const stundenabgleich = () =>
-      runNummernAbgleich({
-        bereiche: speicherBereiche(store),
-        provision: orchestrator.triggerTenantProvisioning,
-        numberProvisioner: null,
-        auditStore: { record: async () => {} },
-        eigeneVerbindung: () => null,
-      });
+    const newsletterEmpfaengerWaehrendDesLesens = () => {
+      eingriff.beimLesenDesAbos = () =>
+        store.addNewsletterRecipient(MANDANT, { email: "freund@example.test", tokenHash: "h", tokenExpiresAt: "2027-01-01T00:00:00.000Z", unsubToken: "u" });
+    };
     const abarbeiten = async () => {
       await new Promise((weiter) => setImmediate(weiter));
       await orchestrator.runProvisioningDrainExclusive();
       await orchestrator.runProvisioningDrainExclusive();
       await store.drainFlushes();
     };
-    return { stoerung, ausloesen, anmelden, waehrendDerNummernanlage, stundenabgleich, abarbeiten };
+    return { stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, abarbeiten };
   }
 
   return {
@@ -253,7 +277,7 @@ const LESEAUSFAELLE = [
   ["die Nummern", /^\s*SELECT[\s\S]*FROM (number|nummern_aller_mandanten)\b/],
   ["die Auftraege", /^\s*SELECT[\s\S]*FROM provisioning_job\b/],
   ["der Mandant", /^\s*SELECT[\s\S]*FROM tenant\b/],
-  ["das Abo des Kunden", /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/],
+  ["das Abo des Kunden", ABO_LESEN],
 ];
 
 for (const [was, bei] of LESEAUSFAELLE) {
@@ -297,7 +321,7 @@ for (const [anlass, starten] of KAUFANLAESSE) {
     await umgebung.anlegen({ numbers: [{ ...OFFENER_KAUF.numbers[0], status: "active", e164: E164 }] });
     const b = await umgebung.server();
     await umgebung.ausfuehren(`
-      UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;
+      ${ABO_BEENDEN}
       UPDATE number SET status = 'released', e164 = NULL;`);
 
     await starten(b);
@@ -307,6 +331,56 @@ for (const [anlass, starten] of KAUFANLAESSE) {
     assert.equal(umgebung.telnyx.anfragen, 0);
   });
 }
+
+const FORTSETZUNGEN = [
+  ["der Anstoss", (server) => server.ausloesen()],
+  ["der stuendliche Abgleich offener Bestellungen", (server) => server.bestellungsabgleich()],
+];
+
+for (const [anlass, starten] of FORTSETZUNGEN) {
+  test(`Endet das Abo, waehrend ein Kauf noch offen ist, setzt ${anlass} auf Server B diesen Kauf nicht fort`, async (t) => {
+    const umgebung = await aufbau(t);
+    await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
+    const b = await umgebung.server();
+    await umgebung.anlegen(OFFENER_KAUF);
+    await umgebung.ausfuehren(ABO_BEENDEN);
+
+    await starten(b);
+    await b.abarbeiten();
+
+    assert.deepEqual(umgebung.telnyx.bestellungen, [], "fuer ein beendetes Abo wird keine Nummer bestellt");
+    assert.equal(umgebung.telnyx.anfragen, 0);
+    assert.deepEqual(await umgebung.lesen(NUMMERN), [{ id: NUMMER_ID, status: "provisioning" }]);
+  });
+}
+
+test("Der stuendliche Abgleich offener Bestellungen setzt den offenen Kauf eines aktiven Kunden fort", async (t) => {
+  const umgebung = await aufbau(t);
+  await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
+  const b = await umgebung.server();
+  await umgebung.anlegen(OFFENER_KAUF);
+
+  await b.bestellungsabgleich();
+  await b.abarbeiten();
+
+  await eineGekaufteNummer(umgebung, { numberId: NUMMER_ID, jobId: AUFTRAG_ID });
+});
+
+test("Aendert der Kunde seinen Newsletter, waehrend der Anstoss sein beendetes Abo liest, wird trotzdem keine Nummer gekauft", async (t) => {
+  const umgebung = await aufbau(t);
+  await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
+  const b = await umgebung.server();
+  await umgebung.ausfuehren(ABO_BEENDEN);
+  b.newsletterEmpfaengerWaehrendDesLesens();
+
+  await b.ausloesen();
+  await b.abarbeiten();
+
+  const [{ empfaenger }] = await umgebung.lesen(`SELECT jsonb_array_length(newsletter_recipients) AS empfaenger FROM tenant WHERE id = '${MANDANT}'`);
+  assert.equal(empfaenger, 1, "Testaufbau: die Aenderung lief waehrend des Lesens");
+  assert.deepEqual(await umgebung.lesen(NUMMERN), [], "fuer ein beendetes Abo entsteht keine Nummer");
+  assert.equal(umgebung.telnyx.anfragen, 0);
+});
 
 test("Kommt die Anmeldung an, waehrend der Anstoss die Nummer desselben Kunden anlegt, bleibt es bei einer Nummer", async (t) => {
   const umgebung = await aufbau(t);
