@@ -3,7 +3,6 @@ import { mock, test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { speicherBereiche } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -218,12 +217,6 @@ test("Nummernkauf: ist der Nummernkauf abgeschaltet, uebernimmt B auch den Auftr
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
 });
 
-test("Nummernkauf: die Uebernahme an Auftraegen ist ein Vertrag der Fassade, ein Speicher ohne Datenbank uebernimmt jeden Auftrag", async () => {
-  const bereiche = speicherBereiche({ nummernSql: () => null });
-  assert.equal(await bereiche.nummernkauf.uebernimmAuftrag({ tenantId: MANDANT, jobId: "job_x", alt: KENNUNG_A, neu: KENNUNG_B }), true);
-  assert.equal(await bereiche.nummernkauf.ladeFremdeOffeneAuftraege(KENNUNG_B), null);
-});
-
 test("Nummernkauf: der Auftrag wechselt nur aus dem erwarteten Zustand und nur einmal den Besitzer", async () => {
   const umgebung = await aufbau();
   const a = await auftragVonA(umgebung);
@@ -344,17 +337,20 @@ test("Nummernkauf: ein fremder Auftrag ohne Nummernzeile gibt dem Abgleich keine
   assert.deepEqual(gesehen, [{ jobs: 1, nummern: [] }]);
 });
 
-test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, speichert der Abgleich den Speicher nicht", async () => {
+test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, schreibt der Abgleich an Auftrag und Nummer nichts", async () => {
   const umgebung = await aufbau();
   const b = await instanz(umgebung, KENNUNG_B);
   await auftragVonA(umgebung);
   await lebt(umgebung.db, KENNUNG_A);
   await lebt(umgebung.db, KENNUNG_B);
-  const speicherungen = mock.method(b.store, "save");
+  const zeilenstand = async () => [
+    await lesen(umgebung.db, "SELECT xmin::text AS geschrieben, * FROM provisioning_job"),
+    await lesen(umgebung.db, "SELECT xmin::text AS geschrieben, * FROM number"),
+  ];
+  const vorher = await zeilenstand();
   await b.orchestrator.reconcileOrphanedProvisioning();
   await b.store.drainFlushes();
-  assert.equal(speicherungen.mock.callCount(), 0);
-  assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
+  assert.deepEqual(await zeilenstand(), vorher);
 });
 
 test("Nummernkauf: ein neuer Auftrag traegt als Anlagezeit die Uhr des Dienstes", async (t) => {

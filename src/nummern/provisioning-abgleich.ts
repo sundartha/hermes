@@ -31,17 +31,23 @@ export interface FremderAuftrag {
   instanz: string | null;
 }
 
+export interface Einteilbar extends Pick<Zustand, "numbers" | "provisioningJobs"> {
+  tenants: unknown[];
+}
+
+export interface OffeneAuftraege {
+  tenants: Einteilbar["tenants"];
+  kandidaten: FremderAuftrag[];
+}
+
 interface AbgleichSpeicher {
-  withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
-  load: () => Zustand;
-  save: () => void;
-  nummernSichern?: (tenantId: string) => Promise<unknown>;
   besitzLage?: () => Promise<Besitzlage>;
 }
 
 interface AbgleichBereiche {
   nummernkauf: {
-    ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<FremderAuftrag[] | null>;
+    ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<OffeneAuftraege>;
+    auftragMarkieren: (eingabe: { tenantId: string; jobId: string; status: string }) => Promise<void>;
     uebernimmAuftrag: (eingabe: { tenantId: string; jobId: string; alt: string | null; neu: string | null }) => Promise<boolean>;
   };
 }
@@ -51,10 +57,9 @@ interface AbgleichDeps {
   config: { provisioning: { provisioningEnabled: boolean; provisioningRedriveMaxAgeMs: number } };
   bereiche: AbgleichBereiche;
   classifyQueuedProvisioningJobs: (
-    zustand: Zustand,
+    zustand: Einteilbar,
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
-  markProvisioningJob: (zustand: Zustand, jobId: string, ...ergebnis: [status: string, lastError?: unknown]) => unknown;
   redriveProvisioningJobs: (jobs: Bereitstellung[]) => void;
   jetzt: () => number;
 }
@@ -64,30 +69,16 @@ export function makeProvisioningAbgleich({
   config,
   bereiche,
   classifyQueuedProvisioningJobs,
-  markProvisioningJob,
   redriveProvisioningJobs,
   jetzt,
 }: AbgleichDeps): () => Promise<void> {
     async function closeSettledProvisioningJobs(jobs: Bereitstellung[]) {
-      if (!jobs.length) return;
-      await store
-        .withStoreLock(async () => {
-          const zustand = store.load();
-          for (const eintrag of jobs)
-            markProvisioningJob(zustand, eintrag.id, PROVISIONING_JOB_STATUS.DONE);
-          store.save();
-          for (const mandant of new Set(jobs.map(({ tenantId }) => tenantId))) await sichereAbschluss(mandant);
-        })
-        .catch((fehler: unknown) => {
-          console.error("[provision-reconcile] close:", Reflect.get(Object(fehler), "message"));
-        });
-    }
-
-    async function sichereAbschluss(mandant: string) {
-      try {
-        await store.nummernSichern?.(mandant);
-      } catch (fehler) {
-        console.error(`[provision-reconcile] close: tenant=${mandant}`, Reflect.get(Object(fehler), "message"));
+      for (const { tenantId, id } of jobs) {
+        try {
+          await bereiche.nummernkauf.auftragMarkieren({ tenantId, jobId: id, status: PROVISIONING_JOB_STATUS.DONE });
+        } catch (fehler) {
+          console.error(`[provision-reconcile] close: tenant=${tenantId}`, Reflect.get(Object(fehler), "message"));
+        }
       }
     }
 
@@ -130,16 +121,13 @@ export function makeProvisioningAbgleich({
 
     async function reconcileOrphanedJobs() {
       const lage = (await store.besitzLage?.()) ?? KEINE_LAGE;
-      const kandidaten = await bereiche.nummernkauf.ladeFremdeOffeneAuftraege(lage.eigene);
-      const zustand = store.load();
+      const { tenants, kandidaten } = await bereiche.nummernkauf.ladeFremdeOffeneAuftraege(lage.eigene);
       const buckets = classifyQueuedProvisioningJobs(
-        kandidaten
-          ? {
-              ...zustand,
-              provisioningJobs: kandidaten.map(({ job }) => job),
-              numbers: kandidaten.flatMap(({ nummer }) => (nummer ? [nummer] : [])),
-            }
-          : zustand,
+        {
+          tenants,
+          provisioningJobs: kandidaten.map(({ job }) => job),
+          numbers: kandidaten.flatMap(({ nummer }) => (nummer ? [nummer] : [])),
+        },
         {
           nowMs: jetzt(),
           maxAgeMs: config.provisioning.provisioningRedriveMaxAgeMs,
@@ -147,7 +135,7 @@ export function makeProvisioningAbgleich({
         },
       );
       await closeSettledProvisioningJobs(buckets.close);
-      const besitzer = new Map((kandidaten ?? []).map(({ job, instanz }) => [job.id, instanz]));
+      const besitzer = new Map(kandidaten.map(({ job, instanz }) => [job.id, instanz]));
       for (const { job, reason } of buckets.hold)
         if (auftragHaltGrund(besitzer.get(job.id) ?? null, lage) !== FREMDER_AUFTRAG) meldeHalt(job, reason);
       redriveProvisioningJobs(await uebernehmbareAuftraege(buckets.redrive, lage, besitzer));
