@@ -191,14 +191,12 @@ test("ElevenLabs-Suche: fuer jeden aktiven ausgehenden Anruf, ohne Profil zu les
   });
 });
 
-test("ElevenLabs-Suche: hoechstens zwei Abfragen je Anruf", async () => {
-  assert.equal(registry.LOOKUP_MAX_PER_CALL, 2);
+test("ElevenLabs-Suche: keine Hoechstzahl je Anruf, die Zahl bisheriger Suchen aendert nichts", async () => {
   await withConfigOverrides(LOOKUP_AN, async () => {
     const mitLog = (n) => aktiverAusruf({ lookupLog: new Array(n).fill({}) });
-    assert.equal(await registry.elevenLabsLookupAvailableFor(aktiverAusruf()), true);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(1)), true);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(2)), false);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(3)), false);
+    for (const n of [0, 1, 2, 3, 4, 50]) {
+      assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(n)), true, `${n} bisherige Suchen`);
+    }
   });
 });
 
