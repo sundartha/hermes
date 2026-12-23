@@ -5,7 +5,7 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HTTP_OK = 200;
@@ -125,8 +125,7 @@ function twoLanguageTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [MCP_TENANT_DE, MCP_TENANT_EN]) {
-    registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { country: tenant.country });
+    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

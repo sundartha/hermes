@@ -181,7 +181,8 @@ function assertKlingelAntwortGeliefert(ergebnis) {
 function assertFristAbgelaufen(ergebnis) {
   assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
   assert.equal(ergebnis.body.status, "timeout", `ohne Antwort endet das Warten auf die Klingel-Rueckfrage wie heute mit timeout (${ergebnis.text})`);
-  assert.equal(ergebnis.body.answer, FRIST_TIMEOUT_TEXT, `ohne Antwort kommt der heutige Text bei Fristablauf (${ergebnis.text})`);
+  assert.ok(ergebnis.body.answer.includes(FRIST_TIMEOUT_TEXT), `ohne Antwort kommt der Text bei Fristablauf (${ergebnis.text})`);
+  assert.ok(ergebnis.body.answer.includes(KLINGEL_FRAGE), `der Agent erfaehrt, welche Klingelfrage unbeantwortet blieb (${ergebnis.text})`);
 }
 
 function assertWieHeuteAbgelehnt(ergebnis) {

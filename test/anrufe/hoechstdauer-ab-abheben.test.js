@@ -235,6 +235,7 @@ test("Ausgehend: Waehlen bei t0, call.answered bei t0+60 s, Auflegen bei t0+121 
   assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
   const zeile = await abgehobenUnd(t, callId);
   pruefeFristAbAbheben(zeile, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
+  await agentAngewaehlt(t, callId);
   await uhrVorstellen(umgebung.srv, GESPRAECH_61_S * MS_JE_SEKUNDE);
   assert.equal((await telnyxEreignis(callId, "call.hangup")).status, HTTP_OK);
   const [buchung, ...weitere] = await umgebung.srv.warteBis(t, async () => {

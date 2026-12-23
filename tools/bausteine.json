@@ -327,11 +327,7 @@
       "baustein": "telefonie",
       "zweck": "Telefonie-Anbieter: Telnyx-Adapter und Ports.",
       "quellen": ["src/telephony/"],
-      "eingaenge": [
-        "src/telephony/call-control-ereignis.ts",
-        "src/telephony/directives.ts",
-        "src/telephony/registry.ts"
-      ],
+      "eingaenge": ["src/telephony/registry.ts"],
       "innereien": [
         {
           "pfad": "src/telephony/adapters/",

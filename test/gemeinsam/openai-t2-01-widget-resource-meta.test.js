@@ -12,7 +12,7 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { widgetHtml } from "../../src/ui/widget-catalog.ts";
 import { chatgptEgressStand } from "../../src/ui/registry.ts";
@@ -118,8 +118,7 @@ function twoTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [TENANT_DE, TENANT_EN]) {
-    registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { country: tenant.country });
+    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

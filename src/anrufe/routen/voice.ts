@@ -6,8 +6,8 @@ import { normNum } from "../../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../begriffe/anrufe.ts";
-import { say as sayD, hangup as hangupD } from "../../telephony/directives.ts";
-import type { VoiceProfile } from "../../telephony/directives.ts";
+import { say as sayD, hangup as hangupD } from "../../telephony/registry.ts";
+import type { VoiceProfile } from "../../telephony/registry.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
 import { callFailureReason } from "../../begriffe/failure-reason.ts";
@@ -35,7 +35,7 @@ import {
   rueckfallEntscheidungFuer,
   rueckfallQuelleFuerLog,
 } from "../inbound-rueckfall.ts";
-import { CALL_CONTROL_EREIGNIS } from "../../telephony/call-control-ereignis.ts";
+import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";

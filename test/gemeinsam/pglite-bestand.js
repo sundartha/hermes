@@ -171,6 +171,16 @@ async function leseKalender(speicher, mandanten) {
   return Object.fromEntries(eintraege);
 }
 
+const STAMMDATEN_DER_KUNDENZEILE = Object.freeze(["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"]);
+
+function stammdatenVon(kunde) {
+  return Object.fromEntries(STAMMDATEN_DER_KUNDENZEILE.filter((feld) => !fehlt(kunde[feld])).map((feld) => [feld, kunde[feld]]));
+}
+
+async function leseMandanten(speicher, mandanten) {
+  return Promise.all(mandanten.map(async (mandant) => ({ ...mandant, ...stammdatenVon(await speicher.kunde(mandant.id)) })));
+}
+
 async function leseEinstellungen(speicher, mandanten) {
   const eintraege = await Promise.all(mandanten.map(async ({ id }) => [id, (await speicher.kunde(id)).settings]));
   return Object.fromEntries(eintraege);
@@ -224,7 +234,8 @@ export async function leseBestand(abzug) {
     const outageAlerts = await markenLesen(abzug);
     const settings = await leseEinstellungen(speicher, zustand.tenants);
     const profiles = await leseProfile(abzug);
-    const gelesen = Object.entries({ ...zustand, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    const tenants = await leseMandanten(speicher, zustand.tenants);
+    const gelesen = Object.entries({ ...zustand, tenants, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
     gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);

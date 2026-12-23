@@ -217,6 +217,10 @@ Clarifie la demande, résous-la directement si possible, sinon prends un message
       inbound: "[L'appelant est en ligne. Salue-le.]",
     },
     silentTurn: "[Il n'y a pas eu de réponse.]",
+    openingQuestionNotice: (questions: string[]) =>
+      `[Ce qui suit concerne uniquement la question posée d'avance à la personne que tu représentes : ` +
+      `${questions.map((question) => `"${question}"`).join(" ")} Ce n'est pas la réponse à une autre ` +
+      `question de ta part. Une autre question n'est pas encore posée ; appelle de nouveau get_consult pour cela.] `,
     consultDeclined:
       "Une question de clarification n'est pas possible maintenant. Décide dans le cadre de " +
       "ton mandat ou consigne la demande via take_message.",

@@ -28,7 +28,7 @@ test("registerTenant: idpSubject round-trippt durch pg flush + hydrate (pglite)"
   assert.equal(await reborn.mandantZuAnmeldung(SUB_X), ID_X);
 });
 
-test("registerTenant: complete-if-absent ergaenzt Namen, laesst Status/idpSubject unberuehrt", () => {
+test("registerTenant: bei einem bestehenden Mandanten setzt es keinen Namen in den Speicher und laesst Status/idpSubject unberuehrt", () => {
   const s = seedState({
     tenants: [{ id: ID_X, status: "suspended", idpSubject: SUB_X }],
   });
@@ -36,7 +36,7 @@ test("registerTenant: complete-if-absent ergaenzt Namen, laesst Status/idpSubjec
   const matches = s.tenants.filter((t) => t.idpSubject === SUB_X);
   assert.equal(matches.length, 1);
   const t = matches[0];
-  assert.equal(t.ownerName, "Maria M");
+  assert.equal("ownerName" in t, false, "den Namen eines bestehenden Kunden schreibt das Onboarding in die Kundenzeile");
   assert.equal(t.status, "suspended");
   assert.equal(t.idpSubject, SUB_X);
 });

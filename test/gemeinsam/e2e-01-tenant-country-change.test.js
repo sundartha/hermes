@@ -19,13 +19,13 @@ async function setup() {
 
   const s = store.load();
   ops.registerTenant(s, TENANT_ID, { firstName: "E2E", lastName: "Eins" });
-  ops.setTenantGeo(s, TENANT_ID, { country: "DE" });
   const tenant = s.tenants.find((t) => t.id === TENANT_ID);
   tenant.status = "active";
   tenant.idpSubject = SUB;
 
   await accounts.upsertOnFirstLogin({ sub: SUB, email: `${SUB}@kunde.de` });
   await accounts.setStatus(TENANT_ID, "active");
+  await store.setTenantGeo(TENANT_ID, { country: "DE" });
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT_ID, ttlSeconds: 3600 });
 
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
@@ -63,8 +63,7 @@ test("Land-Wechsel DE->US wird begruendet abgelehnt statt still verschluckt (ex 
     });
     const json = await res.json();
 
-    const s = srv.store.load();
-    const geo = ops.tenantGeo(s, TENANT_ID);
+    const geo = { country: (await srv.store.kunde(TENANT_ID)).country };
     assert.ok(
       res.status >= 400 && typeof json.error === "string",
       `SOLL: Land-Wechsel muss mit einem Fehler abgelehnt werden - gemessen: HTTP ${res.status}, ` +

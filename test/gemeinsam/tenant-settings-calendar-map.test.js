@@ -11,7 +11,6 @@ import {
   demoCalendar,
 } from "../../src/store.js";
 
-const TENANT_A = "alex";
 const TENANT_B = "maria";
 
 async function speicherMitMandantB() {

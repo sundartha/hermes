@@ -96,10 +96,10 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
   if (plattform[0].anzahl >= plattformHoechstens) return { ok: false, grund: "plattform" };
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
-  const kunde = ergaenzung && (await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung }));
+  if (ergaenzung) await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung });
   await nummerEinfuegen(client, tenantId, number);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
-  return { ok: true, ...(job && { job }), ...(kunde && { kunde }) };
+  return { ok: true, ...(job && { job }) };
 }
 
 function neuerMandant({ tenantId, idpSubject, ergaenzung }) {
@@ -118,7 +118,6 @@ async function anmelden(client, optionen, { zeile, eingabe }) {
   const login = idpSubject ? [idpSubject] : [];
   const { rows } = await client.query(anmeldeVermerkSql(idpSubject ? LOGIN_SETZEN : ""), [tenantId, ...vermerk, ...login]);
   const kunde = {
-    ...gebucht.kunde,
     idpSubject: rows[0].idp_subject,
     numberProvisionSkipReason: rows[0].number_provision_skip_reason,
     numberProvisionSkipAt: rows[0].number_provision_skip_at,
