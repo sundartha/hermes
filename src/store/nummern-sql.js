@@ -6,8 +6,9 @@ import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
+import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 
-const FEHLER = "[pg] nummernkauf fehlgeschlagen:";
+const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 const SPERRE_SQL = `SELECT id FROM tenant WHERE id = $1 FOR UPDATE`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
 const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
@@ -198,9 +199,14 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ einreihen, runner, zeileZuNummer, belegSql, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+  const schreiben = (arbeit) => einreihen((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit) =>
-    einreihen((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
+    schreiben((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
+  const nummerAendern = async (tenantId, sql, werte) => {
+    const { rows } = await schreiben((client) => imMandanten(client, tenantId, () => client.query(sql, werte)));
+    return rows[0] ? zeileZuNummer(rows[0]) : null;
+  };
   return {
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
@@ -215,8 +221,13 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
     auftragUebernehmen: async (eingabe) =>
       (await runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
     nummerEntfernen: ({ tenantId, numberId }) =>
-      einreihen((client) => imMandanten(client, tenantId, () => client.query(NUMMER_ENTFERNEN_SQL, [tenantId, numberId]))),
+      schreiben((client) => imMandanten(client, tenantId, () => client.query(NUMMER_ENTFERNEN_SQL, [tenantId, numberId]))),
     auftragEntfernen: ({ tenantId, jobId }) =>
-      einreihen((client) => imMandanten(client, tenantId, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
+      schreiben((client) => imMandanten(client, tenantId, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
+    trunkBelegSetzen: async ({ tenantId, numberId, nowIso, zugangFp }) => {
+      if (!nowIso || !zugangFp) throw new Error("trunkBelegSetzen: nowIso und zugangFp sind Pflicht");
+      return nummerAendern(tenantId, belegSql.setzen, [tenantId, numberId, nowIso, zugangFp]);
+    },
+    trunkBelegLoeschen: ({ tenantId, numberId }) => nummerAendern(tenantId, belegSql.loeschen, [tenantId, numberId]),
   };
 }

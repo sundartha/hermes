@@ -1,21 +1,17 @@
-import { POOL_GRENZEN } from "../utils/pg-pool.ts";
-import { innerhalbFrist } from "./einstellungen-sql.js";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { KONTEXT_SQL } from "./offene-auftraege-sql.js";
 import { committeteNeuanlageBehalten } from "./nummern-neuanlage-sql.ts";
+import { FRIST_ABGELAUFEN, innerhalbSchreibfrist, type Verwerfen } from "./schreibfrist.ts";
 import type { Auftrag, AuftraegeSchreiber, Geschrieben as GeschriebenerAuftrag } from "./auftraege-schreiber-sql.ts";
 import type { MandantAnleger } from "./mandant-anlegen-sql.ts";
 import type { Geschrieben as GeschriebeneNummer, Nummer, NummernSchreiber, Versuch } from "./nummern-schreiber-sql.ts";
 import type { Mandant } from "./zustand/mandant.ts";
 
-const FRIST_ABGELAUFEN = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const NEUANLAGE_ZURUECKGENOMMEN = "[pg] gezieltes Schreiben der Nummern: Neuanlage zurueckgenommen";
 const NOCH_OFFEN = "[pg] gezieltes Schreiben der Nummern: noch ungeschrieben bei tenant=";
 const NACHSCHREIBEN_FEHLGESCHLAGEN = "[pg] Nummern nachschreiben fehlgeschlagen tenant=";
 const ZEILE_BEGINNEN = "SAVEPOINT nummern_zeile";
 const ZEILE_VERWERFEN = "ROLLBACK TO SAVEPOINT nummern_zeile";
-
-type Verwerfen = (fehler: Error) => void;
 
 interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: { id: string }[] }>;
@@ -93,16 +89,6 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
     nummernSchreiber.bestaetigen(geschrieben.nummern);
     auftraegeSchreiber.bestaetigen(geschrieben.auftraege);
     ersteAblehnungMelden(ablehnungen);
-  }
-
-  async function innerhalbSchreibfrist(lauf: Promise<void>, verwerfen?: Verwerfen): Promise<void> {
-    const abgelaufen = new Error(FRIST_ABGELAUFEN);
-    const rechtzeitig: unknown = await innerhalbFrist(
-      lauf.then(() => true),
-      POOL_GRENZEN.flushStatementTimeoutMs,
-      () => verwerfen?.(abgelaufen),
-    );
-    if (!rechtzeitig) throw abgelaufen;
   }
 
   function schreiben(tenantId: string, waehle: () => Zustand): Promise<void> {
