@@ -8,7 +8,7 @@ import {
   OWNER_TEST_NUMBER,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { incomingAnchors } from "../../src/telephony/webhook-idempotenz.ts";
+import { incomingAnchors } from "../../src/anrufe/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;

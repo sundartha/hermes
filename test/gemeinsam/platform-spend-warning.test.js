@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
+import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const VALID_TO = "+491711234567";
@@ -45,7 +45,7 @@ test("T19: erreicht der Kunde das Stundenlimit, nennt der Audit-Zusatz den Anfra
 });
 
 test("T20: ist der Kunde bei den Leitungsplaetzen voll, nennt der Audit-Zusatz Mandant und Anfragenden", async () => {
-  const { leitungsplatzAblehnung } = await import("../../src/telephony/outbound-gates.ts");
+  const { leitungsplatzAblehnung } = await import("../../src/anrufe/eingang.ts");
   const { LEITUNGSPLATZ_ENTSCHEIDUNG } = await import("../../src/store.js");
   const ergebnis = leitungsplatzAblehnung({ ctx: baseCtx(), entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL });
   assert.equal(ergebnis.status, 429);

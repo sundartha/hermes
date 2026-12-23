@@ -410,15 +410,6 @@ export function attachNumberRegistration(
   return number;
 }
 
-const INBOUND_TRUNK_BELEG_FELDER: readonly ("elInboundTrunkBelegtAt" | "elInboundTrunkZugangFp")[] = Object.freeze([
-  "elInboundTrunkBelegtAt",
-  "elInboundTrunkZugangFp",
-]);
-
-function hatInboundTrunkBeleg(number: Nummernsatz): boolean {
-  return INBOUND_TRUNK_BELEG_FELDER.some((feld) => number[feld] !== undefined && number[feld] !== null);
-}
-
 export function markNumberElInboundTrunkBelegt(
   state: MitNummern,
   numberId: string,
@@ -430,17 +421,6 @@ export function markNumberElInboundTrunkBelegt(
   if (number.elInboundTrunkZugangFp === zugangFp && number.elInboundTrunkBelegtAt) return { number, changed: false };
   number.elInboundTrunkBelegtAt = nowIso;
   number.elInboundTrunkZugangFp = zugangFp;
-  return { number, changed: true };
-}
-
-export function clearNumberElInboundTrunkBeleg(
-  state: MitNummern,
-  numberId: string,
-): { number: Nummernsatz | null; changed: boolean } {
-  const number = findNumber(state, numberId);
-  if (!number || !hatInboundTrunkBeleg(number)) return { number, changed: false };
-  delete number.elInboundTrunkBelegtAt;
-  delete number.elInboundTrunkZugangFp;
   return { number, changed: true };
 }
 
