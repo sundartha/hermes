@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -132,25 +134,25 @@ const GESTRICHENE_EINGAENGE = [
 ];
 
 const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
-  "src/elevenlabs/inbound-bridges.ts",
-  "src/elevenlabs/inbound-rueckfall.ts",
-  "src/elevenlabs/inbound-uebergabe-gescheitert.ts",
-  "src/telephony/alert-sms.ts",
-  "src/telephony/call-finish.ts",
-  "src/telephony/call-lifecycle.ts",
-  "src/telephony/call-termination.ts",
-  "src/telephony/fristen-lauf.ts",
-  "src/telephony/inbound-path.ts",
-  "src/telephony/outage-report.ts",
-  "src/telephony/outbound-gates.ts",
-  "src/telephony/reattach.ts",
-  "src/telephony/webhook-idempotenz.ts",
+  "src/anrufe/inbound-bridges.ts",
+  "src/anrufe/inbound-rueckfall.ts",
+  "src/anrufe/inbound-uebergabe-gescheitert.ts",
+  "src/anrufe/alert-sms.ts",
+  "src/anrufe/call-finish.ts",
+  "src/anrufe/call-lifecycle.ts",
+  "src/anrufe/call-termination.ts",
+  "src/anrufe/fristen-lauf.ts",
+  "src/anrufe/inbound-path.ts",
+  "src/anrufe/outage-report.ts",
+  "src/anrufe/outbound-gates.ts",
+  "src/anrufe/reattach.ts",
+  "src/anrufe/webhook-idempotenz.ts",
 ];
 
 const REST_DES_SPRACHAGENTEN = ["src/llm/", "src/tts/", "src/research/", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
 
 const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
-const ANRUFABSCHLUSS = "src/telephony/anruf-abschluss.ts";
+const ANRUFABSCHLUSS = "src/anrufe/anruf-abschluss.ts";
 
 const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js", "src/routes/stripe-webhook.ts"];
 
@@ -545,8 +547,8 @@ test("Anrufe-Eingang: die Init-Route exportiert ELEVENLABS_INIT_PATH und INIT_TO
 const INIT_ROUTE = "src/anrufe/routen/webhooks-elevenlabs-init.ts";
 const QUELLE_DER_WEITERLEITUNG = "/^(\\.\\.\\/)+begriffe\\/anrufe\\.ts$/";
 const FRUEHERE_ORTE_DER_KONSTANTEN = [
-  "src/telephony/inbound-path.ts",
-  "src/elevenlabs/inbound-rueckfall.ts",
+  "src/anrufe/inbound-path.ts",
+  "src/anrufe/inbound-rueckfall.ts",
 ];
 const NAMEN_DER_KONSTANTEN = `/^(${KONSTANTEN_UMZUG.join("|")})$/`;
 const DEFINIERT = "definiert";
@@ -819,4 +821,141 @@ test(`Anrufe-Eingang: ${WAEHLENDE_ROUTE} darf Anrufe starten`, async () => {
     "export const a = (anbieter) => [anbieter.originateCall(), anbieter.originateElevenLabsCall()];\n",
   );
   assert.deepEqual(gefunden.map(({ message }) => message), [], "die Anrufroute ist der eine erlaubte Ort");
+});
+
+const ANRUFE_ORDNER = "src/anrufe/";
+const UEBRIGE_ANRUFDATEIEN = [
+  ...["call-duration", "callee-is-owner", "diagnostic-retention", "turn-budget"].map((name) => ({ frueher: `src/${name}.ts`, name })),
+  ...[
+    "inbound-bridges",
+    "inbound-fristen",
+    "inbound-rueckfall",
+    "inbound-uebergabe-gescheitert",
+    "outbound-weg",
+    "vorspann-ablauf",
+    "vorspann-ablauf-typen",
+    "vorspann-bruecke",
+    "vorspann-fristen",
+    "vorspann-ohne-zustand",
+  ].map((name) => ({ frueher: `src/elevenlabs/${name}.ts`, name })),
+  ...[
+    "alert-sms",
+    "anruf-abgleich",
+    "anruf-abschluss",
+    "anruf-fristen",
+    "anruf-vorlauf",
+    "antwortdauer",
+    "call-dedup",
+    "call-finish",
+    "call-lifecycle",
+    "call-termination",
+    "ende-anspruch",
+    "ergebnis-zustand",
+    "fristen-lauf",
+    "gates-bestanden",
+    "inbound-path",
+    "outage-classes",
+    "outage-detection",
+    "outage-report",
+    "outbound-config-soll",
+    "outbound-gates",
+    "reattach",
+    "sprechpfad",
+    "vorfall-koerper",
+    "webhook-idempotenz",
+  ].map((name) => ({ frueher: `src/telephony/${name}.ts`, name })),
+].map(({ frueher, name }) => ({ frueher, jetzt: `${ANRUFE_ORDNER}${name}.ts` }));
+const VORFALL_KOERPER = `${ANRUFE_ORDNER}vorfall-koerper.ts`;
+const TORE_VOR_DEM_ANRUF = `${ANRUFE_ORDNER}outbound-gates.ts`;
+const FRISTEN_LAUF = `${ANRUFE_ORDNER}fristen-lauf.ts`;
+const AUSFALL_WAECHTER = `${ANRUFE_ORDNER}outage-report.ts`;
+const PREISDRIFT_WACHE = "src/billing/price-drift-watch.ts";
+const SERVER = "src/server.js";
+const PFLICHT_AUSFALL = "server-baut-ausfall-meldung";
+const TESTREGEL = "tests-nur-ueber-eingaenge";
+
+test("Anrufe-Eingang: die 38 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
+  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 38, "der Plan nennt 38 Dateien");
+  const fehlen = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
+  assert.deepEqual(fehlen, [], `diese Dateien fehlen noch unter ${ANRUFE_ORDNER}: ${fehlen.join(", ")}`);
+  const frueher = UEBRIGE_ANRUFDATEIEN.map(({ frueher }) => frueher).filter(vorhanden);
+  assert.deepEqual(frueher, [], `diese Dateien liegen noch am früheren Ort: ${frueher.join(", ")}`);
+});
+
+test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und leitet nicht mehr nach src/telephony/ weiter", () => {
+  assert.ok(vorhanden(VORFALL_KOERPER), `${VORFALL_KOERPER} fehlt`);
+  const weiter = importZiele([VORFALL_KOERPER])
+    .filter(({ nach }) => nach.startsWith("src/telephony/") || nach.startsWith("src/elevenlabs/"))
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(weiter, [], `${VORFALL_KOERPER} baut den Vorfall selbst; gefunden: ${weiter.join(", ")}`);
+});
+
+test("Anrufe-Eingang: quellen von anrufe nennt nur noch src/anrufe/ und den Rest des Sprachagenten", () => {
+  assert.deepEqual(
+    anrufe.quellen.toSorted(),
+    [ANRUFE_ORDNER, ...REST_DES_SPRACHAGENTEN].toSorted(),
+    "alle übrigen Anrufdateien gehören über den Ordner src/anrufe/ zu anrufe",
+  );
+  const falsch = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => bausteinVon(pfad) !== ANRUFE);
+  assert.deepEqual(falsch, [], `diese Dateien gehören nicht zu anrufe: ${falsch.join(", ")}`);
+});
+
+test("Anrufe-Eingang: importiert ein neuer Test src/anrufe/outbound-gates.ts direkt, ist die Architekturprüfung rot", () => {
+  assert.ok(vorhanden(TORE_VOR_DEM_ANRUF), `${TORE_VOR_DEM_ANRUF} fehlt, dann prüft dieser Test nichts`);
+  const { forbidden } = createRequire(import.meta.url)("../../.dependency-cruiser.cjs");
+  const regel = forbidden.find(({ name }) => name === TESTREGEL);
+  const erlaubt = regel.to.pathNot.map((muster) => new RegExp(muster));
+  assert.deepEqual(
+    erlaubt.filter((muster) => muster.test(TORE_VOR_DEM_ANRUF)).map(String),
+    [],
+    `${TESTREGEL} lässt ${TORE_VOR_DEM_ANRUF} durch; Tests prüfen die Tore über ${EINGANG} oder die Route`,
+  );
+});
+
+test("Anrufe-Eingang: Date.now() oder eine modulweite Map in src/anrufe/fristen-lauf.ts meldet ESLint", async () => {
+  assert.ok(vorhanden(FRISTEN_LAUF), `${FRISTEN_LAUF} fehlt, dann prüft dieser Test nichts`);
+  const quelltext = "export const jetzt = () => Date.now();\nconst offen = new Map();\nexport const merke = (schluessel) => offen.set(schluessel, 1);\n";
+  const [ergebnis] = await new ESLint({ cwd: WURZEL }).lintText(quelltext, { filePath: join(WURZEL, FRISTEN_LAUF) });
+  const { messages } = ergebnis;
+  assert.ok(
+    messages.some(({ ruleId, message }) => ruleId === "no-restricted-properties" && message.startsWith("Uhr als Wert")),
+    `Date.now() in ${FRISTEN_LAUF} meldet ESLint; gemeldet: ${JSON.stringify(messages)}`,
+  );
+  assert.ok(
+    messages.some(({ ruleId }) => ruleId === REGEL_MODULWEITE_SAMMLUNG),
+    `new Map() auf Modulebene in ${FRISTEN_LAUF} meldet ESLint; gemeldet: ${JSON.stringify(messages)}`,
+  );
+});
+
+function pflichtBefunde(serverQuelltext) {
+  const ordner = mkdtempSync(join(tmpdir(), "anrufe-pflicht-"));
+  try {
+    for (const [pfad, inhalt] of [
+      [SERVER, serverQuelltext],
+      [AUSFALL_WAECHTER, "export const waechter = 1;\n"],
+      [PREISDRIFT_WACHE, "export const wache = 1;\n"],
+    ]) {
+      mkdirSync(dirname(join(ordner, pfad)), { recursive: true });
+      writeFileSync(join(ordner, pfad), inhalt);
+    }
+    const lauf = spawnSync(
+      join(WURZEL, "node_modules/.bin/depcruise"),
+      ["src", "--config", join(WURZEL, ".dependency-cruiser.cjs"), "--output-type", "json"],
+      { cwd: ordner, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
+    );
+    const { violations } = JSON.parse(lauf.stdout).summary;
+    return violations.map(({ rule }) => rule.name).filter((name) => name.startsWith("server-baut-"));
+  } finally {
+    rmSync(ordner, { recursive: true, force: true });
+  }
+}
+
+test("Anrufe-Eingang: importiert src/server.js den Ausfallwächter src/anrufe/outage-report.ts, ist die Pflichtregel erfüllt", () => {
+  const befund = pflichtBefunde('import "./anrufe/outage-report.ts";\nimport "./billing/price-drift-watch.ts";\n');
+  assert.deepEqual(befund, [], `die Pflichtregel zeigt auf ${AUSFALL_WAECHTER}, nicht ins Leere`);
+});
+
+test("Anrufe-Eingang: fehlt in src/server.js der Import des Ausfallwächters, ist die Architekturprüfung rot", () => {
+  const befund = pflichtBefunde('import "./billing/price-drift-watch.ts";\n');
+  assert.deepEqual(befund, [PFLICHT_AUSFALL], `ohne den Import von ${AUSFALL_WAECHTER} fehlt der Wächter im laufenden Dienst`);
 });

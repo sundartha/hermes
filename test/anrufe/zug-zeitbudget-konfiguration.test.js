@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, before } from "node:test";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, turnBudgetMs } from "../../src/turn-budget.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, turnBudgetMs } from "../../src/anrufe/turn-budget.ts";
 
 let config;
 before(async () => {

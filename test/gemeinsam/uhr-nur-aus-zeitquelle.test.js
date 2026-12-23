@@ -11,7 +11,7 @@ const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes/uhr-nur-aus-zeitquelle";
 const ZEITQUELLE = "src/utils/zeitquelle.ts";
 const PROBE_JS = "src/probe-uhr.js";
-const PROBE_TS = "src/call-duration.ts";
+const PROBE_TS = "src/anrufe/call-duration.ts";
 
 const eslint = new ESLint({ cwd: WURZEL });
 

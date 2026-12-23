@@ -129,6 +129,6 @@ test("ein Gate, das undefined wirft, endet trotzdem in der 503-Ablehnung", async
 });
 
 test("das Erzeugen des Nachweises von aussen wirft einen TypeError", async () => {
-  const { GatesBestanden } = await import("../../src/telephony/gates-bestanden.ts");
+  const { GatesBestanden } = await import("../../src/anrufe/gates-bestanden.ts");
   assert.throws(() => new GatesBestanden(), { name: "TypeError" });
 });

@@ -29,7 +29,7 @@ const VERSTOESSE = [
 
 const PROBEN = [
   "src/telephony/probe-uhr.js",
-  "src/telephony/alert-sms.ts",
+  "src/anrufe/alert-sms.ts",
   "src/elevenlabs/probe-uhr.js",
   "src/elevenlabs/vorspann-erzeugen.ts",
 ];
@@ -53,13 +53,13 @@ test("uhr-als-wert: ausserhalb der Anrufordner gilt die Regel nicht", async () =
 
 test("uhr-als-wert: die umgestellte Datei der Ziel-Sperre ist nicht mehr ausgenommen, process.env bleibt dort gesperrt", async () => {
   const [ergebnis] = await eslint.lintText("export const a = () => Date.now() + process.env.X;\n", {
-    filePath: resolve(WURZEL, "src/telephony/outbound-gates.ts"),
+    filePath: resolve(WURZEL, "src/anrufe/outbound-gates.ts"),
   });
   const ids = ergebnis.messages.map((meldung) => `${meldung.ruleId}:${/Uhr als Wert/.test(meldung.message)}`);
   assert.ok(ids.includes("no-restricted-properties:false"));
   assert.ok(
     ids.includes("no-restricted-properties:true"),
-    "src/telephony/outbound-gates.ts holt die Uhrzeit aus der Zeitquelle und steht nicht mehr im Bestand: Date.now() wird dort gemeldet",
+    "src/anrufe/outbound-gates.ts holt die Uhrzeit aus der Zeitquelle und steht nicht mehr im Bestand: Date.now() wird dort gemeldet",
   );
 });
 

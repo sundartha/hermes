@@ -12,7 +12,7 @@ import {
 import {
   turnBudgetMs,
   turnBudgetOverrun,
-} from "../../src/turn-budget.ts";
+} from "../../src/anrufe/turn-budget.ts";
 
 const PUBLIC_URL = "https://agent.test";
 const TOKEN = "ie7-token";

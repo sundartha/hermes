@@ -5,7 +5,7 @@ import { quelltexteUnter } from "../helpers.js";
 
 test("quelltexteUnter liest .ts-Quelldateien mit ihrem Text", () => {
   const dateien = new Map(quelltexteUnter("src/elevenlabs"));
-  const ts = dateien.get("src/elevenlabs/inbound-bridges.ts");
+  const ts = dateien.get("src/anrufe/inbound-bridges.ts");
   assert.equal(typeof ts, "string");
   assert.match(ts, /umleitenOderAuflegen/);
 });

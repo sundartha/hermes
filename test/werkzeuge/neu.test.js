@@ -16,7 +16,7 @@ const FACHDATEI = "src/billing/probe-abruf.ts";
 const TEST = "test/rueckfrage/probe-test.test.js";
 const FESTE_FACHLOGIK = {
   rueckfrage: ["^src/consult/question\\.[jt]s$"],
-  anrufe: ["^src/telephony/anruf-fristen\\.[jt]s$"],
+  anrufe: ["^src/anrufe/anruf-fristen\\.[jt]s$"],
 };
 const ALLE = [ROUTE, FACHDATEI, TEST];
 const EXIT_OK = 0;

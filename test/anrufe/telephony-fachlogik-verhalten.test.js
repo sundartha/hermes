@@ -16,7 +16,7 @@ import {
   startRejectionReason,
 } from "../../src/begriffe/failure-reason.ts";
 import { ANSWERED_BY, classifyAnsweredBy, parseAnsweredBy } from "../../src/telephony/answered-by.ts";
-import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/telephony/call-dedup.ts";
+import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/anrufe/call-dedup.ts";
 
 function tabelle(name, faelle, fn) {
   for (const [eingabe, erwartet] of faelle) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calleeIsOwner, ownerSelfCallGranted } from "../../src/callee-is-owner.ts";
+import { calleeIsOwner, ownerSelfCallGranted } from "../../src/anrufe/callee-is-owner.ts";
 import { createCall } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedState } from "../helpers.js";
