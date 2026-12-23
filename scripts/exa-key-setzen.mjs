@@ -184,10 +184,7 @@ async function haupt(argv) {
       : "leere Zeile befuellt"
     : "Zeile angehaengt";
   console.log(`${LOG} EXA_API_KEY gesetzt (${maskiert(key)}) in ${datei} - ${wie}.`);
-  console.log(
-    `${LOG} Naechster Schritt: Serverstart nach .fortschritt.md, Abschnitt` +
-      ` "BEREIT ZUM ANRUF" (LOOKUP_ENABLED=true reist dort am Startkommando mit).`,
-  );
+  console.log(`${LOG} Naechster Schritt: Server neu starten, dann ist das Nachschlagen aktiv.`);
   return 0;
 }
 

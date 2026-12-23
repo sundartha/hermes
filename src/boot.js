@@ -358,11 +358,7 @@ function researchProbeLine(research) {
 }
 
 function lookupProbeLine(research) {
-  return probeLine(
-    "In-Call-Nachschlag",
-    envFlagState("LOOKUP_ENABLED", research.lookupEnabled),
-    `EXA_API_KEY ${research.exaApiKey ? "gesetzt" : "fehlt"}`,
-  );
+  return `In-Call-Nachschlag: ${research.exaApiKey ? "AKTIV (EXA_API_KEY gesetzt)" : "aus (EXA_API_KEY fehlt)"}`;
 }
 
 function consultProbeLine(tenancy) {
