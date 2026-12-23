@@ -205,7 +205,8 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
   operator.post("/api/onboard/retry", async (req, res) => {
     const { tenantId } = pruefeKoerper(res, { schema: RETRY_KOERPER }, req.body);
     if (!requireValidTenantId(res, tenantId)) return;
-    if (!store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN)) {
+    const aktiv = await Promise.resolve(store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN)).catch(() => false);
+    if (!aktiv) {
       audit("onboard_retry_denied", req, `tenant=${tenantId} grund=kein_aktiver_subscriber`);
       return antworteFehler(res, HTTP_FORBIDDEN, "no_verified_subscriber");
     }

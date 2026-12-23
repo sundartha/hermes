@@ -3,7 +3,7 @@ import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
 import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../begriffe/mandant.ts";
+import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER } from "../begriffe/mandant.ts";
 import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emptyUsage } from "./leerzustaende.js";
@@ -829,11 +829,6 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
   };
 }
 
-function suspendierungSchreiben(mandant, tenantId, changed) {
-  if (changed || mandant.nichtBestaetigt(tenantId, "suspendedAt"))
-    return mandant.schreibenPflicht(tenantId, ["suspendedAt"]);
-}
-
 function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
   const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
@@ -844,27 +839,28 @@ function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
 
-    setKycLevel(tenantId, level) {
-      const tenant = ops.setKycLevel(requireState(), tenantId, level);
-      mandant.schreiben(tenantId, ["kycLevel"]);
-      return tenant;
+    async setKycLevel(tenantId, level) {
+      if (!KYC_ORDER.includes(level)) throw new Error(`setKycLevel: unbekannte KYC-Stufe ${level}`);
+      const zeile = await mandant.direktSchreiben(tenantId, { kycLevel: level });
+      inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
+      return ops.findTenant(requireState(), tenantId);
     },
-    kycReached: (tenantId, minLevel) => ops.kycReached(requireState(), tenantId, minLevel),
+    kycReached: async (tenantId, minLevel) => (await mandant.sperreLesen(tenantId)).kycReached(minLevel),
 
-    tenantActiveSubscriber: (tenantId, minLevel) =>
-      ops.tenantActiveSubscriber(requireState(), tenantId, minLevel),
-    tenantInactive: (tenantId) => ops.tenantInactive(requireState(), tenantId),
+    tenantActiveSubscriber: async (tenantId, minLevel) =>
+      (await mandant.sperreLesen(tenantId)).activeSubscriber(minLevel),
+    tenantInactive: async (tenantId) => (await mandant.sperreLesen(tenantId)).inactive(),
 
-    setSuspendedAtIfAbsent(tenantId) {
-      const { changed } = ops.setSuspendedAtIfAbsent(requireState(), tenantId, jetztDatum().toISOString());
-      return suspendierungSchreiben(mandant, tenantId, changed);
+    async setSuspendedAtIfAbsent(tenantId) {
+      const zeile = await mandant.suspendierungSetzenFallsLeer(tenantId, jetztDatum().toISOString());
+      if (zeile) inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
     },
-    clearSuspendedAt(tenantId) {
-      const { changed } = ops.clearSuspendedAt(requireState(), tenantId);
-      return suspendierungSchreiben(mandant, tenantId, changed);
+    async clearSuspendedAt(tenantId) {
+      const zeile = await mandant.suspendierungAufheben(tenantId);
+      if (zeile) inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
     },
 
-    tenantSuspendedAt: (tenantId) => ops.tenantSuspendedAt(requireState(), tenantId),
+    tenantSuspendedAt: async (tenantId) => (await mandant.sperreLesen(tenantId)).suspendedAt(),
   };
 }
 
