@@ -34,7 +34,7 @@ test("nummern: jede Bereichsfunktion liefert ein Promise mit Argumenten und Erge
   const funktionen = speicherBereiche(speicher).nummern;
   assert.deepEqual(
     Object.keys(funktionen).sort(),
-    [...NUMMERN.map(([name]) => name), "nummernsicht", "aktiveNummern", "trunkBelegSetzen", "trunkBelegLoeschen", "freigabeBild", "nummerBelegt", "nummerFreigeben"].sort(),
+    [...NUMMERN.map(([name]) => name), "nummernsicht", "aktiveNummern", "trunkBelegSetzen", "trunkBelegLoeschen", "registrierungEintragen", "freigabeBild", "nummerBelegt", "nummerFreigeben"].sort(),
   );
   for (const [name, args, ergebnis] of NUMMERN) {
     const antwort = funktionen[name](...args);

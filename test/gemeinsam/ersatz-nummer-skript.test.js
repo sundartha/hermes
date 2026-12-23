@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -10,8 +10,9 @@ import { BASE_ENV, startIdp, startServer, mcpPost, toolCall, readToolResult } fr
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { makePgStoreMitSperre } from "../pg-helpers.js";
+import { makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ALT = "+17067101188";
@@ -20,6 +21,7 @@ const OWNER_SUB = "owner-sub-1";
 const FREMD = "+12025550177";
 const FREMD_MANDANT = "fremd-a";
 const SKRIPT_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const GLEICHZEITIGE_FAELLE = 12;
 
 const NUMMERN_SQL = "SELECT id, e164, tenant_id, provider, status FROM number ORDER BY created_at, id";
@@ -31,6 +33,8 @@ const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) V
 const AUFTRAG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at)
   VALUES ($1, $2, $3, $4, 'done', $5, 1, now())`;
 const STATUS_SQL = "UPDATE number SET status = $2 WHERE id = $1";
+const RUFNUMMER_FREIGEBEN_SQL = "UPDATE number SET status = 'released' WHERE e164 = $1";
+const SPERREN_SQL = ["tenant", "number", "provisioning_job"].map((tabelle) => `SELECT id FROM ${tabelle} FOR UPDATE`);
 
 function verwaltungsAdresse(db) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -149,6 +153,90 @@ async function mitErsatz(t) {
   return db;
 }
 
+async function waehrendAndererAenderung(t, db, { laeufe, aenderung }) {
+  const sperren = await sperrAenderungen(t, db.adresse);
+  const beendet = new EventEmitter();
+  let fertige = 0;
+  const andere = new pg.Client({ connectionString: verwaltungsAdresse(db) });
+  await andere.connect();
+  try {
+    await andere.query("BEGIN");
+    for (const anweisung of SPERREN_SQL) await andere.query(anweisung);
+    const ergebnisse = Promise.all(
+      laeufe.map((argumente) =>
+        skript(db, ...argumente).finally(() => {
+          fertige += 1;
+          beendet.emit("aenderung");
+        }),
+      ),
+    );
+    ergebnisse.catch(() => {});
+    await warteBis(t, { quellen: [sperren, beendet] }, async () => {
+      const { sitzungen } = await sperren.lesen();
+      return fertige > 0 || sitzungen.filter(({ wartet }) => wartet).length === laeufe.length;
+    });
+    assert.equal(fertige, 0, "das Skript wartet auf die laufende Aenderung");
+    if (aenderung) await andere.query(...aenderung);
+    await andere.query("COMMIT");
+    return await ergebnisse;
+  } finally {
+    await andere.end();
+  }
+}
+
+function gleichzeitig() {
+  test("ersatz: wird die alte Nummer freigegeben, waehrend das Skript laeuft, bricht es mit Grund ab und traegt weder Nummer noch Spur ein", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const [lauf] = await waehrendAndererAenderung(t, db, {
+      laeufe: [[NEU, "telnyx", "--ersetzt", ALT]],
+      aenderung: [RUFNUMMER_FREIGEBEN_SQL, [ALT]],
+    });
+    const { numbers, provisioningJobs } = await zustand(db);
+    assert.deepEqual(numbers.map(({ e164, status }) => ({ e164, status })), [{ e164: ALT, status: "released" }]);
+    assert.deepEqual(provisioningJobs, []);
+    assert.equal(lauf.status, 1, lauf.stdout);
+    assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
+  });
+
+  test("ersatz: ersetzen zwei Laeufe dieselbe alte Nummer gleichzeitig durch verschiedene neue, gewinnt einer, der andere nennt den Grund und traegt nichts ein", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const neue = [NEU, FREMD];
+    const laeufe = await waehrendAndererAenderung(t, db, { laeufe: neue.map((e164) => [e164, "telnyx", "--ersetzt", ALT]) });
+    assert.deepEqual(laeufe.map(({ status }) => status).sort(), [0, 1]);
+    const gewinner = laeufe.findIndex(({ status }) => status === 0);
+    assert.match(laeufe[1 - gewinner].stderr, /andere_ersatz_spur/);
+    const state = await zustand(db);
+    assert.deepEqual(state.numbers.map(({ e164 }) => e164).sort(), [ALT, neue[gewinner]].sort());
+    assert.deepEqual(tauschSpuren(state).map(({ numberId }) => numberId), [state.numbers.find(({ e164 }) => e164 === neue[gewinner]).id]);
+  });
+
+  test("ersatz: laeuft derselbe Ersatz zweimal gleichzeitig, melden beide Erfolg und es gibt eine neue Nummer mit einer Spur", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    const argumente = [NEU, "telnyx", "--ersetzt", ALT];
+    const laeufe = await waehrendAndererAenderung(t, db, { laeufe: [argumente, argumente] });
+    assert.deepEqual(laeufe.map(({ status }) => status), [0, 0], laeufe.map(({ stderr }) => stderr).join(""));
+    const state = await zustand(db);
+    assert.deepEqual(state.numbers.map(({ e164 }) => e164).sort(), [ALT, NEU].sort());
+    assert.equal(tauschSpuren(state).length, 1);
+  });
+
+  test("rueckbau: wird die alte Nummer freigegeben, waehrend das Skript laeuft, bricht es mit Grund ab und die Spur bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const db = await mitErsatz(t);
+    if (!db) return;
+    const spuren = tauschSpuren(await zustand(db));
+    const [lauf] = await waehrendAndererAenderung(t, db, {
+      laeufe: [[NEU, "telnyx", "--rueckbau", ALT]],
+      aenderung: [RUFNUMMER_FREIGEBEN_SQL, [ALT]],
+    });
+    assert.deepEqual(tauschSpuren(await zustand(db)), spuren);
+    assert.equal(lauf.status, 1, lauf.stdout);
+    assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
+  });
+}
+
 function ersatzEintragen() {
   test("ersatz: der Agent nutzt die Nummer mit Ersatz-Spur trotz Platz hinten im Array", async (t) => {
     const db = await mitAlterNummer(t);
@@ -241,20 +329,33 @@ function ersatzAbbrueche() {
     if (!db) return;
     await fremderMandant(db);
     await nummerEintragen(db, { id: "num_f", e164: NEU, tenantId: FREMD_MANDANT });
+    const davor = await datenbankInhalt(db);
     const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
     assert.equal(lauf.status, 1);
     assert.match(lauf.stderr, /neue_nummer_nicht_aktiv/);
-    assert.equal(tauschSpuren(await zustand(db)).length, 0);
+    assert.deepEqual(await datenbankInhalt(db), davor);
+  });
+
+  test("ersatz: neue Nummer ist beim Mandanten owner schon freigegeben, Abbruch mit Grund und ohne Schreiben", async (t) => {
+    const db = await mitAlterNummer(t);
+    if (!db) return;
+    await nummerEintragen(db, { id: "num_frei", e164: NEU, tenantId: "owner", status: "released" });
+    const davor = await datenbankInhalt(db);
+    const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
+    assert.equal(lauf.status, 1);
+    assert.match(lauf.stderr, /neue_nummer_nicht_aktiv/);
+    assert.deepEqual(await datenbankInhalt(db), davor);
   });
 
   test("ersatz: alte Nummer ist schon durch eine andere Nummer ersetzt, Abbruch mit Grund", async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
+    const davor = await datenbankInhalt(db);
     const lauf = await skript(db, FREMD, "telnyx", "--ersetzt", ALT);
     assert.equal(lauf.status, 1);
     assert.match(lauf.stderr, /andere_ersatz_spur/);
-    assert.equal(tauschSpuren(await zustand(db)).length, 1);
+    assert.deepEqual(await datenbankInhalt(db), davor, "auch die neue Nummer ist nicht eingetragen");
   });
 
   test("ersatz: nicht aktive alte Nummer nennt den Grund im Abbruch", async (t) => {
@@ -420,4 +521,5 @@ describe("Ersatznummer-Skript auf Postgres", { concurrency: GLEICHZEITIGE_FAELLE
   ersatzAbbrueche();
   ersatzSpuren();
   rueckbau();
+  gleichzeitig();
 });
