@@ -126,10 +126,10 @@ test("nummerntausch: ein bereits aktiver Ersatz wird nicht erneut bestellt", asy
   });
 });
 
-async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, speichern } = {}) {
+async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, sperre } = {}) {
   t.mock.method(console, "error", () => {});
   const { store, db } = await makePgTestStore();
-  if (speichern) t.mock.method(store, "save", speichern);
+  if (sperre) await db.exec(sperre);
   const pruefprotokoll = [];
   const router = express.Router();
   router.use(
@@ -188,14 +188,15 @@ test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich, ohne Nummer
   await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap", vermerk: null });
 });
 
-test("aufnahme: scheitert die Speicherung, bleibt die 503-Antwort gleich", async (t) => {
-  const { status, text, pruefprotokoll } = await aufnehmen(t, {
-    speichern: () => {
-      throw new Error("Platte voll");
-    },
+test("aufnahme: scheitert die Speicherung, bleibt die 503-Antwort gleich und keine Nummer zurueck", async (t) => {
+  const { status, text, nummern, pruefprotokoll } = await aufnehmen(t, {
+    sperre: `
+      CREATE FUNCTION test_aufnahme_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+      CREATE TRIGGER test_aufnahme_gesperrt BEFORE INSERT ON tenant FOR EACH ROW EXECUTE FUNCTION test_aufnahme_gesperrt();`,
   });
 
   assert.equal(status, 503);
   assert.equal(text, JSON.stringify({ error: "persistence_failed" }), "Kennung statt Satz");
+  assert.deepEqual(nummern, []);
   assert.deepEqual(pruefprotokoll, []);
 });

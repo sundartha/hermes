@@ -80,7 +80,8 @@ test("Erneute Registrierung ergaenzt fehlende idpSubject am bestehenden Tenant",
 });
 
 test("Erneute Registrierung ueberschreibt vorhandene idpSubject nicht", async () => {
-  store.load().tenants.push({ id: "t_sub-neu", status: "active", idpSubject: "sub-alt" });
+  await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ('t_sub-neu', 'active', 'sub-alt')");
+  assert.equal(await store.ensureTenant("t_sub-neu"), true);
   await onboard({ idpSubject: "sub-neu" });
   assert.equal(tenantVon("t_sub-neu").length, 1);
   assert.equal(tenantVon("t_sub-neu")[0].idpSubject, "sub-alt");
