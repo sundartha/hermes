@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
+import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
 import { echteKarte } from "../helpers/bausteinkarte.js";
 import * as direktiven from "../../src/telephony/directives.ts";
 
+const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
+const QUELLE = /\.[cm]?[jt]s$/;
+const STT_PROFIL = "src/begriffe/stt-profile.ts";
 const TELEFONIE = "telefonie";
 const EINGANG = "src/telephony/registry.ts";
 const WEG_GLEICH_WELCHE_ENDUNG = EINGANG.replace(/\.ts$/, "");
@@ -59,4 +64,17 @@ test("Telefonie-Eingang: registry.ts reicht die Direktiven weiter, sie liefern d
   assert.deepEqual(eingang.sayWithVoiceId?.({ text: "Hallo", voiceId: "" }), direktiven.sayWithVoiceId({ text: "Hallo", voiceId: "" }));
   const sip = { uri: "sip:a@b", username: "u", password: "p", callerId: "+4930", timeoutS: 20, answerOnBridge: true };
   assert.deepEqual(eingang.dialSip?.(sip), direktiven.dialSip(sip));
+});
+
+test("Telefonie-Ordner: jede Quelldatei unter src/telephony/ gehört zum Baustein telefonie, das Sprachprofil liegt bei den Begriffen", () => {
+  const dateien = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "src/telephony", "src/begriffe"], { cwd: WURZEL, encoding: "utf8" })
+    .split("\0")
+    .filter((pfad) => QUELLE.test(pfad));
+  const fremd = dateien
+    .filter((pfad) => pfad.startsWith("src/telephony/"))
+    .map((pfad) => `${pfad} → ${zuordnung(karte, pfad).baustein?.baustein}`)
+    .filter((eintrag) => !eintrag.endsWith(` → ${TELEFONIE}`));
+  assert.deepEqual(fremd, [], "im Telefonie-Ordner liegt eine Datei eines anderen Bausteins");
+  assert.ok(dateien.includes(STT_PROFIL), `${STT_PROFIL} fehlt`);
+  assert.equal(zuordnung(karte, STT_PROFIL).baustein?.baustein, "begriffe");
 });
