@@ -45,6 +45,7 @@ import {
   spawnSeedWartenderElCall,
 } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
+import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -101,8 +102,7 @@ function baueInitStore(state) {
     attachActiveCall: async (id) => state.calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
-    tenantTimezone: (id) => ops.tenantTimezone(state, id),
-    tenantContext: (id) => ops.tenantContext(state, "", id),
+    tenantContext: (id) => kundenkontextAusZustand(state, id),
   };
 }
 
@@ -407,8 +407,8 @@ test("IEL-B6-11: das Log nennt Grund, bereinigte Schluesselnamen und sip_headers
 
 test("IEL-B6-12: Builder wirft nach der Bindung -> 500 ohne Daten (Restrisiko: Call bleibt GEBUNDEN)", async () => {
   const zustand = baueZustand();
-  const zeitzoneErstImBuilderDefekt = (id) =>
-    Object.defineProperty({ ...ops.tenantContext(zustand.state, "", id) }, "timezone", {
+  const zeitzoneErstImBuilderDefekt = async (id) =>
+    Object.defineProperty({ ...(await kundenkontextAusZustand(zustand.state, id)) }, "timezone", {
       get() {
         throw new Error("zeitzone nicht lesbar");
       },
@@ -503,7 +503,7 @@ test("IEX-A3-6: Positiv-Kontrolle (sauberer Name bindet genau einmal) und Stufen
 test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", async () => {
   const { state, call } = baueZustand({ ownerName: PLATZHALTER_NAME });
   await assert.rejects(
-    async () => buildInitiationResponse({ kunde: baueInitStore(state).tenantContext(call.tenantId), config: baueConfig(), call, jetzt: () => new Date() }),
+    async () => buildInitiationResponse({ kunde: await baueInitStore(state).tenantContext(call.tenantId), config: baueConfig(), call, jetzt: () => new Date() }),
     (err) => err.message.includes("eroeffnung.platzhalter") && !err.message.includes(NAMENS_TEIL),
   );
 });
@@ -513,7 +513,7 @@ test("IEX-A3-7b: der Riegel prueft auch die Override-Werte - ein Platzhalter in 
   let meldung = "";
   try {
     await buildInitiationResponse({
-      kunde: baueInitStore(zustand.state).tenantContext(zustand.call.tenantId),
+      kunde: await baueInitStore(zustand.state).tenantContext(zustand.call.tenantId),
       config: baueConfig(),
       call: zustand.call,
       jetzt: () => new Date(),

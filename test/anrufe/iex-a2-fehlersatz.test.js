@@ -33,6 +33,7 @@ import { kundeAusZustand, storeOpsFacade } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
 
 const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
@@ -198,7 +199,7 @@ function baueRouteStore(state, spione = neueSpione()) {
       spione.gruende.push(grund);
       return fassade.recordFailureReason(id, grund);
     },
-    tenantContext: (id) => ops.tenantContext(state, "", id),
+    tenantContext: (id) => kundenkontextAusZustand(state, id),
     kunde: async (id) => kundeAusZustand(state, id),
     kundeOderRueckfall: async (id) => kundeAusZustand(state, id),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,

@@ -11,6 +11,7 @@ import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
+import { kundenkontextAusZustand } from "./gemeinsam/kundenkontext-aus-zustand.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, storeOpsFacade, withFetch } from "./helpers.js";
 
 export const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
@@ -280,8 +281,7 @@ export function baueInitZustand() {
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
-    tenantTimezone: (id) => ops.tenantTimezone(state, id),
-    tenantContext: (id) => ops.tenantContext(state, "", id),
+    tenantContext: (id) => kundenkontextAusZustand(state, id),
   };
   return { call, store, tenantId: BOOTSTRAP_TENANT_ID };
 }
