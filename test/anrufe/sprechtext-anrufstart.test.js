@@ -42,6 +42,7 @@ const TARIFE = Object.freeze({
   VOICE_TARIFF_DOMESTIC_CENTS: "30",
 });
 const TOKEN_BREITE = 32;
+const SICHTBARE_ENDZIFFERN = 4;
 const ANNAHME_VOR_S = 2;
 const NAME_SAUBER = "Jonas Beispiel";
 const NAME_MIT_KLAMMER = "Jonas [calm] Beispiel";
@@ -96,6 +97,7 @@ function wahlSeed() {
   };
 }
 
+const maskiert = (nummer) => `\\*{3}${nummer.slice(-SICHTBARE_ENDZIFFERN)}#\\S+`;
 const istAnrufAnfrage = (pfad) => pfad.startsWith(TTS_PFAD) || pfad === WAHL_PFAD;
 
 function anbieterMitProtokoll(anfragen) {
@@ -156,7 +158,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
       const abgelehnt = await legeAnruf(srv, tenantId, { language: sprache });
       assert.deepEqual(abgelehnt.body, { error: GRUND, reason: GRUND }, `${tenantId}: error ist in jeder Startsprache die Kennung des Sperrgrunds`);
       assert.equal(abgelehnt.status, HTTP_BAD_REQUEST, tenantId);
-      await srv.warteBis(t, () => new RegExp(`place_call_denied [^\n]*grund=${GRUND} tenant=${tenantId}\n`).test(srv.stdout));
+      await srv.warteBis(t, () => new RegExp(`place_call_denied [^\n]*to=${maskiert(abgelehnt.to)} grund=${GRUND} tenant=${tenantId}\n`).test(srv.stdout));
     }
     assert.deepEqual(anfragen.filter(istAnrufAnfrage), []);
     assert.deepEqual((await srv.leseSpeicher()).calls, []);
