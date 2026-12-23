@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postTelnyxIncoming, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { makeDefaultState, registerTenant, tenantGeo } from "../../src/store/state-ops.js";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

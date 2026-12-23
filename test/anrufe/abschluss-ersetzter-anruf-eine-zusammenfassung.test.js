@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 
 const ANGENOMMEN = "2026-01-01T10:00:07.000Z";

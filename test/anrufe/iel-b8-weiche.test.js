@@ -19,6 +19,7 @@ import {
   elUebergabeDirektiven,
   statusAnchors,
   vorspannAnchors,
+  billThunk,
 } from "../../src/anrufe/eingang.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -30,7 +31,6 @@ import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { logInboundPath } from "../../src/telephony/inbound-path.ts";
-import { billThunk } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";

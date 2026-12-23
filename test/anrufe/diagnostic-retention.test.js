@@ -8,7 +8,7 @@ import {
   purgeExpiredDiagnosticTranscripts,
   pruneOldData,
 } from "../../src/store/state-ops.js";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { leseBestand, saeeBestand } from "../gemeinsam/pglite-bestand.js";

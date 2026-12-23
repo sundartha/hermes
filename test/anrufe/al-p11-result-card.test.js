@@ -415,7 +415,7 @@ test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
 });
 
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
-  const { makeCallFinish } = await import("../../src/telephony/call-finish.ts");
+  const { makeCallFinish } = await import("../../src/anrufe/eingang.ts");
   const { registerTools } = await import("../../src/mcp-tools.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   mockDecision = ABGESCHNITTEN;

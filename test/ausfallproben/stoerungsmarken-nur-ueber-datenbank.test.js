@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { makePgStore, makePgStoreMitSperre, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
