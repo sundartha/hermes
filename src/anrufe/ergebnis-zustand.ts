@@ -24,6 +24,7 @@ export interface ErgebnisZustand {
 interface AnrufSicht {
   answeredAt?: string | null;
   failureReason?: string | null;
+  menuOnly?: boolean | null;
   objectiveAchieved?: boolean | string | null;
   result?: { counterparty?: GegenseitenUrteil } | null;
   transcript: readonly { role?: string; text?: string }[];
@@ -43,6 +44,10 @@ function gegenseitenTexte(transcript: AnrufSicht["transcript"]): string[] {
   return texte;
 }
 
+export function nurTelefonmenue(transcript: AnrufSicht["transcript"]): boolean {
+  return transcript.length > 0 && gegenseitenTexte(transcript).length === 0;
+}
+
 function urteilZustand(call: AnrufSicht): ErgebnisZustand {
   const gegenseite = call.result?.counterparty;
   if (gegenseite?.declined) return nichtErledigt(RESULT_REASON.DECLINED);
@@ -59,7 +64,7 @@ export function ergebnisZustand(call: AnrufSicht): ErgebnisZustand {
     return nichtErledigt(RESULT_REASON.NO_ANSWER);
   }
   if (call.result?.counterparty?.mailbox) return nichtErledigt(RESULT_REASON.MAILBOX);
-  if (call.transcript.length > 0 && gegenseitenTexte(call.transcript).length === 0) return nichtErledigt(RESULT_REASON.MENU_ONLY);
+  if (call.menuOnly === true || nurTelefonmenue(call.transcript)) return nichtErledigt(RESULT_REASON.MENU_ONLY);
   return urteilZustand(call);
 }
 

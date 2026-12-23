@@ -534,7 +534,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
       return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(wert);
     },
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
-    purgeTranscript: (callId) => anrufe.transkriptLoeschen(requireState(), callId),
+    purgeTranscript: (callId) => anrufe.transkriptSchliessen(requireState(), callId),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
       try {
@@ -1441,6 +1441,7 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...anrufStammFelder(zeile),
     ...anrufVerlaufFelder(zeile),
     endedAt: zeile.ended_at,
+    menuOnly: zeile.menu_only ?? null,
     transcript: segmentsByCall.get(zeile.id) || [],
     ...anrufAbschlussFelder(zeile),
     ...anrufKostenFelder(zeile),
