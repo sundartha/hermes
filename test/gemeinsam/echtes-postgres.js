@@ -1,13 +1,14 @@
-import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import pg from "pg";
 
+import { nameMitProzess, resteLoeschen } from "./testdatenbank-namen.js";
+
 export const POSTGRES_VARIABLE = "HERMES_TEST_POSTGRES_URL";
 const OHNE_POSTGRES = `kein Postgres, übersprungen (${POSTGRES_VARIABLE} fehlt)`;
-const NAMENSBYTES = 6;
 const SQUAWK = readFileSync(new URL("../../tools/basis/squawk.toml", import.meta.url), "utf8");
 const { Client } = pg;
 const HAUPTVERSION = /^pg_version = "(\d+)\./m;
+const aufgeraeumt = new Map();
 
 export function hauptversionLautSquawk() {
   return Number(HAUPTVERSION.exec(SQUAWK)[1]);
@@ -26,6 +27,11 @@ export async function mitVerbindung(adresse, arbeit) {
   } finally {
     await verbindung.end();
   }
+}
+
+export function resteEinmalLoeschen(adresse) {
+  if (!aufgeraeumt.has(adresse)) aufgeraeumt.set(adresse, mitVerbindung(adresse, resteLoeschen));
+  return aufgeraeumt.get(adresse);
 }
 
 export function adresseFuer(adresse, datenbank) {
@@ -54,8 +60,9 @@ export function adresseOderUeberspringen(t) {
 export async function echteDatenbank(t) {
   const adresse = adresseOderUeberspringen(t);
   if (!adresse) return null;
+  await resteEinmalLoeschen(adresse);
   const verwaltung = await verbunden(adresse);
-  const datenbank = `hermes_test_${randomBytes(NAMENSBYTES).toString("hex")}`;
+  const datenbank = nameMitProzess("test");
   try {
     await verwaltung.query(`CREATE DATABASE ${datenbank}`);
   } catch (fehler) {
