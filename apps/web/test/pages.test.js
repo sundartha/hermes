@@ -30,6 +30,7 @@ const MARKETING_PAGES = [
   "registrieren/index.html",
   "404.html",
   "kuendigen/index.html",
+  "widerruf/index.html",
   "support/index.html",
 ];
 const LEGAL_PAGES = [
@@ -38,7 +39,7 @@ const LEGAL_PAGES = [
   "agb/index.html",
 ];
 
-const DE_PAGES = ["kuendigen/index.html", ...LEGAL_PAGES];
+const DE_PAGES = ["kuendigen/index.html", "widerruf/index.html", ...LEGAL_PAGES];
 const EN_PAGES = ["registrieren/index.html", "404.html", "support/index.html"];
 
 function readDist(relativePath) {
