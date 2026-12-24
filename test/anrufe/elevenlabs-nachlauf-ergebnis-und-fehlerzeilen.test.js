@@ -197,21 +197,21 @@ test("Schon gespeicherte Anbieter-Zeilen werden nicht verdoppelt, abweichende Ro
   }
 });
 
-test("Gesprochene Klammern beim Produktions-Agenten und doppelte Ankuendigungen werden mit Anzahl und Marken gemeldet", async () => {
+test("Gesprochene Klammern beim Produktions-Agenten werden nur gezaehlt, doppelte Ankuendigungen mit Anzahl und Hinweisen gemeldet", async () => {
   const transcript = [
     { role: "agent", message: "Klar, ich buche den Termin am Montag. Okay, den Termin am Montag buche ich." },
     { role: "agent", message: "[lacht] Bis dann [seufzt] [lacht]" },
   ];
 
-  const { call, fehler } = await mitAgentDatei("produktion.json", () => beendeUeberAnbieter(fertigesGespraech({ transcript })));
+  const { call, fehler, gespeichert } = await mitAgentDatei("produktion.json", () => beendeUeberAnbieter(fertigesGespraech({ transcript })));
 
   assert.deepEqual(
     fehler.filter((zeile) => zeile.startsWith("[el-tags]") || zeile.startsWith("[el-b1]")),
     [
-      `[el-tags] call=${call.id} treffer=3 marken=[lacht],[seufzt] - der Agent hat Klammerausdruecke GESPROCHEN. Quellen pruefen: tts.suggested_audio_tags und turn.soft_timeout_config am Agenten.`,
       `[el-b1] call=${call.id} treffer=1 cues=klar+okay zeilen=0 - der Agent hat denselben Inhalt doppelt angekuendigt (B1). Heuristik, NUR Diagnose.`,
     ],
   );
+  assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 3, elB1: 1 }]);
 });
 
 test("Ein abgelehnter Ergebnisabruf nennt die Anbieter-Meldung und ein abgelehntes Loeschen den Status", async () => {

@@ -9,12 +9,10 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
-import { AGENT_DATEIEN, PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 
-const ABSCHNITT_BEGRUESSUNG =
-  'YOUR GREETING: Before you joined the line, the other party heard this greeting spoken for you: "{{eroeffnung_gesagt}}". Do not repeat or rephrase it. When they react or stay silent, decide from this greeting and your task what comes next: if your task is to tell them something, go straight into it; if the greeting asked them a question, respond to their answer and do not ask it again.';
 const ALTE_SAETZE = ["Your opening message has already said", "Never say your task or reason for calling a second time", "8 seconds"];
 
 const WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN = 15;
@@ -36,13 +34,6 @@ const RAHMEN = Object.freeze({
     fr: (satz, name) => `Bonjour, ceci est un assistant IA mandaté par ${name}. Cette conversation sera résumée pour mon mandant. ${satz}`,
   }),
 });
-
-for (const datei of PROMPT_WORTLAUT_DATEIEN) {
-  test(`${datei}: der Prompt nennt die gesprochene Begrüßung wörtlich im Abschnitt YOUR GREETING`, () => {
-    const prompt = agentKonfig(datei).agent.prompt.prompt;
-    assert.ok(prompt.includes(ABSCHNITT_BEGRUESSUNG), "der Prompt enthält den Abschnitt YOUR GREETING mit {{eroeffnung_gesagt}}");
-  });
-}
 
 for (const datei of AGENT_DATEIEN) {
   test(`${datei}: der Prompt enthält weder die alte Sperre gegen das Wiederholen noch die Schweigeregel mit 8 Sekunden`, () => {

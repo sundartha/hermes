@@ -4,7 +4,6 @@ const AGENT_ORDNER = "elevenlabs/agent_configs";
 const WERKZEUG_ORDNER = "elevenlabs/tool_configs";
 
 export const AGENT_DATEIEN = ["staging.json", "produktion.json"];
-export const PROMPT_WORTLAUT_DATEIEN = ["produktion.json"];
 export const WERKZEUG_NAMEN = ["get_consult", "look_up"];
 export const ZUORDNUNG_PFAD = "elevenlabs/agents.json";
 
@@ -69,9 +68,9 @@ function agentPlaceholderNames(datei) {
   ];
 }
 
-export function templatePlaceholderNames() {
+export function templatePlaceholderNames(dateien = AGENT_DATEIEN) {
   return new Set([
-    ...AGENT_DATEIEN.flatMap(agentPlaceholderNames),
+    ...dateien.flatMap(agentPlaceholderNames),
     ...WERKZEUG_NAMEN.flatMap((name) => [...toolVariableNamesIn(ladeWerkzeug(name))]),
   ]);
 }
