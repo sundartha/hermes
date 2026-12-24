@@ -149,7 +149,7 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/anrufe/webhook-idempotenz.ts",
 ];
 
-const REST_DES_SPRACHAGENTEN = ["src/llm/", "src/tts/", "src/research/", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
+const REST_DES_SPRACHAGENTEN = ["src/llm/", "src/research/", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
 
 const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
 const ANRUFABSCHLUSS = "src/anrufe/anruf-abschluss.ts";
@@ -193,7 +193,6 @@ const NUTZT_AUF_MASTER = {
 const START = "start";
 const ELEVENLABS = "elevenlabs";
 const DARF_HINEIN = new Set([ANRUFE, START]);
-const AUSNAHME_BELEG_SKRIPT = "scripts/iel-geheimnisse-belege.mjs → src/tts/synth.ts";
 const AGENT_STIMME = "src/elevenlabs/agent-stimme.ts";
 const AGENT_KONFIGURATION = "src/elevenlabs/elevenlabs-agent-config.ts";
 const AGENT_VORLAGE_UMZUG = [
@@ -341,13 +340,13 @@ test("Anrufe-Eingang: der ausgehende ElevenLabs-Weg bekommt den Anrufabschluss �
   assert.deepEqual(kanten, [], `beendeAnruf und ergebnisSchreiben kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`);
 });
 
-test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, einzige Ausnahme ist das Beleg-Skript mit der Sprachausgabe", () => {
+test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, ohne Ausnahme", () => {
   const vorbei = importZiele(["src/", "scripts/"])
     .filter(({ von, nach }) => bausteinVon(nach) === ANRUFE && nach !== EINGANG && !DARF_HINEIN.has(bausteinVon(von)))
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(
     vorbei,
-    [AUSNAHME_BELEG_SKRIPT],
+    [],
     `wer etwas aus dem Bereich Anrufe braucht, importiert ${EINGANG}; hier stehen alle Importe daran vorbei`,
   );
 });
@@ -372,9 +371,9 @@ test("Anrufe-Eingang: die Agent-Vorlage liegt bei elevenlabs, und src/conversati
   assert.equal(anrufe.quellen.includes("src/conversation/"), false, "quellen von anrufe nennt src/conversation/ nicht mehr");
 });
 
-test("Anrufe-Eingang: von der Agent-Vorlage ist nur elevenlabs-agent-config.ts ein Eingang von elevenlabs, agent-stimme.ts ist dort Fachlogik", () => {
+test("Anrufe-Eingang: keine Datei der Agent-Vorlage ist ein Eingang von elevenlabs, agent-stimme.ts ist dort Fachlogik", () => {
   const alsEingang = AGENT_VORLAGE_UMZUG.map(({ jetzt }) => jetzt).filter((pfad) => elevenlabs.eingaenge.includes(pfad));
-  assert.deepEqual(alsEingang, [AGENT_KONFIGURATION], "die Sprachausgabe holt die Stimme über diesen einen Eingang");
+  assert.deepEqual(alsEingang, [], `die Sprachausgabe liegt bei elevenlabs und holt ${AGENT_KONFIGURATION} von innen, von außen ist die Agent-Vorlage nicht erreichbar`);
   assert.ok(
     fachlogikMuster(roh, ELEVENLABS).some((muster) => muster.test(AGENT_STIMME)),
     `fachlogik von elevenlabs nennt ${AGENT_STIMME}`,

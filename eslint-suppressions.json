@@ -308,11 +308,6 @@
       "count": 3
     }
   },
-  "src/mail-boot-probe.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/middleware.ts": {
     "id-length": {
       "count": 2
@@ -351,11 +346,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "no-magic-numbers": {
-      "count": 2
-    }
-  },
-  "src/smtp-mail.js": {
     "no-magic-numbers": {
       "count": 2
     }
@@ -423,11 +413,6 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/tts/store.ts": {
-    "id-length": {
       "count": 1
     }
   },

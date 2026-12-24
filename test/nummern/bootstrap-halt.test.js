@@ -14,6 +14,7 @@ import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
+import { bindungSaeen } from "../gemeinsam/ausfall-speicher.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP_MANDANT } from "../../src/begriffe/mandant.ts";
 
 const BOOTSTRAP_NUMMER = "+15005550006";
@@ -132,7 +133,7 @@ test("K1: Start mit leerem Speicher meldet die Heilung genau einmal an Better St
 });
 
 test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile kein Provider-DELETE fuer die Bootstrap-Nummer aus", async () => {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const zustand = store.load();
   zustand.tenants.push({ id: BOOTSTRAP_MANDANT, status: "active", firstName: "Betreiber", ownerName: "Betreiber Halt" });
   zustand.numbers.push({
@@ -150,7 +151,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     assignedAt: ZEITPUNKT,
     releasedAt: null,
   });
-  zustand.platformNumberUse.push({
+  await bindungSaeen(db, {
     id: "pnu_halt",
     e164: BOOTSTRAP_NUMMER,
     purpose: HALT_ZWECK,
@@ -191,7 +192,6 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
 async function inDieDatenbank(store) {
   store.save();
   await store.drainFlushes();
-  await store.plattformBindungenSchreiben();
   await store.nummernSichern(BOOTSTRAP_MANDANT);
 }
 
@@ -273,10 +273,14 @@ function offeneZeilen(zustand, zweck) {
 }
 
 async function kuendigeMitStartzeilen(gestartet) {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const zustand = store.load();
-  for (const feld of ["tenants", "numbers", "platformNumberUse"]) {
+  for (const feld of ["tenants", "numbers"]) {
     zustand[feld].push(...structuredClone(gestartet[feld]));
+  }
+  for (const zeile of gestartet.platformNumberUse) {
+    const releasedAt = zeile.purpose === ALERT_ZWECK ? ZEITPUNKT : zeile.releasedAt;
+    await bindungSaeen(db, { ...zeile, releasedAt });
   }
   zustand.numberAssignments.push({
     id: "a_halt",
@@ -285,11 +289,10 @@ async function kuendigeMitStartzeilen(gestartet) {
     assignedAt: ZEITPUNKT,
     releasedAt: null,
   });
-  zustand.platformNumberUse.find((zeile) => zeile.purpose === ALERT_ZWECK).releasedAt = ZEITPUNKT;
   await inDieDatenbank(store);
   await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
-  const vorher = offeneZeilen(store.load(), ALERT_ZWECK).length;
+  const vorher = offeneZeilen({ platformNumberUse: await store.plattformBindungenLesen() }, ALERT_ZWECK).length;
   const provisioner = fakeProvisioner();
   const eintraege = [];
   const handler = makeStripeWebhookRoute({

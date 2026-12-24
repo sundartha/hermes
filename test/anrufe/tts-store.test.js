@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { createTtsStore } from "../../src/tts/store.ts";
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from ".././helpers/fake-tts-stream.mjs";
 import { warteBis } from "../pg-helpers.js";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { createTtsStore } = await ladeSprachdienste();
 
 const ZEITGRENZE_MS = 120_000;
 const TTL_MS = 60000;

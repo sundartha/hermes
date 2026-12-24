@@ -6,8 +6,8 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../begriffe/nummern-vergabe.ts";
 import { openPlatformBindingByPurpose } from "../store.js";
 
-interface StoreMitZustand {
-  load: () => Parameters<typeof openPlatformBindingByPurpose>[0];
+interface StoreMitBindungen {
+  plattformBindungenLesen: () => Promise<Parameters<typeof openPlatformBindingByPurpose>[0]["platformNumberUse"]>;
 }
 
 interface StoreMitNummer {
@@ -38,8 +38,9 @@ export async function resolveBootstrapAlertSender(store: StoreMitNummer): Promis
   return null;
 }
 
-export function platformAlertSender(store: StoreMitZustand): AlarmAbsender | null {
-  const binding = BINDUNG.parse(openPlatformBindingByPurpose(store.load(), PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER));
+export async function platformAlertSender(store: StoreMitBindungen): Promise<AlarmAbsender | null> {
+  const platformNumberUse = await store.plattformBindungenLesen();
+  const binding = BINDUNG.parse(openPlatformBindingByPurpose({ platformNumberUse }, PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER));
   if (binding?.e164) return { provider: binding.provider, e164: binding.e164 };
   console.warn("[alert-sms] Ausfall-Melder: keine gebundene Alarm-Absendernummer, KEINE SMS");
   return null;

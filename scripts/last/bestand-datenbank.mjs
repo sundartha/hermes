@@ -54,17 +54,19 @@ async function zaehleGruppe(verbindung, mandanten) {
   ]);
   const ergebnisse = [].concat(await verbindung.query(`BEGIN READ ONLY; ${anweisungen.join("; ")}; ROLLBACK`));
   const zaehlungen = ergebnisse.filter((ergebnis) => ergebnis.fields[0]?.name === "zahl");
-  return zaehlungen.reduce((summe, ergebnis) => summe + Number(ergebnis.rows[0].zahl), 0);
+  return zaehlungen.map((ergebnis) => Number(ergebnis.rows[0].zahl));
 }
 
 export function zaehleBestand(verbindung) {
   return fest(async () => {
     const mandanten = await testmandanten(verbindung);
-    let anrufe = 0;
+    const anrufeJeMandant = [];
     for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
-      anrufe += await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE));
+      anrufeJeMandant.push(...(await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE))));
     }
-    return { kunden: mandanten.length, anrufe };
+    const anrufe = anrufeJeMandant.reduce((summe, zahl) => summe + zahl, 0);
+    const ohneAnruf = anrufeJeMandant.filter((zahl) => zahl === 0).length;
+    return { kunden: mandanten.length, anrufe, ohneAnruf };
   });
 }
 
