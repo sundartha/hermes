@@ -64,7 +64,7 @@ const CALL_ID = "call_al_p11";
 const INBOUND_ID = "call_al_p11_inbound";
 const ZITAT_ANRUF = "call_al_p11_zitat";
 const UNLESBAR_ANRUF = "call_al_p11_unlesbar";
-const UNLESBAR_ID = UNLESBAR_ANRUF;
+const UNLESBAR_ID = "call_al_p11_unlesbar_aufgabe";
 const ANBIETER_TEXT_ANRUF = "call_al_p11_anbieter_text";
 const UMHUELLT_ID = "call_al_p11_umhuellt";
 const OWNER = "Jonas Beispiel";
@@ -127,7 +127,7 @@ await saeeBestand(
   seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     calls: [
-      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
+      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, UNLESBAR_ID, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
         seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
       ),
       seedCall({ id: "call_json_migration" }),
@@ -416,8 +416,10 @@ test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den A
 
 test("unlesbare Modellantwort: am Anruf entsteht keine Aufgabe", async () => {
   mockDecision = ABGESCHNITTEN;
+  const anfragenVorher = anfragenAnDenAnbieter;
   await summarizeCall(await store.leseCall(UNLESBAR_ID));
   mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
   assert.deepEqual(await store.callActionItems(UNLESBAR_ID), []);
 });
 
