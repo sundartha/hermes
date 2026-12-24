@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean as assertCleanPage, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { indexLegalContent, legalFooterLinks } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -286,10 +286,8 @@ function assertCard(seen, lang) {
   assert.ok(seen.scrollWidth <= seen.viewportWidth, `waagrechter Überlauf mit offener Cookie-Karte: ${seen.scrollWidth} px`);
 }
 
-async function assertClean(tab) {
-  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus render.yaml");
-  const foreign = tab.foreign.filter((url) => url !== CONSENT_LOG_ALLOWED_AFTER_DECISION);
-  assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
+function assertClean(tab) {
+  return assertCleanPage(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
 }
 
 async function openNewPage(tab, page = PAGE) {
