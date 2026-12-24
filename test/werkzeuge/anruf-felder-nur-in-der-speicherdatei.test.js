@@ -12,15 +12,15 @@ const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === 
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
 const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
-const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/claude.js"];
+const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.js"];
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
 const ANRUF_LESEN = heutigerPfad("src/mcp/anruf-lesen.js");
-const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/llm/adapters/deepseek.ts"];
+const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/elevenlabs/llm/adapters/deepseek.ts"];
 const SPEICHERDATEI = "src/store/anruf-ende.ts";
 const FELDER = ["status", "endedAt", "summary"];
 const FREIE_PAARE = [
-  ["src/claude.js", "parsed"],
-  ["src/llm/adapters/deepseek.ts", "Error"],
+  ["src/elevenlabs/claude.js", "parsed"],
+  ["src/elevenlabs/llm/adapters/deepseek.ts", "Error"],
   [ANRUF_LESEN, "entry"],
   ["src/nummern/queue/adapters/memory/queue.ts", "job"],
   ["src/store/pg.js", "present"],
@@ -113,15 +113,15 @@ test("anruf-felder: Object.assign auf ein Literal als Ziel ist rot", async () =>
 });
 
 test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.js ist rot", async () => {
-  await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/claude.js"], `entry.summary = "x"`);
+  await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/elevenlabs/claude.js"], `entry.summary = "x"`);
 });
 
 test("anruf-felder: Object.assign auf einen neuen Error ausserhalb von deepseek.ts ist rot", async () => {
-  await istRot(["src/llm/adapters/anthropic.ts", "src/anrufe/routen/api-read.ts"], `Object.assign(new Error("x"), { status: 1 })`);
+  await istRot(["src/elevenlabs/llm/adapters/anthropic.ts", "src/anrufe/routen/api-read.ts"], `Object.assign(new Error("x"), { status: 1 })`);
 });
 
 test("anruf-felder: Object.assign auf einen anderen Konstruktor in deepseek.ts ist rot", async () => {
-  await istRot(["src/llm/adapters/deepseek.ts"], `Object.assign(new Foo(), { status: 1 })`);
+  await istRot(["src/elevenlabs/llm/adapters/deepseek.ts"], `Object.assign(new Foo(), { status: 1 })`);
 });
 
 test("anruf-felder: Object.assign auf das Ergebnis eines Aufrufs ist in jeder Datei rot", async () => {
@@ -139,7 +139,7 @@ test("anruf-felder: Object.assign mit Typangabe am Objektliteral ist rot", async
 });
 
 test("anruf-felder: ein Konstruktor hinter einem Namensraum steht auf keinem Paar", async () => {
-  await istRot(["src/llm/adapters/deepseek.ts"], `Object.assign(new alt.Error("x"), { status: 1 })`);
+  await istRot(["src/elevenlabs/llm/adapters/deepseek.ts"], `Object.assign(new alt.Error("x"), { status: 1 })`);
 });
 
 test("anruf-felder: call.status in src/mcp/anruf-lesen.js ist rot, das Paar gilt nur fuer entry", async () => {
@@ -192,6 +192,6 @@ test("anruf-felder: src schreibt die drei Felder nur ueber die Speicherdatei und
   );
   assert.ok(ergebnisse.length > 0);
   assert.deepEqual(treffer, []);
-  const geprueft = await eslint.calculateConfigForFile(resolve(WURZEL, "src/claude.js"));
+  const geprueft = await eslint.calculateConfigForFile(resolve(WURZEL, "src/elevenlabs/claude.js"));
   assert.ok(geprueft.rules[REGEL]);
 });

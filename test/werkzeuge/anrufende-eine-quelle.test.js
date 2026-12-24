@@ -24,8 +24,8 @@ const MELDUNG_ANRUF_FELDER =
   "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store.js oder src/anrufe/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
 const ERWARTETE_AUSNAHMEN = [
-  { datei: "src/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
-  { datei: "src/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
+  { datei: "src/elevenlabs/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
+  { datei: "src/elevenlabs/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
   { datei: "src/mcp/anruf-lesen.ts", objekt: "entry", begriff: "Anzeige-Eintrag für die MCP-Ausgabe, kein gespeicherter Anruf" },
   { datei: "src/nummern/queue/adapters/memory/queue.ts", objekt: "job", begriff: "Auftrag der Warteschlange" },
   { datei: "src/store/pg.js", objekt: "present", begriff: "Mandant" },

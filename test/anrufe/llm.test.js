@@ -6,7 +6,7 @@ import {
   attemptReachedProvider,
   createLlmClient,
   LlmUnavailableError,
-} from "../../src/llm/registry.ts";
+} from "../../src/elevenlabs/llm/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 function prematureClose() {

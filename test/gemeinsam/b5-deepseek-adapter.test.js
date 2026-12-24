@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
-import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
-import { providerTurnMessage, toolResultsMessage } from "../../src/llm/messages.ts";
-import { LLM_TOOL_CHOICE, forcedTool } from "../../src/llm/tool-choice.ts";
+import { activeLlmErrors, createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { providerTurnMessage, toolResultsMessage } from "../../src/elevenlabs/llm/messages.ts";
+import { LLM_TOOL_CHOICE, forcedTool } from "../../src/elevenlabs/llm/tool-choice.ts";
 
 const MODEL = "deepseek-v4-pro";
 const ANSWERED_MODEL = "deepseek-v4-pro-0807";

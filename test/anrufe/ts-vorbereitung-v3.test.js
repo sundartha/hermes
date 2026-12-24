@@ -12,7 +12,7 @@ import {
   uebergabeGescheitert,
 } from "../../src/begriffe/inbound-bridge-state.ts";
 import { medienwegAus, medienwegZeilen } from "../../src/elevenlabs/medienweg.ts";
-import { lookupFactsFrom, sanitizeLookupQuery } from "../../src/research/lookup-guard.ts";
+import { lookupFactsFrom, sanitizeLookupQuery } from "../../src/elevenlabs/research/lookup-guard.ts";
 import {
   callFailureReason,
   failureReasonBase,
