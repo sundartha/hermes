@@ -272,7 +272,8 @@ Render-Dashboard "Auto-Deploy" auf "On Commit".
 
 ### Staging (`hermes-staging`, `hermes-web-staging`)
 
-Beide stehen nicht in `render.yaml`. Auto-Deploy schaltet ein Handbefehl mit
+Beide stehen in `render-staging.yaml`, nicht in `render.yaml`. Dort steht nur, was
+bei Render gesetzt ist; Geheimnisse stehen nur mit Namen. Auto-Deploy schaltet ein Handbefehl mit
 `RENDER_API_KEY` in der Umgebung (Wert nie in Repo, Chat oder Ticket; weitere
 Werte: Befehl `staging-autodeploy` in `tools/deploy-weg/einstellungen.mjs`):
 
@@ -332,6 +333,29 @@ Ein Plan, der nicht innerhalb von 24 Stunden freigegeben wird, verfaellt. Nach
 einem verfallenen oder nicht freigegebenen Plan `create` nicht wiederholen,
 sondern mit `render blueprints plan <Blueprint-ID>` einen neuen Plan holen und
 wieder ab Schritt 2 vorgehen.
+
+### Blueprint fuer Staging
+
+Handschritt fuer Antonio, einmalig: `render-staging.yaml` ist ein eigener
+Blueprint fuer `hermes-staging`, `hermes-web-staging` und `hermes-ersatz`,
+damit eine Aenderung an Staging nie im Plan der Produktion landet. Anlegen:
+`render blueprints create --name hermes-staging --path render-staging.yaml --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
+
+Dann gelten die Schritte 2 und 3 von oben (Plan lesen, `manual-env-vars`
+pruefen), `approve` erst nach geprueftem Plan, und der Plan verfaellt nach 24
+Stunden. Schritt 4 und 5 gelten fuer Staging so:
+
+- Vor `approve` darf auf Staging kein Anruf und kein Lasttest laufen: Die
+  Freigabe kann `hermes-staging` neu ausliefern und einen Anruf kappen.
+- Danach im Dashboard den Sync und Deploy abwarten und `/healthz` von
+  `https://hermes-staging-erpv.onrender.com` lesen, nicht das der Produktion.
+- Auto Sync bleibt dauerhaft aus. Sonst koennte ein Merge mitten im Lasttest die
+  Gruppe zurueckstellen: Dann ist `staging-last` statt `staging-echt`
+  verknuepft, die Datei nennt aber `staging-echt`. Solange ein Lasttest laeuft
+  oder `staging-last` verknuepft ist, nichts freigeben.
+- Vor jeder Freigabe muss der Plan ohne geaenderte Werte sein. Weicht ein Wert
+  ab, weil er bei Render inzwischen anders steht, zuerst die Datei per Pull
+  Request nachziehen.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
