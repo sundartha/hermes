@@ -85,8 +85,6 @@ function buchungsWerte(tenantId, { inputTokens = 0, outputTokens = 0, calls = 0,
   return [tenantId, inputTokens, outputTokens, calls, mikroCents, cents, MICRO_CENTS_PER_CENT, monat ?? "", CENTS_PER_EUR];
 }
 
-const einmalig = (client, arbeit) => arbeit(client);
-
 export async function nutzungBuchen(runner, tenantId, zuwachs) {
   const { mikroCents = 0, cents = 0, calls = 0, kante } = zuwachs;
   try {
@@ -132,8 +130,8 @@ export function gebuehrBuchen(runner, { tenantId, costCents, nowIso, quelle }) {
   return nutzungBuchen(runner, tenantId, { cents: costCents, nowIso, kante: quelle });
 }
 
-export function anrufZaehlen(client, tenantId) {
-  return nutzungBuchen({ withClient: (arbeit) => einmalig(client, arbeit) }, tenantId, { calls: 1, kante: "calls" });
+export function anrufZaehlen(verbindung, tenantId) {
+  return nutzungBuchen(verbindung, tenantId, { calls: 1, kante: "calls" });
 }
 
 export function nutzungGelesen(runner, tenantId) {

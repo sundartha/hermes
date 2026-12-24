@@ -261,7 +261,7 @@ async function transkriptStand(client, call) {
   return Boolean(rows[0]?.closed);
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
+export function macheAnrufeSql({ runner, einreihen, schreibvorgaenge, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -283,7 +283,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
     const lauf = schreibeOhneMerken(tabelle, art)(kontext, callId, ...args);
     merke(callId, lauf);
-    return lauf;
+    return schreibvorgaenge.merke(lauf);
   };
   const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
@@ -295,7 +295,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     recordWebhookAnchors: feld("webhookAnker"),
     recordElDetectorCounts: feld("detektorZaehlung"),
     recordBridgedAt: feld("bruecke"),
-    ...macheZaehlerSql({ einreihen, lese }),
+    ...macheZaehlerSql({ einreihen, lese, schreibvorgaenge }),
     markAnswered: lebenslauf("answered"),
     recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
@@ -362,29 +362,29 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
   };
 }
 
-function macheZaehlerSql({ einreihen, lese }) {
+function macheZaehlerSql({ einreihen, lese, schreibvorgaenge }) {
   const zeileAendern = (tenantId, sql, werte) =>
     einreihen((client) => imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte)));
+  const amAnruf = (callId, arbeit) => {
+    const lauf = async () => {
+      const call = await lese(callId);
+      return call ? arbeit(call) : null;
+    };
+    return schreibvorgaenge.merke(lauf());
+  };
   const zaehler = (art) => async (state, callId) => {
     const { sql } = ZAEHLER[art];
-    const call = await lese(callId);
-    if (!call) return 0;
-    const { rows } = await zeileAendern(call.tenantId, sql, [call.tenantId, callId]);
-    if (rows.length === 0) return 0;
-    return Number(rows[0].wert);
+    const zeilen = await amAnruf(callId, async (call) => (await zeileAendern(call.tenantId, sql, [call.tenantId, callId])).rows);
+    return zeilen?.length ? Number(zeilen[0].wert) : 0;
   };
   return {
     countNoSpeechTurn: zaehler("noSpeech"),
     clearNoSpeechStreak: async (state, callId) => {
-      const call = await lese(callId);
-      if (!call) return;
-      await zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]);
+      await amAnruf(callId, (call) => zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]));
     },
     noteConsultPoll: async (state, callId, nowMs = jetztMs()) => {
       try {
-        const call = await lese(callId);
-        if (!call) return;
-        await zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]);
+        await amAnruf(callId, (call) => zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]));
       } catch (err) {
         console.error(ABFRAGE_FEHLER, err.message);
       }

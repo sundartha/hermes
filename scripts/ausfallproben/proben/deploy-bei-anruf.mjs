@@ -3,7 +3,7 @@ import { mitKind, warteBereit } from "../hermes-kind.mjs";
 import { baueAuf } from "./postgres-neustart.mjs";
 
 const SIGNAL = "SIGTERM";
-const FLUSH_ZEILE = "[shutdown] Finaler Store-Flush abgeschlossen";
+const ABSCHLUSS_ZEILE = "[shutdown] Alle Schreibvorgänge abgeschlossen";
 const HTTP_UMLEITUNG = 302;
 const EXIT_OK = 0;
 const warte = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -16,7 +16,7 @@ export function bewerteAbschaltung({ exitCode, text, dauerMs, schwelle }) {
   if (dauerMs === null || dauerMs > schwelle.beendetMs)
     return `Hermes beendete sich nicht binnen ${schwelle.beendetMs} ms nach ${SIGNAL}`;
   if (exitCode !== EXIT_OK) return "Hermes beendete sich nicht mit Exit 0";
-  if (!text.includes(FLUSH_ZEILE)) return "Die Zeile mit dem abgeschlossenen Store-Flush fehlt";
+  if (!text.includes(ABSCHLUSS_ZEILE)) return "Die Zeile mit den abgeschlossenen Schreibvorgängen fehlt";
   return null;
 }
 
@@ -83,7 +83,7 @@ export async function deployBeiAnruf(kontext, SCHWELLE) {
     ergebnis: "gruen",
     schwelle: SCHWELLE.beendetMs,
     gemessen: dauerMs,
-    grund: "Hermes beendete sich bei offener Anfrage mit Exit 0 und schrieb den Store-Flush",
+    grund: "Hermes beendete sich bei offener Anfrage mit Exit 0 und schloss alle Schreibvorgänge ab",
     ...beleg,
   };
 }

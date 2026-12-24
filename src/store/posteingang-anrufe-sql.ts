@@ -21,6 +21,7 @@ interface Anruf {
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  schreiber: Abhaengigkeiten["runner"];
   zeilenZuAnrufen: (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => Anruf[];
 }
 
@@ -53,20 +54,20 @@ const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
 const eintragAnsicht = (anruf: Anruf, offeneTexte: unknown): unknown => ops.inboxEntryView(anruf, offeneTexte);
 
-export function macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }: Abhaengigkeiten): PosteingangAnrufe {
-  const gemeldet = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
-    runner.withClient(arbeit).catch((err: unknown) => {
+export function macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }: Abhaengigkeiten): PosteingangAnrufe {
+  const gemeldet = <T>(verbindung: Abhaengigkeiten["runner"], arbeit: (client: Client) => Promise<T>): Promise<T> =>
+    verbindung.withClient(arbeit).catch((err: unknown) => {
       console.error(FEHLER, fehlerText(err));
       throw err;
     });
   const lesen = (tenantId: string, { includeSeen, limit }: { includeSeen: boolean; limit: number }) =>
-    gemeldet((client) =>
+    gemeldet(runner, (client) =>
       inMandantTransaktion(client, tenantId, async () => {
         const { rows: alle } = await client.query(LESEN_SQL, [tenantId, includeSeen, limit]);
         return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
       }));
   const markieren = (tenantId: string, ids: string[], atIso: string) =>
-    gemeldet((client) =>
+    gemeldet(schreiber, (client) =>
       inMandantTransaktion(client, tenantId, async () =>
         (await client.query(MARKIEREN_SQL, [atIso, tenantId, ids])).rows.map((zeile) => zeile.id)));
   return {

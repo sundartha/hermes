@@ -64,6 +64,7 @@ interface Client {
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  schreiber?: Abhaengigkeiten["runner"];
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
@@ -93,14 +94,14 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
   ];
 }
 
-export function macheNutzungsereignisSql({ runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
+export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
   const fehlerMelden = (grund: string): void => {
     protokoll.error(FEHLER, grund);
   };
 
   async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden: (grund: string) => void = fehlerMelden): Promise<T | null> {
     try {
-      return await runner.withClient((client) => inTransaktion(client, tenantId, arbeit));
+      return await schreiber.withClient((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
       melden(fehlerText(fehler));
       return null;
