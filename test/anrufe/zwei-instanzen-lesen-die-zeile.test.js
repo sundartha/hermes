@@ -152,7 +152,7 @@ async function vonAndererInstanzBeendet() {
   return { a, b, lage, id: call.id };
 }
 
-test("6759 H14-5: auf der Instanz mit eigener Kopie zeigt GET /api/calls/:id Status, Zeiten, Zusammenfassung, Grund und Transkript der Zeile, die eine andere Instanz beendet hat", async () => {
+test("6759 H14-5: auf der Instanz mit eigener Kopie zeigt GET /api/calls/:id Status, Zeiten, Zusammenfassung und Grund der Zeile, die eine andere Instanz beendet hat, und keinen Gesprächsverlauf (#8555)", async () => {
   const { a, b, id } = await vonAndererInstanzBeendet();
   const zeile = await b.leseCall(id);
 
@@ -165,7 +165,7 @@ test("6759 H14-5: auf der Instanz mit eigener Kopie zeigt GET /api/calls/:id Sta
   assert.equal(body.endedAt, zeile.endedAt);
   assert.equal(body.summary, "Termin vereinbart");
   assert.equal(body.failureReason, "el_uebergabe_gescheitert");
-  assert.deepEqual(body.transcript.map((eintrag) => eintrag.text), ["Guten Tag"]);
+  assert.deepEqual(body.transcript, []);
 });
 
 test("6759 H14-5: ein Lesefehler auf der Instanz mit eigener Kopie ergibt 500 mit Protokollzeile, nie 404 und nie den Stand der Kopie", async (t) => {

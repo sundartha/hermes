@@ -65,16 +65,6 @@ export function renderTranscriptLines(anzeige: Anzeige, zeilen: unknown[]): void
   for (const beitrag of zeilen.flatMap(alsBeitrag)) behaelter.appendChild(beitragKnoten(anzeige, "turn", beitrag));
 }
 
-export function applyTranscript(anzeige: Anzeige, meta: unknown): void {
-  const behaelter = anzeige.element("[data-chat]");
-  if (!behaelter) return;
-  leere(behaelter);
-  const transkript = feld(meta, "transcript");
-  const beitraege = Array.isArray(transkript) ? transkript.flatMap(alsBeitrag) : [];
-  for (const beitrag of beitraege) behaelter.appendChild(beitragKnoten(anzeige, "bubble " + beitrag.role, beitrag));
-  anzeige.setRowVisible("chat", beitraege.length > 0);
-}
-
 function schrittZeile(anzeige: Anzeige, schritt: Schritt): Knoten {
   const zeile = anzeige.doc.createElement("div");
   zeile.className = "schritt";
