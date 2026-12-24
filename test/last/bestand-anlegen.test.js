@@ -76,7 +76,7 @@ function grenzeBytes() {
   return grenze;
 }
 
-const ersatzKoerper = (gespraechMs, rueckfrageAnteil) => ({ cpu: 1, offeneAnfragen: 0, fehlerquote: 0, gespraechMs, rueckfrageAnteil, unbekanntePfade: [] });
+const ersatzKoerper = ({ gespraechMs, rueckfrageAnteil, fehlerquote }) => ({ cpu: 1, offeneAnfragen: 0, fehlerquote, gespraechMs, rueckfrageAnteil, unbekanntePfade: [] });
 const loginNach = (ursprung) => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ursprung}/user_management/authorize?client_id=c&state=s` } });
 
 const STANDARD_AUFBAU = Object.freeze({
@@ -85,6 +85,7 @@ const STANDARD_AUFBAU = Object.freeze({
   gespraechMs: KURZES_GESPRAECH_MS,
   ersatzStatusCode: HTTP_OK,
   rueckfrageAnteil: ANTEILE.rueckfrageProzent,
+  fehlerquote: 0,
   loginZiel: ERSATZ,
   adresse: undefined,
   bestand: KEINE_TESTKUNDEN,
@@ -97,7 +98,7 @@ const loginAntwort = (loginZiel) => (loginZiel === null ? new Response("<html></
 const mitAdresse = (adresse) => (adresse === undefined ? {} : { adresse });
 
 function aufbau(einstellungen = {}) {
-  const { anrufe, commit, gespraechMs, ersatzStatusCode, rueckfrageAnteil, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
+  const { anrufe, commit, gespraechMs, ersatzStatusCode, rueckfrageAnteil, fehlerquote, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
   const stand = { urls: [], k6: [], datenbanken: [], datenbankAufrufe: [], angehaengt: [], ausgabe: [] };
   const staging = {
     "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
@@ -110,7 +111,7 @@ function aufbau(einstellungen = {}) {
   const abfrage = async (url, anfrage) => {
     stand.urls.push(url);
     const adresse = new URL(url);
-    if (adresse.origin === ERSATZ && adresse.pathname === "/status") return new Response(JSON.stringify(ersatzKoerper(gespraechMs, rueckfrageAnteil)), { status: ersatzStatusCode });
+    if (adresse.origin === ERSATZ && adresse.pathname === "/status") return new Response(JSON.stringify(ersatzKoerper({ gespraechMs, rueckfrageAnteil, fehlerquote })), { status: ersatzStatusCode });
     return staging[adresse.pathname](anfrage);
   };
   const oeffneDatenbank = async (adresse) => {
@@ -181,6 +182,8 @@ const ERSATZ_UND_ZIEL_ABBRUECHE = [
   ["das Ziel ist nicht die Staging-Adresse", { adresse: FREMDES_ZIEL }, /ziel_nicht_erlaubt/],
   ["der Ersatz antwortet auf /status mit einem Fehler", { ersatzStatusCode: HTTP_FEHLER }, /ersatz_nicht_erreichbar/],
   ["der Ersatz meldet einen anderen Rueckfrage-Anteil als C", { rueckfrageAnteil: ANTEILE.rueckfrageProzent + 1 }, /rueckfrage_anteil_abweichend/],
+  ["der Ersatz erfindet 2 Prozent Fehler", { fehlerquote: 2 }, /ersatz_fehlerquote/],
+  ["der Ersatz nennt keine Fehlerquote", { fehlerquote: undefined }, /ersatz_fehlerquote/],
 ];
 
 const VORBEREITEN_ABBRUECHE = [
@@ -351,6 +354,12 @@ for (const [name, abweichung, grund] of TEIL_ABBRUECHE) {
     assert.deepEqual(stand.datenbanken, [], "die Datenbank wird nicht geoeffnet");
   });
 }
+
+test("Bestand H2 Teil: erfindet der Ersatz Fehler, nennt die Job-Ausgabe grund ersatz_fehlerquote", async () => {
+  const { stand, optionen } = aufbau({ fehlerquote: 2, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
+  await assert.rejects(fuehreBestandAus("teil", optionen), /ersatz_fehlerquote/);
+  assert.equal(ausgabeWerte(stand).grund, "ersatz_fehlerquote");
+});
 
 test("Bestand H2 Teil: bei einem fremden Ziel sperrt der Teil erneut, bevor Staging, der Ersatz oder die Datenbank angefragt wird", async () => {
   const { stand, optionen } = aufbau({ adresse: FREMDES_ZIEL, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });

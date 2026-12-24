@@ -11,6 +11,7 @@ import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
+const WIDGETS = await ausgelieferteWidgets();
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const ANRUFSPRACHE = "es";
@@ -385,8 +386,6 @@ test("Kriterium 6: ein Mailbox-Anruf in en-US zeigt in der Karte in en den feste
   const englischAngefragt = [...uebersetzungsanfragen.keys()].filter((sprache) => sprache.toLowerCase().split("-")[0] === "en");
   assert.deepEqual(englischAngefragt, [], "fuer Englisch wurde keine Uebersetzung angefragt");
 });
-
-const WIDGETS = await ausgelieferteWidgets();
 
 function anrufkarte() {
   const elemente = new Map();

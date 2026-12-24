@@ -11,7 +11,10 @@ const DEADLINE_MS = 15_000;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const KEY_CODES = Object.freeze({ Tab: 9, Enter: 13 });
+const KEYS = Object.freeze({
+  Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+});
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 
@@ -155,10 +158,10 @@ function pageTools(send, sessionId) {
     await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
-  async function press(key) {
-    const event = { key, code: key, windowsVirtualKeyCode: KEY_CODES[key], ...(key === "Enter" && { text: "\r" }) };
-    await send("Input.dispatchKeyEvent", { type: "keyDown", ...event }, sessionId);
-    await send("Input.dispatchKeyEvent", { type: "keyUp", ...event }, sessionId);
+  async function press(name) {
+    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);
+    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyUp" }, sessionId);
+    await settle();
   }
 
   return { evaluate, until, settle, press };

@@ -4,6 +4,7 @@
 import Rahmen from "../../../layouts/Rahmen.astro";
 import BiText from "../../../components/site/BiText.astro";
 import { t } from "../../../lib/i18n.js";
+import { CANCEL_PAGE_PATH } from "../../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../../lib/subscribe.js";
 import "../../../styles/bezahlen/bezahlen.css";
 
@@ -47,7 +48,7 @@ const CONTACT = "kontakt@sundartha.com";
   <div data-ansicht="unklar" role="alert" hidden>
     <p data-i18n="buchen.unklar">{t("buchen.unklar", "en")}</p>
     <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
-    <p><a href="/kuendigen"><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+    <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
   </div>
 
   <div data-ansicht="standFehlt" role="alert" hidden>
