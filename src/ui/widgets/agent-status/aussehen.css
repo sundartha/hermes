@@ -11,8 +11,7 @@
   .balken .knob{position:absolute;top:0;left:var(--wert);box-sizing:border-box;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:var(--bg);border:1px solid var(--fg)}
   .bereit .fill{animation:grow 1.2s cubic-bezier(.22,1,.36,1) .2s both}
   .bereit .knob{animation:slide 1.2s cubic-bezier(.22,1,.36,1) .2s both}
-  .angaben{margin-top:24px;padding:4px 12px 8px;--spalte:132px}
-  .angaben .zeile{--spalte:96px}
+  .angaben{margin-top:24px;padding:4px 12px 8px;--spalte:96px}
   .angaben [data-rufnummer]{white-space:nowrap}
   .angaben .zeile+.zeile{border-top:1px solid var(--hair)}
   .statuszeile{margin:16px 12px 0;font-size:15px;line-height:21px;color:var(--fg2);overflow-wrap:anywhere}
