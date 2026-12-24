@@ -48,7 +48,7 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
     await warteBis(t, { quellen: [angemeldet] }, () => anmelden.fertig || namen.length >= ZEITPLAENE);
     assert.deepEqual(
       namen.sort(),
-      ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"],
+      ["abgleich", "abgleich-nummern", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"],
       "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
     );
   } finally {

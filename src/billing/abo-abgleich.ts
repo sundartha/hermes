@@ -1,7 +1,6 @@
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
-import { attemptCancellationMailConfirm } from "./cancellation-mail.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
@@ -13,7 +12,6 @@ import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
-type MailStore = Parameters<typeof attemptCancellationMailConfirm>[0]["store"];
 type CardStore = Parameters<typeof bindPaymentMethodOnTenant>[0];
 type Aktivierung = Awaited<ReturnType<typeof activatePaidTenant>>;
 
@@ -54,7 +52,6 @@ type Store = {
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
   CardStore &
-  MailStore &
   CleanupArgs["store"];
 
 interface Billing {
@@ -70,8 +67,7 @@ export interface AbgleichAbhaengigkeiten {
     store: Store;
     billing: NonNullable<Billing>;
     config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>; server: { publicUrl: string } };
-    mailer?: Parameters<typeof attemptCancellationMailConfirm>[0]["mailer"];
-    accounts: ActivationArgs["accounts"] & Parameters<typeof attemptCancellationMailConfirm>[0]["accounts"];
+    accounts: ActivationArgs["accounts"];
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
     numberProvisioner: CleanupArgs["numberProvisioner"];
@@ -193,18 +189,40 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
-async function kuendigungVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, sprache: Kundenzustand["sprache"]): Promise<void> {
-  await deps.store.setCancellationMailPending(tenant, { pending: true, receivedAt: jetztDatum().toISOString(), sprache });
+async function kuendigungVormerken(
+  { tenant, deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  planSlugDerKopie: string | null,
+): Promise<void> {
+  const { aboKennung } = zustand;
+  if (aboKennung == null) return;
+  const jetzt = jetztDatum();
+  const eingang = zustand.gekuendigtAm == null ? jetzt : new Date(zustand.gekuendigtAm * MS_PER_SECOND);
+  const endetAm = zustand.endetAm ?? zustand.currentPeriodEnd;
+  await deps.store.kundenmailVormerken({
+    anlass: "kuendigung",
+    thema: "kuendigung",
+    stand: String(Math.floor(eingang.getTime() / MS_PER_SECOND)),
+    tenantId: tenant,
+    aboKennung,
+    sprache: zustand.sprache,
+    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    vertragsschlussAt: eingang,
+    daten: { eingang: eingang.toISOString(), endetAm: endetAm == null ? null : new Date(endetAm * MS_PER_SECOND).toISOString() },
+    freigeben: true,
+    jetzt,
+  });
 }
 
-async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
-  const { store, mailer, accounts, config, auditStore } = deps;
-  try {
-    await attemptCancellationMailConfirm({ store, mailer, accounts, config, auditStore, tenantId: tenant });
-  } catch (fehler) {
-    const art = fehler instanceof Error ? fehler.name : typeof fehler;
-    console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${art}`);
-  }
+async function kuendigungVerwerfen({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+  if (zustand.aboKennung == null) return;
+  await deps.store.kundenmailVerwerfen({ thema: "kuendigung", aboKennung: zustand.aboKennung, jetzt: jetztDatum() });
+}
+
+async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
+  const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
+  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand, davor.planSlug ?? null);
+  if (!zustand.kuendigungVorgemerkt && warVorgemerkt) await kuendigungVerwerfen(auftrag, zustand);
 }
 
 async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
@@ -296,15 +314,12 @@ async function zahlungsproblemVormerken(
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
-  const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
-  const neuVorgemerkt = zustand.kuendigungVorgemerkt && !warVorgemerkt;
-  if (neuVorgemerkt) await kuendigungVormerken(auftrag, zustand.sprache);
+  await kuendigungNachfuehren(auftrag, zustand, davor);
   if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
   await vertragFreigeben(auftrag, zustand);
   await tarifwechselVormerken(auftrag, zustand, davor);
   await zahlungsproblemVormerken(auftrag, zustand, davor);
   await kopieSchreiben(auftrag, zustand);
-  if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;

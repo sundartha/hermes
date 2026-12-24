@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, mock } from "node:test";
 
 import { makePgStore, makePgTestStore, legeMandantAn, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
@@ -97,14 +97,18 @@ test("Zweimal Abhaken auf verschiedenen Instanzen kippt den Stand der Datenbank,
   assert.deepEqual(await zeile(db, item.id), { tenant_id: K, done: true });
 });
 
-test("Abhaken mit fremder Kennung oder fuer einen fremden Kunden liefert null und aendert nichts", async () => {
+test("Abhaken mit fremder Kennung oder fuer einen fremden Kunden liefert null, meldet keinen Fehler ins Protokoll und aendert nichts", async () => {
   const { a, b, db, callId } = await zweiInstanzen();
   await legeMandantAn(a, FREMDER_KUNDE);
   const { item } = await a.addActionItem(callId, "Unterlagen schicken", "todo");
+  const fehlermeldung = mock.method(console, "error", () => {});
 
   assert.equal(await b.toggleActionItem(K, "ai_gibt_es_nicht"), null);
   assert.equal(await b.toggleActionItem(FREMDER_KUNDE, item.id), null);
   assert.equal(await a.toggleActionItem(FREMDER_KUNDE, item.id), null);
+  await Promise.all([a.schreibvorgaengeAbwarten(), b.schreibvorgaengeAbwarten()]);
+  fehlermeldung.mock.restore();
+  assert.equal(fehlermeldung.mock.callCount(), 0, "ein Abhaken ohne Treffer ist kein Fehler und gehoert nicht ins Fehlerprotokoll");
 
   assert.deepEqual(await zeile(db, item.id), { tenant_id: K, done: false });
   assert.deepEqual((await b.callActionItems(callId)).map((punkt) => punkt.done), [false]);
@@ -118,14 +122,6 @@ test("Scheitert das Schreiben beim Abhaken, bekommt der Aufrufer den Fehler und 
   await assert.rejects(() => b.toggleActionItem(K, item.id), /Schreibfehler/);
   assert.deepEqual(await zeile(db, item.id), { tenant_id: K, done: false });
   assert.deepEqual((await a.callActionItems(callId)).map((punkt) => punkt.done), [false]);
-});
-
-test("Der Speicher fuehrt keine Kopie der Aufgaben: load() hat keinen Schluessel actionItems", async () => {
-  const { a, b, callId } = await zweiInstanzen();
-  const { item } = await a.addActionItem(callId, "Rueckruf am Freitag", "todo");
-  await b.toggleActionItem(K, item.id);
-  assert.equal(a.load().actionItems, undefined);
-  assert.equal(b.load().actionItems, undefined);
 });
 
 test("Mandanten-Loeschung auf B zaehlt die Aufgaben, die A angelegt hat, aus der Datenbank", async () => {

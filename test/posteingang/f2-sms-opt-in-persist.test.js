@@ -18,7 +18,6 @@ test("pg: smsSummaryOptIn round-trippt (set false -> save -> reopen -> false), M
   const { store, runner } = await makePgTestStore();
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { smsSummaryOptIn: false });
   assert.ok(changed.includes("smsSummaryOptIn"), "Key ist in der updateSettings-Whitelist");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(

@@ -62,7 +62,6 @@ async function mitAnruf() {
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346759", goal: "Termin vereinbaren", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, callId: call.id };
 }
 
@@ -109,12 +108,10 @@ const SPERRE_AUFHEBEN_SQL = `DROP TRIGGER rueckfrage_gesperrt ON call`;
 test("6759 K15: A stellt eine Rueckfrage, B beantwortet sie, A beendet danach den Anruf: die Zeile zeigt die Rueckfrage beantwortet mit der Antwort von B", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
   const b = await neueInstanz(db);
   await b.attachActiveCall(callId);
   const beantwortet = await beantworte(b, callId, "c0");
   assert.equal(beantwortet.outcome, "accepted", "B nimmt die Antwort auf die Rueckfrage von A an");
-  await b.drainFlushes();
 
   await a.endCallRecord(callId);
 
@@ -145,12 +142,11 @@ for (const [name, beende] of ENDE_SCHREIBER) {
   });
 }
 
-test("6759 K15: verwaisteSchliessen auf B fuer einen Anruf von A setzt die offene Rueckfrage auf der Zeile auf verfallen, laesst die beantwortete unveraendert, und das Speichern von A setzt nichts zurueck", async () => {
+test("6759 K15: verwaisteSchliessen auf B fuer einen Anruf von A setzt die offene Rueckfrage auf der Zeile auf verfallen, laesst die beantwortete unveraendert", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
   await a.emitConsult(callId, ["Passt Donnerstag?"]);
   await beantworte(a, callId, "c0");
-  await a.drainFlushes();
   const vorher = await zeileVon(db, callId);
   assert.equal(vorher.consults[0].status, "answered");
   const b = await neueInstanz(db);
@@ -160,15 +156,11 @@ test("6759 K15: verwaisteSchliessen auf B fuer einen Anruf von A setzt die offen
   const danach = await zeileVon(db, callId);
   assert.deepEqual(danach.consults[0], vorher.consults[0], "verwaisteSchliessen laesst die beantwortete Rueckfrage unveraendert");
   assert.equal(danach.consults[1].status, "expired", "verwaisteSchliessen hat die offene Rueckfrage auf der Zeile verfallen lassen, sobald es fertig ist");
-  await a.save();
-  await a.drainFlushes();
-  assert.equal((await zeileVon(db, callId)).consults[1].status, "expired", "das Speichern der Kopie von A setzt die verfallene Rueckfrage nicht wieder auf offen");
 });
 
 test("6759 K1: eine Instanz ohne Kopie des Anrufs beantwortet die Rueckfrage von A, und die Antwort steht danach auf der Zeile", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
   const b = await neueInstanz(db);
 
   const beantwortet = await beantworte(b, callId, "c0");
@@ -179,28 +171,12 @@ test("6759 K1: eine Instanz ohne Kopie des Anrufs beantwortet die Rueckfrage von
   assert.deepEqual(zeile.context?.key_facts, [ANTWORT_VON_B]);
 });
 
-test("6759 K1: B hat den Anruf vorher gelesen, A beantwortet danach die Rueckfrage, und das Speichern von B setzt sie nicht auf offen zurueck", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
-  const b = await neueInstanz(db);
-  await b.attachActiveCall(callId);
-  await beantworte(a, callId, "c0");
-  await a.drainFlushes();
-
-  await b.save();
-  await b.drainFlushes();
-
-  assert.equal((await zeileVon(db, callId)).consults[0].status, "answered", "das Speichern der alten Kopie von B ueberschreibt die Rueckfrage von A nicht");
-});
-
 test("6759 K1: B hat den Anruf vorher gelesen, A zaehlt danach zwei Gespraechszuege, und der Zug von B zaehlt auf dem Stand der Zeile weiter", async () => {
   const { db, a, callId } = await mitAnruf();
   const b = await neueInstanz(db);
   await b.attachActiveCall(callId);
   await a.countCallerTurn(callId);
   await a.countCallerTurn(callId);
-  await a.drainFlushes();
   assert.equal((await zeileVon(db, callId)).caller_turns, ZWEI_ZUEGE_VON_A);
 
   const gezaehlt = await b.countCallerTurn(callId);
@@ -212,7 +188,6 @@ test("6759 K1: B hat den Anruf vorher gelesen, A zaehlt danach zwei Gespraechszu
 test("6759 K1: B ohne Kopie fragt die wartende Rueckfrage von A wiederholt ab; nur ein geaenderter Stand wird geschrieben, ein Abruf ohne Aenderung schreibt die Zeile nicht", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
   await imGespraechGefragtAufZeile(db, callId);
   const b = await neueInstanz(db);
 
@@ -229,7 +204,6 @@ test("6759 K1: B ohne Kopie fragt die wartende Rueckfrage von A wiederholt ab; n
 test("6759 K15: verwaisteSchliessen auf B fuer eine im laufenden Gespraech gestellte Rueckfrage von A setzt sie auf der Zeile auf verfallen", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
   await imGespraechGefragtAufZeile(db, callId);
   const b = await neueInstanz(db);
 
@@ -239,21 +213,17 @@ test("6759 K15: verwaisteSchliessen auf B fuer eine im laufenden Gespraech geste
   assert.equal(rueckfrage.status, "expired", "die im Gespraech gestellte Rueckfrage steht verfallen auf der Zeile, sobald verwaisteSchliessen fertig ist");
 });
 
-test("6759 K1: B beantwortet die Rueckfrage von A mit Fakten, danach speichert A seine alte Kopie, und die Fakten von B bleiben auf der Zeile", async () => {
+test("6759 K1: B beantwortet die Rueckfrage von A mit Fakten, danach vermerkt A eine Suche, und die Fakten von B bleiben auf der Zeile", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
   const b = await neueInstanz(db);
   await b.attachActiveCall(callId);
   await beantworte(b, callId, "c0");
-  await b.drainFlushes();
   assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B]);
 
-  a.recordCallLookup(callId, "Futter fuer Bello");
-  await a.save();
-  await a.drainFlushes();
+  await a.recordCallLookup(callId, "Futter fuer Bello");
 
-  assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B], "das Speichern der alten Kopie von A setzt die Fakten von B nicht zurueck");
+  assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B], "die Suche von A setzt die Fakten von B nicht zurueck");
 });
 
 const ABGELEHNTE_SCHREIBER = [
@@ -287,7 +257,6 @@ for (const { name, spalte, vorbereiten, schreibe } of ABGELEHNTE_SCHREIBER) {
   test(`6759 K6: ${name}: lehnt die Datenbank das Schreiben ab, bekommt der Aufrufer den Fehler, die Zeile bleibt, und der Anruf endet trotzdem`, async () => {
     const { db, a, callId } = await mitAnruf();
     await vorbereiten(a, callId);
-    await a.drainFlushes();
     const vorher = await zeileVon(db, callId);
     await db.exec(sperreSql(spalte));
 
@@ -300,26 +269,22 @@ for (const { name, spalte, vorbereiten, schreibe } of ABGELEHNTE_SCHREIBER) {
   });
 }
 
-test("6759 K6: eine abgelehnte Antwort auf die Rueckfrage holt das naechste Speichern nicht nach", async () => {
+test("6759 K6: eine abgelehnte Antwort auf die Rueckfrage wird nicht nachgeholt, die Rueckfrage bleibt auf der Zeile offen", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.drainFlushes();
   await db.exec(sperreSql("consults"));
   await fehlerVon(() => beantworte(a, callId, "c0"));
-  await fehlerVon(() => a.drainFlushes());
   await db.exec(SPERRE_AUFHEBEN_SQL);
 
-  await a.save();
-  await a.drainFlushes();
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
 
-  assert.equal((await zeileVon(db, callId)).consults[0].status, "open", "das Speichern nach der abgelehnten Antwort schreibt sie nicht auf die Zeile");
+  assert.equal((await zeileVon(db, callId)).consults[0].status, "open", "nach der abgelehnten Antwort schreibt niemand sie spaeter auf die Zeile");
 });
 
 test("6759 K1: eine Instanz ohne Kopie liest die offene Rueckfrage von A von der Zeile, ohne die Zeile zu schreiben", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
   await a.emitConsult(callId, ["Passt Donnerstag?"]);
-  await a.drainFlushes();
   const b = await neueInstanz(db);
   await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
 
@@ -366,7 +331,6 @@ test("6759 K12: traegt die Zeile einen defekten Rueckfragen-Wert, bekommt der Au
   await rueckfragenAufZeileSetzen(db, callId, DEFEKT);
 
   const fehler = await fehlerVon(() => a.emitConsult(callId, ["Passt Donnerstag?"]));
-  await fehlerVon(() => a.drainFlushes());
 
   assert.ok(fehler instanceof Error, "die Rueckfrage auf einem defekten Wert der Zeile scheitert mit einem Fehler an den Aufrufer");
   assert.deepEqual((await zeileVon(db, callId)).consults, DEFEKT, "der defekte Wert bleibt auf der Zeile und wird nicht still repariert");

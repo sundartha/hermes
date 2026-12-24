@@ -40,7 +40,6 @@ const aufgabenVon = async (db, tenantId) =>
 
 async function aufbewahrungslauf(store) {
   const { actionItems } = await store.pruneOldData(FRIST_TAGE, FRIST_TAGE);
-  await store.drainFlushes();
   return actionItems;
 }
 

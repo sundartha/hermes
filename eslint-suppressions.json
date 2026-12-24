@@ -231,11 +231,6 @@
       "count": 1
     }
   },
-  "src/billing/cancellation-mail.ts": {
-    "no-negated-condition": {
-      "count": 1
-    }
-  },
   "src/boot-guard.ts": {
     "id-length": {
       "count": 1
@@ -350,7 +345,7 @@
       "count": 1
     },
     "no-magic-numbers": {
-      "count": 2
+      "count": 1
     }
   },
   "test/_outbound-harness.js": {

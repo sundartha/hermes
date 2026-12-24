@@ -37,14 +37,13 @@ test("INBOX-P1-S1 pg: frischer Call traegt beide Marker als null (nicht undefine
   assert.equal(created.inboxSeenAt, null);
 });
 
-test("INBOX-P1-S2 pg: inboxEntryAt ueberlebt den Reopen (Spalte + Flush + rowToCall)", async () => {
+test("INBOX-P1-S2 pg: inboxEntryAt ueberlebt den Reopen (Spalte + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  await store.save();
+  await store.persistCall(created.id);
   await store.markInboxEntry(created.id, true);
   const gesetzt = (await store.leseCall(created.id)).inboxEntryAt;
   assert.ok(gesetzt, "Marker steht nach dem abgewarteten Schreiben am Anruf");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(created.id)).inboxEntryAt, gesetzt);
@@ -53,14 +52,11 @@ test("INBOX-P1-S2 pg: inboxEntryAt ueberlebt den Reopen (Spalte + Flush + rowToC
 test("INBOX-P1-S3 pg: inboxSeenAt ueberlebt den Reopen EIGENSTAENDIG (R-10)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  await store.save();
   await store.persistCall(created.id);
   await runner.withClient(async (client) => {
     await client.query("SELECT set_config('app.current_tenant', $1, false)", [created.tenantId]);
     await client.query("UPDATE call SET inbox_seen_at = $2 WHERE id = $1", [created.id, SEEN_AT]);
   });
-  (await store.leseCall(created.id)).inboxSeenAt = SEEN_AT;
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(created.id)).inboxSeenAt, SEEN_AT);
@@ -69,7 +65,7 @@ test("INBOX-P1-S3 pg: inboxSeenAt ueberlebt den Reopen EIGENSTAENDIG (R-10)", as
 test("INBOX-P1-S4 pg: nicht gesetzte Marker hydrieren als null, NICHT als undefined", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   const hydriert = await reopened.leseCall(created.id);
