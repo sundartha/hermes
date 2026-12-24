@@ -167,6 +167,63 @@ test("Gerissener Wert steht im Protokoll: Offenlegung weicht ab", async () => {
   assert.match(sichtbar, /Probe rot: offenlegung/);
 });
 
+const OHNE_BEGRUESSUNG = { ...GUT, begruessung: "" };
+const ZIEL_LIMIT = { wirft: "mcp_place_call_fehlgeschlagen", felder: { detail: "ziel_limit" } };
+const VERBINDUNG = { wirft: "Verbindung abgelehnt", felder: { code: "ECONNREFUSED" } };
+const MIT_TEXT = {
+  wirft: "mcp_place_call_fehlgeschlagen",
+  felder: { detail: "unklar", text: "Der Anruf ging schief" },
+};
+
+function zeilen(sichtbar) {
+  return sichtbar.split("\n");
+}
+
+async function issueText(messungen) {
+  const { schreibend } = await aufrufen({ fall: { messungen } });
+  assert.equal(schreibend.length, 1);
+  return schreibend[0].koerper.body;
+}
+
+test("Beide Versuche aus verschiedenen Gründen rot: das Protokoll nennt den Grund des Erstversuchs und den der Wiederholung", async () => {
+  const { sichtbar, code } = await aufrufen({ fall: { messungen: [OHNE_BEGRUESSUNG, ZIEL_LIMIT] } });
+  assert.equal(code, 1);
+  const liste = zeilen(sichtbar);
+  const erst = liste.indexOf("Erstversuch rot: begruessung");
+  const zweit = liste.indexOf("Probe rot: messung grund=mcp_place_call_fehlgeschlagen:ziel_limit");
+  assert.ok(erst >= 0, `Zeile „Erstversuch rot: begruessung“ fehlt im Protokoll:\n${sichtbar}`);
+  assert.ok(zweit > erst, `Zeile „Probe rot: messung grund=…:ziel_limit“ fehlt oder steht vor dem Erstversuch:\n${sichtbar}`);
+});
+
+test("Grund und Werkzeugtext des Erstversuchs stehen im selben Format wie bei der Wiederholung", async () => {
+  const { sichtbar, code } = await aufrufen({ fall: { messungen: [MIT_TEXT, ROT] } });
+  assert.equal(code, 1);
+  const liste = zeilen(sichtbar);
+  assert.ok(
+    liste.includes('Erstversuch rot: messung grund=mcp_place_call_fehlgeschlagen:unklar text="Der Anruf ging schief"'),
+    `Erstversuch mit grund= und text= fehlt im Protokoll:\n${sichtbar}`,
+  );
+  assert.ok(liste.includes("Probe rot: status"), sichtbar);
+});
+
+test("Erstversuch rot, Wiederholung grün: vor dem Hinweis steht der Grund des Erstversuchs", async () => {
+  const falsch = { ...GUT, begruessung: "Hallo" };
+  const { sichtbar, code } = await aufrufen({ fall: { messungen: [falsch, GUT] } });
+  assert.equal(code, 0);
+  const liste = zeilen(sichtbar);
+  const erst = liste.indexOf("Erstversuch rot: offenlegung");
+  const hinweis = liste.indexOf("Erstversuch rot, Wiederholung grün");
+  assert.ok(erst >= 0, `Zeile „Erstversuch rot: offenlegung“ fehlt im Protokoll:\n${sichtbar}`);
+  assert.ok(hinweis > erst, `Der Hinweis „Erstversuch rot, Wiederholung grün“ fehlt oder steht vor dem Grund:\n${sichtbar}`);
+});
+
+test("Der Alarm nennt weiter nur den Messfehler der Wiederholung, nicht den des Erstversuchs", async () => {
+  const zweitWirft = await issueText([OHNE_BEGRUESSUNG, VERBINDUNG]);
+  assert.ok(zweitWirft.includes("\nMessung warf: ECONNREFUSED\n"), zweitWirft);
+  const erstWirft = await issueText([VERBINDUNG, OHNE_BEGRUESSUNG]);
+  assert.doesNotMatch(erstWirft, /Messung warf/);
+});
+
 test("Fehlende Adresse des Alarmwegs: nichts gewählt, Lauf rot, Name im Protokoll", async () => {
   const { sichtbar, code } = await aufrufen({ ohneAdresse: true });
   assert.equal(code, 1);
