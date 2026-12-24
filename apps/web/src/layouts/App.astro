@@ -26,6 +26,7 @@ import "../styles/app/shell.css";
 import "../styles/app/calls.css";
 import "../styles/app/panels.css";
 import "../styles/app/editorial.css";
+import WiderrufLink from "../components/site/WiderrufLink.astro";
 
 const { title = "Hermes" } = Astro.props;
 ---
@@ -61,5 +62,10 @@ const { title = "Hermes" } = Astro.props;
     <main class="app-main">
       <slot />
     </main>
+    <!-- Fuss ausserhalb von <main>: haengt von keinem Ladezustand der Inseln ab. Der
+         Link folgt der Seitensprache (BiText), die AuthIsland beim Umschalten setzt. -->
+    <footer class="app-foot">
+      <WiderrufLink zweisprachig />
+    </footer>
   </body>
 </html>
