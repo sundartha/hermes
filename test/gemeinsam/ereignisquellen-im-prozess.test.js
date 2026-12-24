@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { beendeSchleifen, leererZustand, makeAnbieter, okAntwort } from "../_iel-inbound-harness.js";
 import { aussenweltAbfangen, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
-import { neueHermesDatenbank, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
@@ -86,8 +86,7 @@ test("pglite: Hermes' Speicher über poolAufPglite schließt einen Anruf ab, und
   const db = await neueHermesDatenbank();
   poolAufPglite(db);
   const speicher = await import("../../src/store.js?ereignisquellen-im-prozess").then(oeffneSpeicherAn);
-  const [mandant] = speicher.load().tenants;
-  const anruf = speicher.createCall({ direction: "outbound", from: "+4930123456", to: "+4930654321", tenantId: mandant.id });
+  const anruf = speicher.createCall({ direction: "outbound", from: "+4930123456", to: "+4930654321", tenantId: BOOTSTRAP_TENANT_ID });
   const statusDerZeile = async () => {
     const { rows } = await db.query("SELECT status FROM call WHERE id = $1", [anruf.id]);
     return rows[0]?.status;
@@ -95,7 +94,7 @@ test("pglite: Hermes' Speicher über poolAufPglite schließt einen Anruf ab, und
   const ende = speicher.endCallRecord(anruf.id, "completed");
 
   await Promise.all([ende, warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await statusDerZeile()) === "completed")]);
-  await speicher.drainFlushes();
+  await speicher.schreibvorgaengeAbwarten();
   assert.equal(await statusDerZeile(), "completed", "die Anrufzeile in der Datenbank zeigt den abgeschlossenen Anruf");
 });
 
