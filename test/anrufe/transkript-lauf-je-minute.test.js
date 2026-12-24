@@ -8,6 +8,8 @@ import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import {
+  ANRUF_ANLEGEN_SQL,
+  ANRUF_BEENDEN_SQL,
   FRIST_SQL,
   GESPRAECH,
   MINUTENTAKT_AUF_SIGNAL,
@@ -165,5 +167,47 @@ test("K3.4: ein Anruf, der vor dem Einspielen endete (ohne transcript_delete_by)
     const vorher = await standVon(srv, "vorher");
     assert.equal(vorher.zeilen, GESPRAECH.length, "der alte Anruf behaelt seine Zeilen");
     assert.equal(vorher.transcript_closed_at, null);
+  });
+});
+
+test("Kriterium 3: ein Anruf, der mit unlesbarer Endzeit endet, hat nach dem naechsten Minutenlauf kein Transkript mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHermes(t, {}, async (dienst) => {
+    const { srv } = dienst;
+    const beginn = isoVor(ANGENOMMEN_VOR_S);
+    await srv.sql(ANRUF_ANLEGEN_SQL, [callId("kaputt"), BOOTSTRAP_TENANT_ID, beginn]);
+    for (const zeile of GESPRAECH) await srv.sql(ZEILE_ANLEGEN_SQL, [callId("kaputt"), BOOTSTRAP_TENANT_ID, zeile.role, zeile.text, beginn]);
+    await srv.sql(ANRUF_BEENDEN_SQL, [callId("kaputt"), "kaputt"]);
+    assert.equal(await zeilenVon(srv, "kaputt"), GESPRAECH.length, "Voraussetzung: das Transkript steht noch");
+
+    await geschlossenNachLauf(dienst, "kaputt");
+    const stand = await standVon(srv, "kaputt");
+    assert.equal(stand.zeilen, 0, "auch ohne lesbare Endzeit hat der Anruf keine Zeile mehr");
+    assert.notEqual(stand.transcript_closed_at, null, "der Lauf setzt transcript_closed_at");
+  });
+});
+
+const KUNDE_B = "kunde_b_8555_lauf";
+const KUNDE_B_ANLEGEN_SQL = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
+const ARBEIT_KAPUTT_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION transkript_arbeit_kaputt_8555() RETURNS trigger AS $$ BEGIN
+  RAISE EXCEPTION 'mandant_arbeit kaputt 8555'; END $$ LANGUAGE plpgsql`;
+const ARBEIT_KAPUTT_TRIGGER_SQL = `CREATE TRIGGER transkript_arbeit_kaputt_8555 BEFORE UPDATE OR DELETE ON mandant_arbeit
+  FOR EACH ROW WHEN (OLD.art = 'transkript' AND OLD.tenant_id = '${KUNDE_B}') EXECUTE FUNCTION transkript_arbeit_kaputt_8555()`;
+
+test("Kriterium 3: scheitert der Lauf bei einem Kunden ausserhalb des einzelnen Anrufs, zaehlt hermes.transcript.overdue trotzdem jeden Lauf hoch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHermes(t, {}, async (dienst) => {
+    const { srv } = dienst;
+    await erwarteUeberfaellig(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
+    await srv.sql(KUNDE_B_ANLEGEN_SQL, [KUNDE_B]);
+    await ohneSchliessen(srv, "a_gesperrt", UEBER_24_STUNDEN_MS);
+    await beendetOhneSchliessen(srv.sql, { callId: callId("b_faellig"), tenantId: KUNDE_B, endeVorMs: UEBER_24_STUNDEN_MS });
+    await sperreLoeschen(srv.sql, [callId("a_gesperrt")]);
+    await srv.sql(ARBEIT_KAPUTT_FUNKTION_SQL);
+    await srv.sql(ARBEIT_KAPUTT_TRIGGER_SQL);
+
+    starteMinutenlauf(srv);
+    await erwarteUeberfaellig(dienst, 2, "erster Lauf: das gesperrte Transkript von Kunde A und das faellige von Kunde B, dessen Lauf scheitert, zaehlen");
+
+    starteMinutenlauf(srv);
+    await erwarteUeberfaellig(dienst, 4, "zweiter Lauf: solange der Fehler besteht, zaehlen beide wieder");
   });
 });
