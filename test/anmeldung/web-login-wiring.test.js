@@ -19,7 +19,6 @@ async function makePgliteRunner() {
 const baseConfig = webLoginBasisKonfiguration("https://api.workos.test");
 
 const fakeStore = {
-  ensureTenant() {},
   withStoreLock: async (fn) => fn(),
   load: () => ({}),
   save() {},

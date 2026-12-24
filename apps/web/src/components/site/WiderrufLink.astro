@@ -1,0 +1,19 @@
+---
+// Der Link "Vertrag widerrufen" (§ 356a BGB) im Fuss jeder Seite: eigener, umrandeter
+// Bereich neben - nicht in - der Linkreihe .flinks (styles/widerruf-link.css).
+// Der Wortlaut ist die benannte Konstante WIDERRUF_LABEL (lib/widerruf.js). Die Adresse ist
+// relativ, so bleibt man auf derselben Adresse (sundartha.com oder app.sundartha.com).
+// Mit `zweisprachig` stehen beide Sprachen im HTML (BiText folgt <html lang>).
+import "../../styles/widerruf-link.css";
+import { WIDERRUF_LABEL } from "../../lib/widerruf.js";
+import { WIDERRUF_PAGE_PATH } from "../../lib/routes.js";
+import BiText from "./BiText.astro";
+
+const { lang = "de", zweisprachig = false } = Astro.props;
+---
+
+<div class="f-withdraw">
+  <a href={WIDERRUF_PAGE_PATH}>
+    {zweisprachig ? <BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /> : WIDERRUF_LABEL[lang === "en" ? "en" : "de"]}
+  </a>
+</div>

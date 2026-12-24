@@ -24,6 +24,7 @@ export type StartKonfiguration = PruefungenKonfiguration & {
   store: { databaseUrl: string | undefined };
   billing: {
     stripeSecretKey: string | undefined;
+    stripePublishableKey: string | undefined;
     stripeWebhookSecret: string | undefined;
     betterstackAlertUrl: string | undefined;
   };
@@ -66,6 +67,7 @@ export interface StartAbhaengigkeiten {
   alertChannelFindings: AlertChannelFindings;
   stripeSchluesselModusFindings: (eingabe: {
     stripeSecretKey: string | undefined;
+    stripePublishableKey: string | undefined;
     isProduction: boolean;
     istStaging: boolean;
   }) => Befund[];
@@ -161,6 +163,7 @@ function fatalConfigFindings(
     ...fatalMessages(
       stripeSchluesselModusFindings({
         stripeSecretKey: config.billing.stripeSecretKey,
+        stripePublishableKey: config.billing.stripePublishableKey,
         isProduction,
         istStaging,
       }),

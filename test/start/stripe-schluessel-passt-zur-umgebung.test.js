@@ -5,8 +5,12 @@ import { assertConfig, config } from "../../src/config.ts";
 import {
   STRIPE_START_LIVE_SCHLUESSEL,
   STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT,
+  STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH,
+  STRIPE_START_SCHLUESSEL_OHNE_ART,
+  STRIPE_START_SCHLUESSEL_OHNE_MODUS,
   STRIPE_START_TEST_SCHLUESSEL,
   STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
@@ -21,6 +25,7 @@ const BOOT_VERWEIGERT = /Boot wird verweigert/;
 const TESTMODUS_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Testmodus).*$/m;
 const FEHLT_BEFUND = /fehlt\/ungueltig: STRIPE_SECRET_KEY/;
 const LIVE_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Live-Schlüssel)(?=.*Staging).*$/m;
+const OEFFENTLICHER_SCHLUESSEL_BEFUND = /STRIPE_PUBLISHABLE_KEY/;
 
 const HOSTING_UMGEBUNG = {
   RENDER_EXTERNAL_URL: HOSTING_ADRESSE,
@@ -39,7 +44,7 @@ async function startversuch(env) {
   }
 }
 
-function pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey }) {
+function pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey, stripePublishableKey = "" }) {
   const vorher = process.env.RENDER_EXTERNAL_URL;
   process.env.RENDER_EXTERNAL_URL = hosting ? HOSTING_ADRESSE : "";
   let erlaubt;
@@ -54,6 +59,7 @@ function pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey }) {
           publicUrlExplicit: true,
           betterstackAlertUrl: ALARM_ADRESSE,
           stripeSecretKey,
+          stripePublishableKey,
           elevenLabsOutbound: { ...config.voice.elevenLabsOutbound, environment: elevenLabsUmgebung },
         },
         () => assertConfig(),
@@ -72,6 +78,20 @@ const STARTABBRUCH = [
     "Staging mit Live-Schlüssel",
     { ELEVENLABS_ENVIRONMENT: "staging", STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL },
     LIVE_BEFUND,
+  ],
+  [
+    "Live-Hosting mit veröffentlichbarem Testschlüssel",
+    { STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL, STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
+    OEFFENTLICHER_SCHLUESSEL_BEFUND,
+  ],
+  [
+    "Staging mit veröffentlichbarem Live-Schlüssel",
+    {
+      ELEVENLABS_ENVIRONMENT: "staging",
+      STRIPE_SECRET_KEY: STRIPE_START_TEST_SCHLUESSEL,
+      STRIPE_PUBLISHABLE_KEY: STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH,
+    },
+    OEFFENTLICHER_SCHLUESSEL_BEFUND,
   ],
 ];
 
@@ -145,5 +165,85 @@ for (const [name, hosting, elevenLabsUmgebung] of LEERER_SCHLUESSEL) {
     assert.match(ausgabe, FEHLT_BEFUND);
     assert.doesNotMatch(ausgabe, TESTMODUS_BEFUND);
     assert.doesNotMatch(ausgabe, LIVE_BEFUND);
+  });
+}
+
+const PASSENDER_GEHEIMER_SCHLUESSEL = {
+  production: STRIPE_START_LIVE_SCHLUESSEL,
+  staging: STRIPE_START_TEST_SCHLUESSEL,
+};
+
+const OEFFENTLICHER_SCHLUESSEL_VERWEIGERT = [
+  ["production", "dem Testschlüssel pk_test_…", STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH],
+  ["staging", "dem Live-Schlüssel pk_live_…", STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH],
+  ["production", "dem geheimen Schlüssel sk_live_…", STRIPE_START_LIVE_SCHLUESSEL],
+  ["production", "dem geheimen Schlüssel rk_live_…", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT],
+  ["staging", "dem geheimen Schlüssel sk_test_…", STRIPE_START_TEST_SCHLUESSEL],
+  ["staging", "dem geheimen Schlüssel rk_test_…", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT],
+  ["production", "einem Wert ohne Modus (pk_…)", STRIPE_START_SCHLUESSEL_OHNE_MODUS],
+  ["staging", "einem Wert ohne Modus (pk_…)", STRIPE_START_SCHLUESSEL_OHNE_MODUS],
+  ["production", "einem Wert, der kein Stripe-Schlüssel ist", STRIPE_START_SCHLUESSEL_OHNE_ART],
+  ["staging", "einem Wert, der kein Stripe-Schlüssel ist", STRIPE_START_SCHLUESSEL_OHNE_ART],
+  [
+    "production",
+    "dem geheimen Schlüssel sk_live_…, der pk_live_ im Inneren trägt",
+    `${STRIPE_START_LIVE_SCHLUESSEL}_pk_live_innen`,
+  ],
+];
+
+for (const [elevenLabsUmgebung, wert, stripePublishableKey] of OEFFENTLICHER_SCHLUESSEL_VERWEIGERT) {
+  test(`Hosting (${elevenLabsUmgebung}) mit ${wert} als veröffentlichbarem Schlüssel: Startprüfung verweigert`, () => {
+    const { erlaubt, ausgabe } = pruefeStart({
+      hosting: true,
+      elevenLabsUmgebung,
+      stripeSecretKey: PASSENDER_GEHEIMER_SCHLUESSEL[elevenLabsUmgebung],
+      stripePublishableKey,
+    });
+    assert.equal(erlaubt, false, `erwartet: ${wert} in STRIPE_PUBLISHABLE_KEY verhindert den Start in ${elevenLabsUmgebung}`);
+    assert.match(ausgabe, BOOT_VERWEIGERT);
+    assert.match(ausgabe, OEFFENTLICHER_SCHLUESSEL_BEFUND);
+    assert.ok(!ausgabe.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
+  });
+}
+
+test("Hosting live mit zwei Testschlüsseln: Startprüfung nennt beide Einstellungen auf einmal", () => {
+  const { erlaubt, ausgabe } = pruefeStart({
+    hosting: true,
+    elevenLabsUmgebung: "production",
+    stripeSecretKey: STRIPE_START_TEST_SCHLUESSEL,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
+  });
+  assert.equal(erlaubt, false);
+  assert.match(ausgabe, TESTMODUS_BEFUND);
+  assert.match(ausgabe, OEFFENTLICHER_SCHLUESSEL_BEFUND);
+  assert.ok(!ausgabe.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
+});
+
+const OEFFENTLICHER_SCHLUESSEL_ERLAUBT = [
+  ["Hosting live mit pk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH],
+  ["Staging mit pk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH],
+  [
+    "Hosting live mit pk_live_…, das pk_test_ im Inneren trägt",
+    true,
+    "production",
+    `${STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH}_pk_test_innen`,
+  ],
+  ["Hosting live ohne veröffentlichbaren Schlüssel", true, "production", ""],
+  ["Staging ohne veröffentlichbaren Schlüssel", true, "staging", ""],
+  ["lokal mit pk_test_…", false, "production", STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH],
+  ["lokal in der Staging-Umgebung mit pk_live_…", false, "staging", STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH],
+  ["lokal mit einem Wert, der kein Stripe-Schlüssel ist", false, "production", STRIPE_START_SCHLUESSEL_OHNE_ART],
+];
+
+for (const [name, hosting, elevenLabsUmgebung, stripePublishableKey] of OEFFENTLICHER_SCHLUESSEL_ERLAUBT) {
+  test(`${name}: Startprüfung ohne Befund zum veröffentlichbaren Schlüssel`, () => {
+    const { erlaubt, ausgabe } = pruefeStart({
+      hosting,
+      elevenLabsUmgebung,
+      stripeSecretKey: PASSENDER_GEHEIMER_SCHLUESSEL[elevenLabsUmgebung],
+      stripePublishableKey,
+    });
+    assert.equal(erlaubt, true, ausgabe);
+    assert.doesNotMatch(ausgabe, OEFFENTLICHER_SCHLUESSEL_BEFUND);
   });
 }
