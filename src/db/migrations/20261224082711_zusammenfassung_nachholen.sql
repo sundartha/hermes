@@ -5,7 +5,7 @@ SET LOCAL statement_timeout = '30s';
 -- aufrufen. Nach einem Fehlschlag wird sie geleert, nach 5 Minuten gilt sie als verwaist.
 ALTER TABLE call ADD COLUMN IF NOT EXISTS summary_attempt_at timestamptz;
 -- Zaehlt die Belegungen: Ein Fehler, der jedes Mal wieder auftritt, kostet nur eine feste Zahl bezahlter Modellaufrufe.
-ALTER TABLE call ADD COLUMN IF NOT EXISTS summary_attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE call ADD COLUMN IF NOT EXISTS summary_attempts bigint NOT NULL DEFAULT 0;
 
 -- Der Lauf besucht den Kunden 2 Minuten nach dem Ende eines Anrufs, um einen nie gelaufenen oder gescheiterten
 -- Abschluss nachzuholen. Die Frist zum Loeschen (24 Stunden) bleibt die Obergrenze.
