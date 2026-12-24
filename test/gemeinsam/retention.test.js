@@ -17,7 +17,7 @@ const { store, db } = await makePgTestStore();
 
 async function leseAusDatenbank() {
   await store.drainFlushes();
-  return leseBestand(await db.clone());
+  return leseBestand(db);
 }
 
 before(async () => {

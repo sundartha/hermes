@@ -430,7 +430,7 @@ test("P2b-32: json-Store-Durchstich - pruneOldData(30,7) persistiert den Diagnos
   const removed = await speicher.pruneOldData(30, 7);
   assert.equal(removed.diagnosticTranscripts, 1);
 
-  const onDisk = await leseBestand(await db.clone());
+  const onDisk = await leseBestand(db);
   assert.ok(!JSON.stringify(onDisk).includes("geheimer diagnose text"));
   assert.ok(onDisk.calls.some((c) => c.id === "call_diag_old"), "Call-Record bleibt auf Platte");
 });

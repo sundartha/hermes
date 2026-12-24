@@ -7,18 +7,22 @@ export function auftraegeBedienen(auftraege, umfeld) {
   });
 }
 
-export const UHR_AUFTRAEGE = Object.freeze({
-  async uhrAnhalten() {
-    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-    steuereTestUhr({ art: "anhalten" });
-  },
-  async uhrVorstellen(_umfeld, { ms }) {
-    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-    steuereTestUhr({ art: "vorstellen", ms });
-  },
-  async uhrStellen(_umfeld, { zeitpunkt }) {
-    const { jetztMs, steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
-    steuereTestUhr({ art: "anhalten" });
-    steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
-  },
-});
+async function uhrSteuern(...schritte) {
+  const { jetztMs, steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+  for (const schritt of schritte) steuereTestUhr(schritt(jetztMs()));
+}
+
+const anhalten = () => ({ art: "anhalten" });
+
+export const uhrAuftraege = ({ vorDemSprung = async () => {} } = {}) =>
+  Object.freeze({
+    uhrAnhalten: () => uhrSteuern(anhalten),
+    async uhrVorstellen(_umfeld, { ms }) {
+      await vorDemSprung();
+      await uhrSteuern(() => ({ art: "vorstellen", ms }));
+    },
+    async uhrStellen(_umfeld, { zeitpunkt }) {
+      await vorDemSprung();
+      await uhrSteuern(anhalten, (jetzt) => ({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetzt }));
+    },
+  });

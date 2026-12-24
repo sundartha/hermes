@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { env } from "node:process";
 import { parseArgs } from "node:util";
 import {
   REVIEWER_SEED_CALLS,
@@ -13,7 +14,8 @@ const EXIT_ABORT = 1;
 const PREFIX = "[seed-reviewer-demo]";
 const USAGE =
   "Aufruf: node scripts/seed-reviewer-demo.mjs [--apply --tenant <ID> [--dienst-gestoppt]]\n" +
-  "Ohne --apply: Trockenlauf, es wird nichts geschrieben.";
+  "Ohne --apply: Trockenlauf, es wird nichts geschrieben.\n" +
+  "--apply braucht in HERMES_TEST_POSTGRES_URL ein lokales Postgres fuer den Schema-Vergleich.";
 const PG_ABORT =
   "Abbruch: --apply verlangt --dienst-gestoppt. Den Dienst VOR dem Lauf stoppen und " +
   "danach starten - der pg-Flush schreibt ALLE Mandanten zurueck und loescht fehlende Zeilen; " +
@@ -89,9 +91,14 @@ async function openStore({ databaseUrl }) {
   const { expectedSchemaColumns, openPgStoreWithoutMigration } =
     await import("./lib/pg-schema-abgleich.mjs");
   const { createPgPoolRunner } = await import("../src/store/pg-runner.js");
-  const expected = await expectedSchemaColumns();
   const { runner, close } = await createPgPoolRunner(databaseUrl);
-  return { store: await openPgStoreWithoutMigration(runner, expected), close };
+  try {
+    const expected = await expectedSchemaColumns(env.HERMES_TEST_POSTGRES_URL);
+    return { store: await openPgStoreWithoutMigration(runner, expected), close };
+  } catch (err) {
+    await close();
+    throw err;
+  }
 }
 
 async function applySeed(store, tenantId) {
