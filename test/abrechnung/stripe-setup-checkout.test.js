@@ -63,8 +63,7 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
         customerId: "cus_new1",
         priceId: "price_starter",
         planSlug: "starter",
-        successUrl: "https://agent.test/ok",
-        cancelUrl: "https://agent.test/no",
+        oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
       }),
   );
   assert.ok(captured.url.endsWith("/v1/checkout/sessions"));
@@ -97,8 +96,7 @@ test("createSubscriptionCheckoutSession: Nicht-2xx -> wirft HTTP-Status, OHNE Se
             customerId: "cus_new1",
             priceId: "price_starter",
             planSlug: "starter",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
+            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
           }),
         (err) => {
           assert.match(err.message, /HTTP 402/);
@@ -123,8 +121,7 @@ test("createSubscriptionCheckoutSession: Stripe resource_missing/customer -> Cus
             customerId: "cus_x",
             priceId: "price_starter",
             planSlug: "starter",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
+            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
           }),
         (err) => {
           assert.ok(err instanceof CustomerMissingError);
@@ -147,8 +144,7 @@ test("createSubscriptionCheckoutSession: resource_missing auf einem ANDEREN para
             customerId: "cus_x",
             priceId: "price_gone",
             planSlug: "starter",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
+            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
           }),
         (err) => {
           assert.equal(err instanceof CustomerMissingError, false, "nur code+param=customer heilt");
@@ -211,8 +207,7 @@ test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status
         customerId: "cus_raender",
         priceId: "price_raender",
         planSlug: "starter",
-        successUrl: "https://example.test/ok",
-        cancelUrl: "https://example.test/no",
+        oberflaeche: { art: "seite", successUrl: "https://example.test/ok", cancelUrl: "https://example.test/no" },
       }),
     ),
     (err) => {
@@ -247,8 +242,7 @@ const SITZUNG_ARGUMENTE = {
   customerId: "cus_1",
   priceId: "price_1",
   planSlug: "starter",
-  successUrl: "https://agent.test/ok",
-  cancelUrl: "https://agent.test/no",
+  oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
 };
 
 test("Konfiguration: ein Schluessel ohne Zeichenkette gilt als fehlend und es geht keine Anfrage raus", async () => {
@@ -338,8 +332,7 @@ const WIDERRUF_SESSION = {
   customerId: "cus_1",
   priceId: "price_starter",
   planSlug: "starter",
-  successUrl: "https://agent.test/ok",
-  cancelUrl: "https://agent.test/no",
+  oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
 };
 
 async function widerrufBody(extra) {
@@ -515,14 +508,14 @@ test("expireCheckoutSession: Stripe lehnt ab -> wirft mit HTTP-Status, ohne Secr
   );
 });
 
-test("retrieveCheckoutSessionStatus: GET /v1/checkout/sessions/<id> mit Bearer", async () => {
+test("retrieveCheckoutSession: GET /v1/checkout/sessions/<id> mit Bearer", async () => {
   let captured;
   await withStripeStub(
     async (url, opts) => {
       captured = { url: new URL(url), opts };
       return okJson({ id: "cs_alt", object: "checkout.session", status: "complete" });
     },
-    () => stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+    () => stripeBilling.retrieveCheckoutSession("cs_alt"),
   );
   assert.equal(captured.url.pathname, "/v1/checkout/sessions/cs_alt");
   assert.equal(captured.opts.method ?? "GET", "GET");
@@ -530,12 +523,12 @@ test("retrieveCheckoutSessionStatus: GET /v1/checkout/sessions/<id> mit Bearer",
 });
 
 for (const status of ["open", "complete", "expired"]) {
-  test(`retrieveCheckoutSessionStatus: Stripe meldet status=${status} -> liefert "${status}"`, async () => {
+  test(`retrieveCheckoutSession: Stripe meldet status=${status} -> liefert "${status}"`, async () => {
     const gelesen = await withStripeStub(
       async () => okJson({ id: "cs_alt", object: "checkout.session", status }),
-      () => stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+      () => stripeBilling.retrieveCheckoutSession("cs_alt"),
     );
-    assert.equal(gelesen, status);
+    assert.equal(gelesen.status, status);
   });
 }
 
@@ -546,7 +539,7 @@ const UNBRAUCHBARE_SITZUNGEN = [
 ];
 
 for (const [fall, antwort] of UNBRAUCHBARE_SITZUNGEN) {
-  test(`retrieveCheckoutSessionStatus: ${fall} -> wirft statt einen Status zu raten (sonst entstünde neben einem offenen Fenster ein zweites)`, async () => {
+  test(`retrieveCheckoutSession: ${fall} -> wirft statt einen Status zu raten (sonst entstünde neben einem offenen Fenster ein zweites)`, async () => {
     let gefragt = false;
     await assert.rejects(
       withStripeStub(
@@ -554,17 +547,17 @@ for (const [fall, antwort] of UNBRAUCHBARE_SITZUNGEN) {
           gefragt = true;
           return antwort();
         },
-        () => stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+        () => stripeBilling.retrieveCheckoutSession("cs_alt"),
       ),
     );
     assert.equal(gefragt, true, "die Sitzung wurde bei Stripe gelesen und ihre Antwort verworfen");
   });
 }
 
-test("retrieveCheckoutSessionStatus: Stripe-Fehler -> wirft mit HTTP-Status, ohne Secret-Key", async () => {
+test("retrieveCheckoutSession: Stripe-Fehler -> wirft mit HTTP-Status, ohne Secret-Key", async () => {
   await assert.rejects(
     withStripeStub(async () => errJson(500, { error: { type: "api_error" } }), () =>
-      stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+      stripeBilling.retrieveCheckoutSession("cs_alt"),
     ),
     (err) => {
       assert.match(err.message, /HTTP 500/);

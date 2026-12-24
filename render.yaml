@@ -164,6 +164,8 @@ services:
         sync: false
       - key: STRIPE_NUMBER_SETUP_PRICE_ID
         sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_STARTER_PRICE_ID

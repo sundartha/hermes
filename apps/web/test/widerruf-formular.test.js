@@ -1,11 +1,13 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  assertResultFocused,
   fieldsOf,
   fill,
   hangUp,
   html,
   isLocked,
+  isReadAloud,
   isShown,
   json,
   neverAnswer,
@@ -92,13 +94,6 @@ async function submit(page, input = INPUT) {
 
 async function untilAnswered(page) {
   await until("Ergebnis auf der Seite", () => !page.nowSays(SENDING) && (!visibleForm(page) || !isLocked(sendButton(page))));
-}
-
-function assertResultFocused({ window, document, main }) {
-  const focused = document.activeElement;
-  assert.ok(main !== focused && main.contains(focused) && isShown(window, focused), "der Fokus steht nicht auf dem Ergebnis");
-  assert.ok(!focused.matches("input, textarea, button"), "der Fokus steht noch im Formular statt auf dem Ergebnis");
-  assert.notEqual(textOf(window, focused), "", "das Element mit dem Fokus hat keinen Text zum Vorlesen");
 }
 
 function assertNotReceived(page, input = INPUT) {
@@ -196,8 +191,7 @@ test("Während der Widerruf gesendet wird, sagt die Seite das vorlesbar, und ein
     await until("Anfrage an den Server", () => sent().length > 0);
     await until("Hinweis, dass gesendet wird", () => page.nowSays(SENDING));
     assert.equal(isLocked(button), true, "der Knopf ist während des Sendens nicht gesperrt");
-    const live = [...page.main.querySelectorAll('[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"]')];
-    assert.ok(live.some((region) => SENDING.test(textOf(page.window, region))), "der Hinweis wird nicht vorgelesen");
+    assert.ok(isReadAloud(page, SENDING), "der Hinweis wird nicht vorgelesen");
     assert.doesNotMatch(page.text(), CLAIMS_RECEIPT, "die Seite behauptet den Eingang vor der Antwort");
     page.advance(DEADLINE_MS);
     await untilAnswered(page);

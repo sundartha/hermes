@@ -10,6 +10,7 @@ import {
   adminOnly,
   LOGIN_ROUTE,
 } from "../kundenkonto/web-auth.js";
+import { bezahlseitenPfad } from "../kundenkonto/portal-paths.js";
 import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
 import { makeAuditStore } from "../audit-store.js";
 import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
@@ -220,6 +221,7 @@ export async function wireWebLogin({
       sessions,
       audit: auditStore,
       postLoginPath: config.server.webDistDir ? appPath : undefined,
+      bezahlPfad: config.server.webDistDir ? bezahlseitenPfad : undefined,
       postLogoutUrl: config.server.publicUrl + LOGIN_ROUTE,
       devLoginEnabled: config.auth.devLoginEnabled,
       ensureTenant: (tid) => store.ensureTenant(tid),
