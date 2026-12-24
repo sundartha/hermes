@@ -16,10 +16,9 @@ async function reopen(db) {
   return store;
 }
 
-test("P5: Profile ueberleben Flush/Hydrate ohne Owner-Tenant", async () => {
+test("P5: Profile ueberleben den Neustart ohne Owner-Tenant", async () => {
   const { store, db } = await makePgTestStore();
   await store.setProfile("x@t", { maxCallsPerHour: 7 });
-  await store.save();
 
   const r = await reopen(db);
   assert.equal((await r.resolveProfile("x@t")).maxCallsPerHour, 7, "Profil round-trippt persistent");
@@ -29,7 +28,6 @@ test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () =
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [TENANT_X]);
   await store.setProfile("y@t", { unrestricted: true });
-  await store.save();
 
   const r = await reopen(db);
   assert.equal((await r.resolveProfile("y@t")).unrestricted, true, "global, vom Owner-Tenant entkoppelt");

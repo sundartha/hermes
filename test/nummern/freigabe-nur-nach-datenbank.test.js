@@ -102,7 +102,6 @@ async function vertragsendeLauf({ freigebende, runner }) {
     await zeitplaeneAnmelden();
     await freigebende.setTenantSubscription(KUNDE, { dauerhaft: true, zustand: KUNDENZUSTAND.BEENDET });
     await freigebende.setContractEndCleanupPending(KUNDE, { numberReleasePending: true });
-    await freigebende.drainFlushes();
     const plan = plaene.find((eintrag) => eintrag.name === VERTRAGSENDE_LAUF);
     return { lauf: () => mitStummemLog(() => plan.lauf.lauf()) };
   } finally {
@@ -122,7 +121,7 @@ async function mitStummemLog(arbeit) {
 async function nachVertragsende(welt) {
   const { lauf } = await vertragsendeLauf(welt);
   await lauf();
-  await welt.freigebende.drainFlushes();
+  await welt.freigebende.schreibvorgaengeAbwarten();
 }
 
 const hatFreigabeAudit = (zeilen) => zeilen.some(([action]) => action === "did_released");
@@ -157,7 +156,7 @@ test("Scheitert das Schreiben nach dem Loeschen beim Anbieter, bleibt die Freiga
   const { lauf } = await vertragsendeLauf(welt);
 
   await lauf();
-  await welt.freigebende.drainFlushes();
+  await welt.freigebende.schreibvorgaengeAbwarten();
 
   assert.deepEqual(loeschungen, [ANBIETER_ID], "Lauf 1 hat die Nummer beim Anbieter geloescht");
   assert.equal((await nummernzeile(welt.db)).status, "active", "der Trigger hat das Schreiben abgelehnt");
@@ -168,7 +167,7 @@ test("Scheitert das Schreiben nach dem Loeschen beim Anbieter, bleibt die Freiga
 
   await welt.db.query(BINDUNG_SCHLIESSEN_SQL, ["pnu_rennen"]);
   await lauf();
-  await welt.freigebende.drainFlushes();
+  await welt.freigebende.schreibvorgaengeAbwarten();
 
   assert.deepEqual(await nummernzeile(welt.db), { status: "released", e164: null, provider_agent_phone_number_id: null });
   assert.ok(hatFreigabeAudit(await auditZeilen(welt.db)));
@@ -184,7 +183,7 @@ async function bleibtBeimAnbieter(t, welt, vorbereitung = async () => {}) {
   } finally {
     await aufraeumen?.();
   }
-  await welt.freigebende.drainFlushes();
+  await welt.freigebende.schreibvorgaengeAbwarten();
   assert.deepEqual(loeschungen, [], "der Anbieter wird nicht aufgerufen");
   assert.equal((await nummernzeile(welt.db)).status, "active", "die Nummer bleibt aktiv");
   assert.equal(await freigabeOffen(welt.db), true, "die Freigabe bleibt fuer den naechsten Lauf offen");
