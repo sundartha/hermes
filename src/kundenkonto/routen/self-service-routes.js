@@ -30,13 +30,7 @@ import {
   upcomingCalendar,
 } from "../../store.js";
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
-import {
-  APP_PATH,
-  CHECKOUT_RETURN,
-  CHECKOUT_ROUTE,
-  PORTAL_RETURN,
-  subscriptionReturnPath,
-} from "../portal-paths.js";
+import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "../portal-paths.js";
 import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
@@ -135,7 +129,6 @@ const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
   sprache: z.unknown(),
 });
-const BEZAHL_ABFRAGE = z.object({ plan: BEKANNTER_PLAN, sprache: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
 async function setzePrivateNummer({ bereiche, audit }, req, res) {
@@ -274,18 +267,28 @@ async function speichereEinstellungen({ bereiche, audit }, req, res) {
   res.json(settings);
 }
 
-async function oeffneBezahlseite({ billing, config, store, audit }, req, { planSlug, locale }) {
+async function starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res) {
+  if (!requirePublicUrl(res, config)) return;
   const tenant = req.tenant.tenantId;
-  if (await hasActiveSubscription(store, tenant)) return { aboLaeuft: true };
+  const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
+  const locale = seitenSprache(sprache);
+  if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
+  const zumPortal = async () => {
+    const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
+    if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
+    audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
+    return res.json({ url: portal.url });
+  };
+  if (await hasActiveSubscription(store, tenant)) return zumPortal();
   const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
-  if (voraussetzungen.fehler) return voraussetzungen;
+  if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
   const { priceId } = voraussetzungen;
   const neu = await neueCheckoutSitzung(
     { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
     (customerId) =>
       createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),
   );
-  if (neu.bezahlt) return { aboLaeuft: true };
+  if (neu.bezahlt) return zumPortal();
   const { session, healed } = neu;
   if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
   audit(
@@ -293,36 +296,7 @@ async function oeffneBezahlseite({ billing, config, store, audit }, req, { planS
     req,
     `tenant=${tenant} plan=${planSlug} mode=subscription`,
   );
-  return { url: session.url };
-}
-
-async function starteSetupCheckout(dienste, req, res) {
-  const { bereiche, billing, config, audit } = dienste;
-  if (!requirePublicUrl(res, config)) return;
-  const tenant = req.tenant.tenantId;
-  const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
-  if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
-  const ziel = await oeffneBezahlseite(dienste, req, { planSlug, locale: seitenSprache(sprache) });
-  if (ziel.fehler) return res.status(ziel.fehler.status).json({ error: ziel.fehler.error });
-  if (!ziel.aboLaeuft) return res.json({ url: ziel.url });
-  const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
-  if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
-  audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
-  res.json({ url: portal.url });
-}
-
-async function leiteZurBezahlseite(dienste, req, res) {
-  const { config, audit } = dienste;
-  const abfrage = pruefeAbfrage(res, { schema: BEZAHL_ABFRAGE }, req.query);
-  if (!abfrage) return;
-  const { plan: planSlug, sprache } = abfrage;
-  if (!planSlug) return res.redirect(HTTP_SEE_OTHER, APP_PATH);
-  if (!config.server.publicUrl) return res.redirect(HTTP_SEE_OTHER, CHECKOUT_RETURN.CARD_ERROR);
-  const ziel = await oeffneBezahlseite(dienste, req, { planSlug, locale: seitenSprache(sprache) });
-  if (ziel.fehler) return res.redirect(HTTP_SEE_OTHER, CHECKOUT_RETURN.CARD_ERROR);
-  if (!ziel.aboLaeuft) return res.redirect(HTTP_SEE_OTHER, ziel.url);
-  audit("self_service_setup_checkout", req, `tenant=${req.tenant.tenantId} plan=${planSlug} mode=abo`);
-  res.redirect(HTTP_SEE_OTHER, PORTAL_RETURN);
+  res.json({ url: session.url });
 }
 
 async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
@@ -392,15 +366,6 @@ export function makeSelfServiceRoutes({
     asyncBilling(
       (req, res) => starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res),
       billingUnavailable,
-    ),
-  );
-
-  router.get(
-    CHECKOUT_ROUTE,
-    webAuthPendingMw,
-    asyncBilling(
-      (req, res) => leiteZurBezahlseite({ config, billing, store, audit }, req, res),
-      (res) => res.redirect(HTTP_SEE_OTHER, CHECKOUT_RETURN.CARD_ERROR),
     ),
   );
 

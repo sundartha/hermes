@@ -14,10 +14,8 @@ export const CHECKOUT_RETURN = Object.freeze({
   SUB_FAILED: `${APP_PATH}?sub=failed`,
 });
 
-export const CHECKOUT_ROUTE = "/api/self-service/billing/checkout";
-
-export function checkoutPath({ planSlug, sprache }) {
-  return `${CHECKOUT_ROUTE}?${new URLSearchParams({ plan: planSlug, sprache })}`;
+export function bezahlseitenPfad(tarif) {
+  return `${APP_PATH}/bezahlen?${new URLSearchParams({ tarif })}`;
 }
 
 export function subscriptionReturnPath(result) {
