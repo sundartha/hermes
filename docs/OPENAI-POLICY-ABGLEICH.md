@@ -269,7 +269,7 @@ nie gemessen.
     waehrend des Anrufs nichts zum Vergleichen.
   - Das Roh-Transkript auf unserer Seite wird mit dem Speichern der Zusammenfassung geloescht,
     ohne Zusammenfassung beim Abschluss des Anrufs, bei jedem Endstatus (`src/store/anrufe.js#zusammenfassungAbschliessen`).
-    Ein Lauf je Minute holt Fehlgeschlagenes nach (hoechstens 3 Versuche); spaetestens 24 Stunden nach Anrufende
+    Ein Lauf je Minute holt Fehlgeschlagenes nach (hoechstens 3 Versuche insgesamt, der erste beim Abschluss eingerechnet); spaetestens 24 Stunden nach Anrufende
     ist es geloescht (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
     ist eine Einstellung dort (Teil B, offen). Fristen siehe Teil B.
 - Was an OpenAI geht: `get_call_status` liefert die letzten Zeilen des Gespraechs
@@ -278,7 +278,7 @@ nie gemessen.
   beschriftete behoerdliche Kennnummern und Zugangsdaten maskiert (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`,
   Umfang siehe "Eingeschraenkte und besonders schutzwuerdige Daten"); alles Uebrige - Namen,
   Adressen, Gesundheitsangaben, unbeschriftete Nummern - geht unveraendert heraus.
-  Der Handler prueft den Anrufstatus nicht (`src/mcp/mcp-tools.js#callStatusResult`); Rohzeilen gibt es aber
+  Der Handler gibt Zeilen nur bei laufendem Anruf aus (`src/mcp/anruf-lesen.ts#pickCallStatus`); Rohzeilen gibt es auch
   nur waehrend eines laufenden Anrufs (`src/store/views.ts#publicCall`). Nach dem Anruf geht
   kein Transkript mehr an OpenAI/ChatGPT.
   Werkzeugtext (get_call_status): "duration and the last transcript lines"
