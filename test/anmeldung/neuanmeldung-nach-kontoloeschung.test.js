@@ -203,11 +203,7 @@ test("K9: nach der Löschung meldet sich dieselbe E-Mail-Adresse mit neuer WorkO
     const hermes = await hermesStarten(db, runner, store);
     try {
       await alterMandantMitDaten(db);
-      await store.init();
-      assert.ok(
-        store.load().tenants.some((mandant) => mandant.id === ALT),
-        "Ausgangslage: der alte Mandant steht in der Kopie im Arbeitsspeicher dieser Instanz",
-      );
+      assert.equal(await store.ensureTenant(ALT), true, "Ausgangslage: diese Instanz findet den alten Mandanten");
 
       stelleUhr(STICHTAG);
       await hermes.kontoLoeschLauf();

@@ -234,26 +234,29 @@ const ohneEigeneTransaktionen = (abzug) => ({
   exec: (sql) => abzug.exec(sql),
 });
 
+const KUNDEN_SQL = "SELECT id, status FROM tenant ORDER BY id";
+
 async function bestandAus(abzug) {
   const runner = { withClient: (fn) => fn(ohneEigeneTransaktionen(abzug)) };
   const speicher = makePgStore(runner, { prepareSchema: async () => {} });
   const zustand = await speicher.init();
+  const kunden = (await abzug.query(KUNDEN_SQL)).rows;
   const calls = [];
-  for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
+  for (const mandant of kunden) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
   await speicher.drainFlushes();
   const actionItems = await leseAufgaben(abzug);
   const notifications = await leseMeldungen(abzug);
   await ergaenzeFristAbfrage(abzug, calls);
   const outageAlerts = await markenLesen(abzug);
-  const settings = await leseEinstellungen(speicher, zustand.tenants);
+  const settings = await leseEinstellungen(speicher, kunden);
   const profiles = await leseProfile(abzug);
-  const tenants = await leseMandanten(speicher, zustand.tenants);
-  const bilder = await Promise.all(zustand.tenants.map(({ id }) => speicher.nummernbildVon(id)));
+  const tenants = await leseMandanten(speicher, kunden);
+  const bilder = await Promise.all(kunden.map(({ id }) => speicher.nummernbildVon(id)));
   const numbers = bilder.flatMap((bild) => bild.numbers);
   const provisioningJobs = bilder.flatMap((bild) => bild.provisioningJobs);
   const gelesen = Object.entries({ ...zustand, tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
-  gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
-  gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
+  gelesen.push(["calendar", await leseKalender(speicher, kunden)]);
+  gelesen.push(["usage", await leseVerbrauch(speicher, kunden)]);
   gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);
   return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
 }

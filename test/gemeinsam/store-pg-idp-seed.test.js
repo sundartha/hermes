@@ -3,12 +3,25 @@ import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { config } from "../../src/config.ts";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import * as ops from "../../src/store/state-ops.js";
 
 const OWNER_SUB = "owner-sub-1";
+const ANDERE_ANMELDUNG = "owner-sub-2";
+const ANMELDUNG_SCHREIBEN = /^\s*UPDATE tenant\b[\s\S]*\bidp_subject\b/;
+const EINTRAEGE_MITZAEHLEN = `
+  CREATE TABLE test_anmeldung_eintraege (wert text);
+  CREATE FUNCTION test_anmeldung_merken() RETURNS trigger LANGUAGE plpgsql
+    AS $$ BEGIN INSERT INTO test_anmeldung_eintraege VALUES (NEW.idp_subject); RETURN NEW; END $$;
+  CREATE TRIGGER test_anmeldung_merken AFTER UPDATE OF idp_subject ON tenant FOR EACH ROW EXECUTE FUNCTION test_anmeldung_merken();`;
 
-const runnerFor = (db) => ({
-  withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
+const runnerFor = (db, vorAbfrage = async () => {}) => ({
+  withClient: (fn) =>
+    fn({
+      query: async (t, p) => {
+        await vorAbfrage(t);
+        return db.query(t, p);
+      },
+      exec: (sql) => db.exec(sql),
+    }),
 });
 
 async function withOwnerIdpSubject(value, fn) {
@@ -21,6 +34,14 @@ async function withOwnerIdpSubject(value, fn) {
   }
 }
 
+async function starte(db, anmeldung, vorAbfrage) {
+  return withOwnerIdpSubject(anmeldung, async () => {
+    const store = makePgStore(runnerFor(db, vorAbfrage));
+    await store.init();
+    return store;
+  });
+}
+
 async function dbIdpSubject(db) {
   const rows = (
     await db.query(`SELECT idp_subject FROM tenant WHERE id = $1`, [BOOTSTRAP_TENANT_ID])
@@ -28,51 +49,58 @@ async function dbIdpSubject(db) {
   return rows[0]?.idp_subject ?? null;
 }
 
-test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + mandantZuAnmeldung trifft Bootstrap", async () => {
-  const db = await neuePglite();
-  await withOwnerIdpSubject(OWNER_SUB, async () => {
-    const store = makePgStore(runnerFor(db));
-    await store.init();
-    assert.equal(await store.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "aus der Datenbank aufloesbar");
-    assert.equal(await dbIdpSubject(db), OWNER_SUB, "idp_subject in der DB persistiert");
+const eintraege = async (db) => (await db.query("SELECT wert FROM test_anmeldung_eintraege")).rows.map(({ wert }) => wert);
 
-    const reopened = makePgStore(runnerFor(db));
-    await reopened.init();
-    assert.equal(await reopened.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "nach dem Neustart aufloesbar");
-    assert.equal(
-      ops.seedBootstrapIdpSubject(reopened.load(), OWNER_SUB, BOOTSTRAP_TENANT_ID),
-      false,
-      "zweiter Lauf = No-Op (idempotent)",
-    );
-  });
+async function datenbankNachErstemStart() {
+  const db = await neuePglite();
+  await starte(db, "");
+  await db.exec(EINTRAEGE_MITZAEHLEN);
+  return db;
+}
+
+test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + mandantZuAnmeldung trifft Bootstrap", async () => {
+  const db = await datenbankNachErstemStart();
+  const store = await starte(db, OWNER_SUB);
+  assert.equal(await store.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "aus der Datenbank aufloesbar");
+  assert.equal(await dbIdpSubject(db), OWNER_SUB, "idp_subject in der DB persistiert");
+
+  const reopened = await starte(db, OWNER_SUB);
+  assert.equal(await reopened.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "nach dem Neustart aufloesbar");
+  assert.deepEqual(await eintraege(db), [OWNER_SUB], "der zweite Start traegt die Anmeldung nicht noch einmal ein");
 });
 
-test("AM6 pg: leeres OWNER_IDP_SUBJECT -> kein idp_subject-Seed (byte-identisch)", async () => {
-  const db = await neuePglite();
-  await withOwnerIdpSubject("", async () => {
-    const store = makePgStore(runnerFor(db));
-    await store.init();
-    assert.equal(await dbIdpSubject(db), null, "kein Seed -> idp_subject bleibt NULL");
+for (const [name, wert] of [["leer", ""], ["nur Leerzeichen", "   "], ["nicht gesetzt", undefined]]) {
+  test(`AM6 pg: OWNER_IDP_SUBJECT ${name} -> der Start traegt keine Anmeldung ein`, async () => {
+    const db = await datenbankNachErstemStart();
+    const store = await starte(db, wert);
+    assert.equal(await dbIdpSubject(db), null, "idp_subject bleibt NULL");
     assert.equal(await store.mandantZuAnmeldung("irgendwas"), null, "ohne Bindung loest nichts auf");
   });
+}
+
+test("AM6 pg: Leerzeichen um OWNER_IDP_SUBJECT gehoeren nicht zur eingetragenen Anmeldung", async () => {
+  const db = await datenbankNachErstemStart();
+  await starte(db, `  ${OWNER_SUB}  `);
+  assert.equal(await dbIdpSubject(db), OWNER_SUB);
 });
 
-test("AM6 unit seedBootstrapIdpSubject: fehlender Owner / schon gebunden / leer / frisch", () => {
-  assert.equal(
-    ops.seedBootstrapIdpSubject({ tenants: [] }, OWNER_SUB, BOOTSTRAP_TENANT_ID),
-    false,
-    "fehlender Owner -> false",
-  );
+test("AM6 pg: eine schon eingetragene Anmeldung des Betreibers ueberschreibt ein spaeterer Start nicht", async () => {
+  const db = await datenbankNachErstemStart();
+  await starte(db, OWNER_SUB);
+  await starte(db, ANDERE_ANMELDUNG);
+  assert.equal(await dbIdpSubject(db), OWNER_SUB);
+});
 
-  const bound = { tenants: [{ id: BOOTSTRAP_TENANT_ID, idpSubject: "alt" }] };
-  assert.equal(ops.seedBootstrapIdpSubject(bound, "neu", BOOTSTRAP_TENANT_ID), false);
-  assert.equal(bound.tenants[0].idpSubject, "alt", "bestehende Bindung unveraendert");
+test("Starten zwei Instanzen gleichzeitig, wird die Anmeldung des Betreibers genau einmal eingetragen, und die spaetere Instanz ueberschreibt die der frueheren nicht", async () => {
+  const db = await datenbankNachErstemStart();
+  let andereGestartet = false;
+  await starte(db, OWNER_SUB, async (text) => {
+    if (andereGestartet || !ANMELDUNG_SCHREIBEN.test(text)) return;
+    andereGestartet = true;
+    await starte(db, ANDERE_ANMELDUNG);
+  });
 
-  const fresh = { tenants: [{ id: BOOTSTRAP_TENANT_ID }] };
-  assert.equal(ops.seedBootstrapIdpSubject(fresh, "   ", BOOTSTRAP_TENANT_ID), false);
-  assert.equal(ops.seedBootstrapIdpSubject(fresh, undefined, BOOTSTRAP_TENANT_ID), false);
-  assert.ok(!fresh.tenants[0].idpSubject, "leerer/fehlender Wert bindet nicht");
-
-  assert.equal(ops.seedBootstrapIdpSubject(fresh, "  owner-sub-1  ", BOOTSTRAP_TENANT_ID), true);
-  assert.equal(fresh.tenants[0].idpSubject, "owner-sub-1", "getrimmt gebunden");
+  assert.equal(andereGestartet, true, "Ausgangslage: die zweite Instanz startet, kurz bevor die erste schreibt");
+  assert.equal(await dbIdpSubject(db), ANDERE_ANMELDUNG, "die zuerst eingetragene Anmeldung bleibt");
+  assert.deepEqual(await eintraege(db), [ANDERE_ANMELDUNG], "genau ein Eintrag");
 });

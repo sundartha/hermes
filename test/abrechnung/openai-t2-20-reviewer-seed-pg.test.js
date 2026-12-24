@@ -30,11 +30,11 @@ const ENDED_AT = reviewerSeedEndedAtIso({
 
 const STAMMDATEN = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
-async function tenantRow(store) {
-  const kopie = structuredClone(store.load().tenants.find((tenant) => tenant.id === REVIEWER_TENANT));
+async function tenantRow(db, store) {
+  const { rows } = await db.query("SELECT status, idp_subject FROM tenant WHERE id = $1", [REVIEWER_TENANT]);
   const kunde = await store.kunde(REVIEWER_TENANT);
   const { felder: abo } = await store.aboGelesen(REVIEWER_TENANT);
-  return { ...kopie, ...abo, ...Object.fromEntries(STAMMDATEN.map((feld) => [feld, kunde[feld]])) };
+  return { ...rows[0], ...abo, ...Object.fromEntries(STAMMDATEN.map((feld) => [feld, kunde[feld]])) };
 }
 
 async function seededStore() {
@@ -60,8 +60,8 @@ async function reopen(runner) {
 }
 
 test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unveraendert, idempotent", async () => {
-  const { store, runner } = await seededStore();
-  const rowBefore = await tenantRow(store);
+  const { store, runner, db } = await seededStore();
+  const rowBefore = await tenantRow(db, store);
   assert.equal(rowBefore.kycLevel, "card", "Abo/KYC steht vor dem Seed in der Zeile");
   assert.equal(rowBefore.stripeSubscriptionId, "sub_reviewer_pg");
 
@@ -81,7 +81,7 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
     assert.ok(SEED_SUMMARIES.has(call.summary));
   }
   assert.equal(actionItems.filter((item) => !item.done).length, SEED_ITEM_COUNT);
-  assert.deepEqual(await tenantRow(fresh), rowBefore, "Mandanten-Zeile inkl. Abo/KYC unveraendert");
+  assert.deepEqual(await tenantRow(db, fresh), rowBefore, "Mandanten-Zeile inkl. Abo/KYC unveraendert");
 
   assert.deepEqual(await applyReviewerSeedAndPersist(fresh, REVIEWER_TENANT, ENDED_AT), {
     callsCreated: 0,
@@ -95,11 +95,10 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
 });
 
 test("Reviewer-Seed pg: Betreiber-, unbekannter Mandant und fehlender Ende-Zeitpunkt werden verweigert, nichts geschrieben", async () => {
-  const { store } = await seededStore();
+  const { store, db } = await seededStore();
   const anzahlAnrufe = async () => {
     await store.drainFlushes();
-    const jeMandant = await Promise.all(store.load().tenants.map((mandant) => store.anrufeDesMandanten(mandant.id)));
-    return jeMandant.flat().length;
+    return (await db.query("SELECT id FROM call")).rows.length;
   };
   const callsBefore = await anzahlAnrufe();
   await assert.rejects(applyReviewerSeedAndPersist(store, BOOTSTRAP_TENANT_ID, ENDED_AT), /Betreiber/);
@@ -227,7 +226,7 @@ async function openAsScript(db) {
 
 test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idempotent, keine DDL", async () => {
   const { db, store: bootStore } = await seededStore();
-  const rowBefore = await tenantRow(bootStore);
+  const rowBefore = await tenantRow(db, bootStore);
   const schemaBefore = await snapshot(db, SCHEMA_SNAPSHOT_SQL);
   await restrictToSeedRole(db);
 
@@ -240,7 +239,7 @@ test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idemp
   const { calls } = await second.store.exportTenantDataGelesen(REVIEWER_TENANT);
   assert.equal(calls.length, SEED_CALL_COUNT, "Seed-Zeilen nach Neu-Hydrierung da");
   assert.deepEqual(
-    await tenantRow(second.store),
+    await tenantRow(db, second.store),
     rowBefore,
     "Mandanten-Zeile inkl. Abo/KYC unveraendert",
   );

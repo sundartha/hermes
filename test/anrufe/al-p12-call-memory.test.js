@@ -14,9 +14,8 @@ import {
 
 const OWNER = "Jonas Beispiel";
 
-const { speicher: fassade, db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
-await fassade.zustandNachladen();
 
 test("AL-P12-1 defaultSettings().allowCallMemory === false", () => {
   assert.equal(defaultSettings().allowCallMemory, false);
