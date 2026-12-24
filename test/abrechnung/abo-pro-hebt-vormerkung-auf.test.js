@@ -79,6 +79,14 @@ const proLaeuftWeiter = (h) => pruefeAbo(h, { tarif: "business" });
 const starterBleibtGekuendigt = (h) => pruefeAbo(h, { tarif: "starter", endetAm: PERIODE.ende });
 const proBleibtGekuendigt = (h) => pruefeAbo(h, { tarif: "business", endetAm: PERIODE.ende });
 
+function pruefeNurTarifwechselMail({ mails }) {
+  assert.equal(mails.length, 1, `der Kunde bekommt genau eine Mail, die zum Tarifwechsel, bekommen hat er: ${JSON.stringify(mails)}`);
+  const [{ an, betreff, text }] = mails;
+  assert.deepEqual(an, [KUNDE.mail]);
+  assert.match(betreff, /Hermes Pro/, "der Betreff nennt den neuen Tarif");
+  assert.match(text, /Hermes Starter[^]*Hermes Pro/, "die Mail nennt den bisherigen und den neuen Tarif");
+}
+
 async function stripeMeldetAbo(h, stripe) {
   const ereignis = { id: "evt_abo_geaendert", type: "customer.subscription.updated", created: JETZT, data: { object: stripe.objekt(KUNDE.abo) } };
   assert.equal((await h.melde(ereignis)).status, 200, "Hermes nimmt die Stripe-Meldung an");
@@ -170,7 +178,7 @@ for (const status of ["past_due", "unpaid"]) {
 }
 
 for (const { art, felder } of KUENDIGUNGEN) {
-  test(`Starter mit Kündigung ${art}, Wechsel zu Pro: der angezeigte Betrag ist bezahlt, Pro läuft ohne Kündigung weiter, keine Mail`, async (t) => {
+  test(`Starter mit Kündigung ${art}, Wechsel zu Pro: der angezeigte Betrag ist bezahlt, Pro läuft ohne Kündigung weiter, die einzige Mail ist die zum Tarifwechsel`, async (t) => {
     haltUhrAn(t);
     const stripe = stripeMitAbo(felder);
     await mitKunde({ stripe, kopie: kopie("starter", felder.cancel_at) }, async (h) => {
@@ -180,7 +188,7 @@ for (const { art, felder } of KUENDIGUNGEN) {
       await proLaeuftWeiter(h);
       await stripeMeldetAbo(h, stripe);
       await proLaeuftWeiter(h);
-      assert.deepEqual(h.mails, []);
+      pruefeNurTarifwechselMail(h);
     });
     assert.deepEqual(stripe.verrechnungen, [], "das Aufheben verrechnet keine Teilbeträge");
   });
@@ -246,7 +254,7 @@ test("Starter mit Kündigung, Bank verlangt Freigabe: die Kündigung bleibt bis 
 
     assert.deepEqual(await beauftrage(h), ERLEDIGT);
     await proLaeuftWeiter(h);
-    assert.deepEqual(h.mails, []);
+    pruefeNurTarifwechselMail(h);
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
 });
@@ -278,6 +286,21 @@ for (const ausgang of [ZAHLUNG.LAEUFT, ZAHLUNG.ABO_HINKT_NACH]) {
   });
 }
 
+test("Starter ohne Kündigung, der Kunde kündigt im Stripe-Kundenportal, während der Wechsel zu Pro bezahlt wird: Pro ist einmal bezahlt und die spätere Kündigung gilt", async (t) => {
+  haltUhrAn(t);
+  const imPortalGekuendigt = async (_adresse, _optionen, antworten) => {
+    const antwort = await antworten();
+    Object.assign(stripe.objekt(KUNDE.abo), ZUM_MONATSENDE);
+    return antwort;
+  };
+  const stripe = stripeMitAbo({}, { stoerung: { [STRIPE_AUFTRAG.TARIF_WECHSELN]: imPortalGekuendigt } });
+  await mitKunde({ stripe, kopie: kopie("starter") }, async (h) => {
+    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    await proBleibtGekuendigt(h);
+  });
+  assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+});
+
 const AUFHEBEN_SCHEITERT = [
   { fall: "Stripe meldet einen Fehler", stoerung: meldetFehler, ausloesen: (lauf) => lauf() },
   { fall: "Stripe antwortet nicht", stoerung: antwortetNie, ausloesen: mitKurzerFrist },
@@ -294,7 +317,7 @@ for (const { fall, stoerung: ausfall, ausloesen } of AUFHEBEN_SCHEITERT) {
       delete stoerung[STRIPE_AUFTRAG.ABO_AENDERN];
       assert.deepEqual(await beauftrage(h), ERLEDIGT);
       await proLaeuftWeiter(h);
-      assert.deepEqual(h.mails, []);
+      pruefeNurTarifwechselMail(h);
     });
     assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
   });
