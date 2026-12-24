@@ -6,7 +6,7 @@ import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
-import { pgliteSocketServer } from "../pglite-helfer.js";
+import { datenbankAdresse } from "../pglite-helfer.js";
 
 const SPAWN_TIMEOUT_MS = 8000;
 const DATENBANK_TIMEOUT_MS = 30_000;
@@ -56,12 +56,11 @@ function stopStubServer(server) {
 }
 
 async function mitDatenbank(arbeit) {
-  const server = pgliteSocketServer(await neueHermesDatenbank());
-  await server.start();
+  const { adresse, schliessen } = await datenbankAdresse(await neueHermesDatenbank());
   try {
-    return await arbeit(pgSpeicherUmgebung(`postgres://postgres@${server.getServerConn()}/postgres?sslmode=disable`));
+    return await arbeit(pgSpeicherUmgebung(adresse));
   } finally {
-    await server.stop();
+    await schliessen();
   }
 }
 

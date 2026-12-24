@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
-import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
+import { datenbankAdresse, neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const TAKT_MS = 20;
@@ -29,11 +29,11 @@ function gestellteUhr() {
 }
 
 async function pgSpeicher(t) {
-  let server;
-  t.after(() => server?.stop());
-  server = pgliteSocketServer(await neuePglite(), { maxConnections: GLEICHZEITIGE_PRUEFVERBINDUNGEN });
-  await server.start();
-  return pgSpeicherKonfiguration(`postgres://postgres@${server.getServerConn()}/postgres?sslmode=disable`);
+  let zugang;
+  t.after(() => zugang?.schliessen());
+  const db = await neuePglite();
+  zugang = await datenbankAdresse(db, () => pgliteSocketServer(db, { maxConnections: GLEICHZEITIGE_PRUEFVERBINDUNGEN }));
+  return pgSpeicherKonfiguration(zugang.adresse);
 }
 
 async function starteMitUhr(t, uhr, { taktMs, grenzeMs } = { taktMs: TAKT_MS, grenzeMs: GRENZE_MS }) {
