@@ -1,16 +1,23 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  fieldsOf,
+  fill,
   hangUp,
   html,
+  isLocked,
   isShown,
   json,
   neverAnswer,
   openPage,
+  sendButton,
+  sentTo,
   stallInBody,
   startSite,
   textOf,
   until,
+  valuesOf,
+  visibleForm,
 } from "./widerruf-seite.js";
 
 const PAGE = "/widerruf";
@@ -62,38 +69,7 @@ beforeEach(() => {
 });
 
 function sent() {
-  return site.gateway.requests.filter(({ path }) => path === ENDPOINT);
-}
-
-function visibleForm({ window, main }) {
-  const form = main.querySelector("form");
-  return form && isShown(window, form) ? form : null;
-}
-
-function fieldsOf(page) {
-  const fields = [...page.main.querySelectorAll("input, textarea, select")];
-  return fields.filter((field) => !["hidden", "submit"].includes(field.type) && isShown(page.window, field));
-}
-
-function valuesOf(page) {
-  return Object.fromEntries(fieldsOf(page).map((field) => [field.name, field.value]));
-}
-
-function sendButton(page) {
-  return visibleForm(page)?.querySelector('button:not([type="button"])') ?? null;
-}
-
-function isLocked(button) {
-  return button.disabled || button.getAttribute("aria-disabled") === "true";
-}
-
-function fill(page, input) {
-  for (const [name, value] of Object.entries(input)) {
-    const field = fieldsOf(page).find((candidate) => candidate.name === name);
-    assert.ok(field, `Feld ${name} fehlt`);
-    field.value = value;
-    field.dispatchEvent(new page.window.Event("input", { bubbles: true }));
-  }
+  return sentTo(site);
 }
 
 async function withForm(run, options) {
