@@ -2,9 +2,11 @@ import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
 import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 import { datumFormat } from "./cancellation-mail.ts";
+import { aboEnde } from "./kundenmail-abo-vorlagen.ts";
 import { absatz, gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
+import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
-export interface VertragsDaten {
+interface VertragsDaten {
   sprache: Sprache;
   planSlug: string | null;
   vertragsschlussAt: Date;
@@ -111,6 +113,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
   });
 }
 
-export const VORLAGEN: Readonly<Record<string, (daten: VertragsDaten) => Mailtext>> = Object.freeze({
+export const VORLAGEN: Readonly<Record<string, (zeile: OffeneKundenmail) => Mailtext>> = Object.freeze({
   vertrag: vertragsbestaetigung,
+  abo_ende: aboEnde,
 });

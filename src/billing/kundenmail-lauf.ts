@@ -10,6 +10,7 @@ export interface KundenmailAuftrag {
   sprache: "de" | "en";
   planSlug: string | null;
   vertragsschlussAt: Date;
+  daten: Record<string, unknown>;
   freigeben: boolean;
   jetzt: Date;
 }
@@ -27,7 +28,7 @@ export interface KundenmailAblage {
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Inhalt) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
-  ueberfaelligeAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string }[]>;
+  ueberfaelligeAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string; anlass: string }[]>;
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
@@ -45,7 +46,7 @@ interface Inhalt {
   html: string | null;
 }
 
-export const ALARM_PRAEFIX = "[Hermes] Vertragsbestätigung nicht zugestellt: ";
+export const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 
 const ANTWORT = z.object({ messageId: z.string() });
 
@@ -92,8 +93,8 @@ export async function kundenmailLauf(dienste: KundenmailDienste): Promise<void> 
     }
     offen = await ablage.naechsteOffene(jetztDatum());
   }
-  for (const { id, tenantId } of await ablage.ueberfaelligeAlarmieren(jetztDatum())) {
-    dienste.alarmieren({ prefix: ALARM_PRAEFIX, detail: `id=${id} tenant=${tenantId}` });
+  for (const { id, tenantId, anlass } of await ablage.ueberfaelligeAlarmieren(jetztDatum())) {
+    dienste.alarmieren({ prefix: ALARM_PRAEFIX, detail: `id=${id} tenant=${tenantId} anlass=${anlass}` });
   }
   await ablage.abgelaufeneLoeschen(jetztDatum());
 }

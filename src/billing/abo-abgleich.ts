@@ -31,6 +31,7 @@ interface Gelesen {
   abo: {
     subscriptionId?: string | null | undefined;
     zustand?: string | null | undefined;
+    planSlug?: string | null | undefined;
     endetAm?: number | null | undefined;
     cancelAtPeriodEnd?: boolean | undefined;
   };
@@ -155,6 +156,27 @@ async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Ak
   return aktivierung;
 }
 
+async function aboEndeVormerken(
+  { tenant, deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  planSlugDerKopie: string | null,
+): Promise<void> {
+  if (!zustand.aboKennung) return;
+  const jetzt = jetztDatum();
+  const beendetAm = zustand.beendetAm == null ? jetzt : new Date(zustand.beendetAm * MS_PER_SECOND);
+  await deps.store.kundenmailVormerken({
+    anlass: "abo_ende",
+    tenantId: tenant,
+    aboKennung: zustand.aboKennung,
+    sprache: zustand.sprache,
+    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    vertragsschlussAt: beendetAm,
+    daten: { beendetAm: beendetAm.toISOString() },
+    freigeben: true,
+    jetzt,
+  });
+}
+
 async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
   const vorher = gelesen.abo;
@@ -163,6 +185,9 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
     return { ergebnis: ABGLEICH_ERGEBNIS.WEISS_NICHT, stripeFehler: false, aktivierung: null };
   }
   if (vorher.zustand !== KUNDENZUSTAND.BEENDET) await sperren(auftrag);
+  if (vorher.zustand === KUNDENZUSTAND.AKTIV || vorher.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) {
+    await aboEndeVormerken(auftrag, zustand, vorher.planSlug ?? null);
+  }
   await kopieSchreiben(auftrag, zustand);
   await nummerFreigeben(auftrag);
   await deps.store.drainFlushes?.();
@@ -193,6 +218,7 @@ async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zusta
     sprache: zustand.sprache,
     planSlug: zustand.planSlug,
     vertragsschlussAt: zustand.abgeschlossenAm == null ? jetzt : new Date(zustand.abgeschlossenAm * MS_PER_SECOND),
+    daten: {},
     freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
     jetzt,
   });
