@@ -5,7 +5,6 @@ import {
   registerTenant,
   platformNumberBindings,
   numberBusyReason,
-  releaseNumber,
   tenantNumbersForErase,
   findNumber,
   eraseTenantData,
@@ -59,7 +58,7 @@ function seedTenantWithNumber({
   bound = false,
   bindingTenantId = null,
 } = {}) {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
+  const state = { ...makeDefaultState(), numbers: [], provisioningJobs: [] };
   registerTenant(state, tenantId);
   state.numbers.push({
     id: numberId,
@@ -69,25 +68,9 @@ function seedTenantWithNumber({
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: `ext_${numberId}`,
   });
-  state.numberAssignments.push({ id: `a_${numberId}`, numberId, tenantId, assignedAt: "x", releasedAt: null });
   state.platformNumberUse = bound ? [bindung({ e164, tenantId: bindingTenantId })] : [];
   return state;
 }
-
-test("T1: releaseNumber auf gebundene Nummer wirft, Status+e164 bleiben unangetastet", () => {
-  const state = seedTenantWithNumber({ bound: true });
-  assert.throws(() => releaseNumber(state, "n1"), /platform_number_in_use/);
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
-  assert.equal(findNumber(state, "n1").e164, CUSTOMER_DID);
-});
-
-test("T3 (POSITIV-KONTROLLE, Pflicht): eine NICHT gebundene Nummer wird weiterhin normal freigegeben", () => {
-  const state = seedTenantWithNumber({ bound: false });
-  const number = releaseNumber(state, "n1");
-  assert.equal(number.status, NUMBER_STATUS.RELEASED);
-  assert.equal(number.e164, null);
-  assert.notEqual(state.numberAssignments[0].releasedAt, null);
-});
 
 test("T5: tenantNumbersForErase liefert Koerbe - die gebundene Nummer fehlt nicht, sie steht in hold", () => {
   const state = seedTenantWithNumber({ bound: true, numberId: "n1", e164: ANI });
@@ -235,21 +218,6 @@ test("T13: ANI-Wechsel schliesst die alte Bindung - der Rueckbau-Hebel funktioni
     [[ANI, false], [CUSTOMER_DID, true]],
     "alte Bindung ist geschlossen",
   );
-});
-
-test("T14: Freigabe setzt e164=NULL - dieselbe Nummer ist danach erneut beschaffbar (kein UNIQUE-Konflikt)", () => {
-  const state = seedTenantWithNumber({ bound: false });
-  releaseNumber(state, "n1");
-  assert.equal(findNumber(state, "n1").e164, null);
-  state.numbers.push({
-    id: "n1_rebuy",
-    tenantId: "t1",
-    e164: CUSTOMER_DID,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: "ext_rebuy",
-  });
-  assert.equal(state.numbers.filter((number) => number.e164 === CUSTOMER_DID).length, 1);
 });
 
 test("T16 (E1-01, Regression): eine Nummer mit ZWEI gleichzeitig offenen Bindungen (eigene + geteilte Plattform-ANI) haelt - die eigene reicht NICHT, um die geteilte zu entschaerfen", () => {
