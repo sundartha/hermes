@@ -265,6 +265,11 @@
     "zweck": "Stripe-Preis „Einrichtung Rufnummer“ (einmalig), steht auf der Bezahlseite neben dem Tarif; ohne ihn kann kein Abo abgeschlossen werden."
   },
   {
+    "name": "STRIPE_PUBLISHABLE_KEY",
+    "pflicht": [],
+    "zweck": "Veröffentlichbarer Stripe-Schlüssel (pk_…) für die Zahlungsfelder auf unserer Seite; ohne ihn kann dort nicht gekauft werden, die Stripe-Bezahlseite läuft weiter."
+  },
+  {
     "name": "TELNYX_ACCOUNT_SID",
     "pflicht": [],
     "zweck": "Kennung des Telnyx-Kontos; ohne sie bleibt die Zuordnung der Konto-Meldungen aus."
