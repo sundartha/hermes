@@ -59,11 +59,10 @@ function ohneUeberlappung() {
   };
 }
 
-export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {}, nachschreiben } = {}) {
+export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {} } = {}) {
   let timer = null;
   let meldeLauf = Promise.resolve();
   const uebernahme = ohneUeberlappung();
-  const nachschrift = ohneUeberlappung();
 
   const melden = async () => {
     try {
@@ -82,17 +81,9 @@ export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {},
       console.error("[instanz] Uebernahme verwaister Arbeit fehlgeschlagen:", fehler.message);
     }
   };
-  const nachschreibenImTakt = async () => {
-    try {
-      await nachschreiben();
-    } catch (fehler) {
-      console.error("[instanz] Nachschreiben offener Nummern fehlgeschlagen:", fehler.message);
-    }
-  };
   const takt = () => {
     const gemeldet = meldeLauf.then(melden);
     meldeLauf = gemeldet;
-    nachschrift.starte(nachschreibenImTakt);
     uebernahme.starte(() => gemeldet.then(uebernehmen));
   };
 
@@ -105,9 +96,8 @@ export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {},
     },
     async stoppen() {
       loescheTakt(timer);
-      await Promise.all([meldeLauf, uebernahme.ende(), nachschrift.ende()]);
+      await Promise.all([meldeLauf, uebernahme.ende()]);
     },
-    nachschreiben,
     async abmelden() {
       try {
         await runner.withClient((client) => client.query(ABMELDEN_SQL, [kennung]));

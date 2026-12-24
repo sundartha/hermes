@@ -145,11 +145,6 @@ async function abgebrochenerTausch(t, { registrierung }) {
   };
 }
 
-function ersatzInDerKopie({ store }) {
-  const { numbers } = store.load();
-  return numbers.find(({ id }) => id === ERSATZ_ID);
-}
-
 test("Kriterium 1: Laesst sich die Registrierung der Ersatznummer nicht in die Datenbank schreiben, geht keine Freigabe der alten Nummer an den Anbieter", GRENZE, async (t) => {
   const welt = await abgebrochenerTausch(t, { registrierung: null });
   const serverB = await welt.starten();
@@ -167,7 +162,7 @@ test("Kriterium 1: Laesst sich die Registrierung der Ersatznummer nicht in die D
   ]);
 });
 
-test("Kriterium 2: Ist die Ersatznummer in der Datenbank nicht mehr aktiv, die Kopie des Servers fuehrt sie aber so, bleibt die alte Nummer", GRENZE, async (t) => {
+test("Kriterium 2: Ist die Ersatznummer in der Datenbank nach dem Anfordern nicht mehr aktiv, bleibt die alte Nummer", GRENZE, async (t) => {
   const welt = await abgebrochenerTausch(t, { registrierung: REGISTRIERUNG_VON_A });
   const serverB = await welt.starten();
   serverB.stoerung.nachAnfordern = () => welt.ersatzFallenLassen();
@@ -176,7 +171,6 @@ test("Kriterium 2: Ist die Ersatznummer in der Datenbank nicht mehr aktiv, die K
   const ergebnisse = await serverB.tausche(provisioner, registrierer());
 
   assert.equal(serverB.stoerung.nachAnfordern, null, "Aufbau: die Ersatznummer wurde nach dem Anfordern in der Datenbank fallen gelassen");
-  assert.equal(ersatzInDerKopie(serverB)?.status, "active", "Aufbau: die Kopie von B fuehrt die Ersatznummer als aktiv");
   assert.deepEqual(ergebnisse, ["freigabe_fehlgeschlagen"]);
   assert.deepEqual(spur.freigaben, [], "der Kunde stuende sonst ohne erreichbare Nummer da");
   assert.deepEqual(await welt.nummern(), [

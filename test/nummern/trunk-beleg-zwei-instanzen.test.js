@@ -87,11 +87,6 @@ const sweepe = (store, leitung) =>
     jetztIso: JETZT,
   });
 
-const nummernInKopie = (store) => {
-  const { numbers } = store.load();
-  return numbers.filter(({ id }) => id === NUMMER);
-};
-
 const passt = () => passendeLeitung(E164);
 const weichtAb = () => abweichendeLeitung(E164);
 
@@ -124,7 +119,6 @@ for (const { fall, tenantId, vorDemStart } of [
     assert.deepEqual(await belegBeimAnruf(b), { zeitpunkt: JETZT, fingerabdruck: SWEEP_FINGERABDRUCK });
     ohneFehler(zeilen);
     assert.equal(await a.ensureTenant(tenantId), true);
-    assert.equal(nummernInKopie(a).length, 1, "A fuehrt die Nummer genau einmal");
   });
 }
 
@@ -189,23 +183,3 @@ test("Bei neuem Fingerabdruck werden Zeitpunkt und Fingerabdruck ersetzt", async
   assert.deepEqual(await belegBeimAnruf(b), { zeitpunkt: JETZT, fingerabdruck: SWEEP_FINGERABDRUCK });
   ohneFehler(zeilen);
 });
-
-for (const { fall, vorher, leitung, nachher } of [
-  { fall: "gesetzten", vorher: OHNE_BELEG, leitung: passt, nachher: { zeitpunkt: JETZT, fingerabdruck: SWEEP_FINGERABDRUCK } },
-  { fall: "geleerten", vorher: { zeitpunkt: FRUEHER, fingerabdruck: ANDERER_FINGERABDRUCK }, leitung: weichtAb, nachher: OHNE_BELEG },
-]) {
-  test(`Speichert A nach dem Sweep eine andere Aenderung derselben Nummer, bleibt es beim ${fall} Beleg`, async () => {
-    const { db, a } = await kundeMitNummerAufZweiInstanzen({ beleg: vorher });
-    const zeilen = await sweepe(a, leitung);
-
-    const [kopie] = nummernInKopie(a);
-    kopie.providerAgentPhoneNumberId = "phnum_beleg_neu";
-    await a.save();
-    await a.drainFlushes();
-
-    const nummer = await db.nummerInDatenbank();
-    assert.equal(nummer.registrierung, "phnum_beleg_neu", "die andere Aenderung ist gespeichert");
-    assert.deepEqual(nummer.beleg, nachher);
-    ohneFehler(zeilen);
-  });
-}

@@ -206,7 +206,10 @@ test(
 
     const laden = await gesendeteAbfragen(() => store.ensureTenant(LESER));
     assert.equal(laden.ergebnis, true, "Hermes lädt den Kunden aus der Datenbank");
-    liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, "number"), "number_tenant_idx", "Laden des Kunden aus number");
+
+    const nummern = await gesendeteAbfragen(() => store.nummernbildVon(LESER));
+    assert.equal(nummern.ergebnis.numbers.length, NUMMERN_JE_KUNDE, "das Nummernbild nennt jede Nummer des Kunden");
+    liestUeber(await zugriffeDerAbfragen(db, nummern.abfragen, "number"), "number_tenant_idx", "Nummern eines Kunden");
 
     const belege = await gesendeteAbfragen(() => store.callCostEvidence(LESER_ANRUF));
     assert.deepEqual(

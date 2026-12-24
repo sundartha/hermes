@@ -27,7 +27,7 @@ const freshCall = (s) =>
 
 for (const { name, fn, field } of SETTERS) {
   test(`${name}: setzt GENAU ${field} einmalig (ISO), laesst die anderen Marker null`, () => {
-    const s = makeDefaultState();
+    const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
     const c = freshCall(s);
     assert.equal(c[field], null, "frischer Call: Ziel-Marker leer");
 
@@ -41,7 +41,7 @@ for (const { name, fn, field } of SETTERS) {
   });
 
   test(`${name}: idempotent - zweiter Aufruf No-op, Zeitstempel stabil`, () => {
-    const s = makeDefaultState();
+    const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
     const c = freshCall(s);
     const first = fn(s, c.id);
     const stamp = first.call[field];
@@ -52,7 +52,7 @@ for (const { name, fn, field } of SETTERS) {
   });
 
   test(`${name}: unbekannter Call -> changed=false, call=null, kein Throw`, () => {
-    const s = makeDefaultState();
+    const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
     const res = fn(s, "call_does_not_exist");
     assert.equal(res.changed, false);
     assert.equal(res.call, null);

@@ -61,19 +61,18 @@ async function mitAlterNummer() {
     country: "DE",
   });
   await store.init();
-  return { store, db, state: store.load() };
+  return { store, db };
 }
 
-const ersatz = (state) => state.numbers.find((nummer) => nummer.id !== `num_${TENANT}`);
+const ersatz = async (store) => (await store.nummernbildVon(TENANT)).numbers.find((nummer) => nummer.id !== `num_${TENANT}`);
 
-async function ersatzAendern(db, state, felder) {
-  const { id, tenantId } = ersatz(state);
+async function ersatzAendern(db, store, felder) {
+  const { id, tenantId } = await ersatz(store);
   await nummerAendern(db, { id, tenantId, ...felder });
-  Object.assign(ersatz(state), felder);
 }
 
 test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut, er uebernimmt die Bestellung ueber die Kundenreferenz", async () => {
-  const { store, state } = await mitAlterNummer();
+  const { store } = await mitAlterNummer();
   const telnyx = telnyxMitBestellungen({ e164: GEKAUFT, providerNumberId: "pnum_gekauft" });
   telnyx.nummernaufloesung = NUMMERNAUFLOESUNG.HAENGT;
   let ergebnisse;
@@ -81,7 +80,7 @@ test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut
     withFetch(telnyx.fetchImpl, async () => {
       const provider = numberProvisioning();
       await lauf(store, provider);
-      assert.equal(ersatz(state).status, "provisioning");
+      assert.equal((await ersatz(store)).status, "provisioning");
       telnyx.nummernaufloesung = NUMMERNAUFLOESUNG.OK;
       ergebnisse = await lauf(store, provider);
     }),
@@ -90,35 +89,35 @@ test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut
   assert.deepEqual(ergebnisse, ["ersatz_aktiv"], "der naechste Tausch-Lauf uebernimmt die gefundene Bestellung");
   assert.equal(telnyx.bestellungen.length, 1, "die Ersatz-Nummer wird nicht ein zweites Mal gekauft");
   const [bestellung] = telnyx.bestellungen;
-  assert.equal(bestellung.koerper.customer_reference, `hermes-${ersatz(state).id}`, "der Tausch kauft mit der Kundenreferenz der Ersatz-Nummer");
-  assert.equal(ersatz(state).status, "active");
-  assert.equal(ersatz(state).e164, GEKAUFT);
+  assert.equal(bestellung.koerper.customer_reference, `hermes-${(await ersatz(store)).id}`, "der Tausch kauft mit der Kundenreferenz der Ersatz-Nummer");
+  assert.equal((await ersatz(store)).status, "active");
+  assert.equal((await ersatz(store)).e164, GEKAUFT);
 });
 
 test("Kriterium 2: provisioning ohne bestaetigten Kauf wird auf requested zurueckgesetzt und neu gekauft", async () => {
-  const { store, db, state } = await mitAlterNummer();
+  const { store, db } = await mitAlterNummer();
   const telnyx = anbieter((anzahl, e164) => {
     if (anzahl === 1) throw new Error("Telnyx lehnt ab");
     return { e164, providerNumberId: "pnum_2" };
   });
   await lauf(store, telnyx);
-  await ersatzAendern(db, state, { status: "provisioning" });
+  await ersatzAendern(db, store, { status: "provisioning" });
 
   const ergebnisse = await lauf(store, telnyx);
 
   assert.deepEqual(ergebnisse, ["ersatz_aktiv"]);
   assert.equal(telnyx.spur.bestellungen.length, 2);
-  assert.equal(ersatz(state).status, "active");
+  assert.equal((await ersatz(store)).status, "active");
 });
 
 test("Kriterium 2: Ersatz im Zustand failed mit gemerkter Nummer wird weiter neu gekauft", async () => {
-  const { store, db, state } = await mitAlterNummer();
+  const { store, db } = await mitAlterNummer();
   const telnyx = anbieter((anzahl, e164) => {
     if (anzahl === 1) throw new Error("Telnyx lehnt ab");
     return { e164, providerNumberId: "pnum_2" };
   });
   await lauf(store, telnyx);
-  await ersatzAendern(db, state, { status: "failed", e164: GEKAUFT });
+  await ersatzAendern(db, store, { status: "failed", e164: GEKAUFT });
 
   const ergebnisse = await lauf(store, telnyx);
 

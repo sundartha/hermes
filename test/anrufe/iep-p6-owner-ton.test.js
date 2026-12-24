@@ -95,7 +95,7 @@ const inboundInput = (over = {}) => ({
 });
 
 test("IEP-P6-10: die Erkennung schaltet die Diagnose-Aufbewahrung NICHT frei", () => {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = ops.createCall(state, inboundInput({ callerIsOwner: true }));
   assert.strictEqual(call.callerIsOwner, true);
   assert.strictEqual(call.diagnostic, false);
@@ -103,7 +103,7 @@ test("IEP-P6-10: die Erkennung schaltet die Diagnose-Aufbewahrung NICHT frei", (
 
 test("IEP-P6-11: Geldpfad-Gegenprobe - das gespeicherte call.from bleibt ROH", () => {
   const roh = "+49 171 392-0012";
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = ops.createCall(state, inboundInput({ from: roh }));
   assert.strictEqual(call.from, roh);
   assert.ok(DE.postCall.subjectInbound(call.from).includes(roh));
@@ -275,7 +275,7 @@ const INIT_CONFIG = Object.freeze({ telnyx: { telnyxElevenLabs: { voiceId: "" } 
 const INIT_TO = "+4930111222333";
 
 function initHarness() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = OWNER_NAME;
   state.numbers.push({
     id: "num_iep_p6",

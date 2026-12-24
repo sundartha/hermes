@@ -34,7 +34,7 @@ function fakeAccounts() {
 }
 
 test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_gap04", {});
   setTenantSubscription(s, "t_gap04", { planSlug: "starter" });
   const accounts = fakeAccounts();
