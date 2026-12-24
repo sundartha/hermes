@@ -78,7 +78,7 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
   const ausstiege = [];
   const gracefulShutdown = makeGracefulShutdown({
     httpServer: { close: (fertig) => fertig(), closeIdleConnections() {} },
-    store: { save: async () => {}, drainFlushes: async () => {} },
+    store: { schreibvorgaengeAbwarten: (bis) => bis },
     config: { server: { shutdownDrainTimeoutMs: GESAMTFRIST_MS } },
     stopQueue: () => {
       setImmediate(oeffneKauf);

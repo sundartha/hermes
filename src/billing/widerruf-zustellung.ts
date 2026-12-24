@@ -1,7 +1,7 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { fehlerKennung } from "./cancellation-mail.ts";
-import type { WiderrufAblage } from "./widerruf-ablage.ts";
+import type { OffenerWiderruf, WiderrufAblage } from "./widerruf-ablage.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";
 import { bestaetigungsMail, meldungAnUns, rueckgaengigMeldung, type VertragsLage } from "./widerruf-mailtexte.ts";
 
@@ -63,14 +63,19 @@ export async function meldeRueckgaengig(dienste: ZustellDienste, widerruf: Wider
     );
 }
 
+async function sendeNach(dienste: ZustellDienste, offen: OffenerWiderruf): Promise<void> {
+  const { widerruf, gemeldet, rueckgaengig } = offen;
+  if (rueckgaengig) return meldeRueckgaengig(dienste, widerruf);
+  const bestaetigt = offen.bestaetigt || (await bestaetigeEingang(dienste, widerruf));
+  if (!gemeldet) await meldeUns(dienste, widerruf, bestaetigt);
+}
+
 export async function widerrufLauf(dienste: ZustellDienste): Promise<void> {
   const { ablage } = dienste;
   const laufBeginn = jetztDatum();
   let offen = await ablage.naechsteOffene(laufBeginn, jetztDatum());
   while (offen) {
-    const { widerruf, gemeldet } = offen;
-    const bestaetigt = offen.bestaetigt || (await bestaetigeEingang(dienste, widerruf));
-    if (!gemeldet) await meldeUns(dienste, widerruf, bestaetigt);
+    await sendeNach(dienste, offen);
     offen = await ablage.naechsteOffene(laufBeginn, jetztDatum());
   }
   await ablage.abgelaufeneLoeschen(jetztDatum());
