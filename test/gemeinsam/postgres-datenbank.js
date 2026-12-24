@@ -72,7 +72,7 @@ async function restLoeschen(verwaltung, name) {
 
 async function resteLoeschen(verwaltung) {
   const { rows } = await verwaltung.query(
-    "SELECT datname FROM pg_database WHERE datname LIKE 'hermes\\_pg\\_%' AND NOT EXISTS (SELECT FROM pg_stat_activity WHERE datid = pg_database.oid)",
+    "SELECT datname FROM pg_database WHERE datname LIKE 'hermes\\_pg\\_%' AND NOT EXISTS (SELECT FROM pg_stat_activity WHERE datid = pg_database.oid AND backend_type = 'client backend')",
   );
   for (const { datname } of rows) {
     const treffer = TESTDATENBANK.exec(datname);
@@ -131,10 +131,10 @@ const GEHALTENE_SPERREN_SQL = "SELECT FROM pg_locks WHERE locktype = 'advisory' 
 const SITZUNG_SQL = `SELECT name, current_setting(name) AS wert FROM pg_settings WHERE source = 'session'
   UNION ALL SELECT name, current_setting(name, true) FROM unnest(ARRAY['app.current_tenant', 'role']) AS name`;
 
-async function sitzungMerken(verbindung) {
-  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw new Error("clone geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.");
+async function sitzungMerken(verbindung, funktion) {
+  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw new Error(`${funktion} geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
   const { rowCount } = await verbindung.query(GEHALTENE_SPERREN_SQL);
-  if (rowCount > 0) throw new Error("clone geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.");
+  if (rowCount > 0) throw new Error(`${funktion} geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
   const { rows } = await verbindung.query(SITZUNG_SQL);
   return rows.filter(({ wert }) => wert !== null);
 }
@@ -144,11 +144,11 @@ async function sitzungWiederherstellen(verbindung, einstellungen) {
   for (const { name, wert } of rolleZuletzt) await verbindung.query("SELECT set_config($1, $2, false)", [name, wert]);
 }
 
-async function neueSitzung({ jetzt, verbindungOeffnen, kopieAnlegen }) {
+async function neueSitzung({ jetzt, verbindungOeffnen, kopierwege }) {
   let verbindung = await verbindungOeffnen();
   return {
     jetzt,
-    kopieAnlegen,
+    kopierwege,
     get verbindung() {
       return verbindung;
     },
@@ -158,11 +158,11 @@ async function neueSitzung({ jetzt, verbindungOeffnen, kopieAnlegen }) {
   };
 }
 
-async function kopieren(sitzung) {
-  const einstellungen = await sitzungMerken(sitzung.verbindung);
+async function kopieren(sitzung, funktion) {
+  const einstellungen = await sitzungMerken(sitzung.verbindung, funktion);
   await sitzung.verbindung.end();
   try {
-    return await sitzung.kopieAnlegen();
+    return await sitzung.kopierwege[funktion]();
   } finally {
     await sitzung.neuVerbinden();
     await sitzungWiederherstellen(sitzung.verbindung, einstellungen);
@@ -238,10 +238,6 @@ async function inTransaktion(sitzung, rueckruf) {
   }
 }
 
-async function nochNicht(funktion) {
-  throw new Error(`${funktion} geht mit HERMES_TESTDATENBANK=postgres noch nicht (Issue #8634, Häppchen 3).`);
-}
-
 function testdatenbank(sitzung, nachDemTrennen) {
   const nacheinander = warteschlange();
   let geschlossen = false;
@@ -255,6 +251,11 @@ function testdatenbank(sitzung, nachDemTrennen) {
     await sitzung.verbindung.end();
     await nachDemTrennen();
   };
+  const kopie = (funktion) =>
+    nacheinander(() => {
+      nurOffen();
+      return kopieren(sitzung, funktion);
+    });
   return {
     query: (...argumente) => nacheinander(() => abfragen.query(...argumente)),
     exec: (...argumente) => nacheinander(() => abfragen.exec(...argumente)),
@@ -264,12 +265,8 @@ function testdatenbank(sitzung, nachDemTrennen) {
         nurOffen();
         return inTransaktion(sitzung, rueckruf);
       }),
-    clone: () =>
-      nacheinander(() => {
-        nurOffen();
-        return kopieren(sitzung);
-      }),
-    dumpDataDir: () => nochNicht("dumpDataDir"),
+    clone: () => kopie("clone"),
+    dumpDataDir: () => kopie("dumpDataDir"),
     close() {
       schliessen ??= nacheinander(trennen);
       return schliessen;
@@ -300,6 +297,8 @@ async function verbinden(adresse, types) {
   return verbindung;
 }
 
+const alsKopieVon = (quelle) => `TEMPLATE "${quelle}" STRATEGY FILE_COPY`;
+
 const abbildVon = (name) => new Blob([`${KENNUNG}${name}`]);
 
 async function nameAus(abbild) {
@@ -314,11 +313,17 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
   const verwalten = (arbeit) => mitVerbindung(adresse, arbeit);
   const loeschen = (name) => verwalten((verwaltung) => verwaltung.query(`DROP DATABASE IF EXISTS "${name}"`));
 
-  async function anlegen(angaben, nachDemTrennen) {
+  async function datenbankAnlegen(angaben) {
     const name = `hermes_pg_${testprozess}_${randomBytes(NAMENSBYTES).toString("hex")}`;
     await verwalten((verwaltung) => verwaltung.query(`CREATE DATABASE "${name}" ${angaben}`));
+    return name;
+  }
+
+  async function anlegen(angaben, nachDemTrennen) {
+    const name = await datenbankAnlegen(angaben);
+    const kopierwege = { clone: () => kopieVon(name), dumpDataDir: async () => abbildVon(await datenbankAnlegen(alsKopieVon(name))) };
     try {
-      const sitzung = await neueSitzung({ jetzt, verbindungOeffnen: () => verbinden(adresseFuer(adresse, name), types), kopieAnlegen: () => kopieVon(name) });
+      const sitzung = await neueSitzung({ jetzt, verbindungOeffnen: () => verbinden(adresseFuer(adresse, name), types), kopierwege });
       return { name, datenbank: testdatenbank(sitzung, () => nachDemTrennen(name)) };
     } catch (fehler) {
       await loeschen(name);
@@ -327,7 +332,7 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
   }
 
   async function kopieVon(quelle) {
-    const { datenbank } = await anlegen(`TEMPLATE "${quelle}" STRATEGY FILE_COPY`, loeschen);
+    const { datenbank } = await anlegen(alsKopieVon(quelle), loeschen);
     return datenbank;
   }
 
