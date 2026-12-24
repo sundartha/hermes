@@ -156,3 +156,10 @@ test("AL-P10b-6 (#8549): lookupProviderFor liefert mit Exa-Schluessel und Kontex
   });
   assert.notEqual(await inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
 });
+
+test("AL-P10b-7 (#8549): lookupProviderFor liefert auch im laufenden eingehenden Anruf einen Provider", async () => {
+  const call = await store.leseCall("call_alp10b_inbound");
+  assert.equal(call.direction, "inbound");
+  assert.equal(call.status, "active");
+  assert.notEqual(await inCall.lookupProviderFor(call), null, "eingehend gilt dasselbe Tor wie ausgehend");
+});
