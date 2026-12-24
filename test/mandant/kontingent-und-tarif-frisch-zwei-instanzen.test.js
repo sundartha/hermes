@@ -224,6 +224,7 @@ async function bezahltAn(speicher, kunde) {
     },
   });
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://kontingent-frisch.invalid" } },
     store,
     messaging: null,

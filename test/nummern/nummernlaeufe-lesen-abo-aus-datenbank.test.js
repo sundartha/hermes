@@ -115,6 +115,7 @@ const nummernAbgleich = (bereiche, provision, logger) =>
 
 const stuendlicherAbgleich = (bereiche, provision, logger) =>
   runStuendlicherAbgleich({
+    mandantFuerStripeKunde: async () => null,
     store: { findTenantByCustomer: async () => null },
     bereiche,
     provision,

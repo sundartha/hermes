@@ -65,6 +65,7 @@ async function melde({ adresse, mandant = "t_vorfall1" }) {
   const zeit = Math.floor(Date.now() / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, betterstackAlertUrl: adresse, ...STRIPE_KONFIG }),
     store,

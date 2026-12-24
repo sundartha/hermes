@@ -153,6 +153,7 @@ const abgleiche = (store, orchestrator) => ({
     }),
   bestellungsabgleich: () =>
     runStuendlicherAbgleich({
+      mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
       store,
       bereiche: speicherBereiche(store),
       provision: orchestrator.triggerTenantProvisioning,

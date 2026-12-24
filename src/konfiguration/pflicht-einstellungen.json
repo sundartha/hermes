@@ -287,6 +287,6 @@
   {
     "name": "WORKOS_MANAGEMENT_API_KEY",
     "pflicht": [],
-    "zweck": "WorkOS-Zugang für das Betreiber-Skript, das verwaiste Konten abgleicht; ohne ihn bricht das Skript ab."
+    "zweck": "WorkOS-Zugang, um nach einem Kauf ohne Anmeldung den Nutzer anzulegen und Konten abzugleichen oder zu löschen; ohne ihn entsteht aus so einem Kauf kein Konto, und das Abgleich-Skript bricht ab."
   }
 ]

@@ -113,6 +113,7 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
     },
   };
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://hermes.freischaltung.invalid" } },
     store: speicher,
     messaging: null,

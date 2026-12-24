@@ -36,6 +36,7 @@ function aufbau({ provision, ...mehr }) {
   return {
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, ...STRIPE_KONFIG }),
     store: speicher.store,
+    mandantFuerStripeKunde: (kunde) => speicher.store.findTenantByCustomer(kunde),
     audit: () => {},
     accounts: { setStatus: async () => {} },
     sessions: { invalidateByTenant: async () => {} },

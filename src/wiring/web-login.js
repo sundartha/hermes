@@ -31,11 +31,14 @@ import {
   mountWiderruf,
   kundenmailLauf,
   seitenSprache,
+  kundenzustandAus,
+  nacheinanderJeSchluessel,
+  tarifZuPreis,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
-import { makeWorkosManagement } from "../kundenkonto/eingang.ts";
+import { makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
@@ -155,6 +158,14 @@ function makeApplyTenantIdentity(store) {
   };
 }
 
+function verdrahteKauf({ store, accounts, config }) {
+  const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
+  const applyTenantIdentity = makeApplyTenantIdentity(store);
+  const abrechnung = { kundenzustandAus, nacheinanderJeSchluessel, tarifZuPreis };
+  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity });
+  return { workos, applyTenantIdentity, mandantFuerStripeKunde };
+}
+
 function loginBremseMiddleware(portalRunner, config) {
   const { zaehlen } = makeLoginBremse(portalRunner, config.auth.sessionSecret);
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
@@ -200,12 +211,12 @@ export async function wireWebLogin({
 }) {
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
-  const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry, willkommenVormerken });
   const sessions = makeSessions(portalRunner);
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
+  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config });
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -226,7 +237,7 @@ export async function wireWebLogin({
       bezahlPfad: config.server.webDistDir ? bezahlseitenPfad : undefined,
       postLogoutUrl: config.server.publicUrl + LOGIN_ROUTE,
       devLoginEnabled: config.auth.devLoginEnabled,
-      applyTenantIdentity: makeApplyTenantIdentity(store),
+      applyTenantIdentity,
     }),
   );
 
@@ -271,6 +282,7 @@ export async function wireWebLogin({
     numberProvisioner: telnyxProvisioner,
     nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: nummern?.sipRegistrar,
+    mandantFuerStripeKunde,
   };
   app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
 
@@ -278,6 +290,7 @@ export async function wireWebLogin({
 
   const abgleich = {
     bereiche: speicherBereiche(store),
+    mandantFuerStripeKunde,
     provision,
     anrufe: async () => {
       if (anrufAbschluss) await anrufAbschluss.abgleichen({ logger: console, leseGespraech: anrufAbschluss.leseGespraech, wege: { ...anrufAbschluss.wege, store } });

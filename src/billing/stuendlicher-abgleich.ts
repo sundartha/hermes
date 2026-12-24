@@ -10,7 +10,7 @@ interface Logger {
 }
 
 interface Abhaengigkeiten {
-  store: { findTenantByCustomer: (customerId: string) => Promise<{ id: string } | null | undefined> | { id: string } | null | undefined };
+  mandantFuerStripeKunde: (kunde: string) => Promise<{ id: string } | null | undefined> | { id: string } | null | undefined;
   bereiche: {
     abgleich: { bestandsKundennummern: () => Promise<string[]> };
     nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> };
@@ -24,10 +24,10 @@ interface Abhaengigkeiten {
 
 const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-async function mandantAbgleichen(kunde: string, { abgleichDeps, logger, store }: Required<Abhaengigkeiten>): Promise<void> {
+async function mandantAbgleichen(kunde: string, { abgleichDeps, logger, mandantFuerStripeKunde }: Required<Abhaengigkeiten>): Promise<void> {
   let mandant = kunde;
   try {
-    const gefunden = (await store.findTenantByCustomer(kunde))?.id;
+    const gefunden = (await mandantFuerStripeKunde(kunde))?.id;
     if (!gefunden) return;
     mandant = gefunden;
     const abgleich = await aboAbgleichen({ tenant: mandant, deps: abgleichDeps });
