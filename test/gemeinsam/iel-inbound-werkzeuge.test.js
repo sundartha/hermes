@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { tenantToolToken } from "../../src/elevenlabs/tenant-tool-token.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
@@ -33,7 +33,7 @@ const WERKZEUG_ENV = Object.freeze({
   EXA_API_KEY: "exa-test-key",
 });
 
-const OUTBOUND_TENANT_TOKEN = tenantToolToken({ secret: TOOL_TOKEN, tenantId: BOOTSTRAP_TENANT_ID });
+const OUTBOUND_TENANT_TOKEN = mandantenTokenFuer({ geheimnis: TOOL_TOKEN, mandant: BOOTSTRAP_TENANT_ID });
 
 function werkzeugSeed() {
   const jetzt = new Date().toISOString();

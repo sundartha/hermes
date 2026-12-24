@@ -27,9 +27,6 @@ test("H4c-1a: claude.js bietet keinen Gespraechsrunden-Eingang agentTurn mehr", 
   assert.equal(typeof claudeExports.summarizeCall, "function");
 });
 
-test("H4c-1b: claude.js exportiert nur noch die Zusammenfassung und die Pruefung auf echten Anrufertext", () => {
-  assert.deepEqual(Object.keys(claudeExports).sort(), [
-    "isSubstantialCallerText",
-    "summarizeCall",
-  ]);
+test("H4c-1b: claude.js exportiert nur noch die Zusammenfassung", () => {
+  assert.deepEqual(Object.keys(claudeExports).sort(), ["summarizeCall"]);
 });
