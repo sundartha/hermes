@@ -1,0 +1,68 @@
+/* Knöpfe der Startseite für beide Fassungen, nach vorlage/desktop/knoepfe.css. Ein Knopf ist ein Stück
+   Papier vor der Wand: Licht von links oben, harter Schatten nach rechts unten. Maße in --e, am Handy rem. */
+.k {
+  --k-flaeche: var(--wandweiss);
+  --k-text: var(--tinte);
+  --k-rand: transparent;
+  --k-schatten: rgba(0, 0, 0, 0.3);
+  --k-tief: calc(0.25 * var(--e, 1rem));
+  --k-fokus: var(--aubergine);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(0.75 * var(--e, 1rem));
+  min-height: max(2.75rem, 3.25 * var(--e, 1rem));
+  padding: 0 calc(1.5 * var(--e, 1rem));
+  border-radius: 0.125rem;
+  background: var(--k-flaeche);
+  color: var(--k-text);
+  font: 600 var(--e, 1rem) / 1 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 0 0 max(1px, 0.0625rem) var(--k-rand),
+    var(--k-tief) var(--k-tief) 0 var(--k-schatten);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.k.k-linie {
+  --k-flaeche: transparent;
+  --k-rand: var(--tinte);
+  --k-schatten: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .k.k-hell:hover {
+    transform: translate(-1px, -1px);
+  }
+
+  .k.k-linie:hover {
+    --k-flaeche: var(--tinte);
+    --k-text: var(--wandweiss);
+  }
+}
+
+.k.k-hell:active,
+.k.k-linie:active {
+  transform: translate(var(--k-tief), var(--k-tief));
+  box-shadow: inset 0 0 0 max(1px, 0.0625rem) var(--k-rand);
+}
+
+.k.k-hell:focus-visible,
+.k.k-linie:focus-visible {
+  outline: 0.125rem solid var(--k-fokus);
+  outline-offset: 0.1875rem;
+  box-shadow: inset 0 0 0 max(1px, 0.0625rem) var(--k-rand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .k {
+    transition:
+      transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+}

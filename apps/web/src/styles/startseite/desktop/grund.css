@@ -1,0 +1,42 @@
+/* Grundmaße der Desktop-Fassung. --e ersetzt das rem der Vorlage: Kopf, Fuß und Cookie-Karte bleiben
+   in rem. Ab 1260 px wächst --e mit dem Fenster, die Untergrenze in rem hält Zoom und Browserschrift wirksam. */
+[data-fassung="desktop"] {
+  --e: 1rem;
+  font-size: calc(1.0625 * var(--e));
+  line-height: 1.5;
+}
+
+[data-fassung="desktop"] h1,
+[data-fassung="desktop"] h2,
+[data-fassung="desktop"] h3,
+[data-fassung="desktop"] p {
+  margin: 0;
+}
+
+[data-fassung="desktop"] h1,
+[data-fassung="desktop"] h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+[data-fassung="desktop"] h2 {
+  font-size: clamp(2.5 * var(--e), 4.6vw, 4.5 * var(--e));
+  line-height: 1.02;
+}
+
+[data-fassung="desktop"] .wrap {
+  width: min(73.75 * var(--e), 100% - 3 * var(--e));
+  margin: 0 auto;
+}
+
+@media (min-width: 1260px) {
+  [data-fassung="desktop"] {
+    --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+  }
+
+  [data-fassung="desktop"] .wrap {
+    width: min(92 * var(--e), 100% - 2 * max(1.75 * var(--e), 4.5vw));
+  }
+}

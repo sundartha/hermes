@@ -33,6 +33,8 @@ export const PLAN_CATALOG = Object.freeze([
   }),
 ]);
 
+export const SETUP_FEE_CENTS = 200;
+
 const CENTS_PER_MAJOR = 100;
 const CURRENCY_SYMBOLS = Object.freeze({ eur: "€", usd: "$" });
 
@@ -43,6 +45,11 @@ export function formatPlanPrice(amountCents, currency, lang) {
     return `${major},${minor} €`;
   }
   return `${CURRENCY_SYMBOLS[currency] || ""}${major}.${minor}`;
+}
+
+export function formatSetupFee(lang) {
+  const price = formatPlanPrice(SETUP_FEE_CENTS, "eur", lang);
+  return SETUP_FEE_CENTS % CENTS_PER_MAJOR === 0 ? price.replace(/[.,]00/, "") : price;
 }
 
 export function findPlan(slug) {

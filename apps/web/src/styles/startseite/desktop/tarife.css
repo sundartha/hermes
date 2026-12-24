@@ -1,0 +1,216 @@
+/* Tarife der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). */
+[data-fassung="desktop"] .band {
+  height: calc(2.25 * var(--e));
+  background: var(--fliese) 0 0 / calc(2.25 * var(--e)) calc(2.25 * var(--e));
+}
+
+[data-fassung="desktop"] .preise {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  padding: calc(6.875 * var(--e)) 0;
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .preise::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+[data-fassung="desktop"] .preise h2 em {
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+[data-fassung="desktop"] .preise .sub {
+  margin-top: calc(0.875 * var(--e));
+  color: var(--leise);
+}
+
+[data-fassung="desktop"] .tarife {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(2.75 * var(--e));
+  margin-top: calc(3.25 * var(--e));
+}
+
+[data-fassung="desktop"] .tarif {
+  display: flex;
+  flex-direction: column;
+  padding: calc(2.25 * var(--e)) calc(2.125 * var(--e));
+  border-radius: 0.125rem;
+  background: var(--papier);
+  box-shadow:
+    calc(var(--e)) calc(var(--e)) 0 rgba(60, 35, 10, 0.18),
+    0 0 0 max(1px, 0.0625rem) var(--linie);
+}
+
+[data-fassung="desktop"] .tarif h3 {
+  font: 400 calc(2.375 * var(--e)) / 1 var(--serif);
+}
+
+[data-fassung="desktop"] .tarif h3 small {
+  margin-left: calc(0.625 * var(--e));
+  padding: calc(0.3125 * var(--e)) calc(0.625 * var(--e));
+  border-radius: 0.125rem;
+  background: var(--ocker);
+  color: var(--nacht);
+  font: 600 calc(0.8125 * var(--e)) / 1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+[data-fassung="desktop"] .tarif-fuer {
+  max-width: 30ch;
+  margin-top: calc(0.625 * var(--e));
+  color: var(--leise);
+}
+
+[data-fassung="desktop"] .tarif-preis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.75 * var(--e));
+  margin-top: calc(1.625 * var(--e));
+}
+
+[data-fassung="desktop"] .tarif-preis b {
+  font: 400 calc(4.125 * var(--e)) / 1 var(--serif);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-fassung="desktop"] .tarif-preis span {
+  font-size: calc(0.9062 * var(--e));
+  color: var(--leise);
+}
+
+[data-fassung="desktop"] .tarif-preis strong {
+  display: block;
+  margin-top: calc(0.4375 * var(--e));
+  font: 600 calc(1.125 * var(--e)) / 1.2 var(--sans);
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .tarif-menge {
+  display: flex;
+  align-items: center;
+  gap: calc(0.875 * var(--e));
+  margin-top: calc(1.5 * var(--e));
+  font: 500 calc(0.9688 * var(--e)) / 1.2 var(--sans);
+}
+
+[data-fassung="desktop"] .tarif-menge span {
+  display: flex;
+  gap: calc(0.3125 * var(--e));
+}
+
+[data-fassung="desktop"] .tarif-menge i {
+  width: calc(1.375 * var(--e));
+  height: calc(0.75 * var(--e));
+  background: var(--ocker);
+}
+
+[data-fassung="desktop"] .tarif-menge i.aus {
+  background: none;
+  box-shadow: 0 0 0 max(1px, 0.0625rem) rgba(30, 27, 23, 0.28) inset;
+}
+
+[data-fassung="desktop"] .tarif-menge b {
+  font-weight: 600;
+}
+
+[data-fassung="desktop"] .tarif ul {
+  display: grid;
+  gap: calc(0.6875 * var(--e));
+  margin: calc(1.375 * var(--e)) 0 calc(1.875 * var(--e));
+  padding: calc(1.375 * var(--e)) 0 0;
+  border-top: max(1px, 0.0625rem) solid var(--linie);
+  list-style: none;
+  font-size: var(--e);
+}
+
+[data-fassung="desktop"] .tarif li {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.6875 * var(--e));
+}
+
+[data-fassung="desktop"] .tarif li::before {
+  content: "";
+  flex: none;
+  width: calc(0.5 * var(--e));
+  height: calc(0.5 * var(--e));
+  border-radius: 50%;
+  background: var(--messing-tief);
+  transform: translateY(-1px);
+}
+
+[data-fassung="desktop"] .tarif li.alles {
+  font-weight: 600;
+}
+
+[data-fassung="desktop"] .tarif .k {
+  width: 100%;
+  margin-top: auto;
+}
+
+[data-fassung="desktop"] .tarif-pro {
+  background: var(--aubergine);
+  color: var(--wandweiss);
+  box-shadow: var(--e) var(--e) 0 rgba(60, 35, 10, 0.28);
+}
+
+[data-fassung="desktop"] .tarif-pro .tarif-fuer,
+[data-fassung="desktop"] .tarif-pro .tarif-preis span {
+  color: #dcc8bd;
+}
+
+[data-fassung="desktop"] .tarif-pro .tarif-preis strong {
+  color: #f0c878;
+}
+
+[data-fassung="desktop"] .tarif-pro ul {
+  border-color: rgba(242, 236, 227, 0.14);
+}
+
+[data-fassung="desktop"] .tarif-pro li::before {
+  background: var(--messing);
+}
+
+[data-fassung="desktop"] .tarif-pro .k {
+  --k-fokus: var(--ocker);
+}
+
+@media (min-width: 1001px) {
+  [data-fassung="desktop"] .preise {
+    padding: calc(3.25 * var(--e)) 0 calc(3.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarife {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    align-items: center;
+    gap: calc(1.375 * var(--e));
+    margin-top: calc(2.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-pro {
+    padding: calc(2.875 * var(--e)) calc(2.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-pro h3 {
+    font-size: calc(2.625 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-pro .tarif-preis b {
+    font-size: calc(4.5 * var(--e));
+  }
+}
