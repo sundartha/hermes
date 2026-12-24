@@ -38,57 +38,39 @@ async function zweiInstanzen(vorQuery) {
   return { a, b, tenant };
 }
 
-const LOESCHUNG_DER_ANRUFE = /DELETE FROM call WHERE tenant_id/;
-const TRANSAKTIONSENDE = new Set(["COMMIT", "ROLLBACK"]);
-
-function transaktionen(abfragen) {
-  const liste = [];
-  let offen = null;
-  for (const text of abfragen) {
-    if (text === "BEGIN") offen = [];
-    else if (TRANSAKTIONSENDE.has(text) && offen) {
-      liste.push(offen);
-      offen = null;
-    } else if (offen) offen.push(text);
-  }
-  return offen ? [...liste, offen] : liste;
-}
-
-const speicherTransaktionen = (abfragen) =>
-  transaktionen(abfragen).filter((inhalt) => !inhalt.some((text) => LOESCHUNG_DER_ANRUFE.test(text))).length;
-
 const zeile = async (tenantId) => (await gemeinsam.query(STAMMDATEN_SQL, [tenantId])).rows[0];
 const zeilenfassung = async (tenantId) => (await gemeinsam.query("SELECT xmin::text AS fassung, tenant.* FROM tenant WHERE id = $1", [tenantId])).rows[0];
 const nameSetzen = (speicher, tenantId) =>
   speicherBereiche(speicher).mandantProfil.identitaetSetzen(tenantId, { firstName: "Ada", lastName: "Lovelace" });
 
-test("Kriterium 1: Name von A und eigene Nummer von B stehen nach den letzten Flushs beide in der Zeile", async () => {
+const stammdatenVon = async (speicher, tenantId) => {
+  const { ownerName, firstName, country, timezone, privateNumber } = await speicher.kunde(tenantId);
+  return { ownerName, firstName, country, timezone, privateNumber };
+};
+
+test("Kriterium 1: Name von A und eigene Nummer von B stehen beide in der Zeile und im Leseweg beider Instanzen", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   await nameSetzen(a, tenant);
-  await a.drainFlushes();
   await b.setPrivateNumber(tenant, EIGENE_NUMMER);
-  await b.drainFlushes();
-  a.save();
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   const stand = await zeile(tenant);
   assert.equal(stand.owner_name, "Ada Lovelace");
   assert.equal(stand.first_name, "Ada");
   assert.equal(stand.private_number, EIGENE_NUMMER);
+  for (const speicher of [a, b]) {
+    const gelesen = await speicher.kunde(tenant);
+    assert.equal(gelesen.ownerName, "Ada Lovelace");
+    assert.equal(gelesen.privateNumber, EIGENE_NUMMER);
+  }
 });
 
-test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, Zeitzone und Nummer nicht zurück", async () => {
+test("Kriterium 2: Name, Land, Zeitzone und Nummer, die A geschrieben hat, stehen in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   await nameSetzen(a, tenant);
   await a.setTenantGeo(tenant, { country: "DE", timezone: "Europe/Vienna" });
   await a.setPrivateNumber(tenant, EIGENE_NUMMER);
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   assert.deepEqual(await zeile(tenant), {
     owner_name: "Ada Lovelace",
@@ -97,45 +79,45 @@ test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, 
     timezone: "Europe/Vienna",
     private_number: EIGENE_NUMMER,
   });
+  assert.deepEqual(await stammdatenVon(b, tenant), {
+    ownerName: "Ada Lovelace",
+    firstName: "Ada",
+    country: "DE",
+    timezone: "Europe/Vienna",
+    privateNumber: EIGENE_NUMMER,
+  });
 });
 
-test("Kriterium 2: das Löschen der eigenen Nummer überlebt den letzten Flush einer veralteten Instanz", async () => {
+test("Kriterium 2: das Löschen der eigenen Nummer durch A steht in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await a.setPrivateNumber(tenant, EIGENE_NUMMER);
-  await a.drainFlushes();
+  assert.equal((await b.kunde(tenant)).privateNumber, EIGENE_NUMMER);
 
   await a.setPrivateNumber(tenant, null);
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await zeile(tenant)).private_number, null);
+  assert.equal((await b.kunde(tenant)).privateNumber, null);
 });
 
 test("Kriterium 2: ein Teil-Patch der Geodaten ändert nur die genannten Spalten", async () => {
   const { a, tenant } = await zweiInstanzen();
   await a.setTenantGeo(tenant, { country: "AT", timezone: "Europe/Vienna" });
-  await a.drainFlushes();
 
   await a.setTenantGeo(tenant, { timezone: "Europe/Berlin" });
-  await a.drainFlushes();
 
   const stand = await zeile(tenant);
   assert.equal(stand.timezone, "Europe/Berlin");
   assert.equal(stand.country, "AT");
 });
 
-test("Kriterium 2: eine zweite Nummer von A bleibt vor dem Flush von B bestehen", async () => {
+test("Kriterium 2: eine zweite Nummer von A ersetzt die Nummer von B in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await b.setPrivateNumber(tenant, EIGENE_NUMMER);
-  await b.drainFlushes();
 
   await a.setPrivateNumber(tenant, ZWEITE_NUMMER);
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await zeile(tenant)).private_number, ZWEITE_NUMMER);
+  assert.equal((await b.kunde(tenant)).privateNumber, ZWEITE_NUMMER);
 });
 
 const SCHREIBWEGE = [
@@ -155,7 +137,6 @@ for (const [name, muster, setzen] of SCHREIBWEGE) {
 
     zustand.kaputt = true;
     await assert.rejects(async () => setzen(b, tenant), /Datenbank weg/);
-    await b.drainFlushes();
     zustand.kaputt = false;
 
     assert.deepEqual(await zeile(tenant), vorher);
@@ -167,7 +148,6 @@ test("Kriterium 2: ein leerer Geodaten-Patch schreibt nichts und meldet keinen F
   const fehlerausgabe = t.mock.method(console, "error", () => {});
 
   await a.setTenantGeo(tenant, {});
-  await a.drainFlushes();
 
   assert.equal(fehlerausgabe.mock.calls.length, 0);
   assert.equal((await zeile(tenant)).country, "DE");
@@ -176,12 +156,10 @@ test("Kriterium 2: ein leerer Geodaten-Patch schreibt nichts und meldet keinen F
 test("Kriterium 2: ein schon gesetzter Name bleibt bei der nächsten Anmeldung mit anderem Namen stehen", async (t) => {
   const { a, tenant } = await zweiInstanzen();
   await nameSetzen(a, tenant);
-  await a.drainFlushes();
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const vorher = await zeilenfassung(tenant);
 
   await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Neu", lastName: "Name" });
-  await a.drainFlushes();
 
   assert.deepEqual(await zeilenfassung(tenant), vorher, "die Kundenzeile wird nicht neu geschrieben");
   assert.equal(fehlerausgabe.mock.calls.length, 0);
@@ -191,10 +169,8 @@ test("Kriterium 2: ein schon gesetzter Name bleibt bei der nächsten Anmeldung m
 test("Kriterium 2: das Löschen der Mandantendaten entfernt die eigene Nummer auch aus der Zeile", async () => {
   const { a, tenant } = await zweiInstanzen();
   await a.setPrivateNumber(tenant, EIGENE_NUMMER);
-  await a.drainFlushes();
 
   const entfernt = await a.eraseTenantData(tenant);
-  await a.drainFlushes();
 
   assert.equal(entfernt.privateNumber, 1);
   assert.equal((await zeile(tenant)).private_number, null);
@@ -203,25 +179,22 @@ test("Kriterium 2: das Löschen der Mandantendaten entfernt die eigene Nummer au
 test("Kriterium 2: ein Patch mit nur der Zeitzone lässt das Land stehen, das eine andere Instanz gesetzt hat", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await b.setTenantGeo(tenant, { country: "AT" });
-  await b.drainFlushes();
 
   await a.setTenantGeo(tenant, { timezone: "Europe/Vienna" });
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   const stand = await zeile(tenant);
   assert.equal(stand.country, "AT");
   assert.equal(stand.timezone, "Europe/Vienna");
+  const gelesen = await b.kunde(tenant);
+  assert.equal(gelesen.country, "AT");
+  assert.equal(gelesen.timezone, "Europe/Vienna");
 });
 
 test("Kriterium 2: das Löschen von Mandantendaten auf einer Instanz ohne die Nummer entfernt die Nummer einer anderen Instanz und zählt sie", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await b.setPrivateNumber(tenant, EIGENE_NUMMER);
-  await b.drainFlushes();
 
   const entfernt = await a.eraseTenantData(tenant);
-  await a.drainFlushes();
 
   assert.equal(entfernt.privateNumber, 1);
   assert.equal((await zeile(tenant)).private_number, null);
@@ -230,29 +203,24 @@ test("Kriterium 2: das Löschen von Mandantendaten auf einer Instanz ohne die Nu
 test("Kriterium 2: das Löschen von Mandantendaten mit nur einem Anruf entfernt den Anruf und zählt ihn", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   const call = a.createCall({ direction: "outbound", to: "+4915100000001", goal: "Test", tenantId: tenant });
-  await a.drainFlushes();
+  await a.persistCall(call.id);
   assert.equal((await b.leseCall(call.id)).id, call.id);
 
   const entfernt = await a.eraseTenantData(tenant);
-  await a.drainFlushes();
 
   assert.equal(entfernt.calls, 1);
   assert.equal(entfernt.actionItems, 0);
   assert.equal(await b.leseCall(call.id), null);
 });
 
-test("Kriterium 2: das Löschen von Mandantendaten ohne etwas zu entfernen speichert nichts", async () => {
-  const abfragen = [];
-  const { b: a, tenant } = await zweiInstanzen((text) => abfragen.push(text));
-  await a.drainFlushes();
-  abfragen.length = 0;
+test("Kriterium 2: das Löschen von Mandantendaten ohne etwas zu entfernen zählt nichts und lässt die Kundenzeile unverändert", async () => {
+  const { a, tenant } = await zweiInstanzen();
+  const vorher = await zeilenfassung(tenant);
 
   const entfernt = await a.eraseTenantData(tenant);
-  await a.drainFlushes();
 
   assert.equal(entfernt.calls, 0);
   assert.equal(entfernt.actionItems, 0);
   assert.equal(entfernt.privateNumber, 0);
-  assert.equal(speicherTransaktionen(abfragen), 0, "ohne etwas zu entfernen läuft außer der Löschung keine Transaktion");
-  assert.ok(!abfragen.some((text) => /^\s*(UPDATE|INSERT)[^;]*\btenants?\b/i.test(text) && !/private_number/i.test(text)));
+  assert.deepEqual(await zeilenfassung(tenant), vorher, "die Kundenzeile wird nicht neu geschrieben");
 });

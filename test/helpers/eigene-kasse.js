@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -266,9 +266,7 @@ async function anmelden(runner) {
 
 async function starteHermes(zustand, aenderung) {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: TENANT, status: "suspended", idpSubject: SUB });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, TENANT, { status: "suspended", idpSubject: SUB });
   await store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
   const kopieZeigt = (neu) => store.setTenantSubscription(TENANT, aboInKopie(neu));
   await kopieZeigt(zustand);

@@ -1,6 +1,9 @@
+import { AUF_WUNSCH, wechselkasse, zahlungAbbrechen } from "./stripe-wechsel-zahlung.js";
+
 const ABOS = "/v1/subscriptions";
 const RECHNUNGEN = "/v1/invoices";
 const VORSCHAU = "/v1/invoices/create_preview";
+const ZAHLUNGEN = "/v1/payment_intents";
 const ZEITPLAENE = "/v1/subscription_schedules";
 const HOECHSTTIEFE_EXPAND = 4;
 const HTTP_FALSCHE_ANFRAGE = 400;
@@ -13,8 +16,14 @@ export const STRIPE_AUFRUF = Object.freeze({
   VORSCHAU: "Vorschau der nächsten Rechnung",
 });
 
+export const STRIPE_ZAHLUNGSAUFRUF = Object.freeze({
+  RECHNUNG: "einzelne Rechnung",
+  ZAHLUNG: "einzelne Zahlung",
+});
+
 export const STRIPE_AUFTRAG = Object.freeze({
   ABO_AENDERN: "Abo ändern",
+  TARIF_WECHSELN: "Abo auf anderen Tarif umstellen",
   ZEITPLAN_LOESEN: "Zeitplan vom Abo lösen",
   RECHNUNG_STORNIEREN: "Rechnung stornieren",
 });
@@ -35,8 +44,9 @@ function ausgeklappt(objekte, wert, teile) {
   if (!objekt) throw new FalschesExpand(`Testaufbau: ${wert} ist bei Stripe nicht hinterlegt`);
   const [feld, ...rest] = teile;
   if (feld === undefined) return objekt;
-  if (!(feld in objekt)) throw new FalschesExpand(`This property cannot be expanded (${feld}).`);
-  return { ...objekt, [feld]: ausgeklappt(objekte, objekt[feld], rest) };
+  const inhalt = feld in objekt ? objekt[feld] : objekt[AUF_WUNSCH]?.[feld];
+  if (inhalt === undefined) throw new FalschesExpand(`This property cannot be expanded (${feld}).`);
+  return { ...objekt, [feld]: ausgeklappt(objekte, inhalt, rest) };
 }
 
 function mitExpand(objekte, antwort, felder) {
@@ -92,8 +102,10 @@ function zeitplanLoesen(zeitplan, abos) {
   return Response.json(zeitplan);
 }
 
-function rechnungStornieren(rechnung, abos) {
+function rechnungStornieren(rechnung, abos, hinterlegt) {
   if (rechnung.status !== "open") return abgelehnt(`You can only void open invoices. This invoice is ${rechnung.status}.`);
+  const hindernis = zahlungAbbrechen(rechnung, hinterlegt);
+  if (hindernis) return abgelehnt(hindernis);
   Object.assign(rechnung, { status: "void" });
   for (const abo of abos) if (abo.latest_invoice === rechnung.id) abo.pending_update = null;
   return Response.json(rechnung);
@@ -127,11 +139,31 @@ function wechselvorschau(abo, wechsel, betrag) {
   return Response.json({ object: "invoice", currency: "eur", ...rechnung, amount_due: rechnung.amount_due + aufschlag, lines });
 }
 
-export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, ...bestand }) {
+async function hoechstensEinmal(gemerkt, { schluessel, anfrage }, antworten) {
+  if (!schluessel) return antworten();
+  const bisher = gemerkt.get(schluessel);
+  if (bisher && bisher.anfrage !== anfrage) {
+    return Response.json({ error: { type: "idempotency_error", message: "Keys for idempotent requests can only be used with the same parameters" } }, { status: HTTP_FALSCHE_ANFRAGE });
+  }
+  const einzige = async () => {
+    const antwort = await antworten();
+    return { inhalt: await antwort.json(), status: antwort.status };
+  };
+  if (!bisher) gemerkt.set(schluessel, { anfrage, ergebnis: einzige() });
+  const { inhalt, status } = await gemerkt.get(schluessel).ergebnis;
+  return Response.json(inhalt, { status });
+}
+
+const aendertTarif = (felder) => [...felder.keys()].some((name) => name.startsWith("items["));
+
+export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, zahlungen, ...bestand }) {
   const [abos, rechnungen, objekte] = [bestand.abos, bestand.rechnungen, bestand.objekte].map((liste) => structuredClone(liste ?? []));
   const aufrufe = [];
   const verrechnungen = [];
   const hinterlegt = new Map([...abos, ...rechnungen, ...objekte].map((objekt) => [objekt.id, objekt]));
+  const gemerkt = new Map();
+  const betragZu = (zeitpunkt) => (typeof wechselBetrag === "function" ? wechselBetrag(Number(zeitpunkt)) : wechselBetrag);
+  const kasse = wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen });
   const desKunden = (eintraege, felder) => eintraege.filter((eintrag) => eintrag.customer === felder.get("customer"));
 
   function vorschau(felder) {
@@ -147,7 +179,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
         verrechnung: angabe("proration_behavior]"),
         zeitpunkt: angabe("proration_date]"),
       };
-      return wechselvorschau(abos.find(({ id }) => id === abo), wechsel, wechselBetrag);
+      return wechselvorschau(abos.find(({ id }) => id === abo), wechsel, betragZu(wechsel.zeitpunkt));
     }
     const betrag = naechsterBetrag[abo ?? zeitplan];
     if (!betrag) return fehler(HTTP_NICHT_DA, "invoice_upcoming_none", "No upcoming invoices for customer");
@@ -157,8 +189,10 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
   function lesen(pfad, felder) {
     if (pfad === ABOS) return [STRIPE_AUFRUF.ABO_LISTE, () => mitExpand(hinterlegt, liste(desKunden(abos, felder)), felder)];
     if (pfad === RECHNUNGEN) return [STRIPE_AUFRUF.RECHNUNGEN, () => mitExpand(hinterlegt, liste(desKunden(rechnungen, felder)), felder)];
-    const abo = abos.find((eintrag) => pfad === `${ABOS}/${eintrag.id}`);
-    return abo && [STRIPE_AUFRUF.ABO, () => mitExpand(hinterlegt, abo, felder)];
+    const einzeln = { [ABOS]: STRIPE_AUFRUF.ABO, [RECHNUNGEN]: STRIPE_ZAHLUNGSAUFRUF.RECHNUNG, [ZAHLUNGEN]: STRIPE_ZAHLUNGSAUFRUF.ZAHLUNG };
+    const trenner = pfad.lastIndexOf("/");
+    const [name, objekt] = [einzeln[pfad.slice(0, trenner)], hinterlegt.get(pfad.slice(trenner + 1))];
+    return name && objekt && [name, () => mitExpand(hinterlegt, objekt, felder)];
   }
 
   function aboAendern(abo, felder) {
@@ -168,13 +202,19 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     return mitExpand(hinterlegt, abo, felder);
   }
 
+  function tarifWechseln(abo, felder) {
+    const ablehnung = kasse.umstellen(abo, felder);
+    return ablehnung ? abgelehnt(ablehnung) : mitExpand(hinterlegt, abo, felder);
+  }
+
   function schreiben(pfad, felder) {
     if (pfad === VORSCHAU) return [STRIPE_AUFRUF.VORSCHAU, () => vorschau(felder)];
     const mit = (basis, ende = "") => [...hinterlegt.values()].find(({ id }) => pfad === `${basis}/${id}${ende}`);
     const [abo, zeitplan, rechnung] = [mit(ABOS), mit(ZEITPLAENE, "/release"), mit(RECHNUNGEN, "/void")];
+    if (abo && aendertTarif(felder)) return [STRIPE_AUFTRAG.TARIF_WECHSELN, () => tarifWechseln(abo, felder)];
     if (abo) return [STRIPE_AUFTRAG.ABO_AENDERN, () => aboAendern(abo, felder)];
     if (zeitplan) return [STRIPE_AUFTRAG.ZEITPLAN_LOESEN, () => zeitplanLoesen(zeitplan, abos)];
-    return rechnung && [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN, () => rechnungStornieren(rechnung, abos)];
+    return rechnung && [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN, () => rechnungStornieren(rechnung, abos, hinterlegt)];
   }
 
   async function fetchAttrappe(adresse, optionen = {}) {
@@ -183,7 +223,9 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     const felder = methode === "GET" ? ziel.searchParams : new URLSearchParams(String(optionen.body ?? ""));
     const wege = { GET: lesen, POST: schreiben };
     const treffer = wege[methode]?.(ziel.pathname, felder);
-    const [name, antworten] = treffer || [null, () => fehler(HTTP_NICHT_DA, "resource_missing", "Unrecognized request URL")];
+    const [name, ausfuehren] = treffer || [null, () => fehler(HTTP_NICHT_DA, "resource_missing", "Unrecognized request URL")];
+    const anfrage = { schluessel: methode === "POST" && new Headers(optionen.headers).get("Idempotency-Key"), anfrage: `${ziel.pathname}?${felder}` };
+    const antworten = () => hoechstensEinmal(gemerkt, anfrage, ausfuehren);
     aufrufe.push({ name, methode, pfad: ziel.pathname, felder });
     return stoerung[name] ? stoerung[name](adresse, optionen, antworten) : antworten();
   }
@@ -192,6 +234,8 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     aufrufe,
     verrechnungen,
     fetchAttrappe,
+    wechselrechnungen: kasse.wechselrechnungen,
+    zahlungAbschliessen: kasse.zahlungAbschliessen,
     objekt: (kennung) => hinterlegt.get(kennung),
     schreibzugriffe: () => aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU),
   };
