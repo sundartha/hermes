@@ -3,7 +3,6 @@ import { MICRO_CENTS_PER_CENT, providerMicroCentsToBucketCents } from "../begrif
 import { speicherBereiche } from "../store.js";
 import { operatorRoutes } from "../utils/betreiber-routen.ts";
 import { HTTP_SERVER_ERROR, antworteFehler } from "../utils/http.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Abrechnung {
   providerToBucketRateMicro: number;
@@ -19,7 +18,6 @@ interface Konfiguration {
 }
 
 interface Bereiche {
-  tts: { platformTtsUsageView: (nowIso: string) => unknown };
   nummern: { aktiveNummern: () => Promise<unknown[]> };
 }
 
@@ -39,7 +37,6 @@ async function zeigePlattformkosten({
   bereiche: Bereiche;
   res: Response;
 }): Promise<void> {
-  const nowIso = jetztDatum().toISOString();
   const activeNumbers = (await bereiche.nummern.aktiveNummern()).length;
   const elevenLabsUsdCents = config.billing.platformFixedCostUsdCentsPerMonth;
   const elevenLabsCents =
@@ -54,7 +51,6 @@ async function zeigePlattformkosten({
   }
   const didRentCents = config.billing.numberMonthlyCostCents * activeNumbers;
   const fixedCostCentsPerMonth = elevenLabsCents + didRentCents;
-  const ttsQuota = await bereiche.tts.platformTtsUsageView(nowIso);
   res.json({
     currency: "EUR",
     listPriceNotBilled: true,
@@ -64,7 +60,6 @@ async function zeigePlattformkosten({
     didRentCents,
     activeNumbers,
     fixedCostCentsPerMonth,
-    ttsQuota,
   });
 }
 

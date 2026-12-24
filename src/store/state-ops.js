@@ -49,19 +49,13 @@ export {
   normalizePrivateNumber,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
-import {
-  bumpPlatformTtsQuota,
-} from "./zustand/nutzung.js";
 export {
   tokenCostMicroCents,
   aiCostCents,
-  laterMonotonicKey,
   inputTokensOf,
   baueUsageEvent,
   PLATFORM_TTS_COST_CENTER_ID,
-  ttsQuotaExhausted,
   convertProviderMicroToBucketCents,
-  platformTtsUsageView,
 } from "./zustand/nutzung.js";
 import {
 } from "./zustand/nummern.ts";
@@ -815,10 +809,6 @@ export function actionItemKey(text) {
     .trim()
     .toLowerCase()
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
-export function recordTtsCharacters(s, chars, cfg, nowIso) {
-  return bumpPlatformTtsQuota(s, { chars, cfg, nowIso });
 }
 
 function pruneExpiredRecords(s, days) {

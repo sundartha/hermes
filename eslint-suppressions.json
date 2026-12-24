@@ -282,10 +282,10 @@
       "count": 1
     },
     "id-length": {
-      "count": 11
+      "count": 10
     },
     "max-params": {
-      "count": 3
+      "count": 2
     },
     "no-magic-numbers": {
       "count": 1

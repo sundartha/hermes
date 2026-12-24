@@ -200,7 +200,6 @@
     "test/gemeinsam/store-pg.test.js",
     "test/gemeinsam/telnyx-p6-boot-rearm.test.js",
     "test/gemeinsam/testprozess-endet-nach-letztem-test.test.js",
-    "test/gemeinsam/tts-quota-counter.test.js",
     "test/gemeinsam/w5-abo-allowlist-gate.test.js",
     "test/gemeinsam/widget-anruffolge-video.mjs",
     "test/gemeinsam/widget-timer-live.test.js",
