@@ -10,13 +10,16 @@ export const SEKUNDE_MS = 1000;
 export const GESPRAECH_MS = 150_000;
 export const ALTE_INSTANZ = `${STAGING_DIENST}-alt-1`;
 export const NEUE_INSTANZ = `${STAGING_DIENST}-neu-2`;
+export const ZWEITE_NEUE_INSTANZ = `${STAGING_DIENST}-neu-zwei-2`;
 export const FREMDE_INSTANZ = `${STAGING_DIENST}-fremd-3`;
+const DEPLOY_INSTANZ = `${STAGING_DIENST}-deploy-4`;
 const FRUEHERE_INSTANZ = `${STAGING_DIENST}-frueher-0`;
 const RENDER_LOKAL = "http://127.0.0.1:9";
 const ERSATZ = "https://ersatz-last.example.invalid";
 const DIENST_NAME = "hermes-staging";
 const EIGENTUEMER = "tea-erfunden";
 const HTTP_OK = 200;
+const HTTP_ANGELEGT = 201;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNGUELTIG = 400;
 const HTTP_NICHT_ANGEMELDET = 401;
@@ -25,6 +28,7 @@ const LOGZEILEN_HOECHSTENS = 100;
 const LOGZEILEN_STANDARD = 20;
 const LOG_FENSTER_MS = 3_600_000;
 const UMSCHALTEN_NACH_MS = 40_000;
+const DEPLOY_UMSCHALTEN_NACH_MS = 185_000;
 const SIGTERM_NACH_UMSCHALTEN_MS = 60_000;
 const FLUSH_NACH_SIGTERM_MS = 2000;
 const LOG_VERZUG_MS = 15_000;
@@ -106,18 +110,22 @@ function anrufeDesLaufs() {
   });
 }
 
-function logZeilen({ sigterm, flush }) {
-  const zeilen = [
-    { um: START_MS + FRUEHERER_ABSCHLUSS_MS, instanz: FRUEHERE_INSTANZ, text: "[shutdown] Signal SIGTERM - draine in-flight Requests, dann finaler Store-Flush" },
-    { um: START_MS + FRUEHERER_ABSCHLUSS_MS + FLUSH_NACH_SIGTERM_MS, instanz: FRUEHERE_INSTANZ, text: "[shutdown] Finaler Store-Flush abgeschlossen" },
-  ];
-  if (sigterm === undefined) return zeilen;
+function abschaltZeilen(instanz, sigterm, flush) {
   return [
-    ...zeilen,
-    { um: sigterm, instanz: ALTE_INSTANZ, text: "[shutdown] Signal SIGTERM - draine in-flight Requests, dann finaler Store-Flush" },
-    { um: sigterm + 1, instanz: ALTE_INSTANZ, text: "[shutdown] Warteschlange gestoppt" },
-    { um: sigterm + 2, instanz: ALTE_INSTANZ, text: "Anfrage nach shutdown: Finaler Store-Flush abgeschlossen?" },
-    { um: flush, instanz: ALTE_INSTANZ, text: "[shutdown] Finaler Store-Flush abgeschlossen" },
+    { um: sigterm, instanz, text: "[shutdown] Signal SIGTERM - draine in-flight Requests, dann finaler Store-Flush" },
+    { um: sigterm + 1, instanz, text: "[shutdown] Warteschlange gestoppt" },
+    { um: sigterm + 2, instanz, text: "Anfrage nach shutdown: Finaler Store-Flush abgeschlossen?" },
+    { um: flush, instanz, text: "[shutdown] Finaler Store-Flush abgeschlossen" },
+  ];
+}
+
+function logZeilen({ sigterm, flush, deploy }, zweiteFlushMs) {
+  const frueher = START_MS + FRUEHERER_ABSCHLUSS_MS;
+  return [
+    ...abschaltZeilen(FRUEHERE_INSTANZ, frueher, frueher + FLUSH_NACH_SIGTERM_MS),
+    ...(sigterm === undefined ? [] : abschaltZeilen(ALTE_INSTANZ, sigterm, flush)),
+    ...(deploy === undefined ? [] : abschaltZeilen(NEUE_INSTANZ, deploy.sigterm, deploy.flush)),
+    ...(deploy === undefined || zweiteFlushMs === undefined ? [] : abschaltZeilen(ZWEITE_NEUE_INSTANZ, deploy.sigterm, deploy.sigterm + zweiteFlushMs)),
   ];
 }
 
@@ -206,25 +214,40 @@ async function treibe(lauf, gestellt, stand) {
   return lauf;
 }
 
+function wechsel(ausgeloestMs, umschaltenNachMs, flushNachMs) {
+  const umschalten = ausgeloestMs + umschaltenNachMs;
+  const sigterm = umschalten + SIGTERM_NACH_UMSCHALTEN_MS;
+  return { umschalten, sigterm, flush: sigterm + flushNachMs };
+}
+
+function zeitenVon({ neustartMs, deployMs }, { umschaltenNachMs = UMSCHALTEN_NACH_MS, deployUmschaltenNachMs = DEPLOY_UMSCHALTEN_NACH_MS, deployFlushMs = FLUSH_NACH_SIGTERM_MS }) {
+  if (neustartMs === undefined) return {};
+  const deploy = deployMs === undefined ? undefined : wechsel(deployMs, deployUmschaltenNachMs, deployFlushMs);
+  return { neustart: neustartMs, ...wechsel(neustartMs, umschaltenNachMs, FLUSH_NACH_SIGTERM_MS), deploy };
+}
+
+function instanzUm(jetzt, { umschalten = Infinity, deploy }, zweiteAntwortet) {
+  if (jetzt >= (deploy?.umschalten ?? Infinity)) return DEPLOY_INSTANZ;
+  if (jetzt < umschalten) return ALTE_INSTANZ;
+  return zweiteAntwortet ? ZWEITE_NEUE_INSTANZ : NEUE_INSTANZ;
+}
+
 export function baueWelt(t, faelle = {}) {
-  const { renderUrl = RENDER_LOKAL, umschaltenNachMs = UMSCHALTEN_NACH_MS, logVerzugMs = LOG_VERZUG_MS, commit = COMMIT } = faelle;
+  const { renderUrl = RENDER_LOKAL, logVerzugMs = LOG_VERZUG_MS, commit = COMMIT } = faelle;
   const gestellt = stelleUhr();
   const { uhr } = gestellt;
-  const stand = { render: [], k6: [], k6EndeMs: undefined, neustartMs: undefined, logAbrufe: 0, echterProzess: undefined };
+  const stand = { render: [], k6: [], k6EndeMs: undefined, neustartMs: undefined, deployMs: undefined, healthzAbrufe: 0, logAbrufe: 0, echterProzess: undefined };
   const sonst = wegeAusserhalbVonRender(faelle.sonst);
 
-  const zeiten = () => {
-    if (stand.neustartMs === undefined) return {};
-    const umschalten = stand.neustartMs + umschaltenNachMs;
-    const sigterm = umschalten + SIGTERM_NACH_UMSCHALTEN_MS;
-    return { neustart: stand.neustartMs, umschalten, sigterm, flush: sigterm + FLUSH_NACH_SIGTERM_MS };
-  };
+  const zeiten = () => zeitenVon(stand, faelle);
   const healthz = () => {
-    const { neustart, umschalten } = zeiten();
-    const neu = umschalten !== undefined && uhr.jetzt() >= umschalten;
-    const normal = { ok: true, commit, instanz: neu ? NEUE_INSTANZ : ALTE_INSTANZ };
+    stand.healthzAbrufe += 1;
+    const instanz = instanzUm(uhr.jetzt(), zeiten(), faelle.zweiteFlushMs !== undefined && stand.healthzAbrufe % 2 === 0);
+    const { neustart } = zeiten();
+    const neu = instanz !== ALTE_INSTANZ;
+    const normal = { ok: true, commit, instanz };
     const seitNeustartMs = neustart === undefined ? undefined : uhr.jetzt() - neustart;
-    const abweichung = faelle.healthz?.({ normal, neu, seitStartMs: uhr.jetzt() - START_MS, seitNeustartMs });
+    const abweichung = faelle.healthz?.({ normal, neu, nachDeploy: instanz === DEPLOY_INSTANZ, seitStartMs: uhr.jetzt() - START_MS, seitNeustartMs });
     return abweichung instanceof Response ? abweichung : json(abweichung ?? normal);
   };
   const dienst = {
@@ -243,22 +266,29 @@ export function baueWelt(t, faelle = {}) {
     stand.neustartMs = uhr.jetzt();
     return new Response("", { status: HTTP_OK });
   };
+  const deploye = () => {
+    const antwort = faelle.deployAntwort?.();
+    if (antwort?.ok === false) return antwort;
+    stand.deployMs = uhr.jetzt();
+    return antwort ?? json({ id: "dep-erfunden", status: "created" }, HTTP_ANGELEGT);
+  };
   const logs = (suche) => {
     stand.logAbrufe += 1;
-    const stoerung = faelle.logStoerung?.(stand.logAbrufe);
+    const stoerung = faelle.logStoerung?.(stand.logAbrufe, zeiten());
     if (stoerung !== undefined) return stoerung;
-    const alle = logZeilen(zeiten());
+    const alle = logZeilen(zeiten(), faelle.zweiteFlushMs);
     const zeilen = faelle.logs?.(alle, zeiten()) ?? alle;
-    return logSeite(zeilen.filter(({ um }) => um + logVerzugMs <= uhr.jetzt()), { suche, jetzt: uhr.jetzt() });
+    return logSeite(zeilen.filter(({ um, verzugMs = logVerzugMs }) => um + verzugMs <= uhr.jetzt()), { suche, jetzt: uhr.jetzt() });
   };
-  const render = (url, { method = "GET", headers }) => {
+  const render = (url, { method = "GET", headers, body }) => {
     const [pfad] = url.href.slice(renderUrl.length).split("?");
-    stand.render.push({ um: uhr.jetzt(), methode: method, pfad });
+    stand.render.push({ um: uhr.jetzt(), methode: method, pfad, koerper: body === undefined ? undefined : JSON.parse(body) });
     if (new Headers(headers).get("authorization") !== `Bearer ${RENDER_ABGLEICH_SCHLUESSEL}`) return json({ message: "unauthorized" }, HTTP_NICHT_ANGEMELDET);
     const wege = {
       "GET /services": () => json(!faelle.dienstFehlt && url.searchParams.get("name") === DIENST_NAME ? [{ cursor: "c1", service: dienst }] : []),
       [`GET /services/${STAGING_DIENST}`]: () => (faelle.dienstFehlt ? json({ message: "not found" }, HTTP_UNBEKANNT) : json(dienst)),
       [`POST /services/${STAGING_DIENST}/restart`]: starteNeu,
+      [`POST /services/${STAGING_DIENST}/deploys`]: deploye,
       "GET /logs": () => logs(url.searchParams),
     };
     return wege[`${method} ${pfad}`]?.() ?? json({ message: "not found" }, HTTP_UNBEKANNT);

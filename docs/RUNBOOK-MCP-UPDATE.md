@@ -158,7 +158,7 @@ Zuordnung zur OpenAI-Tabelle (Abschnitt 2):
   Beschreibung und Titel des Werkzeugs passt. Beispiel:
   `get_call_status` liefert nach Anrufende keine Transkriptzeilen mehr, das Feld
   `last_transcript_lines` bleibt im Schema. Die Beschreibung (Registrierung von
-  `get_call_status` in `src/mcp-tools.js`) verspricht "duration and the last
+  `get_call_status` in `src/mcp/mcp-tools.js`) verspricht "duration and the last
   transcript lines". Passt das neue Ergebnis nicht mehr dazu, wahrt die Aenderung den
   veroeffentlichten Vertrag nicht und ist keine reine Server-Aenderung: dann wird die
   Beschreibung mitgeaendert, und es gilt der Punkt "Beschreibung oder Titel aendern
@@ -405,9 +405,9 @@ Adresse.
 | Schalter | Wirkung auf die Oberflaeche | Code-Stelle |
 |---|---|---|
 | `MCP_UI_ENABLED` (Default an, Tests pinnen aus in `test/helpers.js`) | an: Widget-URIs an fuenf Werkzeugen, vier Widget-Resources; aus: kein `_meta.ui`, `resources/list` antwortet "Method not found" | `src/config.ts:1610` |
-| `CONSULT_ENABLED` + `ASSISTANT_CONTEXT_ENABLED` + Profil `allowConsult` | alle drei: zwei zusaetzliche Werkzeuge (`await_call_event`, `answer_consult`), nur ueber HTTP | `src/consult/gate.ts#consultAllowedFor`, Aufruf `src/routes/mcp.js#router.post("/mcp")` |
-| stdio-Transport | registriert die Consult-Werkzeuge nie (`consultAllowed` Default `false`) | `src/mcp-tools.js:1513`, `src/mcp-server.js` |
-| `MCP_AUTH` | `oauth`: `securitySchemes` (oauth2) an jedem Werkzeug; leer/`token`: keine `securitySchemes`; `off` (nur lokale Demos, nicht im Vertrag gemessen): `noauth`; `oauth` mit gueltigem Token ohne Mandant: dieselbe Werkzeugliste mit Stub-Handlern, mit `MCP_UI_ENABLED` auch dieselben Widget-URIs und Resources (gemessen ohne Consult) | `src/config.ts:2037`, `src/mcp-security-schemes.js`, `src/mcp-no-tenant.js` |
+| `CONSULT_ENABLED` + `ASSISTANT_CONTEXT_ENABLED` + Profil `allowConsult` | alle drei: zwei zusaetzliche Werkzeuge (`await_call_event`, `answer_consult`), nur ueber HTTP | `src/consult/gate.ts#consultAllowedFor`, Aufruf `src/mcp/routen/mcp.js#router.post("/mcp")` |
+| stdio-Transport | registriert die Consult-Werkzeuge nie (`consultAllowed` Default `false`) | `src/mcp/mcp-tools.js:1513`, `src/mcp-server.js` |
+| `MCP_AUTH` | `oauth`: `securitySchemes` (oauth2) an jedem Werkzeug; leer/`token`: keine `securitySchemes`; `off` (nur lokale Demos, nicht im Vertrag gemessen): `noauth`; `oauth` mit gueltigem Token ohne Mandant: dieselbe Werkzeugliste mit Stub-Handlern, mit `MCP_UI_ENABLED` auch dieselben Widget-URIs und Resources (gemessen ohne Consult) | `src/config.ts:2037`, `src/mcp/mcp-security-schemes.js`, `src/mcp/mcp-no-tenant.js` |
 
 Profile im Vertrag (Test-Konfigurationen, alle mit `MCP_UI_ENABLED` aus, ausser `-ui`):
 

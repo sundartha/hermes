@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { config } from "../../src/config.ts";
-import { PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp-tools.js";
+import { PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp/mcp-tools.js";
 import { makeAnrufstartMarker } from "../../src/store.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 

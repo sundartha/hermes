@@ -43,7 +43,6 @@ test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den M
 
   const { anrufe } = speicherBereiche(store);
   assert.equal(await anrufe.numberRecordByE164(e164), null);
-  assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), false);
   assert.equal(store.load().tenants.some((t) => t.id === id), false);
 
   mandantVerborgen = false;

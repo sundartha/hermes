@@ -209,7 +209,7 @@ test("Mailversand scheitert: der Widerruf ist trotzdem gespeichert, der Kunde er
   assert.deepEqual(await bestaetigtAm(hermes.srv, email), [null], "nicht verschickt heißt nicht bestätigt");
 });
 
-test("Mailversand ist nicht eingerichtet: der Widerruf ist gespeichert, die Antwort sagt, dass die Bestätigung fehlt", async () => {
+test("Mailversand ist nicht eingerichtet: der Widerruf ist gespeichert, die Antwort sagt, dass die Bestätigung fehlt, nichts ist als bestätigt oder gemeldet vermerkt", async () => {
   const srv = await starteHermesMitUhr({});
   try {
     const { name, vertrag, email, sprache } = angaben();
@@ -218,6 +218,8 @@ test("Mailversand ist nicht eingerichtet: der Widerruf ist gespeichert, die Antw
     assert.equal(antwort.status, HTTP_OK);
     assert.deepEqual(antwort.koerper, { receivedAt: EINGANG_DEUTSCH, confirmationSent: false });
     assert.deepEqual(await gespeichert(srv, email), [{ name, vertrag, email }]);
+    const { rows } = await srv.sql("SELECT bestaetigt_at, gemeldet_at FROM widerruf WHERE email = $1", [email]);
+    assert.deepEqual(rows, [{ bestaetigt_at: null, gemeldet_at: null }], "ohne Mailversand ist nichts verschickt, also nichts vermerkt");
   } finally {
     await srv.stop();
   }

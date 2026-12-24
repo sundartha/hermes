@@ -1,3 +1,5 @@
+import { STUFEN } from "../last/bestand-stufen.mjs";
+
 export const HTTP_OK = 200;
 export const HTTP_UNGUELTIG = 400;
 export const HTTP_FEHLER = 500;
@@ -44,6 +46,8 @@ export function pfadMitAbfrage(adresse) {
 
 export const HTTP_ZU_VIELE = 429;
 export const HOECHSTENS_EINTRAEGE = 1000;
+const PLATZ_FUER_LASTLAEUFE = 2;
+export const HOECHSTENS_KUNDEN = STUFEN.S3.kunden * PLATZ_FUER_LASTLAEUFE;
 
 const PLATZHALTER = /\{[^/{}]+\}/;
 const maskiere = (text) => text.replaceAll(/[.*+?^$()|[\]\\]/g, String.raw`\$&`);

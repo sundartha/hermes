@@ -259,7 +259,7 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
       assert.equal(
         res.status,
         HTTP_NOT_FOUND,
-        "call.direction === 'outbound' ist der Sicherheitskern (consult/in-call.js)",
+        "call.direction === 'outbound' ist der Sicherheitskern",
       );
       assert.equal(consultCount(await callOf(srv, INBOUND_CALL_ID)), 0, "kein Consult am Inbound-Anruf");
     });

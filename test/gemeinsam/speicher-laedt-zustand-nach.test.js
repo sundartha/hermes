@@ -15,13 +15,12 @@ const { store: andere, db } = await makePgTestStore();
 poolAufPglite(db);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 
-test("pg-Speicher: zustandNachladen holt eine Nummer, die eine andere Instanz angelegt hat", async () => {
-  assert.equal(speicher.load().numbers.length, 0);
+const nummernDesSpeichers = async () => (await speicher.alleNummern()).map((nummer) => nummer.e164);
+
+test("pg-Speicher: sieht eine Nummer, die eine andere Instanz angelegt hat, auch nach zustandNachladen", async () => {
+  assert.deepEqual(await nummernDesSpeichers(), []);
   await andere.bootstrapTenant(NUMMER, MANDANT, ANBIETER);
-  assert.equal(speicher.load().numbers.length, 0);
+  assert.deepEqual(await nummernDesSpeichers(), [NUMMER]);
   await speicher.zustandNachladen();
-  assert.deepEqual(
-    speicher.load().numbers.map((nummer) => nummer.e164),
-    [NUMMER],
-  );
+  assert.deepEqual(await nummernDesSpeichers(), [NUMMER]);
 });

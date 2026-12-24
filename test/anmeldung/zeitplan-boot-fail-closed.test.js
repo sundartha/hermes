@@ -37,10 +37,10 @@ pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
 };
 store = await import("../../src/store.js").then(oeffneSpeicherAn);
 {
-  const zustand = store.load();
-  zustand.numbers.push({ id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: zustand.tenants[0].id, status: "active", providerNumberId: null });
-  store.save();
-  await store.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  const [ersterMandant] = store.load().tenants;
+  const nummer = { id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: ersterMandant.id, status: "active", providerNumberId: null };
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 }
 
 const { PgBoss } = await import("pg-boss");

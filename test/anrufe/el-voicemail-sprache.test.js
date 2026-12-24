@@ -4,10 +4,12 @@ import test from "node:test";
 import { providerVoicemailMessage } from "../../src/begriffe/anrufstart.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { enthaeltBisAufErstenBuchstaben } from "../gemeinsam/erster-buchstabe.mjs";
 
 import { pinCallMitZeile, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const OWNER_NAME = "Pin Testowner";
 

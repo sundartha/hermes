@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import {
   MCP_BASE_INSTRUCTIONS,
   MCP_CONSULT_INSTRUCTIONS,
   mcpServerOptions,
-} from "../../src/mcp-server-info.js";
+} from "../../src/mcp/mcp-server-info.js";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

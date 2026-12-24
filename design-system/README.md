@@ -22,7 +22,7 @@ both.
    Grotesk, white cards, brand-navy actions.
 3. **MCP result cards** — rich cards a Hermes tool renders inside a host
    chatbot (`mcp/`). The live widgets (`src/ui/widgets/*`) are wired via
-   MCP-UI (see `src/mcp-tools.js`); these design-system copies are static
+   MCP-UI (see `src/mcp/mcp-tools.js`); these design-system copies are static
    mockups for browsing the visual language, not the served markup.
 
 ## Sources

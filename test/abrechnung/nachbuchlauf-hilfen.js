@@ -11,7 +11,7 @@ import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/e
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 export const MANDANT_A = "tenant_nachbuch_a";
@@ -74,8 +74,8 @@ async function speicherMitMandanten(db) {
   const speicher = makePgStoreMitSperre(runner);
   await speicher.init();
   datenbankJeSpeicher.set(speicher, db);
-  speicher.load().numbers.push({ id: "num_nachbuchlauf", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
-  speicher.save();
+  const nummer = { id: "num_nachbuchlauf", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return speicher;
 }
 

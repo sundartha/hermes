@@ -33,8 +33,13 @@ const ANRUF_PROFILE = Object.freeze({
 const MINUTE_MS = 60_000;
 const NEUSTART_NACH_MIN = 5;
 const UMSCHALTEN_BIS_MIN = 10;
-const NEUSTART_PLAENE = Object.freeze({
-  ausfall: Object.freeze({ nachMs: NEUSTART_NACH_MIN * MINUTE_MS, umschaltenBisMs: UMSCHALTEN_BIS_MIN * MINUTE_MS }),
+const DEPLOY_NACH_MIN = 15;
+const DEPLOY_UMSCHALTEN_BIS_MIN = 15;
+const WECHSEL_PLAENE = Object.freeze({
+  ausfall: Object.freeze({
+    neustart: Object.freeze({ nachMs: NEUSTART_NACH_MIN * MINUTE_MS, umschaltenBisMs: UMSCHALTEN_BIS_MIN * MINUTE_MS }),
+    deploy: Object.freeze({ nachMs: DEPLOY_NACH_MIN * MINUTE_MS, umschaltenBisMs: DEPLOY_UMSCHALTEN_BIS_MIN * MINUTE_MS }),
+  }),
 });
 
 const SPITZE_NORMAL = 4;
@@ -61,8 +66,8 @@ export function anrufProfil(art) {
   return ANRUF_PROFILE[art] ?? {};
 }
 
-export function neustartPlan(art) {
-  return NEUSTART_PLAENE[art];
+export function wechselPlan(art) {
+  return WECHSEL_PLAENE[art];
 }
 
 function profilFuer(art, rate) {

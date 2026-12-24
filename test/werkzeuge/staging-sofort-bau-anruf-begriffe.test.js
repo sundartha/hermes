@@ -26,6 +26,8 @@ const NUMMERNREGISTRIERUNG = [
   "src/nummern/nummern-registrierung.ts",
 ];
 
+const MCP_ROUTEN = ["src/mcp/routen/mcp.js", "src/mcp/routen/intern-probe-mcp.js"];
+
 const BISHER_SOFORT = [
   "src/anrufe/call-finish.ts",
   "src/anrufe/routen/voice.ts",
@@ -36,7 +38,7 @@ const BISHER_SOFORT = [
   "scripts/anruf-probe/anrufer.mjs",
 ];
 
-for (const pfad of [...ANRUF_BEGRIFFE, ...NUMMERNREGISTRIERUNG]) {
+for (const pfad of [...ANRUF_BEGRIFFE, ...NUMMERNREGISTRIERUNG, ...MCP_ROUTEN]) {
   test(`Staging-Sofortbau: ein Merge, der nur ${pfad} ändert, baut Staging sofort wie am alten Ort`, () => {
     assert.deepEqual(
       stagingBauen({ ereignis: PUSH, merges: [[pfad]] }),

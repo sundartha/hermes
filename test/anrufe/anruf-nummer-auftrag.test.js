@@ -13,7 +13,7 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { starteJsonAttrappe } from "./attrappen-server.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 

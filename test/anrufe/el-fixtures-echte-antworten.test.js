@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   FROM_SOURCE,
   makeDefaultState,
@@ -26,6 +26,8 @@ import {
   CONVERSATION_MIT_KLAMMER_MARKEN,
   CONVERSATION_VORFALL_2026_09_02,
 } from "../fixtures/elevenlabs-conversations.js";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
