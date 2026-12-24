@@ -67,7 +67,7 @@ test("postgres-neustart: die Postgres-Adresse der aufrufenden Umgebung erreicht 
 });
 
 test("postgres-neustart: ohne Postgres-Adresse ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["postgres-neustart"]);
+  const lauf = await fuehreAus(["postgres-neustart"], { [POSTGRES_VARIABLE]: undefined });
   assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
   assert.equal(lauf.zeile.ergebnis, "rot");
   assert.equal(lauf.zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt");

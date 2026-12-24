@@ -69,6 +69,7 @@ pool.connect = () => {
   return datenbank.verhalten();
 };
 
+const ECHTE_DATENBANK_ANTWORTET = Object.freeze({ routenOptionen: { datenbankFristMs: STANDARD_FRIST_MS } });
 const lehntAb = () => Promise.reject(new Error(FEHLERDETAIL));
 const haengt = () => new Promise(() => {});
 
@@ -105,7 +106,7 @@ function pruefeZustand(antwort, status, datenbankAntwortet) {
 
 test("Statusroute: Datenbank antwortet -> 200 mit datenbank true und commit, no-store", async () => {
   datenbankStellen();
-  const { ergebnis } = await mitStatusroute({}, (basis) => abrufen(basis));
+  const { ergebnis } = await mitStatusroute(ECHTE_DATENBANK_ANTWORTET, (basis) => abrufen(basis));
   pruefeZustand(ergebnis, HTTP_OK, true);
   assert.equal(datenbank.verbindungen, 1);
 });
@@ -175,7 +176,7 @@ test("Statusroute: haengende Datenbankprobe wird geteilt, nicht je Abruf neu ges
 
 test("Statusroute: nach gescheiterter Probe startet der naechste Abruf eine neue", async () => {
   datenbankStellen(() => (datenbank.verbindungen === 1 ? lehntAb() : echteVerbindung()));
-  const { ergebnis } = await mitStatusroute({}, (basis) => abrufeNacheinander(basis, 2));
+  const { ergebnis } = await mitStatusroute(ECHTE_DATENBANK_ANTWORTET, (basis) => abrufeNacheinander(basis, 2));
   assert.deepEqual(
     ergebnis.map(({ status }) => status),
     [HTTP_SERVICE_UNAVAILABLE, HTTP_OK],
@@ -219,7 +220,7 @@ test("Statusroute: scheitert das Zusammenstellen der Antwort, kommt 500 statt ei
 
 test("Statusroute: bis zur Grenze je Minute antwortet die Route wie sonst, der Abruf darueber bekommt 429", async () => {
   datenbankStellen();
-  const { ergebnis } = await mitStatusroute({}, (basis) =>
+  const { ergebnis } = await mitStatusroute(ECHTE_DATENBANK_ANTWORTET, (basis) =>
     abrufeNacheinander(basis, ABRUFE_PRO_MINUTE + 1),
   );
   const innerhalb = ergebnis.slice(0, ABRUFE_PRO_MINUTE).map(({ status }) => status);

@@ -337,7 +337,12 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
 
 async function kindNeuStarten({ child, vorbereitet }) {
   const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
-  await frageKind(child, { art: "abbild", datei: abbild });
+  try {
+    await frageKind(child, { art: "abbild", datei: abbild });
+  } catch (fehler) {
+    await kindBeenden(child, vorbereitet.fahrzeug);
+    throw fehler;
+  }
   if (child.exitCode === null && child.signalCode === null) {
     const beendet = once(child, "exit");
     child.kill("SIGTERM");
