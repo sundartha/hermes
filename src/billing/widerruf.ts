@@ -18,9 +18,8 @@ export function mountWiderruf({
   runner,
   store,
   mailer,
-  publicUrl,
   versucheJeFenster,
-}: Pick<ZustellDienste, "publicUrl"> & {
+}: {
   mailer: ZustellDienste["mailer"] | null;
   app: Express;
   runner: Runner;
@@ -32,7 +31,6 @@ export function mountWiderruf({
     ablage: makeWiderrufAblage(runner),
     leseAbo: (tenantId) => konto.tenantSubscription(tenantId),
     mailer: mailer ?? KEIN_MAILVERSAND,
-    publicUrl,
   };
   app.use(makeWiderrufRoutes({ dienste, versucheJeFenster }));
   return () => widerrufLauf(dienste);
