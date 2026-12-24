@@ -40,7 +40,6 @@ import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
 import { makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
-import { sendeVorfall } from "../anrufe/eingang.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
@@ -159,7 +158,7 @@ function makeApplyTenantIdentity(store) {
   };
 }
 
-function verdrahteKauf({ store, accounts, config }) {
+function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const applyTenantIdentity = makeApplyTenantIdentity(store);
   const abrechnung = { kundenzustandAus, nacheinanderJeSchluessel, tarifZuPreis };
@@ -197,6 +196,18 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
   }, nummern);
 }
 
+function mountPortalState({ app, webAuthMw, portalStore }) {
+  app.get("/api/portal/state", webAuthMw, async (req, res) => {
+    try {
+      const calls = await portalStore.listCalls(req.tenant.tenantId);
+      res.json({ tenantId: req.tenant.tenantId, calls });
+    } catch (e) {
+      console.error("[portal] state", e.message);
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
+    }
+  });
+}
+
 export async function wireWebLogin({
   app,
   config,
@@ -209,6 +220,7 @@ export async function wireWebLogin({
   appPath,
   messaging,
   sendeAlarm,
+  sendeVorfall,
   anrufAbschluss,
   nummern,
 }) {
@@ -219,7 +231,7 @@ export async function wireWebLogin({
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
-  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config });
+  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config, sendeVorfall });
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -244,15 +256,7 @@ export async function wireWebLogin({
     }),
   );
 
-  app.get("/api/portal/state", webAuthMw, async (req, res) => {
-    try {
-      const calls = await portalStore.listCalls(req.tenant.tenantId);
-      res.json({ tenantId: req.tenant.tenantId, calls });
-    } catch (e) {
-      console.error("[portal] state", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
-    }
-  });
+  mountPortalState({ app, webAuthMw, portalStore });
 
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
