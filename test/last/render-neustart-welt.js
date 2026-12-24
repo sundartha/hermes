@@ -112,10 +112,10 @@ function anrufeDesLaufs() {
 
 function abschaltZeilen(instanz, sigterm, flush) {
   return [
-    { um: sigterm, instanz, text: "[shutdown] Signal SIGTERM - draine in-flight Requests, dann finaler Store-Flush" },
+    { um: sigterm, instanz, text: "[shutdown] Signal SIGTERM - draine in-flight Requests, dann laufende Schreibvorgänge" },
     { um: sigterm + 1, instanz, text: "[shutdown] Warteschlange gestoppt" },
-    { um: sigterm + 2, instanz, text: "Anfrage nach shutdown: Finaler Store-Flush abgeschlossen?" },
-    { um: flush, instanz, text: "[shutdown] Finaler Store-Flush abgeschlossen" },
+    { um: sigterm + 2, instanz, text: "Anfrage nach shutdown: Alle Schreibvorgänge abgeschlossen?" },
+    { um: flush, instanz, text: "[shutdown] Alle Schreibvorgänge abgeschlossen" },
   ];
 }
 

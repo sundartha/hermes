@@ -12,7 +12,7 @@ const HTTP_ANGELEGT = 201;
 const HTTP_ANGENOMMEN = 202;
 const LOG_SUCHE = "shutdown";
 const ZEILE_SIGTERM = "[shutdown] Signal SIGTERM";
-const ZEILE_ENDE = "[shutdown] Finaler Store-Flush abgeschlossen";
+const ZEILE_ENDE = "[shutdown] Alle Schreibvorgänge abgeschlossen";
 const ZEILE_GESAMTFRIST = "[shutdown] Gesamtfrist abgelaufen";
 
 const EINGRIFFE = Object.freeze({

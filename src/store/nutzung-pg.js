@@ -85,8 +85,6 @@ function buchungsWerte(tenantId, { inputTokens = 0, outputTokens = 0, calls = 0,
   return [tenantId, inputTokens, outputTokens, calls, mikroCents, cents, MICRO_CENTS_PER_CENT, monat ?? "", CENTS_PER_EUR];
 }
 
-const einmalig = (client, arbeit) => arbeit(client);
-
 export async function nutzungBuchen(runner, tenantId, zuwachs) {
     const gesperrt = await runner.withClient((client) =>
     inMandantTransaktion(client, tenantId, async () => {
@@ -138,7 +136,7 @@ export async function anrufZaehlen(runner, tenantId) {
   }
 }
 
-export const aufVerbindung = (client) => ({ withClient: (arbeit) => einmalig(client, arbeit) });
+export const aufVerbindung = (client) => ({ withClient: (arbeit) => arbeit(client) });
 
 export function nutzungGelesen(runner, tenantId) {
   return runner.withClient((client) =>
