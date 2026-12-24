@@ -47,6 +47,7 @@ interface InitKoerper extends Bindungskoerper {
 
 interface Konfiguration {
   voice: {
+    elevenLabsToolToken?: unknown;
     elevenLabsInbound: { initWebhookToken?: unknown };
     elevenLabsOutbound: { agentId?: unknown };
   };

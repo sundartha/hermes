@@ -6,7 +6,6 @@ import type { TranscriptLine } from "../utils/text.ts";
 interface LookupAnruf {
   id: string;
   tenantId?: string;
-  direction?: unknown;
   status?: unknown;
   language?: string;
   to?: unknown;
@@ -19,7 +18,6 @@ export const LOOK_UP_TOOL_NAME = "look_up";
 
 export function lookupProviderFor(call: LookupAnruf): Suchanbieter | null {
   if (!config.tenancy.assistantContextEnabled) return null;
-  if (call.direction !== "outbound") return null;
   if (call.status !== ANRUF_AKTIV) return null;
   return inCallSearchProvider();
 }
