@@ -1,10 +1,10 @@
-import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
+import type { AnrufZustand, BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import type { HangUp } from "./call-termination.ts";
+import type { BeendetesErgebnis, HangUp } from "./call-termination.ts";
 
 export interface Anspruchsspeicher {
-  beendeAnrufEinmal: ((callId: string, status: AnrufZustand, grund: string | null) => Promise<boolean>) &
-    ((callId: string, ende: { status: AnrufZustand; grund: string | null; endedAt: string }) => Promise<boolean>);
+  beendeAnrufEinmal: ((callId: string, status: AnrufZustand, grund: string | null) => Promise<BeendeterAnruf | null>) &
+    ((callId: string, ende: { status: AnrufZustand; grund: string | null; endedAt: string }) => Promise<BeendeterAnruf | null>);
 }
 
 export interface Endefehler {
@@ -26,7 +26,7 @@ interface Auftrag {
   nurEinmal: boolean;
 }
 
-export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, nurEinmal }: Auftrag): { ende: () => Promise<void>; auflegen: HangUp } {
+export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
   let verloren = false;
   const ende = async () => {
     const zeitpunkt = jetztDatum().toISOString();
@@ -40,7 +40,8 @@ export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, z
     });
     verloren = nurEinmal && !gewonnen;
     if (!verloren) beiGewonnen?.();
+    return gewonnen;
   };
-  const legeAuf = auflegen ? async () => (verloren ? undefined : auflegen()) : auflegen;
+  const legeAuf = auflegen ? async (beendet?: BeendetesErgebnis) => (verloren ? undefined : auflegen(beendet)) : auflegen;
   return { ende, auflegen: legeAuf };
 }

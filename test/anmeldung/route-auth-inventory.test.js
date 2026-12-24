@@ -194,6 +194,7 @@ const ROUTE_FINGERPRINT = [
   "POST /api/self-service/private-number",
   "POST /api/self-service/settings",
   "POST /api/widerruf",
+  "POST /api/widerruf/rueckgaengig",
   "POST /auth/logout",
   "POST /intern/anrufpause",
   "POST /intern/probe/mcp",

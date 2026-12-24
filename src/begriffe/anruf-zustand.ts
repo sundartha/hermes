@@ -15,6 +15,8 @@ export type AnrufBeendetZustand = (typeof ANRUF_BEENDET_ZUSTAENDE)[number];
 export interface AnrufKern {
   id: string;
   answeredAt?: string | null;
+  callControlId?: string | null;
+  elCallControlId?: string | null;
 }
 
 export interface AktiverAnruf extends AnrufKern {
