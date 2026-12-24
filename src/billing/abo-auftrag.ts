@@ -125,7 +125,10 @@ async function folgeDesBefunds(lage: Lage, befund: RechnungsBefund, rechnung: st
 async function ausgangDesWechsels(lage: Lage): Promise<AuftragsErgebnis> {
   const frisch = await lage.neuLesen();
   if (!frisch) throw new Error("Abo nach dem Tarifwechsel nicht lesbar");
-  if (frisch.stand.planSlug === "business") return vormerkungenAufheben({ ...lage, laufend: frisch });
+  if (frisch.stand.planSlug === "business") {
+    const kuendigungStandVorDemAuftrag = lage.laufend.stand.kuendigungVorgemerkt;
+    return kuendigungStandVorDemAuftrag ? vormerkungenAufheben({ ...lage, laufend: frisch }) : ERLEDIGT;
+  }
   const { latest_invoice: rechnung } = frisch.abo;
   if (!rechnung) throw new Error("Tarifwechsel ohne Rechnung");
   return folgeDesBefunds(lage, await rechnungsBefund(lage.billing, rechnung), rechnung);
