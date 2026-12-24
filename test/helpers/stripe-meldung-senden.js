@@ -5,10 +5,10 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const MS_PER_S = 1000;
 
-export async function signiertSenden({ basis, pfad, geheimnis }, ereignis) {
+export async function signiertSenden({ basis, pfad, geheimnis, jetztMs }, ereignis) {
   const rumpf = JSON.stringify(ereignis);
-  const { headers } = await request("GET", `${basis}/`);
-  const zeit = Math.floor(Date.parse(headers.date) / MS_PER_S);
+  const serverzeit = jetztMs ?? Date.parse((await request("GET", `${basis}/`)).headers.date);
+  const zeit = Math.floor(serverzeit / MS_PER_S);
   const mac = crypto.createHmac("sha256", geheimnis).update(`${zeit}.${rumpf}`).digest("hex");
   const ziel = new URL(`${basis}${pfad}`);
   const kopf = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), "Stripe-Signature": `t=${zeit},v1=${mac}` };

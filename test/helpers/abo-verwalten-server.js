@@ -2,6 +2,7 @@ import express from "express";
 
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
@@ -15,6 +16,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUNDE = Object.freeze({ sub: "sub-abo-verwalten", tenant: "t_sub-abo-verwalten", mail: "kunde@abo-verwalten.invalid", stripe: "cus_abo_verwalten", abo: "sub_abo_verwalten" });
+export const MINUTEN = Object.freeze({ starter: 30, business: 120 });
 export const PREIS_KENNUNG = Object.freeze({ starter: "price_starter_verwalten", business: "price_pro_verwalten" });
 
 const LOKAL = "127.0.0.1";
@@ -37,6 +39,8 @@ function konfiguration() {
       stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
       stripeStarterPriceId: PREIS_KENNUNG.starter,
       stripeBusinessPriceId: PREIS_KENNUNG.business,
+      stripeNumberSetupPriceId: "price_einrichtung_verwalten",
+      minutenJeTarif: MINUTEN,
     },
     safety: { ...config.safety, ...BASIS.safety },
     mail: { ...config.mail, smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@abo-verwalten.invalid" },
@@ -95,7 +99,7 @@ export async function mitAngemeldetemKunden({ stripe, kundeBeiStripe = true, kon
   };
   const hole = (pfad, optionen = { cookie }) => frage("GET", pfad, optionen);
   const sende = (pfad, { body = {}, angemeldet = true } = {}) => frage("POST", pfad, { body, cookie: angemeldet ? cookie : undefined });
-  const melde = (ereignis) => signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis);
+  const melde = (ereignis) => signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis);
   try {
     await withStripeStub(mitMailversand(stripe.fetchAttrappe, mails), () => lauf({ hole, sende, melde, mails, protokoll }));
   } finally {
