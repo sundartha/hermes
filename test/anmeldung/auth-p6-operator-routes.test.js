@@ -6,7 +6,7 @@ import { SESSION_COOKIE_NAME, webAuth, adminOnly, makeAccounts, makeSessions, si
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState, registerTenant, tenantActiveSubscriber } from "../../src/store/state-ops.js";
+import { makeDefaultState, tenantActiveSubscriber } from "../../src/store/state-ops.js";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -66,15 +66,18 @@ async function setup() {
     adminMw: adminOnly({ adminEmails: ADMIN_EMAILS }),
   };
 
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(state, RETRY_TENANT_ID, { country: "DE" });
-  Object.assign(state.tenants.find((t) => t.id === RETRY_TENANT_ID), { status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD });
+  const state = {
+    ...makeDefaultState(),
+    tenants: [{ id: RETRY_TENANT_ID, status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD, country: "DE" }],
+    numbers: [],
+    numberAssignments: [],
+    provisioningJobs: [],
+  };
   await db.query("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, $2, $3, 'DE')", [RETRY_TENANT_ID, TENANT_STATUS.ACTIVE, KYC_LEVEL.CARD]);
   assert.equal(await onboardSpeicher.ensureTenant(RETRY_TENANT_ID), true);
 
   const store = {
     state,
-    load: () => state,
     withStoreLock: (fn) => Promise.resolve().then(fn),
     mandantZuAnmeldung: async () => null,
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),

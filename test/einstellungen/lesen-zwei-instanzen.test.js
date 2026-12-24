@@ -121,10 +121,8 @@ test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderun
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { agentName: "Alt" });
-  await a.drainFlushes();
   const b = await instanz(runner);
   await a.updateSettings(TENANT_ID, { agentName: "Neu" });
-  await a.drainFlushes();
 
   const app = await startApp(b, runner);
   try {
@@ -141,10 +139,8 @@ test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die n
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { agentName: "Alt" });
-  await a.drainFlushes();
   const b = await instanz(runner);
   await a.updateSettings(TENANT_ID, { agentName: "Neu" });
-  await a.drainFlushes();
 
   const tenant = { requestTenant: () => TENANT_ID, requireTenant: () => TENANT_ID, tenantOwnsCall: () => true };
   const config = withConfigNamespaces({ multiTenant: false, claudeModel: "m", voiceEngine: "budget" });
@@ -169,10 +165,8 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
   const runner = runnerFuer(db);
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
-  await a.drainFlushes();
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
-  await a.drainFlushes();
 
   assert.equal(await sprache(b), "Neu", "B liest beim naechsten Mal den Stand der Datenbank, ohne nachzuladen");
 });
@@ -182,16 +176,13 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   const runner = runnerFuer(db);
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
-  await a.drainFlushes();
   const b = await instanz(runner);
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
   await b.persistCall(frueher.id);
   await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
-  await b.save();
   assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
 
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
-  await a.drainFlushes();
 
   assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
 });
@@ -210,10 +201,8 @@ test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der
     allowPersonalData: true,
     allowResearch: true,
   });
-  await a.drainFlushes();
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
-  await a.drainFlushes();
   const log = fehlerSammeln();
   try {
     lesenKaputt = true;
@@ -239,7 +228,6 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
   const runner = runnerFuer(db, lesen.vorQuery);
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true });
-  await a.drainFlushes();
   const b = await instanz(runner);
   const log = fehlerSammeln();
   try {
@@ -265,10 +253,8 @@ test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Fe
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { allowBankData: true });
-  await a.drainFlushes();
   const b = await instanz(runner);
   await a.updateSettings(TENANT_ID, { allowBankData: false });
-  await a.drainFlushes();
   const audits = [];
   const app = await startApp(b, runner, (...teile) => audits.push(teile.join(" ")));
   try {
@@ -291,7 +277,6 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Absch
   });
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
-  await a.drainFlushes();
   const b = await instanz(runner);
   const audits = [];
   const app = await startApp(b, runner, (...teile) => audits.push(teile.join(" ")));
@@ -321,7 +306,6 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer e
   });
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
-  await a.drainFlushes();
   const b = await instanz(runner);
   const app = await startApp(b, runner);
   const log = fehlerSammeln();
