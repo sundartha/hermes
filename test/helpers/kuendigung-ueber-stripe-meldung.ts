@@ -47,7 +47,8 @@ export interface HermesUmgebung extends PgTest {
   brevoFaelltAus: () => void;
   brevoIstZurueck: () => void;
   post: (pfad: string, body: unknown) => Promise<HttpAntwort>;
-  nachversand: () => Promise<void>;
+  kundenmailVersuch: () => Promise<void>;
+  kundenmailLauf: () => Promise<void>;
 }
 
 export interface HermesAufbau {

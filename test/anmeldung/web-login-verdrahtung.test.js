@@ -500,14 +500,13 @@ test("Neuer Tenant erhaelt das Land aus provisioningCountry", async () => {
 });
 
 test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gelaufen = ({ log }) => ["tenantsPendingContractEndCleanup", "tenantsPendingCancellationMail"].every((name) => log.calls.some((c) => c[0] === name));
+  const gelaufen = ({ log }) => log.calls.some((c) => c[0] === "tenantsPendingContractEndCleanup");
   const w = await boot({ warten: { t, bis: gelaufen } });
   try {
     const names = w.log.calls.map((c) => c[0]);
     assert.ok(names.includes("tenantsPendingContractEndCleanup"), "Vertragsende-Aufraeumen lief");
-    assert.ok(names.includes("tenantsPendingCancellationMail"), "Kuendigungsmail-Lauf lief");
+    assert.ok(!names.includes("tenantsPendingCancellationMail"), "einen eigenen Kuendigungsmail-Lauf gibt es nicht mehr, die Bestaetigung geht ueber die Ausgangsliste");
     assert.doesNotMatch(w.logs.err, /\[contract-end\]/);
-    assert.doesNotMatch(w.logs.err, /\[cancellation-mail\]/);
   } finally {
     w.close();
   }
@@ -516,7 +515,7 @@ test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeo
 const STUNDE_MS = 60 * 60 * 1000;
 const SECHS_STUNDEN_MS = 6 * STUNDE_MS;
 const mitZahlung = { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } };
-const SWEEP_TAGS = ["contract-end", "cancellation-mail"];
+const SWEEP_TAGS = ["contract-end"];
 
 async function zeitVorstellen(t, ms, bis) {
   const capture = captureConsole();
@@ -538,25 +537,21 @@ test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und 
   t.mock.timers.enable({ apis: ["setInterval"] });
   const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", stripeAboZustand: "aktiv", status: "active" }] });
   const laeufe = (zahl) => ({ log }) =>
-    anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl && anzahl(log.calls, "tenantsPendingCancellationMail") >= zahl;
+    anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl;
   const abgleiche = (zahl) => () => w.ereignisAbrufe.length >= zahl;
   const w = await boot({ fake, deps: { config: mitZahlung }, warten: { t, bis: (stand) => laeufe(1)(stand) && stand.ereignisAbrufe.length + stand.stripeAbrufe.length >= 1 } });
   try {
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
     assert.equal(w.ereignisAbrufe.length, 1, "der Abgleich fragt Stripe beim Anmelden einmal nach Ereignissen");
     await zeitVorstellen(t, STUNDE_MS - 1);
     assert.equal(w.ereignisAbrufe.length, 1, "vor Ablauf einer Stunde fragt der Abgleich Stripe nicht erneut");
     await zeitVorstellen(t, 1, abgleiche(2));
     assert.equal(w.ereignisAbrufe.length, 2, "nach einer Stunde fragt der Abgleich Stripe erneut");
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
     await zeitVorstellen(t, SECHS_STUNDEN_MS - STUNDE_MS - 1, abgleiche(6));
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
     const logs = await zeitVorstellen(t, 1, () => laeufe(2)({ log: fake.log }) && abgleiche(7)());
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 2);
-    assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 2);
     assert.equal(w.ereignisAbrufe.length, 7, "in sechs Stunden laeuft der Abgleich sechsmal nach dem ersten Lauf");
     assert.deepEqual(w.stripeAbrufe, [], "ohne Ereignis bei Stripe fragt der Abgleich kein Abo ab");
     assert.equal(logs.err, "");
@@ -584,7 +579,6 @@ test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen,
   };
   fake.store.load = kaputt;
   fake.store.tenantsPendingContractEndCleanup = kaputt;
-  fake.store.tenantsPendingCancellationMail = kaputt;
   const alleGemeldet = (err) => SWEEP_TAGS.every((tag) => vorkommen(err, `[${tag}] sweep kaputt`) >= 1);
   const w = await boot({ fake, deps: { config: mitZahlung }, warten: { t, bis: ({ logs }) => alleGemeldet(logs.err) } });
   try {

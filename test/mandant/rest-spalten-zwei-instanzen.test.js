@@ -129,17 +129,6 @@ test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs be
   assert.equal(zeile.number_release_pending, true);
 });
 
-test("Kriterium 1+2: Kuendigungsmail-Vermerk samt Eingangszeit von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
-  const { a, b, tenant } = await zweiInstanzen();
-
-  await a.setCancellationMailPending(tenant, { pending: true, receivedAt: EINGANG });
-  await letzteFlushs(a, b);
-
-  const zeile = await gespeichert(tenant);
-  assert.equal(zeile.cancellation_mail_pending, true);
-  assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
-});
-
 test("Kriterium 1+2: der Ueberspringgrund der globalen Decke samt Zeitpunkt aus dem Onboarding steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
   const { a, b, tenant, sub } = await zweiInstanzen();
 
@@ -204,13 +193,11 @@ test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, bekommt der Au
 
   zustand.kaputt = true;
   await assert.rejects(b.setContractEndCleanupPending(tenant, { numberReleasePending: true }), /Datenbank weg/);
-  await assert.rejects(b.setCancellationMailPending(tenant, { pending: true }), /Datenbank weg/);
   zustand.kaputt = false;
   await b.drainFlushes();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, null);
-  assert.equal(zeile.cancellation_mail_pending, null);
 });
 
 test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrieben", async () => {
@@ -219,12 +206,10 @@ test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrie
   abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, { workosDeletePending: true });
-  await b.setCancellationMailPending(tenant, { receivedAt: EINGANG });
   await b.drainFlushes();
 
   const gezielt = abfragen.filter((text) => /^UPDATE tenant SET/.test(text));
-  assert.equal(gezielt.length, 1, "ein Vermerk zur Login-Löschung wird nicht mehr geschrieben");
-  assert.ok(/SET cancellation_mail_received_at = \$2 WHERE/.test(gezielt[0]));
+  assert.equal(gezielt.length, 0, "ein Vermerk zur Login-Löschung wird nicht mehr geschrieben");
 });
 
 test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unveraendert", async () => {
@@ -236,7 +221,6 @@ test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unvera
   abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, undefined);
-  await b.setCancellationMailPending(tenant, undefined);
   await b.drainFlushes();
 
   assert.equal(abfragen.filter((text) => /^UPDATE tenant SET/.test(text)).length, 0);
@@ -257,8 +241,6 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
 
   await b.setContractEndCleanupPending(tenant, {});
   await b.setContractEndCleanupPending(tenant, { unbekannt: true });
-  await b.setCancellationMailPending(tenant, {});
-  await b.setCancellationMailPending(tenant, { unbekannt: true });
   await b.drainFlushes();
 
   assert.equal(abfragen.filter((text) => /^UPDATE tenant SET/.test(text)).length, 0);
