@@ -24,9 +24,9 @@ export const rueckfrageLeser = (sql) => ({
   zustellungSchreiben: sql.zustellungSetzen,
 });
 
-export function macheRueckfrageSql({ runner }) {
-  const imMandanten = (tenantId, arbeit) =>
-    runner.withClient(async (client) => {
+export function macheRueckfrageSql({ runner, schreiber = runner }) {
+  const imMandanten = (tenantId, arbeit, zugang = runner) =>
+    zugang.withClient(async (client) => {
       await client.query("BEGIN");
       try {
         await client.query(FRIST_SQL, [String(LEITUNGSPLATZ_DB_FRIST_MS), tenantId]);
@@ -48,7 +48,7 @@ export function macheRueckfrageSql({ runner }) {
         return { consult: pendingConsult(zustand, callId, afterEventId), status: zeile.status };
       }),
     zustellungSetzen: (callId, tenantId, eventId) =>
-      imMandanten(tenantId, (client) => client.query(ZUSTELLUNG_SETZEN_SQL, [callId, eventId])),
+      imMandanten(tenantId, (client) => client.query(ZUSTELLUNG_SETZEN_SQL, [callId, eventId]), schreiber),
     zustellzeitLesen: (callId, tenantId, eventId) =>
       imMandanten(tenantId, async (client) => {
         const { rows } = await client.query(LESEN_SQL, [callId]);
