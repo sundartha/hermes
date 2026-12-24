@@ -3,7 +3,7 @@ import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
 import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 import { datumFormat } from "./cancellation-mail.ts";
-import { aboEnde, tarifwechsel } from "./kundenmail-abo-vorlagen.ts";
+import { aboEnde, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
@@ -148,5 +148,6 @@ export const VORLAGEN: Readonly<Record<string, (zeile: OffeneKundenmail) => Mail
   vertrag: vertragsbestaetigung,
   abo_ende: aboEnde,
   tarifwechsel,
+  zahlungsproblem,
   willkommen,
 });

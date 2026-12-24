@@ -20,6 +20,9 @@ const POSTEN = z.object({ price: PREIS });
 const ABO_EINZELN = z.object({
   items: z.object({ data: z.tuple([POSTEN]).rest(POSTEN) }),
   schedule: ZEITPLAN.nullable(),
+  cancel_at_period_end: z.boolean(),
+  pending_update: z.object({}).passthrough().nullable(),
+  latest_invoice: z.string().nullable(),
   default_payment_method: ZAHLUNGSMITTEL.nullable(),
   customer: z.object({ invoice_settings: z.object({ default_payment_method: ZAHLUNGSMITTEL.nullable() }) }),
 });
@@ -50,7 +53,7 @@ interface Auftrag {
   customerId: string | null | undefined;
 }
 
-interface LaufendesAbo {
+export interface LaufendesAbo {
   stand: Kundenzustand & { aboKennung: string };
   abo: AboEinzeln;
 }
@@ -75,7 +78,7 @@ export interface AboStand {
   invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null })[];
 }
 
-async function laufendesAbo({
+export async function laufendesAbo({
   billing,
   config,
   customerId,
@@ -106,10 +109,14 @@ function vorgemerkterWechsel(
   return ok(null);
 }
 
+export function endetMitDerPeriode({ endetAm, currentPeriodEnd }: Kundenzustand): boolean {
+  return endetAm !== null && currentPeriodEnd !== null && endetAm <= currentPeriodEnd;
+}
+
 async function naechsteAbbuchung(billing: AboLeser, { stand, abo }: LaufendesAbo) {
-  const { currentPeriodEnd, endetAm } = stand;
+  const { currentPeriodEnd } = stand;
   if (stand.ergebnis !== KUNDENZUSTAND.AKTIV || currentPeriodEnd === null) return null;
-  if (endetAm !== null && endetAm <= currentPeriodEnd) return null;
+  if (endetMitDerPeriode(stand)) return null;
   const quelle = abo.schedule ? { schedule: abo.schedule.id } : { subscription: stand.aboKennung };
   const vorschau = VORSCHAU.parse(await billing.previewNextInvoice(quelle));
   return { amountCents: vorschau.amount_due, currency: vorschau.currency, at: currentPeriodEnd };

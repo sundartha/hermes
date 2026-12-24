@@ -44,6 +44,7 @@ type Store = {
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
+  kundenmailVerwerfen: (verwurf: { thema: string; aboKennung: string; jetzt: Date }) => Promise<unknown>;
   kundenmailFreigeben: (freigabe: {
     anlass: string;
     aboKennung: string;
@@ -264,6 +265,34 @@ async function tarifwechselVormerken(
   });
 }
 
+async function zahlungsproblemVormerken(
+  { tenant, deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  davor: Gelesen["abo"],
+): Promise<void> {
+  const { aboKennung, planSlug } = zustand;
+  if (aboKennung == null || aboKennung !== davor.subscriptionId) return;
+  const jetzt = jetztDatum();
+  if (davor.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN && zustand.ergebnis === KUNDENZUSTAND.AKTIV) {
+    await deps.store.kundenmailVerwerfen({ thema: "zahlung", aboKennung, jetzt });
+    return;
+  }
+  if (davor.zustand !== KUNDENZUSTAND.AKTIV || zustand.ergebnis !== KUNDENZUSTAND.ZAHLUNG_OFFEN) return;
+  await deps.store.kundenmailVormerken({
+    anlass: "zahlungsproblem",
+    thema: "zahlung",
+    stand: zustand.rechnungKennung ?? String(zustand.currentPeriodStart),
+    tenantId: tenant,
+    aboKennung,
+    sprache: zustand.sprache,
+    planSlug: planSlug ?? davor.planSlug ?? null,
+    vertragsschlussAt: jetzt,
+    daten: {},
+    freigeben: true,
+    jetzt,
+  });
+}
+
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
@@ -273,6 +302,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
   await vertragFreigeben(auftrag, zustand);
   await tarifwechselVormerken(auftrag, zustand, davor);
+  await zahlungsproblemVormerken(auftrag, zustand, davor);
   await kopieSchreiben(auftrag, zustand);
   if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);

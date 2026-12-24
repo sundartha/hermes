@@ -4,53 +4,32 @@ import { test } from "node:test";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
-import { KUNDE, PREIS_KENNUNG, mitAngemeldetemKunden } from "../helpers/abo-verwalten-server.js";
-import { STRIPE_AUFRUF, phase, posten, stripeMitGedaechtnis } from "../helpers/stripe-mit-gedaechtnis.js";
+import {
+  FOLGEPERIODE,
+  FREMD,
+  LASTSCHRIFT,
+  LAUFENDE_KOPIE,
+  MASTERCARD,
+  PAYPAL,
+  PERIODE,
+  PRO,
+  PRO_MIT_STEUER,
+  STARTER,
+  STARTER_MIT_STEUER,
+  VISA,
+  VORPERIODE,
+  ZEITPLAN,
+  abo,
+  mitKunde,
+  rechnung,
+  stripeKunde,
+  stripeMit,
+  zeitplan,
+} from "../helpers/abo-verwalten-bestand.js";
+import { KUNDE } from "../helpers/abo-verwalten-server.js";
+import { STRIPE_AUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 
 const STAND = "/api/self-service/billing/subscription";
-const VORPERIODE = 1764547200;
-const PERIODE = Object.freeze({ beginn: 1767225600, ende: 1893456000 });
-const FOLGEPERIODE = Object.freeze({ beginn: PERIODE.ende, ende: 1896134400 });
-const STARTER = Object.freeze({ id: PREIS_KENNUNG.starter, object: "price", unit_amount: 499, currency: "eur" });
-const PRO = Object.freeze({ id: PREIS_KENNUNG.business, object: "price", unit_amount: 999, currency: "eur" });
-const STARTER_MIT_STEUER = 594;
-const PRO_MIT_STEUER = 1189;
-const ZEITPLAN = "sub_sched_kunde";
-const FREMD = Object.freeze({ kunde: "cus_fremd", abo: "sub_fremd", rechnung: "in_fremd" });
-
-const VISA = Object.freeze({ id: "pm_visa", object: "payment_method", type: "card", card: { brand: "visa", last4: "4242" } });
-const MASTERCARD = Object.freeze({ id: "pm_mastercard", object: "payment_method", type: "card", card: { brand: "mastercard", last4: "5555" } });
-const LASTSCHRIFT = Object.freeze({ id: "pm_sepa", object: "payment_method", type: "sepa_debit", sepa_debit: { last4: "3000" } });
-const PAYPAL = Object.freeze({ id: "pm_paypal", object: "payment_method", type: "paypal", paypal: { payer_email: "kunde@paypal.invalid" } });
-
-const abo = ({ preis = STARTER, periode = PERIODE, ...felder } = {}) => ({
-  id: KUNDE.abo,
-  object: "subscription",
-  customer: KUNDE.stripe,
-  status: "active",
-  cancel_at_period_end: false,
-  cancel_at: null,
-  schedule: null,
-  pending_update: null,
-  default_payment_method: VISA.id,
-  items: { object: "list", data: [posten(preis, { periode })] },
-  metadata: {},
-  ...felder,
-});
-
-const rechnung = (felder) => ({
-  id: "in_bezahlt",
-  object: "invoice",
-  customer: KUNDE.stripe,
-  created: PERIODE.beginn,
-  total: STARTER_MIT_STEUER,
-  amount_due: STARTER_MIT_STEUER,
-  currency: "eur",
-  status: "paid",
-  invoice_pdf: "https://pay.stripe.test/in_bezahlt/pdf",
-  ...felder,
-});
-
 const RECHNUNG_ANGEZEIGT = Object.freeze({
   createdAt: PERIODE.beginn,
   amountCents: STARTER_MIT_STEUER,
@@ -58,36 +37,6 @@ const RECHNUNG_ANGEZEIGT = Object.freeze({
   status: "paid",
   pdfUrl: "https://pay.stripe.test/in_bezahlt/pdf",
 });
-
-const zeitplan = (phasen, laufende = 0) => ({
-  id: ZEITPLAN,
-  object: "subscription_schedule",
-  customer: KUNDE.stripe,
-  subscription: KUNDE.abo,
-  status: "active",
-  end_behavior: "release",
-  current_phase: { start_date: phasen[laufende].start_date, end_date: phasen[laufende].end_date },
-  phases: phasen,
-});
-
-const stripeKunde = (karte = null) => ({ id: KUNDE.stripe, object: "customer", invoice_settings: { default_payment_method: karte } });
-
-const stripeMit = ({ kundenkarte, objekte = [], naechsterBetrag, ...rest }) =>
-  stripeMitGedaechtnis({
-    ...rest,
-    objekte: [VISA, MASTERCARD, LASTSCHRIFT, PAYPAL, stripeKunde(kundenkarte), ...objekte],
-    naechsterBetrag: naechsterBetrag ?? { [KUNDE.abo]: { amount_due: STARTER_MIT_STEUER } },
-  });
-
-const LAUFENDE_KOPIE = Object.freeze({
-  subscriptionId: KUNDE.abo,
-  planSlug: "starter",
-  currentPeriodEnd: PERIODE.ende,
-  cancelAtPeriodEnd: false,
-  zustand: "aktiv",
-});
-
-const mitKunde = (optionen, lauf) => mitAngemeldetemKunden({ kopie: LAUFENDE_KOPIE, ...optionen }, lauf);
 
 async function standBei(stripe, optionen = {}) {
   let antwort;
