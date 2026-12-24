@@ -159,7 +159,7 @@ test("IEX-A2-5: uebergabeGescheitert - Marker ODER nie gebunden, sonst nicht", (
 
 test("IEX-A2-6: vermerkeUebergabeGescheitert - Marker, Grund, Fristen; set-once", () => {
   assert.deepEqual({ ...INBOUND_EL_GRUND }, { EL_UEBERGABE_GESCHEITERT: "el_uebergabe_gescheitert", EL_OHNE_REGISTRIERUNG: "ohne_el_registrierung" });
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = seedWartenderElCall(state, { answeredVorS: 1 });
   const geloescht = [];
   const deps = { store: baueRouteStore(state), inboundBridges: { clearDeadlines: (callId) => geloescht.push(callId) } };
@@ -175,7 +175,7 @@ test("IEX-A2-6: vermerkeUebergabeGescheitert - Marker, Grund, Fristen; set-once"
 });
 
 function baueRouteState() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = OWNER_NAME;
   state.numbers.push({ id: "num_iex_a2", e164: INBOUND_TO, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active", providerNumberId: null, language: "de" });
   return state;

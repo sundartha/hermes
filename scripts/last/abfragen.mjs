@@ -1,4 +1,4 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -17,6 +17,7 @@ const LESERECHT_PAUSE_MS = 1000;
 const LESERECHT_PAUSEN = 20;
 const VERBORGEN = "<insufficient privilege>";
 const OHNE_TEXT = "(Text nicht verfügbar)";
+const ABLAGE = "abfragen";
 
 const GRUND_LESERECHT = "abfragen_leserecht_fehlt";
 const RECHT_FEHLT = "42501";
@@ -38,7 +39,9 @@ const LESEN_SQL = `SELECT query, calls::float8 AS aufrufe, total_exec_time AS ge
   WHERE dbid = ${DIESE_DATENBANK} AND (query IS NULL OR query NOT LIKE '%pg_stat_statements%')`;
 
 const ZEICHENKETTE = /'(?:[^']|'')*'/y;
-const E_ZEICHENKETTE = /[eE]'(?:\\[\s\S]|''|[^'\\])*'/y;
+const E_INHALT = /'(?:\\[\s\S]|''|[^'\\])*'/.source;
+const FORTSETZUNG = /[ \t\f]*(?:--[^\r\n]*)?[\r\n](?:\s|--[^\r\n]*[\r\n])*/.source;
+const E_ZEICHENKETTE = new RegExp(`[eE]${E_INHALT}(?:${FORTSETZUNG}${E_INHALT})*`, "y");
 const NAME_IN_ANFUEHRUNG = /"(?:[^"]|"")*"/y;
 const DOLLAR_MARKE = /\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/uy;
 const PLATZHALTER_ODER_NAME = /\$\d+|[\p{L}_][\p{L}\p{N}_$]*/uy;
@@ -129,8 +132,7 @@ function anzeigeText(gespeichert) {
 
 function zaehleZusammen(zeilen) {
   const jeText = new Map();
-  for (const { query, aufrufe, gesamt, hoechste } of zeilen) {
-    const text = anzeigeText(query);
+  for (const { text, aufrufe, gesamt, hoechste } of zeilen) {
     const summe = jeText.get(text) ?? { text, aufrufe: 0, gesamt: 0, hoechste: 0 };
     jeText.set(text, {
       text,
@@ -201,10 +203,41 @@ function zuruecksetzen(kontext) {
   });
 }
 
-function melden(kontext) {
+function gemesseneAbfragen(kontext) {
   return mitDatenbank(kontext, async (datenbank) => {
-    schreibe(kontext, "GITHUB_STEP_SUMMARY", tabelle(zaehleZusammen(await frageOhneTreibertext(datenbank, LESEN_SQL))));
+    const zeilen = await frageOhneTreibertext(datenbank, LESEN_SQL);
+    return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
   });
+}
+
+const teilDatei = (teil) => `${ABLAGE}/teil-${teil}.json`;
+
+async function melden(kontext) {
+  schreibe(kontext, "GITHUB_STEP_SUMMARY", tabelle(await gemesseneAbfragen(kontext)));
+}
+
+async function ablegen(kontext) {
+  const abfragen = await gemesseneAbfragen(kontext);
+  mkdirSync(ABLAGE, { recursive: true });
+  writeFileSync(teilDatei(kontext.umgebung.TEIL), JSON.stringify(abfragen));
+}
+
+function abgelegteAbfragen(teil) {
+  try {
+    return JSON.parse(readFileSync(teilDatei(teil), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function zusammenfassen(kontext) {
+  const teile = JSON.parse(kontext.umgebung.TEILE).map((teil) => ({ teil, abfragen: abgelegteAbfragen(teil) }));
+  const gemessen = teile.filter(({ abfragen }) => abfragen !== null);
+  const ohne = teile.filter(({ abfragen }) => abfragen === null).map(({ teil }) => teil);
+  const bloecke = [];
+  if (gemessen.length > 0) bloecke.push(tabelle(zaehleZusammen(gemessen.flatMap(({ abfragen }) => abfragen))));
+  if (ohne.length > 0) bloecke.push(`Teile ohne Messung: ${ohne.join(", ")}\n`);
+  schreibe(kontext, "GITHUB_STEP_SUMMARY", bloecke.join("\n"));
 }
 
 function schreibe(kontext, ziel, text) {
@@ -213,6 +246,19 @@ function schreibe(kontext, ziel, text) {
 
 function grundAus(fehler) {
   return fehler.message.replace(/^Staging-Lastlauf abgebrochen: /, "");
+}
+
+function ohneFarbwechsel(arbeit) {
+  return async (kontext) => {
+    try {
+      await arbeit(kontext);
+    } catch (fehler) {
+      const zeile = `Datenbankabfragen nicht gemessen: ${grundAus(fehler)}`;
+      schreibe(kontext, "GITHUB_STEP_SUMMARY", `${zeile}\n`);
+      kontext.ausgabe(zeile);
+    }
+    return EXIT_GRUEN;
+  };
 }
 
 const MODI = Object.freeze({
@@ -227,16 +273,9 @@ const MODI = Object.freeze({
     }
     return EXIT_GRUEN;
   },
-  melden: async (kontext) => {
-    try {
-      await melden(kontext);
-    } catch (fehler) {
-      const zeile = `Datenbankabfragen nicht gemessen: ${grundAus(fehler)}`;
-      schreibe(kontext, "GITHUB_STEP_SUMMARY", `${zeile}\n`);
-      kontext.ausgabe(zeile);
-    }
-    return EXIT_GRUEN;
-  },
+  melden: ohneFarbwechsel(melden),
+  ablegen: ohneFarbwechsel(ablegen),
+  zusammenfassen: ohneFarbwechsel(zusammenfassen),
 });
 
 function standardWerkzeuge() {

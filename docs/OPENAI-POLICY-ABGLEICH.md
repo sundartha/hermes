@@ -518,46 +518,28 @@ Gegenstand: das optionale Mandat von `place_call`. Mit ihm darf der Gespraechsag
 selbst zusagen, statt jede Frage als Nachricht zurueckzugeben.
 
 **Wer setzt das Mandat?** Das Modell im Chat, auf Grundlage dessen, was der Nutzer gesagt hat.
-Die Beschreibung verbietet das Erfinden und bindet die weitreichendste Option an eine
-ausdrueckliche Aussage des Nutzers:
+Die Beschreibung verbietet das Erfinden:
 Werkzeugtext (place_call): "Never invent one: take the frame from what the user has already said, otherwise leave the field out."
-Werkzeugtext (place_call): "Set 'accept_best' ONLY when the user explicitly says that any option suits them."
-Das Modell, das vor dem Anruf ein Hintergrund-Briefing erstellt, kann sich `accept_best` nicht
-selbst ausstellen: das Schema bietet den Wert nicht an (`src/elevenlabs/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES`), und
-ein trotzdem gelieferter Wert wird abgestreift (`src/elevenlabs/precall-briefing.js#withoutSelfGrantedAcceptBest`,
-angewendet in `src/elevenlabs/precall-briefing.js#sanitizedBriefing`). Ob das Modell im Chat die Bedingung "explicitly
-says" einhaelt, prueft der Server nicht - er kann es nicht sehen.
+Das Modell, das vor dem Anruf ein Hintergrund-Briefing erstellt, bekommt im Mandat nur Rahmen und
+Reihenfolge angeboten (`src/elevenlabs/precall-briefing.js#briefingTool`). Ob das Modell im Chat
+den Rahmen nur aus den Worten des Nutzers nimmt, prueft der Server nicht - er kann es nicht sehen.
 
 **Was darf der Agent?** Nur muendlich zusagen. Das Mandat oeffnet keinen Buchungs- oder
-Kalenderpfad (`src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE`).
+Kalenderpfad (`src/elevenlabs/outbound.js#mandateText`).
 Werkzeugtext (place_call): "Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance."
-Der Rahmen ist auf 1000 Zeichen begrenzt (`src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"]`). Die Werte fuer
-Angebote ausserhalb des Rahmens stammen aus einer Quelle (`src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE.ACCEPT_BEST`).
+Der Rahmen ist auf 1000 Zeichen begrenzt (`src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"]`).
 
-**Unterschied zwischen den Sprechwegen.** Welcher Weg einen ausgehenden Anruf fuehrt, entscheidet
-`src/anrufe/outbound-weg.ts#outboundWegFuer`, aufgerufen in
-`src/anrufe/routen/api-calls.ts#router.post("/api/calls")`; einen globalen Schalter dafuer gibt es nicht mehr. Auf dem
-Sprach-Agenten-Weg kommt `on_out_of_scope` nicht beim Agenten an: uebergeben werden nur der
-Rahmen, die Ausweich-Reihenfolge und die Buchungsgrenze (`src/elevenlabs/outbound.js#mandateText`). Die Werkzeugbeschreibung verspricht fuer `decline` und
-`accept_best` aber ein bestimmtes Verhalten:
-Werkzeugtext (place_call): "'decline' - politely refuse, without a counter-offer; 'accept_best' - accept and record the best offer made anyway."
-Fuer die Frage "menschliche Pruefung" ist die Abweichung konservativ (`accept_best` wirkt dort
-nicht). Die Beschreibung von `on_out_of_scope` sagt inzwischen selbst, dass die Einstellung nicht
-auf jedem Anrufweg angewendet wird (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.on_out_of_scope`):
-Werkzeugtext (place_call): "Not applied on every call path."
-Welcher Weg es ist, nennt sie nicht, und auf dem Sprach-Agenten-Weg bleibt die Einstellung
-wirkungslos. Fuer "descriptions that match behavior" bleibt das eine Luecke.
+**Ausserhalb des Rahmens.** Der Agent sagt nichts zu und nimmt eine Nachricht auf; eine
+Einstellung, die etwas anderes verspricht, gibt es nicht:
+Werkzeugtext (place_call): "Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal."
 
 **Sensible Bereiche.** Kein Code verhindert ein Mandat in den gelisteten Bereichen (Wohnen,
 Arbeit, Kredit, Versicherung, Recht, Medizin). Es gibt nur einen Hinweis an das Modell: die
 Beschreibung von `place_call` beschraenkt bei Vertraegen, Krediten, Versicherungen, Miete,
-Arbeit und Rechtsfragen den Rahmen auf Terminzeiten und schliesst `accept_best` aus
+Arbeit und Rechtsfragen den Rahmen auf Terminzeiten
 (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`; der Satz stand bis #3265 in der
 Beschreibung von `prepare_call` und ist mit #3280 nach `place_call` gewandert):
-Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there."
-Die Beschreibung von `on_out_of_scope` sagt dazu, dass `accept_best` nur
-gesetzt werden soll, wenn der Nutzer ausdruecklich sagt, dass jede Option passt
-(`src/mcp/schemata.ts`).
+Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there."
 
 **Bewertung.** Die Entscheidung trifft der Mensch vorab (Rahmen aus seinen Worten); die Zusage
 ist muendlich, nichts wird gebucht; ohne Mandat sagt der Agent nichts zu. Das ist eine
@@ -565,7 +547,7 @@ menschliche Pruefung vor dem Anruf, keine im Moment der Zusage. Eine Bereichsspe
 fehlt; zu den Bereichen gibt es nur den Hinweis an das Modell in der Beschreibung von
 `place_call`, den kein Code durchsetzt.
 
-Status: `teilweise`. Luecken 4 und 5 in Teil C.
+Status: `teilweise`. Luecke 5 in Teil C.
 
 ## Teil B: Faktenblatt Datenschutz
 
@@ -744,20 +726,13 @@ bestehende Durchsetzung.
    Ziel: Entscheidung des Betreibers: ob und welche Einwilligungsformel der Nutzer vor dem
    Waehlen bestaetigt, ob der Hinweis rechtlich genuegt und ob Gesundheitsangaben fuer
    Arzttermine trotz der Restricted-Data-Liste zulaessig sind (Rechtstext).
-4. **`on_out_of_scope` wirkt auf dem Sprach-Agenten-Weg nicht**
-   (`src/elevenlabs/outbound.js#mandateText`); die Beschreibung sagt nur, dass die Einstellung nicht
-   auf jedem Anrufweg angewendet wird (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.on_out_of_scope`). Klausel: "Descriptions that
-   match behavior".
-   Ziel: bewusst nicht umgesetzt: die Wirkung haengt an der Vorlage des Sprach-Agenten; eine
-   Aenderung dort veraendert das Verhalten in echten Anrufen und wird nur mit eigener Messung
-   an Anrufen umgesetzt, nicht zusammen mit der Werkzeugschnittstelle. Bis dahin sagt die
-   Beschreibung, dass die Einstellung nicht auf jedem Anrufweg wirkt.
+4. Erledigt mit #8786: das wirkungslose Feld `on_out_of_scope` ist aus `place_call` entfernt.
 5. **Keine Sperre fuer Mandate in sensiblen Bereichen** (Wohnen, Arbeit, Kredit, Versicherung,
    Recht, Medizin) (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely`); es gibt nur
-   einen Hinweis an das Modell, dort den Rahmen auf Terminzeiten zu beschraenken und `accept_best`
-   nicht zu setzen, in der Beschreibung von `place_call`
+   einen Hinweis an das Modell, dort den Rahmen auf Terminzeiten zu beschraenken,
+   in der Beschreibung von `place_call`
    (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`), den kein Code durchsetzt:
-   Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there."
+   Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there."
    Klausel: "automation of
    high-stakes decisions in sensitive areas without human review".
    Ziel: Entscheidung des Betreibers: ob eine serverseitige Sperre fuer Mandate in diesen
@@ -889,15 +864,11 @@ elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Neve
 elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
 src/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
-src/elevenlabs/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES | MANDATE_OUT_OF_SCOPE.ACCEPT_BEST
-src/elevenlabs/precall-briefing.js#withoutSelfGrantedAcceptBest | function withoutSelfGrantedAcceptBest(mandate)
-src/elevenlabs/precall-briefing.js#sanitizedBriefing | withoutSelfGrantedAcceptBest(mandate.value)
-src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE | keinen Kalender- oder Buchungspfad
+src/elevenlabs/precall-briefing.js#briefingTool | const briefingTool
+src/elevenlabs/precall-briefing.js#sanitizedBriefing | mandate: mandate.value
 src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000
-src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE.ACCEPT_BEST | ACCEPT_BEST: "accept_best"
 src/anrufe/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
-src/elevenlabs/outbound.js#mandateText | Die Enum-Achse on_out_of_scope hat auf diesem Weg noch keinen Platz
 src/elevenlabs/outbound.js#mandateText | function mandateText(mandate)
 src/store/pg.js#makePgStore.pruneOldData | pruneOldData(
 src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
@@ -952,7 +923,6 @@ src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
 src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
-src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.on_out_of_scope | Not applied on every call path.
 src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context | Optional structured BACKGROUND, only for what the briefing lacks
 src/mcp/mcp-tools.js#PLACE_CALL_DESCRIPTION | CALL_PURPOSE_SHORT_RULE
 src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE | export const CALL_PURPOSE_RULE
@@ -1024,17 +994,15 @@ place_call | Only so the agent can state why it calls: 1-3 sentences, not a copy
 place_call | Only the context this call needs: what it is about, the names involved, relevant preferences and history, the desired outcome and tone.
 place_call | Optional structured BACKGROUND, only for what the briefing lacks: fill a subfield only when this call needs it.
 place_call | Sensitive details only as needed.
-place_call | Not applied on every call path.
 place_call | Not for telemarketing, unsolicited advertising or political campaign calls.
 place_call | NO secrets, passwords or payment data.
 place_call | NO secrets/passwords/payment data.
 place_call | Starts a real phone call by the AI agent to a phone number, pursuing the given objective, and is NOT reversible once placed; billed per minute to the caller's account.
 place_call | it is read out VERBATIM to the called party right after the disclosure
 place_call | Never invent one: take the frame from what the user has already said, otherwise leave the field out.
-place_call | Set 'accept_best' ONLY when the user explicitly says that any option suits them.
-place_call | For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there.
+place_call | Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal.
+place_call | For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there.
 place_call | Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance.
-place_call | 'decline' - politely refuse, without a counter-offer; 'accept_best' - accept and record the best offer made anyway.
 place_call | Set it to false ONLY when the user explicitly does not want that transcript kept.
 check_inbox | Re-read entries that were already marked as seen. Changes NO marker.
 get_agent_status | the status of the phone agent with these fields: number

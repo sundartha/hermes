@@ -46,15 +46,15 @@ test("Nummernkauf: ein Speicher ohne eigene Kennung legt den Auftrag mit der Ken
   assert.match(besitzer, /^.+:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
-test("Nummernkauf: ein neuer Auftrag traegt die Kennung der anlegenden Instanz, der Gesamt-Flush schreibt sie nicht", async () => {
+test("Nummernkauf: ein neuer Auftrag traegt die Kennung der anlegenden Instanz, und ein Gesamt-Flush schreibt keine Spalte des Auftrags, auch wenn jemand ihn in den geladenen Zustand legt", async () => {
   const { db, store } = await aufbau();
   const auftrag = await store.nummernSql().auftragAnlegen(ANLEGEN);
   assert.deepEqual(await besitzerDesAuftrags(db), [KENNUNG_A]);
 
   await store.ensureTenant(MANDANT);
-  store.load().provisioningJobs.push({ ...auftrag, instanz: "fremd-gesetzt", attempts: 3 });
+  store.load().provisioningJobs = [{ ...auftrag, instanz: "fremd-gesetzt", attempts: 3 }];
   store.save();
   await store.drainFlushes();
   const { rows } = await db.query("SELECT instanz, attempts FROM provisioning_job");
-  assert.deepEqual(rows, [{ instanz: KENNUNG_A, attempts: 3 }]);
+  assert.deepEqual(rows, [{ instanz: KENNUNG_A, attempts: 0 }]);
 });

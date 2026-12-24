@@ -71,7 +71,7 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 
 Jeder Staging-Lastlauf setzt vorher die Statistik von `pg_stat_statements` zurück und nennt nachher in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht auch der Lastlauf das Secret `STAGING_DATENBANK_URL` (siehe „Bestand anlegen“), mit derselben Rolle, die Hermes auf `staging-last` nutzt.
 
-Lässt sich nicht messen, startet der Lauf nicht:
+Lässt sich nicht messen, startet der Lauf nicht (beim Bestand: der Teil bricht vor seinem ersten Kunden ab):
 
 | Grund | Was zu tun ist |
 |---|---|
@@ -92,6 +92,8 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden weder 0 noch die Kundenzahl der vorigen Stufe ist (`bestand_passt_nicht`), ein vorhandener Testkunde keinen Anruf hat (`bestand_unvollstaendig`) oder die Datenbank die Größengrenze erreicht hat. Auf dem Bestand der vorigen Stufe legt es nur die fehlenden Kunden an. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
+
+Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein Deploy oder Lastlauf laufen darf. Der Abschluss zählt die Teile zusammen und nennt die 20 teuersten Abfragen; Teile ohne Messung stehen mit ihrer Nummer darunter. Abbruchgründe siehe „Teuerste Datenbankabfragen“.
 
 Jeder Teil belegt Staging (Gruppe `staging-belegt`), Deploys warten bis zu seinem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
 

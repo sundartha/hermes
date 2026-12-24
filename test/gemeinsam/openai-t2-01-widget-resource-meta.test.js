@@ -107,7 +107,7 @@ const TENANT_DE = { id: "t_t201_de", sub: "sub-t201-de", country: "DE", e164: "+
 const TENANT_EN = { id: "t_t201_en", sub: "sub-t201-en", country: "US", e164: "+12025550301" };
 
 function twoTenantSeed() {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.numbers.push({
     id: "num_owner_t201",
     e164: "+4915199999997",

@@ -347,7 +347,7 @@ test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und
   const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
 
   orchestrator.reconcileOrphanedProvisioning();
-  await warteBis(t, { quellen: [aenderungen] }, () => findNumber(store.load(), "num1")?.status === NUMBER_STATUS.ACTIVE);
+  await warteBis(t, { quellen: [aenderungen] }, async () => findNumber(await store.nummernbildVon("t1"), "num1")?.status === NUMBER_STATUS.ACTIVE);
   await orchestrator.runProvisioningDrainExclusive();
   await store.drainFlushes();
 

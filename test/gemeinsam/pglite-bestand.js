@@ -242,7 +242,10 @@ export async function leseBestand(abzug) {
     const settings = await leseEinstellungen(speicher, zustand.tenants);
     const profiles = await leseProfile(abzug);
     const tenants = await leseMandanten(speicher, zustand.tenants);
-    const gelesen = Object.entries({ ...zustand, tenants, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    const bilder = await Promise.all(zustand.tenants.map(({ id }) => speicher.nummernbildVon(id)));
+    const numbers = bilder.flatMap((bild) => bild.numbers);
+    const provisioningJobs = bilder.flatMap((bild) => bild.provisioningJobs);
+    const gelesen = Object.entries({ ...zustand, tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
     gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);

@@ -326,7 +326,7 @@ test("IEX-A10-8: Onboarding ohne Trunk-Schreiben - (a) ohne Registrierung, (b) l
 const DID_A = "+493000000001";
 
 function sweepStore(numbers) {
-  const state = { ...makeDefaultState(), numbers };
+  const state = { ...makeDefaultState(), numbers, numberAssignments: [], provisioningJobs: [] };
   return {
     state,
     load: () => state,

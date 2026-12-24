@@ -71,11 +71,9 @@ function eingabeFehlerText(err: unknown): FehlerText | undefined {
   if (!eintrag) return TEXTE.errors[MCP_ERROR_CODE.REQUEST_REJECTED];
   const field = feld(err, "inputField");
   const max = feld(err, "inputMax");
-  const allowed = feld(err, "inputAllowed");
   return eintrag({
     ...(typeof field === "string" ? { field } : {}),
     ...(typeof max === "number" ? { max } : {}),
-    ...(Array.isArray(allowed) ? { allowed: allowed.map(String) } : {}),
   });
 }
 

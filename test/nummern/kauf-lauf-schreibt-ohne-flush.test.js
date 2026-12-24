@@ -6,7 +6,6 @@ const MANDANT_OHNE = "t_k9_ohne";
 const MANDANT_SPERRE = "t_k9_sperre";
 const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
 const MANDANT_ABGLEICH = "t_k9_abgleich";
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const SETUP_GEBUEHR_CENT = 500;
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
@@ -16,12 +15,10 @@ const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
-
-const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
 
 async function imMandanten(tenantId, sql) {
   return laufendesHermes().db.transaction(async (transaktion) => {
@@ -43,23 +40,10 @@ const classifyQueuedProvisioningJobs = (zustand) => ({
   redrive: [],
 });
 
-const auftragMitNummer = (tenantId, nummernId, status) => ({
-  id: `job_${tenantId}`,
-  tenantId,
-  numberId: nummernId,
-  kind: PROVISION_NUMBER_JOB,
-  status,
-  idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummernId}`,
-  createdAt: ANGELEGT_AM,
-  attempts: 0,
-});
-
 before(async () => {
   await laufendesHermes().anmelden();
   await speicher.drainFlushes();
-  speicher
-    .load()
-    .provisioningJobs.push(auftragMitNummer(BOOTSTRAP_TENANT_ID, "num_gibt_es_nicht", "queued"));
+  hindernisFuerDenFlush(speicher);
 });
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
@@ -248,22 +232,11 @@ test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die D
   assert.deepEqual(await auftragZeilen(MANDANT_ABGLEICH), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
 
-test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt nichts und wirft nicht", async () => {
-  const unbekannt = "t_k9_unbekannt";
-  speicher.load().numbers.push({ id: "num_k9_unbekannt", tenantId: unbekannt, status: "provisioning", e164: null, country: "US" });
-
-  await speicher.nummernSichern(unbekannt);
-
-  assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [unbekannt]), []);
-});
-
 const MANDANT_OHNE_EINTRAG = "t_k9_ohne_eintrag";
 
 test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und schreibt sie", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE_EINTRAG);
   await imMandanten(MANDANT_OHNE_EINTRAG, "DELETE FROM provisioning_job WHERE tenant_id = $1");
-  const zustand = speicher.load();
-  zustand.provisioningJobs = zustand.provisioningJobs.filter((job) => job.id !== auftrag.id);
 
   await orchestrator({ provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
   await speicher.drainFlushes().catch(() => {});

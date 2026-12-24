@@ -116,9 +116,9 @@ async function instanz(t, runner, { provisioningEnabled = true, maxNumbers = PLA
     return { status: antwort.status, inhalt };
   }
 
-  function imSpeicher(tenantId) {
-    const { numbers } = store.load();
-    return numbers.filter((nummer) => nummer.tenantId === tenantId).length;
+  async function imSpeicher(tenantId) {
+    const { numbers } = await store.nummernbildVon(tenantId);
+    return numbers.length;
   }
 
   return { store, stoerung, onboard, imSpeicher, eingereiht, protokoll };
@@ -164,7 +164,7 @@ test("Ein neuer Kunde wird ohne Kostendecke angelegt: 200, eine Nummer, ein Auft
     "SOLL: das Onboarding belegt keine Kostendecke vor (keine Zeile in tenant_budget)",
   );
   assert.deepEqual(hermes.eingereiht, [numberId]);
-  assert.equal(hermes.imSpeicher(NEU), 1);
+  assert.equal(await hermes.imSpeicher(NEU), 1);
 });
 
 test("Ein gestörtes Schreiben in tenant_budget hält das Onboarding nicht auf", async (t) => {
@@ -185,7 +185,7 @@ test("Absicherung: eine Nummer aus einem früheren Aufruf bleibt samt Auftrag st
   const antwort = await hermes.onboard(BESTAND);
 
   assert.deepEqual(antwort, { status: HTTP_CONFLICT, inhalt: BELEGT });
-  assert.equal(hermes.imSpeicher(BESTAND), 1);
+  assert.equal(await hermes.imSpeicher(BESTAND), 1);
   const { nummern, auftraege } = await bestand(BESTAND);
   assert.deepEqual({ nummern, auftraege }, {
     nummern: [{ id: angelegt.inhalt.numberId, status: "provisioning" }],
@@ -205,7 +205,7 @@ test("An der plattformweiten Grenze bleibt es bei 429, und für den abgewiesenen
     { nummern: [], auftraege: [], decken: [] },
     "SOLL: auch ein abgewiesener Kunde bekommt keine Kostendecke vorbelegt",
   );
-  assert.equal(hermes.imSpeicher(BESTAND), 1);
+  assert.equal(await hermes.imSpeicher(BESTAND), 1);
 });
 
 test("Absicherung: scheitert schon das Schreiben der Nummer, antwortet die Route 503 und es bleibt keine Nummer im Speicher", async (t) => {
@@ -215,6 +215,6 @@ test("Absicherung: scheitert schon das Schreiben der Nummer, antwortet die Route
   const antwort = await hermes.onboard(NEU);
 
   assert.deepEqual(antwort, ABGEWIESEN);
-  assert.equal(hermes.imSpeicher(NEU), 0);
+  assert.equal(await hermes.imSpeicher(NEU), 0);
   assert.deepEqual(hermes.eingereiht, []);
 });

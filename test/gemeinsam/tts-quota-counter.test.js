@@ -19,7 +19,7 @@ const OCT_ISO = "2026-10-15T00:00:00.000Z";
 const leereAnsicht = () => ({ platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 });
 
 test("der Grundzustand traegt keinen Plattform-Zeichenzaehler mehr, er steht nur in der Datenbank", () => {
-  assert.equal(Object.keys(makeDefaultState()).includes("platformTtsUsage"), false);
+  assert.equal(Object.keys({ ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] }).includes("platformTtsUsage"), false);
 });
 
 test("(a) Zaehlung bei Erfolg: drei Aufrufe im selben Zyklus akkumulieren", () => {

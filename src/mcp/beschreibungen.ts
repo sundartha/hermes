@@ -9,7 +9,7 @@ export const CHECK_INBOX_DESCRIPTION =
 const PLACE_CALL_DESCRIPTION =
   "Starts a real phone call by the AI agent to a phone number, pursuing the given objective. The call starts as soon as this tool is called - there is no confirmation step, so only call it once the user has asked for this call, and it is NOT reversible once placed; billed per minute to the caller's account. Which destinations are allowed is decided by the server through its safety gates. It returns at once with the call_id; with no free line it waits up to 2 minutes, then ends without dialling and without charge. A live card is NOT shown on every host, so ALWAYS track it via get_call_status until a final status. " +
   CALL_PURPOSE_SHORT_RULE +
-  " For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there.";
+  " For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there.";
 
 const PLACE_CALL_CONSULT_LOOP =
   'Right after this call returns, start calling await_call_event with the returned call_id and keep calling it until it returns event="done" - if the agent runs into a detail the briefing left open, its question reaches you only inside this loop, so answer it straight away. Place the call with what you have: an open detail costs nothing, a guessed one cannot be taken back.';

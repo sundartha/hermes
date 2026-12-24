@@ -51,9 +51,9 @@ async function createPgBackend() {
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, { ...optionen, kennung, nachschreiben: () => store.nummernWiederholen() });
+    const takt = makeInstanzTakt(runner, { ...optionen, kennung });
     await takt.starten();
-    return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
+    return { stoppen: takt.stoppen, abmelden: takt.abmelden };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
   return {
@@ -209,9 +209,6 @@ export const zustellungSchreiben = async (...argumente) =>
 
 export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
 
-export const nummernSichern = async (...argumente) =>
-  geoeffnetesBackend().nummernSichern(...argumente);
-
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
@@ -246,8 +243,6 @@ export const {
   ausfallSql,
   nummernSql,
   nummernkaufSql,
-  nummerAlsGelesen,
-  auftragAlsGelesen,
   plattformBindungenLesen,
   plattformBindungenAbgleichen,
   eigenePlattformBindungenSchliessen,

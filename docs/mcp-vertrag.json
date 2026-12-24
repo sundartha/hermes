@@ -1855,14 +1855,6 @@
               },
               "fallback_order": {
                 "type": "string"
-              },
-              "on_out_of_scope": {
-                "type": "string",
-                "enum": [
-                  "accept_best",
-                  "decline",
-                  "take_message"
-                ]
               }
             }
           },
@@ -2510,6 +2502,12 @@
       "art": "bruch",
       "begruendung": "#8226: Widget-Adressen tragen eine aus den ausgelieferten Bytes berechnete Inhaltskennung (ui://hermes/<widget>/{kennung}.html) statt einer Versionsnummer; die Kennung ist kein Vertragsmerkmal mehr. Noch nichts veroeffentlicht.",
       "stand_sha256": "6e1eb4dca84721b2bf7ce0a2b37dc1988b56b9e8c24aea854c88c3392adc6845"
+    },
+    {
+      "datum": "2026-12-24",
+      "art": "bruch",
+      "begruendung": "#8786: das wirkungslose Eingabefeld mandate.on_out_of_scope von place_call entfaellt; die Texte von decide_freely und place_call sagen, was am Telefon geschieht. Aeltere Aufrufer, die das Feld noch schicken, werden weiter bedient. Noch nichts veroeffentlicht.",
+      "stand_sha256": "12ecf4365cbd5e700473b0dda02b2e7cb318bd821e85a56eb300c71b14734b2b"
     }
   ]
 }
