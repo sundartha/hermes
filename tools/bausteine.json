@@ -304,7 +304,7 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$"
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter)\\.[jt]s$"
       ]
     }
   ],

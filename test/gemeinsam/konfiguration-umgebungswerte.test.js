@@ -1437,7 +1437,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, false);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 2);
   assert.equal(ist.voice.callerSubstanceMinLen, 2);
-  assert.equal(ist.voice.thinkingSignalEnabled, false);
   assert.equal(ist.voice.toolFollowUpEnabled, false);
   assert.equal(ist.voice.ownerSelfCallEnabled, false);
   assert.deepEqual(ist.voice.ownerSelfCallTenantIds, []);
@@ -1481,7 +1480,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
   STT_SPEECH_TIMEOUT_SEC: "5",
   CALLER_SUBSTANCE_MIN_LEN: "3",
-  THINKING_SIGNAL_ENABLED: "true",
   TOOL_FOLLOW_UP_ENABLED: "true",
   OWNER_SELF_CALL_ENABLED: "true",
   OWNER_SELF_CALL_TENANT_IDS: "t1,t2",
@@ -1534,7 +1532,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, true);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
   assert.equal(ist.voice.callerSubstanceMinLen, 3);
-  assert.equal(ist.voice.thinkingSignalEnabled, true);
   assert.equal(ist.voice.toolFollowUpEnabled, true);
   assert.equal(ist.voice.ownerSelfCallEnabled, true);
   assert.deepEqual(ist.voice.ownerSelfCallTenantIds, ["t1", "t2"]);
@@ -1616,7 +1613,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "FAKE_ORIGINATE",
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
-    "THINKING_SIGNAL_ENABLED",
     "TOOL_FOLLOW_UP_ENABLED",
     "OWNER_SELF_CALL_ENABLED",
     "INBOUND_OWNER_GREETING_ENABLED",
