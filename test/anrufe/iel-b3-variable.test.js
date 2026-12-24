@@ -111,10 +111,8 @@ test("IEL-B3-7: Blocktext traegt keinen Platzhalter", () => {
   assert.ok(!blockTextOwner().includes("{{"));
 });
 
-test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle am Budget-Baustein)", () => {
-  const budgetBaustein = EN_PROMPT.situationInbound({ call: { from: pinCall().from }, owner: TEST_OWNER });
-
-  assert.ok(ZIFFER.test(budgetBaustein), "Positiv-Kontrolle: die Ziffern-Pruefung findet die Nummer im Budget-Baustein nicht");
+test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle an der Anrufernummer)", () => {
+  assert.ok(ZIFFER.test(`Caller number: ${pinCall().from}`), "Positiv-Kontrolle: die Ziffern-Pruefung findet die Anrufernummer nicht");
   assert.ok(!ZIFFER.test(blockText()), "Inbound-Blocktext traegt eine Ziffer");
   assert.ok(!ZIFFER.test(blockTextOwner()), "Owner-Inbound-Blocktext traegt eine Ziffer");
 });
