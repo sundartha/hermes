@@ -7,7 +7,7 @@
   });
   var k = document.getElementById('vb-kopie');
   k.addEventListener('click', function () {
-    var t = document.getElementById('vb-prompt').textContent, fertig = function () { k.textContent = 'Kopiert'; setTimeout(function () { k.textContent = 'Auftrag kopieren'; }, 1800); };
+    var t = document.getElementById('vb-prompt').textContent, TX = window.HERMES_I18N.t, fertig = function () { k.textContent = TX('vb.kopiert'); setTimeout(function () { k.textContent = TX('vb.kopieren'); }, 1800); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(fertig, fertig); else fertig();
   });
 })();

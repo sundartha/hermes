@@ -5,6 +5,7 @@
 (function () {
   var sec = document.getElementById('tag'), B = document.getElementById('fa');
   if (!sec || !B) return;
+  var TX = window.HERMES_I18N.t, TH = window.HERMES_I18N.html;   // Texte in der gewählten Sprache (sprache.js): TX als Text, TH als Markup
   var FL = 'assets/reel-fluegel.png', CL = 'assets/logo-claude.svg';
   var kl = function (x) { return Math.max(0, Math.min(1, x)); };
   var seg = function (p, a, b) { return kl((p - a) / (b - a)); };
@@ -30,28 +31,28 @@
       '<svg class="fp-kl" viewBox="0 0 60 30" aria-hidden="true"><path class="a" d="M5,13L.5,11.5M7,9L3.5,4M11.5,8L10.5,2M55,13L59.5,11.5M53,9L56.5,4M48.5,8L49.5,2"/><path class="b" d="M5.5,14.5L2,14M6,10L1.5,6.5M10,8L8,3.5M54.5,14.5L58,14M54,10L58.5,6.5M50,8L52,3.5"/></svg><div class="fp-g"><i class="fp-kn fp-k1"></i><i class="fp-kn fp-k2"></i><i class="fp-kn fp-k3"></i>' +
       '<div class="fp-s" style="--ton:' + o.ton + '">' +
       (o.plan || '') + '<div class="fp-ruhe"><span>' + o.datum + '</span><b>' + o.uhr + '</b></div>' +
-      '<div class="fp-ruf"><b>' + o.name + '</b><p class="fp-unter">' + o.unter + '</p><p class="fp-live">' + (o.live || 'verbunden') + '</p>' +
+      '<div class="fp-ruf"><b>' + o.name + '</b><p class="fp-unter">' + o.unter + '</p><p class="fp-live">' + (o.live || TH('tag.verbunden')) + '</p>' +
       '<span class="fp-bild' + (o.rund ? ' fp-rund' : '') + '">' + o.bild + '</span>' +
       '<p class="fp-pegel"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></p>' +
-      '<div class="fp-ein"><span><i class="rot">' + HOERER + '</i>Ablehnen</span><span><i class="gruen">' + HOERER + '</i>Annehmen</span></div>' +
+      '<div class="fp-ein"><span><i class="rot">' + HOERER + '</i>' + TH('tag.ablehnen') + '</span><span><i class="gruen">' + HOERER + '</i>' + TH('tag.annehmen') + '</span></div>' +
       '<div class="fp-akt"><p><i>' + MIK + '</i><i>' + TAST + '</i><i>' + LAUT + '</i></p><i class="rot">' + HOERER + '</i></div></div>' +
       '<p class="fp-st"><span>' + o.uhr + '</span><span class="fp-netz"><i></i><i></i><i></i><i></i><em></em></span></p><i class="fp-insel"></i><i class="fp-strich"></i>' +
       '</div></div></div>';
   };
-  var ueberH = '<img src="' + FL + '" alt="">über Hermes';
+  var ueberH = '<img src="' + FL + '" alt="">' + TH('start.ueberHermes');
   var KIS = '<span class="f-kis"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>';
-  var claude = KIS + 'Dein Assistent', hermes = '<span class="lk f-fl"><img src="' + FL + '" alt=""></span>Hermes';
-  var kleo = '<span class="lk f-kopfbild"><img src="assets/bueste-cleopatra.png" alt=""></span>Kleopatra';
+  var claude = KIS + TH('tag.assistent'), hermes = '<span class="lk f-fl"><img src="' + FL + '" alt=""></span>Hermes';
+  var kleo = '<span class="lk f-kopfbild"><img src="assets/bueste-cleopatra.png" alt=""></span>' + TH('tag.kleopatra');
   /* Sprechblase: die Spitze sitzt an der Seite und zeigt zum Sprecher (l = nach links unten, r = nach rechts unten) */
   /* Der Text einer Blase steht Wort für Wort da; mehrere Fassungen liegen übereinander, damit die Blase ihre Größe behält */
   var worte = function (t) { return t.split('<br>').map(function (z) { return z.split(' ').map(function (w) { return '<span class="w">' + w + '</span>'; }).join(' '); }).join('<br>'); };
   var blase = function (id, x, y, w, sp, k, wer, text) { return '<div class="f-bl sp-' + sp + (k ? ' ' + k : '') + '" id="' + id + '" style="' + P(x, y, w) + '"><b>' + wer + '</b><div class="f-tx">' + [].concat(text).map(function (t) { return '<p>' + worte(t) + '</p>'; }).join('') + '</div></div>'; };
   var zeit = function (uhr, ort, mond) { return '<p class="f-uhr"><i class="' + (mond ? 'mond' : 'sonne') + '"></i><b>' + uhr + '</b><span>' + ort + '</span></p>'; };
   var karte = function (id, k, bild, titel, unter) { return '<div class="fp-ka ' + k + '"' + (id ? ' id="' + id + '"' : '') + '><span>' + bild + '</span><p><b>' + titel + '</b><em>' + unter + '</em></p></div>'; };
-  var PLAN = '<div class="fp-plan"><p class="fp-pk">' + KIS + 'Dein Assistent</p><h4>Guten Morgen,<br>Caesar.</h4><p class="fp-pl">Dein Tag</p>' +
-    karte('', '', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,21h18v-2H3zM5,18h2V9H5zM11,18h2V9h-2zM17,18h2V9h-2zM2,8h20L12,2z"/></svg>', 'Rede im Senat', '14:00 Uhr') +
-    karte('', 'rund', '<img src="assets/bueste-cleopatra.png" alt="">', 'Kleopatra kommt', 'heute Abend') +
-    karte('fAk3', 'gold', '<img src="' + FL + '" alt="">', 'Gastmahl für 40', '<span id="fAk3t">wird erledigt</span>') + '</div>';
+  var PLAN = '<div class="fp-plan"><p class="fp-pk">' + KIS + TH('tag.assistent') + '</p><h4>' + TH('tag.planMorgen') + '</h4><p class="fp-pl">' + TH('tag.deinTag') + '</p>' +
+    karte('', '', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,21h18v-2H3zM5,18h2V9H5zM11,18h2V9h-2zM17,18h2V9h-2zM2,8h20L12,2z"/></svg>', TH('tag.planRede'), TH('tag.planUhr14')) +
+    karte('', 'rund', '<img src="assets/bueste-cleopatra.png" alt="">', TH('tag.planKleo'), TH('tag.planHeuteAbend')) +
+    karte('fAk3', 'gold', '<img src="' + FL + '" alt="">', TH('tag.planMahl40'), '<span id="fAk3t">' + TH('tag.wirdErledigt') + '</span>') + '</div>';
   var stand = function (id) { return '<em id="' + id + '"></em>'; }, FLI = '<img src="' + FL + '" alt="">';
   var HUT = '<svg class="f-hut" viewBox="0 0 200 170" aria-hidden="true"><path d="M44,150 V96 C8,92 2,40 44,36 C52,2 104,-4 118,26 C150,6 196,34 176,76 C190,88 180,104 160,100 V150Z" fill="#fbf7ee"/><path d="M44,150 V118 H160 V150Z" fill="#e9dfcd"/><path d="M78,112 V58 M104,112 V48 M130,112 V62" stroke="#d9ccb4" stroke-width="5" fill="none" stroke-linecap="round"/></svg>';
   var SO = 'assets/bueste-socrates.png', MA = 'assets/bueste-marcus.png', NA = 'assets/bueste-napoleon.png', AL = 'assets/bueste-alexander.png', AP = 'assets/bueste-aphrodite.png', CA = 'assets/bueste-caesar.png', KL = 'assets/bueste-cleopatra.png';   // ganze Pfade, damit der Ein-Datei-Bau sie einbettet
@@ -272,52 +273,52 @@
     /* 1 · Schlafzimmer */
     ort('fA', XA, '', svg('', vorVilla + strasse1 + schild + zimmerHinten) +
       fig('fAc', CA, 112, 96, 64, 1, 'f-bew') + '<span class="f-zzz" id="fAz">z<i>z</i><em>Z</em></span>' + svg('f-vorn', zimmerVorn) +
-      handy('fAh', 14.4, 38, 46, { uhr: '07:00', datum: 'Sonntag, 14. März', name: 'Assistent', unter: ueberH, bild: '<img src="' + FL + '" alt="">', ton: '#4d4335', plan: PLAN }) +
-      blase('fAb1', 42, 25, 45, 'l', 'f-dk f-kl', claude, 'Guten Morgen, Caesar. Um 14&nbsp;Uhr sprichst du im Senat. Und heute Abend kommt Kleopatra.') +
-      blase('fAb2', 43, 53, 42, 'r', 'f-kl', 'Caesar', 'Heute schon?! Dann gebe ich ein Gastmahl. 40&nbsp;Gäste.') +
-      blase('fAb3', 42, 47, 45, 'l', 'f-dk f-kl', claude, 'Ich kümmere mich: Koch, Wein, alles. Du musst nur in den Senat.')) +
+      handy('fAh', 14.4, 38, 46, { uhr: '07:00', datum: TH('tag.datum'), name: TH('tag.assistentKurz'), unter: ueberH, bild: '<img src="' + FL + '" alt="">', ton: '#4d4335', plan: PLAN }) +
+      blase('fAb1', 42, 25, 45, 'l', 'f-dk f-kl', claude, TH('tag.a1')) +
+      blase('fAb2', 43, 53, 42, 'r', 'f-kl', 'Caesar', TH('tag.a2')) +
+      blase('fAb3', 42, 47, 45, 'l', 'f-dk f-kl', claude, TH('tag.a3'))) +
 
     /* 2 · Taverne */
     ort('fB', XB, 'f-dunkel', svg('', '<g transform="translate(-8,0)">' + weinstand + '</g>' + kuecheHinten) +
       fig('fBc', MA, 122, 107, 70, 1, 'f-koch f-bew', HUT) + svg('f-vorn', kuecheVorn) +
-      handy('fBp', 60, 53.4, 26.6, { uhr: '10:30', datum: 'Sonntag, 14. März', name: 'Hermes', unter: 'für Julius Caesar', bild: '<img src="' + FL + '" alt="">', ton: '#6b5326' }) +
-      blase('fBb1', 63, 22, 46, 'l', 'f-dk f-kl', hermes, 'Guten Tag, hier ist Hermes. Ich rufe für Julius Caesar an. Kochen Sie heute Abend für 40&nbsp;Gäste?') +
-      blase('fBb2', 75, 46, 32, 'r', 'f-kl', 'Der Koch', ['40&nbsp;Gäste? Heute Abend?', 'Für Caesar: ja.<br>Um 18&nbsp;Uhr bin ich&nbsp;da.'])) +
+      handy('fBp', 60, 53.4, 26.6, { uhr: '10:30', datum: TH('tag.datum'), name: 'Hermes', unter: TH('tag.fuerCaesar'), bild: '<img src="' + FL + '" alt="">', ton: '#6b5326' }) +
+      blase('fBb1', 63, 22, 46, 'l', 'f-dk f-kl', hermes, TH('tag.b1')) +
+      blase('fBb2', 75, 46, 32, 'r', 'f-kl', TH('tag.derKoch'), [TH('tag.b2'), TH('tag.b3')])) +
 
     /* 3 · Senat */
     ort('fC', XC, 'f-dunkel', svg('', strasse3 + senatHinten) +
       fig('', MA, 13, 88, 36, 0, 'f-sil') + fig('', AP, 31, 88, 36, 0, 'f-sil') + fig('', SO, 133, 88, 36, 1, 'f-sil') + fig('', AL, 151, 88, 36, 1, 'f-sil') + '<span class="f-zzz f-zk" style="left:9.6em;top:15.4em">z<i>z</i><em>z</em></span>' +
       fig('', SO, 2, 108, 44, 0, 'f-sen f-bew') + fig('', NA, 23, 108, 44, 0, 'f-sen f-bew') + fig('', AL, 140, 108, 44, 1, 'f-sen f-bew') + fig('', AP, 160, 108, 44, 1, 'f-sen f-bew') +
       svg('', pult) + fig('fCc', CA, 74, 86, 66, 1, 'f-bew') +
-      handy('fCh', 101, 45.6, 36, { uhr: '14:20', datum: 'Sonntag, 14. März', name: 'Kleopatra', unter: 'Alexandria', live: '<img src="' + FL + '" alt="">Hermes spricht für dich', bild: '<img src="assets/bueste-cleopatra.png" alt="">', rund: 1, ton: '#1f5a5c' }) +
-      blase('fCb1', 13, 31, 40, 'r', '', 'Caesar', ['Senatoren! Gallien ist erobert&nbsp;…', 'Senatoren! Gallien ist&nbsp;… äh&nbsp;…', '…&nbsp;und Rom ist größer denn&nbsp;je!']) +
-      blase('fCb2', 122, 35, 36, 'l', 'f-kl f-eng', kleo, 'Julius? Ich bringe heute Abend 12&nbsp;Gäste mehr mit.') +
-      blase('fCb3', 122, 55, 36, 'l', 'f-dk f-kl f-eng', hermes, 'Hier ist Hermes. Caesar spricht gerade im Senat. Ich gebe es dem Koch weiter.')) +
+      handy('fCh', 101, 45.6, 36, { uhr: '14:20', datum: TH('tag.datum'), name: TH('tag.kleopatra'), unter: 'Alexandria', live: '<img src="' + FL + '" alt="">' + TH('tag.sprichtFuerDich'), bild: '<img src="assets/bueste-cleopatra.png" alt="">', rund: 1, ton: '#1f5a5c' }) +
+      blase('fCb1', 13, 31, 40, 'r', '', 'Caesar', [TH('tag.c1'), TH('tag.c2'), TH('tag.c3')]) +
+      blase('fCb2', 122, 35, 36, 'l', 'f-kl f-eng', kleo, TH('tag.c4')) +
+      blase('fCb3', 122, 55, 36, 'l', 'f-dk f-kl f-eng', hermes, TH('tag.c5'))) +
 
     /* 4 · Gastmahl */
     ort('fD', XD, 'f-dunkel f-kerzen', svg('', gartenHinten) +
       fig('', NA, 21, 92, 38, 0, 'f-sil') + fig('', AL, 62, 92, 38, 0, 'f-sil') + fig('', MA, 100, 92, 38, 1, 'f-sil') + fig('', SO, 122, 92, 38, 1, 'f-sil') + fig('', AP, 143, 92, 38, 1, 'f-sil') +
       fig('', MA, 6, 100, 48, 0, 'f-koch', HUT) + fig('', SO, 27, 100, 48, 0, '') + fig('', AP, 154, 100, 48, 1, '') + fig('', AL, 134, 100, 48, 1, '') + fig('', NA, 114, 100, 48, 1, '') +
       fig('fDk', KL, 47, 100, 50, 0, 'f-bew') + fig('fDc', CA, 88, 106, 62, 1, 'f-bew') + svg('f-vorn', tafel) +
-      blase('fDb1', 9, 30, 41, 'r', 'f-kl', kleo, 'Wer hat das alles organisiert?') +
-      blase('fDb2', 76, 35, 24, 'l', 'f-kl', 'Caesar', 'Mein Assistent.') +
-      blase('fDb3', 15, 30, 35, 'r', 'f-kl', kleo, 'Der kann telefonieren?') +
-      blase('fDb4', 76, 35, 29, 'l', 'f-kl', 'Caesar', 'Seit er Hermes hat.')) +
+      blase('fDb1', 9, 30, 41, 'r', 'f-kl', kleo, TH('tag.d1')) +
+      blase('fDb2', 76, 35, 24, 'l', 'f-kl', 'Caesar', TH('tag.d2')) +
+      blase('fDb3', 15, 30, 35, 'r', 'f-kl', kleo, TH('tag.d3')) +
+      blase('fDb4', 76, 35, 29, 'l', 'f-kl', 'Caesar', TH('tag.d4'))) +
     '</div><div class="f-chat" id="fChat"></div>' +
 
     /* feste Einblendungen */
-    '<div class="f-titel" id="fTitel"><p>Ein Tag im Leben von</p><h2><span>Julius</span> <span>Caesa<span class="f-sitz">r<i data-fsitz="titel"></i></span></span></h2><span id="fHinweis">Scrollen</span></div>' +
-    '<p class="f-uhr" id="fUhr"><b id="fUz">07:00</b><span id="fUo">Rom</span></p>' +
-    '<h3 class="f-kopf" id="fAk">Caesars Assistent stellt den Tag vor.</h3><h3 class="f-kopf" id="fBh">Der Assistent lässt Hermes anrufen.</h3><h3 class="f-kopf" id="fWk">Nächster Anruf: der Weinhändler.</h3><h3 class="f-kopf" id="fCk">Caesar redet weiter. Hermes nimmt ab.</h3>' +
-    '<div class="f-widget" id="fBw" style="' + P(8, 30) + '"><div class="widget-rahmen" style="--s:1"><iframe class="widget" title="Hermes-Fenster im Assistenten, Beispiel" data-src="widgets/call-stein.html"></iframe></div></div>' +
+    '<div class="f-titel" id="fTitel"><p>' + TH('tag.titelOben') + '</p><h2><span>Julius</span> <span>Caesa<span class="f-sitz">r<i data-fsitz="titel"></i></span></span></h2><span id="fHinweis">' + TH('tag.scrollen') + '</span></div>' +
+    '<p class="f-uhr" id="fUhr"><b id="fUz">07:00</b><span id="fUo">' + TH('tag.rom') + '</span></p>' +
+    '<h3 class="f-kopf" id="fAk">' + TH('tag.satz1') + '</h3><h3 class="f-kopf" id="fBh">' + TH('tag.satz2') + '</h3><h3 class="f-kopf" id="fWk">' + TH('tag.satz3') + '</h3><h3 class="f-kopf" id="fCk">' + TH('tag.satz4') + '</h3>' +
+    '<div class="f-widget" id="fBw" style="' + P(8, 30) + '"><div class="widget-rahmen" style="--s:1"><iframe class="widget" title="' + TH('tag.fenster') + '" data-src="widgets/call-stein.html"></iframe></div></div>' +
     '<svg class="f-svg f-spur" viewBox="0 0 160 100" aria-hidden="true"><path id="fSp" d=""/></svg>' +
     '<div class="f-bote" id="fBote"><i class="f-muenze"></i><svg class="f-rolle" viewBox="0 0 30 14" aria-hidden="true"><path d="M3,3h24v8H3z" fill="#fdf9f0"/><ellipse cx="3" cy="7" rx="1.6" ry="4" fill="#e6d6b8"/><ellipse cx="27" cy="7" rx="1.6" ry="4" fill="#e6d6b8"/><path d="M13,3h4v8h-4z" fill="#c9532f"/><circle cx="15" cy="10" r="3.4" fill="#c9532f"/><circle cx="15" cy="10" r="1.5" fill="#8f3b2e"/></svg><img id="fBi" src="' + FL + '" alt=""></div>' +
-    '<h3 class="f-gross" id="fDh">' + zeilen(['Planen kann dein', 'Assistent allein.', '<em>Anrufen kann</em>', '<em>er mit Hermes<span class="f-sitz f-sitz-e">.<i data-fsitz="ende"></i></span></em>']) + '</h3>' +
-    '<div class="f-zettel" id="fZ" style="' + P(113, 4.6, 43.4) + '"><i class="f-nadel"></i><p class="f-zk">' + KIS + 'Dein Assistent erledigt</p><p><b>Gastmahl</b><span id="fZs">19 Uhr · 40 Gäste</span></p>' +
-    '<div class="f-zl" id="fZ1">' + haken + '<span>Koch buchen</span>' + stand('fZ1e') + '</div><div class="f-zl" id="fZ2">' + haken + '<span>Wein bestellen</span>' + stand('fZ2e') + '</div>' +
-    '<div class="f-zl f-neu" id="fZ3">' + haken + '<span>12 Gäste mehr</span>' + stand('fZ3e') + '</div></div>' +
+    '<h3 class="f-gross" id="fDh">' + zeilen([TH('tag.schluss1'), TH('tag.schluss2'), '<em>' + TH('tag.schluss3') + '</em>', '<em>' + TH('tag.schluss4') + '<span class="f-sitz f-sitz-e">.<i data-fsitz="ende"></i></span></em>']) + '</h3>' +
+    '<div class="f-zettel" id="fZ" style="' + P(113, 4.6, 43.4) + '"><i class="f-nadel"></i><p class="f-zk">' + KIS + TH('tag.erledigt') + '</p><p><b>' + TH('tag.gastmahl') + '</b><span id="fZs">' + TH('tag.um19mit40') + '</span></p>' +
+    '<div class="f-zl" id="fZ1">' + haken + '<span>' + TH('tag.koch') + '</span>' + stand('fZ1e') + '</div><div class="f-zl" id="fZ2">' + haken + '<span>' + TH('tag.wein') + '</span>' + stand('fZ2e') + '</div>' +
+    '<div class="f-zl f-neu" id="fZ3">' + haken + '<span>' + TH('tag.mehrGaeste') + '</span>' + stand('fZ3e') + '</div></div>' +
     '</div><i class="f-korn" id="fKorn"></i>' +
-    '<button type="button" class="f-skip" id="fSkip" aria-label="Diesen Abschnitt überspringen"><span>Überspringen</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6,1.5V10M2.4,6.6L6,10.2L9.6,6.6"/></svg></button>';
+    '<button type="button" class="f-skip" id="fSkip" aria-label="' + TH('tag.skipAria') + '"><span>' + TH('tag.skip') + '</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6,1.5V10M2.4,6.6L6,10.2L9.6,6.6"/></svg></button>';
 
   /* Papierkorn: ein kleines Rauschbild, einmal erzeugt und gekachelt */
   (function () { try { var c = document.createElement('canvas'), x, d, i, v; c.width = c.height = 128; x = c.getContext('2d'); d = x.createImageData(128, 128); for (i = 0; i < d.data.length; i += 4) { v = Math.random(); d.data[i] = d.data[i + 1] = d.data[i + 2] = v < 0.5 ? 0 : 255; d.data[i + 3] = Math.random() * 9; } x.putImageData(d, 0, 0); document.getElementById('fKorn').style.backgroundImage = 'url(' + c.toDataURL() + ')'; } catch (e) {} })();
@@ -417,11 +418,11 @@
   var zSenk = function (q) { return ZS * hO * glatt(seg(q, 0.952, 0.966)); };   // am Schluss rückt der Zettel unter die Schlusszeile (px)
   var spAlt = '', fracht = 0;
   var orte = [['fA', XA], ['fB', XB], ['fC', XC], ['fD', XD]];
-  var NAMEN = [[-60, 'Rom, kurz vor Sonnenaufgang'], [90, 'Caesars Schlafzimmer'], [180, 'Rom'], [360, 'Taverne zum Lorbeer'], [450, 'Rom'], [630, 'Im Senat'], [720, 'Rom'], [9999, 'Caesars Garten']];
+  var NAMEN = [[-60, TH('tag.ortMorgen')], [90, TH('tag.ortZimmer')], [180, TH('tag.rom')], [360, TH('tag.taverne')], [450, TH('tag.rom')], [630, TH('tag.ortSenat')], [720, TH('tag.rom')], [9999, TH('tag.ortGarten')]];
 
   /* Das echte Hermes-Fenster: sein Stand (wählt → im Gespräch → erledigt) hängt am Scrollstand */
   var buehne = null, frame = B.querySelector('iframe.widget'), wStand = -1;
-  var ANRUF = { nummer: '+39 06 5550 1742', name: 'Taverne zum Lorbeer', auftrag: 'Koch für heute Abend buchen, 40 Gäste.', verbundenMs: 2e9 };
+  var ANRUF = { nummer: '+39 06 5550 1742', name: TX('tag.taverne'), auftrag: TX('tag.auftrag'), verbundenMs: 2e9 };
   function fenster(z) {
     if (z === wStand || !window.HermesBuehne) return;
     if (!buehne) buehne = new window.HermesBuehne(frame, { scale: 1 });
@@ -430,7 +431,7 @@
     if (z === 1 && wStand === 0) { buehne.stand = Object.assign({ status: 'in_progress', answered_at: jetzt, server_time: jetzt, last_transcript_lines: [] }, basis); buehne.schiebe(buehne.stand); }
     if (z === 2) {
       buehne.stand = Object.assign({ status: 'completed', duration_s: 38 }, basis);
-      buehne.ergebnis = Object.assign({ status: 'completed', duration_s: 38, result_summary: 'Der Koch kommt um 18 Uhr und kocht für 40 Gäste.', objective_achieved: 'yes', result_state: 'done_confirmed' }, basis);
+      buehne.ergebnis = Object.assign({ status: 'completed', duration_s: 38, result_summary: TX('tag.ergebnis'), objective_achieved: 'yes', result_state: 'done_confirmed' }, basis);
       if (wStand >= 0 && z > wStand) buehne.schiebe(buehne.stand);
     }
     wStand = z;
@@ -515,7 +516,7 @@
     st($('fAc'), 'transform', 'translate(' + (6 * (1 - wach)).toFixed(2) + 'em,' + (3 * (1 - wach)).toFixed(2) + 'em) rotate(' + (50 * (1 - wach) + nick(0.194, 0.21)).toFixed(2) + 'deg)');
     da($('fAz'), p < 0.128 || p > 0.278);
     kls($('fAh'), 'plan', p >= 0.112); kls($('fAh'), 'weckt', p >= 0.112 && p < 0.146);
-    kls($('fAk3'), 'da', p >= 0.216); text($('fAk3t'), p < 0.256 ? 'wird erledigt' : 'Hermes ruft an&nbsp;…');
+    kls($('fAk3'), 'da', p >= 0.216); text($('fAk3t'), p < 0.256 ? TH('tag.wirdErledigt') : TH('tag.hermesRuft'));
     schieb($('fAk'), p, 0.118, 0.136, 0.236, 0.248);
     if (hoch) gespraech(p); else {
     falte($('fAb1'), p, 0.148, 0.162, 0.216, 0.224); rede($('fAb1'), p, [[0.154, 0.188]]);
@@ -574,9 +575,9 @@
     /* Der Zettel: ab dem Auftrag hängt er oben rechts und hakt sich durch den Tag ab */
     var zu = aus(seg(p, 0.24, 0.256));
     da($('fZ'), zu > 0.002); st($('fZ'), 'transform', 'translateY(' + (-(1 - zu) * 40 + (hoch ? zSenk(p) / hO : 0)).toFixed(2) + 'em) rotate(' + (1.2 + (1 - zu) * 5).toFixed(2) + 'deg)');
-    var zeile = function (nr, a, b) { kls($('fZ' + nr), 'lf', p >= a && p < b); kls($('fZ' + nr), 'ok', p >= b); text($('fZ' + nr + 'e'), p >= b ? FLI + 'per Anruf' : p >= a ? FLI + 'ruft an&nbsp;…' : ''); };
+    var zeile = function (nr, a, b) { kls($('fZ' + nr), 'lf', p >= a && p < b); kls($('fZ' + nr), 'ok', p >= b); text($('fZ' + nr + 'e'), p >= b ? FLI + TH('tag.perAnruf') : p >= a ? FLI + TH('tag.ruftAn') : ''); };
     zeile(1, 0.364, 0.478); zeile(2, 0.505, 0.546); zeile(3, 0.731, 0.764); kls($('fZ3'), 'da', p >= 0.722);
-    text($('fZs'), p >= 0.862 ? 'alles erledigt' : p >= 0.764 ? '19 Uhr · 52 Gäste' : '19 Uhr · 40 Gäste');
+    text($('fZs'), p >= 0.862 ? TH('tag.allesErledigt') : p >= 0.764 ? TH('tag.um19mit52') : TH('tag.um19mit40'));
   }
 
   var pZiel = 0, p = -1, zuletzt = 0, ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;

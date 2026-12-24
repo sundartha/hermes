@@ -59,8 +59,6 @@ body{background:var(--wandweiss)}
 /* Bewertungen: ein ruhig laufendes Band, nebenbei */
 .st-leiste{flex:none;position:relative;z-index:5;height:calc(17 * var(--u));min-height:6.75rem;background:var(--aubergine-tief);border-top:.1875rem solid var(--ocker)}
 .st-innen{height:100%;width:var(--breit);margin:0 auto;display:flex;align-items:center}
-.st-sterne{display:block;color:#f0bd4f;font-size:.875rem;letter-spacing:.1875rem;line-height:1}
-.st-sterne i{font-style:normal;color:rgba(239,231,216,.25)}
 .st-band{flex:1;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 3.5rem,#000 calc(100% - 4.375rem),transparent);mask-image:linear-gradient(90deg,transparent,#000 3.5rem,#000 calc(100% - 4.375rem),transparent)}
 .st-zug{display:flex;width:max-content;animation:zug 80s linear infinite}
 .st-band:hover .st-zug{animation-play-state:paused}
@@ -156,9 +154,17 @@ body{background:var(--wandweiss)}
 .schluss-fluegel{animation:none;filter:drop-shadow(1.625rem 1.375rem 0 rgba(0,0,0,.22))}
 .fuss{border-top:0}
 /* Kündigen und Widerrufen: zwei eigene Schaltflächen in einer eigenen Zeile unter den übrigen Verweisen */
-.fuss-recht{flex:1 0 100%;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.625rem;margin:0;padding-top:1rem;border-top:max(1px,.0625rem) solid rgba(242,236,227,.12)}
+/* Untere Fußzeile: links die Sprachwahl, rechts Kündigen und Widerrufen */
+.fuss-unten{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding-top:1rem;border-top:max(1px,.0625rem) solid rgba(242,236,227,.12)}
+.fuss-recht{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.625rem;margin:0 0 0 auto}
 .fuss-recht a{display:inline-flex;align-items:center;min-height:2.5rem;padding:0 1rem;border-radius:.125rem;color:#f2ece3;text-decoration:none;box-shadow:0 0 0 max(1px,.0625rem) rgba(242,236,227,.38) inset;transition:background-color .2s}
 .fuss-recht a:hover{background:rgba(242,236,227,.1)}
+/* Sprachwahl DE / EN; die gewählte Sprache ist unterstrichen */
+.flang{display:flex;margin:0 0 0 -.5rem}
+.flang button{min-height:2.5rem;padding:0 .5rem;border:0;background:none;font:600 .8125rem/1 var(--sans);letter-spacing:.1em;color:#b9af9f;cursor:pointer}
+.flang button:hover{color:var(--stein)}
+.flang button[aria-pressed="true"]{color:#f2ece3;text-decoration:underline;text-decoration-color:var(--ocker);text-decoration-thickness:.125rem;text-underline-offset:.3em}
+.flang button:focus-visible{outline:.125rem solid var(--ocker);outline-offset:-.25rem}
 
 /* Logos der Assistenten: überall dieselbe Kachel in der Farbe des Assistenten */
 .lk{flex:none;display:inline-grid;place-items:center;width:1.625rem;height:1.625rem;border-radius:.5rem}
@@ -349,7 +355,9 @@ body{background:var(--wandweiss)}
   .fuss nav{display:grid;grid-template-columns:1fr 1fr;gap:0 1.5rem;margin:1rem 0 0}
   .fuss nav a{display:flex;align-items:center;min-height:2.75rem}
   .fuss nav a:last-child,.fuss nav a:nth-last-child(2):nth-child(odd){grid-column:auto}
-  .fuss-recht{display:grid;justify-content:stretch;margin-top:1rem;padding-top:1.125rem}
+  .fuss-unten{display:block;margin-top:1rem;padding-top:.5rem}
+  .flang button{min-height:2.75rem}
+  .fuss-recht{display:grid;justify-content:stretch;margin:.5rem 0 0}
   .fuss-recht a{justify-content:center;min-height:2.875rem;font-size:1rem}
 
   /* Dialog: ein Blatt von unten in voller Breite */

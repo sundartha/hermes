@@ -38,7 +38,7 @@ GRUPPEN = [
     ('Rechtliche Seiten', 'recht.'),
 ]
 # Was in jeder Sprache gleich heißt, braucht keinen Schlüssel
-GLEICH = re.compile(r'^(DE|EN|Claude|ChatGPT|Gemini|Muse|Copilot|Hermes|Starter|Pro|Hermes Pro|Hermes Starter|PayPal|Klarna|PDF|CVC|Visa\s••••\s\d+|MCP|place_call|GAIUS JULIUS CAESAR|[\d\s:.,%+×·–\-#*/]*|https?://\S+|\S+@\S+\.\w+)$')
+GLEICH = re.compile(r'^(DE|EN|Claude|ChatGPT|Gemini|Muse|Copilot|Hermes|Starter|Pro|Hermes Pro|Hermes Starter|PayPal|Klarna|PDF|CVC|Visa\s••••\s\d+|MCP|place_call|GAIUS JULIUS CAESAR|Gaius J\. Caesar|[\d\s:.,%+×·–\-#*/]*|https?://\S+|\S+@\S+\.\w+)$')
 
 LEER = {'br', 'img', 'input', 'meta', 'link', 'hr', 'source', 'wbr', 'col'}
 EINFACH = {'em', 'b', 'strong', 'small', 'span', 'a', 'br', 'code', 'i', 'tspan', 'u'}

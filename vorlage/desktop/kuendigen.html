@@ -1,13 +1,148 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-sprache="fest">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4a1c27">
+<script>
+/* Sprache der Website: Deutsch oder Englisch, unter derselben Adresse.
+   Es gilt die gespeicherte Wahl, sonst die Sprache des Browsers: Deutsch für deutsche Browser, sonst Englisch.
+
+   Die Seiten stehen auf Deutsch im HTML. Alle Texte beider Sprachen liegen in texte-de.js und texte-en.js, je Sprache eine Datei
+   mit denselben Schlüsseln. Für Englisch tauscht dieses Skript die Texte aus, noch während die Seite lädt: Es steht im <head>
+   und setzt jeden Text ein, sobald sein Element fertig gelesen ist; bis dahin bleibt das Element unsichtbar. So ist nie ein
+   deutscher Text zu sehen, der gleich wechselt, und die Skripte am Seitenende finden schon die richtige Sprache vor.
+
+   Marken im HTML:   data-i18n="schluessel"                   Inhalt des Elements
+                     data-i18n-attr="aria-label:schluessel;…"  Attribute
+                     data-href-en="legal-terms.html"           Verweis, der auf Englisch woandershin führt
+                     data-lang="de" | "en"                     Knopf oder Verweis des Sprachumschalters
+                     <html data-sprache="fest">                Seite, die es je Sprache als eigenes Dokument gibt (Rechtstexte):
+                                                               Sie bleibt in ihrer Sprache, ihr Umschalter ist ein Verweis und merkt sich die Wahl
+   Skripte holen ihre Texte mit HERMES_I18N.t('schluessel') oder, wenn sie Markup bauen, mit HERMES_I18N.html('schluessel');
+   in den Skripten heißen die beiden kurz TX und TH. {name} im Text wird durch einen Wert ersetzt: TX('ruf.zitat', { satz: … }).
+   Ein Text ist eine Zeichenkette oder eine Liste aus Zeichenketten und Stücken { tag, text, className, href }.
+
+   Umschalten speichert die Wahl und lädt die Seite neu: Geschichte, Kundenbereich und Bestellkarte bauen ihre Texte beim Laden.
+   Speicher, Marken und Textformat sind dieselben wie in der heutigen Website des Produkts (apps/web/src/lib/i18n.js, scripts/sprachwahl.js). */
+(function () {
+  'use strict';
+  var STRINGS = window.HERMES_STRINGS || {}, KEY = 'hermes.lang.v2', SVG = 'http://www.w3.org/2000/svg';
+  var doc = document.documentElement, basis = doc.lang === 'en' ? 'en' : 'de';   // die Sprache, in der die Seite im HTML steht
+
+  function getLang() {
+    var wahl = null;
+    try { wahl = localStorage.getItem(KEY); } catch (_) {}
+    if (wahl === 'de' || wahl === 'en') return wahl;
+    return /^de\b/i.test(navigator.language || '') ? 'de' : 'en';
+  }
+  var lang = doc.getAttribute('data-sprache') === 'fest' ? basis : getLang();
+  doc.lang = lang;
+
+  function wert(key) {
+    var w = STRINGS[lang];
+    if (w && w[key] != null) return w[key];
+    return STRINGS.en && STRINGS.en[key] != null ? STRINGS.en[key] : key;
+  }
+  function fuellen(s, werte) { return werte ? s.replace(/\{(\w+)\}/g, function (m, n) { return werte[n] != null ? werte[n] : m; }) : s; }
+  function sicher(s) { return String(s).replace(/[&<>"]/g, function (z) { return '&#' + z.charCodeAt(0) + ';'; }); }
+
+  /* Text ohne Markup; {name} wird durch werte.name ersetzt */
+  function t(key, werte) {
+    var w = wert(key);
+    if (typeof w !== 'string') w = w.map(function (st) { return typeof st === 'string' ? st : st.text || ''; }).join('');
+    return fuellen(w, werte);
+  }
+  /* derselbe Text als Markup, für Skripte, die HTML zusammensetzen */
+  function html(key, werte) {
+    var w = wert(key);
+    return (typeof w === 'string' ? [w] : w).map(function (st) {
+      if (typeof st === 'string') return sicher(fuellen(st, werte));
+      return '<' + st.tag + (st.className ? ' class="' + sicher(st.className) + '"' : '') + (st.href ? ' href="' + sicher(st.href) + '"' : '') + '>' +
+        (st.tag === 'br' ? '' : sicher(fuellen(st.text || '', werte)) + '</' + st.tag + '>');
+    }).join('');
+  }
+
+  function setz(n) {
+    var key = n.getAttribute('data-i18n'), paare = n.getAttribute('data-i18n-attr'), ziel = n.getAttribute('data-href-en');
+    if (key && wert(key) !== key) {
+      var w = wert(key);
+      if (typeof w === 'string') n.textContent = w;
+      else {
+        while (n.firstChild) n.removeChild(n.firstChild);
+        w.forEach(function (st) {
+          if (typeof st === 'string') { n.appendChild(document.createTextNode(st)); return; }
+          var e = n.namespaceURI === SVG ? document.createElementNS(SVG, st.tag) : document.createElement(st.tag);
+          if (st.text) e.textContent = st.text;
+          if (st.className) e.setAttribute('class', st.className);
+          if (st.href) e.setAttribute('href', st.href);
+          n.appendChild(e);
+        });
+      }
+    }
+    if (paare) paare.split(';').forEach(function (paar) {
+      var i = paar.indexOf(':'), attr = paar.slice(0, i).trim(), k = paar.slice(i + 1).trim();
+      if (attr && k && wert(k) !== k) n.setAttribute(attr, t(k));
+    });
+    if (ziel && lang === 'en') n.setAttribute('href', ziel);
+    if (n._wartet) n.style.visibility = '';
+  }
+
+  /* Ein Element ist fertig gelesen, sobald nach ihm oder nach einem seiner Vorfahren schon etwas folgt. */
+  function zu(n) {
+    for (; n && n !== doc; n = n.parentNode) if (n.nextSibling) return true;
+    return document.readyState !== 'loading';
+  }
+  var erledigt = [];
+  function anwenden(wurzel, alle) {
+    var liste = (wurzel || document).querySelectorAll('[data-i18n],[data-i18n-attr],[data-href-en]');
+    for (var i = 0; i < liste.length; i++) {
+      var n = liste[i];
+      if (erledigt.indexOf(n) >= 0) continue;
+      if (!(alle || zu(n))) { if (!n._wartet) { n._wartet = true; n.style.visibility = 'hidden'; } continue; }   // noch nicht fertig gelesen
+      erledigt.push(n); setz(n);
+    }
+  }
+
+  function setLang(neu) {
+    neu = neu === 'de' ? 'de' : 'en';
+    try { localStorage.setItem(KEY, neu); } catch (_) {}
+    return neu;
+  }
+  function knoepfe() {
+    [].forEach.call(document.querySelectorAll('[data-lang]'), function (k) {
+      k.setAttribute('aria-pressed', String(k.getAttribute('data-lang') === lang));
+      k.addEventListener('click', function () {
+        var neu = setLang(k.getAttribute('data-lang'));
+        if (k.tagName !== 'A' && neu !== lang) location.reload();   // ein Verweis führt selbst auf die Seite in der anderen Sprache
+      });
+    });
+  }
+
+  window.HERMES_I18N = { lang: lang, t: t, html: html, setLang: setLang,
+    apply: function (wurzel) { if (lang !== basis) anwenden(wurzel, true); } };   // für Markup, das ein Skript später einsetzt
+
+  if (lang !== basis) {
+    anwenden();
+    var waechter = window.MutationObserver ? new MutationObserver(function () { anwenden(); }) : null;
+    if (waechter) waechter.observe(doc, { childList: true, subtree: true });
+  }
+  function bereit() {
+    if (lang !== basis) { if (waechter) waechter.disconnect(); anwenden(document, true); }
+    knoepfe();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bereit); else bereit();
+})();
+
+</script>
 <title>Verträge kündigen — Hermes von Sundartha</title>
 <meta name="description" content="So kündigst du deinen Hermes-Vertrag: über die Schaltfläche im Kundenbereich oder formlos per E-Mail.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Space+Grotesk:wght@400;500;600&amp;display=swap">
 <style>
+/* Schriften der Unterseiten, des Dashboards und der Desktop-Startseite: dieselben Dateien wie auf der Handy-Startseite, nichts wird von fremden Servern geladen */
+@font-face{font-family:"Instrument Serif";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/instrument-serif.woff2) format("woff2")}
+@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url(fonts/instrument-serif-italic.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(fonts/space-grotesk.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/inter.woff2) format("woff2")}
 /* Rechtsseiten: AGB, Datenschutz, Impressum, Kündigen. Ruhige Leseseite im Stil der Website, für Handy und Desktop dieselbe. */
 :root{color-scheme:light;--wand:#4a1c27;--tief:#2c1118;--ocker:#c9993f;--creme:#efe7d8;--papier:#fdf9f0;--stein:#e6dfd2;--tinte:#1e1b17;--text:#453e37;--rot:#8f3a2c;--serif:"Instrument Serif",Georgia,serif;--sans:"Space Grotesk",system-ui,-apple-system,sans-serif;
 --fliese:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E")}
@@ -38,16 +173,23 @@ footer{background:var(--tief);color:#cdbfae;padding:26px 0 calc(30px + env(safe-
 footer nav{display:flex;flex-wrap:wrap;gap:0 24px}
 footer a{color:inherit;text-decoration:none;font-size:15px;line-height:44px}
 footer a[aria-current]{color:var(--creme);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+a:focus-visible{outline:2px solid var(--ocker);outline-offset:3px}
+@media print{.r-band,footer,.r-sprache{display:none}.r-kopf{background:none;color:#000}h1{color:#000}}
+/* Kündigen und Widerrufen stehen für sich: immer sichtbar, ohne Anmeldung, getrennt voneinander und von den übrigen Verweisen */
 .r-recht{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 0}
 .r-recht a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid rgba(239,231,216,.42);color:var(--creme);line-height:1.2}
 .r-recht a[aria-current]{text-decoration:none;border-color:var(--ocker)}
-a:focus-visible{outline:2px solid var(--ocker);outline-offset:3px}
-@media print{.r-band,footer,.r-sprache{display:none}.r-kopf{background:none;color:#000}h1{color:#000}}
+/* Über dem Seitenanfang und unter dem Seitenende zeigt Safari auf dem iPhone noch ein Stück in der Hintergrundfarbe von <body>.
+   Kopf und Fuß haben deshalb dieselbe Farbe wie <body>, der Lesetext dazwischen bekommt seinen hellen Grund selbst. */
+body{background:var(--wand)}
+main{background:var(--stein)}
+footer{background:var(--wand)}
+@media print{body,main{background:none}}
 </style>
 </head>
 <body>
 <header class="r-kopf"><div class="r-innen">
-<div class="r-zeile"><a class="r-marke" href="index.html">Hermes</a></div>
+<div class="r-zeile"><a class="r-marke" href="index.html">Hermes</a><a class="r-sprache" href="legal-cancel.html" lang="en" data-lang="en">English</a></div>
 <h1>Verträge kündigen</h1>
 
 </div></header>

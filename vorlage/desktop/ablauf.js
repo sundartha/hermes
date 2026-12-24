@@ -7,7 +7,7 @@
   /* Adresse kopieren */
   var k = document.getElementById('ab-kopie'), adr = document.getElementById('ab-adr');
   if (k && adr) k.addEventListener('click', function () {
-    var fertig = function () { k.textContent = 'Kopiert'; k.classList.add('ab-kopiert'); setTimeout(function () { k.textContent = 'Kopieren'; k.classList.remove('ab-kopiert'); }, 1800); };
+    var TX = window.HERMES_I18N.t, fertig = function () { k.textContent = TX('vb.kopiert'); k.classList.add('ab-kopiert'); setTimeout(function () { k.textContent = TX('nummer.kopieren'); k.classList.remove('ab-kopiert'); }, 1800); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(adr.textContent).then(fertig, fertig); else fertig();
   });
 

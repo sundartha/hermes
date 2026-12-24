@@ -30,7 +30,7 @@
     "Connecting": "Verbindet", "Live": "Live", "Call ended": "Beendet",
     "At this number, Hermes takes calls for you and places calls on your behalf.": "Unter dieser Nummer nimmt Hermes Anrufe für dich an und ruft in deinem Auftrag an."
   };
-  var META = { "hermes/locale": "de", "hermes/labels": DE };
+  var META = document.documentElement.lang === "en" ? { "hermes/locale": "en" } : { "hermes/locale": "de", "hermes/labels": DE };   // das Widget selbst ist englisch beschriftet
 
   function Buehne(iframe, opts) {
     this.iframe = iframe;
