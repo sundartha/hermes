@@ -1,6 +1,5 @@
 import { schlafe } from "../utils/zeitquelle.ts";
-
-const istFalscheEingabe = (fehler: unknown): boolean => fehler instanceof Error && "pruefung" in fehler && fehler.pruefung === true;
+import { PruefFehler } from "./kunde-sql.ts";
 
 export interface Runner<Argumente extends unknown[]> {
   withClient: <T>(arbeit: (...argumente: Argumente) => Promise<T>) => Promise<T>;
@@ -23,7 +22,7 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
       () => laufende.delete(vorgang),
       (fehler: unknown) => {
         laufende.delete(vorgang);
-        if (istFalscheEingabe(fehler)) return;
+        if (fehler instanceof PruefFehler) return;
         for (const melden of beobachter) melden(fehler);
       },
     );
