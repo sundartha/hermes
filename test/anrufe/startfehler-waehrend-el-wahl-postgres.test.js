@@ -8,6 +8,12 @@ import { EL_BEIN_SQL, GEWAEHLT_SQL, HTTP_OK, ereignis, istVerarbeitet } from "./
 import { ENDE_SQL, ZEITGRENZE_MS, auflegenJeBein, bisAllesVerarbeitet, mitLaufenderElWahl, speichereInReihenfolge } from "./waehrend-el-wahl-hilfen.js";
 
 const HTTP_BAD_GATEWAY = 502;
+const SPEICHERFEHLER = "leitung des angerufenen speichern scheitert in der datenbank";
+const ANGERUFENER_SPEICHERN_SCHEITERT_SQL = [
+  `CREATE FUNCTION angerufener_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '${SPEICHERFEHLER}'; END $$`,
+  `CREATE TRIGGER angerufener_speichern_scheitert BEFORE UPDATE OF call_control_id ON call FOR EACH ROW
+    WHEN (NEW.call_control_id IS DISTINCT FROM OLD.call_control_id) EXECUTE FUNCTION angerufener_speichern_scheitert()`,
+];
 
 async function bisAufgelegt({ warten, pfade }, beine) {
   const signal = fristSignal();
@@ -71,5 +77,19 @@ test("8779: bricht der Kunde nach dem Abheben ab und scheitert die Wahl erst dan
     await pruefeJeLeitungEinmalAufgelegt(t, lage);
     pruefeFehlerantwort(antwort);
     assert.equal((await sql(ENDE_SQL, [callId])).rows[0].status, "cancelled");
+  });
+});
+
+test("8779: scheitert die Wahl, obwohl der Angerufene schon abgehoben hat, und kann Hermes seine Leitung nicht speichern, wird trotzdem jede der zwei Leitungen genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAbgehobenemAnrufOhneWahlantwort(t, async (lage) => {
+    const { a, sql, callId, elAntwort, warten } = lage;
+    elAntwort.oeffne();
+    await warten(t, async () => (await sql(EL_BEIN_SQL, [callId])).rows[0].el_call_control_id === elVon(callId));
+    for (const befehl of ANGERUFENER_SPEICHERN_SCHEITERT_SQL) await sql(befehl);
+    const antwort = await lage.startScheitert();
+    await pruefeJeLeitungEinmalAufgelegt(t, lage);
+    await pruefeStartfehler(lage, antwort);
+    assert.ok(a.stdout.includes(SPEICHERFEHLER), "Testaufbau: die Datenbank hat das Speichern der Leitung abgelehnt");
   });
 });
