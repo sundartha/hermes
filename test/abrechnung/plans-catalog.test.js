@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLAN_CATALOG, CATALOG_SLUGS } from "../../src/begriffe/plans.ts";
+import { PLAN_CATALOG, CATALOG_SLUGS, EINRICHTUNG_RUFNUMMER } from "../../src/begriffe/plans.ts";
 import { PLAN_SLUGS, priceIdForPlan } from "../../src/billing/eingang.ts";
-import { PLAN_CATALOG as WEB_CATALOG } from "../../apps/web/src/lib/plans.js";
+import * as website from "../../apps/web/src/lib/plans.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const EXPECTED_SLUGS = ["starter", "business"];
@@ -49,7 +49,11 @@ test("jeder Katalog-Slug hat einen aufloesbaren Stripe-Price-Config-Key", () => 
 });
 
 test("Cross-Package-Drift: Marketing-Spiegel ist 1:1 zum Backend-Katalog", () => {
-  assert.deepEqual(WEB_CATALOG, PLAN_CATALOG);
+  assert.deepEqual(website.PLAN_CATALOG, PLAN_CATALOG);
+});
+
+test("Die Website nennt dieselbe Setup-Gebühr, die der Server für die Rufnummer berechnet", () => {
+  assert.equal(website.SETUP_FEE_CENTS, EINRICHTUNG_RUFNUMMER.amountCents);
 });
 
 test("Katalog traegt die Kachel-Render-Daten: features[] nichtleer, genau ein featured", () => {

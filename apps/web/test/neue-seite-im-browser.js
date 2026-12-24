@@ -10,7 +10,10 @@ const DEADLINE_MS = 15_000;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+const TAB_KEY_CODE = 9;
 const VIOLATIONS = "__cspVerstoesse";
+const MOTIONS = "__bewegungen";
+const NOTICEABLE_MS = 50;
 
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -39,6 +42,25 @@ export function websiteCsp() {
   const hit = /name:\s*Content-Security-Policy\s*\n\s*value:\s*(.+)/.exec(blueprint);
   if (!hit) throw new Error("render.yaml setzt keine Content-Security-Policy");
   return hit[1].trim().replace(/^["']|["']$/g, "");
+}
+
+export function isShown(element) {
+  if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+}
+
+export function shownText(element) {
+  return element.innerText.replace(/\s+/g, " ").trim();
+}
+
+export function clickByText(scope, label) {
+  return `(() => {
+    const wanted = ${JSON.stringify(label.toLowerCase())};
+    const target = [...document.querySelectorAll(${JSON.stringify(scope)})].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim().toLowerCase() === wanted);
+    target?.click();
+    return Boolean(target);
+  })()`;
 }
 
 function fileFor(distDir, pathname) {
@@ -109,6 +131,14 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
+const RECORD_MOTIONS = `
+window.${MOTIONS} = [];
+document.addEventListener("animationstart", (event) => {
+  const noticeable = event.target.getAnimations({ subtree: true }).some((animation) => animation.effect.getComputedTiming().activeDuration > ${NOTICEABLE_MS});
+  if (noticeable) window.${MOTIONS}.push(event.animationName);
+}, true);
+`;
+
 function pageTools(send, sessionId) {
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
@@ -147,7 +177,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US" }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -173,10 +203,13 @@ export async function startBrowser(chrome, origin) {
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS + RECORD_MOTIONS }, sessionId);
     const language = browserLanguage.split("-")[0];
     await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
     await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
+    if (reducedMotion) {
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, sessionId);
+    }
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
@@ -213,7 +246,13 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
+      async pressTab() {
+        const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: TAB_KEY_CODE };
+        await send("Input.dispatchKeyEvent", { ...key, type: "rawKeyDown" }, sessionId);
+        await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" }, sessionId);
+      },
       violations: () => evaluate(`window.${VIOLATIONS}`),
+      motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {
         pages.delete(sessionId);
         await send("Target.closeTarget", { targetId }).catch(() => {});
