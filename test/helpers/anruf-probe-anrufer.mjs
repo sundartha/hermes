@@ -19,6 +19,7 @@ export const anrufer = {
     const messung = FALL.messungen[Math.min(versuche, FALL.messungen.length - 1)];
     versuche += 1;
     zeile(`ANRUF ${versuche}`);
+    if (messung?.wirft !== undefined) throw Object.assign(new Error(messung.wirft), messung.felder);
     return messung;
   },
 };
