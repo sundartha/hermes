@@ -1,9 +1,8 @@
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
-import { buchungVerloren } from "../store/nutzung-pg.js";
 import { fehlerText } from "../utils/fehler-text.ts";
 import * as store from "../store.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "../store.js";
+import { aiCostCents, buchungVerloren, inputTokensOf, tokenCostMicroCents } from "../store.js";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
   return store.recordUsageEventOhneVormerkung({
