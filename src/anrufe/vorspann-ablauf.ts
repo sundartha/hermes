@@ -296,7 +296,13 @@ const vermerkeNichtAbgespieltIn = (store: Speicher) => (call: Pick<Anruf, "id">)
   vermerkeNichtAbgespielt({ call, store });
 };
 
-function behandleNachArt({ args, behandle, now }: { args: Anfrage; behandle: (args: Anfrage) => Promise<void>; now: () => number }) {
+async function legeLeitungNachEndeAuf({ voiceControl, call, ereignis }: { voiceControl: Abhaengigkeiten["voiceControl"]; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
+  if (!ereignis.ereignis || ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT || !ereignis.callControlId) return;
+  await legeBeinAuf(voiceControl(call.provider), call.id, ereignis.callControlId);
+}
+
+function behandleNachArt({ args, behandle, voiceControl, now }: { args: Anfrage; behandle: (args: Anfrage) => Promise<void>; voiceControl: Abhaengigkeiten["voiceControl"]; now: () => number }) {
+  if (args.call.status !== ANRUF_AKTIV && args.ereignis.ereignis !== CALL_CONTROL_EREIGNIS.AUFGELEGT) return legeLeitungNachEndeAuf({ ...args, voiceControl });
   if (args.ereignis.ereignis !== CALL_CONTROL_EREIGNIS.KLINGELT) return behandle(args);
   meldeAuftragBisKlingeln({ ...args, jetzt: now() });
   return undefined;
@@ -409,7 +415,7 @@ export function makeVorspannAblauf({
     try {
       const vomElBein = ereignis.callControlId === (zustand ? elBeinVon(call, zustand) : call.elCallControlId);
       if (!zustand) {
-        await behandleOhneZustand({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, logFehler, call, ereignis, vomElBein, now });
+        await behandleOhneZustand({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ voiceControl, call, ereignis }), logFehler, call, ereignis, vomElBein, now });
         return;
       }
       zustand.calleeId ??= await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId });
@@ -421,5 +427,5 @@ export function makeVorspannAblauf({
     }
   }
 
-  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) }), behandle: (args) => behandleNachArt({ args, behandle, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) }), behandle: (args) => behandleNachArt({ args, behandle, voiceControl, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }
