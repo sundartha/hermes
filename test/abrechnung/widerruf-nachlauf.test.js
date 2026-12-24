@@ -10,7 +10,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
-import { angaben, EINGANG_ISO, widerrufe } from "./widerruf-hilfen.js";
+import { angaben, EINGANG_ISO, macheRueckgaengig, schluesselAus, widerrufe } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
 const NACHLAUF_FRIST_MS = 10_000;
@@ -85,6 +85,8 @@ async function starteHermes(t) {
     absenden: (abweichend) => widerrufe(srv, angaben({ email: KUNDE, ...abweichend })),
     meldungVermerkt: (email = KUNDE) =>
       bis(async () => (await db.query("SELECT 1 FROM widerruf WHERE email = $1 AND gemeldet_at IS NOT NULL", [email])).rows.length > 0),
+    rueckgaengig: (schluessel) => macheRueckgaengig(srv, { schluessel }),
+    sql: (text) => db.query(text),
     nachlauf: () => {
       const lauf = laeufe.get("widerruf");
       assert.ok(lauf, `kein Zeitplan „widerruf“ angemeldet, Widerrufe werden weder nachgesendet noch gelöscht (angemeldet: ${[...laeufe.keys()].join(", ")})`);
@@ -148,6 +150,44 @@ for (const { sprache, zeitpunkt } of SPRACHEN) {
     for (const inhalt of [zeitpunkt, name, vertrag, KUNDE]) assert.ok(bestaetigung.text.includes(inhalt), `„${inhalt}“ fehlt:\n${bestaetigung.text}`);
   });
 }
+
+const NACHGESENDET = [
+  { fall: "die erste Bestätigung ist gescheitert" },
+  { fall: "der Widerruf stammt aus der Zeit vor dem Rückgängigmachen und hat noch keinen Schlüssel", vorher: "UPDATE widerruf SET rueckgaengig_schluessel = NULL" },
+];
+
+for (const { fall, vorher } of NACHGESENDET) {
+  test(`Der Link aus einer nachgesendeten Bestätigung macht den Widerruf rückgängig: ${fall}`, ZEITGRENZE, async (t) => {
+    const { mail, absenden, bis, meldungVermerkt, nachlauf, rueckgaengig, sql } = await starteHermes(t);
+    const wiederAnnehmen = mail.lehneAb(KUNDE);
+    assert.equal((await absenden()).status, HTTP_OK);
+    await meldungVermerkt();
+    wiederAnnehmen();
+    if (vorher) await sql(vorher);
+
+    nachEingang(10 * MINUTE_MS);
+    await nachlauf();
+    const [bestaetigung] = mail.an(KUNDE);
+    assert.ok(bestaetigung, "die Bestätigung ist nachgesendet");
+    const { status, koerper } = await rueckgaengig(schluesselAus(bestaetigung));
+    assert.equal(status, HTTP_OK);
+    assert.equal(koerper.status, "undone");
+    await bis(() => mail.an(UNSERE_ADRESSE).some(({ betreff }) => betreff.includes("rückgängig gemacht")));
+  });
+}
+
+test("Die Bestätigung kommt doppelt an, weil der Vermerk über den Versand fehlt: beide Mails enthalten denselben Link, also gelten beide", ZEITGRENZE, async (t) => {
+  const { mail, absenden, meldungVermerkt, nachlauf, sql } = await starteHermes(t);
+  assert.equal((await absenden()).status, HTTP_OK);
+  await meldungVermerkt();
+  await sql("UPDATE widerruf SET bestaetigt_at = NULL");
+
+  nachEingang(10 * MINUTE_MS);
+  await nachlauf();
+  const schluessel = mail.an(KUNDE).map(schluesselAus);
+  assert.equal(schluessel.length, 2, "Testaufbau: die Bestätigung ist zweimal angekommen");
+  assert.equal(schluessel[0], schluessel[1]);
+});
 
 test("Zwei Tage später nachgesendete Meldung an uns: Eingang und Erstattungsfrist bleiben, die Bestätigung gilt als verschickt", ZEITGRENZE, async (t) => {
   const { mail, absenden, bis, nachlauf } = await starteHermes(t);

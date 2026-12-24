@@ -10,6 +10,11 @@ const KLINGELN_MS = 3000;
 const EREIGNIS_WARTEN_MS = 20_000;
 const UEBLICHES_GESPRAECH_MS = 50_000;
 const P95 = 0.95;
+const AUSGEHEND_JE_KUNDE = 2;
+const K6_GLEICHZEITIG_JE_HOST = 6;
+const ERSTE_GRENZ_VU = 101;
+const HALB = 2;
+const MS_JE_MINUTE = 60_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
@@ -39,7 +44,7 @@ Object.assign(console, { error: schreibe("error"), warn: schreibe("warning"), lo
 const anfragen = [];
 const anrufe = [];
 const gemeldeteDauer = new Map();
-const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined };
+const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0 };
 const fall = () => welt.faelle?.[messwerte.iteration] ?? {};
 
 const antwort = (status, { body = "", headers = {}, cookies = {} } = {}) => ({ status, body, headers, cookies, timings: { duration: 1 } });
@@ -57,13 +62,19 @@ const STOERUNGEN = {
   begrenzt: auslastung,
 };
 
+const eigeneAnrufe = () => anrufe.filter((anruf) => anruf.iteration === messwerte.iteration);
+
 function beginneAnruf(richtung, nummer) {
   const eigener = fall();
   const gemeldet = gemeldeteDauer.get(nummer);
   gemeldeteDauer.delete(nummer);
   const beginn = uhr.ms + KLINGELN_MS;
   const dauer = eigener.gespraechMs ?? gemeldet ?? UEBLICHES_GESPRAECH_MS;
-  const anruf = { iteration: messwerte.iteration, id: `call_ausfall_${messwerte.iteration}`, richtung, ausgeloest: uhr.ms, beginn, ende: eigener.haengt ? null : beginn + dauer, gestoerteAbfragen: 0, fall: eigener };
+  const fruehere = eigeneAnrufe().length;
+  const id = `call_ausfall_${messwerte.iteration}${fruehere === 0 ? "" : `_${fruehere}`}`;
+  const rueckfrage = eigener.rueckfrage ? { ab: beginn + dauer / HALB, danachMs: dauer / HALB } : null;
+  const ende = eigener.haengt || rueckfrage ? null : beginn + dauer;
+  const anruf = { iteration: messwerte.iteration, id, nummer, richtung, ausgeloest: uhr.ms, beginn, ende, rueckfrage, gestoerteAbfragen: 0, fall: eigener };
   anrufe.push(anruf);
   return anruf;
 }
@@ -100,6 +111,10 @@ function ergebnisAnsicht(anruf) {
 
 function naechstesEreignis(anruf) {
   const bis = uhr.ms + EREIGNIS_WARTEN_MS;
+  if (anruf.rueckfrage && anruf.rueckfrage.ab <= bis) {
+    stelleUhr(Math.max(uhr.ms, anruf.rueckfrage.ab));
+    return werkzeugAntwort({ event: "consult", event_id: `evt_${anruf.id}`, questions: ["Passt auch 20 Uhr?"] });
+  }
   stelleUhr(anruf.ende === null ? bis : Math.min(bis, Math.max(uhr.ms, anruf.ende)));
   return werkzeugAntwort(beendet(anruf) ? { event: "done", event_id: null, questions: [], status: statusVon(anruf) } : { event: "none", event_id: null, questions: [] });
 }
@@ -111,32 +126,55 @@ function standAntwort(anruf) {
   return STOERUNGEN[standStoerung]();
 }
 
+function nimmAntwortAn(anruf) {
+  if (!anruf.rueckfrage) return werkzeugFehler("No open question.");
+  Object.assign(anruf, { ende: uhr.ms + anruf.rueckfrage.danachMs, rueckfrage: null });
+  return werkzeugAntwort({ ok: true });
+}
+
+function sonderantwort() {
+  const versuch = fall().versuche?.[messwerte.versuche];
+  messwerte.versuche += 1;
+  if (versuch?.stoerung) return STOERUNGEN[versuch.stoerung]();
+  const text = versuch?.text ?? fall().abweisung;
+  return text ? werkzeugFehler(text) : undefined;
+}
+
+function ueberDerGrenze() {
+  const laufende = eigeneAnrufe().filter((anruf) => anruf.richtung === "ausgehend" && !beendet(anruf));
+  return laufende.length >= (fall().grenze ?? AUSGEHEND_JE_KUNDE);
+}
+
 function waehle({ to }) {
+  const besondere = sonderantwort();
+  if (besondere) return besondere;
+  if (ueberDerGrenze()) return werkzeugFehler(welt.gleichzeitigText);
   if (fall().ausgelastet) return auslastung();
   if (fall().abgelehnt) return werkzeugFehler("This number cannot be called.");
   const { id } = beginneAnruf("ausgehend", to);
   return STOERUNGEN[fall().startAntwort]?.() ?? werkzeugAntwort({ call_id: id, status: "dialing" });
 }
 
-const eigenerAnruf = () => anrufe.find((anruf) => anruf.iteration === messwerte.iteration);
 const mitAnruf = (arbeit) => ({ call_id: id }) => {
   const anruf = anrufe.find((eintrag) => eintrag.id === id);
   return anruf ? arbeit(anruf) : werkzeugFehler("Unknown call_id");
 };
 const WERKZEUGE = {
-  place_call: waehle,
+  place_call: (argumente) => ({ ...waehle(argumente), timings: { duration: fall().waehlenMs ?? 1 } }),
+  answer_consult: mitAnruf(nimmAntwortAn),
   get_call_status: mitAnruf(standAntwort),
   await_call_event: mitAnruf(naechstesEreignis),
   get_call_result: mitAnruf(ergebnisAnsicht),
   list_calls: () => {
-    const anruf = eigenerAnruf();
-    const sichtbar = anruf !== undefined && !anruf.fall.nieInListe;
-    return werkzeugAntwort({ calls: sichtbar ? [{ id: anruf.id, direction: anruf.richtung === "eingehend" ? "inbound" : "outbound", status: statusVon(anruf), startedAt: new Date(anruf.ausgeloest).toISOString() }] : [] });
+    if (fall().listeStoerung) return STOERUNGEN[fall().listeStoerung]();
+    const sichtbar = eigeneAnrufe().filter((anruf) => !anruf.fall.nieInListe).slice(0, fall().inListeHoechstens);
+    const calls = sichtbar.map((anruf) => ({ id: anruf.id, direction: anruf.richtung === "eingehend" ? "inbound" : "outbound", status: statusVon(anruf), startedAt: new Date(anruf.ausgeloest).toISOString() }));
+    return werkzeugAntwort({ calls: [...calls, ...(fall().zusaetzlichInListe ?? [])] });
   },
 };
 
 const WEGE = {
-  [`GET ${staging}/auth/login`]: () => weiter(`${ersatz}/user_management/authorize?state=s`),
+  [`GET ${staging}/auth/login`]: () => (fall().loginStatus ? antwort(fall().loginStatus) : weiter(`${ersatz}/user_management/authorize?state=s`)),
   [`GET ${ersatz}/user_management/authorize`]: () => weiter(`${staging}/auth/callback?code=c&state=s`),
   [`GET ${staging}/auth/callback`]: () => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: "sitzung-ausfall" }] }),
   [`POST ${staging}/api/self-service/billing/setup-checkout`]: () => json({ url: `${ersatz}/checkout` }),
@@ -173,11 +211,21 @@ const k6 = {
   antwort: (...argumente) => {
     const [methode, adresse, koerper, optionen] = argumente;
     const url = new URL(adresse);
-    anfragen.push({ ms: uhr.ms, iteration: messwerte.iteration, methode, ursprung: url.origin, pfad: url.pathname, kopf: optionen?.headers ?? {}, koerper });
+    anfragen.push({ ms: uhr.ms, iteration: messwerte.iteration, stapel: messwerte.stapel, methode, ursprung: url.origin, pfad: url.pathname, kopf: optionen?.headers ?? {}, koerper });
     const ergebnis = WEGE[`${methode} ${url.origin}${url.pathname}`]?.({ url, koerper }) ?? antwort(HTTP_UNBEKANNT);
     messwerte.gesendet += 1;
     if (!optionen.responseCallback.erwarteteStatus.includes(ergebnis.status)) messwerte.fehlgeschlagen += 1;
     return ergebnis;
+  },
+  stapel: (eintraege) => {
+    const jeHost = treiber.options.batchPerHost ?? K6_GLEICHZEITIG_JE_HOST;
+    messwerte.stapelZahl += 1;
+    const antworten = eintraege.map((eintrag, stelle) => {
+      messwerte.stapel = `${messwerte.stapelZahl}-${Math.floor(stelle / jeHost)}`;
+      return k6.antwort(...eintrag);
+    });
+    messwerte.stapel = undefined;
+    return antworten;
   },
 };
 globalThis.__k6 = k6;
@@ -186,15 +234,18 @@ globalThis.open = (pfad) => readFileSync(pfad, "utf8");
 register("./k6-module-attrappe.mjs", import.meta.url);
 const treiber = await import("../../scripts/last/ablaeufe.js");
 
+const istGrenze = (szenario) => szenario.startsWith("grenze_");
+
 function fuehreSzenarioAus(szenario, nummer, abMs) {
   stelleUhr(START_MS + abMs);
   Object.assign(k6.exec.scenario, { name: szenario, iterationInTest: nummer });
-  messwerte.iteration = szenario === "kunde" ? nummer : undefined;
+  messwerte.iteration = istGrenze(szenario) ? `${szenario}-${nummer}` : { kunde: nummer }[szenario];
+  messwerte.versuche = 0;
   const { scenarios } = treiber.options;
   try {
     treiber[scenarios[szenario].exec]();
   } catch (fehler) {
-    if (!fall().startAntwort) throw fehler;
+    if (!fall().startAntwort && !fall().versuche) throw fehler;
     console.error(`k6 bricht nur diesen Kunden ab: ${fehler}`);
   }
 }
@@ -202,6 +253,12 @@ function fuehreSzenarioAus(szenario, nummer, abMs) {
 treiber.setup?.();
 for (const nummer of welt.kunden) fuehreSzenarioAus("kunde", nummer, nummer * KUNDEN_ABSTAND_MS);
 fuehreSzenarioAus("web", 0, WEB_AB_MS);
+for (const [name, { vus, startTime }] of Object.entries(treiber.options.scenarios).filter(([szenario]) => istGrenze(szenario))) {
+  for (let nummer = 0; nummer < vus; nummer += 1) {
+    k6.exec.vu.idInTest = ERSTE_GRENZ_VU + nummer;
+    fuehreSzenarioAus(name, nummer, Number.parseInt(startTime, 10) * MS_JE_MINUTE);
+  }
+}
 
 function gruppiere(eintraege) {
   const gruppen = {};

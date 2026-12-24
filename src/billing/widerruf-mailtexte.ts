@@ -21,6 +21,10 @@ export interface VertragsLage {
 }
 
 const ERSTATTUNG_TAGE = 14;
+const RUECKGAENGIG_SEITE = "https://sundartha.com/widerruf/rueckgaengig";
+
+const rueckgaengigLink = ({ id, rueckgaengigSchluessel }: Widerruf): string =>
+  `${RUECKGAENGIG_SEITE}#schluessel=${id}.${rueckgaengigSchluessel}`;
 
 const absaetze = (...bloecke: string[][]): string => bloecke.map((zeilen) => zeilen.join("\n")).join("\n\n");
 
@@ -47,7 +51,8 @@ function bestaetigungDeutsch(widerruf: Widerruf, impressumUrl: string): MailInha
         `E-Mail-Adresse: ${email}`,
       ],
       ["Steht dir eine Rückzahlung zu, bekommst du sie spätestens 14 Tage nach diesem Eingang."],
-      [`Hast du diesen Widerruf nicht abgeschickt oder eine Frage dazu? Dann schreib uns an ${KONTAKT_ADRESSE}.`],
+      ["Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.", rueckgaengigLink(widerruf)],
+      [`Hast du eine Frage dazu? Dann schreib uns an ${KONTAKT_ADRESSE}.`],
       ["Viele Grüße", "Sundartha, Anbieter des Telefon-Assistenten Hermes", `Anbieterangaben: ${impressumUrl}`],
     ),
   };
@@ -69,7 +74,8 @@ function bestaetigungEnglisch(widerruf: Widerruf, impressumUrl: string): MailInh
         `Email address: ${email}`,
       ],
       ["If you are due a refund, you will get it no later than 14 days after we received your withdrawal."],
-      [`You did not send this withdrawal, or you have a question about it? Write to us at ${KONTAKT_ADRESSE}.`],
+      ["You did not send this? Then undo the withdrawal here.", rueckgaengigLink(widerruf)],
+      [`Do you have a question about it? Write to us at ${KONTAKT_ADRESSE}.`],
       ["Kind regards", "Sundartha, provider of the phone assistant Hermes", `Provider information: ${impressumUrl}`],
     ),
   };
@@ -82,31 +88,35 @@ export function bestaetigungsMail(widerruf: Widerruf, publicUrl: string): MailIn
     : bestaetigungDeutsch(widerruf, impressumUrl);
 }
 
-const kontoZeilen = (lage: VertragsLage | null): string[] =>
+const KEIN_KONTO = "Zu dieser E-Mail-Adresse gibt es kein eindeutiges Konto.";
+
+const angabenZeilen = ({ eingegangenAt, name, vertrag, email }: Widerruf): string[] => [
+  `Eingegangen am ${eingangsZeit({ eingegangenAt, sprache: "de" })}`,
+  `Name: ${name}`,
+  `Vertrag: ${vertrag}`,
+  `E-Mail-Adresse: ${email}`,
+];
+
+const kontoZeilen = (lage: VertragsLage | null, ohneKonto: string): string[] =>
   lage
     ? [
         `Konto zu dieser E-Mail-Adresse: ${lage.tenantId}`,
         `Tarif: ${lage.planSlug ?? "keiner"}, Zustand: ${lage.zustand ?? "unbekannt"}`,
         `Stripe-Abo: ${lage.subscriptionId ?? "keines"}`,
       ]
-    : ["Zu dieser E-Mail-Adresse gibt es kein eindeutiges Konto. Bitte beim Absender nachfragen."];
+    : [ohneKonto];
 
 export function meldungAnUns(
   widerruf: Widerruf,
   { lage, bestaetigt }: { lage: VertragsLage | null; bestaetigt: boolean },
 ): MailInhalt {
-  const { id, eingegangenAt, name, vertrag, email } = widerruf;
+  const { id, eingegangenAt } = widerruf;
   const erstattenBis = erstattungsDatum(eingegangenAt);
   return {
     subject: `Widerruf ${id} eingegangen, zu erledigen bis ${erstattenBis}`,
     text: absaetze(
-      [
-        `Eingegangen am ${eingangsZeit({ eingegangenAt, sprache: "de" })}`,
-        `Name: ${name}`,
-        `Vertrag: ${vertrag}`,
-        `E-Mail-Adresse: ${email}`,
-      ],
-      kontoZeilen(lage),
+      angabenZeilen(widerruf),
+      kontoZeilen(lage, `${KEIN_KONTO} Bitte beim Absender nachfragen.`),
       [
         bestaetigt
           ? "Die Eingangsbestätigung ist verschickt."
@@ -114,11 +124,24 @@ export function meldungAnUns(
       ],
       [
         "Zu tun:",
-        "1. Prüfen, ob die Angaben zum Konto passen. Das Formular ist öffentlich, die Angaben sind nicht geprüft.",
-        "2. Prüfen, ob der Widerruf rechtzeitig kam.",
-        "3. Das Abo in Stripe sofort beenden, nicht erst zum Ende des Zeitraums.",
-        `4. Bis ${erstattenBis} über dasselbe Zahlungsmittel erstatten. Hat der Kunde Hermes schon genutzt, darf der anteilige Betrag abgezogen werden.`,
+        "1. Prüfen, ob zu diesem Widerruf schon eine Mail „rückgängig gemacht“ da ist.",
+        "2. Prüfen, ob die Angaben zum Konto passen. Das Formular ist öffentlich, die Angaben sind nicht geprüft.",
+        "3. Prüfen, ob der Widerruf rechtzeitig kam.",
+        "4. Das Abo in Stripe sofort beenden, nicht erst zum Ende des Zeitraums.",
+        `5. Bis ${erstattenBis} über dasselbe Zahlungsmittel erstatten. Hat der Kunde Hermes schon genutzt, darf der anteilige Betrag abgezogen werden.`,
       ],
+    ),
+  };
+}
+
+export function rueckgaengigMeldung(widerruf: Widerruf, lage: VertragsLage | null): MailInhalt {
+  const { id } = widerruf;
+  return {
+    subject: `Widerruf ${id} rückgängig gemacht, Abo nicht beenden, nichts erstatten`,
+    text: absaetze(
+      angabenZeilen(widerruf),
+      kontoZeilen(lage, KEIN_KONTO),
+      [`Das gilt nur für Widerruf ${id}. Andere Widerrufe derselben Adresse bleiben bestehen.`],
     ),
   };
 }

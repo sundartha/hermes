@@ -55,12 +55,12 @@ const ENDE_SQL = `WITH beendet AS (
       CASE WHEN eintrag.value->>'status' = 'open' THEN eintrag.value || jsonb_build_object('status', 'expired') ELSE eintrag.value END
       ORDER BY eintrag.ordinality)
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
-  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at),
+  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id),
 minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL("$8")} AS menge FROM beendet),
 buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
   SELECT 'ue_voice_' || id, tenant_id, id, NULL, $7::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
   ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN})
-SELECT beendet.id AS anruf_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
+SELECT beendet.id AS anruf_id, beendet.call_control_id, beendet.el_call_control_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
 export const ENDE_NACHTRAG_SQL = `WITH minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL("$4")} AS menge
@@ -200,6 +200,21 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
+const mitBeinen = (call, zeile) => ({
+  ...call,
+  callControlId: zeile.call_control_id ?? call.callControlId,
+  elCallControlId: zeile.el_call_control_id ?? call.elCallControlId,
+});
+
+async function zeileSchreiben(client, { sql, werte, bucht, call, callId }) {
+  const { rows } = await client.query(sql, [call.tenantId, callId, ...werte]);
+  if (rows.length > 0) return { geschrieben: true, vorhanden: true, call: bucht ? mitBeinen(call, rows[0]) : call };
+  const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
+  return { geschrieben: false, vorhanden: zeile.rows.length > 0, call };
+}
+
+const gewonnenesEnde = ({ call, geschrieben }) => (geschrieben ? call : null);
+
 async function transkriptSchliessenIn(client, call) {
   const geloescht = (await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, call.id])).rows;
   const nurMenue = geloescht.length > 0 ? nurTelefonmenue(geloescht) : null;
@@ -268,17 +283,12 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
     if (!changed) return { call, geschrieben: false };
-    const schreibeZeile = async (client) => {
-      const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
-      if (rows.length > 0) return { geschrieben: true, vorhanden: true };
-      const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
-      return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
-    };
-    const { geschrieben, vorhanden } = await einreihen((client) =>
-      imMandantenArbeit(client, { tenantId: call.tenantId }, schreibeZeile),
+    const auftrag = { sql, werte: werte(call, kontext), bucht: tabelle[art].bucht, call, callId };
+    const { vorhanden, ...ergebnisDerZeile } = await einreihen((client) =>
+      imMandantenArbeit(client, { tenantId: call.tenantId }, (verbindung) => zeileSchreiben(verbindung, auftrag)),
     );
     if (!vorhanden) zeileFehlt(callId);
-    return { call, geschrieben };
+    return ergebnisDerZeile;
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
     const lauf = schreibeOhneMerken(tabelle, art)(kontext, callId, ...args);
@@ -299,7 +309,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     markAnswered: lebenslauf("answered"),
     recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
-    beendeAnrufEinmal: async (...args) => (await schreibe(LEBENSLAUF, "endeEinmal")(...args)).geschrieben,
+    beendeAnrufEinmal: async (...args) => gewonnenesEnde(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
     setCallEndedAt: lebenslauf("ende"),
     beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
     transkriptAnhaengen: async (state, callId, { role, text }) => {

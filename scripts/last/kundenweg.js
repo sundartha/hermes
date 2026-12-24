@@ -175,7 +175,7 @@ function holeCode(kunde, { email, ressource, authorization_endpoint: adresse }, 
   return antwort.status === HTTP_WEITERLEITUNG ? parameterVon(kopfWert(antwort, "Location") ?? "", "code") : undefined;
 }
 
-function holeToken(kunde, email) {
+export function holeToken(kunde, email) {
   const aussteller = entdecke(kunde);
   if (!aussteller) return null;
   const pruefwert = b64encode(randomBytes(PKCE_BYTES), "rawurl");
@@ -234,7 +234,7 @@ function frageEreignis(kunde, anruf, letztes) {
   return ereignis;
 }
 
-function warteAufEreignisse(kunde, anruf) {
+export function warteAufEreignisse(kunde, anruf) {
   let letztes;
   while (inDerFrist(kunde, anruf)) {
     const ereignis = frageEreignis(kunde, anruf, letztes);
@@ -253,7 +253,7 @@ function mobilnummer() {
   return zielnummer(exec.scenario.iterationInTest);
 }
 
-function sendeAnErsatz(kunde, { route, pfad, werte }) {
+export function sendeAnErsatz(kunde, { route, pfad, werte }) {
   const { konfig, hilfen } = kunde;
   return hilfen.senden({
     route,
@@ -264,8 +264,7 @@ function sendeAnErsatz(kunde, { route, pfad, werte }) {
   });
 }
 
-function meldeGespraechsdauer(kunde, nummer) {
-  const { gespraechMs } = kunde.konfig;
+export function meldeGespraechsdauer(kunde, nummer, gespraechMs = kunde.konfig.gespraechMs) {
   if (gespraechMs === undefined) return true;
   const antwort = sendeAnErsatz(kunde, { pfad: "/ersatz/gespraechsdauer", werte: { nummer, dauerMs: gespraechMs } });
   if (antwort.status === HTTP_OK) return true;
@@ -388,14 +387,14 @@ function meldeAn(kunde, email) {
   return loginBeiHermes(kunde, email);
 }
 
-function neuerKunde(kunde, email) {
+export function neuerKunde(kunde, email) {
   const sitzung = meldeAn(kunde, email);
   if (!sitzung || !schliesseAboAb(kunde, sitzung)) return null;
   const nummer = warteAufNummer(kunde, sitzung);
   return nummer ? { email, nummer } : null;
 }
 
-function ueblicheEmail(kunde) {
+export function ueblicheEmail(kunde) {
   return emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, exec.scenario.iterationInTest);
 }
 
