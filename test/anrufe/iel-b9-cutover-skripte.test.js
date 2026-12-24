@@ -5,16 +5,6 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import {
-  HERMES_GATEWAY_ORIGINS,
-  HERMES_RENDER_SERVICE_ID,
-  INIT_WEBHOOK_ORIGIN,
-  ZIEL_GRUND,
-  ZIEL_URTEIL,
-  initWebhookUrl,
-  renderDienstZiel,
-  zielUrteil,
-} from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { e164Endung } from "../../src/begriffe/inbound-path-decision.ts";
 import {
   REGISTRIERUNG_KLASSE,
@@ -25,25 +15,31 @@ import {
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
+import { INIT_WEBHOOK_FEHLERSTATUS_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const RENDER_TEST_SCHLUESSEL = "test-render-schluessel";
 process.env.RENDER_API_KEY = RENDER_TEST_SCHLUESSEL;
 const { trunkInventar, registrierungLoeschen } = await import("../../scripts/el-nummern-registrierung.mjs");
+const { runCli } = await import("../../scripts/iel-geheimnisse.mjs");
 
 const HTTP_OK = 200;
+const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const SPAWN_TIMEOUT_MS = 15000;
-const RENDER_API = "https://api.render.com/v1/services/";
+const RENDER_DIENST = "https://api.render.com/v1/services/srv-d8m0fhflk1mc73bno570";
+const INIT_ORIGIN = "https://app.sundartha.com";
+const INIT_ADRESSE = "https://app.sundartha.com/webhooks/elevenlabs/init";
+const INIT_HEADER = "x-hermes-init-token";
 const METHODE_GET = "GET";
+const METHODE_POST = "POST";
 const METHODE_DELETE = "DELETE";
 const ONRENDER = "https://vodafone-agent.onrender.com";
 const TUNNEL = "https://x.trycloudflare.com";
 const SUNDARTHA_HOST = "app.sundartha.com";
 const DOMAINS_LIMIT = 100;
-const AUFRUFE_BIS_ENV_GET = 2;
 const MIN_WERKZEUG_URLS = 2;
 
 function antwort(koerper, status = HTTP_OK) {
@@ -58,13 +54,14 @@ const DIENST_GRUEN = Object.freeze({
   serviceStatus: HTTP_OK,
   serviceUrl: ONRENDER,
   envStatus: HTTP_OK,
-  publicUrl: "https://app.sundartha.com",
+  publicUrl: INIT_ORIGIN,
   domainsStatus: HTTP_OK,
   domains: [domainEintrag(SUNDARTHA_HOST)],
 });
 
 function renderAntwort(adresse, dienst) {
-  if (adresse.includes("/env-vars/")) return antwort({ key: "PUBLIC_URL", value: dienst.publicUrl }, dienst.envStatus);
+  if (adresse.endsWith("/env-vars/PUBLIC_URL")) return antwort({ key: "PUBLIC_URL", value: dienst.publicUrl }, dienst.envStatus);
+  if (adresse.endsWith("/env-vars/ELEVENLABS_INIT_WEBHOOK_TOKEN")) return antwort({ value: INIT_WEBHOOK_FEHLERSTATUS_TOKEN });
   if (adresse.includes("/custom-domains")) return antwort(dienst.domains, dienst.domainsStatus);
   return antwort({ serviceDetails: { url: dienst.serviceUrl } }, dienst.serviceStatus);
 }
@@ -114,112 +111,117 @@ function starteKind({ nodeArgs, env }) {
   return sammleProzess(child);
 }
 
-function dienst(felder) {
-  return { lesbar: true, publicUrlEnv: null, serviceUrl: ONRENDER, dienstHosts: ["vodafone-agent.onrender.com", SUNDARTHA_HOST], ...felder };
-}
-
-function renderFake(szenario) {
+function anbieterFake(szenario) {
   const aufrufe = [];
   const fetchImpl = async (adresse, optionen = {}) => {
-    aufrufe.push({ adresse: String(adresse), methode: optionen.method, kopf: optionen.headers });
+    const kopf = optionen.headers ?? {};
+    aufrufe.push({ adresse: String(adresse), methode: optionen.method, kopf });
+    if (szenario.netzWeg) throw new Error("netz weg");
+    if (adresse === INIT_ADRESSE) return { status: kopf[INIT_HEADER] ? HTTP_NOT_FOUND : HTTP_FORBIDDEN };
     const { status, koerper } = renderAntwort(String(adresse), szenario);
     return { status, ok: status === HTTP_OK, json: async () => koerper };
   };
   return { aufrufe, fetchImpl };
 }
 
-const INIT_ADRESSE_AUSGEBEN =
-  "import(\"./src/elevenlabs/init-webhook-ziel.ts\").then((modul) => process.stdout.write(modul.initWebhookUrl()));";
+async function belegInit(felder = {}, renderApiKey = RENDER_TEST_SCHLUESSEL) {
+  const { aufrufe, fetchImpl } = anbieterFake({ ...DIENST_GRUEN, ...felder });
+  const zeilen = [];
+  const kanal = { write: (text) => zeilen.push(text) };
+  const code = await runCli({ argv: ["beleg-init"], abh: { fetchImpl, stdout: kanal, stderr: kanal, renderApiKey, elKonto: {} } });
+  const ausgabe = zeilen.join("");
+  assert.ok(!ausgabe.includes(RENDER_TEST_SCHLUESSEL), "der Render-Schluessel steht in der Ausgabe");
+  return { code, ausgabe, aufrufe };
+}
 
-describe("IEL-B9 A: Ziel-Urteil", () => {
-  it("IEL-B9-1: zielUrteil - GRUEN nur bei erlaubtem https-Origin und zugeordneter Init-Domain", () => {
+function gemeldetesZiel(ausgabe) {
+  const treffer = /ZIEL-URTEIL (\S+) - wirksamer Origin (\S+), Ziel (\S+), grund=(\S+), status=(\S+)/.exec(ausgabe);
+  assert.ok(treffer, `kein Ziel-Urteil in der Ausgabe:\n${ausgabe}`);
+  const [, urteil, origin, ziel, grund, status] = treffer;
+  return { urteil, origin, ziel, grund, status };
+}
+
+const ZIEL_IM_KIND_MELDEN = `
+  const { runCli } = await import("./scripts/iel-geheimnisse.mjs");
+  const fetchImpl = async () => { throw new Error("kein Netz im Test"); };
+  const abh = { fetchImpl, stdout: process.stdout, stderr: process.stdout, renderApiKey: "erfunden", elKonto: {} };
+  await runCli({ argv: ["beleg-init"], abh });
+`;
+
+describe("IEL-B9 A: Ziel-Urteil von beleg-init", () => {
+  it("IEL-B9-1: GRUEN bei erlaubtem https-Origin und zugeordneter Init-Domain, dann gehen beide Proben an die Init-Adresse", async () => {
     const faelle = [
-      [dienst({ publicUrlEnv: ONRENDER }), ZIEL_URTEIL.GRUEN, null],
-      [dienst({ publicUrlEnv: null, serviceUrl: ONRENDER }), ZIEL_URTEIL.GRUEN, null],
-      [dienst({ publicUrlEnv: "", serviceUrl: ONRENDER }), ZIEL_URTEIL.GRUEN, null],
-      [dienst({ publicUrlEnv: TUNNEL }), ZIEL_URTEIL.ROT, ZIEL_GRUND.ORIGIN_NICHT_ERLAUBT],
-      [dienst({ publicUrlEnv: "http://app.sundartha.com" }), ZIEL_URTEIL.ROT, ZIEL_GRUND.ORIGIN_NICHT_HTTPS],
-      [dienst({ publicUrlEnv: null, serviceUrl: null }), ZIEL_URTEIL.ROT, ZIEL_GRUND.ORIGIN_LEER],
-      [dienst({ publicUrlEnv: "keine adresse" }), ZIEL_URTEIL.ROT, ZIEL_GRUND.ORIGIN_UNGUELTIG],
-      [dienst({ dienstHosts: ["vodafone-agent.onrender.com"] }), ZIEL_URTEIL.ROT, ZIEL_GRUND.HOST_NICHT_ZUGEORDNET],
-      [{ lesbar: false, grund: ZIEL_GRUND.RENDER_STATUS, status: HTTP_SERVER_ERROR }, ZIEL_URTEIL.ROT, ZIEL_GRUND.RENDER_STATUS],
+      [{}, INIT_ORIGIN],
+      [{ publicUrl: ONRENDER }, ONRENDER],
+      [{ envStatus: HTTP_NOT_FOUND }, ONRENDER],
+      [{ publicUrl: "" }, ONRENDER],
+      [{ serviceUrl: INIT_ORIGIN, domains: [] }, INIT_ORIGIN],
     ];
-    for (const [eingabe, urteil, grund] of faelle) {
-      const ergebnis = zielUrteil(eingabe);
-      assert.equal(ergebnis.urteil, urteil, JSON.stringify(eingabe));
-      assert.equal(ergebnis.grund, grund, JSON.stringify(eingabe));
+    for (const [felder, origin] of faelle) {
+      const { code, ausgabe, aufrufe } = await belegInit(felder);
+      assert.equal(code, 0, ausgabe);
+      assert.deepEqual(gemeldetesZiel(ausgabe), { urteil: "GRUEN", origin, ziel: INIT_ADRESSE, grund: "-", status: "-" });
+      const proben = aufrufe.filter((aufruf) => !aufruf.adresse.startsWith(RENDER_DIENST));
+      assert.deepEqual(proben.map(({ methode, adresse }) => [methode, adresse]), [[METHODE_POST, INIT_ADRESSE], [METHODE_POST, INIT_ADRESSE]]);
     }
   });
 
-  it("IEL-B9-1b: eine UNVERIFIZIERTE Custom-Domain ordnet den Init-Host nicht zu", async () => {
-    const { fetchImpl } = renderFake({ ...DIENST_GRUEN, domains: [domainEintrag(SUNDARTHA_HOST, "unverified")] });
-    const gelesen = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
-    assert.equal(zielUrteil(gelesen).grund, ZIEL_GRUND.HOST_NICHT_ZUGEORDNET);
+  it("IEL-B9-1b: ROT mit Grund, wenn Origin, Domain oder Render nicht passt; nach dem ersten Fehler kein Abruf mehr, an das Ziel geht nichts", async () => {
+    const volleSeite = Array.from({ length: DOMAINS_LIMIT - 1 }, (_leer, i) => domainEintrag(`d${i}.example`));
+    const faelle = [
+      { felder: { publicUrl: TUNNEL }, grund: "origin_nicht_erlaubt", abrufe: 3 },
+      { felder: { publicUrl: "http://app.sundartha.com" }, grund: "origin_nicht_https", abrufe: 3 },
+      { felder: { envStatus: HTTP_NOT_FOUND, serviceUrl: null }, grund: "origin_leer", abrufe: 3 },
+      { felder: { publicUrl: "keine adresse" }, grund: "origin_ungueltig", abrufe: 3 },
+      { felder: { domains: [] }, grund: "init_host_nicht_zugeordnet", abrufe: 3 },
+      { felder: { domains: [domainEintrag(SUNDARTHA_HOST, "unverified")] }, grund: "init_host_nicht_zugeordnet", abrufe: 3 },
+      { felder: { domains: [domainEintrag(SUNDARTHA_HOST), ...volleSeite] }, grund: "custom_domains_unvollstaendig", abrufe: 3 },
+      { felder: { serviceStatus: HTTP_NOT_FOUND }, grund: "render_status", status: "404", abrufe: 1 },
+      { felder: { envStatus: HTTP_SERVER_ERROR }, grund: "render_status", status: "500", abrufe: 2 },
+      { felder: { domainsStatus: HTTP_SERVER_ERROR }, grund: "render_status", status: "500", abrufe: 3 },
+      { felder: { netzWeg: true }, grund: "render_nicht_erreichbar", abrufe: 1 },
+    ];
+    for (const { felder, grund, status = "-", abrufe } of faelle) {
+      const { code, ausgabe, aufrufe } = await belegInit(felder);
+      assert.equal(code, 1, ausgabe);
+      const gemeldet = gemeldetesZiel(ausgabe);
+      assert.deepEqual([gemeldet.urteil, gemeldet.grund, gemeldet.status], ["ROT", grund, status], ausgabe);
+      assert.equal(aufrufe.length, abrufe, `${grund}: Zahl der Abrufe`);
+      assert.ok(aufrufe.every((aufruf) => aufruf.methode === METHODE_GET && aufruf.adresse.startsWith(RENDER_DIENST)), grund);
+    }
   });
 
-  it("IEL-B9-2: renderDienstZiel - nur GET mit Bearer, Abbruch beim ersten Nicht-OK, Schluessel nie im Ergebnis", async () => {
-    const ohneSchluessel = renderFake(DIENST_GRUEN);
-    const ohne = await renderDienstZiel({ fetchImpl: ohneSchluessel.fetchImpl, apiKey: "", serviceId: HERMES_RENDER_SERVICE_ID });
-    assert.deepEqual(ohne, { lesbar: false, grund: ZIEL_GRUND.API_KEY_FEHLT });
-    assert.equal(ohneSchluessel.aufrufe.length, 0);
-
-    const lies = async (szenario) => {
-      const fake = renderFake(szenario);
-      const ergebnis = await renderDienstZiel({ fetchImpl: fake.fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
-      return { ergebnis, aufrufe: fake.aufrufe };
-    };
-    const service404 = await lies({ ...DIENST_GRUEN, serviceStatus: HTTP_NOT_FOUND });
-    assert.equal(service404.aufrufe.length, 1);
-    assert.deepEqual(service404.ergebnis, { lesbar: false, grund: ZIEL_GRUND.RENDER_STATUS, status: HTTP_NOT_FOUND });
-
-    const env404 = await lies({ ...DIENST_GRUEN, envStatus: HTTP_NOT_FOUND });
-    assert.equal(env404.ergebnis.lesbar, true);
-    assert.equal(env404.ergebnis.publicUrlEnv, null);
-
-    const env500 = await lies({ ...DIENST_GRUEN, envStatus: HTTP_SERVER_ERROR });
-    assert.equal(env500.ergebnis.lesbar, false);
-    assert.equal(env500.aufrufe.length, AUFRUFE_BIS_ENV_GET, "nach dem Nicht-OK kein weiterer fetch");
-
-    const volleSeite = Array.from({ length: DOMAINS_LIMIT }, (_leer, i) => domainEintrag(`d${i}.example`));
-    const voll = await lies({ ...DIENST_GRUEN, domains: volleSeite });
-    assert.equal(voll.ergebnis.grund, ZIEL_GRUND.DOMAINS_UNVOLLSTAENDIG);
-
-    const gruen = await lies(DIENST_GRUEN);
-    assert.deepEqual(gruen.ergebnis.dienstHosts, ["vodafone-agent.onrender.com", SUNDARTHA_HOST]);
-    for (const aufruf of gruen.aufrufe) {
+  it("IEL-B9-2: Render wird nur gelesen, immer mit Bearer; ohne Render-Schluessel gibt es keinen Abruf", async () => {
+    const { aufrufe } = await belegInit();
+    const anRender = aufrufe.filter((aufruf) => aufruf.adresse.startsWith(RENDER_DIENST));
+    assert.deepEqual(
+      anRender.map((aufruf) => aufruf.adresse.slice(RENDER_DIENST.length)),
+      ["", "/env-vars/PUBLIC_URL", `/custom-domains?limit=${DOMAINS_LIMIT}`, "/env-vars/ELEVENLABS_INIT_WEBHOOK_TOKEN"],
+    );
+    for (const aufruf of anRender) {
       assert.equal(aufruf.methode, METHODE_GET);
-      assert.ok(aufruf.adresse.startsWith(`${RENDER_API}${HERMES_RENDER_SERVICE_ID}`), aufruf.adresse);
       assert.equal(aufruf.kopf.Authorization, `Bearer ${RENDER_TEST_SCHLUESSEL}`);
     }
-    for (const { ergebnis } of [service404, env404, env500, voll, gruen]) {
-      assert.ok(!JSON.stringify(ergebnis).includes(RENDER_TEST_SCHLUESSEL));
-    }
+
+    const ohne = await belegInit({}, "");
+    assert.equal(ohne.code, 1, ohne.ausgabe);
+    assert.match(ohne.ausgabe, /RENDER_API_KEY fehlt/);
+    assert.equal(ohne.aufrufe.length, 0);
   });
 
-  it("IEL-B9-2b: ein fetch-Wurf ist 'nicht erreichbar', kein Absturz", async () => {
-    const fetchImpl = async () => {
-      throw new Error("netz weg");
-    };
-    const ergebnis = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
-    assert.deepEqual(ergebnis, { lesbar: false, grund: ZIEL_GRUND.RENDER_NICHT_ERREICHBAR });
-  });
-
-  it("IEL-B9-2c: Domains werden mit Obergrenze abgefragt, ohne Dienst-URL zaehlen nur verifizierte Domains", async () => {
+  it("IEL-B9-2c: ohne Dienst-URL genuegt die verifizierte Init-Domain, leere und unverifizierte Eintraege stoeren nicht", async () => {
     const domains = [null, domainEintrag("offen.sundartha.com", "unverified"), domainEintrag(SUNDARTHA_HOST)];
-    const { fetchImpl, aufrufe } = renderFake({ ...DIENST_GRUEN, serviceUrl: null, domains });
-    const gelesen = await renderDienstZiel({ fetchImpl, apiKey: RENDER_TEST_SCHLUESSEL, serviceId: HERMES_RENDER_SERVICE_ID });
-    assert.deepEqual(gelesen.dienstHosts, [SUNDARTHA_HOST]);
-    assert.equal(aufrufe.at(-1).adresse, `${RENDER_API}${HERMES_RENDER_SERVICE_ID}/custom-domains?limit=${DOMAINS_LIMIT}`);
+    const { code, ausgabe } = await belegInit({ serviceUrl: null, domains });
+    assert.equal(code, 0, ausgabe);
+    assert.equal(gemeldetesZiel(ausgabe).urteil, "GRUEN");
   });
 
-  it("IEL-B9-3: initWebhookUrl ist die Repo-Konstante, und die Werkzeug-URLs aus elevenlabs/tool_configs teilen ihren Origin", () => {
-    assert.equal(initWebhookUrl(), "https://app.sundartha.com/webhooks/elevenlabs/init");
-    assert.ok(HERMES_GATEWAY_ORIGINS.includes(INIT_WEBHOOK_ORIGIN));
+  it("IEL-B9-3: die Werkzeug-URLs aus elevenlabs/tool_configs teilen den Origin der Init-Adresse", () => {
     const werkzeuge = WERKZEUG_NAMEN.map(ladeWerkzeug);
     const urls = [...JSON.stringify(werkzeuge).matchAll(/"url":"([^"]+)"/g)].map((treffer) => treffer[1]);
     assert.ok(urls.length >= MIN_WERKZEUG_URLS, `Positiv-Kontrolle: zu wenige URLs gefunden (${urls.length})`);
-    const inProduktion = (url) => url.replace("{{system__env_hermes_host}}", new URL(INIT_WEBHOOK_ORIGIN).host);
-    for (const url of urls) assert.equal(new URL(inProduktion(url)).origin, INIT_WEBHOOK_ORIGIN, url);
+    const inProduktion = (url) => url.replace("{{system__env_hermes_host}}", SUNDARTHA_HOST);
+    for (const url of urls) assert.equal(new URL(inProduktion(url)).origin, INIT_ORIGIN, url);
   });
 });
 
@@ -427,13 +429,15 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
   });
 
   it("IEL-B9-24: die Init-Webhook-Adresse haengt nicht an PUBLIC_URL", () => {
-    const adresseBei = (publicUrl) =>
-      execFileSync(
-        process.execPath,
-        ["--input-type=module", "-e", INIT_ADRESSE_AUSGEBEN],
-        { cwd: ROOT, env: kindUmgebung({ ...BASE_ENV, PUBLIC_URL: publicUrl, NODE_ENV: "test" }), encoding: "utf8" },
-      );
-    assert.equal(adresseBei("https://eins.example"), initWebhookUrl());
-    assert.equal(adresseBei("https://zwei.example"), initWebhookUrl());
+    const zielBei = (publicUrl) =>
+      gemeldetesZiel(
+        execFileSync(process.execPath, ["--input-type=module", "-e", ZIEL_IM_KIND_MELDEN], {
+          cwd: ROOT,
+          env: kindUmgebung({ ...BASE_ENV, PUBLIC_URL: publicUrl, NODE_ENV: "test" }),
+          encoding: "utf8",
+        }),
+      ).ziel;
+    assert.equal(zielBei("https://eins.example"), INIT_ADRESSE);
+    assert.equal(zielBei("https://zwei.example"), INIT_ADRESSE);
   });
 });
