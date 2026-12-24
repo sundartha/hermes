@@ -15,17 +15,25 @@ const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
 const ANBIETER = Object.freeze(["ELEVENLABS", "TELNYX"]);
 const SPALTEN = Object.freeze(["Kunde", "Grenze", "Grenzwert", "Versuche", "zugelassen", "abgewiesen", "Dubletten", "ohne klare Antwort", "angelegt", "Instanzen"]);
 
+const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
+
 function produktionsWerte() {
   const einstellungen = parse(readFileSync(BLUEPRINT, "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
   const env = Object.fromEntries(einstellungen.map(({ key, value }) => [key, value]));
   const umgebung = umgebungMit([], env);
-  const { maxCallsPerHour, perTargetCallCap, perTargetWindowMs } = rohwerteSafety(env, umgebung);
+  const { maxCallsPerHour, perTargetWindowMs } = rohwerteSafety(env, umgebung);
   return Object.entries({
     MAX_CALLS_PER_HOUR: maxCallsPerHour,
-    PER_TARGET_CALL_CAP: perTargetCallCap,
     PER_TARGET_WINDOW_MS: perTargetWindowMs,
     MINUTEN_STARTER: minutenJeTarif(env, umgebung).starter,
   });
+}
+
+function pruefeZielGrenzeUnterStundenlimit(grenzwerte) {
+  const zielGrenze = grenzwerte[ZIEL_GRENZE];
+  if (!(zielGrenze > 0 && zielGrenze < grenzwerte.MAX_CALLS_PER_HOUR)) {
+    abbruch(`${ZIEL_GRENZE} ist ${zielGrenze ?? "nicht genannt"}, soll über 0 und unter MAX_CALLS_PER_HOUR liegen`);
+  }
 }
 
 export function pruefeGrenzwerte(grenzwerte) {
@@ -33,6 +41,7 @@ export function pruefeGrenzwerte(grenzwerte) {
     const ist = grenzwerte?.[name];
     if (ist === undefined || ist !== soll) abbruch(`${name} ist ${ist ?? "nicht genannt"}, soll ${soll}`);
   }
+  pruefeZielGrenzeUnterStundenlimit(grenzwerte);
   for (const anbieter of ANBIETER) {
     const plaetze = grenzwerte[`${anbieter}_PLAETZE`];
     const reserve = grenzwerte[`${anbieter}_PLAETZE_RESERVE`];
