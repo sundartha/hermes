@@ -3,39 +3,39 @@ import assert from "node:assert/strict";
 import { bewerteAbschaltung } from "../../scripts/ausfallproben/proben/deploy-bei-anruf.mjs";
 
 const SCHWELLE = { beendetMs: 8000 };
-const FLUSH = "[shutdown] Signal SIGTERM\n[shutdown] Finaler Store-Flush abgeschlossen\n";
+const GESCHRIEBEN = "[shutdown] Signal SIGTERM\n[shutdown] Alle Schreibvorgänge abgeschlossen\n";
 
 const FAELLE = [
-  ["Exit 0, Flush-Zeile, 7000 ms: gut", { exitCode: 0, text: FLUSH, dauerMs: 7000 }, null],
-  ["Exit 0 genau an der Frist: gut", { exitCode: 0, text: FLUSH, dauerMs: 8000 }, null],
+  ["Exit 0, Abschlusszeile, 7000 ms: gut", { exitCode: 0, text: GESCHRIEBEN, dauerMs: 7000 }, null],
+  ["Exit 0 genau an der Frist: gut", { exitCode: 0, text: GESCHRIEBEN, dauerMs: 8000 }, null],
   [
     "eine Millisekunde nach der Frist: rot",
-    { exitCode: 0, text: FLUSH, dauerMs: 8001 },
+    { exitCode: 0, text: GESCHRIEBEN, dauerMs: 8001 },
     "Hermes beendete sich nicht binnen 8000 ms nach SIGTERM",
   ],
   [
     "nicht beendet: rot",
-    { exitCode: null, text: FLUSH, dauerMs: null },
+    { exitCode: null, text: GESCHRIEBEN, dauerMs: null },
     "Hermes beendete sich nicht binnen 8000 ms nach SIGTERM",
   ],
   [
     "Exit 1 (Gesamtfrist abgelaufen): rot",
-    { exitCode: 1, text: FLUSH, dauerMs: 8000 },
+    { exitCode: 1, text: GESCHRIEBEN, dauerMs: 8000 },
     "Hermes beendete sich nicht mit Exit 0",
   ],
   [
-    "Exit 0 ohne Flush-Zeile: rot",
+    "Exit 0 ohne Abschlusszeile: rot",
     { exitCode: 0, text: "[shutdown] Signal SIGTERM\n", dauerMs: 100 },
-    "Die Zeile mit dem abgeschlossenen Store-Flush fehlt",
+    "Die Zeile mit den abgeschlossenen Schreibvorgängen fehlt",
   ],
   [
-    "Flush fehlgeschlagen: rot",
+    "Schreibvorgang fehlgeschlagen: rot",
     {
       exitCode: 0,
-      text: "[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlust moeglich: x\n",
+      text: "[shutdown] Schreibvorgang FEHLGESCHLAGEN - Datenverlust moeglich: x\n",
       dauerMs: 100,
     },
-    "Die Zeile mit dem abgeschlossenen Store-Flush fehlt",
+    "Die Zeile mit den abgeschlossenen Schreibvorgängen fehlt",
   ],
 ];
 

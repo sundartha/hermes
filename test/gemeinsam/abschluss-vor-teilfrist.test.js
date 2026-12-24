@@ -3,13 +3,18 @@ import { test } from "node:test";
 
 import { makeGracefulShutdown, zaehleAbschluesse } from "../../src/abschalten.js";
 
-test("endet der laufende Abschluss vor der Teilfrist: keine Teilfrist-Zeile, Flush und exit(0)", async () => {
+test("endet der laufende Abschluss vor der Teilfrist: keine Teilfrist-Zeile, letztes Schreiben und exit(0)", async () => {
   const abschluesse = zaehleAbschluesse();
   const ereignisse = [];
   const logs = [];
   const stoppen = makeGracefulShutdown({
     httpServer: { close: () => {}, closeIdleConnections() {} },
-    store: { save: async () => ereignisse.push("flush"), drainFlushes: async () => {} },
+    store: {
+      schreibvorgaengeAbwarten: async (bis) => {
+        await bis;
+        ereignisse.push("geschrieben");
+      },
+    },
     config: { server: { shutdownDrainTimeoutMs: 10000 } },
     abschluesse,
     exit: (code) => ereignisse.push(`exit${code}`),
@@ -24,6 +29,6 @@ test("endet der laufende Abschluss vor der Teilfrist: keine Teilfrist-Zeile, Flu
   fertigstellen();
   await laufend;
   await fertig;
-  assert.deepEqual(ereignisse, ["flush", "exit0"]);
+  assert.deepEqual(ereignisse, ["geschrieben", "exit0"]);
   assert.ok(!logs.some((zeile) => zeile.includes("Abschlüsse")), logs.join("\n"));
 });

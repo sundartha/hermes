@@ -6,18 +6,14 @@ import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
 import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.js";
-import { GRENZE_GLEICHZEITIG, GRENZ_PLATZ_BEDARF, KUNDEN_GRENZEN } from "./arten.mjs";
+import { GRENZ_PLATZ_BEDARF, GRENZEN, INSTANZEN_MINDESTENS, KUNDEN_GRENZEN, vorabAnrufe } from "./arten.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch } from "./stress.mjs";
 
 const OHNE_WERT = "–";
-const INSTANZEN_MINDESTENS = 2;
 const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
 const ANBIETER = Object.freeze(["ELEVENLABS", "TELNYX"]);
-const GRENZEN = Object.freeze([
-  Object.freeze({ name: "gleichzeitig", grund: "gleichzeitig_limit", wert: AUSGEHEND_JE_KUNDE, ...GRENZE_GLEICHZEITIG }),
-]);
-const SPALTEN = Object.freeze(["Kunde", "Grenze", "Grenzwert", "Versuche", "zugelassen", "abgewiesen", "ohne klare Antwort", "angelegt", "Instanzen"]);
+const SPALTEN = Object.freeze(["Kunde", "Grenze", "Grenzwert", "Versuche", "zugelassen", "abgewiesen", "Dubletten", "ohne klare Antwort", "angelegt", "Instanzen"]);
 
 function produktionsWerte() {
   const einstellungen = parse(readFileSync(BLUEPRINT, "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
@@ -55,6 +51,14 @@ function jeGrund(belege) {
 
 const alsText = (anzahl) => [...anzahl].map(([grund, menge]) => `${grund} ${menge}`).join(", ") || OHNE_WERT;
 
+function mitWerten(grenzwerte) {
+  return GRENZEN.map((grenze) => ({
+    ...grenze,
+    wert: grenze.einstellung === undefined ? AUSGEHEND_JE_KUNDE : grenzwerte[grenze.einstellung],
+    vorab: vorabAnrufe(grenze, grenzwerte),
+  }));
+}
+
 function zaehleKunde(grenze, kunde, belege) {
   const eigene = belege.filter((beleg) => beleg.kunde === kunde);
   const versuche = eigene.filter((beleg) => beleg.ausgang !== undefined);
@@ -62,32 +66,46 @@ function zaehleKunde(grenze, kunde, belege) {
   return {
     grenze,
     kunde,
+    belege: versuche,
     versuche: versuche.length,
     zugelassen: mit("zugelassen").length,
     abgewiesen: jeGrund(mit("abgewiesen")),
+    dubletten: mit("dublette").length,
     offen: mit("offen").length,
-    instanzNamen: versuche.map((beleg) => beleg.instanz).filter(Boolean),
+    instanzNamen: versuche.filter((beleg) => beleg.runde > 0).map((beleg) => beleg.instanz).filter(Boolean),
     angelegt: eigene.find((beleg) => beleg.angelegt !== undefined)?.angelegt,
   };
 }
 
-function haeltGrenze({ grenze, versuche, zugelassen, abgewiesen, angelegt }) {
+function haeltRunde(grenze, belege, { versuche, zugelassen }) {
+  const neue = belege.filter((beleg) => beleg.ausgang === "zugelassen").map((beleg) => beleg.anruf);
+  const abgewiesen = (beleg) => beleg.ausgang === "abgewiesen" && beleg.grund === grenze.grund;
+  const dubletteDesNeuen = (beleg) => grenze.eineNummer === true && beleg.ausgang === "dublette" && neue.includes(beleg.anruf);
   return (
-    versuche === grenze.versuche &&
-    zugelassen === grenze.wert &&
-    abgewiesen.get(grenze.grund) === grenze.versuche - grenze.wert &&
+    belege.length === versuche &&
+    neue.length === zugelassen &&
+    belege.every((beleg) => beleg.ausgang === "zugelassen" || abgewiesen(beleg) || dubletteDesNeuen(beleg))
+  );
+}
+
+function haeltGrenze({ grenze, belege, zugelassen, angelegt }) {
+  const inRunde = (runde) => belege.filter((beleg) => beleg.runde === runde);
+  const stoesse = [...Array(grenze.stoesse).keys()].map((stoss) => stoss + 1);
+  return (
+    haeltRunde(grenze, inRunde(0), { versuche: grenze.vorab, zugelassen: grenze.vorab }) &&
+    stoesse.every((runde) => haeltRunde(grenze, inRunde(runde), { versuche: grenze.versuche, zugelassen: runde === 1 ? grenze.wert - grenze.vorab : 0 })) &&
     angelegt === zugelassen
   );
 }
 
-function instanzenJeGrenze(kunden) {
+function instanzenJeGrenze(grenzen, kunden) {
   return new Map(
-    GRENZEN.map((grenze) => [grenze, new Set(kunden.filter((kunde) => kunde.grenze === grenze).flatMap((kunde) => kunde.instanzNamen)).size]),
+    grenzen.map((grenze) => [grenze, new Set(kunden.filter((kunde) => kunde.grenze === grenze).flatMap((kunde) => kunde.instanzNamen)).size]),
   );
 }
 
-function zeile({ grenze, kunde, versuche, zugelassen, abgewiesen, offen, angelegt }, instanzen) {
-  return `| ${[kunde, grenze.name, grenze.wert, versuche, zugelassen, alsText(abgewiesen), offen, angelegt ?? OHNE_WERT, instanzen.get(grenze)].join(" | ")} |`;
+function zeile({ grenze, kunde, versuche, zugelassen, abgewiesen, dubletten, offen, angelegt }, instanzen) {
+  return `| ${[kunde, grenze.name, grenze.wert, versuche, zugelassen, alsText(abgewiesen), dubletten, offen, angelegt ?? OHNE_WERT, instanzen.get(grenze)].join(" | ")} |`;
 }
 
 function werteTabelle(grenzwerte) {
@@ -110,15 +128,16 @@ function bericht({ kunden, instanzen, normale, grenzwerte }) {
 
 export function bewerteGrenzen(ergebnis, grenzwerte) {
   const belege = ergebnis.grenzBelege ?? [];
-  const kunden = GRENZEN.flatMap((grenze) =>
+  const grenzen = mitWerten(grenzwerte);
+  const kunden = grenzen.flatMap((grenze) =>
     [...Array(grenze.kunden).keys()].map((nummer) => zaehleKunde(grenze, `${grenze.szenario}-${nummer}`, belege)),
   );
   const normale = jeGrund(belege.filter((beleg) => beleg.gruppe === "normal" && KUNDEN_GRENZEN.includes(beleg.grund)));
-  const instanzen = instanzenJeGrenze(kunden);
+  const instanzen = instanzenJeGrenze(grenzen, kunden);
   const gruende = [
     ...bewerteLauf(ergebnis).gruende,
     ...kunden.filter((kunde) => !haeltGrenze(kunde)).map(({ grenze, kunde }) => `${grenze.grund}:${kunde}`),
-    ...GRENZEN.filter((grenze) => instanzen.get(grenze) < INSTANZEN_MINDESTENS).map(({ grund }) => `${grund}:nur_eine_instanz`),
+    ...grenzen.filter((grenze) => instanzen.get(grenze) < INSTANZEN_MINDESTENS).map(({ grund }) => `${grund}:nur_eine_instanz`),
     ...[...normale.keys()].map((grund) => `normaler_kunde_abgewiesen:${grund}`),
   ];
   return { ergebnis, urteil: { gruen: gruende.length === 0, gruende }, grenzBericht: bericht({ kunden, instanzen, normale, grenzwerte }) };
