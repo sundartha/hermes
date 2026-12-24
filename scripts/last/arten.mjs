@@ -1,6 +1,8 @@
 export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
+export const GRENZE_GLEICHZEITIG = Object.freeze({ szenario: "grenze_gleichzeitig", kunden: 3, versuche: 10, gespraechMs: 60_000 });
+export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
 export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
@@ -14,6 +16,9 @@ const NEUKUNDEN_ANZAHL = 200;
 const NEUKUNDEN_START = "5m";
 const JE_MINUTE = "1m";
 const AUSLAUF = "10m";
+const ART_GRENZEN = "grenzen";
+const GRENZ_START = "5m";
+const GRENZ_HOECHSTDAUER = "25m";
 const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
@@ -24,10 +29,12 @@ const KONSTANT = Object.freeze({
   last: { rate: 4, duration: "30m" },
   dauer: { rate: 4, duration: "120m" },
   ausfall: { rate: 4, duration: "35m" },
+  grenzen: { rate: 4, duration: "30m" },
 });
 
 const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
+  grenzen: Object.freeze({ grenzen: true }),
 });
 
 const MINUTE_MS = 60_000;
@@ -154,6 +161,17 @@ export function kundenSzenarien(art, rate) {
       startTime: NEUKUNDEN_START,
       gracefulStop: auslauf,
       exec: NEUKUNDEN,
+    };
+  }
+  if (name === ART_GRENZEN) {
+    szenarien[GRENZE_GLEICHZEITIG.szenario] = {
+      executor: "per-vu-iterations",
+      vus: GRENZE_GLEICHZEITIG.kunden,
+      iterations: 1,
+      startTime: GRENZ_START,
+      maxDuration: GRENZ_HOECHSTDAUER,
+      gracefulStop: auslauf,
+      exec: "grenzeGleichzeitig",
     };
   }
   return szenarien;

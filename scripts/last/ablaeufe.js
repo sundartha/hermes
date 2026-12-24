@@ -3,8 +3,9 @@ import exec from "k6/execution";
 import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
-import { kundenSzenarien } from "./arten.mjs";
-import { baueErgebnis, CI_ROUTEN, fehlerZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
+import { GRENZE_GLEICHZEITIG, KUNDEN_GRENZEN, kundenSzenarien } from "./arten.mjs";
+import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
+import { ueberGleichzeitig } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
 import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
 
@@ -48,7 +49,7 @@ const SZENARIEN = {
 
 const szenarien = konfig.bestand ? { bestand: szenarioFuer(konfig.bestand) } : konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
 
-export const options = { scenarios: szenarien };
+export const options = { scenarios: szenarien, batchPerHost: GRENZE_GLEICHZEITIG.versuche };
 
 export function setup() {
   ablaufFehler.add(0);
@@ -58,12 +59,12 @@ export function setup() {
   rueckfragen.add(0);
 }
 
-function senden({ route, methode = "POST", url, koerper = null, kopf, erwartet }) {
-  const antwort = http.request(methode, url, koerper, {
-    headers: kopf,
-    redirects: 0,
-    responseCallback: http.expectedStatuses(...[erwartet].flat()),
-  });
+function anfrageAus({ methode = "POST", url, koerper = null, kopf, erwartet }) {
+  return [methode, url, koerper, { headers: kopf, redirects: 0, responseCallback: http.expectedStatuses(...[erwartet].flat()) }];
+}
+
+function senden({ route, ...anfrage }) {
+  const antwort = http.request(...anfrageAus(anfrage));
   if (route !== undefined) routen[route].add(antwort.timings.duration);
   return antwort;
 }
@@ -79,11 +80,15 @@ function leseRpc(antwort) {
   }
 }
 
-function mcp({ route, ziel, token, nachricht }) {
+function mcpAnfrage({ ziel, token, nachricht }) {
   const kopf = { ...JSON_KOPF, Accept: "application/json, text/event-stream" };
   if (token) kopf.Authorization = `Bearer ${token}`;
   const erwartet = token ? HTTP_OK : HTTP_UNAUTHORIZED;
-  return senden({ route, url: `${ziel}/mcp`, koerper: JSON.stringify(nachricht), kopf, erwartet });
+  return { url: `${ziel}/mcp`, koerper: JSON.stringify(nachricht), kopf, erwartet };
+}
+
+function mcp({ route, ...aufruf }) {
+  return senden({ route, ...mcpAnfrage(aufruf) });
 }
 
 function meldeFehler(route, text) {
@@ -105,11 +110,34 @@ function istBegrenzerAblehnung(ergebnis) {
   return Boolean(ergebnis?.isError && konfig.ablehnungstexte?.includes(ergebnis.content?.[0]?.text));
 }
 
-function werkzeugAntwort({ route, ziel, token, name, argumente }) {
-  const nachricht = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } };
-  const antwort = mcp({ route, ziel, token, nachricht });
+function werkzeugNachricht(name, argumente) {
+  return { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } };
+}
+
+function leseWerkzeug(antwort) {
   const rpc = antwort.status === HTTP_OK ? leseRpc(antwort) : null;
-  const ergebnis = rpc ? rpc.result : null;
+  return rpc ? rpc.result : null;
+}
+
+function ablehnungsGrund(ergebnis) {
+  if (!ergebnis?.isError) return undefined;
+  const text = ergebnis.content?.[0]?.text;
+  return konfig.grundTexte?.[text];
+}
+
+function werkzeugeGleichzeitig({ ziel, token, name, argumenteListe }) {
+  const anfragen = argumenteListe.map((argumente) => anfrageAus(mcpAnfrage({ ziel, token, nachricht: werkzeugNachricht(name, argumente) })));
+  return http.batch(anfragen).map((antwort) => {
+    const ergebnis = leseWerkzeug(antwort);
+    return { ergebnis, grund: ablehnungsGrund(ergebnis), fehlertext: werkzeugFehlertext(antwort, ergebnis) };
+  });
+}
+
+function werkzeugAntwort({ route, ziel, token, name, argumente }) {
+  const antwort = mcp({ route, ziel, token, nachricht: werkzeugNachricht(name, argumente) });
+  const ergebnis = leseWerkzeug(antwort);
+  const grund = ablehnungsGrund(ergebnis);
+  if (KUNDEN_GRENZEN.includes(grund)) meldeBeleg(grenzZeile({ gruppe: "normal", ausgang: "abgewiesen", grund }));
   if (istBegrenzerAblehnung(ergebnis)) {
     abgelehnt.add(1);
     return { offen: false };
@@ -213,7 +241,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
+  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
 }
 
 export function kunde() {
@@ -230,6 +258,10 @@ export function bestandskunde() {
 
 export function neukunden() {
   neukunde(alsKunde());
+}
+
+export function grenzeGleichzeitig() {
+  ueberGleichzeitig(alsKunde());
 }
 
 export function handleSummary(daten) {
