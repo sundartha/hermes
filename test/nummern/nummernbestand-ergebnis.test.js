@@ -145,7 +145,7 @@ async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, sperre } 
     const antwort = await postJson(`${basis}/api/onboard`, { tenantId: MANDANT });
     return { status: antwort.status, text: await antwort.text() };
   });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   const [mandant] = (await db.query("SELECT number_provision_skip_reason AS vermerk FROM tenant WHERE id = $1", [MANDANT])).rows;
   return { status, text, nummern: await nummernIn(db), vermerk: mandant?.vermerk ?? null, pruefprotokoll };
 }

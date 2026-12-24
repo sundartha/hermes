@@ -60,7 +60,7 @@ test("AL-P13-PG1: consults UND ein nach dem Create mutiertes context ueberleben 
 test("AL-P13-PG2: ohne Consult bleibt die Spalte NULL und hydriert als null", async () => {
   const { store, runner } = await makePgTestStore();
   const call = store.createCall(newCall());
-  await store.save();
+  await store.persistCall(call.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(call.id)).consults, null, "NULL -> null (json-Parity)");

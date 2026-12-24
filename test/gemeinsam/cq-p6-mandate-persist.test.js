@@ -37,13 +37,12 @@ test("PM1: mandate round-trippt ueber Re-Hydrierung (JSONB-Spalte + rowToCall)",
   const created = store.createCall(newCall({ mandate: MANDATE }));
   await store.persistCall(created.id);
   assert.deepEqual((await store.leseCall(created.id)).mandate, MANDATE, "nach dem Anlegen in der Zeile sichtbar");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.deepEqual(
     (await reopened.leseCall(created.id)).mandate,
     MANDATE,
-    "mandate ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
+    "mandate ueberlebt den Reopen (Spalte beim Schreiben und Lesen gemappt)",
   );
 });
 
@@ -51,7 +50,7 @@ test("PM2: ohne mandate -> null, round-trippt als null", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   assert.equal(created.mandate, null, "createCall ohne mandate -> null");
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(created.id)).mandate, null, "NULL -> null (json-Parity)");

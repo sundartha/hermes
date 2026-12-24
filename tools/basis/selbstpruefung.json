@@ -215,7 +215,6 @@
     "test/pglite-helfer.js",
     "test/posteingang/aktionspunkte-per-sql.test.js",
     "test/posteingang/aufbewahrung-loeschung-per-sql.test.js",
-    "test/posteingang/flush-loescht-nicht.test.js",
     "test/posteingang/lesen-per-sql.test.js",
     "test/rueckfrage/al-p13-consult-channel.test.js",
     "test/rueckfrage/el-consult-neustart.test.js",

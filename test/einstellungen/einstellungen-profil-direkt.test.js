@@ -3,14 +3,8 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const HTTP_OK = 200;
 const FREMDER_KONTEXT = "t_fremd";
-const BESTAETIGUNG_FRIST_MS = 2_000;
 const STANDARD_ANRUFE_JE_STUNDE = 0;
 const db = { aktuell: null };
 const gemeinsam = { query: (text, werte) => db.aktuell.query(text, werte), exec: (sql) => db.aktuell.exec(sql) };
@@ -27,29 +21,9 @@ function runnerFuer(vorQuery = () => {}) {
   return { withClient: (fn) => fn(client) };
 }
 
-function schreibreiheSperrbar(innerer) {
-  let freigeben;
-  let erreicht;
-  const tor = new Promise((weiter) => (freigeben = weiter));
-  const angekommen = new Promise((weiter) => (erreicht = weiter));
-  const sperre = { an: false, freigeben, angekommen };
-  const runner = {
-    withClient: async (fn) => {
-      if (sperre.an) {
-        sperre.an = false;
-        erreicht();
-        await tor;
-      }
-      return innerer.withClient(fn);
-    },
-  };
-  return { runner, sperre };
-}
-
 async function instanz(runner) {
   const speicher = makePgStoreMitSperre(runner);
   await speicher.init();
-  await speicher.drainFlushes();
   return speicher;
 }
 
@@ -93,46 +67,6 @@ async function zweiInstanzen() {
   return { ...kunde, a, b };
 }
 
-function binnenFrist(versprechen, was) {
-  const signal = AbortSignal.timeout(BESTAETIGUNG_FRIST_MS);
-  const ablauf = new Promise((_, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new Error(`${was}: nach ${BESTAETIGUNG_FRIST_MS} ms nicht bestätigt`)));
-  });
-  return Promise.race([Promise.resolve(versprechen), ablauf]);
-}
-
-async function portal(store, runner, { tenant, sub }) {
-  return starteSelfServiceApp({
-    store,
-    runner,
-    secret: WEB_SITZUNGS_GEHEIMNIS,
-    sub,
-    tenantId: tenant,
-    email: `${sub}@kunde.de`,
-    aktiv: true,
-    audit: () => {},
-    config: withConfigNamespaces({ paymentEnabled: false, publicUrl: "https://agent.test" }),
-    billing: {},
-    provision: async () => {},
-  });
-}
-
-async function mitHaengenderSchreibreihe(arbeit) {
-  const kunde = await neuerKunde();
-  const { runner, sperre } = schreibreiheSperrbar(runnerFuer());
-  const a = await instanz(runner);
-  sperre.an = true;
-  const haengt = a.save();
-  await sperre.angekommen;
-  try {
-    return await arbeit({ ...kunde, a, runner });
-  } finally {
-    sperre.freigeben();
-    await haengt;
-    await a.drainFlushes();
-  }
-}
-
 test("Kriterium 1: setzt A über die Fassade ein Profil, liefert B beim nächsten Lesen ohne Neustart das Profil von A", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   const bereicheB = speicherBereiche(b);
@@ -165,8 +99,6 @@ test("Kriterium 4 (Schutz): A setzt den Agentennamen, B zugleich allowSummaries 
     a.updateSettings(tenant, { agentName: "Iris" }),
     b.updateSettings(tenant, { allowSummaries: false }),
   ]);
-  await a.drainFlushes();
-  await b.drainFlushes();
 
   const zeile = await einstellungenZeile(tenant);
   assert.equal(zeile.agent_name, "Iris");
@@ -177,46 +109,8 @@ test("Kriterium 4 (Schutz): A setzt im Profil maxCallsPerHour, B zugleich allowC
   const { a, b, tenant } = await zweiInstanzen();
 
   await Promise.all([a.setProfile(tenant, { maxCallsPerHour: 3 }), b.setProfile(tenant, { allowConsult: true })]);
-  await a.drainFlushes();
-  await b.drainFlushes();
 
   assert.deepEqual(await profilZeile(tenant), { maxCallsPerHour: 3, allowConsult: true });
-});
-
-test("Kriterium 5a: hängt die gemeinsame Schreibreihe, sind Einstellungen und Profil bei der Rückkehr trotzdem in der Datenbank", async () => {
-  await mitHaengenderSchreibreihe(async ({ a, tenant }) => {
-    await binnenFrist(a.updateSettings(tenant, { agentName: "Iris" }), "updateSettings");
-    await binnenFrist(a.setProfile(tenant, { allowConsult: true }), "setProfile");
-
-    assert.equal((await einstellungenZeile(tenant)).agent_name, "Iris", "Einstellung ist bestätigt");
-    assert.deepEqual(await profilZeile(tenant), { allowConsult: true }, "Profil ist bestätigt");
-    const profil = await binnenFrist(speicherBereiche(a).einstellungen.resolveProfile(tenant), "resolveProfile");
-    assert.equal(profil.allowConsult, true);
-
-    assert.equal(await binnenFrist(a.deleteProfile(tenant), "deleteProfile"), true);
-    assert.equal(await profilZeile(tenant), null, "Löschen ist bestätigt");
-  });
-});
-
-test("Kriterium 5a: hängt die gemeinsame Schreibreihe, speichert das Portal Einstellungen und liest sie sofort wieder", async () => {
-  await mitHaengenderSchreibreihe(async ({ a, runner, tenant, sub }) => {
-    const app = await portal(a, runner, { tenant, sub });
-    try {
-      const gesendet = await abrufMitFrist(`${app.base}/api/self-service/settings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: app.cookie },
-        body: JSON.stringify({ agentName: "Iris" }),
-      });
-      assert.equal(gesendet.status, HTTP_OK);
-      assert.equal((await gesendet.json()).agentName, "Iris");
-
-      const kunde = await binnenFrist(speicherBereiche(a).mandant.kunde(tenant), "kunde lesen");
-      assert.equal(kunde.settings.agentName, "Iris");
-    } finally {
-      await app.close();
-    }
-    assert.equal((await einstellungenZeile(tenant)).agent_name, "Iris");
-  });
 });
 
 test("Kriterium 5b: ändert jemand das Profil direkt per SQL, liefert dieselbe Instanz beim nächsten Lesen das neue Profil", async () => {
@@ -259,7 +153,6 @@ for (const { name, vorher, schreiben, pruefen } of SCHREIBWEGE) {
   test(`Kriterium 7: das Schreiben von ${name} ist bei der Rückkehr bestätigt und lässt den Kontext der Verbindung unverändert`, async () => {
     const { a, tenant } = await zweiInstanzen();
     await vorher?.(a, tenant);
-    await a.drainFlushes();
     await alsMandant(FREMDER_KONTEXT);
 
     await schreiben(a, tenant);

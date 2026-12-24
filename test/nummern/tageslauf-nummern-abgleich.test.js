@@ -146,7 +146,6 @@ async function hermesStarten(t, { aufbau = async () => {}, kundenzustaende = {} 
   await aufbau(db);
   await store.init();
   for (const [tenantId, zustand] of Object.entries(kundenzustaende)) await store.setTenantSubscription(tenantId, { dauerhaft: true, zustand });
-  await store.drainFlushes();
   const { orchestrator, cfg } = orchestratorAufSpeicher(store);
   const plaene = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
@@ -174,7 +173,7 @@ async function hermesStarten(t, { aufbau = async () => {}, kundenzustaende = {} 
     await imTageslauf.run(true, () => plan.lauf.lauf().catch(plan.lauf.beiFehler));
     await orchestrator.runProvisioningDrainExclusive();
     await orchestrator.runProvisioningDrainExclusive();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
   };
   return { store, db, log, planVon, tageslauf };
 }

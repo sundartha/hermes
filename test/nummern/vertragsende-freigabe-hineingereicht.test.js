@@ -65,7 +65,6 @@ async function hermesStarten(t, nummern, zustand = KUNDENZUSTAND.BEENDET) {
   await zeitplaeneAnmelden();
   await store.setTenantSubscription(KUNDE, { dauerhaft: true, zustand });
   await store.setContractEndCleanupPending(KUNDE, { numberReleasePending: true });
-  await store.drainFlushes();
   const planVon = (name) => plaene.find((eintrag) => eintrag.name === name);
   return {
     log,

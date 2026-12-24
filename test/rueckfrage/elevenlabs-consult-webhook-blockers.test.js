@@ -113,13 +113,12 @@ const newCall = (over = {}) => ({
   ...over,
 });
 
-test("EL-CONSULT BL-1b: die ElevenLabs-Kennung ueberlebt Schreiben und Wiederlesen im pg-Store (Spalte + Flush + rowToCall)", async () => {
+test("EL-CONSULT BL-1b: die ElevenLabs-Kennung ueberlebt Schreiben und Wiederlesen im pg-Store (Spalte + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   assert.equal(created.elevenlabsConversationId, null, "pg-Call-Default: null, nie undefined");
 
   await store.recordElevenlabsConversationId(created.id, "conv_el_pg");
-  await store.save();
 
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -136,7 +135,6 @@ test("EL-CONSULT BL-1c: eine zweite ElevenLabs-Kennung aendert im pg-Store weder
   await store.recordElevenlabsConversationId(created.id, "conv_el_pg_erste");
   await store.recordElevenlabsConversationId(created.id, "conv_el_pg_zweite");
   assert.equal((await store.leseCall(created.id)).elevenlabsConversationId, "conv_el_pg_erste");
-  await store.save();
 
   const reopened = makePgStore(runner);
   await reopened.init();

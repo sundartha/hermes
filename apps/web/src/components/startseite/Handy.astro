@@ -1,0 +1,9 @@
+---
+// Fassung "handy" der Startseite. Sichtbar nur im passenden @media-Block (styles/startseite/fassungen.css);
+// scripts/startseite/fassung.js lädt das Modul erst, wenn dieser Behälter sichtbar ist.
+import Geschichte from "./Geschichte.astro";
+---
+
+<div data-fassung="handy">
+  <Geschichte fassung="handy" />
+</div>

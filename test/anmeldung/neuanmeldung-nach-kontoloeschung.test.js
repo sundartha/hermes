@@ -192,7 +192,7 @@ async function datenDesNeuenMandanten(db, tenantId) {
   return daten;
 }
 
-test("K9: nach der Löschung meldet sich dieselbe E-Mail-Adresse mit neuer WorkOS-Kennung an und bekommt ein leeres, neues, gesperrtes Konto; der alte Mandant kommt auch durch save() nicht zurück", async () => {
+test("K9: nach der Löschung meldet sich dieselbe E-Mail-Adresse mit neuer WorkOS-Kennung an und bekommt ein leeres, neues, gesperrtes Konto", async () => {
   const anbieter = anbieterAttrappe();
   await withStripeStub(anbieter.fetch, async () => {
     stelleUhr(START);
@@ -228,10 +228,6 @@ test("K9: nach der Löschung meldet sich dieselbe E-Mail-Adresse mit neuer WorkO
         { tenant: [{ status: "suspended", suspended_at: null, abo_zustand: null, stripe_customer_id: null }], call: [], number: [], profile: [] },
         "der neue Mandant ist gesperrt bis zum Abo, ohne Anrufe, Nummer, Profil, Sperrbeginn, Abo-Zustand und Stripe-Kunden",
       );
-
-      await store.save();
-      await store.drainFlushes();
-      assert.deepEqual(await spurenDesAltenMandanten(db), KEINE_SPUREN, "ein späteres save() der löschenden Instanz schreibt den alten Mandanten, seine Nummer und Anrufe nicht zurück");
     } finally {
       await hermes.schliessen();
     }

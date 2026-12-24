@@ -20,7 +20,6 @@ async function anrufDerInstanzA() {
   const { store: a, db, runner } = await makePgTestStore();
   const call = eingehend(a, "Rueckruf");
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { a, db, runner, call };
 }
 
@@ -33,10 +32,9 @@ async function weitereInstanz(runner) {
 const markenVon = async (db, callId) =>
   (await db.query(`SELECT inbox_entry_at, inbox_seen_at FROM call WHERE id = $1`, [callId])).rows[0];
 
-async function speichere(store) {
-  await store.save();
-  await store.drainFlushes();
-}
+const ZUSAMMENFASSUNG_VON_A = { summary: "Rueckruf vereinbart", objectiveAchieved: true, result: null, actionItems: [] };
+
+const schreibeZusammenfassung = (store, callId) => store.zusammenfassungAbschliessen(callId, ZUSAMMENFASSUNG_VON_A);
 
 test("6759 K3: der Posteingang liefert keinen Anruf ohne Zeile und zaehlt ihn nicht als Rest", async (t) => {
   t.mock.method(console, "error", () => {});
@@ -53,27 +51,24 @@ test("6759 K3: der Posteingang liefert keinen Anruf ohne Zeile und zaehlt ihn ni
   }
 });
 
-test("6759 K1: ruft Instanz B den Posteingang ab, setzt das Speichern von A die Gesehen-Marke nicht zurueck", async () => {
+test("6759 K1: ruft Instanz B den Posteingang ab, setzt die Zusammenfassung von A die Gesehen-Marke nicht zurueck", async () => {
   const { a, db, runner, call } = await anrufDerInstanzA();
   await a.markInboxEntry(call.id, true);
   const b = await weitereInstanz(runner);
   assert.equal((await abrufen(b)).marked, 1);
-  await b.drainFlushes();
   const nachAbruf = await markenVon(db, call.id);
-  call.objectiveAchieved = "yes";
-  await speichere(a);
+  await schreibeZusammenfassung(a, call.id);
   assert.deepEqual(await markenVon(db, call.id), nachAbruf);
   assert.deepEqual(await abrufen(a), { entries: [], remaining: 0, marked: 0 });
 });
 
-test("6759 K1: markiert Instanz B den Anruf fuer den Posteingang, setzt das Speichern von A die Marke nicht zurueck", async () => {
+test("6759 K1: markiert Instanz B den Anruf fuer den Posteingang, setzt die Zusammenfassung von A die Marke nicht zurueck", async () => {
   const { a, db, runner, call } = await anrufDerInstanzA();
   const b = await weitereInstanz(runner);
   await b.markInboxEntry(call.id, true);
   const nachMarke = await markenVon(db, call.id);
   assert.match(nachMarke.inbox_entry_at, /^\d{4}-\d\d-\d\dT/);
-  call.objectiveAchieved = "yes";
-  await speichere(a);
+  await schreibeZusammenfassung(a, call.id);
   assert.deepEqual(await markenVon(db, call.id), nachMarke);
   assert.deepEqual(kennungen(await abrufen(a)), [call.id]);
 });

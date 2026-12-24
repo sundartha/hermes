@@ -42,7 +42,7 @@ test("Call-Spalten (fromActualE164/fromSource) ueberleben einen echten Reopen", 
     tenantId: BOOTSTRAP,
   });
   await store.recordActualSender(call.id, { e164: "+18643028341", source: FROM_SOURCE.TENANT_DID });
-  await store.save();
+  await store.schreibvorgaengeAbwarten();
 
   const reopened = await reopen(runner);
   const gespeichert = await reopened.leseCall(call.id);
@@ -71,7 +71,7 @@ test("Bestandszeile ohne gesetzte Werte hydriert als null (kein Backfill, kein u
   });
   const number = { id: "num_pg_test2", tenantId: "t_pg_test2", status: "active", e164: "+15005559999", providerNumberId: "ext_2" };
   await legeNummernAn(db, { numbers: [number] });
-  await store.save();
+  await store.schreibvorgaengeAbwarten();
 
   const reopened = await reopen(runner);
   const gespeicherterCall = await reopened.leseCall(call.id);

@@ -63,7 +63,6 @@ async function pgOpeningLookupRoundtrip() {
   const created = store.createCall(newCall({ openingLine: OPENING_LINE_FIXTURE }));
   const seq = await store.recordCallLookup(created.id, LOOKUP_QUERY_FIXTURE);
   await store.finishCallLookup(created.id, seq, { ok: true, factCount: FIXTURE_FAKTEN, dauerMs: 812 });
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   const call = await reopened.leseCall(created.id);
@@ -91,7 +90,6 @@ async function pgCostProfileRoundtrip() {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.recordCostProfile(created.id, COST_PROFILE_FIXTURE);
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   return (await reopened.leseCall(created.id)).costProfile;
@@ -125,7 +123,6 @@ async function pgCostEvidenceRoundtrip() {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.recordCallCostEvidence({ callId: created.id, ...EVIDENCE_FIXTURE });
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   return reopened.callCostEvidence(created.id);
@@ -147,7 +144,6 @@ test("callCostEvidence: NULL-Felder hydrieren auf null, nie auf undefined", asyn
   const { store } = await makePgTestStore();
   const pgCreated = store.createCall(newCall());
   await store.recordCallCostEvidence({ callId: pgCreated.id, traeger: "ai_token", reife: "erwartet" });
-  await store.save();
   const [pgZeile] = await store.callCostEvidence(pgCreated.id);
   for (const feld of [
     "betragMikroCents",

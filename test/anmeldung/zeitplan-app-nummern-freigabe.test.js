@@ -173,7 +173,6 @@ async function kundeMitBeendetemVertrag({ store, db }) {
   await store.init();
   await store.setTenantSubscription(KUNDE, { dauerhaft: true, zustand: "beendet" });
   await store.setContractEndCleanupPending(KUNDE, { numberReleasePending: true });
-  await store.drainFlushes();
 }
 
 async function kundeMitLaufendemAbo({ store, db, runner }) {
