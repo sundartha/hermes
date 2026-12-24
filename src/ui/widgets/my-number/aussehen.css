@@ -1,5 +1,5 @@
-  .nummer{margin:24px 0 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px;font-family:var(--font-serif);font-size:58px;line-height:64px;letter-spacing:-0.01em}
-  .nummer span{display:inline-block;overflow:hidden;height:64px}
+  .nummer{margin:24px 0 0;display:flex;flex-wrap:nowrap;align-items:baseline;gap:0 14px;font-family:var(--font-serif);font-size:58px;line-height:64px;letter-spacing:-0.01em}
+  .nummer span{flex:none;display:inline-block;overflow:hidden;height:64px}
   .nummer span:first-child{color:var(--fg2)}
   @keyframes lift{from{transform:translateY(105%)}to{transform:none}}
   .nummer i{display:inline-block;font-style:normal;animation:lift .9s cubic-bezier(.22,1,.36,1) both}
