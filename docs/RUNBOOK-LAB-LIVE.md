@@ -298,8 +298,14 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
 
 1. Anlegen. Das zeigt nur den Plan und wendet nichts an:
    `render blueprints create --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
-2. Den Plan lesen. Er darf keinen neuen Dienst, keine neue Datenbank und keine
-   geaenderte Variable zeigen. Sonst nicht freigeben.
+2. Den Plan lesen. Zeigt er einen neuen Dienst, eine neue Datenbank oder
+   irgendeine Aenderung an einem bestehenden Dienst oder der Datenbank, nicht
+   freigeben, sondern klaeren: `adopt` gleicht Bestehendes an die Datei an
+   (https://render.com/docs/infrastructure-as-code). Einzige bekannte Ausnahme
+   ist die Cache-Regel fuer das Hero-Video bei `hermes-web`: Sie steht in
+   `render.yaml`, `sundartha.com` lieferte sie am 2026-12-24 nicht aus, und das
+   Verbinden kann sie einschalten. Das ist unschaedlich, weil der Dateiname
+   versioniert ist.
 3. Nachsehen, ob es `~/.render/state/manual-env-vars/<Blueprint-ID>.json` gibt.
    Verlangt der Plan Werte von Hand, legt `create` diese Datei mit leeren Werten
    an, und `approve` uebernimmt leere Werte als leeren Text. Bei bestehenden
@@ -308,7 +314,12 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
 4. Freigeben: `render blueprints approve <Blueprint-ID>`. Erst das wendet den
    Plan an. Es kann Dienste neu ausliefern und zaehlt wie ein Ausrollen: vorher
    gelten die Bedingungen aus "Ablauf", Schritt 4 und 5, und ein laufender Anruf
-   kann gekappt werden.
+   kann gekappt werden. Einen Commit kann man dabei nicht waehlen, und welchen
+   Render ausliefert, sagt die gelesene Doku nicht. Deshalb direkt vor der
+   Freigabe pruefen: Die Spitze von `master` ist der Commit mit dem gruenen
+   Handstart-Lauf von `staging`. Sonst nicht freigeben.
+5. Danach mit `/healthz` pruefen, welcher Commit in der Produktion laeuft. Ist es
+   ein anderer als der gepruefte, gilt "Ablauf", Schritt 6 (Rollback).
 
 Ein Plan, der nicht innerhalb von 24 Stunden freigegeben wird, verfaellt.
 
