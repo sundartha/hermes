@@ -133,11 +133,13 @@ test("Ausfallfenster zaehlt Versuche, Erfolge, Fehler und betroffene Tenants", (
 
 test("Ausfallfenster: Grenzen des Zeitfensters und ausgeschlossene Anrufe", () => {
   const fehler = { failureReason: "failed" };
-  const drin = [anruf({ ...fehler, endedAt: vor(FENSTER) }), anruf({ ...fehler, endedAt: vor(0) })];
-  assert.equal(fensterVon(drin).versuche, 2);
+  for (const abstand of [FENSTER, 0, -1, -FENSTER]) {
+    const drin = [anruf({ ...fehler, endedAt: vor(abstand) })];
+    assert.deepEqual(fensterVon(drin), { fehler: 1, versuche: 1, erfolge: 0, tenants: 1 }, `Ende ${abstand} ms vor dem eigenen zaehlt mit`);
+  }
   const draussen = [
     anruf({ ...fehler, endedAt: vor(FENSTER + 1) }),
-    anruf({ ...fehler, endedAt: vor(-1) }),
+    anruf({ ...fehler, endedAt: vor(-(FENSTER + 1)) }),
     anruf({ ...fehler, endedAt: undefined }),
     anruf({ ...fehler, endedAt: "kein-datum" }),
     anruf({ ...fehler, direction: "inbound" }),

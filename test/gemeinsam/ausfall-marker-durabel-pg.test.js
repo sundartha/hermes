@@ -54,13 +54,13 @@ test("N2: KEIN ZWEITER ALARM NACH DEM AUFWACHEN (die eigentliche PM-23-Aussage)"
   assert.equal(nachEntprellfrist.urteil, OUTAGE_VERDICT.ALERT);
 });
 
-test("N3: NEGATIV-KONTROLLE der Mechanik - ohne save()/reopen() gibt es keinen Marker", async () => {
+test("N3: ohne gespeicherten Marker loest eine erreichte Schwelle sofort Alarm aus", async () => {
   const { store } = await makePgTestStore();
   const marker = await speicherBereiche(store).ausfall.offenerMarker({ code: BUCKET });
   assert.equal(marker, undefined, "kein Marker geschrieben -> nichts zu finden");
   const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
   const urteil = beurteileAusfall({ fenster, marker, schwellen: SCHWELLEN, nowMs: EINE_MINUTE_SPAETER_MS });
-  assert.equal(urteil.urteil, OUTAGE_VERDICT.FIRST, "ohne Marker ist es K0, nicht K1/K2");
+  assert.equal(urteil.urteil, OUTAGE_VERDICT.ALERT, "die Schwelle entscheidet, nicht der Marker");
 });
 
 test("N4: Flush ohne Marker in der Kopie loescht die offene Zeile nicht", async () => {
