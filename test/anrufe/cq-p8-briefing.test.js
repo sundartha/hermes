@@ -93,7 +93,6 @@ const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
-await speicher.zustandNachladen();
 config = (await import("../../src/config.ts")).config;
 store = speicher;
 ({ fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());

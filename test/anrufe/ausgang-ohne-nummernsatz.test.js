@@ -17,7 +17,6 @@ let makeCallRoutes;
 schalteNebenkanaeleAb();
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
-await speicher.zustandNachladen();
 
 before(async () => {
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));

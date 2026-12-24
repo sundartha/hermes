@@ -23,13 +23,11 @@ async function reopen(db) {
 }
 
 test("Owner-only-pg: frischer Zustand byte-identisch (Bestands-Invariante haelt)", async () => {
-  const { store } = await makePgTestStore();
-  const s = store.load();
+  const { store, db } = await makePgTestStore();
   assert.deepEqual((await store.kunde(BOOTSTRAP_TENANT_ID)).settings, defaultSettings());
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
-  assert.equal(s.tenants.length, 1);
-  assert.equal(s.tenants[0].id, BOOTSTRAP_TENANT_ID);
-  assert.ok(!s.tenants[0].ownerName, "frischer Owner-Tenant traegt keinen ownerName (P2b)");
+  assert.deepEqual((await db.query("SELECT id FROM tenant")).rows, [{ id: BOOTSTRAP_TENANT_ID }]);
+  assert.ok(!(await store.kunde(BOOTSTRAP_TENANT_ID)).ownerName, "frischer Owner-Tenant traegt keinen ownerName (P2b)");
 });
 
 test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_subject getrennt persistiert", async () => {
@@ -77,7 +75,6 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   await store.updateSettings(TENANT_B, { agentName: "B-Agent" });
   await store.drainFlushes();
   const r = await reopen(db);
-  const rs = r.load();
 
   assert.equal((await r.kunde(TENANT_B)).settings.agentName, "B-Agent");
   assert.equal((await r.kunde(BOOTSTRAP_TENANT_ID)).settings.agentName, defaultSettings().agentName);
@@ -90,7 +87,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.usageOf(BOOTSTRAP_TENANT_ID)).inputTokens, 0);
   assert.equal((await r.numberRecordByE164("+49999000111"))?.tenantId ?? null, TENANT_B);
   assert.equal((await r.kunde(TENANT_B)).ownerName, "Maria");
-  assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
+  assert.equal(await r.mandantZuAnmeldung("sub-maria"), TENANT_B);
   assert.equal(
     (await r.aboGelesen(TENANT_B)).felder.kycLevel,
     KYC_LEVEL.CARD,
@@ -106,7 +103,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
     { customerId: "cus_b", paymentMethodId: "pm_b", paymentMethodType: "card" },
     "stripe-Referenzen round-trippen",
   );
-  assert.equal("stripeCustomerId" in rs.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID), false);
+  assert.equal((await r.aboGelesen(BOOTSTRAP_TENANT_ID)).stripe.customerId ?? null, null);
   assert.ok(await r.leseCall(cb.id), "B-Call vorhanden");
   assert.equal((await r.leseCall(cb.id)).tenantId, TENANT_B);
   assert.ok(await r.leseCall(co.id), "Owner-Call separat vorhanden");

@@ -527,53 +527,38 @@ test("KV-P6-5 (pg): cost_micro_cents steht in der Tabelle; NULL bei fehlendem We
   assert.equal(persistedOhne.cost_micro_cents, null, "fehlender Wert bleibt NULL, nie 0 (additiv-nullable)");
 });
 
-test("ensureTenant: abwesender DB-Tenant wird mit REALEM (suspended) Status nachgezogen", async () => {
+test("ensureTenant: findet einen Kunden, den eine andere Instanz nach dem Start angelegt hat, und aendert seine Zeile nicht", async () => {
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'suspended', $2)`, [
     "t_signup",
     "sub-signup",
   ]);
-  assert.equal(
-    store.load().tenants.find((t) => t.id === "t_signup"),
-    undefined,
-    "vor dem Nachzug nicht im Spiegel",
-  );
-  const ok = await store.ensureTenant("t_signup");
-  assert.equal(ok, true);
-  const tenant = store.load().tenants.find((t) => t.id === "t_signup");
-  assert.ok(tenant, "jetzt im Spiegel");
-  assert.equal(
-    tenant.status,
-    TENANT_STATUS.SUSPENDED,
-    "REALER DB-Status hydriert, NICHT hardcodiert active (Regel 1)",
-  );
-  assert.equal(tenant.idpSubject, "sub-signup", "voller Row hydriert (rowToTenant)");
-});
-
-test("ensureTenant: vorhandener Spiegel-Tenant -> NUR status-Refresh (suspended -> active), Felder bleiben", async () => {
-  const { store, db } = await makePgTestStore();
-  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'suspended')`, ["t_refresh"]);
-  await store.ensureTenant("t_refresh");
-  await store.setTenantStripe("t_refresh", { customerId: "cus_keep" });
-  assert.equal(
-    store.load().tenants.find((t) => t.id === "t_refresh").status,
-    TENANT_STATUS.SUSPENDED,
-  );
-  await db.query(`UPDATE tenant SET status = 'active' WHERE id = $1`, ["t_refresh"]);
-  const ok = await store.ensureTenant("t_refresh");
-  assert.equal(ok, true);
-  const t = store.load().tenants.find((x) => x.id === "t_refresh");
-  assert.equal(t.status, TENANT_STATUS.ACTIVE, "status auf den DB-Wert nachgezogen");
-  const { stripe } = await store.aboGelesen("t_refresh");
-  assert.equal(stripe.customerId, "cus_keep", "die Stripe-Kundennummer bleibt in der Zeile");
+  assert.equal(await store.ensureTenant("t_signup"), true);
+  const { rows } = await db.query("SELECT status, idp_subject FROM tenant WHERE id = $1", ["t_signup"]);
+  assert.deepEqual(rows, [{ status: TENANT_STATUS.SUSPENDED, idp_subject: "sub-signup" }]);
 });
 
 test("ensureTenant: unbekannte Id -> false, fabriziert keinen Tenant", async () => {
-  const { store } = await makePgTestStore();
-  const before = store.load().tenants.length;
-  const ok = await store.ensureTenant("t_nonexistent");
-  assert.equal(ok, false);
-  assert.equal(store.load().tenants.length, before, "kein Tenant aus dem Nichts");
+  const { store, db } = await makePgTestStore();
+  assert.equal(await store.ensureTenant("t_nonexistent"), false);
+  await store.save();
+  assert.deepEqual((await db.query("SELECT id FROM tenant WHERE id = $1", ["t_nonexistent"])).rows, [], "kein Tenant aus dem Nichts");
+});
+
+test("ensureTenant: ist die Datenbank nicht lesbar, lautet die Antwort nein, auch fuer einen vorhandenen Kunden", async (t) => {
+  const { db, runner } = await makePgTestStore();
+  let ausfall = false;
+  const store = makePgStore({
+    withClient: (fn) => (ausfall ? Promise.reject(new Error("Datenbank weg")) : runner.withClient(fn)),
+  });
+  await store.init();
+  await db.query("INSERT INTO tenant (id, status) VALUES ('t_ausfall', 'active')");
+  assert.equal(await store.ensureTenant("t_ausfall"), true);
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  ausfall = true;
+  assert.equal(await store.ensureTenant("t_ausfall"), false);
+  assert.ok(meldungen.some((zeile) => zeile.includes("Datenbank weg")), "der Fehler steht im Log");
 });
 
 test("S1-12: zweiter Tenant-Seed kollidiert nicht am globalen calendar_event-PK (ON CONFLICT DO NOTHING)", async () => {

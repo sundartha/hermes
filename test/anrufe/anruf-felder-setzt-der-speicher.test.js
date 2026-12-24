@@ -73,7 +73,6 @@ async function zusammenfassungenNachDemAbschluss(t) {
 
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ calls: Object.values(KENNUNGEN).map((id) => seedCall({ id })) }));
-await store.zustandNachladen();
 for (const callId of Object.values(KENNUNGEN)) await store.attachActiveCall(callId);
 
 before(async (t) => {

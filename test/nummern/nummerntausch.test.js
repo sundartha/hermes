@@ -68,7 +68,7 @@ function logZeilen() {
 
 async function mandant(tenantId, e164 = null, nummer = {}) {
   const { store, db } = aktuellerSpeicher;
-  if (!store.load().tenants.some((eintrag) => eintrag.id === tenantId)) await legeMandantAn(store, tenantId);
+  if (!(await store.ensureTenant(tenantId))) await legeMandantAn(store, tenantId);
   if (e164)
     await nummerEinfuegen(db, {
       id: `num_${tenantId}`,
