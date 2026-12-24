@@ -6,18 +6,16 @@ import {
   requestNumber,
   canTransitionNumber,
   findNumber,
-  findTenant,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { GLOBAL_CAP_REASON, shouldPersistProvisionResult } from "../../src/begriffe/nummern-vergabe.ts";
 
 const bildOhneBindungen = () => ({ ...makeDefaultState(), numbers: [], provisioningJobs: [], platformNumberUse: [] });
 const fremdeBindung = (e164, purpose) => ({
   id: `pnu_${purpose}_${e164}`, e164, purpose, provider: "telnyx", tenantId: null,
   providerNumberId: null, boundAt: "2026-01-01T00:00:00.000Z", releasedAt: null, note: null,
 });
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
+const CAPS = { maxNumbersPerTenant: 1 };
 const IN_EINRICHTUNG = "die angeforderte Nummer ist sofort im Zustand provisioning";
 const seedTenant = (s, id = "t_user1") => registerTenant(s, id);
 const setzeStatus = (s, numberId, felder) => Object.assign(findNumber(s, numberId), felder);
@@ -65,19 +63,6 @@ test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => 
   assert.equal(res.wert.number.e164, null, "Nummer in Einrichtung hat noch keine e164");
 });
 
-test("requestNumber: globaler Cap blockt (Kosten-Notbremse)", () => {
-  const s = bildOhneBindungen();
-  registerTenant(s, "a");
-  registerTenant(s, "b");
-  registerTenant(s, "c");
-  const caps = { maxNumbers: 2, maxNumbersPerTenant: 1 };
-  assert.equal(requestNumber(s, { tenantId: "a", ...caps }).ok, true);
-  assert.equal(requestNumber(s, { tenantId: "b", ...caps }).ok, true);
-  const blocked = requestNumber(s, { tenantId: "c", ...caps });
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.fehler, "global_cap");
-});
-
 test("requestNumber: per-Tenant-Cap blockt", () => {
   const s = bildOhneBindungen();
   seedTenant(s);
@@ -95,56 +80,16 @@ test("requestNumber: unbekannter/inaktiver Tenant blockt (fail-closed)", () => {
   assert.equal(requestNumber(s, { tenantId: "susp", ...CAPS }).fehler, "tenant_inactive");
 });
 
-test("liveNumbers/requestNumber: RELEASED/FAILED belegen keine Kapazitaet - Cap greift erst bei echter Auslastung", () => {
+test("requestNumber: eine gescheiterte oder freigegebene Nummer belegt keinen Platz, erst eine lebende sperrt die naechste", () => {
   const s = bildOhneBindungen();
-  registerTenant(s, "dead1");
-  registerTenant(s, "dead2");
-  registerTenant(s, "live1");
-  const caps = { maxNumbers: 1, maxNumbersPerTenant: 1 };
-  const dead1 = requestNumber(s, { tenantId: "dead1", ...caps }).wert.number;
-  setzeStatus(s, dead1.id, { status: NUMBER_STATUS.FAILED });
-  const dead2 = requestNumber(s, { tenantId: "dead2", ...caps }).wert.number;
-  assert.equal(dead2.status, "provisioning", IN_EINRICHTUNG);
-  setzeStatus(s, dead2.id, { status: NUMBER_STATUS.RELEASED, e164: null });
-  const live = requestNumber(s, { tenantId: "live1", ...caps });
-  assert.equal(live.ok, true, "Cap greift NICHT vorzeitig durch terminale Nummern");
-});
-
-test("requestNumber: global_cap hinterlaesst Skip-Marker am Tenant (reine Observability)", () => {
-  const s = bildOhneBindungen();
-  registerTenant(s, "a");
-  registerTenant(s, "b");
-  const caps = { maxNumbers: 1, maxNumbersPerTenant: 1 };
-  requestNumber(s, { tenantId: "a", ...caps });
-  const blocked = requestNumber(s, { tenantId: "b", ...caps });
-  assert.equal(blocked.fehler, GLOBAL_CAP_REASON);
-  const tenantB = findTenant(s, "b");
-  assert.equal(tenantB.numberProvisionSkipReason, GLOBAL_CAP_REASON);
-  assert.ok(tenantB.numberProvisionSkipAt, "Zeitstempel gesetzt");
-});
-
-test("requestNumber: Skip-Marker verschwindet bei erfolgreichem Folge-Request (Invariante 3)", () => {
-  const s = bildOhneBindungen();
-  registerTenant(s, "a");
-  registerTenant(s, "b");
-  const tight = { maxNumbers: 1, maxNumbersPerTenant: 1 };
-  requestNumber(s, { tenantId: "a", ...tight });
-  const blocked = requestNumber(s, { tenantId: "b", ...tight });
-  assert.equal(blocked.fehler, GLOBAL_CAP_REASON);
-  assert.equal(findTenant(s, "b").numberProvisionSkipReason, GLOBAL_CAP_REASON);
-  const loose = { maxNumbers: 5, maxNumbersPerTenant: 1 };
-  const retry = requestNumber(s, { tenantId: "b", ...loose });
-  assert.equal(retry.ok, true);
-  const tenantB = findTenant(s, "b");
-  assert.equal(tenantB.numberProvisionSkipReason, null);
-  assert.equal(tenantB.numberProvisionSkipAt, null);
-});
-
-test("shouldPersistProvisionResult: Erfolg UND global_cap persistieren, jeder andere Skip nicht", () => {
-  assert.equal(shouldPersistProvisionResult({ ok: true }), true);
-  assert.equal(shouldPersistProvisionResult({ ok: false, reason: GLOBAL_CAP_REASON }), true);
-  assert.equal(shouldPersistProvisionResult({ ok: false, reason: "tenant_cap" }), false);
-  assert.equal(shouldPersistProvisionResult({ ok: false, reason: "tenant_inactive" }), false);
+  seedTenant(s);
+  const anfragen = () => requestNumber(s, { tenantId: "t_user1", ...CAPS });
+  setzeStatus(s, anfragen().wert.number.id, { status: NUMBER_STATUS.FAILED });
+  const nachScheitern = anfragen();
+  assert.equal(nachScheitern.ok, true, "eine gescheiterte Nummer sperrt nicht");
+  setzeStatus(s, nachScheitern.wert.number.id, { status: NUMBER_STATUS.RELEASED, e164: null });
+  assert.equal(anfragen().ok, true, "eine freigegebene Nummer sperrt nicht");
+  assert.equal(anfragen().fehler, "tenant_cap");
 });
 
 const ERLAUBTE_UEBERGAENGE = {

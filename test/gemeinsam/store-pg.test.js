@@ -5,14 +5,10 @@ import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
 import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store.js";
-import { PROVIDER, GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
+import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import {
-  registerTenant,
-  requestNumber,
-} from "../../src/store/state-ops.js";
 import { bisDatenbankRuhig, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -383,29 +379,6 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Re-Hydrie
       "released -> fail-closed, kein Routing",
     );
   }
-});
-
-test("numberProvisionSkipReason/-At ueberleben store.save() + Re-Hydrierung (Fix B, pg)", async () => {
-  const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  registerTenant(s, "t_cap_skip", {});
-  const r = requestNumber({ ...(await store.nummernbildVon("t_cap_skip")), tenants: s.tenants }, {
-    tenantId: "t_cap_skip",
-    maxNumbers: 0,
-    maxNumbersPerTenant: 1,
-  });
-  assert.equal(r.fehler, GLOBAL_CAP_REASON);
-  await store.save();
-
-  const store2 = makePgStore(runner);
-  await store2.init();
-  const tenant = store2.load().tenants.find((t) => t.id === "t_cap_skip");
-  assert.equal(
-    tenant.numberProvisionSkipReason,
-    GLOBAL_CAP_REASON,
-    "Skip-Grund persistiert (flushTenants + rowToTenant)",
-  );
-  assert.ok(tenant.numberProvisionSkipAt, "Zeitstempel persistiert");
 });
 
 test("provisioning_job ueberlebt Re-Hydrierung; ein erledigter Auftrag persistiert (P6b2)", async () => {

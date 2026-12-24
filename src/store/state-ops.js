@@ -86,7 +86,6 @@ export {
   numbersDueForMonthMeter,
 } from "./zustand/nummern.ts";
 export {
-  allTenantIds,
   tenantIdpSubject,
 } from "./zustand/listen.js";
 
