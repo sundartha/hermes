@@ -340,6 +340,7 @@ export function makeCallFinish({
         await store.purgeTranscript(callId);
         return;
       }
+      if (store.zusammenfassungBelegen && !(await store.zusammenfassungBelegen(callId))) return;
       const texts = kundentext(call.language, (paket) => paket.postCall);
       await deliverSummary(call, { texts, kunde: await store.tenantContext(call.tenantId), belegt: true });
     } catch (err) {

@@ -106,6 +106,7 @@ export async function summarizeCall(call, kunde) {
   await kiAntwortErfassen({ tenantId: call.tenantId, callId: call.id, zweck: "zusammenfassung", usage: turn.usage });
 
   const parsed = modellAntwort(turn.text);
+  if (typeof parsed.summary !== "string" || !parsed.summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
 
   const objectiveAchieved = parsed.objective_achieved ?? "unclear";
   const result = normalizeCallResult(parsed, {
@@ -114,10 +115,10 @@ export async function summarizeCall(call, kunde) {
   });
   try {
     await store.zusammenfassungAbschliessen(call.id, {
-      summary: parsed.summary || call.summary || null,
+      summary: parsed.summary,
       objectiveAchieved,
       result,
-      actionItems: parsed.actionItems || [],
+      actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.filter((text) => typeof text === "string" && text.trim()) : [],
     });
   } catch (fehler) {
     throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });

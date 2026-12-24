@@ -209,19 +209,20 @@ async function transkriptSchliessenIn(client, call) {
 const TRANSKRIPT_ZEILEN = `EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id AND s.tenant_id = call.tenant_id)`;
 const TRANSKRIPT_FAELLIG_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN}
   AND (transcript_closed_at IS NOT NULL OR transcript_delete_by <= $2::timestamptz) ORDER BY id`;
+const VERSUCHE_JE_ANRUF = 3;
 const ENDE_NACH_ZWEI_MINUTEN = `anruf_frist_lesbar(ended_at, '-infinity') + interval '2 minutes'`;
 const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + interval '5 minutes', '-infinity'::timestamptz)`;
 const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz
+    WHEN summary_attempts >= ${VERSUCHE_JE_ANRUF} THEN transcript_delete_by
     ELSE LEAST(transcript_delete_by, GREATEST(${ENDE_NACH_ZWEI_MINUTEN}, ${VERSUCH_FREI_AB})) END) AS ab
   FROM call WHERE ${TRANSKRIPT_ZEILEN} AND (transcript_closed_at IS NOT NULL OR transcript_delete_by IS NOT NULL)`;
 const NACHHOLEN_JE_MANDANT = 20;
-const TRANSKRIPT_NACHHOLEN_SQL = `UPDATE call SET summary_attempt_at = $2::timestamptz WHERE id IN (
-    SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN} AND transcript_closed_at IS NULL
-      AND status <> 'active' AND transcript_delete_by > $2::timestamptz
-      AND ${ENDE_NACH_ZWEI_MINUTEN} <= $2::timestamptz AND ${VERSUCH_FREI_AB} <= $2::timestamptz
-    ORDER BY id LIMIT ${NACHHOLEN_JE_MANDANT}) AND tenant_id = $1 RETURNING id`;
-const VERSUCH_BELEGEN_SQL = `UPDATE call SET summary_attempt_at = $3::timestamptz WHERE tenant_id = $1 AND id = $2
-  AND transcript_closed_at IS NULL AND ${VERSUCH_FREI_AB} <= $3::timestamptz RETURNING id`;
+const TRANSKRIPT_NACHHOLEN_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN} AND transcript_closed_at IS NULL
+  AND status <> 'active' AND transcript_delete_by > $2::timestamptz AND summary_attempts < ${VERSUCHE_JE_ANRUF}
+  AND ${ENDE_NACH_ZWEI_MINUTEN} <= $2::timestamptz AND ${VERSUCH_FREI_AB} <= $2::timestamptz ORDER BY id LIMIT ${NACHHOLEN_JE_MANDANT}`;
+const VERSUCH_BELEGEN_SQL = `UPDATE call SET summary_attempt_at = $3::timestamptz, summary_attempts = summary_attempts + 1
+  WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL AND summary_attempts < ${VERSUCHE_JE_ANRUF}
+  AND ${VERSUCH_FREI_AB} <= $3::timestamptz RETURNING id`;
 const VERSUCH_FREIGEBEN_SQL = `UPDATE call SET summary_attempt_at = NULL WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL`;
 const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
 
