@@ -309,7 +309,7 @@ async function webhookMitKaputtemVermerk(muster, kunde, meldung) {
   const ereignis = `evt_${kunde}_wiederholt_${crypto.randomUUID()}`;
   zustand.kaputt = true;
   const erste = await meldungAn(a, { ...meldung(kunde), ereignis });
-  await a.drainFlushes();
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
   zustand.kaputt = false;
   assert.ok(zustand.getroffen > 0, "Testaufbau: das Schreiben des Vermerks wurde versucht und ist gescheitert");
   return { a, ereignis, erste };
