@@ -18,10 +18,9 @@ let store = null;
 const db = await datenbankOhneSonderrechte(() => store, { zusatzRollen: [], appRolleDatenbankAnlegen: true });
 poolAufPglite(db);
 store = await import("../../src/store.js").then(oeffneSpeicherAn);
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeNummernAn } = await import("../pg-helpers.js");
 {
-  const [betreiber] = store.load().tenants;
-  const nummer = { id: "num_loeschtakt_boot", ...OWNER_TEST_NUMBER, tenantId: betreiber.id, status: "active", providerNumberId: null };
+  const nummer = { id: "num_loeschtakt_boot", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };
   await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 }
 

@@ -75,7 +75,7 @@ for (const land of ANGEFRAGTE_LAENDER) {
 
       assert.deepEqual(anbieter.suchen, [KAUFLAND], "genau eine Suche, nur im Kaufland");
       assert.deepEqual(anbieter.bestellungen, ["+12025550100"]);
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
       const [nummer] = await nummernIn(db);
       assert.equal(nummer.status, NUMMER.AKTIV);
     } finally {

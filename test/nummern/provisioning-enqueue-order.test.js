@@ -135,7 +135,7 @@ test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht 
   const res2 = await orchestrator.queueProvisioning("num2", "t2");
   assert.equal(res2.ok, true, "zweiter Tenant persistiert -> {ok:true}");
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.equal((await nummerInDatenbank(db, "num2")).status, NUMBER_STATUS.ACTIVE, "num2 wurde gekauft");
   assert.deepEqual(await auftragZu(db, "num2"), ERLEDIGT);
@@ -236,7 +236,7 @@ for (const paymentEnabled of [true, false]) {
 
     await orchestrator.queueProvisioning("num1", "t1");
     await orchestrator.runProvisioningDrainExclusive();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
 
     assert.equal(metering.belege.length, 1, "jeder Kauf bucht den ersten Nummernmonat, ohne Schalter");
     const [nummer, nowIso] = metering.belege[0];
@@ -257,7 +257,7 @@ test("Uebersprungener Job (Nummer schon aktiv oder weg) bucht keinen Monatsbeleg
   await orchestrator.queueProvisioning("num-aktiv", "t1");
   const weg = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num-weg" }, idempotencyKey: "provision_num-weg" });
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.deepEqual(metering.belege, [], "der Monatsbeleg wird gar nicht erst aufgerufen");
   assert.deepEqual(await auftragZu(db, "num-aktiv"), ERLEDIGT);
@@ -280,7 +280,7 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.deepEqual(await auftragZu(db, "num1"), { status: PROVISIONING_JOB_STATUS.FAILED, lastError: "Telnyx 402: Guthaben leer" });
   const [eingereiht] = einreihen.mock.calls;
@@ -304,7 +304,7 @@ test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem
   const ok = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num1" }, idempotencyKey: "ohne_spur_1" });
   const kaputt = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num2" }, idempotencyKey: "ohne_spur_2" });
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.equal(queue.jobStatus(ok), PROVISIONING_JOB_STATUS.DONE);
   assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
@@ -324,7 +324,7 @@ test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) =
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE, "die Nummer ist gekauft");
   assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT, "der Kauf traegt keinen Fehlergrund");
@@ -349,7 +349,7 @@ test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und
   orchestrator.reconcileOrphanedProvisioning();
   await warteBis(t, { quellen: [aenderungen] }, async () => findNumber(await store.nummernbildVon("t1"), "num1")?.status === NUMBER_STATUS.ACTIVE);
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
 });
