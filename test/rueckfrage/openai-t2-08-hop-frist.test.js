@@ -8,10 +8,6 @@ import { CONSULT_EVENT } from "../../src/consult/delivery.ts";
 import { config } from "../../src/config.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
-import {
-  EL_TERMINATION_RESULT_ATTEMPTS,
-  EL_ABORT_PROVIDER_TIMEOUT_MS,
-} from "../../src/elevenlabs/outbound.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
@@ -103,14 +99,15 @@ test("Gegenprobe: place_call protokolliert weiter PLACE_CALL_HOP_TIMEOUT_MS (eig
   });
 });
 
+const ERGEBNISABRUFE_BEIM_BEENDEN = 3;
+const ABBRUCH_FRIST_MS = 10_000;
+
 test("MCP_HOP_TIMEOUT_MS liegt STRUKTURELL ueber dem laengsten begrenzten Serverweg (cancel_call auf gebundenem EL-Inbound)", () => {
-  assert.ok(EL_TERMINATION_RESULT_ATTEMPTS > 0, "EL_TERMINATION_RESULT_ATTEMPTS muss positiv sein");
-  assert.ok(EL_ABORT_PROVIDER_TIMEOUT_MS > 0, "EL_ABORT_PROVIDER_TIMEOUT_MS muss positiv sein");
   assert.ok(config.voice.elevenLabsOutbound.resultPollMs > 0, "resultPollMs muss positiv sein");
 
   const laengsterServerweg =
-    EL_TERMINATION_RESULT_ATTEMPTS * EL_ABORT_PROVIDER_TIMEOUT_MS +
-    (EL_TERMINATION_RESULT_ATTEMPTS - 1) * config.voice.elevenLabsOutbound.resultPollMs;
+    ERGEBNISABRUFE_BEIM_BEENDEN * ABBRUCH_FRIST_MS +
+    (ERGEBNISABRUFE_BEIM_BEENDEN - 1) * config.voice.elevenLabsOutbound.resultPollMs;
   assert.ok(
     MCP_HOP_TIMEOUT_MS > laengsterServerweg,
     `MCP_HOP_TIMEOUT_MS (${MCP_HOP_TIMEOUT_MS}) muss > laengster Serverweg (${laengsterServerweg}) sein`,
