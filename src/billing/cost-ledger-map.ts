@@ -62,7 +62,9 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
       "config.research.researchSearchFeeCents (Vorab-Recherche) bzw. " +
       "lookupSearchFeeCents (In-Call-Suche), feste ENV-Werte. usage_event kennt kein " +
       "research-kind - der Ledger-Pfad existiert fuer diese Kosten-Art STRUKTURELL " +
-      "nicht (bewusste Entscheidung AL-P10, s. Kommentar in llm-usage.js).",
+      "nicht (bewusste Entscheidung AL-P10, s. Kommentar in llm-usage.js). Je In-Call-Suche " +
+      "steht zusaetzlich der Exa-Ist-Betrag (costDollars.total) in Mikro-USD am Anruf in " +
+      "anruf_suche_kosten (src/billing/suche-kosten.ts). Kein Gate, kein Ledger.",
   },
   sms: {
     kind: USAGE_EVENT_KIND.SMS,

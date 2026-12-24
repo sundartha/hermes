@@ -12,6 +12,11 @@ function factLineOf(result) {
   return parts.filter(Boolean).join(": ");
 }
 
+function kostenUsdOf(body) {
+  const total = body?.costDollars?.total;
+  return typeof total === "number" && Number.isFinite(total) && total >= 0 ? total : null;
+}
+
 export const exaSearch = {
   async searchFacts({ query, timeoutMs }) {
     try {
@@ -32,7 +37,7 @@ export const exaSearch = {
       });
       if (!res.ok) return { ok: false, reason: `http_${res.status}` };
       const body = await res.json();
-      return { ok: true, facts: (body?.results ?? []).map(factLineOf).filter(Boolean) };
+      return { ok: true, facts: (body?.results ?? []).map(factLineOf).filter(Boolean), kostenUsd: kostenUsdOf(body) };
     } catch (err) {
       return { ok: false, reason: err && ABBRUCH_NAMEN.includes(Reflect.get(Object(err), "name")) ? "timeout" : "error" };
     }
