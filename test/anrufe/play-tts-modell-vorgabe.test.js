@@ -77,11 +77,8 @@ test("gesetztes ELEVENLABS_MODEL bleibt gueltig, Leerraum wird abgeschnitten", a
   assert.equal(aufrufe[0].body.model_id, UEBERSCHRIEBEN);
 });
 
-test("render.yaml und .env.example fuehren eleven_v4_turbo als ELEVENLABS_MODEL", () => {
-  const render = fs.readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
+test(".env.example fuehrt eleven_v4_turbo als ELEVENLABS_MODEL", () => {
   const beispiel = fs.readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
-  assert.match(render, /key: ELEVENLABS_MODEL\n\s+value: "eleven_v4_turbo"/);
   assert.match(beispiel, /^ELEVENLABS_MODEL=eleven_v4_turbo\b/m);
-  assert.ok(!render.includes(ALTES_MODELL));
   assert.ok(!beispiel.includes(ALTES_MODELL));
 });

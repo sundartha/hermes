@@ -30,6 +30,6 @@ Ein Test wird rot, wenn sich für einen Kunden oder Angerufenen etwas falsch ver
 
 - `SKIP_TWILIO_SIGNATURE_CHECK` schaltet trotz des Namens die Prüfung aller `/voice`-Webhooks ab, nicht nur für Twilio.
 - `ALLOWED_NUMBERS` liest der Code nicht mehr.
-- Eine neue Umgebungsvariable gehört in `src/config.ts`, `.env.example` und `render.yaml`.
+- Eine neue Umgebungsvariable gehört in `src/config.ts` und `.env.example`, in `render.yaml` nur, wenn bei Render ein Wert gesetzt wird. Der Standardwert steht nur im Code.
 - Vor Arbeit an der Website `docs/RUNBOOK-LAB-LIVE.md` lesen.
 - Eine neue Migration heißt `src/db/migrations/$(date -u +%Y%m%d%H%M%S)_<name>.sql`. Hermes liest den Ordner, keine Liste. Hängt sie von einer später gemergten ab, bekommt sie einen neuen Zeitpunkt.
