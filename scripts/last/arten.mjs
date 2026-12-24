@@ -1,7 +1,15 @@
 export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
-export const GRENZE_GLEICHZEITIG = Object.freeze({ szenario: "grenze_gleichzeitig", kunden: 3, versuche: 10, gespraechMs: 60_000 });
+export const GRENZ_VERSUCHE = 10;
+const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
+const KURZES_GESPRAECH_MS = 10_000;
+export const GRENZEN = Object.freeze([
+  Object.freeze({ ...JE_GRENZE, name: "gleichzeitig", szenario: "grenze_gleichzeitig", exec: "grenzeGleichzeitig", grund: "gleichzeitig_limit", stoesse: 1, gespraechMs: 60_000 }),
+  Object.freeze({ ...JE_GRENZE, name: "stunde", szenario: "grenze_stunde", exec: "grenzeStunde", grund: "stundenlimit", einstellung: "MAX_CALLS_PER_HOUR", stoesse: 1, gespraechMs: KURZES_GESPRAECH_MS }),
+  Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
+]);
+export const INSTANZEN_MINDESTENS = 2;
 export const GRENZ_PLATZ_BEDARF = 20;
 export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
@@ -68,6 +76,10 @@ export function waehleArt(art) {
   const bekannt = name === ART_STRESS || name === "spitze" || Object.hasOwn(KONSTANT, name);
   if (!bekannt) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
   return name;
+}
+
+export function vorabAnrufe({ einstellung }, grenzwerte) {
+  return einstellung === undefined ? 0 : grenzwerte[einstellung] - 1;
 }
 
 export function anrufProfil(art) {
@@ -165,15 +177,17 @@ export function kundenSzenarien(art, rate) {
     };
   }
   if (name === ART_GRENZEN) {
-    szenarien[GRENZE_GLEICHZEITIG.szenario] = {
-      executor: "per-vu-iterations",
-      vus: GRENZE_GLEICHZEITIG.kunden,
-      iterations: 1,
-      startTime: GRENZ_START,
-      maxDuration: GRENZ_HOECHSTDAUER,
-      gracefulStop: auslauf,
-      exec: "grenzeGleichzeitig",
-    };
+    for (const { szenario, kunden, exec } of GRENZEN) {
+      szenarien[szenario] = {
+        executor: "per-vu-iterations",
+        vus: kunden,
+        iterations: 1,
+        startTime: GRENZ_START,
+        maxDuration: GRENZ_HOECHSTDAUER,
+        gracefulStop: auslauf,
+        exec,
+      };
+    }
   }
   return szenarien;
 }
