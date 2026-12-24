@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { startIdp, seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 

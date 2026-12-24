@@ -103,17 +103,14 @@ const blocksOf = (resp: Message | undefined): ContentBlock[] =>
   Array.isArray(resp?.content) ? resp.content : [];
 
 function textOf(blocks: ContentBlock[]): string {
-  return blocks
-    .filter((b) => b.type === TEXT_BLOCK)
-    .map((b) => b.text)
-    .join(TEXT_BLOCK_JOINER)
-    .trim();
+  const texts = blocks.filter((block) => block.type === TEXT_BLOCK).map((block) => block.text);
+  return texts.join(TEXT_BLOCK_JOINER).trim();
 }
 
 function toolCallsOf(blocks: ContentBlock[]) {
   return blocks
-    .filter((b) => b.type === TOOL_USE_BLOCK)
-    .map((b) => ({ id: b.id, name: b.name, input: b.input ?? {} }));
+    .filter((block) => block.type === TOOL_USE_BLOCK)
+    .map((block) => ({ id: block.id, name: block.name, input: block.input ?? {} }));
 }
 
 function unreportedUsage(billingModelId: string) {

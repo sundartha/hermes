@@ -4,15 +4,17 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { storeOpsFacade, withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const ZEITGRENZE_MS = 120_000;
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };

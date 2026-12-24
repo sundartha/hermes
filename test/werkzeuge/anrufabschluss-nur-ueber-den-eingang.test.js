@@ -147,6 +147,7 @@ test("anrufabschluss: src hat keinen Aufruf ausserhalb des Eingangs und der List
     "src/{app,server}.js",
     "src/routes/*.{js,ts}",
     "src/anrufe/routen/*.{js,ts}",
+    "src/mcp/routen/*.{js,ts}",
     "src/telephony/*.{js,ts}",
     "src/elevenlabs/*.{js,ts}",
   ]);

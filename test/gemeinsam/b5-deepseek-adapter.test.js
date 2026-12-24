@@ -441,6 +441,52 @@ test("B5-13: Streaming-Draht - stream:true plus stream_options.include_usage; us
   });
 });
 
+test("DeepSeek-Strom mit Text und Werkzeugaufrufen: Text und Werkzeugsignale kommen in Anbieter-Reihenfolge an, das Ergebnis behaelt alles", async () => {
+  const mitWerkzeug = (content, { name, ...aufruf }) => ({
+    content,
+    tool_calls: [{ ...aufruf, function: { name, arguments: "{}" } }],
+  });
+  const events = [
+    { ...streamDelta({ content: "Ich notiere das. " }), usage: null },
+    { ...streamDelta(mitWerkzeug("Moment. ", { index: 0, id: "c1", name: "take_message" })), usage: usageOf(4, 6, 2) },
+    {
+      choices: [
+        {
+          index: 0,
+          delta: mitWerkzeug("Danke.", { index: 1, id: "c2", name: "end_call" }),
+          finish_reason: "tool_calls",
+        },
+      ],
+      usage: null,
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: null }] },
+    "[DONE]",
+  ];
+  const { provider } = providerReturning(sseResponse(events));
+  const signale = [];
+  const turn = await provider.completeStream(
+    { model: MODEL, system: "S", messages: [] },
+    {
+      pushText: (text) => signale.push(text),
+      toolUseStarted: () => signale.push("<Werkzeug>"),
+    },
+  );
+  assert.deepEqual(signale, [
+    "Ich notiere das. ",
+    "Moment. ",
+    "<Werkzeug>",
+    "Danke.",
+    "<Werkzeug>",
+  ]);
+  assert.equal(turn.text, "Ich notiere das. Moment. Danke.");
+  assert.deepEqual(turn.toolCalls, [
+    { id: "c1", name: "take_message", input: {} },
+    { id: "c2", name: "end_call", input: {} },
+  ]);
+  assert.equal(turn.stopReason, "tool_calls", "ein spaeteres null loescht den Stoppgrund nicht");
+  assert.equal(turn.usage.outputTokens, 2, "ein spaeteres null loescht den Verbrauch nicht");
+});
+
 test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
   for (const status of [408, 409, 429, 500, 503])
     assert.equal(deepseekErrors.isTransient({ status }), true, `HTTP ${status} ist retrybar`);

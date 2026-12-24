@@ -6,7 +6,7 @@ import STAGING from "../../elevenlabs/agent_configs/staging.json" with { type: "
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import * as agentStimme from "../../src/elevenlabs/agent-stimme.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { toolErrorText } from "../../src/mcp-tools.js";
+import { toolErrorText } from "../../src/mcp/mcp-tools.js";
 import {
   elInboundInitSpawnEnv,
   isoVor,

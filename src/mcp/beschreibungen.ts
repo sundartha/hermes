@@ -1,4 +1,4 @@
-import { CALL_PURPOSE_SHORT_RULE } from "../mcp-server-info.js";
+import { CALL_PURPOSE_SHORT_RULE } from "./mcp-server-info.js";
 
 export const CHECK_INBOX_DESCRIPTION =
   "Check the call inbox: inbound calls that finished since the last check - who called, " +

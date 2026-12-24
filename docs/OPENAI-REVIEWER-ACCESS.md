@@ -85,15 +85,15 @@ to Hermes; Hermes itself has no password login and no MFA step for this path.
 - Connecting through ChatGPT only reads: the lookup in step 5 never creates an account and never
   requests a phone number (src/routes/_tenant.js#requestTenant, src/store/state-ops.js#resolveTenant).
 - If no Hermes account matched the identity, every tool call would return the error "No Hermes
-  account is linked to this login" with a sign-in challenge (src/routes/mcp.js#router.post("/mcp"),
-  src/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). This is not expected for the reviewer account, because the operator
+  account is linked to this login" with a sign-in challenge (src/mcp/routen/mcp.js#router.post("/mcp"),
+  src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). This is not expected for the reviewer account, because the operator
   checks the connection with exactly these credentials before submission.
 
 ### 5. Sample data
 
 The account contains three finished incoming example calls and their open action items. The
-tool `list_calls` shows the calls with summary (src/mcp-tools.js#uiTool("list_calls")); the tool
-`list_action_items` shows the open items (src/mcp-tools.js#uiTool("list_action_items")).
+tool `list_calls` shows the calls with summary (src/mcp/mcp-tools.js#uiTool("list_calls")); the tool
+`list_action_items` shows the open items (src/mcp/mcp-tools.js#uiTool("list_action_items")).
 
 <!-- SEED-EN-BEGIN -->
 - Incoming call from +12025550142: A caller from a dental practice asked to move a check-up appointment from Tuesday to Thursday afternoon.
@@ -111,7 +111,7 @@ call them.
 These example entries are not recorded conversations. They show a summary and open action items,
 but no transcript lines, and `get_call_status` reports a duration of 0 seconds for them, because
 the entries are created as already finished (scripts/lib/reviewer-demo-seed.mjs#createEndedInboundCall,
-src/mcp-tools.js#pickCallStatus.duration_s, src/mcp-tools.js#pickCallStatus.last_transcript_lines).
+src/mcp/mcp-tools.js#pickCallStatus.duration_s, src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines).
 
 The tool `check_inbox` returns an empty inbox in this account unless a real incoming call has
 reached the account's phone number. It lists only incoming calls that the live call handling has
@@ -232,15 +232,15 @@ und keinen MFA-Schritt.
 - Die Verbindung ueber ChatGPT liest nur: die Suche aus Schritt 5 legt nie ein Konto an und
   fordert nie eine Telefonnummer an (src/routes/_tenant.js#requestTenant, src/store/state-ops.js#resolveTenant).
 - Passte kein Hermes-Konto zur Identitaet, lieferte jeder Werkzeugaufruf den Fehler "No Hermes
-  account is linked to this login" mit einer Anmelde-Challenge (src/routes/mcp.js#router.post("/mcp"),
-  src/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). Beim Reviewer-Konto ist das nicht zu erwarten, weil der Betreiber
+  account is linked to this login" mit einer Anmelde-Challenge (src/mcp/routen/mcp.js#router.post("/mcp"),
+  src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). Beim Reviewer-Konto ist das nicht zu erwarten, weil der Betreiber
   die Verbindung vor der Einreichung mit genau diesen Zugangsdaten prueft.
 
 ### 5. Beispieldaten
 
 Das Konto enthaelt drei beendete eingehende Beispielanrufe und ihre offenen Action Items. Das
-Werkzeug `list_calls` zeigt die Anrufe mit Zusammenfassung (src/mcp-tools.js#uiTool("list_calls")); das Werkzeug
-`list_action_items` zeigt die offenen Eintraege (src/mcp-tools.js#uiTool("list_action_items")). Die Texte sind
+Werkzeug `list_calls` zeigt die Anrufe mit Zusammenfassung (src/mcp/mcp-tools.js#uiTool("list_calls")); das Werkzeug
+`list_action_items` zeigt die offenen Eintraege (src/mcp/mcp-tools.js#uiTool("list_action_items")). Die Texte sind
 englisch, so wie sie im Konto stehen:
 
 <!-- SEED-DE-BEGIN -->
@@ -259,7 +259,7 @@ nicht anrufen.
 Diese Beispieleintraege sind keine aufgezeichneten Gespraeche. Sie zeigen eine Zusammenfassung und
 offene Action Items, aber keine Transkriptzeilen, und `get_call_status` meldet fuer sie eine Dauer
 von 0 Sekunden, weil die Eintraege bereits als beendet angelegt werden
-(scripts/lib/reviewer-demo-seed.mjs#createEndedInboundCall, src/mcp-tools.js#pickCallStatus.duration_s, src/mcp-tools.js#pickCallStatus.last_transcript_lines).
+(scripts/lib/reviewer-demo-seed.mjs#createEndedInboundCall, src/mcp/mcp-tools.js#pickCallStatus.duration_s, src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines).
 
 Das Werkzeug `check_inbox` liefert in diesem Konto einen leeren Posteingang, solange kein echter
 eingehender Anruf die Telefonnummer des Kontos erreicht hat. Es listet nur eingehende Anrufe, die
@@ -318,13 +318,13 @@ src/web-auth.js#makeAccounts.upsertOnFirstLogin | throw new Error("login rejecte
 src/web-auth.js#resolveOrCreateTenant | VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4, $5)
 src/billing/activation.ts#activatePaidTenant | store.setKycLevel(tenant, KYC_LEVEL.CARD);
 src/billing/activation.ts#activatePaidTenant | const provisioned = await provisionAfterSetupFeeExemptionSync({ store, billing, provision, tenant });
-src/routes/mcp.js#router.post("/mcp") | const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;
-src/mcp-no-tenant.js#NO_TENANT_DESCRIPTION | const NO_TENANT_DESCRIPTION = "No Hermes account is linked to this login";
-src/mcp-tools.js#uiTool("list_calls") | "list_calls",
-src/mcp-tools.js#uiTool("list_action_items") | "list_action_items",
+src/mcp/routen/mcp.js#router.post("/mcp") | const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;
+src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION | const NO_TENANT_DESCRIPTION = "No Hermes account is linked to this login";
+src/mcp/mcp-tools.js#uiTool("list_calls") | "list_calls",
+src/mcp/mcp-tools.js#uiTool("list_action_items") | "list_action_items",
 scripts/lib/reviewer-demo-seed.mjs#createEndedInboundCall | store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
-src/mcp-tools.js#pickCallStatus.duration_s | duration_s: durationS(c),
-src/mcp-tools.js#pickCallStatus.last_transcript_lines | last_transcript_lines: c.transcript
+src/mcp/mcp-tools.js#pickCallStatus.duration_s | duration_s: durationS(c),
+src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | last_transcript_lines: c.transcript
 src/anrufe/outbound-gates.ts#gate "outbound_frozen" | name: "outbound_frozen",
 src/anrufe/outbound-gates.ts#kycGateError | function kycGateError(tenantId) {
 src/anrufe/outbound-gates.ts#allowlistError | function allowlistError(to, { profile, tenantId }) {

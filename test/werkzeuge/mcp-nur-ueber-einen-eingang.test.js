@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
 import { echteKarte } from "../helpers/bausteinkarte.js";
@@ -9,6 +12,12 @@ const EINGANG = "src/mcp/eingang.ts";
 const WIDGET_DATEI = "src/ui/registry.ts";
 const FRUEHERER_BAUSTEIN = "oberflaeche";
 const DATEI_DER_ABRECHNUNG = "src/billing/contract-end-cleanup.ts";
+const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
+const UMGEZOGEN = [
+  ...["mcp-tools", "mcp-server-info", "mcp-rate-limit", "mcp-no-tenant", "mcp-security-schemes"].map((name) => ({ frueher: `src/${name}`, heute: `src/mcp/${name}` })),
+  ...["mcp", "intern-probe-mcp"].map((name) => ({ frueher: `src/routes/${name}`, heute: `src/mcp/routen/${name}` })),
+];
+const ENDUNGEN = [".js", ".ts"];
 
 const roh = echteKarte();
 const karte = karteAus(roh);
@@ -36,4 +45,12 @@ test(`MCP-Eingang: importiert die Abrechnung ${WIDGET_DATEI}, meldet die Prüfun
 
 test(`MCP-Eingang: ein Import von ${EINGANG} aus der Abrechnung ist kein Eingangs-Befund`, () => {
   assert.deepEqual(eingangsBefundeOhneSchichtfolge(EINGANG), []);
+});
+
+test("MCP-Eingang: die MCP-Dateien liegen unter src/mcp/, ihre Routen unter src/mcp/routen/, am früheren Ort liegt auch keine Weiterleitung", () => {
+  const vorhanden = (stamm) => ENDUNGEN.some((endung) => existsSync(join(WURZEL, stamm + endung)));
+  const fehlen = UMGEZOGEN.map(({ heute }) => heute).filter((stamm) => !vorhanden(stamm));
+  assert.deepEqual(fehlen, [], `diese Dateien fehlen am neuen Ort: ${fehlen.join(", ")}`);
+  const uebrig = UMGEZOGEN.map(({ frueher }) => frueher).filter(vorhanden);
+  assert.deepEqual(uebrig, [], `diese Dateien liegen noch am früheren Ort: ${uebrig.join(", ")}`);
 });

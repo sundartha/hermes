@@ -23,7 +23,7 @@ const ENGLISCHES_DATUMSFORMAT = "en-GB";
 const modell = await starteListenUebersetzer();
 process.env.ANTHROPIC_BASE_URL = modell.url;
 process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
-const { registerTools } = await import("../../src/mcp-tools.js");
+const { registerTools } = await import("../../src/mcp/mcp-tools.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 const antworten = {

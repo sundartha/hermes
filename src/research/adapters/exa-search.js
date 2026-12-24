@@ -5,10 +5,11 @@ import { anfrage } from "../../utils/anfrage.ts";
 const SEARCH_PATH = "/search";
 
 const SEARCH_TYPE = "auto";
-const ABBRUCH_NAMEN = new Set(["AbortError", "TimeoutError"]);
+const ABBRUCH_NAMEN = Object.freeze(["AbortError", "TimeoutError"]);
 
 function factLineOf(result) {
-  return [result?.title, result?.highlights?.[0]].filter(Boolean).join(": ");
+  const parts = [result?.title, result?.highlights?.[0]];
+  return parts.filter(Boolean).join(": ");
 }
 
 export const exaSearch = {
@@ -33,7 +34,7 @@ export const exaSearch = {
       const body = await res.json();
       return { ok: true, facts: (body?.results ?? []).map(factLineOf).filter(Boolean) };
     } catch (err) {
-      return { ok: false, reason: err && ABBRUCH_NAMEN.has(Reflect.get(Object(err), "name")) ? "timeout" : "error" };
+      return { ok: false, reason: err && ABBRUCH_NAMEN.includes(Reflect.get(Object(err), "name")) ? "timeout" : "error" };
     }
   },
 };

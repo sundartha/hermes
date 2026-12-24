@@ -54,15 +54,26 @@ function makeBreaker({ threshold, windowMs, cooldownMs }, now) {
       state = "closed";
     },
     recordFailure() {
-      const t = now();
-      failures = failures.filter((ts) => t - ts < windowMs);
-      failures.push(t);
+      const failedAt = now();
+      failures = failures.filter((ts) => failedAt - ts < windowMs);
+      failures.push(failedAt);
       if (state === "half-open" || failures.length >= threshold) {
         state = "open";
-        openedAt = t;
+        openedAt = failedAt;
       }
     },
   };
+}
+
+function makeClientBreaker({ llmBreakerThreshold, llmBreakerWindowMs, llmBreakerCooldownMs }) {
+  return makeBreaker(
+    {
+      threshold: llmBreakerThreshold,
+      windowMs: llmBreakerWindowMs,
+      cooldownMs: llmBreakerCooldownMs,
+    },
+    jetztMs,
+  );
 }
 
 export async function withRetry(fn, { max, baseMs, jitter, retryable, sleep, random }, breaker) {
@@ -109,14 +120,7 @@ export function createLlmClient({
     messagesStream,
   });
   const providerIsTransient = (err) => provider.errors.isTransient(err);
-  const breaker = makeBreaker(
-    {
-      threshold: config.llm.llmBreakerThreshold,
-      windowMs: config.llm.llmBreakerWindowMs,
-      cooldownMs: config.llm.llmBreakerCooldownMs,
-    },
-    jetztMs,
-  );
+  const breaker = makeClientBreaker(config.llm);
   async function runResilient({ callId, attempt, retryable }) {
     if (breaker.isOpen()) {
       metrics.llmCall({
