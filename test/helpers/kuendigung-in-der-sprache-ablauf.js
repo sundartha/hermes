@@ -204,15 +204,15 @@ export async function mitHermes(t, lauf) {
       },
       nachversand: nachversandMit(zeitplaeneAnmelden),
       neustart: async () => {
-        await store.drainFlushes();
+        await store.schreibvorgaengeAbwarten();
         const neu = makePgStoreMitSperre(runner);
         await neu.init();
-        t.after(() => neu.drainFlushes());
+        t.after(() => Promise.allSettled([neu.schreibvorgaengeAbwarten()]));
         const neuVerdrahtet = await starte(t, { store: neu, runner, aenderungen });
         return { store: neu, nachversand: nachversandMit(neuVerdrahtet.zeitplaeneAnmelden) };
       },
       spracheInDatenbank: async () => {
-        await store.drainFlushes();
+        await store.schreibvorgaengeAbwarten();
         const { rows } = await db.query(SPRACHE_SQL, [TENANT]).catch(() => ({ rows: [{}] }));
         return rows[0]?.cancellation_mail_language;
       },

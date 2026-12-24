@@ -57,7 +57,6 @@ await speicher.setTenantSubscription(TENANT, {
   endetAm: PERIODE_ENDE,
   cancelAtPeriodEnd: true,
 });
-await speicher.drainFlushes();
 
 test("Gegenprobe: der Treiber liefert die BIGINT-Spalte des Periodenendes als Text", async () => {
   const roh = await runner.withClient((client) =>

@@ -42,7 +42,7 @@ const WECHSEL = [
     nach: "business",
     sprache: "de",
     betreff: "Du hast jetzt Hermes Pro",
-    text: ["Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Preis: 9,99 € im Monat", "Enthalten: 120 Gesprächsminuten im Monat"],
+    text: ["Hallo,", "dein Tarif ist gewechselt.", "Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Preis: 9,99 € im Monat", "Enthalten: 120 Gesprächsminuten im Monat"],
     schild: "ALEXANDER DER GROSSE",
   },
   {
@@ -51,7 +51,7 @@ const WECHSEL = [
     nach: "starter",
     sprache: "de",
     betreff: "Du hast jetzt Hermes Starter",
-    text: ["Bisher: Hermes Pro", "Jetzt: Hermes Starter", "Preis: 4,99 € im Monat", "Enthalten: 30 Gesprächsminuten im Monat"],
+    text: ["Hallo,", "dein Tarif ist gewechselt.", "Bisher: Hermes Pro", "Jetzt: Hermes Starter", "Preis: 4,99 € im Monat", "Enthalten: 30 Gesprächsminuten im Monat"],
     schild: null,
   },
   {
@@ -60,7 +60,7 @@ const WECHSEL = [
     nach: "business",
     sprache: "en",
     betreff: "You're now on Hermes Pro",
-    text: ["Previous: Hermes Starter", "Now: Hermes Pro", "Price: €9.99 per month", "Included: 120 call minutes per month"],
+    text: ["Hello,", "your plan has changed.", "Previous: Hermes Starter", "Now: Hermes Pro", "Price: €9.99 per month", "Included: 120 call minutes per month"],
     schild: "ALEXANDER THE GREAT",
   },
   {
@@ -69,13 +69,13 @@ const WECHSEL = [
     nach: "starter",
     sprache: "en",
     betreff: "You're now on Hermes Starter",
-    text: ["Previous: Hermes Pro", "Now: Hermes Starter", "Price: €4.99 per month", "Included: 30 call minutes per month"],
+    text: ["Hello,", "your plan has changed.", "Previous: Hermes Pro", "Now: Hermes Starter", "Price: €4.99 per month", "Included: 30 call minutes per month"],
     schild: null,
   },
 ];
 
 for (const { fall, von, nach, sprache, betreff, text, schild } of WECHSEL) {
-  test(`Tarifwechsel ${fall}: Stripe meldet den neuen Preis im laufenden Abo, der Kunde bekommt genau eine Mail „${betreff}“ mit altem und neuem Tarif, Preis und Umfang, Büste alexander, Schild ${schild ? "mit Alexander" : "keins"}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Tarifwechsel ${fall}: Stripe meldet den neuen Preis im laufenden Abo, der Kunde bekommt genau eine Mail „${betreff}“ mit Anrede, Einleitung, altem und neuem Tarif, Preis und Umfang, Büste alexander, Schild ${schild ? "mit Alexander" : "keins"}`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.method(console, "error", () => {});
     t.mock.method(console, "warn", () => {});
     await mitHermes(t, { abos: [] }, async (hermes) => {
@@ -156,6 +156,74 @@ test("Tarifwechsel, solange die erste Zahlung offen ist: keine Tarifmail, nach d
     assert.equal(mails.length, 1, `nur die Vertragsbestätigung; gekommen: ${betreffe(mails)}`);
     assert.ok(mails[0].text.includes("Muster-Widerrufsformular"), "die eine Mail ist die Vertragsbestätigung");
     assert.ok(mails[0].text.includes("Hermes Pro"), "die Vertragsbestätigung nennt Pro");
+  });
+});
+
+test("Erste Zahlung offen im Starter, dann dasselbe Abo direkt bezahlt im Pro: keine Tarifmail, nur die Vertragsbestätigung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    const offenStarter = abo("starter", { status: "incomplete" });
+    hermes.stripeMeldet([offenStarter]);
+    angenommen(await hermes.sende(aboAngelegt(offenStarter)), "der Kauf mit offener Zahlung wird angenommen");
+    await hermes.kundenmailLauf();
+
+    const bezahltPro = abo("business");
+    hermes.stripeMeldet([bezahltPro]);
+    angenommen(await hermes.sende(aboGeaendert(bezahltPro)), "die Zahlung im Pro wird angenommen");
+    await hermes.kundenmailLauf();
+    await hermes.kundenmailLauf();
+
+    const mails = hermes.mailsAnKunden();
+    assert.equal(tarifmails(hermes).length, 0, `vor der ersten Zahlung war der Kunde nicht aktiv, das ist kein Tarifwechsel; gekommen: ${betreffe(mails)}`);
+    assert.equal(mails.length, 1, `nur die Vertragsbestätigung; gekommen: ${betreffe(mails)}`);
+    assert.ok(mails[0].text.includes("Muster-Widerrufsformular"), "die eine Mail ist die Vertragsbestätigung");
+  });
+});
+
+test("Tarifwechsel bei offener Zahlung (Starter aktiv, dann Pro mit past_due): keine Tarifmail", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await gekauft(hermes, "starter");
+
+    const offenPro = abo("business", { status: "past_due" });
+    hermes.stripeMeldet([offenPro]);
+    angenommen(await hermes.sende(aboGeaendert(offenPro)), "die Meldung mit offener Zahlung wird angenommen");
+    await hermes.kundenmailLauf();
+
+    const mails = hermes.mailsAnKunden();
+    assert.equal(tarifmails(hermes).length, 0, `solange die Zahlung offen ist, kommt keine Tarifmail; gekommen: ${betreffe(mails)}`);
+    assert.equal(
+      mails.filter((mail) => mail.text.includes("Muster-Widerrufsformular")).length,
+      1,
+      `es bleibt bei der einen Vertragsbestätigung; gekommen: ${betreffe(mails)}`,
+    );
+    assert.deepEqual(
+      mails.map((mail) => mail.subject),
+      ["Dein Vertrag mit Hermes", "Deine Zahlung hat nicht geklappt"],
+      "dazu kommt nur die Mail zum Zahlungsproblem",
+    );
+  });
+});
+
+test("Zweites aktives Abo mit anderem Tarif, während das alte noch läuft: keine Tarifmail, der neue Vertrag bekommt seine Vertragsbestätigung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await gekauft(hermes, "starter");
+
+    const neu = abo("business", { id: ZWEITES_ABO });
+    hermes.stripeMeldet([neu]);
+    angenommen(await hermes.sende(aboAngelegt(neu)), "der neue Kauf wird angenommen");
+    await hermes.kundenmailLauf();
+    await hermes.kundenmailLauf();
+
+    const mails = hermes.mailsAnKunden();
+    assert.equal(tarifmails(hermes).length, 0, `ein anderes Abo ist kein Tarifwechsel; gekommen: ${betreffe(mails)}`);
+    const vertraege = mails.filter((mail) => mail.text.includes("Muster-Widerrufsformular"));
+    assert.equal(mails.length, 2, `zwei Mails insgesamt; gekommen: ${betreffe(mails)}`);
+    assert.equal(vertraege.length, 2, `beide Mails sind Vertragsbestätigungen; gekommen: ${betreffe(mails)}`);
   });
 });
 

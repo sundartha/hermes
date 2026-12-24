@@ -11,7 +11,7 @@ import {
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUNDE = Object.freeze({ sub: "sub-abo-verwalten", tenant: "t_sub-abo-verwalten", mail: "kunde@abo-verwalten.invalid", stripe: "cus_abo_verwalten", abo: "sub_abo_verwalten" });
@@ -53,9 +53,7 @@ async function anmelden(runner, kontoStatus) {
 
 async function starten({ kundeBeiStripe, kontoStatus, kopie, protokoll }) {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: KUNDE.tenant, status: "active", idpSubject: KUNDE.sub });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, KUNDE.tenant, { idpSubject: KUNDE.sub });
   if (kundeBeiStripe) await store.setTenantStripe(KUNDE.tenant, { customerId: KUNDE.stripe });
   await store.setTenantSubscription(KUNDE.tenant, kopie);
   const app = express();

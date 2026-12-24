@@ -102,22 +102,16 @@ async function kundeAendertNummerUndEinstellungen(db, store) {
   }
 }
 
-async function speichern(store) {
-  store.save();
-  await store.drainFlushes();
-}
-
 test("Gespeicherte Newsletter-Zustimmung, Empfänger und Mail-Protokoll überstehen Änderungen des Kunden und einen Neustart unverändert", async () => {
   const db = await datenbankMitNewsletterKunde();
   const newsletterDaten = async () => (await db.query(`SELECT ${NEWSLETTER_SPALTEN} FROM tenant WHERE id = $1`, [TENANT])).rows[0];
 
   const store = await hermesStarten(db);
   await kundeAendertNummerUndEinstellungen(db, store);
-  await speichern(store);
+  await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await newsletterDaten(), GESPEICHERT, "nach den Änderungen des Kunden");
 
   const nachNeustart = await hermesStarten(db);
-  await speichern(nachNeustart);
 
   assert.deepEqual(await newsletterDaten(), GESPEICHERT, "nach dem Neustart");
   const kunde = await nachNeustart.kunde(TENANT);
