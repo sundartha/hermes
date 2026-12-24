@@ -207,6 +207,47 @@ test("Zahlung kommt nach einem gescheiterten Versandversuch: Brevo antwortet 500
   });
 });
 
+test("Zahlung kommt, während der Versandlauf die Zahlungsmail gerade vorbereitet: Stripe meldet active, nachdem die Zeile reserviert ist und bevor die Mail festgeschrieben wird; Brevo bekommt nichts, auch spätere Läufe schicken keine Zahlungsmail und alarmieren nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  steuereTestUhr({ art: "anhalten" });
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    await stripeMeldet(hermes, offen("in_1"));
+    const [zeile] = await zahlungsZeilen(hermes);
+    assert.ok(zeile, "Testaufbau: der Ausfall liegt in der Ausgangsliste");
+    const zahlung = bezahlt({ latest_invoice: "in_1" });
+    let statusDerZahlung = null;
+    hermes.vorDemBefehlEinmal(/SET empfaenger/, async () => {
+      hermes.stripeMeldet([zahlung]);
+      statusDerZahlung = (await hermes.sende(aboGeaendert(zahlung))).status;
+    });
+
+    await hermes.kundenmailLaufOhneWarten();
+
+    assert.equal(statusDerZahlung, HTTP_OK, "Testaufbau: die Zahlung kam mitten im Versandlauf an und wurde angenommen");
+    assert.equal(await kopie(hermes), "aktiv", "Testaufbau: nach der Zahlung ist die Abo-Kopie wieder aktiv");
+    const schluessel = `kundenmail-${zeile.id}`;
+    assert.ok(!hermes.anbieter.brevoAnfragen.some((anfrage) => anfrage.schluessel === schluessel), `Brevo bekommt keine Anfrage für die Zahlungsmail; Anfragen: ${JSON.stringify(hermes.anbieter.brevoAnfragen)}`);
+    assert.equal(zahlungsmails(hermes).length, 0, `der Kunde hat gerade bezahlt und bekommt keine Zahlungsmail; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    const [danach] = await zahlungsZeilen(hermes);
+    assert.ok(danach.entfallen_at, `die Zahlungszeile ist als entfallen markiert: ${JSON.stringify(danach)}`);
+    assert.equal(danach.versendet_at, null, "die entfallene Zahlungszeile ist nicht versendet");
+
+    vorstellen(NACH_DER_RESERVIERUNG_MS);
+    await hermes.kundenmailLaufOhneWarten();
+    vorstellen(UEBER_DIE_STUNDE_MS);
+    await hermes.kundenmailLaufOhneWarten();
+    vorstellen(NACH_DER_RESERVIERUNG_MS);
+    await hermes.kundenmailLaufOhneWarten();
+
+    assert.equal(zahlungsmails(hermes).length, 0, `auch spätere Läufe schicken keine Zahlungsmail; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.ok(!hermes.anbieter.brevoAnfragen.some((anfrage) => anfrage.schluessel === schluessel), "auch spätere Läufe fragen Brevo nicht für die Zahlungsmail an");
+    const alarme = hermes.alarme.filter((alarm) => String(alarm.prefix ?? "") === ALARM_PRAEFIX);
+    assert.equal(alarme.length, 0, `kein Alarm für die entfallene Mail; Alarme: ${JSON.stringify(hermes.alarme)}`);
+  });
+});
+
 test("Tarifwechsel und Zahlungsproblem in derselben Meldung (aktiv Starter → past_due Pro): genau eine Zahlungsmail mit dem neuen Tarif, keine Tarifmail", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   t.mock.method(console, "warn", () => {});

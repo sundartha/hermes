@@ -43,11 +43,13 @@ const freigaben = (aufrufe) => aufrufe.filter((a) => a.text === FREIGEBEN);
 for (const [name, aktion] of [["belegenAusgehend", "belegenAusgehend"], ["belegenEingehend", "belegenEingehend"]]) {
   test(`${name}: COMMIT nach der Frist gibt nur ausgehend den Platz der callId wieder frei`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.after(() => t.mock.timers.reset());
     const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
     const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
     await bisCommitOffen(t, zustand);
     t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
     const antwort = await lauf;
+    t.mock.timers.reset();
     if (aktion === "belegenAusgehend") assert.deepEqual(antwort, { entscheidung: "anbieter_voll" });
     assert.equal(freigaben(aufrufe).length, 0);
     zustand.commitFertig({ rows: [] });
@@ -73,6 +75,7 @@ test("COMMIT rechtzeitig: nichts wird freigegeben, Entscheidung frei", { timeout
 
 test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehler ohne Wurf protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => t.mock.timers.reset());
   const meldungGeschrieben = new EventEmitter();
   let meldungenGeschrieben = 0;
   const protokoll = t.mock.method(console, "error", () => {
@@ -84,6 +87,7 @@ test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehl
   await bisCommitOffen(t, zustand);
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
   assert.deepEqual(await lauf, { entscheidung: "anbieter_voll" });
+  t.mock.timers.reset();
   zustand.commitFertig({ rows: [] });
   await warteBis(t, { quellen: [zustand.ereignisse, meldungGeschrieben] }, () => freigaben(aufrufe).length > 0 && meldungenGeschrieben > 0);
   assert.equal(freigaben(aufrufe).length, 1);

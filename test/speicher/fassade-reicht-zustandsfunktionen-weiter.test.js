@@ -41,7 +41,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "requestNumber",
   "tenantHasLiveNumber",
   "tenantNumbersForErase",
-  "tenantsOf",
   "tokenCostMicroCents",
   "zustellbareKlingelAntwort",
 ];

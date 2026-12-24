@@ -221,10 +221,10 @@ export async function mitHermes(t, lauf) {
       },
       ...hauptinstanz,
       neustart: async () => {
-        await store.drainFlushes();
+        await store.schreibvorgaengeAbwarten();
         const neu = makePgStoreMitSperre(runner);
         await neu.init();
-        t.after(() => neu.drainFlushes());
+        t.after(() => Promise.allSettled([neu.schreibvorgaengeAbwarten()]));
         const neuVerdrahtet = await starte(t, { store: neu, runner, aenderungen });
         return { store: neu, ...instanz(neuVerdrahtet) };
       },

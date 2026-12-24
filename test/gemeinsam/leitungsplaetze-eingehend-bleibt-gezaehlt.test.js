@@ -35,12 +35,14 @@ async function runnerMitOffenemCommit() {
 
 async function spaeterCommit(t, aktion) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => t.mock.timers.reset());
   const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
   const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
   await warteBis(t, { quellen: [zustand.ereignisse] }, () => zustand.commitFertig);
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
   t.mock.method(console, "error", () => {});
   const antwort = await lauf;
+  t.mock.timers.reset();
   zustand.commitFertig({ rows: [] });
   if (aktion === "belegenAusgehend") {
     await warteBis(t, { quellen: [zustand.ereignisse] }, () => aufrufe.some((a) => a.text === FREIGEBEN));
