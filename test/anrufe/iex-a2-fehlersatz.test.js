@@ -478,7 +478,6 @@ function baueAbschluss(state) {
     ...Object.fromEntries(["addNotification", "markInboxEntry", "tenantContext", "purgeTranscript"].map((weg) => [weg, zaehle(weg)])),
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     load: () => state,
     markBilled: (id) => {
       zaehler.grundBeiBuchung.push(ops.getCall(state, id).failureReason);

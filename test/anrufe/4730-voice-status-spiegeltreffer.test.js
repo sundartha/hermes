@@ -21,7 +21,6 @@ async function statusEreignis(t, anbinden, erwarteteFehler) {
     leseCall: async (id) => (id === FREMD || id === call.twilioSid ? call : null),
     leseCallUngebunden: async (id) => (id === FREMD || id === call.twilioSid ? call : null),
     anrufHierBewacht: () => false,
-    save: () => {},
     markAnswered: async (id) => {
       angenommen.push(id);
       ereignisse.emit("aenderung");

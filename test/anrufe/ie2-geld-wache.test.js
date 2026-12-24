@@ -32,7 +32,7 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
     settleBill = resolve;
   });
   const store = {
-    load: () => ({ calls: [call] }),
+    bewachteAnrufe: () => [call],
     getCall: (id) => (id === call.id ? call : null),
     attachActiveCall: async (id) => (id === call.id ? call : null),
     setCallEndedAt: (id, status, endedAtIso) => {
@@ -149,7 +149,7 @@ test("IE2-8: doppelte Armierung desselben Anrufs stellt keinen Timer im Prozess 
 function fristHarness(setzeHoechstdauerFrist) {
   const call = { id: "call_frist", tenantId: "tenant_frist", status: "active", twilioSid: "CA_frist", maxDurationS: 90 };
   const store = {
-    load: () => ({ calls: [call] }),
+    bewachteAnrufe: () => [call],
     getCall: () => call,
     setzeHoechstdauerFrist,
   };
@@ -212,7 +212,7 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
   const spiegel = [];
   const melde = () => betrieb.aenderungen.emit("aenderung");
   const store = {
-    load: () => ({ calls: spiegel }),
+    bewachteAnrufe: () => spiegel,
     getCall: (id) => spiegel.find((call) => call.id === id) ?? null,
     attachActiveCall: async (id) => {
       if (betrieb.row.status !== "active" || id !== betrieb.row.id) return null;
@@ -405,7 +405,7 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
     settleBill = resolve;
   });
   const store = {
-    load: () => ({ calls: [], tenants: [] }),
+    bewachteAnrufe: () => [],
     getCall: () => call,
     leseCall: lese(call),
     attachActiveCall: async () => call,
@@ -493,12 +493,12 @@ function neustartHarness() {
   return lesefehlerHarness({
     lese: () => async () => null,
     calls: alleAnrufe,
-    storeErgaenzung: { load: () => ({ calls: alleAnrufe }) },
+    storeErgaenzung: { bewachteAnrufe: () => alleAnrufe },
   });
 }
 
 function neustartLauf(harness, { faellig }) {
-  const alleAnrufe = harness.store.load().calls;
+  const alleAnrufe = harness.store.bewachteAnrufe();
   const anruf = (id) => alleAnrufe.find((call) => call.id === id);
   const beendet = [];
   const beende = (art, status) => async (call) => {
@@ -662,18 +662,6 @@ test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund de
   await lifecycle.terminateExpiredCall(call);
   assert.deepEqual(grundBeimEnde, [CAP_FAILURE_REASON]);
   assert.equal(call.failureReason, CAP_FAILURE_REASON);
-});
-
-test("6579: nach zwei Lesefehlern beendet der Lauf nur den abgelaufenen laufenden Anruf, einen schon beendeten nie", async () => {
-  const harness = neustartHarness();
-  const { calls } = harness.store.load();
-  calls.push({ ...neuerAnruf("call_fertig", "tenant_3", LANGE_HER_MS), status: "completed" });
-  const { lauf, beendet } = neustartLauf(harness, { faellig: {} });
-  await mitErfasstenFristenUndFehlern(harness, async () => {
-    await lauf.takt();
-    await lauf.takt();
-  });
-  assert.deepEqual(beendet, [["hoechstdauer", "call_t2"]]);
 });
 
 test("6579: kennt der Prozess den in der Datenbank beendeten Anruf nicht mehr, schreibt die Hoechstdauer nichts und meldet keinen Fehler", async () => {

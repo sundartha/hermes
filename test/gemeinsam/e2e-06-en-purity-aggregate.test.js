@@ -47,7 +47,6 @@ test("Sprachreinheit: germanLeakCount ueber sechs Kanaele ist 0 fuer einen EN-Te
     store: {
       withStoreLock: (fn) => fn(),
       releaseOutboundReserve: async () => {},
-      save: () => {},
       addNotification: (title, body) => notify.push(`${title} ${body}`),
       purgeTranscript: () => {},
       tenantContext: () => ({ settings: { agentName: "Hermes" } }),

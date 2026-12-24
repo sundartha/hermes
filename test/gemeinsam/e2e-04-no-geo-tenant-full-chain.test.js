@@ -77,7 +77,6 @@ test("Zusammenfassung fuer den US-DID-Tenant enthaelt kein 'Anruf' (ex E2E-04)",
   const store = {
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: (title, body) => notifyCapture.push({ title, body }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

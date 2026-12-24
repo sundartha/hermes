@@ -9,7 +9,6 @@ function fakeDeps() {
   return {
     store: {
       load: () => ({ calls: [] }),
-      save: () => {},
       withStoreLock: (fn) => fn(),
     },
     config: withConfigNamespaces({
