@@ -152,7 +152,6 @@ export interface AusloeserNummernkauf {
   ensureTenant: (tenantId: string) => Promise<unknown>;
   kaufbild: (tenantId: string) => Promise<Zustand>;
   legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant" | "plattform"; job?: Bereitstellung }>;
-  vermerkeKauf: (tenantId: string, grund: string | null) => Promise<void>;
 }
 
 export interface Ausloeser {
@@ -174,7 +173,7 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
   };
   resolveProvisionRetry: (
     zustand: Zustand,
-    eingabe: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number; tenantCountry: string | null | undefined },
+    eingabe: { tenantId: string; maxNumbersPerTenant: number; tenantCountry: string | null | undefined },
   ) => Wiederaufnahme;
   audit: (aktion: string, kennung: string | null, detail: string) => unknown;
   reiheKaufEin: (job: Bereitstellung) => unknown;
@@ -216,13 +215,9 @@ export function makeProvisioningAusloeser({
     const retry = resolveProvisionRetry(bild, {
       tenantId,
       tenantCountry,
-      maxNumbers: config.provisioning.maxNumbers,
       maxNumbersPerTenant: config.provisioning.maxNumbersPerTenant,
     });
-    if (!retry.ok) {
-      if (retry.fehler === GLOBAL_CAP_REASON) await bereiche.nummernkauf.vermerkeKauf(tenantId, GLOBAL_CAP_REASON);
-      return ablehnung(retry.fehler);
-    }
+    if (!retry.ok) return ablehnung(retry.fehler);
     if (retry.wert.reason !== PROVISION_REASON.REDRIVE) return bucheNummer(tenantId, retry.wert.number);
     return ok({ numberId: retry.wert.numberId, job: retry.wert.job, wiederaufnahme: true });
   }

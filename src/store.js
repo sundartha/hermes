@@ -236,8 +236,6 @@ export const {
   zustandNachladen,
   anrufpauseGelesen,
   mandantSperreGelesen,
-  stammdatenSchreiben,
-  kundeAlsGeschrieben,
   rueckfrageGelesen,
   zustellzeitGelesen,
   ausfallSql,

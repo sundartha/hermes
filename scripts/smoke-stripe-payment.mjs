@@ -86,7 +86,6 @@ async function main() {
 
   const requested = requestNumber({ ...state, numbers: [], provisioningJobs: [] }, {
     tenantId: SMOKE_TENANT,
-    maxNumbers: SMOKE_MAX_NUMBERS,
     maxNumbersPerTenant: SMOKE_MAX_NUMBERS,
   });
   if (!requested.ok) report(false, [`requestNumber fehlgeschlagen: ${requested.fehler}`]);
