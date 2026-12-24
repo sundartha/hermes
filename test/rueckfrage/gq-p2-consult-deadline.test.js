@@ -69,7 +69,6 @@ const ANNAHME_UND_FRAGE_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2,
 
 async function rueckfrageGestellt(call, askedAt) {
   await store.emitConsult(call.id, [QUESTION]);
-  await store.drainFlushes();
   const gelesen = await store.leseCall(call.id);
   const askedAtDerZeile = askedAt ?? gelesen.consults[0].askedAt;
   await db.query(ANNAHME_UND_FRAGE_AUF_ZEILE_SQL, [call.id, call.answeredAt ?? null, askedAtDerZeile]);
