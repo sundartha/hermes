@@ -136,24 +136,21 @@ async function ohneLog(arbeit) {
 const angenommen = (ergebnis) => !istUnerreichbar(ergebnis.text) && !ergebnis.audits.includes("inbound_unrouted");
 const schluessel = async (db) => (await db.query("SELECT e164_hash, tenant_id FROM nummer_schluessel ORDER BY e164_hash")).rows;
 
-test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an, auch wenn B den Mandanten kennt", async () => {
+test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an", async () => {
   const db = await aufbau();
   const b = await instanz(db);
-  assert.equal(b.load().tenants.some((mandant) => mandant.id === MANDANT), true);
   await nummerKaufenAufA(db);
   const ergebnis = await anrufAn(b, E164);
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
   assert.equal((await b.anrufeDesMandanten(MANDANT)).some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
 });
-test("28a: kennt B den Mandanten noch nicht, wird er mit der Nummer geladen und der Anruf angenommen", async () => {
+test("28a: ist der Mandant erst nach dem Start von B entstanden, nimmt B den Anruf auf seine Nummer an", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const b = await instanz(db);
   await mandantAnlegen(db, MANDANT);
-  assert.equal(b.load().tenants.some((mandant) => mandant.id === MANDANT), false);
   await nummerKaufenAufA(db);
   const ergebnis = await anrufAn(b, E164);
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
-  assert.equal(b.load().tenants.some((mandant) => mandant.id === MANDANT), true);
 });
 
 test("28c: eine unbekannte Nummer bekommt weiter die Ansage und den Audit-Vermerk", async () => {
@@ -424,13 +421,13 @@ test("28a: sperrt A den Mandanten, sieht B den gesperrten Status, sobald es fuer
   const db = await aufbau();
   await nummerKaufenAufA(db);
   const b = await instanz(db);
-  const mandantAufB = () => b.load().tenants.find((mandant) => mandant.id === MANDANT);
-  assert.equal(mandantAufB().status, "active");
+  const statusAufB = async () => (await b.mandantSperreGelesen(MANDANT)).felder.status;
+  assert.equal(await statusAufB(), "active");
   await kontext(db, MANDANT);
   await db.query("UPDATE tenant SET status = 'suspended' WHERE id = $1", [MANDANT]);
   const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
   assert.equal(treffer?.tenantId, MANDANT);
-  assert.equal(mandantAufB().status, "suspended");
+  assert.equal(await statusAufB(), "suspended");
 });
 
 test("28c: die Nummernsuche begrenzt ihre Abfragen in der Datenbank auf die Frist und laesst die Grenze der Verbindung danach unveraendert", async () => {

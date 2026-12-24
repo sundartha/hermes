@@ -239,12 +239,10 @@ test("pg: setTenantGeo ueberlebt einen Neustart", async () => {
   assert.equal((await reopened.kunde(BOOTSTRAP_TENANT_ID)).country, "FR");
 });
 
-test("pg: Owner ohne Geo behaelt KEIN country- oder Sprachfeld nach Re-Hydrierung (Owner byte-identisch)", async () => {
+test("pg: ein Betreiber ohne Geo hat auch nach einem Neustart kein Land", async () => {
   const { db } = await makePgTestStore();
   const reopened = await reopen(db);
-  const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
-  assert.equal("country" in owner, false, "kein country-Feld am frischen Owner");
-  assert.deepEqual(Object.keys(owner).sort(), ["id", "status"], "kein Sprachfeld am frischen Owner");
+  assert.equal((await reopened.kunde(BOOTSTRAP_TENANT_ID)).country ?? null, null);
 });
 
 test("pg: frische settings tragen kein language", async () => {

@@ -469,19 +469,15 @@ async function hermesAufbauen({
 
   async function betreiberDarfAnrufen() {
     const tenantId = await store.mandantZuAnmeldung(LOGIN_SUB);
-    const state = store.load();
-    const tenant = state.tenants.find((eintrag) => eintrag.id === tenantId);
     const kontingent = kontingentSaat();
     await db.query(
       "UPDATE tenant SET status = 'active', owner_name = $2, stripe_plan_slug = $3, stripe_current_period_start = $4 WHERE id = $1",
       [tenantId, "Kai Betreiber", kontingent.stripePlanSlug, kontingent.stripeCurrentPeriodStart],
     );
-    Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingent });
     await store.setProfile(tenantId, { ...planProfileFor("starter") });
     const { numbers } = await store.nummernbildVon(tenantId);
     if (!numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
       await nummerAnlegen(db, { id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
-    store.save();
     await store.setKycLevel(tenantId, "card");
     await store.drainFlushes();
     return tenantId;

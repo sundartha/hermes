@@ -5,7 +5,7 @@ import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufPglite();
 await saeeBestand(
   db,
   seedState({
@@ -13,7 +13,6 @@ await saeeBestand(
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
   }),
 );
-await speicher.zustandNachladen();
 const store = await import("../../src/store.js");
 const { defaultSettings } = store;
 

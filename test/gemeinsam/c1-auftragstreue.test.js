@@ -69,7 +69,6 @@ async function umgebungAufbauen() {
       ),
     }),
   );
-  await speicher.zustandNachladen();
   await speicher.leseCall(CALL_ID);
   store = speicher;
   ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());

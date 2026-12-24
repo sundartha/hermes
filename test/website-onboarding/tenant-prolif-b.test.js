@@ -187,7 +187,7 @@ async function frischGeladen(store) {
 }
 
 async function bestandVon(store) {
-  return { tenants: store.load().tenants, numbers: await store.alleNummern() };
+  return { tenants: await store.mandantenSperren(), numbers: await store.alleNummern() };
 }
 
 test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_already_merged, kein Tenant, keine Nummer, kein Nummernkauf", async () => {
@@ -197,7 +197,7 @@ test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_alrea
   try {
     const antwort = await onboarding.senden("/api/onboard", { idpSubject: SUB_2 });
     assert.deepEqual(antwort, { status: HTTP_CONFLICT, body: { error: SUB_GEMERGT_KENNUNG } }, "Kennung statt Satz");
-    assert.equal(store.load().tenants.some((t) => t.id === TENANT_2), false, "kein Zweit-Tenant im Speicher");
+    assert.equal(await store.ensureTenant(TENANT_2), false, "kein Zweit-Tenant angelegt");
     assert.equal((await store.alleNummern()).length, nummernVorher, "keine Nummer angefragt");
     assert.deepEqual(onboarding.provisioning.aufrufe.queueProvisioning, [], "kein Nummernkauf angestossen");
     const geladen = await frischGeladen(store);

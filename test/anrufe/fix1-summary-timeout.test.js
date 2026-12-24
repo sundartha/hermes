@@ -75,7 +75,6 @@ await saeeBestand(
     ),
   }),
 );
-await speicher.zustandNachladen();
 for (const id of [CALL_ID, LANGSAMER_ANRUF]) await speicher.attachActiveCall(id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");

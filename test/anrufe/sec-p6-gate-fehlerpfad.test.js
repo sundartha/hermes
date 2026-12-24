@@ -27,7 +27,6 @@ const NUMMERN_BEREICH = 10_000_000;
 schalteNebenkanaeleAb();
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
-await speicher.zustandNachladen();
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 const { erzeugeAbrechnungsverfolgung, hangUpAction: echtesAuflegen, makeOutboundGates, GATE_ERROR_GRUND } = await import("../../src/anrufe/eingang.ts");
 

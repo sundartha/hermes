@@ -426,7 +426,6 @@ test("P2b-32: json-Store-Durchstich - pruneOldData(30,7) persistiert den Diagnos
       ],
     }),
   );
-  await speicher.zustandNachladen();
   const removed = await speicher.pruneOldData(30, 7);
   assert.equal(removed.diagnosticTranscripts, 1);
 

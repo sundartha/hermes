@@ -70,11 +70,11 @@ async function ueberFassade(store, protokoll) {
 }
 
 async function abfragenFuerEineNummer(anzahl) {
-  const { store, protokoll } = await bestand(anzahl);
+  const { db, store, protokoll } = await bestand(anzahl);
   protokoll.length = 0;
   await ueberFassade(store, protokoll);
   await speichern(store);
-  return { protokoll: [...protokoll], kunden: store.load().tenants.map(({ id }) => id) };
+  return { protokoll: [...protokoll], kunden: (await db.query("SELECT id FROM tenant")).rows.map(({ id }) => id) };
 }
 
 function nurKundeA({ protokoll, kunden }) {
@@ -150,6 +150,6 @@ test("Kriterium 2: nach dem Speichern stehen neuer Kunde und direkt gebuchter Ve
 
   const zweite = makePgStore(runner);
   await zweite.init();
-  assert.ok(zweite.load().tenants.some(({ id }) => id === NEUER_KUNDE), "die zweite Instanz kennt den neuen Kunden");
+  assert.ok(await zweite.ensureTenant(NEUER_KUNDE), "die zweite Instanz findet den neuen Kunden");
   assert.equal((await zweite.usageOf(KUNDE_A)).inputTokens, EINGABE_TOKENS, "die zweite Instanz liest den Verbrauch von A");
 });

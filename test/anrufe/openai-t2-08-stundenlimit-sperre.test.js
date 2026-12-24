@@ -220,7 +220,6 @@ function testConfig(overrides = {}) {
 
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: MANDANTEN_T3_BIS_T6.map((id) => ({ id, status: "active" })) }));
-await speicher.zustandNachladen();
 
 function speicherMitGates({ numbers }) {
   const nummer = (eintrag) => ({ ...eintrag, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" });

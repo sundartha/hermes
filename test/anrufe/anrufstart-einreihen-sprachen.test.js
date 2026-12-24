@@ -21,9 +21,8 @@ const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id,
 let makeCallRoutes;
 
 schalteNebenkanaeleAb();
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({}));
-await speicher.zustandNachladen();
 
 before(async () => {
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
