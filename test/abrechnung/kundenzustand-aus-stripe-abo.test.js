@@ -87,3 +87,16 @@ test("ein lesbares Abo active neben einem unlesbaren Abo ergibt weiß nicht, in 
     assert.equal(zustand.ergebnis, WEISS_NICHT, `Reihenfolge ${abos.map((eintrag) => eintrag.id || "leer").join(", ")}: unlesbares Abo ergibt weiß nicht, nicht aktiv`);
   }
 });
+
+const VERTRAGSSCHLUSS = [
+  { fall: "start_date und created", felder: { start_date: 1_798_150_000, created: 1_798_160_000 }, abgeschlossenAm: 1_798_150_000 },
+  { fall: "nur created", felder: { created: 1_798_160_000 }, abgeschlossenAm: 1_798_160_000 },
+  { fall: "weder start_date noch created", felder: {}, abgeschlossenAm: null },
+];
+
+test("Vertragsschluss: der Zeitpunkt kommt aus start_date, sonst aus created, sonst ist er unbekannt", async () => {
+  for (const { fall, felder, abgeschlossenAm } of VERTRAGSSCHLUSS) {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), ...felder }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.equal(zustand.abgeschlossenAm, abgeschlossenAm, `${fall}: abgeschlossenAm ist ${abgeschlossenAm}`);
+  }
+});
