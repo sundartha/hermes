@@ -112,8 +112,8 @@ test("Stripe: Zahlungsmittel-Nutzlast ergibt dieselbe Kennung und Art wie bisher
     await legeMandantAn(store, tenant);
     await store.ensureTenant(tenant);
     await abgleichMitAbos({ tenant, store, abos: [stripeAbo({ id: `sub_${nummer}`, zahlungsart: eingabe })] });
-    assert.equal(store.tenantStripe(tenant).paymentMethodId, id, JSON.stringify(eingabe));
-    assert.equal(store.tenantStripe(tenant).paymentMethodType, art, JSON.stringify(eingabe));
+    assert.equal((await store.aboGelesen(tenant)).stripe.paymentMethodId, id, JSON.stringify(eingabe));
+    assert.equal((await store.aboGelesen(tenant)).stripe.paymentMethodType, art, JSON.stringify(eingabe));
   }
 });
 

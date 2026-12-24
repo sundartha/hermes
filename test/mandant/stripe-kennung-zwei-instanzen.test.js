@@ -59,7 +59,7 @@ test("Kriterium 1: Kundennummer von A und Zahlart von B stehen beide in der Zeil
   assert.equal(zeile.stripe_customer_id, KUNDE_A);
   assert.equal(zeile.stripe_payment_method_id, ZAHLART_B);
   const neu = await instanz(runnerFuer(gemeinsam));
-  assert.deepEqual(neu.tenantStripe(tenant), {
+  assert.deepEqual((await neu.aboGelesen(tenant)).stripe, {
     customerId: KUNDE_A,
     paymentMethodId: ZAHLART_B,
     paymentMethodType: null,
@@ -109,7 +109,7 @@ test("Kriterium 1: ein leeres Setzen schreibt nichts und die Kopie bleibt unvera
 
   assert.equal(fehlerausgabe.mock.calls.length, 0, "kein Schreibversuch, kein Fehler im Log");
   assert.equal((await stripeZeile(tenant)).stripe_customer_id, KUNDE_A);
-  assert.equal(a.tenantStripe(tenant).customerId, KUNDE_A);
+  assert.equal((await a.aboGelesen(tenant)).stripe.customerId, KUNDE_A);
 });
 
 test("Kriterium 3: scheitert das Schreiben, bekommt der Aufrufer den Fehler und die Spalte bleibt leer", async () => {
