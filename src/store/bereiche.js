@@ -171,7 +171,7 @@ async function kaufbild(speicher, tenantId) {
 
 async function meldeKundenAn(speicher, eingabe) {
   const gebucht = await speicher.nummernSql().anmeldungEintragen(eingabe);
-  if (gebucht.ok || gebucht.festhalten) await speicher.ensureTenant(eingabe.tenantId);
+  await speicher.ensureTenant(eingabe.tenantId);
   return gebucht;
 }
 
