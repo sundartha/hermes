@@ -42,7 +42,7 @@
     { "id": "c1", "seite": "l", "name": "Caesar", "texte": ["tag.c1", "tag.c2", "tag.c3"], "ab": [0, 0.644, 0.686], "da": 0.592, "weg": 0.701 },
     { "id": "c4", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.c4"], "ab": [0], "da": 0.707, "weg": 0.781 },
     { "id": "c5", "seite": "l", "name": "Hermes", "texte": ["tag.c5"], "ab": [0], "da": 0.728, "weg": 0.781 },
-    { "id": "d1", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.d1"], "ab": [0], "da": 0.886, "weg": 0.918 },
+    { "id": "d1", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.d1"], "ab": [0], "da": 0.886, "weg": 0.91 },
     { "id": "d2", "seite": "r", "name": "Caesar", "texte": ["tag.d2"], "ab": [0], "da": 0.9, "weg": 0.918 },
     { "id": "d3", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.d3"], "ab": [0], "da": 0.918, "weg": 0.951 },
     { "id": "d4", "seite": "r", "name": "Caesar", "texte": ["tag.d4"], "ab": [0], "da": 0.934, "weg": 0.951 }
