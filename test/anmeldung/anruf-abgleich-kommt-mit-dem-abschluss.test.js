@@ -62,7 +62,6 @@ async function mitWebLogin(t, anrufAbschluss, lauf) {
       const plan = plaene.find(({ name }) => name === ABGLEICH);
       assert.ok(plan, "zeitplaeneAnmelden meldet den Zeitplan abgleich an");
       await lauf({ pg, plan, anrufeGelesen });
-      await pg.store.drainFlushes();
     });
   } finally {
     for (const m of stumm) m.mock.restore();
