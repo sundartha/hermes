@@ -4,6 +4,7 @@ import { before, mock, test } from "node:test";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
+const ZEITGRENZE_MS = 120_000;
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const ANBIETER = "https://telnyx.k8.invalid";
 
@@ -98,7 +99,7 @@ async function auftragAnlegenSperren(tenantId) {
   return () => laufendesHermes().db.exec("DROP TRIGGER test_k8_gesperrt ON provisioning_job;");
 }
 
-test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", async (t) => {
+test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k8_onboard";
   await bezahlterMandant(tenantId);
 
@@ -115,7 +116,7 @@ test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und
   await flushAbwarten();
 });
 
-test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwohl der Flush scheitert", async (t) => {
+test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwohl der Flush scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k8_retry";
   await bezahlterMandant(tenantId);
 

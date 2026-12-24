@@ -15,6 +15,7 @@ const CALL_ID = "bill_once";
 const KONTROLLANRUF_ID = "bill_once_kontrolle";
 const HTTP_OK = 200;
 const KEINE_CENT = 0;
+const ZEITGRENZE_MS = 120_000;
 const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const ABGERECHNET_SQL = "SELECT billed_at IS NOT NULL AS abgerechnet FROM call WHERE id = $1";
 
@@ -62,7 +63,7 @@ async function gebuchteMinuten(srv) {
   return rows.map((zeile) => zeile.minuten);
 }
 
-test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart hinweg", async (t) => {
+test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart hinweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({ calls: [CALL_ID, KONTROLLANRUF_ID].map(beendeterAnruf) });
 
   const srv1 = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
