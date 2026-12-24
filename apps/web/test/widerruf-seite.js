@@ -12,6 +12,7 @@ const LANG_STORAGE_NAME = "hermes.lang.v2";
 const DEADLINE_MS = 10_000;
 const POLL_MS = 10;
 const HELD_FROM_MS = 1_000;
+const AFTER_HASHCHANGE_MS = 50;
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
 const HTTP_UNAUTHORIZED = 401;
@@ -159,6 +160,26 @@ function recordRequests(site, outgoing) {
   };
 }
 
+function silenceHashchangeBrowsersDoNotSendForHistoryCalls(window) {
+  const { history, location } = window;
+  const silenced = [];
+  window.addEventListener("hashchange", (event) => {
+    const index = silenced.findIndex(({ oldURL, newURL }) => oldURL === event.oldURL && newURL === event.newURL);
+    if (index < 0) return;
+    silenced.splice(index, 1);
+    event.stopImmediatePropagation();
+  });
+  for (const method of ["pushState", "replaceState"]) {
+    const change = history[method].bind(history);
+    history[method] = (...args) => {
+      const oldURL = location.href;
+      const oldHash = location.hash;
+      change(...args);
+      if (location.hash !== oldHash) silenced.push({ oldURL, newURL: location.href });
+    };
+  }
+}
+
 export async function openPage(site, path, { lang = "de", browserLanguage = "en-US", scripts = true, hash = "" } = {}) {
   const file = join(site.distDir, path, "index.html");
   if (!existsSync(file)) throw new Error(`Die Website hat keine Seite ${path}`);
@@ -192,6 +213,7 @@ export async function openPage(site, path, { lang = "de", browserLanguage = "en-
   window.location.reload = () => {
     reloadAsked = true;
   };
+  silenceHashchangeBrowsersDoNotSendForHistoryCalls(window);
   window.document.write(readFileSync(file, "utf8"));
   await window.happyDOM.waitUntilComplete();
   await until("Stile der Seite geladen", () => window.document.styleSheets.length > 0);
@@ -205,16 +227,29 @@ export async function openPage(site, path, { lang = "de", browserLanguage = "en-
   };
 }
 
+export async function reloadPage(site, page) {
+  const { window } = page;
+  const { pathname, hash } = window.location;
+  const lang = window.localStorage.getItem(LANG_STORAGE_NAME);
+  await window.happyDOM.close();
+  Object.assign(page, await openPage(site, pathname, { lang, hash }));
+}
+
 export async function openOtherLinkInSameTab(site, page, hash) {
   const { window } = page;
   const changed = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
   window.location.hash = hash;
   await changed;
-  if (!page.wantsReload()) return;
-  const { pathname } = window.location;
-  const lang = window.localStorage.getItem(LANG_STORAGE_NAME);
-  await window.happyDOM.close();
-  Object.assign(page, await openPage(site, pathname, { lang, hash }));
+  if (page.wantsReload()) await reloadPage(site, page);
+}
+
+export async function skipToContent(site, page) {
+  const { window, document, main } = page;
+  const link = document.querySelector(`a[href="#${main.id}"]`);
+  assert.ok(link, "der Link „Zum Inhalt springen“ fehlt");
+  link.click();
+  await new Promise((resolve) => window.setTimeout(resolve, AFTER_HASHCHANGE_MS));
+  if (page.wantsReload()) await reloadPage(site, page);
 }
 
 export function visibleForm({ window, main }) {

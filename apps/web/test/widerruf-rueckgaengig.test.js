@@ -16,7 +16,9 @@ import {
   neverAnswer,
   openOtherLinkInSameTab,
   openPage,
+  reloadPage,
   sentTo,
+  skipToContent,
   startSite,
   textOf,
   until,
@@ -148,7 +150,7 @@ function statementsOn(page) {
   );
 }
 
-function assertOutcome(page, outcome, lang) {
+function assertShowsOutcome(page, outcome, lang) {
   assert.deepEqual(statementsOn(page), [`${lang}:${outcome}`], `genau eine Aussage erwartet: ${page.text()}`);
   assert.doesNotMatch(page.text(), OTHER_LANGUAGE[lang], "auf der Seite steht Text in der anderen Sprache");
   if (ADVICE[outcome]) assert.match(page.text(), ADVICE[outcome][lang]);
@@ -159,6 +161,10 @@ function assertOutcome(page, outcome, lang) {
   } else {
     assert.ok(!button, "der Knopf ist noch da, obwohl es nichts mehr zu tun gibt");
   }
+}
+
+function assertOutcome(page, outcome, lang) {
+  assertShowsOutcome(page, outcome, lang);
   assertResultFocused(page);
 }
 
@@ -355,6 +361,78 @@ test("Kommt die Antwort zum ersten Link erst, während der zweite gesendet wird,
     json(HTTP_NOT_FOUND, { error: "not_found" })(waiting[1]);
     await untilAnswered(page);
     assertOutcome(page, "invalid", "de");
+  });
+});
+
+test("Wer vor dem Knopfdruck „Zum Inhalt springen“ benutzt, macht den Widerruf danach mit seinem Link rückgängig", async () => {
+  await withPage(async (page) => {
+    const freshText = page.text();
+    await skipToContent(site, page);
+    assertLooksFreshlyOpened(page, freshText);
+    assert.deepEqual(sent(), [], "schon der Sprunglink hat eine Anfrage geschickt");
+    await press(page);
+    await untilAnswered(page);
+    assert.deepEqual(sentSchluessel(), [SCHLUESSEL], "der Schlüssel aus dem Link ist verloren gegangen");
+    assertOutcome(page, "undone", "de");
+  });
+});
+
+for (const [situation, outcome, answer] of [
+  ["rückgängig gemacht", "undone", UNDONE],
+  ["Abo schon beendet", "ended", json(HTTP_CONFLICT, { error: "already_ended" })],
+  ["Link ungültig", "invalid", json(HTTP_NOT_FOUND, { error: "not_found" })],
+  ["gerade nicht möglich", "unavailable", json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" })],
+]) {
+  test(`Das Ergebnis „${situation}“ bleibt stehen, wenn der Kunde danach „Zum Inhalt springen“ benutzt`, async () => {
+    await withPage(async (page) => {
+      site.gateway.answer = answer;
+      await press(page);
+      await untilAnswered(page);
+      await skipToContent(site, page);
+      assertShowsOutcome(page, outcome, "de");
+      assert.deepEqual(sentSchluessel(), [SCHLUESSEL]);
+    });
+  });
+}
+
+test("Benutzt der Kunde „Zum Inhalt springen“, während gesendet wird, erscheint die Antwort trotzdem, und es bleibt bei einer Anfrage", async () => {
+  await withPage(async (page) => {
+    const waiting = holdAnswers();
+    await press(page);
+    await skipToContent(site, page);
+    assert.ok(isSending(page), `die Seite sagt nicht mehr, dass gesendet wird: ${page.text()}`);
+    assert.ok(isLocked(undoButton(page)), "der Knopf ist während des Sendens nicht mehr gesperrt");
+    UNDONE(waiting[0]);
+    await untilAnswered(page);
+    assertOutcome(page, "undone", "de");
+    assert.deepEqual(sentSchluessel(), [SCHLUESSEL]);
+  });
+});
+
+test("Auch wer nach „Zum Inhalt springen“ die Seite neu lädt, macht den Widerruf mit seinem Link rückgängig", async () => {
+  await withPage(async (page) => {
+    await skipToContent(site, page);
+    await reloadPage(site, page);
+    await press(page);
+    await untilAnswered(page);
+    assert.deepEqual(sentSchluessel(), [SCHLUESSEL], "der Schlüssel ist nach dem Neuladen verloren");
+    assertOutcome(page, "undone", "de");
+  });
+});
+
+test("Öffnet der Kunde nach „Zum Inhalt springen“ im selben Tab den Link aus einer anderen E-Mail, gilt die Seite diesem Link", async () => {
+  await withPage(async (page) => {
+    const freshText = page.text();
+    await press(page);
+    await untilAnswered(page);
+    await skipToContent(site, page);
+    await openOtherLinkInSameTab(site, page, OTHER_HASH);
+    assertLooksFreshlyOpened(page, freshText);
+    await skipToContent(site, page);
+    await press(page);
+    await untilAnswered(page);
+    assert.deepEqual(sentSchluessel(), [SCHLUESSEL, OTHER_SCHLUESSEL]);
+    assertOutcome(page, "undone", "de");
   });
 });
 
