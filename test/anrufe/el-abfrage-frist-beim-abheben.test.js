@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
 import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -22,7 +22,7 @@ const FRIST_SQL = `SELECT f.faellig_um AS abfrage_um, c.status
   FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
 const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz";
 
-const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:${tenantId}`).digest("hex");
+const mandantenToken = (mandant) => mandantenTokenFuer({ geheimnis: GEHEIMNIS, mandant });
 
 async function starteKonto(gespraech) {
   const server = createServer((req, res) => {

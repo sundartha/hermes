@@ -241,14 +241,6 @@
       "count": 1
     }
   },
-  "src/claude.js": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 2
-    }
-  },
   "src/db/migrate.js": {
     "id-length": {
       "count": 1
@@ -267,11 +259,6 @@
       "count": 1
     },
     "no-magic-numbers": {
-      "count": 1
-    }
-  },
-  "src/precall-briefing.js": {
-    "id-length": {
       "count": 1
     }
   },
