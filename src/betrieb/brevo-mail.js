@@ -6,7 +6,7 @@ const KONTO_PRUEFEN_FRIST_MS = 5_000;
 
 export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
   return {
-    async sendMail({ to, subject, text }) {
+    async sendMail({ to, subject, text, html }) {
       const res = await _fetch(`${BREVO_API_BASE}/smtp/email`, {
         method: "POST",
         headers: {
@@ -19,6 +19,7 @@ export function makeBrevoMailer(config, { _fetch = anfrage } = {}) {
           to: [{ email: to }],
           subject,
           textContent: text,
+          htmlContent: html,
         }),
         signal: fristSignal(MAIL_SENDEN_FRIST_MS),
         fristMs: MAIL_SENDEN_FRIST_MS,
