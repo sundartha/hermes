@@ -23,6 +23,7 @@ import {
   stripeBilling,
   makeStripeWebhookRoute,
   runContractEndCleanupSweep,
+  runKontoLoeschLauf,
   runStuendlicherAbgleich,
   runCancellationMailSweep,
   mountWiderruf,
@@ -30,6 +31,7 @@ import {
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
+import { makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
@@ -85,6 +87,12 @@ function scheduleWiderruf(zeitplan, nachlauf) {
   return scheduleSweep(zeitplan, { name: "widerruf", logTag: "[widerruf]", intervalMs: WIDERRUF_INTERVAL_MS }, nachlauf);
 }
 
+const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
+
+function scheduleKontoLoeschen(zeitplan, deps) {
+  return scheduleSweep(zeitplan, { name: "konto-loeschen", logTag: "[konto-loeschen]", intervalMs: KONTO_LOESCHEN_INTERVAL_MS, ersterLauf: false }, () => runKontoLoeschLauf(deps));
+}
+
 const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleNummernAbgleich(zeitplan, deps, nummern) {
@@ -126,7 +134,7 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf }) {
+async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleWiderruf(zeitplan, widerrufNachlauf);
   await scheduleContractEndCleanup(zeitplan, {
@@ -137,6 +145,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
+  await scheduleKontoLoeschen(zeitplan, { store, billing: stripeBilling, config, workos, auditStore });
   await scheduleNummernAbgleich(zeitplan, {
     bereiche: abgleich.bereiche,
     provision: abgleich.provision,
@@ -164,6 +173,7 @@ export async function wireWebLogin({
 }) {
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
+  const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry });
   const sessions = makeSessions(portalRunner);
   const auditStore = makeAuditStore(portalRunner);
@@ -247,7 +257,7 @@ export async function wireWebLogin({
     },
   };
   const zeitplaeneAnmelden = () =>
-    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf });
+    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }

@@ -256,8 +256,14 @@ test("WorkOS: ohne eingereichtes fetch geht die Prüfung mit Frist hinaus", asyn
   await pruefeNaht(() => makeWorkosManagement(WORKOS_CFG).userExists("user_01ABC"), [NUTZER_PRUEFEN_FRIST_MS]);
 });
 
-test("WorkOS-Verwaltung bietet kein Löschen eines Logins mehr an", () => {
-  assert.equal(makeWorkosManagement(WORKOS_CFG).deleteUser, undefined, "kein Code loescht ein Login-Konto bei WorkOS");
+test("WorkOS-Fristen: antwortet WorkOS auf das Löschen eines Logins nicht, bricht deleteUser nach 10 Sekunden ab", async () => {
+  const workos = makeWorkosManagement(WORKOS_CFG, { _fetch: antwortetNie });
+
+  const fristen = await mitKurzerFrist(() =>
+    assert.rejects(workos.deleteUser("user_01ABC"), { name: "TimeoutError" }),
+  );
+
+  assert.deepEqual(fristen, [NUTZER_PRUEFEN_FRIST_MS]);
 });
 
 const H4A_TENANT = "t_h4a";

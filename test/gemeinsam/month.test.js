@@ -150,12 +150,13 @@ test("[NIE5] keine Funktion liest die Uhr und keine verändert das übergebene D
   }
 });
 
-test("[NIE6] keine weiteren Exporte als die vier Funktionen", async () => {
+test("[NIE6] keine weiteren Exporte als die Monatsfunktionen", async () => {
   const helfer = await ladeHelferOderNull();
   if (!helfer) return;
   assert.deepEqual(Object.keys(helfer).sort(), [
     "lastDayOfMonth",
     "monthStart",
+    "monthsForward",
     "oneMonthBack",
     "previousMonthStart",
     "yearMonthKey",
@@ -167,3 +168,25 @@ test("[NIE7] oneMonthBack behält Uhrzeit und Sekunden", async () => {
   if (!helfer) return;
   pruefeTabelle(helfer.oneMonthBack, EINEN_MONAT_ZURUECK.slice(6, 9));
 });
+
+const MONATE_VOR = [
+  ["2025-12-24T10:00:00.000Z", 12, "2026-12-24T10:00:00.000Z"],
+  ["2024-02-29T00:00:00.000Z", 12, "2025-02-28T00:00:00.000Z"],
+  ["2024-02-29T00:00:00.000Z", 48, "2028-02-29T00:00:00.000Z"],
+  ["2027-01-31T23:30:45.000Z", 1, "2027-02-28T23:30:45.000Z"],
+  ["2027-08-31T09:05:59.000Z", 1, "2027-09-30T09:05:59.000Z"],
+  ["2027-11-15T14:23:17.000Z", 3, "2028-02-15T14:23:17.000Z"],
+];
+
+for (const [eingabe, monate, erwartet] of MONATE_VOR) {
+  test(`monthsForward: ${eingabe} + ${monate} Monate → ${erwartet} (Monatsende gekappt, Uhrzeit bleibt, UTC)`, async () => {
+    const helfer = await ladeHelfer();
+    for (const zone of ZEITZONEN) {
+      mitZeitzone(zone, () => {
+        const at = new Date(eingabe);
+        assert.equal(iso(helfer.monthsForward(at, monate)), erwartet, zone);
+        assert.equal(iso(at), eingabe, `${zone}: Eingabe bleibt unverändert`);
+      });
+    }
+  });
+}

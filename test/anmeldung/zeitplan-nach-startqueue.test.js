@@ -64,14 +64,14 @@ test("Zeitplan-Queue-2: wirft die Queue, bricht erst zeitplaeneAnmelden ab, nich
   await assert.rejects(ergebnis.zeitplaeneAnmelden(), /Queue nicht erreichbar/);
 });
 
-test("Zeitplan-Queue-3: ohne Zahlung wird vor zeitplaeneAnmelden nichts geplant, danach die sechs Zeitplaene mit abgleich und abgleich-nummern", async () => {
+test("Zeitplan-Queue-3: ohne Zahlung wird vor zeitplaeneAnmelden nichts geplant, danach die sieben Zeitplaene mit abgleich und abgleich-nummern", async () => {
   const namen = [];
   const { ergebnis } = await verdrahten({ zeitplan: { plane: async (name) => namen.push(name) }, zahlung: false });
   assert.deepEqual(namen, []);
   await ergebnis.zeitplaeneAnmelden();
   assert.deepEqual(
     namen.sort(),
-    ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "session-aufbewahrung", "widerruf"],
+    ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "session-aufbewahrung", "widerruf"],
     "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
   );
 });
@@ -81,5 +81,5 @@ test("Zeitplan-Queue-4: mit Zahlung kommen abgleich und abgleich-nummern erst na
   const { ergebnis } = await verdrahten({ zeitplan: { plane: async (name) => namen.push(name) }, zahlung: true });
   assert.deepEqual(namen, []);
   await ergebnis.zeitplaeneAnmelden();
-  assert.deepEqual(namen.sort(), ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "session-aufbewahrung", "widerruf"]);
+  assert.deepEqual(namen.sort(), ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "session-aufbewahrung", "widerruf"]);
 });
