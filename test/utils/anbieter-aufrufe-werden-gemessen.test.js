@@ -110,8 +110,7 @@ function einrichtungOhneHold(store) {
   const provisioning = {
     queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_messung" } }),
     runProvisioningDrainExclusive: async () => {
-      const state = store.load();
-      const nummer = state.numbers.find((n) => n.tenantId === "t_messung");
+      const nummer = (await store.nummernbildVon("t_messung")).numbers.find((n) => n.tenantId === "t_messung");
       const zustandVorDemKauf = nummer?.status;
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
       await kaufAn(store)({ numberId: nummer?.id, tenantId: nummer?.tenantId }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
