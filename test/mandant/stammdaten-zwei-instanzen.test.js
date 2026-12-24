@@ -227,19 +227,18 @@ test("Kriterium 2: das Löschen von Mandantendaten auf einer Instanz ohne die Nu
   assert.equal((await zeile(tenant)).private_number, null);
 });
 
-test("Kriterium 2: das Löschen von Mandantendaten mit nur einem Anruf speichert den Zustand", async () => {
-  const abfragen = [];
-  const { b: a, tenant } = await zweiInstanzen((text) => abfragen.push(text));
-  a.createCall({ direction: "outbound", to: "+4915100000001", goal: "Test", tenantId: tenant });
+test("Kriterium 2: das Löschen von Mandantendaten mit nur einem Anruf entfernt den Anruf und zählt ihn", async () => {
+  const { a, b, tenant } = await zweiInstanzen();
+  const call = a.createCall({ direction: "outbound", to: "+4915100000001", goal: "Test", tenantId: tenant });
   await a.drainFlushes();
-  abfragen.length = 0;
+  assert.equal((await b.leseCall(call.id)).id, call.id);
 
   const entfernt = await a.eraseTenantData(tenant);
   await a.drainFlushes();
 
   assert.equal(entfernt.calls, 1);
   assert.equal(entfernt.actionItems, 0);
-  assert.ok(speicherTransaktionen(abfragen) > 0, "der Zustand wird nach der Löschung in einer eigenen Transaktion gespeichert");
+  assert.equal(await b.leseCall(call.id), null);
 });
 
 test("Kriterium 2: das Löschen von Mandantendaten ohne etwas zu entfernen speichert nichts", async () => {

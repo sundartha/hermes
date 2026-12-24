@@ -12,7 +12,7 @@ process.env.MAX_NUMBERS = "20";
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store.js");
-const { FLUSH_HINDERNIS, hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
+const { flushScheitertAn, hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
 
 let sitzung = "";
@@ -35,10 +35,7 @@ const onboard = (koerper) =>
     body: JSON.stringify({ country: "DE", ...koerper }),
   });
 
-const flushScheitert = () => {
-  speicher.save();
-  return assert.rejects(speicher.drainFlushes(), FLUSH_HINDERNIS);
-};
+const flushScheitert = () => flushScheitertAn(speicher);
 
 const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
 
