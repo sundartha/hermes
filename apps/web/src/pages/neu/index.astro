@@ -1,0 +1,21 @@
+---
+// Startseite im neuen Rahmen (/neu/), Gerüst: zwei Fassungen, je nach Breite sichtbar.
+import Rahmen from "../../layouts/Rahmen.astro";
+import Handy from "../../components/startseite/Handy.astro";
+import Desktop from "../../components/startseite/Desktop.astro";
+import "../../styles/startseite/fassungen.css";
+import { t } from "../../lib/i18n.js";
+---
+
+<Rahmen
+  title={t("startseite.titel", "en")}
+  titleKey="startseite.titel"
+  description={t("startseite.beschreibung", "en")}
+  descriptionKey="startseite.beschreibung"
+>
+  <Handy />
+  <Desktop />
+  <script>
+    import "../../scripts/startseite/fassung.js";
+  </script>
+</Rahmen>

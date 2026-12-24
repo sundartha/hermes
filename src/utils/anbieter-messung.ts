@@ -69,6 +69,8 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       setSubscriptionCancellation: "abo-kuendigung-aendern",
       releaseSubscriptionSchedule: "zeitplan-loesen",
       voidInvoice: "rechnung-stornieren",
+      changeSubscriptionPlan: "tarifwechsel",
+      retrieveInvoice: "rechnung-lesen",
       retrievePaymentMethodType: "zahlart-lesen",
       retrievePriceAmount: "preis-lesen",
     }),
