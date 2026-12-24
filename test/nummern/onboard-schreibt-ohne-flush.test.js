@@ -255,10 +255,7 @@ test("K5: nach einem gescheiterten Onboarding blockiert kein Rest den Mandanten,
   await entsperren();
 
   assert.equal(gescheitert.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(
-    speicher.load().numbers.filter((nummer) => nummer.tenantId === tenantId),
-    [],
-  );
+  assert.deepEqual(await nummerZeilen(tenantId), []);
 
   const zweiter = await onboard({ idpSubject: "k5-zweiter" });
   assert.equal(zweiter.status, HTTP_OK);

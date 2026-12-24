@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pruefen } from "../../scripts/el-nummern-registrierung.mjs";
-import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { withFetch } from "../helpers.js";
 
 const FALLBACK_ID = "phnum_fallback_global";
@@ -13,12 +12,9 @@ const EL_ACCOUNT = Object.freeze({
 });
 
 function seedZweiAktiveDids() {
-  const state = makeDefaultState();
-  registerTenant(state, "t_a");
-  registerTenant(state, "t_b");
   const numberA = { id: "num_a", tenantId: "t_a", provider: "telnyx", status: "active", e164: "+12025550101", providerNumberId: "pn_a", providerAgentPhoneNumberId: "phnum_a" };
   const numberB = { id: "num_b", tenantId: "t_b", provider: "telnyx", status: "active", e164: "+12025550102", providerNumberId: "pn_b" };
-  state.numbers.push(numberA, numberB);
+  const state = { numbers: [numberA, numberB] };
   return { state, numberA, numberB };
 }
 

@@ -289,6 +289,16 @@ test("S11 (#8549): LOOKUP_ENABLED steht nach dem Wegfall des Schalters noch bei 
   assert.ok(nennt(ergebnis.ueberholt, AGENT, ["LOOKUP_ENABLED"]), `Dienst und Name stehen unter „${UEBERHOLT_ABSCHNITT}“:\n${ergebnis.text}`);
 });
 
+for (const [name, wert] of [["LLM_PROVIDER_FALLBACK", "deepseek"], ["LLM_BILLING_LATCH_COOLDOWN_MS", "900017"]]) {
+  test(`S11 (#8649): ${name} steht nach dem Wegfall des Ersatzanbieters noch bei Render: Exit 0, steht unter bei Render überholt`, async () => {
+    const ergebnis = await abgleich({ stand: renderVariablen({ [name]: wert }) });
+    assertExit(ergebnis, GLEICH, "die alte Variable bei Render ist kein Unterschied");
+    assertKeinUnterschied(ergebnis, AGENT, name);
+    assert.ok(nennt(ergebnis.ueberholt, AGENT, [name]), `Dienst und Name stehen unter „${UEBERHOLT_ABSCHNITT}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, wert);
+  });
+}
+
 test("S11: überholte und unbekannte Variable bei Render: Exit 1, nur die unbekannte ist ein Unterschied", async () => {
   const ergebnis = await abgleich({ stand: renderVariablen({ MAX_BUDGET_EUR: "50013", UNBEKANNT_NUR_RENDER: RENDER_ABGLEICH_GEHEIMER_WERT }) });
   assertExit(ergebnis, UNTERSCHIEDE, "die unbekannte Variable ist ein Unterschied");

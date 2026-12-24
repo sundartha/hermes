@@ -15,7 +15,7 @@ import { auftraegeIn, legeMandantAn, legeNummernAn, makePgTestStore, nummernIn }
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_nummernauftrag";
 const NUMMER = "num_auftrag";
-const NEUE_NUMMER = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
+const NEUE_NUMMER = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US" };
 
 async function aufbau(t, { auftragsspurScheitert = false } = {}) {
   t.mock.method(console, "error", () => {});

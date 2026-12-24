@@ -197,13 +197,9 @@ const DEEPSEEK_ANFRAGE_FRIST_MS = 120_000;
 
 const isTransient = makeTransientClassifier();
 
-function isBillingError(): boolean {
-  return false;
-}
-
 const isTimeout = (err: unknown): boolean => Reflect.get(Object(err), "name") === "TimeoutError";
 
-export const deepseekErrors = { isTransient, isBillingError, isTimeout };
+export const deepseekErrors = { isTransient, isTimeout };
 
 const finiteNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;

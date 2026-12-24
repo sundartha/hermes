@@ -1224,8 +1224,6 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.llmBreakerThreshold, 5);
   assert.equal(ist.llm.llmBreakerWindowMs, 10000);
   assert.equal(ist.llm.llmBreakerCooldownMs, 30000);
-  assert.equal(ist.llm.llmProviderFallback, "");
-  assert.equal(ist.llm.llmBillingLatchCooldownMs, 900000);
   assert.equal(ist.llm.briefingModel, "claude-sonnet-5");
   assert.equal(ist.llm.briefingTimeoutMs, 3000);
   assert.equal(ist.llm.summaryTimeoutMs, 20000);
@@ -1256,7 +1254,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     ANTHROPIC_API_KEY: "ak",
     LLM_PROVIDER: "deepseek",
     DEEPSEEK_API_KEY: "dk",
-    LLM_PROVIDER_FALLBACK: "anthropic",
     CLAUDE_MODEL: "modell-x",
     LLM_REQUEST_TIMEOUT_MS: "11",
     LLM_MAX_RETRIES: "3",
@@ -1264,7 +1261,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     LLM_BREAKER_THRESHOLD: "7",
     LLM_BREAKER_WINDOW_MS: "13",
     LLM_BREAKER_COOLDOWN_MS: "14",
-    LLM_BILLING_LATCH_COOLDOWN_MS: "15",
     PRECALL_BRIEFING_MODEL: "modell-b",
     PRECALL_BRIEFING_TIMEOUT_MS: "16",
     CALL_SUMMARY_TIMEOUT_MS: "17",
@@ -1295,7 +1291,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
   assert.equal(ist.llm.anthropicApiKey, "ak");
   assert.equal(ist.llm.llmProvider, "deepseek");
   assert.equal(ist.llm.deepseekApiKey, "dk");
-  assert.equal(ist.llm.llmProviderFallback, "anthropic");
   assert.equal(ist.llm.claudeModel, "modell-x");
   assert.equal(ist.llm.llmRequestTimeoutMs, 11);
   assert.equal(ist.llm.llmMaxRetries, 3);
@@ -1303,7 +1298,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
   assert.equal(ist.llm.llmBreakerThreshold, 7);
   assert.equal(ist.llm.llmBreakerWindowMs, 13);
   assert.equal(ist.llm.llmBreakerCooldownMs, 14);
-  assert.equal(ist.llm.llmBillingLatchCooldownMs, 15);
   assert.equal(ist.llm.briefingModel, "modell-b");
   assert.equal(ist.llm.briefingTimeoutMs, 16);
   assert.equal(ist.llm.summaryTimeoutMs, 17);
@@ -1326,7 +1320,6 @@ const AUTH_LLM_AM_MINIMUM = {
   LLM_BREAKER_THRESHOLD: ["1", 5],
   LLM_BREAKER_WINDOW_MS: ["1", 10000],
   LLM_BREAKER_COOLDOWN_MS: ["1", 30000],
-  LLM_BILLING_LATCH_COOLDOWN_MS: ["1", 900000],
   PRECALL_BRIEFING_TIMEOUT_MS: ["1", 3000],
   CALL_SUMMARY_TIMEOUT_MS: ["1", 20000],
 };
@@ -1342,7 +1335,6 @@ function wert(ist, name) {
     LLM_BREAKER_THRESHOLD: ["llm", "llmBreakerThreshold"],
     LLM_BREAKER_WINDOW_MS: ["llm", "llmBreakerWindowMs"],
     LLM_BREAKER_COOLDOWN_MS: ["llm", "llmBreakerCooldownMs"],
-    LLM_BILLING_LATCH_COOLDOWN_MS: ["llm", "llmBillingLatchCooldownMs"],
     PRECALL_BRIEFING_TIMEOUT_MS: ["llm", "briefingTimeoutMs"],
     CALL_SUMMARY_TIMEOUT_MS: ["llm", "summaryTimeoutMs"],
   }[name];
@@ -1365,7 +1357,7 @@ test("Rohwerte Anmeldung und Sprachmodell: unter dem Minimum gilt der Standardwe
       Object.entries(AUTH_LLM_AM_MINIMUM).map(([name, [minimum]]) => [name, String(Number(minimum) - 1)]),
     ),
   );
-  assert.equal(ist.fehler.length, 12);
+  assert.equal(ist.fehler.length, 11);
   for (const [name, [, standard]] of Object.entries(AUTH_LLM_AM_MINIMUM)) {
     assert.equal(wert(ist, name), standard, name);
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
@@ -1375,15 +1367,13 @@ test("Rohwerte Anmeldung und Sprachmodell: unter dem Minimum gilt der Standardwe
 test("Rohwerte Anmeldung und Sprachmodell: unbekannter Anbieter und ungueltiger Schalter melden den Namen", () => {
   const ist = ladeAuthLlmRohwerte({
     LLM_PROVIDER: "unbekannt",
-    LLM_PROVIDER_FALLBACK: "unbekannt",
     DEV_LOGIN_ENABLED: "kaputt",
   });
-  assert.equal(ist.fehler.length, 3);
-  for (const name of ["LLM_PROVIDER", "LLM_PROVIDER_FALLBACK", "DEV_LOGIN_ENABLED"]) {
+  assert.equal(ist.fehler.length, 2);
+  for (const name of ["LLM_PROVIDER", "DEV_LOGIN_ENABLED"]) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
   assert.equal(ist.llm.llmProvider, "anthropic");
-  assert.equal(ist.llm.llmProviderFallback, "");
   assert.equal(ist.auth.devLoginEnabled, false);
 });
 

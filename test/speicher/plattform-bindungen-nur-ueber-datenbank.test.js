@@ -6,7 +6,7 @@ import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { platformAlertSender } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
-import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
 const KUNDE = "t_bindung_db";
@@ -63,8 +63,7 @@ function stilleAudit() {
 
 const stillerLogger = () => ({ log() {}, warn() {}, error() {} });
 
-async function loeschfreigabe(store) {
-  const provisioner = fakeProvisioner();
+async function loeschfreigabe(store, provisioner = fakeProvisioner()) {
   const audit = stilleAudit();
   const ergebnis = await nummernFreigabe
     .releaseTenantNumbersOnErase({ store, provisioner, audit, logger: stillerLogger(), tenantId: KUNDE })
@@ -174,6 +173,25 @@ test("Freigabe: sind die Bindungen nicht lesbar, gibt Instanz B weder bei der Lo
   };
   await assert.rejects(nummernFreigabe.gebeFehlgeschlageneNummernFrei(fehlgeschlagen.b, KUNDE), /Bindungen nicht lesbar/);
   assert.equal(await nummernStatus(fehlgeschlagen.db, fehlgeschlagen.nummer.id), "failed");
+});
+
+test("Freigabe: gibt Instanz A die Nummer frei, waehrend Instanz B noch auf den Anbieter wartet, meldet auch B die Freigabe als gelungen", async () => {
+  const { b, db, runner, nummer } = await mitKundennummer();
+  const a = makePgStoreMitSperre(runner);
+  await a.init();
+  let vonA;
+  const anbieterFuerB = fakeProvisioner({
+    releaseNumber: async () => {
+      vonA = await loeschfreigabe(a);
+    },
+  });
+
+  const vonB = await loeschfreigabe(b, anbieterFuerB);
+
+  assert.deepEqual(vonA?.ergebnis, { released: 1, aborted: 0 }, "Vorbedingung: A hat die Nummer freigegeben, bevor B sie austraegt");
+  assert.deepEqual(vonB.ergebnis, { released: 1, aborted: 0 }, "die Nummer ist frei, also darf B keinen Abbruch melden");
+  assert.deepEqual(vonB.audit.map((eintrag) => eintrag.action), ["did_released"]);
+  assert.equal(await nummernStatus(db, nummer.id), "released");
 });
 
 test("Halte-Eskalation: eine Bindung, die Instanz A setzt und wieder loest, sieht Instanz B ohne Neustart", async () => {

@@ -2,27 +2,29 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { on, once } from "node:events";
+import { basename } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { adresseFuer, adresseOderUeberspringen, hauptversionLautSquawk, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
 
 const SCHALTER = "HERMES_TESTDATENBANK";
+const PROZESS = "HERMES_TESTDATENBANK_PROZESS";
 const KIND = fileURLToPath(new URL("./testdatenbank-auf-postgres-kind.js", import.meta.url));
 const PGLITE_TESTS = fileURLToPath(new URL("./pglite-helfer.test.js", import.meta.url));
 const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
 const NUR_POSTGRES = { [SCHALTER]: "postgres" };
+const TESTS_MIT_KOPIEN = ["hermes-auf-pglite-neustart", "pglite-bestand", "retention"].map((name) => fileURLToPath(new URL(`./${name}.test.js`, import.meta.url)));
+const KOPIERWEGE = ["clone", "dumpDataDir"];
 const HOECHSTDAUER_TESTS = fileURLToPath(new URL("../anrufe/hoechstdauer-gedeckelte-endzeit.test.js", import.meta.url));
 const GESTELLT_MS = Date.parse("2031-05-04T03:02:01.234Z");
 const SPAETER_MS = Date.parse("2031-05-04T05:02:01.567Z");
 const alleZeiten = (ms) => ({ jetzt: ms, uhr: ms, spaltenwert: ms, in_funktion: ms });
 
 function umgebungMit(zusatz) {
-  const umgebung = { ...process.env, NODE_ENV: "test", ...zusatz };
-  delete umgebung.NODE_TEST_CONTEXT;
-  delete umgebung.__STRYKER_ACTIVE_MUTANT__;
-  delete umgebung.HERMES_TESTDATENBANK_PROZESS;
+  const ungeerbt = { NODE_TEST_CONTEXT: undefined, __STRYKER_ACTIVE_MUTANT__: undefined, [PROZESS]: undefined };
+  const umgebung = { ...process.env, NODE_ENV: "test", ...ungeerbt, ...zusatz };
   return Object.fromEntries(Object.entries(umgebung).filter(([, wert]) => wert !== undefined));
 }
 
@@ -101,7 +103,7 @@ async function vorhandene(adresse, namen) {
 }
 
 async function verbindungenJeDatenbank(adresse, namen) {
-  const zeilen = await abfrage(adresse, "SELECT datname, count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = ANY($1) GROUP BY datname", [namen]);
+  const zeilen = await abfrage(adresse, "SELECT datname, count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = ANY($1) AND backend_type = 'client backend' GROUP BY datname", [namen]);
   return Object.fromEntries(zeilen.map(({ datname, anzahl }) => [datname, anzahl]));
 }
 
@@ -113,16 +115,25 @@ async function vorlagenLoeschen(adresse, namen) {
   for (const name of namen) await mitVerbindung(adresse, (verbindung) => verbindung.query(`DROP DATABASE IF EXISTS "${name}"`));
 }
 
+async function datenbankenVon(adresse, { nummer }) {
+  const zeilen = await abfrage(adresse, "SELECT datname FROM pg_database WHERE starts_with(datname, $1)", [`hermes_pg_${nummer}_`]);
+  return zeilen.map(({ datname }) => datname);
+}
+
 function proberolle(t, adresse, zweck) {
   const rolle = `hermes_probe_${zweck}_${process.pid}`;
-  const datenbanken = [];
-  t.after(() =>
-    mitVerbindung(adresse, async (verbindung) => {
+  const prozesse = new Set();
+  t.after(async () => {
+    const datenbanken = (await Promise.all([...prozesse].map((prozess) => datenbankenVon(adresse, prozess)))).flat();
+    await mitVerbindung(adresse, async (verbindung) => {
       for (const name of datenbanken) await verbindung.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
       await verbindung.query(`DROP ROLE IF EXISTS ${rolle}`);
-    }),
-  );
-  const oeffnen = async (prozess) => datenbanken.push(await prozess.frage("oeffnen"));
+    });
+  });
+  const oeffnen = (prozess) => {
+    prozesse.add(prozess);
+    return prozess.frage("oeffnen");
+  };
   return { rolle, oeffnen };
 }
 
@@ -335,32 +346,85 @@ mitPostgres("Befehle, die auf dem Server andere Läufe träfen, lehnt die Testhi
   await prozess.beenden();
 });
 
-mitPostgres("Eine Kopie trennt die Stände ab diesem Moment, wartende Abfragen gelingen und die Sitzung bleibt, wie sie war", async (t, adresse) => {
+for (const weg of KOPIERWEGE) {
+  mitPostgres(`${weg}: Die Kopie trennt die Stände ab diesem Moment, wartende Abfragen gelingen und die Sitzung bleibt, wie sie war`, async (t, adresse) => {
+    const prozess = await testprozess(t);
+    const { rolle, oeffnen } = proberolle(t, adresse, weg.toLowerCase());
+    await oeffnen(prozess);
+    const { original, kopie, sitzung } = await prozess.frage("kopieren", { rolle, weg });
+    assert.deepEqual({ original, kopie }, { original: 2, kopie: 3 });
+    assert.deepEqual(sitzung, { rolle, mandant: "mandant-a", abfragefrist: "61s", sperrfrist: "7s" });
+    await prozess.beenden();
+  });
+
+  mitPostgres(`${weg}: Mit offener Transaktion oder gehaltener Sperre scheitert die Kopie mit dem Grund, und beides besteht weiter`, async (t) => {
+    const prozess = await testprozess(t);
+    await prozess.frage("oeffnen");
+    const { transaktion, geschrieben, sperre, nochGehalten } = await prozess.frage("kopierenVerweigert", { weg });
+    assert.match(transaktion ?? "kopiert", new RegExp(`^${weg} .*Transaktion`));
+    assert.match(sperre ?? "kopiert", new RegExp(`^${weg} .*Advisory-Sperre`));
+    assert.deepEqual({ geschrieben, nochGehalten }, { geschrieben: 1, nochGehalten: true });
+    await prozess.beenden();
+  });
+}
+
+mitPostgres("Das Abbild eines beendeten Kindes lässt sich mehrmals öffnen, auch wenn dazwischen ein fremder Testprozess Reste löscht", async (t) => {
+  const eltern = await testprozess(t);
+  const kind = await testprozess(t, { ...NUR_POSTGRES, [PROZESS]: String(eltern.nummer) });
+  await kind.frage("oeffnen");
+  await kind.frage("ausfuehren", { text: "CREATE TABLE probe (wert text); INSERT INTO probe VALUES ('vor dem Neustart')" });
+  const inhalt = await kind.frage("abbild");
+  await kind.frage("ausfuehren", { text: "INSERT INTO probe VALUES ('nach dem Abbild')" });
+  await kind.beenden();
+  await (await testprozess(t)).beenden();
+  for (const mal of ["erstes", "zweites"]) {
+    await eltern.frage("abbildOeffnen", { inhalt });
+    assert.deepEqual(await eltern.frage("abfragen", { text: "SELECT wert FROM probe" }), [{ wert: "vor dem Neustart" }], `${mal} Öffnen`);
+    await eltern.frage("ausfuehren", { text: "INSERT INTO probe VALUES ('nur in dieser Kopie')" });
+  }
+  await eltern.beenden();
+});
+
+mitPostgres("Das Abbild eines Testprozesses, den es nicht mehr gibt, löscht der nächste Lauf", async (t, adresse) => {
   const prozess = await testprozess(t);
-  const { rolle, oeffnen } = proberolle(t, adresse, "kopie");
-  await oeffnen(prozess);
-  const { original, kopie, sitzung } = await prozess.frage("kopieren", { rolle });
-  assert.deepEqual({ original, kopie }, { original: 2, kopie: 3 });
-  assert.deepEqual(sitzung, { rolle, mandant: "mandant-a", abfragefrist: "61s", sperrfrist: "7s" });
+  const eigene = await prozess.frage("oeffnen");
+  await prozess.frage("abbild");
+  const vorher = await datenbankenVon(adresse, prozess);
+  assert.ok(vorher.includes(eigene));
+  assert.equal(vorher.length, 2, "die offene Datenbank und ihr Abbild");
+  await prozess.beenden();
+  await (await testprozess(t)).beenden();
+  assert.deepEqual(await datenbankenVon(adresse, prozess), []);
+});
+
+mitPostgres("Ein Abbild von PGlite lehnt die Testhilfe auf Postgres ab und sagt, warum", async (t) => {
+  const [postgres, pglite] = await Promise.all([testprozess(t), testprozess(t, { [SCHALTER]: undefined })]);
+  await pglite.frage("oeffnen");
+  const inhalt = await pglite.frage("abbild");
+  await assert.rejects(postgres.frage("abbildOeffnen", { inhalt }), /Abbild stammt nicht von der Testhilfe für Postgres/);
+  await Promise.all([postgres.beenden(), pglite.beenden()]);
+});
+
+mitPostgres("Nach leseSpeicher() bleibt von der Kopie weder Verbindung noch Datenbank, nur die von Hermes", async (t) => {
+  const prozess = await testprozess(t);
+  const { datenbank, vorhanden } = await prozess.frage("speicherDesKindesLesen");
+  assert.deepEqual(vorhanden, [{ datenbank, verbindungen: 1 }]);
   await prozess.beenden();
 });
 
-mitPostgres("Mit offener Transaktion oder gehaltener Sperre scheitert die Kopie mit dem Grund, und beides besteht weiter", async (t) => {
-  const prozess = await testprozess(t);
-  await prozess.frage("oeffnen");
-  const { transaktion, geschrieben, sperre, nochGehalten } = await prozess.frage("kopierenVerweigert");
-  assert.match(transaktion ?? "kopiert", /Transaktion/);
-  assert.match(sperre ?? "kopiert", /Advisory-Sperre/);
-  assert.deepEqual({ geschrieben, nochGehalten }, { geschrieben: 1, nochGehalten: true });
-  await prozess.beenden();
-});
+for (const datei of TESTS_MIT_KOPIEN) {
+  mitPostgres(`Mit Kopien und Neustart von Hermes ist ${basename(datei)} auch auf Postgres grün`, async () => {
+    const { code, ausgabe, bestanden, uebersprungen } = await testdateiLaufenLassen(datei, NUR_POSTGRES);
+    assert.equal(code, 0, ausgabe);
+    assert.ok(bestanden > 0, ausgabe);
+    assert.equal(uebersprungen, 0, ausgabe);
+  });
+}
 
 mitPostgres("Was auf Postgres nicht geht, sagt die Testhilfe mit dem Namen der Funktion", async (t) => {
   const prozess = await testprozess(t);
   await prozess.frage("oeffnen");
-  const [dumpDataDir, socketServer] = await prozess.frage("ohnePostgres");
-  assert.match(dumpDataDir, /^dumpDataDir .*HERMES_TESTDATENBANK=postgres/);
-  assert.match(socketServer, /^pgliteSocketServer .*HERMES_TESTDATENBANK=postgres/);
+  assert.match(await prozess.frage("ohnePostgres"), /^pgliteSocketServer .*HERMES_TESTDATENBANK=postgres/);
   await prozess.beenden();
 });
 

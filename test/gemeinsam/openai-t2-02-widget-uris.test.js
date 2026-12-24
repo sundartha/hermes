@@ -5,20 +5,16 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import {
-  WIDGET_AGENT_STATUS,
-  WIDGET_MY_NUMBER,
-  WIDGET_CALLS,
-  WIDGET_CALL,
-  hasWidget,
-  widgetHtml,
-} from "../../src/ui/widget-catalog.ts";
 import { mcpPost, readRpcMessage, readToolResult, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { widgetUriTeile } from "../mcp-vertrag-pruefung.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 
+const WIDGET_AGENT_STATUS = "agent-status";
+const WIDGET_MY_NUMBER = "my-number";
+const WIDGET_CALLS = "calls";
+const WIDGET_CALL = "call";
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
 const WIDGET_DES_WERKZEUGS = {
   place_call: WIDGET_CALL,
@@ -130,16 +126,17 @@ test("Widget-Adresse: die vor einem Deploy in tools/list genannte Adresse liefer
   const antwort = await server.lies(vorDemDeploy);
   assert.equal(antwort.error, undefined, "die Adresse von vor dem Deploy bleibt lesbar");
   const [inhalt] = antwort.result.contents;
-  assert.equal(inhalt.text, widgetHtml(WIDGET_CALLS), "sie liefert das aktuelle HTML der Anrufliste");
+  assert.equal(adresseMitKennung(WIDGET_CALLS, inhalt.text), aktuell, "sie liefert das aktuelle HTML der Anrufliste");
 });
 
 test("Widget-Adresse: alte Versionsnummer und fremde Kennung liefern je Widget dasselbe wie die aktuelle Adresse", async (t) => {
   const server = await widgetServer(t);
   const werkzeuge = await server.werkzeuge();
   for (const [werkzeug, widgetId] of Object.entries(WIDGET_DES_WERKZEUGS)) {
-    const { result: gelesen } = await server.lies(genannteAdresse(werkzeuge, werkzeug));
+    const aktuelleAdresse = genannteAdresse(werkzeuge, werkzeug);
+    const { result: gelesen } = await server.lies(aktuelleAdresse);
     const [aktuell] = gelesen.contents;
-    assert.equal(aktuell.text, widgetHtml(widgetId), `${widgetId}: die aktuelle Adresse liefert das Widget`);
+    assert.equal(adresseMitKennung(widgetId, aktuell.text), aktuelleAdresse, `${widgetId}: die aktuelle Adresse liefert das Widget`);
     for (const kennung of ["v68", FREMDE_KENNUNG]) {
       const uri = `ui://hermes/${widgetId}/${kennung}.html`;
       const antwort = await server.lies(uri);
@@ -158,11 +155,6 @@ test("Widget-Adresse: ein unbekannter Widget-Name bleibt not found", async (t) =
   }
 });
 
-test("S1 hasWidget() kennt die vier Widgets und sonst keins", () => {
-  assert.equal(hasWidget("kein-solches-widget"), false);
-  for (const widgetId of ALL_WIDGET_IDS) assert.equal(hasWidget(widgetId), true, widgetId);
-});
-
 const BASELINE_BYTES_A941D23 = {
   [WIDGET_AGENT_STATUS]: 214943,
   [WIDGET_MY_NUMBER]: 213294,
@@ -171,9 +163,10 @@ const BASELINE_BYTES_A941D23 = {
 };
 const BUDGET_FACTOR = 1.1;
 
-test("S7(d) Groessenbudget: hoechstens +10% gegenueber der a941d23-Baseline (Bestandsgrenze 260KB fuer call.html bleibt gueltig)", () => {
+test("S7(d) Groessenbudget: hoechstens +10% gegenueber der a941d23-Baseline (Bestandsgrenze 260KB fuer call.html bleibt gueltig)", async () => {
+  const { ressourcen } = await angemeldeteWidgets();
   for (const widgetId of ALL_WIDGET_IDS) {
-    const size = Buffer.byteLength(widgetHtml(widgetId), "utf8");
+    const size = Buffer.byteLength(ressourcen[widgetId].html, "utf8");
     const budget = BASELINE_BYTES_A941D23[widgetId] * BUDGET_FACTOR;
     assert.ok(
       size <= budget,

@@ -113,14 +113,17 @@ describe("Torzustand der Recherche: der Wert folgt der Torkette", () => {
     assert.equal(await lookupZustandBei({ profil: null }), OFFEN);
   });
 
-  it("Deckel erreicht (lookupLog voll) -> unavailable", async () => {
-    const call = pinCallMitZeile();
-    call.lookupLog = [
-      { seq: 0, query: "a", askedAt: "2026-08-19T00:00:00Z" },
-      { seq: 1, query: "b", askedAt: "2026-08-19T00:00:10Z" },
-    ];
-    assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter") }, call }), ZU);
-  });
+  for (const anzahl of [2, 3, 10]) {
+    it(`schon ${anzahl} Suchen im Protokoll des Anrufs -> weiterhin available, es gibt keine Hoechstzahl`, async () => {
+      const call = pinCallMitZeile();
+      call.lookupLog = Array.from({ length: anzahl }, (_, seq) => ({
+        seq,
+        query: `frage ${seq}`,
+        askedAt: "2026-08-19T00:00:00Z",
+      }));
+      assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter") }, call }), OFFEN);
+    });
+  }
 
   it("ohne verdrahtetes Tor -> unavailable", async () => {
     const variablen = await sendeAnrufstart({
