@@ -150,7 +150,6 @@ export function rohwerteVoice(
       ELEVENLABS_TENANT_TOKEN_REQUIRED?: string | undefined;
       STT_SPEECH_TIMEOUT_SEC?: string | undefined;
       CALLER_SUBSTANCE_MIN_LEN?: string | undefined;
-      THINKING_SIGNAL_ENABLED?: string | undefined;
       TOOL_FOLLOW_UP_ENABLED?: string | undefined;
       OWNER_SELF_CALL_ENABLED?: string | undefined;
       OWNER_SELF_CALL_TENANT_IDS?: string | undefined;
@@ -167,7 +166,6 @@ export function rohwerteVoice(
   elevenLabsOutbound: ReturnType<typeof ausgehend>;
   sttSpeechTimeoutSec: number;
   callerSubstanceMinLen: number;
-  thinkingSignalEnabled: boolean;
   toolFollowUpEnabled: boolean;
   ownerSelfCallEnabled: boolean;
   ownerSelfCallTenantIds: string[];
@@ -193,9 +191,6 @@ export function rohwerteVoice(
     callerSubstanceMinLen: numEnv("CALLER_SUBSTANCE_MIN_LEN", env.CALLER_SUBSTANCE_MIN_LEN, {
       fallback: 2,
       min: 1,
-    }),
-    thinkingSignalEnabled: boolEnv("THINKING_SIGNAL_ENABLED", env.THINKING_SIGNAL_ENABLED, {
-      fallback: false,
     }),
     toolFollowUpEnabled: boolEnv("TOOL_FOLLOW_UP_ENABLED", env.TOOL_FOLLOW_UP_ENABLED, {
       fallback: false,
