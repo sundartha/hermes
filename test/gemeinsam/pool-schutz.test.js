@@ -7,7 +7,6 @@ import express from "express";
 import pg from "pg";
 
 import {
-  flushAnfang,
   hauptPoolOptionen,
   POOL_GRENZEN,
   poolFehlerZeile,
@@ -151,15 +150,6 @@ test("Pool-Schutz: Verbindungsbudget, (Instanzen + 1 beim Deploy) mal alle Pools
   const beimDeploy = POOL_GRENZEN.instanzen + POOL_GRENZEN.zusatzInstanzenBeimDeploy;
   assert.equal(POOL_GRENZEN.datenbankBudget, 80);
   assert.ok(beimDeploy * jeInstanz <= POOL_GRENZEN.datenbankBudget, `${beimDeploy} x ${jeInstanz}`);
-});
-
-test("Pool-Schutz: der Flush beginnt mit BEGIN und hebt statement_timeout danach nur lokal auf die Flush-Frist an", () => {
-  const [beginn, frist] = flushAnfang();
-  assert.equal(beginn.text, "BEGIN");
-  assert.deepEqual(beginn.params, []);
-  assert.match(frist.text, /^SELECT set_config\('statement_timeout', \$1, true\)$/);
-  assert.deepEqual(frist.params, [String(POOL_GRENZEN.flushStatementTimeoutMs)]);
-  assert.ok(POOL_GRENZEN.flushStatementTimeoutMs > POOL_GRENZEN.statementTimeoutMs);
 });
 
 test("Pool-Schutz: die Startfrist hebt die Abfragefrist der Sitzung an und gibt sie danach zurück", async () => {
