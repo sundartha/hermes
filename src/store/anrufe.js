@@ -225,7 +225,8 @@ const TRANSKRIPT_FAELLIG_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${T
   AND (transcript_closed_at IS NOT NULL OR transcript_delete_by <= $2::timestamptz) ORDER BY id`;
 const VERSUCHE_JE_ANRUF = 3;
 const ENDE_NACH_ZWEI_MINUTEN = `anruf_frist_lesbar(ended_at, '-infinity') + interval '2 minutes'`;
-const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + interval '5 minutes', '-infinity'::timestamptz)`;
+const VERSUCH_ABSTAND = `CASE WHEN summary_attempts >= 2 THEN interval '30 minutes' ELSE interval '5 minutes' END`;
+const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + ${VERSUCH_ABSTAND}, '-infinity'::timestamptz)`;
 const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz
     WHEN summary_attempts >= ${VERSUCHE_JE_ANRUF} THEN transcript_delete_by
     ELSE LEAST(transcript_delete_by, GREATEST(${ENDE_NACH_ZWEI_MINUTEN}, ${VERSUCH_FREI_AB})) END) AS ab
@@ -237,7 +238,7 @@ const TRANSKRIPT_NACHHOLEN_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND $
 const VERSUCH_BELEGEN_SQL = `UPDATE call SET summary_attempt_at = $3::timestamptz, summary_attempts = summary_attempts + 1
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL AND summary_attempts < ${VERSUCHE_JE_ANRUF}
   AND ${VERSUCH_FREI_AB} <= $3::timestamptz RETURNING id`;
-const VERSUCH_FREIGEBEN_SQL = `UPDATE call SET summary_attempt_at = NULL WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL`;
+const VERSUCH_VERBRAUCHT_SQL = `SELECT summary_attempts >= ${VERSUCHE_JE_ANRUF} AS verbraucht FROM call WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL`;
 const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
 
 const TRANSKRIPT_WARTE_MELDUNG_S = 5;
@@ -290,26 +291,28 @@ async function transkriptStand(client, call) {
   return Boolean(rows[0]?.closed);
 }
 
-function zusammenfassungVersuch({ einreihen, anhaengen }) {
+function zusammenfassungVersuch({ einreihen, schreibvorgaenge, anhaengen }) {
   return {
     zusammenfassungBelegen: (_state, callId) =>
-      einreihen(async (client) => {
+      schreibvorgaenge.merke(einreihen(async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
         const { rows } = await imMandantenArbeit(client, { tenantId: call.tenantId }, () =>
           client.query(VERSUCH_BELEGEN_SQL, [call.tenantId, callId, new Date(jetztMs()).toISOString()]),
         );
         return rows.length > 0;
-      }),
-    zusammenfassungFreigeben: (_state, callId) =>
-      einreihen(async (client) => {
+      })),
+    zusammenfassungVerbraucht: (_state, callId) =>
+      schreibvorgaenge.merke(einreihen(async (client) => {
         const call = await anhaengen(callId, client);
-        if (call) await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(VERSUCH_FREIGEBEN_SQL, [call.tenantId, callId]));
-      }),
+        if (!call) return false;
+        const { rows } = await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(VERSUCH_VERBRAUCHT_SQL, [call.tenantId, callId]));
+        return rows[0]?.verbraucht === true;
+      })),
   };
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
+export function macheAnrufeSql({ runner, einreihen, schreibvorgaenge, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -326,7 +329,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
     const lauf = schreibeOhneMerken(tabelle, art)(kontext, callId, ...args);
     merke(callId, lauf);
-    return lauf;
+    return schreibvorgaenge.merke(lauf);
   };
   const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
@@ -338,7 +341,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     recordWebhookAnchors: feld("webhookAnker"),
     recordElDetectorCounts: feld("detektorZaehlung"),
     recordBridgedAt: feld("bruecke"),
-    ...macheZaehlerSql({ einreihen, lese }),
+    ...macheZaehlerSql({ einreihen, lese, schreibvorgaenge }),
     markAnswered: lebenslauf("answered"),
     recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
@@ -376,7 +379,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
           await transkriptSchliessenIn(client, call);
         });
       }),
-    ...zusammenfassungVersuch({ einreihen, anhaengen }),
+    ...zusammenfassungVersuch({ einreihen, schreibvorgaenge, anhaengen }),
     mandantLoeschen: (tenantId) =>
       einreihen((client, verwerfen) =>
         imMandantenArbeit(client, { tenantId, verwerfen }, async (verbindung) => {
@@ -406,28 +409,28 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
   };
 }
 
-function macheZaehlerSql({ einreihen, lese }) {
+function macheZaehlerSql({ einreihen, lese, schreibvorgaenge }) {
   const zeileAendern = (tenantId, sql, werte) =>
     einreihen((client) => imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte)));
+  const amAnruf = (callId, arbeit) => {
+    const lauf = async () => {
+      const call = await lese(callId);
+      return call ? arbeit(call) : null;
+    };
+    return schreibvorgaenge.merke(lauf());
+  };
   const zaehler = (art) => async (state, callId) => {
     const { sql } = ZAEHLER[art];
-    const call = await lese(callId);
-    if (!call) return 0;
-    const { rows } = await zeileAendern(call.tenantId, sql, [call.tenantId, callId]);
-    if (rows.length === 0) return 0;
-    return Number(rows[0].wert);
+    const zeilen = await amAnruf(callId, async (call) => (await zeileAendern(call.tenantId, sql, [call.tenantId, callId])).rows);
+    return zeilen?.length ? Number(zeilen[0].wert) : 0;
   };
   return {
     countNoSpeechTurn: zaehler("noSpeech"),
     clearNoSpeechStreak: async (state, callId) => {
-      const call = await lese(callId);
-      if (!call) return;
-      await zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]);
+      await amAnruf(callId, (call) => zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]));
     },
     noteConsultPoll: async (state, callId, nowMs = jetztMs()) => {
-      const call = await lese(callId);
-      if (!call) return;
-      await zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]);
+      await amAnruf(callId, (call) => zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]));
     },
   };
 }

@@ -60,7 +60,7 @@ interface Speicher extends Ergebnisspeicher {
   purgeTranscript: (callId: string) => Promise<unknown>;
   transkriptGeschlossen?: (callId: string) => Promise<boolean>;
   zusammenfassungBelegen?: (callId: string) => Promise<boolean>;
-  zusammenfassungFreigeben?: (callId: string) => Promise<unknown>;
+  zusammenfassungVerbraucht?: (callId: string) => Promise<boolean>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => Kundenkontext | Promise<Kundenkontext>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
@@ -218,6 +218,12 @@ async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
 
 const VERSUCH_BELEGT = Symbol("versuch-belegt");
 
+async function versuchGescheitert(store: Speicher, callId: string): Promise<void> {
+  if (await store.zusammenfassungVerbraucht?.(callId)) {
+    console.log(`[summary] Versuche erschoepft, dieser Anruf bekommt keine Zusammenfassung call=${callId}`);
+  }
+}
+
 async function summaryOf({ store, summarizeCall, call, kunde, belegt }: {
   store: Speicher;
   summarizeCall: (call: Anruf, kunde: Kundenkontext) => Promise<Zusammenfassung | null>;
@@ -233,7 +239,7 @@ async function summaryOf({ store, summarizeCall, call, kunde, belegt }: {
   try {
     return await summarizeCall(call, kunde);
   } catch (err) {
-    await store.zusammenfassungFreigeben?.(call.id);
+    await versuchGescheitert(store, call.id);
     throw err;
   }
 }
@@ -344,7 +350,7 @@ export function makeCallFinish({
       const texts = kundentext(call.language, (paket) => paket.postCall);
       await deliverSummary(call, { texts, kunde: await store.tenantContext(call.tenantId), belegt: true });
     } catch (err) {
-      await store.zusammenfassungFreigeben?.(callId);
+      await versuchGescheitert(store, callId);
       throw err;
     }
   }

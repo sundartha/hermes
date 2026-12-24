@@ -191,7 +191,7 @@ nennt je Zeile oben die Tests, die sie belegen.
   kann also jederzeit beim Umschalten laufen. Der alte Prozess wartet beim Beenden hoechstens
   die Gesamtfrist `SHUTDOWN_DRAIN_TIMEOUT_MS` (Wert in `render.yaml`) und
   fuehrt Anrufe nicht zu Ende. Er wartet zuerst auf offene Anfragen, danach
-  laeuft der letzte Flush des Speichers; laeuft die Gesamtfrist ab, endet der
+  wartet er auf die laufenden Schreibvorgaenge; laeuft die Gesamtfrist ab, endet der
   Prozess mit Exit `1` und einer Logzeile. Preis: Anbieter koennen waehrend
   des Stoppens bis zum Ablauf der Gesamtfrist `503` sehen.
 - Notaus: erster Schritt ist `POST /intern/anrufpause`, damit keine neuen
