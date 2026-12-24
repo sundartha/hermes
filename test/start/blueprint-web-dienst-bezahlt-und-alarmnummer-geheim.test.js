@@ -54,7 +54,7 @@ test("Blueprint (B11): ein Web-Dienst laeuft nie auf plan:free", () => {
 
 test("Blueprint (B11): der Web-Dienst traegt einen ausdruecklich bezahlten plan", () => {
   const plaene = webDienstBloecke().map((block) => /\n\s+plan:\s*(\S+)/.exec(block)?.[1] ?? null);
-  assert.deepEqual(plaene, ["starter"]);
+  assert.deepEqual(plaene, ["0.5c-512mb"]);
 });
 
 test("Blueprint (B11): die Alarm-SMS-Nummer ist ein Geheimnis ohne Wert im Repo", () => {

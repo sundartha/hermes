@@ -120,6 +120,7 @@ const NAMEN = Object.freeze({
   speichernFehler: "hermes.store.save.failed",
   stripeAboKonflikt: "hermes.stripe.subscription_conflict",
   nummernkaufAufgegeben: "hermes.number_order.given_up",
+  fristenRundeMax: "hermes.deadline.round.max",
 });
 
 export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche" });
@@ -128,6 +129,8 @@ export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschl
 
 let anrufZaehler: AnrufZaehler | null = null;
 let speichernZaehler: SpeichernZaehler | null = null;
+let fristenRundeSeitMs: number | null = null;
+let laengsteFristenRundeMs: number | null = null;
 
 function keineAktion(): void {
   return undefined;
@@ -166,6 +169,32 @@ function eventloopMessung(meter: Meter): Beenden {
     [p99, hoechst],
   );
   return () => histogramm.disable();
+}
+
+export async function messeFristenRunde(arbeit: () => Promise<void>): Promise<void> {
+  const beginn = monotonMs();
+  fristenRundeSeitMs = beginn;
+  try {
+    await arbeit();
+  } finally {
+    fristenRundeSeitMs = null;
+    laengsteFristenRundeMs = Math.max(laengsteFristenRundeMs ?? 0, monotonMs() - beginn);
+  }
+}
+
+function fristenRundeMessung(meter: Meter): void {
+  const hoechst = meter.createObservableGauge(NAMEN.fristenRundeMax, { unit: "ms" });
+  meter.addBatchObservableCallback(
+    (ergebnis) =>
+      fangeFehler("fristen_runde", () => {
+        const laufendeMs = fristenRundeSeitMs === null ? null : monotonMs() - fristenRundeSeitMs;
+        const dauern = [laengsteFristenRundeMs, laufendeMs].filter((dauerMs) => dauerMs !== null);
+        if (dauern.length === 0) return;
+        ergebnis.observe(hoechst, Math.max(...dauern));
+        laengsteFristenRundeMs = null;
+      }),
+    [hoechst],
+  );
 }
 
 function poolMessung(meter: Meter, poolZustand: Quellen["poolZustand"]): void {
@@ -307,6 +336,7 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     const beendeAnrufe = anrufMessung(meter);
     const beendeSpeichern = speichernMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
+    fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
     warteschlangeMessung(meter, warteschlangeZustand);
     leitungenMessung(meter, leitungsplaetzeBelegung);
