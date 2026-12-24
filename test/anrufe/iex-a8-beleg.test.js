@@ -9,7 +9,7 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { legeNummernAn, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
@@ -291,7 +291,7 @@ async function makePgTestStore() {
   };
   const store = makePgStore(runner);
   await store.init();
-  return { store, runner };
+  return { store, runner, db };
 }
 
 async function reopen(runner) {
@@ -300,43 +300,33 @@ async function reopen(runner) {
   return reopened;
 }
 
-function aktiveNummerIn(state, { tenantId, e164 }) {
-  ops.registerTenant(state, tenantId);
-  const { number } = ops.requestNumber(state, { tenantId, maxNumbers: 10, maxNumbersPerTenant: 5 }).wert;
-  assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
-  Object.assign(number, { status: "active", e164, providerNumberId: `ext_${tenantId}` });
-  return number.id;
+const PG_MIT_BELEG = { id: "num_a8_pg1", tenantId: "t_a8_pg1" };
+const PG_OHNE_BELEG = { id: "num_a8_pg2", tenantId: "t_a8_pg2" };
+
+async function pgNummer(store, { id, tenantId }) {
+  return (await store.nummernbildVon(tenantId)).numbers.find((eintrag) => eintrag.id === id);
 }
 
-function pgNummer(store, numberId) {
-  return store.load().numbers.find((eintrag) => eintrag.id === numberId);
-}
-
-test("IEX-A8-9: pg - Beleg ueberlebt Reopen und Folge-Flush, Clear und Bestand ohne Beleg sind abwesend", async () => {
-  const { store, runner } = await makePgTestStore();
-  const mitBeleg = aktiveNummerIn(store.load(), { tenantId: "t_a8_pg1", e164: didFuer(1) });
-  const ohneBeleg = aktiveNummerIn(store.load(), { tenantId: "t_a8_pg2", e164: didFuer(ZWEITE_NUMMER) });
-  await store.save();
-  await speicherBereiche(store).nummern.trunkBelegSetzen({ tenantId: "t_a8_pg1", numberId: mitBeleg, nowIso: T0_ISO, zugangFp: "fp_pg" });
-  assert.equal(pgNummer(store, mitBeleg).elInboundTrunkZugangFp, "fp_pg", "die eigene Kopie zieht nach");
+test("IEX-A8-9: pg - Beleg ueberlebt Reopen, Clear und Bestand ohne Beleg sind abwesend", async () => {
+  const { store, runner, db } = await makePgTestStore();
+  await legeNummernAn(db, {
+    numbers: [
+      { ...PG_MIT_BELEG, e164: didFuer(1), status: "active", providerNumberId: "ext_t_a8_pg1" },
+      { ...PG_OHNE_BELEG, e164: didFuer(ZWEITE_NUMMER), status: "active", providerNumberId: "ext_t_a8_pg2" },
+    ],
+  });
+  await speicherBereiche(store).nummern.trunkBelegSetzen({ tenantId: PG_MIT_BELEG.tenantId, numberId: PG_MIT_BELEG.id, nowIso: T0_ISO, zugangFp: "fp_pg" });
 
   const erster = await reopen(runner);
-  assert.equal(pgNummer(erster, mitBeleg).elInboundTrunkBelegtAt, T0_ISO, "identischer ISO-String (Millisekunden)");
-  assert.equal(pgNummer(erster, mitBeleg).elInboundTrunkZugangFp, "fp_pg");
-  assert.equal("elInboundTrunkBelegtAt" in pgNummer(erster, ohneBeleg), false);
-  assert.equal("elInboundTrunkZugangFp" in pgNummer(erster, ohneBeleg), false);
+  assert.equal((await pgNummer(erster, PG_MIT_BELEG)).elInboundTrunkBelegtAt, T0_ISO, "identischer ISO-String (Millisekunden)");
+  assert.equal((await pgNummer(erster, PG_MIT_BELEG)).elInboundTrunkZugangFp, "fp_pg");
+  assert.equal("elInboundTrunkBelegtAt" in (await pgNummer(erster, PG_OHNE_BELEG)), false);
+  assert.equal("elInboundTrunkZugangFp" in (await pgNummer(erster, PG_OHNE_BELEG)), false);
 
-  Object.assign(pgNummer(erster, mitBeleg), { providerAgentPhoneNumberId: "phnum_pg_folge" });
-  await erster.save();
+  await speicherBereiche(erster).nummern.trunkBelegLoeschen({ tenantId: PG_MIT_BELEG.tenantId, numberId: PG_MIT_BELEG.id });
   const zweiter = await reopen(runner);
-  assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkBelegtAt, T0_ISO);
-  assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkZugangFp, "fp_pg");
-
-  await speicherBereiche(zweiter).nummern.trunkBelegLoeschen({ tenantId: "t_a8_pg1", numberId: mitBeleg });
-  assert.equal(pgNummer(zweiter, mitBeleg).elInboundTrunkBelegtAt ?? null, null, "die eigene Kopie zieht nach");
-  const dritter = await reopen(runner);
-  assert.equal("elInboundTrunkBelegtAt" in pgNummer(dritter, mitBeleg), false);
-  assert.equal("elInboundTrunkZugangFp" in pgNummer(dritter, mitBeleg), false);
+  assert.equal("elInboundTrunkBelegtAt" in (await pgNummer(zweiter, PG_MIT_BELEG)), false);
+  assert.equal("elInboundTrunkZugangFp" in (await pgNummer(zweiter, PG_MIT_BELEG)), false);
 });
 
 test("IEX-A8-10: Ergebniszeile - 0 aktiv", async () => {
@@ -585,9 +575,9 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
     await srv.warteBis(t, () =>
       /\[el-trunk\] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0/.test(srv.stdout),
     );
-    const gespeichert = (await srv.leseSpeicher()).numbers.find((eintrag) => eintrag.id === "num_telnyx");
+    const { rows: [gespeichert] } = await srv.sql("SELECT el_inbound_trunk_zugang_fp FROM number WHERE id = $1", ["num_telnyx"]);
     const fp = pfad.zugangsFingerabdruck(sipUser);
-    assert.equal(gespeichert.elInboundTrunkZugangFp, fp);
+    assert.equal(gespeichert.el_inbound_trunk_zugang_fp, fp);
     assert.equal(srv.stdout.includes(sipUser), false);
     assert.equal(srv.stdout.includes(fp), false);
     assert.equal(srv.stdout.includes(TELNYX_TEST_TENANT_NUMBER), false);

@@ -56,12 +56,10 @@ const db = {
   exec: (sql) => pglite.exec(sql),
 };
 const pools = poolAufPglite(db);
-const { BOOTSTRAP_TENANT_ID, makePgStore, warteBis } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, warteBis } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().numbers.push({ id: "num_2662", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
-store.save();
-await store.drainFlushes();
+await pglite.transaction((tx) => legeNummernAn(tx, { numbers: [{ id: "num_2662", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null }] }));
 const [hauptPool] = pools;
 const echteVerbindung = hauptPool.connect.bind(hauptPool);
 const datenbank = { abweisungen: 0 };
