@@ -54,6 +54,8 @@ async function fuegeZeileEin(db, { tabelle, konflikt, spalten = {} }, { werte, p
   );
 }
 
+export const fuegeBestandszeileEin = (db, bereich, zeile) => fuegeZeileEin(db, ZEILENBEREICHE[bereich], zeile);
+
 async function fuegeAnrufEin(db, anruf, pfad) {
   const { transcript = [], fristAbfrageAt = null, ...ohneVerlauf } = anruf;
   const zeile = Object.fromEntries(Object.entries(ohneVerlauf).filter(([feld]) => feld !== "actionItemIds"));

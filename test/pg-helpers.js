@@ -122,24 +122,22 @@ export async function makePgTestStore() {
   return { store, db, runner };
 }
 
-async function legeAuftraegeAn(db, provisioningJobs) {
-  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}`, instanz = null } of provisioningJobs) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query(
-      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz) VALUES ($1, $2, $3, 'provision_number', $4, $5, $6)",
-      [id, tenantId, numberId, status, idempotencyKey, instanz],
-    );
-  }
-}
+const NUMMER_VORGABE = Object.freeze({ provider: "telnyx" });
+const auftragVorgabe = ({ numberId }) => ({ kind: "provision_number", status: "queued", idempotencyKey: `provision_${numberId}` });
 
-export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
+export async function legeNummernAn(speicherOderDb, { numbers = [], provisioningJobs = [] }) {
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
-  for (const { id, tenantId, status, country = null, e164 = null } of numbers) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
+  const zeilen = [
+    ...numbers.map((nummer, index) => ["numbers", index, { ...NUMMER_VORGABE, ...nummer }]),
+    ...provisioningJobs.map((auftrag, index) => ["provisioningJobs", index, { ...auftragVorgabe(auftrag), ...auftrag }]),
+  ];
+  for (const [bereich, index, werte] of zeilen) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [werte.tenantId]);
+    await fuegeBestandszeileEin(db, bereich, { werte, pfad: `${bereich}.${index}` });
   }
-  await legeAuftraegeAn(db, provisioningJobs);
 }
 
 export const auftraegeIn = async (db) =>
