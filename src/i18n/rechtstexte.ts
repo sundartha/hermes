@@ -8,37 +8,48 @@ type Abschnitt = z.infer<typeof ABSCHNITT>;
 
 type Sprache = "de" | "en";
 
+const DREI_TEILE = z.tuple([z.string(), z.string(), z.string(), z.string(), z.string(), z.string()]);
+
+export interface Rechtstexte {
+  belehrung: readonly Abschnitt[];
+  agb: { title: string; abschnitte: readonly Abschnitt[]; note?: string | undefined };
+}
+
 const ORDNER = new URL("../../apps/web/src/data/legal/", import.meta.url);
-const ANBIETER_UEBERSCHRIFTEN: Readonly<Record<Sprache, readonly string[]>> = Object.freeze({
-  de: ["Anbieter", "Kontakt"],
-  en: ["Provider", "Contact"],
+
+const BELEHRUNG: Readonly<Record<Sprache, { abschnitt: string; teile: RegExp }>> = Object.freeze({
+  de: {
+    abschnitt: "Widerrufsrecht für Verbraucher",
+    teile:
+      /^Widerrufsbelehrung — (Widerrufsrecht): (.+) (Folgen des Widerrufs): (.+) (Muster-Widerrufsformular) (\(.+)$/,
+  },
+  en: {
+    abschnitt: "Right of withdrawal for consumers",
+    teile:
+      /^Instructions on withdrawal — (Right of withdrawal): (.+) (Effects of withdrawal): (.+) (Model withdrawal form) (\(.+)$/,
+  },
 });
 
-function laden(datei: string): z.infer<typeof RECHTSTEXT> {
-  return RECHTSTEXT.parse(JSON.parse(readFileSync(new URL(datei, ORDNER), "utf8")));
+function laden(sprache: Sprache): Rechtstexte {
+  const { title, note, sections } = RECHTSTEXT.parse(
+    JSON.parse(readFileSync(new URL(`terms.${sprache}.json`, ORDNER), "utf8")),
+  );
+  const { abschnitt, teile } = BELEHRUNG[sprache];
+  const gefunden = teile.exec(sections.find((eintrag) => eintrag.heading === abschnitt)?.text ?? "");
+  const gelesen = DREI_TEILE.safeParse(gefunden?.slice(1));
+  if (!gelesen.success) throw new Error(`AGB (${sprache}): Widerrufsbelehrung nicht in drei Teilen lesbar`);
+  const [recht, rechtText, folgen, folgenText, muster, musterText] = gelesen.data;
+  return {
+    belehrung: [
+      { heading: recht, text: rechtText },
+      { heading: folgen, text: folgenText },
+      { heading: muster, text: musterText },
+    ],
+    agb: { title, abschnitte: sections.filter((eintrag) => eintrag.heading !== abschnitt), note },
+  };
 }
 
-function ausgeben({ heading, text }: Abschnitt): string {
-  return `${heading}\n${text}`;
-}
-
-function anbieterText(sprache: Sprache): string {
-  const { sections } = laden(`imprint.${sprache}.json`);
-  return ANBIETER_UEBERSCHRIFTEN[sprache]
-    .map((ueberschrift) => {
-      const abschnitt = sections.find((eintrag) => eintrag.heading === ueberschrift);
-      if (!abschnitt) throw new Error(`Impressum (${sprache}): Abschnitt ${ueberschrift} fehlt`);
-      return ausgeben(abschnitt);
-    })
-    .join("\n\n");
-}
-
-function agbText(sprache: Sprache): string {
-  const { title, note, sections } = laden(`terms.${sprache}.json`);
-  return [title, ...sections.map(ausgeben), ...(note ? [note] : [])].join("\n\n");
-}
-
-export const RECHTSTEXTE: Readonly<Record<Sprache, { anbieter: string; agb: string }>> = Object.freeze({
-  de: Object.freeze({ anbieter: anbieterText("de"), agb: agbText("de") }),
-  en: Object.freeze({ anbieter: anbieterText("en"), agb: agbText("en") }),
+export const RECHTSTEXTE: Readonly<Record<Sprache, Rechtstexte>> = Object.freeze({
+  de: Object.freeze(laden("de")),
+  en: Object.freeze(laden("en")),
 });

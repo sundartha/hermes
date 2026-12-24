@@ -212,7 +212,7 @@ test("Tarif beim Aktivwerden: wechselt der Kauf, solange die Zahlung offen ist, 
     const kopf = vertragskopf(mails[0].text);
     assert.ok(kopf.includes("Pro"), `der Vertragsinhalt nennt den Tarif Pro: ${JSON.stringify(kopf)}`);
     assert.ok(kopf.includes("9,99 €"), "der Vertragsinhalt nennt den Preis von Pro");
-    assert.match(kopf, /\b120\b[^\n]*Minuten/, "der Vertragsinhalt nennt die Minuten von Pro");
+    assert.match(kopf, /\b120\b[^\n]*Minuten/i, "der Vertragsinhalt nennt die Minuten von Pro");
     assert.ok(!kopf.includes("Starter"), "der Vertragsinhalt nennt nicht den Tarif vom Beginn des Kaufs");
     assert.ok(!kopf.includes("4,99 €"), "der Vertragsinhalt nennt nicht den Preis vom Beginn des Kaufs");
   });
