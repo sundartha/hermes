@@ -95,14 +95,29 @@ export function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "d
   };
 }
 
+export const stripeKunde = (kunde, address = null) => ({ id: kunde, object: "customer", address });
+
 function stripeBestand() {
   const sitzungen = [];
   const abos = [];
   const ereignisse = [];
+  const kunden = new Map();
+  const aboAbfragen = [];
 
-  function kaufAnlegen({ kunde, preis, email, name = "Max Muster", sprache = "de", metadata = { ...MERKMAL, ...ZUSTIMMUNG }, sitzung = "complete", aboStatus = "active" }) {
+  function kaufAnlegen({
+    kunde,
+    preis,
+    email,
+    name = "Max Muster",
+    sprache = "de",
+    metadata = { ...MERKMAL, ...ZUSTIMMUNG },
+    sitzung = "complete",
+    aboStatus = "active",
+    kundeBeiStripe = stripeKunde(kunde),
+  }) {
     const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache });
     abos.push(abo);
+    if (kundeBeiStripe) kunden.set(kunde, kundeBeiStripe);
     const bezahlt = {
       id: `cs_${kunde}`,
       object: "checkout.session",
@@ -121,7 +136,7 @@ function stripeBestand() {
     return { kunde, abo, sitzung: bezahlt };
   }
 
-  return { sitzungen, abos, ereignisse, kaufAnlegen };
+  return { sitzungen, abos, ereignisse, kunden, aboAbfragen, kaufAnlegen };
 }
 
 const desKunden = (eintraege, { searchParams }) => eintraege.filter(({ customer }) => customer === searchParams.get("customer"));
@@ -131,9 +146,17 @@ function sitzungenAuflisten(stripe, adresse) {
   return liste(desKunden(stripe.sitzungen, adresse).filter((sitzung) => !status || sitzung.status === status));
 }
 
+function kundeAufgeklappt(stripe, abo) {
+  const kunde = stripe.kunden.get(abo.customer);
+  return kunde ? { ...abo, customer: structuredClone(kunde) } : abo;
+}
+
 function abosAuflisten(stripe, adresse) {
+  stripe.aboAbfragen.push(adresse.searchParams);
   const auchBeendete = adresse.searchParams.get("status") === "all";
-  return liste(desKunden(stripe.abos, adresse).filter(({ status }) => auchBeendete || status !== "canceled"));
+  const gefunden = desKunden(stripe.abos, adresse).filter(({ status }) => auchBeendete || status !== "canceled");
+  const mitKunde = adresse.searchParams.getAll("expand[]").includes("data.customer");
+  return liste(mitKunde ? gefunden.map((abo) => kundeAufgeklappt(stripe, abo)) : gefunden);
 }
 
 const wegeZu = ({ workos, stripe, anmeldung }) => [

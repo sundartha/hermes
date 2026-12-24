@@ -67,7 +67,7 @@ for (const [plan, tarifpreis] of Object.entries(PREIS)) {
         assert.equal(felder.get("line_items[1][quantity]"), "1");
         assert.equal(felder.get("line_items[2][price]"), null, "genau zwei Positionen");
         assert.equal(felder.get("automatic_tax[enabled]"), "true", "Stripe berechnet die Steuer");
-        assert.equal(felder.get("billing_address_collection"), "auto", "Stripe fragt nur die Adressfelder ab, die die Steuer braucht");
+        assert.equal(felder.get("billing_address_collection"), "required", "Stripe fragt die Rechnungsadresse immer ab, ihr Land wird das Land des Kunden");
         assert.equal(felder.get("return_url"), rueckkehrNach(plan), "nach einer Bankfreigabe kommt der Kunde über den bestehenden Abgleich zurück");
         const zugestimmt = [...felder.keys()].filter((feld) => feld.startsWith("metadata[zustimmung"));
         assert.deepEqual(zugestimmt, [], "beim Öffnen hat der Kunde noch nicht zugestimmt");

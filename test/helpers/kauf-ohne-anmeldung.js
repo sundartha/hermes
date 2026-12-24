@@ -23,7 +23,7 @@ export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", bu
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration() {
+function konfiguration({ provisioningCountry = config.provisioning.provisioningCountry } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
@@ -37,6 +37,7 @@ function konfiguration() {
       stripeBusinessPriceId: PREIS.business,
     },
     safety: { ...config.safety, ...basis.safety },
+    provisioning: { ...config.provisioning, provisioningCountry },
   };
 }
 
@@ -65,9 +66,12 @@ async function bestandLesen(db, anbieter) {
   return { ...zeilen, workosNutzer: structuredClone(anbieter.workos.nutzer) };
 }
 
-async function starten(t, anbieter) {
+const LAND_DES_MANDANTEN = "SELECT country, timezone FROM tenant WHERE id = $1";
+
+async function starten(t, anbieter, einstellungen) {
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
+  const landBeimBestellen = [];
   const audits = [];
   const plaene = new Map();
   const abgleich = Object.assign(new EventEmitter(), { beendet: 0 });
@@ -75,11 +79,12 @@ async function starten(t, anbieter) {
   app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
   const { zeitplaeneAnmelden } = await wireWebLogin({
     app,
-    config: konfiguration(),
+    config: konfiguration(einstellungen),
     store,
     audit: (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`),
     provision: async (mandant) => {
       bestellt.push(mandant);
+      landBeimBestellen.push({ mandant, ...(await db.query(LAND_DES_MANDANTEN, [mandant])).rows[0] });
       return { ok: true, wert: { reason: "queued" } };
     },
     createPortalRunner: () => runner,
@@ -110,6 +115,7 @@ async function starten(t, anbieter) {
     store,
     db,
     bestellt,
+    landBeimBestellen,
     audits,
     anbieter,
     bestand: () => bestandLesen(db, anbieter),
@@ -121,12 +127,12 @@ async function starten(t, anbieter) {
   };
 }
 
-export async function mitHermes(t, ablauf) {
+export async function mitHermes(t, ablauf, einstellungen = {}) {
   const protokoll = [];
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => protokoll.push(teile.map(String).join(" ")));
   const anbieter = anbieterMitKaeufen({ workosSchluessel: WORKOS_VERWALTUNG_SCHLUESSEL });
   await withStripeStub(anbieter.fetchAttrappe, async () => {
-    const hermes = await starten(t, anbieter);
+    const hermes = await starten(t, anbieter, einstellungen);
     try {
       await ablauf({ ...hermes, protokoll });
     } finally {
