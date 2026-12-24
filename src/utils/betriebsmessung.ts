@@ -60,6 +60,7 @@ interface AnrufZaehler {
   annahmezeit: Histogramm;
   fristVersaeumt: Zaehler;
   kostenFehlen: Zaehler;
+  transkriptUeberfaellig: Zaehler;
   aboKonflikt: Zaehler;
   nummernkaufAufgegeben: Zaehler;
 }
@@ -114,6 +115,7 @@ const NAMEN = Object.freeze({
   anrufAnnahmezeit: "hermes.call.answer_time",
   anrufFristVersaeumt: "hermes.call.deadline_missed",
   anrufkostenFehlen: "hermes.cost.collect_failed",
+  transkriptUeberfaellig: "hermes.transcript.overdue",
   speichernDauer: "hermes.store.save.duration",
   speichernFehler: "hermes.store.save.failed",
   stripeAboKonflikt: "hermes.stripe.subscription_conflict",
@@ -222,11 +224,13 @@ function anrufMessung(meter: Meter): Beenden {
     annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, { unit: "s" }),
     fristVersaeumt: meter.createCounter(NAMEN.anrufFristVersaeumt),
     kostenFehlen: meter.createCounter(NAMEN.anrufkostenFehlen),
+    transkriptUeberfaellig: meter.createCounter(NAMEN.transkriptUeberfaellig),
     aboKonflikt: meter.createCounter(NAMEN.stripeAboKonflikt),
     nummernkaufAufgegeben: meter.createCounter(NAMEN.nummernkaufAufgegeben),
   };
   for (const frist of Object.values(VERSAEUMTE_FRIST)) zaehleFristVersaeumt(frist, 0);
   for (const quelle of Object.values(KOSTEN_QUELLE)) zaehleKostenFehlend(quelle, 0);
+  zaehleTranskriptUeberfaellig(0);
   return () => {
     anrufZaehler = null;
   };
@@ -284,6 +288,10 @@ export function zaehleNummernkaufAufgegeben(): void {
 
 export function zaehleKostenFehlend(quelle: string, anzahl = 1): void {
   fangeFehler("anrufkosten_fehlen", () => anrufZaehler?.kostenFehlen.add(anzahl, { quelle }));
+}
+
+export function zaehleTranskriptUeberfaellig(anzahl: number): void {
+  fangeFehler("transkript_ueberfaellig", () => anrufZaehler?.transkriptUeberfaellig.add(anzahl));
 }
 
 export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: AnrufEnde): void {
