@@ -74,8 +74,7 @@ await saeeBestand(
 );
 await speicher.zustandNachladen();
 store = speicher;
-({ summarizeCall } = await import("../../src/claude.js"));
-({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
+({ summarizeCall, fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -113,7 +112,7 @@ test("BR1 ein fehlschlagender Briefing-Aufruf oeffnet den Briefing-Breaker: zwei
   );
 });
 
-test("BR2 der Gespraechs-Breaker (claude.js) bleibt UNBERUEHRT: summarizeCall liefert weiterhin ein Ergebnis", async () => {
+test("BR2 der Gespraechs-Breaker bleibt UNBERUEHRT: summarizeCall liefert weiterhin ein Ergebnis", async () => {
   mode = "summary";
   const call = await store.leseCall(CALL_ID);
   const result = await summarizeCall(call);

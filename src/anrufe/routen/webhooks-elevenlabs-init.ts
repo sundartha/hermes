@@ -15,8 +15,8 @@ import {
   type InitiationsSpeicher,
   eroeffnungsFelder,
   meldeFirstMessageErgebnis,
+  elevenLabsLookupAvailableFor,
 } from "../../elevenlabs/registry.ts";
-import { elevenLabsLookupAvailableFor } from "../../research/registry.ts";
 import { msSeitAnnahme } from "../inbound-rueckfall.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../begriffe/anrufe.ts";
 import { RATE_WINDOW_MS, respondTooManyRequests } from "../../middleware.ts";

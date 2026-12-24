@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { summarizeCall } from "../../src/claude.js";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
 import {
   baseStartParams,
   concurrentConsultAnswersMatchByRequestIdCase,
@@ -24,6 +24,8 @@ import {
 } from "../conversation-driver-contract.js";
 import { makeMockConversationDriver } from "../fixtures/mock-conversation-driver.js";
 import { warteBis } from "../pg-helpers.js";
+
+const { summarizeCall } = await ladeSprachdienste();
 
 const ZEITGRENZE_MS = 120_000;
 

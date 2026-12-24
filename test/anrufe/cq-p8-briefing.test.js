@@ -98,7 +98,7 @@ await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "
 await speicher.zustandNachladen();
 config = (await import("../../src/config.ts")).config;
 store = speicher;
-({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
+({ fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 ({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {

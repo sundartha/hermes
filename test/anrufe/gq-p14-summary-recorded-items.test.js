@@ -30,7 +30,7 @@ function anthropicMessage() {
 
 let server;
 let lastRequest = null;
-let store, claude, LOCALES, SUPPORTED_LANGUAGES;
+let store, sprachdienste, LOCALES, SUPPORTED_LANGUAGES;
 
 server = http.createServer((req, res) => {
   let body = "";
@@ -73,7 +73,7 @@ await speicher.zustandNachladen();
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");
-claude = await import("../../src/claude.js");
+sprachdienste = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste();
 ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 
 after(async () => {
@@ -88,7 +88,7 @@ test("GQ-P14-1: zwei notierte Nachrichten stehen wortgetreu im Zusammenfassungs-
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
-  await claude.summarizeCall(call);
+  await sprachdienste.summarizeCall(call);
 
   assert.ok(userContent().includes(rec().heading), "Ueberschrift fehlt im Zusammenfassungs-Prompt");
   assert.ok(userContent().includes(`- ${FIRST}`), "erste Notiz fehlt");
@@ -104,7 +104,7 @@ test("GQ-P14-2: nichts notiert -> der Zusammenfassungs-Prompt ist byte-identisch
   const anrufdatum = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(call.startedAt));
   const erwartet = `${si.directionLabel} ${call.direction}\n${si.goalLabel} ${GOAL}\n${si.callDateLabel} ${anrufdatum} (Europe/Berlin)\n\n${si.transcriptLabel}\n${convo}`;
 
-  await claude.summarizeCall(call);
+  await sprachdienste.summarizeCall(call);
 
   assert.equal(userContent(), erwartet);
   assert.ok(!userContent().includes(rec().heading), "ohne Notizen darf kein Block auftauchen");
@@ -115,7 +115,7 @@ for (const lang of ["de", "en", "fr"]) {
     const call = await store.leseCall(`call_gqp14_${lang}`);
     await store.addActionItem(call.id, FIRST, "todo");
 
-    await claude.summarizeCall(call);
+    await sprachdienste.summarizeCall(call);
 
     assert.ok(userContent().includes(rec(lang).heading), `${lang}: Ueberschrift fehlt`);
     assert.ok(
@@ -129,7 +129,7 @@ test("GQ-P14-4: die Zusammenfassung traegt den Nachbereitungs-Hinweis", async ()
   const call = await store.leseCall("call_gqp14_split");
   await store.addActionItem(call.id, FIRST, "todo");
 
-  await claude.summarizeCall(call);
+  await sprachdienste.summarizeCall(call);
 
   assert.ok(
     userContent().includes(rec().summaryGuardrail),
@@ -151,7 +151,7 @@ test("GQ-P14-6: die Zusammenfassung zeigt alle Notizen als Liste in Gespraechs-R
   await store.addActionItem(call.id, FIRST, "todo");
   await store.addActionItem(call.id, REPHRASED, "todo");
 
-  await claude.summarizeCall(call);
+  await sprachdienste.summarizeCall(call);
 
   const lines = `- ${FIRST}\n- ${REPHRASED}`;
   assert.ok(userContent().includes(lines), "Zeilenfolge fehlt im Zusammenfassungs-Prompt");
@@ -161,7 +161,7 @@ test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf a
   const call = await store.leseCall("call_gqp14_aufgaben");
   MOCK.actionItems = ["Morgen zurueckrufen", "Angebot per Mail senden"];
   try {
-    await claude.summarizeCall(call);
+    await sprachdienste.summarizeCall(call);
   } finally {
     MOCK.actionItems = [];
   }
@@ -175,7 +175,7 @@ test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf a
 });
 
 async function eingabeFuer(call, startedAt, createdAt) {
-  await claude.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt, createdAt });
+  await sprachdienste.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt, createdAt });
   return userContent();
 }
 
@@ -303,7 +303,7 @@ for (const [lang, erwartet] of Object.entries(ZUSAMMENFASSUNGS_EINGABE)) {
     const call = await store.leseCall(`call_gqp14_byte_${lang}`);
     await store.addActionItem(call.id, FIRST, "todo");
     await store.addActionItem(call.id, REPHRASED, "todo");
-    await claude.summarizeCall({ ...call, startedAt: "2026-03-10T08:30:00Z" });
+    await sprachdienste.summarizeCall({ ...call, startedAt: "2026-03-10T08:30:00Z" });
     assert.equal(userContent(), erwartet.mit);
   });
 }

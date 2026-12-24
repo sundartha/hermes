@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const LAUF = "konto-loeschen";
@@ -12,8 +13,10 @@ const WORKOS_VERWALTUNG = "wm-konto-loeschen";
 const TELNYX_BASIS = "https://api.telnyx.test";
 const NUTZER_PFAD = "/user_management/users/";
 const HTTP_OK = 200;
+const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_NICHT_DA = 404;
 const HTTP_FEHLER = 500;
+const STARTLAUF_HAETTE_GELOESCHT_MS = 1000;
 const BETREIBER = "owner";
 const AUDIT_AKTION = "konto_geloescht_nach_frist";
 
@@ -45,15 +48,16 @@ const MANDANTEN_TABELLEN = [
   "profile",
 ];
 
-let config, wireWebLogin, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs;
+let config, wireWebLogin, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../pg-helpers.js"),
     () => import("../../src/utils/zeitquelle.ts"),
+    () => import("../../src/utils/telemetrie.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -70,6 +74,11 @@ before(async () => {
 function stelleUhr(zeitpunkt) {
   steuereTestUhr({ art: "anhalten" });
   steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
+}
+
+function verstrichen(ms) {
+  const signal = AbortSignal.timeout(ms);
+  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
 }
 
 const kundeVon = (tenant) => `cus_${tenant}`;
@@ -115,7 +124,8 @@ function anbieterAttrappe() {
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => Response.json({ object: "list", data: [], has_more: false }) },
     {
       passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE",
-      antwort: async (z) => {
+      antwort: async (z, optionen) => {
+        if (new Headers(optionen.headers).get("authorization") !== `Bearer ${WORKOS_VERWALTUNG}`) return new Response(null, { status: HTTP_NICHT_ANGEMELDET });
         const kennung = decodeURIComponent(z.pathname.slice(NUTZER_PFAD.length));
         await einmal(stand.beimWorkosLoeschen, kennung);
         return new Response(null, { status: stand.workos.get(kennung) ?? HTTP_OK });
@@ -127,7 +137,7 @@ function anbieterAttrappe() {
     const methode = (optionen.method ?? "GET").toUpperCase();
     stand.anfragen.push({ origin: ziel.origin, methode, pfad: ziel.pathname });
     const weg = wege.find((eintrag) => eintrag.passt(ziel, methode));
-    return weg ? weg.antwort(ziel) : new Response("{}", { status: HTTP_NICHT_DA });
+    return weg ? weg.antwort(ziel, optionen) : new Response("{}", { status: HTTP_NICHT_DA });
   };
   return stand;
 }
@@ -366,6 +376,7 @@ test("K1, K10: 12 Monate nach Abo-Ende löscht der tägliche Lauf Mandant, alle 
       const audit = await auditZeilen(h.db, KUNDE);
       assert.equal(audit.length, 1, "genau eine Zeile konto_geloescht_nach_frist im audit_log");
       assert.equal(audit[0].actor_sub, "system");
+      assert.match(String(audit[0].detail), /\b12\b/, "der Nachweis im audit_log nennt die Frist von 12 Monaten");
       const p = persoenlich(KUNDE);
       const verboten = [p.vorname, p.name, p.privat, p.nummer(0), ...KUNDE_SUBS, KUNDE_IDP_FRUEHER, ...KUNDE_SUBS.map(p.mail), "@"];
       for (const wert of verboten) assert.ok(!String(audit[0].detail ?? "").includes(wert), `detail im audit_log enthält nicht ${wert}`);
@@ -426,6 +437,10 @@ const STRIPE_FAELLE = [
   { name: "Stripe meldet ein Abo active", antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "active" })] } },
   { name: "Stripe meldet ein Abo past_due", antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "past_due" })] } },
   { name: "Stripe liefert keine Abos (weiss_nicht)", antwort: { abos: [] } },
+  {
+    name: "Stripe liefert nur ein beendetes Abo, das nicht das gespeicherte ist",
+    antwort: { abos: [stripeAbo({ id: `${aboVon(FALL)}_fremd`, status: "canceled" })] },
+  },
   {
     name: "Stripe liefert zwei laufende Abos (zwei_laufende)",
     antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "active" }), stripeAbo({ id: `${aboVon(FALL)}_zwei`, status: "active" })] },
@@ -490,6 +505,7 @@ const KONTO_FAELLE = [
   { name: "abo_zustand ist zahlung_offen, obwohl Stripe canceled meldet", anlage: { aboZustand: "zahlung_offen" } },
   { name: "suspended_at ist nicht lesbar (kaputt)", anlage: { suspendedAt: "kaputt" } },
   { name: "suspended_at ist kein gültiger Zeitpunkt (2025-13-45T00:00:00Z)", anlage: { suspendedAt: "2025-13-45T00:00:00Z" } },
+  { name: "suspended_at ist eine bloße Zahl (1)", anlage: { suspendedAt: "1" } },
 ];
 
 for (const fall of KONTO_FAELLE) {
@@ -738,4 +754,83 @@ test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt
       assert.equal((await auditZeilen(h.db, FALL)).length, 1, "die vollständige Löschung steht einmal im audit_log");
     },
   );
+});
+
+test("Startet Hermes neu, während ein Konto zum Löschen fällig ist, wird beim Start nichts gelöscht; erst der tägliche Lauf löscht es", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+    },
+    async (h) => {
+      const beimStartGeloescht = new Promise((geloescht) => {
+        h.anbieter.beimWorkosLoeschen.set(FALL_SUB, geloescht);
+      });
+      stelleUhr(STICHTAG);
+      await kontext(h.db, BETREIBER);
+
+      const neuGestartet = await hermesStarten(h.db);
+      await Promise.race([beimStartGeloescht, verstrichen(STARTLAUF_HAETTE_GELOESCHT_MS)]);
+
+      assert.deepEqual(h.anbieter.workosLoeschungen(), [], "der Start schickt kein DELETE an WorkOS");
+      assert.equal((await h.bestand(FALL)).tenant.length, 1, "nach dem Start ist der Mandant noch da");
+      assert.deepEqual(await auditZeilen(h.db, FALL), [], "nach dem Start steht keine Löschung im audit_log");
+
+      await neuGestartet.lauf(STICHTAG);
+
+      await h.geloescht(FALL);
+      assert.deepEqual(h.anbieter.workosLoeschungen(), [FALL_SUB]);
+    },
+  );
+});
+
+test("Das Log nennt dem Betreiber jedes Konto, dessen Löschung scheitert, mit Kennung und Grund, ohne persönliche Daten; ein Konto, das nur auf die Freigabe seiner Nummer wartet, erscheint nicht", async () => {
+  const WORKOS_KAPUTT = "t_workos_kaputt";
+  const DATUM_KAPUTT = "t_datum_kaputt";
+  const WARTET = "t_wartet";
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, WORKOS_KAPUTT);
+      await mandantAnlegen(db, DATUM_KAPUTT, { suspendedAt: "kaputt" });
+      await mandantAnlegen(db, WARTET, { nummern: ["active"] });
+    },
+    async (h) => {
+      h.anbieter.workosAntwortet(`sub_login_${WORKOS_KAPUTT}`, HTTP_FEHLER);
+
+      const log = await mitMitschnitt(() => h.lauf(STICHTAG));
+
+      for (const tenant of [WORKOS_KAPUTT, DATUM_KAPUTT]) {
+        const meldungen = log.filter((zeile) => zeile.includes(`tenant=${tenant}`));
+        assert.ok(
+          meldungen.some((zeile) => /grund=\S+/.test(zeile)),
+          `das Log nennt ${tenant} mit dem Grund, warum es nicht gelöscht wurde (Zeilen: ${JSON.stringify(log)})`,
+        );
+        const p = persoenlich(tenant);
+        const sub = `sub_login_${tenant}`;
+        for (const wert of [p.vorname, p.name, p.privat, p.nummer(0), sub, p.mail(sub), "@"]) {
+          for (const zeile of meldungen) assert.ok(!zeile.includes(wert), `die Meldung zu ${tenant} enthält nicht ${wert}`);
+        }
+      }
+      assert.deepEqual(log.filter((zeile) => zeile.includes(WARTET)), [], "ein nur wartendes Konto ist kein Fehler und steht nicht im Log");
+    },
+  );
+});
+
+test("Löscht der Lauf eine Anmeldung bei WorkOS, zählt die Messung für den Betreiber genau einen gelungenen Aufruf workos/nutzer-loeschen", async () => {
+  await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
+    await mitHermes(
+      async (db) => {
+        await mandantAnlegen(db, FALL);
+      },
+      async (h) => {
+        await h.lauf(STICHTAG);
+        await h.geloescht(FALL);
+      },
+    );
+    await telemetrie.spuele();
+
+    assert.deepEqual(
+      zaehlerPunkte(exporte).filter((punkt) => punkt.anbieter === "workos"),
+      [{ anbieter: "workos", vorgang: "nutzer-loeschen", ergebnis: "ok", wert: 1 }],
+    );
+  });
 });

@@ -999,11 +999,6 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, a
       await anrufAnlegen.schreibendeAbwarten();
       const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, tenantId, suspendedAt));
       if (!geloescht) return false;
-      const state = requireState();
-      state.tenants = state.tenants.filter((mandant) => mandant.id !== tenantId);
-      state.numbers = state.numbers.filter((nummer) => nummer.tenantId !== tenantId);
-      state.provisioningJobs = state.provisioningJobs.filter((auftrag) => auftrag.tenantId !== tenantId);
-      state.calls = state.calls.filter((call) => call.tenantId !== tenantId);
       for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
       return true;
     },
