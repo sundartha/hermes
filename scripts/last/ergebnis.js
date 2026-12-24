@@ -4,6 +4,7 @@ const FEHLERTEXT_MAX = 120;
 const FEHLER_MARKE = "ablauf_fehler | ";
 const FELDER_VOR_TEXT = 3;
 const BELEG_MARKE = "anruf_beleg | ";
+const GRENZ_MARKE = "grenz_beleg | ";
 const als = {
   zahl: Number,
   text: String,
@@ -19,6 +20,15 @@ const BELEG_FELDER = Object.freeze({
   result_reason: als.text,
   objective_achieved: als.wahrheit,
   zusammenfassung: als.wahrheit,
+});
+const GRENZ_FELDER = Object.freeze({
+  gruppe: als.text,
+  grenze: als.text,
+  kunde: als.text,
+  ausgang: als.text,
+  grund: als.text,
+  anruf: als.text,
+  angelegt: als.zahl,
 });
 const OFFENER_BELEG = Object.freeze({
   ende: null,
@@ -143,23 +153,35 @@ export function fasseFehlerZusammen(zeilen) {
   return [...anzahl].sort((links, rechts) => rechts[1] - links[1]).map(([text, menge]) => `ablauf_fehler Zusammenfassung | ${menge}x | ${text}`);
 }
 
-export function belegZeile(beleg) {
-  return `${BELEG_MARKE}${Object.keys(BELEG_FELDER).map((feld) => beleg[feld] ?? "").join(" | ")}`;
+function zeileAus(marke, felder, beleg) {
+  return `${marke}${Object.keys(felder).map((feld) => beleg[feld] ?? "").join(" | ")}`;
 }
 
-function belegAus(zeile) {
-  const stelle = zeile.indexOf(BELEG_MARKE);
+function liesZeile(marke, felder, zeile) {
+  const stelle = zeile.indexOf(marke);
   if (stelle < 0) return undefined;
-  const werte = zeile.slice(stelle + BELEG_MARKE.length).replace(K6_RAHMEN_ENDE, "").split(" | ");
-  const felder = Object.entries(BELEG_FELDER).map(([feld, lies], nummer) => [feld, werte[nummer], lies]);
-  return Object.fromEntries(felder.filter(([, roh]) => roh !== undefined && roh !== "").map(([feld, roh, lies]) => [feld, lies(roh)]));
+  const werte = zeile.slice(stelle + marke.length).replace(K6_RAHMEN_ENDE, "").split(" | ");
+  const eintraege = Object.entries(felder).map(([feld, lies], nummer) => [feld, werte[nummer], lies]);
+  return Object.fromEntries(eintraege.filter(([, roh]) => roh !== undefined && roh !== "").map(([feld, roh, lies]) => [feld, lies(roh)]));
+}
+
+export function belegZeile(beleg) {
+  return zeileAus(BELEG_MARKE, BELEG_FELDER, beleg);
 }
 
 export function leseAnrufBelege(zeilen) {
   const anrufe = new Map();
   for (const zeile of zeilen) {
-    const beleg = belegAus(zeile);
+    const beleg = liesZeile(BELEG_MARKE, BELEG_FELDER, zeile);
     if (beleg !== undefined) anrufe.set(beleg.kennung, { ...OFFENER_BELEG, ...anrufe.get(beleg.kennung), ...beleg });
   }
   return [...anrufe.values()];
+}
+
+export function grenzZeile(beleg) {
+  return zeileAus(GRENZ_MARKE, GRENZ_FELDER, beleg);
+}
+
+export function leseGrenzBelege(zeilen) {
+  return zeilen.map((zeile) => liesZeile(GRENZ_MARKE, GRENZ_FELDER, zeile)).filter((beleg) => beleg !== undefined);
 }
