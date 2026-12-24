@@ -1,6 +1,6 @@
 import { START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const SPERRE_NEHMEN_SQL = `SELECT pg_try_advisory_lock($1, $2) AS erhalten`;

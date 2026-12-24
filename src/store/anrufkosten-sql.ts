@@ -1,5 +1,5 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.direction, call.to_e164, call.answered_at,

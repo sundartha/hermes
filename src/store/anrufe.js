@@ -4,7 +4,7 @@ import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 import { nurTelefonmenue } from "../begriffe/call-result.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
