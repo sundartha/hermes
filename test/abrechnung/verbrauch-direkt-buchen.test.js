@@ -400,6 +400,55 @@ test("Scheitert das Hochzaehlen der Anrufe im Verbrauch, wird der Anruf trotzdem
   );
 });
 
+test("Scheitert das Hochzaehlen der Anrufe beim Anspruch, gelingt der Anspruch trotzdem, der Anruf ist bewacht und der Verlust protokolliert", GRENZE, async (t) => {
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const { runner, a, storeB } = await zweiInstanzen({ stoerung: SCHREIBEN_IN_VERBRAUCH });
+
+  const call = await anrufBeanspruchen(a.store);
+  await bisDatenbankRuhig(runner);
+
+  assert.equal((await storeB.leseCall(call.id))?.id, call.id, "die Anrufzeile steht in der Datenbank");
+  assert.equal(a.store.anrufHierBewacht(call.id), true, "der Anruf ist bewacht und wird gewaehlt");
+  assert.ok(
+    meldungen.some((meldung) => meldung.includes(BUCHUNG_VERLOREN) && meldung.includes(`mandant=${KUNDE}`)),
+    `Protokoll nennt den verlorenen Zaehler mit Kunde, war: ${JSON.stringify(meldungen)}`,
+  );
+});
+
+test("Ist nach dem Anspruch keine Verbindung fuer den Anrufzaehler zu bekommen, gelingt der Anspruch trotzdem und der Verlust ist protokolliert", GRENZE, async (t) => {
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  const { runner, storeB } = await zweiInstanzen();
+  const lage = { festgeschrieben: false };
+  const store = await oeffneSpeicher({
+    withClient: (arbeit) => {
+      if (lage.festgeschrieben) return Promise.reject(new Error("Leitung weg"));
+      return runner.withClient((client) =>
+        arbeit({
+          ...client,
+          query: async (text, werte) => {
+            const ergebnis = await client.query(text, werte);
+            if (/^\s*COMMIT\b/i.test(text)) lage.festgeschrieben = true;
+            return ergebnis;
+          },
+        }),
+      );
+    },
+  });
+
+  const call = await anrufBeanspruchen(store);
+  lage.festgeschrieben = false;
+  await bisDatenbankRuhig(runner);
+
+  assert.equal((await storeB.leseCall(call.id))?.id, call.id, "die Anrufzeile steht in der Datenbank");
+  assert.equal(store.anrufHierBewacht(call.id), true, "der Anruf ist bewacht und wird gewaehlt");
+  assert.ok(
+    meldungen.some((meldung) => meldung.includes(BUCHUNG_VERLOREN) && meldung.includes(`mandant=${KUNDE}`) && meldung.includes("Leitung weg")),
+    `Protokoll nennt den verlorenen Zaehler mit Kunde, war: ${JSON.stringify(meldungen)}`,
+  );
+});
+
 test("Ein neu angelegter Anruf laesst den Monatsverbrauch des Kunden stehen und zaehlt nur die Anrufe hoch", GRENZE, async () => {
   const monat = aktuellerMonat();
   const { runner, a, storeB } = await zweiInstanzen({ bestand: [0, "0.40", 3, monat, 40] });

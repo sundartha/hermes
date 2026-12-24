@@ -464,3 +464,4 @@ export { makePortalStore, makeLoginBremse } from "./store/portal.js";
 export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyPlatformTtsUsage, emptyUsage } from "./store/leerzustaende.js";
 
 export const withStoreLock = macheSpeicherSperre();
+export { buchungVerloren } from "./store/nutzung-pg.js";

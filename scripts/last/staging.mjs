@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { anrufProfil, ANTEILE, ART_STRESS, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
-import { bewerteGrenzen } from "./grenzen.mjs";
+import { bewerteGrenzen, pruefeGrenzwerte } from "./grenzen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
@@ -27,6 +27,8 @@ const DAUER_WEG = Object.freeze({ methode: "POST", vorlage: "/ersatz/gespraechsd
 const KURZLAUF_STUFE = 0;
 const CPU_TAKT_MS = 10_000;
 const CPU_FRIST_MS = 5000;
+const INSTANZ_ABFRAGEN = 20;
+const INSTANZEN_MINDESTENS = 2;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
   ersatzZugang: "STAGING_ERSATZ_ZUGANG",
@@ -70,6 +72,22 @@ export async function pruefeStand({ abfrage, basis, commit }) {
 export async function pruefeTelefonie({ abfrage, basis, statusToken }) {
   const antwort = await hole(abfrage, `${basis}/intern/status`, { kopf: { authorization: `Bearer ${statusToken}` } });
   if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) abbruch("anrufe_nicht_belegt_ohne_echte_telefonie");
+  return antwort;
+}
+
+async function leseGrenzwerte(statusAntwort) {
+  const koerper = await statusAntwort.json().catch(() => undefined);
+  return pruefeGrenzwerte(koerper?.grenzen);
+}
+
+async function pruefeZweiInstanzen({ abfrage, basis }) {
+  const gesehen = new Set();
+  for (let nummer = 0; nummer < INSTANZ_ABFRAGEN && gesehen.size < INSTANZEN_MINDESTENS; nummer += 1) {
+    const antwort = await hole(abfrage, `${basis}/healthz`);
+    const instanz = antwort.status === HTTP_OK ? (await antwort.json().catch(() => undefined))?.instanz : undefined;
+    if (instanz) gesehen.add(instanz);
+  }
+  if (gesehen.size < INSTANZEN_MINDESTENS) abbruch("zweite_instanz_fehlt");
 }
 
 export async function pruefeErsatzStatus({ abfrage, ersatz }) {
@@ -151,11 +169,13 @@ export async function fuehreStagingLastlaufAus({
   const zugangRender = plan === undefined ? undefined : leseRenderZugang(umgebung);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
-    await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
+    const statusAntwort = await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
     const ersatzStatus = await pruefeErsatzStatus({ abfrage, ersatz });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
     if (konfiguration.grenzen) pruefeErsatzOhneFehler(ersatzStatus);
+    const grenzwerte = konfiguration.grenzen ? await leseGrenzwerte(statusAntwort) : undefined;
+    if (konfiguration.grenzen) await pruefeZweiInstanzen({ abfrage, basis });
     if (konfiguration.gespraechMs !== undefined || konfiguration.grenzen) await pruefeErsatzDauerWeg({ abfrage, ersatz });
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
@@ -169,7 +189,7 @@ export async function fuehreStagingLastlaufAus({
       return bewerteAusfall(ergebnis, konfiguration, wechsel);
     }
     const ergebnis = await lastlauf();
-    if (konfiguration.grenzen) return bewerteGrenzen(ergebnis);
+    if (konfiguration.grenzen) return bewerteGrenzen(ergebnis, grenzwerte);
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }

@@ -2,6 +2,7 @@ export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
 export const GRENZE_GLEICHZEITIG = Object.freeze({ szenario: "grenze_gleichzeitig", kunden: 3, versuche: 10, gespraechMs: 60_000 });
+export const GRENZ_PLATZ_BEDARF = 20;
 export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
 export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
