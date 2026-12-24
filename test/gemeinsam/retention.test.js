@@ -15,10 +15,7 @@ const MELDUNG_SAEEN_SQL =
 
 const { store, db } = await makePgTestStore();
 
-async function leseAusDatenbank() {
-  await store.drainFlushes();
-  return leseBestand(db);
-}
+const leseAusDatenbank = () => leseBestand(db);
 
 before(async () => {
   await saeeBestand(

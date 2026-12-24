@@ -6,7 +6,7 @@ export async function pgSpeicherMitAbfrageFristen() {
   const fristen = makePostgresFristen(runner);
   Object.assign(store, {
     setzeAbfrageFrist: async (anfrage) => {
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
       return fristen.setzeAbfrage(anfrage);
     },
     fortschreibeFehlerserie: (anfrage) => fristen.fortschreibeFehlerserie(anfrage),
