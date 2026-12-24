@@ -120,7 +120,7 @@ const mitAuftrag = { ...nummerInEinrichtung, provisioningJobs: [{ id: AUFTRAG_ID
 async function verarbeite({ orchestrator, queue, store }, payload = PAYLOAD) {
   const id = queue.enqueue({ kind: "provision_number", payload, idempotencyKey: SCHLUESSEL });
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes().catch(() => {});
+  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   return queue.jobStatus(id);
 }
 
@@ -143,7 +143,7 @@ test("Server B kauft die Nummer, die Server A nach dem Start von B angelegt und 
   assert.equal((await a.orchestrator.queueProvisioning(NUMMER_ID, MANDANT)).ok, true);
 
   await b.orchestrator.runProvisioningDrainExclusive();
-  await b.store.drainFlushes();
+  await b.store.schreibvorgaengeAbwarten();
 
   assert.deepEqual(umgebung.telnyx.bestellungen, [REFERENZ], "genau eine Bestellung mit der Referenz der Nummer");
   assert.deepEqual(await umgebung.nummer(), GEKAUFT);

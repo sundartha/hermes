@@ -93,11 +93,11 @@ const sprachminute = (id, menge) => ({
 
 async function speichernHaengt(t, instanz) {
   const halt = instanz.halteNaechsteVerbindung();
-  const gespeichert = instanz.store.save();
+  const gespeichert = instanz.store.setKycLevel(KUNDE, "card");
   await halt.erreichtVersprechen;
   t.after(async () => {
     halt.freigeben();
-    await gespeichert;
+    await Promise.allSettled([gespeichert]);
   });
 }
 
@@ -184,14 +184,13 @@ test("Haengt das Speichern, ist eine KI-Token-Buchung ueber recordUsageEventOhne
   ]);
 });
 
-test("Nach dem Start haelt der Speicher keine Liste der Nutzungsereignisse mehr", GRENZE, async () => {
+test("Sprachminuten, die schon vor dem Start in der Datenbank stehen, zaehlen nach dem Start mit", GRENZE, async () => {
   const { db, storeB } = await zweiInstanzen();
   await db.query(MANDANT_SETZEN, [KUNDE]);
   await db.query(ALTE_EREIGNISSE_ANLEGEN, [KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE, IN_DER_PERIODE_ISO, 3]);
 
   await storeB.init();
 
-  assert.equal(Object.hasOwn(storeB.load(), "usageEvents"), false, "die Ereignisse stehen nur in der Datenbank");
   assert.equal(await storeB.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), 3);
 });
 

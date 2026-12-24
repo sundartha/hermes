@@ -139,7 +139,7 @@ function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0
     stand.urls.push(url);
     if (adresse.origin === ERSATZ) {
       const cpu = stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT;
-      return new Response(JSON.stringify({ cpu, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }), { status: HTTP_OK });
+      return new Response(JSON.stringify({ cpu, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
     }
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
