@@ -25,7 +25,6 @@ async function starten({ vorher, fremdeBeiProbe, anrufe }) {
     } else if (pfad === "/intern/status") {
       koerper = {
         datenbank: true,
-        flush: true,
         commit: COMMIT,
         telnyxSignaturSchluessel: "ok",
         webhooksAbgewiesen: stand.abgewiesen,
@@ -94,7 +93,7 @@ async function mitZweiInstanzen({ start, fremde, anrufe = 0 }) {
     if (pfad === "/healthz") {
       koerper = { ok: true, commit: COMMIT, instanz: dran.name, ...(dran.abgewiesen > 0 ? { webhooksAbgewiesen: dran.abgewiesen } : {}) };
     } else if (pfad === "/intern/status") {
-      koerper = { datenbank: true, flush: true, commit: COMMIT, telnyxSignaturSchluessel: "ok", webhooksAbgewiesen: dran.abgewiesen, anrufeUeberHoechstdauer: anrufe };
+      koerper = { datenbank: true, commit: COMMIT, telnyxSignaturSchluessel: "ok", webhooksAbgewiesen: dran.abgewiesen, anrufeUeberHoechstdauer: anrufe };
     } else if (pfad === "/mcp") {
       status = 401;
     } else if (pfad.startsWith("/voice/")) {

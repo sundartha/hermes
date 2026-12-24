@@ -80,7 +80,7 @@ async function mandantMitAktiverNummer(store, db) {
   store.save();
   await store.drainFlushes();
   await store.setKycLevel(MANDANT_AKTIV, "card");
-  await nummerAnlegen(db, { id: "num_kauf_takt_aktiv", tenantId: MANDANT_AKTIV, e164: "+12025550193", provider: "telnyx", status: "active", providerNumberId: "pn_aktiv", country: "US", paymentIntentId: null });
+  await nummerAnlegen(db, { id: "num_kauf_takt_aktiv", tenantId: MANDANT_AKTIV, e164: "+12025550193", provider: "telnyx", status: "active", providerNumberId: "pn_aktiv", country: "US" });
 }
 
 async function mandantMitOffenemAuftrag(store, db) {
@@ -89,7 +89,7 @@ async function mandantMitOffenemAuftrag(store, db) {
   await store.drainFlushes();
   await store.setKycLevel(MANDANT, "card");
   await store.setTenantStripe(MANDANT, KARTE);
-  await nummerAnlegen(db, { id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "provisioning", country: "US", providerNumberId: null, paymentIntentId: null });
+  await nummerAnlegen(db, { id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "provisioning", country: "US", providerNumberId: null });
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   await db.query(
     `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at, instanz)

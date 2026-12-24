@@ -21,7 +21,6 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
   VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour')`;
 const ANRUF_SQL = "SELECT id, status, failure_reason FROM call";
 const PLATZ_ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
-const RESERVE_SQL = "SELECT count(*)::int AS anzahl FROM budget_reservierung WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT coalesce(sum(cost_eur), 0)::float8 AS eur FROM usage";
 const BUDGET_UMGEBUNG = { MAX_BUDGET_EUR: "10", VOICE_TARIFF_DOMESTIC_CENTS: "20", ALLOWED_COUNTRY_CODES: "*" };
 
@@ -90,7 +89,7 @@ for (const fall of FAELLE)
     assert.deepEqual(aufbau.spur, fall.spur);
   });
 
-test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Abschaltens ohne Wahl, Platz und Reserve sind frei, keine Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Abschaltens ohne Wahl, der Platz ist frei, keine Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const attrappe = await starteAttrappe(async () => {}, null);
   t.after(() => attrappe.close());
@@ -101,7 +100,6 @@ test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Absc
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    assert.equal((await sql(RESERVE_SQL, [callId])).rows[0].anzahl, 0, "der wartende Anruf haelt keine Budget-Reserve");
     await hermesBis(t, async () => (await sql(JOB_SQL)).rows[0]?.state === "active");
     const beendet = new Promise((fertig) => srv.child.once("exit", fertig));
     srv.child.kill("SIGTERM");
@@ -112,7 +110,6 @@ test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Absc
     assert.equal(anruf.failure_reason, "not-placed:abschalten");
     assert.equal(attrappe.pfade.filter((pfad) => pfad === WAHL_PFAD).length, 0);
     await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(PLATZ_ANZAHL_SQL, [callId])).rows[0].anzahl === 0);
-    assert.equal((await sql(RESERVE_SQL, [callId])).rows[0].anzahl, 0);
     assert.equal((await sql(KOSTEN_SQL)).rows[0].eur, 0);
   });
 });

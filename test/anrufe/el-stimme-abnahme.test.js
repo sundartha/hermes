@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { providerVoicemailMessage } from "../../src/begriffe/anrufstart.ts";
-import { AGENT_DATEIEN, PROMPT_WORTLAUT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const BEFUNDE_REL = "test/fixtures/el-stimme-befunde.md";
 const LANGS = Object.keys(LOCALES);
@@ -28,11 +28,6 @@ const VOICEMAIL_GRUNDZEILE = "Ich rufe wegen einer Terminfrage an.";
 
 const BASE_LANGUAGE = "en";
 
-
-const masterPromptOf = (vorlage) => {
-  const agentSection = vorlage.conversation_config?.agent ?? {};
-  return agentSection.prompt?.prompt ?? "";
-};
 const softTimeoutConfig = (vorlage) => {
   const turn = vorlage.conversation_config?.turn ?? {};
   return turn.soft_timeout_config ?? {};
@@ -128,20 +123,7 @@ test("[abgenommen AS1] ST0-Forensik im Befund-Doc - Drift-Exit-Code, Abweichungs
   );
 });
 
-test("[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
-  for (const datei of PROMPT_WORTLAUT_DATEIEN) {
-    const vorlage = ladeAgentDatei(datei);
-
-    assert.ok(
-      masterPromptOf(vorlage).includes(B1_RULE),
-      `${datei}: der Master-Prompt traegt die B1-Regel (Deliver content exactly once ...)`,
-    );
-    assert.ok(
-      masterPromptOf(vorlage).includes(B2_RULE),
-      `${datei}: der Master-Prompt traegt die B2-Ergaenzung (Convey mood through word choice ...)`,
-    );
-  }
-
+test("[abgenommen AS2] jede Agent-Datei traegt den neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
   for (const datei of AGENT_DATEIEN) {
     const vorlage = ladeAgentDatei(datei);
 

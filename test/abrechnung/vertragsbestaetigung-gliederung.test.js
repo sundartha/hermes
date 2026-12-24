@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { aboAngelegt, datumBerlin, gekauftesAbo, mitHermes, rechtstext } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { aboAngelegt, datumBerlin, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { pruefeAgb, pruefeBelehrung, pruefeFusszeile, teileDerMail } from "../helpers/vertragsbestaetigung-teile.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const MS_PER_S = 1000;
 const ABGESCHLOSSEN_KURZ_VOR_MITTERNACHT_UTC_S = Date.UTC(2026, 11, 24, 23, 30) / MS_PER_S;
 const UHRZEIT = /\d{1,2}:\d{2}/;
-const ANBIETER_ABSCHNITTE = Object.freeze({ de: ["Anbieter", "Kontakt"], en: ["Provider", "Contact"] });
 
 const SPRACHEN = [
   { sprache: "de", locale: "de-DE", datum: "25.12.2026", tarif: "Starter", monat: "4,99 €", einrichtung: "2,00 €", epoche: "01.01.1970" },
@@ -54,27 +54,16 @@ for (const { sprache, locale, datum, tarif, monat, einrichtung } of SPRACHEN) {
     }
   });
 
-  test(`Vertragsbestätigung (${sprache}): Anbieter, Kontakt und jeder AGB-Abschnitt stehen als eigener Absatz mit Überschrift in der Mail`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const text = await bestaetigung(t, sprache);
-    const impressum = rechtstext(`imprint.${sprache}.json`).sections;
-    for (const ueberschrift of ANBIETER_ABSCHNITTE[sprache]) {
-      const abschnitt = impressum.find((eintrag) => eintrag.heading === ueberschrift);
-      assert.ok(abschnitt, `Testaufbau: das Impressum (${sprache}) hat den Abschnitt „${ueberschrift}“`);
-      assert.ok(text.includes(`\n\n${abschnitt.heading}\n${abschnitt.text}`), `der Impressum-Abschnitt „${ueberschrift}“ steht als eigener Absatz mit Überschrift in der Mail`);
-    }
-    const agb = rechtstext(`terms.${sprache}.json`);
-    assert.ok(text.includes(`\n\n${agb.title}\n\n`), `der Titel der AGB „${agb.title}“ steht als eigener Absatz in der Mail`);
-    for (const { heading, text: abschnitt } of agb.sections) {
-      assert.ok(text.includes(`\n\n${heading}\n${abschnitt}`), `der AGB-Abschnitt „${heading}“ steht als eigener Absatz mit Überschrift in der Mail`);
-    }
+  test(`Vertragsbestätigung (${sprache}): die vollständige Widerrufsbelehrung steht genau einmal, in drei Teilen unter eigener Überschrift, vor den AGB`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    pruefeBelehrung(teileDerMail(await bestaetigung(t, sprache), sprache).belehrung, sprache);
   });
 
-  test(`Vertragsbestätigung (${sprache}): die Mail endet mit dem letzten Teil der AGB, danach folgt nichts`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const text = await bestaetigung(t, sprache);
-    const agb = rechtstext(`terms.${sprache}.json`);
-    const letzter = agb.sections.at(-1);
-    const schluss = agb.note ? `\n\n${agb.note}` : `\n\n${letzter.heading}\n${letzter.text}`;
-    assert.ok(text.trimEnd().endsWith(schluss), `die Mail endet mit „${schluss.trim().slice(0, 60)}…“; tatsächliches Ende: ${JSON.stringify(text.trimEnd().slice(-120))}`);
+  test(`Vertragsbestätigung (${sprache}): jeder übrige AGB-Abschnitt steht wörtlich als eigener Absatz mit Überschrift in der Mail`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    pruefeAgb(teileDerMail(await bestaetigung(t, sprache), sprache).agb, sprache);
+  });
+
+  test(`Vertragsbestätigung (${sprache}): nach den AGB folgt nur die Fußzeile mit Firma, Anschrift, Kontakt, Impressum und Datenschutz`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    pruefeFusszeile(teileDerMail(await bestaetigung(t, sprache), sprache).fuss, sprache);
   });
 }
 

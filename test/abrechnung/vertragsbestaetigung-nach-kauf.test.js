@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { KAUF, aboAngelegt, datumBerlin, gekauftesAbo, mitHermes, rechtstext } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { KAUF, aboAngelegt, datumBerlin, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { pruefeAgb, pruefeBelehrung, pruefeFusszeile, teileDerMail } from "../helpers/vertragsbestaetigung-teile.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -12,25 +13,15 @@ const ZUSTIMMUNG_AM_HAEKCHEN = Object.freeze({
   de: "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt.",
   en: "I expressly request that Sundartha begins providing the service before the withdrawal period expires.",
 });
-const ANBIETER_ABSCHNITTE = Object.freeze({ de: ["Anbieter", "Kontakt"], en: ["Provider", "Contact"] });
 const ZAHLUNG_BEHAUPTET = /abgebucht wurde|wurden? abgebucht|hast du bezahlt|bezahlt hast|gezahlt hast|was charged|were charged|you paid|you have paid/i;
 
 const zeilenMit = (text, teil) => text.split("\n").filter((zeile) => zeile.includes(teil));
 
 function pruefeRechtstexte(text, sprache) {
-  const agb = rechtstext(`terms.${sprache}.json`);
-  assert.ok(text.includes(agb.title), `der Titel der AGB (${sprache}) steht in der Mail`);
-  for (const { heading, text: abschnitt } of agb.sections) {
-    assert.ok(text.includes(heading), `die Überschrift „${heading}“ der AGB steht in der Mail`);
-    assert.ok(text.includes(abschnitt), `der Abschnitt „${heading}“ der AGB steht unverändert in der Mail`);
-  }
-  if (agb.note) assert.ok(text.includes(agb.note), "der Hinweis unter den AGB steht wie auf der Website in der Mail");
-  const impressum = rechtstext(`imprint.${sprache}.json`).sections;
-  for (const ueberschrift of ANBIETER_ABSCHNITTE[sprache]) {
-    const abschnitt = impressum.find((eintrag) => eintrag.heading === ueberschrift);
-    assert.ok(abschnitt, `Testaufbau: das Impressum (${sprache}) hat den Abschnitt „${ueberschrift}“`);
-    assert.ok(text.includes(abschnitt.text), `Anbieter mit Anschrift und Kontakt: der Abschnitt „${ueberschrift}“ des Impressums steht in der Mail`);
-  }
+  const { belehrung, agb, fuss } = teileDerMail(text, sprache);
+  pruefeBelehrung(belehrung, sprache);
+  pruefeAgb(agb, sprache);
+  pruefeFusszeile(fuss, sprache);
   assert.ok(text.includes(ZUSTIMMUNG_AM_HAEKCHEN[sprache]), "der Zustimmungstext zum sofortigen Beginn, wie ihn der Kunde am Häkchen der Bezahlseite gesehen hat, steht wörtlich in der Mail");
 }
 
@@ -61,7 +52,7 @@ test("Kauf Starter auf Deutsch: nach dem Kauf und einem Lauf des Zeitplans kunde
 
   assert.ok(text.includes("Starter"), "der Tarif steht in der Mail");
   pruefeBetrag(text, { betrag: "4,99 €", wofuer: /Monat/i, beschreibung: "Preis je Monat" });
-  assert.match(text, /\b30\b[^\n]*Minuten|Minuten[^\n]*\b30\b/, "die enthaltenen 30 Gesprächsminuten stehen in der Mail");
+  assert.match(text, /\b30\b[^\n]*Minuten|Minuten[^\n]*\b30\b/i, "die enthaltenen 30 Gesprächsminuten stehen in der Mail");
   pruefeBetrag(text, { betrag: "2,00 €", wofuer: /Einrichtung|einmalig/i, beschreibung: "einmaliger Einrichtungspreis" });
   assert.equal(datumBerlin(ABGESCHLOSSEN_S, "de-DE"), DATUM_IN_BERLIN, "Testaufbau: der Vertragsschluss liegt in Berlin schon am nächsten Tag");
   assert.ok(text.includes(DATUM_IN_BERLIN), `das Datum des Vertragsschlusses steht in Berliner Zeit in der Mail (${DATUM_IN_BERLIN})`);
@@ -87,7 +78,7 @@ for (const { tarif, name, preis, minuten } of [
   { tarif: "starter", name: "Starter", preis: "€4.99", minuten: "30" },
   { tarif: "business", name: "Pro", preis: "€9.99", minuten: "120" },
 ]) {
-  test(`Kauf ${name} auf Englisch: die Vertragsbestätigung kommt ganz auf Englisch, mit ${preis} im Monat, ${minuten} Minuten, €2.00 Einrichtung, englischen AGB und dem englischen Impressum`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Kauf ${name} auf Englisch: die Vertragsbestätigung kommt ganz auf Englisch, mit ${preis} im Monat, ${minuten} Minuten, €2.00 Einrichtung, englischen AGB und englischer Fußzeile`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const { mails } = await kaufUndVersand(t, gekauftesAbo({ sprache: "en", tarif, abgeschlossen: ABGESCHLOSSEN_S }));
 
     assert.equal(mails.length, 1, "genau eine Vertragsbestätigung an die Kontoadresse");
@@ -103,7 +94,7 @@ for (const { tarif, name, preis, minuten } of [
   });
 }
 
-test("Nachweis: zur verschickten Bestätigung steht in kundenmail eine Zeile mit Anlass, Abo, Mandant, Empfänger, Versandzeit und genau dem verschickten Text", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Nachweis: zur verschickten Bestätigung steht in kundenmail eine Zeile mit Anlass, Abo, Mandant, Empfänger, Versandzeit, genau dem verschickten Text und genau dem verschickten HTML", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { mails, zeilen } = await kaufUndVersand(t, gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S }));
 
   assert.equal(mails.length, 1, "genau eine Vertragsbestätigung");
@@ -115,6 +106,8 @@ test("Nachweis: zur verschickten Bestätigung steht in kundenmail eine Zeile mit
   assert.equal(zeile.empfaenger, KAUF.mail);
   assert.ok(zeile.versendet_at instanceof Date, `der Zeitpunkt des Versands ist gespeichert: ${zeile.versendet_at}`);
   assert.equal(zeile.text, mails[0].text, "der gespeicherte Text ist genau der verschickte Text");
+  assert.ok(mails[0].html, "die Bestätigung geht auch als HTML hinaus");
+  assert.equal(zeile.html, mails[0].html, "das gespeicherte HTML ist genau das verschickte HTML");
 });
 
 test("Freischaltung bleibt: Stripe bekommt 200, das Konto wird aktiv, die Nummer wird beauftragt; dieselbe Meldung zweimal ergibt eine Zeile und eine Mail", { timeout: ZEITGRENZE_MS }, async (t) => {

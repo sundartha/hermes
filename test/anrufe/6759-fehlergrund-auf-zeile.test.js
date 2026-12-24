@@ -223,7 +223,7 @@ async function betreiberBereit() {
   await laufendesHermes().betreiberDarfAnrufen();
 }
 
-test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet und mit freier Reserve", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await betreiberBereit();
   await sperreGrund(t);
   const { zeilen } = fehlerzeilen(t);
@@ -235,7 +235,6 @@ test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab,
   });
   assert.equal(ende.status, "failed");
   assert.equal(ende.failure_reason, "not-placed:start-403");
-  assert.deepEqual(await serverZeile("SELECT call_id FROM budget_reservierung WHERE call_id = $1", [ende.id]), []);
   assert.ok(zeilen.includes(`${GRUND_LOG}${ende.id}: grund gesperrt`), zeilen.join("\n"));
 });
 

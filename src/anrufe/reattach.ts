@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { classifyCallTime } from "../begriffe/anrufdauer.ts";
+import { callLimitMs, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
@@ -17,7 +17,7 @@ interface ReattachAbhaengigkeiten {
   attachActiveCall: (callId: string) => Promise<AktiverAnruf | null | undefined>;
   maxCallDurationS: number;
   terminateCappedCall: (callId: string, sid: string, status: AnrufZustand) => Promise<unknown>;
-  scheduleMaxDurationEnd: (call: AktiverAnruf, sid: string, remaining: number) => unknown;
+  scheduleMaxDurationEnd: (call: AktiverAnruf, sid: string, hoechstdauerMs: number) => unknown;
   budgetAxisFor: (call: AktiverAnruf) => unknown;
   terminateOverBudgetCall: (callId: string, sid: string) => Promise<unknown>;
 }
@@ -48,7 +48,7 @@ async function runReattach(
     return { call: null, logUnknown: false, fehlgeschlagen: true };
   }
   if (call?.status !== ANRUF_AKTIV) return { call: null, logUnknown: true };
-  const { remaining, expired } = classifyCallTime(call, jetztMs(), maxCallDurationS);
+  const { expired } = classifyCallTime(call, jetztMs(), maxCallDurationS);
   if (expired) {
     await terminateCappedCall(call.id, call.twilioSid, "failed");
     return { call: null, logUnknown: false };
@@ -57,7 +57,8 @@ async function runReattach(
     await terminateOverBudgetCall(call.id, call.twilioSid);
     return { call: null, logUnknown: false };
   }
-  scheduleMaxDurationEnd(call, call.twilioSid, remaining);
+  const abAbheben = { ...call, answeredAt: call.answeredAt ?? call.startedAt ?? null };
+  scheduleMaxDurationEnd(abAbheben, call.twilioSid, callLimitMs(call, maxCallDurationS));
   return { call };
 }
 

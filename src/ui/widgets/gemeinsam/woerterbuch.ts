@@ -65,7 +65,6 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Callback",
   "Task",
   "Other",
-  "Conversation",
   "Other party",
   "Cancel call",
   "No answer",

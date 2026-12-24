@@ -31,6 +31,7 @@ jobs:
       beginn_ms: ${{ steps.vorbereiten.outputs.beginn_ms }}
       kunden_vorher: ${{ steps.vorbereiten.outputs.kunden_vorher }}
       nummer_ab: ${{ steps.vorbereiten.outputs.nummer_ab }}
+      anrufe_vorher: ${{ steps.vorbereiten.outputs.anrufe_vorher }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -142,6 +143,7 @@ jobs:
         env:
           BESTAND: ${{ inputs.bestand }}
           KUNDEN_VORHER: ${{ needs.vorbereiten.outputs.kunden_vorher }}
+          ANRUFE_VORHER: ${{ needs.vorbereiten.outputs.anrufe_vorher }}
           GROESSE_VORHER: ${{ needs.vorbereiten.outputs.groesse_vorher }}
           BEGINN_MS: ${{ needs.vorbereiten.outputs.beginn_ms }}
           ANLEGEN_ERGEBNIS: ${{ needs.anlegen.result }}

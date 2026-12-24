@@ -6,7 +6,9 @@ import pg from "pg";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { REIFE, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { echteDatenbank } from "./echtes-postgres.js";
+import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { importNachKonfiguration } from "./umgebung-import.js";
 
@@ -76,18 +78,21 @@ async function oeffneFassade(t) {
   const db = await echteDatenbank(t);
   if (!db) return null;
   poolMitHaltestellen(t);
-  const [store] = await importNachKonfiguration(
+  const [store, { bookTokenUsage }] = await importNachKonfiguration(
     {},
     {
       store: { ...pgSpeicherKonfiguration(db.adresse), webhookZustellungZugriffFristMs: LESEFRIST_MS },
       billing: { ttsQuotaCycleAnchorDay: 1 },
+      llm: KI_PREISE,
+      auth: { webhookZustellungSecret: WEB_SITZUNGS_GEHEIMNIS },
     },
     () => import("../../src/store.js"),
+    () => import("../../src/billing/eingang.ts"),
   );
   await store.oeffneSpeicher();
   const verwaltung = await db.verbinden();
   verwaltung.on("error", () => {});
-  return { store, sql: (text, werte) => verwaltung.query(text, werte) };
+  return { store, bookTokenUsage, sql: (text, werte) => verwaltung.query(text, werte) };
 }
 
 let kundenZaehler = 0;
@@ -270,9 +275,237 @@ const SCHREIBER = [
   },
 ];
 
+async function kundeMitNummer({ sql, tenantId }, status) {
+  const numberId = `num_${tenantId}`;
+  const e164 = status === "active" ? `+4930555${String(kundenZaehler).padStart(6, "0")}` : null;
+  await sql("INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ($1, $2, $3, 'telnyx', $4, 'DE')", [numberId, tenantId, e164, status]);
+  return { numberId };
+}
+
+const NUMMER_IN_EINRICHTUNG = (umfeld) => kundeMitNummer(umfeld, "provisioning");
+const NUMMER_AKTIV = (umfeld) => kundeMitNummer(umfeld, "active");
+const gekaufteNummer = () => `+4989555${String(kundenZaehler).padStart(6, "0")}`;
+
+const NUMMERNKAUF = {
+  name: "das Aktivschalten einer gekauften Nummer,",
+  schreibt: /UPDATE number SET status = 'active'/,
+  ohneAnruf: true,
+  vorher: NUMMER_IN_EINRICHTUNG,
+  starte: ({ store, tenantId, numberId }) =>
+    store.nummernkaufSql().nummerAktivieren({ tenantId, numberId, e164: gekaufteNummer(), providerNumberId: `anbieter_${numberId}` }),
+  beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND status = 'active' AND provider_number_id = 'anbieter_' || id", [numberId]),
+};
+
+const LEITUNGSPLATZ_FREIGEBEN = {
+  name: "das Freigeben eines Leitungsplatzes,",
+  schreibt: /^DELETE FROM leitungsplatz WHERE call_id = \$1$/,
+  vorher: async ({ store, sql, callId, tenantId }) => {
+    await store.leitungsplaetze.belegenEingehend({ callId, tenantId, weg: "telnyx", maxDauerS: 600 });
+    assert.equal(await zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId]), true, "Testaufbau: der Platz ist belegt");
+  },
+  starte: ({ store, callId }) => store.leitungsplaetze.freigeben(callId),
+  beweis: async ({ sql, callId }) => !(await zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId])),
+};
+
+const NUMMERN_SCHREIBER = [
+  NUMMERNKAUF,
+  {
+    name: "der Anspruch auf einen Nummernkauf,",
+    schreibt: /UPDATE number SET kauf_lauf = \$3/,
+    ohneAnruf: true,
+    vorher: NUMMER_IN_EINRICHTUNG,
+    starte: ({ store, tenantId, numberId }) => store.nummernkaufSql().beanspruchen({ tenantId, numberId, lauf: "lauf_1" }),
+    beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND kauf_lauf = 'lauf_1'", [numberId]),
+  },
+  {
+    name: "die Anforderung einer Ersatznummer,",
+    schreibt: /INSERT INTO number \(/,
+    ohneAnruf: true,
+    vorher: NUMMER_AKTIV,
+    starte: ({ store, tenantId, numberId }) => store.ersatzAnfordern({ tenantId, oldNumberId: numberId, maxNumbers: 1_000, lauf: "lauf_1" }),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM number WHERE tenant_id = $1 AND status = 'provisioning'", [tenantId]),
+  },
+  {
+    name: "der Auftrag zum Einrichten einer Nummer,",
+    schreibt: /INSERT INTO provisioning_job/,
+    ohneAnruf: true,
+    vorher: NUMMER_IN_EINRICHTUNG,
+    starte: ({ store, tenantId, numberId }) =>
+      store.nummernSql().auftragAnlegen({ tenantId, numberId, idempotencyKey: `auftrag_${numberId}`, jetztIso: ZEITPUNKT }),
+    beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM provisioning_job WHERE number_id = $1", [numberId]),
+  },
+  {
+    name: "der Stand eines Nummernauftrags,",
+    schreibt: /UPDATE provisioning_job SET status/,
+    ohneAnruf: true,
+    vorher: async (umfeld) => {
+      const { numberId } = await NUMMER_IN_EINRICHTUNG(umfeld);
+      const { tenantId, store } = umfeld;
+      const { id: jobId } = await store.nummernSql().auftragAnlegen({ tenantId, numberId, idempotencyKey: `auftrag_${numberId}`, jetztIso: ZEITPUNKT });
+      return { jobId };
+    },
+    starte: ({ store, tenantId, jobId }) => store.nummernSql().auftragMarkieren({ tenantId, jobId, status: "done" }),
+    beweis: ({ sql, jobId }) => zeileDa(sql, "SELECT 1 FROM provisioning_job WHERE id = $1 AND status = 'done'", [jobId]),
+  },
+  {
+    name: "das Freigeben einer Nummer,",
+    schreibt: /UPDATE number SET status = 'released'/,
+    ohneAnruf: true,
+    vorher: NUMMER_AKTIV,
+    starte: ({ store, tenantId, numberId }) => store.nummernSql().nummerFreigeben({ tenantId, numberId }),
+    beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND status = 'released'", [numberId]),
+  },
+];
+
+const KUNDEN_SCHREIBER = [
+  {
+    name: "der Abo-Stand eines Kunden,",
+    schreibt: /UPDATE tenant SET stripe_subscription_id/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.setTenantSubscription(tenantId, { subscriptionId: `sub_${tenantId}`, cancelAtPeriodEnd: true }),
+    beweis: ({ sql, tenantId }) =>
+      zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND stripe_subscription_id = 'sub_' || id AND stripe_cancel_at_period_end", [tenantId]),
+  },
+  {
+    name: "die Stripe-Kundennummer,",
+    schreibt: /UPDATE tenant SET stripe_customer_id/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.stripeKundeSetzenFallsLeer(tenantId, `cus_${tenantId}`),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND stripe_customer_id = 'cus_' || id", [tenantId]),
+  },
+  {
+    name: "die Sperre eines Kunden,",
+    schreibt: /UPDATE tenant SET suspended_at/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.setSuspendedAtIfAbsent(tenantId),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND suspended_at IS NOT NULL", [tenantId]),
+  },
+  {
+    name: "eine Einstellung,",
+    schreibt: /INSERT INTO settings/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.updateSettings(tenantId, { agentName: "Frieda" }),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM settings WHERE tenant_id = $1 AND agent_name = 'Frieda'", [tenantId]),
+  },
+  {
+    name: "die private Nummer,",
+    schreibt: /UPDATE tenant SET private_number = \$2/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.setPrivateNumber(tenantId, "+4915112340077"),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number = '+4915112340077'", [tenantId]),
+  },
+  {
+    name: "ein Kalendertermin,",
+    schreibt: /INSERT INTO calendar_event/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.addCalendarEvent({ tenantId, title: "Zahnarzt", startIso: ZEITPUNKT, endIso: FRIST_FAELLIG }),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM calendar_event WHERE tenant_id = $1", [tenantId]),
+  },
+];
+
+const BETRIEBS_SCHREIBER = [
+  {
+    name: "die Anrufpause der Plattform,",
+    schreibt: /INSERT INTO platform_anrufpause/,
+    ohneAnruf: true,
+    vorher: ({ sql }) => sql("DELETE FROM platform_anrufpause").then(() => ({})),
+    starte: ({ store }) => store.setzeAnrufpause(true),
+    beweis: ({ sql }) => zeileDa(sql, "SELECT 1 FROM platform_anrufpause WHERE an", []),
+  },
+  {
+    name: "der Vermerk eines Ausfalls,",
+    schreibt: /INSERT INTO outage_alert/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.ausfallSql().notizClaimen({ code: `ausfall:${tenantId}`, nowMs: Date.parse(ZEITPUNKT) }),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM outage_alert WHERE code = 'ausfall:' || $1", [tenantId]),
+  },
+  {
+    name: "die Bindung einer Plattformnummer,",
+    schreibt: /INSERT INTO platform_number_use/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.plattformBindungenAbgleichen([{ purpose: `zweck_${tenantId}`, e164: gekaufteNummer(), provider: "telnyx" }]),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM platform_number_use WHERE purpose = 'zweck_' || $1", [tenantId]),
+  },
+  {
+    name: "das Ende der Sperre auf ein Stripe-Ereignis,",
+    schreibt: /UPDATE stripe_ereignis_register SET sperre_inhaber = NULL/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.stripeEreignisRegister.mitSchluessel(`evt_${tenantId}`, async () => null),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM stripe_ereignis_register WHERE schluessel = 'evt_' || $1 AND sperre_inhaber IS NULL", [tenantId]),
+  },
+  {
+    name: "die Annahme eines Webhooks,",
+    schreibt: /INSERT INTO webhook_zustellung/,
+    ohneAnruf: true,
+    vorher: ({ sql }) => sql("DELETE FROM webhook_zustellung").then(() => ({})),
+    starte: ({ store, tenantId }) => store.webhookZustellung.annehmen({ anker: [`anker_${tenantId}`], callSid: tenantId }),
+    beweis: ({ sql }) => zeileDa(sql, "SELECT 1 FROM webhook_zustellung", []),
+  },
+];
+
+const ANRUF_SCHREIBER = [
+  LEITUNGSPLATZ_FREIGEBEN,
+  {
+    name: "das Freigeben eines Rückfrageplatzes,",
+    schreibt: /DELETE FROM konsult_platz WHERE platz_id/,
+    vorher: async ({ store, callId, tenantId }) => ({
+      platzId: await store.konsultPlaetze.belegen({ callId, tenantId, jeAnruf: 5, jeMandant: 5, haltefristMs: 600_000 }),
+    }),
+    starte: ({ store, platzId }) => store.konsultPlaetze.freigeben(platzId),
+    beweis: async ({ sql, platzId }) => !(await zeileDa(sql, "SELECT 1 FROM konsult_platz WHERE platz_id = $1", [platzId])),
+  },
+  {
+    name: "der Vermerk eines Wählversuchs,",
+    schreibt: /INSERT INTO anrufstart_marker/,
+    starte: ({ store, callId, tenantId }) => store.anrufstartMarker.setze({ callId, tenantId, jetztIso: ZEITPUNKT }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anrufstart_marker WHERE call_id = $1", [callId]),
+  },
+  {
+    name: "der Stand des Vorspanns,",
+    schreibt: /INSERT INTO vorspann_zustand/,
+    starte: ({ store, callId, tenantId }) => store.vorspannZustand.anlegen({ tenantId, callId, token: "marke", text: "Guten Tag", ttlMs: 600_000 }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM vorspann_zustand WHERE call_id = $1", [callId]),
+  },
+  {
+    name: "eine Frist des Vorspanns,",
+    schreibt: /INSERT INTO anruf_frist/,
+    vorher: ({ store, callId, tenantId }) => store.vorspannZustand.anlegen({ tenantId, callId, token: "marke", text: "Guten Tag", ttlMs: 600_000 }),
+    starte: ({ store, callId, tenantId }) => store.setzeVorspannFrist({ tenantId, callId, frist: "klingel", faelligAt: FRIST_FAELLIG }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'klingel'", [callId]),
+  },
+  {
+    name: "der Einkaufspreis eines Anrufs,",
+    schreibt: /INSERT INTO anruf_kosten/,
+    starte: ({ store, callId, tenantId }) =>
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, geprueft: true, telnyxMinuten: 1, telnyxMikroUsd: 1 }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
+  },
+  {
+    name: "der Anspruch auf den Nachlauf eines Anrufs,",
+    schreibt: /UPDATE call SET el_nachlauf_started_at/,
+    starte: ({ store, callId }) => store.beanspruecheInboundElNachlauf(callId, ZEITPUNKT),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND el_nachlauf_started_at IS NOT NULL", [callId]),
+  },
+  {
+    name: "die Übernahme eines Anrufs von einer anderen Instanz,",
+    schreibt: /UPDATE call SET instanz/,
+    vorher: ({ sql, callId }) => sql("UPDATE call SET instanz = 'andere' WHERE id = $1", [callId]).then(() => ({})),
+    starte: ({ store, callId, tenantId }) => store.uebernimmAnruf({ callId, tenantId, alt: "andere" }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND instanz <> 'andere'", [callId]),
+  },
+  {
+    name: "der Vermerk, dass eine Rückfrage zugestellt ist,",
+    schreibt: /UPDATE call SET consults = \(/,
+    vorher: ({ sql, callId }) => sql(`UPDATE call SET consults = '[{"id":"frage_1","status":"open"}]' WHERE id = $1`, [callId]).then(() => ({})),
+    starte: ({ store, callId, tenantId }) => store.zustellungSchreiben(callId, tenantId, "frage_1"),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND consults->0->>'askDeliveredAt' <> ''", [callId]),
+  },
+];
+
 async function starteSchreiber(lage, fall, muster) {
   const kunde = fall.ohneAnruf ? { tenantId: await neuerKunde(lage) } : await kundeMitAnruf(lage);
   const umfeld = { ...lage, ...kunde };
+  Object.assign(umfeld, await fall.vorher?.(umfeld));
   const halt = halteAn(muster);
   const vorgang = fall.starte(umfeld);
   const ende = Promise.allSettled([vorgang]);
@@ -282,8 +515,8 @@ async function starteSchreiber(lage, fall, muster) {
 
 const [VERBRAUCH, TRANSKRIPT] = SCHREIBER;
 
-async function beimSignalLaufende(t, lage) {
-  for (const fall of SCHREIBER) {
+async function beimSignalLaufende(t, lage, schreiber) {
+  for (const fall of schreiber) {
     await t.test(`läuft beim SIGTERM noch ${fall.name}${fall.haeltBei ? " und zwar beim Lesen des Anrufs davor," : ""} dann endet Hermes erst danach mit Exit 0, und es steht in der Datenbank`, FALL_GRENZE, async () => {
       const { halt, ende, beweis } = await starteSchreiber(lage, fall, fall.haeltBei ?? fall.schreibt);
       const lauf = abschalten(lage, { beweis });
@@ -425,13 +658,108 @@ async function gleichzeitigesLoeschen(t, lage) {
   });
 }
 
+const LESER = [
+  { name: "der Einstellungen eines Kunden", liest: /LEFT JOIN settings s/, starte: ({ store, tenantId }) => store.kunde(tenantId) },
+  { name: "des Abo-Stands", liest: /^SELECT status, idp_subject.* FROM tenant WHERE id = \$1$/, starte: ({ store, tenantId }) => store.aboGelesen(tenantId) },
+  { name: "der Nummern eines Kunden", liest: /FROM number WHERE tenant_id = \$1 ORDER BY/, starte: ({ store, tenantId }) => store.nummernbildVon(tenantId) },
+  { name: "des Kalenders", liest: /FROM calendar_event/, starte: ({ store, tenantId }) => store.getCalendar(tenantId) },
+];
+
+async function ohneVerlorenesSchreiben(t, lage) {
+  for (const { name, liest, starte } of LESER) {
+    await t.test(`scheitert nach dem SIGTERM nur das Lesen ${name}, dann ging nichts verloren, und Hermes endet mit Exit 0`, FALL_GRENZE, async () => {
+      const tenantId = await neuerKunde(lage);
+      const halt = halteAn(liest);
+      const gelesen = starte({ ...lage, tenantId });
+      await bisAngehalten(halt, gelesen);
+      const lauf = abschalten(lage);
+      halt.scheitern();
+      await assert.rejects(gelesen, { message: DATENBANKFEHLER });
+      await lauf.beendet;
+
+      pruefeExit0(lauf);
+    });
+  }
+
+  await t.test("speichert ein Kunde beim Abschalten eine ungültige private Nummer, bekommt er seine Fehlermeldung, und Hermes endet mit Exit 0", FALL_GRENZE, async () => {
+    const tenantId = await neuerKunde(lage);
+    const halt = halteAn(/^SELECT country FROM tenant/);
+    const gespeichert = lage.store.setPrivateNumber(tenantId, "keine Nummer");
+    await bisAngehalten(halt, gespeichert);
+    const lauf = abschalten(lage);
+    halt.weiter();
+    await assert.rejects(gespeichert, { pruefung: true });
+    await lauf.beendet;
+
+    pruefeExit0(lauf);
+    assert.equal(await zeileDa(lage.sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number = '+4915112340099'", [tenantId]), true, "die bisherige Nummer bleibt");
+  });
+}
+
+async function aufeinanderfolgendeBuchungen(t, lage) {
+  await t.test("läuft beim SIGTERM die erste von zwei aufeinanderfolgenden Buchungen eines KI-Verbrauchs, stehen beim Exit beide in der Datenbank", FALL_GRENZE, async () => {
+    const { tenantId, callId } = await kundeMitAnruf(lage);
+    const halt = halteAn(VERBRAUCH_BUCHEN);
+    const { model, ...tokens } = TOKENS;
+    const gebucht = lage.bookTokenUsage({ tenantId, callId, usage: { ...tokens, billingModelId: model } });
+    await bisAngehalten(halt, gebucht);
+    const beweis = () => zeileDa(lage.sql, "SELECT 1 FROM usage_event WHERE call_id = $1 AND kind = 'ai_token'", [callId]);
+    const lauf = abschalten(lage, { beweis });
+    await lauf.wartetAufSchreiben;
+    halt.weiter();
+    await lauf.beendet;
+    await gebucht;
+
+    pruefeExit0(lauf);
+    assert.equal(await lauf.exit.stand, true, "beim Exit steht auch die zweite Buchung, das Verbrauchsereignis, in der Datenbank");
+  });
+}
+
+async function verschluckterFehler(t, lage) {
+  await t.test("scheitert nach dem SIGTERM das Freigeben eines Leitungsplatzes, sieht der Aufrufer keinen Fehler, Hermes endet aber mit Exit 1", FALL_GRENZE, async () => {
+    const { halt, ende } = await starteSchreiber(lage, LEITUNGSPLATZ_FREIGEBEN, LEITUNGSPLATZ_FREIGEBEN.schreibt);
+    const lauf = abschalten(lage);
+    await lauf.wartetAufSchreiben;
+    halt.scheitern();
+    const [{ status }] = await ende;
+    await lauf.beendet;
+
+    assert.equal(status, "fulfilled", "das Auflegen bricht nicht am gescheiterten Freigeben ab");
+    pruefeExit1(lauf);
+  });
+}
+
+async function nummernkaufUeberDieTeilfrist(t, lage) {
+  await t.test("überschreitet ein Nummernkauf die Teilfrist der Warteschlange, endet Hermes erst mit der aktiven Nummer in der Datenbank", FALL_GRENZE, async () => {
+    const { halt, ende, beweis } = await starteSchreiber(lage, NUMMERNKAUF, NUMMERNKAUF.schreibt);
+    steuereTestUhr({ art: "anhalten" });
+    const lauf = abschalten(lage, { beweis, stopQueue: () => ende.then(() => true) });
+    steuereTestUhr({ art: "vorstellen", ms: GESAMTFRIST_MS * 0.9 });
+    await lauf.wartetAufSchreiben;
+    assert.ok(lauf.protokoll.some((zeile) => zeile.includes("Warteschlange nicht rechtzeitig gestoppt")), "Testaufbau: die Teilfrist ist abgelaufen");
+    await datenbankAntwortetWeiter(lage);
+    const zuFrueh = lauf.exit?.code;
+    halt.weiter();
+    await ende;
+    await lauf.beendet;
+
+    assert.equal(zuFrueh, undefined, `Hermes endete mit Exit ${zuFrueh}, während die gekaufte Nummer noch aktiv geschaltet wurde`);
+    pruefeExit0(lauf);
+    assert.equal(await lauf.exit.stand, true, "beim Exit steht die gekaufte Nummer als aktiv in der Datenbank");
+  });
+}
+
 test("Abschalten und laufende Schreibvorgänge", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lage = await oeffneFassade(t);
   if (!lage) return;
   t.beforeEach(() => haltestellen.splice(0));
 
-  await beimSignalLaufende(t, lage);
+  await beimSignalLaufende(t, lage, [...SCHREIBER, ...NUMMERN_SCHREIBER, ...KUNDEN_SCHREIBER, ...BETRIEBS_SCHREIBER, ...ANRUF_SCHREIBER]);
   await vorOderWaehrendDesStoppens(t, lage);
   await sonderfaelle(t, lage);
   await gleichzeitigesLoeschen(t, lage);
+  await ohneVerlorenesSchreiben(t, lage);
+  await aufeinanderfolgendeBuchungen(t, lage);
+  await verschluckterFehler(t, lage);
+  await nummernkaufUeberDieTeilfrist(t, lage);
 });

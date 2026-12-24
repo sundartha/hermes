@@ -5,6 +5,7 @@ services:
     runtime: node
     plan: 0.5c-512mb
     buildCommand: npm install && npm --prefix apps/web ci && PUBLIC_GATEWAY_URL=https://app.sundartha.com npm --prefix apps/web run build
+    preDeployCommand: npm run elevenlabs:push
     startCommand: npm run start
     healthCheckPath: /healthz
     autoDeploy: false

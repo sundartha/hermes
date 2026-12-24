@@ -4,6 +4,7 @@ import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const FRISTEN_TAKT_MS = 40;
 const HTTP_OK = 200;
@@ -82,7 +83,9 @@ async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
 }
 
 test("3395-R1-1: Ende eines gefuehrten Anrufs meldet Zusammenfassung als Hinweis, keine SMS, bucht einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnruf({ calls: [beendeterAnruf("ende_ok", { summary: "Termin steht." })] }, async (srv, telnyx) => {
+  const modell = await starteGelingendesZusammenfassungsModell("Termin steht.");
+  geoeffnet.push(() => modell.close());
+  await mitAnruf({ calls: [beendeterAnruf("ende_ok")], env: { ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "ende_ok", "completed")).status, HTTP_OK);
     await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const hinweis = (await hinweiseVon(srv)).find((n) => n.title === "Neue Call Summary");

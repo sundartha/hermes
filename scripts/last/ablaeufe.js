@@ -5,7 +5,7 @@ import { Counter, Trend } from "k6/metrics";
 
 import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kundenSzenarien } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
-import { ueberGrenze } from "./grenzweg.mjs";
+import { ueberGrenze, ueberRestminuten } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
 import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
 
@@ -281,6 +281,10 @@ export function grenzeStunde() {
 
 export function grenzeZiel() {
   ueber("ziel");
+}
+
+export function grenzeMinuten() {
+  ueberRestminuten(alsKunde());
 }
 
 export function handleSummary(daten) {

@@ -238,7 +238,7 @@ test("ERSATZ-TTS-1: POST /v1/text-to-speech/{voice}/stream antwortet 200 mit aud
   assert.ok(audio.length > 0, "der TTS-Pfad liefert mehr als 0 Bytes Audio");
 });
 
-test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ereignisse und die Bindung an, und der Anruf endet completed mit Transkript und Zusammenfassung", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ereignisse und die Bindung an, und der Anruf endet completed mit Zusammenfassung und ohne sichtbaren Gesprächsverlauf", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
   const elevenlabsDurchleitung = await starteDurchleitung(t);
@@ -262,7 +262,7 @@ test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ere
     assert.equal(gelesen.status, HTTP_OK);
     const anruf = await gelesen.json();
     assert.equal(anruf.status, "completed", `der Anruf endet completed (Grund: ${anruf.failureReason ?? "keiner"})`);
-    assert.ok(Array.isArray(anruf.transcript) && anruf.transcript.length >= 1, "der Anruf hat ein Transkript mit mindestens einer Zeile");
+    assert.deepEqual(anruf.transcript, [], "#8555: der beendete Anruf zeigt keinen Gesprächsverlauf");
     assert.ok(nichtLeer(anruf.summary), `der Anruf hat eine nicht leere Zusammenfassung, bekam ${JSON.stringify(anruf.summary)}`);
     const meldungen = durchleitung.meldungen();
     assert.deepEqual(meldungen.filter((eintrag) => ABGELEHNT.has(eintrag.status)), [], "Hermes lehnt kein Ereignis des Ersatzes mit 401 oder 403 ab");

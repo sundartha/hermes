@@ -77,7 +77,7 @@ for (const { fall, numbers, provisioningJobs = [], mandant = {}, erwartet } of S
         gelesen.push(tenantId);
         return { numbers, provisioningJobs };
       },
-      aboGelesen: async () => ({ felder: mandant }),
+      aboGelesen: async (tenantId) => ({ felder: tenantId === SICHT_MANDANT ? mandant : {} }),
     };
     assert.deepEqual(await speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), erwartet);
     assert.deepEqual(gelesen, [SICHT_MANDANT], "das Nummernbild wird genau einmal je Sicht gelesen");
@@ -90,6 +90,7 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
       throw new Error("nummern nicht lesbar");
     },
     aboGelesen: async () => ({ felder: {} }),
+    load: () => ({ tenants: [{ id: SICHT_MANDANT }], numbers: [{ id: "n_kopie", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000009" }], provisioningJobs: [] }),
   };
   await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
 });

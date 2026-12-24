@@ -86,11 +86,11 @@ async function beendeteKopie({ eigen, zeile }) {
   return { a, id: call.id };
 }
 
-test("Anzeige: auf der Instanz mit beendeter Kopie zeigt die Route die Zusammenfassung und alle Transkriptzeilen der Zeile", async () => {
+test("Anzeige: auf der Instanz mit beendeter Kopie zeigt die Route die Zusammenfassung der Zeile und für den beendeten Anruf keinen Gesprächsverlauf (#8555)", async () => {
   const { a, id } = await beendeteKopie({ eigen: { summary: "Eigene Zusammenfassung" }, zeile: { summary: "Alte Zusammenfassung" } });
   const { body } = await abfrage(a, id);
   assert.equal(body.summary, "Alte Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
-  assert.deepEqual(body.transcript.map((zeile) => zeile.text), ["Erste Zeile", "Zweite Zeile"]);
+  assert.deepEqual(body.transcript, []);
 });
 
 test("Anzeige: beendete Kopie ohne Zusammenfassung nimmt die der Zeile", async () => {

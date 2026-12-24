@@ -30,18 +30,20 @@ export const rechtstext = (datei) => JSON.parse(readFileSync(new URL(datei, RECH
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const STRIPE_BASIS = "https://api.stripe.test";
 const BREVO_BASIS = "https://api.brevo.com";
+export const VORFALL_ADRESSE = "https://vorfall.kundenmail.invalid/meldung";
 const ABO_LISTE = "/v1/subscriptions";
 const EREIGNIS_LISTE = "/v1/events";
 const RUECKKEHR_PFAD = "/api/self-service/billing/return";
 const SITZUNG_DAUER_S = 3600;
 const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
+const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
 const HTTP_SERVERFEHLER = 500;
 const BREVO_DOPPELSCHUTZ_MS = 15 * 60 * 1000;
 const ZEILEN_SQL =
-  "SELECT id, anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, anbieter_kennung, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
+  "SELECT * FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
 
 let config,
   wireWebLogin,
@@ -50,7 +52,8 @@ let config,
   makePgTestStore,
   makePgStoreMitSperre,
   warteBis,
-  withStripeStub;
+  withStripeStub,
+  sendBootstrapAlertSms;
 
 async function laden() {
   if (config) return;
@@ -60,6 +63,7 @@ async function laden() {
     { installGlobalMiddleware },
     webAuth,
     { makePgTestStore, makePgStoreMitSperre, warteBis },
+    { sendBootstrapAlertSms },
   ] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
@@ -67,12 +71,14 @@ async function laden() {
     () => import("../../src/app.js"),
     () => import("../../src/kundenkonto/web-auth.js"),
     () => import("../pg-helpers.js"),
+    () => import("../../src/anrufe/eingang.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeStarterPriceId: PREIS_JE_TARIF.starter,
     stripeBusinessPriceId: PREIS_JE_TARIF.business,
+    betterstackAlertUrl: VORFALL_ADRESSE,
   });
   Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });
   Object.assign(config.auth, { sessionSecret: WEB_SITZUNGS_GEHEIMNIS, workosManagementApiKey: "" });
@@ -141,6 +147,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
       to: koerper.to.map((eintrag) => eintrag.email),
       subject: koerper.subject,
       text: koerper.textContent,
+      html: koerper.htmlContent,
     });
     aenderungen.emit("aenderung", "mail");
     return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
@@ -157,6 +164,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
     to: koerper.to.map((eintrag) => eintrag.email),
     subject: koerper.subject,
     text: koerper.textContent,
+    html: koerper.htmlContent,
     messageId,
   });
   aenderungen.emit("aenderung", "mail");
@@ -173,6 +181,7 @@ function anbieterAttrappe(abos, aenderungen) {
     brevoAngenommen: new Map(),
     brevoAblehnen: [],
     abgelehnt: [],
+    vorfaelle: [],
   };
   stand.brevoScheitert = (...arten) => {
     for (const art of arten)
@@ -184,6 +193,11 @@ function anbieterAttrappe(abos, aenderungen) {
     const methode = (optionen.method ?? "GET").toUpperCase();
     if (ziel.origin === BREVO_BASIS)
       return brevoAntwort(stand, JSON.parse(optionen.body), aenderungen);
+    if (ziel.origin === new URL(VORFALL_ADRESSE).origin && methode === "POST") {
+      stand.vorfaelle.push({ adresse: ziel.href, koerper: JSON.parse(optionen.body) });
+      aenderungen.emit("aenderung", "vorfall");
+      return Response.json({}, { status: HTTP_OK });
+    }
     const liste =
       ziel.origin === STRIPE_BASIS && methode === "GET" ? stripeListe(stand, ziel) : null;
     return liste
@@ -288,8 +302,9 @@ async function hermesStarten(
   const app = express();
   installGlobalMiddleware({ app, config });
   const { zeitplaeneAnmelden } = await wireWebLogin({
-    sendeAlarm: async (alarm) => {
+    sendeAlarm: (alarm) => {
       alarme.push(alarm);
+      return sendBootstrapAlertSms(alarm);
     },
     app,
     config,

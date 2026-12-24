@@ -30,6 +30,14 @@ function betreiberAnmelden(hermes) {
   return betreiberSitzung;
 }
 
+function landDerNummer(db, tenantId, numberId) {
+  return db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    const { rows } = await tx.query("SELECT country FROM number WHERE id = $1", [numberId]);
+    return rows.map(({ country }) => country);
+  });
+}
+
 for (const { gesendet, herkunft } of ANMELDUNGEN) {
   for (const schalter of SCHALTER_WERTE) {
     test(`Onboard: country ${gesendet ?? "(fehlt)"} und FORCE_NUMBER_COUNTRY "${schalter}" legt Nummer mit Land US an, Antwort bleibt am Herkunftsland`, async () => {
@@ -54,8 +62,7 @@ for (const { gesendet, herkunft } of ANMELDUNGEN) {
       const koerper = await antwort.json();
       assert.equal(koerper.country, herkunft);
       assert.equal("language" in koerper, false);
-      const { rows } = await hermes.db.query("SELECT country FROM number WHERE id = $1", [koerper.numberId]);
-      assert.deepEqual(rows.map(({ country }) => country), [KAUFLAND]);
+      assert.deepEqual(await landDerNummer(hermes.db, tenantId, koerper.numberId), [KAUFLAND]);
     });
   }
 }

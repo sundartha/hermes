@@ -1,6 +1,6 @@
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 export const FREMDER_COMMIT = "f".repeat(COMMIT.length);
@@ -48,7 +48,7 @@ export const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: RENDER_ABGLEICH_SCHLUESSEL,
+  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
   RENDER_API_URL: RENDER_LOKAL,
 });
 
@@ -283,7 +283,7 @@ export function baueWelt(t, faelle = {}) {
   const render = (url, { method = "GET", headers, body }) => {
     const [pfad] = url.href.slice(renderUrl.length).split("?");
     stand.render.push({ um: uhr.jetzt(), methode: method, pfad, koerper: body === undefined ? undefined : JSON.parse(body) });
-    if (new Headers(headers).get("authorization") !== `Bearer ${RENDER_ABGLEICH_SCHLUESSEL}`) return json({ message: "unauthorized" }, HTTP_NICHT_ANGEMELDET);
+    if (new Headers(headers).get("authorization") !== `Bearer ${RENDER_SCHLUESSEL_BEISPIEL}`) return json({ message: "unauthorized" }, HTTP_NICHT_ANGEMELDET);
     const wege = {
       "GET /services": () => json(!faelle.dienstFehlt && url.searchParams.get("name") === DIENST_NAME ? [{ cursor: "c1", service: dienst }] : []),
       [`GET /services/${STAGING_DIENST}`]: () => (faelle.dienstFehlt ? json({ message: "not found" }, HTTP_UNBEKANNT) : json(dienst)),

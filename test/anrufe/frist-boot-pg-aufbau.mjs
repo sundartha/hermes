@@ -57,7 +57,6 @@ async function mandantAnlegen(store, db, mandant) {
         status: "active",
         providerNumberId: `pnum_${mandant}`,
         country: "DE",
-        paymentIntentId: null,
       }],
     }),
   );

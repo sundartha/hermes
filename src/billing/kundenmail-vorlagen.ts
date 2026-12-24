@@ -2,18 +2,12 @@ import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
 import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 import { datumFormat } from "./cancellation-mail.ts";
-
-type Sprache = "de" | "en";
+import { gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 
 export interface VertragsDaten {
   sprache: Sprache;
   planSlug: string | null;
   vertragsschlussAt: Date;
-}
-
-export interface Mailtext {
-  subject: string;
-  text: string;
 }
 
 const CENT_JE_EURO = 100;
@@ -24,56 +18,98 @@ function betrag(cent: number, sprache: Sprache): string {
   return sprache === "de" ? `${zahl.replace(".", ",")} €` : `€${zahl}`;
 }
 
+const KUNDENBEREICH = "https://sundartha.com/app";
+
 const WORTE = {
   de: {
-    subject: "Deine Vertragsbestätigung",
-    kopf: "Vielen Dank für deinen Kauf. Hiermit bestätigen wir deinen Vertrag mit folgendem Inhalt:",
-    tarif: (name: string) => `Tarif: ${name}`,
-    preis: (preis: string) => `Preis laut Tarif: ${preis} pro Monat`,
-    minuten: (minuten: number) => `Enthaltene Gesprächsminuten: ${String(minuten)} Minuten pro Monat`,
-    einrichtung: (preis: string) => `Einrichtung der Rufnummer: ${preis}, einmalig`,
-    datum: (datum: string) => `Datum des Vertragsschlusses: ${datum}`,
+    betreff: "Dein Vertrag mit Hermes",
+    vorschau: "Dein Abo läuft. Hier ist alles, was wir vereinbart haben.",
+    titel: "Dein Vertrag mit Hermes.",
+    schild: ["SOKRATES", "Wusste, dass er nichts weiß. Las deshalb auch die AGB."],
+    anrede: "Hallo,",
+    einleitung: "dein Abo läuft. Hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
+    tarif: (name: string) => ["Tarif", `Hermes ${name}`] as const,
+    datum: (datum: string) => ["Vertragsschluss", datum] as const,
+    preis: (preis: string) => ["Preis", `${preis} im Monat`] as const,
+    einrichtung: (preis: string) => ["Einrichtung, einmalig", preis] as const,
+    enthalten: (nummern: number, minuten: number) =>
+      ["Enthalten", `${String(nummern)} Rufnummer, ${String(minuten)} Gesprächsminuten im Monat`] as const,
+    laufzeit: ["Laufzeit", "1 Monat, verlängert sich monatlich"],
+    kuendigen: ["Kündigen", "jederzeit zum Ende des Zeitraums"],
     gutschein: "Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
-    laufzeit: "Laufzeit, Verlängerung und Kündigung des Vertrags regeln die unten abgedruckten Allgemeinen Geschäftsbedingungen.",
+    knopf: "Zum Kundenbereich",
+    zustimmungTitel: "Beginn vor Ende der Widerrufsfrist",
     zustimmung: "Beim Kauf hast du erklärt:",
-    anbieter: "Anbieter und Kontakt",
+    zitat: (text: string) => `„${text}“`,
+    belehrung: "Widerrufsbelehrung",
   },
   en: {
-    subject: "Your contract confirmation",
-    kopf: "Thank you for your purchase. We hereby confirm your contract with the following content:",
-    tarif: (name: string) => `Plan: ${name}`,
-    preis: (preis: string) => `Price per plan: ${preis} per month`,
-    minuten: (minuten: number) => `Included call minutes: ${String(minuten)} minutes per month`,
-    einrichtung: (preis: string) => `Phone number set-up: ${preis}, one-off`,
-    datum: (datum: string) => `Date of contract: ${datum}`,
+    betreff: "Your Hermes contract",
+    vorschau: "Your subscription is running. Here is everything we agreed.",
+    titel: "Your Hermes contract.",
+    schild: ["SOCRATES", "Knew that he knew nothing. So he read the terms."],
+    anrede: "Hello,",
+    einleitung: "your subscription is running. Here is everything we agreed. Please keep this email.",
+    tarif: (name: string) => ["Plan", `Hermes ${name}`] as const,
+    datum: (datum: string) => ["Date of contract", datum] as const,
+    preis: (preis: string) => ["Price", `${preis} per month`] as const,
+    einrichtung: (preis: string) => ["Set-up, one-off", preis] as const,
+    enthalten: (nummern: number, minuten: number) =>
+      ["Included", `${String(nummern)} phone number, ${String(minuten)} call minutes per month`] as const,
+    laufzeit: ["Term", "1 month, renews monthly"],
+    kuendigen: ["Cancellation", "any time, effective at the end of the billing period"],
     gutschein: "If you redeemed a voucher, the amount actually charged is shown on your invoice.",
-    laufzeit: "The term, renewal and cancellation of the contract are governed by the terms and conditions printed below.",
+    knopf: "Go to your account",
+    zustimmungTitel: "Start before the withdrawal period ends",
     zustimmung: "When purchasing you declared:",
-    anbieter: "Provider and contact",
+    zitat: (text: string) => `“${text}”`,
+    belehrung: "Instructions on withdrawal",
   },
 } as const;
+
+const absatz = (text: string): Baustein => ({ art: "absatz", text });
+const ueberschrift = (text: string): Baustein => ({ art: "ueberschrift", text });
+const abschnitt = (inhalt: { heading: string; text: string }): Baustein => ({ art: "abschnitt", ...inhalt });
 
 export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: VertragsDaten): Mailtext {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) throw new Error(`Tarif ${String(planSlug)} unbekannt`);
   const worte = WORTE[sprache];
-  const rechtstexte = RECHTSTEXTE[sprache];
-  const text = [
-    worte.kopf,
-    [
-      worte.tarif(plan.name),
-      worte.preis(betrag(plan.amountCents, sprache)),
-      worte.minuten(plan.includedMinutes),
-      worte.einrichtung(betrag(EINRICHTUNG_RUFNUMMER.amountCents, sprache)),
-      worte.datum(datumFormat(sprache, false).format(vertragsschlussAt)),
-    ].join("\n"),
-    worte.gutschein,
-    worte.laufzeit,
-    `${worte.zustimmung}\n${widerrufZustimmungText(sprache)}`,
-    `${worte.anbieter}\n\n${rechtstexte.anbieter}`,
-    rechtstexte.agb,
-  ].join("\n\n");
-  return { subject: worte.subject, text };
+  const { belehrung, agb } = RECHTSTEXTE[sprache];
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff,
+    vorschau: worte.vorschau,
+    titel: worte.titel,
+    bueste: "socrates",
+    schild: worte.schild,
+    inhalt: [
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
+      {
+        art: "daten",
+        zeilen: [
+          worte.tarif(plan.name),
+          worte.datum(datumFormat(sprache, false).format(vertragsschlussAt)),
+          worte.preis(betrag(plan.amountCents, sprache)),
+          worte.einrichtung(betrag(EINRICHTUNG_RUFNUMMER.amountCents, sprache)),
+          worte.enthalten(plan.numberCount, plan.includedMinutes),
+          worte.laufzeit,
+          worte.kuendigen,
+        ],
+      },
+      absatz(worte.gutschein),
+      { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
+      ueberschrift(worte.zustimmungTitel),
+      absatz(worte.zustimmung),
+      absatz(worte.zitat(widerrufZustimmungText(sprache))),
+      ueberschrift(worte.belehrung),
+      ...belehrung.map(abschnitt),
+      ueberschrift(agb.title),
+      ...agb.abschnitte.map(abschnitt),
+      ...(agb.note ? [absatz(agb.note)] : []),
+    ],
+  });
 }
 
 export const VORLAGEN: Readonly<Record<string, (daten: VertragsDaten) => Mailtext>> = Object.freeze({

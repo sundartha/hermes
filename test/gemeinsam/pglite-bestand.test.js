@@ -26,7 +26,7 @@ const TERMIN = Object.freeze({
 });
 
 async function gelesen(db) {
-  return leseBestand(await db.clone());
+  return leseBestand(db);
 }
 
 test("Bestand mit dem Standardkalender wird gesät und wertgleich gelesen", async () => {
@@ -68,4 +68,17 @@ test("ein Anruf ohne fristAbfrageAt bleibt ohne Frist", async () => {
 test("ein Termin für einen unbekannten Mandanten wird abgelehnt", async () => {
   const db = await neueHermesDatenbank();
   await assert.rejects(saeeBestand(db, { calendar: { tenant_unbekannt: [TERMIN] } }), /calendar_event/);
+});
+
+test("Lesen des Bestands sieht alle Mandanten und lässt Daten, Rolle und Mandant der Sitzung unverändert", async () => {
+  const db = await neueHermesDatenbank();
+  await saeeBestand(db, { calls: [ANRUF] });
+  await db.exec("UPDATE tenant SET kyc_level = NULL; SET ROLE pg_monitor; SET app.current_tenant = 'mandant-a'; SET statement_timeout = '61s'");
+  const bestand = await leseBestand(db);
+  assert.deepEqual(bestand.calls.map(({ id }) => id), [ANRUF.id]);
+  const sitzung = await db.query("SELECT current_user::text AS rolle, current_setting('app.current_tenant') AS mandant, current_setting('statement_timeout') AS frist");
+  assert.deepEqual(sitzung.rows, [{ rolle: "pg_monitor", mandant: "mandant-a", frist: "61s" }]);
+  await db.exec("RESET ROLE");
+  const { rows } = await db.query("SELECT DISTINCT kyc_level FROM tenant");
+  assert.deepEqual(rows, [{ kyc_level: null }]);
 });

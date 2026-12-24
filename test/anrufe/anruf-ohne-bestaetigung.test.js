@@ -12,7 +12,7 @@ import {
 } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KYC_CARD = "card";
@@ -77,7 +77,7 @@ function seed() {
 
 async function mitServer(env, lauf) {
   const idp = await startIdp();
-  const srv = await starteHermesAufPgliteMitBudgets({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -198,7 +198,7 @@ describe("Anruf ohne Bestätigung: Sperren und Mandant", { concurrency: GLEICHZE
   test("K1 place_call an die hinterlegte eigene Nummer in nationaler Schreibweise startet genau einen Anruf", async () => {
     const idp = await startIdp();
     const state = seed();
-    const srv = await starteHermesAufPgliteMitBudgets({
+    const srv = await starteHermesAufPglite({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,

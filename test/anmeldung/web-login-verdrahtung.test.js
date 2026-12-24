@@ -74,7 +74,7 @@ const tenantIdForSubject = (sub) => `t_${sub}`;
 const baseConfig = webLoginBasisKonfiguration(WORKOS);
 
 function makeStore({ tenants = [] } = {}) {
-  const state = { tenants, numbers: [], tenantBudgets: [], calls: [] };
+  const state = { tenants, numbers: [], calls: [] };
   const log = { saves: 0, calls: meldendeListe() };
   const base = {
     load: () => state,

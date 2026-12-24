@@ -67,7 +67,6 @@ const KEINE_KOPFZEILEN_FORM = Number.MAX_SAFE_INTEGER;
 const FALSCHES_BINDUNGS_TOKEN = "0123456789abcdef0123456789abcdef";
 const FAKE_START_MS = Date.parse("2026-09-15T10:00:00.000Z");
 const FRISCH_BEANTWORTET_S = 2;
-const ERWARTETE_VARIABLEN = 19;
 const GATE_UNAVAILABLE = "unavailable";
 const VORLAGE_DE = LOCALES.de;
 const VORLAGE_EN = LOCALES.en;
@@ -265,14 +264,14 @@ test("IEL-B6-5: Tenant ohne Listeneintrag -> 200 und Bindung", async () => {
   }
 });
 
-test("IEL-B6-6a: Treffer -> 200, Variablenmenge = Vorlage, Inbound-Leerwerte, keine Rueckfrage", async () => {
+test("IEL-B6-6a: Treffer -> 200, jeder Platzhalter der Vorlage kommt mit, Inbound-Leerwerte, keine Rueckfrage", async () => {
   const ergebnis = await einzelFall();
   assert.equal(ergebnis.status, HTTP_OK);
   const antwort = JSON.parse(ergebnis.text);
   const variablen = antwort.dynamic_variables;
   assert.equal(antwort.type, INITIATION_RESPONSE_TYPE);
-  assert.equal(Object.keys(variablen).length, ERWARTETE_VARIABLEN);
-  assert.deepEqual(Object.keys(variablen).sort(), [...templatePlaceholderNames(), "opening_line"].sort());
+  const fehlend = [...templatePlaceholderNames()].filter((name) => !Object.hasOwn(variablen, name));
+  assert.deepEqual(fehlend, [], "ein Platzhalter der Vorlage fehlt, der Anbieter bricht das Gespraech vor dem ersten Wort ab");
   for (const leer of ["voicemail_line", "callee", "objective", "opening_line", "eroeffnung", "call_limit_s"])
     assert.equal(variablen[leer], "", leer);
   assert.equal(variablen.consult_available, GATE_UNAVAILABLE);
