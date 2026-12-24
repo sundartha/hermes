@@ -143,6 +143,7 @@ afterEach(async () => {
 let zaehler = 0;
 const speicher = () => umgebung.srv.leseSpeicher();
 const anrufIn = async (id) => (await speicher()).calls.find((eintrag) => eintrag.id === id);
+const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
 async function fuehreAus(befehle) {
   for (const befehl of befehle) await umgebung.srv.sql(befehl);
@@ -277,9 +278,9 @@ test("3365-A5: Speicher scheitert beim Vermerk der EL-Wahl -> Fehler im Log, Ang
 });
 
 test("3365-B1: EL-Bein legt vor der Bruecke auf -> Vermerk el_nicht_angenommen mit Zeitpunkt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
+  const { srv } = umgebung;
   const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await elBeinGespeichert(t, callId);
   await sende(callId, "call.hangup", elVon(callId));
   await warteAuf(t, () => srv.stdout.includes(elNichtAngenommenLog(callId)));
   await warteAuf(t, async () => (await anrufIn(callId)).failureReason?.startsWith(`${GRUND}:`));
@@ -313,7 +314,7 @@ test("3365-C1: Bruecke steht, Angerufener legt auf -> completed und keine Fehler
   const { attrappe } = umgebung;
   const callId = await anrufUndAnnahme();
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await elBeinGespeichert(t, callId);
   await sende(callId, "call.playback.ended");
   await sende(callId, "call.answered", elVon(callId));
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "bridge").length === EINMAL);
@@ -365,7 +366,7 @@ async function elLegtAufBeiGesperrtemSpeicher(t, erwarteterFehler) {
   let oeffne;
   attrappe.steuerung.auflegTor = new Promise((resolve) => (oeffne = resolve));
   const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await elBeinGespeichert(t, callId);
   await fuehreAus(SPEICHER_SPERREN_SQL);
   try {
     await sende(callId, "call.hangup", elVon(callId));
@@ -398,7 +399,7 @@ test("3365-V4: EL-Bein legt vor der Bruecke auf, Speichern des Endes scheitert -
 test("3365-V5: Angerufener legt nach der Bruecke auf -> kein Vermerk, EL-Bein aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await elBeinGespeichert(t, callId);
   await sende(callId, "call.playback.ended");
   await sende(callId, "call.answered", elVon(callId));
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "bridge").length === EINMAL);
