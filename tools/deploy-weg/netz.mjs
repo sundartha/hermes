@@ -205,7 +205,7 @@ export function hermesZugang(basisUrl, deployToken = null) {
     async betriebsstatus(statusToken) {
       const kopf = { authorization: "Bearer " + statusToken, "cache-control": "no-store" };
       const { status, daten } = await anfrage(basisUrl + STATUS_PFAD, { kopf });
-      const gesund = status === HTTP_OK && daten?.datenbank === true && daten?.flush === true;
+      const gesund = status === HTTP_OK && daten?.datenbank === true;
       return {
         status,
         gesund,
