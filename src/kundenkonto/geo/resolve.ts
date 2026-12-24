@@ -2,7 +2,7 @@ import {
   DEFAULT_COUNTRY,
   DEFAULT_TIMEZONE,
   TIMEZONE_FOR_COUNTRY,
-} from "../begriffe/sprache-zeit.ts";
+} from "../../begriffe/sprache-zeit.ts";
 
 export function normCountry(raw: unknown): string | null {
   if (typeof raw !== "string") return null;

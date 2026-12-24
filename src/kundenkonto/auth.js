@@ -1,11 +1,11 @@
-import { HTTP_FORBIDDEN, HTTP_UNAUTHORIZED } from "./utils/http.ts";
+import { HTTP_FORBIDDEN, HTTP_UNAUTHORIZED } from "../utils/http.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { config } from "./config.ts";
-import { audit, safeEqual } from "./util.ts";
-import { pruefeAblehnungsDrossel, sende429WennGesperrt } from "./middleware.ts";
-import { anfrage } from "./utils/anfrage.ts";
-import { MS_PER_MINUTE } from "./utils/timer.ts";
-import { stelleTakt, loescheTakt } from "./utils/zeitquelle.ts";
+import { config } from "../config.ts";
+import { audit, safeEqual } from "../util.ts";
+import { pruefeAblehnungsDrossel, sende429WennGesperrt } from "../middleware.ts";
+import { anfrage } from "../utils/anfrage.ts";
+import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { stelleTakt, loescheTakt } from "../utils/zeitquelle.ts";
 
 const isLocalSocket = (req) =>
   ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);

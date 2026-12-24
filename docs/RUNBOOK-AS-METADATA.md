@@ -64,7 +64,7 @@ PFLICHT-Zeilen (4): "PRM erreichbar", "AS-Metadata erreichbar",
 
 | # | Faehigkeit | Gewicht | Was tun bei FAIL |
 |---|---|---|---|
-| - | PRM erreichbar | PFLICHT | Gateway/`/.well-known/oauth-protected-resource` pruefen (`src/auth.js registerWellKnown`); ein 404 bedeutet i.d.R. `MCP_AUTH != oauth` oder fehlenden `OAUTH_ISSUER_URL` |
+| - | PRM erreichbar | PFLICHT | Gateway/`/.well-known/oauth-protected-resource` pruefen (`src/kundenkonto/auth.js registerWellKnown`); ein 404 bedeutet i.d.R. `MCP_AUTH != oauth` oder fehlenden `OAUTH_ISSUER_URL` |
 | - | AS-Metadata erreichbar | PFLICHT | Issuer-URL falsch/nicht erreichbar, oder WorkOS-Umgebung down; beide Well-known-Pfade pruefen |
 | 1/8 | issuer-Gleichheit (A-06/T-7) | PFLICHT | Vorbedingung fuer Etappe 6 (A1): das Dokument-`issuer`-Feld weicht von `OAUTH_ISSUER_URL` ab - A1 NICHT bauen, bevor das geklaert ist (s. Abschnitt 7) |
 | 2/8 | jwks_uri auf Issuer-Origin | BEFUND | Owner-Entscheidung (S5-Nachbesserung 2), kein Fehler des AS von sich aus |
@@ -84,7 +84,7 @@ die Sonde pinnt keinen Commit). Repo-HEAD zum Messzeitpunkt: `3d32492`.
 
 Ersetzt die vorherige Messung vom selben Tag (10:11:49.901Z): die Sonde
 benotete dort `oauth-authorization-server` statt der Produktionsreihenfolge
-aus `discoverJwksUri` (`src/auth.js`, zuerst `openid-configuration`) - Befund
+aus `discoverJwksUri` (`src/kundenkonto/auth.js`, zuerst `openid-configuration`) - Befund
 MESSTREUE, s. Review-Historie. Beide Well-known-Dokumente tragen live
 denselben `issuer` und dieselbe `jwks_uri`, aber NUR
 `oauth-authorization-server` bewirbt PKCE S256/DCR/CIMD; die alte Messung
@@ -168,7 +168,7 @@ zeigte deshalb ein PASS, das Produktion so nie sieht.
 
 Die Sonde liest den Issuer aus `PRM.authorization_servers[0]`. Das ist nur
 deshalb der Live-Wert von `OAUTH_ISSUER_URL`, weil `registerWellKnown`
-(`src/auth.js`) das PRM-Dokument aus genau diesem Config-Wert baut:
+(`src/kundenkonto/auth.js`) das PRM-Dokument aus genau diesem Config-Wert baut:
 
 ```
 authorization_servers: config.auth.oauthIssuerUrl ? [config.auth.oauthIssuerUrl] : []

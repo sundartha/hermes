@@ -8,11 +8,11 @@ import {
   webAuthAllowPending,
   adminOnly,
   LOGIN_ROUTE,
-} from "../web-auth.js";
-import { createPortalRunner as defaultCreatePortalRunner } from "../portal-pool.js";
+} from "../kundenkonto/web-auth.js";
+import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
 import { makeAuditStore } from "../audit-store.js";
-import { mountCookieConsentLog } from "../cookie-consent-log.js";
-import { mountSelfServiceRoutes } from "../self-service-routes.js";
+import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
+import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
 import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
@@ -32,7 +32,7 @@ import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
-import { scheduleSessionRetention } from "./session-aufbewahrung.ts";
+import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
 const limitJeInstanz = () =>
