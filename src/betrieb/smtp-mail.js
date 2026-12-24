@@ -18,7 +18,8 @@ export function makeSmtpMailer(config, { _nodemailer = nodemailer } = {}) {
 
   return {
     async sendMail({ to, subject, text }) {
-      await transporter.sendMail({ from: config.mail.mailFrom, to, subject, text });
+      const info = await transporter.sendMail({ from: config.mail.mailFrom, to, subject, text });
+      return { messageId: info?.messageId ?? null };
     },
   };
 }
