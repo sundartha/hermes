@@ -18,9 +18,13 @@ const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNE
 const WITHDRAW_PATH = "/widerruf";
 
 const PAGE = "/neu/404";
+const HOME = "/neu/";
+const VERSIONS = Object.freeze({ phone: "handy", desktop: "desktop" });
+const PICTURES_OF = Object.freeze({ handy: "/assets/gestaltung/handy/", desktop: "/assets/gestaltung/desktop/" });
 const LEGAL_CONTENT_DIR = fileURLToPath(new URL("../src/data/legal", import.meta.url));
 const PHONE = Object.freeze({ width: 320, height: 640 });
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+const PHONE_HOME = Object.freeze({ width: 390, height: 844 });
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const OPAQUE = 1;
@@ -150,6 +154,11 @@ function describeCard(dialog) {
   };
 }
 
+function describeVersion(name) {
+  const box = document.querySelector(`[data-fassung="${name}"]`);
+  return box ? { shown: box.checkVisibility(), loaded: box.hasAttribute("data-geladen") } : null;
+}
+
 function whatIsShown() {
   return {
     lang: document.documentElement.lang,
@@ -159,12 +168,13 @@ function whatIsShown() {
     main: describeMain(document.querySelector("main")),
     footer: describeFooter(document.querySelector("footer")),
     card: describeCard(document.querySelector('[role="dialog"]')),
+    versions: { handy: describeVersion("handy"), desktop: describeVersion("desktop") },
   };
 }
 
 const IN_PAGE_CONSTANTS = { OPAQUE, BYTE_MAX, HEX_RADIX, HEX_DIGITS };
 const IN_PAGE_FUNCTIONS = [isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
-const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, whatIsShown];
+const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, describeVersion, whatIsShown];
 const SHOWN = `(() => {
   ${Object.entries(IN_PAGE_CONSTANTS).map(([name, value]) => `const ${name} = ${value};`).join("\n")}
   ${[...IN_PAGE_FUNCTIONS, ...IN_PAGE_DESCRIBERS].map(String).join("\n")}
@@ -202,16 +212,21 @@ function assertReadable(look, what) {
   assert.ok(ratio >= AA_NORMAL_TEXT, `Cookie-Karte: ${what} hat nur Kontrast ${ratio.toFixed(RATIO_DECIMALS)} (${shown}), nötig ${AA_NORMAL_TEXT}`);
 }
 
-function assertHeaderAndText(seen, { origin, lang }) {
+function assertHeader(seen, { origin, lang }) {
   const words = TEXT[lang];
-  const home = `${origin}/`;
-  const { header, main } = seen;
+  const { header } = seen;
   assert.equal(seen.lang, lang, `<html lang> ist „${seen.lang}“ statt „${lang}“`);
   assert.ok(header.shown, "Kopf fehlt");
   assert.ok(header.images.length > 0, "Kopf: kein sichtbarer Flügel");
   assert.ok(header.images.every((image) => image.loaded), "Kopf: Flügel nicht geladen");
-  assertLink(header.links, { label: words.brand, href: home, where: "Kopf" });
+  assertLink(header.links, { label: words.brand, href: `${origin}/`, where: "Kopf" });
   assertLink(header.links, { label: words.signIn, href: LOGIN_TARGET, where: "Kopf" });
+}
+
+function assertNotFoundText(seen, { origin, lang }) {
+  const words = TEXT[lang];
+  const home = `${origin}/`;
+  const { main } = seen;
   assert.match(main.heading, words.heading, `Inhalt: Überschrift „${main.heading}“ passt nicht zur Seite für unbekannte Adressen`);
   assert.ok(main.links.some((link) => link.href === home), "Inhalt: kein Verweis zurück auf die Startseite");
 }
@@ -248,7 +263,13 @@ function assertFooter(seen, { origin, lang, phone }) {
 }
 
 function assertFrame(seen, place) {
-  assertHeaderAndText(seen, place);
+  assertHeader(seen, place);
+  assertNotFoundText(seen, place);
+  assertFooter(seen, place);
+}
+
+function assertHomeFrame(seen, place) {
+  assertHeader(seen, place);
   assertFooter(seen, place);
 }
 
@@ -271,9 +292,37 @@ async function assertClean(tab) {
   assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
 }
 
-async function openNewPage(tab) {
-  const status = await tab.open(PAGE);
-  assert.equal(status, HTTP_OK, `Die gebaute Website hat keine Seite ${PAGE}`);
+async function openNewPage(tab, page = PAGE) {
+  const status = await tab.open(page);
+  assert.equal(status, HTTP_OK, `Die gebaute Website hat keine Seite ${page}`);
+}
+
+function ownScripts(tab, origin) {
+  return tab.requests.filter((url) => new URL(url).origin === origin && new URL(url).pathname.endsWith(".js"));
+}
+
+function picturesFrom(tab, name) {
+  return tab.requests.filter((url) => new URL(url).pathname.startsWith(PICTURES_OF[name]));
+}
+
+function versionLoaded(name) {
+  return `document.querySelector('[data-fassung="${name}"]')?.hasAttribute("data-geladen") === true`;
+}
+
+async function waitUntilLoaded(tab, name) {
+  await tab.until(`Das Skriptmodul der Fassung „${name}“ läuft (data-geladen am Behälter [data-fassung="${name}"])`, versionLoaded(name));
+  return tab.evaluate(SHOWN);
+}
+
+function assertOnlyVersion(seen, tab, { shown, hidden }) {
+  const { versions } = seen;
+  assert.ok(versions[shown], `Die Startseite hat keinen Behälter [data-fassung="${shown}"]`);
+  assert.ok(versions[hidden], `Die Startseite hat keinen Behälter [data-fassung="${hidden}"]`);
+  assert.equal(versions[shown].shown, true, `Bei ${seen.viewportWidth} px ist die Fassung „${shown}“ nicht zu sehen`);
+  assert.equal(versions[hidden].shown, false, `Bei ${seen.viewportWidth} px ist auch die Fassung „${hidden}“ zu sehen`);
+  assert.equal(versions[shown].loaded, true, `Bei ${seen.viewportWidth} px läuft das Skriptmodul der Fassung „${shown}“ nicht`);
+  assert.equal(versions[hidden].loaded, false, `Bei ${seen.viewportWidth} px läuft auch das Skriptmodul der Fassung „${hidden}“`);
+  assert.deepEqual(picturesFrom(tab, hidden), [], `Bei ${seen.viewportWidth} px lädt die Seite Bilder der versteckten Fassung „${hidden}“`);
 }
 
 async function click(tab, { scope, label }) {
@@ -286,7 +335,75 @@ function decideNecessaryOnly(tab, lang) {
   return click(tab, { scope: '[role="dialog"] button', label: TEXT[lang].necessaryOnly });
 }
 
-describe("Neue Seite für unbekannte Adressen /neu/404 im Browser", { skip: SKIP }, () => {
+function homePageTests(context) {
+  for (const [start, other] of [
+    [{ name: "390 px (Handy)", size: PHONE_HOME, shown: VERSIONS.phone }, { size: DESKTOP, shown: VERSIONS.desktop }],
+    [{ name: "1280 px (Rechner)", size: DESKTOP, shown: VERSIONS.desktop }, { size: PHONE_HOME, shown: VERSIONS.phone }],
+  ]) {
+    test(`Startseite /neu/ bei ${start.name}: nur die Fassung „${start.shown}“ ist zu sehen und geladen, über die Grenze kommt die andere einmal nach`, async () => {
+      const tab = await context().browser.openTab(start.size);
+      try {
+        await openNewPage(tab, HOME);
+        const first = await waitUntilLoaded(tab, start.shown);
+        assertOnlyVersion(first, tab, { shown: start.shown, hidden: other.shown });
+        const scriptsBefore = ownScripts(tab, context().server.origin);
+
+        await tab.resize(other.size);
+        const crossed = await waitUntilLoaded(tab, other.shown);
+        assert.equal(crossed.versions[other.shown].shown, true, `Nach der Größenänderung auf ${other.size.width} px ist „${other.shown}“ nicht zu sehen`);
+        assert.equal(crossed.versions[start.shown].shown, false, `Nach der Größenänderung auf ${other.size.width} px ist „${start.shown}“ noch zu sehen`);
+        const fetchedOnCrossing = ownScripts(tab, context().server.origin).filter((url) => !scriptsBefore.includes(url));
+        assert.ok(
+          fetchedOnCrossing.length > 0,
+          `Das Skriptmodul der Fassung „${other.shown}“ war schon vor der Größenänderung angefragt (bei ${start.size.width} px: ${scriptsBefore.join(", ")})`,
+        );
+
+        const scriptsAfterCrossing = ownScripts(tab, context().server.origin);
+        await tab.resize(start.size);
+        await tab.resize(other.size);
+        const again = await tab.evaluate(SHOWN);
+        assert.equal(again.versions[other.shown].shown, true, `Nach dem Hin und Her ist „${other.shown}“ nicht zu sehen`);
+        assert.deepEqual(
+          ownScripts(tab, context().server.origin).slice(scriptsAfterCrossing.length),
+          [],
+          "Nach erneutem Hin und Her über die Grenze werden Skriptmodule ein zweites Mal angefragt",
+        );
+        await assertClean(tab);
+      } finally {
+        await tab.close();
+      }
+    });
+  }
+
+  for (const [name, size] of [["390 px (Handy)", PHONE_HOME], ["1280 px (Rechner)", DESKTOP]]) {
+    test(`Startseite /neu/ bei ${name}: Kopf und Fuß englisch im neuen Rahmen, ohne CSP-Verstoß und fremde Anfragen`, async () => {
+      const tab = await context().browser.openTab(size);
+      try {
+        await openNewPage(tab, HOME);
+        assertCard(await tab.evaluate(SHOWN), "en");
+        const decided = await decideNecessaryOnly(tab, "en");
+        assertHomeFrame(decided, { origin: context().server.origin, lang: "en", phone: size === PHONE_HOME });
+        await assertClean(tab);
+      } finally {
+        await tab.close();
+      }
+    });
+  }
+
+  test("Startseite /neu/, Browser spricht Deutsch: Kopf, Fuß und Cookie-Karte stehen auf Deutsch", async () => {
+    const tab = await context().browser.openTab({ ...PHONE_HOME, browserLanguage: "de-DE" });
+    try {
+      await openNewPage(tab, HOME);
+      assertCard(await tab.evaluate(SHOWN), "de");
+      assertHomeFrame(await decideNecessaryOnly(tab, "de"), { origin: context().server.origin, lang: "de", phone: true });
+      await assertClean(tab);
+    } finally {
+      await tab.close();
+    }
+  });
+}
+
+describe("Neue Seiten /neu/404 und /neu/ im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -349,4 +466,7 @@ describe("Neue Seite für unbekannte Adressen /neu/404 im Browser", { skip: SKIP
       await tab.close();
     }
   });
+
+
+  homePageTests(() => ({ browser, server }));
 });

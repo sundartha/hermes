@@ -1,0 +1,12 @@
+/* Unter 560 px gilt die Handy-Fassung, ab 560 px die Desktop-Fassung. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] {
+    display: none;
+  }
+}
+
+@media (min-width: 560px) {
+  [data-fassung="handy"] {
+    display: none;
+  }
+}

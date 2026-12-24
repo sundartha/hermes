@@ -8,6 +8,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 
 const SITEMAP = fileURLToPath(new URL("../public/sitemap.xml", import.meta.url));
 const NEW_PAGE = join("neu", "404", "index.html");
+const NEW_HOME = join("neu", "index.html");
 const NEW_DESIGN_VARIABLES = ["--korn", "--fliese"];
 const POINTS_TO_NEW = /\b(?:href|src|srcset|action|content|data-[a-z-]+)\s*=\s*["'][^"']*\/neu(?:[/"'?#]|$)/i;
 const STYLESHEET = /<link\b[^>]*\brel=["']stylesheet["'][^>]*>/gi;
@@ -47,6 +48,13 @@ test("/neu/404 wird gebaut und trägt noindex", () => {
   assert.ok(existsSync(file), `Der Build legt keine Seite ${NEW_PAGE} an`);
   const html = readFileSync(file, "utf8");
   assert.match(html, /<meta\s+name=["']robots["']\s+content=["']noindex["']/i, "/neu/404 fehlt <meta name=\"robots\" content=\"noindex\">");
+});
+
+test("Die neue Startseite /neu/ wird gebaut und trägt noindex", () => {
+  const file = join(site.distDir, NEW_HOME);
+  assert.ok(existsSync(file), `Der Build legt keine Seite ${NEW_HOME} an`);
+  const html = readFileSync(file, "utf8");
+  assert.match(html, /<meta\s+name=["']robots["']\s+content=["']noindex["']/i, "/neu/ fehlt <meta name=\"robots\" content=\"noindex\">");
 });
 
 test("sitemap.xml nennt keine Adresse unter /neu/", () => {

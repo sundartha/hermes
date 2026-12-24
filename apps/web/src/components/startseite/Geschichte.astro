@@ -1,0 +1,7 @@
+---
+// Gemeinsamer Inhalt der Startseite für beide Fassungen. Die Fassung steht im Prop, damit spätere
+// ids je Fassung verschieden sind (sonst doppelte ids im DOM). Hier noch leer.
+const { fassung } = Astro.props;
+---
+
+<div class="geschichte" data-geschichte={fassung}></div>
