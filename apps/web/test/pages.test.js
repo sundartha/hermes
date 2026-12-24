@@ -368,7 +368,11 @@ const TRANSCRIPT_PROMISE = /with (its|their) transcripts?|and (its|their) transc
 const TRANSCRIPT_DELETION_NOTE = /transcript[^.]*deleted[^.]*summary|summary[^.]*(saved|stored)[^.]*transcript[^.]*deleted/i;
 const TRANSCRIPT_DEADLINE_NOTE = /transcript[^.]*24 hours after the call|24 hours after the call[^.]*transcript/i;
 const RETIRED_TRANSCRIPT_CLAIMS = /read the word-for-word transcript|transcripts? (is|are) kept[^.]*retention period|diagnostic/i;
-const PROVIDER_RETENTION_NOTE = /voice platform provider stores conversations separately and does not currently delete them automatically/;
+const PROVIDER_DELETION_NOTE = /delet[^.]*\bfew minutes|\bfew minutes[^.]*delet/i;
+const PROVIDER_RETENTION_NOTE = /\b(one|1|a)[ -]day\b/i;
+const OLDER_CONVERSATIONS_NOTE = /(older|earlier|change|switch)[^.]*(still|remain)|(still|remain)[^.]*(older|earlier|change|switch)/i;
+const OLDER_CONVERSATIONS_DELETION = /delet[^.]*request|request[^.]*delet/i;
+const RETIRED_PROVIDER_CLAIM = /not (currently )?(delete|deleted)( \w+)? automatically|not (currently )?automatically deleted?/i;
 const GLUED_LINK = /[A-Za-z]<a\s/;
 
 function visibleText(html) {
@@ -426,8 +430,24 @@ test("Support-Seite: indexierbar, kanonisch, Kontakt aus dem Bestand, keine erfu
   assert.match(flatText, TRANSCRIPT_DELETION_NOTE, "#8555 K7.2: Support-Seite sagt nicht, dass das Transkript mit dem Speichern der Zusammenfassung geloescht wird");
   assert.match(flatText, TRANSCRIPT_DEADLINE_NOTE, "#8555 K7.2: Support-Seite nennt nicht, dass das Transkript spaetestens 24 Stunden nach dem Anruf geloescht ist");
   assert.doesNotMatch(flatText, RETIRED_TRANSCRIPT_CLAIMS, "#8555 K7.2: Support-Seite zeigt das Transkript noch im Kundenbereich, laesst es bis zur Anruf-Frist liegen oder nennt eine Diagnose-Aufbewahrung");
-  assert.match(flatText, PROVIDER_RETENTION_NOTE, "Support-Seite fehlt der Vorbehalt zur Aufbewahrung beim Plattform-Anbieter");
   assert.doesNotMatch(html, GLUED_LINK, "Support-Seite klebt ein Wort an einen Link");
+});
+
+test("Support-Seite (#8556): Hermes loescht das Gespraech beim Plattform-Anbieter wenige Minuten nach dem Ende, dort gilt ein Tag Aufbewahrung, aeltere Gespraeche auf Anfrage", () => {
+  const text = visibleText(readDist(SUPPORT_PAGE)).replace(/\s+/g, " ");
+  const claims = [
+    [PROVIDER_DELETION_NOTE, "Gespraech beim Anbieter wird wenige Minuten nach dem Ende geloescht"],
+    [PROVIDER_RETENTION_NOTE, "Aufbewahrung von einem Tag beim Anbieter"],
+    [OLDER_CONVERSATIONS_NOTE, "Gespraeche von vor der Umstellung koennen dort noch liegen"],
+    [OLDER_CONVERSATIONS_DELETION, "aeltere Gespraeche werden auf Anfrage geloescht"],
+  ];
+  const missing = claims.filter(([pattern]) => !pattern.test(text)).map(([, claim]) => claim);
+  assert.deepEqual(missing, [], "Aussagen, die auf /support fehlen");
+});
+
+test("Support-Seite (#8556): sagt nicht mehr, dass der Plattform-Anbieter Gespraeche nicht automatisch loescht", () => {
+  const text = visibleText(readDist(SUPPORT_PAGE)).replace(/\s+/g, " ");
+  assert.doesNotMatch(text, RETIRED_PROVIDER_CLAIM);
 });
 
 test("Support-Seite: keine Quelle oder kein Link auf einen fremden Host", () => {

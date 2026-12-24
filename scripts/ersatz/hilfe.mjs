@@ -6,6 +6,7 @@ export const HTTP_FEHLER = 500;
 export const HTTP_NICHT_BERECHTIGT = 401;
 export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_ZU_GROSS = 413;
+export const HTTP_NICHT_VERARBEITBAR = 422;
 export const HTTP_NICHT_UMGESETZT = 501;
 
 const HERMES_FRIST_MS = 30_000;

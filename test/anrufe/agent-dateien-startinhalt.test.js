@@ -26,7 +26,7 @@ const IGNORIER_SPRACHEN = ["de", "en", "fr", "es"];
 const TTS_ZUSATZ = { speed: 1.2, gain_db: 9.6, optimize_streaming_latency: 3 };
 const ASR_ZUSATZ = { quality: "high", provider: "scribe_realtime", user_input_audio_format: "pcm_22050" };
 const HOECHSTDAUER_SEKUNDEN = 7200;
-const AUFBEWAHRUNG_WIE_HEUTE = -1;
+const AUFBEWAHRUNG_TAGE = { "staging.json": -1, "produktion.json": 1 };
 const INIT_WEBHOOK = {
   url: "https://hermes-staging-erpv.onrender.com/webhooks/elevenlabs/init",
   request_headers: { "x-hermes-init-token": { env_var_label: "hermes_init_webhook_token" } },
@@ -91,10 +91,10 @@ for (const datei of AGENT_DATEIEN) {
     for (const [feld, wert] of Object.entries(ASR_ZUSATZ)) assert.equal(konfig.asr[feld], wert, feld);
   });
 
-  test(`${datei}: keine feste Hoechstdauer von 600 s und die Aufbewahrung bleibt wie bei den Agenten`, () => {
+  test(`${datei}: keine feste Hoechstdauer von 600 s, und ElevenLabs bewahrt Gespraeche ${AUFBEWAHRUNG_TAGE[datei]} Tage auf (-1 heisst unbegrenzt)`, () => {
     const inhalt = ladeAgentDatei(datei);
     assert.equal(inhalt.conversation_config.conversation.max_duration_seconds, HOECHSTDAUER_SEKUNDEN);
-    assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_WIE_HEUTE);
+    assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_TAGE[datei]);
   });
 
   test(`${datei}: der Audio-Mitschnitt bleibt aus, record_voice ist genau false (Owner-Entscheidung O2: Wieder-Einschalten bleibt gesperrt)`, () => {
