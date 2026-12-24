@@ -31,7 +31,7 @@ test("Befund der Regel wildcard-postmessage in der Bruecken-Datei wird nicht gem
 });
 
 test("Dieselbe Regel in jeder anderen Datei bleibt ein Befund", () => {
-  const andere = [befund("src/auth.js", REGEL), befund("src/tts/store.js", REGEL), befund(`test/${DATEI}`, REGEL)];
+  const andere = [befund("src/auth.js", REGEL), befund("src/elevenlabs/tts/store.js", REGEL), befund(`test/${DATEI}`, REGEL)];
   assert.deepEqual(pruefen.semgrepOhneAusnahme(andere, lies), andere);
 });
 

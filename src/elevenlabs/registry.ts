@@ -9,6 +9,7 @@ import {
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
+import type * as Sprachdienste from "./sprachdienste.ts";
 
 export type { ConvaiKonto } from "./convai.ts";
 export { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
@@ -61,3 +62,5 @@ const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
 
 export const elevenlabsConvai = (): KontoPort => ADAPTER_CONVAI;
 export const elevenlabsOutbound = (): AnrufstartPort => ADAPTER_OUTBOUND;
+
+export const ladeSprachdienste = (): Promise<typeof Sprachdienste> => import("./sprachdienste.ts");

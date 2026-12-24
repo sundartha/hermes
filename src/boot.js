@@ -43,7 +43,6 @@ import {
   hasPrunedSomething,
   pendingConsultImZustand as pendingConsult,
   tenantsOf,
-  syncPlatformBindings,
 } from "./store.js";
 import { CATALOG_SLUGS } from "./begriffe/plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
@@ -534,7 +533,7 @@ export async function healBootstrapStore({ config, store, messaging }) {
 }
 
 export function derivePlatformNumberBindings({ store, alertSender }) {
-  const open = syncPlatformBindings(store.load(), [
+  return store.plattformBindungenAbgleichen([
     {
       purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
       e164: alertSender?.e164 || "",
@@ -548,8 +547,6 @@ export function derivePlatformNumberBindings({ store, alertSender }) {
       note: "abgeleitet aus der aktiven Bootstrap-Nummer (Halt gegen Freigabe)",
     },
   ]);
-  store.save();
-  return open;
 }
 
 async function uebernimmAnrufVonAusgefallenem(store, call) {
@@ -618,7 +615,7 @@ export async function bootServer({
 
   await healBootstrapStore({ config, store, messaging });
   const alertSender = await resolveBootstrapAlertSender(store);
-  const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store, alertSender }));
+  const openPlatformBindings = await derivePlatformNumberBindings({ store, alertSender });
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
     console.warn(`[boot] ${finding.message}`);
   await assertBootGates(config, store, durableAudit);
