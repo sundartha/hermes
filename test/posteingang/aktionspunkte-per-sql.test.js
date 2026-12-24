@@ -37,7 +37,7 @@ async function storeMitNochNieGeschriebenemAnruf() {
   await store.init();
   const meldung = mock.method(console, "error", () => {});
   const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.drainFlushes().catch(() => {});
+  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   meldung.mock.restore();
   return { store, db, call, sperre };
 }
@@ -89,15 +89,6 @@ test("Instanz B liest den Aktionspunkt von Instanz A sofort, in Anlegereihenfolg
   assert.equal(gelesen[0].done, false);
 });
 
-test("Speichern auf Instanz B loescht keinen Aktionspunkt, den Instanz A geschrieben hat", async () => {
-  const { a, b, db, callId } = await zweiInstanzen();
-  await a.addActionItem(callId, "Von A", "todo");
-  await b.addActionItem(callId, "Von B", "todo");
-  await b.save();
-  await b.drainFlushes();
-  assert.deepEqual((await zeilen(db, callId)).map((z) => z.text), ["Von A", "Von B"]);
-});
-
 test("Ein Aktionspunkt gehoert dem Mandanten der Anrufzeile", async () => {
   const { a, db, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Eigener", "todo");
@@ -133,13 +124,10 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
   assert.equal(protokoll.includes("ROLLBACK"), false);
 });
 
-test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt, auch nicht mit dem naechsten Speichern", async () => {
-  const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
+test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt", async () => {
+  const { store, db, call } = await storeMitNochNieGeschriebenemAnruf();
   assert.equal(await store.addActionItem(call.id, "Noch im Spiegel", "todo"), null);
   assert.deepEqual(await store.callActionItems(call.id), []);
-  sperre.aktiv = false;
-  await store.save();
-  await store.drainFlushes();
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
@@ -201,13 +189,13 @@ test("Die Aktionspunkte des Anrufs kommen am pg-Speicher nur abgewartet aus der 
 });
 
 test("Anrufende mit pg-Speicher und fertig gespeicherter Zusammenfassung laeuft ohne Fehler, ohne neuen Modellaufruf und ohne zweite Meldung, die Aufgaben bleiben", async () => {
-  const { baueHarness } = await import("../_iel-inbound-harness.js");
+  const { baueHarness, leererZustand } = await import("../_iel-inbound-harness.js");
   const { store: pg } = await makePgTestStore();
   const call = pg.createCall({ direction: "outbound", from: "+49", to: "+4915112345", tenantId: BOOTSTRAP_TENANT_ID });
   await pg.persistCall(call.id);
   await pg.zusammenfassungAbschliessen(call.id, { summary: "Alles geklaert", objectiveAchieved: true, result: null, actionItems: ["Rueckruf bei Meier"] });
   const live = Object.assign(await pg.leseCall(call.id), { status: "completed", transcript: [{ role: "caller", text: "Hallo", at: "2026-01-01T00:00:00Z" }] });
-  const harness = baueHarness(pg.load());
+  const harness = baueHarness({ ...leererZustand(), calls: [live] });
   const meldungen = [];
   harness.store.addNotification = (titel, text) => meldungen.push(text);
   harness.store.callActionItems = (id) => pg.callActionItems(id);
@@ -230,10 +218,9 @@ test("Ein per SQL angelegter Aktionspunkt loest kein zusaetzliches Speichern des
   const protokoll = [];
   const store = makePgStore(runnerFuer(db, protokoll));
   await store.init();
-  await store.drainFlushes();
   const vorher = protokoll.length;
   await store.addActionItem(callId, "Nur die Zeile", "todo");
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   const danach = protokoll.slice(vorher);
   assert.equal(danach.some((text) => text.includes("INSERT INTO action_item")), true);
   assert.equal(danach.some((text) => text.includes("INSERT INTO call")), false);
@@ -244,6 +231,6 @@ test("Fehlt die Anrufzeile in der Datenbank, loest der Aktionspunkt kein Speiche
   await store.addActionItem(call.id, "Zeile fehlt", "todo");
   sperre.aktiv = false;
   await assert.rejects(() => store.persistCall(call.id), /Anruf abgelehnt/, "das abgelehnte Anlegen meldet persistCall");
-  await store.drainFlushes();
+  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   assert.equal((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows.length, 0);
 });
