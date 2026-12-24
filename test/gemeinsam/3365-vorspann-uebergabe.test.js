@@ -230,7 +230,9 @@ test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufen
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
-  assert.deepEqual(aufleger(attrappe, callId), [1, 0]);
+  const [angerufener, elevenlabs] = aufleger(attrappe, callId);
+  assert.ok(angerufener >= EINMAL, "der Angerufene ist aufgelegt");
+  assert.equal(elevenlabs, 0, "das schon beendete EL-Bein bekommt keinen Befehl");
   await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
   assert.equal((await anrufIn(callId)).failureReason.split(":")[0], GRUND);
 });

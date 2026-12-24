@@ -566,6 +566,11 @@ function pollFristAbgelaufen(call, nowMs, politik) {
   return classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
 }
 
+async function fehlerserieBeendet({ store, call, permanent }) {
+  const imGespraech = call.direction === "inbound" && !call.elNachlaufStartedAt;
+  return !imGespraech && permanentErrorStreakExceeded({ store, call, permanent });
+}
+
 function nachlaufFristAbgelaufen(call, nowMs) {
   if (!call.elNachlaufStartedAt) return false;
   return nowMs - Date.parse(call.elNachlaufStartedAt) >= INBOUND_NACHLAUF_FRIST_MS;
@@ -915,7 +920,7 @@ export function makeElevenLabsOutbound({
     await schreibeAbfrageFrist(call, REQUEST_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS);
     const { conversation, permanent, providerStatus } = await fetchConversationSoft(conversationId, callId);
     if (politik.frischPruefenNachAbruf && !pollDarfWirken(await store.leseCall(callId))) return;
-    if (await permanentErrorStreakExceeded({ store, call, permanent }))
+    if (await fehlerserieBeendet({ store, call, permanent }))
       return finishOnPermanentError({ ...finishDeps, providerStatus });
     const fertig = fertigesAnbieterErgebnis(conversation);
     if (!fertig) {
