@@ -166,14 +166,13 @@ nennt je Zeile oben die Tests, die sie belegen.
   und `produktion.json`; welche Datei zu welcher Agent-ID gehoert, steht in
   `elevenlabs/agents.json`. Ablauf: erst `staging.json` aendern und mergen, auf
   Staging testen, dann dieselbe Aenderung in `produktion.json` uebernehmen und
-  die Produktion ausrollen (das Ausrollen uebertraegt den Agenten dort nicht,
+  die Produktion ausrollen (das Ausrollen uebertraegt den Agenten,
   siehe "Uebertragung"). Ein Merge nur an `staging.json` baut Staging nicht
   sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
   Testen den Staging-Bau von Hand ausloesen.
-- Uebertragung: Die Produktion (`Hermes`) hat keinen `preDeployCommand`
-  (#8335 zurueckgestellt), ein Produktions-Deploy uebertraegt also keine
-  Agent-Datei. Wo ein Dienst einen hat (im Render-Dashboard nachsehen), ist es
-  `npm run elevenlabs:push` (ohne Schalter). Der Befehl startet das offizielle
+- Uebertragung: Die Produktion (`Hermes`) hat in `render.yaml` den
+  `preDeployCommand` `npm run elevenlabs:push` (ohne Schalter), jedes Ausrollen
+  uebertraegt also die Agent-Datei vor dem Start des neuen Codes. Der Befehl startet das offizielle
   ElevenLabs-CLI (`@elevenlabs/cli`, Version in `package.json`) und uebertraegt
   nur den Agenten aus der `ELEVENLABS_AGENT_ID` des Dienstes, mit dessen
   `ELEVENLABS_API_KEY`. Fehlt eines von beiden oder steht die ID nicht in
@@ -185,7 +184,7 @@ nennt je Zeile oben die Tests, die sie belegen.
   nicht. Nach einem Deploy mit geaenderter Agent-Datei das Protokoll des
   `preDeployCommand` lesen. Wertabweichungen faengt nur die Staging-Probe, und
   nur fuer die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`).
-  Einen `preDeployCommand` setzen nur Antonio oder Jonas (Staging zuerst).
+  Den `preDeployCommand` aendern nur Antonio oder Jonas (Staging zuerst).
   `tool_configs/` wird beim Deploy nicht
   uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
   bei ElevenLabs angelegt sein, je ein Wert fuer `production` und `staging`.
