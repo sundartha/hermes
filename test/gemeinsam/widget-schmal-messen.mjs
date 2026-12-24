@@ -17,15 +17,33 @@ const messe = ${messung};
 const frame = document.getElementById("f");
 const ergebnis = ${JSON.stringify(fall.werkzeugergebnis ?? null)};
 const schaltenAuf = ${JSON.stringify(fall.schaltenAuf ?? null)};
+const antworten = ${JSON.stringify(fall.antworten ?? {})};
+const offen = new Set(Object.keys(antworten));
 let begonnen = false;
+let meldungWartet = false;
 function senden(nachricht) { frame.contentWindow.postMessage(Object.assign({ jsonrpc: "2.0" }, nachricht), "*"); }
 function nachZweiBildern(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
+function gemessen() {
+  try {
+    return JSON.stringify({ wert: messe(frame.contentDocument) });
+  } catch (fehler) {
+    return JSON.stringify({ messfehler: String(fehler && fehler.stack || fehler) });
+  }
+}
 function melden() {
-  frame.contentDocument.fonts.ready.then(() => setTimeout(() => nachZweiBildern(() => window.${FERTIG}(JSON.stringify(messe(frame.contentDocument)))), ${String(RUHE_MS)}));
+  meldungWartet = offen.size > 0;
+  if (meldungWartet) return;
+  frame.contentDocument.fonts.ready.then(() => setTimeout(() => nachZweiBildern(() => window.${FERTIG}(gemessen())), ${String(RUHE_MS)}));
 }
 window.addEventListener("message", (event) => {
   const m = event.data;
   if (!m || typeof m !== "object") return;
+  if (m.method === "tools/call" && m.params && Object.hasOwn(antworten, m.params.name)) {
+    senden({ id: m.id, result: antworten[m.params.name] });
+    offen.delete(m.params.name);
+    if (meldungWartet) melden();
+    return;
+  }
   if (m.method === "ui/initialize") senden({ id: m.id, result: { protocolVersion: "${PROTOKOLL}", hostInfo: { name: "attrappe", version: "0" }, hostCapabilities: {}, hostContext: ${JSON.stringify(hostContext)} } });
   if (m.method !== "ui/notifications/initialized" || begonnen) return;
   begonnen = true;
@@ -69,9 +87,10 @@ async function einFall({ send, nextBinding }, url, fall) {
   await send("Runtime.addBinding", { name: FERTIG }, sessionId);
   const fertig = nextBinding();
   await send("Page.navigate", { url }, sessionId);
-  const gemessen = JSON.parse(await fertig);
+  const { wert, messfehler } = JSON.parse(await fertig);
   await send("Target.closeTarget", { targetId });
-  return gemessen;
+  if (messfehler) throw new Error(`Die Messung in der Karte ist gescheitert: ${messfehler}`);
+  return wert;
 }
 
 export async function zeigeKarten(chrome, faelle, messung) {
