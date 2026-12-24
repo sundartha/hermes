@@ -19,23 +19,18 @@ async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const store = makePgStore(runner, { wache, schreibvorgaenge });
   await store.init();
   const anspruch = macheNachlaufAnspruch({ runner: schreibvorgaenge.laeufer(runner), store, wache });
-  return { store, beanspruecheInboundElNachlauf: (callId, nowIso) => schreibvorgaenge.merke(anspruch(callId, nowIso)) };
+  return { store, beanspruecheInboundElNachlauf: (callId, nowIso) => schreibvorgaenge.merke(anspruch(callId, nowIso), callId) };
 }
 
-function fristenSchreiber({ runner, store, schreibvorgaenge }) {
+function fristenSchreiber({ runner, store }) {
   const fristen = () => makePostgresFristen(runner);
-  const gemerkt = (schreiben) => (anfrage) => schreibvorgaenge.merke(schreiben(anfrage));
-  const nachAnlegen = (art) =>
-    gemerkt(async (anfrage) => {
-      await store.anlegenAbwarten(anfrage.callId);
-      return fristen()[art](anfrage);
-    });
+  const jeAnruf = (art) => (anfrage) => store.schreibeJeAnruf(anfrage.callId, () => fristen()[art](anfrage));
   return {
-    setzeHoechstdauerFrist: nachAnlegen("setzeHoechstdauer"),
-    setzeGeldFrist: nachAnlegen("setzeGeld"),
-    setzeAbfrageFrist: nachAnlegen("setzeAbfrage"),
-    fortschreibeFehlerserie: gemerkt((anfrage) => fristen().fortschreibeFehlerserie(anfrage)),
-    setzeUebergabeFrist: nachAnlegen("setzeUebergabe"),
+    setzeHoechstdauerFrist: jeAnruf("setzeHoechstdauer"),
+    setzeGeldFrist: jeAnruf("setzeGeld"),
+    setzeAbfrageFrist: jeAnruf("setzeAbfrage"),
+    fortschreibeFehlerserie: jeAnruf("fortschreibeFehlerserie"),
+    setzeUebergabeFrist: jeAnruf("setzeUebergabe"),
   };
 }
 
@@ -91,7 +86,7 @@ async function createPgBackend() {
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand(schreiber),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
-    ...fristenSchreiber({ runner, store, schreibvorgaenge }),
+    ...fristenSchreiber({ runner, store }),
     starteZustellungsLoeschtakt,
     mitStartSperre,
     nummernVorhanden,
@@ -163,7 +158,7 @@ export const konsultPlaetze = {
   offenJeAnruf: (callId) => aktiveKonsultPlaetze().offenJeAnruf(callId),
 };
 
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
+export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
 
 function setzeBackend(neu) {
   offenesBackend = neu;

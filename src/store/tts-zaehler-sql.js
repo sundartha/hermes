@@ -74,7 +74,6 @@ export function macheTtsZaehlerSql({ runner, protokoll = console }) {
   }
 
   return {
-    abwarten: () => nacheinander(() => {}).then(() => {}),
     ansicht: (cfg, nowIso) =>
       ausfuehren(async () => {
         const { rows } = await runner.withClient((client) => client.query(LESEN_SQL));

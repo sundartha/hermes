@@ -62,25 +62,25 @@ function pruefeArt(art) {
 export const imMandanten = (client, tenantId, anweisung) =>
   imMandantenArbeit(client, { tenantId }, async () => (await client.query(...anweisung)).rows);
 
-export function macheFristenSql({ runner, einreihen, besitzLage }) {
+export function macheFristenSql({ runner, besitzLage }) {
   return {
     setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
-      einreihen((client) =>
+      runner.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, async () => {
           const { rows } = await client.query(SETZEN_HOECHSTDAUER_SQL, [tenantId, callId, maxDurationS]);
           if (rows[0]) await client.query(EINTRAGEN_HOECHSTDAUER_SQL, [rows[0].id, rows[0].tenant_id, faelligAt, rows[0].instanz]);
         }),
       ),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
+      runner.withClient((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
     setzeAbfrage: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
+      runner.withClient((client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
     fortschreibeFehlerserie: async ({ callId, tenantId, permanent }) => {
-      const zeilen = await einreihen((client) => imMandanten(client, tenantId, [FEHLERSERIE_SQL, [tenantId, callId, permanent]]));
+      const zeilen = await runner.withClient((client) => imMandanten(client, tenantId, [FEHLERSERIE_SQL, [tenantId, callId, permanent]]));
       return zeilen[0]?.permanent_fehler_serie;
     },
     setzeUebergabe: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) =>
+      runner.withClient((client) =>
         imMandanten(
           client,
           tenantId,
