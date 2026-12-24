@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { normalizeCallResult } from "../../src/begriffe/call-result.ts";
-import { ergebnisZustand, gegenseitenUrteil } from "../../src/anrufe/ergebnis-zustand.ts";
+import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
+import { gegenseitenUrteil } from "../../src/llm/gegenseiten-urteil.ts";
 
 const AGENT_ZEILE = { role: "agent", text: "Passt Ihnen Dienstag um 10 Uhr?" };
 const ZITAT = "Dienstag um 10 Uhr passt";
