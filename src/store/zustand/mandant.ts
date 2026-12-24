@@ -43,15 +43,6 @@ export interface MandantZustand extends EinstellungenZustand {
 export type KycStufe = (typeof KYC_ORDER)[number];
 type Kennung = string | null | undefined;
 
-export function seedBootstrapIdpSubject(state: MandantZustand, rawSub: unknown, tenantId: string): boolean {
-  const owner = findTenant(state, tenantId);
-  if (!owner || owner.idpSubject) return false;
-  const sub = typeof rawSub === "string" ? rawSub.trim() : "";
-  if (!sub) return false;
-  owner.idpSubject = sub;
-  return true;
-}
-
 const NUMBER_TRANSITION_MAP = new Map<string, readonly string[]>(Object.entries(NUMBER_TRANSITIONS));
 
 export function canTransitionNumber(from: string, to: string): boolean {

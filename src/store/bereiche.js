@@ -237,7 +237,6 @@ function nummernBereich(speicher) {
 
 function nummernkaufBereich(speicher) {
   return {
-    ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     kaufstand: async (eingabe) => kaufstand(speicher, eingabe),
     auftragMarkieren: async (eingabe) => auftragMarkieren(speicher, eingabe),
     kaufBeanspruchen: async (eingabe) => speicher.nummernkaufSql().beanspruchen(eingabe),

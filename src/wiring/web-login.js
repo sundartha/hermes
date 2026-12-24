@@ -222,7 +222,6 @@ export async function wireWebLogin({
       postLoginPath: config.server.webDistDir ? appPath : undefined,
       postLogoutUrl: config.server.publicUrl + LOGIN_ROUTE,
       devLoginEnabled: config.auth.devLoginEnabled,
-      ensureTenant: (tid) => store.ensureTenant(tid),
       applyTenantIdentity: makeApplyTenantIdentity(store),
     }),
   );
