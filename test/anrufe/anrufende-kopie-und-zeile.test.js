@@ -44,7 +44,6 @@ async function mitKunde() {
 async function legeAn(store) {
   const call = store.createCall({ direction: "outbound", from: "+4930555007826", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await store.persistCall(call.id);
-  await store.drainFlushes();
   return call.id;
 }
 
