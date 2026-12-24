@@ -174,6 +174,10 @@ test(`#8785 H4 K1: liefert get_agent_status number ${NUMMER}, zeigt die Statuska
   assert.deepEqual(befundeEinzeilig(await zeigeNummer("agent-status", NUMMER), GEGLIEDERT), []);
 });
 
+test("#8881 K3: liefert get_agent_status die lange Nummer +491512345678939, steht sie in der Statuskarte bei 320 und 420 px in einer Zeile innerhalb der Karte", OPTIONS, async () => {
+  assert.deepEqual(befundeEinzeilig(await zeigeNummer("agent-status", "+491512345678939"), "+49 151 234 567 89 39"), []);
+});
+
 test(`#8785 H4 K2: liefert list_calls die Gegenstelle ${NUMMER}, steht in der Liste bei 320 und 420 px „${GEGLIEDERT}“ in einer Zeile`, OPTIONS, async () => {
   assert.deepEqual(befundeEinzeilig(await zeigeNummer("calls", NUMMER), GEGLIEDERT), []);
 });
@@ -182,6 +186,16 @@ test("#8785 H4 K2: ein Name als Gegenstelle bleibt in der Liste wörtlich stehen
   const name = "Zahnarztpraxis Dr. Mustermann";
   for (const m of await zeigeNummer("calls", name)) assert.equal(m.text, name, `${m.fall}: der Name wird nicht umgeschrieben`);
   for (const m of await zeigeNummer("calls", "")) assert.equal(m.text, "Unknown number", `${m.fall}: leere Gegenstelle`);
+});
+
+test("#8881 K4: ein Name mit Nummer als Gegenstelle bleibt in der Anrufliste bei 320 und 420 px innerhalb der Karte und bricht bei 320 px um", OPTIONS, async () => {
+  const gemessen = await zeigeNummer("calls", "Zahnarztpraxis Mustermann +49 211 5550142");
+  for (const m of gemessen) {
+    assert.ok(m.gefunden, `${m.fall}: die Gegenstelle fehlt`);
+    assert.ok(m.links >= m.karte.links - 1 && m.rechts <= m.karte.rechts + 1, `${m.fall}: der Text reicht von ${String(Math.round(m.links))} bis ${String(Math.round(m.rechts))} px, die Karte von ${String(Math.round(m.karte.links))} bis ${String(Math.round(m.karte.rechts))} px`);
+  }
+  const [schmal] = gemessen;
+  assert.ok(schmal.zeilen > 1, `${schmal.fall}: der Text steht auf ${String(schmal.zeilen)} Zeile statt umzubrechen`);
 });
 
 for (const [roh, erwartet] of [
