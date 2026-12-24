@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -32,8 +32,10 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: RENDER_ABGLEICH_SCHLUESSEL,
+  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
   RENDER_API_URL: "http://127.0.0.1:9",
+  STAGING_METRIK_URL: "https://metriken.example.invalid",
+  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
 });
 const GRUEN = {
   fehlerquoteProzent: 0.1,
@@ -142,7 +144,7 @@ const PROFILE = [
   ["grenzen", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 1800 }],
 ];
 const NUR_SCHWELLEN = PROFILE.filter(([art]) => !["ausfall", "grenzen"].includes(art));
-const ZUSAETZLICH = Object.freeze({ spitze: ["neukunden"], grenzen: ["grenze_gleichzeitig", "grenze_stunde", "grenze_ziel"] });
+const ZUSAETZLICH = Object.freeze({ spitze: ["neukunden"], grenzen: ["grenze_gleichzeitig", "grenze_stunde", "grenze_ziel", "grenze_minuten"] });
 
 for (const [art, profil] of PROFILE) {
   test(`A2-A4 Profil: Art ${art} gibt dem Szenario kunde eine feste Kundenrate je Minute im offenen Lastmodell`, async () => {
@@ -283,7 +285,15 @@ const NEUKUNDEN = 200;
 const NEUKUNDEN_START_S = 300;
 const GRENZ_KUNDEN = 3;
 const GRENZ_START_S = 300;
-const ANRUFE_JE_GRENZ_KUNDE = Object.freeze({ grenze_gleichzeitig: 2, grenze_stunde: 6, grenze_ziel: 3 });
+const JE_ANRUF_S = ANRUF_FRIST_S + LAUFENDES_EREIGNIS_WARTEN_S;
+const VORVERBRAUCH_S = 150;
+const MINUTEN_PRUEFUNG_S = 300;
+const ANRUFZEIT_JE_GRENZ_KUNDE_S = Object.freeze({
+  grenze_gleichzeitig: 2 * JE_ANRUF_S,
+  grenze_stunde: 6 * JE_ANRUF_S,
+  grenze_ziel: 3 * JE_ANRUF_S,
+  grenze_minuten: VORVERBRAUCH_S + MINUTEN_PRUEFUNG_S + 2 * LAUFENDES_EREIGNIS_WARTEN_S,
+});
 const PAUSEN_JE_GRENZ_KUNDE_S = 20;
 const K6_HOECHSTDAUER_OHNE_ANGABE = "10m";
 
@@ -380,7 +390,7 @@ test("H2 Workflow: die Frist fuer spitze reicht auch fuer die Neukunden-Welle: S
   assert.ok(fristFuer("spitze") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("spitze")} min fuer ${noetigS} s`);
 });
 
-for (const [szenario, anrufe] of Object.entries(ANRUFE_JE_GRENZ_KUNDE)) {
+for (const [szenario, anrufzeitS] of Object.entries(ANRUFZEIT_JE_GRENZ_KUNDE_S)) {
   test(`Profil grenzen: nach 5 Minuten gehen im Szenario ${szenario} 3 eigene Kunden je einmal ueber ihre Grenze`, async () => {
     const { options } = await treiberFuer("grenzen");
     const { [szenario]: grenze, ...andere } = options.scenarios;
@@ -392,13 +402,13 @@ for (const [szenario, anrufe] of Object.entries(ANRUFE_JE_GRENZ_KUNDE)) {
     assert.ok(typeof grenze.exec === "string" && Object.values(andere).every(({ exec }) => exec !== grenze.exec), "die Kunden ueber dieser Grenze haben eine eigene Funktion");
   });
 
-  test(`Profil grenzen: die Zeit eines Kunden in ${szenario} reicht fuer das Warten auf die Nummer und seine ${anrufe} Anrufe und passt in die Frist des Workflows`, async () => {
+  test(`Profil grenzen: die Zeit eines Kunden in ${szenario} reicht fuer das Warten auf die Nummer und ${anrufzeitS} s Anrufe und passt in die Frist des Workflows`, async () => {
     const { options } = await treiberFuer("grenzen");
     const { [szenario]: grenze } = options.scenarios;
     assert.ok(grenze, `grenzen hat das Szenario ${szenario}`);
     const hoechstensS = sekunden(grenze.maxDuration ?? K6_HOECHSTDAUER_OHNE_ANGABE);
     const nummerS = NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S);
-    const anrufeS = anrufe * (ANRUF_FRIST_S + LAUFENDES_EREIGNIS_WARTEN_S) + PAUSEN_JE_GRENZ_KUNDE_S;
+    const anrufeS = anrufzeitS + PAUSEN_JE_GRENZ_KUNDE_S;
     const noetigS = nummerS + anrufeS + UEBRIGE_ANFRAGEN_JE_KUNDE * UEBRIGE_ANFRAGE_BUDGET_S;
     assert.ok(hoechstensS >= noetigS, `k6 startet den Auslauf des Kunden nach ${hoechstensS} s, noetig sind ${noetigS} s`);
     const endeS = sekunden(grenze.startTime) + hoechstensS + sekunden(grenze.gracefulStop) + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;

@@ -57,6 +57,7 @@ type Entscheide<T> = (marker: Marker | undefined) => Entscheidung<T>;
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  schreiber?: Abhaengigkeiten["runner"];
 }
 
 const iso = (wert: string | Date | null | undefined): string | null => (wert instanceof Date ? wert.toISOString() : (wert ?? null));
@@ -122,9 +123,9 @@ interface AusfallSql {
   offeneAusfallZustand: (calls: unknown) => Promise<{ calls: unknown; outageAlerts: Marker[] }>;
 }
 
-export function macheAusfallSql({ runner }: Abhaengigkeiten): AusfallSql {
+export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten): AusfallSql {
   const inTransaktion = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
-    runner.withClient(async (client) => {
+    schreiber.withClient(async (client) => {
       await client.query("BEGIN");
       try {
         const ergebnis = await arbeit(client);

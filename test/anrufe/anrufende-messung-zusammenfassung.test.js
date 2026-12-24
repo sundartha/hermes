@@ -8,6 +8,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const MS_JE_S = 1000;
 const ZEITGRENZE_MS = 120_000;
@@ -50,7 +51,6 @@ const anrufMitTranskript = () =>
     to: "+4915112345678",
     answeredAt: vorSekunden(90),
     maxDurationS: 600,
-    summary: ZUSAMMENFASSUNG,
     transcript: [
       { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: vorSekunden(80) },
       { role: "user", text: "Donnerstag um zehn passt.", at: vorSekunden(70) },
@@ -80,8 +80,10 @@ async function beendeAnruf(t, env) {
 }
 
 test("Anrufende-Messung Zusammenfassung: werfende Messung laesst Zusammenfassung und Meldung des Anrufs wie ohne Sonde", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ohne = await beendeAnruf(t, {});
-  const mit = await beendeAnruf(t, SONDE_ENV);
+  const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
+  t.after(() => modell.close());
+  const ohne = await beendeAnruf(t, { ANTHROPIC_BASE_URL: modell.url });
+  const mit = await beendeAnruf(t, { ANTHROPIC_BASE_URL: modell.url, ...SONDE_ENV });
   assert.equal(ohne.meldungen.length, 1);
   assert.match(ohne.meldungen[0].body, new RegExp(ZUSAMMENFASSUNG));
   assert.doesNotMatch(ohne.log, /\[betriebsmessung\]/);

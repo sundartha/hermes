@@ -4,7 +4,6 @@ import {
   anrufSprechtextHatKlammer,
   endeZeitpunktFuer,
   makeElevenLabsOutbound,
-  mitAuftragsurteil,
 } from "./outbound.js";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
@@ -39,7 +38,6 @@ interface KontoPort {
 
 interface AnrufstartPort {
   makeElevenLabsOutbound: typeof makeElevenLabsOutbound;
-  mitAuftragsurteil: typeof mitAuftragsurteil;
   makeVorspannErzeuger: typeof makeVorspannErzeuger;
   callLocaleOf: typeof callLocaleOf;
   inboundElLocaleOf: typeof inboundElLocaleOf;
@@ -51,7 +49,6 @@ interface AnrufstartPort {
 const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, fetchPhoneNumber, probeAgentMaengel });
 const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   makeElevenLabsOutbound,
-  mitAuftragsurteil,
   makeVorspannErzeuger,
   callLocaleOf,
   inboundElLocaleOf,
