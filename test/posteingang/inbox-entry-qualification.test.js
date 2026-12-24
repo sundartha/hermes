@@ -5,7 +5,7 @@ import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { seedCall } from "../helpers.js";
 
 const AT = "2026-01-01T00:00:00Z";
-const ERWARTETE_FALLZAHL = 18;
+const ERWARTETE_FALLZAHL = 20;
 const caller = (text) => ({ role: "caller", text, at: AT });
 const agent = (text) => ({ role: "agent", text, at: AT });
 const GREETING = agent("Hallo, hier ist der KI-Assistent von Jonas Beispiel.");
@@ -54,6 +54,8 @@ const CASES = [
     ON,
     false,
   ],
+  ["Anruferzeile ohne Text zaehlt nicht und wirft nicht", inbound({ transcript: [{ role: "caller" }, caller("ok")] }), ON, false],
+  ["zwei Anruferzeilen nur aus Leerzeichen", inbound({ transcript: [caller(" ".repeat(5)), caller(" ".repeat(5))] }), ON, false],
 ];
 
 test("INBOX-P1-A: die Fall-Tabelle aus E-2 haelt vollstaendig", () => {
