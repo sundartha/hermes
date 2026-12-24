@@ -280,13 +280,16 @@ test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort
   });
 });
 
-test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("R7b-9: keine JSON-Antwort - die Zusammenfassung gilt als gescheitert: der Text des Modells wird nicht zur Zusammenfassung, kein Hinweis, das Transkript bleibt fuer den Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text("Der Tisch ist reserviert.")]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(t, srv, (stand) => anrufIn(stand).objectiveAchieved === "unclear");
-    assert.ok(!String((await anrufVon(srv)).summary ?? "").includes("Der Tisch ist reserviert."));
-    for (const h of await hinweise(srv)) assert.ok(!h.body.includes("Der Tisch ist reserviert."));
+    await srv.warteBis(t, () => anfragen.length >= 1 && srv.stdout.includes("[summary]"));
+    const call = await anrufVon(srv);
+    assert.ok(!String(call.summary ?? "").includes("Der Tisch ist reserviert."), "der Modelltext wird nicht zur Zusammenfassung");
+    for (const h of (await srv.leseSpeicher()).notifications) assert.ok(!String(h.body).includes("Der Tisch ist reserviert."), "der Modelltext steht in keinem Hinweis");
+    assert.equal((await hinweise(srv)).length, 0, "ohne brauchbare Zusammenfassung kein Hinweis");
+    assert.ok(call.transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
   });
 });
 

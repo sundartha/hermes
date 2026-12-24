@@ -58,6 +58,7 @@ export async function initAuf(instanz, sql, callId) {
 
 const NIE_SCHEITERN = 0;
 const ENDE_EREIGNIS = "call.hangup";
+const ZUSAMMENFASSUNG_DES_MODELLS = JSON.stringify({ summary: "Termin am Donnerstag um zehn Uhr besprochen.", actionItems: [] });
 const MANDANT = Object.freeze({ id: "tenant_kernwege", sub: "sub-kernwege", e164: "+4930555000341" });
 
 function adminAdresse(rollenAdresse) {
@@ -71,7 +72,7 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const anbieter = await starteAttrappeMitGespraechsende({ t });
-  const modell = await startCountingAnthropicMock({ failFirst: NIE_SCHEITERN });
+  const modell = await startCountingAnthropicMock({ failFirst: NIE_SCHEITERN, text: ZUSAMMENFASSUNG_DES_MODELLS });
   const env = {
     ANTHROPIC_BASE_URL: modell.url,
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT.id].join(","),
