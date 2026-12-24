@@ -298,6 +298,8 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
 
 1. Anlegen. Das zeigt nur den Plan und wendet nichts an:
    `render blueprints create --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
+   Die Blueprint-ID (`exs-...`) aus der Ausgabe notieren. `create` nur dieses eine
+   Mal ausfuehren.
 2. Den Plan lesen. Zeigt er einen neuen Dienst, eine neue Datenbank oder
    irgendeine Aenderung an einem bestehenden Dienst oder der Datenbank, nicht
    freigeben, sondern klaeren: `adopt` gleicht Bestehendes an die Datei an
@@ -317,11 +319,20 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
    kann gekappt werden. Einen Commit kann man dabei nicht waehlen, und welchen
    Render ausliefert, sagt die gelesene Doku nicht. Deshalb direkt vor der
    Freigabe pruefen: Die Spitze von `master` ist der Commit mit dem gruenen
-   Handstart-Lauf von `staging`. Sonst nicht freigeben.
-5. Danach mit `/healthz` pruefen, welcher Commit in der Produktion laeuft. Ist es
-   ein anderer als der gepruefte, gilt "Ablauf", Schritt 6 (Rollback).
+   Handstart-Lauf von `staging`. Sonst nicht freigeben. Ausserdem den Commit
+   notieren, den `/healthz` der Produktion jetzt meldet.
+5. `approve` wartet nicht, bis der Sync fertig ist. Erst im Render-Dashboard
+   abwarten, bis der Sync und ein davon ausgeloester Deploy fertig sind, dann
+   `/healthz` der Produktion lesen:
+   - Der in Schritt 4 notierte Commit: `Hermes` wurde nicht neu ausgeliefert,
+     nichts zu tun.
+   - Der in Staging gepruefte Commit: in Ordnung.
+   - Nur bei einem dritten Commit gilt "Ablauf", Schritt 6 (Rollback).
 
-Ein Plan, der nicht innerhalb von 24 Stunden freigegeben wird, verfaellt.
+Ein Plan, der nicht innerhalb von 24 Stunden freigegeben wird, verfaellt. Nach
+einem verfallenen oder nicht freigegebenen Plan `create` nicht wiederholen,
+sondern mit `render blueprints plan <Blueprint-ID>` einen neuen Plan holen und
+wieder ab Schritt 2 vorgehen.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
