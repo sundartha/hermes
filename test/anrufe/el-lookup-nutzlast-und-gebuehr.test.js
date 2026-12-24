@@ -360,3 +360,45 @@ test("EL-LOOKUP 3479-5d: laufender Anruf mit leerer Gespraechs-ID wird ohne conv
     assert.equal(exa.requests.length, 0);
   });
 });
+
+const SCHREIBEN_IN_VERBRAUCH = /^\s*INSERT\s+INTO\s+usage\b/i;
+const BUCHUNG_VERLOREN = "[nutzung] buchung verloren";
+const NICHT_BEHANDELT = "unhandledRejection";
+const verlustZeilen = (srv) => srv.stdout.split("\n").filter((zeile) => zeile.includes(BUCHUNG_VERLOREN));
+
+test("EL-LOOKUP 8827-1: scheitert die Gebuehrenbuchung im Gespraech, antwortet der Look-up trotzdem mit den Fakten, und genau eine Zeile nennt den Verlust mit Anruf und Mandant, ohne die Suchanfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await withLookupServer({}, async ({ srv, exa }) => {
+    await srv.stoeren.mitFehler(SCHREIBEN_IN_VERBRAUCH);
+
+    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
+
+    assert.equal(res.status, HTTP_OK, "der Angerufene bekommt seine Antwort, auch wenn die Buchung scheitert");
+    const antwort = await res.json();
+    assert.equal(antwort.status, "ok");
+    assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Fakt: ${antwort.answer}`);
+    assert.equal(exa.requests.length, 1);
+    await srv.stoeren.aufheben();
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0, "die gescheiterte Gebuehr steht nicht in der Datenbank");
+
+    await logBarrier(t, srv);
+    const zeilen = verlustZeilen(srv);
+    assert.equal(zeilen.length, 1, `genau eine Verlustzeile, war:\n${zeilen.join("\n")}`);
+    assert.ok(zeilen[0].trimStart().startsWith(BUCHUNG_VERLOREN), zeilen[0]);
+    for (const teil of [`mandant=${BOOTSTRAP_TENANT_ID}`, `anruf=${OWN_CALL_ID}`, "kante=addResearchFeeCostCents"])
+      assert.ok(zeilen[0].includes(teil), `Verlustzeile nennt ${teil}: ${zeilen[0]}`);
+    assert.ok(!srv.stdout.includes(QUERY), `kein Gespraechsinhalt im Protokoll:\n${srv.stdout}`);
+    assert.ok(!srv.stdout.includes(NICHT_BEHANDELT), `keine unbehandelte Ablehnung:\n${srv.stdout}`);
+  });
+});
+
+test("EL-LOOKUP 8827-4: gelingt die Gebuehrenbuchung, steht sie genau einmal in der Datenbank und keine Zeile meldet einen Verlust", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await withLookupServer({}, async ({ srv }) => {
+    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
+    assert.equal(res.status, HTTP_OK);
+    assert.equal((await res.json()).status, "ok");
+
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 1, "genau die eine Suchgebuehr, kein zweiter Versuch");
+    await logBarrier(t, srv);
+    assert.deepEqual(verlustZeilen(srv), []);
+  });
+});

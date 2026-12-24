@@ -79,7 +79,6 @@ const ZAEHLER = {
 };
 const STILLE_ZURUECK_SQL = `UPDATE call SET no_speech_streak = 0 WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
-const ABFRAGE_FEHLER = "[pg] Rueckfrage-Abfrage notieren fehlgeschlagen:";
 
 const LEBENSLAUF = {
   answered: {
@@ -426,13 +425,9 @@ function macheZaehlerSql({ einreihen, lese }) {
       await zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]);
     },
     noteConsultPoll: async (state, callId, nowMs = jetztMs()) => {
-      try {
-        const call = await lese(callId);
-        if (!call) return;
-        await zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]);
-      } catch (err) {
-        console.error(ABFRAGE_FEHLER, err.message);
-      }
+      const call = await lese(callId);
+      if (!call) return;
+      await zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]);
     },
   };
 }

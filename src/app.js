@@ -67,6 +67,7 @@ const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
+const INSTANZ_KOPF = "x-hermes-instanz";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 export const SECURITY_TXT_PATH = "/.well-known/security.txt";
 export const SECURITY_CONTACT = `mailto:${KONTAKT_ADRESSE}`;
@@ -76,6 +77,11 @@ export const SECURITY_TXT_BODY =
 const captureRawBody = (req, _res, buf) => {
   if (req.path.startsWith(VOICE_PATH_PREFIX) || req.path === STRIPE_WEBHOOK_PATH)
     Object.assign(req, { rawBody: buf });
+};
+
+const nenneInstanz = (instanz) => (_req, res, next) => {
+  if (instanz) res.set(INSTANZ_KOPF, instanz);
+  next();
 };
 
 const isClientError = (err) => err?.status >= HTTP_BAD_REQUEST && err.status < HTTP_SERVER_ERROR;
@@ -115,6 +121,7 @@ export function installGlobalMiddleware({
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
+  app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
 

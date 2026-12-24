@@ -67,6 +67,16 @@ Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## Art `grenzen`
+
+Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
+
+- zwei Instanzen und `SERVER_INSTANCES=2`
+- `MAX_CALLS_PER_HOUR`, `PER_TARGET_CALL_CAP`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in `render.yaml`. Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
+- `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
+- `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
+- am Ersatz `ERSATZ_FEHLERQUOTE=0`
+
 ## Teuerste Datenbankabfragen
 
 Jeder Staging-Lastlauf setzt vorher die Statistik von `pg_stat_statements` zurück und nennt nachher in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht auch der Lastlauf das Secret `STAGING_DATENBANK_URL` (siehe „Bestand anlegen“), mit derselben Rolle, die Hermes auf `staging-last` nutzt.
