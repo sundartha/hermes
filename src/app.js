@@ -80,7 +80,7 @@ const captureRawBody = (req, _res, buf) => {
 };
 
 const nenneInstanz = (instanz) => (_req, res, next) => {
-  if (instanz) res.set(INSTANZ_KOPF, instanz);
+  res.set(INSTANZ_KOPF, instanz);
   next();
 };
 
