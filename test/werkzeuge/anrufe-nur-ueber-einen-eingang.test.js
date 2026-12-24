@@ -149,8 +149,6 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/anrufe/webhook-idempotenz.ts",
 ];
 
-const REST_DES_SPRACHAGENTEN = ["src/llm/", "src/research/", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
-
 const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
 const ANRUFABSCHLUSS = "src/anrufe/anruf-abschluss.ts";
 
@@ -302,10 +300,9 @@ test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfu
   assert.deepEqual(vorbei, [], `Tests holen diese Namen aus ${EINGANG}; daran vorbei: ${vorbei.join(", ")}`);
 });
 
-test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe ohne den Rest des Sprachagenten nur Test-Zugänge und Fachlogik aus tools/bausteine.json", () => {
+test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe nur Test-Zugänge und Fachlogik aus tools/bausteine.json", () => {
   const erlaubt = [...testZugangsMuster(roh), ...fachlogikMuster(roh, ANRUFE)];
-  const zumRest = (pfad) => REST_DES_SPRACHAGENTEN.some((quelle) => pfad.startsWith(quelle));
-  const kanten = importZiele(["test/"]).filter(({ nach }) => bausteinVon(nach) === ANRUFE && !zumRest(nach));
+  const kanten = importZiele(["test/"]).filter(({ nach }) => bausteinVon(nach) === ANRUFE);
   assert.ok(kanten.some(({ nach }) => nach === EINGANG), `kein Test importiert ${EINGANG}, dann prüft dieser Test nichts`);
   const vorbei = kanten
     .filter(({ nach }) => !erlaubt.some((muster) => muster.test(nach)))
@@ -887,11 +884,11 @@ test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und lei
   assert.deepEqual(weiter, [], `${VORFALL_KOERPER} baut den Vorfall selbst; gefunden: ${weiter.join(", ")}`);
 });
 
-test("Anrufe-Eingang: quellen von anrufe nennt nur noch src/anrufe/ und den Rest des Sprachagenten", () => {
+test("Anrufe-Eingang: quellen von anrufe nennt nur src/anrufe/", () => {
   assert.deepEqual(
-    anrufe.quellen.toSorted(),
-    [ANRUFE_ORDNER, ...REST_DES_SPRACHAGENTEN].toSorted(),
-    "alle übrigen Anrufdateien gehören über den Ordner src/anrufe/ zu anrufe",
+    anrufe.quellen,
+    [ANRUFE_ORDNER],
+    "alle Anrufdateien gehören über den Ordner src/anrufe/ zu anrufe, Sprachmodell und Recherche gehören zu elevenlabs",
   );
   const falsch = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => bausteinVon(pfad) !== ANRUFE);
   assert.deepEqual(falsch, [], `diese Dateien gehören nicht zu anrufe: ${falsch.join(", ")}`);
