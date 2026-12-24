@@ -4,6 +4,7 @@ import { line, sendWithNotice, showResult } from "./widerruf-anzeige.js";
 
 const offer = document.querySelector("[data-widerruf-undo]");
 const button = offer.querySelector("button");
+const openedAddress = window.location.href;
 
 const LINES = Object.freeze({
   undone: ["widerrufUndone"],
@@ -17,8 +18,9 @@ function schluesselFromAddress() {
   return new URLSearchParams(hash.slice(1)).get("schluessel") ?? "";
 }
 
-function startOverForOtherLink() {
-  window.location.reload();
+function startOverForOtherLinkElseKeepKey() {
+  if (schluesselFromAddress()) window.location.reload();
+  else window.history.replaceState(window.history.state, "", openedAddress);
 }
 
 async function undo() {
@@ -29,5 +31,5 @@ async function undo() {
 }
 
 button.addEventListener("click", undo);
-window.addEventListener("hashchange", startOverForOtherLink);
+window.addEventListener("hashchange", startOverForOtherLinkElseKeepKey);
 wireSprachwahl();
