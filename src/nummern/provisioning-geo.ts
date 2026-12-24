@@ -1,9 +1,7 @@
 import { config } from "../config.ts";
 import { providerMicroCentsToBucketCents } from "../begriffe/abrechnung.ts";
-import { kauflandFuer } from "../store.js";
+import { kaufzeileFuer } from "../begriffe/rufnummern.ts";
 import { z } from "zod";
-
-const kauflandVon = kauflandFuer;
 
 const GEO_KONFIG = z.object({
   telephony: z.object({ telnyxConnectionId: z.string() }),
@@ -14,41 +12,20 @@ function geoKonfig(): z.infer<typeof GEO_KONFIG> {
   return GEO_KONFIG.parse(config);
 }
 
-const DEFAULT_PHONE_NUMBER_TYPE = "local";
-
-interface CountrySearchEntry {
-  connectionId?: string;
-  phoneNumberType?: string;
-}
-
 export interface ProviderPrice {
   currency: string;
   upfrontMicroCents?: number;
   monthlyMicroCents?: number;
 }
 
-const COUNTRY_SEARCH_PARAMS: Readonly<Record<string, CountrySearchEntry>> = Object.freeze({
-  AT: {},
-  AU: {},
-  CA: {},
-  CH: {},
-  ES: {},
-  FR: {},
-  GB: {},
-  IE: {},
-  IT: {},
-  US: {},
-});
-
 export function searchParamsForCountry(
   country: string | null | undefined,
-): { countryCode: string | undefined; connectionId: string; type: string } {
-  const countryCode = kauflandVon(country);
-  const entry = COUNTRY_SEARCH_PARAMS[countryCode];
+): { countryCode: string; connectionId: string; type: string } {
+  const zeile = kaufzeileFuer(country);
   return {
-    countryCode,
-    connectionId: entry?.connectionId ?? geoKonfig().telephony.telnyxConnectionId,
-    type: entry?.phoneNumberType ?? DEFAULT_PHONE_NUMBER_TYPE,
+    countryCode: zeile.land,
+    connectionId: geoKonfig().telephony.telnyxConnectionId,
+    type: zeile.nummernart,
   };
 }
 
