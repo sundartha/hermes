@@ -373,7 +373,7 @@ async function executeLookup({
 }): Promise<unknown> {
   const bereiche = speicherBereiche(store);
   const seq = await store.recordCallLookup(call.id, query);
-  await bookLookupSearchFee({ tenantId: call.tenantId });
+  await bookLookupSearchFee({ tenantId: call.tenantId, callId: call.id });
   const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
   await sucheKostenErfassen({ tenantId: call.tenantId, callId: call.id, kostenUsd: result.ok ? result.kostenUsd : null });

@@ -3,6 +3,7 @@ import { makeKeyedChainMutex } from "../../chain-mutex.ts";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import { fehlerText } from "../../utils/fehler-text.ts";
 import { normNum } from "../../begriffe/rufnummern.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
@@ -995,7 +996,9 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  await bereiche.rueckfrage.noteConsultPoll(call.id);
+  await bereiche.rueckfrage.noteConsultPoll(call.id).catch((fehler: unknown) => {
+    console.error("[consult] abfrage notieren fehlgeschlagen", `anruf=${call.id} mandant=${call.tenantId}`, fehlerText(fehler));
+  });
   const event = await consultDelivery.waitForEvent({
     callId: call.id,
     tenantId: call.tenantId,
