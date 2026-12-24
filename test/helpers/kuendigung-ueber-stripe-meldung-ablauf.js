@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import request from "../gemeinsam/testserver-anfrage.mjs";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -35,11 +36,13 @@ const STRIPE_BASIS = "https://api.stripe.test";
 const BREVO_BASIS = "https://api.brevo.com";
 const ABO_LISTE = "/v1/subscriptions";
 const LOKAL = "127.0.0.1";
+const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
 const HTTP_ANBIETER_WEG = 503;
-const VERSANDT_SQL = "SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'cancellation_mail_sent'";
+const OFFENE_KUNDENMAIL_SQL =
+  "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL";
 
 let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, warteBis, withStripeStub;
 
@@ -79,21 +82,22 @@ function brevoAntwort(stand, optionen) {
   return Response.json({}, { status: HTTP_CREATED });
 }
 
-function stripeAntwort(stand, { ziel, methode }) {
+function stripeAntwort(stand, { ziel, methode, optionen }) {
   if (methode === "GET" && ziel.pathname === ABO_LISTE) {
     const passt = ziel.searchParams.get("customer") === KUENDIGUNG.stripeKunde;
     return Response.json({ object: "list", data: passt ? stand.abos : [], has_more: false });
   }
+  if (methode !== "GET") stand.stripeSchreibzugriffe.push({ pfad: ziel.pathname, koerper: String(optionen.body ?? "") });
   return Response.json({}, { status: HTTP_NICHT_DA });
 }
 
 function anbieterAttrappe(abos) {
-  const stand = { abos, mails: [], brevoErreichbar: true };
+  const stand = { abos, mails: [], stripeSchreibzugriffe: [], brevoErreichbar: true };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
     if (ziel.origin === BREVO_BASIS) return brevoAntwort(stand, optionen);
-    if (ziel.origin === STRIPE_BASIS) return stripeAntwort(stand, { ziel, methode });
+    if (ziel.origin === STRIPE_BASIS) return stripeAntwort(stand, { ziel, methode, optionen });
     return Response.json({}, { status: HTTP_NICHT_DA });
   };
   return stand;
@@ -131,9 +135,12 @@ async function kundeAnlegen({ store, db, runner }, kopie) {
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUENDIGUNG.sub, email: KUENDIGUNG.mail });
   if (tenantId !== KUENDIGUNG.tenant) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KUENDIGUNG.tenant}`);
   await accounts.setStatus(KUENDIGUNG.tenant, "active");
+  const sitzung = await webAuth.makeSessions(runner).create({ sub: KUENDIGUNG.sub, tenantId: KUENDIGUNG.tenant, ttlSeconds: SITZUNG_DAUER_S });
+  return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(sitzung.id, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
 async function hermesStarten(t, { store, runner }, aenderungen) {
+  const laeufe = new Map();
   const app = express();
   installGlobalMiddleware({ app, config });
   const { zeitplaeneAnmelden } = await wireWebLogin({
@@ -147,13 +154,13 @@ async function hermesStarten(t, { store, runner }, aenderungen) {
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
-    zeitplan: { plane: async () => {} },
+    zeitplan: { plane: async (name, _intervallMs, { lauf }) => void laeufe.set(name, lauf) },
   });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden };
+  return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden, laeufe };
 }
 
 export function aboGeaendert(abo) {
@@ -172,10 +179,21 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
   await withStripeStub(anbieter.fetch, async () => {
     const pg = await makePgTestStore();
     const aenderungen = new EventEmitter();
-    await kundeAnlegen(pg, kopie);
+    const cookie = await kundeAnlegen(pg, kopie);
     const hermes = await hermesStarten(t, pg, aenderungen);
+    let angemeldet = null;
+    const kundenmailVersuch = async () => {
+      angemeldet ??= hermes.zeitplaeneAnmelden();
+      await angemeldet;
+      const versand = hermes.laeufe.get("kundenmail");
+      assert.ok(versand, `der Zeitplan kundenmail ist angemeldet; angemeldet sind: ${[...hermes.laeufe.keys()].join(", ")}`);
+      await versand();
+    };
+    await kundenmailVersuch();
     await lauf({
       ...pg,
+      cookie,
+      basis: hermes.basis,
       anbieter,
       sende: (ereignis) => signiertSenden({ basis: hermes.basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis),
       setzeAbos: (liste) => {
@@ -187,11 +205,13 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
       brevoIstZurueck: () => {
         anbieter.brevoErreichbar = true;
       },
-      nachversand: async () => {
-        await hermes.zeitplaeneAnmelden();
+      post: (pfad, body) => request("POST", `${hermes.basis}${pfad}`, { cookie, body }),
+      kundenmailVersuch,
+      kundenmailLauf: async () => {
+        await kundenmailVersuch();
         await warteBis(t, { quellen: [aenderungen] }, async () => {
-          const { rows } = await pg.db.query(VERSANDT_SQL, [KUENDIGUNG.tenant]);
-          return rows.length > 0;
+          const { rows } = await pg.db.query(OFFENE_KUNDENMAIL_SQL, [KUENDIGUNG.tenant]);
+          return rows.length === 0;
         });
       },
     });
