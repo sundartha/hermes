@@ -1,18 +1,22 @@
 export function kundenmailImSpeicher() {
-  const auftraege = new Map();
-  const vertragWartet = (aboKennung) => {
-    const vertrag = auftraege.get(`vertrag:${aboKennung}`);
-    return Boolean(vertrag && !vertrag.freigegeben);
-  };
+  const zeilen = [];
+  const vertragWartet = (aboKennung) =>
+    zeilen.some((zeile) => zeile.anlass === "vertrag" && zeile.aboKennung === aboKennung && !zeile.freigegeben);
   return {
     kundenmailVormerken: async (auftrag) => {
-      const schluessel = `${auftrag.anlass}:${auftrag.aboKennung}`;
-      if (auftraege.has(schluessel) || vertragWartet(auftrag.aboKennung)) return;
-      auftraege.set(schluessel, { daten: {}, ...auftrag, freigegeben: auftrag.freigeben === true });
+      const thema = auftrag.thema ?? auftrag.anlass;
+      const stand = auftrag.stand ?? "";
+      const desThemas = zeilen.filter((zeile) => zeile.thema === thema && zeile.aboKennung === auftrag.aboKennung);
+      const neueste = desThemas.at(-1);
+      const unveraendert = neueste && neueste.anlass === auftrag.anlass && neueste.stand === stand;
+      if (unveraendert || vertragWartet(auftrag.aboKennung)) return;
+      zeilen.push({ daten: {}, ...auftrag, thema, stand, folge: desThemas.length, freigegeben: auftrag.freigeben === true });
     },
     kundenmailFreigeben: async (freigabe) => {
-      const auftrag = auftraege.get(`${freigabe?.anlass}:${freigabe?.aboKennung}`);
-      if (auftrag && !auftrag.freigegeben) Object.assign(auftrag, { freigegeben: true, planSlug: freigabe.planSlug ?? auftrag.planSlug });
+      const auftrag = zeilen.find(
+        (zeile) => zeile.anlass === freigabe?.anlass && zeile.aboKennung === freigabe?.aboKennung && !zeile.freigegeben,
+      );
+      if (auftrag) Object.assign(auftrag, { freigegeben: true, planSlug: freigabe.planSlug ?? auftrag.planSlug });
     },
   };
 }
