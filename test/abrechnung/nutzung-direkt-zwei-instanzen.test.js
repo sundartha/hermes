@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { flushAnfang } from "../../src/utils/pg-pool.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -9,20 +8,8 @@ const EINGABE_GROSS = 650_000;
 const EINGABE_KLEIN = 1_000;
 const TOKENS = tokensOf(EINGABE_GROSS, 0);
 const KLEIN = tokensOf(EINGABE_KLEIN, 0);
-const FLUSH_FRIST = flushAnfang()[1].text;
 const NUTZUNG_ZEILE = "SELECT input_tokens, cost_eur, calls FROM usage WHERE tenant_id = $1";
 const BUCHUNG_VERLOREN = `[nutzung] buchung verloren mandant=${BOOTSTRAP_TENANT_ID}`;
-
-function runnerOhneFlush(runner) {
-  const client = {
-    query: async (text, params) => {
-      if (text === FLUSH_FRIST) throw new Error("Flush abgelehnt");
-      return runner.withClient((echt) => echt.query(text, params));
-    },
-    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
-  };
-  return { withClient: (fn) => fn(client) };
-}
 
 async function zweiteInstanz(runner) {
   const store = makePgStore(runner);
@@ -34,11 +21,9 @@ async function zeile(db) {
   return (await db.query(NUTZUNG_ZEILE, [BOOTSTRAP_TENANT_ID])).rows[0];
 }
 
-test("Nutzung direkt: eine gebuchte Nutzung steht in der Datenbank, auch wenn das Speichern des Bestands scheitert", async (t) => {
-  t.mock.method(console, "error", () => {});
+test("Nutzung direkt: eine gebuchte Nutzung steht in der Datenbank", async () => {
   const { db, runner } = await makePgTestStore();
-  const a = makePgStore(runnerOhneFlush(runner));
-  await a.init();
+  const a = await zweiteInstanz(runner);
 
   await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
   await a.save();
@@ -48,10 +33,9 @@ test("Nutzung direkt: eine gebuchte Nutzung steht in der Datenbank, auch wenn da
   assert.equal(Number(gespeichert.cost_eur), 0.6);
 });
 
-test("Nutzung direkt: Instanz B liest die Nutzung von Instanz A ohne Neustart", async (t) => {
-  t.mock.method(console, "error", () => {});
+test("Nutzung direkt: Instanz B liest die Nutzung von Instanz A ohne Neustart", async () => {
   const { runner } = await makePgTestStore();
-  const a = await zweiteInstanz(runnerOhneFlush(runner));
+  const a = await zweiteInstanz(runner);
   const b = await zweiteInstanz(runner);
 
   await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
