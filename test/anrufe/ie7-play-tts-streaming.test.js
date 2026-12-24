@@ -52,8 +52,8 @@ function zaehlenderStore() {
   const calls = [];
   return {
     calls,
-    recordTtsCharacters(chars, nowIso) {
-      calls.push({ chars, nowIso });
+    recordTtsCharacters(chars) {
+      calls.push({ chars });
       return null;
     },
   };

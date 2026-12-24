@@ -36,6 +36,7 @@ const TELNYX_KEY = "KEYtest-3365";
 const EL_KEY = "test-key-3365";
 const AUDIO_BYTES_PLAUSIBEL = 200_000;
 const AUDIO_BYTES_ZU_KURZ = 10;
+const SCHON_GEBUCHTE_ZEICHEN = 500;
 const UEBER_TELNYX = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const EN_STIMME = "cqPdIo76zSHFDcSZpFov";
 const OWNER_NAME_IM_STORE = "Jonas Beispiel";
@@ -159,8 +160,6 @@ function mitEigentuemer({ ownerName = OWNER_NAME_IM_STORE, privateNumber } = {})
   });
 }
 
-const ZYKLUS_ANKER_TAG = "1";
-
 function mitTtsVerbrauch(zeichen) {
   const jetzt = new Date();
   const zyklus = `${jetzt.getUTCFullYear()}-${String(jetzt.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -171,8 +170,8 @@ function mitTtsVerbrauch(zeichen) {
 }
 
 async function zeichenGebucht(srv) {
-  const { rows } = await srv.sql("SELECT characters FROM platform_tts_usage WHERE id = 1");
-  return Number(rows[0]?.characters ?? 0);
+  const { rows } = await srv.sql("SELECT kostenstelle_zeichen FROM platform_tts_usage WHERE id = 1");
+  return Number(rows[0]?.kostenstelle_zeichen ?? 0);
 }
 
 test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1x, danach TeXML, Logzeile bereit, Zeichen gebucht, keine Geheimnisse im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -194,7 +193,7 @@ test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1
     assert.ok(srv.stdout.includes(`[el-vorspann] bereit call=${callId}`), srv.stdout);
     assert.ok(srv.stdout.includes(`[el-outbound-weg] weg=telnyx_vorspann call=${callId}`), srv.stdout);
     assert.equal(call.costProfile, UEBER_TELNYX);
-    assert.equal(await zeichenGebucht(srv), text.length, "K4: die Vorspann-Zeichen stehen auf der Plattform-TTS-Quote");
+    assert.equal(await zeichenGebucht(srv), text.length, "die Kostenstelle steigt genau um die Laenge des an ElevenLabs gesendeten Textes");
     keineGeheimnisseIm(srv.stdout, call);
     assert.equal((await angenommen(srv, callId)).status, HTTP_OK);
     await srv.warteBis(t, () => srv.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}"`));
@@ -261,14 +260,24 @@ function keineGeheimnisseIm(log, call) {
 }
 
 test("3365-K4: haben alle Kunden zusammen im laufenden Zyklus schon 100.000 Zeichen verbraucht, wird trotzdem mit der ElevenLabs-Stimme erzeugt und gewaehlt", { timeout: ZEITGRENZE_MS }, async () => {
-  const env = { ...VORSPANN_AN, TTS_QUOTA_CYCLE_ANCHOR_DAY: ZYKLUS_ANKER_TAG };
-  await mitServer({ env, seed: mitTtsVerbrauch(100_000) }, async ({ srv, attrappe }) => {
+  await mitServer({ env: VORSPANN_AN, seed: mitTtsVerbrauch(100_000) }, async ({ srv, attrappe }) => {
     const antwort = await anrufStarten(srv);
     const koerper = await antwort.json();
     assert.equal(antwort.status, HTTP_OK, `der Verbrauch anderer Kunden darf keinen Anruf verhindern: ${JSON.stringify(koerper)}`);
     assert.equal(nach(attrappe, TTS_PFAD).length, EINMAL, "der erste Satz wird bei ElevenLabs erzeugt");
     assert.equal(nach(attrappe, CALL_CONTROL_PFAD).length, EINMAL, "bei Telnyx wird genau einmal gewaehlt");
     assert.ok(srv.stdout.includes(`[el-vorspann] bereit call=${koerper.callId}`), srv.stdout);
+  });
+});
+
+test("3365-K4: scheitert die Sprachanfrage bei ElevenLabs, bleibt die Kostenstelle der Zeichen unveraendert", { timeout: ZEITGRENZE_MS }, async () => {
+  await mitServer({ env: VORSPANN_AN, seed: mitEigentuemer(), ttsModus: TTS_MODUS.FEHLER }, async ({ srv, attrappe }) => {
+    await srv.sql("INSERT INTO platform_tts_usage (id, kostenstelle_zeichen) VALUES (1, $1)", [SCHON_GEBUCHTE_ZEICHEN]);
+    const antwort = await anrufStarten(srv);
+    await antwort.text();
+    assert.ok(nach(attrappe, TTS_PFAD).length > 0, "der erste Satz wurde bei ElevenLabs angefragt");
+    assert.equal(nach(attrappe, CALL_CONTROL_PFAD).length, 0, "ohne ersten Satz wird nicht gewaehlt");
+    assert.equal(await zeichenGebucht(srv), SCHON_GEBUCHTE_ZEICHEN, "eine gescheiterte Synthese kostet keine Zeichen");
   });
 });
 
