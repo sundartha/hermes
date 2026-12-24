@@ -260,3 +260,11 @@ test("Sprache: ein englisches Wort in der Zeile hebt den Befund auf", async () =
 test("Sprache: eine deutsche Zeile vor der ersten Gegenseitenzeile bleibt grün", async () => {
   await erwarteGruen(ausMit(agent("Ja, gern, guten Tag."), ...AUS_GESPRAECH));
 });
+
+test("Grenze: ein Gespräch, das nach 85 s von selbst mit completed endet, ist grün", async () => {
+  await erwarteGruen({ ende: { duration_s: 85 } });
+});
+
+test("Grenze: ein Gespräch, das erst nach 91 s mit completed endet, ist rot mit dauer", async () => {
+  await erwarteRot({ ende: { duration_s: 91 } }, "dauer");
+});
