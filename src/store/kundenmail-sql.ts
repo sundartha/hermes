@@ -1,0 +1,118 @@
+import { MS_PER_MINUTE } from "../utils/timer.ts";
+
+const RESERVIERUNG_MINUTEN = 5;
+const RESERVIERUNG_MS = RESERVIERUNG_MINUTEN * MS_PER_MINUTE;
+
+export interface KundenmailAuftrag {
+  anlass: string;
+  tenantId: string;
+  aboKennung: string;
+  sprache: "de" | "en";
+  planSlug: string | null;
+  vertragsschlussAt: Date;
+  freigeben: boolean;
+  jetzt: Date;
+}
+
+export interface OffeneKundenmail {
+  id: string;
+  anlass: string;
+  tenantId: string;
+  aboKennung: string;
+  sprache: "de" | "en";
+  planSlug: string | null;
+  vertragsschlussAt: Date;
+  empfaenger: string | null;
+  betreff: string | null;
+  text: string | null;
+}
+
+interface Zeile {
+  id: string | number;
+  anlass: string;
+  tenant_id: string;
+  abo_kennung: string;
+  sprache: "de" | "en";
+  plan_slug: string | null;
+  vertragsschluss_at: Date;
+  empfaenger: string | null;
+  betreff: string | null;
+  text: string | null;
+}
+
+interface Client {
+  query: (sql: string, werte: unknown[]) => Promise<{ rows: Zeile[] }>;
+}
+
+export interface KundenmailRunner {
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+}
+
+const VORMERKEN_SQL = `INSERT INTO kundenmail
+    (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7)
+  ON CONFLICT (anlass, abo_kennung) DO NOTHING`;
+const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
+  WHERE id = (
+    SELECT id FROM kundenmail
+    WHERE versendet_at IS NULL AND freigegeben_at IS NOT NULL AND zustellung_ab <= $1
+    ORDER BY zustellung_ab, id FOR UPDATE SKIP LOCKED LIMIT 1
+  ) RETURNING *`;
+const FESTSCHREIBEN_SQL =
+  "UPDATE kundenmail SET empfaenger = $2, betreff = $3, text = $4 WHERE id = $1 AND text IS NULL";
+const VERSENDET_SQL = "UPDATE kundenmail SET versendet_at = $2, anbieter_kennung = $3 WHERE id = $1";
+const LOESCHEN_SQL = `DELETE FROM kundenmail
+  WHERE angelegt_at < date_trunc('year', $1::timestamptz, 'Europe/Berlin') - interval '6 years'`;
+
+export interface Festgeschrieben {
+  empfaenger: string;
+  betreff: string;
+  text: string;
+}
+
+export interface KundenmailAblage {
+  vormerken: (auftrag: KundenmailAuftrag) => Promise<void>;
+  naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
+  festschreiben: (id: string, inhalt: Festgeschrieben) => Promise<void>;
+  alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
+  abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
+}
+
+function alsOffene(zeile: Zeile): OffeneKundenmail {
+  return {
+    id: String(zeile.id),
+    anlass: zeile.anlass,
+    tenantId: zeile.tenant_id,
+    aboKennung: zeile.abo_kennung,
+    sprache: zeile.sprache,
+    planSlug: zeile.plan_slug,
+    vertragsschlussAt: zeile.vertragsschluss_at,
+    empfaenger: zeile.empfaenger,
+    betreff: zeile.betreff,
+    text: zeile.text,
+  };
+}
+
+export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage {
+  return {
+    async vormerken(auftrag) {
+      const { anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, freigeben, jetzt } = auftrag;
+      const werte = [anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, jetzt, freigeben ? jetzt : null];
+      await runner.withClient((client) => client.query(VORMERKEN_SQL, werte));
+    },
+    async naechsteOffene(jetzt) {
+      const bis = new Date(jetzt.getTime() + RESERVIERUNG_MS);
+      const { rows } = await runner.withClient((client) => client.query(RESERVIEREN_SQL, [jetzt, bis]));
+      return rows[0] ? alsOffene(rows[0]) : null;
+    },
+    async festschreiben(id, { empfaenger, betreff, text }) {
+      await runner.withClient((client) => client.query(FESTSCHREIBEN_SQL, [id, empfaenger, betreff, text]));
+    },
+    async alsVersendetMerken(id, jetzt, anbieterKennung) {
+      await runner.withClient((client) => client.query(VERSENDET_SQL, [id, jetzt, anbieterKennung]));
+    },
+    async abgelaufeneLoeschen(jetzt) {
+      await runner.withClient((client) => client.query(LOESCHEN_SQL, [jetzt]));
+    },
+  };
+}

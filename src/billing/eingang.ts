@@ -49,6 +49,7 @@ export {
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 export { mountWiderruf } from "./widerruf.ts";
+export { kundenmailLauf } from "./kundenmail-lauf.ts";
 export {
   anrufFuehrtTelnyxSip,
   elBelegBetrag,

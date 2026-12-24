@@ -12,11 +12,13 @@ import {
 } from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
+import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
 
 const HTTP_OK = 200;
 
 function storeOn(s, { ensureTenantCalls = [] } = {}) {
   return {
+    ...kundenmailImSpeicher(),
     setKycLevel: (t, l) => setKycLevel(s, t, l),
     tenantSubscription: (t) => tenantSubscription(s, t),
     setProfile: async () => ({ changed: [] }),
