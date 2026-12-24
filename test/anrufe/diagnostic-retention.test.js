@@ -175,7 +175,6 @@ function makeFakeStore(call) {
     purged,
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: () => {},
     purgeTranscript: (id) => purged.push(id),
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

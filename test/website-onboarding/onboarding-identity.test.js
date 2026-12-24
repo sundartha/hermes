@@ -29,7 +29,6 @@ function onboardConfig(overrides = {}) {
 function zustandsSpeicher(state) {
   return {
     load: () => state,
-    save: () => {},
     withStoreLock: (fn) => Promise.resolve().then(fn),
     mandantZuAnmeldung: async (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
   };

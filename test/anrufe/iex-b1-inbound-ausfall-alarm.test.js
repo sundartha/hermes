@@ -209,7 +209,6 @@ async function makeFinishStore(state, spies) {
     load: () => state,
     withStoreLock: (fn) => Promise.resolve().then(fn),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: (...args) => spies.notifications.push(args),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

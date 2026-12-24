@@ -9,7 +9,6 @@ function makeFakeStore(notifyCapture) {
   return {
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

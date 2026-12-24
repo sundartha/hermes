@@ -81,7 +81,6 @@ function makeHarness({ call, summarizeCall, settings = ON, omitQualifier = false
     protokoll,
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: () => {},
     purgeTranscript: (id) => protokoll.push(`purge:${id}`),
     tenantContext: () => ({ settings: { agentName: "Hermes", ...settings } }),

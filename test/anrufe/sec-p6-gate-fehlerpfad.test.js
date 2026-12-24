@@ -78,7 +78,6 @@ function kettenStore(overrides = {}) {
     beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
     recordCostProfile: () => {},
     recordCallControlId: async () => {},
-    save: () => {},
     ...overrides,
   };
 }
@@ -228,7 +227,6 @@ const NICHT_KETTEN_QUELLEN = Object.freeze([
   "activeCallsFor",
   "recordCostProfile",
   "recordCallControlId",
-  "save",
 ]);
 
 async function postMitWerfenderQuelle(quelle, variante) {

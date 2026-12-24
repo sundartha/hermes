@@ -63,7 +63,7 @@ test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite-Cache-Pfad und ende
 
 test("Scheitert der Build, steht die Fehlerausgabe von astro in der Fehlermeldung und der Arbeitsordner ist weg", () => {
   assert.throws(
-    () => buildSite(".cache-test-fehler-", "dist", ["--config", "gibt-es-nicht.mjs"]),
+    () => buildSite(".cache-test-fehler-", "dist", { extraArgs: ["--config", "gibt-es-nicht.mjs"] }),
     /gibt-es-nicht/,
   );
   assert.deepEqual(
