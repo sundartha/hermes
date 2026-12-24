@@ -58,9 +58,9 @@ test("Auflegen: cancel_call ohne structuredContent beendet alle offenen Probe-An
   );
 });
 
-test("Anruf: hartes Auflegen nach 60 s klappt mit der echten Antwort von cancel_call", async () => {
+test("Anruf: hartes Auflegen nach 90 s klappt mit der echten Antwort von cancel_call", async () => {
   const { anrufer, abgebrochen } = anruferMitEchtenAntworten();
   const messung = await anrufer.anrufen({ ziel: ZIEL });
-  assert.deepEqual(abgebrochen, [{ id: "c1", zeit: JETZT + 60000 }]);
+  assert.deepEqual(abgebrochen, [{ id: "c1", zeit: JETZT + 90000 }]);
   assert.equal(messung.status, "cancelled");
 });

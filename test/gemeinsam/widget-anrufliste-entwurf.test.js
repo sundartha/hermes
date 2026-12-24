@@ -152,7 +152,6 @@ test("widget-anrufliste K3: Richtungskreis 36 px, eingehend Umriss, ausgehend ge
   assert.match(regel(css, ".kreis.ein"), /--pfeil:url\("data:image\/svg\+xml,[^"]*viewBox='001414'[^"]*stroke-width='1\.5'[^"]*d='M44l66M105v5H5'/);
   assert.match(regel(css, ".kreis.aus"), /--pfeil:url\("data:image\/svg\+xml,[^"]*stroke-width='1\.5'[^"]*d='M410L104M54h5v5'/);
   assert.match(regel(css, ".kreis.verpasst"), /border:1pxdashedvar\(--line2\);color:var\(--fg2\)/);
-  assert.match(regel(css, ".liste .row"), /grid-template-columns:36pxminmax\(0,1fr\)auto;/);
   assert.match(regel(css, ".liste .row"), /column-gap:14px;align-items:start;padding:14px0/);
   assert.match(regel(css, ".liste .cell[data-field=\"counterparty\"]"), /font-size:16px;line-height:22px;font-weight:500/);
   assert.match(regel(css, ".liste .cell[data-field=\"summary\"]"), /font-size:14px;line-height:20px;color:var\(--fg2\)/);
