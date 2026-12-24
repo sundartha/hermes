@@ -23,6 +23,8 @@ import {
   hasCardOnFile,
 } from "../../billing/eingang.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
+import { widerrufZustimmung } from "../../i18n/widerruf-zustimmung-text.ts";
+import { jetztDatum } from "../../utils/zeitquelle.ts";
 import { nummerStatusText } from "../../i18n/nummer-status-text.ts";
 import {
   publicCall,
@@ -81,16 +83,21 @@ function returnSuccessUrl(publicUrl, planSlug) {
   return `${base}&plan=${planSlug}`;
 }
 
-function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }) {
-  const successUrl = returnSuccessUrl(config.server.publicUrl, planSlug);
-  const cancelUrl = `${config.server.publicUrl}${CHECKOUT_RETURN.CARD_CANCELED}`;
+function seitenOberflaeche(config, planSlug) {
+  return {
+    art: "seite",
+    successUrl: returnSuccessUrl(config.server.publicUrl, planSlug),
+    cancelUrl: `${config.server.publicUrl}${CHECKOUT_RETURN.CARD_CANCELED}`,
+  };
+}
+
+function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale, oberflaeche }) {
   return billing.createSubscriptionCheckoutSession({
     tenantRef: tenant,
     customerId,
     priceId,
     planSlug,
-    successUrl,
-    cancelUrl,
+    oberflaeche: oberflaeche ?? seitenOberflaeche(config, planSlug),
     einrichtungPriceId: config.billing.stripeNumberSetupPriceId,
     locale,
   });
@@ -128,6 +135,7 @@ const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
   sprache: z.unknown(),
+  zustimmung: z.object({ fassung: z.string() }).nullable().catch(null),
 });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
@@ -161,6 +169,7 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
     status: req.tenant.status,
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
+    zustimmung: widerrufZustimmung(seitenSprache(abfrage.sprache)),
   });
 }
 
@@ -299,6 +308,43 @@ async function starteSetupCheckout({ bereiche, billing, config, store, audit }, 
   res.json({ url: session.url });
 }
 
+async function starteEigeneKasse({ billing, config, store, audit }, req, res) {
+  if (!requirePublicUrl(res, config)) return;
+  const tenant = req.tenant.tenantId;
+  const { plan: planSlug, sprache, zustimmung } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
+  const locale = seitenSprache(sprache);
+  if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
+  if (!zustimmung) return res.status(HTTP_BAD_REQUEST).json({ error: "consent_required" });
+  const aktuell = widerrufZustimmung(locale);
+  if (zustimmung.fassung !== aktuell.fassung) {
+    return res.status(HTTP_CONFLICT).json({ error: "consent_outdated", zustimmung: aktuell });
+  }
+  const publishableKey = config.billing.stripePublishableKey;
+  if (!publishableKey) return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "publishable_key_unconfigured" });
+  if (await hasActiveSubscription(store, tenant)) {
+    const { zustand } = (await store.aboGelesen(tenant)).abo;
+    return res.status(HTTP_CONFLICT).json({ error: "subscription_exists", zustand });
+  }
+  const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
+  if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
+  const { priceId } = voraussetzungen;
+  const oberflaeche = {
+    art: "elements",
+    returnUrl: returnSuccessUrl(config.server.publicUrl, planSlug),
+    zustimmung: { wortlaut: aktuell.text, am: jetztDatum().toISOString() },
+  };
+  const neu = await neueCheckoutSitzung(
+    { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
+    (customerId) =>
+      createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale, oberflaeche }),
+  );
+  if (neu.bezahlt) return res.status(HTTP_CONFLICT).json({ error: "subscription_exists" });
+  const { session, healed } = neu;
+  if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
+  audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=elements`);
+  res.json({ clientSecret: session.clientSecret, publishableKey });
+}
+
 async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
   const tenant = req.tenant.tenantId;
   const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
@@ -365,6 +411,15 @@ export function makeSelfServiceRoutes({
     webAuthPendingMw,
     asyncBilling(
       (req, res) => starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res),
+      billingUnavailable,
+    ),
+  );
+
+  router.post(
+    "/api/self-service/billing/checkout-session",
+    webAuthPendingMw,
+    asyncBilling(
+      (req, res) => starteEigeneKasse({ billing, config, store, audit }, req, res),
       billingUnavailable,
     ),
   );

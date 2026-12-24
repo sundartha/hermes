@@ -42,6 +42,7 @@ interface StripeAntwort extends FehlerKoerper {
   data?: unknown;
   has_more?: unknown;
   url?: string;
+  client_secret?: string;
   unit_amount?: unknown;
   currency?: unknown;
   metadata?: { plan_slug?: string } | null;
@@ -198,6 +199,10 @@ function setzeAblauf(body: URLSearchParams, ablauf: PortalAblauf, returnUrl: str
   body.set("flow_data[after_completion][redirect][return_url]", returnUrl);
 }
 
+export type CheckoutOberflaeche =
+  | { art: "seite"; successUrl: string; cancelUrl: string }
+  | { art: "elements"; returnUrl: string; zustimmung: { wortlaut: string; am: string } };
+
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
@@ -218,8 +223,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId,
     priceId,
     planSlug,
-    successUrl,
-    cancelUrl,
+    oberflaeche,
     einrichtungPriceId,
     locale,
   }: {
@@ -227,28 +231,34 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId: string;
     priceId: string;
     planSlug: string;
-    successUrl: string;
-    cancelUrl: string;
+    oberflaeche: CheckoutOberflaeche;
     einrichtungPriceId?: string | undefined;
     locale?: "de" | "en" | undefined;
   }) {
     const body = new URLSearchParams({
       mode: CHECKOUT_SUBSCRIPTION_MODE,
       customer: customerId,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
       "line_items[0][price]": priceId,
       "line_items[0][quantity]": "1",
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
-      "consent_collection[terms_of_service]": CONSENT_REQUIRED,
-      "custom_text[terms_of_service_acceptance][message]": widerrufZustimmungText(locale ?? "en"),
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
       billing_address_collection: BILLING_ADDRESS_REQUIRED,
       "customer_update[address]": CUSTOMER_UPDATE_AUTO,
       "customer_update[name]": CUSTOMER_UPDATE_AUTO,
       "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
+    if (oberflaeche.art === "seite") {
+      body.set("success_url", oberflaeche.successUrl);
+      body.set("cancel_url", oberflaeche.cancelUrl);
+      body.set("consent_collection[terms_of_service]", CONSENT_REQUIRED);
+      body.set("custom_text[terms_of_service_acceptance][message]", widerrufZustimmungText(locale ?? "en"));
+    } else {
+      body.set("ui_mode", "elements");
+      body.set("return_url", oberflaeche.returnUrl);
+      body.set("metadata[zustimmung_wortlaut]", oberflaeche.zustimmung.wortlaut);
+      body.set("metadata[zustimmung_am]", oberflaeche.zustimmung.am);
+    }
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");
@@ -268,6 +278,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
     await assertOkWithDetail(res, "createSubscriptionCheckoutSession");
     const json = await leseJsonKoerper(res);
+    if (oberflaeche.art === "elements") return { url: json.url, sessionId: json.id, clientSecret: json.client_secret };
     return { url: json.url, sessionId: json.id };
   },
 
