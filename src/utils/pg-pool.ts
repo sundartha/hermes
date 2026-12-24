@@ -4,7 +4,6 @@ export const POOL_GRENZEN = Object.freeze({
   maxWarteschlange: 8,
   connectionTimeoutMillis: 10_000,
   statementTimeoutMs: 30_000,
-  flushStatementTimeoutMs: 120_000,
   startStatementTimeoutMs: 300_000,
   datenbankBudget: 80,
   instanzen: 2,
@@ -79,16 +78,6 @@ export function ueberwacheClients(pool: PoolHoerer, name: string): void {
     if (meldung) client.removeListener("error", meldung);
     hoerer.delete(client);
   });
-}
-
-export function flushAnfang(): Anweisung[] {
-  return [
-    { text: "BEGIN", params: [] },
-    {
-      text: `SELECT set_config('statement_timeout', $1, true)`,
-      params: [String(POOL_GRENZEN.flushStatementTimeoutMs)],
-    },
-  ];
 }
 
 function sitzungsFrist(millisekunden: number): Anweisung {

@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
+import { startFrist } from "../utils/pg-pool.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER, TENANT_STATUS } from "../begriffe/mandant.ts";
@@ -1152,10 +1152,8 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
 }
 
 async function neueKundenAnlegen(client, mandanten, anleger) {
-  const [beginn, frist] = flushAnfang();
-  await client.query(beginn.text);
+  await client.query("BEGIN");
   try {
-    await client.query(frist.text, frist.params);
     await anleger.anlegen(client, mandanten.filter(({ id }) => id !== BOOTSTRAP_TENANT_ID));
     await client.query("COMMIT");
   } catch (err) {
