@@ -488,6 +488,10 @@ const LOESCHFRIST_FAELLE = [
   { gesperrtSeit: "2025-13-45T00:00:00Z", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "kein gültiger Kalendertag" },
   { gesperrtSeit: "", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "leer" },
   { gesperrtSeit: null, jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "nie gesperrt" },
+  { gesperrtSeit: "2025-12-24T10:00:00Z", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "ohne Millisekunden, so schreibt Hermes den Sperrbeginn nicht" },
+  { gesperrtSeit: "2025-12-24T10:00:00.000+00:00", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "mit Zeitzonen-Abstand statt Z, so schreibt Hermes den Sperrbeginn nicht" },
+  { gesperrtSeit: "2025-12-24", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "nur ein Datum ohne Uhrzeit" },
+  { gesperrtSeit: "1", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "eine bloße Zahl ist kein Zeitpunkt, auch wenn JavaScript daraus das Jahr 2001 liest" },
 ];
 
 for (const fall of LOESCHFRIST_FAELLE) {
