@@ -13,7 +13,7 @@ function markLangButtons(lang) {
   }
 }
 
-export function wireSprachwahl(onChange) {
+export function wireSprachwahl(onChange = () => {}) {
   const apply = (lang) => {
     document.documentElement.lang = lang;
     applyStaticTranslations(document, lang);

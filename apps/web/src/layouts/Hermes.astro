@@ -16,11 +16,14 @@ import { CANCEL_URL, LOGIN_URL } from "../lib/routes.js";
 import { homeHref } from "../lib/home-anchors.js";
 import { LEGAL_CONTENT } from "../lib/legal-content.js";
 import { LEGAL_DOCUMENTS, legalFooterLinks } from "../lib/legal.js";
+import { t } from "../lib/i18n.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../lib/subscribe.js";
 import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
+import BiText from "../components/site/BiText.astro";
+import Sprachknoepfe from "../components/site/Sprachknoepfe.astro";
 
-const { title, description, lang = "de", noindex = false } = Astro.props;
+const { title, titleKey, description, lang = "de", noindex = false, zweisprachig = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const CONTACT = "kontakt@sundartha.com";
 const YEAR = new Date().getFullYear();
@@ -30,46 +33,11 @@ const YEAR = new Date().getFullYear();
 // englisches Fussband, deutsche Seiten deutsche. Die Rechtslinks zeigen auf die
 // Fassung in dieser Sprache (lib/legal.js, sonst die verbindliche deutsche); der
 // Kuendigungs-Wortlaut kommt aus den benannten Konstanten (lib/subscribe.js, § 312k BGB).
+// Mit `zweisprachig` tragen die Texte zusaetzlich ihren Woerterbuch-Schluessel und das
+// Fussband die EN/DE-Knoepfe; umgeschaltet wird im Skript der Seite (scripts/sprachwahl.js).
 const en = lang === "en";
-const T = en
-  ? {
-      idea: "The idea",
-      uses: "Use cases",
-      pricing: "Pricing",
-      start: "Get started",
-      logIn: "Log in",
-      getNumber: "Get a number",
-      menuOpen: "Open menu",
-      menuClose: "Close menu",
-      navAria: "Main",
-      footAria: "Footer",
-      homeAria: "Hermes by Sundartha — Home",
-      otherLang: "Deutsch",
-      skip: "Skip to content",
-      contact: "Contact",
-      cookies: "Cookie settings",
-      cancel: CANCEL_BUTTON_LABEL_EN,
-      legal: { privacy: "Privacy", imprint: "Imprint", terms: "Terms" },
-    }
-  : {
-      idea: "Die Idee",
-      uses: "Anwendungsfälle",
-      pricing: "Preise",
-      start: "Loslegen",
-      logIn: "Anmelden",
-      getNumber: "Nummer holen",
-      menuOpen: "Menü öffnen",
-      menuClose: "Menü schließen",
-      navAria: "Hauptnavigation",
-      footAria: "Fußnavigation",
-      homeAria: "Hermes by Sundartha — Startseite",
-      otherLang: "English",
-      skip: "Zum Inhalt springen",
-      contact: "Kontakt",
-      cookies: "Cookie-Einstellungen",
-      cancel: CANCEL_BUTTON_LABEL,
-      legal: { privacy: "Datenschutz", imprint: "Impressum", terms: "AGB" },
-    };
+const key = (name) => (zweisprachig ? name : undefined);
+const attrKeys = (pairs) => (zweisprachig ? pairs : undefined);
 
 // Ziele der Leiste: die Sektionen der neuen Startseite (Canvas v64). Idee und Preise
 // ueber lib/home-anchors.js (dieselben Ziele wie die Weichen /so-funktionierts und
@@ -82,26 +50,28 @@ const HOME = {
   setup: "/#setup",
 };
 const nav = [
-  { href: HOME.idea, label: T.idea },
-  { href: HOME.uses, label: T.uses },
-  { href: HOME.pricing, label: T.pricing },
-  { href: HOME.setup, label: T.start },
+  { href: HOME.idea, key: "navIdea" },
+  { href: HOME.uses, key: "navUses" },
+  { href: HOME.pricing, key: "navPricing" },
+  { href: HOME.setup, key: "navSetup" },
 ];
 
 // Fussband wie auf der Startseite: Impressum, Datenschutz, AGB, Kuendigen, Kontakt,
 // Support. § 312k BGB: der Kuendigungs-Link steht im Fussband JEDER Unterseite und
 // fuehrt direkt zur Kuendigung im Kundenbereich (CANCEL_URL, Owner 2026-10-01).
-const legalBySlug = Object.fromEntries(
-  legalFooterLinks(LEGAL_CONTENT, lang).map((link) => [link.slug, link.href]),
-);
+const legalHrefs = (language) =>
+  Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, language).map((link) => [link.slug, link.href]));
+const hrefs = legalHrefs(lang);
+const bothHrefs = zweisprachig ? { de: legalHrefs("de"), en: legalHrefs("en") } : undefined;
 const here = Astro.url.pathname.replace(/\/$/, "") || "/";
 const current = (href) => (href === here ? "page" : undefined);
 const otherLang = en ? "de" : "en";
 const counterpart = LEGAL_DOCUMENTS.find((doc) => doc.paths[lang] === here)?.paths[otherLang];
 const legal = ["imprint", "privacy", "terms"].map((slug) => ({
   slug,
-  href: legalBySlug[slug],
-  label: T.legal[slug],
+  href: hrefs[slug],
+  hrefDe: bothHrefs?.de[slug],
+  hrefEn: bothHrefs?.en[slug],
 }));
 ---
 
@@ -111,7 +81,7 @@ const legal = ["imprint", "privacy", "terms"].map((slug) => ({
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#15130F" />
-    <title>{title}</title>
+    <title data-i18n={titleKey}>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
@@ -127,11 +97,11 @@ const legal = ["imprint", "privacy", "terms"].map((slug) => ({
     <meta name="twitter:card" content="summary" />
   </head>
   <body class="sub">
-    <a class="skip" href="#main">{T.skip}</a>
+    <a class="skip" href="#main" data-i18n={key("skip")}>{t("skip", lang)}</a>
 
     <header class="sub-head">
-      <nav class="wrap nav" aria-label={T.navAria}>
-        <a class="nbrand" href="/" aria-label={T.homeAria}>
+      <nav class="wrap nav" aria-label={t("navMain", lang)} data-i18n-attr={attrKeys("aria-label:navMain")}>
+        <a class="nbrand" href="/" aria-label={t("homeAria", lang)} data-i18n-attr={attrKeys("aria-label:homeAria")}>
           <picture>
             <source srcset="/assets/home/wing-128.webp" type="image/webp" />
             <img src="/assets/hermes-wing.png" alt="" width="40" height="40" />
@@ -142,20 +112,21 @@ const legal = ["imprint", "privacy", "terms"].map((slug) => ({
           </span>
         </a>
         <div class="navlinks">
-          {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+          {nav.map((item) => <a href={item.href} data-i18n={key(item.key)}>{t(item.key, lang)}</a>)}
         </div>
         <div class="navact">
-          <a class="navlogin" href={LOGIN_URL}>{T.logIn}</a>
-          <a class="btn b-ghost nav-cta" href={HOME.pricing}>{T.getNumber}</a>
+          <a class="navlogin" href={LOGIN_URL} data-i18n={key("login")}>{t("login", lang)}</a>
+          <a class="btn b-ghost nav-cta" href={HOME.pricing} data-i18n={key("getNumber")}>{t("getNumber", lang)}</a>
           <button
             class="navmenu"
             type="button"
             aria-controls="sub-menu"
             aria-expanded="false"
-            aria-label={T.menuOpen}
+            aria-label={t("openMenu", lang)}
             data-nav-toggle
-            data-label-open={T.menuOpen}
-            data-label-close={T.menuClose}
+            data-label-open={t("openMenu", lang)}
+            data-label-close={t("closeMenu", lang)}
+            data-i18n-attr={attrKeys("aria-label:openMenu;data-label-open:openMenu;data-label-close:closeMenu")}
           >
             <svg class="ic-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"></path></svg>
             <svg class="ic-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
@@ -163,8 +134,8 @@ const legal = ["imprint", "privacy", "terms"].map((slug) => ({
         </div>
       </nav>
       <div id="sub-menu" class="msheet" hidden>
-        {nav.map((item) => <a href={item.href}>{item.label}</a>)}
-        <a href={LOGIN_URL}>{T.logIn}</a>
+        {nav.map((item) => <a href={item.href} data-i18n={key(item.key)}>{t(item.key, lang)}</a>)}
+        <a href={LOGIN_URL} data-i18n={key("login")}>{t("login", lang)}</a>
       </div>
       <div class="wrap sub-hero">
         <div class="col">
@@ -191,25 +162,36 @@ const legal = ["imprint", "privacy", "terms"].map((slug) => ({
             </picture>
             <span>Hermes <i>by Sundartha</i></span>
           </a>
-          <nav class="flinks" aria-label={T.footAria}>
-            <a class="fopt" href={HOME.pricing}>{T.pricing}</a>
-            <a class="fopt" href={HOME.setup}>{T.start}</a>
+          <nav class="flinks" aria-label={t("navFooter", lang)} data-i18n-attr={attrKeys("aria-label:navFooter")}>
+            <a class="fopt" href={HOME.pricing} data-i18n={key("navPricing")}>{t("navPricing", lang)}</a>
+            <a class="fopt" href={HOME.setup} data-i18n={key("navSetup")}>{t("navSetup", lang)}</a>
             {legal.map((item) => (
-              <a class={`f-${item.slug}`} href={item.href} aria-current={current(item.href)}>{item.label}</a>
+              <a
+                class={`f-${item.slug}`}
+                href={item.href}
+                data-href-de={item.hrefDe}
+                data-href-en={item.hrefEn}
+                data-i18n={key(item.slug)}
+                aria-current={current(item.href)}>{t(item.slug, lang)}</a>
             ))}
             {counterpart && (
-              <a class="f-lang" href={counterpart} hreflang={otherLang} lang={otherLang}>{T.otherLang}</a>
+              <a class="f-lang" href={counterpart} hreflang={otherLang} lang={otherLang}>{en ? "Deutsch" : "English"}</a>
             )}
-            <a class="f-cancel" href={CANCEL_URL}>{T.cancel}</a>
-            <a class="f-contact" href={`mailto:${CONTACT}`}>{T.contact}</a>
+            <a class="f-cancel" href={CANCEL_URL}>
+              {zweisprachig ? (
+                <BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} />
+              ) : en ? CANCEL_BUTTON_LABEL_EN : CANCEL_BUTTON_LABEL}
+            </a>
+            <a class="f-contact" href={`mailto:${CONTACT}`} data-i18n={key("contact")}>{t("contact", lang)}</a>
             <a class="f-support" href="/support" aria-current={current("/support")}>Support</a>
           </nav>
         </div>
         <div class="frow fbase">
           <span class="fcopy">
             <span class="fcr">© {YEAR} Sundartha</span>
-            <button class="fck" type="button" data-consent-open>{T.cookies}</button>
+            <button class="fck" type="button" data-consent-open data-i18n={key("cookieSettings")}>{t("cookieSettings", lang)}</button>
           </span>
+          {zweisprachig && <Sprachknoepfe lang={lang} />}
         </div>
       </div>
     </footer>
