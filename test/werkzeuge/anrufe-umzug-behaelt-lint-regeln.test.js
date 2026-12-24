@@ -71,8 +71,9 @@ const UMZUEGE = [
   ["src/telephony/directives.ts", "src/begriffe/directives.ts"],
   ["src/telephony/registry.ts", "src/begriffe/anbieter-faehigkeiten.ts"],
   ...["ablage-bis-freigabe", "directive-synth", "store", "synth"].map((name) => [`src/tts/${name}.ts`, `src/elevenlabs/tts/${name}.ts`]),
+  ...["mcp", "intern-probe-mcp"].map((name) => [`src/routes/${name}.js`, `src/mcp/routen/${name}.js`]),
 ];
-const GEPLANTE_UMZUEGE = 65;
+const GEPLANTE_UMZUEGE = 67;
 
 function eingeschaltet(einstellung) {
   const stufe = Array.isArray(einstellung) ? einstellung[0] : einstellung;
@@ -111,7 +112,7 @@ async function verloreneRegeln(alt, neu) {
   return verloren;
 }
 
-test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 65 geplanten Umzüge, jeden alten Pfad einmal", () => {
+test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 67 geplanten Umzüge, jeden alten Pfad einmal", () => {
   assert.equal(UMZUEGE.length, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([alt]) => alt)).size, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([, neu]) => neu)).size, GEPLANTE_UMZUEGE);

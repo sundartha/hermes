@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { uiRendererFor } from "../../src/ui/registry.ts";
 import { mcpServerOptions } from "../../src/mcp/eingang.ts";
 import { config } from "../../src/config.ts";

@@ -13,7 +13,7 @@
 > the four annotation hints and the condition column with the `tools/list` wire in every
 > configuration listed in Table B; a mismatch fails that step. Code references point to names,
 > not to line numbers: `file#name` is the function, constant, object key or registration call
-> of that name in the file (for example `src/mcp-tools.js#uiTool("place_call")` is the
+> of that name in the file (for example `src/mcp/mcp-tools.js#uiTool("place_call")` is the
 > `uiTool("place_call", ...)` call); nothing checks those references themselves. This document
 > changes no behaviour.
 >
@@ -22,10 +22,10 @@
 
 ## Table A - all 11 tools, in registration order
 
-Registration order: `src/mcp-tools.js#registerTools` (the `uiTool(...)` calls inside
+Registration order: `src/mcp/mcp-tools.js#registerTools` (the `uiTool(...)` calls inside
 `registerTools()`). Condition column: "always" (registered unconditionally) or "consult"
-(`if (consultAllowed)`, `src/mcp-tools.js#registerTools`). Over HTTP, `consultAllowed` is
-`consultAllowedFor(profile)` (`src/routes/mcp.js#router.post("/mcp")`) = `config.tenancy.consultEnabled
+(`if (consultAllowed)`, `src/mcp/mcp-tools.js#registerTools`). Over HTTP, `consultAllowed` is
+`consultAllowedFor(profile)` (`src/mcp/routen/mcp.js#router.post("/mcp")`) = `config.tenancy.consultEnabled
 === true && config.tenancy.assistantContextEnabled === true && profile?.allowConsult === true`
 (`src/consult/gate.ts#consultAllowedFor`).
 
@@ -43,9 +43,9 @@ Registration order: `src/mcp-tools.js#registerTools` (the `uiTool(...)` calls in
 | list_action_items | List action items | always | true | false | false | - |
 | get_agent_status | Get agent status | always | true | false | false | - |
 
-`-` = hint not set. The values come from `TOOL_ANNOTATIONS` (`src/mcp-tools.js#TOOL_ANNOTATIONS`), the
-single source every registration draws from (each `uiTool(...)` call sets `annotations: TOOL_ANNOTATIONS.<name>`, e.g. `src/mcp-tools.js#uiTool("place_call")`); the title is
-`annotations.title` and is also emitted as the top-level `title` (`src/mcp-tools.js#withOpenAiToolMetadata`).
+`-` = hint not set. The values come from `TOOL_ANNOTATIONS` (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`), the
+single source every registration draws from (each `uiTool(...)` call sets `annotations: TOOL_ANNOTATIONS.<name>`, e.g. `src/mcp/mcp-tools.js#uiTool("place_call")`); the title is
+`annotations.title` and is also emitted as the top-level `title` (`src/mcp/mcp-tools.js#withOpenAiToolMetadata`).
 
 Machine-readable block (`name|title|condition|readOnlyHint|destructiveHint|openWorldHint|idempotentHint`):
 
@@ -87,8 +87,8 @@ OpenAI requires `readOnlyHint`, `destructiveHint` and `openWorldHint` on every t
 specification lists all annotation fields as optional (in the MCP SDK's
 `ToolAnnotationsSchema`, every field is `.optional()`); where the two differ, Hermes follows
 OpenAI and sets all three on all 11 tools, including `destructiveHint: false` on the read-only
-tools (`src/mcp-tools.js#TOOL_ANNOTATIONS`). `idempotentHint` is optional in both; Hermes sets it only on
-tools that write (`src/mcp-tools.js#TOOL_ANNOTATIONS`) - per the MCP specification it is meaningful only
+tools (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`). `idempotentHint` is optional in both; Hermes sets it only on
+tools that write (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`) - per the MCP specification it is meaningful only
 when `readOnlyHint` is false. The hints are hints; each tool's `description` states its effects
 in full.
 
@@ -118,7 +118,7 @@ Hermes applies it as three statements, and every value in Table A follows from o
 The hint describes what a tool can do, not what every single invocation does: a tool that sends
 to an external party on at least one path is `true`, even if some invocations send nothing.
 
-- **place_call** (registered `src/mcp-tools.js#uiTool("place_call")`, handler in the same call, REST
+- **place_call** (registered `src/mcp/mcp-tools.js#uiTool("place_call")`, handler in the same call, REST
   `POST /api/calls`). The call starts as soon as the tool is called; there is no confirmation
   step - see "No confirmation step before placing a call" below.
   - Answer time: after all safety checks the route answers at once with the `call_id`; the start
@@ -136,8 +136,8 @@ to an external party on at least one path is `true`, even if some invocations se
   - `idempotentHint: false` - repeating the call for a number that has a call in progress
     returns that same call (`deduplicated: true`, stated in the description), but only while
     that call is running; a repeat after it has ended places a new, separately billed call
-    (`src/mcp-tools.js#TOOL_ANNOTATIONS`).
-- **await_call_event** (registered `src/mcp-tools.js#uiTool("await_call_event")`, REST `GET /api/calls/:id/consult`,
+    (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`).
+- **await_call_event** (registered `src/mcp/mcp-tools.js#uiTool("await_call_event")`, REST `GET /api/calls/:id/consult`,
   `src/anrufe/routen/api-calls.ts#router.get("/api/calls/:id/consult")`).
   - `readOnlyHint: false` - each call writes to the call record: it sets the call's "client
     last polled" timestamp to the current time (`src/store/state-ops.js#noteConsultPoll`,
@@ -147,18 +147,18 @@ to an external party on at least one path is `true`, even if some invocations se
     description says so ("Each call also writes to the call record ...").
   - `destructiveHint: false` - both writes only record that a client is polling and that a
     question reached it. Neither deletes or changes anything the user or the call produced, and
-    nothing leaves Hermes. The poll timestamp is what tells the server that a client is
-    listening, so that the agent may ask a question during the call
-    (`src/consult/in-call.ts#consultClientIsPolling`).
+    nothing leaves Hermes. The poll timestamp does not decide whether the agent may ask a
+    question during the call; that check does not read it
+    (`src/anrufe/routen/webhooks-elevenlabs.ts#consultAllowed`).
   - `openWorldHint: false` (O3) - it reads and writes only the account's own call record; it
     does not contact the carrier or the person on the call, and the two timestamps it writes
     are not passed on to anyone.
   - `idempotentHint: true` - the delivery time of a question is set once and never moved
     (`src/store/state-ops.js#markConsultAskDelivered`). The only write that happens on every call is the poll
     timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
-    it is kept in memory only and not saved (`src/store/pg.js#makePgStore.advanceInCallConsult`, `#makePgStore.noteConsultPoll`). A repeated identical call therefore refreshes that one
+    it is stored on the call record (`src/store/anrufe.js#noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
-- **answer_consult** (registered `src/mcp-tools.js#uiTool("answer_consult")`, REST
+- **answer_consult** (registered `src/mcp/mcp-tools.js#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
   - `readOnlyHint: false` - with `status="final"` it adds the answers to the running call's
     background facts (`src/store/state-ops.js#mergeContextFacts`, applied at
@@ -175,23 +175,23 @@ to an external party on at least one path is `true`, even if some invocations se
     not a claim that a repeat has a second effect: a repeated identical final answer is refused
     (HTTP 409 `already_answered`, `src/store/state-ops.js#openConsultFor`, `#answerConsult`,
     `src/anrufe/routen/api-calls.ts#answerConsultFinal`); the tool then returns `accepted: false` and adds nothing
-    (`src/mcp-tools.js#uiTool("answer_consult")`). A repeated `status="working"` acknowledgement is accepted and
+    (`src/mcp/mcp-tools.js#uiTool("answer_consult")`). A repeated `status="working"` acknowledgement is accepted and
     changes nothing (`src/store/state-ops.js#ackConsult`). A repeat does return a different result
     than the first call (`accepted: false` instead of `true`).
-- **get_call_status** (registered `src/mcp-tools.js#uiTool("get_call_status")`, REST `GET /api/calls/:id`,
+- **get_call_status** (registered `src/mcp/mcp-tools.js#uiTool("get_call_status")`, REST `GET /api/calls/:id`,
   `src/anrufe/routen/api-read.ts#router.get("/api/calls/:id")`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the call record and writes
     nothing.
   - `openWorldHint: false` (O3) - it reads only the account's own store; it reports on a call
     but does not contact the carrier or the other party.
   - `idempotentHint` not set - read-only tool.
-- **get_call_result** (registered `src/mcp-tools.js#uiTool("get_call_result")`, REST `GET /api/calls/:id`).
+- **get_call_result** (registered `src/mcp/mcp-tools.js#uiTool("get_call_result")`, REST `GET /api/calls/:id`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the same call record as
     get_call_status and returns the result summary; it never returns the raw transcript and
     writes nothing.
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
-- **cancel_call** (registered `src/mcp-tools.js#uiTool("cancel_call")`, REST `POST /api/calls/:id/cancel`,
+- **cancel_call** (registered `src/mcp/mcp-tools.js#uiTool("cancel_call")`, REST `POST /api/calls/:id/cancel`,
   `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`).
   - `readOnlyHint: false`, `destructiveHint: true` - for a running call it marks the call record
     cancelled, stops billing right away, and attempts a hang-up where the call path allows it.
@@ -208,18 +208,18 @@ to an external party on at least one path is `true`, even if some invocations se
   - `idempotentHint: true` - for a call that is no longer running, the route only returns the
     call's current status and does nothing else (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`); a repeat is a
     no-op, not an error.
-- **get_agent_number** (registered `src/mcp-tools.js#uiTool("get_agent_number")`, REST `GET /api/state`,
+- **get_agent_number** (registered `src/mcp/mcp-tools.js#uiTool("get_agent_number")`, REST `GET /api/state`,
   `src/anrufe/routen/api-read.ts#router.get("/api/state")`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the account's agent phone number
     and writes nothing.
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
-- **list_calls** (registered `src/mcp-tools.js#uiTool("list_calls")`, REST `GET /api/state`).
+- **list_calls** (registered `src/mcp/mcp-tools.js#uiTool("list_calls")`, REST `GET /api/state`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the account's recent calls and
     writes nothing; unlike check_inbox it marks nothing as seen.
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
-- **check_inbox** (registered `src/mcp-tools.js#uiTool("check_inbox")`, REST `POST /api/inbox/poll`,
+- **check_inbox** (registered `src/mcp/mcp-tools.js#uiTool("check_inbox")`, REST `POST /api/inbox/poll`,
   `src/routes/api-inbox.ts#router.post("/api/inbox/poll")`).
   - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen
     (`inboxSeenAt`, `src/store/state-ops.js#takeInboxEntries`); its description calls it "CONSUMING". With
@@ -234,12 +234,12 @@ to an external party on at least one path is `true`, even if some invocations se
     (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen. An identical
     second call therefore returns and marks the next entries (those reported as `remaining`)
     or calls that ended in between - each repeat can change state further.
-- **list_action_items** (registered `src/mcp-tools.js#uiTool("list_action_items")`, REST `GET /api/state`).
+- **list_action_items** (registered `src/mcp/mcp-tools.js#uiTool("list_action_items")`, REST `GET /api/state`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the open action items and writes
     nothing.
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
-- **get_agent_status** (registered `src/mcp-tools.js#uiTool("get_agent_status")`, REST `GET /api/state`).
+- **get_agent_status** (registered `src/mcp/mcp-tools.js#uiTool("get_agent_status")`, REST `GET /api/state`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the agent's number, monthly usage
     and permissions and writes nothing.
   - `openWorldHint: false` (O3) - own store only.
@@ -269,7 +269,7 @@ card round-trip there would let the call time out.
 
 ### Input fields of place_call
 
-The input schema is `src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA`. Length limits per field are enforced server-side
+The input schema is `src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA`. Length limits per field are enforced server-side
 (`src/routes/_validation.ts#TEXT_LIMITS`); everything else in this section is an instruction to the
 model in the field description, not a server-side check.
 
@@ -293,15 +293,15 @@ model in the field description, not a server-side check.
   is created (`src/anrufe/outbound-gates.ts#gate "assistant_context"`). When it is accepted, it goes to the voice agent together with the
   briefing (`src/elevenlabs/outbound.js#backgroundText`). Why each subfield is
   needed, as its description states it:
-  - `summary` (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.summary`) - so the agent can state why it calls; 1-3 sentences,
+  - `summary` (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.summary`) - so the agent can state why it calls; 1-3 sentences,
     not a copy of the chat.
-  - `key_facts` (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.key_facts`) - only facts the agent must state correctly, such as
+  - `key_facts` (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.key_facts`) - only facts the agent must state correctly, such as
     names and dates; at most 10 short items, no secrets, passwords or payment data.
-  - `recipient_relationship` (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.recipient_relationship`) - only when it sets the tone of the call,
+  - `recipient_relationship` (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.recipient_relationship`) - only when it sets the tone of the call,
     for example a regular customer versus a new one.
-  - `desired_outcome` (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.desired_outcome`) - so the agent knows when the call has reached
+  - `desired_outcome` (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.desired_outcome`) - so the agent knows when the call has reached
     its goal.
-  - `open_questions` (`src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.open_questions`) - questions only the principal can answer; they
+  - `open_questions` (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context.open_questions`) - questions only the principal can answer; they
     are asked while the phone is ringing, and only when the account's permission profile
     allows questions to the principal (`src/anrufe/routen/api-calls.ts#emitOpeningConsult`).
 - `constraints` and `mandate` - hard limits, and the optional frame within which the agent may
@@ -350,7 +350,7 @@ The counts are **measured on the real wire** (HTTP `/mcp` and the stdio child pr
 | K3 | HTTP (OAuth) | Account without a stored profile (`src/begriffe/profil.ts#DEFAULT_PROFILE`) | Consult on | 9 |
 | K4 | HTTP (OAuth) | Account with the paid-plan profile (`planProfileFor("starter")`, `src/begriffe/plans.ts#PAID_PLAN_PROFILE`, `#planProfileFor`) | Consult on | 11 |
 | K5 | HTTP (OAuth) | Account with the same paid-plan profile | Consult off | 9 |
-| K6 | stdio (`src/mcp-server.js`) | no account (defaults `consultAllowed = false`, `src/mcp-tools.js#registerTools`) | not applicable (stdio never registers the consult tools) | 9 |
+| K6 | stdio (`src/mcp-server.js`) | no account (defaults `consultAllowed = false`, `src/mcp/mcp-tools.js#registerTools`) | not applicable (stdio never registers the consult tools) | 9 |
 
 The count still depends on exactly one thing: whether the consult channel is available.
 K1 and K4 both have it and both count 11; K2, K3, K5 and K6 all lack it and all count 9 -
@@ -385,7 +385,7 @@ with - it is not a fixed catalog:
   consult switched off, or the bootstrap owner with consult switched off - reaches 9.
 - The stdio entry point (Claude Desktop, or any local MCP client that launches
   `src/mcp-server.js`) never registers the two consult tools and so always reaches 9. The
-  reasons in the code: stdio has no client model that polls (`src/mcp-tools.js#registerTools`), the
+  reasons in the code: stdio has no client model that polls (`src/mcp/mcp-tools.js#registerTools`), the
   process calls `registerTools()` without `consultAllowed` (default `false`), and it has no
   store from which an account's consult permission could be resolved
   (`src/mcp-server.js#STDIO_CONSULT_LOOP`).
@@ -402,7 +402,7 @@ conditional tools:
 
 - The two consult tools (`await_call_event`, `answer_consult`) are registered only when the
   consult channel is available to the account; otherwise they are not registered at all
-  (`src/mcp-tools.js#registerTools`). The same gate (`src/consult/gate.ts#consultAllowedFor`; the
+  (`src/mcp/mcp-tools.js#registerTools`). The same gate (`src/consult/gate.ts#consultAllowedFor`; the
   gates it combines are listed in `consultToreFor` there) decides whether the tools are
   registered and whether the channel is offered on a live call
   (`src/consult/gate.ts#consultAllowedForCall`, which adds no per-call condition). Registering
@@ -422,4 +422,4 @@ with a clear message.
 The transport does not add a further axis: there is only one renderer for every host
 (the ChatGPT-/Skybridge adapter is removed), and it shares the exact same tool registration -
 `enableWidgetUi` only changes per-tool `_meta`, never which tools exist
-(`src/mcp-tools.js#enableWidgetUi`).
+(`src/mcp/mcp-tools.js#enableWidgetUi`).

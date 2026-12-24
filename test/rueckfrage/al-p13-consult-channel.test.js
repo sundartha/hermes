@@ -58,11 +58,11 @@ before(async () => {
     () => import("../../src/consult/gate.ts"),
     () => import("../../src/anrufe/routen/api-calls.ts"),
     () => import("../../src/boot.js"),
-    () => import("../../src/mcp-server-info.js"),
-    () => import("../../src/routes/mcp.js"),
+    () => import("../../src/mcp/mcp-server-info.js"),
+    () => import("../../src/mcp/routen/mcp.js"),
     () => import("../../src/i18n/anruf-eingabe-texte.ts"),
   );
-  const mcpTools = await import("../../src/mcp-tools.js");
+  const mcpTools = await import("../../src/mcp/mcp-tools.js");
   registerTools = mcpTools.registerTools;
   ({ captureToolHandlers, captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
   ({ mitTexterzeugung } = await import("../helpers/texterzeugung.js"));

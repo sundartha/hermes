@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { on, once } from "node:events";
 import { basename } from "node:path";
 import { test } from "node:test";
@@ -16,6 +16,9 @@ const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
 const NUR_POSTGRES = { [SCHALTER]: "postgres" };
 const TESTS_MIT_KOPIEN = ["hermes-auf-pglite-neustart", "pglite-bestand", "retention"].map((name) => fileURLToPath(new URL(`./${name}.test.js`, import.meta.url)));
+const ECHTES_POSTGRES_TESTS = fileURLToPath(new URL("./postgres-echt.test.js", import.meta.url));
+const LAEUFE = { "mit HERMES_TESTDATENBANK=postgres": NUR_POSTGRES, "ohne den Schalter": { [SCHALTER]: undefined } };
+const ALTER_NAME_BYTES = 6;
 const KOPIERWEGE = ["clone", "dumpDataDir"];
 const HOECHSTDAUER_TESTS = fileURLToPath(new URL("../anrufe/hoechstdauer-gedeckelte-endzeit.test.js", import.meta.url));
 const GESTELLT_MS = Date.parse("2031-05-04T03:02:01.234Z");
@@ -420,6 +423,107 @@ for (const datei of TESTS_MIT_KOPIEN) {
     assert.equal(uebersprungen, 0, ausgabe);
   });
 }
+
+async function naechsterLauf(t, zusatz) {
+  const prozess = await testprozess(t, zusatz);
+  await prozess.frage("echteDatenbank");
+  await prozess.beenden();
+}
+
+async function aufDemServer(adresse, angelegt) {
+  const datenbanken = await vorhandene(adresse, angelegt.map(({ datenbank }) => datenbank));
+  const zeilen = await abfrage(adresse, "SELECT rolname FROM pg_roles WHERE rolname = ANY($1)", [angelegt.flatMap(({ rolle }) => rolle ?? [])]);
+  const rollen = new Set(zeilen.map(({ rolname }) => rolname));
+  return angelegt.map(({ datenbank, rolle }) => ({ datenbank: datenbanken.has(datenbank), ...(rolle ? { rolle: rollen.has(rolle) } : {}) }));
+}
+
+function vomServerLoeschen(t, adresse, angelegt) {
+  t.after(() =>
+    mitVerbindung(adresse, async (verbindung) => {
+      for (const { datenbank } of angelegt) await verbindung.query(`DROP DATABASE IF EXISTS "${datenbank}" WITH (FORCE)`);
+      for (const { rolle } of angelegt) if (rolle) await verbindung.query(`DROP ROLE IF EXISTS "${rolle}"`);
+    }),
+  );
+}
+
+for (const [lauf, zusatz] of Object.entries(LAEUFE)) {
+  mitPostgres(`${lauf}: Datenbank und Rolle aus echtes-postgres.js und test-rolle.js sind nach einem Abschuss beim nächsten Lauf weg, benutzte bleiben`, async (t, adresse) => {
+    const angelegt = [];
+    vomServerLoeschen(t, adresse, angelegt);
+    const [ohneRolle, mitRolle, totAberBenutzt, lebend] = await Promise.all(Array.from({ length: 4 }, () => testprozess(t, zusatz)));
+    angelegt.push(await ohneRolle.frage("echteDatenbank"));
+    for (const prozess of [mitRolle, totAberBenutzt, lebend]) angelegt.push(await prozess.frage("echteDatenbankMitRolle"));
+    const weg = { datenbank: false, rolle: false };
+    const da = { datenbank: true, rolle: true };
+    assert.deepEqual(await aufDemServer(adresse, angelegt), [{ datenbank: true }, da, da, da]);
+
+    const [erste, , benutzt] = angelegt;
+    await mitVerbindung(adresseFuer(adresse, benutzt.datenbank), async () => {
+      await Promise.all([ohneRolle, mitRolle, totAberBenutzt].map((prozess) => prozess.abschiessen()));
+      await bisNiemandVerbundenIst(t, adresse, erste.datenbank);
+      await naechsterLauf(t, zusatz);
+      assert.deepEqual(await aufDemServer(adresse, angelegt), [{ datenbank: false }, weg, da, da]);
+    });
+    await bisNiemandVerbundenIst(t, adresse, benutzt.datenbank);
+    await naechsterLauf(t, zusatz);
+    assert.deepEqual(await aufDemServer(adresse, angelegt), [{ datenbank: false }, weg, weg, da]);
+    await lebend.beenden();
+    assert.deepEqual(await aufDemServer(adresse, angelegt), [{ datenbank: false }, weg, weg, weg]);
+  });
+}
+
+mitPostgres("Datenbank und Rolle mit altem Namen ohne Prozessnummer bleiben liegen, weil sie zu einem laufenden älteren Zweig gehören können", async (t, adresse) => {
+  const name = `hermes_test_${randomBytes(ALTER_NAME_BYTES).toString("hex")}`;
+  const alt = [{ datenbank: name, rolle: name }];
+  vomServerLoeschen(t, adresse, alt);
+  await mitVerbindung(adresse, async (verbindung) => {
+    await verbindung.query(`CREATE ROLE "${name}" NOLOGIN`);
+    await verbindung.query(`CREATE DATABASE "${name}"`);
+  });
+  for (const zusatz of Object.values(LAEUFE)) await naechsterLauf(t, zusatz);
+  assert.deepEqual(await aufDemServer(adresse, alt), [{ datenbank: true, rolle: true }]);
+});
+
+mitPostgres("Eine sieben Tage nicht benutzte Vorlage ist nach dem nächsten Vorlagenbau weg, eine heute benutzte bleibt", async (t, adresse) => {
+  const angelegt = [];
+  t.after(() => vorlagenLoeschen(adresse, angelegt));
+  const prozess = await testprozess(t);
+  const benutzen = async (zweck) => {
+    const { vorlage } = await prozess.frage("ausVorlage", { name: `probe-alter-${zweck}-${process.pid}`, tabelle: "probe", teile: [] });
+    if (!angelegt.includes(vorlage)) angelegt.push(vorlage);
+    return vorlage;
+  };
+  const tag = async (vorTagen) => (await abfrage(adresse, "SELECT to_char(current_date - $1::int, 'YYYY-MM-DD') AS tag", [vorTagen]))[0].tag;
+  const vermerk = async (name) => (await abfrage(adresse, "SELECT shobj_description(oid, 'pg_database') AS vermerk FROM pg_database WHERE datname = $1", [name]))[0].vermerk;
+  const zuletztBenutzt = async (name, vorTagen) => {
+    const datum = await tag(vorTagen);
+    await mitVerbindung(adresse, (verbindung) => verbindung.query(`COMMENT ON DATABASE "${name}" IS '${datum}'`));
+  };
+  const abgelaufen = await benutzen("abgelaufen");
+  const fastAbgelaufen = await benutzen("fast-abgelaufen");
+  const wiederBenutzt = await benutzen("wieder-benutzt");
+  const ohneVermerk = await benutzen("ohne-vermerk");
+  assert.equal(await vermerk(abgelaufen), await tag(0), "eine neue Vorlage trägt den heutigen Tag");
+
+  await zuletztBenutzt(abgelaufen, 7);
+  await zuletztBenutzt(fastAbgelaufen, 5);
+  await zuletztBenutzt(wiederBenutzt, 7);
+  await mitVerbindung(adresse, (verbindung) => verbindung.query(`COMMENT ON DATABASE "${ohneVermerk}" IS NULL`));
+  await benutzen("wieder-benutzt");
+  assert.equal(await vermerk(wiederBenutzt), await tag(0), "die Benutzung erneuert den Tag");
+
+  const neu = await benutzen("neu");
+  assert.deepEqual(await vorhandene(adresse, angelegt), new Set([fastAbgelaufen, wiederBenutzt, ohneVermerk, neu]));
+  assert.equal(await vermerk(ohneVermerk), await tag(0), "eine Vorlage aus der Zeit vor dem Vermerk bekommt ab jetzt ihre sieben Tage");
+  await prozess.beenden();
+});
+
+test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, statt zu scheitern", { timeout: ZEITGRENZE_MS }, async () => {
+  const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(ECHTES_POSTGRES_TESTS, { [POSTGRES_VARIABLE]: undefined });
+  assert.equal(code, 0, ausgabe);
+  assert.equal(uebersprungen, 3, ausgabe);
+  assert.match(ausgabe, /kein Postgres, übersprungen \(HERMES_TEST_POSTGRES_URL fehlt\)/);
+});
 
 mitPostgres("Was auf Postgres nicht geht, sagt die Testhilfe mit dem Namen der Funktion", async (t) => {
   const prozess = await testprozess(t);

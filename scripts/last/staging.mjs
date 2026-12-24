@@ -2,12 +2,12 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { anrufProfil, ANTEILE, ART_STRESS, neustartPlan, waehleArt } from "./arten.mjs";
+import { anrufProfil, ANTEILE, ART_STRESS, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { leseRenderZugang, mitNeustart, pruefeRenderDienst } from "./neustart.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
+import { leseRenderZugang, mitInstanzwechseln, pruefeRenderDienst } from "./wechsel.mjs";
 import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
@@ -142,7 +142,7 @@ export async function fuehreStagingLastlaufAus({
   const art = waehleArt(umgebung.ART);
   const werte = leseGeheimnisse(umgebung, art);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
-  const plan = neustartPlan(art);
+  const plan = wechselPlan(art);
   const zugangRender = plan === undefined ? undefined : leseRenderZugang(umgebung);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
@@ -159,23 +159,29 @@ export async function fuehreStagingLastlaufAus({
     }
     const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
     if (plan !== undefined) {
-      const { ergebnis, neustart } = await mitNeustart(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
-      return bewerteAusfall(ergebnis, konfiguration, neustart);
+      const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
+      return bewerteAusfall(ergebnis, konfiguration, wechsel);
     }
     const ergebnis = await lastlauf();
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }
 
-export function meldeLauf({ ergebnis, urteil, kurve, engpass }, umgebung, { schreibe, haengeAn, ausgabe }) {
+function zeilenJeFrage({ q9, q10 }, fragen) {
+  const farbe = (gruen) => (gruen ? "grün" : "rot");
+  const abschaltzeit = q10.abschaltMs === null ? "keine Abschaltzeit belegt" : `alte Instanz nach ${q10.abschaltMs} ms beendet`;
+  return [
+    `Q9 (Neustart unter Last): ${farbe(fragen.q9)}, ${q9.ueberstanden} Anrufe überstanden`,
+    `Q10 (Deploy unter Last): ${farbe(fragen.q10)}, ${abschaltzeit}, ${q10.ueberstanden} Anrufe überstanden`,
+  ].join("\n");
+}
+
+export function meldeLauf({ ergebnis, urteil, fragen, kurve, engpass }, umgebung, { schreibe, haengeAn, ausgabe }) {
   if (kurve !== undefined) {
     schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
     if (umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `## Kapazitätskurve\n\n${fasseZusammen(kurve, engpass)}\n`);
   }
-  if (ergebnis?.q9 !== undefined && umgebung.GITHUB_STEP_SUMMARY) {
-    const farbe = urteil.gruen ? "grün" : "rot";
-    haengeAn(umgebung.GITHUB_STEP_SUMMARY, `Q9 (Neustart unter Last): ${farbe}, ${ergebnis.q9.ueberstanden} Anrufe überstanden\n`);
-  }
+  if (fragen !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${zeilenJeFrage(ergebnis, fragen)}\n`);
   ausgabe(JSON.stringify({ ergebnis, urteil, engpass }));
   return urteil.gruen ? 0 : EXIT_ROT;
 }

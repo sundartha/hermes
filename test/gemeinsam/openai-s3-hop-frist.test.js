@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   registerTools,
   PLACE_CALL_HOP_TIMEOUT_MS,
-} from "../../src/mcp-tools.js";
+} from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";

@@ -18,7 +18,7 @@ const laufendesHermes = await starteHermesMitPglite({
   ohneStartanruf: true,
 });
 
-const { registerTools } = await import("../../src/mcp-tools.js");
+const { registerTools } = await import("../../src/mcp/mcp-tools.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 function werkzeuge() {

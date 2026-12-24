@@ -3,7 +3,7 @@ import http from "node:http";
 import { seedState, seedCall, nowSeconds } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 

@@ -175,15 +175,11 @@ test("GQ-P2-5: die Offen-Frist traegt zwei volle Poll-Zyklen", () => {
   assert.ok(!(inCall.CONSULT_WAIT_MS >= config.tenancy.consultOpenMs));
 });
 
-test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Angebot noch Wartezustand", async () => {
+test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es keinen Wartezustand", async () => {
   const call = inCallReadyCall();
-  call.consultPolledAtMs = Date.now();
   const vorher = config.tenancy.inCallConsultEnabled;
   try {
-    config.tenancy.inCallConsultEnabled = false;
-    assert.equal(await inCall.consultAvailableFor(call), false);
     config.tenancy.inCallConsultEnabled = true;
-    assert.equal(await inCall.consultAvailableFor(call), true);
     await rueckfrageGestellt(call);
     assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
     config.tenancy.inCallConsultEnabled = false;
@@ -192,20 +188,4 @@ test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Ang
     config.tenancy.inCallConsultEnabled = vorher;
     endCall(call);
   }
-});
-
-test("GQ-P2-8: ein Client, der nie gefragt hat, gilt nicht als pollend", () => {
-  const call = inCallReadyCall();
-  assert.equal(inCall.consultClientIsPolling(call), false);
-  call.consultPolledAtMs = Date.now();
-  assert.equal(inCall.consultClientIsPolling(call), true);
-  endCall(call);
-});
-
-test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angeboten", async () => {
-  const call = inCallReadyCall();
-  call.consultPolledAtMs = Date.now();
-  assert.equal(await inCall.consultAvailableFor(call), true);
-  call.status = "completed";
-  assert.equal(await inCall.consultAvailableFor(call), false);
 });

@@ -284,7 +284,8 @@ test("KV2-4: elBelegBetrag ist rein - kein Wurf bei einer leeren/fehlenden metad
 });
 
 async function ladeOutbound() {
-  const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
+  const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
+  const { makeElevenLabsOutbound } = elevenlabsOutbound();
   return makeElevenLabsOutbound;
 }
 

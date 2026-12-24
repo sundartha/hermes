@@ -324,7 +324,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
 });
 
 test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felder, NICHT facts/evidence", async () => {
-  const { registerTools } = await import("../../src/mcp-tools.js");
+  const { registerTools } = await import("../../src/mcp/mcp-tools.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const RICH_TRANSCRIPT = {
     status: "completed",
@@ -416,7 +416,7 @@ test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
 
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
   const { makeCallFinish } = await import("../../src/anrufe/eingang.ts");
-  const { registerTools } = await import("../../src/mcp-tools.js");
+  const { registerTools } = await import("../../src/mcp/mcp-tools.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   mockDecision = ABGESCHNITTEN;
   const gemeldet = [];

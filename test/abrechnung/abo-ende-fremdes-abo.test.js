@@ -18,10 +18,10 @@ const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
 const ALARM_NUMMER = "+491700000099";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub, nummernFreigabe, runNummernAbgleich;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, legeNummernAn, withStripeStub, nummernFreigabe, runNummernAbgleich;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { nummernFreigabe, runNummernAbgleich }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, legeNummernAn }, { nummernFreigabe, runNummernAbgleich }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -125,22 +125,16 @@ function mitCookieHolen(basis, pfad, cookie) {
 }
 
 function nummerVergeben(store) {
-  const zustand = store.load();
-  zustand.numbers.push({
-    id: "n_ende",
-    tenantId: KUNDE_TENANT,
-    status: "active",
-    provider: "telnyx",
-    providerNumberId: "ext_ende",
-  });
-  zustand.numberAssignments.push({
-    id: "a_ende",
-    numberId: "n_ende",
-    tenantId: KUNDE_TENANT,
-    assignedAt: "x",
-    releasedAt: null,
+  return legeNummernAn(store, {
+    numbers: [{ id: "n_ende", tenantId: KUNDE_TENANT, status: "active", provider: "telnyx", providerNumberId: "ext_ende" }],
   });
 }
+
+const nummernstatus = (h, id) =>
+  h.runner.withClient(async (c) => {
+    const { rows } = await c.query("SELECT status FROM number WHERE id = $1", [id]);
+    return rows[0]?.status;
+  });
 
 const ALT = "sub_ende_alt";
 const NEU = "sub_ende_neu";
@@ -206,16 +200,15 @@ const ALTES_BEENDET_NEUES_LAEUFT = [stripeAbo(ALT, "canceled"), stripeAbo(NEU, "
 test("Ende eines alten Abos sperrt den Tenant mit anderem gespeicherten Abo nicht", async () => {
   await mitHermes(ALTES_BEENDET_NEUES_LAEUFT, async (h) => {
     await aktivMit(h, NEU);
-    nummerVergeben(h.store);
+    await nummerVergeben(h.store);
     assert.equal((await h.holeMitSitzung("/api/self-service/state")).status, 200);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "active");
     assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, NEU);
     assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).cancelAtPeriodEnd, true);
     assert.equal((await h.holeMitSitzung("/api/self-service/state")).status, 200);
+    assert.equal(await nummernstatus(h, "n_ende"), "active", "die Nummer bleibt vergeben");
     const zustand = h.store.load();
-    assert.equal(zustand.numbers.find((n) => n.id === "n_ende").status, "active");
-    assert.equal(zustand.numberAssignments.find((a) => a.id === "a_ende").releasedAt, null);
     assert.equal(zustand.tenants.find((t) => t.id === KUNDE_TENANT).numberReleasePending, undefined);
   });
 });

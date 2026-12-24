@@ -103,19 +103,23 @@ function aussenweltAbfangen() {
 
 async function mandantAnlegen(speicher) {
   speicher.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Rückfall", ...kontingentSaat() });
-  speicher.load().numbers.push({
-    id: "num_wache_rueckfall",
-    tenantId: MANDANT,
-    e164: MANDANTEN_NUMMER,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_wache_rueckfall",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
   speicher.save();
   await speicher.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((tx) =>
+    legeNummernAn(tx, {
+      numbers: [{
+        id: "num_wache_rueckfall",
+        tenantId: MANDANT,
+        e164: MANDANTEN_NUMMER,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: "pnum_wache_rueckfall",
+        country: "DE",
+        paymentIntentId: null,
+      }],
+    }),
+  );
 }
 
 async function fremderAbgelaufenerAnruf(db, { id, carrierId }) {

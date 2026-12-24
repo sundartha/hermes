@@ -6,7 +6,7 @@ import {
   CALL_PURPOSE_RULE,
   CALL_PURPOSE_SHORT_RULE,
   listWithOr,
-} from "../../src/mcp-server-info.js";
+} from "../../src/mcp/mcp-server-info.js";
 
 const BRAND_NAMES = /\b(claude|gemini|chatgpt|copilot|openai)\b/i;
 const FOREIGN_TOOL_CLASSES = /calendar, mail|mail, files/i;

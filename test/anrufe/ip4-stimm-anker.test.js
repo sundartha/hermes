@@ -7,9 +7,11 @@ import {
 } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { playTtsVoiceIdsFor } from "../helpers/play-tts-stimm-probe.mjs";
 import { begruessungszeile } from "../helpers.js";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const ZIEL_JE_SPRACHE = Object.freeze({
   de: "+491737250000",

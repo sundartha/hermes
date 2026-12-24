@@ -13,7 +13,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { toolErrorText } from "../../src/mcp-tools.js";
+import { toolErrorText } from "../../src/mcp/mcp-tools.js";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-lokal.mjs", import.meta.url));

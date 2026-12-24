@@ -8,7 +8,7 @@ let consultInstructions;
 
 before(async () => {
   ({ captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
-  ({ MCP_CONSULT_INSTRUCTIONS: consultInstructions } = await import("../../src/mcp-server-info.js"));
+  ({ MCP_CONSULT_INSTRUCTIONS: consultInstructions } = await import("../../src/mcp/mcp-server-info.js"));
 });
 
 const PLACE_CALL_BUDGET_CHARS = 7600;

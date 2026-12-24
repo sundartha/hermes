@@ -1,6 +1,6 @@
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { config } from "./config.ts";
-import { OAUTH_SCOPES } from "./kundenkonto/eingang.ts";
+import { config } from "../config.ts";
+import { OAUTH_SCOPES } from "../kundenkonto/eingang.ts";
 
 const TOOL_SECURITY_SCHEMES = Object.freeze([
   Object.freeze({ type: "oauth2", scopes: OAUTH_SCOPES }),

@@ -1,5 +1,3 @@
-export const GET_CONSULT_TOOL_NAME = "get_consult";
-
 export const CONSULT_STATUS = Object.freeze({
   OPEN: "open",
   ANSWERED: "answered",

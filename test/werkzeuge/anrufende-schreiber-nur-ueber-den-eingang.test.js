@@ -96,6 +96,7 @@ test("anrufende-schreiber: src nennt die Schreiber nur im Eingang und in der Spe
     "src/{app,server,store}.js",
     "src/routes/*.{js,ts}",
     "src/anrufe/routen/*.{js,ts}",
+    "src/mcp/routen/*.{js,ts}",
     "src/telephony/*.{js,ts}",
     "src/elevenlabs/*.{js,ts}",
     "src/store/*.{js,ts}",

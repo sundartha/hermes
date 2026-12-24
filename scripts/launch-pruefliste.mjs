@@ -78,6 +78,7 @@ const istIsoDatum = (text) =>
 
 const leer = (wert) => wert === "" || wert === KEIN;
 const zahl = (text) => Number(text.replace(",", "."));
+export const grenzwert = (schwelle) => zahl(SCHWELLE.exec(schwelle)[2]);
 const tagVon = (datum) => datum.toISOString().slice(0, TAG_LAENGE);
 
 function datumFehler(text, heute) {
@@ -92,7 +93,7 @@ function schwellenFehler(reihe, soll) {
   const treffer = SCHWELLE.exec(soll);
   if (!istZahl(reihe.Wert)) return "Wert nicht lesbar";
   const wert = zahl(reihe.Wert);
-  const grenze = zahl(treffer[2]);
+  const grenze = grenzwert(soll);
   const ok = treffer[1] === "≥" ? wert >= grenze : wert <= grenze;
   return ok ? null : `Wert ${reihe.Wert} verfehlt Schwelle ${soll}`;
 }
