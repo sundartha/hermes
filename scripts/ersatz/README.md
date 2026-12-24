@@ -72,7 +72,7 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
 
 - zwei Instanzen und `SERVER_INSTANCES=2`
-- `MAX_CALLS_PER_HOUR`, `PER_TARGET_CALL_CAP`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in `render.yaml`. Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
+- `MAX_CALLS_PER_HOUR`, `PER_TARGET_CALL_CAP`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
 - `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
 - am Ersatz `ERSATZ_FEHLERQUOTE=0`

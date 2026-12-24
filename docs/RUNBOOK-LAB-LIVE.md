@@ -189,7 +189,7 @@ nennt je Zeile oben die Tests, die sie belegen.
   alle Free-Dienste bis Monatsende aus, und `staging` endet rot.
 - Bekannte Luecke: der Deploy fragt nicht nach laufenden Anrufen; ein Anruf
   kann also jederzeit beim Umschalten laufen. Der alte Prozess wartet beim Beenden hoechstens
-  die Gesamtfrist `SHUTDOWN_DRAIN_TIMEOUT_MS` (Wert in `render.yaml`) und
+  die Gesamtfrist `SHUTDOWN_DRAIN_TIMEOUT_MS` (Standard in `src/konfiguration/rohwerte-server.ts`) und
   fuehrt Anrufe nicht zu Ende. Er wartet zuerst auf offene Anfragen, danach
   laeuft der letzte Flush des Speichers; laeuft die Gesamtfrist ab, endet der
   Prozess mit Exit `1` und einer Logzeile. Preis: Anbieter koennen waehrend
