@@ -34,6 +34,8 @@ const UHR_SQL = "SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 A
 const ZEILEN_SQL = "SELECT art FROM anruf_frist WHERE call_id = $1 ORDER BY art";
 const ZEILE_SPERREN_SQL = "SELECT call_id FROM anruf_frist WHERE call_id = $1 AND art = $2 FOR UPDATE";
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
+const ANLEGEN_ANHALTEN_SQL = "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE";
+const RUNDEN_FUER_VORSCHNELLE_SETZER = 50;
 
 const KIND_SKRIPT = `const speicher = await import("./src/store.js");
 await speicher.oeffneSpeicher();
@@ -193,6 +195,32 @@ test("Kriterium 4 und 6 auf echtem Postgres: zwei Instanzen, Lease-Ablauf, Setze
       assert.equal(await beendet.ergebnis, null);
       assert.deepEqual((await verwaltung.query(STATUS_SQL, [callId])).rows, [{ status: "completed" }]);
       assert.deepEqual(await zeilen(callId), [], "ein beendeter Anruf darf keine Frist mehr haben");
+    });
+  }
+
+  const JE_ANRUF = Object.keys(SETZER).filter((name) => name !== "setzeVorspannFrist");
+  const ZEITPUNKTE = [
+    { wann: "bevor jemand auf das Anlegen wartet", bestaetigungZuerst: false },
+    { wann: "während schon auf das Anlegen gewartet wird", bestaetigungZuerst: true },
+  ];
+
+  for (const { wann, bestaetigungZuerst } of ZEITPUNKTE) {
+    await t.test(`Hängt das Anlegen eines Anrufs und werden seine Fristen gesetzt, ${wann}, stehen sie danach alle in der Datenbank`, async (u) => {
+      const halter = await verbinde(db.adresse, u);
+      await halter.query("BEGIN");
+      await halter.query(ANLEGEN_ANHALTEN_SQL);
+      const { id: callId } = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Termin", tenantId: A, maxDurationS: DAUER_S });
+      const bestaetige = () => erledigt(speicher.persistCall(callId));
+      const frueh = bestaetigungZuerst ? bestaetige() : null;
+      await bis(u, [], async () => (await wartende()) >= 1);
+      const setzer = JE_ANRUF.map((name) => erledigt(setze(name, callId, ZUKUNFT)));
+      for (let runde = 0; runde < RUNDEN_FUER_VORSCHNELLE_SETZER; runde += 1) await verwaltung.query("SELECT 1");
+      await halter.query("COMMIT");
+      assert.equal(await (frueh ?? bestaetige()).ergebnis, null);
+      assert.deepEqual(await Promise.all(setzer.map((eintrag) => eintrag.ergebnis)), JE_ANRUF.map(() => null));
+      const gespeichert = await zeilen(callId);
+      const verloren = JE_ANRUF.map((name) => ART[name]).filter((art) => !gespeichert.includes(art));
+      assert.deepEqual(verloren, [], "eine während des Anlegens gesetzte Frist ist verloren gegangen");
     });
   }
 });

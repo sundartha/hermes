@@ -9,7 +9,6 @@ import {
   type Bereitstellung,
   type Besitzlage,
   type Einteilbar,
-  type Zustand,
 } from "./provisioning-abgleich.ts";
 import {
   makeProvisioningAusloeser,
@@ -38,8 +37,6 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
 };
 
 interface Speicher {
-  load: () => Zustand;
-  save: () => void;
   besitzLage?: () => Promise<Besitzlage>;
 }
 

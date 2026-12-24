@@ -62,10 +62,9 @@ interface FristEintrag {
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
 interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
-  load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   anrufHierBewacht?: (callId: string) => boolean;
-  bewachteAnrufe?: () => Call[];
+  bewachteAnrufe: () => Call[];
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
@@ -155,14 +154,9 @@ function nochBewacht(store: Store, callId: string, hierBewacht: boolean | undefi
   return hierBewacht ?? store.getCall(callId)?.status === ANRUF_AKTIV;
 }
 
-function activeCallsOf(store: Store): Call[] {
-  if (store.bewachteAnrufe) return store.bewachteAnrufe();
-  return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
-}
-
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
   const nowMs = jetztMs();
-  return activeCallsOf(store).filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
+  return store.bewachteAnrufe().filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
 }
 
 function readCall(store: Store, callId: string): Promise<Call | null | undefined> | Call | null | undefined {

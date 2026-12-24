@@ -108,7 +108,6 @@ interface Speicher extends Endespeicher {
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
-  load: () => unknown;
   createCall: (felder: object) => Anruf;
   persistCall: (callId: string) => Promise<unknown>;
   markAnswered: (callId: string) => unknown;

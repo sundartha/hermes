@@ -50,7 +50,6 @@ type Store = {
     planSlug: string | null;
     jetzt: Date;
   }) => Promise<unknown>;
-  drainFlushes?: (() => Promise<unknown>) | undefined;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
   CardStore &
@@ -178,7 +177,7 @@ async function aboEndeVormerken(
 }
 
 async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
-  const { tenant, deps } = auftrag;
+  const { tenant } = auftrag;
   const vorher = gelesen.abo;
   if (zustand.aboKennung !== vorher.subscriptionId) {
     console.error(`[abo-abgleich] ${ABGLEICH_ERGEBNIS.WEISS_NICHT} tenant=${tenant} abos=${zustand.kennungen.join(",")}`);
@@ -190,7 +189,6 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   }
   await kopieSchreiben(auftrag, zustand);
   await nummerFreigeben(auftrag);
-  await deps.store.drainFlushes?.();
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
@@ -267,7 +265,6 @@ async function tarifwechselVormerken(
 }
 
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
-  const { deps } = auftrag;
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
   const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
@@ -281,7 +278,6 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
-  await deps.store.drainFlushes?.();
   return {
     ergebnis: zustand.ergebnis,
     stripeFehler: false,

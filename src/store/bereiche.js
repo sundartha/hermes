@@ -3,7 +3,6 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
 import { activeNumberFor, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
-import { expireOpenConsults } from "./state-ops.js";
 import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import { kontextAusKunde } from "./kunde-sql.ts";
@@ -77,7 +76,7 @@ function ausfallBereich(speicher) {
     holdKandidaten: async (eingabe) =>
       ausfall.holdKandidaten(
         {
-          ...speicher.load(),
+          calls: speicher.bewachteAnrufe(),
           platformNumberUse: await speicher.plattformBindungenLesen(),
           tenants: await speicher.mandantenSperren(),
           numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
@@ -101,7 +100,6 @@ function kostenbelegeBereich(speicher) {
 }
 
 async function anrufeFuerBericht(speicher) {
-  if (!speicher.exportTenantDataGelesen) return speicher.load().calls;
   return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
 }
 
@@ -211,11 +209,10 @@ function nummernBereich(speicher) {
     registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
     freigabeBild: async (tenantId) => {
       const platformNumberUse = await speicher.plattformBindungenLesen();
-      const zustand = speicher.load();
       return {
         ...(await speicher.nummernbildVon(tenantId)),
         platformNumberUse,
-        calls: speicher.bewachteAnrufe?.() ?? zustand.calls,
+        calls: speicher.bewachteAnrufe(),
       };
     },
     nummerBelegt: async (e164) => {
@@ -276,16 +273,6 @@ function anzahlAnrufeSeitVon(speicher) {
   return async (tenantId, seitIso) => speicher.zaehleAnrufeSeit(tenantId, seitIso);
 }
 
-async function verwaisteSchliessen(speicher, callId) {
-  if (speicher.expireOpenConsults) {
-    await speicher.expireOpenConsults(callId);
-    return;
-  }
-  if (speicher.leseCall) await speicher.leseCall(callId);
-  const { changed } = expireOpenConsults(speicher.load(), callId);
-  if (changed) speicher.save();
-}
-
 export function speicherBereiche(speicher) {
   return {
     einstellungen: {
@@ -313,7 +300,7 @@ export function speicherBereiche(speicher) {
     rueckfrageAbschluss: {
       zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
-      verwaisteSchliessen: (callId) => verwaisteSchliessen(speicher, callId),
+      verwaisteSchliessen: async (callId) => speicher.expireOpenConsults(callId),
     },
     recherche: {
       finishCallLookup: async (callId, laufnummer, eingabe) =>

@@ -503,7 +503,6 @@ export function storeOpsFacade(state) {
     recordFailureReason: (id, grund) => stateOps.recordFailureReason(state, id, grund),
     setCallEndedAt: (id, status, iso) => stateOps.setCallEndedAt(state, id, status, iso),
     endCallRecord: (id, status) => stateOps.endCallRecord(state, id, status).call,
-    save: () => {},
   };
 }
 
