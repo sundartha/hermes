@@ -13,4 +13,6 @@
   .bereit .knob{animation:slide 1.2s cubic-bezier(.22,1,.36,1) .2s both}
   .angaben{margin-top:24px;padding:4px 12px 8px;--spalte:132px}
   .angaben .zeile+.zeile{border-top:1px solid var(--hair)}
+  .statuszeile{margin:16px 12px 0;font-size:15px;line-height:21px;color:var(--fg2);overflow-wrap:anywhere}
+  .statuszeile:empty{display:none}
   @media (prefers-reduced-motion:reduce){.bereit .fill,.bereit .knob{animation:none !important}}
