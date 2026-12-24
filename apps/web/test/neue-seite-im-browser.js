@@ -4,12 +4,15 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
 import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
+import { securityHeaders } from "../../../src/middleware.ts";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+const KEY_CODES = Object.freeze({ Tab: 9, Enter: 13 });
+export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 
 const CONTENT_TYPES = Object.freeze({
@@ -41,6 +44,12 @@ export function websiteCsp() {
   return hit[1].trim().replace(/^["']|["']$/g, "");
 }
 
+export function appCsp() {
+  let headers = {};
+  securityHeaders({ path: "/" }, { set: (values) => { headers = values; } }, () => {});
+  return headers["Content-Security-Policy"];
+}
+
 function fileFor(distDir, pathname) {
   const clean = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, "");
   const direct = join(distDir, clean);
@@ -49,8 +58,7 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
-export async function serveSite(distDir) {
-  const csp = websiteCsp();
+export async function serveSite(distDir, { csp = websiteCsp() } = {}) {
   const server = createServer((request, response) => {
     const file = fileFor(distDir, new URL(request.url, "http://x").pathname);
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
@@ -109,6 +117,21 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
+function fulfilment({ status = HTTP_OK, headers = {}, body = "" }) {
+  return {
+    responseCode: status,
+    responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
+    body: Buffer.from(body).toString("base64"),
+  };
+}
+
+function reactionTo(request, { answered, origin }) {
+  if (answered === NO_ANSWER) return ["Fetch.failRequest", { errorReason: "ConnectionFailed" }];
+  if (answered) return ["Fetch.fulfillRequest", fulfilment(answered)];
+  if (new URL(request.url).origin === origin) return ["Fetch.continueRequest", {}];
+  return ["Fetch.failRequest", { errorReason: "BlockedByClient" }];
+}
+
 function pageTools(send, sessionId) {
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
@@ -129,10 +152,16 @@ function pageTools(send, sessionId) {
 
   async function settle() {
     await until("Seite geladen", `document.readyState === "complete"`);
-    await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+    await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
-  return { evaluate, until, settle };
+  async function press(key) {
+    const event = { key, code: key, windowsVirtualKeyCode: KEY_CODES[key], ...(key === "Enter" && { text: "\r" }) };
+    await send("Input.dispatchKeyEvent", { type: "keyDown", ...event }, sessionId);
+    await send("Input.dispatchKeyEvent", { type: "keyUp", ...event }, sessionId);
+  }
+
+  return { evaluate, until, settle, press };
 }
 
 export async function startBrowser(chrome, origin) {
@@ -147,7 +176,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US" }) {
+  async function openTab({ width, height, browserLanguage = "en-US", answer = () => null }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -161,12 +190,10 @@ export async function startBrowser(chrome, origin) {
         if (message.method !== "Fetch.requestPaused") return;
         const { requestId, request } = message.params;
         requests.push(request.url);
-        if (new URL(request.url).origin === origin) {
-          send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
-          return;
-        }
-        foreign.push(request.url);
-        send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+        const answered = answer(request);
+        if (!answered && new URL(request.url).origin !== origin) foreign.push(request.url);
+        const [method, params] = reactionTo(request, { answered, origin });
+        send(method, { requestId, ...params }, sessionId).catch(() => {});
       },
     };
     pages.set(sessionId, page);
@@ -181,7 +208,7 @@ export async function startBrowser(chrome, origin) {
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
 
-    const { evaluate, until, settle } = pageTools(send, sessionId);
+    const { evaluate, until, settle, press } = pageTools(send, sessionId);
 
     async function waitForLoad(before) {
       const end = Date.now() + DEADLINE_MS;
@@ -213,6 +240,7 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
+      press,
       violations: () => evaluate(`window.${VIOLATIONS}`),
       close: async () => {
         pages.delete(sessionId);
