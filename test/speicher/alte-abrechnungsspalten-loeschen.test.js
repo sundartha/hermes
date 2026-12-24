@@ -137,7 +137,8 @@ async function starten(t, { kunde, zeile, usage = {}, calls = [], vorStart = [],
     ...PLAN_PRICE_BOOT_ENV,
     ...env,
   };
-  const srv = await hermesAuf(t, db, umgebung);
+  const aenderungen = await postgresAenderungen(t, db.adresse);
+  const srv = await hermesAuf(t, { ...db, aenderungen }, umgebung);
   const jetzt = await serverSekunden(srv);
   const { rows } = await srv.sql(SPALTEN_SQL, [NAMEN_DER_SPALTEN]);
   assert.deepEqual(rows.map(({ spalte }) => spalte), [], "der Start löscht die alten Abrechnungsspalten samt Werten");
@@ -150,10 +151,7 @@ async function hermesAuf(t, db, umgebung) {
   return {
     localUrl: srv.localUrl,
     sql: (text, werte) => mitVerbindung(db.verwaltung, (verwaltung) => verwaltung.query(text, werte)),
-    bis: async (bedingung) => {
-      const quellen = [await postgresAenderungen(t, db.adresse), srv.ereignisse];
-      return warteBis(t, { quellen, kind: srv.child, ausgabe: () => srv.stdout }, bedingung);
-    },
+    bis: (bedingung) => warteBis(t, { quellen: [db.aenderungen, srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, bedingung),
     neustart: async () => {
       await srv.stop();
       return hermesAuf(t, db, umgebung);
