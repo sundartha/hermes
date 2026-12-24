@@ -6,7 +6,7 @@ import { consultAllowedForCall } from "../../consult/gate.ts";
 import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
-import { bookLookupSearchFee } from "../../billing/eingang.ts";
+import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
 import { lookupFactsFrom, sanitizeLookupQuery } from "../../research/lookup-guard.ts";
 import { elevenLabsLookupProviderFor } from "../../research/registry.ts";
 import { speicherBereiche } from "../../store.js";
@@ -102,6 +102,7 @@ interface Konfiguration {
 interface Suchergebnis {
   ok: unknown;
   facts?: unknown;
+  kostenUsd?: unknown;
 }
 
 interface Suchanbieter {
@@ -371,6 +372,7 @@ async function executeLookup({
   await bookLookupSearchFee({ tenantId: call.tenantId });
   const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
+  await sucheKostenErfassen({ tenantId: call.tenantId, callId: call.id, kostenUsd: result.ok ? result.kostenUsd : null });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];
   const dauerMs = jetztMs() - startedAt;
   await bereiche.recherche.finishCallLookup(call.id, seq, {

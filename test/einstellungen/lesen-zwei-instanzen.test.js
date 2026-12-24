@@ -341,6 +341,45 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer e
   }
 });
 
+test("Kunde ohne hinterlegten Namen: GET /api/self-service/state nennt als Inhaber des Agenten einen leeren Text", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const runner = runnerFuer(db);
+  const store = await mitMandant(db, runner);
+  const app = await startApp(store, runner);
+  try {
+    const antwort = await zustand(app);
+    assert.equal(antwort.agent.owner, "");
+  } finally {
+    await app.close();
+  }
+});
+
+test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder, ein Strich steht fuer keine", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const runner = runnerFuer(db);
+  const store = await mitMandant(db, runner);
+  const audits = [];
+  const app = await startApp(store, runner, (name, _req, text) => audits.push([name, text]));
+  try {
+    for (const aenderung of [
+      { agentName: "Frieda", agentStyle: "warm-persoenlich" },
+      { agentName: "Karl", allowSummaries: false },
+      { agentName: "Karl" },
+    ]) {
+      const res = await speichern(app, aenderung);
+      assert.equal(res.status, HTTP_OK);
+    }
+
+    assert.deepEqual(audits, [
+      ["self_service_settings", "keys=agentName,agentStyle rejected=-"],
+      ["self_service_settings", "keys=agentName rejected=allowSummaries"],
+      ["self_service_settings", "keys=- rejected=-"],
+    ]);
+  } finally {
+    await app.close();
+  }
+});
+
 function signierterEingang(signer, callSid) {
   const rumpf = new URLSearchParams({ From: ANRUFER, To: BOOT_NUMMER, CallSid: callSid }).toString();
   const zeitstempel = String(nowSeconds());

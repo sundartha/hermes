@@ -24,7 +24,7 @@ const MANDANT = "mandant-bestaetigung-loeschen";
 const GELOESCHT = ["bestaetigung_slot", "bestaetigung_verbrauch"];
 const STAND_0009 = "7707c8c29560ba8ed77b4856bd7c69cee6aa835f^";
 const CHECKSUMME_0003 = "16c4d380b705736391b1f359241927b72de3c7e7814c2d1a759193d2bb9fd767";
-const POLICY_ANZAHL_NACH_0010 = 18;
+const POLICY_ANZAHL_NACH_0010 = 19;
 const POLICY_ANZAHL_VOR_0010 = 16;
 const BOOTSTRAP_E164 = "+15005550006";
 const BOOTSTRAP_PROVIDER = "telnyx";
@@ -141,7 +141,7 @@ test(
 );
 
 test(
-  "Abnahme 2 und 5: Stand 0009 mit Zeilen startet, nur die zwei Tabellen verschwinden, 18 Richtlinien bleiben",
+  "Abnahme 2 und 5: Stand 0009 mit Zeilen startet, nur die zwei Tabellen verschwinden, 19 Richtlinien bleiben",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const bereit = await gestarteteDatenbank(t);
