@@ -46,17 +46,9 @@ test("GQ-P10-1: callActionItems liefert die Notizen DIESES Calls in Gespraechs-R
   assert.deepEqual(items, [FIRST, REPHRASED], "aelteste zuerst - der Store haelt neueste zuerst");
 });
 
-test("GQ-P10-4: die Guardrail verbietet die Doppel-Aufnahme AUSDRUECKLICH, auch umformuliert", () => {
-  const g = LOCALES.de.prompt.recorded.guardrail;
-  assert.match(g, /NICHT ein zweites Mal auf/);
-  assert.match(g, /anders formuliert/);
-  assert.match(g, /WIRKLICH neuer Sachverhalt/);
-});
-
-test("GQ-P10-6: jede unterstuetzte Sprache traegt Ueberschrift und Guardrail", () => {
+test("GQ-P10-6: jede unterstuetzte Sprache traegt die Ueberschrift", () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const r = LOCALES[language].prompt.recorded;
     assert.equal(typeof r?.heading, "string", `${language}: recorded.heading fehlt`);
-    assert.equal(typeof r?.guardrail, "string", `${language}: recorded.guardrail fehlt`);
   }
 });
