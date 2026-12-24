@@ -33,9 +33,10 @@
   .ph-dial .ga{opacity:.5}.ph-live .ga{opacity:1}.ph-done .ga{opacity:.8}
   .ph-fail .ga,.ph-cancel .ga{opacity:.1}.ph-fail .gb,.ph-cancel .gb{opacity:.35}
   .w .sheet{flex:1 1 auto;min-height:0;margin-top:16px;padding:4px 12px 12px;display:flex;flex-direction:column}
-  .inhalt{flex:1 1 auto;min-height:0;overflow-y:auto}
+  .inhalt{flex:1 1 auto;min-height:0;overflow-y:auto;margin-bottom:var(--space-12)}
   .sheet .zeile{border-bottom:1px solid var(--hair)}
   .sheet .zeile.lines{grid-template-columns:minmax(0,1fr)}
+  .sheet .zeile.lines:empty{display:none}
   .lines .turn{font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
   .chatblock{padding:12px 0;border-bottom:1px solid var(--hair)}
   .schritt{display:flex;flex-wrap:wrap;gap:2px 8px;min-width:0;padding:4px 0;font-size:14px;line-height:20px;color:var(--fg);overflow-wrap:anywhere}
