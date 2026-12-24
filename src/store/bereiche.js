@@ -6,7 +6,7 @@ import * as ausfall from "./zustand/ausfall.ts";
 import { expireOpenConsults } from "./state-ops.js";
 import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
-import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
+import { kontextAusKunde } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   mandantenMitHaengenderNummer,
@@ -42,7 +42,9 @@ async function transkriptMitFrist(callId, ergebnis) {
 function mandantProfilBereich(speicher) {
   return {
     tenantGeo: async (tenantId) => ({ country: (await speicher.kunde(tenantId)).country }),
-    identitaetSetzen: async (tenantId, identitaet) => identitaetSetzenFallsLeerVon(speicher.load(), tenantId, identitaet),
+    identitaetSetzen: async (tenantId, identitaet) => {
+      await speicher.identitaetSetzenFallsLeer(tenantId, identitaet);
+    },
   };
 }
 
@@ -164,15 +166,9 @@ const trunkBelegSetzen = (speicher, eingabe) => speicher.nummernSql().trunkBeleg
 
 async function kaufbild(speicher, tenantId) {
   const { felder } = await speicher.mandantSperreGelesen(tenantId);
-  if (!felder || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  if (!felder) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
   const bild = await speicher.nummernbildVon(tenantId);
   return { ...bild, tenants: [{ id: tenantId, ...felder }] };
-}
-
-async function meldeKundenAn(speicher, eingabe) {
-  const gebucht = await speicher.nummernSql().anmeldungEintragen(eingabe);
-  await speicher.ensureTenant(eingabe.tenantId);
-  return gebucht;
 }
 
 async function legeAuftragAn(speicher, eingabe) {
@@ -260,7 +256,7 @@ function nummernkaufBereich(speicher) {
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     nummernbild: async (tenantId) => speicher.nummernbildVon(tenantId),
     legeNummerAn: async (eingabe) => speicher.nummernSql().nummerAnlegen(eingabe),
-    meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
+    meldeKundenAn: async (eingabe) => speicher.nummernSql().anmeldungEintragen(eingabe),
     legeAuftragAn: async (eingabe) => legeAuftragAn(speicher, eingabe),
     ladeFremdeOffeneAuftraege: async (eigene) => ladeFremdeOffeneAuftraege(speicher, speicher.nummernSql(), eigene),
     uebernimmAuftrag: async (eingabe) => uebernimmAuftrag(speicher, speicher.nummernSql(), eingabe),

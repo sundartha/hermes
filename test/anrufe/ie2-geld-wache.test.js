@@ -574,6 +574,24 @@ test("Hoechstdauer-Frist: die Wiederanbindung schreibt die Restzeit als Frist un
   assert.deepEqual(geschrieben, [{ callId: "call_ie2", tenantId: BOOTSTRAP_TENANT_ID, faelligAt: "2031-01-01T00:02:30.000Z" }]);
 });
 
+const WIEDERANBINDUNG_IM_GESPRAECH = [
+  { fall: "60 min Hoechstdauer, vor 35 min abgehoben", abgehoben: "2030-12-31T23:25:00.000Z", maxDurationS: 3600, endetUm: "2031-01-01T00:25:00.000Z" },
+  { fall: "60 min Hoechstdauer, vor 20 min abgehoben", abgehoben: "2030-12-31T23:40:00.000Z", maxDurationS: 3600, endetUm: "2031-01-01T00:40:00.000Z" },
+  { fall: "ohne eigene Hoechstdauer (2 h), vor 90 min abgehoben", abgehoben: "2030-12-31T22:30:00.000Z", maxDurationS: null, endetUm: "2031-01-01T00:30:00.000Z" },
+];
+
+for (const { fall, abgehoben, maxDurationS, endetUm } of WIEDERANBINDUNG_IM_GESPRAECH) {
+  test(`Wiederanbindung im laufenden Gespraech: die Frist bleibt Abheben plus Hoechstdauer, die schon gelaufene Zeit zaehlt nur einmal (${fall})`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2031-01-01T00:00:00.000Z") });
+    const geschrieben = [];
+    const harness = makeHarness({ storeErgaenzung: { setzeHoechstdauerFrist: async (frist) => void geschrieben.push(frist) } });
+    Object.assign(harness.call, { startedAt: abgehoben, answeredAt: abgehoben, maxDurationS });
+    await harness.lifecycle.reattachActiveCall(harness.call.id);
+    assert.equal(harness.call.status, "active");
+    assert.deepEqual(geschrieben.map((frist) => frist.faelligAt), [endetUm]);
+  });
+}
+
 function hoechstdauerLauf(harness) {
   const { call } = harness;
   const lauf = makeFristenLauf({

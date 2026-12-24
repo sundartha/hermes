@@ -286,9 +286,3 @@ export function macheKundeSql({
     ...macheSchreiber(schreiben, (arbeit) => schreiber.withClient(arbeit), spalteJeFeld),
   };
 }
-
-export const identitaetJeZustand = new WeakMap<object, (tenantId: string, identitaet: unknown) => Promise<unknown>>();
-
-export async function identitaetSetzenFallsLeerVon(zustand: object, tenantId: string, identitaet: unknown): Promise<void> {
-  await identitaetJeZustand.get(zustand)?.(tenantId, identitaet);
-}

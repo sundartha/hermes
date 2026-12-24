@@ -15,15 +15,14 @@ async function zweiteInstanz() {
   return speicher;
 }
 
-async function nummerInDerKundenzeile(id) {
-  const { rows } = await db.query(`SELECT private_number FROM tenant WHERE id = $1`, [id]);
-  return rows[0]?.private_number ?? null;
+async function kundenzeile(id) {
+  const { rows } = await db.query(`SELECT idp_subject, private_number FROM tenant WHERE id = $1`, [id]);
+  assert.equal(rows.length, 1, `genau eine Kundenzeile zu ${id}`);
+  return rows[0];
 }
 
-async function anmeldungInDerKundenzeile(id) {
-  const { rows } = await db.query(`SELECT idp_subject FROM tenant WHERE id = $1`, [id]);
-  return rows.map((zeile) => zeile.idp_subject);
-}
+const nummerInDerKundenzeile = async (id) => (await kundenzeile(id)).private_number;
+const anmeldungInDerKundenzeile = async (id) => (await kundenzeile(id)).idp_subject;
 
 const NUMMER_A = "+4915112345678";
 const NUMMER_B = "+4915187654321";
@@ -72,29 +71,23 @@ const onboard = (body) =>
     body: JSON.stringify(body),
   });
 
-function tenantVon(id) {
-  return store.load().tenants.filter((t) => t.id === id);
-}
-
 test("Erneute Registrierung ergaenzt fehlende idpSubject am bestehenden Tenant", async () => {
   await onboard({ tenantId: "t_sub-ergaenzt" });
-  assert.deepEqual(await anmeldungInDerKundenzeile("t_sub-ergaenzt"), [null]);
+  assert.equal(await anmeldungInDerKundenzeile("t_sub-ergaenzt"), null);
   await onboard({ idpSubject: "sub-ergaenzt" });
-  assert.deepEqual(await anmeldungInDerKundenzeile("t_sub-ergaenzt"), ["sub-ergaenzt"]);
+  assert.equal(await anmeldungInDerKundenzeile("t_sub-ergaenzt"), "sub-ergaenzt");
 });
 
 test("Erneute Registrierung ueberschreibt vorhandene idpSubject nicht", async () => {
   await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ('t_sub-neu', 'active', 'sub-alt')");
-  assert.equal(await store.ensureTenant("t_sub-neu"), true);
   await onboard({ idpSubject: "sub-neu" });
-  assert.deepEqual(await anmeldungInDerKundenzeile("t_sub-neu"), ["sub-alt"]);
+  assert.equal(await anmeldungInDerKundenzeile("t_sub-neu"), "sub-alt");
 });
 
 test("Erneute Registrierung setzt fehlende Privatnummer am bestehenden Tenant", async () => {
   await onboard({ tenantId: "t_nr1", country: "DE" });
   assert.equal(await store.tenantPrivateNumber("t_nr1"), null);
   await onboard({ tenantId: "t_nr1", privateNumber: NUMMER_A, country: "DE" });
-  assert.equal(tenantVon("t_nr1").length, 1);
   assert.equal(await store.tenantPrivateNumber("t_nr1"), NUMMER_A);
   assert.equal(await nummerInDerKundenzeile("t_nr1"), NUMMER_A, "dauerhaft in der Kundenzeile");
   assert.equal((await (await zweiteInstanz()).kunde("t_nr1")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
@@ -116,21 +109,19 @@ test("Erneute Registrierung ohne Nummer laesst vorhandene Privatnummer stehen", 
 test("Erneute Registrierung ohne Nummer legt keinen Privatnummer-Eintrag an", async () => {
   await onboard({ tenantId: "t_leer" });
   await onboard({ tenantId: "t_leer" });
-  assert.equal(tenantVon("t_leer").length, 1);
   assert.equal(await nummerInDerKundenzeile("t_leer"), null);
 });
 
-test("Neuer Tenant ohne idpSubject traegt kein idpSubject-Feld", async () => {
+test("Neuer Tenant ohne idpSubject steht ohne Anmeldung in der Datenbank", async () => {
   const res = await onboard({ tenantId: "t_neu" });
   assert.equal(res.status, 200);
-  assert.equal("idpSubject" in tenantVon("t_neu")[0], false);
+  assert.equal(await anmeldungInDerKundenzeile("t_neu"), null);
 });
 
 test("Neuer Tenant mit idpSubject speichert es", async () => {
   const res = await onboard({ idpSubject: "sub-1" });
   assert.equal(res.status, 200);
-  assert.equal(tenantVon("t_sub-1")[0].idpSubject, "sub-1");
-  assert.equal(store.tenantIdpSubject("t_sub-1"), "sub-1");
+  assert.equal(await anmeldungInDerKundenzeile("t_sub-1"), "sub-1");
 });
 
 test("setPrivateNumber fuer unbekannten Tenant nennt die Tenant-ID im Fehler", async () => {
