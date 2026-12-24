@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { ERSATZ_MANDANTEN_TOKEN, ERSATZ_SIP_PASSWORT, ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
+import { antworteMit, legeVieleAn, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
@@ -23,6 +23,8 @@ const LAUFENDES_GESPRAECH_MS = 600_000;
 const GEHEIMNIS_NAME = "hermes_init_webhook_token";
 const GEHEIMNIS_WERT = "ersatz-geheimnis-wert-darf-nie-erscheinen";
 const GEHEIMNISSE_SEITE = "100";
+const KUNDEN_ERSTE_STUFE = 1000;
+const ERSTE_BESTANDSNUMMER = 4_930_100_000_000;
 
 const ZUGANG = Object.freeze({ "xi-api-key": ERSATZ_ZUGANG_TESTWERT });
 
@@ -254,4 +256,28 @@ test("ERSATZ-EL-10: PATCH einer Registrierung mit dem Schluessel __proto__ aende
   assert.equal(gelesen.inbound_trunk?.has_auth_credentials, false, `nach PATCH mit __proto__ meldet die Registrierung ohne gesetzte credentials has_auth_credentials false, bekam ${JSON.stringify(gelesen)}`);
   assert.equal(gelesen.inbound_trunk?.username, undefined, `nach PATCH mit __proto__ nennt die Registrierung keinen username aus dem Prototyp, bekam ${JSON.stringify(gelesen)}`);
   assert.deepEqual(gelesen.inbound_trunk?.allowed_numbers, [VON], `die Trunk-Aenderung nach dem PATCH mit __proto__ wirkt, bekam ${JSON.stringify(gelesen)}`);
+});
+
+const bestandsNummer = (kunde) => `+${ERSTE_BESTANDSNUMMER + kunde}`;
+
+async function registriereBestandsnummer(ersatz, kunde) {
+  const antwort = await rufe(ersatz, NUMMERN_PFAD, { methode: "POST", koerper: { phone_number: bestandsNummer(kunde), label: "Ersatz", provider: "sip_trunk" } });
+  const { phone_number_id: kennung } = erwarteErfolg(antwort, `die Registrierung der Nummer von Kunde ${kunde + 1}`);
+  assert.ok(typeof kennung === "string" && kennung.length > 0, `die Registrierung der Nummer von Kunde ${kunde + 1} nennt phone_number_id, bekam ${antwort.text}`);
+  return kennung;
+}
+
+test("ERSATZ-EL-12: sind schon die Nummern von 1000 Kunden registriert, laesst sich auch die naechste registrieren, und die Registrierung des ersten Kunden bleibt bestehen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const kennungen = [];
+  await legeVieleAn(KUNDEN_ERSTE_STUFE, async (kunde) => {
+    kennungen[kunde] = await registriereBestandsnummer(ersatz, kunde);
+  });
+
+  kennungen[KUNDEN_ERSTE_STUFE] = await registriereBestandsnummer(ersatz, KUNDEN_ERSTE_STUFE);
+
+  for (const kunde of [0, KUNDEN_ERSTE_STUFE]) {
+    const gelesen = erwarteErfolg(await rufe(ersatz, `${NUMMERN_PFAD}/${kennungen[kunde]}`), `GET der Registrierung von Kunde ${kunde + 1}`);
+    assert.equal(gelesen.phone_number, bestandsNummer(kunde), `die Registrierung von Kunde ${kunde + 1} nennt seine Nummer`);
+  }
 });
