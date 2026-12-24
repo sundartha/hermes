@@ -143,6 +143,13 @@ export function pgliteSocketServer(db, optionen = {}) {
   return new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", ...optionen });
 }
 
+export async function datenbankAdresse(db, pgliteServer = () => pgliteSocketServer(db)) {
+  if (postgres) return { adresse: await db.adresse(), schliessen: async () => undefined };
+  const server = pgliteServer();
+  await server.start();
+  return { adresse: `postgres://postgres@${server.getServerConn()}/postgres?sslmode=disable`, schliessen: () => server.stop() };
+}
+
 const ERWEITERT_BEGINN = new Set("PBDECHF".split("").map((zeichen) => zeichen.charCodeAt(0)));
 const SYNC = "S".charCodeAt(0);
 const BEREIT = "Z".charCodeAt(0);

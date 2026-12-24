@@ -209,6 +209,20 @@ test("Kundenportal ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", 
   });
 });
 
+test("Tarif wählen mit laufendem Abo, aber ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", async () => {
+  const stripe = stripeAttrappe();
+  await mitApp({ customerId: null }, stripe, async (app) => {
+    const res = await request("POST", `${app.base}/api/self-service/billing/setup-checkout`, {
+      cookie: app.cookie,
+      origin: app.base,
+      body: { plan: "starter" },
+    });
+    assert.equal(res.status, 409, "ohne Stripe-Kunde antwortet die Checkout-Route 409");
+    assert.deepEqual(JSON.parse(res.body), { error: "no_customer" });
+    assert.equal(stripe.aufrufe.length, 0);
+  });
+});
+
 test("Kundenportal: Stripe antwortet mit Fehler -> 502 billing_unavailable ohne Rohantwort", async () => {
   const stripe = stripeAttrappe(() => fehlerJson(500, { error: { message: `kaputt ${CUSTOMER}` } }));
   await mitApp({}, stripe, async (app) => {

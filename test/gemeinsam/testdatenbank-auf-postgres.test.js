@@ -325,6 +325,18 @@ mitPostgres("Löscht ein Test eine Rolle, die eine andere Testdatenbank noch ben
   await Promise.all(prozesse.map((prozess) => prozess.beenden()));
 });
 
+mitPostgres("Ein anderer Prozess erreicht über die gelieferte Adresse dieselbe Testdatenbank mit der gesetzten Rolle, nicht als Superuser am Zeilenschutz vorbei", async (t, adresse) => {
+  const prozess = await testprozess(t);
+  const { rolle, oeffnen } = proberolle(t, adresse, "adresse");
+  const datenbank = await oeffnen(prozess);
+  const werBinIch = async () => abfrage(await prozess.frage("adresseFuerAndereProzesse"), "SELECT current_database() AS datenbank, current_user::text AS rolle");
+  const [{ rolle: angemeldet }] = await abfrage(adresse, "SELECT current_user::text AS rolle");
+  assert.deepEqual(await werBinIch(), [{ datenbank, rolle: angemeldet }], "ohne gesetzte Rolle gilt die Anmeldung");
+  await prozess.frage("ausfuehren", { text: rolleBenutzen(rolle) });
+  assert.deepEqual(await werBinIch(), [{ datenbank, rolle }], "mit SET ROLE gilt die Rolle der Testsitzung");
+  await prozess.beenden();
+});
+
 mitPostgres("Befehle, die auf dem Server andere Läufe träfen, lehnt die Testhilfe ab und ändert dort nichts", async (t, adresse) => {
   const rechteAnPostgres = () => abfrage(adresse, "SELECT datacl::text FROM pg_database WHERE datname = 'postgres'");
   const vorher = await rechteAnPostgres();

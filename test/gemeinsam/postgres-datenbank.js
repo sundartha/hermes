@@ -13,6 +13,7 @@ const VORLAGEN_SQL = `SELECT datname AS name, shobj_description(oid, 'pg_databas
 const LEER_ANLEGEN = "TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C.UTF-8' STRATEGY FILE_COPY";
 const OHNE_TRANSAKTION = "I";
 const TRANSAKTION_ABGEBROCHEN = "E";
+const OHNE_ROLLE = "none";
 const uhrErsetzen = (name, einstellung, art) => `ALTER FUNCTION pg_catalog.${name}() RENAME TO ${name}_echt;
 CREATE FUNCTION pg_catalog.${name}() RETURNS timestamptz LANGUAGE sql ${art} PARALLEL SAFE
   AS $$ SELECT coalesce(nullif(current_setting('${einstellung}', true), '')::timestamptz, pg_catalog.${name}_echt()) $$;`;
@@ -130,10 +131,11 @@ async function sitzungWiederherstellen(verbindung, einstellungen) {
   for (const { name, wert } of rolleZuletzt) await verbindung.query("SELECT set_config($1, $2, false)", [name, wert]);
 }
 
-async function neueSitzung({ jetzt, verbindungOeffnen, kopierwege }) {
+async function neueSitzung({ jetzt, adresse, verbindungOeffnen, kopierwege }) {
   let verbindung = await verbindungOeffnen();
   return {
     jetzt,
+    adresse,
     kopierwege,
     get verbindung() {
       return verbindung;
@@ -153,6 +155,15 @@ async function kopieren(sitzung, funktion) {
     await sitzung.neuVerbinden();
     await sitzungWiederherstellen(sitzung.verbindung, einstellungen);
   }
+}
+
+async function adresseMitRolle({ verbindung, adresse }) {
+  const { rows } = await verbindung.query("SELECT current_setting('role') AS rolle");
+  const [{ rolle }] = rows;
+  if (rolle === OHNE_ROLLE) return adresse;
+  const url = new URL(adresse);
+  url.searchParams.set("options", `-c role=${rolle}`);
+  return url.href;
 }
 
 async function uhrStellen({ verbindung, jetzt }) {
@@ -251,6 +262,11 @@ function testdatenbank(sitzung, nachDemTrennen) {
         nurOffen();
         return inTransaktion(sitzung, rueckruf);
       }),
+    adresse: () =>
+      nacheinander(() => {
+        nurOffen();
+        return adresseMitRolle(sitzung);
+      }),
     clone: () => kopie("clone"),
     dumpDataDir: () => kopie("dumpDataDir"),
     close() {
@@ -308,7 +324,8 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
     const name = await datenbankAnlegen(angaben);
     const kopierwege = { clone: () => kopieVon(name), dumpDataDir: async () => abbildVon(await datenbankAnlegen(alsKopieVon(name))) };
     try {
-      const sitzung = await neueSitzung({ jetzt, verbindungOeffnen: () => verbinden(adresseFuer(adresse, name), types), kopierwege });
+      const eigene = adresseFuer(adresse, name);
+      const sitzung = await neueSitzung({ jetzt, adresse: eigene, verbindungOeffnen: () => verbinden(eigene, types), kopierwege });
       return { name, datenbank: testdatenbank(sitzung, () => nachDemTrennen(name)) };
     } catch (fehler) {
       await loeschen(name);
