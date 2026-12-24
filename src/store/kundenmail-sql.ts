@@ -34,6 +34,7 @@ export interface OffeneKundenmail {
   empfaenger: string | null;
   betreff: string | null;
   text: string | null;
+  html: string | null;
 }
 
 interface Zeile {
@@ -47,6 +48,7 @@ interface Zeile {
   empfaenger: string | null;
   betreff: string | null;
   text: string | null;
+  html: string | null;
 }
 
 interface Client {
@@ -71,7 +73,7 @@ const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
     ORDER BY zustellung_ab, id FOR UPDATE SKIP LOCKED LIMIT 1
   ) RETURNING *`;
 const FESTSCHREIBEN_SQL =
-  "UPDATE kundenmail SET empfaenger = $2, betreff = $3, text = $4 WHERE id = $1 AND text IS NULL";
+  "UPDATE kundenmail SET empfaenger = $2, betreff = $3, text = $4, html = $5 WHERE id = $1 AND text IS NULL";
 const VERSENDET_SQL = "UPDATE kundenmail SET versendet_at = $2, anbieter_kennung = $3 WHERE id = $1";
 const ALARMIEREN_SQL = `UPDATE kundenmail SET alarmiert_at = $1
   WHERE id IN (
@@ -87,6 +89,7 @@ export interface Festgeschrieben {
   empfaenger: string;
   betreff: string;
   text: string;
+  html: string | null;
 }
 
 export interface KundenmailAblage {
@@ -111,6 +114,7 @@ function alsOffene(zeile: Zeile): OffeneKundenmail {
     empfaenger: zeile.empfaenger,
     betreff: zeile.betreff,
     text: zeile.text,
+    html: zeile.html,
   };
 }
 
@@ -129,8 +133,8 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
       const { rows } = await runner.withClient((client) => client.query(RESERVIEREN_SQL, [jetzt, bis]));
       return rows[0] ? alsOffene(rows[0]) : null;
     },
-    async festschreiben(id, { empfaenger, betreff, text }) {
-      await runner.withClient((client) => client.query(FESTSCHREIBEN_SQL, [id, empfaenger, betreff, text]));
+    async festschreiben(id, { empfaenger, betreff, text, html }) {
+      await runner.withClient((client) => client.query(FESTSCHREIBEN_SQL, [id, empfaenger, betreff, text, html]));
     },
     async alsVersendetMerken(id, jetzt, anbieterKennung) {
       await runner.withClient((client) => client.query(VERSENDET_SQL, [id, jetzt, anbieterKennung]));
