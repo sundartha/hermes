@@ -21,7 +21,6 @@ test("pg: ueber die Fassade geseedete Telnyx-Nummer ueberlebt Re-Hydrierung, pro
   const store1 = pgStoreOn(db);
   await store1.init();
   await store1.seedBootstrapNumber(TELNYX_NR, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  await store1.save();
   const store2 = pgStoreOn(db);
   await store2.init();
   const num = findActiveNumber(await store2.nummernbildVon(BOOTSTRAP_TENANT_ID), BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
@@ -42,7 +41,6 @@ test("pg: Nummer mit Trennzeichen wird normalisiert geseedet (TD-2)", async () =
   const store = pgStoreOn(db);
   await store.init();
   await store.seedBootstrapNumber("+49 151-1234 567", BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  await store.save();
   const rows = (await db.query(`SELECT e164 FROM number WHERE e164 = $1`, ["+491511234567"])).rows;
   assert.equal(rows.length, 1, "normalisierte Form gespeichert (routbar)");
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const ANRUF_FELDER_OHNE_SPALTE = ["transcript", "actionItemIds"];
 const ANRUF_FELDER_NUR_VOM_SCHLIESSEN_DES_TRANSKRIPTS = ["menuOnly"];
@@ -38,14 +38,19 @@ const EINDEUTIGE_ANRUFWERTE = {
   recipientName: "empfaenger-eindeutig-64",
 };
 
+async function nachNeustartLesen(runner, callId) {
+  const neuGestartet = makePgStore(runner);
+  await neuGestartet.init();
+  return neuGestartet.leseCall(callId);
+}
+
 async function speichernUndNeuLaden() {
-  const { store } = await makePgTestStore();
+  const { store, runner } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const imSpeicher = Object.assign(angelegt, EINDEUTIGE_ANRUFWERTE);
   await store.persistCall(angelegt.id);
-  await store.init();
-  const geladen = await store.leseCall(angelegt.id);
-  assert.notEqual(geladen, imSpeicher, "init baut ein neues Objekt aus den Zeilen auf");
+  const geladen = await nachNeustartLesen(runner, angelegt.id);
+  assert.notEqual(geladen, imSpeicher, "nach dem Neustart entsteht ein neues Objekt aus der Zeile");
   return geladen;
 }
 
@@ -76,45 +81,38 @@ test("Anruf-Spalten: nach dem Neuladen gibt es keine Felder ausser den gepruefte
 });
 
 test("Anruf-Spalten: der von createCall vergebene streamToken kommt nach Speichern und Neuladen mit genau seinem Wert zurueck", async () => {
-  const { store } = await makePgTestStore();
+  const { store, runner } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const vergeben = angelegt.streamToken;
   assert.equal(typeof vergeben, "string");
   assert.notEqual(vergeben, "");
-  await store.save();
-  await store.drainFlushes();
-  await store.init();
+  await store.persistCall(angelegt.id);
 
-  assert.strictEqual((await store.leseCall(angelegt.id)).streamToken, vergeben);
+  assert.strictEqual((await nachNeustartLesen(runner, angelegt.id)).streamToken, vergeben);
 });
 
 test("Anruf-Spalten: calleeIsOwner und callerIsOwner kommen mit umgekehrten Wahrheitswerten nach Speichern und Neuladen auf ihr eigenes Feld zurueck", async () => {
-  const { store } = await makePgTestStore();
+  const { store, runner } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   Object.assign(angelegt, { calleeIsOwner: false, callerIsOwner: true });
   await store.persistCall(angelegt.id);
-  await store.init();
-  const geladen = await store.leseCall(angelegt.id);
+  const geladen = await nachNeustartLesen(runner, angelegt.id);
 
   assert.strictEqual(geladen.calleeIsOwner, false);
   assert.strictEqual(geladen.callerIsOwner, true);
 });
 
 test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erneuten Speichern unveraendert und wird nicht ins Feld gelesen", async () => {
-  const { store, db } = await makePgTestStore();
+  const { store, db, runner } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.save();
-  await store.drainFlushes();
+  await store.persistCall(angelegt.id);
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
   await store.setzeZusammenfassung(angelegt.id, "neu-gespeichert");
   await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
-  await store.save();
-  await store.drainFlushes();
 
   const { rows } = await db.query("SELECT from_registration_source, from_source, summary FROM call WHERE id = $1", [angelegt.id]);
   assert.equal(rows[0].from_registration_source, "altwert-tenant-did");
   assert.equal(rows[0].summary, "neu-gespeichert");
   assert.equal(rows[0].from_source, "neu-quelle");
-  await store.init();
-  assert.equal((await store.leseCall(angelegt.id)).fromRegistrationSource, undefined);
+  assert.equal((await nachNeustartLesen(runner, angelegt.id)).fromRegistrationSource, undefined);
 });
