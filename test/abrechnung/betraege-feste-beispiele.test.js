@@ -345,6 +345,28 @@ test("feste Beispiele: für ein Modell ohne Preis gibt es keine KI-Kosten", asyn
   assert.equal(kiKostenMikroUsd(antwort), null);
 });
 
+const SUCHE_KOSTEN_FAELLE = [
+  [0.01, 10_000],
+  [0.007, 7000],
+  [0.008, 8000],
+  [5, 5_000_000],
+  [0, 0],
+  [0.0000004, 0],
+  [-0.01, null],
+  ["0.01", null],
+  [Number.NaN, null],
+  [Number.POSITIVE_INFINITY, null],
+  [null, null],
+  [undefined, null],
+];
+
+test("feste Beispiele: der Exa-Betrag einer Suche in USD wird auf ganze Mikro-USD gerundet, ein unbrauchbarer Betrag ergibt keinen Wert", async () => {
+  const sucheKostenMikroUsd = await rechenfunktion("sucheKostenMikroUsd");
+  for (const [kostenUsd, erwartet] of SUCHE_KOSTEN_FAELLE) {
+    assert.equal(sucheKostenMikroUsd(kostenUsd), erwartet, `${String(kostenUsd)} USD`);
+  }
+});
+
 test("feste Beispiele: ein abgebrochener KI-Aufruf mit 10 Zeichen Prompt und 256 Höchst-Tokens wird mit 4 Eingabe- und 256 Ausgabe-Tokens geschätzt", async () => {
   const estimatedAbortUsage = await rechenfunktion("estimatedAbortUsage");
   assert.deepEqual(
