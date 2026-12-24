@@ -63,10 +63,7 @@
     </div>
     <div id="call-modal-contact" class="call-modal__contact"></div>
     <div id="call-modal-summary" class="call-modal__summary" hidden></div>
-    <div class="call-modal__transcript">
-      <span class="call-modal__transcript-label" data-i18n="transcript">Transcript</span>
-      <div id="call-modal-transcript-body"></div>
-    </div>
+    <div id="call-modal-transcript" class="call-modal__transcript" hidden></div>
   </div>
 </div>
 
@@ -86,7 +83,7 @@
     directionEl: document.getElementById("call-modal-direction"),
     contactEl: document.getElementById("call-modal-contact"),
     summaryEl: document.getElementById("call-modal-summary"),
-    transcriptEl: document.getElementById("call-modal-transcript-body"),
+    transcriptEl: document.getElementById("call-modal-transcript"),
   };
 
   const MODAL_OPEN_CLASS = "is-open";

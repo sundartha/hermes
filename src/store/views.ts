@@ -3,6 +3,7 @@ import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys } from "../utils/object.ts";
 import type { MandantZustand } from "./zustand/mandant.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Nummer {
@@ -50,6 +51,7 @@ const CALL_FIELDS_HIDDEN_FROM_VIEW = [
 
 export function publicCall(call: AnrufSicht): Record<string, unknown> {
   const sicht = omitKeys(call, CALL_FIELDS_HIDDEN_FROM_VIEW);
+  if (call["status"] !== ANRUF_AKTIV) sicht["transcript"] = [];
   const stimmenAnzahl = call.elDetectorCounts?.stimmenAnzahl;
   return Number.isInteger(stimmenAnzahl) ? { ...sicht, stimmenAnzahl } : sicht;
 }
