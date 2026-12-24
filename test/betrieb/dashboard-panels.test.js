@@ -86,6 +86,7 @@ const NAMEN_MIT_EINHEIT = {
   hermes_anbieter_dauer: "hermes_anbieter_dauer_milliseconds",
   hermes_eventloop_delay_p99: "hermes_eventloop_delay_p99_milliseconds",
   hermes_eventloop_delay_max: "hermes_eventloop_delay_max_milliseconds",
+  hermes_deadline_round_max: "hermes_deadline_round_max_milliseconds",
   hermes_store_save_duration: "hermes_store_save_duration_seconds",
   hermes_queue_oldest_age: "hermes_queue_oldest_age_seconds",
   hermes_call_duration: "hermes_call_duration_seconds",

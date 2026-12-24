@@ -26,12 +26,14 @@ export interface KundenmailAblage {
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: { empfaenger: string; betreff: string; text: string }) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
+  ueberfaelligeAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string }[]>;
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
 export interface KundenmailDienste {
   ablage: KundenmailAblage;
   mailer: { sendMail: (mail: { to: string; subject: string; text: string; idempotencyKey: string }) => Promise<unknown> } | null;
+  alarmieren: (alarm: { prefix: string; detail: string }) => void;
   accounts: { accountByTenant: (tenantId: string) => Promise<{ email?: string | null } | null | undefined> };
 }
 
@@ -40,6 +42,8 @@ interface Inhalt {
   betreff: string;
   text: string;
 }
+
+export const ALARM_PRAEFIX = "[Hermes] Vertragsbestätigung nicht zugestellt: ";
 
 const ANTWORT = z.object({ messageId: z.string() });
 
@@ -84,6 +88,9 @@ export async function kundenmailLauf(dienste: KundenmailDienste): Promise<void> 
       console.error(`[kundenmail] Versand fehlgeschlagen id=${offen.id}: ${fehlerKennung(err)}`);
     }
     offen = await ablage.naechsteOffene(jetztDatum());
+  }
+  for (const { id, tenantId } of await ablage.ueberfaelligeAlarmieren(jetztDatum())) {
+    dienste.alarmieren({ prefix: ALARM_PRAEFIX, detail: `id=${id} tenant=${tenantId}` });
   }
   await ablage.abgelaufeneLoeschen(jetztDatum());
 }
