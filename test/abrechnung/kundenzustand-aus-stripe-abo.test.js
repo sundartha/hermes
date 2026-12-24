@@ -100,3 +100,18 @@ test("Vertragsschluss: der Zeitpunkt kommt aus start_date, sonst aus created, so
     assert.equal(zustand.abgeschlossenAm, abgeschlossenAm, `${fall}: abgeschlossenAm ist ${abgeschlossenAm}`);
   }
 });
+
+const ENDE = [
+  { fall: "nur ended_at", felder: { ended_at: 1_801_000_000 }, beendetAm: 1_801_000_000 },
+  { fall: "nur canceled_at", felder: { canceled_at: 1_800_900_000 }, beendetAm: 1_800_900_000 },
+  { fall: "ended_at und canceled_at", felder: { ended_at: 1_801_000_000, canceled_at: 1_800_900_000 }, beendetAm: 1_801_000_000 },
+  { fall: "weder ended_at noch canceled_at", felder: {}, beendetAm: null },
+];
+
+test("Abo-Ende: der Zeitpunkt des Endes kommt aus ended_at, sonst aus canceled_at, sonst ist er unbekannt", async () => {
+  for (const { fall, felder, beendetAm } of ENDE) {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "canceled"), ...felder }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: "sub_1" });
+    assert.equal(zustand.ergebnis, "beendet", `${fall}: Testaufbau, das Abo ist beendet`);
+    assert.equal(zustand.beendetAm, beendetAm, `${fall}: beendetAm ist ${beendetAm}`);
+  }
+});
