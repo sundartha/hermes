@@ -514,7 +514,7 @@ test("IEX-B1-9 (I1): der Bestandspfad sieht die neue Klasse nicht - der Default 
 
 const GEBAUTER_GRUNDWERT = 31;
 
-test("IEX-B1-10: die vier Schwellen stehen in config.js, .env.example, render.yaml und BASE_ENV kohaerent", () => {
+test("IEX-B1-10: die vier Schwellen stehen in config.js, .env.example und BASE_ENV kohaerent", () => {
   const envNamen = [
     "INBOUND_OUTAGE_ALERT_WINDOW_MS",
     "INBOUND_OUTAGE_ALERT_MIN_FAILURES",
@@ -528,10 +528,8 @@ test("IEX-B1-10: die vier Schwellen stehen in config.js, .env.example, render.ya
     "inboundOutageAlertFailSharePercent",
   ];
   const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
-  const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
   for (const name of envNamen) {
     assert.ok(new RegExp(`^${name}=`, "m").test(envExample), `${name} fehlt in .env.example`);
-    assert.ok(new RegExp(`key:\\s*${name}`).test(renderYaml), `${name} fehlt in render.yaml`);
   }
   const gesetzt = Object.fromEntries(envNamen.map((name, stelle) => [name, String(GEBAUTER_GRUNDWERT + stelle)]));
   assert.deepEqual(

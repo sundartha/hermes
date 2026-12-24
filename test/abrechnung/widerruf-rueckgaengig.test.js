@@ -78,6 +78,13 @@ async function mailRueckgaengig(t, nummer) {
   return rueckgaengigMails(hermes.mail, nummer)[0];
 }
 
+const DATENBANKFEHLER_GEMELDET = /nicht gespeichert: Error\n/;
+const fehlerzeile = (schritt, nummer) => new RegExp(`^\\[widerruf\\] ${schritt} fehlgeschlagen id=${nummer}: `, "m");
+
+const logSeit = (ab) => hermes.srv.stdout.slice(ab);
+const warteAufLog = (t, ab, zeile) =>
+  warteAufMail(hermes, t, { bedingung: () => zeile.test(logSeit(ab)), fehlt: `im Log fehlt die Zeile ${zeile}` });
+
 let abgewartet = 0;
 async function pruefeAnzahlMails(t, nummer, anzahl) {
   abgewartet += 1;
@@ -223,6 +230,8 @@ test("Ein falscher Schlüssel ergibt 404 und macht nichts rückgängig, der rich
     { fall: "nur die UUID", wert: uuid },
     { fall: "beliebiger Text", wert: "' OR 1=1 --" },
     { fall: "null statt UUID", wert: `${nummer}.null` },
+    { fall: "ein Zeichen vor dem richtigen Schlüssel", wert: `x${schluessel}` },
+    { fall: "ein Zeichen nach dem richtigen Schlüssel", wert: `${schluessel}x` },
   ];
   for (const { fall, wert } of falsche) {
     const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel: wert });
@@ -233,6 +242,17 @@ test("Ein falscher Schlüssel ergibt 404 und macht nichts rückgängig, der rich
 
   assert.equal((await macheRueckgaengig(hermes.srv, { schluessel })).status, HTTP_OK);
   await mailRueckgaengig(t, nummer);
+});
+
+test("Ein Schlüssel in falscher Form ergibt 404, auch wenn die Datenbank nicht erreichbar ist", ZEITGRENZE, async () => {
+  await hermes.srv.stoeren.mitFehler(/./);
+  try {
+    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel: "beliebiger Text" });
+    assert.equal(status, HTTP_NOT_FOUND);
+    assert.deepEqual(koerper, { error: "not_found" });
+  } finally {
+    await hermes.srv.stoeren.aufheben();
+  }
 });
 
 test("Zu einem Widerruf ohne Schlüssel in der Datenbank passt kein Schlüssel, auch nicht „null“", ZEITGRENZE, async (t) => {
@@ -259,6 +279,22 @@ for (const { fall, senden } of OHNE_SCHLUESSEL) {
     assert.deepEqual(koerper, { error: "invalid_body" });
   });
 }
+
+test("Eine Anfrage ohne brauchbare Angabe meldet im Log keinen Speicherfehler, ein echter Datenbankfehler danach genau einen", ZEITGRENZE, async (t) => {
+  const { schluessel } = await gehtEin(hermes, t, { email: "fehlalarm@rueck.example" });
+  const vorher = hermes.srv.stdout.length;
+  assert.equal((await macheRueckgaengig(hermes.srv, {})).status, HTTP_BAD_REQUEST);
+
+  await hermes.srv.stoeren.mitFehler(/./);
+  try {
+    assert.equal((await macheRueckgaengig(hermes.srv, { schluessel })).status, HTTP_SERVICE_UNAVAILABLE);
+    await warteAufLog(t, vorher, DATENBANKFEHLER_GEMELDET);
+  } finally {
+    await hermes.srv.stoeren.aufheben();
+  }
+  const gemeldet = logSeit(vorher).match(/^.*nicht gespeichert.*$/gm);
+  assert.equal(gemeldet.length, 1, `nur der Datenbankfehler steht im Log:\n${gemeldet.join("\n")}`);
+});
 
 const DATENBANKFEHLER = [
   { fall: "gar nicht erreichbar", muster: /./ },
@@ -291,16 +327,18 @@ function pruefeNichtImLog(angaben) {
   for (const angabe of angaben) assert.ok(!hermes.srv.stdout.includes(angabe), `„${angabe}“ steht nicht im Log`);
 }
 
-test("Die Mail an uns scheitert: der Kunde bekommt trotzdem 200, und weder Schlüssel noch seine Daten stehen im Log", ZEITGRENZE, async (t) => {
+test("Die Mail an uns scheitert: der Kunde bekommt trotzdem 200, das Log nennt Schritt und Widerruf, und weder Schlüssel noch seine Daten stehen im Log", ZEITGRENZE, async (t) => {
   const { mail, srv } = hermes;
-  const { name, email, schluessel } = await gehtEin(hermes, t, { email: "mail-scheitert@rueck.example", name: "Mona Meldungsfehler" });
+  const { name, email, nummer, schluessel } = await gehtEin(hermes, t, { email: "mail-scheitert@rueck.example", name: "Mona Meldungsfehler" });
   const vorher = mail.versuche(UNSERE_ADRESSE);
+  const logVorher = srv.stdout.length;
   const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
   try {
     const { status, koerper } = await macheRueckgaengig(srv, { schluessel });
     assert.equal(status, HTTP_OK);
     assert.deepEqual(koerper, RUECKGAENGIG.de);
     await warteAufMail(hermes, t, { bedingung: () => mail.versuche(UNSERE_ADRESSE) > vorher, fehlt: `kein Versuch, ${UNSERE_ADRESSE} zu benachrichtigen` });
+    await warteAufLog(t, logVorher, fehlerzeile("Meldung zum Rueckgaengigmachen", nummer));
   } finally {
     wiederAnnehmen();
   }
@@ -308,6 +346,21 @@ test("Die Mail an uns scheitert: der Kunde bekommt trotzdem 200, und weder Schl�
   assert.equal((await macheRueckgaengig(srv, { schluessel: danach.schluessel })).status, HTTP_OK, "Hermes arbeitet weiter");
   await mailRueckgaengig(t, danach.nummer);
   pruefeNichtImLog([name, email, schluessel.split(".")[1]]);
+});
+
+test("Die Mail an uns kommt an, aber ihr Vermerk scheitert: der Kunde bekommt 200, und das Log nennt Schritt und Widerruf", ZEITGRENZE, async (t) => {
+  const { nummer, schluessel } = await gehtEin(hermes, t, { email: "vermerk-scheitert@rueck.example" });
+  const vorher = hermes.srv.stdout.length;
+  await hermes.srv.stoeren.mitFehler(/\bSET rueckgaengig_gemeldet_at\b/);
+  try {
+    const { status, koerper } = await macheRueckgaengig(hermes.srv, { schluessel });
+    assert.equal(status, HTTP_OK);
+    assert.deepEqual(koerper, RUECKGAENGIG.de);
+    await mailRueckgaengig(t, nummer);
+    await warteAufLog(t, vorher, fehlerzeile("Vermerk zur Meldung zum Rueckgaengigmachen", nummer));
+  } finally {
+    await hermes.srv.stoeren.aufheben();
+  }
 });
 
 test("Der Kunde bekommt seine Antwort, während der Versand der Mail an uns noch hängt", ZEITGRENZE, async (t) => {

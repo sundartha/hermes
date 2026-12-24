@@ -115,7 +115,7 @@ async function anmelden(client, optionen, { zeile, eingabe }) {
   const gesperrt = { id: tenantId, status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
   if (!tenantMayRequestNumber({ tenants: [gesperrt] }, tenantId)) return { ok: false, grund: "inaktiv" };
   const gebucht = await nummerAnlegen(client, optionen, eingabe);
-  if (idpSubject && gebucht.grund !== "mandant") await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
+  if (idpSubject) await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
   return gebucht;
 }
 

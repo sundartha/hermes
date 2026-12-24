@@ -7,7 +7,7 @@ import { bestaetigungsMail, meldungAnUns, rueckgaengigMeldung, type VertragsLage
 
 export interface ZustellDienste {
   ablage: WiderrufAblage;
-  mailer: { sendMail: (mail: { to: string; subject: string; text: string }) => Promise<unknown> };
+  mailer: { sendMail: (mail: { to: string; subject: string; text: string; html?: string }) => Promise<unknown> };
   leseAbo: (tenantId: string) => Promise<Omit<VertragsLage, "tenantId">>;
   publicUrl: string;
 }

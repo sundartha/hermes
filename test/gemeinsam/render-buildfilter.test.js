@@ -14,10 +14,10 @@ function serviceBlock(name) {
   return block;
 }
 
-const gateway = serviceBlock("vodafone-agent");
+const gateway = serviceBlock("Hermes");
 const web = serviceBlock("hermes-web");
 
-test("Gateway (vodafone-agent) filtert reine Doku-Commits ueber buildFilter.ignoredPaths", () => {
+test("Gateway (Hermes) filtert reine Doku-Commits ueber buildFilter.ignoredPaths", () => {
   assert.match(gateway, /buildFilter:/, "Gateway hat keinen buildFilter");
   assert.match(gateway, /ignoredPaths:/, "Gateway-buildFilter hat keine ignoredPaths");
   assert.match(

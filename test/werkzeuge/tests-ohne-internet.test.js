@@ -2,9 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   startServer,
   startServerExpectExit,
@@ -16,13 +13,13 @@ import {
   TELNYX_TEST_OWNER_NUMBER,
 } from "../helpers.js";
 import { echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { beobachterUmgebung, pruefeNurLokal } from "../gemeinsam/netz-beobachtung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const BEOBACHTER = fileURLToPath(new URL("../helpers/netz-beobachter.cjs", import.meta.url));
 const EL_ERGEBNISABRUF = "/v1/convai/conversations/conv_ohne_internet";
 
 const EL_ANRUFWEG = Object.freeze({
@@ -71,16 +68,6 @@ async function gebuchteAusgabeTokens(db) {
   return Number(rows[0]?.output_tokens ?? 0);
 }
 
-function beobachterUmgebung() {
-  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "netz-"));
-  const protokoll = path.join(ordner, "netz.jsonl");
-  const env = {
-    NODE_OPTIONS: `--require "${BEOBACHTER}"`,
-    NETZ_BEOBACHTER_LOG: protokoll,
-  };
-  return { env, ordner, eintraege: () => leseProtokoll(protokoll) };
-}
-
 function protokollWache(t, ordner) {
   const ereignisse = new EventEmitter();
   const wache = fs.watch(ordner, () => ereignisse.emit("aenderung", "protokoll"));
@@ -88,31 +75,8 @@ function protokollWache(t, ordner) {
   return ereignisse;
 }
 
-function leseProtokoll(protokoll) {
-  if (!fs.existsSync(protokoll)) return [];
-  const zeilen = fs.readFileSync(protokoll, "utf8").split("\n");
-  return zeilen.filter(Boolean).map((zeile) => JSON.parse(zeile));
-}
-
 function abrufVersucht(eintraege) {
   return eintraege.some((eintrag) => eintrag.art === "abruf" && eintrag.ziel.endsWith(EL_ERGEBNISABRUF));
-}
-
-function pruefeNurLokal(eintraege) {
-  assert.ok(
-    eintraege.some((eintrag) => eintrag.art === "start"),
-    "Beobachter im Server nicht geladen",
-  );
-  assert.deepEqual(
-    eintraege.filter((eintrag) => eintrag.extern),
-    [],
-    "Ziel ausserhalb dieses Rechners angesprochen",
-  );
-  assert.deepEqual(
-    eintraege.filter((eintrag) => eintrag.art === "env-datei"),
-    [],
-    "Server hat versucht, eine .env zu lesen",
-  );
 }
 
 test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele auf diesem Rechner an", { timeout: ZEITGRENZE_MS }, async (t) => {
