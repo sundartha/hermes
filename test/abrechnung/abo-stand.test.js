@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { KUNDE, PREIS_KENNUNG, mitAngemeldetemKunden } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFRUF, phase, posten, stripeMitGedaechtnis } from "../helpers/stripe-mit-gedaechtnis.js";
@@ -349,3 +351,35 @@ test("Ohne Anmeldung: 401 und kein Stripe-Aufruf", async () => {
   });
   assert.equal(stripe.aufrufe.length, 0);
 });
+
+test("Stripe nennt beim Zahlungsmittel keine Art: 502 statt eines lückenhaften Stands", async () => {
+  const ohneArt = { id: "pm_ohne_art", object: "payment_method" };
+  const stripeMitZahlungsmittel = (mittel) => stripeMit({ abos: [abo({ default_payment_method: mittel.id })], objekte: [mittel] });
+
+  const { paymentMethod } = await gelesenerStand(stripeMitZahlungsmittel({ ...ohneArt, type: "link" }));
+  assert.deepEqual(paymentMethod, { type: "link", last4: null }, "mit Art kommt der Stand, nur die Art macht den Unterschied");
+
+  assert.deepEqual(await standBei(stripeMitZahlungsmittel(ohneArt)), NICHT_VERFUEGBAR);
+});
+
+const GEMESSENE_AUFRUFE = [
+  { aufruf: STRIPE_AUFRUF.ABO, vorgang: "abo-stand-lesen" },
+  { aufruf: STRIPE_AUFRUF.RECHNUNGEN, vorgang: "rechnungen-lesen" },
+  { aufruf: STRIPE_AUFRUF.VORSCHAU, vorgang: "rechnung-vorschau" },
+];
+
+const gezaehlteAufrufe = (stripe, vorgang) =>
+  mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
+    await standBei(stripe);
+    await telemetrie.spuele();
+    return zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === vorgang);
+  });
+
+for (const { aufruf, vorgang } of GEMESSENE_AUFRUFE) {
+  for (const { ergebnis, stoerung } of [{ ergebnis: "ok" }, { ergebnis: "fehler", stoerung: { [aufruf]: meldetFehler } }]) {
+    test(`Messwerte: der Stripe-Aufruf „${aufruf}“ zählt einmal als ${vorgang} mit Ergebnis ${ergebnis}`, async () => {
+      const punkte = await gezaehlteAufrufe(stripeMit({ abos: [abo()], stoerung }), vorgang);
+      assert.deepEqual(punkte, [{ anbieter: "stripe", vorgang, ergebnis, wert: 1 }]);
+    });
+  }
+}
