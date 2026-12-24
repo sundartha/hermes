@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -17,10 +17,12 @@ const AUDIO_BYTES = 200_000;
 const WAHL_PFAD = "/v2/calls";
 const ZIEL_FRIST = "+4915112387831";
 const ZIEL_AKTIV = "+4915112387832";
+const PLAETZE_FRUEHERER_ANRUFE_FREI_SQL = "DELETE FROM leitungsplatz";
 const BEGINN = "2026-01-05T10:00:00.000Z";
 const ENDE = "2026-01-05T10:01:00.000Z";
 const ENDZUSTAENDE = ["failed", "cancelled", "completed"];
 const LEITUNG_MELDET_SICH = [
+  { typ: "call.initiated", name: "angelegt" },
   { typ: "call.ringing", name: "klingelt" },
   { typ: "call.answered", name: "abgehoben" },
   { typ: "call.playback.ended", name: "wiedergabe_ende" },
@@ -50,7 +52,7 @@ const NICHTS_ZU_TUN = beendet("nichts_zu_tun");
 const AKTIV_OHNE_ZUSTAND = anruf("aktiv_ohne_zustand");
 
 const umgebung = {};
-const telnyx = { befehle: [], auflegenAntwort: null, wahlWartet: null };
+const telnyx = { befehle: [], auflegenAntwort: null, auflegenWartet: null, wahlWartet: null, wahlBrichtAb: false, elWahlWartet: null };
 
 const leseRumpf = async (anfrage) => {
   const teile = [];
@@ -63,17 +65,25 @@ const json = (antwort, status, rumpf) => {
   antwort.end(JSON.stringify(rumpf));
 };
 
+async function beantworteWahl(antwort, auftrag) {
+  const zuElevenLabs = auftrag.endsWith("-el");
+  await (zuElevenLabs ? telnyx.elWahlWartet : telnyx.wahlWartet);
+  if (!zuElevenLabs && telnyx.wahlBrichtAb) return antwort.destroy();
+  return json(antwort, HTTP_OK, { data: { call_control_id: `cc_${auftrag}` } });
+}
+
 async function beantworte(anfrage, antwort) {
   const rumpf = await leseRumpf(anfrage);
   if (anfrage.url.startsWith("/v1/text-to-speech/")) {
     antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     return antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
   }
-  if (anfrage.url.startsWith(WAHL_PFAD)) telnyx.befehle.push(anfrage.url);
-  if (anfrage.url === WAHL_PFAD) {
-    await telnyx.wahlWartet;
-    return json(antwort, HTTP_OK, { data: { call_control_id: `cc_${JSON.parse(rumpf).command_id}` } });
+  if (anfrage.url.startsWith(WAHL_PFAD)) {
+    telnyx.befehle.push(anfrage.url);
+    umgebung.attrappe.ereignisse.emit("aenderung");
   }
+  if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, JSON.parse(rumpf).command_id);
+  if (anfrage.url.endsWith("/actions/hangup")) await telnyx.auflegenWartet;
   if (anfrage.url.endsWith("/actions/hangup") && telnyx.auflegenAntwort) {
     const { status, code } = telnyx.auflegenAntwort;
     return json(antwort, status, { errors: [{ code, title: "Fehler" }] });
@@ -131,8 +141,8 @@ async function abschluss(id) {
 let ereignisZaehler = 0;
 const neueKennung = () => `evt-8783-${(ereignisZaehler += 1)}`;
 
-function sende(callId, typ, { leitung, id = neueKennung() }) {
-  const payload = leitung ? { call_control_id: leitung } : {};
+function sende(callId, typ, { leitung, status, id = neueKennung() }) {
+  const payload = leitung ? { call_control_id: leitung, status } : {};
   const roh = JSON.stringify({ data: { id, event_type: typ, payload } });
   const zeit = String(nowSeconds());
   return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
@@ -159,8 +169,9 @@ async function befehleWaehrend(lauf) {
   return telnyx.befehle.slice(vorher);
 }
 
-const anrufStarten = (to) =>
-  abrufMitFrist(
+async function anrufStarten(to) {
+  await umgebung.srv.sql(PLAETZE_FRUEHERER_ANRUFE_FREI_SQL);
+  return abrufMitFrist(
     `${umgebung.srv.localUrl}/api/calls`,
     {
       method: "POST",
@@ -169,6 +180,7 @@ const anrufStarten = (to) =>
     },
     { wartezeitMs: WAHLFRIST_MS },
   );
+}
 
 test("8783: antwortet Telnyx erst nach der Wahlfrist und der Angerufene hebt dann ab, legt Hermes genau seine Leitung auf und der Anruf bleibt failed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const leitung = "cc_8783_nach_frist";
@@ -276,4 +288,145 @@ test("8783: meldet sich eine fremde Leitung zu einem laufenden Anruf, wird nicht
 
 test("8783: meldet sich eine fremde Leitung zu einem laufenden Anruf ohne gespeicherten Aufbau, wird nichts aufgelegt und der Anruf laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremdeLeitungMeldetSich(t, AKTIV_OHNE_ZUSTAND.id);
+});
+
+const WAHL_AUSGANG = { FRIST: "frist", ABBRUCH: "abbruch", GELINGT: "gelingt" };
+const angerufenerVon = (callId) => `cc_vorspann-${callId}`;
+const elevenLabsVon = (callId) => `cc_vorspann-${callId}-el`;
+const aktion = (leitung, name) => `/v2/calls/${leitung}/actions/${name}`;
+const nurAuflegen = (befehle) => befehle.filter((pfad) => pfad.endsWith("/actions/hangup"));
+function klingelnGemessen(callId) {
+  const zeilen = umgebung.srv.stdout.split("\n");
+  return zeilen.some((zeile) => zeile.includes("auftrag_bis_klingeln") && zeile.endsWith(`call=${callId}`));
+}
+
+function halteZurueck(feld) {
+  let freigeben;
+  telnyx[feld] = new Promise((resolve) => (freigeben = resolve));
+  return () => {
+    telnyx[feld] = null;
+    freigeben();
+  };
+}
+
+async function starteMitHaengenderWahl(t, to, { ausgang, waehrend }) {
+  const vorher = telnyx.befehle.length;
+  const befehle = () => telnyx.befehle.slice(vorher);
+  const freigeben = halteZurueck("wahlWartet");
+  try {
+    const start = anrufStarten(to);
+    const ohneWahlBeantwortet = start.then(({ status }) => assert.ok(befehle().includes(WAHL_PFAD), `Start ohne Wahl mit ${status} beantwortet`));
+    await Promise.race([warteAuf(t, () => befehle().includes(WAHL_PFAD)), ohneWahlBeantwortet]);
+    const { id: callId } = await anrufMit((eintrag) => eintrag.to === to);
+    await waehrend?.(callId);
+    assert.deepEqual(nurAuflegen(befehle()), [], "solange die Wahl laeuft, wird nichts aufgelegt");
+    telnyx.wahlBrichtAb = ausgang === WAHL_AUSGANG.ABBRUCH;
+    if (ausgang !== WAHL_AUSGANG.FRIST) freigeben();
+    return { callId, antwort: await start, befehle };
+  } finally {
+    freigeben();
+    telnyx.wahlBrichtAb = false;
+  }
+}
+
+async function pruefeAufgelegt(befehle, leitungen) {
+  const erwartet = leitungen.map(auflegen).sort();
+  const aufgelegt = () => nurAuflegen(befehle()).sort();
+  const signal = fristSignal();
+  await warteAuf({ signal }, () => aufgelegt().length >= erwartet.length).catch((fehler) => {
+    if (!signal.aborted) throw fehler;
+  });
+  assert.deepEqual(aufgelegt(), erwartet, "nach der gescheiterten Wahl wird jede bekannte Leitung genau einmal aufgelegt");
+}
+
+test("8783: meldet Telnyx die Leitung als angelegt und laeuft die Wahl dann in die Frist, wird genau diese Leitung einmal aufgelegt und der Anruf ist failed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const leitung = "cc_8783_angelegt_vor_frist";
+  const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387833", {
+    ausgang: WAHL_AUSGANG.FRIST,
+    waehrend: (id) => melde(t, id, { typ: "call.initiated", leitung }),
+  });
+  assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+  await pruefeAufgelegt(befehle, [leitung]);
+  await melde(t, callId, { typ: "call.hangup", leitung });
+  assert.deepEqual(befehle(), [WAHL_PFAD, auflegen(leitung)]);
+  assert.equal((await anrufIn(callId)).status, "failed");
+});
+
+test("8783: hat der Angerufene schon abgehoben, wenn die Wahl scheitert, werden seine Leitung und die zu ElevenLabs aufgelegt und der Anruf ist failed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const leitung = "cc_8783_abgehoben_vor_scheitern";
+  const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387834", {
+    ausgang: WAHL_AUSGANG.ABBRUCH,
+    waehrend: async (id) => {
+      await melde(t, id, { typ: "call.answered", leitung });
+      assert.equal((await anrufIn(id)).elCallControlId, elevenLabsVon(id));
+    },
+  });
+  assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+  await pruefeAufgelegt(befehle, [leitung, elevenLabsVon(callId)]);
+  assert.equal((await anrufIn(callId)).status, "failed");
+});
+
+test("8783: scheitert die Wahl, bevor sich eine Leitung gemeldet hat, geht kein Auflegebefehl hinaus und der Anruf ist failed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387835", { ausgang: WAHL_AUSGANG.ABBRUCH });
+  assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+  await melde(t, callId, { typ: "call.hangup", leitung: "cc_8783_nie_gemeldet" });
+  assert.deepEqual(befehle(), [WAHL_PFAD]);
+  assert.equal((await anrufIn(callId)).status, "failed");
+});
+
+test("8783: antwortet Telnyx auch auf das Auflegen nicht, erfaehrt der Kunde trotzdem sofort, dass der Start gescheitert ist", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const leitung = "cc_8783_auflegen_haengt";
+  const freigeben = halteZurueck("auflegenWartet");
+  try {
+    const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387836", {
+      ausgang: WAHL_AUSGANG.ABBRUCH,
+      waehrend: (id) => melde(t, id, { typ: "call.initiated", leitung }),
+    });
+    assert.ok(!auflegenFehlgeschlagen(callId), "die Antwort kam erst, als das Auflegen in seine Frist gelaufen war");
+    assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+    await pruefeAufgelegt(befehle, [leitung]);
+  } finally {
+    freigeben();
+  }
+});
+
+async function fuehreBisVerbindung(t, callId) {
+  await melde(t, callId, { typ: "call.playback.ended", leitung: angerufenerVon(callId), status: "completed" });
+  await melde(t, callId, { typ: "call.answered", leitung: elevenLabsVon(callId) });
+  const { status, bridgedAt } = await anrufIn(callId);
+  assert.equal(status, "active");
+  assert.ok(bridgedAt, "der Angerufene ist mit ElevenLabs verbunden");
+}
+
+const befehleBisVerbindung = (callId) => [WAHL_PFAD, WAHL_PFAD, aktion(angerufenerVon(callId), "playback_start"), aktion(angerufenerVon(callId), "bridge")].sort();
+
+test("8783: meldet Telnyx die Leitung als angelegt und gelingt die Wahl, laeuft der Anruf ohne Auflegen bis zur Verbindung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387837", {
+    ausgang: WAHL_AUSGANG.GELINGT,
+    waehrend: (id) => melde(t, id, { typ: "call.initiated", leitung: angerufenerVon(id) }),
+  });
+  assert.equal(antwort.status, HTTP_OK);
+  assert.deepEqual(befehle(), [WAHL_PFAD]);
+  assert.ok(!klingelnGemessen(callId), "angelegt zaehlt nicht als Klingeln");
+  await melde(t, callId, { typ: "call.answered", leitung: angerufenerVon(callId) });
+  await fuehreBisVerbindung(t, callId);
+  assert.deepEqual(befehle().sort(), befehleBisVerbindung(callId));
+});
+
+test("8783: meldet Telnyx die Leitung zu ElevenLabs als angelegt, laufen Ansage und Verbindung weiter ueber den Angerufenen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const vorher = telnyx.befehle.length;
+  const { callId } = await (await anrufStarten("+4915112387838")).json();
+  const befehle = () => telnyx.befehle.slice(vorher);
+  const abgehobenVerarbeitet = () => umgebung.srv.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"abgehoben"}`);
+  const freigeben = halteZurueck("elWahlWartet");
+  try {
+    assert.equal((await sende(callId, "call.answered", { leitung: angerufenerVon(callId) })).status, HTTP_OK);
+    await warteAuf(t, () => befehle().filter((pfad) => pfad === WAHL_PFAD).length === 2);
+    await melde(t, callId, { typ: "call.initiated", leitung: elevenLabsVon(callId) });
+  } finally {
+    freigeben();
+  }
+  await warteAuf(t, abgehobenVerarbeitet);
+  await fuehreBisVerbindung(t, callId);
+  assert.deepEqual(befehle().sort(), befehleBisVerbindung(callId));
 });
