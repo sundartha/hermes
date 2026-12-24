@@ -17,6 +17,8 @@ const VORSPANN_BIS = "2026-12-01T09:05:00.000Z";
 const PUNKT_ANGELEGT = "2026-11-30T08:00:00.000Z";
 const MELDUNG_UM = "2026-11-29T07:00:00.000Z";
 const ms = (iso) => Date.parse(iso);
+const TAG_MS = 24 * 60 * 60 * 1000;
+const transkriptFaellig = (iso) => ms(iso) + TAG_MS;
 
 const db = await pgliteAlsRolleOhneSuperuser();
 await schemaMitStartdatenAnlegen(db);
@@ -48,6 +50,9 @@ async function anrufAnlegen(tenantId, id, spalten = {}) {
   );
 }
 
+const zeileAnlegen = (tenantId, callId) =>
+  imKontext(tenantId, "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'caller', 'Hallo?', $3)", [callId, tenantId, SPAETER]);
+
 const anrufBeenden = (tenantId, id, endeAt) =>
   imKontext(tenantId, "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1", [id, endeAt]);
 
@@ -70,17 +75,47 @@ test("Ein neu angelegter Anruf meldet beim Kunden sofort Arbeit für den Bericht
   assert.deepEqual(await arbeit("t_ma_neu"), { anrufe: NIE });
 });
 
-test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende", async () => {
+test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und das Löschen des Transkripts 24 Stunden danach", async () => {
   await mandant("t_ma_ende");
   await anrufAnlegen("t_ma_ende", "c_ma_ende");
   await anrufBeenden("t_ma_ende", "c_ma_ende", E);
-  assert.deepEqual(await arbeit("t_ma_ende"), { anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E) });
+  assert.deepEqual(await arbeit("t_ma_ende"), {
+    anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E), transkript: transkriptFaellig(E),
+  });
 });
 
-test("Ein schon beendet angelegter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende", async () => {
+test("Ein schon beendet angelegter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und das Löschen des Transkripts 24 Stunden danach", async () => {
   await mandant("t_ma_fertig");
   await anrufAnlegen("t_ma_fertig", "c_ma_fertig", { status: "completed", ended_at: E });
-  assert.deepEqual(await arbeit("t_ma_fertig"), { anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E) });
+  assert.deepEqual(await arbeit("t_ma_fertig"), {
+    anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E), transkript: transkriptFaellig(E),
+  });
+});
+
+test("Ein laufender Anruf meldet kein Löschen seines Transkripts, auch wenn schon Zeilen da sind", async () => {
+  await mandant("t_ma_laeuft");
+  await anrufAnlegen("t_ma_laeuft", "c_ma_laeuft");
+  await zeileAnlegen("t_ma_laeuft", "c_ma_laeuft");
+  assert.equal((await arbeit("t_ma_laeuft")).transkript, undefined);
+});
+
+test("Kommt nach dem Schliessen des Transkripts noch eine Zeile an, meldet sie sofort fällige Arbeit für das Löschen", async () => {
+  await mandant("t_ma_spaet");
+  await anrufAnlegen("t_ma_spaet", "c_ma_spaet");
+  await anrufBeenden("t_ma_spaet", "c_ma_spaet", E);
+  await imKontext("t_ma_spaet", "UPDATE call SET transcript_closed_at = $2 WHERE id = $1", ["c_ma_spaet", SPAETER]);
+  await vergessen("t_ma_spaet");
+  await zeileAnlegen("t_ma_spaet", "c_ma_spaet");
+  assert.equal((await arbeit("t_ma_spaet")).transkript, NIE);
+});
+
+test("Endet ein zweiter Anruf früher, gilt für das Löschen des Transkripts seine Frist", async () => {
+  await mandant("t_ma_zwei_transkript");
+  await anrufAnlegen("t_ma_zwei_transkript", "c_ma_zt_a");
+  await anrufAnlegen("t_ma_zwei_transkript", "c_ma_zt_b");
+  await anrufBeenden("t_ma_zwei_transkript", "c_ma_zt_a", E);
+  await anrufBeenden("t_ma_zwei_transkript", "c_ma_zt_b", E0);
+  assert.equal((await arbeit("t_ma_zwei_transkript")).transkript, transkriptFaellig(E0));
 });
 
 test("Endet ein zweiter Anruf früher, gilt sein Ende, endet er später, bleibt das frühere", async () => {
@@ -226,7 +261,7 @@ test("Ein Ende mit unlesbarer Zeit meldet sofort fällige Arbeit, damit sie nich
   await anrufAnlegen("t_ma_kaputt", "c_ma_kaputt", { diagnostic: true });
   await anrufBeenden("t_ma_kaputt", "c_ma_kaputt", "kaputt");
   const gemeldet = await arbeit("t_ma_kaputt");
-  for (const art of ["kosten", "sprachminute", "aufbewahren", "diagnose"]) assert.equal(gemeldet[art], NIE, art);
+  for (const art of ["kosten", "sprachminute", "aufbewahren", "diagnose", "transkript"]) assert.equal(gemeldet[art], NIE, art);
 });
 
 test("Ohne Kundenkontext sieht man die Arbeit aller Kunden, aber weiter keine Anrufe", async () => {
