@@ -430,6 +430,7 @@ test("Ist nach dem Anspruch keine Verbindung fuer den Anrufzaehler zu bekommen, 
       );
     },
   });
+  lage.festgeschrieben = false;
 
   const call = await anrufBeanspruchen(store);
   lage.festgeschrieben = false;

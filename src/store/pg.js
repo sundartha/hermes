@@ -28,7 +28,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
@@ -274,14 +274,15 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
 
   async function attachActiveCallImMandanten(callId, mandant) {
     try {
-      return await runner.withClient(async (client) => {
-        await setTenant(client, mandant);
-        const [row] = (await client.query(CALL_ZEILE_SQL, [callId])).rows;
-        if (!row) return null;
-        if (row.status === ANRUF_AKTIV) return await uebernehmen(client, row);
-        wache.beenden(row.id);
-        return null;
-      });
+      return await runner.withClient((client) =>
+        imMandantenArbeit(client, { tenantId: mandant }, async () => {
+          const [row] = (await client.query(CALL_ZEILE_SQL, [callId])).rows;
+          if (!row) return null;
+          if (row.status === ANRUF_AKTIV) return await uebernehmen(client, row);
+          wache.beenden(row.id);
+          return null;
+        }),
+      );
     } catch (err) {
       console.error("[pg] attachActiveCall im Mandanten fehlgeschlagen:", err.message);
       throw err;
@@ -897,7 +898,6 @@ async function betreiberAnmeldungEintragen(client) {
 }
 
 async function aufbauen(client, prepareSchema) {
-  await setTenant(client, BOOTSTRAP_TENANT_ID);
   await prepareSchema(client, BOOTSTRAP_TENANT_ID);
   await betreiberAnmeldungEintragen(client);
   await client.query(`UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL`, [
@@ -905,10 +905,6 @@ async function aufbauen(client, prepareSchema) {
     KYC_LEVEL.ID_VERIFIED,
   ]);
   return ops.makeDefaultState();
-}
-
-async function setTenant(client, tenantId) {
-  await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 }
 
 function zeilenZuAnrufen(callRows, segRows, itemRows) {
@@ -985,17 +981,14 @@ const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversati
   SELECT (SELECT count(*) FROM neu)::int AS geschrieben, vorher.id, vorher.bound_at FROM vorher`;
 const NICHT_GESCHRIEBEN = "nicht-geschrieben";
 async function konversationsIdSchreiben(client, call) {
-  await setTenant(client, call.tenantId);
-  try {
+  return imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
     const { rows } = await client.query(KONVERSATION_SPEICHERN_SQL, [call.tenantId, call.id, call.elevenlabsConversationId, call.elBoundAt]);
     const gehalten = rows[0];
     if (gehalten?.geschrieben === 1) return true;
     if (!gehalten) return null;
     if (!gehalten.id || gehalten.id === call.elevenlabsConversationId) return NICHT_GESCHRIEBEN;
     return { conversationId: gehalten.id, boundAt: gehalten.bound_at };
-  } finally {
-    await setTenant(client, BOOTSTRAP_TENANT_ID);
-  }
+  });
 }
 function bindungErstNachBestaetigung({ call, alt, bindungSchreiben, anlegenGescheitert }) {
   const neu = { elevenlabsConversationId: call.elevenlabsConversationId, elBoundAt: call.elBoundAt };
