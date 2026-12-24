@@ -5,8 +5,8 @@ import {
   makeAccounts,
   makeSessions,
   signValue,
-} from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+} from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { startRouterApp } from "../operator-route-app.js";
 
 const SESSION_TTL_S = 3600;

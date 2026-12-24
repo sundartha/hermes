@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import express from "express";
 import { config } from "../../src/config.ts";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob, resolveProvisionRetry } from "../../src/nummern/eingang.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { SESSION_COOKIE_NAME, webAuth, adminOnly, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, webAuth, adminOnly, signValue } from "../../src/kundenkonto/web-auth.js";
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   seedState,

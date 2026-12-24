@@ -5,7 +5,7 @@ import { createRateLimiter } from "../../src/middleware.ts";
 import http from "node:http";
 import { neuePglite } from "../pglite-helfer.js";
 import { applySchema } from "../../src/db/migrate.js";
-import { makeAccounts, adminOnly } from "../../src/web-auth.js";
+import { makeAccounts, adminOnly } from "../../src/kundenkonto/web-auth.js";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 
 async function setup() {

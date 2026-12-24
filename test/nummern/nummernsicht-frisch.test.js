@@ -9,8 +9,8 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, makePgTestStore } from "../
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import express from "express";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const HTTP_SERVER_ERROR = 500;

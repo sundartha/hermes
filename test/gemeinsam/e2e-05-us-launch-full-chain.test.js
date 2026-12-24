@@ -4,7 +4,7 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { prodEnv } from "../prod-env.js";
 import { normalizePrivateNumber } from "../../src/store/state-ops.js";
-import { resolveOnboardCountry, tenantGeoForCountry } from "../../src/geo/resolve.ts";
+import { resolveOnboardCountry, tenantGeoForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 test("Schritt 1a: Onboard country=US + passende US-Privatnummer darf nicht am +49-Gate scheitern (ex E2E-05)", async () => {

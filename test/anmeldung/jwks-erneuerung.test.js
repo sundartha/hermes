@@ -4,7 +4,7 @@ import http from "node:http";
 import { test } from "node:test";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { config } from "../../src/config.ts";
-import { _resetJwksCache, makeMcpAuth, OAUTH_SCOPES } from "../../src/auth.js";
+import { _resetJwksCache, makeMcpAuth, OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ERLAUBT = () => ({ allowed: true, retryAfterS: 0 });
@@ -196,7 +196,7 @@ test("jwks K4: nach gelungener Erneuerung wird ein neuer Fehler wieder gemeldet"
 
 test("jwks K4: der erste Fehler eines frisch geladenen Moduls wird gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, async ({ anbieter, schluessel, uhr }) => {
-    const frisch = await import("../../src/auth.js?frisch");
+    const frisch = await import("../../src/kundenkonto/auth.js?frisch");
     const frischAuth = frisch.makeMcpAuth({ ablehnungsDrossel: ERLAUBT, ipSperre: ERLAUBT });
     try {
       assert.equal(await frage(await signiere(anbieter, uhr, schluessel), frischAuth), 200);

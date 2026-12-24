@@ -185,7 +185,7 @@ test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschalt
 
 async function mitEingeschaltetemProvisioning(provisioning, aktion) {
   const { default: express } = await import("express");
-  const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+  const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
   const { operatorAuthPassThrough } = await import("../operator-route-app.js");
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
   const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");

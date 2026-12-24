@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, signValue } from "../../src/kundenkonto/web-auth.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from ".././gemeinsam/erfundene-geheimnisse.js";
 import { get } from ".././gemeinsam/testserver-anfrage.mjs";
 

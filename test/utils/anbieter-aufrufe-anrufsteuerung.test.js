@@ -69,7 +69,7 @@ await saeeBestand(
 await store.zustandNachladen();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, numberProvisioning } = await import("../../src/telephony/registry.ts");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { makeWebAuthRoutes, verifyValue, SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { makeWebAuthRoutes, verifyValue, SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { productionFootguns } from "../../src/config.ts";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
