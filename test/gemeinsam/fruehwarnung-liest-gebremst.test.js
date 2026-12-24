@@ -7,7 +7,7 @@ import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
-import { abrufMitFrist } from "./antwortfrist.mjs";
+import { abrufOhnePool } from "./abruf-ohne-pool.mjs";
 import { pgliteAenderungen } from "./pglite-instanz.js";
 import { abrufen, bearer, mitStatusroute, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 
@@ -139,13 +139,13 @@ async function neuerStand() {
 }
 
 async function status() {
-  const antwort = await abrufMitFrist(`${basis}${STATUS_PATH}`, { headers: { authorization: bearer(SCHLUESSEL) } });
+  const antwort = await abrufOhnePool(`${basis}${STATUS_PATH}`, { headers: { authorization: bearer(SCHLUESSEL) } });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).anrufeUeberHoechstdauer;
 }
 
 async function healthz() {
-  const antwort = await abrufMitFrist(`${basis}/healthz`);
+  const antwort = await abrufOhnePool(`${basis}/healthz`);
   assert.equal(antwort.status, HTTP_OK, "Healthz bleibt grün");
   const koerper = await antwort.json();
   assert.equal(koerper.ok, true);
