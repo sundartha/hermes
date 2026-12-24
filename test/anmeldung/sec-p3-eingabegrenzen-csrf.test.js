@@ -121,6 +121,8 @@ const SCHREIBROUTEN = [
   { path: "/api/self-service/settings", body: { agentName: "Neu" } },
   { path: "/api/self-service/private-number", body: { privateNumber: GUELTIGE_NUMMER } },
   { path: "/api/self-service/billing/setup-checkout", body: { plan: "starter" } },
+  { path: "/api/self-service/billing/checkout-session", body: { plan: "starter" } },
+  { path: "/api/self-service/billing/checkout-bereit", body: { zustimmung: { fassung: "0000000000000000" } } },
 ];
 
 const postRoute = (ctx, route, opts) =>

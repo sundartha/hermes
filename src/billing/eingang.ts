@@ -9,6 +9,7 @@ export {
 } from "./cancellation-mail.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
+export { laeuftEinAbo } from "./kundenzustand.ts";
 export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";

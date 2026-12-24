@@ -87,7 +87,7 @@ function readCookie(req, name) {
   return null;
 }
 
-function cookieAttrs(name, value, maxAge) {
+export function cookieAttrs(name, value, maxAge) {
   const encoded = encodeURIComponent(value ?? "");
   const age = value === null ? 0 : maxAge;
   return `${name}=${encoded}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${age}`;
