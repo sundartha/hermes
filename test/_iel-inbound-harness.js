@@ -280,8 +280,8 @@ export function baueInitZustand() {
   const store = {
     ...storeOpsFacade(state),
     aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
-      store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
-    attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
+      state.calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
+    attachActiveCall: async (id) => state.calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
     tenantContext: (id) => kundenkontextAusZustand(state, id),

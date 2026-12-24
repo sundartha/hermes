@@ -43,6 +43,7 @@ const freigaben = (aufrufe) => aufrufe.filter((a) => a.text === FREIGEBEN);
 for (const [name, aktion] of [["belegenAusgehend", "belegenAusgehend"], ["belegenEingehend", "belegenEingehend"]]) {
   test(`${name}: COMMIT nach der Frist gibt nur ausgehend den Platz der callId wieder frei`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.after(() => t.mock.timers.reset());
     const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
     const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
     await bisCommitOffen(t, zustand);
@@ -73,6 +74,7 @@ test("COMMIT rechtzeitig: nichts wird freigegeben, Entscheidung frei", { timeout
 
 test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehler ohne Wurf protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => t.mock.timers.reset());
   const meldungGeschrieben = new EventEmitter();
   let meldungenGeschrieben = 0;
   const protokoll = t.mock.method(console, "error", () => {
