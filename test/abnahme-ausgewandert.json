@@ -18,12 +18,6 @@
     "seit": "2026-09-03"
   },
   {
-    "id": "AS3",
-    "file": "test/anrufe/el-stimme-abnahme.test.js",
-    "test": "[abgenommen AS3] alle drei i18n-speechRules (de/en/fr) tragen die B1-Zeile UND die B2-Zeile",
-    "seit": "2026-09-03"
-  },
-  {
     "id": "AS4",
     "file": "test/anrufe/el-stimme-abnahme.test.js",
     "test": "[abgenommen AS4] keiner der neuen Regeltexte enthaelt ein eckiges Klammer-Zeichen",
