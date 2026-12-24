@@ -12,16 +12,21 @@ import {
   ANRUF_BEENDEN_SQL,
   FRIST_SQL,
   GESPRAECH,
+  LOESCHEN_GESPERRT_TEXT,
   MINUTENTAKT_AUF_SIGNAL,
   MINUTE_MS,
   STAND_SQL,
   STUNDE_MS,
+  SUCHTEXT_IM_HANDBUCH_TRANSKRIPT_UEBERFAELLIG,
   ZEILE_ANLEGEN_SQL,
   beendetOhneSchliessen,
   gibLoeschenFrei,
+  laufGescheitertZeile,
   sperreLoeschen,
   starteMinutenlauf,
-  ueberfaelligIn,
+  ueberfaelligImNaechstenExport,
+  ueberfaelligWerte,
+  zeilenMit,
 } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
@@ -75,19 +80,37 @@ const zeilenVon = async (srv, name) => (await standVon(srv, name)).zeilen;
 const ohneSchliessen = (srv, name, endeVorMs) =>
   beendetOhneSchliessen(srv.sql, { callId: callId(name), tenantId: BOOTSTRAP_TENANT_ID, endeVorMs });
 
+function standVorLauf({ srv, empfaenger }) {
+  return { vorher: ueberfaelligWerte(empfaenger.exporte).at(-1) ?? null, exportAb: empfaenger.exporte.length, ausgabeAb: srv.stdout.length };
+}
+
 async function geschlossenNachLauf({ t, srv }, name) {
   starteMinutenlauf(srv);
   await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, callId(name)));
 }
 
-async function erwarteUeberfaellig({ t, srv, empfaenger }, erwartet, meldung) {
-  const ab = empfaenger.exporte.length + 1;
-  const steht = (export_) => {
-    const wert = ueberfaelligIn(export_);
-    return wert !== null && wert >= erwartet;
+const neuerUeberfaelligWert = (empfaenger, stand) => ueberfaelligWerte(empfaenger.exporte.slice(stand.exportAb)).find((wert) => wert !== stand.vorher);
+
+async function erwarteLaufZaehlt({ t, srv, empfaenger }, stand, { erwartet, meldung }) {
+  const laufEnde = () => {
+    const gescheitert = laufGescheitertZeile(srv.stdout.slice(stand.ausgabeAb));
+    if (gescheitert) return { gescheitert };
+    const wert = neuerUeberfaelligWert(empfaenger, stand);
+    return wert === undefined ? undefined : { wert };
   };
-  const export_ = await srv.warteBis(t, () => empfaenger.exporte.slice(ab).findLast(steht), [empfaenger.ereignisse]);
-  assert.equal(ueberfaelligIn(export_), erwartet, meldung);
+  const ende = await srv.warteBis(t, laufEnde, [empfaenger.ereignisse]);
+  assert.equal(ende.gescheitert, undefined, `der Minutenlauf ist als Ganzes gescheitert, statt hermes.transcript.overdue zu zaehlen: ${ende.gescheitert}`);
+  assert.equal(ende.wert, erwartet, meldung);
+}
+
+async function erwarteImNaechstenExport(dienst, erwartet, meldung) {
+  assert.equal(await ueberfaelligImNaechstenExport(dienst), erwartet, meldung);
+}
+
+async function zaehlenderLauf(dienst, erwartet, meldung) {
+  const stand = standVorLauf(dienst);
+  starteMinutenlauf(dienst.srv);
+  await erwarteLaufZaehlt(dienst, stand, { erwartet, meldung });
 }
 
 test("K3.1: eine Zeile, die nach dem Schliessen des Transkripts eintrifft, ist nach dem naechsten Minutenlauf geloescht", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -139,22 +162,27 @@ test("K3.2: ein Transkript, dessen Anruf vor 24 h + 1 min endete, loescht der Mi
 test("K3.3: scheitert das Loeschen faelliger Transkripte, zaehlt jeder Lauf hermes.transcript.overdue um die Zahl der nicht geloeschten Anrufe hoch", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { zusammenfassungScheitert: true }, async (dienst) => {
     const { srv } = dienst;
-    await erwarteUeberfaellig(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
+    await erwarteImNaechstenExport(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
     for (const name of ["gesperrt_1", "gesperrt_2", "frei"]) await ohneSchliessen(srv, name, UEBER_24_STUNDEN_MS);
     await ohneSchliessen(srv, "jung_gesperrt", UNTER_24_STUNDEN_MS);
     await sperreLoeschen(srv.sql, ["gesperrt_1", "gesperrt_2", "jung_gesperrt"].map(callId));
 
+    const vorErstemLauf = standVorLauf(dienst);
     await geschlossenNachLauf(dienst, "frei");
-    await erwarteUeberfaellig(dienst, 2, "erster Lauf: zwei faellige Transkripte sind nicht geloescht, das noch nicht faellige zaehlt nicht");
+    await erwarteLaufZaehlt(dienst, vorErstemLauf, { erwartet: 2, meldung: "erster Lauf: zwei faellige Transkripte sind nicht geloescht, das noch nicht faellige zaehlt nicht" });
     assert.equal(await zeilenVon(srv, "gesperrt_1"), GESPRAECH.length, "Voraussetzung: das gesperrte Transkript steht noch");
 
-    starteMinutenlauf(srv);
-    await erwarteUeberfaellig(dienst, 4, "zweiter Lauf: dieselben zwei Transkripte zaehlen noch einmal");
+    const fehlzeile = () => zeilenMit(srv.stdout.slice(vorErstemLauf.ausgabeAb), LOESCHEN_GESPERRT_TEXT).find((zeile) => zeile.includes(callId("gesperrt_1")));
+    const zeile = await srv.warteBis(t, fehlzeile);
+    const suchtext = SUCHTEXT_IM_HANDBUCH_TRANSKRIPT_UEBERFAELLIG;
+    assert.ok(zeile.includes(`${suchtext}${callId("gesperrt_1")}`), `wer nach docs/betrieb/alarme/transkript-ueberfaellig.md in den Logs nach "${suchtext}" sucht, findet die Fehlerzeile mit der Anrufkennung; die Zeile lautet: ${zeile}`);
+
+    await zaehlenderLauf(dienst, 4, "zweiter Lauf: dieselben zwei Transkripte zaehlen noch einmal");
 
     await gibLoeschenFrei(srv.sql);
     await geschlossenNachLauf(dienst, "gesperrt_1");
     assert.equal(await zeilenVon(srv, "gesperrt_2"), 0, "ohne Sperre loescht der Lauf auch das zweite Transkript");
-    await erwarteUeberfaellig(dienst, 4, "gelingt das Loeschen, steigt nichts");
+    await erwarteImNaechstenExport(dienst, 4, "gelingt das Loeschen, steigt nichts");
     assert.equal(await zeilenVon(srv, "jung_gesperrt"), GESPRAECH.length, "das noch nicht faellige Transkript, dessen Zusammenfassung scheitert, bleibt");
   });
 });
@@ -199,18 +227,15 @@ const ARBEIT_KAPUTT_TRIGGER_SQL = `CREATE TRIGGER transkript_arbeit_kaputt_8555 
 test("Kriterium 3: scheitert der Lauf bei einem Kunden ausserhalb des einzelnen Anrufs, zaehlt hermes.transcript.overdue trotzdem jeden Lauf hoch", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, {}, async (dienst) => {
     const { srv } = dienst;
-    await erwarteUeberfaellig(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
+    await erwarteImNaechstenExport(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
     await srv.sql(KUNDE_B_ANLEGEN_SQL, [KUNDE_B]);
     await ohneSchliessen(srv, "a_gesperrt", UEBER_24_STUNDEN_MS);
-    await beendetOhneSchliessen(srv.sql, { callId: callId("b_faellig"), tenantId: KUNDE_B, endeVorMs: UEBER_24_STUNDEN_MS });
+    for (const name of ["b_faellig_1", "b_faellig_2"]) await beendetOhneSchliessen(srv.sql, { callId: callId(name), tenantId: KUNDE_B, endeVorMs: UEBER_24_STUNDEN_MS });
     await sperreLoeschen(srv.sql, [callId("a_gesperrt")]);
     await srv.sql(ARBEIT_KAPUTT_FUNKTION_SQL);
     await srv.sql(ARBEIT_KAPUTT_TRIGGER_SQL);
 
-    starteMinutenlauf(srv);
-    await erwarteUeberfaellig(dienst, 2, "erster Lauf: das gesperrte Transkript von Kunde A und das faellige von Kunde B, dessen Lauf scheitert, zaehlen");
-
-    starteMinutenlauf(srv);
-    await erwarteUeberfaellig(dienst, 4, "zweiter Lauf: solange der Fehler besteht, zaehlen beide wieder");
+    await zaehlenderLauf(dienst, 3, "erster Lauf: das gesperrte Transkript von Kunde A und die zwei faelligen von Kunde B, dessen Lauf scheitert, zaehlen");
+    await zaehlenderLauf(dienst, 6, "zweiter Lauf: solange der Fehler besteht, zaehlen alle drei wieder");
   });
 });

@@ -13,6 +13,7 @@ import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -26,6 +27,7 @@ const FERTIG = "completed";
 const EIGENE_NUMMER = "+491713920012";
 const GESPRAECHSZEILEN = CONVERSATION_DONE_WITH_ANALYSIS.transcript.length;
 const MIT_VORSPANN_ZEILE = GESPRAECHSZEILEN + EINMAL;
+const EIGENE_ZUSAMMENFASSUNG = "Termin am Donnerstag vereinbart.";
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const warteAufAnruf = (t, callId, bedingung) => umgebung.srv.warteBis(t, async () => bedingung(anrufIn(await umgebung.srv.leseSpeicher(), callId) ?? {}));
@@ -94,6 +96,7 @@ const umgebung = {};
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
+  umgebung.modell = await starteGelingendesZusammenfassungsModell(EIGENE_ZUSAMMENFASSUNG);
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv(AGENT_ID),
@@ -112,6 +115,7 @@ beforeEach(async () => {
     SKIP_TWILIO_SIGNATURE_CHECK: "false",
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL,
+    ANTHROPIC_BASE_URL: umgebung.modell.url,
     DIAGNOSTIC_RETENTION_DAYS: "7",
     ...MINUTENTAKT_AUF_SIGNAL,
   };
@@ -123,6 +127,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
+  await umgebung.modell.close();
 }, { timeout: ZEITGRENZE_MS });
 
 let zaehler = 0;
@@ -193,7 +198,7 @@ async function pruefeNachlauf(t, callId) {
   assert.equal(call.status, "completed");
   assert.equal(await geschriebeneZeilenZahl(callId), MIT_VORSPANN_ZEILE);
   assert.deepEqual(call.transcript, [], "nach dem Abschluss ist das Transkript geloescht");
-  assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
+  assert.equal(call.summary, EIGENE_ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
 }
 
 async function wartenAufAbrechnung(t, callId) {

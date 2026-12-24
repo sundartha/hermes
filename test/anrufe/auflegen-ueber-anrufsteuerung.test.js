@@ -7,6 +7,7 @@ import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.j
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
 const FRISTEN_TAKT_MS = 40;
@@ -32,6 +33,14 @@ function legtNurUeberAnrufsteuerungAuf(anfragen, callControlId) {
 
 const AUFGELEGT = { status: HTTP_OK, koerper: { data: { result: "ok" } } };
 const AUFLEGEN_GESCHEITERT = { status: HTTP_SERVER_FEHLER, koerper: { errors: [{ code: "99", title: "Fehler" }] } };
+const LEITUNG_SCHON_BEENDET = {
+  status: HTTP_NICHT_VERARBEITBAR,
+  koerper: { errors: [{ code: "90018", title: "Call has already ended" }] },
+};
+const AUFLEGEN_ABGELEHNT = {
+  status: HTTP_NICHT_VERARBEITBAR,
+  koerper: { errors: [{ code: "90015", title: "Invalid Call Control ID" }] },
+};
 
 async function mitTelnyxAttrappe(anrufe, ablauf, antwortFuer = () => AUFGELEGT) {
   const anfragenQuelle = new EventEmitter();
@@ -129,5 +138,28 @@ for (const [name, gescheitertesBein] of [
       assert.equal(anrufIm(await srv.leseSpeicher(), "zwei_beine").status, "cancelled");
       assert.ok(srv.stdout.includes("[cancel]"), "der Fehler des Anbieters steht im Log");
     }, antwortFuer);
+  });
+}
+
+for (const { fall, antwort, fehlerImLog } of [
+  { fall: "die Leitung sei schon beendet (422, Code 90018), steht kein Fehler im Log", antwort: LEITUNG_SCHON_BEENDET, fehlerImLog: false },
+  { fall: "der Befehl sei ungueltig (422, anderer Code), steht der Fehler im Log", antwort: AUFLEGEN_ABGELEHNT, fehlerImLog: true },
+]) {
+  test(`8783: meldet Telnyx beim Abbrechen, ${fall} und der Anruf ist cancelled`, { timeout: ZEITGRENZE_MS }, async () => {
+    const anruf = aktiverCallControlAnruf({
+      id: "abbruch_422",
+      callControlId: "cc_abbruch_422",
+      answeredAt: new Date().toISOString(),
+      maxDurationS: LANGE_HOECHSTDAUER_S,
+    });
+    await mitTelnyxAttrappe([anruf], async (srv, anfragen) => {
+      const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/abbruch_422/cancel`, { method: "POST" });
+      assert.equal(abbruch.status, HTTP_OK);
+      assert.deepEqual(await abbruch.json(), { status: "cancelled" });
+      legtNurUeberAnrufsteuerungAuf(anfragen, "cc_abbruch_422");
+      assert.equal(anrufIm(await srv.leseSpeicher(), "abbruch_422").status, "cancelled");
+      const fehlerzeilen = srv.stdout.split("\n").filter((zeile) => /\[cancel\]|endCallViaCallControl fehlgeschlagen/.test(zeile));
+      assert.equal(fehlerzeilen.length > 0, fehlerImLog, `Zeilen ueber gescheitertes Auflegen: ${JSON.stringify(fehlerzeilen)}`);
+    }, () => antwort);
   });
 }
