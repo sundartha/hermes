@@ -1,15 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import vm from "node:vm";
 import { METHOD_TOOL_RESULT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
-import {
-  WIDGET_AGENT_STATUS,
-  WIDGET_MY_NUMBER,
-  WIDGET_CALLS,
-  WIDGET_CALL,
-  widgetHtml,
-  withI18nScript,
-} from "../../src/ui/widget-catalog.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -26,24 +17,29 @@ import {
 import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 import { skriptbloecke } from "./hilfe-7235-widgets.js";
 
-const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
+const WIDGET_CALLS = "calls";
+const ALL_WIDGET_IDS = ["agent-status", "my-number", WIDGET_CALLS, "call"];
 const DEFAULT_LOCALE = "en";
 const SPRACHEN_OHNE_EINGECHECKTE_TABELLE = ["es", "pt-br", "el", "ja"];
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
 
-async function servedWidgets() {
+async function servedWidgets(language) {
   return Promise.all(
-    registeredResources(DEFAULT_LOCALE).map(async ({ name, readCallback }) => ({
+    registeredResources(language).map(async ({ name, readCallback }) => ({
       file: name,
       html: (await readCallback()).contents[0].text,
     })),
   );
 }
 
-const SERVED_WIDGETS = await servedWidgets();
+const SERVED_WIDGETS = await servedWidgets(DEFAULT_LOCALE);
 
 function widgetSources() {
   return SERVED_WIDGETS;
+}
+
+function servedHtml(id) {
+  return SERVED_WIDGETS.find(({ file }) => file === id).html;
 }
 
 test("T-i18n-locale: primaryLanguage liefert die Hauptsprache eines Sprachcodes", async () => {
@@ -108,7 +104,7 @@ test("T-i18n-inject: jede ausgelieferte Seite hat im Dokument genau ein Skript, 
 
 test("T-i18n-server-locale: die Resource ist EINE sprachneutrale Fassung ohne eingecheckte Sprachtabelle (T2-02)", () => {
   for (const id of ALL_WIDGET_IDS) {
-    const html = widgetHtml(id);
+    const html = servedHtml(id);
     assert.equal(uebersetzungDerSeite(html).fenster.HermesI18n.locale, DEFAULT_LOCALE, `${id}: Start-Locale ist immer en (Pre-Mortem 2)`);
     for (const [sprache, tabelle] of Object.entries(BESCHRIFTUNGEN)) {
       assert.equal(
@@ -117,22 +113,7 @@ test("T-i18n-server-locale: die Resource ist EINE sprachneutrale Fassung ohne ei
         `${id}: Tabelle "${sprache}" steckt im Widget - die Beschriftungen kommen mit dem Werkzeugergebnis`,
       );
     }
-    assert.equal(widgetHtml(id), html, `${id}: wiederholter Aufruf byte-stabil (kein Lazy-Init)`);
   }
-});
-
-test("T-i18n-inject-locale: withI18nScript injiziert das EINE, sprachneutrale Script (Fixture)", () => {
-  const fixture = '<html><head><!--__I18N__--></head><body></body></html>';
-  const out = withI18nScript(fixture);
-  assert.ok(!out.includes("__I18N__"), "der Platzhalter ist ersetzt");
-  const [skript] = skriptbloecke(out);
-  assert.ok(skript, "an der Stelle des Platzhalters steht ein Skript");
-  const seite = nachgestelltesFenster();
-  vm.createContext(seite.fenster);
-  vm.runInContext(skript, seite.fenster);
-  assert.equal(seite.fenster.HermesI18n?.locale, DEFAULT_LOCALE, "das eingesetzte Skript startet mit locale en");
-  assert.equal(typeof seite.fenster.HermesI18n?.uebersetze, "function", "das eingesetzte Skript setzt HermesI18n.uebersetze");
-  assert.equal(withI18nScript("<html></html>"), "<html></html>", "ohne Platzhalter unveraendert");
 });
 
 test("T-i18n-locale-keyset: jede Sprache beschriftet mit den mitgelieferten Texten, nicht nur die Agentensprachen (kein Rueckfall auf Englisch)", async () => {
@@ -157,13 +138,6 @@ test("T-i18n-hauptsprache: nach dem Werkzeugergebnis meldet das Widget die Haupt
   assert.equal(sandbox.window.HermesI18n.locale, DEFAULT_LOCALE, "leerer Sprachcode: HermesI18n.locale faellt auf en");
 });
 
-test("widgetHtml() ignoriert ein zusaetzliches Sprachargument - EINE Fassung, keine Sprachmatrix (ex UI-14, T2-02 invertiert)", () => {
-  for (const id of ALL_WIDGET_IDS) {
-    assert.equal(widgetHtml(id, "fr"), widgetHtml(id), `${id}: ein zweites Argument darf die Fassung nicht mehr aendern`);
-    assert.equal(widgetHtml(id, "en"), widgetHtml(id));
-  }
-});
-
 function registeredResources(language) {
   const captured = [];
   const fakeServer = {
@@ -178,35 +152,19 @@ function registeredResources(language) {
   return captured;
 }
 
-function registeredAgentStatusResource(language) {
-  return registeredResources(language).find((entry) => entry.name === WIDGET_AGENT_STATUS);
-}
-
-test("tenant.country=FR aendert die servergerenderte Widget-Resource NICHT mehr (ex UI-18, T2-02 umgebaut)", async () => {
-  const resourceFr = registeredAgentStatusResource("fr");
-  const resourceEn = registeredAgentStatusResource("en");
-  assert.ok(resourceFr, "WIDGET_AGENT_STATUS-Resource wurde registriert (fr)");
-  assert.ok(resourceEn, "WIDGET_AGENT_STATUS-Resource wurde registriert (en)");
-
-  const readFr = await resourceFr.readCallback();
-  const readEn = await resourceEn.readCallback();
-  assert.equal(
-    readFr.contents[0].text,
-    readEn.contents[0].text,
-    "T2-02: die Resource ist sprachneutral - eine ueber registerTools() eingespeiste " +
-      "Tenant-Sprache darf sie nicht mehr aendern",
-  );
-  assert.equal(
-    readFr.contents[0].text,
-    widgetHtml(WIDGET_AGENT_STATUS),
-    "die registrierte Resource bleibt identisch zur direkt geladenen Fassung",
-  );
+test("tenant.country=FR aendert die servergerenderten Widget-Resources NICHT mehr (ex UI-18, T2-02 umgebaut)", async () => {
+  const en = await servedWidgets("en");
+  assert.deepEqual(en.map(({ file }) => file).sort(), [...ALL_WIDGET_IDS].sort(), "alle vier Widgets sind registriert");
+  for (const { file, html } of await servedWidgets("fr")) {
+    assert.ok(html === en.find((widget) => widget.file === file).html, `${file}: die Tenant-Sprache darf die Resource nicht aendern`);
+    assert.ok(html === servedHtml(file), `${file}: wiederholtes Registrieren und Lesen ist byte-stabil`);
+  }
 });
 
 test("UI-03 (Mechanismus, gruen) - kein Browser-/Betrachter-Sprachsignal im ausgelieferten Widget", () => {
   const forbiddenSignal = /navigator|Accept-Language|window\.openai/;
   for (const id of ALL_WIDGET_IDS) {
-    assert.doesNotMatch(widgetHtml(id), forbiddenSignal, `${id}: Betrachter-Sprachsignal im ausgelieferten HTML gefunden`);
+    assert.doesNotMatch(servedHtml(id), forbiddenSignal, `${id}: Betrachter-Sprachsignal im ausgelieferten HTML gefunden`);
   }
 });
 
@@ -270,7 +228,7 @@ test("UI-07 (OCP) - eine neue Widget-Sprache braucht keinen Eintrag im Widget, d
 test("UI-13 (Sicherungs-Invariante, gruen) - kein Markup-Schreibpfad im ausgelieferten Widget", () => {
   const forbiddenWrite = /\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write/;
   for (const id of ALL_WIDGET_IDS) {
-    assert.doesNotMatch(widgetHtml(id), forbiddenWrite, `${id}: Markup-Schreibpfad im ausgelieferten HTML gefunden`);
+    assert.doesNotMatch(servedHtml(id), forbiddenWrite, `${id}: Markup-Schreibpfad im ausgelieferten HTML gefunden`);
   }
 });
 

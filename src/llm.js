@@ -1,4 +1,3 @@
-import { HTTP_PAYMENT_REQUIRED } from "./utils/http.ts";
 import { activeLlmErrors, createLlmProvider } from "./llm/registry.ts";
 import { fristSignal, jetztMs, stelleWecker } from "./utils/zeitquelle.ts";
 
@@ -21,17 +20,6 @@ export class LlmUnavailableError extends Error {
 
 export function degradedSpeechFor(err, locale) {
   return err instanceof LlmUnavailableError ? locale.llmDegradedSpeech : locale.turnErrorSpeech;
-}
-
-function providerStatusOf(err) {
-  const status = err && (err.providerStatus ?? err.status);
-  return typeof status === "number" ? status : null;
-}
-
-export function isProviderBillingError(err) {
-  if (!err) return false;
-  if (providerStatusOf(err) === HTTP_PAYMENT_REQUIRED) return true;
-  return activeLlmErrors().isBillingError(err);
 }
 
 export function attemptReachedProvider(err) {

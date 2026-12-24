@@ -1,11 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { kartenFluegel, KARTEN_FLUEGEL_PX, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
+
+const { resources, inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const CALL_RESSOURCE = resources.find(({ name }) => name === "call");
+const CALL_HTML = inhalte[CALL_RESSOURCE.uri];
 
 const SLOT_NAMES = [
   "status",
@@ -113,13 +117,13 @@ function skriptInhalte(html) {
 }
 
 function ownScriptSource() {
-  const eigene = skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => !inhalt.includes(KENNUNG_BRUECKE));
+  const eigene = skriptInhalte(CALL_HTML).filter((inhalt) => !inhalt.includes(KENNUNG_BRUECKE));
   assert.ok(eigene.length >= 1, "eigenes Inline-Skript in call.html gefunden");
   return eigene[eigene.length - 1];
 }
 
 function brueckenSkript() {
-  const bloecke = skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => inhalt.includes(KENNUNG_BRUECKE));
+  const bloecke = skriptInhalte(CALL_HTML).filter((inhalt) => inhalt.includes(KENNUNG_BRUECKE));
   assert.equal(bloecke.length, 1, "call.html enthaelt genau einen Bruecken-Block");
   return bloecke[0];
 }
@@ -128,7 +132,7 @@ function zuLaufendeSkripte(options) {
   if (!(options && options.mitBruecke)) return [ownScriptSource()];
   const eigenes = ownScriptSource();
   const bruecke = brueckenSkript();
-  return skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => inhalt === eigenes || inhalt === bruecke);
+  return skriptInhalte(CALL_HTML).filter((inhalt) => inhalt === eigenes || inhalt === bruecke);
 }
 
 function runOwnScript(doc, options) {
@@ -189,14 +193,13 @@ function runOwnScript(doc, options) {
   };
 }
 
-test("T-W1-call-AC1: hasWidget/widgetTitle kennen das call-Widget", () => {
-  assert.equal(WIDGET_CALL, "call");
-  assert.equal(hasWidget("call"), true);
-  assert.equal(widgetTitle("call"), "Hermes Call");
+test("T-W1-call-AC1: resources/list nennt das call-Widget mit Titel und MIME-Typ", () => {
+  assert.equal(CALL_RESSOURCE.title, "Hermes Call");
+  assert.equal(CALL_RESSOURCE.mimeType, "text/html;profile=mcp-app");
 });
 
 test("T-W1-call-AC3: data-mcp-Slots + Anzeige-Elemente vorhanden, Debug-Slots restlos raus", () => {
-  const html = widgetHtml("call");
+  const html = CALL_HTML;
   for (const name of SLOT_NAMES) {
     assert.match(html, new RegExp(`data-mcp="${name}"`), `Slot ${name} vorhanden`);
   }
@@ -214,7 +217,7 @@ test("T-W1-call-AC3: data-mcp-Slots + Anzeige-Elemente vorhanden, Debug-Slots re
 });
 
 test("T-W1-call-AC4: das Skript der Karte enthaelt den Abfragetakt, alle Tool-Namen und den Sendeweg", () => {
-  const html = widgetHtml("call");
+  const html = CALL_HTML;
   assert.match(html, /setInterval/);
   assert.match(html, /"get_call_status"/);
   assert.match(html, /"get_call_result"/);
@@ -223,7 +226,7 @@ test("T-W1-call-AC4: das Skript der Karte enthaelt den Abfragetakt, alle Tool-Na
 });
 
 test("T-W1-call-AC6: kein innerHTML/@import/<link/href= im Widget", () => {
-  const html = widgetHtml("call");
+  const html = CALL_HTML;
   assert.ok(!html.includes("innerHTML"), "kein innerHTML (XSS-Gate, S1)");
   assert.ok(!html.includes("@import"), "kein @import");
   assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
@@ -334,7 +337,7 @@ test("T-W1-call-G3: Terminal-Notification (completed) VOR dem Handshake verliert
 });
 
 test("T-W1-call-F1: das ausgelieferte Widget kennt nur noch tools/call - keine Schrotflinte", () => {
-  const html = widgetHtml("call");
+  const html = CALL_HTML;
   assert.ok(!html.includes("ui/tool-call"), "erfundene Methode ui/tool-call restlos raus");
   assert.ok(!html.includes("window.openai"), "ChatGPT-Pfad window.openai restlos raus (auch i18n-Bootstrap)");
   assert.ok(!html.includes("callTool"), "kein openai.callTool-Rest");
@@ -575,7 +578,7 @@ test("T-W1-call-G2: Cancel-Klick vor dem Handshake deaktiviert den Button NICHT 
 });
 
 test("T-W1-call-AC-wing-static: alle 6 Wing-Keyframes + reduced-motion + dunkle idle-Auspraegung + byte-identisches WING_PNG (H3)", () => {
-  const html = widgetHtml("call");
+  const html = CALL_HTML;
   const keyframes = [
     "hermesWingDrift", "hermesWingBob", "hermesWingConnect",
     "hermesWingFlap", "hermesWingSuccess", "hermesWingError",
@@ -761,7 +764,7 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
 });
 
 test("T-W1-call-AC-hud-ring-sync: die Groesse beim Einhaengen der Engine deckt sich mit dem CSS, kein SVG-Ring mehr", () => {
-  const html = widgetHtml("call");
+  const html = CALL_HTML;
 
   const cssWingSize = Number((html.match(/\.verbindung \.wing-wrap\{--wing-size:(\d+)px/) || [])[1]);
   const fluegel = kartenFluegel();
@@ -776,7 +779,7 @@ test("T-W1-call-AC-hud-ring-sync: die Groesse beim Einhaengen der Engine deckt s
 });
 
 test("T-W1-call-AC-size: ausgeliefertes call.html bleibt unter dem 260KB-Budget", () => {
-  assert.ok(Buffer.byteLength(widgetHtml("call"), "utf8") < 260 * 1024, "call.html unter 260KB (Olympus-HUD + Wing-Engine)");
+  assert.ok(Buffer.byteLength(CALL_HTML, "utf8") < 260 * 1024, "call.html unter 260KB (Olympus-HUD + Wing-Engine)");
 });
 
 test("T-W1-call-AC-wing-mount-image: mount() erhaelt das vorhandene [data-wing] img-Element selbst, damit die Engine den Fluegel nicht ein zweites Mal dekodiert", () => {
