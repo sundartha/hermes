@@ -267,20 +267,10 @@ nie gemessen.
     erst nach dem Anruf (`src/elevenlabs/outbound.js#persistProviderResult`); der Zitat-Filter vergleicht nur
     mit gespeicherten Zeilen des Angerufenen (`src/utils/text.js#containsVerbatimQuote`) und hat dort
     waehrend des Anrufs nichts zum Vergleichen.
-  - Das Roh-Transkript auf unserer Seite wird am Anrufende NUR bei einem abgeschlossenen
-    Anruf geleert. Die Leerung steht in `finishCall` (`src/anrufe/call-finish.ts#finishCall`) hinter
-    zwei fruehen Ruecksprungstellen: hat der Anruf einen anderen Endstatus als `completed` -
-    etwa `cancelled` nach `cancel_call` (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`) oder `failed` - oder
-    ist das Transkript leer, kehrt die Funktion vorher zurueck
-    (`src/anrufe/call-finish.ts#finishCall`);
-    ebenso bei einer gescheiterten Uebergabe eines eingehenden Anrufs an den Sprach-Agenten
-    (`src/anrufe/call-finish.ts#finishCall`). Ein abgebrochener oder gescheiterter Anruf behaelt
-    sein Roh-Transkript also bis zum Loeschlauf des Anrufs (Code-Default 30 Tage nach
-    Anrufende, `src/config.ts#rawConfig.retentionDays`; der Wert 0 schaltet den Loeschlauf ganz aus). Der
-    Sprach-Agenten-Weg endet ueber dieselbe Funktion (`src/elevenlabs/outbound.js#finishFromConversation`) und
-    unterliegt denselben Ruecksprungstellen. Weitere Ausnahmen bei einem abgeschlossenen
-    Anruf: scheitert die Zusammenfassung mit einem Fehler,
-    bleibt es bis zum Loeschlauf liegen. Was der Sprach-Anbieter selbst aufbewahrt,
+  - Das Roh-Transkript auf unserer Seite wird mit dem Speichern der Zusammenfassung geloescht,
+    ohne Zusammenfassung beim Abschluss des Anrufs, bei jedem Endstatus (`src/store/anrufe.js#zusammenfassungAbschliessen`).
+    Ein Lauf je Minute holt Fehlgeschlagenes nach (hoechstens 3 Versuche); spaetestens 24 Stunden nach Anrufende
+    ist es geloescht (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
     ist eine Einstellung dort (Teil B, offen). Fristen siehe Teil B.
 - Was an OpenAI geht: `get_call_status` liefert die letzten Zeilen des Gespraechs
   (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`, hoechstens `LAST_TRANSCRIPT_LINES = 6`, `src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), also
@@ -288,20 +278,14 @@ nie gemessen.
   beschriftete behoerdliche Kennnummern und Zugangsdaten maskiert (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`,
   Umfang siehe "Eingeschraenkte und besonders schutzwuerdige Daten"); alles Uebrige - Namen,
   Adressen, Gesundheitsangaben, unbeschriftete Nummern - geht unveraendert heraus.
-  Der Handler prueft den Anrufstatus nicht
-  (`src/mcp/mcp-tools.js#callStatusResult`); die Zeilen kommen aus dem gespeicherten Transkript
-  (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`). Sie gehen deshalb nicht nur waehrend des Anrufs an OpenAI/ChatGPT,
-  sondern auch danach, solange das Transkript existiert: nach einem abgebrochenen oder
-  gescheiterten Anruf und nach einer gescheiterten Zusammenfassung bis zum Loeschlauf des
-  Anrufs (Code-Default 30 Tage). Ein `cancel_call` beendet also die Verbindung, beendet aber nicht die
-  Herausgabe der letzten Zeilen ueber `get_call_status`.
+  Der Handler prueft den Anrufstatus nicht (`src/mcp/mcp-tools.js#callStatusResult`); Rohzeilen gibt es aber
+  nur waehrend eines laufenden Anrufs (`src/store/views.ts#publicCall`). Nach dem Anruf geht
+  kein Transkript mehr an OpenAI/ChatGPT.
   Werkzeugtext (get_call_status): "duration and the last transcript lines"
   `get_call_result` gibt nur Zusammenfassung und Ergebnis zurueck (`src/mcp/mcp-tools.js#uiTool("get_call_result")`).
   Werkzeugtext (get_call_result): "This tool NEVER returns the raw transcript"
 - Status: `teilweise`. Der Dritte willigt nicht ein; er wird nur informiert (Offenlegung).
-  Luecke 8 in Teil C (Suchanfragen an Such-Anbieter), Luecke 11 (Rohzeilen nicht an den
-  laufenden Anruf gebunden), Luecke 12 (Roh-Transkript nicht abgeschlossener Anrufe wird nicht
-  geleert).
+  Luecke 8 in Teil C (Suchanfragen an Such-Anbieter). Die Luecken 11 und 12 sind mit #8555 erledigt.
   Rechtsgrundlage und Information des Dritten sind Rechtstext-Fragen (Teil B).
 
 ### Beratung, die eine Zulassung erfordert
@@ -458,8 +442,7 @@ nie gemessen.
 - Einschlaegig: ja.
 - Mechanismus: `get_call_result` filtert ueber eine Whitelist (`src/mcp/mcp-tools.js#uiTool("get_call_result")`) und
   liefert nie das Roh-Transkript; `get_call_status` liefert hoechstens sechs letzte Zeilen
-  (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), aber unabhaengig vom Anrufstatus, also auch nach dem Anruf, solange
-  ein Transkript gespeichert ist (Luecke 11 in Teil C).
+  (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), aber nur waehrend eines laufenden Anrufs (Luecke 11 in Teil C, erledigt).
 - `get_agent_status` gibt den Namen des Auftraggebers zurueck (`src/mcp/mcp-tools.js#pickAgentStatus.owner`); die
   Beschreibung nennt ihn jetzt als Zweck.
 - Teilweise geprueft: welche Felder jedes der Werkzeuge zurueckgibt und zu welcher
@@ -566,7 +549,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 | Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
 | Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/store/state-ops.js#keepCall`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
 | Rueckfragen des Agenten an den Nutzer und dessen Antworten (nur bei freigegebenem Rueckfrage-Kanal) | Spalte `consults` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Rueckfrage waehrend des Anrufs | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT: die Fragen des Agenten, die aus dem laufenden Gespraech stammen, ueber `await_call_event` (Feld `questions`, `src/mcp/mcp-tools.js#awaitEventView.questions`). Die Antworten kommen aus ChatGPT ueber `answer_consult` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`, Route `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`) und sind fuer den Agenten im laufenden Gespraech bestimmt; der Weg von dort zum Sprachmodell- bzw. Sprach-Anbieter ist in diesem Dokument nicht Zeile fuer Zeile belegt |
-| Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | wird am Anrufende nur bei Endstatus `completed` geleert (`src/anrufe/call-finish.ts#finishCall`); bei jedem anderen Endstatus, z.B. `cancelled` nach `cancel_call` oder `failed` (Ruecksprung vor der Leerung, `src/anrufe/call-finish.ts#finishCall`), und nach einer gescheiterten Zusammenfassung bleibt es bis zum Loeschlauf des Anrufs (30 Tage) | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), waehrend des Anrufs und danach, solange das Transkript gespeichert ist, also auch nach einem abgebrochenen oder gescheiterten Anruf und nach einer gescheiterten Zusammenfassung (`src/mcp/mcp-tools.js#callStatusResult`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
+| Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | mit dem Speichern der Zusammenfassung gelöscht, ohne Zusammenfassung beim Abschluss, spätestens 24 Stunden nach Anrufende (`src/store/anrufe.js#zusammenfassungAbschliessen`); Rohzeilen gibt es nur während eines laufenden Anrufs | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), nur waehrend des laufenden Anrufs (`src/store/views.ts#publicCall`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
 | Zusammenfassung, Ergebnis | `summary`, `result` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Bericht an den Nutzer | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (Werkzeug-Antworten), Benachrichtigungswege |
 | Woertliche Zitate im Ergebnis | `result.evidence` | Beleg zur Ergebnis-Karte | Code-Default 0 = Funktion aus, es wird nichts erhoben (`src/config.ts#rawConfig.evidenceRetentionDays`) | - |
 | Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
@@ -649,10 +632,9 @@ Einwilligungsformel sind Sache des Rechtstextes.
 ### Kontrollen, die der Code dem Nutzer gibt
 
 - Laufenden Anruf abbrechen: `cancel_call` (`src/mcp/mcp-tools.js#uiTool("cancel_call")`). Das beendet die
-  Verbindung und setzt den Status `cancelled` (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`); es loescht das
-  bis dahin entstandene Roh-Transkript NICHT. Das bleibt bis zum Loeschlauf des Anrufs
-  gespeichert, und `get_call_status` liefert weiter dessen letzte Zeilen (Luecken 11 und 12 in
-  Teil C).
+  Verbindung und setzt den Status `cancelled` (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`);
+  das bis dahin entstandene Roh-Transkript wird beim Abschluss gelöscht, `get_call_status` liefert
+  danach keine Zeilen mehr (Lücken 11 und 12 in Teil C, erledigt).
 - Eingangs-Eintraege erneut lesen, ohne Markierungen zu aendern: `check_inbox` mit
   `include_seen` (`src/mcp/mcp-tools.js#uiTool("check_inbox")`).
   Werkzeugtext (check_inbox): "Re-read entries that were already marked as seen. Changes NO marker."
@@ -767,24 +749,8 @@ bestehende Durchsetzung.
     "Identity theft, impersonation".
     Ziel: Entscheidung des Betreibers: ob der Auftraggeber-Name vor ausgehenden Anrufen
     identitaetsgeprueft wird.
-11. **Rohzeilen nicht an den laufenden Anruf gebunden**: `get_call_status` gibt die letzten
-    sechs Zeilen des gespeicherten Transkripts fuer jeden Anrufstatus zurueck
-    (`src/mcp/mcp-tools.js#callStatusResult`, `src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`), also auch nach dem Anruf -
-    nach einem abgebrochenen oder gescheiterten Anruf und nach einer gescheiterten
-    Zusammenfassung bis zum Loeschlauf. Der Code nennt das selbst einen offenen Befund
-    (`src/mcp/mcp-tools.js#pickCallStatus`). Klauseln: "Response minimization", "privacy of others".
-    Ziel: geplante Aenderung: `get_call_status` gibt Rohzeilen nur noch waehrend eines
-    laufenden Anrufs zurueck (Antwortinhalt des Werkzeugs).
-12. **Roh-Transkript nicht abgeschlossener Anrufe wird nicht geleert**: `finishCall` kehrt bei
-    jedem Endstatus ausser `completed` vor der Leerung zurueck
-    (`src/anrufe/call-finish.ts#finishCall`); das betrifft auch jeden per `cancel_call`
-    abgebrochenen Anruf. Das Roh-Transkript mit den woertlichen Aussagen des Angerufenen bleibt
-    bis zum Loeschlauf des Anrufs (Code-Default 30 Tage, `src/config.ts#rawConfig.retentionDays`). Klauseln:
-    "Collection minimization", "privacy of others", "data retention timelines".
-    Ziel: bewusst nicht umgesetzt: fuer nicht abgeschlossene Anrufe raeumt der Loeschlauf das
-    Roh-Transkript nach der Frist ab; eine Leerung schon beim Anrufende griffe in den
-    Abschlusspfad der Telefonie ein, der bei jedem Anrufende laeuft, und wird nicht zusammen
-    mit der Werkzeugschnittstelle geaendert.
+11. Erledigt mit #8555: `get_call_status` gibt Rohzeilen nur noch während eines laufenden Anrufs zurück (`src/store/views.ts#publicCall`); danach liegt kein Transkript mehr vor.
+12. Erledigt mit #8555: Das Roh-Transkript wird mit dem Speichern der Zusammenfassung gelöscht, ohne Zusammenfassung beim Abschluss, jeder Endstatus eingeschlossen; spätestens 24 Stunden nach Anrufende ist es weg (`src/store/anrufe.js#zusammenfassungAbschliessen`).
 13. **Rechtstext fehlt in diesem Dokument**: Datenschutzerklaerung und AGB, darin
     Mindestalter, Offenlegung der Metadaten, Information des Angerufenen als Betroffenem und
     die tatsaechlichen Fristen. Teil B liefert nur die Faktengrundlage. Klauseln: "Plugin
