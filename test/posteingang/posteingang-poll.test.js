@@ -15,12 +15,9 @@ const NOW = "2026-08-21T10:00:00.000Z";
 const STARTED = "2026-08-21T09:00:00.000Z";
 
 function makeMockStore(result) {
-  const saves = [];
   const pollCalls = [];
   return {
-    saves,
     pollCalls,
-    save: () => saves.push(1),
     takeInboxEntries: (tenantId, options) => {
       pollCalls.push({ tenantId, options });
       return result;
@@ -155,30 +152,6 @@ function seedTwoTenantsQualified() {
   });
 }
 
-async function assertPollDoesNotSave(pollResult) {
-  const store = makeMockStore(pollResult);
-  const srv = await mount(store, makeAllowTenant());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/inbox/poll`, { method: "POST" });
-    assert.equal(res.status, HTTP_OK);
-    assert.equal(store.saves.length, 0);
-  } finally {
-    await srv.stop();
-  }
-}
-
-test("INBOX-P2 A1: Leer-Poll ruft store.save() nicht auf", async () => {
-  await assertPollDoesNotSave({ entries: [], remaining: 0, marked: 0 });
-});
-
-test("INBOX-P2 A2: Poll mit Eintrag (marked:1) ruft store.save() TROTZDEM nicht auf (kein Doppel-Flush)", async () => {
-  await assertPollDoesNotSave({
-    entries: [{ call_id: "call_x" }],
-    remaining: 0,
-    marked: 1,
-  });
-});
-
 test("INBOX-P2 A3: Audit-Form ist ausschliesslich Zaehler", async () => {
   const store = makeMockStore({ entries: [{ call_id: "call_x" }], remaining: 2, marked: 1 });
   const srv = await mount(store, makeAllowTenant());
@@ -249,7 +222,7 @@ test("INBOX-P2 R1: erster Poll liefert den qualifizierten Eintrag, zweiter Poll 
   }
 });
 
-test("INBOX-P2 R2: der Wrapper persistiert die Als-gesehen-Markierung (save() lief)", async () => {
+test("INBOX-P2 R2: der Abruf schreibt die Als-gesehen-Markierung in die Datenbank", async () => {
   const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     await poll(srv);

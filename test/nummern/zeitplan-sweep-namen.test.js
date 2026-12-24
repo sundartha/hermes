@@ -50,7 +50,7 @@ test("Sweep-Namen-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine S
   await webLogin(zeitplan, { paymentEnabled: false });
   assert.deepEqual(
     zeitplan.plaene.map((p) => p.name).sort(),
-    ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"],
+    ["abgleich", "abgleich-nummern", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"],
     "der stuendliche Abgleich und der Tageslauf abgleich-nummern muessen auch mit PAYMENT_ENABLED=false geplant sein",
   );
   for (const p of zeitplan.plaene) assert.equal(p.intervallMs, TAKT_JE_ZEITPLAN[p.name] ?? SECHS_STUNDEN_MS, p.name);
@@ -62,7 +62,6 @@ test("Sweep-Namen-2: mit aktiver Zahlung kommen der stuendliche Abgleich mit Tak
   assert.deepEqual(zeitplan.plaene.map((p) => p.name).sort(), [
     "abgleich",
     "abgleich-nummern",
-    "cancellation-mail",
     "contract-end",
     "konto-loeschen",
     "kundenmail",
@@ -82,7 +81,7 @@ test("Sweep-Namen-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem Log-
     const zeilen = fehler.mock.calls.map((a) => a.arguments.join(" "));
     assert.deepEqual(
       zeilen.sort(),
-      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[cancellation-mail] kaputt", "[contract-end] kaputt", "[konto-loeschen] kaputt", "[kundenmail] kaputt", "[widerruf] kaputt"],
+      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[contract-end] kaputt", "[konto-loeschen] kaputt", "[kundenmail] kaputt", "[widerruf] kaputt"],
     );
   } finally {
     fehler.mock.restore();

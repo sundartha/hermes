@@ -70,7 +70,8 @@ async function starten({ kunden, provision, protokoll }) {
   for (const angaben of kunden) await anlegen(store, angaben);
   const app = express();
   app.use(express.json({ verify: (req, _res, rohtext) => Object.assign(req, { rawBody: rohtext }) }));
-  await wireWebLogin({
+  const laeufe = new Map();
+  const { zeitplaeneAnmelden } = await wireWebLogin({
     sendeAlarm: () => {},
     app,
     config: konfiguration(),
@@ -80,14 +81,20 @@ async function starten({ kunden, provision, protokoll }) {
     createPortalRunner: () => runner,
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
-    zeitplan: { plane: async () => {} },
+    zeitplan: { plane: async (name, _intervallMs, { lauf }) => void laeufe.set(name, lauf) },
   });
   const cookies = new Map();
   for (const angaben of kunden) cookies.set(angaben.kunde, await anmelden(runner, angaben));
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
-  return { cookies, server, basis: `http://${LOKAL}:${server.address().port}` };
+  let angemeldet = null;
+  const kundenmailLauf = async () => {
+    angemeldet ??= zeitplaeneAnmelden();
+    await angemeldet;
+    await laeufe.get("kundenmail")();
+  };
+  return { cookies, server, kundenmailLauf, basis: `http://${LOKAL}:${server.address().port}` };
 }
 
 function mitMailversand(stripeAntwort, mails) {
@@ -106,15 +113,22 @@ export async function mitAngemeldetemKunden(
   const [mails, protokoll] = [[], []];
   const kunden = [{ kunde: KUNDE, kundeBeiStripe, kontoStatus, kopie }];
   if (zweiteKopie) kunden.push({ kunde: ZWEITER_KUNDE, kundeBeiStripe: true, kontoStatus: "active", kopie: zweiteKopie });
-  const { cookies, server, basis } = await starten({ kunden, provision, protokoll });
+  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, provision, protokoll });
   const frage = async (methode, pfad, optionen) => {
     const { status, body } = await request(methode, `${basis}${pfad}`, optionen);
     return { status, body: body.startsWith("{") ? JSON.parse(body) : body };
   };
   const hole = (pfad, optionen = { cookie: cookies.get(KUNDE) }) => frage("GET", pfad, optionen);
-  const sende = (pfad, { body = {}, angemeldet = true, als = KUNDE } = {}) =>
-    frage("POST", pfad, { body, cookie: angemeldet ? cookies.get(als) : undefined });
-  const melde = (ereignis) => signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis);
+  const mitVersandlauf = async (anfrage) => {
+    const antwort = await anfrage;
+    await kundenmailLauf();
+    return antwort;
+  };
+  const sende = (pfad, { body = {}, angemeldet = true, als = KUNDE } = {}) => {
+    const antwort = frage("POST", pfad, { body, cookie: angemeldet ? cookies.get(als) : undefined });
+    return angemeldet ? mitVersandlauf(antwort) : antwort;
+  };
+  const melde = (ereignis) => mitVersandlauf(signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis));
   try {
     await withStripeStub(mitMailversand(stripe.fetchAttrappe, mails), () => lauf({ hole, sende, melde, mails, protokoll }));
   } finally {

@@ -1,5 +1,5 @@
 import { MS_PER_DAY } from "../utils/timer.ts";
-import { datumFormat } from "./cancellation-mail.ts";
+import { datumFormat } from "./mail-hilfen.ts";
 import { absatz, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";
 

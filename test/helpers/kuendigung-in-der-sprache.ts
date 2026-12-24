@@ -21,6 +21,7 @@ export interface AboFelder {
 
 export interface Instanz {
   store: Speicher;
+  versuch: () => Promise<void>;
   nachversand: () => Promise<void>;
 }
 
@@ -29,7 +30,6 @@ export interface SpracheUmgebung extends Instanz {
   kuendigen: (aboFelder: AboFelder) => Promise<{ status: number }>;
   abschliessen: (koerper: Record<string, unknown>) => Promise<Record<string, string>>;
   neustart: () => Promise<Instanz>;
-  spracheInDatenbank: () => Promise<string | null | undefined>;
 }
 
 export const TENANT: string = ablauf.TENANT;
