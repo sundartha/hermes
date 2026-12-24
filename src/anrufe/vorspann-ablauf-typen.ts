@@ -71,7 +71,7 @@ export type Speicher = Behandlung["store"] &
     save: () => void;
     leseCall: (callId: string) => Promise<Anruf>;
     markAnswered: (callId: string) => Promise<unknown>;
-    recordElCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
+    recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
     markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   } & Parameters<typeof setzeHoechstdauerAbAbheben>[0]["store"];
 

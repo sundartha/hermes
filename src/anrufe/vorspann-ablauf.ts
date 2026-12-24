@@ -137,14 +137,15 @@ async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustan
 async function waehleElBein({ call, zustand, steuerung, zugang, store, config, vorspannZustand }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration; vorspannZustand: ZustandsAblage }) {
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
-  const aufzeichnung = await store.leseCall(call.id);
+  const legeAuf = () => legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein: callControlId });
+  let zeile;
   try {
-    await store.recordElCallControlId(call.id, callControlId);
+    zeile = await store.recordElCallControlId(call.id, callControlId);
   } catch (fehler) {
-    await legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein: callControlId });
+    await legeAuf();
     throw fehler;
   }
-  if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);
+  if (zeile?.status !== ANRUF_AKTIV) await legeAuf();
 }
 
 async function vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme, rueckfall = VORSPANN_WAHL_GRUND.EL_FEHLER, grund = INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT }: Annahmefehler) {

@@ -64,7 +64,7 @@ test("Anrufende: B mit veralteter Kopie beendet einen schon von A beendeten Anru
   await b.attachActiveCall(callId);
   await a.endCallRecord(callId, "completed");
   const endeVonA = (await zeile(db, callId)).ended_at;
-  assert.equal(await b.beendeAnrufEinmal(callId, "failed", "busy"), false, "nur die erste Instanz gewinnt das Ende");
+  assert.equal(await b.beendeAnrufEinmal(callId, "failed", "busy"), null, "nur die erste Instanz gewinnt das Ende");
   const danach = await zeile(db, callId);
   assert.equal(danach.status, "completed");
   assert.equal(danach.ended_at, endeVonA);
@@ -73,7 +73,7 @@ test("Anrufende: B mit veralteter Kopie beendet einen schon von A beendeten Anru
 test("Anrufende: auf einem aktiven Anruf gewinnt beendeAnrufEinmal das Ende", async () => {
   const { a } = await mitKunde();
   const callId = await legeAn(a);
-  assert.equal(await a.beendeAnrufEinmal(callId, "failed", "busy"), true);
+  assert.equal((await a.beendeAnrufEinmal(callId, "failed", "busy"))?.id, callId);
 });
 
 test("Anrufende: Endzeitpunkt des Netzes und Grund stehen auf der Zeile, auch wenn der Grund nur ueber das Ende kommt", async () => {
