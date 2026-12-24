@@ -40,9 +40,9 @@ import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
 import { makeInternStatusRoutes } from "./routes/intern-status.js";
 import { makeHealthzRoutes } from "./utils/healthz-route.js";
-import { makeMcpRoutes } from "./routes/mcp.js";
+import { makeMcpRoutes } from "./mcp/routen/mcp.js";
 import { bearerAbgewiesen } from "./routes/bearer-schluessel.js";
-import { makeInternProbeMcpRoutes } from "./routes/intern-probe-mcp.js";
+import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
 import { wireWebLogin } from "./wiring/web-login.js";
 import { guardedBoot } from "./boot-guard.ts";
 import {

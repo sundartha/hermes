@@ -1,6 +1,6 @@
 import { registerTools } from "./mcp-tools.js";
-import { oauthBearerChallenge, TENANT_REJECT } from "./kundenkonto/eingang.ts";
-import { MCP_ERROR_CODE, MCP_TEXTS } from "./i18n/mcp-texts.ts";
+import { oauthBearerChallenge, TENANT_REJECT } from "../kundenkonto/eingang.ts";
+import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/mcp-texts.ts";
 
 const NO_TENANT_ERROR = "insufficient_scope";
 const NO_TENANT_DESCRIPTION = "No Hermes account is linked to this login";
