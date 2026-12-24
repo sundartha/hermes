@@ -303,7 +303,6 @@ async function legeLeitungNachEndeAuf({ voiceControl, call, ereignis }: { voiceC
 }
 
 async function merkeLeitung({ vorspannZustand, call, ereignis }: { vorspannZustand: ZustandsAblage; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
-  if (!ereignis.callControlId) return;
   await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId }).catch(fehlerMelder("zustand", call.id));
 }
 
