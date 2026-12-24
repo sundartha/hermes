@@ -9,7 +9,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 const WIDERRUF_PFAD = "/api/widerruf";
 export const RUECKGAENGIG_PFAD = "/api/widerruf/rueckgaengig";
 export const UNSERE_ADRESSE = "kontakt@sundartha.com";
-export const LINK_ZEILE = /^https:\/\/sundartha\.com\/widerruf\/rueckgaengig#schluessel=(\d+\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/m;
+const LINK_ZEILE = /^https:\/\/sundartha\.com\/widerruf\/rueckgaengig#schluessel=(\d+\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/m;
 const MELDUNG_EINGANG = /^Widerruf (\d+) eingegangen/;
 const MAIL_FRIST_MS = 10_000;
 export const EINGANG_ISO = "2026-12-23T14:10:00Z";
