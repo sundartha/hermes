@@ -93,3 +93,15 @@ test("8779: scheitert die Wahl, obwohl der Angerufene schon abgehoben hat, und k
     assert.ok(a.stdout.includes(SPEICHERFEHLER), "Testaufbau: die Datenbank hat das Speichern der Leitung abgelehnt");
   });
 });
+
+test("8909: hat der Angerufene schon wieder aufgelegt, wenn die Wahl scheitert, erfaehrt der Kunde trotzdem den Fehler des Anbieters", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitAbgehobenemAnrufOhneWahlantwort(t, async (lage) => {
+    const { a, sql, signer, callId, elAntwort, warten } = lage;
+    elAntwort.oeffne();
+    await warten(t, async () => (await sql(EL_BEIN_SQL, [callId])).rows[0].el_call_control_id === elVon(callId));
+    assert.equal((await ereignis(signer, a, { callId, art: "call.hangup", kennung: "auf", leitung: calleeVon(callId) })).status, HTTP_OK);
+    await warten(t, () => istVerarbeitet(a, callId, "aufgelegt"));
+    assert.deepEqual(await lage.startScheitert(), { status: HTTP_BAD_GATEWAY, koerper: { error: "provider_rejected", providerStatus: 500 } });
+  });
+});

@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { festerGrund, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
-import { abbruch } from "./stress.mjs";
+import { abbruch } from "./ziel.mjs";
 
 const ADRESSE_NAME = "STAGING_DATENBANK_URL";
 const EXIT_ROT = 1;
