@@ -99,7 +99,6 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
       ...belehrung.map(abschnitt),
       ueberschrift(agb.title),
       ...agb.abschnitte.map(abschnitt),
-      ...(agb.note ? [absatz(agb.note)] : []),
     ],
   });
 }
