@@ -208,7 +208,6 @@ function testConfig(overrides = {}) {
     perTargetCallCap: 100,
     minutenJeTarif: KONTINGENT_JE_TARIF,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig(MANDANTEN_TEIL_B, EL_OUTBOUND_CONFIG),

@@ -721,7 +721,7 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     webhookZustellungLoeschtaktMs: 60000,
     webhookZustellungZugriffFristMs: 1000,
   });
-  assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
+  assert.deepEqual(ist.privacy, { retentionDays: 30, evidenceRetentionDays: 0 });
   assert.deepEqual(ist.mail, {
     brevoApiKey: "",
     smtpHost: "",
@@ -809,7 +809,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     webhookZustellungLoeschtaktMs: 500,
     webhookZustellungZugriffFristMs: 1000,
   });
-  assert.deepEqual(ist.privacy, { retentionDays: 11, diagnosticRetentionDays: 12, evidenceRetentionDays: 13 });
+  assert.deepEqual(ist.privacy, { retentionDays: 11, evidenceRetentionDays: 13 }, "DIAGNOSTIC_RETENTION_DAYS wird nicht mehr gelesen");
   assert.deepEqual(ist.mail, {
     brevoApiKey: "brevo-key",
     smtpHost: "smtp.test",
@@ -850,7 +850,6 @@ const ROHWERTE_AM_MINIMUM = {
   LOOKUP_SEARCH_FEE_CENTS: "0",
   WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "100",
   RETENTION_DAYS: "0",
-  DIAGNOSTIC_RETENTION_DAYS: "0",
   SMTP_PORT: "1",
   PORT: "0",
   SHUTDOWN_DRAIN_TIMEOUT_MS: "0",
@@ -866,7 +865,6 @@ test("Rohwerte kleine Namensraeume: genau am Minimum gilt der Wert ohne Befund",
   assert.equal(ist.research.lookupSearchFeeCents, 0);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 100);
   assert.equal(ist.privacy.retentionDays, 0);
-  assert.equal(ist.privacy.diagnosticRetentionDays, 0);
   assert.equal(ist.mail.smtpPort, 1);
   assert.equal(ist.server.port, 0);
   assert.equal(ist.server.shutdownDrainTimeoutMs, 0);
@@ -893,17 +891,18 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
   assert.equal(ist.research.researchSearchFeeCents, 1);
   assert.equal(ist.research.lookupSearchFeeCents, 1);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 60000);
-  assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
+  assert.deepEqual(ist.privacy, { retentionDays: 30, evidenceRetentionDays: 0 });
   assert.equal(ist.mail.smtpPort, 465);
   assert.equal(ist.server.port, 3000);
   assert.equal(ist.server.shutdownDrainTimeoutMs, 8000);
   assert.equal(ist.server.herzschlagTaktMs, 60000);
   assert.equal(ist.server.herzschlagVerzugGrenzeMs, 2000);
   assert.equal(ist.server.herzschlagFristMs, 5000);
-  assert.equal(ist.fehler.length, 12);
+  assert.equal(ist.fehler.length, 11);
   for (const name of Object.keys({ ...ROHWERTE_AM_MINIMUM, EVIDENCE_RETENTION_DAYS: 0 })) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
+  assert.deepEqual(ist.fehler.filter((befund) => befund.startsWith("DIAGNOSTIC_RETENTION_DAYS=")), [], "DIAGNOSTIC_RETENTION_DAYS wird nicht mehr gelesen");
 });
 
 test("Rohwerte kleine Namensraeume: ueber dem Maximum gilt das Maximum, am Maximum der Wert", () => {

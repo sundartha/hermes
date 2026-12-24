@@ -30,7 +30,6 @@ const PLACE_CALL_SHAPE = {
   mandate: { optional: true },
   context: { optional: true },
   language: { optional: false },
-  diagnostic: { optional: true },
 };
 
 test("P1-01: place_call-briefing-Beschreibung verlangt zusammengefassten Kontext ohne Secrets in der Assistenten-Rolle", () => {

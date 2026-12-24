@@ -179,7 +179,7 @@ export const CONFIG_NAMESPACES = Object.freeze({
   store: ["databaseUrl", "kennzahlenDatabaseUrl", "queueBackend", "webhookZustellungLoeschtaktMs", "webhookZustellungZugriffFristMs", "elevenLabsPlaetze", "elevenLabsPlaetzeReserve", "telnyxPlaetze", "telnyxPlaetzeReserve"],
   metrics: ["metricsEnabled", "logRequestId"],
   telemetry: ["telemetryOtlpUrl", "telemetryOtlpUser", "telemetryOtlpToken", "telemetryInstanceId", "telemetryIntervalMs"],
-  privacy: ["retentionDays", "diagnosticRetentionDays", "evidenceRetentionDays"],
+  privacy: ["retentionDays", "evidenceRetentionDays"],
   research: ["researchEnabled", "researchMaxUses", "researchSearchFeeCents", "lookupSearchFeeCents", "exaApiKey", "exaApiBase"],
   werkzeug: ["renderApiKey"],
 } as const);

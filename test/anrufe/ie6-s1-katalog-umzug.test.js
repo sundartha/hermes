@@ -82,7 +82,7 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
       voice: { elevenLabsOutbound: { enabled: false } },
       tenancy: { assistantContextEnabled: false, multiTenant: false },
       server: { publicUrl: "https://agent.test" },
-      privacy: { diagnosticRetentionDays: 0 },
+      privacy: {},
     };
     const store = {
       ...speicher,

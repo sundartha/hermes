@@ -94,11 +94,11 @@ const inboundInput = (over = {}) => ({
   ...over,
 });
 
-test("IEP-P6-10: die Erkennung schaltet die Diagnose-Aufbewahrung NICHT frei", () => {
+test("IEP-P6-10 (#8555 K6.1): ein eingehender Anruf des Eigentuemers traegt kein diagnostic", () => {
   const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = ops.createCall(state, inboundInput({ callerIsOwner: true }));
   assert.strictEqual(call.callerIsOwner, true);
-  assert.strictEqual(call.diagnostic, false);
+  assert.equal("diagnostic" in call, false);
 });
 
 test("IEP-P6-11: Geldpfad-Gegenprobe - das gespeicherte call.from bleibt ROH", () => {

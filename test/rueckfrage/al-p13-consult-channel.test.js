@@ -679,7 +679,6 @@ test("AL-P13-32: pruneOldData raeumt sie mit dem Call ab", () => {
   const s = stateWithEndedConsultCall(TENANT, CALL_ID, LONG_AGO);
   ops.pruneOldData(s, {
     retentionDays: 1,
-    diagnosticRetentionDays: 1,
     evidenceRetentionDays: 1,
   });
   assert.equal(s.calls.length, 0, "der Call - und damit die Kette - ist weg");

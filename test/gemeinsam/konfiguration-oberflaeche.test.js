@@ -91,7 +91,6 @@ mail.smtpPort
 mail.smtpUser
 metrics.logRequestId
 metrics.metricsEnabled
-privacy.diagnosticRetentionDays
 privacy.evidenceRetentionDays
 privacy.retentionDays
 provisioning.bootstrapE164
