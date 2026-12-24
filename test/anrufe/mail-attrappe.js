@@ -36,7 +36,7 @@ export async function starteMailAttrappe() {
       attrappe.ereignisse.emit("aenderung", "versuch");
       await angehalten.get(an);
       if (abgelehnt.has(an)) return antworte(res, HTTP_SERVER_ERROR);
-      angekommen.push({ an, betreff: mail.subject, text: mail.textContent });
+      angekommen.push({ an, betreff: mail.subject, text: mail.textContent, html: mail.htmlContent });
       return antworte(res, HTTP_CREATED);
     });
   });

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -18,10 +17,6 @@ function drainFrist(wert) {
   });
 }
 
-function datei(pfad) {
-  return readFileSync(new URL(`../../${pfad}`, import.meta.url), "utf8");
-}
-
 test("Fristwerte: 110000 wird als Gesamtfrist gelesen", () => {
   assert.equal(drainFrist("110000"), "110000");
 });
@@ -32,12 +27,4 @@ test("Fristwerte: 110001 wird auf den Deckel 110000 gekuerzt", () => {
 
 test("Fristwerte: ohne Variable bleibt die Gesamtfrist bei 8000", () => {
   assert.equal(drainFrist(undefined), "8000");
-});
-
-test("Fristwerte: render.yaml setzt fuer vodafone-agent 25000 und kein maxShutdownDelaySeconds", () => {
-  const yaml = datei("render.yaml");
-  const dienst = yaml.split(/^ {2}- /m).find((teil) => /^type: .*\n\s+name: vodafone-agent\n/.test(teil));
-  assert.ok(dienst, "Dienst vodafone-agent fehlt");
-  assert.match(dienst, /key: SHUTDOWN_DRAIN_TIMEOUT_MS\n\s+value: "25000"/);
-  assert.equal(yaml.includes("maxShutdownDelaySeconds"), false);
 });

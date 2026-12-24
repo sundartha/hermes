@@ -10,7 +10,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
-import { angaben, betreffRueckgaengig, EINGANG_ISO, macheRueckgaengig, rueckgaengigMails, schluesselAus, widerrufe } from "./widerruf-hilfen.js";
+import { angaben, betreffRueckgaengig, EINGANG_ISO, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, schluesselAus, widerrufe } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
 const NACHLAUF_FRIST_MS = 10_000;
@@ -176,6 +176,20 @@ for (const { fall, vorher } of NACHGESENDET) {
     await bis(() => mail.an(UNSERE_ADRESSE).some(({ betreff }) => betreff.includes("rückgängig gemacht")));
   });
 }
+
+test("Auch die nachgesendete Bestätigung hat eine HTML-Fassung mit dem Knopf zum Rückgängigmachen", ZEITGRENZE, async (t) => {
+  const { mail, absenden, meldungVermerkt, nachlauf } = await starteHermes(t);
+  const wiederAnnehmen = mail.lehneAb(KUNDE);
+  assert.equal((await absenden()).status, HTTP_OK);
+  await meldungVermerkt();
+  wiederAnnehmen();
+
+  nachEingang(10 * MINUTE_MS);
+  await nachlauf();
+  const [bestaetigung] = mail.an(KUNDE);
+  assert.ok(bestaetigung, "die Bestätigung ist nachgesendet");
+  pruefeKnopf(bestaetigung, "Widerruf rückgängig machen");
+});
 
 test("Die Bestätigung kommt doppelt an, weil der Vermerk über den Versand fehlt: beide Mails enthalten denselben Link, also gelten beide", ZEITGRENZE, async (t) => {
   const { mail, absenden, meldungVermerkt, nachlauf, sql } = await starteHermes(t);
