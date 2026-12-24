@@ -16,6 +16,7 @@ export function hauptversionLautSquawk() {
 
 async function verbunden(adresse) {
   const verbindung = new Client({ connectionString: adresse });
+  verbindung.on("error", () => undefined);
   await verbindung.connect();
   return verbindung;
 }

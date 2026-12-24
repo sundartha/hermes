@@ -219,6 +219,7 @@ export async function oeffneFassadeAufPglite() {
 
 const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
 const KIND_ROLLE = "hermes_dienst";
+export const HERMES_VERBINDUNGEN = "hermes";
 
 export async function neueHermesDatenbank() {
   const abbildDatei = process.env[ABBILD_VARIABLE];

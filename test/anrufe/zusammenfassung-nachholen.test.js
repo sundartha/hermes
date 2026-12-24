@@ -447,6 +447,7 @@ for (const { fall, name, actionItems, erwartet } of UNGUELTIGE_AUFGABEN) {
       assert.equal(stand.zeilen, 0, "die Zusammenfassung ist gespeichert und das Transkript gelöscht");
       assert.equal(stand.summary, ZUSAMMENFASSUNG);
       assert.deepEqual((await srv.sql(AUFGABEN_SQL, [callId(name)])).rows.map((zeile) => zeile.text), erwartet, "nur Aufgaben mit Text landen im Posteingang");
+      await srv.warteBis(t, async () => (await meldungenMit(srv, name, ZUSAMMENFASSUNG)).length > 0);
       assert.equal((await meldungenMit(srv, name, ZUSAMMENFASSUNG)).length, 1);
 
       await endeVorMehrAlsZweiMinuten(srv, name);
