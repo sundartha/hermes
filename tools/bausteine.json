@@ -412,7 +412,6 @@
     "src/store/webhook-zustellung.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
-    "src/store/zustand/listen.js",
     "src/store/zustand/nutzung.js",
     "src/telephony/adapters/telnyx/config-read.js",
     "src/telephony/adapters/telnyx/messaging.js",

@@ -129,7 +129,6 @@ export function makeWebAuthRoutes(deps) {
   const postLoginPath = deps.postLoginPath || "/";
   const postLogoutUrl = deps.postLogoutUrl;
   const zielNachAnmeldung = (tarif) => (tarif && bezahlPfad ? bezahlPfad(tarif) : postLoginPath);
-  const ensureTenant = deps.ensureTenant || (async () => {});
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
   const router = Router();
@@ -139,7 +138,6 @@ export function makeWebAuthRoutes(deps) {
 
   async function mintSession(res, { sub, email, firstName, lastName, sprache, workosSessionId }) {
     const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email, ...(sprache && { sprache }) });
-    await ensureTenant(tenantId);
     if (firstName || lastName) await applyTenantIdentity(tenantId, { firstName, lastName });
     const { id } = await sessions.create({ sub, tenantId, ttlSeconds, workosSessionId });
     res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));
@@ -561,7 +559,6 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
       const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.SUSPENDED);
       if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
       await sessions.invalidateByTenant(req.params.id);
-      await store.ensureTenant(req.params.id);
       await audit.record({
         actorSub: req.tenant.sub,
         tenantId: req.params.id,

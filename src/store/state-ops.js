@@ -29,7 +29,6 @@ import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
-  seedBootstrapIdpSubject,
   canTransitionNumber,
   findNumber,
   findTenant,
@@ -79,9 +78,6 @@ export {
   ersatzZuAlterNummer,
   numbersDueForMonthMeter,
 } from "./zustand/nummern.ts";
-export {
-  tenantIdpSubject,
-} from "./zustand/listen.js";
 
 export function makeDefaultState() {
   return {

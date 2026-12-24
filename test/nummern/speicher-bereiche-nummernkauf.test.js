@@ -28,14 +28,6 @@ async function markerVon(db) {
   }));
 }
 
-test("nummernkauf: ensureTenant reicht die Kennung weiter und liefert ein Promise", async () => {
-  const aufrufe = [];
-  const antwort = speicherBereiche({ ensureTenant: async (id) => aufrufe.push(id) }).nummernkauf.ensureTenant("t_1");
-  assert.ok(antwort instanceof Promise);
-  await antwort;
-  assert.deepEqual(aufrufe, ["t_1"]);
-});
-
 test("ausfall: beanspruchMarker legt den Marker an, wenn faellig, und schreibt ihn in die Tabelle", async () => {
   const { db, bereiche } = await aufbau();
   const gesehen = [];
@@ -116,15 +108,9 @@ test("ausfall: ein Wurf in der Pruefung wird zur Ablehnung, ohne eine Zeile zu s
   assert.deepEqual(await markerVon(db), []);
 });
 
-test("Aufrufer: triggerTenantProvisioning legt den Mandanten ueber den Speicher-Bereich an", async () => {
+test("Aufrufer: lehnt die Kaufentscheidung ab, meldet triggerTenantProvisioning den Grund und schreibt ihn ins Pruefprotokoll", async () => {
   const { store } = await aufbau();
   await legeMandantAn(store, TENANT);
-  const angelegt = [];
-  const echtesEnsure = store.ensureTenant;
-  store.ensureTenant = async (tenantId) => {
-    angelegt.push(tenantId);
-    return echtesEnsure.call(store, tenantId);
-  };
   const audit = [];
   const orchestrator = makeProvisioningOrchestrator({
     store,
@@ -140,7 +126,6 @@ test("Aufrufer: triggerTenantProvisioning legt den Mandanten ueber den Speicher-
     findNumber: () => null,
   });
   const ergebnis = await orchestrator.triggerTenantProvisioning(TENANT);
-  assert.deepEqual([...new Set(angelegt)], [TENANT]);
   assert.deepEqual(ergebnis, { ok: false, fehler: "grund_nk" });
   assert.deepEqual(audit, [["webhook_provision_skipped", `tenant=${TENANT} grund=grund_nk`]]);
 });

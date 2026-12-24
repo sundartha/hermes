@@ -14,7 +14,6 @@ interface Store {
   setProfile: (tenant: string, tier: unknown) => Promise<{ changed: string[] }>;
   setKycLevel: (tenant: string, level: string) => Promise<unknown>;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
-  ensureTenant: (tenant: string) => Promise<unknown>;
 }
 
 interface Accounts {
@@ -43,19 +42,6 @@ export function profileAuditDetail(profile: ProfileResult | null | undefined): s
   return profile.provisioned ? `profile=ok:${String(profile.keys)}` : `profile=skip:${String(profile.reason)}`;
 }
 
-async function activateAccountAndRefreshMirror({
-  store,
-  accounts,
-  tenant,
-}: {
-  store: Store;
-  accounts: Accounts;
-  tenant: string;
-}): Promise<void> {
-  await accounts.setStatus(tenant, TENANT_STATUS.ACTIVE);
-  await store.ensureTenant(tenant);
-}
-
 export async function activatePaidTenant({
   store,
   accounts,
@@ -77,6 +63,6 @@ export async function activatePaidTenant({
   const profile = await provisionPlanProfile({ store, tenant });
   if (!provisionCleared(provisioned))
     return { profile, activated: false, provisioned };
-  await activateAccountAndRefreshMirror({ store, accounts, tenant });
+  await accounts.setStatus(tenant, TENANT_STATUS.ACTIVE);
   return { profile, activated: true, provisioned };
 }
