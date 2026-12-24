@@ -40,7 +40,18 @@ export const standIn = new Proxy(function standIn() {}, {
 });
 
 export function konfiguration(statusToken = SCHLUESSEL) {
-  return { auth: { statusToken, deployToken: DEPLOY_TOKEN }, server: { deployedCommit: COMMIT } };
+  return {
+    auth: { statusToken, deployToken: DEPLOY_TOKEN, loginRateLimitPerMin: 10 },
+    server: { deployedCommit: COMMIT },
+    safety: { maxCallsPerHour: 6, perTargetCallCap: 3, perTargetWindowMs: 86_400_000, rateLimitPerMin: 120, serverInstanzen: 1 },
+    billing: { minutenJeTarif: { starter: 30, business: 120 } },
+    store: { elevenLabsPlaetze: 6, elevenLabsPlaetzeReserve: 2, telnyxPlaetze: 100, telnyxPlaetzeReserve: 10 },
+  };
+}
+
+export function ohneGrenzwerte({ grenzen, ...uebrige }) {
+  assert.equal(typeof grenzen, "object", "die Antwort nennt unter grenzen die wirksamen Grenzwerte");
+  return uebrige;
 }
 
 export const bearer = (schluessel) => `Bearer ${schluessel}`;
