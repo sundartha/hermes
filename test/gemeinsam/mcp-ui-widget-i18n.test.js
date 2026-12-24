@@ -238,7 +238,7 @@ test("UI-15 (Mechanismus, gruen) - der Widget-Fallback ist EN-verankert, unabhae
   assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
 });
 
-const WIDGET_SCHLUESSEL_ANZAHL = 85;
+const WIDGET_SCHLUESSEL_ANZAHL = 84;
 const ERGEBNIS_SCHLUESSEL_ANZAHL = 9;
 
 function beschriftungsElement(schluessel) {
@@ -258,9 +258,9 @@ function beschriftungsElement(schluessel) {
   return element;
 }
 
-test("T-i18n-bestand: jeder der 85 Widget-Schluessel und der 9 Ergebnissaetze wird mit mitgeliefertem Text angezeigt, ohne Text der Schluessel selbst", async () => {
+test("T-i18n-bestand: jeder der 84 Widget-Schluessel und der 9 Ergebnissaetze wird mit mitgeliefertem Text angezeigt, ohne Text der Schluessel selbst", async () => {
   const { WIDGET_SCHLUESSEL, ERGEBNIS_SCHLUESSEL } = woerterbuch();
-  assert.equal(WIDGET_SCHLUESSEL.length, WIDGET_SCHLUESSEL_ANZAHL, "WIDGET_SCHLUESSEL behaelt seine 85 Eintraege");
+  assert.equal(WIDGET_SCHLUESSEL.length, WIDGET_SCHLUESSEL_ANZAHL, "WIDGET_SCHLUESSEL behaelt seine 84 Eintraege");
   assert.equal(ERGEBNIS_SCHLUESSEL.length, ERGEBNIS_SCHLUESSEL_ANZAHL, "ERGEBNIS_SCHLUESSEL behaelt seine 9 Eintraege");
   const alle = [...WIDGET_SCHLUESSEL, ...ERGEBNIS_SCHLUESSEL];
   const text = (schluessel) => `es: ${schluessel}`;

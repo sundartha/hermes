@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { LINK_ZEILE, gehtEin, liesHtml, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, starteHermesMitMail, warteAufMail } from "./widerruf-hilfen.js";
+import { LINK_ZEILE, gehtEin, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, starteHermesMitMail, warteAufMail } from "./widerruf-hilfen.js";
+import { liesHtml } from "../helpers/mail-html.js";
 
 const ZEITGRENZE = { timeout: 30_000 };
 const HTTP_OK = 200;

@@ -201,7 +201,7 @@ test("Kundenkontext: Nummernpruefung, Doppelpruefung, Anrufe des Mandanten und W
   assert.deepEqual(kontextVerstoesse(mitschnitt), []);
 });
 
-test("Wiederanbinden: eine Instanz, die den Mandanten des Anrufs nicht geladen hat, uebernimmt den Anruf nicht und bewacht ihn nicht", async () => {
+test("Wiederanbinden: den laufenden Anruf eines Kunden, der erst nach ihrem Start entstanden ist, uebernimmt und bewacht eine Instanz", async () => {
   const { runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
   const { store } = await mitschneidendeInstanz(runner);
   const spaeterKunde = kundeNr(WENIGE_KUNDEN);
@@ -210,7 +210,7 @@ test("Wiederanbinden: eine Instanz, die den Mandanten des Anrufs nicht geladen h
   const anleger = makePgStore(runner);
   await anleger.init();
   const call = await legeAnrufAn(anleger, gebundenerAnruf(), spaeterKunde);
-  assert.equal(await store.attachActiveCall(call.id), null);
-  assert.equal(store.anrufHierBewacht(call.id), false);
-  assert.equal((await anleger.attachActiveCall(call.id))?.id, call.id, "die Instanz, die den Mandanten kennt, findet den Anruf");
+  assert.equal(store.anrufHierBewacht(call.id), false, "Ausgangslage: die Instanz bewacht den Anruf noch nicht");
+  assert.equal((await store.attachActiveCall(call.id))?.id, call.id);
+  assert.equal(store.anrufHierBewacht(call.id), true);
 });

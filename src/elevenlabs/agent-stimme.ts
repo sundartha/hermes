@@ -55,10 +55,6 @@ export function agentTtsModell(): string | undefined {
   return stimmeAusVorlage(vorlagenKonfiguration().tts).model;
 }
 
-export function agentAusdrucksmodus(): boolean {
-  return vorlagenKonfiguration().tts.expressive_mode === true;
-}
-
 export function agentStimme(): AgentStimme {
   return stimmeAusVorlage(vorlagenKonfiguration().tts);
 }

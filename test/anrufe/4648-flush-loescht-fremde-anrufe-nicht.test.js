@@ -78,6 +78,7 @@ test("Ein Flush auf Instanz B loescht den auf Instanz A beendeten Anruf samt Tra
     const gelesen = await abrufMitFrist(`${b.localUrl}/api/calls/${BEENDET_AUF_A}`);
     assert.equal(gelesen.status, HTTP_OK);
     const anruf = await gelesen.json();
-    assert.equal(anruf.transcript[0].text, "Auf Wiederhoeren");
+    assert.equal(anruf.status, "completed");
+    assert.deepEqual(anruf.transcript, [], "#8555: ein beendeter Anruf zeigt keinen Gesprächsverlauf, die Zeile in der Datenbank bleibt trotzdem");
   });
 });

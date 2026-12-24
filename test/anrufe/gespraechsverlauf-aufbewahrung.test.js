@@ -86,6 +86,15 @@ async function mitUmgebung(mandanten, lauf) {
 }
 
 
+async function laufenderAnruf(store, tenantId, beitraege = zeilen("a")) {
+  const call = store.createCall({ direction: "outbound", from: VON, to: ZIEL, goal: "Test", tenantId });
+  await store.persistCall(call.id);
+  for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
+  await store.ensureTenant(tenantId);
+  await store.save();
+  return store.leseCall(call.id);
+}
+
 async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   const call = store.createCall({ direction: "outbound", from: VON, to: ZIEL, goal: "Test", tenantId });
   await store.persistCall(call.id);
@@ -105,23 +114,36 @@ async function stateVon(umgebung, kennung) {
   return JSON.parse(res.body);
 }
 
-test("Kriterium 1: der Kundenbereich liefert alle Beiträge in Originalreihenfolge mit Rolle, Text und Zeit, die Zusammenfassung bleibt", async () => {
+test("#8555 K5.1: der Kundenbereich liefert für einen beendeten Anruf keinen Gesprächsverlauf, die Zusammenfassung bleibt", async () => {
   await mitUmgebung(["a"], async (umgebung) => {
     const call = await beendeterAnruf(umgebung.store, "t_sub-gv-a");
+    assert.equal(call.transcript.length, zeilen("a").length, "Voraussetzung: die Zeilen liegen noch im Speicher");
+    const stand = await stateVon(umgebung, "a");
+    const sichtbar = stand.calls.find((eintrag) => eintrag.id === call.id);
+    assert.equal(sichtbar.status, "completed");
+    assert.deepEqual(sichtbar.transcript ?? [], []);
+    assert.doesNotMatch(JSON.stringify(stand), new RegExp(MARKER));
+    assert.equal(sichtbar.summary, "Termin vereinbart.");
+  });
+});
+
+test("#8555 K5.2: der Kundenbereich liefert für einen laufenden Anruf alle Beiträge in Originalreihenfolge mit Rolle, Text und Zeit", async () => {
+  await mitUmgebung(["a"], async (umgebung) => {
+    const call = await laufenderAnruf(umgebung.store, "t_sub-gv-a");
     const sichtbar = (await stateVon(umgebung, "a")).calls.find((eintrag) => eintrag.id === call.id);
+    assert.equal(sichtbar.status, "active");
     assert.deepEqual(
       sichtbar.transcript.map(({ role, text }) => ({ role, text })),
       zeilen("a"),
     );
     for (const beitrag of sichtbar.transcript) assert.match(beitrag.at, /^\d{4}-\d{2}-\d{2}T/);
-    assert.equal(sichtbar.summary, "Termin vereinbart.");
   });
 });
 
-test("Kriterium 4: Mandanten sehen nur den eigenen Gesprächsverlauf, ohne Sitzung gibt es 401", async () => {
+test("Kriterium 4: Mandanten sehen nur den eigenen laufenden Gesprächsverlauf, ohne Sitzung gibt es 401", async () => {
   await mitUmgebung(["a", "b"], async (umgebung) => {
-    const anrufA = await beendeterAnruf(umgebung.store, "t_sub-gv-a", zeilen("a"));
-    const anrufB = await beendeterAnruf(umgebung.store, "t_sub-gv-b", zeilen("b"));
+    const anrufA = await laufenderAnruf(umgebung.store, "t_sub-gv-a", zeilen("a"));
+    const anrufB = await laufenderAnruf(umgebung.store, "t_sub-gv-b", zeilen("b"));
     const stateA = await stateVon(umgebung, "a");
     const stateB = await stateVon(umgebung, "b");
     assert.deepEqual(stateA.calls.map((eintrag) => eintrag.id), [anrufA.id]);
@@ -356,7 +378,7 @@ test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs 
   }
 });
 
-test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript, hermes/locale und hermes/labels, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
+test("#8555 K5.1: kein MCP-Werkzeug trägt den Gesprächsinhalt eines beendeten Anrufs irgendwo im Ergebnis, auch nicht im _meta; get_call_result hat im _meta nur hermes/locale und hermes/labels", async () => {
   const optionen = mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "de" });
   const gateway = http.createServer((req, res) => {
     res.setHeader("content-type", "application/json");
@@ -378,14 +400,10 @@ test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder tra
     assert.ok(tools.some((tool) => tool.name === "get_call_result"));
     for (const tool of tools) {
       const antwort = await client.callTool({ name: tool.name, arguments: WERKZEUG_ARGUMENTE[tool.name] ?? {} });
-      if (tool.name !== "get_call_result") {
-        assert.doesNotMatch(JSON.stringify(antwort), new RegExp(MARKER), `${tool.name}: kein Transkript im Ergebnis`);
-        continue;
-      }
-      assert.doesNotMatch(JSON.stringify({ content: antwort.content, structuredContent: antwort.structuredContent }), new RegExp(MARKER));
+      assert.doesNotMatch(JSON.stringify(antwort), new RegExp(MARKER), `${tool.name}: kein Transkript im Ergebnis`);
+      if (tool.name !== "get_call_result") continue;
       const meta = antwort._meta ?? {};
-      assert.deepEqual(Object.keys(meta).filter((schluessel) => !["transcript", "hermes/locale", "hermes/labels"].includes(schluessel)), []);
-      assert.ok(Array.isArray(meta.transcript));
+      assert.deepEqual(Object.keys(meta).filter((schluessel) => !["hermes/locale", "hermes/labels"].includes(schluessel)), []);
     }
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;

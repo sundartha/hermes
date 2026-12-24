@@ -23,7 +23,6 @@ function onboardConfig(overrides = {}) {
 
 async function startOnboardApp({ config = onboardConfig() } = {}) {
   const { store } = await makePgTestStore();
-  const state = store.load();
   const app = express();
   app.use(express.json());
   app.use(
@@ -43,7 +42,6 @@ async function startOnboardApp({ config = onboardConfig() } = {}) {
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    state,
     nummer: async (id) => (await store.alleNummern()).find((n) => n.id === id),
     kunde: (tenantId) => store.kunde(tenantId),
     close: () => new Promise((r) => server.close(r)),
@@ -132,8 +130,8 @@ test("LAW-22 (Mechanismus, gruen) - zwei parallele US-Onboards bleiben isoliert 
       assert.equal("language" in json, false);
     }
     for (const id of ["t_us_par_a", "t_us_par_b"]) {
-      assert.ok(app.state.tenants.find((t) => t.id === id), `${id} ist angelegt (kein Record ging im Rennen verloren)`);
       const tenant = await app.kunde(id);
+      assert.ok(tenant, `${id} ist angelegt (kein Record ging im Rennen verloren)`);
       assert.equal(tenant.country, "US");
       assert.equal(tenant.timezone, "America/New_York");
     }

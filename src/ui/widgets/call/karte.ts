@@ -11,7 +11,7 @@ import { isTerminalStatus } from "./konstanten.ts";
 import { updateHudPhase, wingStatusFor, zeigeKopf } from "./kopf.ts";
 import { Laufzeit } from "./laufzeit.ts";
 import { alsText } from "./textfeld.ts";
-import { applyNextSteps, applyTranscript, pageLanguage, renderTranscriptLines } from "./verlauf.ts";
+import { applyNextSteps, pageLanguage, renderTranscriptLines } from "./verlauf.ts";
 
 function uebersetzerVon(fenster: KartenFenster): Uebersetzen {
   const uebersetze = fenster.HermesI18n?.uebersetze;
@@ -73,10 +73,6 @@ export class Karte implements Ziel {
     if (isTerminalStatus(this.aktuell) && !ergebnisFehlt) return;
     this.anzeige.feldVon(this.anzeige.slot("result_summary")).schreibe("No longer updating");
     this.anzeige.setRowVisible("summary", true);
-  }
-
-  transkript(meta: unknown): void {
-    applyTranscript(this.anzeige, meta);
   }
 
   anrufStatus(daten: unknown): void {

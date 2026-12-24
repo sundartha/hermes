@@ -63,12 +63,12 @@ async function datenbankAenderungen(t, sql) {
   return postgresAenderungen(t, adresse.href);
 }
 
-test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten Anruf samt Transkript", async (t) => {
+test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten laufenden Anruf samt Transkript", async (t) => {
   await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
     await legeAnruf(sql, {
       id: FERNER_ANRUF,
       tenantId: BOOTSTRAP_TENANT_ID,
-      status: "completed",
+      status: "active",
       goal: "Termin beim Zahnarzt",
       startedAt: new Date().toISOString(),
     });
@@ -78,7 +78,7 @@ test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten Anru
     assert.equal(antwort.status, HTTP_OK);
     const anruf = await antwort.json();
     assert.equal(anruf.id, FERNER_ANRUF);
-    assert.equal(anruf.status, "completed");
+    assert.equal(anruf.status, "active");
     assert.equal(anruf.transcript[0].text, "Guten Tag, hier ist der Assistent");
   });
 });
