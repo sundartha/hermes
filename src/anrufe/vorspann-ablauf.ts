@@ -279,7 +279,17 @@ const setzeKlingelfristGeschuetzt = ({ call, store, config, now, beiFehler }: { 
     await beiFehler();
   });
 
-async function waehleBein({ steuerung, call, token, vorspann, config, ttsStore, vorspannZustand, beineAuf }: { steuerung: Steuerung; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage; beineAuf: (call: Bezug, zustand: VorspannZustand) => Promise<void> }) {
+async function haltBeinAufZeileFest({ steuerung, store, call, calleeId }: { steuerung: Steuerung; store: Speicher; call: Anruf; calleeId: string }) {
+  let zeile;
+  try {
+    zeile = await store.recordCallControlId(call.id, calleeId);
+  } catch (fehler) {
+    logFehler("kennung", call.id, fehler);
+  }
+  if (zeile?.status !== ANRUF_AKTIV) legeBeinAuf(steuerung, call.id, calleeId).catch(fehlerMelder("auflegen", call.id));
+}
+
+async function waehleBein({ steuerung, store, call, token, vorspann, config, ttsStore, vorspannZustand }: { steuerung: Steuerung; store: Speicher; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
   try {
     const { vorspannKlingelFristMs, vorspannWiedergabeFristMs, bridgeStartDeadlineMs } = config.voice.elevenLabsOutbound;
     const ttlMs = vorspannZeileTtlMs({ klingelFristMs: vorspannKlingelFristMs, wiedergabeFristMs: vorspannWiedergabeFristMs, bridgeStartDeadlineMs, fristenTaktMs: fristenEinstellungen.fristenTaktMs });
@@ -290,7 +300,7 @@ async function waehleBein({ steuerung, call, token, vorspann, config, ttsStore, 
   } catch (fehler) {
     ttsStore.release(token);
     const zustand = zustandVon(await vorspannZustand.entnimm(zustandsRef(call)));
-    if (zustand?.calleeId) beineAuf(call, zustand).catch(fehlerMelder("auflegen", call.id));
+    if (zustand?.calleeId) await haltBeinAufZeileFest({ steuerung, store, call, calleeId: zustand.calleeId });
     throw fehler;
   }
 }
@@ -360,7 +370,7 @@ export function makeVorspannAblauf({
   async function waehle({ call, vorspann }: Parameters<VorspannAblauf["waehle"]>[0]) {
     const steuerung = voiceControl(call.provider);
     const token = await ttsStore.put(vorspann.audio, { bisFreigabe: true, ttlMs: VORSPANN_ABLAGE_TTL_MS });
-    const callControlId = await waehleBein({ steuerung, call, token, vorspann, config, ttsStore, vorspannZustand, beineAuf: beineAufFuer });
+    const callControlId = await waehleBein({ steuerung, store, call, token, vorspann, config, ttsStore, vorspannZustand });
     if ((await store.leseCall(call.id)).status === ANRUF_AKTIV) {
       await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: callControlId });
       await setzeKlingelfristGeschuetzt({ call, store, config, now, beiFehler: () => beiKlingelfrist({ callId: call.id, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) });

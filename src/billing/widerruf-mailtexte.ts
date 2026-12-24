@@ -1,4 +1,5 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
+import { escapeXml } from "../utils/text.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { datumFormat } from "./cancellation-mail.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";
@@ -11,7 +12,18 @@ export function eingangsZeit({ eingegangenAt, sprache }: Pick<Widerruf, "eingega
 interface MailInhalt {
   subject: string;
   text: string;
+  html?: string;
 }
+
+interface Knopf {
+  beschriftung: string;
+  ziel: string;
+}
+
+type Zeile = string | Knopf;
+
+const KNOPF_STIL =
+  "display:inline-block;margin-top:8px;padding:12px 20px;border-radius:6px;background:#111111;color:#ffffff;text-decoration:none";
 
 export interface VertragsLage {
   tenantId: string;
@@ -28,6 +40,21 @@ const rueckgaengigLink = ({ id, rueckgaengigSchluessel }: Widerruf): string =>
 
 const absaetze = (...bloecke: string[][]): string => bloecke.map((zeilen) => zeilen.join("\n")).join("\n\n");
 
+const alsText = (zeile: Zeile): string => (typeof zeile === "string" ? zeile : zeile.ziel);
+
+const alsHtml = (zeile: Zeile): string =>
+  typeof zeile === "string"
+    ? escapeXml(zeile)
+    : `<a href="${escapeXml(zeile.ziel)}" style="${KNOPF_STIL}">${escapeXml(zeile.beschriftung)}</a>`;
+
+function textUndHtml(sprache: Widerruf["sprache"], bloecke: Zeile[][]): Pick<MailInhalt, "text" | "html"> {
+  const inhalt = bloecke.map((zeilen) => `<p>${zeilen.map(alsHtml).join("<br>")}</p>`).join("");
+  return {
+    text: absaetze(...bloecke.map((zeilen) => zeilen.map(alsText))),
+    html: `<html lang="${sprache}"><body style="font-family:sans-serif;line-height:1.5">${inhalt}</body></html>`,
+  };
+}
+
 function erstattungsDatum(eingegangenAt: Date): string {
   const datum = datumFormat("de", false);
   const tagZuerst = datum.format(eingegangenAt);
@@ -39,7 +66,7 @@ function bestaetigungDeutsch(widerruf: Widerruf, impressumUrl: string): MailInha
   const { name, vertrag, email } = widerruf;
   return {
     subject: "Eingangsbestätigung deines Widerrufs",
-    text: absaetze(
+    ...textUndHtml("de", [
       ["Hallo,"],
       ["wir haben deinen Widerruf erhalten."],
       [`Eingegangen am ${eingangsZeit(widerruf)}`],
@@ -51,10 +78,13 @@ function bestaetigungDeutsch(widerruf: Widerruf, impressumUrl: string): MailInha
         `E-Mail-Adresse: ${email}`,
       ],
       ["Steht dir eine Rückzahlung zu, bekommst du sie spätestens 14 Tage nach diesem Eingang."],
-      ["Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.", rueckgaengigLink(widerruf)],
+      [
+        "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.",
+        { beschriftung: "Widerruf rückgängig machen", ziel: rueckgaengigLink(widerruf) },
+      ],
       [`Hast du eine Frage dazu? Dann schreib uns an ${KONTAKT_ADRESSE}.`],
       ["Viele Grüße", "Sundartha, Anbieter des Telefon-Assistenten Hermes", `Anbieterangaben: ${impressumUrl}`],
-    ),
+    ]),
   };
 }
 
@@ -62,7 +92,7 @@ function bestaetigungEnglisch(widerruf: Widerruf, impressumUrl: string): MailInh
   const { name, vertrag, email } = widerruf;
   return {
     subject: "We received your withdrawal",
-    text: absaetze(
+    ...textUndHtml("en", [
       ["Hello,"],
       ["we have received your withdrawal."],
       [`Received on ${eingangsZeit(widerruf)}`],
@@ -74,10 +104,13 @@ function bestaetigungEnglisch(widerruf: Widerruf, impressumUrl: string): MailInh
         `Email address: ${email}`,
       ],
       ["If you are due a refund, you will get it no later than 14 days after we received your withdrawal."],
-      ["You did not send this? Then undo the withdrawal here.", rueckgaengigLink(widerruf)],
+      [
+        "You did not send this? Then undo the withdrawal here.",
+        { beschriftung: "Undo withdrawal", ziel: rueckgaengigLink(widerruf) },
+      ],
       [`Do you have a question about it? Write to us at ${KONTAKT_ADRESSE}.`],
       ["Kind regards", "Sundartha, provider of the phone assistant Hermes", `Provider information: ${impressumUrl}`],
-    ),
+    ]),
   };
 }
 

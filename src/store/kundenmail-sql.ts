@@ -2,6 +2,8 @@ import { MS_PER_MINUTE } from "../utils/timer.ts";
 
 const RESERVIERUNG_MINUTEN = 5;
 const RESERVIERUNG_MS = RESERVIERUNG_MINUTEN * MS_PER_MINUTE;
+const ALARM_NACH_MINUTEN = 60;
+const ALARM_NACH_MS = ALARM_NACH_MINUTEN * MS_PER_MINUTE;
 
 export interface KundenmailAuftrag {
   anlass: string;
@@ -71,6 +73,13 @@ const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
 const FESTSCHREIBEN_SQL =
   "UPDATE kundenmail SET empfaenger = $2, betreff = $3, text = $4 WHERE id = $1 AND text IS NULL";
 const VERSENDET_SQL = "UPDATE kundenmail SET versendet_at = $2, anbieter_kennung = $3 WHERE id = $1";
+const ALARMIEREN_SQL = `UPDATE kundenmail SET alarmiert_at = $1
+  WHERE id IN (
+    SELECT id FROM kundenmail
+    WHERE versendet_at IS NULL AND alarmiert_at IS NULL AND freigegeben_at IS NOT NULL
+      AND freigegeben_at <= $2
+    FOR UPDATE SKIP LOCKED
+  ) RETURNING id, tenant_id`;
 const LOESCHEN_SQL = `DELETE FROM kundenmail
   WHERE angelegt_at < date_trunc('year', $1::timestamptz, 'Europe/Berlin') - interval '6 years'`;
 
@@ -86,6 +95,7 @@ export interface KundenmailAblage {
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Festgeschrieben) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
+  ueberfaelligeAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string }[]>;
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
@@ -124,6 +134,11 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
     },
     async alsVersendetMerken(id, jetzt, anbieterKennung) {
       await runner.withClient((client) => client.query(VERSENDET_SQL, [id, jetzt, anbieterKennung]));
+    },
+    async ueberfaelligeAlarmieren(jetzt) {
+      const vor = new Date(jetzt.getTime() - ALARM_NACH_MS);
+      const { rows } = await runner.withClient((client) => client.query(ALARMIEREN_SQL, [jetzt, vor]));
+      return rows.map((zeile) => ({ id: String(zeile.id), tenantId: zeile.tenant_id }));
     },
     async abgelaufeneLoeschen(jetzt) {
       await runner.withClient((client) => client.query(LOESCHEN_SQL, [jetzt]));

@@ -10,7 +10,17 @@ export const GRENZEN = Object.freeze([
   Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
 ]);
 export const INSTANZEN_MINDESTENS = 2;
-export const GRENZ_PLATZ_BEDARF = 20;
+export const RESTMINUTEN = Object.freeze({
+  name: "minuten",
+  szenario: "grenze_minuten",
+  exec: "grenzeMinuten",
+  kunden: 3,
+  gespraeche: 4,
+  eingehende: 2,
+  vorgespraechMs: 150_000,
+  gespraechMs: 300_000,
+});
+export const GRENZ_PLATZ_BEDARF = 60;
 export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
 export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
@@ -177,7 +187,7 @@ export function kundenSzenarien(art, rate) {
     };
   }
   if (name === ART_GRENZEN) {
-    for (const { szenario, kunden, exec } of GRENZEN) {
+    for (const { szenario, kunden, exec } of [...GRENZEN, RESTMINUTEN]) {
       szenarien[szenario] = {
         executor: "per-vu-iterations",
         vus: kunden,

@@ -35,7 +35,6 @@ async function mandantMitDeutscherNummer() {
     providerNumberId: `pnum_alt_${zaehler}`,
     providerAgentPhoneNumberId: `phnum_alt_${zaehler}`,
     country: "DE",
-    paymentIntentId: null,
   };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return tenantId;

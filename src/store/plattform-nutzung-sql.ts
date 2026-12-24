@@ -41,6 +41,7 @@ interface Client {
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  schreiber?: Abhaengigkeiten["runner"];
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
@@ -87,7 +88,7 @@ async function inTransaktion<T>(client: Client, arbeit: () => Promise<T>): Promi
   }
 }
 
-export function machePlattformNutzungSql({ runner, protokoll = console }: Abhaengigkeiten): PlattformNutzungSql {
+export function machePlattformNutzungSql({ runner, schreiber = runner, protokoll = console }: Abhaengigkeiten): PlattformNutzungSql {
   async function ausfuehren<T>(arbeit: () => Promise<T>): Promise<T> {
     try {
       return await arbeit();
@@ -102,7 +103,7 @@ export function machePlattformNutzungSql({ runner, protokoll = console }: Abhaen
     lesen: () => ausfuehren(() => runner.withClient(offene)),
     abgleichen: (gewuenscht) =>
       ausfuehren(() =>
-        runner.withClient((client) =>
+        schreiber.withClient((client) =>
           inTransaktion(client, async () => {
             const jetzt = jetztDatum().toISOString();
             for (const { purpose, e164, provider, tenantId = null, note = null } of gewuenscht) {
@@ -117,14 +118,14 @@ export function machePlattformNutzungSql({ runner, protokoll = console }: Abhaen
     eigeneSchliessen: ({ e164, tenantId }) =>
       e164
         ? ausfuehren(() =>
-            runner.withClient(async (client) =>
+            schreiber.withClient(async (client) =>
               (await client.query(EIGENE_SCHLIESSEN_SQL, [e164, tenantId, jetztDatum().toISOString()])).rows.map(zeileZuBindung),
             ),
           )
         : Promise.resolve([]),
     wiederOeffnen: (ids) =>
       ids.length
-        ? ausfuehren(() => runner.withClient(async (client) => {
+        ? ausfuehren(() => schreiber.withClient(async (client) => {
             await client.query(WIEDER_OEFFNEN_SQL, [ids]);
           }))
         : Promise.resolve(),

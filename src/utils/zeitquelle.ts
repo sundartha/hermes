@@ -33,6 +33,10 @@ export function stelleWecker(rueckruf: () => void, ms: number): NodeJS.Timeout {
   return platzhalter;
 }
 
+export function stelleEchtenWecker(rueckruf: () => void, ms: number): NodeJS.Timeout {
+  return setTimeout(rueckruf, ms);
+}
+
 export function loescheWecker(wecker: NodeJS.Timeout | undefined): void {
   clearTimeout(wecker);
   warteliste.delete(wecker);

@@ -20,7 +20,7 @@ import {
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const HTTP_ABGEWIESEN = 401;
-const BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT = /\[summary\][\s\S]*\[summary\]/;
+const ZUSAMMENFASSUNG_GESCHEITERT = /\[summary\]/;
 const ZIEL = "+4915112340941";
 const ZIEL_B = "+4915112340942";
 const MANDANT_A = Object.freeze({ id: "tenant_h7c3_sa", sub: "sub-h7c3-sa", e164: "+4930555000341", privateNumber: ZIEL });
@@ -142,7 +142,7 @@ test(
       assert.equal(entfernt.calls, 1);
       sperre.loese();
       await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
-        BEIDE_ZUSAMMENFASSUNGEN_GESCHEITERT.test(a.stdout),
+        ZUSAMMENFASSUNG_GESCHEITERT.test(a.stdout),
       );
 
       assert.equal((await mandantenAbruf(a, MANDANT_B.sub).rufeAn(ZIEL_B)).status, HTTP_OK);

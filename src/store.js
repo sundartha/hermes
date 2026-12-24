@@ -18,7 +18,8 @@ async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
   const store = makePgStore(runner, { wache, schreibvorgaenge });
   await store.init();
-  return { store, beanspruecheInboundElNachlauf: macheNachlaufAnspruch({ runner, store, wache }) };
+  const anspruch = macheNachlaufAnspruch({ runner: schreibvorgaenge.laeufer(runner), store, wache });
+  return { store, beanspruecheInboundElNachlauf: (callId, nowIso) => schreibvorgaenge.merke(anspruch(callId, nowIso)) };
 }
 
 function fristenSchreiber({ runner, store, schreibvorgaenge }) {
@@ -53,10 +54,11 @@ async function createPgBackend() {
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const schreibvorgaenge = macheSchreibvorgaenge();
+  const schreiber = schreibvorgaenge.laeufer(runner);
   const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge);
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
-    ? makeWebhookZustellung({ runner, schluessel: zustellungsSchluessel })
+    ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
     : null;
   const starteZustellungsLoeschtakt = (zeitplan) =>
     planeLoeschtakt({
@@ -67,7 +69,7 @@ async function createPgBackend() {
     });
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, { ...anfrage, kennung });
+  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(schreiber, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, kennung });
     await takt.starten();
@@ -80,15 +82,15 @@ async function createPgBackend() {
     pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     webhookZustellung,
     beanspruecheInboundElNachlauf,
-    stripeEreignisRegister: makeStripeEreignisRegister(runner),
-    leitungsplaetze: makePostgresLeitungsplaetze(runner),
-    anrufstartMarker: makePostgresAnrufstartMarker(runner),
+    stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
+    leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
+    anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-    zusammenfassungUebersetzt: makePostgresZusammenfassungUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner),
+    zusammenfassungUebersetzt: makePostgresZusammenfassungUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
-    konsultPlaetze: makePostgresKonsultPlaetze(runner),
-    vorspannZustand: makePostgresVorspannZustand(runner),
-    ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner }), uebrige: makePostgresFristen(runner).faellige }),
+    konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
+    vorspannZustand: makePostgresVorspannZustand(schreiber),
+    ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store, schreibvorgaenge }),
     starteZustellungsLoeschtakt,
     mitStartSperre,
@@ -98,7 +100,7 @@ async function createPgBackend() {
     starteInstanzTakt,
     rolleVorhanden,
     zustandNachladen: () => store.init(),
-    ...rueckfrageLeser(macheRueckfrageSql({ runner })),
+    ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
 
@@ -409,6 +411,14 @@ export function setzeAnrufpause(an) {
 
 export function transkriptGeschlossen(callId) {
   return backend.transkriptGeschlossen(callId);
+}
+
+export function zusammenfassungBelegen(callId) {
+  return backend.zusammenfassungBelegen(callId);
+}
+
+export function zusammenfassungVerbraucht(callId) {
+  return backend.zusammenfassungVerbraucht(callId);
 }
 
 export function zusammenfassungAbschliessen(callId, ergebnis) {

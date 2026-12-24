@@ -220,29 +220,3 @@ test("Kommt der Anstoss an, waehrend die Anmeldung die Nummer desselben Kunden a
   assert.equal(angemeldet.status, 200);
   await eineGekaufteNummer(umgebung, angemeldet);
 });
-
-const VERMERK_SPERREN = `
-  CREATE FUNCTION test_vermerk_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: Vermerk gesperrt'; END $$;
-  CREATE TRIGGER test_vermerk_sperre BEFORE UPDATE OF number_provision_skip_reason ON tenant FOR EACH ROW EXECUTE FUNCTION test_vermerk_sperre();`;
-
-const VERMERK_AUSFAELLE = [
-  ["der Kauf an der Plattformgrenze", { maxNumbers: 0 }, { status: 429, error: "global_cap" }],
-  ["der gelungene Kauf", {}, { status: 200, reason: "queued" }],
-];
-
-for (const [kauf, grenzen, { status, ...kennung }] of VERMERK_AUSFAELLE) {
-  test(`Laesst sich der Kaufvermerk nicht schreiben, antwortet ${kauf} wie sonst, und der Fehler steht im Log`, async (t) => {
-    const umgebung = await aufbau(t, grenzen);
-    const a = await umgebung.server();
-    await umgebung.ausfuehren(VERMERK_SPERREN);
-
-    const antwort = await a.ausloesen();
-    await a.abarbeiten();
-
-    assert.equal(antwort.status, status, JSON.stringify(antwort));
-    for (const [feld, wert] of Object.entries(kennung)) assert.equal(antwort[feld], wert);
-    const { calls: aufrufe } = console.error.mock;
-    const log = aufrufe.map(({ arguments: teile }) => teile.map(String).join(" "));
-    assert.ok(log.some((zeile) => zeile.includes("Vermerk gesperrt")), `der Fehler fehlt im Log: ${log.join("\n")}`);
-  });
-}

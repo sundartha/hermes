@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -208,40 +208,73 @@ async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenI
 
 const texteIn = (stand) => anrufIn(stand).transcript.map((beitrag) => beitrag.text);
 
+const EIGENE_ZUSAMMENFASSUNG = "Termin vereinbart.";
+const modellServer = http.createServer((anfrage, antwort) => {
+  anfrage.resume();
+  anfrage.on("end", () => {
+    antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
+    antwort.end(JSON.stringify({
+      id: "msg_8555_verlauf",
+      type: "message",
+      role: "assistant",
+      model: "claude-haiku-4-5",
+      content: [{ type: "text", text: JSON.stringify({ summary: EIGENE_ZUSAMMENFASSUNG, actionItems: [], objective_achieved: true }) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 5, output_tokens: 5 },
+    }));
+  });
+});
+await new Promise((bereit) => modellServer.listen(0, "127.0.0.1", bereit));
+after(() => new Promise((zu) => modellServer.close(zu)));
+
 test("#8555: abgeschlossener Anruf mit Zusammenfassung behält keinen Gesprächsverlauf nach dem Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServerAufPglite({}, async ({ srv, el }) => {
+  await mitServerAufPglite({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` } }, async ({ srv, el }) => {
     el.setzeAntwort(gespraech("done", SERVER_ZEILEN));
     const stand = await speicherBis(t, srv, hatBenachrichtigung);
     assert.equal(anrufIn(stand).status, "completed");
     assert.deepEqual(texteIn(stand), []);
-    assert.equal(anrufIn(stand).summary, "Termin vereinbart.");
+    assert.equal(anrufIn(stand).summary, EIGENE_ZUSAMMENFASSUNG);
   });
 });
 
-const ZWEI_MELDUNGEN = 2;
 const DIAGNOSE_ENV = { DIAGNOSTIC_RETENTION_DAYS: "7", ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
+const summaryZeileDa = (srv) => /\[summary\]/.test(srv.stdout);
 
-const DIAGNOSE_FAELLE = [
-  ["mit Zusammenfassung und ohne Kundenbereich", gespraech("done", SERVER_ZEILEN), "0", hatBenachrichtigung],
-  ["mit gescheiterter Zusammenfassung", gespraech("done", SERVER_ZEILEN, null), "30", null],
-  ["mit Status failed", gespraech("failed", SERVER_ZEILEN), "30", hatBenachrichtigung],
+const SCHEITERNDE_ZUSAMMENFASSUNG = [
+  ["mit vorläufiger Kurzfassung von ElevenLabs und ohne Kundenbereich", gespraech("done", SERVER_ZEILEN), "0"],
+  ["ohne Kurzfassung", gespraech("done", SERVER_ZEILEN, null), "30"],
 ];
 
-for (const [name, antwort, retentionDays, abgeschlossen] of DIAGNOSE_FAELLE) {
-  test(`#8555: Diagnose-Anruf ${name} behält das Transkript nicht`, { timeout: ZEITGRENZE_MS }, async (t) => {
+for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
+  test(`#8555 K4.1/K4.3: Diagnose-Anruf ${name}, die eigene Zusammenfassung scheitert -> das Transkript bleibt für den nächsten Versuch, keine Meldung`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServerAufPglite(
       { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: retentionDays } },
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
-        if (abgeschlossen) await speicherBis(t, srv, abgeschlossen);
-        else await srv.warteBis(t, () => (srv.stdout.match(/\[summary\]/g) ?? []).length >= ZWEI_MELDUNGEN);
+        await srv.warteBis(t, () => summaryZeileDa(srv));
+        await srv.abschlussAbwarten();
         const stand = await srv.leseSpeicher();
         assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
-        assert.deepEqual(texteIn(stand), []);
+        assert.notDeepEqual(texteIn(stand), [], "ohne gespeicherte Zusammenfassung bleibt das Transkript");
+        assert.equal(hatBenachrichtigung(stand), false, "keine Meldung trägt die Kurzfassung als Zusammenfassung");
       },
     );
   });
 }
+
+test("#8555: Diagnose-Anruf mit Status failed behält das Transkript nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServerAufPglite(
+    { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: "30" } },
+    async ({ srv, el }) => {
+      el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
+      await speicherBis(t, srv, hatBenachrichtigung);
+      const stand = await srv.leseSpeicher();
+      assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
+      assert.deepEqual(texteIn(stand), []);
+    },
+  );
+});
 
 test("Kriterium 3: der Löschlauf entfernt das Transkript eines Diagnose-Anrufs nach der Diagnose-Frist", async () => {
   const alt = (tage) => new Date(Date.now() - tage * 24 * 60 * 60 * 1000).toISOString();

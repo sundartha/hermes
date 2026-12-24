@@ -72,8 +72,10 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
 
 - zwei Instanzen und `SERVER_INSTANCES=2`
-- `MAX_CALLS_PER_HOUR`, `PER_TARGET_CALL_CAP`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in `render.yaml`. Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
+- `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
+- `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, zum Beispiel 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
+- die Secrets `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN`: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
 - `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
 - am Ersatz `ERSATZ_FEHLERQUOTE=0`
 
@@ -98,10 +100,10 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
 - Am Ersatz `ERSATZ_GESPRAECH_MS` höchstens `GESPRAECH_MS_HOECHSTENS` (Quelle: `scripts/last/bestand-stufen.mjs`); sonst bricht das Anlegen mit `gespraech_zu_lang` ab. Vor einem Lauf A–C wieder den Standard setzen (Quelle: `scripts/ersatz/einstellungen.mjs`, `server.mjs`).
 - In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`), `MAX_CALLS_PER_HOUR` (Quelle: `src/konfiguration/rohwerte-safety.ts`) mindestens die Anrufe je Kunde, `MINUTEN_STARTER` für diese Anrufe, und die Drosseln `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` passend zur Gleichzeitigkeit `GLEICHZEITIG` (Quelle: `scripts/last/bestand-stufen.mjs`).
-- In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt (`bestand_unvollstaendig`).
+- In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt.
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 
-Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden weder 0 noch die Kundenzahl der vorigen Stufe ist (`bestand_passt_nicht`), ein vorhandener Testkunde keinen Anruf hat (`bestand_unvollstaendig`) oder die Datenbank die Größengrenze erreicht hat. Auf dem Bestand der vorigen Stufe legt es nur die fehlenden Kunden an. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
+Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden nicht 0 ist und auch nicht zwischen der Kundenzahl der vorigen Stufe und der der Stufe liegt (`bestand_passt_nicht`) oder die Datenbank die Größengrenze erreicht hat. Auf einem vorhandenen Bestand, etwa dem der vorigen Stufe oder dem eines abgebrochenen Laufs, legt es nur die fehlenden Kunden an, unter Nummern hinter der höchsten vergebenen. Kunden ohne Anruf sperren den Start nicht; der Abschluss meldet sie. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
 
 Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein Deploy oder Lastlauf laufen darf. Der Abschluss zählt die Teile zusammen und nennt die 20 teuersten Abfragen; Teile ohne Messung stehen mit ihrer Nummer darunter. Abbruchgründe siehe „Teuerste Datenbankabfragen“.
 

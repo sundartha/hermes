@@ -52,13 +52,16 @@ function laufenderAnruf(name) {
   });
 }
 
-async function mitHermes(t, { anrufe = [] } = {}, ablauf) {
+const MODELL_NICHT_ERREICHBAR = Object.freeze({ ANTHROPIC_BASE_URL: "http://127.0.0.1:9", LLM_MAX_RETRIES: "0" });
+
+async function mitHermes(t, { anrufe = [], zusammenfassungScheitert = false } = {}, ablauf) {
   const empfaenger = await startEmpfaenger();
   let srv;
   try {
     srv = await starteHermesAufPglite({
-      seed: seedState({ settings: { allowSummaries: false }, calls: anrufe }),
+      seed: seedState({ settings: { allowSummaries: zusammenfassungScheitert }, calls: anrufe }),
       env: {
+        ...(zusammenfassungScheitert ? MODELL_NICHT_ERREICHBAR : {}),
         METRIKEN_OTLP_URL: empfaenger.url,
         METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN,
         METRIKEN_INTERVALL_MS: "50",
@@ -139,8 +142,8 @@ test("K3.2: endet ein Anruf, ist sein Transkript 24 Stunden nach dem Ende faelli
   });
 });
 
-test("K3.2: ein Transkript, dessen Anruf vor 24 h + 1 min endete, loescht der Minutenlauf, eines von vor 23 h bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, {}, async (dienst) => {
+test("K3.2: ein Transkript, dessen Anruf vor 24 h + 1 min endete, loescht der Minutenlauf, eines von vor 23 h bleibt, solange seine Zusammenfassung scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHermes(t, { zusammenfassungScheitert: true }, async (dienst) => {
     const { srv } = dienst;
     await ohneSchliessen(srv, "alt", UEBER_24_STUNDEN_MS);
     await ohneSchliessen(srv, "jung", UNTER_24_STUNDEN_MS);
@@ -151,13 +154,13 @@ test("K3.2: ein Transkript, dessen Anruf vor 24 h + 1 min endete, loescht der Mi
     assert.equal(alt.zeilen, 0, "nach 24 h + 1 min hat der Anruf keine Zeile mehr");
     assert.notEqual(alt.transcript_closed_at, null, "der Lauf setzt transcript_closed_at");
     const jung = await standVon(srv, "jung");
-    assert.equal(jung.zeilen, GESPRAECH.length, "nach 23 h bleibt das Transkript");
+    assert.equal(jung.zeilen, GESPRAECH.length, "nach 23 h bleibt das Transkript, weil seine Zusammenfassung noch nachgeholt werden soll");
     assert.equal(jung.transcript_closed_at, null, "nach 23 h ist das Transkript nicht geschlossen");
   });
 });
 
 test("K3.3: scheitert das Loeschen faelliger Transkripte, zaehlt jeder Lauf hermes.transcript.overdue um die Zahl der nicht geloeschten Anrufe hoch", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, {}, async (dienst) => {
+  await mitHermes(t, { zusammenfassungScheitert: true }, async (dienst) => {
     const { srv } = dienst;
     await erwarteImNaechstenExport(dienst, 0, "nach dem Start steht hermes.transcript.overdue mit 0 im Export");
     for (const name of ["gesperrt_1", "gesperrt_2", "frei"]) await ohneSchliessen(srv, name, UEBER_24_STUNDEN_MS);
@@ -180,7 +183,7 @@ test("K3.3: scheitert das Loeschen faelliger Transkripte, zaehlt jeder Lauf herm
     await geschlossenNachLauf(dienst, "gesperrt_1");
     assert.equal(await zeilenVon(srv, "gesperrt_2"), 0, "ohne Sperre loescht der Lauf auch das zweite Transkript");
     await erwarteImNaechstenExport(dienst, 4, "gelingt das Loeschen, steigt nichts");
-    assert.equal(await zeilenVon(srv, "jung_gesperrt"), GESPRAECH.length, "das noch nicht faellige Transkript bleibt");
+    assert.equal(await zeilenVon(srv, "jung_gesperrt"), GESPRAECH.length, "das noch nicht faellige Transkript, dessen Zusammenfassung scheitert, bleibt");
   });
 });
 

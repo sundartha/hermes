@@ -39,7 +39,6 @@ async function mandantMitNummer({ belegt = false } = {}) {
     providerNumberId: `pnum_trunk_${zaehler}`,
     providerAgentPhoneNumberId: registrierung,
     country: "US",
-    paymentIntentId: null,
     ...(belegt ? { elInboundTrunkBelegtAt: ANGELEGT_AM, elInboundTrunkZugangFp: SWEEP_FINGERABDRUCK } : {}),
   };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));

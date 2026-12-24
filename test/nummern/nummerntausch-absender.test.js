@@ -34,7 +34,6 @@ function deutscheNummer(tenantId) {
     status: "active",
     providerNumberId: `pnum_${tenantId}`,
     country: "DE",
-    paymentIntentId: null,
     monthlyCostCents: MONATSMIETE_CENTS,
   };
 }

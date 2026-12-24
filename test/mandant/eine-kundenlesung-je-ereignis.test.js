@@ -130,29 +130,30 @@ async function kundenlesungenBeimAnrufEnde(srv) {
 
 const WEITERE_LESUNG = "jede weitere Lesung kann anders ausfallen (etwa im Rueckfall) und der Zusammenfassung oder dem Posteingang widersprechen";
 
-test("das Ende eines Anrufs mit fertiger Zusammenfassung liest den Kunden genau einmal, damit Aufbewahrung des Transkripts und Posteingang derselben Entscheidung folgen", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitHermes({ env: AUFBEWAHRUNG, seed: seedState({ calls: [beendeterEingang("Termin am Donnerstag.")] }) }, async (srv) => {
-    assert.equal(await kundenlesungenBeimAnrufEnde(srv), 1, WEITERE_LESUNG);
-  });
-});
+const ENDE_MIT_ZUSAMMENFASSUNG = [
+  ["mit vorlaeufiger Kurzfassung von ElevenLabs, die nicht als fertig gilt,", "Kurzfassung: Termin am Donnerstag."],
+  ["ohne gespeicherte Zusammenfassung", null],
+];
 
-test("das Ende eines Anrufs, dessen Zusammenfassung erst das Sprachmodell schreibt, liest den Kunden genau einmal fuer Zusammenfassung, Aufbewahrung und Posteingang", { timeout: ZEITGRENZE_MS }, async () => {
-  const modell = await starteAnbieterServer(({ res }) => {
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(makeJsonMessage("msg_eine_lesung")([text(JSON.stringify({ summary: "Termin am Donnerstag.", actionItems: [] }))])));
+for (const [fall, vorlaeufig] of ENDE_MIT_ZUSAMMENFASSUNG) {
+  test(`das Ende eines Anrufs ${fall} liest den Kunden genau einmal fuer Zusammenfassung des Sprachmodells, Aufbewahrung und Posteingang`, { timeout: ZEITGRENZE_MS }, async () => {
+    const modell = await starteAnbieterServer(({ res }) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(makeJsonMessage("msg_eine_lesung")([text(JSON.stringify({ summary: "Termin am Donnerstag.", actionItems: [] }))])));
+    });
+    try {
+      await mitHermes(
+        { env: { ...AUFBEWAHRUNG, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-eine-lesung-key" }, seed: seedState({ calls: [beendeterEingang(vorlaeufig)] }) },
+        async (srv) => {
+          assert.equal(await kundenlesungenBeimAnrufEnde(srv), 1, WEITERE_LESUNG);
+          assert.equal((await beendeterAnrufImSpeicher(srv)).summary, "Termin am Donnerstag.", "Gegenprobe: das Sprachmodell hat die Zusammenfassung geschrieben");
+        },
+      );
+    } finally {
+      await modell.close();
+    }
   });
-  try {
-    await mitHermes(
-      { env: { ...AUFBEWAHRUNG, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-eine-lesung-key" }, seed: seedState({ calls: [beendeterEingang(null)] }) },
-      async (srv) => {
-        assert.equal(await kundenlesungenBeimAnrufEnde(srv), 1, WEITERE_LESUNG);
-        assert.ok((await beendeterAnrufImSpeicher(srv)).summary, "Gegenprobe: das Sprachmodell hat die Zusammenfassung geschrieben");
-      },
-    );
-  } finally {
-    await modell.close();
-  }
-});
+}
 
 const AUSGEHENDER_ANRUF = "anrufende_eine_lesung_aus";
 const AUSGEHENDES_GESPRAECH = "conv_eine_lesung_aus";

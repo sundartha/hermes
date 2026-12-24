@@ -19,7 +19,7 @@ const JSON_KOPF = { "Content-Type": "application/json" };
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const NUMMER_TAKT_S = 4;
 const NUMMER_VERSUCHE = 90;
-const ANRUF_FRIST_MS = 90000;
+export const ANRUF_FRIST_MS = 90000;
 const ERGEBNIS_TAKT_S = 4;
 const MS_JE_SEKUNDE = 1000;
 const AUSGEHEND = "ausgehend";
@@ -134,6 +134,12 @@ function aktiveNummer(antwort) {
   return agent?.numberStatus === "active" ? String(agent.number ?? "").trim() : "";
 }
 
+export function leseKontingent(kunde, sitzung) {
+  const url = `${kunde.konfig.ziele[0]}/api/self-service/state`;
+  const stand = kunde.hilfen.senden({ methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: HTTP_OK });
+  return stand.status === HTTP_OK ? lesJson(stand)?.quota : undefined;
+}
+
 function warteAufNummer(kunde, sitzung) {
   const { konfig, hilfen } = kunde;
   const url = `${konfig.ziele[0]}/api/self-service/state`;
@@ -199,10 +205,10 @@ export function ausgangOffen(status) {
 }
 
 function inDerFrist(kunde, anruf) {
-  return Date.now() - anruf.beginn < (kunde.konfig.anrufFristMs ?? ANRUF_FRIST_MS);
+  return Date.now() - anruf.beginn < (anruf.fristMs ?? kunde.konfig.anrufFristMs ?? ANRUF_FRIST_MS);
 }
 
-function frageStand(kunde, anruf) {
+export function frageStand(kunde, anruf) {
   const argumente = { call_id: anruf.id, language: SPRACHE };
   return kunde.hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_status", name: "get_call_status", argumente });
 }
@@ -291,7 +297,7 @@ function holeErgebnis(kunde, anruf) {
   return frageBisFertig(kunde, anruf, { frage, fertig: (ergebnis) => ergebnis && !ergebnis.result_pending });
 }
 
-function serverZeiten(stand) {
+export function serverZeiten(stand) {
   const beginn = Date.parse(stand?.answered_at);
   return Number.isNaN(beginn) ? {} : { beginn, ende: beginn + stand.duration_s * MS_JE_SEKUNDE };
 }
@@ -335,13 +341,13 @@ function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-function leseEingehende(kunde, zugang) {
+export function leseEingehende(kunde, zugang) {
   const liste = kunde.hilfen.werkzeugErgebnis({ ...zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
   if (!liste) return null;
   return (liste.calls ?? []).filter((eintrag) => eintrag.direction === "inbound");
 }
 
-function leseEingehendeVorher(kunde, zugang) {
+export function leseEingehendeVorher(kunde, zugang) {
   for (let versuch = 0; versuch < VORHER_VERSUCHE; versuch += 1) {
     const eingehende = leseEingehende(kunde, zugang);
     if (eingehende) return eingehende;
@@ -391,7 +397,7 @@ export function neuerKunde(kunde, email) {
   const sitzung = meldeAn(kunde, email);
   if (!sitzung || !schliesseAboAb(kunde, sitzung)) return null;
   const nummer = warteAufNummer(kunde, sitzung);
-  return nummer ? { email, nummer } : null;
+  return nummer ? { email, nummer, sitzung } : null;
 }
 
 export function ueblicheEmail(kunde) {

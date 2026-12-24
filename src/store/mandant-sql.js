@@ -83,7 +83,7 @@ export const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
 
-function macheAboSql({ runner }) {
+function macheAboSql({ runner, schreiber }) {
   async function aboLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = Object.fromEntries(
@@ -131,13 +131,13 @@ function macheAboSql({ runner }) {
 
   async function direktSchreiben(tenantId, werte) {
     if (Object.keys(werte).length === 0) return null;
-    return runner.withClient((client) =>
+    return schreiber.withClient((client) =>
       inTransaktion(client, tenantId, () => sperreSchreiben(client, tenantId, werte)),
     );
   }
 
   async function stripeKundeSetzenFallsLeer(tenantId, customerId) {
-    return runner.withClient((client) =>
+    return schreiber.withClient((client) =>
       inTransaktion(client, tenantId, async () => {
         const gesetzt = await client.query(
           `UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1 AND stripe_customer_id IS NULL RETURNING ${SPERRE_SPALTEN}`,
@@ -151,7 +151,7 @@ function macheAboSql({ runner }) {
   }
 
   async function sperreSetzen(tenantId, sql, werte) {
-    return runner.withClient((client) =>
+    return schreiber.withClient((client) =>
       inTransaktion(client, tenantId, async () => {
         const { rows } = await client.query(sql, [tenantId, ...werte]);
         return rows[0] ?? null;
@@ -182,7 +182,7 @@ function macheAboSql({ runner }) {
   };
 }
 
-export function macheMandantSql({ runner }) {
+export function macheMandantSql({ runner, schreiber = runner }) {
   async function sperreLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = zeileZuSperre(zeile ?? {});
@@ -191,6 +191,6 @@ export function macheMandantSql({ runner }) {
 
   return {
     sperreLesen,
-    ...macheAboSql({ runner }),
+    ...macheAboSql({ runner, schreiber }),
   };
 }

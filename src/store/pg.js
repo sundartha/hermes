@@ -181,13 +181,13 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     return schreibvorgaenge.merke(ergebnis);
   }
 
-  const optionen = { einreihen, runner, requireState, fristMs: einstellungenFristMs };
+  const optionen = { einreihen, runner, schreiber, requireState, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
   const mandant = macheMandantSql(optionen);
-  const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
+  const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
-  const nummernkaufSql = { ...macheNummernkaufAnspruch(runner), ...macheNummernkaufSchreiben(runner, zeileZuNummer), ...macheErsatzAnfordern(runner, zeileZuNummer) };
+  const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert, schreibvorgaenge });
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
@@ -208,7 +208,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
-  const kontext = { requireState, save, runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, schreibvorgaenge, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
+  const kontext = { requireState, save, runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner, schreiber }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, schreibvorgaenge, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -232,9 +232,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...aboAbrechnungMethoden(kontext),
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden(kontext),
-    kundenmailVormerken: makeKundenmailAblage(runner).vormerken,
-    kundenmailFreigeben: makeKundenmailAblage(runner).freigeben,
-    ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }),
+    kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
+    kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
+    ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger, schreibvorgaenge }),
     ...plattformBindungMethoden(kontext),
   };
 }
@@ -424,9 +424,9 @@ async function ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql
   return ergebnis;
 }
 
-function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }) {
+function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger, schreibvorgaenge }) {
   return {
-    ersatzAnfordern: (eingabe) => ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe),
+    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe)),
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
@@ -493,6 +493,8 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     addTranscript: (callId, role, text) => schreibvorgaenge.merke(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptSchliessen(requireState(), callId),
     transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(requireState(), callId),
+    zusammenfassungBelegen: (callId) => anrufe.zusammenfassungBelegen(requireState(), callId),
+    zusammenfassungVerbraucht: (callId) => anrufe.zusammenfassungVerbraucht(requireState(), callId),
     zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
       anrufe.zusammenfassungAbschliessen(requireState(), callId, {
         summary: summary ?? null,
