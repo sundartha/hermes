@@ -50,7 +50,6 @@ function fakeStore(s) {
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
   return {
     ...s.speicher,
-    tenantIdpSubject: (tenantId) => findTenant(tenantId)?.idpSubject ?? null,
     tenantSubscription: (tenantId) => ({ zustand: findTenant(tenantId)?.zustand ?? null }),
     setContractEndCleanupPending: (tenantId, patch) => {
       const t = findTenant(tenantId);
