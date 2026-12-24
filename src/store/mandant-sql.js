@@ -1,6 +1,5 @@
 import { inTransaktion } from "./kunde-sql.ts";
 import {
-  findTenant,
   tenantSubscription,
   tenantStripe,
   tenantAboZustand,
@@ -35,7 +34,6 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
 const SPERRE_SPALTEN = ["status", ...Object.values(SPALTE_JE_SCHLUESSEL)].join(", ");
 const LESEN_SQL = `SELECT ${SPERRE_SPALTEN} FROM tenant WHERE id = $1`;
 const ERSTER_WERT_PLATZHALTER = 2;
-const SCHREIBFEHLER = "[pg] mandant-sperre schreiben fehlgeschlagen:";
 
 function zeileZuSperre(zeile) {
   return {
@@ -85,7 +83,7 @@ export const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
 
-function macheAboSql({ runner, schreibenMitSpalten }) {
+function macheAboSql({ runner }) {
   async function aboLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = Object.fromEntries(
@@ -134,7 +132,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
   async function direktSchreiben(tenantId, werte) {
     if (Object.keys(werte).length === 0) return null;
     return runner.withClient((client) =>
-      inTransaktion(client, tenantId, () => schreibenMitSpalten(client, tenantId, werte)),
+      inTransaktion(client, tenantId, () => sperreSchreiben(client, tenantId, werte)),
     );
   }
 
@@ -184,8 +182,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
   };
 }
 
-export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpalten,protokoll = console }) {
-  const schreibenMitSpalten = schreiberFuer({ ...SPALTE_JE_SCHLUESSEL, ...stammdatenSpalten });
+export function macheMandantSql({ runner }) {
 
   async function sperreLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
@@ -193,19 +190,8 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     return { ...sperreAusZustand({ tenants: [{ id: tenantId, ...felder }] }, tenantId), felder: zeile ? felder : null };
   }
 
-  async function schreiben(tenantId, schluessel) {
-    try {
-      const tenant = findTenant(requireState(), tenantId);
-      const werte = Object.fromEntries(schluessel.map((key) => [key, tenant[key] ?? null]));
-      await einreihen((client) => schreibenMitSpalten(client, tenantId, werte));
-    } catch (err) {
-      protokoll.error(SCHREIBFEHLER, err.message);
-    }
-  }
-
   return {
-    schreiben,
     sperreLesen,
-    ...macheAboSql({ runner, schreibenMitSpalten }),
+    ...macheAboSql({ runner }),
   };
 }
