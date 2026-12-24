@@ -27,7 +27,7 @@ import {
   instanzZahlFindings,
 } from "./boot-guard.ts";
 import { sleep } from "./utils/uhr-warten.ts";
-import { arbeitGehoertLebenderFremder, speicherBereiche } from "./store.js";
+import { arbeitGehoertLebenderFremder } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
@@ -41,7 +41,6 @@ import { START_ROUTINE } from "./begriffe/speicher.ts";
 import {
   hasPrunedSomething,
   pendingConsultImZustand as pendingConsult,
-  tenantsOf,
 } from "./store.js";
 import { CATALOG_SLUGS } from "./begriffe/plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
@@ -157,10 +156,6 @@ function warnKostenAlarmZielUnset(config, durableAudit) {
   durableAudit(finding.code, null, `kanaele=${ALARM_KANAL.KEINE}`);
 }
 
-function anrufeAllerInstanzen(store) {
-  return speicherBereiche(store).berichtAnrufe.anrufeFuerBericht();
-}
-
 function warnTurnBudgetOverrun(config) {
   const finding = turnBudgetOverrun({
     requestTimeoutMs: config.llm.llmRequestTimeoutMs,
@@ -260,7 +255,7 @@ async function assertBootGates(config, store, durableAudit) {
     process.exit(1);
   }
 
-  if ((await store.alleNummern({ status: NUMBER_STATUS.ACTIVE })).length === 0) {
+  if (!(await store.aktiveNummerVorhanden())) {
     console.error(
       "[boot] Keine aktive Nummer im Store. Erst seeden: " +
         "npm run bootstrap-tenant -- <e164> <provider>",
@@ -472,24 +467,20 @@ async function heileUnterSperre({ config, store, messaging }) {
 async function warteAufHeilungDerAnderenInstanz(store, sperreBelegt) {
   const frist = jetztMs() + HEILUNG_WARTE_FRIST_MS;
   while (sperreBelegt && !(await store.nummernVorhanden()) && jetztMs() < frist) await sleep(HEILUNG_WARTE_TAKT_MS);
-  await store.zustandNachladen();
+}
+
+async function startLage(store) {
+  if (await store.aktiveNummerVorhanden()) return { activeNumberPresent: true };
+  return { activeNumberPresent: false, ...(await store.startBestand()) };
 }
 
 export async function healBootstrapStore({ config, store, messaging }) {
-  const state = store.load();
-  const nummern = await store.alleNummern();
   const decision = bootstrapHealDecision({
-    activeNumberPresent: nummern.some((nummer) => nummer.status === NUMBER_STATUS.ACTIVE),
-    numberCount: nummern.length,
-    foreignTenantCount: tenantsOf(state).filter((tenant) => tenant.id !== BOOTSTRAP_TENANT_ID).length,
-    callCount: (await anrufeAllerInstanzen(store)).length,
+    ...(await startLage(store)),
     e164: config.provisioning.bootstrapE164,
     provider: config.provisioning.bootstrapProvider,
   });
-  if (decision === BOOTSTRAP_HEAL.NOT_NEEDED) {
-    await store.zustandNachladen();
-    return decision;
-  }
+  if (decision === BOOTSTRAP_HEAL.NOT_NEEDED) return decision;
   if (decision === BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH) {
     console.warn(
       "[bootstrap-heal] Store ist nicht leer, aber ohne aktive Nummer - KEINE In-Prozess-Heilung " +
@@ -564,15 +555,6 @@ const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => asyn
   return gestoppt;
 };
 
-function ladeStoreOderBeende(store) {
-  try {
-    store.load();
-  } catch (err) {
-    console.error(`[boot] Store nicht ladbar - fail-closed, kein Start: ${err.message}`);
-    process.exit(1);
-  }
-}
-
 export async function bootServer({
   app,
   config,
@@ -595,8 +577,6 @@ export async function bootServer({
   abrechnungsverfolgung,
 }) {
   if (!abrechnungsverfolgung) throw new Error("bootServer: abrechnungsverfolgung (aus start) fehlt");
-  ladeStoreOderBeende(store);
-
   await healBootstrapStore({ config, store, messaging });
   const alertSender = await resolveBootstrapAlertSender(store);
   const openPlatformBindings = await derivePlatformNumberBindings({ store, alertSender });

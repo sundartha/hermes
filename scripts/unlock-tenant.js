@@ -80,7 +80,6 @@ if (!updated) {
 }
 await store.ensureTenant(tenantId);
 await store.clearSuspendedAt(tenantId);
-await store.save();
 await audit.record({
   actorSub: AUDIT_ACTOR,
   tenantId,

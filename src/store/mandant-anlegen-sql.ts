@@ -8,9 +8,7 @@ interface Client {
 }
 
 export interface MandantAnleger {
-  zuruecksetzen: (kennungen: Iterable<string>) => void;
-  alsBekannt: (kennung: string) => void;
-  anlegen: (client: Client, mandanten: Mandant[]) => Promise<string[]>;
+  anlegen: (client: Client, mandanten: Mandant[]) => Promise<void>;
 }
 
 export function macheMandantAnleger(spalteJeFeld: Record<string, string>): MandantAnleger {
@@ -21,31 +19,18 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
     VALUES (${platzhalter.join(", ")})
     ON CONFLICT (id) DO NOTHING`;
 
-  const bekannt = new Set<string>();
-
   return {
-    zuruecksetzen(kennungen) {
-      bekannt.clear();
-      for (const kennung of kennungen) bekannt.add(kennung);
-    },
-    alsBekannt(kennung) {
-      bekannt.add(kennung);
-    },
     async anlegen(client, mandanten) {
-      const neu = mandanten.filter(({ id }) => !bekannt.has(id));
-      if (neu.length === 0) return [];
+      if (mandanten.length === 0) return;
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [BOOTSTRAP_TENANT_ID]);
-      const { rows } = await client.query(`SELECT id FROM tenant`, []);
+      const kennungen = mandanten.map(({ id }) => id);
+      const { rows } = await client.query(`SELECT id FROM tenant WHERE id = ANY($1)`, [kennungen]);
       const vorhanden = new Set(rows.map((zeile) => zeile.id));
-      const angelegt: string[] = [];
-      for (const mandant of neu) {
-        if (!vorhanden.has(mandant.id)) {
-          const werte = felder.map((feld) => mandant[feld] ?? null);
-          await client.query(sql, [mandant.id, mandant.status, ...werte]);
-        }
-        angelegt.push(mandant.id);
+      for (const mandant of mandanten) {
+        if (vorhanden.has(mandant.id)) continue;
+        const werte = felder.map((feld) => mandant[feld] ?? null);
+        await client.query(sql, [mandant.id, mandant.status, ...werte]);
       }
-      return angelegt;
     },
   };
 }

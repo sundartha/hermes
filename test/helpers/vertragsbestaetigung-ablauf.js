@@ -43,7 +43,7 @@ const HTTP_NICHT_DA = 404;
 const HTTP_SERVERFEHLER = 500;
 const BREVO_DOPPELSCHUTZ_MS = 15 * 60 * 1000;
 const ZEILEN_SQL =
-  "SELECT id, anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, anbieter_kennung, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
+  "SELECT * FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
 
 let config,
   wireWebLogin,
@@ -147,6 +147,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
       to: koerper.to.map((eintrag) => eintrag.email),
       subject: koerper.subject,
       text: koerper.textContent,
+      html: koerper.htmlContent,
     });
     aenderungen.emit("aenderung", "mail");
     return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
@@ -163,6 +164,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
     to: koerper.to.map((eintrag) => eintrag.email),
     subject: koerper.subject,
     text: koerper.textContent,
+    html: koerper.htmlContent,
     messageId,
   });
   aenderungen.emit("aenderung", "mail");

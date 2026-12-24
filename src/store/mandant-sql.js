@@ -78,7 +78,7 @@ const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   return rows[0];
 };
 
-export const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
+const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;

@@ -34,7 +34,6 @@ async function startRetryApp({ state, provisioning }) {
     makeOnboardRoutes({
       store: {
         load: () => state,
-        save: () => {},
         withStoreLock: (fn) => Promise.resolve().then(fn),
         mandantZuAnmeldung: async () => null,
         tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),

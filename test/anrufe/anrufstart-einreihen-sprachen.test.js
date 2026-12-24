@@ -61,7 +61,6 @@ async function baueStore(protokoll) {
     anrufpauseGelesen: async () => false,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: () => {},
-    save: () => {},
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
 }

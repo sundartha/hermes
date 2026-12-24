@@ -5,7 +5,7 @@ import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
-import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { migrate } from "../db/migrate.js";
 import {
@@ -35,7 +35,7 @@ import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
-import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
+import { macheMandantSql, SPALTE_JE_SCHLUESSEL } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
@@ -150,9 +150,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   async function init() {
     wache.leeren();
-    state = await runner.withClient((client) =>
-      mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
-    );
+    state = await runner.withClient((client) => mitStartFrist(client, () => aufbauen(client, prepareSchema)));
     return state;
   }
 
@@ -219,6 +217,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     save,
     drainFlushes,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
+    anlegenAbwarten: anrufAnlegen.abwarten,
     anrufpauseGelesen: anrufpause.lesen,
     anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,
@@ -234,7 +233,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...verwaltungMethoden(kontext),
     kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
-    ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger, schreibvorgaenge }),
+    ...nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }),
     ...plattformBindungMethoden(kontext),
   };
 }
@@ -385,57 +384,35 @@ async function loesen(wache, callId, schreiben) {
   return ergebnis;
 }
 
-async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
+async function kundeVorhanden(runner, tenantId) {
   try {
-    const state = requireState();
-    return await runner.withClient(async (client) => {
-      const statusRows = (
-        await client.query(`SELECT status FROM tenant WHERE id = $1`, [tenantId])
-      ).rows;
-      if (statusRows.length === 0) return false;
-      anleger.alsBekannt(tenantId);
-      const present = ops.findTenant(state, tenantId);
-      if (present) {
-        present.status = statusRows[0].status;
-        return true;
-      }
-      const full = (
-        await client.query(`SELECT ${TENANT_COLUMNS} FROM tenant WHERE id = $1`, [tenantId])
-      ).rows[0];
-      const raced = ops.findTenant(state, tenantId);
-      if (raced) {
-        raced.status = full.status;
-        return true;
-      }
-      state.tenants.push(rowToTenant(full));
-      await hydrateTenant(client, tenantId);
-      return true;
-    });
+    return await runner.withClient(async (client) => (await client.query(`SELECT 1 FROM tenant WHERE id = $1`, [tenantId])).rows.length > 0);
   } catch (err) {
     console.error("[pg] ensureTenant fehlgeschlagen:", err.message);
     return false;
   }
 }
 
-async function ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe) {
-  if (!(await ensureTenantLaden({ requireState, runner, anleger }, eingabe.tenantId)))
+async function ersatzAngefordert({ runner, nummernkaufSql }, eingabe) {
+  if (!(await kundeVorhanden(runner, eingabe.tenantId)))
     throw new Error(`Ersatz nicht anforderbar: tenant=${eingabe.tenantId}`);
   const { ergebnis } = await nummernkaufSql.ersatzAnfordern(eingabe);
   return ergebnis;
 }
 
-function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger, schreibvorgaenge }) {
+function nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }) {
   return {
-    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe)),
+    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(ersatzAngefordert({ runner, nummernkaufSql }, eingabe)),
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
+    aktiveNummerVorhanden: () => nummernSql.aktiveNummerVorhanden(),
     async numberRecordByE164(e164) {
       if (!e164) return null;
       const suche = async () => {
         const nummer = await nummernSql.nummerZurRufnummer(e164);
         if (!nummer) return null;
-        return (await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId)) ? nummer : null;
+        return (await kundeVorhanden(runner, nummer.tenantId)) ? nummer : null;
       };
       return (
         (await innerhalbFrist(suche(), EINSTELLUNGEN_NACHLADEN_FRIST_MS, () => console.error("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen"))) ?? null
@@ -839,12 +816,9 @@ function aboAbrechnungMethoden({ requireState, mandant }) {
   };
 }
 
-async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant }) {
-  const { anleger, nummernSql } = kontext;
+function startnummerEintragen({ nummernSql }, { e164, tenantId, provider, mandant }) {
   const number = ops.startnummer(e164, { tenantId, provider });
-  await nummernSql.startnummerAnlegen({ tenantId, number, mandant });
-  anleger.alsBekannt(tenantId);
-  await ensureTenantLaden(kontext, tenantId);
+  return nummernSql.startnummerAnlegen({ tenantId, number, mandant });
 }
 
 function mandantEinstellungenMethoden(kontext) {
@@ -883,7 +857,7 @@ function nachLaufendenSchreibern(schreibvorgaenge, loeschen) {
   return schreibvorgaenge.merke(vorher.then(loeschen));
 }
 
-function verwaltungMethoden({ requireState, save, wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang, kunde, anleger }) {
+function verwaltungMethoden({ requireState, save, wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang, kunde }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
     transkripteAufraeumen: () => anrufe.transkripteAufraeumen(),
@@ -936,7 +910,7 @@ function verwaltungMethoden({ requireState, save, wache, schreibvorgaenge, runne
 
     resolveProfile: async (tenantId) => resolveProfileFrom(tenantId, (await kunde.lesenOderRueckfall(tenantId)).profile),
 
-    ensureTenant: (tenantId) => ensureTenantLaden({ requireState, runner, anleger }, tenantId),
+    ensureTenant: (tenantId) => kundeVorhanden(runner, tenantId),
     setProfile: (tenantId, patch) => kunde.profilAendern(tenantId, patch),
     deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
 
@@ -953,66 +927,28 @@ function verwaltungMethoden({ requireState, save, wache, schreibvorgaenge, runne
   };
 }
 
-async function aufbauen(client, prepareSchema, beiGeladen) {
+async function betreiberAnmeldungEintragen(client) {
+  const anmeldung = config.auth.ownerIdpSubject?.trim();
+  if (!anmeldung) return;
+  await client.query(`UPDATE tenant SET idp_subject = $2 WHERE id = $1 AND COALESCE(idp_subject, '') = ''`, [
+    BOOTSTRAP_TENANT_ID,
+    anmeldung,
+  ]);
+}
+
+async function aufbauen(client, prepareSchema) {
   await setTenant(client, BOOTSTRAP_TENANT_ID);
   await prepareSchema(client, BOOTSTRAP_TENANT_ID);
-  const state = await hydrate(client);
-  beiGeladen(state.tenants.map((tenant) => tenant.id));
-  if (ops.seedBootstrapIdpSubject(state, config.auth.ownerIdpSubject, BOOTSTRAP_TENANT_ID))
-    await sperreSchreiben(client, BOOTSTRAP_TENANT_ID, {
-      idpSubject: ops.findTenant(state, BOOTSTRAP_TENANT_ID).idpSubject,
-    });
+  await betreiberAnmeldungEintragen(client);
   await client.query(`UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL`, [
     BOOTSTRAP_TENANT_ID,
     KYC_LEVEL.ID_VERIFIED,
   ]);
-  await setTenant(client, BOOTSTRAP_TENANT_ID);
-  return state;
+  return ops.makeDefaultState();
 }
 
 async function setTenant(client, tenantId) {
   await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
-}
-
-async function hydrateTenant(client, tenantId) {
-  await setTenant(client, tenantId);
-  await pruefeAnrufZustaende(client, tenantId);
-}
-
-async function hydrate(client) {
-  const state = ops.makeDefaultState();
-  state.tenants = await hydrateTenants(client);
-  for (const tenant of state.tenants) {
-    await hydrateTenant(client, tenant.id);
-  }
-  return state;
-}
-
-const TENANT_COLUMNS =
-  "id, status, idp_subject, number_provision_skip_reason, number_provision_skip_at";
-
-function rowToTenant(r) {
-  const tenant = { id: r.id, status: r.status };
-  if (r.idp_subject != null) tenant.idpSubject = r.idp_subject;
-  if (r.number_provision_skip_reason != null)
-    tenant.numberProvisionSkipReason = r.number_provision_skip_reason;
-  if (r.number_provision_skip_at != null) tenant.numberProvisionSkipAt = r.number_provision_skip_at;
-  return tenant;
-}
-
-async function hydrateTenants(client) {
-  const rows = (await client.query(`SELECT ${TENANT_COLUMNS} FROM tenant`)).rows;
-  return rows.map(rowToTenant);
-}
-
-async function pruefeAnrufZustaende(client, tenantId) {
-  const unbekannt = (
-    await client.query(`SELECT id, status FROM call WHERE tenant_id = $1 AND status <> ALL($2) LIMIT 1`, [
-      tenantId,
-      [...ANRUF_ZUSTAENDE],
-    ])
-  ).rows;
-  unbekannt.forEach(pruefeAnrufZustand);
 }
 
 function zeilenZuAnrufen(callRows, segRows, itemRows) {
@@ -1270,9 +1206,8 @@ async function flush(client, state, { preFlush, anleger }) {
   try {
     await client.query(frist.text, frist.params);
     if (preFlush) await preFlush(client);
-    const angelegt = await anleger.anlegen(client, state.tenants);
+    await anleger.anlegen(client, state.tenants.filter(({ id }) => id !== BOOTSTRAP_TENANT_ID));
     await client.query("COMMIT");
-    for (const kennung of angelegt) anleger.alsBekannt(kennung);
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

@@ -32,7 +32,6 @@ function makeState(calls) {
 function fakeMethoden() {
   return {
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: () => {},
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

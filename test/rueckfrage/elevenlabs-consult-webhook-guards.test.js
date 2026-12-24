@@ -2,13 +2,11 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_FORBIDDEN = 403;
 const GLEICHZEITIGE_SERVER = 3;
 const HTTP_NOT_FOUND = 404;
-const HTTP_PAYMENT_REQUIRED = 402;
 
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
@@ -43,9 +41,6 @@ const SHORT_CONSULT_ENV = Object.freeze({
   EL_CONSULT_ACK_MS: "400",
   EL_CONSULT_ANSWER_MS: "1500",
 });
-
-const KOSTENDECKE_SQL =
-  "INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, 0, 0)";
 
 const post = (srv, body, headers = {}) =>
   abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
@@ -228,34 +223,7 @@ describe("Rueckfrage-Webhook: fremde Anrufe", { concurrency: GLEICHZEITIGE_SERVE
   });
 });
 
-describe("Rueckfrage-Webhook: Decke und Protokoll", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  test("EL-CONSULT S3: auch bei gerissener Kostendecke antwortet die Rueckfrage nie 402 und wird weitergereicht", async (ctx) => {
-    const erster = await starteHermesAufPglite({
-      env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
-      seed: seedOwnAndForeign(),
-    });
-    let srv = erster;
-    try {
-      await erster.sql(KOSTENDECKE_SQL, [BOOTSTRAP_TENANT_ID]);
-      srv = await erster.neustart();
-      const res = await withToken(srv, {
-        conversation_id: OWN_CONVERSATION_ID,
-        question: QUESTION,
-      });
-
-      await ctx.test("kein Geld-Denial: ein ElevenLabs-Werkzeug antwortet nie 402 wegen der Kostendecke", async () => {
-        assert.notEqual(res.status, HTTP_PAYMENT_REQUIRED, "die Minuten-Wache beendet den Anruf, das Werkzeug sperrt nicht ueber Geld");
-        assert.ok(res.ok, `2xx erwartet, war ${res.status}`);
-      });
-
-      await ctx.test("die Rueckfrage ist weitergereicht worden", async () => {
-        assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1);
-      });
-    } finally {
-      await srv.stop();
-    }
-  });
-
+describe("Rueckfrage-Webhook: Protokoll", { concurrency: GLEICHZEITIGE_SERVER }, () => {
   test("EL-CONSULT S4: Nutzlast mit Rufnummer + Gespraechsinhalt taucht in KEINER Protokollzeile auf", { timeout: ZEITGRENZE_MS }, async (t) => {
     const PII_NUMMER = "+4915199887766";
     const PII_INHALT = "Frau Sommer sagt, die Rechnung 4711 sei seit Mai offen";

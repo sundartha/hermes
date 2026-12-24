@@ -106,9 +106,7 @@ async function addMissingItemsAbwarten(store, callId, texts) {
 async function seedCallIdGespeichert(store, tenantId, schritt) {
   const { step, endedAtIso } = schritt;
   if (step.callId !== null) return step.callId;
-  const callId = await legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry: step.entry, endedAtIso });
-  await store.save();
-  return callId;
+  return legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry: step.entry, endedAtIso });
 }
 
 async function applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug }) {
@@ -124,10 +122,7 @@ async function applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug }
 
 export async function applyReviewerSeedAndPersist(store, tenantId, endedAtIso) {
   const auszug = await leseSeedAuszug(store, tenantId);
-  const counts = await applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug });
-  await store.save();
-  await store.drainFlushes();
-  return counts;
+  return applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug });
 }
 
 export async function zaehleSeedAnrufeImFenster(store, tenantId, { endedAtIso, calls }) {

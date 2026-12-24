@@ -67,7 +67,6 @@ interface Speicher extends Ergebnisspeicher {
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
   getCall?: (callId: string) => Anruf | null | undefined;
   leseCallUngebunden?: (callId: string) => Promise<Anruf | null | undefined>;
-  save: () => unknown;
 }
 
 interface Konfiguration extends AlarmConfig {
@@ -375,8 +374,6 @@ export function makeCallFinish({
   }
 
   async function schliesseAb(call: Anruf, texts: Texte, kunde?: Kundenkontext): Promise<void> {
-    await store.save();
-
     if (uebergabeGescheitert(call)) {
       logGescheiterteUebergabe(call);
       if (!istOutboundElProfil(call)) {
