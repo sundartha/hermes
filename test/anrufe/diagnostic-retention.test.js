@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   diagnosticRetentionGranted,
-  keepsTranscriptForDiagnosis,
 } from "../../src/anrufe/diagnostic-retention.ts";
 import {
   purgeExpiredDiagnosticTranscripts,
@@ -214,7 +213,7 @@ test("P2b-10 (rot vor Fix): allowSummaries=false (summarizeCall->null) OHNE diag
   assert.deepEqual(store.purged, [call.id]);
 });
 
-test("P2b-11: allowSummaries=false + diagnostic=true -> Purge unterbleibt", async () => {
+test("#8555: allowSummaries=false + diagnostic=true -> Transkript wird trotzdem gepurgt", async () => {
   const call = seedCall({
     status: "completed",
     diagnostic: true,
@@ -222,7 +221,7 @@ test("P2b-11: allowSummaries=false + diagnostic=true -> Purge unterbleibt", asyn
   });
   const { callFinish, store } = makeHarness({ call, summarizeCall: async () => null });
   await callFinish.finishCall(call);
-  assert.deepEqual(store.purged, []);
+  assert.deepEqual(store.purged, [call.id]);
 });
 
 test("P2b-12: diagnostic=true, aber DIAGNOSTIC_RETENTION_DAYS=0 -> Purge laeuft trotzdem (fail-closed)", async () => {
@@ -267,18 +266,18 @@ const wirft = async () => {
 };
 const keineZusammenfassung = async () => null;
 const loeschenAufFehlerwegen = [
-  ["Diagnose, Zusammenfassung wirft, Frist 7 -> bleibt", { status: "completed", diagnostic: true }, wirft, 7, false],
-  ["Diagnose, Status failed, Frist 7 -> bleibt", { status: "failed", diagnostic: true }, keineZusammenfassung, 7, false],
-  ["Diagnose, Zusammenfassung wirft, Frist 0 -> gelöscht", { status: "completed", diagnostic: true }, wirft, 0, true],
-  ["Diagnose, Status failed, Frist 0 -> gelöscht", { status: "failed", diagnostic: true }, keineZusammenfassung, 0, true],
-  ["kein Diagnose-Anruf, Status failed, Frist 7 -> gelöscht", { status: "failed" }, keineZusammenfassung, 7, true],
+  ["Diagnose, Zusammenfassung wirft, Frist 7", { status: "completed", diagnostic: true }, wirft, 7],
+  ["Diagnose, Status failed, Frist 7", { status: "failed", diagnostic: true }, keineZusammenfassung, 7],
+  ["Diagnose, Zusammenfassung wirft, Frist 0", { status: "completed", diagnostic: true }, wirft, 0],
+  ["Diagnose, Status failed, Frist 0", { status: "failed", diagnostic: true }, keineZusammenfassung, 0],
+  ["kein Diagnose-Anruf, Status failed, Frist 7", { status: "failed" }, keineZusammenfassung, 7],
 ];
-for (const [name, zustand, summarizeCall, diagnosticRetentionDays, geloescht] of loeschenAufFehlerwegen) {
-  test(`P2b-15: Fehlerweg behält Transkript nur bei Diagnose und Frist > 0 (sonst im Zweifel löschen, #4284): ${name}`, async () => {
+for (const [name, zustand, summarizeCall, diagnosticRetentionDays] of loeschenAufFehlerwegen) {
+  test(`P2b-15: Fehlerweg löscht das Transkript immer, auch bei Diagnose (#4284, #8555): ${name} -> gelöscht`, async () => {
     const call = seedCall({ ...zustand, transcript: [{ role: "caller", text: "Geheim", at: AT }] });
     const { callFinish, store } = makeHarness({ call, summarizeCall, diagnosticRetentionDays });
     await callFinish.finishCall(call);
-    assert.deepEqual(store.purged, geloescht ? [call.id] : []);
+    assert.deepEqual(store.purged, [call.id]);
   });
 }
 

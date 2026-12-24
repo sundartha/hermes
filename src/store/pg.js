@@ -534,6 +534,14 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     },
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptSchliessen(requireState(), callId),
+    transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(requireState(), callId),
+    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
+      anrufe.zusammenfassungAbschliessen(requireState(), callId, {
+        summary: summary ?? null,
+        objectiveAchieved: serializeObjective(objectiveAchieved),
+        result: result ? JSON.stringify(result) : null,
+        actionItems,
+      }),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
       try {

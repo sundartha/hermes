@@ -10,7 +10,6 @@ import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import { keepsTranscriptForCustomer } from "../../src/anrufe/diagnostic-retention.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
@@ -209,12 +208,12 @@ async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenI
 
 const texteIn = (stand) => anrufIn(stand).transcript.map((beitrag) => beitrag.text);
 
-test("Kriterium 1: abgeschlossener Anruf mit Zusammenfassung behält den ganzen Gesprächsverlauf nach dem Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#8555: abgeschlossener Anruf mit Zusammenfassung behält keinen Gesprächsverlauf nach dem Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServerAufPglite({}, async ({ srv, el }) => {
     el.setzeAntwort(gespraech("done", SERVER_ZEILEN));
     const stand = await speicherBis(t, srv, hatBenachrichtigung);
     assert.equal(anrufIn(stand).status, "completed");
-    assert.deepEqual(texteIn(stand), SERVER_ZEILEN.map((zeile) => zeile.text));
+    assert.deepEqual(texteIn(stand), []);
     assert.equal(anrufIn(stand).summary, "Termin vereinbart.");
   });
 });
@@ -229,7 +228,7 @@ const DIAGNOSE_FAELLE = [
 ];
 
 for (const [name, antwort, retentionDays, abgeschlossen] of DIAGNOSE_FAELLE) {
-  test(`Kriterium 3: Diagnose-Anruf ${name} behält das Transkript`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`#8555: Diagnose-Anruf ${name} behält das Transkript nicht`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServerAufPglite(
       { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: retentionDays } },
       async ({ srv, el }) => {
@@ -238,7 +237,7 @@ for (const [name, antwort, retentionDays, abgeschlossen] of DIAGNOSE_FAELLE) {
         else await srv.warteBis(t, () => (srv.stdout.match(/\[summary\]/g) ?? []).length >= ZWEI_MELDUNGEN);
         const stand = await srv.leseSpeicher();
         assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
-        assert.deepEqual(texteIn(stand), SERVER_ZEILEN.map((zeile) => zeile.text));
+        assert.deepEqual(texteIn(stand), []);
       },
     );
   });
@@ -323,35 +322,6 @@ test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs 
     await new Promise((resolve) => gateway.close(resolve));
   }
 });
-
-const VOLLSTAENDIG = {
-  call: { status: "completed", tenantId: "t_x", transcript: [{}, {}] },
-  settings: { allowSummaries: true },
-  privacy: { retentionDays: 30 },
-  summaryCreated: true,
-};
-const ABWEICHUNGEN = [
-  ["alle Bedingungen erfüllt", {}, true],
-  ["genau zwei Redebeiträge", { call: { ...VOLLSTAENDIG.call, transcript: [{}, {}] } }, true],
-  ["ein Redebeitrag", { call: { ...VOLLSTAENDIG.call, transcript: [{}] } }, false],
-  ["Status failed", { call: { ...VOLLSTAENDIG.call, status: "failed" } }, false],
-  ["Status active", { call: { ...VOLLSTAENDIG.call, status: "active" } }, false],
-  ["kein Mandant", { call: { ...VOLLSTAENDIG.call, tenantId: null } }, false],
-  ["Mandant leer", { call: { ...VOLLSTAENDIG.call, tenantId: "" } }, false],
-  ["Zusammenfassung fehlt", { summaryCreated: false }, false],
-  ["Zusammenfassungen aus", { settings: { allowSummaries: false } }, false],
-  ["Zusammenfassungen nicht gesetzt", { settings: {} }, false],
-  ["Aufbewahrung 0", { privacy: { retentionDays: 0 } }, false],
-  ["Aufbewahrung 1", { privacy: { retentionDays: 1 } }, true],
-  ["Aufbewahrung nicht gesetzt", { privacy: {} }, false],
-];
-
-for (const [name, abweichung, erwartet] of ABWEICHUNGEN) {
-  test(`behält das Transkript für den Kundenbereich: ${name} -> ${erwartet}`, () => {
-    assert.equal(keepsTranscriptForCustomer({ ...VOLLSTAENDIG, ...abweichung }), erwartet);
-  });
-}
-
 
 test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript, hermes/locale und hermes/labels, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
   const optionen = mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "de" });

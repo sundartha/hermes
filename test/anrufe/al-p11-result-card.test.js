@@ -62,8 +62,11 @@ test("AL-P11-5: evidenceRetentionEnabled(privacy) spiegelt evidenceRetentionDays
 
 const CALL_ID = "call_al_p11";
 const INBOUND_ID = "call_al_p11_inbound";
+const ZITAT_ANRUF = "call_al_p11_zitat";
+const UNLESBAR_ANRUF = "call_al_p11_unlesbar";
+const UNLESBAR_ID = "call_al_p11_unlesbar_aufgabe";
+const ANBIETER_TEXT_ANRUF = "call_al_p11_anbieter_text";
 const UMHUELLT_ID = "call_al_p11_umhuellt";
-const UNLESBAR_ID = "call_al_p11_unlesbar";
 const OWNER = "Jonas Beispiel";
 const GOAL = "Termin fuer eine Beratung vereinbaren";
 const TRANSCRIPT = [
@@ -124,9 +127,9 @@ await saeeBestand(
   seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     calls: [
-      seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
-      seedCall({ id: UMHUELLT_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
-      seedCall({ id: UNLESBAR_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, UNLESBAR_ID, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
+        seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      ),
       seedCall({ id: "call_json_migration" }),
       seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
     ],
@@ -154,7 +157,7 @@ test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiv
 });
 
 test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten Prompt", async () => {
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(ZITAT_ANRUF);
   const originalDays = configModule.config.privacy.evidenceRetentionDays;
 
   configModule.config.privacy.evidenceRetentionDays = 0;
@@ -404,17 +407,19 @@ const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
 
 test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(UNLESBAR_ANRUF);
   call.summary = null;
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal((await store.leseCall(CALL_ID)).summary, null);
+  assert.equal((await store.leseCall(UNLESBAR_ANRUF)).summary, null);
 });
 
 test("unlesbare Modellantwort: am Anruf entsteht keine Aufgabe", async () => {
   mockDecision = ABGESCHNITTEN;
+  const anfragenVorher = anfragenAnDenAnbieter;
   await summarizeCall(await store.leseCall(UNLESBAR_ID));
   mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
   assert.deepEqual(await store.callActionItems(UNLESBAR_ID), []);
 });
 
@@ -438,11 +443,11 @@ test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den
 
 test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
   call.summary = "Anbieter-Text";
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal((await store.leseCall(CALL_ID)).summary, "Anbieter-Text");
+  assert.equal((await store.leseCall(ANBIETER_TEXT_ANRUF)).summary, "Anbieter-Text");
 });
 
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {

@@ -8,6 +8,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
 const CALL_ID = "call_fix1";
+const LANGSAMER_ANRUF = "call_fix1_langsam";
 const GOAL = "Rueckruf vereinbaren";
 const TRANSCRIPT = [
   { role: "agent", text: "Koennen wir einen Rueckruftermin vereinbaren?" },
@@ -69,11 +70,13 @@ await saeeBestand(
   db,
   seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-    calls: [seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT })],
+    calls: [CALL_ID, LANGSAMER_ANRUF].map((id) =>
+      seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+    ),
   }),
 );
 await speicher.zustandNachladen();
-await speicher.attachActiveCall(CALL_ID);
+for (const id of [CALL_ID, LANGSAMER_ANRUF]) await speicher.attachActiveCall(id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");
 ({ summarizeCall } = await import("../../src/claude.js"));
@@ -94,7 +97,7 @@ test("FIX1-1: summarizeCall ueberlebt eine Antwort, die den Sprechpfad-Timeout r
 test("FIX1-2: der eigene Timeout ist ARMIERT - jenseits von summaryTimeoutMs bricht der Aufruf ab", async () => {
   mode = "slow";
   await assert.rejects(
-    async () => summarizeCall(await store.leseCall(CALL_ID)),
+    async () => summarizeCall(await store.leseCall(LANGSAMER_ANRUF)),
     (e) => e instanceof LlmUnavailableError && e.reason === "retries-exhausted",
   );
 });
