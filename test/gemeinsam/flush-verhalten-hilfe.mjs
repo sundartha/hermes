@@ -56,16 +56,14 @@ export async function mitGescheitertemFlush(db, speicher, aufruf) {
 export async function mitHaengendemFlush(pool, speicher, aufruf) {
   await speicher.drainFlushes();
   const echteVerbindung = pool.connect.bind(pool);
-  const festgehalten = [];
+  const { promise: freigegeben, resolve: freigeben } = Promise.withResolvers();
   const beobachtet = mock.method(pool, "connect", async () => {
     const client = await echteVerbindung();
     return {
       release: () => client.release(),
-      query: (text, ...weitere) => {
-        if (!SCHREIBEN_DES_FLUSHS.test(String(text))) return client.query(text, ...weitere);
-        return new Promise((fertig, fehler) => {
-          festgehalten.push(() => client.query(text, ...weitere).then(fertig, fehler));
-        });
+      query: async (text, ...weitere) => {
+        if (SCHREIBEN_DES_FLUSHS.test(String(text))) await freigegeben;
+        return client.query(text, ...weitere);
       },
     };
   });
@@ -75,7 +73,7 @@ export async function mitHaengendemFlush(pool, speicher, aufruf) {
     return await aufruf();
   } finally {
     beobachtet.mock.restore();
-    for (const freigeben of festgehalten) freigeben();
+    freigeben();
     await speicher.drainFlushes();
   }
 }
