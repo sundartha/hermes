@@ -899,6 +899,7 @@ function mandantEinstellungenMethoden(kontext) {
 function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, anrufe, anrufExport, posteingang, kunde, anleger }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
+    transkripteAufraeumen: () => anrufe.transkripteAufraeumen(),
     async pruneOldData(
       days = config.privacy.retentionDays,
       diagnosticDays = config.privacy.diagnosticRetentionDays,
