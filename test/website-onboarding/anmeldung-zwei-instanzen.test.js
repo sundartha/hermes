@@ -129,10 +129,7 @@ function zugang(t, runner) {
         return { ...(await antwort.json()), status: antwort.status };
       },
       nummernanzeige: async (tenantId) => (await speicherBereiche(store).nummern.nummernsicht(tenantId)).numberStatus,
-      nummernInKopie: (kunde) => {
-        const eigene = store.load().numbers.filter(({ tenantId }) => tenantId === kunde);
-        return eigene.map(({ id }) => id);
-      },
+      nummernkennungen: async (kunde) => (await store.nummernbildVon(kunde)).numbers.map(({ id }) => id),
       allesSpeichern: async () => {
         store.save();
         await store.drainFlushes();
@@ -278,7 +275,7 @@ for (const { wer, vorDemStart, nachDemStart } of [
     assert.equal(gespeichert.owner_name, "Ada Lovelace");
     assert.deepEqual(await a.anmelden(), { status: 409, error: "tenant_cap" }, "A kennt die gespeicherte Nummer");
     assert.equal(await a.store.ensureTenant(KUNDE), true);
-    const kennungen = a.nummernInKopie(KUNDE);
+    const kennungen = await a.nummernkennungen(KUNDE);
     assert.equal(new Set(kennungen).size, kennungen.length, "A führt keine Nummer doppelt");
     await a.allesSpeichern();
     assert.deepEqual(await db.kundenzeile(KUNDE), gespeichert, "das nächste Speichern von A lässt den Kunden, wie er ist");
@@ -294,7 +291,7 @@ test("Meldet sich ein Kunde an, der nach dem Start von A dazukam, führt A danac
   const antwort = await a.anmelden();
 
   assert.equal(antwort.status, 200, JSON.stringify(antwort));
-  const kennungen = a.nummernInKopie(KUNDE);
+  const kennungen = await a.nummernkennungen(KUNDE);
   assert.deepEqual(kennungen.sort(), [ALTE_NUMMER, antwort.numberId].sort());
   await a.allesSpeichern();
   const { kyc_level, stripe_customer_id, status } = await db.kundenzeile(KUNDE);

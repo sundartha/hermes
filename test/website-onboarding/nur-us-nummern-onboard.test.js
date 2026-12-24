@@ -16,7 +16,6 @@ const SCHALTER_WERTE = ["", "US"];
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
 
 let betreiberSitzung = null;
 
@@ -55,8 +54,8 @@ for (const { gesendet, herkunft } of ANMELDUNGEN) {
       const koerper = await antwort.json();
       assert.equal(koerper.country, herkunft);
       assert.equal("language" in koerper, false);
-      const nummer = store.load().numbers.find((eintrag) => eintrag.id === koerper.numberId);
-      assert.equal(nummer.country, KAUFLAND);
+      const { rows } = await hermes.db.query("SELECT country FROM number WHERE id = $1", [koerper.numberId]);
+      assert.deepEqual(rows.map(({ country }) => country), [KAUFLAND]);
     });
   }
 }

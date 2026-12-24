@@ -13,7 +13,7 @@ import {
 import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { nummernIn, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
@@ -552,14 +552,14 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tena
   };
   const { router } = onboardRouten({ provisioning, kaufAn: true });
   const tenantId = "t_fehlerantwort nie2";
-  const nummernVorher = speicher.load().numbers.length;
+  const nummernVorher = await nummernIn(db);
   const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
   assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID }, "Kennung statt Satz");
   assert.deepEqual(
     tenantListe().filter((tenant) => tenant.id === tenantId),
     [],
   );
-  assert.equal(speicher.load().numbers.length, nummernVorher);
+  assert.deepEqual(await nummernIn(db), nummernVorher);
   assert.deepEqual(kaeufe, []);
 });
 
