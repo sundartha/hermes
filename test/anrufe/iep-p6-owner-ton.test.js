@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
 import { callerIsOwnerGranted } from "../../src/anrufe/callee-is-owner.ts";
-import { systemPrompt } from "../../src/claude.js";
 import { buildInitiationResponse } from "../../src/elevenlabs/inbound-initiation.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/inbound-opening.ts";
@@ -13,7 +12,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { normNum } from "../../src/begriffe/rufnummern.ts";
 import {
   postTelnyxIncoming,
-  seedCall,
   seedWithTelnyxNumber,
   storeOpsFacade,
 } from ".././helpers.js";
@@ -32,8 +30,6 @@ const EIGENE_NUMMER_ALS_ZAHL = 491713920012;
 const KEIN_STRING = 42;
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const NOW_TOKEN = "<HEUTE>";
-const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
 
 before(async () => {
   await oeffneFassadeAufPglite();
@@ -359,13 +355,6 @@ test("IEP-P6-64: der Owner-Prompt-Baustein traegt den Pflicht-Rueckfall FERTIG u
   assert.ok(block.includes(OWNER_NAME));
   assert.ok(!block.includes("{{"), "kein unaufgeloester Platzhalter");
   assert.ok(!/[0-9]/.test(block), "Datenminimierung: keine Ziffer, also auch keine Rufnummer");
-});
-
-test("IEP-P6-65: die Budget-Engine kennt das Feld nicht - ihr Systemprompt bleibt byte-identisch", async () => {
-  const felder = { direction: "inbound", from: EIGENE_NUMMER, to: INIT_TO, language: "de" };
-  const ohne = freezeNow(await systemPrompt(seedCall(felder)));
-  const mit = freezeNow(await systemPrompt(seedCall({ ...felder, callerIsOwner: true })));
-  assert.equal(mit, ohne);
 });
 
 const SPAWN_ENV_AN = Object.freeze({

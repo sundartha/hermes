@@ -176,15 +176,15 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "hermes-tts-aufruf",
-    nurIn: ["src/tts/synth.ts", "src/tts/directive-synth.ts"],
+    nurIn: ["src/elevenlabs/tts/synth.ts", "src/elevenlabs/tts/directive-synth.ts"],
     meldung:
-      "Hermes-TTS ruft nur src/tts/directive-synth.ts auf (synthesizeSpeechStream aus src/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.ts.",
+      "Hermes-TTS ruft nur src/elevenlabs/tts/directive-synth.ts auf (synthesizeSpeechStream aus src/elevenlabs/tts/synth.ts); jeder Sprechtext geht vorher durch sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/elevenlabs/tts/directive-synth.ts.",
   },
   {
     name: "tts-anbieterpfad",
-    nurIn: ["src/tts/synth.ts"],
+    nurIn: ["src/elevenlabs/tts/synth.ts"],
     meldung:
-      "Den Anbieterpfad v1/text-to-speech kennt nur src/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/tts/directive-synth.ts.",
+      "Den Anbieterpfad v1/text-to-speech kennt nur src/elevenlabs/tts/synth.ts; ein zweiter Weg zum Anbieter umgeht sprechtext() aus src/elevenlabs/sprechtext.ts. Nutze den Weg über src/elevenlabs/tts/directive-synth.ts.",
   },
   {
     name: "el-override-schreiben",

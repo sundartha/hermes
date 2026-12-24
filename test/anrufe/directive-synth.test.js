@@ -3,7 +3,6 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import fs from "node:fs";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { config as globalConfig } from "../../src/config.ts";
 import { say, gather, hangup, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
@@ -11,6 +10,9 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { playTtsVoiceIdsFor, PROBE_PLATTFORM_STIMME } from "../helpers/play-tts-stimm-probe.mjs";
 import { deferred, recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth } = await ladeSprachdienste();
 
 const UNSUPPORTED_PROVIDER = "altanbieter";
 

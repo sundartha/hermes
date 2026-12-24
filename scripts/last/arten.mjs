@@ -14,6 +14,7 @@ const NEUKUNDEN_ANZAHL = 200;
 const NEUKUNDEN_START = "5m";
 const JE_MINUTE = "1m";
 const AUSLAUF = "10m";
+const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
 const HOECHST_FAKTOR = 8;
@@ -22,6 +23,11 @@ const KONSTANT = Object.freeze({
   kurz: { rate: 1, duration: "2m" },
   last: { rate: 4, duration: "30m" },
   dauer: { rate: 4, duration: "120m" },
+  ausfall: { rate: 4, duration: "35m" },
+});
+
+const ANRUF_PROFILE = Object.freeze({
+  ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
 });
 
 const SPITZE_NORMAL = 4;
@@ -42,6 +48,10 @@ export function waehleArt(art) {
   const bekannt = name === ART_STRESS || name === "spitze" || Object.hasOwn(KONSTANT, name);
   if (!bekannt) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
   return name;
+}
+
+export function anrufProfil(art) {
+  return ANRUF_PROFILE[art] ?? {};
 }
 
 function profilFuer(art, rate) {
@@ -100,12 +110,13 @@ export function kundenSzenarien(art, rate) {
   const verlauf = verlaufVon(profil);
   const web = webProfil(verlauf);
   const webStart = `${WEB_START_MIN}m`;
+  const auslauf = AUSLAUF_JE_ART[name] ?? AUSLAUF;
   const szenarien = {
     [KUNDE]: {
       ...profil,
       timeUnit: JE_MINUTE,
       ...vusFuer(hoechsteRate(verlauf.startRate, verlauf.stufen)),
-      gracefulStop: AUSLAUF,
+      gracefulStop: auslauf,
       exec: KUNDE,
     },
     [WEB]: {
@@ -114,10 +125,10 @@ export function kundenSzenarien(art, rate) {
       timeUnit: `${WEB_ZEITEINHEIT_MIN}m`,
       ...web,
       ...vusFuer(hoechsteRate(web.startRate, web.stages) / WEB_ZEITEINHEIT_MIN),
-      gracefulStop: AUSLAUF,
+      gracefulStop: auslauf,
       exec: WEB,
     },
-    web_erster: { executor: "shared-iterations", vus: 1, iterations: 1, startTime: webStart, gracefulStop: AUSLAUF, exec: WEB },
+    web_erster: { executor: "shared-iterations", vus: 1, iterations: 1, startTime: webStart, gracefulStop: auslauf, exec: WEB },
   };
   if (name === "spitze") {
     szenarien[NEUKUNDEN] = {
@@ -125,7 +136,7 @@ export function kundenSzenarien(art, rate) {
       vus: NEUKUNDEN_ANZAHL,
       iterations: 1,
       startTime: NEUKUNDEN_START,
-      gracefulStop: AUSLAUF,
+      gracefulStop: auslauf,
       exec: NEUKUNDEN,
     };
   }

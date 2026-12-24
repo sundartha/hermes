@@ -8,7 +8,6 @@ import {
 } from "./billing/eingang.ts";
 import { config } from "./config.ts";
 import { metrics } from "./metrics.ts";
-import { agentToolNames } from "./claude.js";
 import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
 import { validateAssistantContext, validateMandate } from "./i18n/anruf-eingabe-texte.ts";
 import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "./begriffe/anrufe.ts";
@@ -24,6 +23,7 @@ const bereiche = speicherBereiche(store);
 const BRIEFING_MAX_TOKENS = 700;
 const BRIEFING_MAX_RETRIES = 0;
 const BRIEFING_TOOL_NAME = "hintergrund";
+const GESPRAECHS_WERKZEUGE = Object.freeze(["end_call", "take_message"]);
 const BRIEFING_OUT_OF_SCOPE_VALUES = MANDATE_OUT_OF_SCOPE_VALUES.filter(
   (v) => v !== MANDATE_OUT_OF_SCOPE.ACCEPT_BEST,
 );
@@ -199,7 +199,7 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
   });
   const lookupProvider = inCallSearchProvider();
   const system = briefingSystem({
-    toolNames: agentToolNames(),
+    toolNames: GESPRAECHS_WERKZEUGE,
     researching: Boolean(provider),
     lookupAvailable: Boolean(lookupProvider),
   });

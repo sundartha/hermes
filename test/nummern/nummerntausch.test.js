@@ -124,7 +124,6 @@ test("Kriterium 5: Mandant mit +49-Nummer bekommt eine aktive +1-Nummer mit Regi
   assert.equal(ersatz.status, NUMMER.AKTIV);
   assert.ok(ersatz.e164.startsWith("+1"));
   assert.equal(ersatz.country, KAUFLAND);
-  assert.equal(ersatz.paymentIntentId, null, "kein Hold, keine Zahlungsabsicht");
   assert.equal(ersatz.providerAgentPhoneNumberId, `phnum_${ersatz.id}`);
   assert.deepEqual(sipRegistrar.aufrufe, [{ e164: ersatz.e164, numberId: ersatz.id }]);
   assert.deepEqual(anbieter.spur.suchen, [KAUFLAND]);
@@ -214,7 +213,6 @@ const KEIN_KANDIDAT = [
     aufbau: async () => {
       await bindungEinfuegen(aktuellerSpeicher.db, { id: "pnu_tausch_a", e164: ALT.a, purpose: "outbound_ani" });
       await mandant(TENANT_A, ALT.a);
-      await aktuellerSpeicher.store.plattformBindungenNachladen();
     },
   },
 ];

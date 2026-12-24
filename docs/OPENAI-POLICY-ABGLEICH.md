@@ -194,25 +194,19 @@ nie gemessen.
 > "deceit, fraud, scams, spam, or impersonation" - https://openai.com/policies/usage-policies/ (Abschnitt "Empower people")
 
 - Einschlaegig: ja.
-- Mechanismus, Budget-/Telnyx-Weg: der erste gesprochene Satz ist der Offenlegungssatz
-  (`src/claude.js#firstSpokenSentence`), gebaut von `disclosureSentence`
-  (`src/claude.js#disclosureSentence`) aus dem Sprachbaustein `disclosure` (englische Fassung
-  `src/i18n/locales.ts#LOCALES.en.disclosure`). Er nennt die KI-Eigenschaft und den Auftraggeber (den beim
-  Mandanten hinterlegten Namen) und sagt, dass das Gespraech fuer den Auftraggeber
-  zusammengefasst wird.
 - Mechanismus, Sprach-Agenten-Weg: `first_message` der Agent-Dateien
   (`elevenlabs/agent_configs/staging.json` und `produktion.json`, je `#conversation_config.agent.first_message`) ist nur der
   Platzhalter der Variable `eroeffnung`; den Satz bildet `src/i18n/eroeffnung.ts#drittEroeffnung`, ihn sendet
   `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/convai.ts` bricht den Anrufstart ab, wenn der
-  KI-Hinweis darin fehlt.
+  KI-Hinweis darin fehlt. Der Satz nennt die KI-Eigenschaft und den Auftraggeber (den beim
+  Mandanten hinterlegten Namen) und sagt, dass das Gespraech zusammengefasst wird.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`
   (`src/anrufe/outbound-gates.ts#gate "owner_name"`).
 - Eng begrenzte Ausnahme: ruft der Mandant seine EIGENE hinterlegte Nummer an, entfaellt nur der
   lange Satz zum Auftraggeber; die KI-Kennzeichnung bleibt. Voraussetzungen: exakte
   String-Gleichheit von Ziel und hinterlegter Nummer (`src/anrufe/callee-is-owner.ts#calleeIsOwner`), ein
   ausdruecklich freigeschalteter Mandant (`src/anrufe/callee-is-owner.ts#ownerSelfCallGranted`) und ein Schalter, der
-  per Code-Default aus ist (`src/config.ts#rawConfig.ownerSelfCallEnabled`). Budget-Weg: `src/claude.js#firstSpokenSentence`;
-  Sprach-Agenten-Weg: `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
+  per Code-Default aus ist (`src/config.ts#rawConfig.ownerSelfCallEnabled`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
   (`src/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
@@ -255,7 +249,7 @@ nie gemessen.
     Achtung: die Auftragsnotizen SIND das `briefing` (`src/anrufe/routen/api-calls.ts#router.post("/api/calls")`); das
     `briefing` kann also bei dieser Suche ankommen.
   - Nachschlag WAEHREND des Anrufs: das Werkzeug `look_up` des Gespraechsmodells
-    (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf dem Budget-/Telnyx-Weg (`src/claude.js#lookUpToolDef.name`) und auf
+    (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup`).
     Voraussetzungen: ein
     hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
@@ -275,10 +269,6 @@ nie gemessen.
     erst nach dem Anruf (`src/elevenlabs/outbound.js#persistProviderResult`); der Zitat-Filter vergleicht nur
     mit gespeicherten Zeilen des Angerufenen (`src/utils/text.js#containsVerbatimQuote`) und hat dort
     waehrend des Anrufs nichts zum Vergleichen.
-  - Die Werkzeugbeschreibung von `look_up` auf dem Budget-/Telnyx-Weg verbietet, Namen,
-    Nummern, Adressen, Gesundheits- oder Geldangaben des Gegenuebers zu suchen
-    (`src/i18n/prompts/en.ts#PROMPT_EN.tools.lookUpDescription`). Das ist eine Anweisung an das Modell; serverseitig
-    durchgesetzt ist nur der Filter oben.
   - Das Roh-Transkript auf unserer Seite wird am Anrufende NUR bei einem abgeschlossenen
     Anruf geleert. Die Leerung steht in `finishCall` (`src/anrufe/call-finish.ts#finishCall`) hinter
     zwei fruehen Ruecksprungstellen: hat der Anruf einen anderen Endstatus als `completed` -
@@ -324,11 +314,11 @@ nie gemessen.
 
 - Einschlaegig: mittelbar. Hermes beraet den Nutzer nicht, er fuehrt Gespraeche in seinem
   Auftrag, z.B. mit einer Arztpraxis oder Kanzlei; die Auskunft kommt dort von Menschen.
-- Mechanismus: der Prompt verbietet dem Gespraechsagenten, Zusagen oder Buchungen zu erfinden
-  (`src/i18n/prompts/en.ts#PROMPT_EN.clarificationRules`).
+- Mechanismus: der Prompt des Sprach-Agenten verbietet, eine Buchung zu behaupten (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`) bzw.
+  ausserhalb des Mandats etwas zuzusagen (`elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt`).
 - Was fehlt: kein Prompt-Satz verbietet dem Gespraechsagenten, dem Gegenueber selbst
-  medizinische oder rechtliche Auskunft zu geben. Beleg: die einzige Gesundheits-Nennung in
-  `src/i18n/prompts/en.ts` betrifft den Nachschlag im Anruf (`src/i18n/prompts/en.js#PROMPT_EN.tools.lookUpDescription`).
+  medizinische oder rechtliche Auskunft zu geben. Beleg: die einzige Gesundheits-Nennung im Prompt
+  betrifft den Nachschlag im Anruf (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`).
 - Status: `teilweise`. Luecke 9 in Teil C.
 
 ### Umgehung von Schutzmassnahmen
@@ -544,9 +534,7 @@ says" einhaelt, prueft der Server nicht - er kann es nicht sehen.
 Kalenderpfad (`src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE`).
 Werkzeugtext (place_call): "Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance."
 Der Rahmen ist auf 1000 Zeichen begrenzt (`src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"]`). Die Werte fuer
-Angebote ausserhalb des Rahmens stammen aus einer Quelle (`src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE.ACCEPT_BEST`); auf dem
-Budget-/Telnyx-Weg setzt der Prompt `accept_best` so um: das beste Angebot annehmen und als
-Nachricht festhalten (`src/i18n/prompts/en.ts#PROMPT_EN.mandate.outOfScopeSentence`).
+Angebote ausserhalb des Rahmens stammen aus einer Quelle (`src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE.ACCEPT_BEST`).
 
 **Unterschied zwischen den Sprechwegen.** Welcher Weg einen ausgehenden Anruf fuehrt, entscheidet
 `src/anrufe/outbound-weg.ts#outboundWegFuer`, aufgerufen in
@@ -595,9 +583,9 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 |---|---|---|---|---|
 | Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/web-auth.js#makeAccounts.dropAccount`) | Login-Anbieter |
 | Sitzung | Tabelle `session` (`src/db/migrations/0001_ausgang.sql#session`) | Browser-Sitzung | Ablaufzeitpunkt je Sitzung; kein Loeschlauf im Code gefunden | - |
-| Mandant: Name des Auftraggebers, eigene Nummer, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Abrechnung | keine Frist im Code | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt des Budget-Wegs (`src/i18n/prompts/en.ts#PROMPT_EN.persona`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp-tools.js#pickCall`). Abrechnungs-Kennungen: Zahlungsanbieter |
+| Mandant: Name des Auftraggebers, eigene Nummer, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Abrechnung | keine Frist im Code | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/claude.js#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp-tools.js#pickCall`). Abrechnungs-Kennungen: Zahlungsanbieter |
 | Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp-tools.js#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp-tools.js#pickAgentStatus.number`) |
-| Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp-tools.js#pickAgentStatus.permissions`); Sprachmodell-Anbieter im System-Prompt des Budget-Wegs: Name und Stil des Assistenten (`src/i18n/prompts/en.ts#PROMPT_EN.persona`, `src/i18n/prompts/en.js#PROMPT_EN.speechRules`) und die Grenzen aus den Freigaben fuer persoenliche und Bankdaten (`src/claude.js#boundaryRules`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
+| Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp-tools.js#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
 | Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/store/state-ops.js#keepCall`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
 | Rueckfragen des Agenten an den Nutzer und dessen Antworten (nur bei freigegebenem Rueckfrage-Kanal) | Spalte `consults` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Rueckfrage waehrend des Anrufs | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT: die Fragen des Agenten, die aus dem laufenden Gespraech stammen, ueber `await_call_event` (Feld `questions`, `src/mcp-tools.js#awaitEventView.questions`). Die Antworten kommen aus ChatGPT ueber `answer_consult` (`src/mcp-tools.js#uiTool("answer_consult")`, Route `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`) und sind fuer den Agenten im laufenden Gespraech bestimmt; der Weg von dort zum Sprachmodell- bzw. Sprach-Anbieter ist in diesem Dokument nicht Zeile fuer Zeile belegt |
 | Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | wird am Anrufende nur bei Endstatus `completed` geleert (`src/anrufe/call-finish.ts#finishCall`); bei jedem anderen Endstatus, z.B. `cancelled` nach `cancel_call` oder `failed` (Ruecksprung vor der Leerung, `src/anrufe/call-finish.ts#finishCall`), und nach einer gescheiterten Zusammenfassung bleibt es bis zum Loeschlauf des Anrufs (30 Tage) | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp-tools.js#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), waehrend des Anrufs und danach, solange das Transkript gespeichert ist, also auch nach einem abgebrochenen oder gescheiterten Anruf und nach einer gescheiterten Zusammenfassung (`src/mcp-tools.js#callStatusResult`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
@@ -799,7 +787,7 @@ bestehende Durchsetzung.
    Ob die Datenschutzerklaerung die Recherche, den Nachschlag und den Angerufenen als
    Betroffenen nennt, ist Teil von Luecke 13.
 9. **Kein Beratungsverbot im Gespraechsprompt** fuer medizinische oder rechtliche Auskunft an
-   das Gegenueber (`src/i18n/prompts/en.ts#PROMPT_EN.clarificationRules`). Klausel: "tailored advice that requires a
+   das Gegenueber (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`). Klausel: "tailored advice that requires a
    license".
    Ziel: bewusst nicht umgesetzt: die Luecke liegt im Gespraechsprompt des Sprach-Agenten;
    eine Aenderung dort veraendert das Verhalten in echten Anrufen und wird nur mit eigener
@@ -865,8 +853,6 @@ src/anrufe/outbound-gates.ts#perTargetCapReached | function perTargetCapReached
 src/anrufe/outbound-gates.ts#gate "budget" | name: "budget"
 src/anrufe/outbound-gates.ts#gate "minutes" | name: "minutes"
 src/anrufe/outbound-gates.ts#gate "owner_name" | name: "owner_name"
-src/claude.js#firstSpokenSentence | ownerOpeningFor(call) || disclosureSentence(call)
-src/claude.js#disclosureSentence | export function disclosureSentence(call)
 src/i18n/locales.ts#LOCALES.en.disclosure | this is an AI assistant calling on behalf of
 src/i18n/eroeffnung.ts#drittEroeffnung | export function drittEroeffnung
 elevenlabs/agent_configs/staging.json#conversation_config.agent.first_message (ebenso produktion.json) | "first_message": "{{eroeffnung}}"
@@ -878,7 +864,7 @@ src/elevenlabs/outbound.js#ownerFirstMessage | function ownerFirstMessage
 src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
 src/anrufe/routen/api-calls.ts#ergaenzeBriefing | ownerNotes: briefing
 src/config.ts#rawConfig.researchEnabled | researchEnabled: boolEnv("RESEARCH_ENABLED", process.env.RESEARCH_ENABLED, { fallback: false })
-src/i18n/prompts/en.ts#PROMPT_EN.tools.lookUpDescription | NEVER search for names, phone numbers, addresses, health or money details
+elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | NEVER search for names, phone numbers, addresses, health or financial details
 src/anrufe/call-finish.ts#finishCall | if (!keepsTranscriptForDiagnosis(call, config.privacy)) store.purgeTranscript(call.id);
 src/anrufe/call-finish.ts#finishCall | if (call.status !== "completed" || !call.transcript.length) {
 src/anrufe/call-finish.ts#finishCall | return;
@@ -901,7 +887,8 @@ src/self-service-routes.js#router.post("/api/self-service/settings") | res.json(
 src/self-service-routes.js#router.post("/api/self-service/settings") | rejected=
 src/mcp-tools.js#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
 src/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
-src/i18n/prompts/en.ts#PROMPT_EN.clarificationRules | never claim something is done or booked
+elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
+elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
 src/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
 src/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES | MANDATE_OUT_OF_SCOPE.ACCEPT_BEST
@@ -910,7 +897,6 @@ src/precall-briefing.js#sanitizedBriefing | withoutSelfGrantedAcceptBest(mandate
 src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE | keinen Kalender- oder Buchungspfad
 src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000
 src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE.ACCEPT_BEST | ACCEPT_BEST: "accept_best"
-src/i18n/prompts/en.ts#PROMPT_EN.mandate.outOfScopeSentence | Accept the best option offered instead of asking back
 src/anrufe/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
 src/elevenlabs/outbound.js#mandateText | Die Enum-Achse on_out_of_scope hat auf diesem Weg noch keinen Platz
@@ -980,7 +966,6 @@ src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | wir sehen die Query nicht, bev
 src/precall-briefing.js#fetchPrecallBriefing | settings.allowResearch === true
 src/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
 src/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
-src/claude.js#lookUpToolDef.name | name: LOOK_UP_TOOL_NAME
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
 src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
 src/research/in-call.ts#lookupProviderFor | if (call.direction !== "outbound") return null;
@@ -1027,9 +1012,6 @@ src/db/migrations/0001_ausgang.sql#number | CREATE TABLE IF NOT EXISTS number (
 src/db/migrations/0001_ausgang.sql#number | provider
 src/elevenlabs/outbound.js#dynamicVariables.owner_name | owner_name: owner,
 src/elevenlabs/outbound.js#ownerFirstMessage | const vorname = alsText(firstName);
-src/i18n/prompts/en.ts#PROMPT_EN.persona | You are "${s.agentName}", ${owner}'s personal AI phone assistant.
-src/i18n/prompts/en.ts#PROMPT_EN.speechRules | ${loc.styleClause(s.agentStyle)}
-src/claude.js#boundaryRules | if (!s.allowPersonalData) lines.push(b.personalData(owner));
 src/anrufe/call-finish.ts#finishCall | store.tenantContext(call.tenantId).settings.agentName
 ANKER-END -->
 
