@@ -154,6 +154,33 @@ test("T-CP2-9: Breaker oeffnet nach threshold transienten Fehlern -> Folge-Call 
   assert.equal(sdkCalls, callsAfterSaturation);
 });
 
+for (const { abstandMs, grund, anfragenBeimModell, folge } of [
+  { abstandMs: 9_999, grund: "circuit-open", anfragenBeimModell: 2, folge: "sperren das Modell" },
+  { abstandMs: 10_000, grund: "retries-exhausted", anfragenBeimModell: 3, folge: "sperren das Modell nicht" },
+]) {
+  test(`Zwei Modellfehler im Abstand von ${abstandMs} ms ${folge} (Zeitfenster 10000 ms)`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
+    let angekommen = 0;
+    const { client } = clientWith({
+      config: llmConfig({
+        llmBreakerThreshold: 2,
+        llmBreakerWindowMs: 10_000,
+        llmMaxRetries: 0,
+      }),
+      create: () => {
+        angekommen += 1;
+        return Promise.reject(prematureClose());
+      },
+    });
+    await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+    t.mock.timers.tick(abstandMs);
+    await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+
+    await assert.rejects(() => client.complete({}), { reason: grund });
+    assert.equal(angekommen, anfragenBeimModell, "Anfragen, die beim Modell ankommen");
+  });
+}
+
 test("T-CP2-10: Breaker open -> nach Cooldown half-open eine Probe -> Erfolg schliesst ihn", async () => {
   let attempt = 0;
   const config = llmConfig({ llmBreakerThreshold: 1, llmMaxRetries: 0, llmBreakerCooldownMs: 0 });
