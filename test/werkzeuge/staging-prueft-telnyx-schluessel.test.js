@@ -12,7 +12,7 @@ const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_UNAVAILABLE = 503;
 const HTTP_FORBIDDEN = 403;
-const GESUND = { datenbank: true, flush: true, commit: COMMIT };
+const GESUND = { datenbank: true, commit: COMMIT };
 const server = [];
 
 after(() => {

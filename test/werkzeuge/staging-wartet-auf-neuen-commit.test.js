@@ -24,7 +24,7 @@ function statusAntwort(commits, gesund) {
   return () => {
     const commit = commits[Math.min(zaehler, commits.length - 1)];
     zaehler += 1;
-    return [200, { datenbank: gesund, flush: true, commit, telnyxSignaturSchluessel: "ok" }];
+    return [200, { datenbank: gesund, commit, telnyxSignaturSchluessel: "ok" }];
   };
 }
 
