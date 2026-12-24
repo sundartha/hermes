@@ -11,7 +11,6 @@ import {
   type SayMitStimme,
 } from "../../begriffe/directives.ts";
 import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
-import { ttsQuotaExhausted } from "../../store.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprechtext.ts";
 import { entferneKlammern } from "../../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";
@@ -37,14 +36,6 @@ interface Stimmkonfiguration {
   synthTotalTimeoutMs: number;
 }
 
-interface TtsVerbrauch {
-  characters: number;
-  quota: number;
-  cycleKey: string;
-}
-
-type TtsWarnung = TtsVerbrauch & { exhausted?: boolean };
-
 interface Hoerprobe {
   bytes: Buffer;
   totalMs: number;
@@ -52,8 +43,6 @@ interface Hoerprobe {
 }
 
 type Synthese = Extract<SynthErgebnis, { ok: true }>["wert"];
-
-type Vorspann = SynthErgebnis | { quotaErschoepft: boolean };
 
 type Ablage = (result: Synthese) => Promise<string | null> | string | null;
 
@@ -66,15 +55,13 @@ interface DirektivenSynthAbhaengigkeiten {
     put: (audio: { contentType: string; bytes: Promise<Uint8Array> }) => string | Promise<string>;
   };
   store: {
-    platformTtsUsageView?: (nowIso: string) => Promise<TtsVerbrauch> | TtsVerbrauch;
-    recordTtsCharacters: (chars: number, nowIso: string) => Promise<TtsWarnung | null | undefined>;
+    recordTtsCharacters: (chars: number, nowIso: string) => Promise<unknown>;
   };
-  onQuotaWarning: (warning: TtsWarnung) => void;
 }
 
 interface DirektivenSynth {
   synthesizeDirectiveAudio: (call: { provider: string }, directives: Direktive[], eingangMs?: number) => Promise<unknown[]>;
-  synthesizeVorspann: (text: string, voiceId: string) => Promise<Vorspann>;
+  synthesizeVorspann: (text: string, voiceId: string) => Promise<SynthErgebnis>;
 }
 
 const synthOptionen = (cfg: Stimmkonfiguration) => ({
@@ -106,11 +93,7 @@ function ohneKlammern(direktive: Direktive, modell: string) {
 
 const textDer = (direktive: Direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.promptText : direktive.text);
 
-export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
-  function warnQuotaDegradation({ characters, quota, cycleKey }: TtsVerbrauch) {
-    console.warn(`[play-tts] Kontingent erschoepft (${String(characters)}/${String(quota)}, Zyklus ${cycleKey}) -> Azure-Fallback`);
-  }
-
+export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
   async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = jetztMs()) {
     const cfg = config.voice.elevenLabsPlayTts;
     if (!cfg.enabled || !providerSupports(call.provider, CAPABILITY.PLAY_AUDIO_TTS)) return directives;
@@ -140,12 +123,6 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
 
   async function synthToServeUrl(text: string, cfg: Stimmkonfiguration, ablage: Ablage) {
     sprechtext(text, cfg.model);
-    const nowIso = jetztDatum().toISOString();
-    const usage = await store.platformTtsUsageView?.(nowIso);
-    if (usage && ttsQuotaExhausted(usage)) {
-      warnQuotaDegradation(usage);
-      return null;
-    }
     const result = await synthesizeSpeechStream(text, synthOptionen(cfg));
     if (!result.ok) {
       const { reason, detail } = typeof result.fehler === "string" ? { reason: result.fehler, detail: undefined } : result.fehler;
@@ -153,19 +130,11 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
       console.warn(`[play-tts] Synth fehlgeschlagen (${reason}${zusatz}) -> Azure-Fallback`);
       return null;
     }
-    const warning = await store.recordTtsCharacters(text.length, nowIso);
-    if (warning?.exhausted) {
-      warnQuotaDegradation(warning);
-      return null;
-    }
-    if (warning) onQuotaWarning(warning);
+    await store.recordTtsCharacters(text.length, jetztDatum().toISOString());
     return ablage(result.wert);
   }
 
   async function synthesizeVorspann(text: string, voiceId: string) {
-    const nowIso = jetztDatum().toISOString();
-    const usage = await store.platformTtsUsageView?.(nowIso);
-    if (!usage || ttsQuotaExhausted(usage)) return { quotaErschoepft: true };
     const stimme = {
       ...config.voice.elevenLabsPlayTts,
       voiceId,
@@ -173,9 +142,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
     };
     const result = await synthesizeSpeechStream(sprechtext(text, stimme.model), synthOptionen(stimme));
     if (!result.ok) return result;
-    const warning = await store.recordTtsCharacters(text.length, nowIso);
-    if (warning?.exhausted) return { quotaErschoepft: true };
-    if (warning) onQuotaWarning(warning);
+    await store.recordTtsCharacters(text.length, jetztDatum().toISOString());
     return result;
   }
 
