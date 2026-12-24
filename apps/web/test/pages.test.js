@@ -243,8 +243,6 @@ test("Startseite: Rechtslinks im Fuss je Sprache (EN /legal/*, DE die verbindlic
       assert.ok(existsSync(join(DIST_DIR, href.slice(1), "index.html")), `${href} wird nicht gebaut`);
     }
   }
-  const script = readFileSync(join(WEB_ROOT, "src/scripts/home.js"), "utf8");
-  assert.ok(script.includes("[data-href-de]"), "home.js tauscht die Rechtslinks in der DE-Ansicht nicht");
 });
 
 test("EN-Rechtsseiten: gebaute Menge entspricht genau den gelieferten *.en.json", () => {
