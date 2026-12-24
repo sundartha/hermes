@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import {
   FOLGEPERIODE,
@@ -19,7 +21,7 @@ import {
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFRUF, differenzzeile, monatszeile, phase, posten } from "../helpers/stripe-mit-gedaechtnis.js";
 
 const VORSCHAU = "/api/self-service/billing/subscription/upgrade-preview";
@@ -132,6 +134,7 @@ const KEINE_VORSCHAU = [
   { fall: "Zahlung offen (past_due)", abos: [abo({ status: "past_due" })], error: "upgrade_not_possible" },
   { fall: "Zahlung offen (unpaid)", abos: [abo({ status: "unpaid" })], error: "upgrade_not_possible" },
   { fall: "Abo mit zwei Posten", abos: [abo({ items: zweiPosten })], error: "upgrade_not_possible" },
+  { fall: "Starter mit zwei Posten und vorgemerkter Kündigung", abos: [abo({ items: zweiPosten, ...GEKUENDIGT })], error: "upgrade_not_possible" },
   { fall: "nie bei Stripe gewesen", abos: [], kunde: { ...OHNE_KUNDE, kundeBeiStripe: false }, error: "no_customer" },
   { fall: "kein Abo", abos: [], kunde: OHNE_KUNDE, error: "no_subscription" },
   {
@@ -141,6 +144,13 @@ const KEINE_VORSCHAU = [
     error: "no_subscription",
   },
   { fall: "zwei laufende Abos", abos: [abo(), abo({ id: "sub_zweites", preis: PRO })], error: "subscription_unclear" },
+  {
+    fall: "Pro, dessen Zeitplan später einen Preis ohne Tarif bucht",
+    abos: [abo({ preis: PRO, schedule: ZEITPLAN })],
+    objekte: [zeitplan([phase(PRO, PERIODE), phase({ ...STARTER, id: "price_unbekannt" }, FOLGEPERIODE)])],
+    kunde: { kopie: PRO_KOPIE },
+    error: "subscription_unclear",
+  },
   { fall: "Preis gehört zu keinem Tarif", abos: [abo({ preis: { ...STARTER, id: "price_unbekannt" } })], error: "subscription_unclear" },
 ];
 
@@ -170,6 +180,34 @@ for (const { aufruf, bestand } of STRIPE_AUSFAELLE) {
     });
   });
 }
+
+test("Vorschau auf Pro, Stripe liefert keinen sicheren Betrag: 502, das Log nennt das Abo", async (t) => {
+  const log = betreiberLog(t);
+  const stripe = stripeMitWechsel({ abos: [abo()], wechselBetrag: { zeilen: [] } });
+  assert.deepEqual(await vorschauBei(stripe), NICHT_VERFUEGBAR);
+  pruefeEineZeile(log, [KUNDE.abo], "der Betreiber sieht, bei welchem Abo der Betrag unsicher war");
+});
+
+test("Vorschau auf Pro, Stripe lehnt die Vorschau ab (HTTP 500): 502, das Log nennt den gescheiterten Vorgang", async (t) => {
+  const log = betreiberLog(t);
+  const stripe = stripeMitWechsel({ abos: [abo()], stoerung: { [STRIPE_AUFRUF.VORSCHAU]: meldetFehler } });
+  assert.deepEqual(await vorschauBei(stripe), NICHT_VERFUEGBAR);
+  pruefeEineZeile(log, ["previewPlanChange", "HTTP 500"], "der Betreiber sieht, welcher Vorgang bei Stripe scheiterte");
+});
+
+test("Messwerte: die Vorschau auf Pro zählt einmal unter ihrem Namen", async (t) => {
+  const stripe = stripeMitWechsel({ abos: [abo()] });
+  const punkte = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
+    await gezeigterBetrag(t, stripe);
+    await telemetrie.spuele();
+    return zaehlerPunkte(exporte);
+  });
+  assert.deepEqual(
+    punkte.filter(({ vorgang }) => vorgang === "tarifwechsel-vorschau"),
+    [{ anbieter: "stripe", vorgang: "tarifwechsel-vorschau", ergebnis: "ok", wert: 1 }],
+    `der Export enthält: ${JSON.stringify(punkte)}`,
+  );
+});
 
 test("Vorschau auf Pro: fremde Kennungen, Preise und Zeitpunkte in der Anfrage haben keine Wirkung", async (t) => {
   const stripe = stripeMitWechsel({
