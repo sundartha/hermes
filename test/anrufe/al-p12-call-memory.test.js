@@ -45,7 +45,7 @@ test("AL-P12-3 selfServicePatch: allowCallMemory landet in rejected, nie in clea
   assert.ok(rejected.includes("allowCallMemory"));
 });
 
-test("AL-P12-4 pg: allowCallMemory ueberlebt Flush + Hydrierung (Reopen)", async () => {
+test("AL-P12-4 pg: allowCallMemory ueberlebt den Neustart", async () => {
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { makePgStore } = await import("../../src/store/pg.js");
   const { store, runner } = await makePgTestStore();
@@ -56,14 +56,13 @@ test("AL-P12-4 pg: allowCallMemory ueberlebt Flush + Hydrierung (Reopen)", async
   );
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   assert.ok(changed.includes("allowCallMemory"));
-  await store.save();
 
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
     (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory,
     true,
-    "true ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
+    "true steht in der Datenbank und gilt nach dem Neustart weiter",
   );
 });
 

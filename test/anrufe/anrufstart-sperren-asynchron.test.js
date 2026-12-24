@@ -19,7 +19,6 @@ async function neuerAufbau({ eingefroren, pausiert }) {
   const auftrag = makeAnrufstartAuftrag({
     store: {
       leseCall: (id) => db.leseCall(id),
-      load: () => db.load(),
       anderesAnrufMitKonversation: (id, konv) => db.anderesAnrufMitKonversation(id, konv),
       anrufstartMarker: speicher.makePostgresAnrufstartMarker(runner),
     },
