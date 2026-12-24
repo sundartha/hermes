@@ -213,9 +213,7 @@
       "quellen": [
         "src/kundenkonto/",
         "src/route-policy.js",
-        "src/routes/_validation.ts",
-        "src/routes/abo-verwalten.ts",
-        "src/routes/billing-fehler.ts"
+        "src/routes/_validation.ts"
       ],
       "eingaenge": [
         "src/kundenkonto/eingang.ts"

@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { aboStandFuer, type AboLeser } from "../billing/eingang.ts";
-import { HTTP_CONFLICT, antworteFehler } from "../utils/http.ts";
+import { aboStandFuer, type AboLeser } from "../../billing/eingang.ts";
+import { HTTP_CONFLICT, antworteFehler } from "../../utils/http.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 
 export const ABO_STAND_PATH = "/api/self-service/billing/subscription";

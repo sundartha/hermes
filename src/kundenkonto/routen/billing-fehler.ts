@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { HTTP_BAD_GATEWAY, antworteFehler } from "../utils/http.ts";
+import { HTTP_BAD_GATEWAY, antworteFehler } from "../../utils/http.ts";
 
 export const billingUnavailable = (res: Response): unknown => antworteFehler(res, HTTP_BAD_GATEWAY, "billing_unavailable");
 

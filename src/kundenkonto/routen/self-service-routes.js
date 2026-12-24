@@ -22,8 +22,8 @@ import {
   statuszeileAusKopie,
   hasCardOnFile,
 } from "../../billing/eingang.ts";
-import { asyncBilling, billingUnavailable } from "../../routes/billing-fehler.ts";
-import { makeAboVerwaltenRoutes } from "../../routes/abo-verwalten.ts";
+import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
+import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { nummerStatusText } from "../../i18n/nummer-status-text.ts";
 import {
