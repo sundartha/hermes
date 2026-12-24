@@ -69,7 +69,7 @@ const VORMERKEN_SQL = `INSERT INTO kundenmail
      thema, stand, folge)
   SELECT CASE WHEN bisher.n > 0 THEN $1 || ':' || bisher.n ELSE $1 END,
     $2, $3, $4, $5, $6, $7, $8, $7, $9::jsonb, $10, $11, bisher.n
-  FROM (SELECT count(*) AS n FROM kundenmail WHERE thema = $10 AND abo_kennung = $3) bisher
+  FROM (SELECT COALESCE(max(folge), -1) + 1 AS n FROM kundenmail WHERE thema = $10 AND abo_kennung = $3) bisher
   WHERE NOT EXISTS (
     SELECT 1 FROM kundenmail WHERE anlass = 'vertrag' AND abo_kennung = $3 AND freigegeben_at IS NULL
   )
