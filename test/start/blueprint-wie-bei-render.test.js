@@ -10,7 +10,14 @@ const gateway = blueprint.services.find((dienst) => dienst.type === "web" && die
 test("render.yaml beschreibt den bestehenden Gateway-Dienst Hermes: Render ordnet nach Namen zu, ein anderer Name legt einen zweiten Dienst an", () => {
   const { name, plan, startCommand } = gateway;
   assert.deepEqual({ name, plan, startCommand }, { name: "Hermes", plan: "0.5c-512mb", startCommand: "npm run start" });
-  assert.equal("preDeployCommand" in gateway, false, "die Produktion hat bei Render keinen preDeployCommand");
+});
+
+test("render.yaml: jedes Ausrollen der Produktion uebertraegt vor dem Start des neuen Codes die Agent-Datei an ElevenLabs", () => {
+  assert.equal(
+    gateway.preDeployCommand,
+    "npm run elevenlabs:push",
+    "ohne preDeployCommand spricht die Produktion nach dem Ausrollen weiter mit dem alten Agenten",
+  );
 });
 
 test("render.yaml nennt die bestehende Datenbank nur mit Region und Version, alles andere behält Render", () => {
