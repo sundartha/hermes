@@ -50,7 +50,7 @@ function alsDienst(db, { mandant, text, werte }) {
 const beobachter = new Map();
 const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
-const stoerung = { muster: null, weise: null, haengt: null, freigeben: null };
+const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
@@ -79,6 +79,8 @@ function anfragenBeobachten() {
           zaehlen(text, werte);
           if (stoerung.muster?.test(String(text))) {
             if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
+            stoerung.gehalten += 1;
+            gezaehlteAnfrageMelden();
             await stoerung.haengt;
           }
           return abfrage(text, werte);
@@ -126,9 +128,12 @@ const AUFTRAEGE = Object.freeze({
     Object.assign(stoerung, { muster: new RegExp(muster), weise });
     return true;
   },
+  async anfragenGehalten() {
+    return stoerung.gehalten;
+  },
   async anfragenFreigeben() {
     stoerung.freigeben?.();
-    Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null });
+    Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 });
     return true;
   },
   async speichernAnhalten() {
