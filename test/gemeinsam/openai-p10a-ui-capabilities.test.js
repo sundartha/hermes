@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mcpServerOptions } from "../../src/mcp-server-info.js";
-import { UI_CAPABILITY_KEY } from "../../src/ui/contract.ts";
 import { seedState, mcpPost, readToolResult, ROOT, BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
 const RAW_STDIO_TIMEOUT_MS = 8000;
+const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";
 const CAPABILITIES_KEY = "capabilities";
 
 function initializeBody(id) {

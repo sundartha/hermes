@@ -1,19 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  widgetHtml,
-  WIDGET_AGENT_STATUS,
-  WIDGET_MY_NUMBER,
-  WIDGET_CALLS,
-  WIDGET_CALL,
-} from "../../src/ui/widget-catalog.ts";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
-const WIDGET_IDS = [
-  WIDGET_AGENT_STATUS,
-  WIDGET_MY_NUMBER,
-  WIDGET_CALLS,
-  WIDGET_CALL,
-];
+const WIDGET_IDS = ["agent-status", "my-number", "calls", "call"];
+const AUSGELIEFERT = await ausgelieferteWidgets();
 
 const FELDER_DATEI = "src/ui/widgets/gemeinsam/bruecke-felder.ts";
 const HOST_DATEI = "src/ui/widgets/gemeinsam/bruecke-host.ts";
@@ -40,7 +30,7 @@ function brueckenBloecke(html) {
 }
 
 function brueckenBlock(id) {
-  const bloecke = brueckenBloecke(widgetHtml(id));
+  const bloecke = brueckenBloecke(AUSGELIEFERT[id]);
   assert.equal(bloecke.length, 1, `${id}: genau ein Skriptblock mit ${KENNUNG_BRUECKE}`);
   return bloecke[0];
 }
@@ -115,7 +105,7 @@ function makeRoot(doc) {
 
 test("T-W1-AC1: jede Widget-HTML traegt GENAU EINE Quelle des Binding-Scripts (G5/S2)", () => {
   for (const id of WIDGET_IDS) {
-    const html = widgetHtml(id);
+    const html = AUSGELIEFERT[id];
     const block = brueckenBlock(id);
     assert.ok(block.ende <= html.lastIndexOf("</body>"), `${id}: vor </body>`);
   }

@@ -4,7 +4,7 @@ import { Abbruch } from "./ausgabe.mjs";
 
 const GITHUB_API_STANDARD = "https://api.github.com";
 const GITHUB_SERVER_STANDARD = "https://github.com";
-const RENDER_API_STANDARD = "https://api.render.com/v1";
+export const RENDER_API_STANDARD = "https://api.render.com/v1";
 const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[\w./-]*)?$/;
 const BETTER_STACK_HOST = /^(?:[a-z0-9-]+\.)*(?:betterstack\.com|betteruptime\.com)$/;
 const DIENST_ADRESSE = /^https:\/\/[a-z0-9.-]{1,200}(?::\d{1,5})?\/?$/;
@@ -44,7 +44,7 @@ function muster(ausdruck) {
   return (wert) => ausdruck.test(wert);
 }
 
-function standardOderLoopback(standard) {
+export function standardOderLoopback(standard) {
   return (wert) => wert === standard || LOOPBACK.test(wert);
 }
 

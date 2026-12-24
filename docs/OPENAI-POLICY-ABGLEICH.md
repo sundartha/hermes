@@ -255,8 +255,7 @@ nie gemessen.
     hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
     (`src/research/registry.ts#elevenLabsLookupProviderFor`).
     Anbieter ist Exa
-    (`src/research/registry.ts#IN_CALL_PROVIDER`), hoechstens zwei Suchen je Anruf
-    (`src/research/registry.ts#LOOKUP_MAX_PER_CALL`).
+    (`src/research/registry.ts#IN_CALL_PROVIDER`), eine Hoechstzahl je Anruf gibt es nicht.
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
     Gespraech, also auch aus Aussagen des Angerufenen. Der einzige serverseitige Filter
     (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
@@ -612,7 +611,7 @@ Reproduzierbar mit
 | Exa | Nachschlag waehrend ausgehender Anrufe (nur wenn eingeschaltet): vom Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen des Angerufenen | `src/config.ts#rawConfig.exaApiBase` |
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
 | WorkOS | Anmeldung | `src/config.ts#rawConfig.workosApiBase` |
-| Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/brevo-mail.js#BREVO_API_BASE`, `src/smtp-mail.js#buildTransporter` |
+| Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/betrieb/brevo-mail.js#BREVO_API_BASE`, `src/betrieb/smtp-mail.js#buildTransporter` |
 | OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnis-Karten, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp-tools.js` |
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
@@ -942,8 +941,8 @@ src/llm/adapters/anthropic.ts#createAnthropicProvider | import Anthropic from "@
 src/config.ts#rawConfig.exaApiBase | https://api.exa.ai
 src/config.ts#rawConfig.stripeApiBase | https://api.stripe.com
 src/config.ts#rawConfig.workosApiBase | https://api.workos.com
-src/brevo-mail.js#BREVO_API_BASE | https://api.brevo.com
-src/smtp-mail.js#buildTransporter | import nodemailer from "nodemailer";
+src/betrieb/brevo-mail.js#BREVO_API_BASE | https://api.brevo.com
+src/betrieb/smtp-mail.js#buildTransporter | import nodemailer from "nodemailer";
 src/render-api.ts | der Server spricht nie mit Render
 src/mcp-tools.js#uiTool("cancel_call") | "cancel_call"
 src/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
@@ -969,7 +968,6 @@ src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = san
 src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
 src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
 src/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
-src/research/registry.ts#LOOKUP_MAX_PER_CALL | export const LOOKUP_MAX_PER_CALL = 2;
 src/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
 src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
 src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120

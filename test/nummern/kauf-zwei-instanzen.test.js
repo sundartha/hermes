@@ -217,9 +217,9 @@ test("Zweites Anlegen mit demselben Schluessel auf einer anderen Instanz liefert
   ]);
   const erneut = await a.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
   assert.deepEqual(erneut, { ok: true, wert: { jobId: erster.wert.jobId } });
-  const { provisioningJobs } = a.store.load();
+  const { provisioningJobs } = await a.store.nummernbildVon(MANDANT);
   assert.deepEqual(provisioningJobs.map((job) => job.id), [erster.wert.jobId]);
-  const [uebernommen] = b.store.load().provisioningJobs;
+  const [uebernommen] = (await b.store.nummernbildVon(MANDANT)).provisioningJobs;
   assert.deepEqual({ ...uebernommen, createdAt: typeof uebernommen.createdAt }, {
     id: erster.wert.jobId,
     tenantId: MANDANT,
@@ -249,13 +249,12 @@ test("Lesefehler beim Pruefen der Nummern: kein Kauf, keine Nummer, keine Bestel
   assert.deepEqual(ergebnis, { ok: false, fehler: "persist_error" });
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  const { numbers } = a.store.load();
-  assert.deepEqual(numbers, []);
   assert.ok(
     fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")),
     `das Log nennt die Ursache: ${fehlerzeilen.join("|")}`,
   );
   ausfall = false;
+  assert.deepEqual((await a.store.nummernbildVon(MANDANT)).numbers, []);
   const danach = await a.orchestrator.triggerTenantProvisioning(MANDANT);
   assert.equal(danach.ok, true);
   await a.orchestrator.runProvisioningDrainExclusive();
@@ -533,7 +532,7 @@ test("Wiederaufnahme einer Nummer provisioning auf B, waehrend A noch kauft: B t
   const laufA = kaufLauf(a, numberId, telnyx.provisioner);
   await telnyx.ersteBestellungErreicht;
   const b = await umgebung.instanz();
-  const zustandB = b.store.load();
+  const zustandB = await b.store.nummernbildVon(MANDANT);
   assert.equal(findNumber(zustandB, numberId)?.status, "provisioning");
   const ergebnisB = await kaufLauf(b, numberId, telnyx.provisioner);
   telnyx.freigeben();

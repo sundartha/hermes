@@ -15,9 +15,6 @@ import { TOOL_RESULTS_ROLE } from "../messages.ts";
 import { LLM_TOOL_CHOICE } from "../tool-choice.ts";
 import { makeTransientClassifier } from "../transient-errors.ts";
 
-const BILLING_ERROR_TYPE = "billing_error";
-const CREDIT_EXHAUSTED_MARKER = "credit balance is too low";
-
 const TEXT_BLOCK_JOINER = " ";
 const TEXT_BLOCK = "text";
 const TOOL_USE_BLOCK = "tool_use";
@@ -98,15 +95,9 @@ const TOOL_CHOICE_NAMED = "tool";
 
 const isTransient = makeTransientClassifier((err) => err instanceof Anthropic.APIConnectionError);
 
-function isBillingError(err: { type?: unknown; message?: unknown } | null | undefined): boolean {
-  if (err?.type === BILLING_ERROR_TYPE) return true;
-  const message = typeof err?.message === "string" ? err.message : "";
-  return message.toLowerCase().includes(CREDIT_EXHAUSTED_MARKER);
-}
-
 const isTimeout = (err: unknown): boolean => err instanceof Anthropic.APIConnectionTimeoutError;
 
-export const anthropicErrors = { isTransient, isBillingError, isTimeout };
+export const anthropicErrors = { isTransient, isTimeout };
 
 const blocksOf = (resp: Message | undefined): ContentBlock[] =>
   Array.isArray(resp?.content) ? resp.content : [];

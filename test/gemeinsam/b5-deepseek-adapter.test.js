@@ -441,7 +441,7 @@ test("B5-13: Streaming-Draht - stream:true plus stream_options.include_usage; us
   });
 });
 
-test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig, isBillingError konstant false", () => {
+test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
   for (const status of [408, 409, 429, 500, 503])
     assert.equal(deepseekErrors.isTransient({ status }), true, `HTTP ${status} ist retrybar`);
   for (const status of [400, 401, 402, 403, 404, 422])
@@ -450,8 +450,6 @@ test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endguel
   assert.equal(deepseekErrors.isTransient({ code: "UND_ERR_SOCKET" }), true);
   assert.equal(deepseekErrors.isTransient(null), false);
   assert.equal(deepseekErrors.isTransient({ message: "irgendwas" }), false);
-  for (const err of [{ status: 402 }, { message: "insufficient balance" }, null])
-    assert.equal(deepseekErrors.isBillingError(err), false);
 });
 
 test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in KEINER Fehlermeldung", async () => {
