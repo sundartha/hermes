@@ -47,6 +47,7 @@ import { macheNummernSql, zeileZuNummer } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
+import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
@@ -243,6 +244,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...aboAbrechnungMethoden(kontext),
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden(kontext),
+    kundenmailVormerken: makeKundenmailAblage(runner).vormerken,
     ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
