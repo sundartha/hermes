@@ -8,6 +8,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
+import { transkriptGeschlossen } from "../anrufe/transkript-protokoll.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
@@ -179,7 +181,6 @@ const eingangMitInhalt = (id) =>
     status: "completed",
     answeredAt: ANGENOMMEN,
     endedAt: BEENDET,
-    summary: "Termin am Donnerstag.",
     transcript: ANRUFER_ZEILEN,
   });
 
@@ -196,7 +197,7 @@ const signal = () => ({ signal: AbortSignal.timeout(ZEITGRENZE_MS) });
 
 async function ersterAbgeschlossen(srv) {
   await anrufEndet(srv, ERSTER);
-  await srv.warteBis(signal(), async () => (await srv.leseSpeicher()).notifications.some((n) => n.callId === ERSTER));
+  await srv.warteBis(signal(), () => transkriptGeschlossen(srv.sql, ERSTER));
 }
 
 async function zweiterImPosteingang(srv) {
@@ -204,8 +205,14 @@ async function zweiterImPosteingang(srv) {
   await srv.warteBis(signal(), async () => (await anrufImSpeicher(srv, ZWEITER))?.inboxEntryAt);
 }
 
-const nachDemGespraech = (lauf) =>
-  mitInstanzB({ env: {}, seed: seedState({ calls: [eingangMitInhalt(ERSTER), eingangMitInhalt(ZWEITER)] }) }, lauf);
+async function nachDemGespraech(lauf) {
+  const modell = await starteGelingendesZusammenfassungsModell("Termin am Donnerstag.");
+  try {
+    return await mitInstanzB({ env: { ANTHROPIC_BASE_URL: modell.url }, seed: seedState({ calls: [eingangMitInhalt(ERSTER), eingangMitInhalt(ZWEITER)] }) }, lauf);
+  } finally {
+    await modell.close();
+  }
+}
 
 test("schaltet A die Zusammenfassungen ab, legt B fuer einen danach beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async () => {
   await nachDemGespraech(async (srv) => {

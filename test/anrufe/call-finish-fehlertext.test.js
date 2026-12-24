@@ -61,7 +61,7 @@ test("Abrechnung scheitert mit einem Error: finishCall lehnt mit genau diesem Er
   assert.deepEqual(aufrufe(fehler), [], "keine Logzeile [billing] settle: mehr, der Fehler steht einmal beim Aufrufer");
 });
 
-test("Zusammenfassung scheitert mit einem Text: das Betreiber-Log nennt den Text und das Transkript wird gelöscht", async (t) => {
+test("Zusammenfassung scheitert mit einem Text: das Betreiber-Log nennt den Text und das Transkript bleibt für den nächsten Versuch", async (t) => {
   const fehler = fange(t, "error");
   const geloescht = [];
   const speicher = { purgeTranscript: async (id) => geloescht.push(id) };
@@ -71,7 +71,7 @@ test("Zusammenfassung scheitert mit einem Text: das Betreiber-Log nennt den Text
   const { abschluss, call } = await baue({ speicher, summarizeCall });
   await abschluss.finishCall(call);
   assert.deepEqual(aufrufe(fehler), [["[summary]", "Zusammenfassung kaputt"]]);
-  assert.deepEqual(geloescht, [call.id]);
+  assert.deepEqual(geloescht, [], "ohne gespeicherte Zusammenfassung bleibt das Transkript, damit sie nachgeholt werden kann");
 });
 
 test("Zusammenfassung scheitert mit einem Error: das Betreiber-Log nennt dessen Meldung", async (t) => {

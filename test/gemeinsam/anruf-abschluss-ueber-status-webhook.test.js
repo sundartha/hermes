@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
@@ -43,10 +44,15 @@ function beendeterAnruf(id, over = {}) {
     direction: "outbound",
     from: DOMESTIC_TEST_NUMBER.e164,
     to: DOMESTIC_TO,
-    summary: SUMMARY,
     transcript: CALLER_LINES,
     ...over,
   });
+}
+
+async function starteMitGelingenderZusammenfassung(t, seed) {
+  const modell = await starteGelingendesZusammenfassungsModell(SUMMARY);
+  t.after(() => modell.close());
+  return starteHermesAufPglite({ env: { ...TARIFF_ENV, ANTHROPIC_BASE_URL: modell.url }, seed });
 }
 
 const beantworteterAnruf = (id, over = {}) =>
@@ -56,7 +62,7 @@ test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status meld
   const seed = seedState({
     calls: [beantworteterAnruf("abschluss_fertig"), beendeterAnruf("abschluss_fehl", { status: "active" })],
   });
-  const srv = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
+  const srv = await starteMitGelingenderZusammenfassung(t, seed);
   try {
     await Promise.all([postStatus(srv, "abschluss_fertig", "completed"), postStatus(srv, "abschluss_fertig", "completed")]);
     await warteAufMeldung(t, srv, "abschluss_fertig");
@@ -84,7 +90,7 @@ test("Posteingang: ein abgeschlossener Eingangsanruf mit Inhalt bekommt den Eint
       beendeterAnruf("posteingang_fehl", { ...eingang, status: "active" }),
     ],
   });
-  const srv = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
+  const srv = await starteMitGelingenderZusammenfassung(t, seed);
   try {
     await postStatus(srv, "posteingang_fertig", "completed");
     await postStatus(srv, "posteingang_fehl", "failed");

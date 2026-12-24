@@ -15,11 +15,14 @@ export async function starteAufbewahrung(aufraeumen, zeitplan) {
   await zeitplan.plane(RETENTION_SWEEP_NAME, RETENTION_SWEEP_INTERVAL_MS, aufraeumen);
 }
 
-export async function starteTranskriptLauf(transkripteAufraeumen, zeitplan) {
+export async function starteTranskriptLauf(transkripteAufraeumen, zeitplan, abschlussNachholen) {
   await zeitplan.plane("transkript", MS_PER_MINUTE, {
     lauf: async () => {
-      const { ueberfaellig } = await transkripteAufraeumen();
+      const { ueberfaellig, nachzuholen } = await transkripteAufraeumen();
       if (ueberfaellig > 0) zaehleTranskriptUeberfaellig(ueberfaellig);
+      for (const callId of nachzuholen) {
+        await abschlussNachholen(callId).catch((err) => console.error(`[transkript] Abschluss nachholen fehlgeschlagen call=${callId}:`, err.message));
+      }
     },
     beiFehler: (err) => console.error("[transkript]", err.message),
   });
