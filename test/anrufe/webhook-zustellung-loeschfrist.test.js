@@ -108,5 +108,5 @@ test("L5: unter CI und ohne Postgres-Adresse schlägt der Löschfrist-Abnahmetes
   delete umgebung.NODE_TEST_CONTEXT;
   const lauf = kriteriumLauf("test/anrufe/webhook-zustellung-loeschfrist.test.js", `${KRITERIUM_NAME}:`, umgebung);
   assert.notEqual(lauf.status, 0, `der Lauf darf nicht grün sein:\n${lauf.stdout}`);
-  assert.match(lauf.stdout + lauf.stderr, /fehlt unter CI/);
+  assert.match(lauf.stdout + lauf.stderr, new RegExp(`${POSTGRES_VARIABLE} fehlt unter CI|braucht ${POSTGRES_VARIABLE}`));
 });
