@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import http from "node:http";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";

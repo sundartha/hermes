@@ -80,7 +80,7 @@ test("anrufabschluss: Abbruchroute und Lebenslauf rufen den Abschluss nicht mehr
 });
 
 test("ende-ohne-abrechnung: src benutzt die Ausfuhr nur an den erlaubten Stellen", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/{app,server}.js", "src/routes/*.{js,ts}", "src/anrufe/routen/*.{js,ts}", "src/telephony/*.{js,ts}", "src/elevenlabs/*.{js,ts}"]);
+  const ergebnisse = await eslint.lintFiles(["src/{app,server}.js", "src/routes/*.{js,ts}", "src/anrufe/routen/*.{js,ts}", "src/mcp/routen/*.{js,ts}", "src/telephony/*.{js,ts}", "src/elevenlabs/*.{js,ts}"]);
   const treffer = ergebnisse.flatMap((ergebnis) =>
     ["ende-ohne-abrechnung", "anrufabschluss"]
       .flatMap((regel) => meldungenDerRegel(ergebnis, regel))

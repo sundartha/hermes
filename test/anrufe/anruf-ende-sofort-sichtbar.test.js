@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { kundeAttrappe } from "../helpers.js";

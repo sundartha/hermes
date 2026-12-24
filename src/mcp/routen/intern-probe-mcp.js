@@ -5,12 +5,12 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { registerTools } from "../mcp-tools.js";
 import { HERMES_SERVER_INFO, MCP_BASE_INSTRUCTIONS } from "../mcp-server-info.js";
 import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
-import { AUTH_FAILED_GRUND } from "../util.ts";
-import { createRateLimiter } from "../middleware.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { PROBE_MANGEL, PROBE_VORAB_METHODE } from "../begriffe/anrufe.ts";
-import { elevenlabsConvai } from "../elevenlabs/registry.ts";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
+import { AUTH_FAILED_GRUND } from "../../util.ts";
+import { createRateLimiter } from "../../middleware.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
+import { PROBE_MANGEL, PROBE_VORAB_METHODE } from "../../begriffe/anrufe.ts";
+import { elevenlabsConvai } from "../../elevenlabs/registry.ts";
+import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
 
 export const PROBE_MCP_PATH = "/intern/probe/mcp";
 export const PROBE_WERKZEUGE = Object.freeze([

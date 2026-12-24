@@ -24,7 +24,7 @@ const FRANZOESISCHER_ANRUF = Object.freeze({
 const modell = await starteUebersetzungsmodell();
 process.env.ANTHROPIC_BASE_URL = modell.url;
 process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
-const { registerTools } = await import("../../src/mcp-tools.js");
+const { registerTools } = await import("../../src/mcp/mcp-tools.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 after(() => modell.close());
