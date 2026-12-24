@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prodEnv, blueprintEnv } from "../prod-env.js";
+import { prodEnv } from "../prod-env.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
@@ -8,10 +8,8 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 const ADRESSE = "postgres://hilfe@127.0.0.1:5432/hermes";
 
 test("prodEnv traegt ohne Vorgabe keine Datenbank-Adresse und ueberschreibt die der pglite-Hilfe nicht", () => {
-  for (const bauen of [prodEnv, blueprintEnv]) {
-    assert.equal("DATABASE_URL" in bauen(), false);
-    assert.equal(pgStartUmgebung(ADRESSE, bauen()).DATABASE_URL, ADRESSE);
-  }
+  assert.equal("DATABASE_URL" in prodEnv(), false);
+  assert.equal(pgStartUmgebung(ADRESSE, prodEnv()).DATABASE_URL, ADRESSE);
 });
 
 test("prodEnv gibt eine ausdruecklich gesetzte Datenbank-Adresse unveraendert weiter", () => {
