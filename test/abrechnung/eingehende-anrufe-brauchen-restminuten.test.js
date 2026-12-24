@@ -243,7 +243,7 @@ for (const { fall, kontingent, gebucht, laufende, rest } of RESTSEKUNDEN_TABELLE
   });
 }
 
-const SPERRE_UNLESBAR_SQL = "ALTER TABLE tenant RENAME COLUMN stand TO stand_unlesbar";
+const SPERRE_UNLESBAR_SQL = "ALTER TABLE tenant RENAME COLUMN abo_zustand TO abo_zustand_unlesbar";
 
 test("Aktiver Starter-Kunde mit freien Minuten, die Sperre des Mandanten ist nicht lesbar: eingehender Anruf hoert die Absage und wird nie durchgestellt", async () => {
   const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), vorher: (srv) => srv.sql(SPERRE_UNLESBAR_SQL) });
