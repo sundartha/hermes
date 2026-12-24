@@ -110,6 +110,8 @@ function listen(handler) {
   return new Promise((bereit) => server.listen(0, "127.0.0.1", () => bereit(server)));
 }
 
+const OHNE_MELDUNG = ["call_3491_aus", "call_3491_gescheitert", "call_3491_eingehend", "call_3491_fehler"];
+
 let model;
 let elevenLabs;
 let srv;
@@ -175,7 +177,7 @@ before(async (t) => {
       s.calls.every(
         (c) =>
           (c.billedAt && s.notifications.some((m) => m.callId === c.id)) ||
-          (c.billedAt && ["call_3491_aus", "call_3491_gescheitert", "call_3491_eingehend"].includes(c.id)),
+          (c.billedAt && OHNE_MELDUNG.includes(c.id)),
       ) && s
     );
   });
@@ -214,12 +216,17 @@ test("Modell faellt aus: Anbieter-Text bleibt, Ziel unclear", () => {
   assert.equal(callOf("fehler").summary, PROVIDER_SUMMARY);
 });
 
+test("Modell faellt aus: keine Meldung gibt die vorlaeufige Kurzfassung des Anbieters als Zusammenfassung aus", () => {
+  const meldungen = stand.notifications.filter((m) => m.callId === "call_3491_fehler");
+  assert.equal(meldungen.some((m) => String(m.body).includes(PROVIDER_SUMMARY)), false);
+});
+
 test("Anruf nicht abgeschlossen: kein Modellaufruf fuer das Auftragsurteil", () => {
   assert.equal(callOf("gescheitert").status, "failed");
   assert.equal(modelCallsOfFailedCall, 0);
 });
 
-test("Eingehender Anruf: das Auftragsurteil laeuft nur ueber den Abschluss, ein Modellaufruf", () => {
+test("Eingehender Anruf: genau ein Modellaufruf fuer die Zusammenfassung", () => {
   assert.equal(modelCallsOfInboundCall, 1);
 });
 

@@ -99,7 +99,18 @@ const standWenn = (srv, passt) => async () => {
   return passt(stand) && stand;
 };
 const abgerechnet = (srv, id) => standWenn(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
-const abgeschlossen = (srv, ids) => standWenn(srv, (stand) => ids.every((id) => anrufIn(stand, id)?.billedAt && meldungenFuer(stand, id).length > 0));
+const meldungenNachAbschluss = (status) => (status === "completed" ? 0 : EINMAL);
+const ZUSAMMENFASSUNGEN_AUS = "Zusammenfassungen sind aus, und die vorlaeufige Kurzfassung von ElevenLabs ist keine Zusammenfassung: ein abgeschlossener Anruf meldet nichts, ein anderes Ende genau einmal";
+const abgeschlossen = (srv, ids) => async () => {
+  const stand = await srv.leseSpeicher();
+  for (const id of ids) {
+    const call = anrufIn(stand, id);
+    if (!call?.billedAt) return false;
+    const fertig = call.status === "completed" ? await transkriptGeschlossen(srv.sql, id) : meldungenFuer(stand, id).length > 0;
+    if (!fertig) return false;
+  }
+  return stand;
+};
 
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
@@ -116,7 +127,7 @@ async function pruefeErgebnisWieHeute({ t, srv }, stand, id) {
   assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id).map((aufgabe) => aufgabe.text), [NAECHSTER_SCHRITT]);
   assert.equal(call.sipCallId ?? null, null, "kein telnyx_sip-Join-Schluessel");
   assert.deepEqual(await traegerFuer(srv, id), [KOSTENART.ELEVENLABS_CONVAI], "EL-Beleg, kein telnyx_sip");
-  assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+  assert.equal(meldungenFuer(stand, id).length, meldungenNachAbschluss(call.status), ZUSAMMENFASSUNGEN_AUS);
 }
 
 test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie heute, completed, Abschluss genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -133,7 +144,7 @@ test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie
     await postStatus(srv, id, "completed");
     await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
     assert.equal(anrufIn(await srv.leseSpeicher(), id).billedAt, anrufIn(stand, id).billedAt);
-    assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
+    assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, 0, ZUSAMMENFASSUNGEN_AUS);
   });
 });
 
@@ -199,7 +210,7 @@ test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> S
     assert.ok(call.endedAt, "der Anruf hat einen Endzeitpunkt");
     assert.ok(call.billedAt, "der Anruf ist abgerechnet (billedAt gesetzt)");
     assert.equal(await buchungenFuer(srv, id), EINMAL, "genau eine Abrechnungsbuchung des Anrufs, nicht eine je Ende");
-    assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+    assert.equal(meldungenFuer(stand, id).length, meldungenNachAbschluss(call.status), ZUSAMMENFASSUNGEN_AUS);
     const erwartetesAuflegen = call.status === ENDE_DURCH_ABBRUCH ? EINMAL : 0;
     assert.equal(auflegenFuer(telnyx, id).length, erwartetesAuflegen, "aufgelegt wird nur vom gewinnenden Abbruch, und dann genau einmal");
     await postStatus(srv, id, ENDE_DURCH_ANBIETER);
@@ -238,7 +249,7 @@ for (const { fall, antwort, status, grund } of GESPRAECHSERGEBNISSE) {
       );
       const minutenBisTraegerEnde = Math.ceil((Date.parse(traegerEnde) - Date.parse(answeredAt)) / MS_PER_MINUTE);
       assert.deepEqual((await srv.sql(MINUTEN_SQL, [id])).rows.map((zeile) => zeile.minuten), [minutenBisTraegerEnde], "genau eine Abrechnungsbuchung mit den Minuten bis zum Traeger-Ende");
-      assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+      assert.equal(meldungenFuer(stand, id).length, meldungenNachAbschluss(status), ZUSAMMENFASSUNGEN_AUS);
     });
   });
 }

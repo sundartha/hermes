@@ -1,8 +1,9 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
@@ -15,6 +16,13 @@ const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const SUMMARY = "Kurze Zusammenfassung.";
 const TARIFF_ENV = { VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS) };
+
+let modell;
+before(async () => {
+  modell = await starteGelingendesZusammenfassungsModell(SUMMARY);
+  TARIFF_ENV.ANTHROPIC_BASE_URL = modell.url;
+});
+after(() => modell.close());
 const CALLER_LINES = [
   { role: "caller", text: "Guten Tag, ich moechte gerne einen Termin vereinbaren.", at: ANSWERED_AT },
   { role: "caller", text: "Am Donnerstag um zehn Uhr waere mir recht.", at: ANSWERED_AT },
@@ -43,7 +51,6 @@ function beendeterAnruf(id, over = {}) {
     direction: "outbound",
     from: DOMESTIC_TEST_NUMBER.e164,
     to: DOMESTIC_TO,
-    summary: SUMMARY,
     transcript: CALLER_LINES,
     ...over,
   });

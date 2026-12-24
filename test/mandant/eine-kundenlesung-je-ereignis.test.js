@@ -130,12 +130,6 @@ async function kundenlesungenBeimAnrufEnde(srv) {
 
 const WEITERE_LESUNG = "jede weitere Lesung kann anders ausfallen (etwa im Rueckfall) und der Zusammenfassung oder dem Posteingang widersprechen";
 
-test("das Ende eines Anrufs mit fertiger Zusammenfassung liest den Kunden genau einmal, damit Aufbewahrung des Transkripts und Posteingang derselben Entscheidung folgen", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitHermes({ env: AUFBEWAHRUNG, seed: seedState({ calls: [beendeterEingang("Termin am Donnerstag.")] }) }, async (srv) => {
-    assert.equal(await kundenlesungenBeimAnrufEnde(srv), 1, WEITERE_LESUNG);
-  });
-});
-
 test("das Ende eines Anrufs, dessen Zusammenfassung erst das Sprachmodell schreibt, liest den Kunden genau einmal fuer Zusammenfassung, Aufbewahrung und Posteingang", { timeout: ZEITGRENZE_MS }, async () => {
   const modell = await starteAnbieterServer(({ res }) => {
     res.setHeader("content-type", "application/json");

@@ -8,6 +8,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const MS_JE_S = 1000;
 const ZEITGRENZE_MS = 120_000;
@@ -50,7 +51,6 @@ const anrufMitTranskript = () =>
     to: "+4915112345678",
     answeredAt: vorSekunden(90),
     maxDurationS: 600,
-    summary: ZUSAMMENFASSUNG,
     transcript: [
       { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: vorSekunden(80) },
       { role: "user", text: "Donnerstag um zehn passt.", at: vorSekunden(70) },
@@ -59,9 +59,10 @@ const anrufMitTranskript = () =>
 
 async function beendeAnruf(t, env) {
   const empfaenger = await startEmpfaenger();
+  const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
   const srv = await starteHermesAufPglite({
     seed: seedState({ ...seedWithTelnyxNumber(), calls: [anrufMitTranskript()] }),
-    env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...env },
+    env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ANTHROPIC_BASE_URL: modell.url, ...env },
   });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ID}`, {
@@ -76,6 +77,7 @@ async function beendeAnruf(t, env) {
   } finally {
     await srv.stop();
     await empfaenger.stop();
+    await modell.close();
   }
 }
 

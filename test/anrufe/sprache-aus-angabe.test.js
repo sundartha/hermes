@@ -23,6 +23,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const ABSENDER = "+4915110007873";
 const ZIEL = "+43 1 5557873";
@@ -37,11 +38,12 @@ const ABFRAGE_TAKT_MS = "100";
 const AUDIO_BYTES = 200_000;
 const CONVERSATION_LAEUFT = Object.freeze({ conversation_id: CONV_ID, status: "in-progress", transcript: [], metadata: {} });
 const ZUSAMMENFASSUNG = "Tisch am Freitag um 19 Uhr reserviert.";
+const KURZFASSUNG_ELEVENLABS = "The assistant reserved a table.";
 const GESPRAECH_FERTIG = Object.freeze({
   conversation_id: CONV_ID,
   status: "done",
   transcript: [{ role: "agent", message: "Grüß Gott, hier spricht ein KI-Assistent." }, { role: "user", message: "Freitag um sieben passt." }],
-  analysis: { call_successful: "success", transcript_summary: ZUSAMMENFASSUNG },
+  analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_ELEVENLABS },
   metadata: { call_duration_secs: 60, cost_fiat: 0.12, phone_call: { direction: "outbound", call_id: "sip_7873" } },
 });
 const UNGUELTIGE_SPRACHE = Object.freeze({
@@ -83,11 +85,13 @@ async function mitGesamtweg(lauf) {
   const telnyx = await starteAttrappe();
   const el = await starteElAttrappe();
   const signer = makeTelnyxSigner();
+  const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
   let srv;
   try {
     srv = await starteHermesAufPglite({
       env: {
         ...vorspannUmgebung({ attrappe: telnyx, signer, publicUrl: "https://agent.test", kennung: KENNUNG }),
+        ANTHROPIC_BASE_URL: modell.url,
         ELEVENLABS_API_BASE: el.url,
         ELEVENLABS_RESULT_POLL_MS: ABFRAGE_TAKT_MS,
         ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
@@ -99,6 +103,7 @@ async function mitGesamtweg(lauf) {
     await srv?.stop();
     await el.close();
     await telnyx.close();
+    await modell.close();
   }
 }
 

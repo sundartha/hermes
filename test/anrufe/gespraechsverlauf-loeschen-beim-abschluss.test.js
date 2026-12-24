@@ -5,6 +5,8 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
+import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const HTTP_OK = 200;
 const RETENTION_DAYS = 30;
@@ -81,44 +83,58 @@ async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenI
   }
 }
 
-const GELOESCHT_MIT_ZUSAMMENFASSUNG = [
+const ZUSAMMENFASSUNG = "Termin am Dienstag vereinbart (Hermes).";
+const MODELL_UNERREICHBAR = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
+
+const anrufZeile = async (srv) =>
+  (await srv.sql(
+    `SELECT status, summary, transcript_closed_at,
+       (SELECT count(*)::int FROM transcript_segment s WHERE s.call_id = c.id) AS zeilen
+     FROM call c WHERE c.id = $1`,
+    [ID],
+  )).rows[0];
+
+const GELOESCHT_BEIM_ABSCHLUSS = [
   ["Zusammenfassung abgeschaltet", { settings: { allowSummaries: false } }],
   ["nur ein Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
   ["RETENTION_DAYS 0", { env: { RETENTION_DAYS: "0" } }],
 ];
 
-for (const [name, fall] of GELOESCHT_MIT_ZUSAMMENFASSUNG) {
+for (const [name, fall] of GELOESCHT_BEIM_ABSCHLUSS) {
   test(`Kriterium 2: ${name} löscht das Transkript beim Abschluss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServerAufPglite(fall, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN));
-      const stand = await speicherBis(t, srv, hatBenachrichtigung);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.deepEqual(anrufIn(stand).transcript, []);
-    });
+    const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
+    try {
+      await mitServerAufPglite({ ...fall, env: { ...fall.env, ANTHROPIC_BASE_URL: modell.url } }, async ({ srv, el }) => {
+        el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN));
+        await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, ID));
+        const stand = await srv.leseSpeicher();
+        assert.equal(anrufIn(stand).status, "completed");
+        assert.deepEqual(anrufIn(stand).transcript, []);
+      });
+    } finally {
+      await modell.close();
+    }
   });
 }
 
-test("Kriterium 2: gescheiterte Zusammenfassung löscht das Transkript beim Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServerAufPglite({ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" } }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("done", SERVER_ZEILEN, null));
-    const stand = await speicherBis(t, srv, istGeleert);
-    assert.equal(anrufIn(stand).status, "completed");
-    assert.equal(anrufIn(stand).summary, null);
-  });
-});
-
-const GESCHEITERT_GELOESCHT = [
-  ["nur ein Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
+const GESCHEITERT_BLEIBT = [
+  ["drei Redebeiträgen", {}],
+  ["nur einem Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
 ];
 
-for (const [name, fall] of GESCHEITERT_GELOESCHT) {
-  test(`Kriterium 2: gescheiterte Zusammenfassung bei ${name} löscht das Transkript beim Abschluss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const env = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
-    await mitServerAufPglite({ ...fall, env }, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN, null));
-      const stand = await speicherBis(t, srv, istGeleert);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.equal(anrufIn(stand).summary, null);
+for (const [name, fall] of GESCHEITERT_BLEIBT) {
+  test(`Kriterium 2: Scheitert die Zusammenfassung bei ${name}, bleibt das Transkript für den nächsten Versuch`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const zeilen = fall.anbieter ?? SERVER_ZEILEN;
+    await mitServerAufPglite({ ...fall, env: MODELL_UNERREICHBAR }, async ({ srv, el }) => {
+      el.setzeAntwort(gespraech("done", zeilen, null));
+      await srv.warteBis(t, () => srv.stdout.includes("[summary]"));
+      await srv.abschlussAbwarten();
+      const zeile = await anrufZeile(srv);
+      assert.equal(zeile.status, "completed");
+      assert.equal(zeile.summary, null);
+      assert.equal(zeile.zeilen, zeilen.length, "ohne gespeicherte Zusammenfassung bleibt das Transkript in Hermes");
+      assert.equal(zeile.transcript_closed_at, null, "ohne gespeicherte Zusammenfassung ist das Transkript nicht geschlossen");
+      assert.equal(hatBenachrichtigung(await srv.leseSpeicher()), false, "ohne Zusammenfassung gibt es keine Meldung");
     });
   });
 }

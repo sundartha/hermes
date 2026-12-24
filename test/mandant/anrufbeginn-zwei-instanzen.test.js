@@ -179,7 +179,6 @@ const eingangMitInhalt = (id) =>
     status: "completed",
     answeredAt: ANGENOMMEN,
     endedAt: BEENDET,
-    summary: "Termin am Donnerstag.",
     transcript: ANRUFER_ZEILEN,
   });
 
@@ -196,7 +195,7 @@ const signal = () => ({ signal: AbortSignal.timeout(ZEITGRENZE_MS) });
 
 async function ersterAbgeschlossen(srv) {
   await anrufEndet(srv, ERSTER);
-  await srv.warteBis(signal(), async () => (await srv.leseSpeicher()).notifications.some((n) => n.callId === ERSTER));
+  await srv.warteBis(signal(), async () => (await anrufImSpeicher(srv, ERSTER))?.transcript.length === 0);
 }
 
 async function zweiterImPosteingang(srv) {
