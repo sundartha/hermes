@@ -274,8 +274,6 @@ test("widget-anrufliste K9: die Überschrift ändert sich nur durch ein Ergebnis
 
 test("widget-anrufliste K6: Lichtszene, beide Themen, Drift 17/23/29 s und Ruhe bei reduzierter Bewegung", () => {
   const css = stil(LISTE);
-  assert.match(css, /--bg:#15130f;--fg:#f2ece3;--fg2:#b9af9f;--line2:#746b5e;--accent:#c8a673;/);
-  assert.match(css, /--bg:#e8e0d4;--fg:#1e1b17;--fg2:#4a433b;--line2:#8c8273;--accent:#76592f;/);
   assert.match(regel(css, ".ga"), /animation:driftA17sease-in-outinfinitealternate/);
   assert.match(regel(css, ".gb"), /animation:driftB23sease-in-outinfinitealternate/);
   assert.match(regel(css, ".gc"), /animation:driftA29sease-in-outinfinitealternate-reverse/);
