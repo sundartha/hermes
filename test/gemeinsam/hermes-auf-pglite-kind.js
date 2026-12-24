@@ -157,7 +157,7 @@ const AUFTRAEGE = Object.freeze({
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
-    return leseBestand(await kopieren({ db, pool }, () => db.clone()));
+    return inEigenerSitzung(pool, () => leseBestand(db));
   },
   ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {

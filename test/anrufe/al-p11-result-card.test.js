@@ -298,7 +298,7 @@ test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenba
   migrated.result = result;
   await store.drainFlushes();
 
-  const onDisk = await leseBestand(await datenbank.clone());
+  const onDisk = await leseBestand(datenbank);
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
   assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
 });
