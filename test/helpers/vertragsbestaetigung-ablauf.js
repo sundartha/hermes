@@ -37,6 +37,7 @@ const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
+const HTTP_SERVERFEHLER = 500;
 const ZEILEN_SQL =
   "SELECT anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
 
@@ -96,12 +97,18 @@ function stripeListe(stand, ziel) {
 }
 
 function anbieterAttrappe(abos, aenderungen) {
-  const stand = { abos, mails: [], ereignisse: [] };
+  const stand = { abos, mails: [], ereignisse: [], brevoAblehnen: 0, abgelehnt: [] };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
     if (ziel.origin === BREVO_BASIS) {
       const koerper = JSON.parse(optionen.body);
+      if (stand.brevoAblehnen > 0) {
+        stand.brevoAblehnen -= 1;
+        stand.abgelehnt.push({ to: koerper.to.map((eintrag) => eintrag.email), subject: koerper.subject, text: koerper.textContent });
+        aenderungen.emit("aenderung", "mail");
+        return Response.json({ message: "interner Fehler" }, { status: HTTP_SERVERFEHLER });
+      }
       stand.mails.push({ to: koerper.to.map((eintrag) => eintrag.email), subject: koerper.subject, text: koerper.textContent });
       aenderungen.emit("aenderung", "mail");
       return Response.json({}, { status: HTTP_CREATED });
@@ -268,6 +275,12 @@ export async function mitHermes(t, { abos, laufendesAbo = null, zweiteInstanz = 
       zweite,
       sende: erste.sende,
       kundenmailLauf,
+      kundenmailLaufOhneWarten: (instanz = erste) => instanz.lauf("kundenmail"),
+      warteBisGilt: (bedingung) => warteBis(t, { quellen: [aenderungen] }, bedingung),
+      brevoLehntNaechsteAb: (anzahl = 1) => {
+        anbieter.brevoAblehnen = anzahl;
+      },
+      kontoadresseAendern: (adresse) => accounts.upsertOnFirstLogin({ sub: KAUF.sub, email: adresse }),
       freigegebeneVersendet,
       stuendlicherAbgleich: (instanz = erste) => instanz.lauf("abgleich"),
       stripeMeldet: (neueAbos) => stripeMeldet(anbieter, neueAbos),
