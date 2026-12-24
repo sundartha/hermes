@@ -224,6 +224,11 @@ test("Der Alarm nennt weiter nur den Messfehler der Wiederholung, nicht den des 
   assert.doesNotMatch(erstWirft, /Messung warf/);
 });
 
+test("Wiederholung rot, weil Staging den Anruf ablehnt (ziel_limit): der Alarm geht raus und nennt Grund und Detail", async () => {
+  const text = await issueText([OHNE_BEGRUESSUNG, ZIEL_LIMIT]);
+  assert.ok(text.includes("\nMessung warf: mcp_place_call_fehlgeschlagen:ziel_limit\n"), text);
+});
+
 test("Fehlende Adresse des Alarmwegs: nichts gewählt, Lauf rot, Name im Protokoll", async () => {
   const { sichtbar, code } = await aufrufen({ ohneAdresse: true });
   assert.equal(code, 1);
