@@ -121,8 +121,10 @@ function vorMinuten(minuten) {
   return new Date(uhr.jetztMs - minuten * MS_PER_MINUTE).toISOString();
 }
 
+const mandantSetzen = () => echteAbfrage("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
+
 async function alsMandant(text, werte) {
-  await echteAbfrage("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
+  await mandantSetzen();
   return echteAbfrage(text, werte);
 }
 
@@ -194,6 +196,7 @@ function eigenerAnruf(id, alterMinuten) {
 }
 
 async function eigeneAnrufeImSpiegel(t, eigene) {
+  await mandantSetzen();
   for (const { id, alterMinuten } of eigene) {
     mock.timers.setTime(uhr.jetztMs - alterMinuten * MS_PER_MINUTE);
     store.createCall({ id, tenantId: MANDANT, direction: "outbound", from: EIGENE_NUMMER, to: ZIEL_NUMMER, maxDurationS: LAUFZEIT_S, provider: "telnyx" });

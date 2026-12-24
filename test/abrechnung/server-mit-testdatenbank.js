@@ -479,7 +479,6 @@ async function hermesAufbauen({
     if (!numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
       await nummerAnlegen(db, { id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
     await store.setKycLevel(tenantId, "card");
-    await store.drainFlushes();
     return tenantId;
   }
 
