@@ -323,6 +323,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     stoeren: Object.freeze({
       mitFehler: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "fehler" }),
       haengend: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "haengen" }),
+      gehalten: () => frageKind(child, { art: "anfragenGehalten" }),
       aufheben: () => frageKind(child, { art: "anfragenFreigeben" }),
     }),
     speichern: Object.freeze({
