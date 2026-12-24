@@ -1,6 +1,7 @@
 const ABOS = "/v1/subscriptions";
 const RECHNUNGEN = "/v1/invoices";
 const VORSCHAU = "/v1/invoices/create_preview";
+const ZEITPLAENE = "/v1/subscription_schedules";
 const HOECHSTTIEFE_EXPAND = 4;
 const HTTP_FALSCHE_ANFRAGE = 400;
 const HTTP_NICHT_DA = 404;
@@ -11,6 +12,16 @@ export const STRIPE_AUFRUF = Object.freeze({
   RECHNUNGEN: "Liste der Rechnungen",
   VORSCHAU: "Vorschau der nächsten Rechnung",
 });
+
+export const STRIPE_AUFTRAG = Object.freeze({
+  ABO_AENDERN: "Abo ändern",
+  ZEITPLAN_LOESEN: "Zeitplan vom Abo lösen",
+  RECHNUNG_STORNIEREN: "Rechnung stornieren",
+});
+
+const AENDERBARE_ABOFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
+const ZEITPLAN_LOESBAR = new Set(["not_started", "active"]);
+const ABO_ZU_ENDE = new Set(["canceled", "incomplete_expired"]);
 
 const fehler = (status, code, message) => Response.json({ error: { code, message } }, { status });
 
@@ -50,9 +61,48 @@ export function phase(preis, { beginn, ende }) {
   return { start_date: beginn, end_date: ende, items: [{ price: preis.id, quantity: 1 }] };
 }
 
-export function stripeMitGedaechtnis({ abos = [], rechnungen = [], objekte = [], naechsterBetrag = {}, stoerung = {} }) {
+const abgelehnt = (message) => fehler(HTTP_FALSCHE_ANFRAGE, "invalid_request_error", message);
+
+function ablehnungDerKuendigung(abo, felder) {
+  const namen = [...felder.keys()].filter((name) => !name.startsWith("expand["));
+  const unbekannt = namen.find((name) => !AENDERBARE_ABOFELDER.has(name));
+  if (unbekannt) return `Received unknown parameter: ${unbekannt}`;
+  if (ABO_ZU_ENDE.has(abo.status)) return "A canceled subscription can only update its cancellation_details and metadata.";
+  if (abo.schedule) return `The subscription is managed by the subscription schedule ${abo.schedule}.`;
+  if (felder.has("cancel_at") && felder.has("cancel_at_period_end")) return "Received both cancel_at and cancel_at_period_end parameters.";
+  if (felder.get("cancel_at")) return "Testaufbau: ein neues festes Enddatum bildet die Attrappe nicht nach";
+  return null;
+}
+
+function kuendigungAendern(abo, felder, verrechnungen) {
+  const zumEnde = felder.get("cancel_at_period_end");
+  const [laufenderPosten] = abo.items.data;
+  if (zumEnde === "true") Object.assign(abo, { cancel_at_period_end: true, cancel_at: laufenderPosten.current_period_end });
+  if (zumEnde === "false" && abo.cancel_at_period_end) Object.assign(abo, { cancel_at_period_end: false, cancel_at: null });
+  if (!felder.has("cancel_at")) return;
+  Object.assign(abo, { cancel_at_period_end: false, cancel_at: null });
+  if (felder.get("proration_behavior") !== "none") verrechnungen.push(abo.id);
+}
+
+function zeitplanLoesen(zeitplan, abos) {
+  if (!ZEITPLAN_LOESBAR.has(zeitplan.status)) return abgelehnt(`You cannot release a subscription schedule that is ${zeitplan.status}.`);
+  for (const abo of abos) if (abo.schedule === zeitplan.id) abo.schedule = null;
+  Object.assign(zeitplan, { status: "released", released_subscription: zeitplan.subscription, subscription: null });
+  return Response.json(zeitplan);
+}
+
+function rechnungStornieren(rechnung, abos) {
+  if (rechnung.status !== "open") return abgelehnt(`You can only void open invoices. This invoice is ${rechnung.status}.`);
+  Object.assign(rechnung, { status: "void" });
+  for (const abo of abos) if (abo.latest_invoice === rechnung.id) abo.pending_update = null;
+  return Response.json(rechnung);
+}
+
+export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, ...bestand }) {
+  const [abos, rechnungen, objekte] = [bestand.abos, bestand.rechnungen, bestand.objekte].map((liste) => structuredClone(liste ?? []));
   const aufrufe = [];
-  const hinterlegt = new Map([...abos, ...objekte].map((objekt) => [objekt.id, objekt]));
+  const verrechnungen = [];
+  const hinterlegt = new Map([...abos, ...rechnungen, ...objekte].map((objekt) => [objekt.id, objekt]));
   const desKunden = (eintraege, felder) => eintraege.filter((eintrag) => eintrag.customer === felder.get("customer"));
 
   function vorschau(felder) {
@@ -72,16 +122,38 @@ export function stripeMitGedaechtnis({ abos = [], rechnungen = [], objekte = [],
     return abo && [STRIPE_AUFRUF.ABO, () => mitExpand(hinterlegt, abo, felder)];
   }
 
+  function aboAendern(abo, felder) {
+    const ablehnung = ablehnungDerKuendigung(abo, felder);
+    if (ablehnung) return abgelehnt(ablehnung);
+    kuendigungAendern(abo, felder, verrechnungen);
+    return mitExpand(hinterlegt, abo, felder);
+  }
+
+  function schreiben(pfad, felder) {
+    if (pfad === VORSCHAU) return [STRIPE_AUFRUF.VORSCHAU, () => vorschau(felder)];
+    const mit = (basis, ende = "") => [...hinterlegt.values()].find(({ id }) => pfad === `${basis}/${id}${ende}`);
+    const [abo, zeitplan, rechnung] = [mit(ABOS), mit(ZEITPLAENE, "/release"), mit(RECHNUNGEN, "/void")];
+    if (abo) return [STRIPE_AUFTRAG.ABO_AENDERN, () => aboAendern(abo, felder)];
+    if (zeitplan) return [STRIPE_AUFTRAG.ZEITPLAN_LOESEN, () => zeitplanLoesen(zeitplan, abos)];
+    return rechnung && [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN, () => rechnungStornieren(rechnung, abos)];
+  }
+
   async function fetchAttrappe(adresse, optionen = {}) {
     const ziel = new URL(String(adresse));
     const methode = optionen.method ?? "GET";
     const felder = methode === "GET" ? ziel.searchParams : new URLSearchParams(String(optionen.body ?? ""));
-    const istVorschau = methode === "POST" && ziel.pathname === VORSCHAU;
-    const treffer = istVorschau ? [STRIPE_AUFRUF.VORSCHAU, () => vorschau(felder)] : methode === "GET" && lesen(ziel.pathname, felder);
+    const wege = { GET: lesen, POST: schreiben };
+    const treffer = wege[methode]?.(ziel.pathname, felder);
     const [name, antworten] = treffer || [null, () => fehler(HTTP_NICHT_DA, "resource_missing", "Unrecognized request URL")];
     aufrufe.push({ name, methode, pfad: ziel.pathname, felder });
-    return stoerung[name] ? stoerung[name](adresse, optionen) : antworten();
+    return stoerung[name] ? stoerung[name](adresse, optionen, antworten) : antworten();
   }
 
-  return { aufrufe, fetchAttrappe };
+  return {
+    aufrufe,
+    verrechnungen,
+    fetchAttrappe,
+    objekt: (kennung) => hinterlegt.get(kennung),
+    schreibzugriffe: () => aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU),
+  };
 }

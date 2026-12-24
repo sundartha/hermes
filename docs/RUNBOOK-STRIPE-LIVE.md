@@ -162,11 +162,20 @@ Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
 
 ## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
 
-Tarifwechsel, Kartenwechsel, Rechnungen und Kündigung laufen nur über das
-Stripe-Kundenportal. Hermes liest nur die Meldungen ab (`src/billing/abo-abgleich.ts`)
-und hat keine eigene Kündigungslogik. Die Einstellungen unten setzt Antonio im
+Tarifwechsel, Kartenwechsel und Rechnungen laufen in der App über das
+Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
+(`POST /api/self-service/billing/subscription/cancel` und `/resume`,
+`src/billing/abo-auftrag.ts`). Den Stand liest Hermes aus Stripe ab
+(`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
+
+Ein eingeschränkter Stripe-Schlüssel braucht für die eigenen Endpunkte Rechte auf
+Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.
+
+Vor dem Live-Gang im Testmodus prüfen, am echten Stripe ist das noch nicht belegt:
+Kündigen und Zurücknehmen bei angehängtem Zeitplan, Kündigen bei offener
+Wechselzahlung samt Storno der Wechselrechnung.
 
 1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
    Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,

@@ -474,7 +474,8 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
     const freigegebeneVersendet = () =>
       warteBis(t, { quellen: [aenderungen] }, async () =>
         (await zeilen()).every(
-          (zeile) => zeile.freigegeben_at === null || zeile.versendet_at !== null,
+          (zeile) =>
+            zeile.freigegeben_at === null || zeile.versendet_at !== null || zeile.entfallen_at != null,
         ),
       );
     const kundenmailLauf = async (instanz = erste) => {
