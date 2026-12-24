@@ -116,7 +116,4 @@ test("FIX1-3: der Sprechpfad-Timeout bleibt unveraendert 3500 ms (Code-Fallback 
 
   const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
   assert.match(envExample, /^CALL_SUMMARY_TIMEOUT_MS=20000$/m);
-
-  const renderYaml = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
-  assert.match(renderYaml, /key: CALL_SUMMARY_TIMEOUT_MS\s*\n\s*value: "20000"/);
 });

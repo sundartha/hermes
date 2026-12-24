@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { parse } from "yaml";
 
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
@@ -49,11 +46,15 @@ const INSTANZ_B = "srv-last-b";
 const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
 const PLATZ_BEDARF = 20;
 const RESERVE = 10;
-const AUS_RENDER = ["MAX_CALLS_PER_HOUR", "PER_TARGET_CALL_CAP", "PER_TARGET_WINDOW_MS", "MINUTEN_STARTER"];
-const RENDER_WERTE = parse(readFileSync(new URL("../../render.yaml", import.meta.url), "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
-const SOLL = Object.freeze(Object.fromEntries(AUS_RENDER.map((name) => [name, Number(RENDER_WERTE.find(({ key }) => key === name).value)])));
+const EIN_TAG_MS = 86_400_000;
+const PRODUKTION = Object.freeze({ MAX_CALLS_PER_HOUR: 6, PER_TARGET_WINDOW_MS: EIN_TAG_MS, MINUTEN_STARTER: 30 });
+const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
+const JE_STUNDE = PRODUKTION.MAX_CALLS_PER_HOUR;
+const JE_ZIEL = 3;
+const JE_ZIEL_PRODUKTION = 10;
 const WIRKSAM = Object.freeze({
-  ...SOLL,
+  ...PRODUKTION,
+  [ZIEL_GRENZE]: JE_ZIEL,
   AUSGEHEND_JE_KUNDE: GRENZE,
   MINUTEN_PRO: 121,
   FRISTEN_TAKT_MS: 14_000,
@@ -65,8 +66,6 @@ const WIRKSAM = Object.freeze({
   TELNYX_PLAETZE: PLATZ_BEDARF + RESERVE + 1,
   TELNYX_PLAETZE_RESERVE: RESERVE + 1,
 });
-const JE_STUNDE = SOLL.MAX_CALLS_PER_HOUR;
-const JE_ZIEL = SOLL.PER_TARGET_CALL_CAP;
 const dreiKunden = (szenario) => [0, 1, 2].map((nummer) => `${szenario}-${nummer}`);
 const STUNDE = Object.freeze({
   name: "Anrufe je Stunde",
@@ -408,19 +407,39 @@ async function abbruchVorK6(antworten) {
   return fehler.message;
 }
 
-for (const name of AUS_RENDER) {
-  test(`Lastlauf grenzen: weicht ${name} auf Staging von render.yaml ab, startet k6 nicht und die Meldung nennt Einstellung, Ist und Soll`, async () => {
-    const ist = SOLL[name] + 44;
+for (const name of Object.keys(PRODUKTION)) {
+  test(`Lastlauf grenzen: weicht ${name} auf Staging vom Wert der Produktion ab, startet k6 nicht und die Meldung nennt Einstellung, Ist und Soll`, async () => {
+    const ist = PRODUKTION[name] + 44;
     const meldung = await abbruchVorK6(mitWerten({ [name]: ist }));
     assert.match(meldung, new RegExp(`(?<!\\w)${name}(?!\\w)`));
     assert.match(meldung, new RegExp(`\\bist\\D*${ist}(?!\\d)`, "i"));
-    assert.match(meldung, new RegExp(`\\bsoll\\D*${SOLL[name]}(?!\\d)`, "i"));
+    assert.match(meldung, new RegExp(`\\bsoll\\D*${PRODUKTION[name]}(?!\\d)`, "i"));
   });
 
   test(`Lastlauf grenzen: nennt Staging ${name} nicht, startet k6 nicht`, async () => {
     assert.match(await abbruchVorK6(mitWerten({ [name]: undefined })), new RegExp(`(?<!\\w)${name}(?!\\w)`));
   });
 }
+
+for (const [fall, wert] of [
+  ["so hoch wie das Stundenlimit", JE_STUNDE],
+  ["wie in der Produktion ueber dem Stundenlimit", JE_ZIEL_PRODUKTION],
+  ["auf 0", 0],
+  ["ohne genannten Wert", undefined],
+]) {
+  test(`Lastlauf grenzen: steht die Grenze je Ziel auf Staging ${fall}, bliebe sie ungeprueft: k6 startet nicht und die Meldung nennt die Einstellung`, async () => {
+    assert.match(await abbruchVorK6(mitWerten({ [ZIEL_GRENZE]: wert })), /(?<!\w)PER_TARGET_CALL_CAP(?!\w)/);
+  });
+}
+
+test("Lastlauf grenzen: liegt die Grenze je Ziel auf Staging knapp unter dem Stundenlimit, startet k6", async () => {
+  const gestartet = new Error("k6 gestartet");
+  const fuehreAus = async () => {
+    throw gestartet;
+  };
+  const abfrage = baueAbfrage(mitWerten({ [ZIEL_GRENZE]: JE_STUNDE - 1 }));
+  await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage, fuehreAus }), gestartet);
+});
 
 test("Lastlauf grenzen: nennt die Statusroute gar keine Grenzwerte, startet k6 nicht und die Meldung sagt, dass sie fehlen", async () => {
   assert.match(await abbruchVorK6({ hermes: {} }), /grenz|MAX_CALLS_PER_HOUR/i);
@@ -451,7 +470,7 @@ for (const [name, koerper] of [
   test(`Lastlauf grenzen: ${name}, startet k6 nicht und die Meldung nennt die Statusroute statt eines fehlenden Grenzwerts`, async () => {
     const meldung = await abbruchVorK6({ statusroute: () => new Response(koerper(), MIT_ATTRAPPE) });
     assert.match(meldung, /status/i);
-    for (const einstellung of AUS_RENDER) assert.ok(!meldung.includes(einstellung), `die Meldung schiebt es auf ${einstellung}: ${meldung}`);
+    for (const einstellung of [...Object.keys(PRODUKTION), ZIEL_GRENZE]) assert.ok(!meldung.includes(einstellung), `die Meldung schiebt es auf ${einstellung}: ${meldung}`);
   });
 }
 

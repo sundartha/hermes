@@ -1,5 +1,3 @@
-const SWEEP_TAKT_MS = 61_000;
-
 function takt(ueberlappung) {
   return [
     "const takt = Number(process.env.COST_TRUING_SWEEP_INTERVAL_MS);",
@@ -45,12 +43,10 @@ function takt(ueberlappung) {
   ].join("\n");
 }
 
-export const sweepTaktAufSignal = ({ ueberlappung = false } = {}) => ({
-  COST_TRUING_SWEEP_INTERVAL_MS: String(SWEEP_TAKT_MS),
-  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(takt(ueberlappung))}`,
-});
+export const sweepTaktVonHand = ({ ueberlappung = false } = {}) => `--import=data:text/javascript,${encodeURIComponent(takt(ueberlappung))}`;
 
-const zeile = (t, srv, text) => srv.warteBis(t, () => srv.stdout.includes(`${text}\n`));
+export const zeile = (t, srv, text) => srv.warteBis(t, () => srv.stdout.includes(`${text}\n`));
+
 const rundenGesendet = new WeakMap();
 
 export async function sendeRunde(t, srv) {
@@ -61,8 +57,6 @@ export async function sendeRunde(t, srv) {
   return nummer;
 }
 
-export const rundeFertig = (t, srv, nummer) => zeile(t, srv, `[takt-runde-fertig] ${nummer}`);
-
 export async function laufeRunde(t, srv) {
-  await rundeFertig(t, srv, await sendeRunde(t, srv));
+  await zeile(t, srv, `[takt-runde-fertig] ${await sendeRunde(t, srv)}`);
 }

@@ -8,7 +8,14 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 const WIDERRUF_PFAD = "/api/widerruf";
 export const RUECKGAENGIG_PFAD = "/api/widerruf/rueckgaengig";
 export const UNSERE_ADRESSE = "kontakt@sundartha.com";
-const LINK_ZEILE = /^https:\/\/sundartha\.com\/widerruf\/rueckgaengig#schluessel=(\d+\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/m;
+export const LINK_ZEILE = /^https:\/\/sundartha\.com\/widerruf\/rueckgaengig#schluessel=(\d+\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/m;
+const LINK = /<a\b[^>]*\bhref=["']([^"']*)["'][^>]*>(.*?)<\/a>/gis;
+const STIL = /\bstyle=["']([^"']*)["']/i;
+const SPRACHE = /<html\b[^>]*\blang=["']([^"']*)["']/i;
+const ZEILENWECHSEL = /<\/?(?:address|article|body|br|center|div|footer|h[1-6]|head|header|hr|html|li|main|p|section|table|tbody|td|th|title|tr|ul)\b[^>]*>/gi;
+const ELEMENT = /<[a-z!/][^>]*>/gi;
+const MASKIERT = /&(amp|lt|gt|quot|apos|nbsp|#\d+|#x[\da-f]+);/gi;
+const ZEICHEN = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 const MELDUNG_EINGANG = /^Widerruf (\d+) eingegangen/;
 const MAIL_FRIST_MS = 10_000;
 export const EINGANG_ISO = "2026-12-23T14:10:00Z";
@@ -94,6 +101,35 @@ export function schluesselAus(bestaetigung) {
   const treffer = LINK_ZEILE.exec(bestaetigung.text);
   assert.ok(treffer, `die Eingangsbestätigung enthält keine Zeile mit dem Link zum Rückgängigmachen:\n${bestaetigung.text}`);
   return treffer[1];
+}
+
+const entmaskiert = (text) =>
+  text.replaceAll(MASKIERT, (_, name) => ZEICHEN[name.toLowerCase()] ?? String.fromCodePoint(Number(name.slice(1).replace(/^x/i, "0x"))));
+
+const sichtbar = (html) => entmaskiert(html.replaceAll(ELEMENT, "")).replaceAll(/\s+/g, " ").trim();
+
+export function liesHtml({ html }) {
+  assert.equal(typeof html, "string", "die Eingangsbestätigung hat keine HTML-Fassung");
+  const umbrochen = html.replaceAll(/\s+/g, " ").replaceAll(ZEILENWECHSEL, "\n");
+  const zeilen = umbrochen.split("\n").map(sichtbar);
+  return {
+    zeilen: zeilen.filter(Boolean),
+    sprache: SPRACHE.exec(html)?.[1],
+    links: [...html.matchAll(LINK)].map(([ganz, ziel, beschriftung]) => ({
+      ziel: entmaskiert(ziel),
+      beschriftung: sichtbar(beschriftung),
+      stil: entmaskiert(STIL.exec(ganz.slice(0, ganz.indexOf(">") + 1))?.[1] ?? ""),
+    })),
+    elemente: (html.match(ELEMENT) ?? []).map((element) => element.split(/[\s>]/, 1)[0].toLowerCase()),
+  };
+}
+
+export function pruefeKnopf(bestaetigung, beschriftung) {
+  const ziel = `https://sundartha.com/widerruf/rueckgaengig#schluessel=${schluesselAus(bestaetigung)}`;
+  const knoepfe = liesHtml(bestaetigung)
+    .links.filter((link) => link.ziel.includes("/widerruf/rueckgaengig"))
+    .map(({ ziel: gefunden, beschriftung: gelesen }) => ({ ziel: gefunden, beschriftung: gelesen }));
+  assert.deepEqual(knoepfe, [{ ziel, beschriftung }], "die HTML-Fassung hat genau einen Knopf, er führt zur selben Adresse wie der Link in der Textfassung");
 }
 
 export const betreffRueckgaengig = (nummer) => `Widerruf ${nummer} rückgängig gemacht, Abo nicht beenden, nichts erstatten`;

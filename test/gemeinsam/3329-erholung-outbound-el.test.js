@@ -5,10 +5,11 @@ import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
-import { laufeRunde, sweepTaktAufSignal } from "./sweep-takt-auf-signal.js";
+import { laufeRunde, sweepTaktVonHand } from "./sweep-takt-von-hand.js";
 
 const AUSFALL_CODE = "outbound-el:uebergabe";
-const NACHLAUF_TAKTE = 5;
+const SWEEP_TAKT_MS = 61_000;
+const WEITERE_RUNDEN = 7;
 const TAG_MS = 86_400_000;
 const ZEITGRENZE_MS = 120_000;
 const MARKER_SEIT_S = 600;
@@ -21,10 +22,11 @@ const ALARM_KONSOLE = `outage_alert klasse=${AUSFALL_CODE}`;
 const ALARM_AUDIT = new RegExp(`\\[audit\\] outage_alert[^\\n]*\\nklasse=${AUSFALL_CODE}`);
 
 const SERVER_ENV = Object.freeze({
-  ...sweepTaktAufSignal(),
+  COST_TRUING_SWEEP_INTERVAL_MS: String(SWEEP_TAKT_MS),
   OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: String(TAG_MS),
   OUTAGE_ALERT_WINDOW_MS: String(TAG_MS),
   PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
+  NODE_OPTIONS: sweepTaktVonHand(),
 });
 
 function gebundenerAusgehenderElAnruf(id) {
@@ -78,8 +80,8 @@ test(
     });
     try {
       await laufeRunde(t, srv);
-      await srv.warteBis(t, async () => (await markerIn(srv))?.closedAt != null);
-      for (let nummer = 0; nummer < NACHLAUF_TAKTE; nummer++) await laufeRunde(t, srv);
+      assert.notEqual((await markerIn(srv)).closedAt, null, "der erste Lauf schliesst den Marker");
+      for (let nummer = 0; nummer < WEITERE_RUNDEN; nummer++) await laufeRunde(t, srv);
       assert.equal(zeilenMit(srv.stdout, ENTWARNUNG).length, EINMAL, srv.stdout);
       assert.notEqual((await markerIn(srv)).closedAt, null);
       assert.equal(zeilenMit(srv.stdout, ALARM_KONSOLE).length, NIE, srv.stdout);

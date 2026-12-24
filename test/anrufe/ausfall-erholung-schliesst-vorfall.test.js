@@ -7,7 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { laufeRunde, rundeFertig, sendeRunde, sweepTaktAufSignal } from "../gemeinsam/sweep-takt-auf-signal.js";
+import { laufeRunde, sendeRunde, sweepTaktVonHand, zeile } from "../gemeinsam/sweep-takt-von-hand.js";
 
 const ZEITGRENZE_MS = 120_000;
 const WEITERE_TAKTE = 2;
@@ -67,13 +67,14 @@ function erholterStand({ gemeldet, versucht = true }) {
 
 function umgebung(adresse, ueberlappung = false) {
   return {
+    COST_TRUING_SWEEP_INTERVAL_MS: "61000",
     OUTAGE_ALERT_WINDOW_MS: String(FENSTER_MS),
     PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
     OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: "0",
     PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0",
     INBOUND_OUTAGE_ALERT_WINDOW_MS: "0",
     BETTERSTACK_ALERT_URL: adresse,
-    ...sweepTaktAufSignal({ ueberlappung }),
+    NODE_OPTIONS: sweepTaktVonHand({ ueberlappung }),
   };
 }
 
@@ -228,8 +229,8 @@ test("Marker wird waehrend des Takts von anderer Seite geschlossen: der Takt lae
     await sendeRunde(t, srv);
     await warteBisGeschlossen(t, srv, ZWEITER_GRUND);
     eingang.freigeben();
-    await rundeFertig(t, srv, 1);
-    await rundeFertig(t, srv, 2);
+    await zeile(t, srv, "[takt-runde-fertig] 1");
+    await zeile(t, srv, "[takt-runde-fertig] 2");
     await warteBisGeschlossen(t, srv);
     await laufeWeitereRunden(t, srv);
     assert.ok(!srv.stdout.includes("[outage-watch]"), srv.stdout);
@@ -248,7 +249,7 @@ test("langsamer Eingang haelt die Antwort ueber mehrere Takte fest: genau ein re
     assert.ok(zaehleUebersprungene(srv) >= WEITERE_TAKTE + 1, srv.stdout);
     assert.deepEqual(zuGrund(eingang), [{ id: GRUND, status: "resolved" }]);
     eingang.freigeben();
-    await rundeFertig(t, srv, 1);
+    await zeile(t, srv, "[takt-runde-fertig] 1");
     await warteBisGeschlossen(t, srv);
     await laufeWeitereRunden(t, srv);
     assert.deepEqual(zuGrund(eingang), [{ id: GRUND, status: "resolved" }]);

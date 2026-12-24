@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { loescheWecker, stelleEchtenWecker } from "../utils/zeitquelle.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
 const GUELTIGKEIT_S = 300;
@@ -73,7 +73,7 @@ export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung 
   const fristMs = await zugriffFristMs();
   const frist = { abgelaufen: false };
   const ablauf = Promise.withResolvers();
-  const zeitgeber = stelleWecker(() => {
+  const zeitgeber = stelleEchtenWecker(() => {
     frist.abgelaufen = true;
     ablauf.reject(fristFehler());
   }, fristMs);
