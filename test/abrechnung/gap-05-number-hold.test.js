@@ -18,8 +18,7 @@ test("GAP-05 SOLL: allow_promotion_codes darf nicht bedingungslos gesetzt sein (
         customerId: "cus_1",
         priceId: "price_starter",
         planSlug: "starter",
-        successUrl: "https://agent.test/ok",
-        cancelUrl: "https://agent.test/no",
+        oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
       }),
   );
   assert.notEqual(

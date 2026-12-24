@@ -323,9 +323,6 @@ export function speicherBereiche(speicher) {
     },
     kostenbelege: kostenbelegeBereich(speicher),
     kostenkorrektur: kostenkorrekturBereich(speicher),
-    tts: {
-      platformTtsUsageView: async (nowIso) => speicher.platformTtsUsageView(nowIso),
-    },
     mandant: {
       tenantContext: async (tenantId) => {
         const kunde = await speicher.kundeOderRueckfall(tenantId);

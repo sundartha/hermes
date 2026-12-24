@@ -312,8 +312,8 @@ test("Löschen: ein Lauf am 01.01.2026 löscht den Nachweis vom 31.12.2019 und b
     await hermes.anmelden();
     for (const [abo, angelegt] of [["sub_loeschen_alt", LETZTER_TAG_VOR_DER_FRIST], ["sub_loeschen_frist", ERSTER_TAG_DER_FRIST]]) {
       await hermes.db.query(
-        `INSERT INTO kundenmail (anlass, tenant_id, abo_kennung, sprache, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, empfaenger, betreff, text, versendet_at)
-         VALUES ('vertrag', $1, $2, 'de', $3, $3, $3, $3, $4, 'Vertragsbestätigung', 'Nachweis', $3)`,
+        `INSERT INTO kundenmail (anlass, thema, tenant_id, abo_kennung, sprache, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, empfaenger, betreff, text, versendet_at)
+         VALUES ('vertrag', 'vertrag', $1, $2, 'de', $3, $3, $3, $3, $4, 'Vertragsbestätigung', 'Nachweis', $3)`,
         [KAUF.tenant, abo, angelegt, KAUF.mail],
       );
     }

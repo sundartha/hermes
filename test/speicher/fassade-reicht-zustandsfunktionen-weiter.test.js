@@ -42,7 +42,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "tenantHasLiveNumber",
   "tenantNumbersForErase",
   "tokenCostMicroCents",
-  "ttsQuotaExhausted",
   "zustellbareKlingelAntwort",
 ];
 

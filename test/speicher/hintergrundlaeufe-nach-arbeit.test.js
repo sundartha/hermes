@@ -260,7 +260,6 @@ test("Startprüfung: hat ein Kunde eine Nummer, auch eine freigegebene, ist die 
 const MINUTE_MS = 60_000;
 const STUNDE_MS = 60 * MINUTE_MS;
 const KOSTEN_WARTEZEIT_MS = 2 * MINUTE_MS;
-const KOSTEN_REIFEZEIT_MS = 5 * STUNDE_MS;
 const KOSTEN_FENSTER_MS = 72 * STUNDE_MS;
 const iso = (ms) => new Date(ms).toISOString();
 const T = Date.parse("2026-06-01T12:00:00.000Z");
@@ -268,7 +267,6 @@ const T = Date.parse("2026-06-01T12:00:00.000Z");
 const kostenLaufZu = (jetzt) => ({
   seitIso: iso(jetzt - KOSTEN_FENSTER_MS),
   bisIso: iso(jetzt - KOSTEN_WARTEZEIT_MS),
-  reifBisIso: iso(jetzt - KOSTEN_REIFEZEIT_MS),
 });
 
 const offeneKostenLesen = (welt, jetzt) => imDienst(welt, () => speicher.anrufkosten.offeneAnrufe(kostenLaufZu(jetzt)));
@@ -283,9 +281,9 @@ async function beendeterAnruf(welt, tenantId, endeIso) {
   return call;
 }
 
-const kostenAblegen = (welt, call, geprueft) =>
+const kostenAblegen = (welt, call) =>
   imDienstOhneMessung(welt, () =>
-    speicher.anrufkosten.ablegen({ tenantId: call.tenantId, callId: call.id, elevenlabsMikroUsd: 40, geprueft, telnyxMinuten: 1, telnyxMikroUsd: 900 }),
+    speicher.anrufkosten.ablegen({ tenantId: call.tenantId, callId: call.id, elevenlabsMikroUsd: 40, telnyxMinuten: 1, telnyxMikroUsd: 900 }),
   );
 
 const kiAntwort = (tenantId, callId, nr) => ({
@@ -300,11 +298,11 @@ async function kostenLaeufeAufwaermen(welt, jetzt) {
 
 async function welteMitErledigtenAnrufen(anzahl) {
   const welt = await datenbankWieNachStartAufBestand(anzahl);
-  for (let nr = 0; nr < anzahl; nr += 1) await kostenAblegen(welt, await beendeterAnruf(welt, kunde(nr), iso(T - STUNDE_MS)), true);
+  for (let nr = 0; nr < anzahl; nr += 1) await kostenAblegen(welt, await beendeterAnruf(welt, kunde(nr), iso(T - STUNDE_MS)));
   return welt;
 }
 
-const offen = (zeilen) => zeilen.map((zeile) => [zeile.tenantId, zeile.id, zeile.zeileVorhanden]);
+const offen = (zeilen) => zeilen.map((zeile) => [zeile.tenantId, zeile.id]);
 
 test("Anrufkosten und KI-Kosten: bei 10 und bei 200 Kunden mit je einem erledigten Anruf brauchen beide Läufe gleich viele Abfragen", async (t) => {
   const wenigeWelt = await welteMitErledigtenAnrufen(WENIGE);
@@ -338,21 +336,17 @@ test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und läs
   const A = kunde(2);
   const B = kunde(6);
   const anrufA = await beendeterAnruf(welt, A, iso(T - 10 * MINUTE_MS));
-  const anrufB = await beendeterAnruf(welt, B, iso(T - 2 * STUNDE_MS));
-  await kostenAblegen(welt, anrufB, false);
+  const anrufB = await beendeterAnruf(welt, B, iso(T + 2 * STUNDE_MS));
 
   assert.deepEqual(offen((await offeneKostenLesen(welt, T - 9 * MINUTE_MS)).ergebnis), [], "noch ist keiner fällig");
-  assert.deepEqual(offen((await offeneKostenLesen(welt, T)).ergebnis), [[A, anrufA.id, false]], "A ist fällig, B ist noch nicht reif");
-  const spaeter = T + 3 * STUNDE_MS + MINUTE_MS;
-  assert.deepEqual(
-    offen((await offeneKostenLesen(welt, spaeter)).ergebnis),
-    [[A, anrufA.id, false], [B, anrufB.id, true]],
-    "A ohne Kostenzeile und B mit ungeprüfter Kostenzeile",
-  );
+  assert.deepEqual(offen((await offeneKostenLesen(welt, T)).ergebnis), [[A, anrufA.id]], "A ist fällig, B noch nicht");
+  const spaeter = T + 3 * STUNDE_MS;
+  assert.deepEqual(offen((await offeneKostenLesen(welt, spaeter)).ergebnis), [[A, anrufA.id], [B, anrufB.id]], "beide sind fällig und ohne Kostenzeile");
 
-  await kostenAblegen(welt, anrufA, true);
-  await imDienstOhneMessung(welt, () => speicher.anrufkosten.elevenlabsGeprueft({ tenantId: B, callId: anrufB.id, elevenlabsMikroUsd: 55 }));
-  assert.deepEqual((await offeneKostenLesen(welt, spaeter)).ergebnis, [], "nach Ablegen und Prüfen ist nichts mehr offen");
+  await kostenAblegen(welt, anrufA);
+  assert.deepEqual(offen((await offeneKostenLesen(welt, spaeter)).ergebnis), [[B, anrufB.id]], "A hat seine Kostenzeile und kommt nicht wieder");
+  await kostenAblegen(welt, anrufB);
+  assert.deepEqual((await offeneKostenLesen(welt, spaeter)).ergebnis, [], "nach dem Ablegen ist nichts mehr offen");
   const danach = await offeneKostenLesen(welt, spaeter);
   assert.deepEqual(danach.ergebnis, []);
   assert.equal(danach.abfragen, leer.abfragen, "A und B werden nicht mehr besucht");

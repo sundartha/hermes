@@ -59,12 +59,10 @@ billing.stripeApiBase
 billing.stripeBusinessPriceId
 billing.stripeCustomerRetryDelayMs
 billing.stripeNumberSetupPriceId
+billing.stripePublishableKey
 billing.stripeSecretKey
 billing.stripeStarterPriceId
 billing.stripeWebhookSecret
-billing.ttsCharacterQuota
-billing.ttsCharacterQuotaWarnPercent
-billing.ttsQuotaCycleAnchorDay
 llm.anthropicApiKey
 llm.briefingModel
 llm.briefingTimeoutMs
