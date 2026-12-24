@@ -21,8 +21,8 @@ test("Die Ausnahmeliste nennt genau die Pfade, die Start und Bau nicht lesen", (
   ]);
 });
 
-test("vodafone-agent ignoriert in render.yaml genau die Ausnahmeliste", () => {
-  assert.deepEqual([...dienst("vodafone-agent").buildFilter.ignoredPaths].sort(), [...RENDER_AUSGENOMMENE_PFADE].sort());
+test("Hermes ignoriert in render.yaml genau die Ausnahmeliste", () => {
+  assert.deepEqual([...dienst("Hermes").buildFilter.ignoredPaths].sort(), [...RENDER_AUSGENOMMENE_PFADE].sort());
 });
 
 test("hermes-web behält den Pfadfilter auf apps/web und nimmt dort die Tests aus", () => {

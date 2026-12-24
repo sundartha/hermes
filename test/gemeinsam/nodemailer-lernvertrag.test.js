@@ -105,3 +105,18 @@ for (const [port, erwartet] of [
     assert.equal(opts.requireTLS, erwartet.requireTLS);
   });
 }
+
+for (const { fall, inhalt } of [
+  { fall: "mit HTML-Fassung: Text und HTML gehen beide raus", inhalt: { text: "Hallo", html: "<p>Hallo</p>" } },
+  { fall: "ohne HTML-Fassung: das Feld für HTML fehlt ganz", inhalt: { text: "Hallo" } },
+]) {
+  test(`SMTP-Mail ${fall}`, async () => {
+    const verschickt = [];
+    const _nodemailer = { createTransport: () => ({ sendMail: async (mail) => verschickt.push(mail) }) };
+    const umschlag = { to: "empfaenger@sundartha.example", subject: "s" };
+
+    await makeSmtpMailer(smtpConfig(587), { _nodemailer }).sendMail({ ...umschlag, ...inhalt });
+
+    assert.deepEqual(verschickt, [{ from: "absender@sundartha.example", ...umschlag, ...inhalt }]);
+  });
+}
