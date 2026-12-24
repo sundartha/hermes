@@ -486,8 +486,10 @@ async function pruefeFehlersatz(srv, t, { callId, quelle }) {
   const zeilenVorher = (await storeCall(srv, callId)).transkriptZeilen;
   const ergebnis = await rueckfallMitLog(srv, t, { callId, quelle, entscheidung: RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ });
   assert.equal(ergebnis.text, fehlersatzTexml());
-  const anrufe = await anrufeSobald(srv, t, (zeilen) => Boolean(zeilen.find((zeile) => zeile.id === callId)?.elFallbackAt));
+  const vermerkt = (zeile) => Boolean(zeile?.elFallbackAt) && zeile.failureReason === INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT;
+  const anrufe = await anrufeSobald(srv, t, (zeilen) => vermerkt(zeilen.find((zeile) => zeile.id === callId)));
   const call = anrufe.find((zeile) => zeile.id === callId);
+  assert.ok(call.elFallbackAt);
   assert.equal(call.failureReason, INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT);
   assert.equal(call.transkriptZeilen, zeilenVorher);
   return ergebnis;
