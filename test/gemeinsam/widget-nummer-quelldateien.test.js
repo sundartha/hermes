@@ -219,6 +219,8 @@ function ausgelieferteKarte(nummer) {
     platz: Object.assign(knoten(), { dataset: groesse === undefined ? {} : { wingSize: groesse } }),
     fluegel: knoten(),
     bild: Object.assign(knoten("img"), { src: "data:image/png;base64,fluegel" }),
+    hinweis: knoten("div"),
+    stand: knoten("p"),
   };
   const auswahl = {
     '[data-mcp="number"]': teile.quelle,
@@ -226,6 +228,8 @@ function ausgelieferteKarte(nummer) {
     "[data-wing-canvas]": teile.platz,
     ".wing": teile.fluegel,
     ".wing img": teile.bild,
+    ".hinweis": teile.hinweis,
+    '[data-mcp="numberStatusText"]': teile.stand,
   };
   const beschriftungen = [...new Set([...html.matchAll(/data-i18n="([^"]+)"/g)].map(([, schluessel]) => schluessel))].map(beschriftungsknoten);
   const hoerer = [];

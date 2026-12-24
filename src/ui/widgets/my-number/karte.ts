@@ -1,6 +1,7 @@
 interface Knoten {
   textContent: string | null;
   readonly firstChild: object | null;
+  readonly classList: { toggle(name: string, an: boolean): unknown };
   readonly style: { animationDelay: string };
   setAttribute(name: string, wert: string): void;
   appendChild(kind: Knoten): unknown;
@@ -68,5 +69,20 @@ export function nummerZeigen(dokument: Dokument, Beobachtung: Beobachter): void 
     });
   }
   new Beobachtung(zeige).observe(quelle, TEXTAENDERUNG);
+  zeige();
+}
+
+export function hinweisZeigen(dokument: Dokument, Beobachtung: Beobachter): void {
+  const nummer = element(dokument, '[data-mcp="number"]');
+  const stand = element(dokument, '[data-mcp="numberStatusText"]');
+  const hinweis = element(dokument, ".hinweis");
+  function zeige(): void {
+    const hatNummer = String(nummer.textContent).trim() !== KEINE_NUMMER && String(nummer.textContent).trim() !== "";
+    const hatStand = String(stand.textContent).trim() !== "";
+    hinweis.classList.toggle("satz", hatNummer);
+    hinweis.classList.toggle("stand", !hatNummer && hatStand);
+  }
+  new Beobachtung(zeige).observe(nummer, TEXTAENDERUNG);
+  new Beobachtung(zeige).observe(stand, TEXTAENDERUNG);
   zeige();
 }
