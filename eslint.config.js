@@ -105,7 +105,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     name: "kein-anrufzeit-gate",
     nurIn: [
       "src/billing/cancellation-mail.ts",
-      "src/claude.js",
+      "src/elevenlabs/claude.js",
       "src/elevenlabs/inbound-initiation.ts",
       "src/elevenlabs/nanp-area-codes.ts",
       "src/elevenlabs/outbound.js",
@@ -134,9 +134,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "anthropic-vokabular",
-    nurIn: ["src/llm/adapters/anthropic.ts", "src/llm/adapters/deepseek.ts"],
+    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/deepseek.ts"],
     meldung:
-      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/llm/adapters/anthropic.ts oder deepseek.ts über den Adapter-Eingang auf.",
+      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder deepseek.ts über den Adapter-Eingang auf.",
   },
   {
     name: "keine-aufnahme",
@@ -324,7 +324,6 @@ const hermesBloecke = [
       ...["src/elevenlabs", "src/telephony", "src/routes", "src/mcp/routen", "src/kundenkonto/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
       "src/kundenkonto/request-tenant.js",
-      `src/llm/gegenseiten-urteil.${ENDUNGEN}`,
     ],
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
@@ -841,7 +840,6 @@ export default [
       `src/begriffe/**/*.${ENDUNGEN}`,
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
       `src/nummern/provisioning-geo.${ENDUNGEN}`,
-      `src/llm/gegenseiten-urteil.${ENDUNGEN}`,
     ],
     ignores: UHR_BESTAND,
     rules: {

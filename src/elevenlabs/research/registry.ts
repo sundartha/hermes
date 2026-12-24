@@ -1,7 +1,7 @@
 import { anthropicWebSearch } from "./adapters/anthropic-web-search.ts";
 import { exaSearch } from "./adapters/exa-search.js";
-import { config } from "../config.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { config } from "../../config.ts";
+import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 
 interface LookupAnruf {
   status?: unknown;

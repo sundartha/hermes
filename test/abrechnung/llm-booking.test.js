@@ -31,7 +31,7 @@ const [, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createLlmProvider }] 
     () => import("../../src/config.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/billing/eingang.ts"),
-    () => import("../../src/llm/registry.ts"),
+    () => import("../../src/elevenlabs/llm/registry.ts"),
   );
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 for (const id of [TENANT_CONTRACT, TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {

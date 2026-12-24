@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../../src/config.ts";
-import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
+import { activeLlmErrors, createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
 import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { MODEL_PRICE_RATE_FIELDS } from "../../src/begriffe/abrechnung.ts";
 import { makeConfigOverrides } from "../helpers.js";

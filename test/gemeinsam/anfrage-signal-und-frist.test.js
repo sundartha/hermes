@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { createLlmProvider } from "../../src/llm/registry.ts";
-import { inCallSearchProvider } from "../../src/research/registry.ts";
+import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { inCallSearchProvider } from "../../src/elevenlabs/research/registry.ts";
 import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { makeConfigOverrides, withFetch } from "../helpers.js";
 import { mitKurzerFrist } from "./kurze-antwortfrist.mjs";
