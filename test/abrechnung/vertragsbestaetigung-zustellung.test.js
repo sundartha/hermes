@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { KAUF, aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { KAUF, VORFALL_ADRESSE, aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
@@ -150,6 +150,40 @@ test("Alarm: ist eine freigegebene Bestätigung 60 Minuten nach der Freigabe nic
     }
     assert.equal(vertragsAlarme(hermes).length, 1, "weitere Läufe lösen keinen zweiten Alarm aus");
     assert.equal(hermes.mailsAnKunden().length, 0, "Testaufbau: der Versand ist die ganze Zeit gescheitert");
+  });
+});
+
+test("Better Stack: der Alarm zur nicht zugestellten Vertragsbestätigung kommt als genau ein Vorfall mit Kennung kundenmail:<Zeit>:<Hash>, Status alert und Zeile und Mandant im Text an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  protokollMitschreiben(t);
+  uhrAnhalten();
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    hermes.anbieter.brevoScheitert(...Array.from({ length: 40 }, () => "serverfehler"));
+    const { id } = await bezahltGekauft(hermes);
+    await hermes.erste.lauf("kundenmail");
+    vorstellen(KURZ_VOR_DEM_ALARM_MS);
+    await hermes.erste.lauf("kundenmail");
+    assert.equal(hermes.anbieter.vorfaelle.length, 0, "59 Minuten nach der Freigabe geht noch kein Vorfall an Better Stack");
+
+    vorstellen(UEBER_DIE_STUNDE_MS);
+    const alarmZeit = new Date(jetztMs()).toISOString();
+    await hermes.erste.lauf("kundenmail");
+    assert.equal(hermes.anbieter.vorfaelle.length, 1, `nach mehr als 60 Minuten geht genau ein Vorfall an Better Stack: ${JSON.stringify(hermes.anbieter.vorfaelle)}`);
+    const [{ adresse, koerper }] = hermes.anbieter.vorfaelle;
+    assert.equal(adresse, VORFALL_ADRESSE, "der Vorfall geht an die konfigurierte Better-Stack-Adresse");
+    assert.deepEqual(Object.keys(koerper).sort(), ["incident", "text"], `der Körper hat das Better-Stack-Format: ${JSON.stringify(koerper)}`);
+    assert.equal(koerper.incident.status, "alert", "der Vorfall wird als Alarm gemeldet");
+    const kennung = new RegExp(`^kundenmail:${alarmZeit.replaceAll(".", "\\.")}:[0-9a-f]{8}$`);
+    assert.match(String(koerper.incident.id), kennung, "die Kennung beginnt mit kundenmail: und trägt die Zeit des Alarms und einen Hash");
+    assert.ok(String(koerper.text).startsWith(ALARM_PREFIX), `der Text beginnt mit dem Betreff der Vertragsbestätigung: ${koerper.text}`);
+    assert.ok(String(koerper.text).includes(`id=${id}`), `der Text nennt die Zeile: ${koerper.text}`);
+    assert.ok(String(koerper.text).includes(`tenant=${KAUF.tenant}`), `der Text nennt den Mandanten: ${koerper.text}`);
+    assert.ok(!String(koerper.text).includes(KAUF.mail), "der Vorfall nennt die Empfängeradresse nicht");
+
+    for (let lauf = 0; lauf < 3; lauf += 1) {
+      vorstellen(NACH_DER_RESERVIERUNG_MS);
+      await hermes.erste.lauf("kundenmail");
+    }
+    assert.equal(hermes.anbieter.vorfaelle.length, 1, "weitere Läufe schicken keinen zweiten Vorfall");
   });
 });
 
