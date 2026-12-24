@@ -226,10 +226,47 @@ function leserAbfrage(db, text, params) {
   });
 }
 
-export function poolAufPglite(db, { exklusiv = true } = {}) {
+function sitzungsSperre() {
+  let frei = Promise.resolve();
+  return async function ausleihen() {
+    const vorgaenger = frei;
+    let freigeben;
+    frei = new Promise((erfuellen) => {
+      freigeben = erfuellen;
+    });
+    await vorgaenger;
+    return freigeben;
+  };
+}
+
+async function inAusleihe(ausleihen, arbeit) {
+  const freigeben = await ausleihen();
+  try {
+    return await arbeit();
+  } finally {
+    freigeben();
+  }
+}
+
+const HINTER_SPERRE = new Set(["query", "exec", "transaction"]);
+
+function zwischenAusleihen(db, ausleihen) {
+  return new Proxy(db, {
+    get(ziel, name) {
+      const wert = Reflect.get(ziel, name, ziel);
+      if (typeof wert !== "function") return wert;
+      if (!HINTER_SPERRE.has(name)) return wert.bind(ziel);
+      return (...argumente) => inAusleihe(ausleihen, () => wert.apply(ziel, argumente));
+    },
+    set(_ziel, name) {
+      throw new Error(`Testaufbau: db ist die eigene Verbindung des Tests, ${String(name)} zu ersetzen erreicht Hermes nicht. Fehler für Hermes über pg.Pool.prototype.connect einspielen.`);
+    },
+  });
+}
+
+export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre() } = {}) {
   const angelegt = [];
   const abfrage = abfrageAn(db);
-  let frei = Promise.resolve();
   pg.Pool = class PglitePool extends EventEmitter {
     waitingCount = 0;
     totalCount = 0;
@@ -242,13 +279,7 @@ export function poolAufPglite(db, { exklusiv = true } = {}) {
 
     async connect() {
       if (!exklusiv) return { query: abfrage, release() {} };
-      const vorgaenger = frei;
-      let freigeben;
-      frei = new Promise((erfuellen) => {
-        freigeben = erfuellen;
-      });
-      await vorgaenger;
-      return { query: abfrage, release: freigeben };
+      return { query: abfrage, release: await ausleihen() };
     }
 
     async end() {}
@@ -403,10 +434,12 @@ async function hermesAufbauen({
   if (anrufstartAbgelehnt) telnyxLehntAnrufstartAb();
   vorspannLehntWahlAb(vorspannWahlAbgelehnt);
   const rechte = { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen, appRolleErstelltRollen };
-  const db = await datenbankOhneSonderrechte(() => store, rechte);
-  poolAufPglite(db);
-  if (clientBruecke) clientAufPglite(db);
-  kennzahlenAufbauen(db, { clientBruecke, ...kennzahlenOptionen });
+  const sitzung = await datenbankOhneSonderrechte(() => store, rechte);
+  const ausleihen = sitzungsSperre();
+  poolAufPglite(sitzung, { ausleihen });
+  if (clientBruecke) clientAufPglite(sitzung);
+  kennzahlenAufbauen(sitzung, { clientBruecke, ...kennzahlenOptionen });
+  const db = zwischenAusleihen(sitzung, ausleihen);
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
   store = await import("../../src/store.js").then(oeffneSpeicherAn);
   await unbelegtenAnrufAnlegen(store, db);
