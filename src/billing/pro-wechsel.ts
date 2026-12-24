@@ -32,7 +32,7 @@ export interface ProVorschau {
   prorationDate: number;
 }
 
-function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel | null {
+export function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel | null {
   const { ergebnis, planSlug, aboKennung, postenKennung, kuendigungVorgemerkt } = stand;
   const preis = priceIdForPlan("business", config);
   const laufenderStarter = ergebnis === KUNDENZUSTAND.AKTIV && planSlug === "starter";
