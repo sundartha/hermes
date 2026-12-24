@@ -17,6 +17,7 @@ const HTTP_UNAUTHORIZED = 401;
 const LAST_BEGRUESSUNGSSATZ = "Ich rufe an, um einen Lasttest durchzuführen.";
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+const INSTANZ_KOPF = "X-Hermes-Instanz";
 const ANRUF_FRIST_MS = 90000;
 const TAKT_S = 0.5;
 const ENDSTATUS = ["completed", "failed", "cancelled", "no_answer", "busy"];
@@ -129,7 +130,7 @@ function werkzeugeGleichzeitig({ ziel, token, name, argumenteListe }) {
   const anfragen = argumenteListe.map((argumente) => anfrageAus(mcpAnfrage({ ziel, token, nachricht: werkzeugNachricht(name, argumente) })));
   return http.batch(anfragen).map((antwort) => {
     const ergebnis = leseWerkzeug(antwort);
-    return { ergebnis, grund: ablehnungsGrund(ergebnis), fehlertext: werkzeugFehlertext(antwort, ergebnis) };
+    return { ergebnis, instanz: antwort.headers[INSTANZ_KOPF], grund: ablehnungsGrund(ergebnis), fehlertext: werkzeugFehlertext(antwort, ergebnis) };
   });
 }
 

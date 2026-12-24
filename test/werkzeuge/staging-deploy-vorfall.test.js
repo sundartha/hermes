@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
+import { GRUEN, ROT, laeuft, workflow } from "../helpers/workflow-ausdruck.js";
+
 const COMMIT = "e".repeat(40);
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const server = [];
@@ -302,14 +304,13 @@ test("Workflow: alarmprobe ist eine Eingabe mit Vorgabe false und der Schritt al
 });
 
 test("Workflow: mit alarmprobe laufen weder die Anrufprobe noch das Beenden offener Probe-Anrufe", () => {
-  assert.match(
-    WORKFLOW,
-    /- name: Anrufprobe \(Kern in scripts\/anruf-probe\)\n {8}if: \$\{\{ \(success\(\) \|\| inputs\.absichtlich_rot\) && \(github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe\) \}\}\n/,
-  );
-  assert.match(
-    WORKFLOW,
-    /- name: Offene Probe-Anrufe beenden\n {8}if: always\(\) && \(github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe\)\n/,
-  );
+  const schritte = workflow("staging.yml").jobs.staging.steps;
+  const kontext = { github: { event_name: "workflow_dispatch" }, inputs: { alarmprobe: true, absichtlich_rot: false } };
+  for (const anfang of ["Anrufprobe", "Offene Probe-Anrufe beenden"]) {
+    const gefunden = schritte.find((eintrag) => String(eintrag.name).startsWith(anfang));
+    assert.ok(gefunden, anfang);
+    for (const status of [GRUEN, ROT]) assert.equal(laeuft(gefunden.if, kontext, status), false, anfang);
+  }
 });
 
 function jobBedingung(name, ereignis, { eingaben, needs = { entscheiden: { outputs: { bauen: "ja" } } } }) {

@@ -125,12 +125,12 @@ test("H7a-6: scheitert der Schreibvorgang auf der Zeile, bleibt der Zaehler unve
   assert.equal((await zeile(db, KUNDE, call.id)).stille, 1);
 });
 
-test("H7a-7: ein Fehler beim Notieren der Abfrage wirft nicht, meldet den Fehler und laesst die Abfrage ungesetzt", async () => {
+test("H7a-7: ein Fehler beim Notieren der Abfrage lehnt ab, der Speicher meldet selbst nichts und laesst die Abfrage ungesetzt", async () => {
   const { db, a } = await zweiInstanzen();
   const call = await angelegt(a);
   await db.exec("ALTER TABLE call RENAME COLUMN consult_polled_at_ms TO consult_polled_at_ms_weg");
-  await ohneLog(() => a.noteConsultPoll(call.id));
-  assert.deepEqual(meldungen, ["[pg] Rueckfrage-Abfrage notieren fehlgeschlagen:"]);
+  await ohneLog(() => assert.rejects(a.noteConsultPoll(call.id)));
+  assert.deepEqual(meldungen, [], "den Fehler protokolliert der Ausloeser, nicht der Speicher");
   await db.exec("ALTER TABLE call RENAME COLUMN consult_polled_at_ms_weg TO consult_polled_at_ms");
   assert.equal((await zeile(db, KUNDE, call.id)).abfrage, 0);
   assert.equal((await a.leseCall(call.id)).consultPolledAtMs, 0, "die abgelehnte Abfrage steht nicht im Anruf, nur die Datenbank zaehlt");
