@@ -14,6 +14,13 @@ export interface KundenmailAuftrag {
   jetzt: Date;
 }
 
+export interface KundenmailFreigabe {
+  anlass: string;
+  aboKennung: string;
+  planSlug: string | null;
+  jetzt: Date;
+}
+
 export interface OffeneKundenmail {
   id: string;
   anlass: string;
@@ -52,6 +59,9 @@ const VORMERKEN_SQL = `INSERT INTO kundenmail
     (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7)
   ON CONFLICT (anlass, abo_kennung) DO NOTHING`;
+const FREIGEBEN_SQL = `UPDATE kundenmail
+  SET freigegeben_at = $3, plan_slug = COALESCE($4, plan_slug)
+  WHERE anlass = $1 AND abo_kennung = $2 AND freigegeben_at IS NULL`;
 const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
   WHERE id = (
     SELECT id FROM kundenmail
@@ -72,6 +82,7 @@ export interface Festgeschrieben {
 
 export interface KundenmailAblage {
   vormerken: (auftrag: KundenmailAuftrag) => Promise<void>;
+  freigeben: (freigabe: KundenmailFreigabe) => Promise<void>;
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Festgeschrieben) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
@@ -99,6 +110,9 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
       const { anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, freigeben, jetzt } = auftrag;
       const werte = [anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, jetzt, freigeben ? jetzt : null];
       await runner.withClient((client) => client.query(VORMERKEN_SQL, werte));
+    },
+    async freigeben({ anlass, aboKennung, planSlug, jetzt }) {
+      await runner.withClient((client) => client.query(FREIGEBEN_SQL, [anlass, aboKennung, jetzt, planSlug]));
     },
     async naechsteOffene(jetzt) {
       const bis = new Date(jetzt.getTime() + RESERVIERUNG_MS);
