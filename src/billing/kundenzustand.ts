@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { normCountry } from "../kundenkonto/geo/resolve.ts";
 import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 
 export { KUNDENZUSTAND };
@@ -35,6 +36,8 @@ const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
 const RECHNUNG_ALS_OBJEKT = z.object({ id: z.string().min(1) }).transform((rechnung) => rechnung.id);
 const RECHNUNG_ODER_LEER = z.union([z.string().min(1), RECHNUNG_ALS_OBJEKT]).nullish();
 const RECHNUNG = RECHNUNG_ODER_LEER.catch(null);
+const KUNDE_MIT_ADRESSE = z.object({ address: z.object({ country: z.string() }).passthrough() }).passthrough();
+const KUNDE = z.union([z.string(), KUNDE_MIT_ADRESSE]).nullish().catch(null);
 const STRIPE_ABO = z
   .object({
     id: z.string().min(1),
@@ -48,6 +51,7 @@ const STRIPE_ABO = z
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
     latest_invoice: RECHNUNG,
+    customer: KUNDE,
   })
   .passthrough();
 
@@ -69,6 +73,7 @@ export interface Kundenzustand {
   paymentMethodId: string | null;
   paymentMethodType: string | null;
   rechnungKennung: string | null;
+  rechnungsland: string | null;
   kennungen: string[];
 }
 
@@ -93,6 +98,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   paymentMethodId: null,
   paymentMethodType: null,
   rechnungKennung: null,
+  rechnungsland: null,
   kennungen,
 });
 
@@ -148,6 +154,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
     rechnungKennung: abo.latest_invoice ?? null,
+    rechnungsland: typeof abo.customer === "object" && abo.customer ? normCountry(abo.customer.address.country) : null,
     kennungen: [abo.id],
   };
 }

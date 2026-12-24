@@ -3,6 +3,7 @@ import { provisionAuditDetail } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
+import { tenantGeoForCountry } from "../kundenkonto/geo/resolve.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
@@ -40,6 +41,7 @@ type Store = {
   aboGelesen: (tenant: string) => Promise<Gelesen>;
   ensureTenant: (tenant: string) => Promise<boolean>;
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
+  setTenantGeo: (tenant: string, geo: ReturnType<typeof tenantGeoForCountry>) => Promise<unknown>;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
   kundenmailVerwerfen: (verwurf: { thema: string; aboKennung: string; jetzt: Date }) => Promise<unknown>;
@@ -314,6 +316,9 @@ async function zahlungsproblemVormerken(
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
+  if (zustand.aboKennung !== davor.subscriptionId && zustand.rechnungsland) {
+    await auftrag.deps.store.setTenantGeo(auftrag.tenant, tenantGeoForCountry(zustand.rechnungsland));
+  }
   await kuendigungNachfuehren(auftrag, zustand, davor);
   if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
   await vertragFreigeben(auftrag, zustand);

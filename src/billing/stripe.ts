@@ -77,7 +77,6 @@ const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
 const AUTOMATIC_TAX_ENABLED = "true";
 const BILLING_ADDRESS_REQUIRED = "required";
-const BILLING_ADDRESS_AUTO = "auto";
 const CUSTOMER_UPDATE_AUTO = "auto";
 const TAX_ID_COLLECTION_ENABLED = "true";
 
@@ -280,7 +279,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
-      billing_address_collection: oberflaeche.art === "elements" ? BILLING_ADDRESS_AUTO : BILLING_ADDRESS_REQUIRED,
+      billing_address_collection: BILLING_ADDRESS_REQUIRED,
       "customer_update[address]": CUSTOMER_UPDATE_AUTO,
       "customer_update[name]": CUSTOMER_UPDATE_AUTO,
       "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
@@ -399,7 +398,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
-    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method`;
+    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method&expand[]=data.customer`;
     const json = await stripeJson("listCustomerSubscriptions", `${SUBSCRIPTIONS_PATH}?${abfrage}`);
     if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);
