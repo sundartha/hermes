@@ -23,8 +23,6 @@ const MANDANTENBEREICHE = Object.freeze({
 
 const KALENDERTABELLE = { tabelle: "calendar_event", konflikt: "id", spalten: { start: "starts_at", end: "ends_at" } };
 
-const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "usage", "callCostEvidence", "reservations"]);
-
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
 
 function spaltenWert(typ, wert) {
@@ -239,11 +237,10 @@ const KUNDEN_SQL = "SELECT id, status FROM tenant ORDER BY id";
 async function bestandAus(abzug) {
   const runner = { withClient: (fn) => fn(ohneEigeneTransaktionen(abzug)) };
   const speicher = makePgStore(runner, { prepareSchema: async () => {} });
-  const zustand = await speicher.init();
+  await speicher.init();
   const kunden = (await abzug.query(KUNDEN_SQL)).rows;
   const calls = [];
   for (const mandant of kunden) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
-  await speicher.drainFlushes();
   const actionItems = await leseAufgaben(abzug);
   const notifications = await leseMeldungen(abzug);
   await ergaenzeFristAbfrage(abzug, calls);
@@ -254,11 +251,11 @@ async function bestandAus(abzug) {
   const bilder = await Promise.all(kunden.map(({ id }) => speicher.nummernbildVon(id)));
   const numbers = bilder.flatMap((bild) => bild.numbers);
   const provisioningJobs = bilder.flatMap((bild) => bild.provisioningJobs);
-  const gelesen = Object.entries({ ...zustand, tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
-  gelesen.push(["calendar", await leseKalender(speicher, kunden)]);
-  gelesen.push(["usage", await leseVerbrauch(speicher, kunden)]);
-  gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);
-  return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
+  const calendar = await leseKalender(speicher, kunden);
+  const usage = await leseVerbrauch(speicher, kunden);
+  const callCostEvidence = await leseKostenbelege(abzug);
+  const bestand = { tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts, calendar, usage, callCostEvidence };
+  return JSON.parse(JSON.stringify(bestand));
 }
 
 export function leseBestand(db) {
