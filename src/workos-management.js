@@ -17,5 +17,17 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
       if (!response.ok) throw new Error(`workos_management userExists HTTP ${response.status}`);
       return true;
     },
+
+    async deleteUser(subject) {
+      if (!config.auth.workosManagementApiKey) throw new Error("workos_management deleteUser: kein Management-Schluessel");
+      const response = await _fetch(`${usersEndpoint}/${encodeURIComponent(subject)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${config.auth.workosManagementApiKey}` },
+        signal: fristSignal(NUTZER_PRUEFEN_FRIST_MS),
+        fristMs: NUTZER_PRUEFEN_FRIST_MS,
+      });
+      if (response.status === HTTP_NOT_FOUND) return;
+      if (!response.ok) throw new Error(`workos_management deleteUser HTTP ${response.status}`);
+    },
   };
 }
