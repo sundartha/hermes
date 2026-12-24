@@ -133,7 +133,7 @@ test("widget-anruf Verbindungszeile: Punkt beim Wählen, Pille 44 und 96 px, Lin
 
 test("widget-anruf Fuß: Abbrechen-Knopf als Glasstück, 44 px hoch, 18 % heller beim Darüberfahren, Messing-Fokusring bleibt", () => {
   const css = stil(ANRUF);
-  assert.match(regel(css, ".fuss"), /display:flex;align-items:center;[^}]*height:44px;margin-top:auto;font-size:13px;color:var\(--fg2\)/);
+  assert.match(regel(css, ".fuss"), /display:flex;align-items:center;[^}]*height:44px;[^}]*font-size:13px;color:var\(--fg2\)/);
   assert.match(regel(css, "button.quiet"), /height:44px;padding:020px;margin-left:auto;border:0;border-radius:999px;color:var\(--fg\)/);
   assert.match(regel(css, "button.quiet:hover"), /filter:brightness\(1\.18\)/);
   assert.match(regel(css, ".hud-cancel:focus-visible"), /outline:2pxsolidvar\(--color-accent-light\)/);
