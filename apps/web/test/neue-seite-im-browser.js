@@ -11,6 +11,7 @@ const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const VIOLATIONS = "__cspVerstoesse";
+const KEY_CODES = Object.freeze({ Tab: 9, ArrowLeft: 37 });
 
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -109,7 +110,7 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
-function pageTools(send, sessionId) {
+function pageTools(send, sessionId, { javaScript }) {
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
     if (result.exceptionDetails) {
@@ -129,10 +130,37 @@ function pageTools(send, sessionId) {
 
   async function settle() {
     await until("Seite geladen", `document.readyState === "complete"`);
+    if (!javaScript) {
+      await until("Schriften geladen und Übergänge beendet", `document.fonts.status === "loaded" && document.getAnimations().every((each) => each.playState !== "running")`);
+      return;
+    }
     await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
   return { evaluate, until, settle };
+}
+
+function inputTools(send, sessionId) {
+  async function press(key) {
+    const event = { key, code: key, windowsVirtualKeyCode: KEY_CODES[key] };
+    await send("Input.dispatchKeyEvent", { ...event, type: "keyDown" }, sessionId);
+    await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" }, sessionId);
+  }
+
+  async function clickAt(left, top) {
+    const event = { "x": left, "y": top, button: "left", clickCount: 1 };
+    await send("Input.dispatchMouseEvent", { ...event, type: "mousePressed" }, sessionId);
+    await send("Input.dispatchMouseEvent", { ...event, type: "mouseReleased" }, sessionId);
+  }
+
+  async function readAloud(expression) {
+    const { result } = await send("Runtime.evaluate", { expression }, sessionId);
+    if (!result.objectId) throw new Error(`Kein Element für den Vorlesebaum: ${expression}`);
+    const { nodes } = await send("Accessibility.queryAXTree", { objectId: result.objectId }, sessionId);
+    return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
+  }
+
+  return { press, clickAt, readAloud };
 }
 
 export async function startBrowser(chrome, origin) {
@@ -147,7 +175,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US" }) {
+  async function openTab({ width, height, browserLanguage = "en-US", javaScript = true }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -180,8 +208,11 @@ export async function startBrowser(chrome, origin) {
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
+    await send("Emulation.setScrollbarsHidden", { hidden: true }, sessionId);
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+    if (!javaScript) await send("Emulation.setScriptExecutionDisabled", { value: true }, sessionId);
 
-    const { evaluate, until, settle } = pageTools(send, sessionId);
+    const { evaluate, until, settle } = pageTools(send, sessionId, { javaScript });
 
     async function waitForLoad(before) {
       const end = Date.now() + DEADLINE_MS;
@@ -198,6 +229,7 @@ export async function startBrowser(chrome, origin) {
       evaluate,
       until,
       settle,
+      ...inputTools(send, sessionId),
       async open(path) {
         const before = loads;
         await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
