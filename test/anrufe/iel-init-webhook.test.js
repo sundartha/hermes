@@ -263,7 +263,7 @@ test("IEL-B6-5: Tenant ohne Listeneintrag -> 200 und Bindung", async () => {
   }
 });
 
-test("IEL-B6-6a: Treffer -> 200, Variablenmenge = Vorlage, Inbound-Leerwerte, kein Werkzeug-Token", async () => {
+test("IEL-B6-6a: Treffer -> 200, Variablenmenge = Vorlage, Inbound-Leerwerte, keine Rueckfrage", async () => {
   const ergebnis = await einzelFall();
   assert.equal(ergebnis.status, HTTP_OK);
   const antwort = JSON.parse(ergebnis.text);
@@ -271,10 +271,9 @@ test("IEL-B6-6a: Treffer -> 200, Variablenmenge = Vorlage, Inbound-Leerwerte, ke
   assert.equal(antwort.type, INITIATION_RESPONSE_TYPE);
   assert.equal(Object.keys(variablen).length, ERWARTETE_VARIABLEN);
   assert.deepEqual(Object.keys(variablen).sort(), [...templatePlaceholderNames(), "opening_line"].sort());
-  for (const leer of ["tenant_token", "voicemail_line", "callee", "objective", "opening_line", "eroeffnung", "call_limit_s"])
+  for (const leer of ["voicemail_line", "callee", "objective", "opening_line", "eroeffnung", "call_limit_s"])
     assert.equal(variablen[leer], "", leer);
   assert.equal(variablen.consult_available, GATE_UNAVAILABLE);
-  assert.equal(variablen.lookup_available, GATE_UNAVAILABLE);
   assert.ok(variablen.inbound_situation.includes(OWNER_NAME));
   assert.ok(!variablen.inbound_situation.includes("{{"));
 });

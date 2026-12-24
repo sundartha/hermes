@@ -15,6 +15,7 @@ import {
 import { begruessungAus } from "../i18n/eroeffnung.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
+import { tenantToolToken } from "./tenant-tool-token.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
 import { KLAMMER_IM_SPRECHTEXT, klammerOhneTags } from "./sprechtext.ts";
 
@@ -39,13 +40,21 @@ interface Anruf extends Pick<LocaleAnruf, "language"> {
   id: string;
   tenantId: string;
   callerIsOwner?: unknown;
+  status?: unknown;
+}
+
+interface Werkzeugkonfiguration {
+  voice?: { elevenLabsToolToken?: unknown };
 }
 
 interface Eroeffnungsauftrag {
   kunde: Kundenstand;
-  config?: unknown;
+  config?: Werkzeugkonfiguration | undefined;
   call: Anruf;
 }
+
+type Recherchetor = (call: Anruf) => boolean;
+const OHNE_RECHERCHETOR: Recherchetor = () => false;
 
 type Textpaket = ReturnType<typeof inboundElLocaleOf>["gespraechTexte"];
 
@@ -128,10 +137,14 @@ function inboundDynamicVariables({
   owner,
   time,
   situation,
+  lookupAllowed,
+  tenantToken,
 }: {
   owner: string;
   time: ReturnType<typeof callTimeContext>;
   situation: string;
+  lookupAllowed: boolean;
+  tenantToken: string;
 }) {
   return {
     ...dynamicVariables({
@@ -141,8 +154,8 @@ function inboundDynamicVariables({
       openingLine: "",
       time,
       consultAllowed: false,
-      lookupAllowed: false,
-      tenantToken: KEIN_TOKEN,
+      lookupAllowed,
+      tenantToken,
     }),
     voicemail_line: "",
     inbound_situation: situation,
@@ -221,7 +234,8 @@ export function buildInitiationResponse({
   config,
   call,
   jetzt,
-}: Eroeffnungsauftrag & { jetzt: () => Date }): Antwort {
+  lookupAvailableFor = OHNE_RECHERCHETOR,
+}: Eroeffnungsauftrag & { jetzt: () => Date; lookupAvailableFor?: Recherchetor }): Antwort {
   const eroeffnung = inboundEroeffnungFuer({ kunde, config, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
@@ -237,6 +251,8 @@ export function buildInitiationResponse({
       owner,
       time,
       situation: inboundSituationFuer({ variante, owner, fremdEroeffnung: fremd }),
+      lookupAllowed: lookupAvailableFor(call),
+      tenantToken: tenantToolToken({ secret: config?.voice?.elevenLabsToolToken, tenantId: call.tenantId }),
     }),
     conversation_config_override: eroeffnung.override,
   };
