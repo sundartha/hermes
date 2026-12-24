@@ -5,7 +5,7 @@ import { RUECKFALL_SPRACHE } from "../../i18n/sprache.ts";
 import { normNum } from "../../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../../begriffe/anrufe.ts";
 import { say as sayD, hangup as hangupD, type VoiceProfile } from "../../begriffe/directives.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
@@ -351,8 +351,6 @@ function sendKostendeckeAbweisung(
   const ansage = sayD(locale.budgetExhaustedHangup, locale.voiceProfile);
   res.type("text/xml").send(render([ansage, hangupD()], provider));
 }
-
-const MINUTEN_LESEN_FRIST_MS = 3000;
 
 async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): Promise<number> {
   const sperre = await store.mandantSperreGelesen(tenantId);

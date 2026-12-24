@@ -13,6 +13,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PREIS_JE_TARIF, stripeAbo } from "./abo-abgleich-mit-liste.js";
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
 export const KAUF = Object.freeze({
   sub: "vertrag-kauf-kunde",
@@ -37,8 +38,10 @@ const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
+const HTTP_SERVERFEHLER = 500;
+const BREVO_DOPPELSCHUTZ_MS = 15 * 60 * 1000;
 const ZEILEN_SQL =
-  "SELECT anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
+  "SELECT id, anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, anbieter_kennung, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
 
 let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, makePgStoreMitSperre, warteBis, withStripeStub;
 
@@ -95,29 +98,70 @@ function stripeListe(stand, ziel) {
   return ziel.searchParams.get("customer") === KAUF.stripeKunde ? stand.abos : [];
 }
 
+const BREVO_STOERUNGEN = Object.freeze({
+  serverfehler: () => Response.json({ code: "internal_error" }, { status: HTTP_SERVERFEHLER }),
+  zeitueberschreitung: () => {
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  },
+});
+
+function brevoAntwort(stand, koerper, aenderungen) {
+  const schluessel = koerper.headers?.IdempotencyKey ?? null;
+  stand.brevoAnfragen.push({ schluessel, zeitMs: jetztMs(), to: koerper.to.map((eintrag) => eintrag.email) });
+  const stoerung = stand.brevoStoerungen.shift();
+  if (stoerung) return BREVO_STOERUNGEN[stoerung]();
+  const angenommen = schluessel ? stand.brevoAngenommen.get(schluessel) : null;
+  if (angenommen && jetztMs() - angenommen.zeitMs < BREVO_DOPPELSCHUTZ_MS) {
+    return Response.json({ messageId: angenommen.messageId }, { status: HTTP_CREATED });
+  }
+  const messageId = `<${crypto.randomUUID()}@smtp-relay.mailin.fr>`;
+  if (schluessel) stand.brevoAngenommen.set(schluessel, { messageId, zeitMs: jetztMs() });
+  stand.mails.push({ to: koerper.to.map((eintrag) => eintrag.email), subject: koerper.subject, text: koerper.textContent, messageId });
+  aenderungen.emit("aenderung", "mail");
+  return Response.json({ messageId }, { status: HTTP_CREATED });
+}
+
 function anbieterAttrappe(abos, aenderungen) {
-  const stand = { abos, mails: [], ereignisse: [] };
+  const stand = { abos, mails: [], ereignisse: [], brevoAnfragen: [], brevoStoerungen: [], brevoAngenommen: new Map() };
+  stand.brevoScheitert = (...arten) => {
+    for (const art of arten) assert.ok(BREVO_STOERUNGEN[art], `Testaufbau: unbekannte Störung ${art}`);
+    stand.brevoStoerungen.push(...arten);
+  };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
-    if (ziel.origin === BREVO_BASIS) {
-      const koerper = JSON.parse(optionen.body);
-      stand.mails.push({ to: koerper.to.map((eintrag) => eintrag.email), subject: koerper.subject, text: koerper.textContent });
-      aenderungen.emit("aenderung", "mail");
-      return Response.json({}, { status: HTTP_CREATED });
-    }
+    if (ziel.origin === BREVO_BASIS) return brevoAntwort(stand, JSON.parse(optionen.body), aenderungen);
     const liste = ziel.origin === STRIPE_BASIS && methode === "GET" ? stripeListe(stand, ziel) : null;
     return liste ? Response.json({ object: "list", data: liste, has_more: false }) : Response.json({}, { status: HTTP_NICHT_DA });
   };
   return stand;
 }
 
-function beobachteterRunner(runner, aenderungen) {
+function gestoerterClient(client, stoerungen) {
+  return new Proxy(client, {
+    get(ziel, name) {
+      if (name === "query") {
+        return (sql, ...weiteres) => {
+          const treffer = stoerungen.findIndex((muster) => muster.test(String(sql)));
+          if (treffer >= 0) {
+            stoerungen.splice(treffer, 1);
+            return Promise.reject(new Error("Absturz beim Schreiben in die Datenbank"));
+          }
+          return ziel.query(sql, ...weiteres);
+        };
+      }
+      const wert = Reflect.get(ziel, name);
+      return typeof wert === "function" ? wert.bind(ziel) : wert;
+    },
+  });
+}
+
+function beobachteterRunner(runner, aenderungen, stoerungen = []) {
   return {
     ...runner,
     withClient: async (fn) => {
       try {
-        return await runner.withClient(fn);
+        return await runner.withClient((client) => fn(stoerungen.length ? gestoerterClient(client, stoerungen) : client));
       } finally {
         aenderungen.emit("aenderung", "datenbank");
       }
@@ -165,11 +209,13 @@ function aufzeichnenderZeitplan() {
   return { plaene, plane: async (name, intervallMs, lauf) => void plaene.set(name, { intervallMs, ...lauf }) };
 }
 
-async function hermesStarten(t, { store, runner }, { aenderungen, zeitplan, provisioniert }) {
+async function hermesStarten(t, { store, runner }, { aenderungen, zeitplan, provisioniert, alarme = [], stoerungen = [] }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   const { zeitplaeneAnmelden } = await wireWebLogin({
-    sendeAlarm: () => {},
+    sendeAlarm: async (alarm) => {
+      alarme.push(alarm);
+    },
     app,
     config,
     store,
@@ -178,7 +224,7 @@ async function hermesStarten(t, { store, runner }, { aenderungen, zeitplan, prov
       provisioniert.push(tenant);
       return { ok: true, wert: { reason: "queued" } };
     },
-    createPortalRunner: () => beobachteterRunner(runner, aenderungen),
+    createPortalRunner: () => beobachteterRunner(runner, aenderungen, stoerungen),
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
@@ -193,8 +239,7 @@ async function hermesStarten(t, { store, runner }, { aenderungen, zeitplan, prov
 
 async function signiertSenden(basis, ereignis) {
   const rumpf = JSON.stringify(ereignis);
-  const { headers } = await request("GET", `${basis}/`);
-  const zeit = Math.floor(Date.parse(headers.date) / MS_PER_S);
+  const zeit = Math.floor(jetztMs() / MS_PER_S);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const ziel = new URL(`${basis}${WEBHOOK_PFAD}`);
   const kopf = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), "Stripe-Signature": `t=${zeit},v1=${mac}` };
@@ -210,14 +255,17 @@ async function signiertSenden(basis, ereignis) {
 
 function instanzSteuerung(t, hermes, zeitplan) {
   let angemeldet = null;
-  const lauf = async (name) => {
+  const anmelden = async () => {
     angemeldet ??= hermes.zeitplaeneAnmelden();
     await angemeldet;
+  };
+  const lauf = async (name) => {
+    await anmelden();
     const plan = zeitplan.plaene.get(name);
     assert.ok(plan, `der Zeitplan ${name} ist angemeldet; angemeldet sind: ${[...zeitplan.plaene.keys()].join(", ")}`);
     await plan.lauf();
   };
-  return { basis: hermes.basis, lauf, sende: (ereignis) => signiertSenden(hermes.basis, ereignis) };
+  return { basis: hermes.basis, anmelden, lauf, sende: (ereignis) => signiertSenden(hermes.basis, ereignis) };
 }
 
 async function zweiteInstanzStarten(t, pg, { aenderungen, provisioniert }) {
@@ -238,8 +286,34 @@ async function kehreZurueck(basis, cookie, plan = "starter") {
   return { status: antwort.status, ziel: antwort.location };
 }
 
-export async function mitHermes(t, { abos, laufendesAbo = null, zweiteInstanz = false }, ablauf) {
+function mailversandAbschalten() {
+  const vorher = { brevoApiKey: config.mail.brevoApiKey, smtpHost: config.mail.smtpHost };
+  Object.assign(config.mail, { brevoApiKey: "", smtpHost: "" });
+  return () => Object.assign(config.mail, vorher);
+}
+
+async function kontoAdresseEntfernen(db) {
+  const { rows } = await db.query("SELECT sub, email, tenant_id, role FROM account WHERE tenant_id = $1", [KAUF.tenant]);
+  assert.ok(rows.length > 0, "Testaufbau: der Mandant hat ein Konto");
+  await db.query("DELETE FROM account WHERE tenant_id = $1", [KAUF.tenant]);
+  return async () => {
+    for (const { sub, email, tenant_id: tenant, role } of rows) {
+      await db.query("INSERT INTO account (sub, email, tenant_id, role) VALUES ($1, $2, $3, $4)", [sub, email, tenant, role]);
+    }
+  };
+}
+
+export async function mitHermes(t, { abos, laufendesAbo = null, zweiteInstanz = false, ohneMailversand = false }, ablauf) {
   await laden();
+  const mailversandZurueck = ohneMailversand ? mailversandAbschalten() : () => {};
+  try {
+    await mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz }, ablauf);
+  } finally {
+    mailversandZurueck();
+  }
+}
+
+async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz }, ablauf) {
   const aenderungen = new EventEmitter();
   const anbieter = anbieterAttrappe(abos, aenderungen);
   await withStripeStub(anbieter.fetch, async () => {
@@ -248,7 +322,13 @@ export async function mitHermes(t, { abos, laufendesAbo = null, zweiteInstanz = 
     const { speicher, zustand: absturz } = speicherMitAbsturz(pg.store);
     const zeitplan = aufzeichnenderZeitplan();
     const provisioniert = [];
-    const erste = instanzSteuerung(t, await hermesStarten(t, { store: speicher, runner: pg.runner }, { aenderungen, zeitplan, provisioniert }), zeitplan);
+    const alarme = [];
+    const stoerungen = [];
+    const erste = instanzSteuerung(
+      t,
+      await hermesStarten(t, { store: speicher, runner: pg.runner }, { aenderungen, zeitplan, provisioniert, alarme, stoerungen }),
+      zeitplan,
+    );
     const zweite = zweiteInstanz ? await zweiteInstanzStarten(t, pg, { aenderungen, provisioniert }) : null;
     const zeilen = async () => (await pg.db.query(ZEILEN_SQL, [KAUF.tenant])).rows;
     const freigegebeneVersendet = () =>
@@ -264,7 +344,11 @@ export async function mitHermes(t, { abos, laufendesAbo = null, zweiteInstanz = 
       ...pg,
       anbieter,
       provisioniert,
+      alarme,
       erste,
+      anmelden: () => erste.anmelden(),
+      schreibenScheitertEinmal: (muster) => void stoerungen.push(muster),
+      kontoAdresseEntfernen: () => kontoAdresseEntfernen(pg.db),
       zweite,
       sende: erste.sende,
       kundenmailLauf,

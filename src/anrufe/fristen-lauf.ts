@@ -3,6 +3,7 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { MINUTEN_WACHE_TAKT_MS } from "../begriffe/anrufe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
+import { messeFristenRunde } from "../utils/betriebsmessung.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";
@@ -270,7 +271,7 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    alleRunden({ ...lauf, nachholenTakt: async () => abhaengigkeiten.nachholen?.() })
+    messeFristenRunde(() => alleRunden({ ...lauf, nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
       .catch((fehler: unknown) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
       })
