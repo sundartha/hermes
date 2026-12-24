@@ -42,8 +42,7 @@ test("Stripe-Fristen: antwortet Stripe auf createSubscriptionCheckoutSession nic
       customerId: "cus_1",
       priceId: "price_1",
       planSlug: "starter",
-      successUrl: "https://example.test/ok",
-      cancelUrl: "https://example.test/abbruch",
+      oberflaeche: { art: "seite", successUrl: "https://example.test/ok", cancelUrl: "https://example.test/abbruch" },
     }),
   );
   assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);

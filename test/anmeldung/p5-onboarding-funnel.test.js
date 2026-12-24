@@ -162,7 +162,13 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
       cookie: s.cookie,
     });
     assert.equal(res.status, 200);
-    assert.deepEqual(JSON.parse(res.body), {
+    const { zustimmung, ...lebenszyklus } = JSON.parse(res.body);
+    assert.ok(
+      zustimmung?.text?.startsWith("I expressly request that Sundartha begins providing the service"),
+      `ohne Sprache zeigt der Zahlungsstatus den englischen Widerrufs-Wortlaut, ist aber ${JSON.stringify(zustimmung)}`,
+    );
+    assert.match(zustimmung.fassung, /^[0-9a-f]{16}$/, "der Wortlaut kommt mit seiner Fassung");
+    assert.deepEqual(lebenszyklus, {
       hasCard: false,
       planSlug: null,
       status: "suspended",

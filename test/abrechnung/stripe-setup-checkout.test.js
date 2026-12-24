@@ -63,8 +63,7 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
         customerId: "cus_new1",
         priceId: "price_starter",
         planSlug: "starter",
-        successUrl: "https://agent.test/ok",
-        cancelUrl: "https://agent.test/no",
+        oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
       }),
   );
   assert.ok(captured.url.endsWith("/v1/checkout/sessions"));
@@ -97,8 +96,7 @@ test("createSubscriptionCheckoutSession: Nicht-2xx -> wirft HTTP-Status, OHNE Se
             customerId: "cus_new1",
             priceId: "price_starter",
             planSlug: "starter",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
+            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
           }),
         (err) => {
           assert.match(err.message, /HTTP 402/);
@@ -123,8 +121,7 @@ test("createSubscriptionCheckoutSession: Stripe resource_missing/customer -> Cus
             customerId: "cus_x",
             priceId: "price_starter",
             planSlug: "starter",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
+            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
           }),
         (err) => {
           assert.ok(err instanceof CustomerMissingError);
@@ -147,8 +144,7 @@ test("createSubscriptionCheckoutSession: resource_missing auf einem ANDEREN para
             customerId: "cus_x",
             priceId: "price_gone",
             planSlug: "starter",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
+            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
           }),
         (err) => {
           assert.equal(err instanceof CustomerMissingError, false, "nur code+param=customer heilt");
@@ -211,8 +207,7 @@ test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status
         customerId: "cus_raender",
         priceId: "price_raender",
         planSlug: "starter",
-        successUrl: "https://example.test/ok",
-        cancelUrl: "https://example.test/no",
+        oberflaeche: { art: "seite", successUrl: "https://example.test/ok", cancelUrl: "https://example.test/no" },
       }),
     ),
     (err) => {
@@ -247,8 +242,7 @@ const SITZUNG_ARGUMENTE = {
   customerId: "cus_1",
   priceId: "price_1",
   planSlug: "starter",
-  successUrl: "https://agent.test/ok",
-  cancelUrl: "https://agent.test/no",
+  oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
 };
 
 test("Konfiguration: ein Schluessel ohne Zeichenkette gilt als fehlend und es geht keine Anfrage raus", async () => {
@@ -338,8 +332,7 @@ const WIDERRUF_SESSION = {
   customerId: "cus_1",
   priceId: "price_starter",
   planSlug: "starter",
-  successUrl: "https://agent.test/ok",
-  cancelUrl: "https://agent.test/no",
+  oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
 };
 
 async function widerrufBody(extra) {
