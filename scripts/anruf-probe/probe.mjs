@@ -153,18 +153,23 @@ function gewaehltMerken() {
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, "gewaehlt=true\n");
 }
 
+function urteilText(urteil) {
+  const grund = urteil.grund === undefined ? "" : ` grund=${urteil.grund}`;
+  const text = urteil.text === undefined ? "" : ` text="${urteil.text}"`;
+  return `${urteil.gerissen.join(",")}${grund}${text}`;
+}
+
 async function ausgangMelden(ergebnis) {
   if (ergebnis.ausgang === "gruen") {
     gewaehltMerken();
     return zeile("Probe grün");
   }
+  zeile(`Erstversuch rot: ${urteilText(ergebnis.erst)}`);
   if (ergebnis.ausgang === "wiederholung_gruen") {
     gewaehltMerken();
     return zeile("Erstversuch rot, Wiederholung grün");
   }
-  const grund = ergebnis.zweit.grund === undefined ? "" : ` grund=${ergebnis.zweit.grund}`;
-  const text = ergebnis.zweit.text === undefined ? "" : ` text="${ergebnis.zweit.text}"`;
-  zeile(`Probe rot: ${ergebnis.zweit.gerissen.join(",")}${grund}${text}`);
+  zeile(`Probe rot: ${urteilText(ergebnis.zweit)}`);
   await alarmSenden(ergebnis.seit, undefined, ergebnis.zweit.grund);
   throw new Ende("probe_rot");
 }
