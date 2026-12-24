@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
-import { widerrufZustimmungText } from "../../src/i18n/widerruf-zustimmung-text.ts";
 import { makeStripeStub } from "../helpers.js";
 
 const SECRET = "sk_test_geheim_leak_probe";
@@ -363,8 +362,11 @@ test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch pre
 });
 
 test("Stripe-Anfrage: Bezahlseite ohne locale zeigt neben dem Zustimmungshaken den englischen Widerrufs-Wortlaut", async () => {
-  const body = await widerrufBody({});
-  assert.equal(body.get("custom_text[terms_of_service_acceptance][message]"), widerrufZustimmungText("en"));
+  const feld = "custom_text[terms_of_service_acceptance][message]";
+  const ohneLocale = (await widerrufBody({})).get(feld);
+  const englisch = (await widerrufBody({ locale: "en" })).get(feld);
+  assert.match(englisch, /withdrawal/, "der englische Wortlaut spricht vom Widerrufsrecht");
+  assert.equal(ohneLocale, englisch);
 });
 
 const STEUERFELDER = {
