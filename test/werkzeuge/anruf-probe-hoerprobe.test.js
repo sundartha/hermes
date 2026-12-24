@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN, PROBE_TELNYX_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
+import { GRUSS_EN, agentZeile, gegenseitenZeile } from "../helpers/anruf-probe-staging-gespraech.mjs";
 import { urteilen } from "../../scripts/anruf-probe/urteil.mjs";
 
 const BASIS = "https://hermes-staging-erpv.onrender.com";
@@ -78,8 +79,9 @@ function stand(abweichung = {}) {
 async function messen(fensterJeAbfrage) {
   const uhr = { zeit: JETZT, jetzt: () => uhr.zeit, warte: async (ms) => (uhr.zeit += ms) };
   const aufgelegt = [];
+  const gegenStart = new Date(JETZT + 2000).toISOString();
   const abfrage = async (url, optionen) => {
-    const { name } = JSON.parse(optionen.body).params;
+    const { name, arguments: argumente } = JSON.parse(optionen.body).params;
     if (name === "place_call") return antwort({ call_id: "c1", status: "dialing" });
     if (name === "cancel_call") {
       aufgelegt.push(uhr.zeit);
@@ -87,14 +89,22 @@ async function messen(fensterJeAbfrage) {
     }
     const nummer = uhr.zeit === JETZT ? 0 : (uhr.zeit - JETZT) / 2000;
     const fenster = fensterJeAbfrage(nummer);
+    const gegenStatus = fenster === "ende" || aufgelegt.length > 0 ? "completed" : "in_progress";
+    if (name === "list_calls") {
+      const gegen = { id: "g1", direction: "inbound", counterparty: "+12544670400", status: gegenStatus, startedAt: gegenStart };
+      return antwort({ calls: [gegen] });
+    }
+    if (argumente.call_id === "g1") {
+      const zeilen = gegenStatus === "completed" ? [] : fenster;
+      return antwort(stand({ call_id: "g1", status: gegenStatus, started_at: gegenStart, last_transcript_lines: zeilen }));
+    }
     if (fenster === "ende") return antwort(stand({ status: "completed", duration_s: 30 }));
-    return antwort(stand({ last_transcript_lines: fenster }));
+    return antwort(stand());
   };
   const anrufer = anruferBauen({
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -104,18 +114,18 @@ async function messen(fensterJeAbfrage) {
   return { messung, aufgelegt };
 }
 
-const G = { role: "counterparty", text: GRUSS };
-const AGENT_HALLO = { role: "agent", text: "Hallo" };
+const G = agentZeile(GRUSS_EN);
+const AGENT_HALLO = gegenseitenZeile("Hello?");
 
-test("Hörprobe Anrufer: sich überlappende Fenster derselben Eröffnung zählen einmal, Urteil grün", async () => {
+test("Hörprobe Anrufer: sich überlappende Fenster derselben Eröffnung im Gegenanruf zählen einmal", async () => {
   const { messung } = await messen((n) => {
     if (n === 0) return [];
     if (n === 1 || n === 2) return [G];
     if (n === 3) return [G, AGENT_HALLO];
     return "ende";
   });
-  assert.deepEqual(messung.gegenseite, [GRUSS]);
-  assert.equal(messung.begruessung, GRUSS);
+  assert.deepEqual(messung.gegenseite, [GRUSS_EN]);
+  assert.equal(messung.begruessung, GRUSS_EN);
   assert.equal(messung.stillstandSekunden, 4);
   assert.deepEqual(urteilen(messung), { gruen: false, gerissen: ["keine_antwort"] });
 });
@@ -128,7 +138,7 @@ test("Hörprobe Anrufer: zwei Eröffnungen hintereinander werden beide gesammelt
     if (n === 3) return [G, G, AGENT_HALLO];
     return "ende";
   });
-  assert.deepEqual(messung.gegenseite, [GRUSS, GRUSS]);
+  assert.deepEqual(messung.gegenseite, [GRUSS_EN, GRUSS_EN]);
   assert.deepEqual(urteilen(messung).gerissen, ["eroeffnung_doppelt"]);
 });
 
@@ -156,7 +166,7 @@ test("Hörprobe Anrufer: läuft der Anruf stumm bis zum harten Auflegen, ist der
   assert.ok(urteilen(messung).gerissen.includes("stillstand"));
 });
 
-test("Hörprobe Anrufer: ohne Gegenseitenzeile bleibt der Stillstand ungemessen", async () => {
+test("Hörprobe Anrufer: ohne Agent-Zeile im Gegenanruf bleibt der Stillstand ungemessen", async () => {
   const { messung } = await messen((n) => (n === 0 ? [] : n === 1 ? [AGENT_HALLO] : "ende"));
   assert.deepEqual(messung.gegenseite, []);
   assert.equal(messung.stillstandSekunden, undefined);
