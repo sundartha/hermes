@@ -77,7 +77,7 @@ for (const { fall, numbers, provisioningJobs = [], mandant = {}, erwartet } of S
         gelesen.push(tenantId);
         return { numbers, provisioningJobs };
       },
-      load: () => ({ tenants: [{ id: SICHT_MANDANT, ...mandant }], numbers: [], provisioningJobs: [] }),
+      aboGelesen: async () => ({ felder: mandant }),
     };
     assert.deepEqual(await speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), erwartet);
     assert.deepEqual(gelesen, [SICHT_MANDANT], "das Nummernbild wird genau einmal je Sicht gelesen");
@@ -89,9 +89,19 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
     nummernbildVon: async () => {
       throw new Error("nummern nicht lesbar");
     },
-    load: () => ({ tenants: [{ id: SICHT_MANDANT }], numbers: [{ id: "n_kopie", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000009" }], provisioningJobs: [] }),
+    aboGelesen: async () => ({ felder: {} }),
   };
   await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
+});
+
+test("nummern: ist der Mandant nicht lesbar, lehnt nummernsicht ab statt eine Ablehnung zu verschweigen", async () => {
+  const speicher = {
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    aboGelesen: async () => {
+      throw new Error("mandant nicht lesbar");
+    },
+  };
+  await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /mandant nicht lesbar/);
 });
 
 test("nummern: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
