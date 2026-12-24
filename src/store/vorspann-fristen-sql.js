@@ -15,10 +15,10 @@ ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, versu
 const LEEREN_SQL = `DELETE FROM anruf_frist f USING vorspann_zustand v
 WHERE v.tenant_id = $1 AND v.call_id = $2 AND f.call_id = v.call_id AND f.tenant_id = v.tenant_id AND f.art = $3`;
 
-export function macheVorspannFristenSql({ runner }) {
+export function macheVorspannFristenSql({ runner, schreiber = runner }) {
   return {
     setze: ({ tenantId, callId, frist, faelligAt }) =>
-      runner.withClient((client) =>
+      schreiber.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, async () => {
           const [anruf] = (await client.query(ANRUF_SPERREN_SQL, [tenantId, callId])).rows;
           if (anruf && anruf.status !== ANRUF_AKTIV) return;
@@ -26,7 +26,7 @@ export function macheVorspannFristenSql({ runner }) {
         }),
       ),
     leere: ({ tenantId, callId, frist }) =>
-      runner.withClient((client) => imMandanten(client, tenantId, [LEEREN_SQL, [tenantId, callId, frist]])),
+      schreiber.withClient((client) => imMandanten(client, tenantId, [LEEREN_SQL, [tenantId, callId, frist]])),
     faellige: async ({ limitJeMandant, leaseMs }) => {
       try {
         const jetzt = angehalteneZeit();
