@@ -209,3 +209,36 @@ for (const { fall, kopie, stripeTarif } of [
     });
   });
 }
+
+test("Nach der Löschfrist: Ist die älteste Tarifzeile eines Abos gelöscht, bekommt der nächste Wechsel trotzdem seine Tarifmail", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await gekauft(hermes, "starter");
+    for (const tarif of ["business", "starter", "business"]) {
+      await stripeWechselt(hermes, tarif);
+      await hermes.kundenmailLauf();
+    }
+    assert.equal(tarifmails(hermes).length, 3, "Testaufbau: drei Wechsel ergeben drei Tarifmails");
+
+    const { rows: aelteste } = await hermes.db.query(
+      `UPDATE kundenmail SET angelegt_at = '2010-01-01T00:00:00Z'
+       WHERE id = (SELECT id FROM kundenmail WHERE abo_kennung = $1 AND thema = 'tarif' ORDER BY id LIMIT 1)
+       RETURNING id`,
+      [KAUF.abo],
+    );
+    assert.equal(aelteste.length, 1, "Testaufbau: die älteste Tarifzeile liegt jetzt jenseits der Löschfrist");
+    await hermes.kundenmailLauf();
+    const { rows: geblieben } = await hermes.db.query("SELECT id FROM kundenmail WHERE id = $1", [aelteste[0].id]);
+    assert.equal(geblieben.length, 0, "Testaufbau: der Versandlauf hat die abgelaufene Tarifzeile gelöscht");
+
+    await stripeWechselt(hermes, "starter", { meldungen: 2, abgleich: true });
+    await hermes.kundenmailLauf();
+
+    assert.deepEqual(
+      tarifmails(hermes).map((mail) => mail.subject),
+      ["Du hast jetzt Hermes Pro", "Du hast jetzt Hermes Starter", "Du hast jetzt Hermes Pro", "Du hast jetzt Hermes Starter"],
+      `der Wechsel nach dem Löschen bekommt genau eine Tarifmail; alle Mails: ${betreffe(hermes.mailsAnKunden())}`,
+    );
+  });
+});

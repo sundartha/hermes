@@ -10,7 +10,7 @@ export function kundenmailImSpeicher() {
       const neueste = desThemas.at(-1);
       const unveraendert = neueste && neueste.anlass === auftrag.anlass && neueste.stand === stand;
       if (unveraendert || vertragWartet(auftrag.aboKennung)) return;
-      zeilen.push({ daten: {}, ...auftrag, thema, stand, folge: desThemas.length, freigegeben: auftrag.freigeben === true });
+      zeilen.push({ daten: {}, ...auftrag, thema, stand, folge: Math.max(-1, ...desThemas.map((zeile) => zeile.folge)) + 1, freigegeben: auftrag.freigeben === true });
     },
     kundenmailFreigeben: async (freigabe) => {
       const auftrag = zeilen.find(
