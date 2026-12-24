@@ -81,7 +81,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | Env-Var | Wert |
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
-| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Die Sitzung sendet immer `billing_address_collection=required`, weil Hermes das Land des Kunden aus der Rechnungsadresse übernimmt: Die elements-Oberfläche muss die Rechnungsadresse erheben (Payment Element mit Adressfeldern oder Billing Address Element), sonst lehnt Stripe den Abschluss ab. |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Die Sitzung sendet immer `billing_address_collection=required`, weil Hermes das Land des Kunden aus der Rechnungsadresse übernimmt: Die elements-Oberfläche muss die Rechnungsadresse erheben (Payment Element mit Adressfeldern oder Billing Address Element), sonst lehnt Stripe den Abschluss ab. |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
@@ -266,3 +266,34 @@ Mandant, Tarif, Preis und Kunde. Wer kurz vor dem Deploy eine Bezahlseite
 geoeffnet hat und danach denselben Tarif erneut oeffnet, wird von Stripe
 abgewiesen, bis der Schluessel verfaellt (fruehestens nach 24 Stunden). Das ist
 einmalig und wird hingenommen.
+
+## 13. Alarm „bezahlter Kauf ohne Konto“
+
+Jemand hat ohne Anmeldung bezahlt, und es gibt dazu kein Konto. Der Alarm nennt
+Ursache, Stripe-Kunde (`cus_…`), Abo (`sub_…`) und, falls vorhanden, den
+betroffenen Mandanten. Die E-Mail steht beim Kunden im Stripe-Dashboard. Je
+Kunde und Ursache kommt ein Alarm; den Vermerk `alarm_<ursache>` trägt die
+Checkout-Sitzung in ihren Metadaten.
+
+Stripe wiederholt eine Meldung nur begrenzt lange. Nach dem Beheben deshalb im
+Dashboard das Ereignis `checkout.session.completed` erneut senden.
+
+### `konto_vergeben`
+
+Die E-Mail oder der Mandant gehört schon jemand anderem. Es entsteht kein Konto,
+auch nicht durch Wiederholen. Mit dem Käufer klären, ob er das bestehende Konto
+meint. Dann in Stripe das neue Abo kündigen und die Zahlung erstatten.
+
+### `abo_unklar`
+
+Stripe zeigt zu dem Kunden kein Abo, mehrere laufende Abos oder einen Preis, der
+zu keinem Tarif gehört. Bei einem unbekannten Preis `STRIPE_STARTER_PRICE_ID` und
+`STRIPE_BUSINESS_PRICE_ID` berichtigen. Bei mehreren Abos die überzähligen
+kündigen und erstatten. Danach das Ereignis erneut senden.
+
+### `konto_gescheitert`
+
+WorkOS, Stripe oder die Datenbank hat nicht mitgemacht. Im Log nach dem
+Stripe-Kunden suchen, die Störung beheben (bei WorkOS auch
+`WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen) und das Ereignis erneut
+senden.

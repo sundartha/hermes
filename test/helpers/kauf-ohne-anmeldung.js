@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import express from "express";
 
 import { config } from "../../src/config.ts";
+import { sendeVorfall } from "../../src/anrufe/eingang.ts";
 import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -11,13 +12,14 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
-import { anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
+import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 const WORKOS_BASIS = "https://api.workos.test";
 const STRIPE_PFAD = "/webhooks/stripe";
 const HTTP_WEITERLEITUNG = 302;
 const LOKAL = "127.0.0.1";
+const ALARM_EINGANG = `http://${LOKAL}:9${ALARM_PFAD}`;
 
 export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", business: "price_business_ohne_anmeldung" });
 
@@ -35,6 +37,7 @@ function konfiguration({ provisioningCountry = config.provisioning.provisioningC
       stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
       stripeStarterPriceId: PREIS.starter,
       stripeBusinessPriceId: PREIS.business,
+      betterstackAlertUrl: ALARM_EINGANG,
     },
     safety: { ...config.safety, ...basis.safety },
     provisioning: { ...config.provisioning, provisioningCountry },
@@ -91,6 +94,7 @@ async function starten(t, anbieter, einstellungen) {
     stripeWebhookPath: STRIPE_PFAD,
     appPath: "/app",
     sendeAlarm: () => {},
+    sendeVorfall,
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void plaene.set(name, lauf) },
     anrufAbschluss: {
       abgleichen: async () => {

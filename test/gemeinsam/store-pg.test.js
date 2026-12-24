@@ -26,14 +26,12 @@ async function reopen(db) {
   return store;
 }
 
-test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
+test("frische Datenbank: Standard-Einstellungen, Demo-Kalender, kein Verbrauch, keine Anrufe, Aufgaben oder Meldungen", async () => {
   const { store, db } = await makePgTestStore();
-  const s = store.load();
   const kunde = await store.kunde(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(kunde.settings, defaultSettings());
-  assert.equal(s.calls.length, 0);
-  assert.equal(s.actionItems, undefined);
-  assert.equal(s.notifications, undefined);
+  const { calls, actionItems, notifications } = await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
+  assert.deepEqual({ calls, actionItems, notifications }, { calls: [], actionItems: [], notifications: [] });
   assert.deepEqual(await profilMandanten(db), []);
   assert.deepEqual(await store.usageOf(BOOTSTRAP_TENANT_ID), {
     inputTokens: 0,
@@ -77,7 +75,6 @@ test("createCall persistiert ueber Re-Hydrierung (inkl. usage.calls)", async () 
     tenantId: BOOTSTRAP_TENANT_ID,
   });
   await store.persistCall(call.id);
-  await store.save();
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
   assert.ok(got, "Call ueberlebt die Re-Hydrierung");
@@ -96,7 +93,6 @@ test("createCall: provider ueberlebt die Re-Hydrierung (call.provider, P6a)", as
     tenantId: BOOTSTRAP_TENANT_ID,
   });
   await store.persistCall(call.id);
-  await store.save();
   const reopened = await reopen(db);
   assert.equal((await reopened.leseCall(call.id)).provider, PROVIDER.TELNYX);
 });
@@ -104,9 +100,8 @@ test("createCall: provider ueberlebt die Re-Hydrierung (call.provider, P6a)", as
 test("addTranscript rekonstruiert transcript[] in Reihenfolge", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.addTranscript(call.id, "agent", "erste");
-  store.addTranscript(call.id, "caller", "zweite");
-  await store.save();
+  await store.addTranscript(call.id, "agent", "erste");
+  await store.addTranscript(call.id, "caller", "zweite");
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
   assert.deepEqual(
@@ -124,7 +119,6 @@ test("addActionItem haengt id an call.actionItemIds + persistiert", async () => 
   await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "Rueckruf", "todo");
   assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
-  await store.save();
   const reopened = await reopen(db);
   assert.deepEqual((await reopened.leseCall(call.id)).actionItemIds, [item.id]);
   assert.equal((await reopened.callActionItems(call.id))[0].id, item.id);
@@ -152,7 +146,6 @@ test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () =>
   assert.equal((await store.leseCall(call.id)).status, "completed");
   await store.endCallRecord(call.id, "failed");
   assert.equal((await store.leseCall(call.id)).status, "completed");
-  await store.save();
   const reopened = await reopen(db);
   assert.equal((await reopened.leseCall(call.id)).status, "completed");
   assert.ok((await reopened.leseCall(call.id)).endedAt);
@@ -199,7 +192,6 @@ test("getCalendar sortiert + addCalendarEvent + findConflict (tenantId-Signatur,
     await store.findConflict(BOOTSTRAP_TENANT_ID, "2030-01-01T12:00:00.000Z", "2030-01-01T13:00:00.000Z"),
     null,
   );
-  await store.save();
   const reopened = await reopen(db);
   assert.ok(
     await reopened.findConflict(BOOTSTRAP_TENANT_ID, "2030-01-01T10:30:00.000Z", "2030-01-01T10:45:00.000Z"),
@@ -230,7 +222,6 @@ test("updateSettings Whitelist (unbekannte Keys/Typen ignoriert) + persistiert (
   assert.equal(settings.agentName, "Neu");
   assert.equal(settings.allowBooking, false);
   assert.equal("fremd" in settings, false);
-  await store.save();
   const reopened = await reopen(db);
   const nachReopen = (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings;
   assert.equal(nachReopen.agentName, "Neu");
@@ -245,12 +236,10 @@ test("Profile: resolveProfile Owner/Default + setProfile/deleteProfile, Profilze
   assert.equal((await store.resolveProfile("a@x")).unrestricted, true);
   assert.equal((await store.resolveProfile("a@x")).maxCallsPerHour, 6);
   assert.deepEqual(await profilMandanten(db), ["a@x"]);
-  await store.save();
   const reopened = await reopen(db);
   assert.equal((await reopened.resolveProfile("a@x")).unrestricted, true);
   assert.equal(await store.deleteProfile("a@x"), true);
   assert.equal(await store.deleteProfile("a@x"), false);
-  await store.save();
   assert.deepEqual(await profilMandanten(db), []);
 });
 
@@ -284,7 +273,6 @@ test("pruneOldData: Keep-Praedikate (aktiver Anruf und frisches Item bleiben, Al
     [openItem.id],
     "frisches Item bleibt",
   );
-  await store.save();
   const reopened = await reopen(db);
   assert.ok(!await reopened.leseCall(doneOld.id), "Loeschung persistiert (samt Transkript per Cascade)");
 });
@@ -299,7 +287,6 @@ test("pruneOldData() ohne Argument nutzt config.privacy.retentionDays (Produktio
   const freshDone = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(freshDone.id);
   await store.endCallRecord(freshDone.id, "completed");
-  await store.save();
 
   const removed = await store.pruneOldData();
   assert.equal(removed.calls, 1, "alter beendeter Call wird ueber den Default-Pfad geprunt");
@@ -307,16 +294,13 @@ test("pruneOldData() ohne Argument nutzt config.privacy.retentionDays (Produktio
   assert.ok(await store.leseCall(freshDone.id), "frischer beendeter Call bleibt");
 });
 
-test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben save und Re-Hydrierung", async () => {
+test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben den Neustart", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.save();
   await store.persistCall(call.id);
   await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-test-sid"]);
   await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst", objectiveAchieved: true });
   await store.recordFailureReason(call.id, "no-answer");
-  store.save();
-  await store.save();
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
   assert.equal(got.twilioSid, "CA-test-sid");
@@ -419,19 +403,17 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
   const { store, db } = await makePgTestStore();
   const c1 = store.createCall({ direction: "outbound", from: "+49", to: "+49", goal: "Ziel 1", tenantId: BOOTSTRAP_TENANT_ID });
   const c2 = store.createCall({ direction: "outbound", from: "+49", to: "+49", goal: "Ziel 2", tenantId: BOOTSTRAP_TENANT_ID });
-  store.addTranscript(c1.id, "agent", "Hallo");
-  store.addTranscript(c1.id, "caller", "Geheim");
-  store.addTranscript(c2.id, "caller", "Bleibt");
+  await store.addTranscript(c1.id, "agent", "Hallo");
+  await store.addTranscript(c1.id, "caller", "Geheim");
+  await store.addTranscript(c2.id, "caller", "Bleibt");
   await store.persistCall(c1.id);
   await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1", objectiveAchieved: true });
-  await store.save();
 
   const r1 = await reopen(db);
   assert.equal((await r1.leseCall(c1.id)).transcript.length, 2);
   assert.equal((await r1.leseCall(c2.id)).transcript.length, 1);
 
-  r1.purgeTranscript(c1.id);
-  await r1.save();
+  await r1.purgeTranscript(c1.id);
   const r2 = await reopen(db);
 
   const segCount = async (callId) =>
@@ -541,7 +523,6 @@ test("ensureTenant: findet einen Kunden, den eine andere Instanz nach dem Start 
 test("ensureTenant: unbekannte Id -> false, fabriziert keinen Tenant", async () => {
   const { store, db } = await makePgTestStore();
   assert.equal(await store.ensureTenant("t_nonexistent"), false);
-  await store.save();
   assert.deepEqual((await db.query("SELECT id FROM tenant WHERE id = $1", ["t_nonexistent"])).rows, [], "kein Tenant aus dem Nichts");
 });
 

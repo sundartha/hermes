@@ -16,9 +16,7 @@ async function setup() {
   const { store, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-  const s = store.load();
-  const t = { id: TENANT, status: "active", idpSubject: SUB, defaultLanguage: "es", ownerName: "Kunde SOA", firstName: "Kunde" };
-  s.tenants.push(t);
+  await legeMandantAn(store, TENANT, { status: "active", idpSubject: SUB, ownerName: "Kunde SOA", firstName: "Kunde" });
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "kunde@example.test" });
   await accounts.setStatus(TENANT, "active");
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: 3600 });
