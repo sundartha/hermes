@@ -25,13 +25,13 @@ const TENANT_ADAPTER = "b4a_adapter";
 const TENANT_LEDGER = "b4a_ledger";
 const TENANT_GATE = "b4a_gate";
 
-const [, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createAnthropicProvider }] =
+const [, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createLlmProvider }] =
   await importNachUmgebung(
     { PAYMENT_ENABLED: "true", PROVIDER_TO_BUCKET_RATE_MICRO: USD_TO_EUR_MICRO },
     () => import("../../src/config.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/billing/eingang.ts"),
-    () => import("../../src/llm/adapters/anthropic.ts"),
+    () => import("../../src/llm/registry.ts"),
   );
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 for (const id of [TENANT_CONTRACT, TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {
@@ -77,8 +77,7 @@ test("B4A-BUCH-1 (Attrappe): ein Turn nach dem Port-Vertrag bucht den von Hand g
 });
 
 test("B4A-BUCH-2 (Adapter Anthropic): dieselbe Rohantwort ergibt ueber den ECHTEN Adapter denselben Betrag", async () => {
-  const provider = createAnthropicProvider({
-    apiKey: "test-key-ohne-netz",
+  const provider = createLlmProvider({
     requestTimeoutMs: 1000,
     messagesCreate: async () => ({ content: [], usage: { ...ANTHROPIC_USAGE } }),
   });

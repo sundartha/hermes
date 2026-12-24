@@ -8,6 +8,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { antworteMit, starteDurchleitung, starteEmpfaenger, starteErsatz, telnyxSignaturGueltig, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "../anrufe/transkript-protokoll.js";
 
 const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;
@@ -281,7 +282,7 @@ function erwarteAngenommen(meldungen, pfad) {
   assert.ok(passend.every((eintrag) => eintrag.status === HTTP_OK), `Hermes hat jede Meldung an ${pfad} mit 200 angenommen: ${JSON.stringify(passend)}`);
 }
 
-test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes an, bindet ihn, und der Anruf endet completed mit Transkript und Zusammenfassung", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes an, bindet ihn, und der Anruf endet completed mit Zusammenfassung, das geschriebene Transkript ist danach geloescht", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, {
@@ -294,6 +295,7 @@ test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes
   const optionen = { env: hermesUmgebung(ersatz.url, schluessel), mandanten: [MANDANT] };
   await mitHermesAufPostgresMitMandanten(t, optionen, async ({ srv, sql, warteBis: warteAufHermes }) => {
     await sql(ABO_AKTIV_SQL, [MANDANT.id, "aktiv"]);
+    await protokolliereTranskript(sql);
     durchleitung.zeigeAuf(srv.localUrl);
     assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
     const zeile = await warteAufHermes(t, async () => {
@@ -304,7 +306,8 @@ test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes
     assert.equal(gelesen.status, HTTP_OK);
     const anruf = await gelesen.json();
     assert.equal(anruf.status, "completed", `der eingehende Anruf endet completed (Grund: ${anruf.failureReason ?? "keiner"})`);
-    assert.ok(Array.isArray(anruf.transcript) && anruf.transcript.length >= 1, "der Anruf hat ein Transkript mit mindestens einer Zeile");
+    assert.ok((await geschriebeneZeilen(sql, zeile.id)).length >= 1, "Hermes hat mindestens eine Zeile des Gespraechs geschrieben");
+    await warteAufHermes(t, () => transkriptGeschlossen(sql, zeile.id));
     assert.ok(typeof anruf.summary === "string" && anruf.summary.trim().length > 0, `der Anruf hat eine nicht leere Zusammenfassung, bekam ${JSON.stringify(anruf.summary)}`);
     const meldungen = durchleitung.meldungen();
     assert.deepEqual(meldungen.filter((eintrag) => ABGELEHNT.has(eintrag.status)), [], "Hermes lehnt keine Meldung des Ersatzes mit 401 oder 403 ab");

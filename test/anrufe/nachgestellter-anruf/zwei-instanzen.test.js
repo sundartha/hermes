@@ -258,7 +258,12 @@ async function ausgewertetesErgebnis({ srv, token, callId, warten }) {
 }
 
 function transkriptTexte(transkript) {
-  return (transkript ?? []).map((zeile) => zeile.text ?? zeile.message).slice(-ZEILEN.length);
+  return (transkript ?? []).map((zeile) => zeile.text ?? zeile.message);
+}
+
+async function gespeicherteTranskriptZeilen(sql, callId) {
+  const { rows } = await sql("SELECT count(*)::int AS n FROM transcript_segment WHERE call_id = $1", [callId]);
+  return rows[0].n;
 }
 
 test("Nachgestellter Anruf: Zustand über zwei Instanzen – place_call auf A, Meldungen an B, Ergebnis auf A und B abgeschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -271,12 +276,13 @@ test("Nachgestellter Anruf: Zustand über zwei Instanzen – place_call auf A, M
     assert.equal(status.structuredContent?.status, "completed", `get_call_status auf A meldet completed: ${JSON.stringify(status)}`);
     const ergebnis = await ausgewertetesErgebnis({ srv: a, token, callId, warten });
     assert.equal(ergebnis.structuredContent.result_summary, ZUSAMMENFASSUNG, "get_call_result auf A trägt die Zusammenfassung der Attrappe");
-    assert.deepEqual(transkriptTexte(ergebnis._meta?.transcript), ZEILEN, "get_call_result auf A trägt die Transkriptzeilen der Attrappe");
+    assert.equal(await gespeicherteTranskriptZeilen(sql, callId), 0, "mit gespeicherter Zusammenfassung ist das Transkript des beendeten Anrufs in der Datenbank gelöscht");
+    assert.deepEqual(transkriptTexte(ergebnis._meta?.transcript), [], "get_call_result auf A liefert für den beendeten Anruf keinen Gesprächsverlauf mehr");
     const zustand = await (await mandantenAbruf(b, MANDANT.sub).hole("/api/state")).json();
     const aufB = zustand.calls?.find((eintrag) => eintrag.id === callId);
     assert.equal(aufB?.status, "completed", `GET /api/state auf B meldet den Anruf als completed: ${JSON.stringify(aufB)}`);
     assert.equal(aufB.summary, ZUSAMMENFASSUNG, "GET /api/state auf B trägt die Zusammenfassung der Attrappe");
-    assert.deepEqual(transkriptTexte(aufB.transcript), ZEILEN, "GET /api/state auf B trägt die Transkriptzeilen der Attrappe");
+    assert.deepEqual(transkriptTexte(aufB.transcript), [], "GET /api/state auf B liefert für den beendeten Anruf keinen Gesprächsverlauf mehr");
   });
 });
 

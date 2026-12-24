@@ -26,7 +26,8 @@ await anrufEinfuegen(laufendesHermes().db, {
 });
 
 async function alsBetreiber(sql) {
-  await laufendesHermes().db.exec(`RESET ROLE; ${sql}; SET ROLE kv2_app;`);
+  const { db, appRolle } = laufendesHermes();
+  await db.exec(`RESET ROLE; ${sql}; SET ROLE ${appRolle};`);
 }
 
 async function datenbankName() {
@@ -36,7 +37,7 @@ async function datenbankName() {
 
 const FAELLE = [
   { kennung: "S23", titel: "die Leserolle transcript_segment lesen darf", an: () => `GRANT SELECT ON transcript_segment TO ${ROLLE}`, aus: () => `REVOKE ALL ON transcript_segment FROM ${ROLLE}` },
-  { kennung: "S24", titel: "die Leserolle Mitglied einer anderen Rolle ist", an: () => `CREATE ROLE kennzahlen_fremd; GRANT kennzahlen_fremd TO ${ROLLE}`, aus: () => `DROP ROLE kennzahlen_fremd` },
+  { kennung: "S24", titel: "die Leserolle Mitglied einer anderen Rolle ist", an: () => `CREATE ROLE kennzahlen_fremd; GRANT kennzahlen_fremd TO ${ROLLE}`, aus: () => `REVOKE kennzahlen_fremd FROM ${ROLLE}; DROP ROLE kennzahlen_fremd` },
   { kennung: "S25", titel: "die Leserolle keine Verbindungsgrenze hat", an: () => `ALTER ROLE ${ROLLE} CONNECTION LIMIT -1`, aus: () => `ALTER ROLE ${ROLLE} CONNECTION LIMIT 2` },
   { kennung: "S26", titel: "die Leserolle in public anlegen darf", an: () => `GRANT CREATE ON SCHEMA public TO ${ROLLE}`, aus: () => `REVOKE CREATE ON SCHEMA public FROM ${ROLLE}` },
   { kennung: "S30", titel: "die Leserolle account.email lesen darf", an: () => `GRANT SELECT (email) ON account TO ${ROLLE}`, aus: () => `REVOKE ALL (email) ON account FROM ${ROLLE}` },

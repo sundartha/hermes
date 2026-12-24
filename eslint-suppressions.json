@@ -251,21 +251,6 @@
       "count": 1
     }
   },
-  "src/i18n/prompts/de.ts": {
-    "id-length": {
-      "count": 2
-    }
-  },
-  "src/i18n/prompts/en.ts": {
-    "id-length": {
-      "count": 2
-    }
-  },
-  "src/i18n/prompts/fr.ts": {
-    "id-length": {
-      "count": 2
-    }
-  },
   "src/middleware.ts": {
     "id-length": {
       "count": 2
@@ -449,19 +434,9 @@
       "count": 1
     }
   },
-  "test/anrufe/gq-p10-recorded-messages.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/anrufe/llm-sdk-learning.test.js": {
     "no-param-reassign": {
       "count": 2
-    }
-  },
-  "test/anrufe/p11-agent-language-contract.test.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "test/anrufe/telnyx-call-control.test.js": {
@@ -617,7 +592,7 @@
   },
   "test/rueckfrage/gq-p8-consult-arrival-marker.test.js": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 2
     }
   },
   "test/start/gap-38-plan-free-predeploy.test.js": {

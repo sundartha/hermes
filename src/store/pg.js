@@ -53,6 +53,7 @@ import {
   innerhalbFrist,
 } from "./einstellungen-sql.js";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
+import * as kontoLoeschSql from "./konto-loeschen-sql.ts";
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { jetztDatum, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -493,6 +494,14 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     },
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptSchliessen(requireState(), callId),
+    transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(requireState(), callId),
+    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
+      anrufe.zusammenfassungAbschliessen(requireState(), callId, {
+        summary: summary ?? null,
+        objectiveAchieved: serializeObjective(objectiveAchieved),
+        result: result ? JSON.stringify(result) : null,
+        actionItems,
+      }),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
       try {
@@ -941,6 +950,21 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, a
     ensureTenant: (tenantId) => ensureTenantLaden({ requireState, runner, anleger }, tenantId),
     setProfile: (tenantId, patch) => kunde.profilAendern(tenantId, patch),
     deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
+
+    kontoLoeschKandidaten: () => runner.withClient((client) => kontoLoeschSql.kontoLoeschKandidaten(client)),
+    kontoLoeschStand: (tenantId) => runner.withClient((client) => kontoLoeschSql.kontoLoeschStand(client, tenantId)),
+    async kontoLoeschen(tenantId, suspendedAt) {
+      await anrufAnlegen.schreibendeAbwarten();
+      const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, tenantId, suspendedAt));
+      if (!geloescht) return false;
+      const state = requireState();
+      state.tenants = state.tenants.filter((mandant) => mandant.id !== tenantId);
+      state.numbers = state.numbers.filter((nummer) => nummer.tenantId !== tenantId);
+      state.provisioningJobs = state.provisioningJobs.filter((auftrag) => auftrag.tenantId !== tenantId);
+      state.calls = state.calls.filter((call) => call.tenantId !== tenantId);
+      for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
+      return true;
+    },
   };
 }
 

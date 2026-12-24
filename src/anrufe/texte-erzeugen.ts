@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
-import { createSecondaryLlmClient } from "../llm.js";
+import { createSecondaryLlmClient } from "../llm/registry.ts";
 import { metrics } from "../metrics.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
 import { maskRestrictedText } from "../restricted-data.ts";
