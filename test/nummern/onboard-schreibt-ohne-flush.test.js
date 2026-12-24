@@ -100,21 +100,26 @@ test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Daten
   assert.deepEqual(await mandantZeilen(FREMDER_MANDANT), []);
 });
 
-test("K1: ein von einer anderen Instanz geloeschter bekannter Mandant entsteht durch das Onboarding nicht neu", async () => {
+test("K1: meldet sich ein von einer anderen Instanz geloeschter Mandant neu an, entsteht ein leerer Kunde ohne die alten Daten", async () => {
   const tenantId = "t_k1_geloescht";
-  await abfrage("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
+  await abfrage("INSERT INTO tenant (id, status, owner_name, first_name, private_number, idp_subject) VALUES ($1, 'active', 'Alte Person', 'Alte', $2, 'k1-alt')", [tenantId, PRIVATE_NUMMER]);
   assert.equal(await speicher.ensureTenant(tenantId), true);
   await abfrage("DELETE FROM tenant WHERE id = $1", [tenantId]);
+  await speichernOhneHindernis();
+  assert.deepEqual(await mandantZeilen(tenantId), [], "das Speichern allein legt ihn nicht wieder an");
 
   const antwort = await onboard({ tenantId });
   await flushAbwarten();
 
-  assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(await mandantZeilen(tenantId), []);
-  assert.deepEqual(await nummerZeilen(tenantId), []);
+  assert.equal(antwort.status, HTTP_OK);
+  const { numberId } = await antwort.json();
+  const [{ owner_name, first_name, private_number, idp_subject }, ...weitere] = await mandantZeilen(tenantId);
+  assert.deepEqual({ owner_name, first_name, private_number, idp_subject }, { owner_name: null, first_name: null, private_number: null, idp_subject: null });
+  assert.deepEqual(weitere, []);
+  assert.deepEqual((await nummerZeilen(tenantId)).map(({ id }) => id), [numberId]);
 });
 
-test("K1: ein beim Onboarding angelegter Mandant gilt als bekannt und seine geschriebene Nummer wird nicht erneut ueberschrieben", async () => {
+test("K1: spaeteres Speichern ueberschreibt weder die Nummer eines beim Onboarding angelegten Mandanten noch legt es ihn nach dem Loeschen wieder an", async () => {
   const tenantId = tenantIdForSubject("k1-bekannt");
   const antwort = await onboard({ idpSubject: "k1-bekannt" });
   await flushAbwarten();

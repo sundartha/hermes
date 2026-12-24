@@ -9,7 +9,6 @@ import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
-import { sendBootstrapAlertSms } from "./anrufe/alert-sms.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
@@ -223,15 +222,7 @@ const ttsStore = createTtsStore({
   bisFreigabeAblage: makeAblageBisFreigabe(store.ttsAblage),
 });
 
-const TTS_QUOTA_WARN_EVENT = "tts_quota_warning";
-const TTS_QUOTA_SMS_PREFIX = "[Hermes] ElevenLabs-Kontingent-Warnschwelle erreicht: ";
-function onTtsQuotaWarning(warning) {
-  const detail = `zeichen=${warning.characters}/${warning.quota} zyklus=${warning.cycleKey}`;
-  audit(TTS_QUOTA_WARN_EVENT, null, detail);
-  sendBootstrapAlertSms({ messaging, config, store, prefix: TTS_QUOTA_SMS_PREFIX, detail, logTag: TTS_QUOTA_WARN_EVENT, jetzt: jetztDatum });
-}
-
-const directiveSynth = makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning: onTtsQuotaWarning });
+const directiveSynth = makeDirectiveSynth({ config, ttsStore, store });
 
 const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
 

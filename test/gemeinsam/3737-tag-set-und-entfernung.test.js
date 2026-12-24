@@ -6,7 +6,6 @@ import { saeeBestand } from "./pglite-bestand.js";
 
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "tenant-3737", status: "active" }] }));
-await store.zustandNachladen();
 
 const neuerAnruf = () =>
   store.createCall({

@@ -44,6 +44,7 @@ const AUFTRAG_MARKIEREN_SQL = `UPDATE provisioning_job SET status = $3, last_err
   WHERE tenant_id = $1 AND id = $2 AND status <> '${PROVISIONING_JOB_STATUS.DONE}'
   RETURNING ${AUFTRAG_SPALTEN}`;
 const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_aller_mandanten() WHERE status <> $1`;
+const AKTIVE_VORHANDEN_SQL = `SELECT EXISTS (SELECT 1 FROM nummern_aller_mandanten() WHERE status = '${NUMBER_STATUS.ACTIVE}') AS vorhanden`;
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 export const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
@@ -314,6 +315,11 @@ export function zeileZuNummer(zeile) {
   };
 }
 
+async function aktiveVorhandenLesen(client) {
+  const [zeile] = (await client.query(AKTIVE_VORHANDEN_SQL)).rows;
+  return zeile.vorhanden;
+}
+
 export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
@@ -350,6 +356,7 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
+    aktiveNummerVorhanden: () => runner.withClient(aktiveVorhandenLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
     offene: () => runner.withClient((client) => offeneLesen(client, zeileZuNummer)),
     auftragUebernommen: (eingabe) => schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),

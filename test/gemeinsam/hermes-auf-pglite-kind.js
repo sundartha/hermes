@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter, once } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
 import pg from "pg";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
@@ -67,6 +68,7 @@ const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "
 const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
 const zugriffe = Object.assign(new EventEmitter(), { offen: 0 });
+let abfragen = 0;
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
   if (bereitGemeldet) melden();
@@ -121,6 +123,7 @@ function anfragenBeobachten() {
           beenden();
         },
         query: async (text, werte) => {
+          abfragen += 1;
           zaehlen(text, werte);
           if (stoerung.muster?.test(String(text))) {
             if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
@@ -135,6 +138,21 @@ function anfragenBeobachten() {
     }
   };
   return Unbeobachtet;
+}
+
+async function serverMitStartabfragen() {
+  const echtesListen = http.Server.prototype.listen;
+  let startabfragen = 0;
+  http.Server.prototype.listen = function listenNachStartabfragen(...args) {
+    startabfragen = abfragen;
+    return echtesListen.apply(this, args);
+  };
+  try {
+    const server = await serverImportieren();
+    return { server, startabfragen };
+  } finally {
+    http.Server.prototype.listen = echtesListen;
+  }
 }
 
 const AUFTRAEGE = Object.freeze({
@@ -212,9 +230,9 @@ async function starten() {
   await rolleEinrichten(db);
   poolAufPglite(db, { exklusiv: !POOL_GETEILT });
   const Unbeobachtet = anfragenBeobachten();
-  const server = await serverImportieren();
+  const { server, startabfragen } = await serverMitStartabfragen();
   auftraegeBedienen(AUFTRAEGE, { db, pool: new Unbeobachtet() });
-  process.send({ art: "bereit", port: server.address().port });
+  process.send({ art: "bereit", port: server.address().port, startabfragen });
   bereitGemeldet = true;
 }
 

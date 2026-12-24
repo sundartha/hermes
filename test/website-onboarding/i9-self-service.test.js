@@ -41,6 +41,7 @@ async function seedActiveTenant(store, accounts, { sub, tenantId }) {
   const t = s.tenants.find((x) => x.id === tenantId);
   t.status = "active";
   t.idpSubject = sub;
+  await store.save();
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
 }
@@ -422,7 +423,7 @@ test("(p4-3) Identitaetsfelder bleiben ueber Self-Service nicht setzbar", async 
     assert.equal("ownerName" in bucket, false, "ownerName nie in settings");
     assert.equal("firstName" in bucket, false, "firstName nie in settings");
     assert.equal(
-      s.store.load().tenants.find((t) => t.id === TENANT_B).ownerName,
+      (await s.store.kunde(TENANT_B)).ownerName,
       "Kunde B",
       "Tenant-Identitaet (ownerName) unveraendert",
     );

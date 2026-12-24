@@ -120,8 +120,8 @@ async function setup() {
   const server = await new Promise((r) => {
     const sv = app.listen(0, "127.0.0.1", () => r(sv));
   });
-  void db;
   return {
+    db,
     base: `http://127.0.0.1:${server.address().port}`,
     store,
     accounts,
@@ -147,22 +147,20 @@ const setupCheckout = (base, cookie, plan) =>
   request("POST", `${base}/api/self-service/billing/setup-checkout`, { cookie, body: { plan } });
 const billingReturn = (base, cookie, query) =>
   request("GET", `${base}/api/self-service/billing/return?${query}`, { cookie });
-const mirrorTenant = (store) => store.load().tenants.find((t) => t.id === TENANT);
+const kunden = async (db) => (await db.query("SELECT id, status FROM tenant ORDER BY id")).rows;
 const nummernInEinrichtung = async (store, tenantId) =>
   (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
-test("(1) frischer Signup: setup-checkout -> 200 (kein 502), Spiegel-Tenant ist suspended", async () => {
+test("(1) frischer Signup: setup-checkout -> 200 (kein 502), der Kunde bleibt suspended", async () => {
   const s = await setup();
   try {
     const cookie = await devLogin(s);
     const res = await setupCheckout(s.base, cookie, PLAN);
-    assert.equal(res.status, 200, "setup-checkout darf nicht mehr 502en (Spiegel hydratisiert)");
-    const tenant = mirrorTenant(s.store);
-    assert.ok(tenant, "Tenant ist jetzt im Store-Spiegel");
-    assert.equal(
-      tenant.status,
-      TENANT_STATUS.SUSPENDED,
-      "REALER DB-Status hydriert, NICHT hardcodiert active (Regel 1)",
+    assert.equal(res.status, 200, "setup-checkout darf nicht mehr 502en (Kunde in der Datenbank)");
+    assert.deepEqual(
+      (await kunden(s.db)).filter(({ id }) => id === TENANT),
+      [{ id: TENANT, status: TENANT_STATUS.SUSPENDED }],
+      "erst die Zahlung schaltet den Kunden frei",
     );
   } finally {
     await s.close();
@@ -202,14 +200,13 @@ test("(3) zweiter Login dedupt; ensureTenant(unbekannt) -> false, fabriziert nic
   const s = await setup();
   try {
     await devLogin(s);
-    const afterFirst = s.store.load().tenants.length;
+    const nachErstem = await kunden(s.db);
     await devLogin(s);
-    assert.equal(s.store.load().tenants.length, afterFirst, "kein doppelter Spiegel-Eintrag");
+    assert.deepEqual(await kunden(s.db), nachErstem, "kein zweiter Kunde");
 
-    const before = s.store.load().tenants.length;
     const r = await s.store.ensureTenant("t_does-not-exist");
     assert.equal(r, false, "unbekannte Id -> false");
-    assert.equal(s.store.load().tenants.length, before, "kein Tenant aus dem Nichts erfunden");
+    assert.deepEqual(await kunden(s.db), nachErstem, "kein Tenant aus dem Nichts erfunden");
   } finally {
     await s.close();
   }

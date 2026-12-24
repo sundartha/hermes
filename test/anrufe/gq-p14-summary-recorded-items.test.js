@@ -69,7 +69,6 @@ await saeeBestand(
     calls,
   }),
 );
-await speicher.zustandNachladen();
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");

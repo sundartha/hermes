@@ -80,12 +80,10 @@ const mandantenAnweisungen = (anweisungen) =>
     .filter((eintrag) => MANDANT_SETZEN.test(eintrag.text))
     .map((eintrag) => eintrag.params[0]);
 
-test("[NIE2] beim ersten Start nennt die erste und die letzte Mandanten-Anweisung den Bootstrap-Mandanten, auch wenn beim Laden ein fremder Mandant zuletzt gesetzt wurde", async () => {
+test("[NIE2] beim ersten Start nennt die erste und die letzte Mandanten-Anweisung den Bootstrap-Mandanten", async () => {
   const { protokoll, startAnweisungen } = await startOhnePostgres();
   const mandanten = mandantenAnweisungen(protokoll.slice(0, startAnweisungen));
   assert.equal(mandanten[0], BOOTSTRAP_MANDANT);
-  assert.ok(mandanten.includes(FREMDER_MANDANT));
-  assert.notEqual(mandanten.lastIndexOf(FREMDER_MANDANT), mandanten.length - 1);
   assert.equal(mandanten.at(-1), BOOTSTRAP_MANDANT);
 });
 

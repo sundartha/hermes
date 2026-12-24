@@ -243,7 +243,6 @@ test("Wachtakt ohne Eingang: der Alarm gilt nicht als zugestellt und wird weder 
 const GELD_WARNUNG = "[stripe-money-event] Alarm-SMS fehlgeschlagen: sms kaputt";
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "t_waechter", stripeCustomerId: "cus_waechter", status: "active" }] }));
-await speicher.zustandNachladen();
 const STARTER_PREIS = "price_starter_waechter";
 const STRIPE_KONFIG = { stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
 const aktivesAbo = () => ({

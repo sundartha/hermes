@@ -51,3 +51,17 @@ for (const [name, umgebung] of FAELLE) {
     assert.equal(standardDatenbank.anzahl(), 0, "erwartet: keine Verbindung zur Standardadresse aus PGHOST/PGPORT");
   });
 }
+
+test("Start mit nicht erreichbarer Datenbank: Hermes startet nicht und endet mit Exit 1", async () => {
+  const dienst = net.createServer();
+  dienst.listen(0, "127.0.0.1");
+  await once(dienst, "listening");
+  const { port } = dienst.address();
+  dienst.close();
+  await once(dienst, "close");
+
+  const { code, output } = await startServerExpectExit({ env: { DATABASE_URL: `postgres://hermes@127.0.0.1:${port}/hermes` } });
+
+  assert.equal(code, 1, `erwartet: Exit 1, erhalten ${code}:\n${output}`);
+  assert.doesNotMatch(output, /Gateway laeuft/, `erwartet: Hermes nimmt keine Anfragen an:\n${output}`);
+});

@@ -342,8 +342,7 @@ test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Insta
   await bindungAnlegen(db, { id: "pnu_abgleich", e164: KUNDEN_NUMMER });
   await b.init();
   const nummer = await nummerAnlegen(b);
-  const mandant = b.load().tenants.find((eintrag) => eintrag.id === KUNDE);
-  mandant.status = "suspended";
+  await db.query("UPDATE tenant SET status = 'suspended' WHERE id = $1", [KUNDE]);
   assert.deepEqual((await b.plattformBindungenLesen()).map((bindung) => bindung.id), ["pnu_abgleich"]);
   await schliessen(db, "pnu_abgleich");
   const freigaben = anbieterFreigabenAbfangen(t, nummer.providerNumberId);

@@ -92,7 +92,6 @@ await saeeBestand(
     ],
   }),
 );
-await store.zustandNachladen();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");

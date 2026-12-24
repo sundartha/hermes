@@ -64,6 +64,7 @@ async function createPgBackend() {
     });
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
+  const startBestand = () => startSperre.startBestand(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(schreiber, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, kennung });
@@ -90,11 +91,11 @@ async function createPgBackend() {
     starteZustellungsLoeschtakt,
     mitStartSperre,
     nummernVorhanden,
+    startBestand,
     besitzLage: () => besitzLageVon(runner, kennung),
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
-    zustandNachladen: () => store.init(),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -227,11 +228,11 @@ export const {
   leereVorspannFrist,
   mitStartSperre,
   nummernVorhanden,
+  startBestand,
   besitzLage,
   uebernimmAnruf,
   starteInstanzTakt,
   rolleVorhanden,
-  zustandNachladen,
   anrufpauseGelesen,
   mandantSperreGelesen,
   identitaetSetzenFallsLeer,
@@ -311,6 +312,7 @@ export const {
   aktiveNummerVon,
   nummernbildVon,
   alleNummern,
+  aktiveNummerVorhanden,
   addActionItem,
   callActionItems,
   toggleActionItem,

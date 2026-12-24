@@ -72,7 +72,6 @@ await saeeBestand(
     ],
   }),
 );
-await speicher.zustandNachladen();
 store = speicher;
 ({ summarizeCall, fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 
