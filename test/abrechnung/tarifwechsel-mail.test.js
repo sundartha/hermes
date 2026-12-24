@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { liesHtml } from "../helpers/mail-html.js";
 import { KAUF, aboAngelegt, aboBeendet, aboGeaendert, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const KAUF_S = Date.UTC(2026, 11, 24, 10, 0) / 1000;
 const ZWEITES_ABO = "sub_vertrag_kauf_2";
+const KUNDENBEREICH = "https://app.sundartha.com/app";
 const TARIFMAIL_BETREFF = ["Du hast jetzt Hermes", "You're now on Hermes"];
 
 const abo = (tarif, weiteres = {}) => gekauftesAbo({ tarif, abgeschlossen: KAUF_S, ...weiteres });
@@ -44,6 +46,7 @@ const WECHSEL = [
     betreff: "Du hast jetzt Hermes Pro",
     text: ["Hallo,", "dein Tarif ist gewechselt.", "Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Preis: 9,99 € im Monat", "Enthalten: 120 Gesprächsminuten im Monat"],
     schild: "ALEXANDER DER GROSSE",
+    knopf: "Zum Kundenbereich",
   },
   {
     fall: "Pro → Starter (de)",
@@ -53,6 +56,7 @@ const WECHSEL = [
     betreff: "Du hast jetzt Hermes Starter",
     text: ["Hallo,", "dein Tarif ist gewechselt.", "Bisher: Hermes Pro", "Jetzt: Hermes Starter", "Preis: 4,99 € im Monat", "Enthalten: 30 Gesprächsminuten im Monat"],
     schild: null,
+    knopf: "Zum Kundenbereich",
   },
   {
     fall: "Starter → Pro (en)",
@@ -62,6 +66,7 @@ const WECHSEL = [
     betreff: "You're now on Hermes Pro",
     text: ["Hello,", "your plan has changed.", "Previous: Hermes Starter", "Now: Hermes Pro", "Price: €9.99 per month", "Included: 120 call minutes per month"],
     schild: "ALEXANDER THE GREAT",
+    knopf: "Go to your account",
   },
   {
     fall: "Pro → Starter (en)",
@@ -71,11 +76,12 @@ const WECHSEL = [
     betreff: "You're now on Hermes Starter",
     text: ["Hello,", "your plan has changed.", "Previous: Hermes Pro", "Now: Hermes Starter", "Price: €4.99 per month", "Included: 30 call minutes per month"],
     schild: null,
+    knopf: "Go to your account",
   },
 ];
 
-for (const { fall, von, nach, sprache, betreff, text, schild } of WECHSEL) {
-  test(`Tarifwechsel ${fall}: Stripe meldet den neuen Preis im laufenden Abo, der Kunde bekommt genau eine Mail „${betreff}“ mit Anrede, Einleitung, altem und neuem Tarif, Preis und Umfang, Büste alexander, Schild ${schild ? "mit Alexander" : "keins"}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+for (const { fall, von, nach, sprache, betreff, text, schild, knopf } of WECHSEL) {
+  test(`Tarifwechsel ${fall}: Stripe meldet den neuen Preis im laufenden Abo, der Kunde bekommt genau eine Mail „${betreff}“ mit Anrede, Einleitung, altem und neuem Tarif, Preis und Umfang, Knopf „${knopf}“ zum Kundenbereich, Büste alexander, Schild ${schild ? "mit Alexander" : "keins"}`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.method(console, "error", () => {});
     t.mock.method(console, "warn", () => {});
     await mitHermes(t, { abos: [] }, async (hermes) => {
@@ -92,6 +98,15 @@ for (const { fall, von, nach, sprache, betreff, text, schild } of WECHSEL) {
       for (const zeile of text) assert.ok(mail.text.includes(zeile), `der Text enthält „${zeile}“: ${mail.text}`);
       assert.ok(mail.html, "die Mail geht auch als HTML hinaus");
       assert.ok(mail.html.includes("bueste-alexander.png"), "das HTML zeigt die Büste alexander");
+      assert.ok(mail.text.includes(`${knopf}:\n${KUNDENBEREICH}`), `der Text führt mit „${knopf}“ zum Kundenbereich ${KUNDENBEREICH}: ${mail.text}`);
+      assert.deepEqual(
+        liesHtml(mail).links.filter(({ beschriftung }) => beschriftung === knopf).map(({ ziel }) => ziel),
+        [KUNDENBEREICH],
+        `der Knopf „${knopf}“ im HTML führt zum Kundenbereich`,
+      );
+      for (const fassung of [mail.text, mail.html]) {
+        assert.ok(!fassung.includes("https://sundartha.com/app"), "kein Link führt mehr auf die Fehlerseite https://sundartha.com/app");
+      }
       if (schild) {
         assert.ok(mail.html.includes('class="schild"'), "beim Wechsel zu Pro hat das HTML ein Schild");
         assert.ok(mail.html.includes(schild), `das Schild nennt „${schild}“`);

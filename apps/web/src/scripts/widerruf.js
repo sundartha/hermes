@@ -1,5 +1,5 @@
 import { getLang } from "../lib/i18n.js";
-import { sendWiderruf } from "../lib/widerruf.js";
+import { fetchWiderrufPrefill, sendWiderruf } from "../lib/widerruf.js";
 import { wireSprachwahl } from "./sprachwahl.js";
 import { line, sendWithNotice, showResult, value } from "./widerruf-anzeige.js";
 
@@ -37,5 +37,19 @@ async function submit(event) {
   show(outcome, new URLSearchParams(fields).get("email"));
 }
 
+const FIELD_NAMES = ["name", "vertrag", "email"];
+const typed = new Set();
+
+async function prefill() {
+  const account = await fetchWiderrufPrefill();
+  if (!account) return;
+  for (const name of FIELD_NAMES) {
+    const field = form.elements[name];
+    if (typeof account[name] === "string" && !typed.has(name) && !field.value) field.value = account[name];
+  }
+}
+
+for (const name of FIELD_NAMES) form.elements[name].addEventListener("input", () => typed.add(name));
 form.addEventListener("submit", submit);
+prefill();
 wireSprachwahl();

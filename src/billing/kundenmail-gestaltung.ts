@@ -31,7 +31,7 @@ export interface Mailbeschreibung {
 const CENT_JE_EURO = 100;
 const CENT_STELLEN = 2;
 
-export const KUNDENBEREICH = "https://sundartha.com/app";
+export const KUNDENBEREICH = "https://app.sundartha.com/app";
 
 export function betrag(cent: number, sprache: Sprache): string {
   const zahl = (cent / CENT_JE_EURO).toFixed(CENT_STELLEN);
