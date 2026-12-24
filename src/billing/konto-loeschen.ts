@@ -47,15 +47,18 @@ interface Abhaengigkeiten {
 
 type Anlass = "uebersprungen" | "geloescht";
 
-async function pruefenUndLoeschen(id: string, { store, billing, config, workos, auditStore }: Abhaengigkeiten): Promise<Anlass> {
+async function pruefenUndLoeschen(id: string, geprueft: string, { store, billing, config, workos, auditStore, log = console }: Abhaengigkeiten): Promise<Anlass> {
   const stand = await store.kontoLoeschStand(id);
-  if (!stand?.stripeCustomerId) return "uebersprungen";
+  if (!stand?.stripeCustomerId || stand.suspendedAt !== geprueft) return "uebersprungen";
   const abos = await billing.listCustomerSubscriptions(stand.stripeCustomerId);
   const zustand = kundenzustandAus(abos, { tarifZuPreis: tarifZuPreis(config), kennungInKopie: stand.stripeSubscriptionId });
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) return "uebersprungen";
   if ((await billing.listOpenCheckoutSessions(stand.stripeCustomerId)).length > 0) return "uebersprungen";
   for (const kennung of stand.workosKennungen) await workos.deleteUser(kennung);
-  if (!(await store.kontoLoeschen(id, stand.suspendedAt))) return "uebersprungen";
+  if (!(await store.kontoLoeschen(id, geprueft))) {
+    log.warn(`[konto-loeschen] tenant=${id} grund=nach_workos_nicht_mehr_loeschbar`);
+    return "uebersprungen";
+  }
   await auditStore.record({ actorSub: "system", tenantId: id, action: AUDIT_AKTION, detail: `frist_monate=${String(KONTO_LOESCHFRIST_MONATE)}` });
   return "geloescht";
 }
@@ -71,7 +74,7 @@ export async function runKontoLoeschLauf(deps: Abhaengigkeiten): Promise<void> {
       }
       if (!fristAbgelaufen(suspendedAt, jetzt)) continue;
       const anlass = await nacheinanderJeSchluessel(store, `checkout:${id}`, () =>
-        nacheinanderJeSchluessel(store, `abgleich:${id}`, () => pruefenUndLoeschen(id, deps)),
+        nacheinanderJeSchluessel(store, `abgleich:${id}`, () => pruefenUndLoeschen(id, String(suspendedAt), deps)),
       );
       if (anlass === "geloescht") log.log(`[konto-loeschen] tenant=${id} geloescht`);
     } catch (fehler) {
