@@ -18,7 +18,7 @@ type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
   sendeAlarm: Alarm;
   config: Konfiguration;
   messaging: unknown;
-  store: AbgleichDeps["store"] & { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined | Promise<{ id: string } | null | undefined> };
+  mandantFuerStripeKunde: (kunde: string) => Promise<{ id: string } | null | undefined> | { id: string } | null | undefined;
 };
 
 interface Anfrage {
@@ -84,13 +84,13 @@ type Verlauf = { art: "kein_mandant" } | { art: "fehler" } | { art: "ok"; mandan
 
 async function abgleichFuer(
   meldung: { kunde: string | null; ereignis: string | undefined },
-  { store, ...rest }: Omit<Abhaengigkeiten, "messaging" | "sendeAlarm">,
+  { mandantFuerStripeKunde, ...deps }: Omit<Abhaengigkeiten, "messaging" | "sendeAlarm">,
   req: unknown,
 ): Promise<Verlauf> {
   try {
-    const mandant = (meldung.kunde ? await store.findTenantByCustomer(meldung.kunde) : null)?.id ?? null;
+    const mandant = (meldung.kunde ? await mandantFuerStripeKunde(meldung.kunde) : null)?.id ?? null;
     if (mandant === null) return { art: "kein_mandant" };
-    const abgleich = await aboAbgleichen({ tenant: mandant, deps: { ...rest, store, req } });
+    const abgleich = await aboAbgleichen({ tenant: mandant, deps: { ...deps, req } });
     return abgleich.stripeFehler ? { art: "fehler" } : { art: "ok", mandant, abgleich };
   } catch (err) {
     console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(meldung.ereignis)}: ${err instanceof Error ? err.message : String(err)}`);

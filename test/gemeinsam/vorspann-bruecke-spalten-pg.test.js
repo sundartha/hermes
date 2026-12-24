@@ -52,14 +52,12 @@ const neuerAnruf = () => ({
   tenantId: BOOTSTRAP,
 });
 
-test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Flushes, Nachbarspalten verrutschen nicht", async () => {
+test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Schreibvorgaenge, Nachbarspalten verrutschen nicht", async () => {
   const { db, store } = await neueDatenbank();
   const call = store.createCall({ ...neuerAnruf(), callerIsOwner: true });
   await store.persistCall(call.id);
   await store.recordBridgedAt(call.id, BRUECKE_ZEIT);
   await store.recordElCallControlId(call.id, EL_BEIN);
-  await store.save();
-  await store.drainFlushes();
 
   const erster = await speicherOeffnen(db);
   const geladen = await erster.leseCall(call.id);
@@ -67,9 +65,7 @@ test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Flushe
   assert.equal(geladen.elCallControlId, EL_BEIN);
   assert.equal(geladen.callerIsOwner, true);
 
-  erster.recordFailureReason(call.id, "unreachable:probe");
-  await erster.save();
-  await erster.drainFlushes();
+  await erster.recordFailureReason(call.id, "unreachable:probe");
   const zweiter = await speicherOeffnen(db);
   assert.equal((await zweiter.leseCall(call.id)).bridgedAt, BRUECKE_ZEIT);
   assert.equal((await zweiter.leseCall(call.id)).elCallControlId, EL_BEIN);
@@ -78,8 +74,7 @@ test("K1+K3: bridgedAt und elCallControlId ueberleben Reopen und spaetere Flushe
 test("K2: ohne Werte sind beide Felder null", async () => {
   const { db, store } = await neueDatenbank();
   const call = store.createCall(neuerAnruf());
-  await store.save();
-  await store.drainFlushes();
+  await store.persistCall(call.id);
   const geladen = await (await speicherOeffnen(db)).leseCall(call.id);
   assert.equal(geladen.bridgedAt, null);
   assert.equal(geladen.elCallControlId, null);

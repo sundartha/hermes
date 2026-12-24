@@ -143,6 +143,7 @@ async function meldungAn(speicher, { kunde, type, abo, ereignis = `evt_${kunde}_
     },
   };
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: KONFIG,
     store: speicher,
     messaging: null,

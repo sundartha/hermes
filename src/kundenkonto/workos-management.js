@@ -1,18 +1,49 @@
+import { z } from "zod";
 import { anfrage } from "../utils/anfrage.ts";
 import { fristSignal } from "../utils/zeitquelle.ts";
-import { HTTP_NOT_FOUND } from "../utils/http.ts";
+import { HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "../utils/http.ts";
 const NUTZER_PRUEFEN_FRIST_MS = 10_000;
+const NUTZER = z.object({ id: z.string().min(1), external_id: z.string().nullish() });
+const NUTZER_LISTE = z.object({ data: z.array(NUTZER) });
 
 export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
   const usersEndpoint = `${config.auth.workosApiBase}/user_management/users`;
 
+  const rufe = (pfad, { headers = {}, ...optionen } = {}) =>
+    _fetch(`${usersEndpoint}${pfad}`, {
+      ...optionen,
+      headers: { Authorization: `Bearer ${config.auth.workosManagementApiKey}`, ...headers },
+      signal: fristSignal(NUTZER_PRUEFEN_FRIST_MS),
+      fristMs: NUTZER_PRUEFEN_FRIST_MS,
+    });
+
   return {
-    async userExists(subject) {
-      const response = await _fetch(`${usersEndpoint}/${encodeURIComponent(subject)}`, {
-        headers: { Authorization: `Bearer ${config.auth.workosManagementApiKey}` },
-        signal: fristSignal(NUTZER_PRUEFEN_FRIST_MS),
-        fristMs: NUTZER_PRUEFEN_FRIST_MS,
+    async createUser({ email, firstName, lastName, externalId }) {
+      const response = await rufe("", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, first_name: firstName, last_name: lastName, external_id: externalId }),
       });
+      if (response.status >= HTTP_BAD_REQUEST && response.status < HTTP_SERVER_ERROR) return null;
+      if (!response.ok) throw new Error(`workos_management createUser HTTP ${response.status}`);
+      return NUTZER.parse(await response.json());
+    },
+
+    async userByExternalId(externalId) {
+      const response = await rufe(`/external_id/${encodeURIComponent(externalId)}`);
+      if (response.status === HTTP_NOT_FOUND) return null;
+      if (!response.ok) throw new Error(`workos_management userByExternalId HTTP ${response.status}`);
+      return NUTZER.parse(await response.json());
+    },
+
+    async usersByEmail(email) {
+      const response = await rufe(`?${new URLSearchParams({ email })}`);
+      if (!response.ok) throw new Error(`workos_management usersByEmail HTTP ${response.status}`);
+      return NUTZER_LISTE.parse(await response.json()).data;
+    },
+
+    async userExists(subject) {
+      const response = await rufe(`/${encodeURIComponent(subject)}`);
       if (response.status === HTTP_NOT_FOUND) return false;
       if (!response.ok) throw new Error(`workos_management userExists HTTP ${response.status}`);
       return true;
@@ -20,12 +51,7 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
 
     async deleteUser(subject) {
       if (!config.auth.workosManagementApiKey) throw new Error("workos_management deleteUser: kein Management-Schluessel");
-      const response = await _fetch(`${usersEndpoint}/${encodeURIComponent(subject)}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${config.auth.workosManagementApiKey}` },
-        signal: fristSignal(NUTZER_PRUEFEN_FRIST_MS),
-        fristMs: NUTZER_PRUEFEN_FRIST_MS,
-      });
+      const response = await rufe(`/${encodeURIComponent(subject)}`, { method: "DELETE" });
       if (response.status === HTTP_NOT_FOUND) return;
       if (!response.ok) throw new Error(`workos_management deleteUser HTTP ${response.status}`);
     },

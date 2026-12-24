@@ -1,218 +1,205 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import express from "express";
+import { once } from "node:events";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { operatorAuthPassThrough } from "../operator-route-app.js";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const HTTP_OK = 200;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 const MANDANT_SCHREIBEN = /^\s*INSERT INTO tenant\b/;
-const UMGEBUNG_FEHLER = "[pg] Flush fehlgeschlagen:";
-const ZEITPUNKT = "2026-11-29T08:00:00.000Z";
-const PERIODE_ENDE = 1_900_000_000;
-const PERIODE_START = 1_897_000_000;
+const ZEILE_SQL = "SELECT status, owner_name, first_name, private_number, country, idp_subject FROM tenant WHERE id = $1";
+const LEER_SQL = `SELECT status, owner_name IS NULL AS name_leer, private_number IS NULL AS nummer_leer
+  FROM tenant WHERE id = $1`;
 
-const VOLLER_MANDANT = {
-  status: "active",
-  ownerName: "Eva Muster",
-  firstName: "Eva",
-  idpSubject: "sub_anlegen_voll",
-  kycLevel: "card",
-  stripeCustomerId: "cus_anlegen",
-  stripePaymentMethodId: "pm_anlegen",
-  stripePaymentMethodType: "card",
-  stripeSubscriptionId: "sub_anlegen",
-  stripePlanSlug: "starter",
-  stripeCurrentPeriodEnd: PERIODE_ENDE,
-  stripeCurrentPeriodStart: PERIODE_START,
-  country: "DE",
-  timezone: "Europe/Berlin",
-  privateNumber: "+4915112345678",
-  numberProvisionSkipReason: "grund_anlegen",
-  numberProvisionSkipAt: ZEITPUNKT,
-  suspendedAt: ZEITPUNKT,
-  stripeCancelAtPeriodEnd: true,
-  numberReleasePending: true,
-};
+const mandantVon = (sub) => `t_${sub}`;
 
-const SPALTE_JE_FELD = {
-  status: "status",
-  ownerName: "owner_name",
-  firstName: "first_name",
-  idpSubject: "idp_subject",
-  kycLevel: "kyc_level",
-  stripeCustomerId: "stripe_customer_id",
-  stripePaymentMethodId: "stripe_payment_method_id",
-  stripePaymentMethodType: "stripe_payment_method_type",
-  stripeSubscriptionId: "stripe_subscription_id",
-  stripePlanSlug: "stripe_plan_slug",
-  stripeCurrentPeriodEnd: "stripe_current_period_end",
-  stripeCurrentPeriodStart: "stripe_current_period_start",
-  country: "country",
-  timezone: "timezone",
-  privateNumber: "private_number",
-  numberProvisionSkipReason: "number_provision_skip_reason",
-  numberProvisionSkipAt: "number_provision_skip_at",
-  suspendedAt: "suspended_at",
-  stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
-  numberReleasePending: "number_release_pending",
-};
-
-let laufendeNummer = 0;
-const neueKennung = (name) => `t_anlegen_${name}_${++laufendeNummer}`;
-
-function aufzeichnenderRunner(runner, { scheitereBeimAnlegen = 0 } = {}) {
-  const mitschnitt = [];
-  let verbleibend = scheitereBeimAnlegen;
+function runnerFuer(db, { scheitereBeimAnlegenVon = null } = {}) {
+  let scheitern = scheitereBeimAnlegenVon !== null;
   const client = {
     query: async (text, params) => {
-      if (MANDANT_SCHREIBEN.test(text) && params[0] !== BOOTSTRAP_TENANT_ID) {
-        mitschnitt.push(params[0]);
-        if (verbleibend > 0) {
-          verbleibend -= 1;
-          throw new Error("Anlegen abgelehnt");
-        }
+      if (scheitern && MANDANT_SCHREIBEN.test(text) && params?.[0] === scheitereBeimAnlegenVon) {
+        scheitern = false;
+        throw new Error("Anlegen abgelehnt");
       }
-      return runner.withClient((echt) => echt.query(text, params));
+      return db.query(text, params);
     },
-    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
+    exec: (sql) => db.exec(sql),
   };
-  return { mitschnitt, runner: { withClient: (fn) => fn(client) } };
+  return { withClient: (fn) => fn(client) };
 }
 
-async function instanzMit(runner, optionen) {
-  const aufzeichnung = aufzeichnenderRunner(runner, optionen);
-  const store = makePgStore(aufzeichnung.runner);
-  await store.init();
-  return { store, mitschnitt: aufzeichnung.mitschnitt };
+async function instanz(runner) {
+  const speicher = makePgStoreMitSperre(runner);
+  await speicher.init();
+  return speicher;
 }
 
-async function mandantZeile(db, id) {
-  return (await db.query("SELECT * FROM tenant WHERE id = $1", [id])).rows[0];
+async function zweiInstanzen(optionenA) {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await instanz(runnerFuer(db));
+  const a = await instanz(runnerFuer(db, optionenA));
+  const b = await instanz(runnerFuer(db));
+  return { db, a, b };
 }
 
-test("Mandant anlegen: ein neuer Mandant landet mit jedem Feld in der Datenbank", async () => {
-  const { db, runner } = await makePgTestStore();
-  const { store } = await instanzMit(runner);
-  const id = neueKennung("voll");
-  store.load().tenants.push({ id, ...VOLLER_MANDANT });
+const PROVISIONING = {
+  queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_mandant_anlegen" } }),
+  runProvisioningDrainExclusive: async () => {},
+};
 
-  await store.save();
-
-  const zeile = await mandantZeile(db, id);
-  for (const [feld, spalte] of Object.entries(SPALTE_JE_FELD)) {
-    const erwartet = VOLLER_MANDANT[feld];
-    const ist = zeile[spalte];
-    assert.deepEqual(
-      typeof erwartet === "number" ? Number(ist) : ist instanceof Date ? ist.toISOString() : ist,
-      erwartet,
-      `Spalte ${spalte}`,
-    );
-  }
-});
-
-test("Mandant anlegen: ein Mandant ohne weitere Felder bekommt Status active und sonst NULL", async () => {
-  const { db, runner } = await makePgTestStore();
-  const { store } = await instanzMit(runner);
-  const id = neueKennung("leer");
-  store.load().tenants.push({ id, status: "active" });
-
-  await store.save();
-
-  const zeile = await mandantZeile(db, id);
-  assert.equal(zeile.status, "active");
-  assert.equal(zeile.owner_name, null);
-  assert.equal(zeile.private_number, null);
-});
-
-test("Mandant anlegen: ein neuer Mandant wird genau einmal geschrieben, auch bei weiterem Speichern", async () => {
-  const { runner } = await makePgTestStore();
-  const { store, mitschnitt } = await instanzMit(runner);
-  const id = neueKennung("einmal");
-  store.load().tenants.push({ id, status: "active" });
-
-  await store.save();
-  await store.save();
-
-  assert.deepEqual(mitschnitt.filter((kennung) => kennung === id), [id]);
-});
-
-test("Mandant anlegen: eine Instanz schreibt beim Speichern keinen Mandanten, den die Datenbank schon hat", async () => {
-  const { db, runner } = await makePgTestStore();
-  const id = neueKennung("bekannt");
-  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
-  const { store, mitschnitt } = await instanzMit(runner);
-
-  await store.save();
-
-  assert.deepEqual(mitschnitt, []);
-});
-
-test("Mandant anlegen: ein Mandant, den eine andere Instanz angelegt hat, wird nach ensureTenant nicht noch einmal geschrieben", async () => {
-  const { runner } = await makePgTestStore();
-  const a = await instanzMit(runner);
-  const b = await instanzMit(runner);
-  const id = neueKennung("nachgeladen");
-  const { tenants } = a.store.load();
-  tenants.push({ id, status: "active" });
-  await a.store.save();
-
-  assert.equal(await b.store.ensureTenant(id), true);
-  await b.store.save();
-
-  assert.deepEqual(b.mitschnitt, []);
-});
-
-test("Mandant anlegen: eine Instanz legt einen geloeschten Mandanten, den sie kannte, nicht wieder an", async () => {
-  const { db, runner } = await makePgTestStore();
-  const id = neueKennung("geloescht");
-  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
-  const { store } = await instanzMit(runner);
-  await db.query("DELETE FROM tenant WHERE id = $1", [id]);
-
-  await store.save().catch(() => {});
-
-  assert.equal(await mandantZeile(db, id), undefined);
-});
-
-test("Mandant anlegen: scheitert das Anlegen, bleibt der Mandant ungeschrieben und das naechste Speichern versucht es erneut", async (t) => {
-  const { db, runner } = await makePgTestStore();
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const { store, mitschnitt } = await instanzMit(runner, { scheitereBeimAnlegen: 1 });
-  const id = neueKennung("fehler");
-  store.load().tenants.push({ id, status: "active" });
-
-  await store.save();
-  assert.equal(await mandantZeile(db, id), undefined);
-  assert.ok(fehlerausgabe.mock.calls.some((aufruf) => aufruf.arguments[0] === UMGEBUNG_FEHLER));
-  await store.save();
-
-  assert.equal((await mandantZeile(db, id)).status, "active");
-  assert.deepEqual(mitschnitt, [id, id]);
-});
-
-test("Mandant anlegen: nach erneutem init gilt nur, was die Datenbank dann kennt", async () => {
-  const { db, runner } = await makePgTestStore();
-  const id = neueKennung("neustart");
-  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
-  const { store } = await instanzMit(runner);
-  await db.query("DELETE FROM tenant WHERE id = $1", [id]);
-  await store.init();
-  store.load().tenants.push({ id, status: "active" });
-
-  await store.save();
-
-  assert.equal((await mandantZeile(db, id)).status, "active");
-});
-
-test("Mandant anlegen: ein Feld mit dem Wert null wird als NULL gespeichert, nicht als Text", async () => {
-  const { db, runner } = await makePgTestStore();
-  const { store } = await instanzMit(runner);
-  const id = neueKennung("null");
-  store.load().tenants.push({ id, status: "active", ownerName: null, privateNumber: null });
-
-  await store.save();
-
-  const zeile = await db.query(
-    "SELECT owner_name IS NULL AS name_leer, private_number IS NULL AS nummer_leer FROM tenant WHERE id = $1",
-    [id],
+async function anmelden(store, body) {
+  const app = express();
+  app.use(express.json());
+  app.use(
+    makeOnboardRoutes({
+      operatorAuth: operatorAuthPassThrough(),
+      store,
+      provisioning: PROVISIONING,
+      audit: () => {},
+      config: withConfigNamespaces({
+        defaultTenantBudgetCents: 0,
+        geoEnabled: false,
+        forceNumberCountry: "",
+        provisioningCountry: "DE",
+        provisioningEnabled: true,
+        maxNumbersPerTenant: 10,
+        maxNumbers: 100,
+      }),
+    }),
   );
-  assert.deepEqual(zeile.rows[0], { name_leer: true, nummer_leer: true });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/onboard`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  } finally {
+    await new Promise((fertig) => server.close(fertig));
+  }
+}
+
+async function zeile(db, id) {
+  return (await db.query(ZEILE_SQL, [id])).rows[0];
+}
+
+async function zeilenAnzahl(db, id) {
+  const [{ anzahl }] = (await db.query("SELECT count(*)::int AS anzahl FROM tenant WHERE id = $1", [id])).rows;
+  return anzahl;
+}
+
+async function mandantLoeschen(db, id) {
+  await db.query("DELETE FROM tenant WHERE id = $1", [id]);
+}
+
+const EVA = {
+  idpSubject: "sub_anlegen_voll",
+  firstName: "Eva",
+  lastName: "Muster",
+  privateNumber: "+4915112345678",
+  country: "DE",
+};
+
+test("Mandant anlegen: ein neuer Kunde meldet sich an, die Zeile hat Status active, Name, eigene Nummer, Land und Anmeldung", async () => {
+  const { db, a } = await zweiInstanzen();
+
+  const antwort = await anmelden(a, EVA);
+
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+  const gelesen = await zeile(db, mandantVon(EVA.idpSubject));
+  assert.deepEqual(gelesen, {
+    status: "active",
+    owner_name: "Eva Muster",
+    first_name: "Eva",
+    private_number: "+4915112345678",
+    country: "DE",
+    idp_subject: "sub_anlegen_voll",
+  });
+});
+
+test("Mandant anlegen: ein Kunde ohne Namen und ohne eigene Nummer bekommt Status active und echte NULL-Werte", async () => {
+  const { db, a } = await zweiInstanzen();
+  const sub = "sub_anlegen_leer";
+
+  const antwort = await anmelden(a, { idpSubject: sub, country: "DE" });
+
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+  const [gelesen] = (await db.query(LEER_SQL, [mandantVon(sub)])).rows;
+  assert.deepEqual(gelesen, { status: "active", name_leer: true, nummer_leer: true });
+});
+
+test("Mandant anlegen: meldet sich derselbe Kunde über A und dann über B an, gibt es genau eine Zeile, und der erste Name bleibt", async () => {
+  const { db, a, b } = await zweiInstanzen();
+  const id = mandantVon(EVA.idpSubject);
+
+  const erste = await anmelden(a, EVA);
+  const zweite = await anmelden(b, { ...EVA, firstName: "Max", lastName: "Anders" });
+
+  assert.equal(erste.status, HTTP_OK, JSON.stringify(erste.body));
+  assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.body));
+  assert.equal(await zeilenAnzahl(db, id), 1);
+  const gelesen = await zeile(db, id);
+  assert.deepEqual([gelesen.owner_name, gelesen.first_name], ["Eva Muster", "Eva"]);
+});
+
+test("Mandant anlegen: legt A den Kunden an, kennt B ihn ohne Neustart samt Namen", async () => {
+  const { a, b } = await zweiInstanzen();
+  const id = mandantVon(EVA.idpSubject);
+
+  const antwort = await anmelden(a, EVA);
+
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+  assert.equal(await b.ensureTenant(id), true);
+  assert.equal((await b.kunde(id)).ownerName, "Eva Muster");
+});
+
+test("Mandant anlegen: ein gelöschter Kunde gilt auf B als unbekannt, und weder A noch B legen ihn wieder an", async () => {
+  const { db, a, b } = await zweiInstanzen();
+  const id = mandantVon(EVA.idpSubject);
+  const antwort = await anmelden(a, EVA);
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+  assert.equal(await b.ensureTenant(id), true);
+
+  await mandantLoeschen(db, id);
+
+  assert.equal(await b.ensureTenant(id), false);
+  await a.tenantSubscription(id);
+  await b.tenantSubscription(id);
+  await Promise.allSettled([a.schreibvorgaengeAbwarten(), b.schreibvorgaengeAbwarten()]);
+  assert.equal(await zeilenAnzahl(db, id), 0);
+});
+
+test("Mandant anlegen: scheitert das Schreiben der Kundenzeile, antwortet die Anmeldung 503 ohne Zeile, und die nächste Anmeldung legt den Kunden an", async (t) => {
+  const id = mandantVon(EVA.idpSubject);
+  const { db, a } = await zweiInstanzen({ scheitereBeimAnlegenVon: id });
+  t.mock.method(console, "error", () => {});
+
+  const erste = await anmelden(a, EVA);
+
+  assert.equal(erste.status, HTTP_SERVICE_UNAVAILABLE, JSON.stringify(erste.body));
+  assert.equal(erste.body.error, "persistence_failed");
+  assert.equal(await zeilenAnzahl(db, id), 0);
+
+  const zweite = await anmelden(a, EVA);
+
+  assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.body));
+  assert.equal((await zeile(db, id)).status, "active");
+});
+
+test("Mandant anlegen: eine neue Instanz an derselben Datenbank kennt den angelegten Kunden", async () => {
+  const { db, a } = await zweiInstanzen();
+  const id = mandantVon(EVA.idpSubject);
+  const antwort = await anmelden(a, EVA);
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+
+  const neu = await instanz(runnerFuer(db));
+
+  assert.equal(await neu.ensureTenant(id), true);
 });

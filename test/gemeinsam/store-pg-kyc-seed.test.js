@@ -32,8 +32,7 @@ test("pg: explizit gesetztes kyc_level (card) wird vom Boot-Seed NICHT ueberschr
   const store = makePgStore(runnerFor(db));
   await store.init();
   await store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD);
-  await store.save();
-  assert.equal(await dbKycLevel(db), KYC_LEVEL.CARD, "card geflusht");
+  assert.equal(await dbKycLevel(db), KYC_LEVEL.CARD, "card gespeichert");
 
   const reopened = makePgStore(runnerFor(db));
   await reopened.init();

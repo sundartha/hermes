@@ -481,11 +481,13 @@ test("Kriterium 6: ohne Kündigung bei Stripe ist endet am leer, auch wenn die M
   });
 });
 
-for (const [fall, kunde] of [
-  ["ohne Kunden", null],
-  ["mit einer Kundenkennung, die keinem Mandanten gehört", FREMDER_STRIPE_KUNDE],
+const SUCHT_BEZAHLTEN_KAUF = `GET ${CHECKOUT_SITZUNGEN}`;
+
+for (const [fall, kunde, erlaubt] of [
+  ["ohne Kunden", null, []],
+  ["mit einer Kundenkennung, die keinem Mandanten gehört und zu der es keinen bezahlten Kauf gibt", FREMDER_STRIPE_KUNDE, [SUCHT_BEZAHLTEN_KAUF]],
 ]) {
-  test(`Kriterium 7: eine Meldung ${fall} ergibt 200, keine Anfrage an Stripe und keine Änderung`, async () => {
+  test(`Kriterium 7: eine Meldung ${fall} ergibt 200, höchstens die Suche nach einem Kauf bei Stripe und keine Änderung`, async () => {
     await mitHermes({ stripe: { abos: [abo({ status: "canceled" })] }, ...AKTIV_MIT_KOPIE }, async (h) => {
       const vorher = await stand(h);
       const ohneKunde = meldung(
@@ -494,7 +496,8 @@ for (const [fall, kunde] of [
         kunde,
       );
       assert.equal((await h.melde(ohneKunde)).status, HTTP_OK);
-      assert.deepEqual(h.anfragen, [], "keine Anfrage an Stripe");
+      const weitere = h.anfragen.map(({ methode, pfad }) => `${methode} ${pfad}`).filter((anfrage) => !erlaubt.includes(anfrage));
+      assert.deepEqual(weitere, [], "keine weitere Anfrage an Stripe");
       assert.deepEqual(await stand(h), vorher, "keine Änderung");
     });
   });

@@ -7,7 +7,9 @@ export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
-export { laeuftEinAbo } from "./kundenzustand.ts";
+export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
+export { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
+export type { SperreStore } from "./abrechnungs-sperre.ts";
 export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
@@ -47,6 +49,7 @@ export {
   PLAN_SLUGS,
   priceIdForPlan,
   seitenSprache,
+  tarifZuPreis,
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 export { mountWiderruf } from "./widerruf.ts";

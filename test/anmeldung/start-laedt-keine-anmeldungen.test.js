@@ -16,7 +16,7 @@ function zaehlenderRunner(db, abfragen) {
   return { withClient: (fn) => fn(client) };
 }
 
-test("6e: beim Start lädt der Speicher keine Anmeldungen und hält keine Zuordnung Anmeldung -> Kunde im Speicher", async () => {
+test("6e: beim Start lädt der Speicher keine Anmeldungen", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const ersterStart = makePgStoreMitSperre(zaehlenderRunner(db, []));
   await ersterStart.init();
@@ -28,5 +28,4 @@ test("6e: beim Start lädt der Speicher keine Anmeldungen und hält keine Zuordn
   await speicher.init();
 
   assert.deepEqual(abfragen.filter((text) => ANMELDUNGEN_LESEN.test(text)), [], "der Start liest keine Anmeldungen");
-  assert.equal("subIndex" in speicher.load(), false, "der Gesamtzustand enthält keine Zuordnung Anmeldung -> Kunde");
 });
