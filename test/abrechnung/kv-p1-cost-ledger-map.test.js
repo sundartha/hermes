@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
-import { recordTtsCharacters, aiCostCents } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store.js";
+import { aiCostCents } from "../../src/store/state-ops.js";
 import { COST_LEDGER_MAP } from "../../src/billing/cost-ledger-map.ts";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -15,7 +15,6 @@ const MONTHLY_RENT_CENTS = 92;
 const RESEARCH_FEE_CENTS_FIXTURE = 3;
 const LOOKUP_FEE_CENTS_FIXTURE = 4;
 const TTS_CHARACTERS_FIXTURE = 42;
-const TTS_QUOTA_CFG = Object.freeze({ ttsCharacterQuota: 1000, ttsCharacterQuotaWarnPercent: 75, ttsQuotaCycleAnchorDay: 1 });
 const AI_TOKEN_MODEL = "claude-haiku-4-5";
 const AI_TOKEN_TURN = Object.freeze({
   inputUncachedTokens: 5,
@@ -35,7 +34,7 @@ const TENANT_RESEARCH = "kvp1_research_fee";
 
 const [
   { config },
-  { oeffneFassadeAufPglite },
+  { oeffneFassadeAufPglite, makePgTestStore },
   { makeMetering },
   { bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee },
 ] = await importNachUmgebung(
@@ -242,20 +241,20 @@ test("KV-P1-6 number_month: mit gelerntem Preis feuert der Ledger, das Gate blei
   assert.equal(gateCents, 0, "kein addUsageCostCents-Aufruf im number_month-Pfad, unabhaengig vom Preis");
 });
 
-test("KV-P1-7 play_tts_characters: zaehlt Zeichen, beruehrt weder Ledger noch Gate", () => {
-  const ansicht = { platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 };
+test("KV-P1-7 play_tts_characters: zaehlt Zeichen, beruehrt weder Ledger noch Gate", async () => {
+  const { store: speicher, db: datenbank } = await makePgTestStore();
+  const verbrauch = async () => (await datenbank.query("SELECT * FROM usage ORDER BY tenant_id")).rows;
+  const vorher = await verbrauch();
 
-  const ergebnis = recordTtsCharacters(ansicht, TTS_CHARACTERS_FIXTURE, TTS_QUOTA_CFG, ANSWERED_AT);
+  await speicher.recordTtsCharacters(TTS_CHARACTERS_FIXTURE);
 
+  const { rows } = await datenbank.query("SELECT kostenstelle_zeichen::int AS zeichen FROM platform_tts_usage");
+  assert.deepEqual(rows, [{ zeichen: TTS_CHARACTERS_FIXTURE }], "die Zeichen stehen in der Kostenstelle der Plattform");
+  const belege = (await datenbank.query("SELECT id FROM usage_event")).rows;
   assertRowMatchesObservation("play_tts_characters", {
-    ledgerWrote: "usageEvents" in ansicht,
-    gateWrote: "usage" in ansicht,
+    ledgerWrote: belege.length > 0,
+    gateWrote: !isDeepStrictEqual(await verbrauch(), vorher),
   });
-
-  assert.equal(ergebnis.changed, true, "Vorbedingung: der Zaehlpfad hat gebucht");
-  assert.deepEqual(Object.keys(ansicht).sort(), ["kostenstelleZeichen", "platformTtsUsage"], "weder Buch A noch Buch B beruehrt");
-  assert.equal(ansicht.kostenstelleZeichen, TTS_CHARACTERS_FIXTURE, "einziger Effekt neben dem Kontingent ist das Zeichen-Feld der Kostenstelle");
-  assert.equal(ansicht.platformTtsUsage.characters, TTS_CHARACTERS_FIXTURE);
 });
 
 test("KV-P1-8: jeder USAGE_EVENT_KIND-Wert hat mindestens eine Tabellenzeile", () => {

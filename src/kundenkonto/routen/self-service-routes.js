@@ -21,7 +21,9 @@ import {
   tenantQuotaView,
   statuszeileAusKopie,
   hasCardOnFile,
+  laeuftEinAbo,
 } from "../../billing/eingang.ts";
+import { cookieAttrs, readSignedCookie, signValue } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
@@ -38,6 +40,7 @@ import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "../porta
 import {
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
+  HTTP_NOT_FOUND,
   HTTP_SEE_OTHER,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
@@ -120,8 +123,8 @@ const PORTAL_ZIEL_PRO = "pro";
 const PORTAL_ABFRAGE = z.object({ ziel: z.enum([PORTAL_ZIEL_KUENDIGEN, PORTAL_ZIEL_PRO]).optional() });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
-const CHECKOUT_KOERPER = koerperMit({
-  plan: BEKANNTER_PLAN,
+const CHECKOUT_KOERPER = koerperMit({ plan: BEKANNTER_PLAN, sprache: z.unknown() });
+const BEREIT_KOERPER = koerperMit({
   sprache: z.unknown(),
   zustimmung: z.object({ fassung: z.string() }).nullable().catch(null),
 });
@@ -157,7 +160,6 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
     status: req.tenant.status,
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
-    zustimmung: widerrufZustimmung(seitenSprache(abfrage.sprache)),
   });
 }
 
@@ -296,41 +298,91 @@ async function starteSetupCheckout({ bereiche, billing, config, store, audit }, 
   res.json({ url: session.url });
 }
 
-async function starteEigeneKasse({ billing, config, store, audit }, req, res) {
+const KAUF_COOKIE = "__Host-kauf";
+const KAUF_COOKIE_TTL_S = 86_400;
+const LAEUFT_SCHON = Symbol("abo läuft schon");
+
+const aboLaeuftBeiStripe = async (billing, customerId) => laeuftEinAbo(await billing.listCustomerSubscriptions(customerId));
+
+const aboVorhanden = (res, zustand) => res.status(HTTP_CONFLICT).json({ error: "subscription_exists", zustand });
+
+const kasseAbgelaufen = (res) => res.status(HTTP_CONFLICT).json({ error: "checkout_expired" });
+
+async function aboLautKopie(store, tenant) {
+  if (!(await hasActiveSubscription(store, tenant))) return null;
+  return { zustand: (await store.aboGelesen(tenant)).abo.zustand ?? null };
+}
+
+async function aboVonStripeUebernehmen({ abgleichDienste }, req, res) {
+  const { ergebnis } = await aboAbgleichen({ tenant: req.tenant.tenantId, deps: abgleichDienste(req) });
+  const laeuft = ergebnis === KUNDENZUSTAND.AKTIV || ergebnis === KUNDENZUSTAND.ZAHLUNG_OFFEN;
+  return aboVorhanden(res, laeuft ? ergebnis : null);
+}
+
+async function starteEigeneKasse(dienste, req, res) {
+  const { billing, config, store, audit } = dienste;
   if (!requirePublicUrl(res, config)) return;
   const tenant = req.tenant.tenantId;
-  const { plan: planSlug, sprache, zustimmung } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
+  const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
   const locale = seitenSprache(sprache);
   if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
-  if (!zustimmung) return res.status(HTTP_BAD_REQUEST).json({ error: "consent_required" });
-  const aktuell = widerrufZustimmung(locale);
-  if (zustimmung.fassung !== aktuell.fassung) {
-    return res.status(HTTP_CONFLICT).json({ error: "consent_outdated", zustimmung: aktuell });
-  }
   const publishableKey = config.billing.stripePublishableKey;
   if (!publishableKey) return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "publishable_key_unconfigured" });
-  if (await hasActiveSubscription(store, tenant)) {
-    const { zustand } = (await store.aboGelesen(tenant)).abo;
-    return res.status(HTTP_CONFLICT).json({ error: "subscription_exists", zustand });
-  }
+  const vorhanden = await aboLautKopie(store, tenant);
+  if (vorhanden) return aboVorhanden(res, vorhanden.zustand);
   const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
   if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
   const { priceId } = voraussetzungen;
-  const oberflaeche = {
-    art: "elements",
-    returnUrl: returnSuccessUrl(config.server.publicUrl, planSlug),
-    zustimmung: { wortlaut: aktuell.text, am: jetztDatum().toISOString() },
-  };
+  const oberflaeche = { art: "elements", returnUrl: returnSuccessUrl(config.server.publicUrl, planSlug) };
   const neu = await neueCheckoutSitzung(
     { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
-    (customerId) =>
-      createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale, oberflaeche }),
+    async (customerId) =>
+      (await aboLaeuftBeiStripe(billing, customerId))
+        ? LAEUFT_SCHON
+        : createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale, oberflaeche }),
   );
-  if (neu.bezahlt) return res.status(HTTP_CONFLICT).json({ error: "subscription_exists" });
+  if (neu.bezahlt || neu.session === LAEUFT_SCHON) return aboVonStripeUebernehmen(dienste, req, res);
   const { session, healed } = neu;
   if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
   audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=elements`);
-  res.json({ clientSecret: session.clientSecret, publishableKey });
+  const kauf = signValue(session.sessionId, config.auth.sessionSecret);
+  res.append("Set-Cookie", cookieAttrs(KAUF_COOKIE, kauf, KAUF_COOKIE_TTL_S));
+  res.json({ clientSecret: session.clientSecret, publishableKey, email: req.tenant.email, zustimmung: widerrufZustimmung(locale) });
+}
+
+async function leseKaufSitzung(billing, sessionId) {
+  try {
+    return await billing.retrieveCheckoutSession(sessionId);
+  } catch (fehler) {
+    if (fehler?.providerStatus === HTTP_NOT_FOUND) return null;
+    throw fehler;
+  }
+}
+
+async function meldeBereit(dienste, req, res) {
+  const { bereiche, billing, config, store } = dienste;
+  const tenant = req.tenant.tenantId;
+  const { sprache, zustimmung } = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
+  if (!zustimmung) return res.status(HTTP_BAD_REQUEST).json({ error: "consent_required" });
+  const aktuell = widerrufZustimmung(seitenSprache(sprache));
+  if (zustimmung.fassung !== aktuell.fassung) {
+    return res.status(HTTP_CONFLICT).json({ error: "consent_outdated", zustimmung: aktuell });
+  }
+  const vorhanden = await aboLautKopie(store, tenant);
+  if (vorhanden) return aboVorhanden(res, vorhanden.zustand);
+  const sessionId = readSignedCookie(req, KAUF_COOKIE, config.auth.sessionSecret);
+  const sitzung = sessionId && (await leseKaufSitzung(billing, sessionId));
+  const { customerId } = await bereiche.konto.tenantStripe(tenant);
+  if (!sitzung || sitzung.customerId !== customerId || sitzung.status === "expired") return kasseAbgelaufen(res);
+  if (sitzung.status === "complete") {
+    if (!(await aboLaeuftBeiStripe(billing, customerId))) return kasseAbgelaufen(res);
+    return aboVonStripeUebernehmen(dienste, req, res);
+  }
+  await billing.setCheckoutSessionMetadata(sessionId, {
+    zustimmung_wortlaut: aktuell.text,
+    zustimmung_am: jetztDatum().toISOString(),
+  });
+  res.json({ bereit: true });
 }
 
 async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
@@ -405,13 +457,18 @@ export function makeSelfServiceRoutes({
     ),
   );
 
+  const kassenDienste = { bereiche, billing, config, store, audit, abgleichDienste };
+
   router.post(
     "/api/self-service/billing/checkout-session",
     webAuthPendingMw,
-    asyncBilling(
-      (req, res) => starteEigeneKasse({ billing, config, store, audit }, req, res),
-      billingUnavailable,
-    ),
+    asyncBilling((req, res) => starteEigeneKasse(kassenDienste, req, res), billingUnavailable),
+  );
+
+  router.post(
+    "/api/self-service/billing/checkout-bereit",
+    webAuthPendingMw,
+    asyncBilling((req, res) => meldeBereit(kassenDienste, req, res), billingUnavailable),
   );
 
   router.get(

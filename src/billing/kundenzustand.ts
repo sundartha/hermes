@@ -90,6 +90,10 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
 
 const laeuft = (abo: StripeAbo): boolean => ZUSTAND_JE_STATUS[abo.status] !== KUNDENZUSTAND.BEENDET;
 
+export function laeuftEinAbo(abos: readonly unknown[]): boolean {
+  return abos.map((abo) => STRIPE_ABO.parse(abo)).some(laeuft);
+}
+
 function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
   const posten = abo.items?.data[0];
   const preis = posten?.price?.id;

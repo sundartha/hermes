@@ -84,8 +84,8 @@ async function synthesezeile(t, srv) {
 }
 
 async function zeichenGebucht(srv) {
-  const { rows } = await srv.sql("SELECT characters FROM platform_tts_usage");
-  return rows.some((zeile) => Number(zeile.characters) > 0);
+  const { rows } = await srv.sql("SELECT kostenstelle_zeichen FROM platform_tts_usage");
+  return rows.some((zeile) => Number(zeile.kostenstelle_zeichen) > 0);
 }
 
 function beobachteStrom(res) {

@@ -82,7 +82,6 @@ async function oeffneFassade(t) {
     {},
     {
       store: { ...pgSpeicherKonfiguration(db.adresse), webhookZustellungZugriffFristMs: LESEFRIST_MS },
-      billing: { ttsQuotaCycleAnchorDay: 1 },
       llm: KI_PREISE,
       auth: { webhookZustellungSecret: WEB_SITZUNGS_GEHEIMNIS },
     },
@@ -250,10 +249,10 @@ const SCHREIBER = [
   },
   {
     name: "der Zeichenzähler der Sprachausgabe,",
-    schreibt: /UPDATE platform_tts_usage/,
+    schreibt: /INSERT INTO platform_tts_usage/,
     ohneAnruf: true,
-    starte: ({ store }) => store.recordTtsCharacters(77, ZEITPUNKT),
-    beweis: ({ sql }) => zeileDa(sql, "SELECT 1 FROM platform_tts_usage WHERE characters = 77", []),
+    starte: ({ store }) => store.recordTtsCharacters(77),
+    beweis: ({ sql }) => zeileDa(sql, "SELECT 1 FROM platform_tts_usage WHERE kostenstelle_zeichen = 77", []),
   },
   {
     name: "ein Aktionspunkt,",
