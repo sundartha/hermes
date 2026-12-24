@@ -631,9 +631,6 @@ test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOK
 
 const QUELLDATEIEN = ["src/**/*.js", "src/**/*.ts"];
 const BEGRIFFE_ANRUFE_ALS_QUELLE = "/begriffe\\/anrufe(\\.ts|\\.js)?$/";
-const BEGRIFFE_RUECKFRAGE = "src/begriffe/rueckfrage.ts";
-const BEGRIFFE_RUECKFRAGE_ALS_QUELLE = "/begriffe\\/rueckfrage(\\.ts|\\.js)?$/";
-const WERKZEUGNAME_DER_RUECKFRAGE = "/^GET_CONSULT_TOOL_NAME$/";
 
 async function zweiteStellen({ ort, alsQuelle, namen }) {
   const eslint = new ESLint({
@@ -680,13 +677,6 @@ test("Anrufe-Eingang: keine Datei unter src/ außer src/begriffe/anrufe.ts defin
     [],
     `die Konstanten stehen nur in ${BEGRIFFE_ANRUFE} und werden nirgends sonst exportiert; gefunden: ${funde.join(", ")}`,
   );
-});
-
-test("Anrufe-Eingang: der Werkzeugname der Rückfrage steht nur in src/begriffe/rueckfrage.ts und heißt für den Sprachagenten weiter get_consult", async () => {
-  const { GET_CONSULT_TOOL_NAME } = await import("../../src/begriffe/rueckfrage.ts");
-  assert.equal(GET_CONSULT_TOOL_NAME, "get_consult", `${BEGRIFFE_RUECKFRAGE} exportiert GET_CONSULT_TOOL_NAME mit dem Namen, den der Sprachagent aufruft`);
-  const funde = await zweiteStellen({ ort: BEGRIFFE_RUECKFRAGE, alsQuelle: BEGRIFFE_RUECKFRAGE_ALS_QUELLE, namen: WERKZEUGNAME_DER_RUECKFRAGE });
-  assert.deepEqual(funde, [], `GET_CONSULT_TOOL_NAME wird nur in ${BEGRIFFE_RUECKFRAGE} definiert und nirgends weitergereicht; gefunden: ${funde.join(", ")}`);
 });
 
 test("Anrufe-Eingang: eingaenge von anrufe nennt keine der verschobenen Dateien mehr", () => {

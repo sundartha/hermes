@@ -147,16 +147,16 @@ to an external party on at least one path is `true`, even if some invocations se
     description says so ("Each call also writes to the call record ...").
   - `destructiveHint: false` - both writes only record that a client is polling and that a
     question reached it. Neither deletes or changes anything the user or the call produced, and
-    nothing leaves Hermes. The poll timestamp is what tells the server that a client is
-    listening, so that the agent may ask a question during the call
-    (`src/consult/in-call.ts#consultClientIsPolling`).
+    nothing leaves Hermes. The poll timestamp does not decide whether the agent may ask a
+    question during the call; that check does not read it
+    (`src/anrufe/routen/webhooks-elevenlabs.ts#consultAllowed`).
   - `openWorldHint: false` (O3) - it reads and writes only the account's own call record; it
     does not contact the carrier or the person on the call, and the two timestamps it writes
     are not passed on to anyone.
   - `idempotentHint: true` - the delivery time of a question is set once and never moved
     (`src/store/state-ops.js#markConsultAskDelivered`). The only write that happens on every call is the poll
     timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
-    it is kept in memory only and not saved (`src/store/pg.js#makePgStore.advanceInCallConsult`, `#makePgStore.noteConsultPoll`). A repeated identical call therefore refreshes that one
+    it is stored on the call record (`src/store/anrufe.js#noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
 - **answer_consult** (registered `src/mcp/mcp-tools.js#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
