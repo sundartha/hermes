@@ -1,6 +1,6 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { angehalteneZeit } from "../utils/zeitquelle.ts";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { holeFaellige, imMandanten } from "./fristen-sql.js";
 
 const FEHLER = "[vorspann-fristen] faellige Fristen lesen fehlgeschlagen:";

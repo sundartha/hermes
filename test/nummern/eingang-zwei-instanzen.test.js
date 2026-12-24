@@ -276,6 +276,7 @@ test("28c: scheitert das Lesen der Nummernzeile, wird die Transaktion zurueckgen
     if (/FROM number WHERE tenant_id = \$1 AND e164 = \$2/.test(text)) throw new Error("Zeilenausfall");
   });
   await nummerKaufenAufA(db);
+  befehle.length = 0;
   let ergebnis;
   const zeilen = await ohneLog(async () => {
     ergebnis = await anrufAn(b, E164);

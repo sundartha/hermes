@@ -102,7 +102,8 @@ for (const { sprache, titel, schild, vorschau, knopf, letzterAbschnitt } of MAIL
 
     await t.test("der Knopf führt zum Kundenbereich", () => {
       const ziele = liesHtml(mail).links.filter(({ beschriftung }) => beschriftung === knopf).map(({ ziel }) => ziel);
-      assert.deepEqual(ziele, ["https://sundartha.com/app"]);
+      assert.deepEqual(ziele, ["https://app.sundartha.com/app"]);
+      assert.ok(!mail.html.includes("https://sundartha.com/app"), "kein Link führt mehr auf die Fehlerseite https://sundartha.com/app");
     });
 
     await t.test("das HTML ist kleiner als 100.000 Bytes", () => {

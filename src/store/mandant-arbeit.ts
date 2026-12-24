@@ -1,4 +1,4 @@
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 
 const FINDEN_SQL = `SELECT tenant_id FROM mandant_arbeit WHERE art = $1 AND ab <= COALESCE($2::timestamptz, now()) ORDER BY tenant_id`;
 const SPERREN_SQL = `SELECT 1 FROM mandant_arbeit WHERE art = $1 AND tenant_id = $2 FOR UPDATE`;
