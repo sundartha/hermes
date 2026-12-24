@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
-import { isTransient, withRetry, createLlmClient, LlmUnavailableError } from "../../src/llm.js";
+import {
+  attemptReachedProvider,
+  isTransient,
+  withRetry,
+  createLlmClient,
+  LlmUnavailableError,
+  LLM_UNAVAILABLE_REASON,
+} from "../../src/llm.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 function prematureClose() {
@@ -339,4 +346,17 @@ test("T-CP2-13: Metrik-Stub wird je Outcome einmal mit der fixierten Form gerufe
   await assert.rejects(() => bad.client.complete({}));
   assert.equal(bad.metricCalls.length, 1);
   assert.equal(bad.metricCalls[0].outcome, "non-transient");
+});
+
+test("AL-P7-17: attemptReachedProvider trennt 'nie rausgegangen' von 'war auf der Leitung'", () => {
+  assert.equal(
+    attemptReachedProvider(new LlmUnavailableError(LLM_UNAVAILABLE_REASON.RETRIES_EXHAUSTED)),
+    true,
+  );
+  assert.equal(
+    attemptReachedProvider(new LlmUnavailableError(LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN)),
+    false,
+  );
+  assert.equal(attemptReachedProvider(new Error("4xx")), false);
+  assert.equal(attemptReachedProvider(null), false);
 });
