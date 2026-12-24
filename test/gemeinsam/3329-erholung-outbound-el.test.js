@@ -5,12 +5,10 @@ import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
+import { laufeRunde, sweepTaktAufSignal } from "./sweep-takt-auf-signal.js";
 
 const AUSFALL_CODE = "outbound-el:uebergabe";
-const SWEEP_TAKT_MS = 61_000;
-const KURZER_TAKT_MS = 50;
-const NACHLAUF_TAKTE = 50;
-const TAKT_ZEILE = "test-takt-beendet";
+const NACHLAUF_TAKTE = 5;
 const TAG_MS = 86_400_000;
 const ZEITGRENZE_MS = 120_000;
 const MARKER_SEIT_S = 600;
@@ -22,18 +20,11 @@ const ENTWARNUNG = `[outage] outage_recovered klasse=${AUSFALL_CODE} fehler=0`;
 const ALARM_KONSOLE = `outage_alert klasse=${AUSFALL_CODE}`;
 const ALARM_AUDIT = new RegExp(`\\[audit\\] outage_alert[^\\n]*\\nklasse=${AUSFALL_CODE}`);
 
-const taktVerkuerzen = [
-  "const takt = Number(process.env.COST_TRUING_SWEEP_INTERVAL_MS);",
-  "const echt = globalThis.setInterval;",
-  `const melden = (fn) => () => new Promise((fertig) => fertig(fn())).catch(() => {}).finally(() => console.log("${TAKT_ZEILE}"));`,
-  `globalThis.setInterval = (fn, ms, ...rest) => (ms === takt ? echt(melden(fn), ${KURZER_TAKT_MS}, ...rest) : echt(fn, ms, ...rest));`,
-].join("\n");
 const SERVER_ENV = Object.freeze({
-  COST_TRUING_SWEEP_INTERVAL_MS: String(SWEEP_TAKT_MS),
+  ...sweepTaktAufSignal(),
   OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: String(TAG_MS),
   OUTAGE_ALERT_WINDOW_MS: String(TAG_MS),
   PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
-  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(taktVerkuerzen)}`,
 });
 
 function gebundenerAusgehenderElAnruf(id) {
@@ -86,9 +77,9 @@ test(
       seed: { ...seedState({ calls }), outageAlerts: [offenerMarker()] },
     });
     try {
+      await laufeRunde(t, srv);
       await srv.warteBis(t, async () => (await markerIn(srv))?.closedAt != null);
-      const ziel = zeilenMit(srv.stdout, TAKT_ZEILE).length + NACHLAUF_TAKTE;
-      await srv.warteBis(t, () => zeilenMit(srv.stdout, TAKT_ZEILE).length >= ziel);
+      for (let nummer = 0; nummer < NACHLAUF_TAKTE; nummer++) await laufeRunde(t, srv);
       assert.equal(zeilenMit(srv.stdout, ENTWARNUNG).length, EINMAL, srv.stdout);
       assert.notEqual((await markerIn(srv)).closedAt, null);
       assert.equal(zeilenMit(srv.stdout, ALARM_KONSOLE).length, NIE, srv.stdout);

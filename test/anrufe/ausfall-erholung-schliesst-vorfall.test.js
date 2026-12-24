@@ -7,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { laufeRunde, rundeFertig, sendeRunde, sweepTaktAufSignal } from "../gemeinsam/sweep-takt-auf-signal.js";
 
 const ZEITGRENZE_MS = 120_000;
 const WEITERE_TAKTE = 2;
@@ -44,51 +45,6 @@ async function starteEingang(antworten) {
   return { url: `${attrappe.url}/${GEHEIMER_PFAD}`, host: new URL(attrappe.url).host, meldungen, ereignisse };
 }
 
-function takt(ueberlappung) {
-  return [
-    "const takt = Number(process.env.COST_TRUING_SWEEP_INTERVAL_MS);",
-    "const echtesIntervall = globalThis.setInterval;",
-    "const echtesPromise = globalThis.Promise;",
-    "const laeufe = [];",
-    "let runden = 0;",
-    "function starteLauf(fn) {",
-    "  let erstes = null;",
-    "  let gesehen = false;",
-    "  globalThis.Promise = new Proxy(echtesPromise, {",
-    "    construct(ziel, argumente) {",
-    "      const zuerst = !gesehen;",
-    "      gesehen = true;",
-    "      const neues = Reflect.construct(ziel, argumente);",
-    "      if (zuerst) erstes = neues;",
-    "      return neues;",
-    "    },",
-    "  });",
-    "  try { fn(); } finally { globalThis.Promise = echtesPromise; }",
-    "  return erstes;",
-    "}",
-    "function loeseAus(lauf) {",
-    `  if (lauf.laeuft && !${ueberlappung}) { console.log("[takt-uebersprungen] " + lauf.nummer); return null; }`,
-    "  lauf.laeuft = true;",
-    '  console.log("[takt] " + lauf.nummer);',
-    "  const fertig = () => { lauf.laeuft = false; };",
-    "  const ende = echtesPromise.resolve(starteLauf(lauf.fn));",
-    "  ende.then(fertig, fertig);",
-    "  return ende;",
-    "}",
-    "globalThis.setInterval = (fn, ms, ...rest) => {",
-    "  if (ms !== takt) return echtesIntervall(fn, ms, ...rest);",
-    "  laeufe.push({ fn, nummer: laeufe.length, laeuft: false });",
-    "  return echtesIntervall(() => {}, ms, ...rest);",
-    "};",
-    'process.on("SIGUSR2", () => {',
-    "  const runde = ++runden;",
-    "  const gestartet = laeufe.map(loeseAus).filter(Boolean);",
-    '  console.log("[takt-runde] " + runde);',
-    '  echtesPromise.allSettled(gestartet).then(() => console.log("[takt-runde-fertig] " + runde));',
-    "});",
-  ].join("\n");
-}
-
 function erholterStand({ gemeldet, versucht = true }) {
   const stand = seedState();
   const vorhin = new Date(Date.now() - VORHIN_MS).toISOString();
@@ -111,14 +67,13 @@ function erholterStand({ gemeldet, versucht = true }) {
 
 function umgebung(adresse, ueberlappung = false) {
   return {
-    COST_TRUING_SWEEP_INTERVAL_MS: "61000",
     OUTAGE_ALERT_WINDOW_MS: String(FENSTER_MS),
     PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
     OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: "0",
     PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0",
     INBOUND_OUTAGE_ALERT_WINDOW_MS: "0",
     BETTERSTACK_ALERT_URL: adresse,
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(takt(ueberlappung))}`,
+    ...sweepTaktAufSignal({ ueberlappung }),
   };
 }
 
@@ -152,18 +107,6 @@ async function mitServer({ adresse, gemeldet, versucht }, ablauf) {
 
 const markerIn = (stand, code) => stand.outageAlerts.find((alert) => alert.code === code);
 const standBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await srv.leseSpeicher()));
-const zeile = (t, srv, text) => srv.warteBis(t, () => srv.stdout.includes(`${text}\n`));
-const rundenGesendet = new WeakMap();
-async function sendeRunde(t, srv) {
-  const nummer = (rundenGesendet.get(srv) ?? 0) + 1;
-  rundenGesendet.set(srv, nummer);
-  srv.child.kill("SIGUSR2");
-  await zeile(t, srv, `[takt-runde] ${nummer}`);
-  return nummer;
-}
-async function laufeRunde(t, srv) {
-  await zeile(t, srv, `[takt-runde-fertig] ${await sendeRunde(t, srv)}`);
-}
 async function laufeWeitereRunden(t, srv) {
   for (let nummer = 0; nummer < WEITERE_TAKTE; nummer++) await laufeRunde(t, srv);
 }
@@ -285,8 +228,8 @@ test("Marker wird waehrend des Takts von anderer Seite geschlossen: der Takt lae
     await sendeRunde(t, srv);
     await warteBisGeschlossen(t, srv, ZWEITER_GRUND);
     eingang.freigeben();
-    await zeile(t, srv, "[takt-runde-fertig] 1");
-    await zeile(t, srv, "[takt-runde-fertig] 2");
+    await rundeFertig(t, srv, 1);
+    await rundeFertig(t, srv, 2);
     await warteBisGeschlossen(t, srv);
     await laufeWeitereRunden(t, srv);
     assert.ok(!srv.stdout.includes("[outage-watch]"), srv.stdout);
@@ -305,7 +248,7 @@ test("langsamer Eingang haelt die Antwort ueber mehrere Takte fest: genau ein re
     assert.ok(zaehleUebersprungene(srv) >= WEITERE_TAKTE + 1, srv.stdout);
     assert.deepEqual(zuGrund(eingang), [{ id: GRUND, status: "resolved" }]);
     eingang.freigeben();
-    await zeile(t, srv, "[takt-runde-fertig] 1");
+    await rundeFertig(t, srv, 1);
     await warteBisGeschlossen(t, srv);
     await laufeWeitereRunden(t, srv);
     assert.deepEqual(zuGrund(eingang), [{ id: GRUND, status: "resolved" }]);
