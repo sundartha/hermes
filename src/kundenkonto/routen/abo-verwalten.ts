@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   aboAuftragAusfuehren,
   aboStandFuer,
+  proVorschauFuer,
   type AbgleichAbhaengigkeiten,
   type AboAuftrag,
   type AboSchreiber,
@@ -30,7 +31,7 @@ async function stripeKunde({ konto }: Abhaengigkeiten, req: Request) {
   return { tenant, customerId };
 }
 
-function antworte(res: Response, ergebnis: Awaited<ReturnType<typeof aboStandFuer | typeof aboAuftragAusfuehren>>): void {
+function antworte(res: Response, ergebnis: Awaited<ReturnType<typeof aboStandFuer | typeof proVorschauFuer | typeof aboAuftragAusfuehren>>): void {
   if (!ergebnis.ok) {
     antworteFehler(res, HTTP_CONFLICT, ergebnis.fehler);
     return;
@@ -44,6 +45,12 @@ async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res
   antworte(res, await aboStandFuer({ billing, config, customerId }));
 }
 
+async function zeigeProVorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
+  const { billing, config } = abhaengigkeiten;
+  const { customerId } = await stripeKunde(abhaengigkeiten, req);
+  antworte(res, await proVorschauFuer({ billing, config, customerId }));
+}
+
 export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router {
   const router = Router();
 
@@ -51,6 +58,12 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
     ABO_STAND_PATH,
     abhaengigkeiten.webAuthPendingMw,
     asyncBilling((req, res) => zeigeAboStand(abhaengigkeiten, req, res), billingUnavailable),
+  );
+
+  router.get(
+    `${ABO_STAND_PATH}/upgrade-preview`,
+    abhaengigkeiten.webAuthPendingMw,
+    asyncBilling((req, res) => zeigeProVorschau(abhaengigkeiten, req, res), billingUnavailable),
   );
 
   for (const auftrag of AUFTRAEGE) {

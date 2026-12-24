@@ -2,6 +2,7 @@ import { fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
 import { elBelegBetrag } from "./kosten-beleg.ts";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
+import { HTTP_NOT_FOUND } from "../utils/http.ts";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
 import { kiKostenMikroUsd } from "./ki-kosten.ts";
 import { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
@@ -25,6 +26,7 @@ interface OffenerAnruf {
   answeredUnclearReason: string | null;
   endedAt: string;
   elevenlabsConversationId: string | null;
+  elevenlabsLoeschenOffen: boolean;
 }
 
 interface Anrufkosten {
@@ -37,7 +39,9 @@ interface Anrufkosten {
     elevenlabsMikroUsd: number;
     telnyxMinuten: number;
     telnyxMikroUsd: number;
+    elevenlabsLoeschenOffen: boolean;
   }) => Promise<void>;
+  gespraechGeloescht: (anruf: { tenantId: string; callId: string }) => Promise<void>;
 }
 
 interface OffeneKiAntwort {
@@ -62,14 +66,20 @@ interface Gespraech {
 interface Abhaengigkeiten {
   speicher: Anrufkosten;
   leseGespraech: (gespraechId: string) => Promise<Gespraech | null>;
+  loescheGespraech: (gespraechId: string) => Promise<{ accepted: boolean; status: number | null }>;
   jetzt: () => number;
 }
 
-type Betrag = { wert: number } | { grund: string };
+type Betrag = { wert: number; loeschen: boolean } | { grund: string };
 
 function meldeFehlt(quelle: string, grund: string, callId: string): void {
   console.warn(`[anrufkosten] quelle=${quelle} grund=${grund} call=${callId}`);
   zaehleKostenFehlend(quelle);
+}
+
+function sollGeloeschtWerden(metadata: unknown): boolean {
+  const einstellungen: unknown = Reflect.get(Object(metadata), "deletion_settings");
+  return Reflect.get(Object(einstellungen), "delete_transcript_and_pii") === true;
 }
 
 async function elevenlabsBetrag(leseGespraech: Abhaengigkeiten["leseGespraech"], gespraechId: string): Promise<Betrag> {
@@ -83,7 +93,7 @@ async function elevenlabsBetrag(leseGespraech: Abhaengigkeiten["leseGespraech"],
   if (!fertigesAnbieterErgebnis(gespraech)) return { grund: "gespraech_nicht_fertig" };
   const ergebnis = elBelegBetrag(gespraech.metadata);
   if ("ablehnung" in ergebnis) return { grund: ergebnis.ablehnung };
-  return { wert: Math.round(ergebnis.mikroCents / MIKRO_CENT_JE_MIKRO_USD) };
+  return { wert: Math.round(ergebnis.mikroCents / MIKRO_CENT_JE_MIKRO_USD), loeschen: sollGeloeschtWerden(gespraech.metadata) };
 }
 
 function telnyxKosten(anruf: OffenerAnruf): { minuten: number; mikroUsd: number } | { grund: string } {
@@ -95,7 +105,16 @@ function telnyxKosten(anruf: OffenerAnruf): { minuten: number; mikroUsd: number 
   return preis === null ? { grund: "kein_minutenpreis" } : { minuten, mikroUsd: minuten * preis };
 }
 
-export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaengigkeiten): { sammeln: () => Promise<void> } {
+export function macheAnrufkostenLauf({ speicher, leseGespraech, loescheGespraech, jetzt }: Abhaengigkeiten): { sammeln: () => Promise<void> } {
+  async function loesche(anruf: OffenerAnruf, gespraechId: string): Promise<void> {
+    const { accepted, status } = await loescheGespraech(gespraechId);
+    if (!accepted && status !== HTTP_NOT_FOUND) {
+      meldeFehlt(QUELLE.ELEVENLABS, `loeschen_gescheitert:${String(status ?? "ohne_antwort")}`, anruf.id);
+      return;
+    }
+    await speicher.gespraechGeloescht({ tenantId: anruf.tenantId, callId: anruf.id });
+  }
+
   async function legeKostenAb(anruf: OffenerAnruf): Promise<void> {
     const telnyx = telnyxKosten(anruf);
     if ("grund" in telnyx) {
@@ -103,7 +122,7 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
       return;
     }
     const gespraechId = anruf.elevenlabsConversationId;
-    const elevenlabs: Betrag = gespraechId === null ? { wert: 0 } : await elevenlabsBetrag(leseGespraech, gespraechId);
+    const elevenlabs: Betrag = gespraechId === null ? { wert: 0, loeschen: false } : await elevenlabsBetrag(leseGespraech, gespraechId);
     if ("grund" in elevenlabs) {
       meldeFehlt(QUELLE.ELEVENLABS, elevenlabs.grund, anruf.id);
       return;
@@ -114,12 +133,16 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
       elevenlabsMikroUsd: elevenlabs.wert,
       telnyxMinuten: telnyx.minuten,
       telnyxMikroUsd: telnyx.mikroUsd,
+      elevenlabsLoeschenOffen: elevenlabs.loeschen,
     });
+    if (gespraechId !== null && elevenlabs.loeschen) await loesche(anruf, gespraechId);
   }
 
   async function verarbeite(anruf: OffenerAnruf): Promise<void> {
     try {
-      await legeKostenAb(anruf);
+      const gespraechId = anruf.elevenlabsConversationId;
+      if (anruf.elevenlabsLoeschenOffen && gespraechId !== null) await loesche(anruf, gespraechId);
+      else await legeKostenAb(anruf);
     } catch (err) {
       meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), anruf.id);
     }

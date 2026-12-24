@@ -8,7 +8,7 @@ Hermes kann seinen Zustand nicht in die Datenbank schreiben; Änderungen an Anru
 
 ## Prüfen
 
-1. In den Render-Logs die Zeilen `[pg] Flush fehlgeschlagen` lesen.
+1. In den Render-Logs die Zeilen `[pg] Schreiben zu einem Anruf fehlgeschlagen` lesen.
 2. Im Render-Dashboard den Zustand der Datenbank ansehen.
 3. Prüfen, ob `db-pool-wartend` mitfeuert.
 

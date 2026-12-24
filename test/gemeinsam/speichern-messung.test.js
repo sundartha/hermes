@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 
-import { makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 import { messwerte, startEmpfaenger } from "./otlp-empfaenger.js";
+import { ohneZuWarten } from "./speicher-mit-haltestellen.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 
@@ -24,11 +25,25 @@ const wirfFehler = (text) => async () => {
   throw new Error(text);
 };
 
+const ZIEL = "+4915112340041";
+const INHALT = "Donnerstag um zehn";
+
+async function speicherMitAnruf() {
+  const { store, runner } = await makePgTestStore();
+  const neuerAnruf = async () => {
+    const { id } = store.createCall({ direction: "outbound", from: "+4930555000441", to: ZIEL, goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+    await store.persistCall(id);
+    return id;
+  };
+  const callId = await neuerAnruf();
+  return { store, runner, callId, neuerAnruf, schreibe: (id = callId) => store.recordFailureReason(id, "kein-anschluss") };
+}
+
 async function mitMessung(lauf) {
   const empfaenger = await startEmpfaenger();
   const meldungen = mock.method(console, "warn", () => {});
   const fehlerLog = mock.method(console, "error", () => {});
-  const speicher = await makePgTestStore();
+  const speicher = await speicherMitAnruf();
   const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: TOKEN, intervallMs: 60_000 });
   try {
     return await lauf({ ...speicher, empfaenger, telemetrie, fehlerLog });
@@ -75,11 +90,12 @@ function verzoegere(runner, ms) {
 
 test("Speichern-Messung 1: gelungene Speicherungen stehen als Histogramm in Sekunden ohne Label im Export", async () => {
   await mitMessung(async (umgebung) => {
-    const { store, runner } = umgebung;
+    const { schreibe, runner } = umgebung;
     verzoegere(runner, VERZOEGERUNG_MS);
-    for (let i = 0; i < SPEICHERUNGEN; i += 1) await store.save();
+    for (let i = 0; i < SPEICHERUNGEN; i += 1) await schreibe();
     const export_ = await letzterExport(umgebung);
     const [metrik, weitere] = histogramme(export_, DAUER);
+    assert.ok(metrik, "Schreibvorgänge zu einem Anruf werden nicht gemessen");
     assert.equal(weitere, undefined);
     assert.equal(metrik.unit, "s");
     assert.equal(metrik.histogram.dataPoints.length, 1);
@@ -94,15 +110,12 @@ test("Speichern-Messung 1: gelungene Speicherungen stehen als Histogramm in Seku
 
 test("Speichern-Messung 2: ein fehlgeschlagenes Speichern zaehlt 1 ohne Label, geht in die Dauer ein und der Fehler bleibt", async () => {
   await mitMessung(async (umgebung) => {
-    const { store, runner, fehlerLog } = umgebung;
+    const { schreibe, runner } = umgebung;
     setzeVerbindung(runner, wirfFehler("Verbindung weg"));
-    await store.save();
-    await assert.rejects(() => store.drainFlushes(), { message: "Verbindung weg" });
-    const letzterAufruf = fehlerLog.mock.calls.at(-1);
-    assert.deepEqual(letzterAufruf.arguments, ["[pg] Flush fehlgeschlagen:", "Verbindung weg"]);
+    await assert.rejects(schreibe(), { message: "Verbindung weg" });
     const export_ = await letzterExport(umgebung);
     const zaehler = summenPunkte(export_, FEHLER);
-    assert.equal(zaehler.length, 1);
+    assert.equal(zaehler.length, 1, "der gescheiterte Schreibvorgang fehlt im Zähler des Alarms");
     assert.equal(zahl(zaehler[0]), 1);
     assert.deepEqual(zaehler[0].attributes, []);
     const dauer = histogrammPunkte(export_, DAUER);
@@ -114,23 +127,22 @@ test("Speichern-Messung 2: ein fehlgeschlagenes Speichern zaehlt 1 ohne Label, g
 
 test("Speichern-Messung 3: gelungene und fehlgeschlagene Speicherungen zaehlen zusammen in der Dauer, der Fehlerzaehler nur die fehlgeschlagene", async () => {
   await mitMessung(async (umgebung) => {
-    const { store, runner } = umgebung;
+    const { schreibe, runner } = umgebung;
     const echt = runner.withClient;
-    await store.save();
+    await schreibe();
     setzeVerbindung(runner, wirfFehler("kaputt"));
-    await store.save();
+    await assert.rejects(schreibe(), { message: "kaputt" });
     setzeVerbindung(runner, echt);
-    await store.save();
+    await schreibe();
     const export_ = await letzterExport(umgebung);
-    assert.equal(Number(histogrammPunkte(export_, DAUER)[0].count), SPEICHERUNGEN);
-    assert.equal(zahl(summenPunkte(export_, FEHLER)[0]), 1);
+    assert.deepEqual(histogrammPunkte(export_, DAUER).map((punkt) => Number(punkt.count)), [SPEICHERUNGEN]);
+    assert.deepEqual(summenPunkte(export_, FEHLER).map(zahl), [1]);
   });
 });
 
 test("Speichern-Messung 4: der Export enthaelt weder Nummer, Kennung noch Inhalt", async () => {
   await mitMessung(async (umgebung) => {
-    const { store } = umgebung;
-    await store.save();
+    await umgebung.schreibe();
     const export_ = await letzterExport(umgebung);
     const gemessen = [...histogramme(export_, DAUER), ...summen(export_, FEHLER)];
     assert.ok(gemessen.length >= 1);
@@ -161,19 +173,17 @@ test("Speichern-Messung 5: eine werfende Messung aendert Ergebnis und Fehler des
     await mitMessung(async (umgebung) => {
       const warnungen = mock.method(console, "warn", () => {});
       const aufrufe = [];
-      const { store, runner } = umgebung;
+      const { schreibe, runner } = umgebung;
       const echt = runner.withClient;
       setzeVerbindung(runner, (arbeit) => {
-        aufrufe.push("flush");
+        aufrufe.push("schreiben");
         return echt(arbeit);
       });
-      await store.save();
-      await store.drainFlushes();
-      assert.deepEqual(aufrufe, ["flush"]);
+      await schreibe();
+      assert.deepEqual(aufrufe, ["schreiben"]);
       assert.equal(speichernWarnungen(warnungen).length, 1);
-      setzeVerbindung(runner, wirfFehler("Flush kaputt"));
-      await store.save();
-      await assert.rejects(() => store.drainFlushes(), { message: "Flush kaputt" });
+      setzeVerbindung(runner, wirfFehler("Schreiben kaputt"));
+      await assert.rejects(schreibe(), { message: "Schreiben kaputt" });
       assert.equal(speichernWarnungen(warnungen).length, 2);
       warnungen.mock.restore();
     });
@@ -186,15 +196,73 @@ test("Speichern-Messung 6: ohne Telemetrie laeuft das Speichern unveraendert und
   const instrumente = await werfendeInstrumente();
   const warnungen = mock.method(console, "warn", () => {});
   try {
-    const { store, runner } = await makePgTestStore();
-    await store.save();
-    await store.drainFlushes();
+    const { schreibe, runner } = await speicherMitAnruf();
+    await schreibe();
     setzeVerbindung(runner, wirfFehler("ohne Messung"));
-    await store.save();
-    await assert.rejects(() => store.drainFlushes(), { message: "ohne Messung" });
+    await assert.rejects(schreibe(), { message: "ohne Messung" });
     assert.equal(speichernWarnungen(warnungen).length, 0);
   } finally {
     instrumente.forEach((i) => i.mock.restore());
     warnungen.mock.restore();
   }
+});
+
+function haengenderErsterZugriff(runner) {
+  const echt = runner.withClient;
+  const angekommen = Promise.withResolvers();
+  const weiter = Promise.withResolvers();
+  setzeVerbindung(runner, async (arbeit) => {
+    setzeVerbindung(runner, echt);
+    angekommen.resolve();
+    await weiter.promise;
+    return echt(arbeit);
+  });
+  return { angekommen: angekommen.promise, weiter: weiter.resolve };
+}
+
+test("Speichern-Messung 7: wartet ein Schreibvorgang auf den vorigen desselben Anrufs, zählt das Warten nicht zu seiner Dauer", async () => {
+  await mitMessung(async (umgebung) => {
+    const { schreibe, runner } = umgebung;
+    const halt = haengenderErsterZugriff(runner);
+    const erster = schreibe();
+    await halt.angekommen;
+    const zweiter = schreibe();
+    stelleUhrVor(2 * MS_JE_S);
+    halt.weiter();
+    await Promise.all([erster, zweiter]);
+    const [punkt] = histogrammPunkte(await letzterExport(umgebung), DAUER);
+    assert.equal(Number(punkt?.count ?? 0), 2, "beide Schreibvorgänge sind gemessen");
+    assert.ok(punkt.sum >= 2 && punkt.sum < 3, `nur der erste Vorgang hat zwei Sekunden geschrieben, gemessen sind ${punkt.sum} s`);
+  });
+});
+
+test("Speichern-Messung 8: jeder gescheiterte Schreibvorgang zählt für den Alarm genau einmal, auch neben gelungenen anderer Anrufe", async () => {
+  await mitMessung(async (umgebung) => {
+    const { schreibe, neuerAnruf, runner } = umgebung;
+    const anderer = await neuerAnruf();
+    const halt = haengenderErsterZugriff(runner);
+    const gelungen = schreibe();
+    await halt.angekommen;
+    setzeVerbindung(runner, wirfFehler("kurz weg"));
+    try {
+      await assert.rejects(ohneZuWarten(schreibe(anderer), "Der Schreibvorgang wartet auf einen fremden Anruf"), { message: "kurz weg" });
+    } finally {
+      halt.weiter();
+      await gelungen;
+    }
+    assert.deepEqual(summenPunkte(await letzterExport(umgebung), FEHLER).map(zahl), [1]);
+  });
+});
+
+const ZEILE_FUER_DIE_BEREITSCHAFT = "[pg] Schreiben zu einem Anruf fehlgeschlagen";
+
+test("Speichern-Messung 9: scheitert ein Schreibvorgang, steht die Zeile im Protokoll, nach der die Bereitschaft beim Alarm sucht, ohne Nummer und Inhalt", async () => {
+  await mitMessung(async (umgebung) => {
+    const { schreibe, runner, fehlerLog } = umgebung;
+    setzeVerbindung(runner, wirfFehler(`Zeile abgelehnt: ${ZIEL} ${INHALT}`));
+    await assert.rejects(schreibe());
+    const zeilen = fehlerLog.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
+    assert.ok(zeilen.some((zeile) => zeile.includes(ZEILE_FUER_DIE_BEREITSCHAFT)), `"${ZEILE_FUER_DIE_BEREITSCHAFT}" steht nicht im Protokoll:\n${zeilen.join("\n")}`);
+    assert.deepEqual(zeilen.filter((zeile) => zeile.includes(ZIEL) || zeile.includes(INHALT)), []);
+  });
 });

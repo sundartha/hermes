@@ -26,6 +26,7 @@ const TESTMODUS_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Testmodus).*$/m;
 const FEHLT_BEFUND = /fehlt\/ungueltig: STRIPE_SECRET_KEY/;
 const LIVE_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Live-Schlüssel)(?=.*Staging).*$/m;
 const OEFFENTLICHER_SCHLUESSEL_BEFUND = /STRIPE_PUBLISHABLE_KEY/;
+const OEFFENTLICHER_STAGING_BEFUND = /^(?=.*STRIPE_PUBLISHABLE_KEY)(?=.*Staging).*$/m;
 
 const HOSTING_UMGEBUNG = {
   RENDER_EXTERNAL_URL: HOSTING_ADRESSE,
@@ -91,7 +92,7 @@ const STARTABBRUCH = [
       STRIPE_SECRET_KEY: STRIPE_START_TEST_SCHLUESSEL,
       STRIPE_PUBLISHABLE_KEY: STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH,
     },
-    OEFFENTLICHER_SCHLUESSEL_BEFUND,
+    OEFFENTLICHER_STAGING_BEFUND,
   ],
 ];
 
@@ -174,24 +175,25 @@ const PASSENDER_GEHEIMER_SCHLUESSEL = {
 };
 
 const OEFFENTLICHER_SCHLUESSEL_VERWEIGERT = [
-  ["production", "dem Testschlüssel pk_test_…", STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH],
-  ["staging", "dem Live-Schlüssel pk_live_…", STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH],
-  ["production", "dem geheimen Schlüssel sk_live_…", STRIPE_START_LIVE_SCHLUESSEL],
-  ["production", "dem geheimen Schlüssel rk_live_…", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT],
-  ["staging", "dem geheimen Schlüssel sk_test_…", STRIPE_START_TEST_SCHLUESSEL],
-  ["staging", "dem geheimen Schlüssel rk_test_…", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT],
-  ["production", "einem Wert ohne Modus (pk_…)", STRIPE_START_SCHLUESSEL_OHNE_MODUS],
-  ["staging", "einem Wert ohne Modus (pk_…)", STRIPE_START_SCHLUESSEL_OHNE_MODUS],
-  ["production", "einem Wert, der kein Stripe-Schlüssel ist", STRIPE_START_SCHLUESSEL_OHNE_ART],
-  ["staging", "einem Wert, der kein Stripe-Schlüssel ist", STRIPE_START_SCHLUESSEL_OHNE_ART],
+  ["production", "dem Testschlüssel pk_test_…", STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, OEFFENTLICHER_SCHLUESSEL_BEFUND],
+  ["staging", "dem Live-Schlüssel pk_live_…", STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH, OEFFENTLICHER_STAGING_BEFUND],
+  ["production", "dem geheimen Schlüssel sk_live_…", STRIPE_START_LIVE_SCHLUESSEL, OEFFENTLICHER_SCHLUESSEL_BEFUND],
+  ["production", "dem geheimen Schlüssel rk_live_…", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT, OEFFENTLICHER_SCHLUESSEL_BEFUND],
+  ["staging", "dem geheimen Schlüssel sk_test_…", STRIPE_START_TEST_SCHLUESSEL, OEFFENTLICHER_STAGING_BEFUND],
+  ["staging", "dem geheimen Schlüssel rk_test_…", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT, OEFFENTLICHER_STAGING_BEFUND],
+  ["production", "einem Wert ohne Modus (pk_…)", STRIPE_START_SCHLUESSEL_OHNE_MODUS, OEFFENTLICHER_SCHLUESSEL_BEFUND],
+  ["staging", "einem Wert ohne Modus (pk_…)", STRIPE_START_SCHLUESSEL_OHNE_MODUS, OEFFENTLICHER_STAGING_BEFUND],
+  ["production", "einem Wert, der kein Stripe-Schlüssel ist", STRIPE_START_SCHLUESSEL_OHNE_ART, OEFFENTLICHER_SCHLUESSEL_BEFUND],
+  ["staging", "einem Wert, der kein Stripe-Schlüssel ist", STRIPE_START_SCHLUESSEL_OHNE_ART, OEFFENTLICHER_STAGING_BEFUND],
   [
     "production",
     "dem geheimen Schlüssel sk_live_…, der pk_live_ im Inneren trägt",
     `${STRIPE_START_LIVE_SCHLUESSEL}_pk_live_innen`,
+    OEFFENTLICHER_SCHLUESSEL_BEFUND,
   ],
 ];
 
-for (const [elevenLabsUmgebung, wert, stripePublishableKey] of OEFFENTLICHER_SCHLUESSEL_VERWEIGERT) {
+for (const [elevenLabsUmgebung, wert, stripePublishableKey, befund] of OEFFENTLICHER_SCHLUESSEL_VERWEIGERT) {
   test(`Hosting (${elevenLabsUmgebung}) mit ${wert} als veröffentlichbarem Schlüssel: Startprüfung verweigert`, () => {
     const { erlaubt, ausgabe } = pruefeStart({
       hosting: true,
@@ -201,7 +203,7 @@ for (const [elevenLabsUmgebung, wert, stripePublishableKey] of OEFFENTLICHER_SCH
     });
     assert.equal(erlaubt, false, `erwartet: ${wert} in STRIPE_PUBLISHABLE_KEY verhindert den Start in ${elevenLabsUmgebung}`);
     assert.match(ausgabe, BOOT_VERWEIGERT);
-    assert.match(ausgabe, OEFFENTLICHER_SCHLUESSEL_BEFUND);
+    assert.match(ausgabe, befund);
     assert.ok(!ausgabe.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
   });
 }

@@ -22,7 +22,7 @@ export function macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben }) {
   const arbeiteStapelAb = (callId) => {
     const wartende = stapel.get(callId);
     stapel.delete(callId);
-    geschrieben()
+    geschrieben(callId)
       .then(() => belegteKennungen(callId, wartende.map((eintrag) => eintrag.konversationId)))
       .then(
         (belegt) => wartende.forEach((eintrag) => eintrag.ok(belegt.has(eintrag.konversationId))),

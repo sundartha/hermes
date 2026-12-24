@@ -26,7 +26,7 @@ await new Promise((bereit) => telnyxStub.listen(0, "127.0.0.1", bereit));
 process.env.TELNYX_API_BASE = `http://127.0.0.1:${telnyxStub.address().port}`;
 process.env.TELNYX_API_KEY = "KEYtest-zeitanteile";
 
-const { makePgTestStore } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, makePgTestStore } = await import("../pg-helpers.js");
 const { KEINE_TELEMETRIE } = await import("../../src/utils/telemetrie.ts");
 const { anfrageMessung } = await import("../../src/utils/anfrage-messung.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
@@ -37,6 +37,9 @@ mock.method(performance, "now", () => jetztMs);
 mock.method(console, "error", () => {});
 
 const { store, runner } = await makePgTestStore();
+const { id: callId } = store.createCall({ direction: "outbound", from: "+4930555000443", to: "+4915112340043", goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+await store.persistCall(callId);
+const schreibeZumAnruf = () => store.recordFailureReason(callId, "kein-anschluss");
 const echterZugriff = runner.withClient;
 let speichernMs = 0;
 let speichernFehler = false;
@@ -97,7 +100,7 @@ function anbieter(dauerMs) {
 
 async function speichern(dauerMs) {
   speichernMs = dauerMs;
-  await store.save();
+  await schreibeZumAnruf();
 }
 
 test("Langsame Anfrage mit Anbieter-Aufruf: Zeile traegt anbieterMs, aber kein datenbankMs", async () => {
@@ -200,8 +203,7 @@ test("Scheiternder Speichern-Aufruf zaehlt seine Dauer", async () => {
   await anfrage(async () => {
     speichernFehler = true;
     speichernMs = 60;
-    await store.save();
-    await assert.rejects(() => store.drainFlushes(), { message: "kaputt" });
+    await assert.rejects(schreibeZumAnruf(), { message: "kaputt" });
     schritt(LANGSAM_MS);
   });
   assert.deepEqual(zeilen, ['[langsam] {"route":"/x","method":"GET","status":200,"dauerMs":360,"datenbankMs":60}']);

@@ -83,30 +83,25 @@ const gespeichert = async (tenantId) => {
   return rows[0].idp_subject;
 };
 
-test("Kriterium 1: die idp_subject von A steht nach den letzten Flushs beider Instanzen in der Zeile und eine neue Instanz findet den Mandanten", async () => {
-  const { a, b, tenant, sub } = await zweiInstanzen();
+test("Kriterium 1: die idp_subject von A steht in der Zeile und eine neue Instanz findet den Mandanten", async () => {
+  const { a, tenant, sub } = await zweiInstanzen();
 
   assert.equal((await onboard(a, { idpSubject: sub })).status, 200);
-  await a.drainFlushes();
-  a.save();
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
+  await a.schreibvorgaengeAbwarten();
 
   assert.equal(await gespeichert(tenant), sub);
   const neu = await instanz(runnerFuer(gemeinsam));
   assert.equal(await neu.mandantZuAnmeldung(sub), tenant);
 });
 
-test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt die idp_subject nicht zurück", async () => {
+test("Kriterium 2: die idp_subject von A findet eine schon laufende Instanz B, ohne neu zu starten", async () => {
   const { a, b, tenant, sub } = await zweiInstanzen();
 
   await onboard(a, { idpSubject: sub });
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
+  await a.schreibvorgaengeAbwarten();
 
   assert.equal(await gespeichert(tenant), sub);
+  assert.equal(await b.mandantZuAnmeldung(sub), tenant);
 });
 
 test("Kriterium 3: scheitert das Schreiben der idp_subject, antwortet das Onboarding 503, es bleibt keine Nummer zurueck, und der Fehler steht im Log", async (t) => {
@@ -118,7 +113,7 @@ test("Kriterium 3: scheitert das Schreiben der idp_subject, antwortet das Onboar
 
   zustand.kaputt = true;
   const antwort = await onboard(b, { idpSubject: sub });
-  await b.drainFlushes();
+  await Promise.allSettled([b.schreibvorgaengeAbwarten()]);
 
   assert.equal(antwort.status, 503);
   assert.deepEqual(await antwort.json(), { error: "persistence_failed" });
@@ -133,7 +128,7 @@ test("Kriterium 3: ein Onboarding ohne idpSubject schreibt keine idp_subject", a
   const fehlerausgabe = t.mock.method(console, "error", () => {});
 
   const antwort = await onboard(b, { tenantId: tenant });
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
 
   assert.equal(antwort.status, 200);
   assert.equal(fehlerausgabe.mock.calls.length, 0);

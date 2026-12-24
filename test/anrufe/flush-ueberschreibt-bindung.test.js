@@ -40,12 +40,17 @@ function runnerMitGehaltenerBestaetigung(runner) {
   const tor = new Promise((fertig) => {
     freigeben = fertig;
   });
+  let melden = () => {};
+  const angehalten = new Promise((fertig) => {
+    melden = fertig;
+  });
   return {
     runner: {
       withClient: async (arbeit) => {
         if (!halten) return runner.withClient(arbeit);
         halten = false;
         const ergebnis = await runner.withClient(arbeit);
+        melden();
         await tor;
         return ergebnis;
       },
@@ -53,6 +58,7 @@ function runnerMitGehaltenerBestaetigung(runner) {
     haltenAb: () => {
       halten = true;
     },
+    angehalten,
     freigeben: () => freigeben(),
   };
 }
@@ -66,11 +72,11 @@ test("Ein Flush zwischen dem Schreiben und der Bestaetigung der Konversation set
   assert.ok(stand);
   gebremst.haltenAb();
   const bindung = store.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand });
-  store.save();
-  await store.drainFlushes();
+  await gebremst.angehalten;
+  const gespeichert = store.save();
   gebremst.freigeben();
   assert.equal(await bindung.dauerhaft, true);
-  await store.drainFlushes();
+  await gespeichert;
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });
 });
 
