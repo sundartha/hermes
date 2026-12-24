@@ -10,9 +10,11 @@ import { jetztMs, fristSignal } from "./utils/zeitquelle.ts";
 import { config } from "./config.ts";
 import { createRateLimiter } from "./middleware.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
-import { HTTP_BAD_REQUEST,HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_NO_CONTENT, HTTP_OK, HTTP_SERVER_ERROR, HTTP_UNAUTHORIZED } from "./utils/http.ts";
+import { HTTP_BAD_REQUEST,HTTP_FORBIDDEN, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_NO_CONTENT, HTTP_OK, HTTP_SERVER_ERROR, HTTP_UNAUTHORIZED } from "./utils/http.ts";
 
 const RANDOM_BYTES = 16;
+const PKCE_VERIFIER_BYTES = 32;
+const JWT_TEILE = 3;
 const DEFAULT_LOGIN_COOKIE_TTL_SECONDS = 1800;
 export const LOGIN_ROUTE = "/auth/login";
 const RETRY_PARAM = "retry";
@@ -52,7 +54,7 @@ export function verifyValue(signed, secret) {
 }
 
 export function makePkce() {
-  const verifier = b64url(crypto.randomBytes(32));
+  const verifier = b64url(crypto.randomBytes(PKCE_VERIFIER_BYTES));
   const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
   return { verifier, challenge };
 }
@@ -106,7 +108,7 @@ function rejectCsrf(res) {
 
 function recoverLogin(req, res) {
   if (isRetryState(req.query.state)) return res.status(HTTP_OK).send(SESSION_EXPIRED_PAGE);
-  return res.redirect(302, `${LOGIN_ROUTE}?${RETRY_PARAM}=1`);
+  return res.redirect(HTTP_FOUND, `${LOGIN_ROUTE}?${RETRY_PARAM}=1`);
 }
 
 export function makeWebAuthRoutes(deps) {
@@ -142,7 +144,7 @@ export function makeWebAuthRoutes(deps) {
     ]);
     try {
       const url = await oidc.authorizeUrl({ challenge, state, redirectUri });
-      res.redirect(302, url);
+      res.redirect(HTTP_FOUND, url);
     } catch {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_SERVER_ERROR).send(ERROR_LOGIN_FAILED);
@@ -181,7 +183,7 @@ export function makeWebAuthRoutes(deps) {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
 
       await audit.record({ actorSub: claims.sub, tenantId, action: "login" });
-      res.redirect(302, postLoginPath);
+      res.redirect(HTTP_FOUND, postLoginPath);
     } catch {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_UNAUTHORIZED).send(ERROR_LOGIN_FAILED);
@@ -208,7 +210,7 @@ export function makeWebAuthRoutes(deps) {
       try {
         const { sub, email } = pruefeKoerper(res, { schema: DEV_LOGIN_SCHEMA }, req.body);
         await mintSession(res, { sub, email });
-        res.redirect(302, postLoginPath);
+        res.redirect(HTTP_FOUND, postLoginPath);
       } catch {
         res.status(HTTP_SERVER_ERROR).send("dev-login fehlgeschlagen");
       }
@@ -230,7 +232,7 @@ export function claimsFromPayload(payload) {
 function sidFromAccessToken(accessToken) {
   if (typeof accessToken !== "string" || !accessToken) return null;
   const parts = accessToken.split(".");
-  if (parts.length !== 3) return null;
+  if (parts.length !== JWT_TEILE) return null;
   try {
     const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     return typeof payload.sid === "string" && payload.sid ? payload.sid : null;
@@ -304,16 +306,16 @@ function normalizeEmail(email) {
   return typeof email === "string" ? email.trim().toLowerCase() : email;
 }
 
-async function resolveOrCreateTenant(c, { sub, email, geo }) {
-  await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
-  const existing = await c.query(
+async function resolveOrCreateTenant(client, { sub, email, geo }) {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
+  const existing = await client.query(
     `SELECT a.tenant_id FROM account a JOIN tenant t ON t.id = a.tenant_id
      WHERE a.email = $1 AND t.status <> $2 ORDER BY a.created_at ASC LIMIT 1`,
     [email, TENANT_STATUS.CLOSED],
   );
   if (existing.rows.length > 0) return existing.rows[0].tenant_id;
   const tenantId = tenantIdForSubject(sub);
-  await c.query(
+  await client.query(
     `INSERT INTO tenant (id, status, idp_subject, country, timezone)
      VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4)
      ON CONFLICT (id) DO UPDATE SET idp_subject = EXCLUDED.idp_subject`,
@@ -322,8 +324,8 @@ async function resolveOrCreateTenant(c, { sub, email, geo }) {
   return tenantId;
 }
 
-async function selectAccountAuth(c, sub) {
-  const { rows } = await c.query(
+async function selectAccountAuth(client, sub) {
+  const { rows } = await client.query(
     `SELECT a.sub, a.email, a.role, a.tenant_id AS "tenantId", t.status
      FROM account a JOIN tenant t ON t.id = a.tenant_id WHERE a.sub = $1`,
     [sub],
@@ -348,34 +350,34 @@ export function makeAccounts(runner, { defaultCountry } = {}) {
         console.warn("[web-auth] Login abgelehnt: Email nicht verifiziert");
         throw new Error("login rejected: verified email required");
       }
-      return runner.withClient(async (c) => {
-        await c.query("BEGIN");
+      return runner.withClient(async (client) => {
+        await client.query("BEGIN");
         try {
-          const tenantId = await resolveOrCreateTenant(c, { sub, email: normalizedEmail, geo: signupGeo });
-          await c.query(
+          const tenantId = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
+          await client.query(
             `INSERT INTO account (sub, tenant_id, email, role)
              VALUES ($1, $2, $3, 'member')
              ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email`,
             [sub, tenantId, normalizedEmail],
           );
-          const row = await selectAccountAuth(c, sub);
-          await c.query("COMMIT");
+          const row = await selectAccountAuth(client, sub);
+          await client.query("COMMIT");
           const result = row || { tenantId, role: "member", status: TENANT_STATUS.SUSPENDED };
           return { tenantId: result.tenantId, status: result.status, role: result.role };
         } catch (err) {
-          await c.query("ROLLBACK");
+          await client.query("ROLLBACK");
           throw err;
         }
       });
     },
 
     async resolve(sub) {
-      return runner.withClient((c) => selectAccountAuth(c, sub));
+      return runner.withClient((client) => selectAccountAuth(client, sub));
     },
 
     async accountByTenant(tenantId) {
-      return runner.withClient(async (c) => {
-        const { rows } = await c.query(
+      return runner.withClient(async (client) => {
+        const { rows } = await client.query(
           `SELECT sub, email FROM account WHERE tenant_id = $1 ORDER BY created_at DESC, sub ASC`,
           [tenantId],
         );
@@ -416,8 +418,8 @@ export function makeAccounts(runner, { defaultCountry } = {}) {
     },
 
     async setStatus(tenantId, status) {
-      return runner.withClient(async (c) => {
-        const { rows } = await c.query(`UPDATE tenant SET status = $1 WHERE id = $2 RETURNING id`, [
+      return runner.withClient(async (client) => {
+        const { rows } = await client.query(`UPDATE tenant SET status = $1 WHERE id = $2 RETURNING id`, [
           status,
           tenantId,
         ]);
@@ -426,8 +428,8 @@ export function makeAccounts(runner, { defaultCountry } = {}) {
     },
 
     async listTenants() {
-      return runner.withClient(async (c) => {
-        const { rows } = await c.query(
+      return runner.withClient(async (client) => {
+        const { rows } = await client.query(
           `SELECT id, status, created_at AS "createdAt" FROM tenant ORDER BY created_at`,
         );
         return rows;
@@ -435,8 +437,8 @@ export function makeAccounts(runner, { defaultCountry } = {}) {
     },
 
     async setRole(email, role) {
-      return runner.withClient(async (c) => {
-        const { rows } = await c.query(
+      return runner.withClient(async (client) => {
+        const { rows } = await client.query(
           `UPDATE account SET role = $1 WHERE email = $2 RETURNING sub`,
           [role, email],
         );
@@ -481,7 +483,7 @@ function webAuthWithStatusGate(statusAllowed) {
           auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ACTIVE);
           return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
         }
-        req.tenant = tenantContextOf(ctx);
+        Object.assign(req, { tenant: tenantContextOf(ctx) });
         next();
       } catch {
         res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
@@ -497,10 +499,10 @@ export const webAuthAllowPending = webAuthWithStatusGate((status) =>
 );
 
 export function adminOnly(deps) {
-  const allow = (deps.adminEmails || []).map((e) => e.toLowerCase());
+  const allow = (deps.adminEmails || []).map((adresse) => adresse.toLowerCase());
   return function adminOnlyMiddleware(req, res, next) {
-    const t = req.tenant;
-    const isAdmin = t && (t.role === "admin" || (t.email && allow.includes(t.email.toLowerCase())));
+    const kontext = req.tenant;
+    const isAdmin = kontext && (kontext.role === "admin" || (kontext.email && allow.includes(kontext.email.toLowerCase())));
     if (!isAdmin) {
       auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ADMIN);
       return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
@@ -514,8 +516,8 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
   router.get("/api/admin/tenants", webAuthMw, adminMw, async (req, res) => {
     try {
       res.json({ tenants: await accounts.listTenants() });
-    } catch (e) {
-      console.error("[admin] list", e.message);
+    } catch (fehler) {
+      console.error("[admin] list", fehler.message);
       res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
@@ -530,8 +532,8 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
         action: "tenant_approve",
       });
       res.json({ tenantId: req.params.id, status: TENANT_STATUS.ACTIVE });
-    } catch (e) {
-      console.error("[admin] approve", e.message);
+    } catch (fehler) {
+      console.error("[admin] approve", fehler.message);
       res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
@@ -547,8 +549,8 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
         action: "tenant_suspend",
       });
       res.json({ tenantId: req.params.id, status: TENANT_STATUS.SUSPENDED });
-    } catch (e) {
-      console.error("[admin] suspend", e.message);
+    } catch (fehler) {
+      console.error("[admin] suspend", fehler.message);
       res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   });
@@ -559,8 +561,8 @@ export function makeSessions(runner) {
   return {
     async create({ sub, tenantId, ttlSeconds, workosSessionId = null }) {
       const id = crypto.randomUUID();
-      await runner.withClient((c) =>
-        c.query(
+      await runner.withClient((client) =>
+        client.query(
           `INSERT INTO session (id, sub, tenant_id, expires_at, workos_session_id)
            VALUES ($1, $2, $3, now() + ($4 || ' seconds')::interval, $5)`,
           [id, sub, tenantId, String(ttlSeconds), workosSessionId],
@@ -570,8 +572,8 @@ export function makeSessions(runner) {
     },
 
     async get(id) {
-      return runner.withClient(async (c) => {
-        const { rows } = await c.query(
+      return runner.withClient(async (client) => {
+        const { rows } = await client.query(
           `SELECT id, sub, tenant_id AS "tenantId", expires_at, invalidated_at,
                   workos_session_id AS "workosSessionId"
            FROM session WHERE id = $1`,
@@ -582,8 +584,8 @@ export function makeSessions(runner) {
     },
 
     async invalidateById(id) {
-      return runner.withClient((c) =>
-        c.query(
+      return runner.withClient((client) =>
+        client.query(
           `UPDATE session SET invalidated_at = now() WHERE id = $1 AND invalidated_at IS NULL`,
           [id],
         ),
@@ -591,8 +593,8 @@ export function makeSessions(runner) {
     },
 
     async invalidateByTenant(tenantId) {
-      return runner.withClient((c) =>
-        c.query(
+      return runner.withClient((client) =>
+        client.query(
           `UPDATE session SET invalidated_at = now() WHERE tenant_id = $1 AND invalidated_at IS NULL`,
           [tenantId],
         ),
