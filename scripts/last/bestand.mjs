@@ -6,8 +6,7 @@ import { laufeMitDateien } from "./lauf.mjs";
 import { oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GESPRAECH_MS_HOECHSTENS, GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
 import { leseErsatzUrsprung, pruefeErsatzStatus, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie } from "./staging.mjs";
-import { abbruch } from "./stress.mjs";
-import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
+import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
 const EXIT_ROT = 1;

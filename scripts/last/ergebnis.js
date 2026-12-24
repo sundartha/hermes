@@ -31,6 +31,9 @@ const GRENZ_FELDER = Object.freeze({
   grund: als.text,
   anruf: als.text,
   angelegt: als.zahl,
+  rest: als.zahl,
+  beginn: als.zahl,
+  ende: als.zahl,
 });
 const OFFENER_BELEG = Object.freeze({
   ende: null,

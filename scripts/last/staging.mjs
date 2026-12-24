@@ -4,12 +4,13 @@ import { pathToFileURL } from "node:url";
 
 import { anrufProfil, ANTEILE, ART_STRESS, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
-import { bewerteGrenzen, pruefeGrenzwerte } from "./grenzen.mjs";
+import { bewerteGrenzen, leseFristenMesswerte, pruefeGrenzwerte } from "./grenzen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
-import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
+import { fensterSeit } from "./metrik.mjs";
+import { fasseZusammen, laufeStufen } from "./stress.mjs";
 import { leseRenderZugang, mitInstanzwechseln, pruefeRenderDienst } from "./wechsel.mjs";
-import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
+import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
 const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -34,11 +35,12 @@ const GEHEIMNISSE = Object.freeze({
   ersatzAdresse: "STAGING_ERSATZ_ADRESSE",
   commit: "GITHUB_SHA",
 });
-const GEHEIMNISSE_STRESS = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
+const GEHEIMNISSE_METRIK = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
 const KURVE_STANDARD = "kapazitaetskurve.json";
 
 function leseGeheimnisse(umgebung, art) {
-  const benoetigt = art === ART_STRESS ? { ...GEHEIMNISSE, ...GEHEIMNISSE_STRESS } : GEHEIMNISSE;
+  const mitMetrik = art === ART_STRESS || anrufProfil(art).grenzen;
+  const benoetigt = mitMetrik ? { ...GEHEIMNISSE, ...GEHEIMNISSE_METRIK } : GEHEIMNISSE;
   return Object.fromEntries(
     Object.entries(benoetigt).map(([schluessel, name]) => {
       const wert = (umgebung[name] ?? "").trim();
@@ -188,8 +190,8 @@ export async function fuehreStagingLastlaufAus({
     if (konfiguration.gespraechMs !== undefined || konfiguration.grenzen) await pruefeErsatzDauerWeg({ abfrage, ersatz });
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
+    const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
     if (art === ART_STRESS) {
-      const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
     const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
@@ -197,8 +199,12 @@ export async function fuehreStagingLastlaufAus({
       const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
       return bewerteAusfall(ergebnis, konfiguration, wechsel);
     }
+    const beginn = jetztMs();
     const ergebnis = await lastlauf();
-    if (konfiguration.grenzen) return bewerteGrenzen(ergebnis, grenzwerte);
+    if (konfiguration.grenzen) {
+      const messwerte = await leseFristenMesswerte(zugang, fensterSeit(beginn, jetztMs()));
+      return bewerteGrenzen(ergebnis, grenzwerte, messwerte);
+    }
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }
