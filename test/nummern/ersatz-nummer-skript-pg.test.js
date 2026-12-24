@@ -8,7 +8,7 @@ import { BASE_ENV } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
+import { datenbankAdresse, neuePglite } from "../pglite-helfer.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FREMD = "fremd-a";
@@ -49,18 +49,16 @@ async function aufbau({ mitSpur }) {
 }
 
 async function rueckbau(db) {
-  const server = pgliteSocketServer(db);
-  await server.start();
-  const adresse = server.getServerConn();
+  const { adresse, schliessen } = await datenbankAdresse(db);
   const kind = spawn(process.execPath, ["scripts/seed-owner-number.js", NEU, "telnyx", "--rueckbau", ALT], {
     cwd: ROOT,
-    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(`postgres://postgres@${adresse}/postgres?sslmode=disable`) }),
+    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse) }),
   });
   let ausgabe = "";
   kind.stdout.on("data", (teil) => (ausgabe += teil));
   kind.stderr.on("data", (teil) => (ausgabe += teil));
   const status = await new Promise((fertig) => kind.on("close", fertig));
-  await server.stop();
+  await schliessen();
   return { status, ausgabe };
 }
 

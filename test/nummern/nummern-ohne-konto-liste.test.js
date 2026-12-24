@@ -9,7 +9,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
+import { datenbankAdresse, neuePglite } from "../pglite-helfer.js";
 import {
   EIGENE_VERBINDUNG,
   FREMDE_VERBINDUNG,
@@ -59,11 +59,10 @@ async function befehlAusfuehren(umgebung) {
 async function listeAbrufen(t, { nummern, telnyx = {}, aufbau = mitBekannterNummer, umgebung = {} }) {
   const { attrappe, basis } = await telnyxAttrappeStarten(t);
   Object.assign(attrappe, { nummern }, telnyx);
-  const server = pgliteSocketServer(await datenbank(aufbau));
-  await server.start();
+  const { adresse, schliessen } = await datenbankAdresse(await datenbank(aufbau));
   try {
     const lauf = await befehlAusfuehren({
-      ...pgSpeicherUmgebung(`postgres://postgres@${server.getServerConn()}/postgres?sslmode=disable`),
+      ...pgSpeicherUmgebung(adresse),
       TELNYX_API_BASE: basis,
       TELNYX_API_KEY: TELNYX_RESERVIERUNG_SCHLUESSEL,
       TELNYX_CONNECTION_ID: EIGENE_VERBINDUNG,
@@ -72,7 +71,7 @@ async function listeAbrufen(t, { nummern, telnyx = {}, aufbau = mitBekannterNumm
     assert.deepEqual(attrappe.schreibend, [], "der Befehl liest bei Telnyx nur");
     return lauf;
   } finally {
-    await server.stop();
+    await schliessen();
   }
 }
 
