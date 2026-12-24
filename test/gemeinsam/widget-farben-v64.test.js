@@ -1,9 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
+import { findChrome } from "./widget-im-rahmen.js";
+import { farbtokensJeKarte, OHNE_CHROMIUM } from "./widget-schmal-messen.mjs";
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_IDS = ["agent-status", "my-number", "calls", "call"];
+const chrome = findChrome();
+const OPTIONS = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
+const KARTEN = Object.fromEntries(WIDGET_IDS.map((id) => [id, WIDGETS[id]]));
 
 const NIGHT = "#15130f";
 const CARD = "#201d18";
@@ -151,16 +156,17 @@ test("v64: die Kartenflaeche ist Night, Card und Card-2, Rahmen und Glow sind Br
   }
 });
 
-test("v64: die Anrufkarte trägt Brass als Akzent in der Nacht-Vorlage", () => {
-  const callCss = stile(WIDGETS.call);
-  assert.match(callCss, new RegExp("--accent:" + BRASS + ";"));
-  assert.match(callCss, /\.ph-live \.ga\{opacity:1\}/);
+test("v64: die Anrufkarte trägt Brass als Akzent in der Nacht-Vorlage", OPTIONS, async () => {
+  const { call } = await farbtokensJeKarte(chrome, { call: WIDGETS.call }, "dark");
+  assert.equal(call.get("--accent"), BRASS);
+  assert.match(stile(WIDGETS.call), /\.ph-live \.ga\{opacity:1\}/);
 });
 
-test("v64: jede Textfarbe erreicht auf der hellsten Kartenstelle mindestens 4,5:1", () => {
+test("v64: jede Textfarbe erreicht auf der hellsten Kartenstelle mindestens 4,5:1", OPTIONS, async () => {
+  const nacht = await farbtokensJeKarte(chrome, KARTEN, "dark");
   for (const id of WIDGET_IDS) {
     const css = ohneSteinBlock(stile(WIDGETS[id]));
-    const props = eigenschaften(css);
+    const props = new Map([...eigenschaften(css), ...nacht[id]]);
     const grund = hellsteKartenstelle(css, props);
     const farben = textfarben(css, props, grund);
     assert.ok(farben.length > 3, id + ": keine Textfarben gefunden");
