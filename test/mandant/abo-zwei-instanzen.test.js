@@ -43,15 +43,13 @@ async function zweiInstanzen(vorQuery) {
 
 const aboZeile = async (tenantId) => (await gemeinsam.query(ABO_ZEILE_SQL, [tenantId])).rows[0];
 
-test("Kriterium 19: der neuere Plan von A bleibt nach dem letzten Flush einer veralteten Instanz B", async () => {
+test("Kriterium 19: der Plan von A steht in der Zeile und im Leseweg von B und einer neuen Instanz", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   await a.setTenantSubscription(tenant, { planSlug: "starter" });
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await aboZeile(tenant)).stripe_plan_slug, "starter");
+  assert.equal((await b.tenantSubscription(tenant)).planSlug, "starter");
   const neu = await instanz(runnerFuer(gemeinsam));
   assert.equal((await neu.tenantSubscription(tenant)).planSlug, "starter");
 });
@@ -65,7 +63,6 @@ test("Kriterium 19: Abo-Kennung, Periode und Kündigungsvermerk werden gezielt g
     currentPeriodStart: PERIODE_START,
     cancelAtPeriodEnd: true,
   });
-  await a.drainFlushes();
 
   const zeile = await aboZeile(tenant);
   assert.equal(zeile.stripe_subscription_id, "sub_A");
@@ -74,43 +71,31 @@ test("Kriterium 19: Abo-Kennung, Periode und Kündigungsvermerk werden gezielt g
   assert.equal(zeile.stripe_cancel_at_period_end, true);
 });
 
-test("Kriterium 19: die Rücknahme des Kündigungsvermerks auf false überlebt den letzten Flush von B", async () => {
+test("Kriterium 19: die Rücknahme des Kündigungsvermerks auf false steht in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await a.setTenantSubscription(tenant, { cancelAtPeriodEnd: true });
-  await a.drainFlushes();
 
   await a.setTenantSubscription(tenant, { cancelAtPeriodEnd: false });
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await aboZeile(tenant)).stripe_cancel_at_period_end, false);
+  assert.equal((await b.tenantSubscription(tenant)).cancelAtPeriodEnd, false);
 });
 
-test("Kriterium 19: die Abo-Kennung auf null löscht sie und der Flush von B bringt sie nicht zurück", async () => {
+test("Kriterium 19: die Abo-Kennung auf null löscht sie in der Zeile und im Leseweg von B", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await a.setTenantSubscription(tenant, { subscriptionId: "sub_A" });
-  await a.drainFlushes();
 
   await a.setTenantSubscription(tenant, { subscriptionId: null });
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await aboZeile(tenant)).stripe_subscription_id, null);
+  assert.equal((await b.tenantSubscription(tenant)).subscriptionId, null);
 });
 
 test("Kriterium 19: verschiedene Felder von A und B stehen beide in der Zeile", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   await a.setTenantSubscription(tenant, { planSlug: "business" });
-  await a.drainFlushes();
   await b.setTenantSubscription(tenant, { currentPeriodStart: NEUER_START });
-  await b.drainFlushes();
-  a.save();
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   const zeile = await aboZeile(tenant);
   assert.equal(zeile.stripe_plan_slug, "business");
@@ -121,7 +106,6 @@ test("Kriterium 19: Plan und Kopie des Kundenzustands in einem Aufruf stehen bei
   const { a, tenant } = await zweiInstanzen();
 
   await a.setTenantSubscription(tenant, { planSlug: "starter", zustand: "aktiv" });
-  await a.drainFlushes();
 
   const zeile = await aboZeile(tenant);
   assert.equal(zeile.stripe_plan_slug, "starter");
@@ -132,10 +116,8 @@ test("Kriterium 19: ein leeres Setzen schreibt nichts und die Kopie bleibt unver
   const { a, tenant } = await zweiInstanzen();
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   await a.setTenantSubscription(tenant, { planSlug: "starter" });
-  await a.drainFlushes();
 
   await a.setTenantSubscription(tenant, {});
-  await a.drainFlushes();
 
   assert.equal(fehlerausgabe.mock.calls.length, 0);
   assert.equal((await aboZeile(tenant)).stripe_plan_slug, "starter");
@@ -151,8 +133,6 @@ test("Kriterium 19: scheitert das Schreiben, bekommt der Aufrufer den Fehler und
   zustand.kaputt = true;
   await assert.rejects(b.setTenantSubscription(tenant, { planSlug: "starter" }), /Datenbank weg/);
   zustand.kaputt = false;
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await aboZeile(tenant)).stripe_plan_slug, null);
 });

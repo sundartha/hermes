@@ -1,25 +1,54 @@
+import { makeKeyedChainMutex } from "../chain-mutex.ts";
+import { messeSpeichern } from "../utils/betriebsmessung.ts";
+import type { Schreibvorgaenge } from "./schreibvorgaenge.ts";
+
+const FEHLER = "[pg] Schreiben zu einem Anruf fehlgeschlagen";
+
 interface Anruf {
   id: string;
 }
 
-interface Abhaengigkeiten<Client, Zeile extends Anruf> {
-  einreihen: (arbeit: (client: Client) => Promise<unknown>) => Promise<unknown>;
-  schreiben: (client: Client, anruf: Zeile) => Promise<unknown>;
+interface Abhaengigkeiten<Zeile extends Anruf> {
+  merke: Schreibvorgaenge["merke"];
+  schreiben: (anruf: Zeile) => Promise<unknown>;
 }
 
 export interface AnrufAnlegen<Zeile extends Anruf> {
+  schreibeJeAnruf: <T>(callId: string, arbeit: () => Promise<T>) => Promise<T>;
   beginne: (anruf: Zeile) => void;
   bestaetige: (callId: string) => Promise<void>;
   abwarten: (callId: string) => Promise<void>;
   merke: (callId: string, aenderung: Promise<unknown>) => void;
 }
 
-export function macheAnrufAnlegen<Client, Zeile extends Anruf>({ einreihen, schreiben }: Abhaengigkeiten<Client, Zeile>): AnrufAnlegen<Zeile> {
+export function macheAnrufAnlegen<Zeile extends Anruf>({ merke, schreiben }: Abhaengigkeiten<Zeile>): AnrufAnlegen<Zeile> {
+  const nacheinander = makeKeyedChainMutex();
+  const laufendesAnlegen = new Map<string, Promise<unknown>>();
   const offen = new Map<string, Promise<unknown>>();
   const aenderungen = new Map<string, Promise<void>>();
+
+  function schreibeJeAnruf<T>(callId: string, arbeit: () => Promise<T>): Promise<T> {
+    const anlegen = laufendesAnlegen.get(callId);
+    const lauf = nacheinander(callId, async () => {
+      await anlegen;
+      return messeSpeichern(arbeit).catch((fehler: unknown) => {
+        console.error(FEHLER);
+        throw fehler;
+      });
+    });
+    return merke(lauf, callId);
+  }
+
   return {
+    schreibeJeAnruf,
     beginne(anruf) {
-      offen.set(anruf.id, einreihen((client) => schreiben(client, anruf)));
+      const lauf = schreibeJeAnruf(anruf.id, () => schreiben(anruf));
+      offen.set(anruf.id, lauf);
+      laufendesAnlegen.set(anruf.id, lauf);
+      const vorbei = (): void => {
+        laufendesAnlegen.delete(anruf.id);
+      };
+      lauf.then(vorbei, vorbei);
     },
     async bestaetige(callId) {
       try {

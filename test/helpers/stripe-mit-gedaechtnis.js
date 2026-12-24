@@ -21,6 +21,7 @@ export const STRIPE_AUFTRAG = Object.freeze({
 
 const AENDERBARE_ABOFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
 const ZEITPLAN_LOESBAR = new Set(["not_started", "active"]);
+const STARTER_REST = 200;
 const ABO_ZU_ENDE = new Set(["canceled", "incomplete_expired"]);
 
 const fehler = (status, code, message) => Response.json({ error: { code, message } }, { status });
@@ -98,7 +99,35 @@ function rechnungStornieren(rechnung, abos) {
   return Response.json(rechnung);
 }
 
-export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, ...bestand }) {
+const rechnungszeile = (amount, proration) => ({
+  object: "line_item",
+  amount,
+  currency: "eur",
+  parent: { type: "subscription_item_details", subscription_item_details: { subscription_item: "si_kunde", proration } },
+});
+export const differenzzeile = (amount) => rechnungszeile(amount, true);
+export const monatszeile = (preis) => rechnungszeile(preis.unit_amount, false);
+
+function ablehnungDerWechselvorschau(abo, { posten: kennung, preis, verrechnung, zeitpunkt }) {
+  const laufend = abo?.items.data.find(({ id }) => id === kennung);
+  if (!laufend) return "Testaufbau: die Vorschau stellt keinen Posten des laufenden Abos um";
+  if (!preis) return "No such price";
+  if (verrechnung === "none") return "proration_date cannot be used with proration_behavior none";
+  const inPeriode = Number(zeitpunkt) >= laufend.current_period_start && Number(zeitpunkt) < laufend.current_period_end;
+  return /^\d+$/.test(zeitpunkt) && inPeriode ? null : "proration_date must be within the current subscription period";
+}
+
+function wechselvorschau(abo, wechsel, betrag) {
+  const ablehnung = ablehnungDerWechselvorschau(abo, wechsel);
+  if (ablehnung) return abgelehnt(ablehnung);
+  const { zeilen = [differenzzeile(-STARTER_REST), differenzzeile(betrag.total + STARTER_REST)], weitere = false, ...rechnung } = betrag;
+  const sofort = wechsel.verrechnung === "always_invoice";
+  const lines = { ...liste(sofort ? zeilen : [...zeilen, monatszeile(wechsel.preis)]), has_more: weitere };
+  const aufschlag = sofort ? 0 : wechsel.preis.unit_amount;
+  return Response.json({ object: "invoice", currency: "eur", ...rechnung, amount_due: rechnung.amount_due + aufschlag, lines });
+}
+
+export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, ...bestand }) {
   const [abos, rechnungen, objekte] = [bestand.abos, bestand.rechnungen, bestand.objekte].map((liste) => structuredClone(liste ?? []));
   const aufrufe = [];
   const verrechnungen = [];
@@ -109,6 +138,16 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, ...b
     const [abo, zeitplan] = [felder.get("subscription"), felder.get("schedule")];
     if (Boolean(abo) === Boolean(zeitplan)) {
       return fehler(HTTP_FALSCHE_ANFRAGE, "parameter_invalid", "Exactly one of subscription or schedule is required");
+    }
+    const angabe = (name) => felder.get(`subscription_details[${name}`);
+    if ([...felder.keys()].some((name) => name.startsWith("subscription_details["))) {
+      const wechsel = {
+        posten: angabe("items][0][id]"),
+        preis: hinterlegt.get(angabe("items][0][price]")),
+        verrechnung: angabe("proration_behavior]"),
+        zeitpunkt: angabe("proration_date]"),
+      };
+      return wechselvorschau(abos.find(({ id }) => id === abo), wechsel, wechselBetrag);
     }
     const betrag = naechsterBetrag[abo ?? zeitplan];
     if (!betrag) return fehler(HTTP_NICHT_DA, "invoice_upcoming_none", "No upcoming invoices for customer");

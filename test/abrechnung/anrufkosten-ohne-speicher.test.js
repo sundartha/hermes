@@ -12,6 +12,7 @@ const KOSTENZEILE = Object.freeze({
   elevenlabsMikroUsd: 120_000,
   telnyxMinuten: 2,
   telnyxMikroUsd: 80_200,
+  elevenlabsLoeschenOffen: true,
 });
 
 const ANFRAGE = Object.freeze({
@@ -21,6 +22,7 @@ const ANFRAGE = Object.freeze({
 
 const AUFRUFE = [
   { fall: "ablegen tut nichts", aufruf: () => anrufkosten.ablegen(KOSTENZEILE), ergebnis: undefined },
+  { fall: "gespraechGeloescht tut nichts", aufruf: () => anrufkosten.gespraechGeloescht({ tenantId: MANDANT, callId: ANRUF }), ergebnis: undefined },
   { fall: "offeneAnrufe liefert keine Anrufe", aufruf: () => anrufkosten.offeneAnrufe(ANFRAGE), ergebnis: [] },
 ];
 

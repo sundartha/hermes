@@ -1,10 +1,8 @@
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
+import { ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
-import { endetMitDerPeriode, laufendesAbo, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
+import { endetMitDerPeriode, gebuchtesAbo, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 
-const KEIN_KUNDE = "no_customer";
-const KEIN_ABO = "no_subscription";
 const NICHT_VERFUEGBAR = "billing_unavailable";
 
 type Kuendigungsfelder = { cancel_at_period_end: "true" | "false" } | { cancel_at: ""; proration_behavior: "none" };
@@ -76,12 +74,10 @@ const AUFTRAEGE = { cancel: kuendigen, resume: zuruecknehmen };
 export type AboAuftrag = keyof typeof AUFTRAEGE;
 
 async function ausfuehren(auftrag: AboAuftrag, { tenant, customerId, dienste }: Anfrage): Promise<Ergebnis<{ status: "done" }>> {
-  if (!customerId) return fehler(KEIN_KUNDE);
   const { billing, config } = dienste;
-  const lesen = () => laufendesAbo({ billing, config, customerId });
+  const lesen = () => gebuchtesAbo({ billing, config, customerId });
   const gelesen = await lesen();
   if (!gelesen.ok) return gelesen;
-  if (!gelesen.wert) return fehler(KEIN_ABO);
   const neuLesen = async () => {
     const frisch = await lesen();
     return frisch.ok ? frisch.wert : null;

@@ -65,6 +65,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       retrieveSubscriptionDetails: "abo-stand-lesen",
       listCustomerInvoices: "rechnungen-lesen",
       previewNextInvoice: "rechnung-vorschau",
+      previewPlanChange: "tarifwechsel-vorschau",
       setSubscriptionCancellation: "abo-kuendigung-aendern",
       releaseSubscriptionSchedule: "zeitplan-loesen",
       voidInvoice: "rechnung-stornieren",

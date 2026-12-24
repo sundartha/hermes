@@ -198,8 +198,6 @@ test("Kriterium 4 (Schutz): A setzt die eigene Nummer, B zugleich die Zeitzone, 
   const { a, b, tenant } = await zweiInstanzen();
 
   await Promise.all([a.setPrivateNumber(tenant, NUMMER_NEU), b.setTenantGeo(tenant, { timezone: "Europe/Vienna" })]);
-  await a.drainFlushes();
-  await b.drainFlushes();
 
   const stand = await zeile(tenant);
   assert.equal(stand.private_number, NUMMER_NEU);
@@ -239,7 +237,7 @@ test("Kriterium 8d: scheitert das Speichern der eigenen Nummer an der Datenbank,
     assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
     assert.deepEqual(await res.json(), { error: "private_number_not_saved" });
   });
-  await mandant.b.drainFlushes();
+  await Promise.allSettled([mandant.b.schreibvorgaengeAbwarten()]);
   assert.equal((await zeile(mandant.tenant)).private_number, NUMMER_ALT);
 });
 

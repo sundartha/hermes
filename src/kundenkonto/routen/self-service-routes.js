@@ -170,7 +170,10 @@ async function kuendbaresAbo(bereiche, tenant) {
 }
 
 async function portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }) {
-  if (ziel === PORTAL_ZIEL_PRO) return proWechselFuer({ billing, config, customerId });
+  if (ziel === PORTAL_ZIEL_PRO) {
+    const wechsel = await proWechselFuer({ billing, config, customerId });
+    return wechsel?.kuendigungVorgemerkt ? null : wechsel;
+  }
   if (ziel !== PORTAL_ZIEL_KUENDIGEN) return null;
   const abo = await kuendbaresAbo(bereiche, tenant);
   return abo ? { abo } : null;

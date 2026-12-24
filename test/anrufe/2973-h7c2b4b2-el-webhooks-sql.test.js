@@ -491,6 +491,7 @@ test("H7c2b4b2-19: Init bindet nur den Anruf mit dem vorgelegten Token, ein Anru
   t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
   const { a } = await zweiInstanzen();
   const ohneToken = nurImSpeicher(a, { streamToken: undefined });
+  await Promise.allSettled([a.persistCall(ohneToken.id)]);
   const ohneBruecke = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { streamToken: FREMDER_BINDUNGS_TOKEN } });
   const erster = await legeAnrufAn(a, {
     tenantId: BOOTSTRAP_TENANT_ID,
