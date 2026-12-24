@@ -593,6 +593,7 @@ async function sonderfaelle(t, lage) {
     const { tenantId, callId } = await kundeMitAnruf(lage);
     const lauf = abschalten(lage, { beweis: () => TRANSKRIPT.beweis({ ...lage, callId }) });
     await lauf.wartetAufSchreiben;
+    await datenbankAntwortetWeiter(lage);
     const halt = halteAn(ANRUF_LESEN);
     const zweiter = TRANSKRIPT.starte({ ...lage, tenantId, callId });
     await bisAngehalten(halt, zweiter);
