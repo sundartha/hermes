@@ -75,6 +75,7 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. D
 - `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
 - `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, zum Beispiel 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
+- die Secrets `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN`: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
 - `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
 - am Ersatz `ERSATZ_FEHLERQUOTE=0`
 

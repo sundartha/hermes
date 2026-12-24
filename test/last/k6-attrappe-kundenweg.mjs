@@ -16,6 +16,9 @@ const ERSTE_GRENZ_VU = 101;
 const HALB = 2;
 const DUBLETTE_FENSTER_MS = 180_000;
 const MS_JE_MINUTE = 60_000;
+const KONTINGENT_MINUTEN = 30;
+const SEKUNDEN_JE_MINUTE = 60;
+const WACHE_NACH_MS = 10_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
@@ -46,7 +49,7 @@ Object.assign(console, { error: schreibe("error"), warn: schreibe("warning"), lo
 const anfragen = [];
 const anrufe = [];
 const gemeldeteDauer = new Map();
-const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0, mcpAnfragen: 0 };
+const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0, kundenStapel: 0, mcpAnfragen: 0 };
 const fall = () => welt.faelle?.[messwerte.iteration] ?? {};
 
 const antwort = (status, { body = "", headers = {}, cookies = {} } = {}) => ({ status, body, headers, cookies, timings: { duration: 1 } });
@@ -67,18 +70,47 @@ const STOERUNGEN = {
 const eigeneAnrufe = () => anrufe.filter((anruf) => anruf.iteration === messwerte.iteration);
 
 function beginneAnruf(richtung, nummer) {
-  const eigener = fall();
+  const fruehere = eigeneAnrufe().length;
+  const eigener = { ...fall(), ...fall().jeAnruf?.[fruehere] };
   const gemeldet = gemeldeteDauer.get(nummer);
   gemeldeteDauer.delete(nummer);
-  const beginn = uhr.ms + KLINGELN_MS;
+  const beginn = uhr.ms + (eigener.klingelnMs ?? KLINGELN_MS);
   const dauer = eigener.gespraechMs ?? gemeldet ?? UEBLICHES_GESPRAECH_MS;
-  const fruehere = eigeneAnrufe().length;
   const id = `call_ausfall_${messwerte.iteration}${fruehere === 0 ? "" : `_${fruehere}`}`;
   const rueckfrage = eigener.rueckfrage ? { ab: beginn + dauer / HALB, danachMs: dauer / HALB } : null;
   const ende = eigener.haengt || rueckfrage ? null : beginn + dauer;
-  const anruf = { iteration: messwerte.iteration, id, nummer, richtung, ausgeloest: uhr.ms, beginn, ende, rueckfrage, gestoerteAbfragen: 0, fall: eigener };
+  const anruf = { iteration: messwerte.iteration, id, nummer, richtung, ausgeloest: uhr.ms, beginn, ende, dauerMs: dauer, regulaeresEnde: ende, rueckfrage, gestoerteAbfragen: 0, fall: eigener };
   anrufe.push(anruf);
+  if (welt.grenzen) beendeWieDieMinutenWache();
   return anruf;
+}
+
+const gebuchteMinuten = (anruf) => (anruf.fall.ohneAnnahmezeit ? 0 : Math.ceil((anruf.ende - anruf.beginn) / MS_JE_MINUTE));
+
+function verbrauchteSekunden(anruf, ms) {
+  if (ms < anruf.beginn || anruf.fall.ohneAnnahmezeit) return 0;
+  if (anruf.ende !== null && ms >= anruf.ende) return gebuchteMinuten(anruf) * SEKUNDEN_JE_MINUTE;
+  return Math.floor((ms - anruf.beginn) / MS_JE_SEKUNDE);
+}
+
+function beendeWieDieMinutenWache() {
+  const eigene = eigeneAnrufe();
+  const laufende = eigene.filter((anruf) => anruf.regulaeresEnde !== null && uhr.ms < anruf.ende);
+  for (const anruf of laufende) anruf.ende = anruf.regulaeresEnde;
+  const spaetestens = Math.max(uhr.ms, ...laufende.map((anruf) => anruf.regulaeresEnde));
+  let leer = uhr.ms;
+  while (leer < spaetestens && eigene.reduce((summe, anruf) => summe + verbrauchteSekunden(anruf, leer), 0) < KONTINGENT_MINUTEN * SEKUNDEN_JE_MINUTE) leer += MS_JE_SEKUNDE;
+  for (const anruf of laufende) {
+    const { wacheNachMs = WACHE_NACH_MS } = anruf.fall;
+    if (wacheNachMs !== null && leer < anruf.regulaeresEnde) anruf.ende = Math.min(anruf.regulaeresEnde, leer + wacheNachMs);
+  }
+}
+
+function kontingentAnsicht() {
+  const gebucht = eigeneAnrufe().filter((anruf) => beendet(anruf) && !anruf.fall.nieGebucht && uhr.ms >= anruf.ende + (anruf.fall.buchungNachMs ?? 0));
+  const usedMinutes = gebucht.reduce((summe, anruf) => summe + gebuchteMinuten(anruf), 0);
+  const remainingMinutes = Math.max(0, KONTINGENT_MINUTEN - usedMinutes);
+  return { includedMinutes: KONTINGENT_MINUTEN, usedMinutes, remainingMinutes, exhausted: remainingMinutes === 0 };
 }
 
 const beendet = (anruf) => anruf.ende !== null && uhr.ms >= anruf.ende;
@@ -195,7 +227,7 @@ function mitInstanz(name, ergebnis) {
   const reihum = INSTANZEN[messwerte.mcpAnfragen % INSTANZEN.length];
   messwerte.mcpAnfragen += 1;
   const { versuchsInstanz, stapelInstanz = versuchsInstanz } = fall();
-  const fuerVersuch = messwerte.stapel === undefined ? versuchsInstanz : stapelInstanz;
+  const fuerVersuch = messwerte.stapel === undefined ? versuchsInstanz : Array.isArray(stapelInstanz) ? stapelInstanz[messwerte.kundenStapel - 1] : stapelInstanz;
   const feste = name === "place_call" ? fuerVersuch : undefined;
   const instanz = feste === undefined ? reihum : feste;
   if (ergebnis.status === 0 || instanz === null) return ergebnis;
@@ -207,7 +239,7 @@ const WEGE = {
   [`GET ${ersatz}/user_management/authorize`]: () => weiter(`${staging}/auth/callback?code=c&state=s`),
   [`GET ${staging}/auth/callback`]: () => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: "sitzung-ausfall" }] }),
   [`POST ${staging}/api/self-service/billing/setup-checkout`]: () => json({ url: `${ersatz}/checkout` }),
-  [`GET ${staging}/api/self-service/state`]: () => json({ agent: { numberStatus: "active", number: welt.eigeneNummer } }),
+  [`GET ${staging}/api/self-service/state`]: () => json({ agent: { numberStatus: "active", number: welt.eigeneNummer }, quota: kontingentAnsicht() }),
   [`GET ${staging}/.well-known/oauth-protected-resource`]: () => json({ resource: `${staging}/mcp` }),
   [`GET ${ersatz}/.well-known/openid-configuration`]: () => json({ authorization_endpoint: `${ersatz}/oauth/authorize`, token_endpoint: `${ersatz}/oauth/token` }),
   [`GET ${ersatz}/oauth/authorize`]: ({ url }) => weiter(`${url.searchParams.get("redirect_uri")}?code=m`),
@@ -249,6 +281,7 @@ const k6 = {
   stapel: (eintraege) => {
     const jeHost = treiber.options.batchPerHost ?? K6_GLEICHZEITIG_JE_HOST;
     messwerte.stapelZahl += 1;
+    messwerte.kundenStapel += 1;
     const antworten = [];
     const stellen = [...eintraege.keys()];
     for (const stelle of fall().letzterZuerst ? stellen.toReversed() : stellen) {
@@ -272,6 +305,7 @@ function fuehreSzenarioAus(szenario, nummer, abMs) {
   Object.assign(k6.exec.scenario, { name: szenario, iterationInTest: nummer });
   messwerte.iteration = istGrenze(szenario) ? `${szenario}-${nummer}` : { kunde: nummer }[szenario];
   messwerte.versuche = 0;
+  messwerte.kundenStapel = 0;
   const { scenarios } = treiber.options;
   try {
     treiber[scenarios[szenario].exec]();

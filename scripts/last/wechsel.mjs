@@ -1,8 +1,7 @@
 import { ECHTE_UHR } from "../../tools/deploy-weg/takt.mjs";
 import { RENDER_API_STANDARD, standardOderLoopback } from "../../tools/deploy-weg/einstellungen.mjs";
 import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
-import { abbruch } from "./stress.mjs";
-import { STAGING_ADRESSE, STAGING_DIENST } from "./ziel.mjs";
+import { abbruch, STAGING_ADRESSE, STAGING_DIENST } from "./ziel.mjs";
 
 const TAKT_MS = 5000;
 const LOG_FRIST_MS = 300_000;
