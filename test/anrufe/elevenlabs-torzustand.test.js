@@ -9,7 +9,7 @@ process.env.EXA_API_KEY = "exa-test-key-torzustand";
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
-const { elevenLabsLookupAvailableFor } = await import("../../src/research/registry.ts");
+const { elevenLabsLookupAvailableFor } = await import("../../src/elevenlabs/research/registry.ts");
 const { openingLineHash } = await import("../../src/store/state-ops.js");
 const { planProfileFor } = await import("../../src/begriffe/plans.ts");
 

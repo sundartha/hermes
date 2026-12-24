@@ -132,8 +132,9 @@ function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
 const wiedergabeEnde = (callId, status, bein) => sende(callId, "call.playback.ended", { bein, status });
 const elAngenommen = (callId) => sende(callId, "call.answered", { bein: elVon(callId) });
 
+const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
+
 async function angenommenerAnruf(t) {
-  const vorher = wahlLogs();
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -142,7 +143,7 @@ async function angenommenerAnruf(t) {
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(t, () => wahlLogs() - vorher >= 2);
+  await elBeinGespeichert(t, callId);
   return callId;
 }
 
@@ -256,6 +257,7 @@ test("3365-K13: nach cancel_call wird nicht mehr gebrueckt", { timeout: ZEITGREN
   await elAngenommen(callId);
   await verarbeitet();
   assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
+  assert.deepEqual(aufleger(umgebung.attrappe, callId), [1, 1]);
 });
 
 async function gebrueckterAnruf(t) {

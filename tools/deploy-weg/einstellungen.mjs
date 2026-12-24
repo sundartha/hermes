@@ -21,6 +21,8 @@ export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/telephony/**",
   "src/routes/**",
   "src/mcp/routen/**",
+  "src/kundenkonto/routen/**",
+  "src/kundenkonto/request-tenant.js",
   "src/elevenlabs/**",
   "src/conversation/**",
   "src/anrufe/**",

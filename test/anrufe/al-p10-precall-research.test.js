@@ -4,7 +4,7 @@ import http from "node:http";
 import { seedState, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
-import { RESEARCH_EGRESS_FIELDS, researchEgressInput } from "../../src/research/sanitize.ts";
+import { RESEARCH_EGRESS_FIELDS, researchEgressInput } from "../../src/elevenlabs/research/sanitize.ts";
 
 const OWNER = "Jonas Beispiel";
 const PEER_NUMBER = "+4915112345678";
@@ -110,7 +110,7 @@ await saeeBestand(
 await speicher.zustandNachladen();
 config = (await import("../../src/config.ts")).config;
 store = speicher;
-({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
+({ fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 ({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {

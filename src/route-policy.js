@@ -1,7 +1,7 @@
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
 import { ELEVENLABS_INIT_PATH } from "./begriffe/anrufe.ts";
 import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH, STATUS_PATH } from "./begriffe/betriebswege.ts";
-import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
+import { COOKIE_CONSENT_PATH } from "./kundenkonto/cookie-consent-log.js";
 import { WIDERRUF_PATH } from "./begriffe/abrechnung.ts";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
@@ -128,7 +128,7 @@ export const PUBLIC_ROUTES = Object.freeze([
       "einen aus dem Mandanten abgeleiteten Wert mit, den die Werkzeug-Definition " +
       "zurueckschickt; ein Aufruf fuer Mandant A passt an keinem Anruf von Mandant B), " +
       "danach das Recherche-Gate (EXA_API_KEY + " +
-      "Status aktiv, research/registry.ts); nur die Gespraechsdauer begrenzt die Zahl der Suchen. " +
+      "Status aktiv, elevenlabs/research/registry.ts); nur die Gespraechsdauer begrenzt die Zahl der Suchen. " +
       "Jede dieser Ablehnungen antwortet mit demselben " +
       "Grund (404), nur das Log unterscheidet sie. Egress-Filter sanitizeLookupQuery vor " +
       "jedem Versand.",

@@ -1,18 +1,18 @@
 import { Router } from "express";
 import { z } from "zod";
-import { speicherBereiche } from "../store.js";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { validIdentity } from "./_validation.ts";
+import { speicherBereiche } from "../../store.js";
+import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import { validIdentity } from "../../routes/_validation.ts";
 import { checkSubAlreadyMerged } from "../onboard-guard.js";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
-import { GLOBAL_CAP_REASON, PROVIDER, REQUEST_NUMBER_REASON, kaufSchluessel } from "../begriffe/nummern-vergabe.ts";
-import { fehler, ok } from "../utils/ergebnis.ts";
-import { KYC_OUTBOUND_MIN, tenantIdForSubject } from "../begriffe/mandant.ts";
-import { provisionReason } from "../billing/eingang.ts";
-import { kauflandFuer } from "../begriffe/rufnummern.ts";
-import { kaufNummer, normalizePrivateNumber } from "../store.js";
-import { operatorRoutes } from "../utils/betreiber-routen.ts";
+import { GLOBAL_CAP_REASON, PROVIDER, REQUEST_NUMBER_REASON, kaufSchluessel } from "../../begriffe/nummern-vergabe.ts";
+import { fehler, ok } from "../../utils/ergebnis.ts";
+import { KYC_OUTBOUND_MIN, tenantIdForSubject } from "../../begriffe/mandant.ts";
+import { provisionReason } from "../../billing/eingang.ts";
+import { kauflandFuer } from "../../begriffe/rufnummern.ts";
+import { kaufNummer, normalizePrivateNumber } from "../../store.js";
+import { operatorRoutes } from "../../utils/betreiber-routen.ts";
 import {
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
@@ -21,8 +21,8 @@ import {
   HTTP_TOO_MANY_REQUESTS,
   antworteFehler,
   lehneEingabeAb,
-} from "../utils/http.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+} from "../../utils/http.ts";
+import { jetztMs } from "../../utils/zeitquelle.ts";
 
 const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { provisionAuditDetail, provisionCleared } from "../../src/billing/provision-outcome.ts";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makePgTestStore } from "../pg-helpers.js";

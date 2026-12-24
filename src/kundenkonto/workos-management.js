@@ -1,6 +1,6 @@
-import { anfrage } from "./utils/anfrage.ts";
-import { fristSignal } from "./utils/zeitquelle.ts";
-import { HTTP_NOT_FOUND } from "./utils/http.ts";
+import { anfrage } from "../utils/anfrage.ts";
+import { fristSignal } from "../utils/zeitquelle.ts";
+import { HTTP_NOT_FOUND } from "../utils/http.ts";
 const NUTZER_PRUEFEN_FRIST_MS = 10_000;
 
 export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {

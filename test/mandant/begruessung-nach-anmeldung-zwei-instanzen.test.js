@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";

@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { pruefeAbfrage, pruefeKoerper } from "./utils/eingabe-pruefen.ts";
-import { createRateLimiter, createSameOriginGuard } from "./middleware.ts";
-import { config } from "./config.ts";
-import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
-import { promptLineRejection } from "./routes/_validation.ts";
-import { selfServicePatch, lockedSelfServiceKeys } from "./self-service.js";
-import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
-import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
+import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import { createRateLimiter, createSameOriginGuard } from "../../middleware.ts";
+import { config } from "../../config.ts";
+import { anteiligesLimit } from "../../utils/rate-limit-anteil.ts";
+import { promptLineRejection } from "../../routes/_validation.ts";
+import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
+import { greetingTemplatesFor } from "../../i18n/greeting-catalog.ts";
+import { PERSONA_STYLE_IDS, localeFor } from "../../i18n/locales.ts";
 import {
   neueCheckoutSitzung,
   requirePublicUrl,
@@ -21,16 +21,16 @@ import {
   tenantQuotaView,
   statuszeileAusKopie,
   hasCardOnFile,
-} from "./billing/eingang.ts";
-import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
-import { nummerStatusText } from "./i18n/nummer-status-text.ts";
+} from "../../billing/eingang.ts";
+import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
+import { nummerStatusText } from "../../i18n/nummer-status-text.ts";
 import {
   publicCall,
   speicherBereiche,
   upcomingCalendar,
-} from "./store.js";
-import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./begriffe/plans.ts";
-import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
+} from "../../store.js";
+import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
+import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "../portal-paths.js";
 import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
@@ -38,7 +38,7 @@ import {
   HTTP_SEE_OTHER,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
-} from "./utils/http.ts";
+} from "../../utils/http.ts";
 
 function agentView({ number, numberStatus }, { ownerName, sprache }) {
   return {

@@ -10,8 +10,8 @@ import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { liesRestminuten, liesRestsekunden, makeMetering } from "../../src/billing/eingang.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/kundenkonto/web-auth.js";
 
 const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };

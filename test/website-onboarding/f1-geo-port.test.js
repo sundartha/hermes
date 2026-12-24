@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normCountry, resolveOnboardCountry } from "../../src/geo/resolve.ts";
+import { normCountry, resolveOnboardCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 
 test("normCountry: striktes ISO-2 (gross), sonst null", () => {

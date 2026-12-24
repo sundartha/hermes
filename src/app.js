@@ -8,7 +8,7 @@ import {
   RATE_WINDOW_MS,
   RATE_SWEEP_INTERVAL_MS,
 } from "./middleware.ts";
-import { registerWellKnown } from "./auth.js";
+import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
 import { PLAN_CATALOG } from "./begriffe/plans.ts";
@@ -32,7 +32,7 @@ import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
-import { makeOnboardRoutes } from "./routes/api-onboard.js";
+import { makeOnboardRoutes } from "./kundenkonto/routen/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
 import { anrufeAbgleichen } from "./anrufe/anruf-abgleich.ts";
 import { sendBootstrapAlertSms } from "./anrufe/eingang.ts";
@@ -50,13 +50,13 @@ import {
   internalIdentity,
   OWNER_ID,
   tenantOwnsCall,
-} from "./request-tenant.js";
+} from "./kundenkonto/request-tenant.js";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { anfrageKennungMiddleware } from "./utils/anfrage-kennung.ts";
 import { anfrageMessung } from "./utils/anfrage-messung.ts";
 import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
 import { KONTAKT_ADRESSE } from "./begriffe/kontakt.ts";
 import { jetztMs } from "./utils/zeitquelle.ts";

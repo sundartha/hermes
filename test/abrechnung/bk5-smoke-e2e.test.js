@@ -11,8 +11,8 @@ import {
   makeSessions,
   signValue,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+} from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { PLAN_CATALOG } from "../../src/begriffe/plans.ts";

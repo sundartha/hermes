@@ -50,11 +50,17 @@ await db.exec(`CREATE ROLE fruehwarnung_gebremst_app NOSUPERUSER NOBYPASSRLS;
 poolAufPglite(db, { exklusiv: false });
 
 const lesung = { begonnen: 0, verhalten: null };
+const laufendeAbfragen = new Set();
 const echteAbfrage = (text, werte) => db.query(text, werte);
 const echteVerbindung = pg.Pool.prototype.connect;
 pg.Pool.prototype.connect = async function verbindungMitLeseschalter() {
   const verbindung = await echteVerbindung.call(this);
-  const abfrage = verbindung.query;
+  const echteVerbindungsabfrage = verbindung.query;
+  const abfrage = (text, werte) => {
+    const laufend = echteVerbindungsabfrage(text, werte).finally(() => laufendeAbfragen.delete(laufend));
+    laufendeAbfragen.add(laufend);
+    return laufend;
+  };
   verbindung.query = (text, werte) => {
     if (!String(text).includes(AKTIVE_ANRUFE_SQL)) return abfrage(text, werte);
     lesung.begonnen += 1;
@@ -210,7 +216,7 @@ async function abrufWaehrendLesungHaengt(abruf) {
   });
   while (!zustand.fertig) {
     await new Promise((weiter) => setImmediate(weiter));
-    vorspulen(LESE_FRIST_MS);
+    if (laufendeAbfragen.size === 0) vorspulen(LESE_FRIST_MS);
   }
   return antwort;
 }

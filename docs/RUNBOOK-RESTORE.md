@@ -19,7 +19,7 @@
   Env-Var setzen.
 - **Rolle pruefen (fail-closed).** Die App-Rolle hinter `DATABASE_URL` MUSS **non-superuser
   und NOBYPASSRLS** sein, sonst greift FORCE-RLS nicht und der Start bricht ab (`[F5]`,
-  `src/portal-pool.js`). Eine frisch wiederhergestellte Instanz kann eine andere
+  `src/kundenkonto/portal-pool.js`). Eine frisch wiederhergestellte Instanz kann eine andere
   Eigentuemer-/Rolle-Konstellation haben -> Abschnitt 4 Schritt 4.
 
 ---

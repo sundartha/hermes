@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { createLlmProvider } from "../../src/llm/registry.ts";
-import { makeTransientClassifier } from "../../src/llm/transient-errors.ts";
+import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { makeTransientClassifier } from "../../src/elevenlabs/llm/transient-errors.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { LLM_LUECKEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 

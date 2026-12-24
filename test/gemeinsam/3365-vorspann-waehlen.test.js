@@ -46,6 +46,7 @@ const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung
 const warteAufSpeicher = (t, pruefe) => warteAuf(t, async () => pruefe(await umgebung.srv.leseSpeicher()));
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const beinVon = (callId) => `cc_callee_${callId}`;
+const elBeinVon = (callId) => beinVon(`${callId}-el`);
 const nachPfad = (attrappe, pfad) => attrappe.anfragen.filter((anfrage) => anfrage.method === "POST" && anfrage.path === pfad);
 const wahlen = (attrappe, callId) => nachPfad(attrappe, WAHL_PFAD).filter((anfrage) => koerper(anfrage).command_id.endsWith(callId));
 const aufleger = (attrappe, callId) => nachPfad(attrappe, `${AKTION_PFAD}${beinVon(callId)}/actions/hangup`);
@@ -190,18 +191,31 @@ test("3365-B2: Schalter an, Vorspann bereit -> genau ein POST /v2/calls mit alle
   });
 });
 
-test("3365-B2: Max-Dauer-Timer des Anrufs legt nach dem Abheben das Call-Control-Bein auf und beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const to = naechsteNummer();
-  const { callId } = await (await anrufStarten(to)).json();
-  const abgehoben = JSON.stringify({ data: { id: `evt-3365-b2-${callId}`, event_type: "call.answered", payload: { call_control_id: beinVon(callId) } } });
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, { method: "POST", headers: { "content-type": "application/json" }, body: abgehoben });
+let ereignisZaehler = 0;
+async function sendeEreignis(callId, typ, payload) {
+  const roh = JSON.stringify({ data: { id: `evt-3365-b2-${(ereignisZaehler += EINMAL)}`, event_type: typ, payload } });
+  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, { method: "POST", headers: { "content-type": "application/json" }, body: roh });
   assert.equal(antwort.status, HTTP_OK);
-  await warteAufSpeicher(t, (stand) => Boolean(anrufAus(stand, callId).answeredAt && anrufAus(stand, callId).maxDurationS));
+}
+
+async function verbundenerAnruf(t) {
+  const { callId } = await (await anrufStarten()).json();
+  await sendeEreignis(callId, "call.answered", { call_control_id: beinVon(callId) });
+  await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).elCallControlId === elBeinVon(callId));
+  await sendeEreignis(callId, "call.playback.ended", { call_control_id: beinVon(callId), status: "completed" });
+  await sendeEreignis(callId, "call.answered", { call_control_id: elBeinVon(callId) });
+  await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).bridgedAt);
+  return callId;
+}
+
+test("3365-B2: ueberschreitet ein verbundenes Gespraech die Hoechstdauer, wird das Bein des Angerufenen aufgelegt und der Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
+  const callId = await verbundenerAnruf(t);
   stelleServerUhrVor(srv);
   await warteAuf(t, () => aufleger(attrappe, callId).length === EINMAL);
   const beendet = await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status !== "active" && anrufAus(stand, callId));
   assert.equal(beendet.failureReason, "max-duration-cap", "die Hoechstdauer ab dem Abheben beendet den Anruf");
+  assert.equal(aufleger(attrappe, callId).length, EINMAL);
 });
 
 test("3365-B3: Wahl scheitert (HTTP 422) -> kein TeXML-Versuch, Anruf failed, Fehlerdetail des Anbieters nicht im Log", async () => {

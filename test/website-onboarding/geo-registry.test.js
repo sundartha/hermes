@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { geoLookupAdapter } from "../../src/geo/registry.ts";
+import { geoLookupAdapter } from "../../src/kundenkonto/geo/registry.ts";
 
 function withGeoEnabled(value, fn) {
   const original = config.provisioning.geoEnabled;

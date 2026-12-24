@@ -1,4 +1,4 @@
-import { umhuelleAnbieter } from "./utils/anbieter-messung.ts";
+import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 
 export const ORPHAN_OUTCOME = Object.freeze({
   DROPPED: "dropped",

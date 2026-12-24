@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import express from "express";
 
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

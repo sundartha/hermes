@@ -209,9 +209,9 @@ nie gemessen.
   per Code-Default aus ist (`src/config.ts#rawConfig.ownerSelfCallEnabled`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
-  (`src/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
-  (`src/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
-  (`src/routes/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
+  (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
+  (`src/kundenkonto/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
+  (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
   (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`), keine Identitaetspruefung; die hoehere Stufe "Identitaet
   geprueft" vergibt der Code nur beim Start an den Mandanten des Betreibers, ohne
@@ -241,27 +241,27 @@ nie gemessen.
   - Es gibt zwei getrennte Such-Mechanismen mit eigenen Schaltern, Anbietern und Filtern.
   - Vorab-Recherche VOR dem Anruf: Schalter `RESEARCH_ENABLED` (`src/config.ts#rawConfig.researchEnabled`,
     Code-Default aus) und Mandanten-Einstellung `allowResearch`
-    (`src/precall-briefing.js#fetchPrecallBriefing`). Anbieter ist die serverseitige Suche des
-    Sprachmodell-Anbieters Anthropic (`src/research/registry.ts#PRECALL_PROVIDER`). Das Modell sieht dabei
+    (`src/elevenlabs/precall-briefing.js#fetchPrecallBriefing`). Anbieter ist die serverseitige Suche des
+    Sprachmodell-Anbieters Anthropic (`src/elevenlabs/research/registry.ts#PRECALL_PROVIDER`). Das Modell sieht dabei
     nur `objective`, Auftragsnotizen und `constraints`, nie die Zielnummer
-    (`src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`). Die Suchanfrage formuliert das Modell beim Anbieter; der
-    Server sieht sie nicht und kann sie nicht filtern (`src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`).
+    (`src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`). Die Suchanfrage formuliert das Modell beim Anbieter; der
+    Server sieht sie nicht und kann sie nicht filtern (`src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`).
     Achtung: die Auftragsnotizen SIND das `briefing` (`src/anrufe/routen/api-calls.ts#router.post("/api/calls")`); das
     `briefing` kann also bei dieser Suche ankommen.
   - Nachschlag WAEHREND des Anrufs: das Werkzeug `look_up` des Gespraechsmodells
-    (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf
+    (`src/elevenlabs/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup`).
     Voraussetzungen: ein
-    hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
-    (`src/research/registry.ts#elevenLabsLookupProviderFor`).
+    hinterlegter Schluessel fuer Exa (`src/elevenlabs/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; ein- und ausgehend,
+    nur waehrend ein Anruf aktiv ist (`src/elevenlabs/research/registry.ts#elevenLabsLookupProviderFor`).
     Anbieter ist Exa
-    (`src/research/registry.ts#IN_CALL_PROVIDER`), eine Hoechstzahl je Anruf gibt es nicht.
+    (`src/elevenlabs/research/registry.ts#IN_CALL_PROVIDER`), eine Hoechstzahl je Anruf gibt es nicht.
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
     Gespraech, also auch aus Aussagen des Angerufenen. Der einzige serverseitige Filter
-    (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
-    Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Nummer der Gegenstelle (to oder from) oder
+    (`src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
+    Stellen (`src/elevenlabs/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Nummer der Gegenstelle (to oder from) oder
     mit woertlichen Zitaten aus dem Transkript, und kuerzt auf 120 Zeichen
-    (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/research/lookup-guard.ts#sanitizeLookupQuery`),
+    (`src/elevenlabs/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery`),
     Gesundheits- oder Geldbegriffe prueft er nicht. Umschriebene Aussagen des Angerufenen
     koennen also an Exa gehen. Auf dem Sprach-Agenten-Weg schreibt der Server das Transkript
     erst nach dem Anruf (`src/elevenlabs/outbound.js#persistProviderResult`); der Zitat-Filter vergleicht nur
@@ -481,10 +481,10 @@ nie gemessen.
   Werkzeugtext (place_call): "it is read out VERBATIM to the called party right after the disclosure"
 - Was fehlt, in keiner Werkzeugbeschreibung erwaehnt: (1) bei eingeschalteter
   Vorab-Recherche koennen `briefing`, `objective` und `constraints` bei der Suche des
-  Sprachmodell-Anbieters ankommen (`src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`,
+  Sprachmodell-Anbieters ankommen (`src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`,
   `src/anrufe/routen/api-calls.ts#router.post("/api/calls")`); (2) bei eingeschaltetem Nachschlag im Anruf gehen vom
   Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen
-  des Angerufenen, an Exa (`src/research/lookup-guard.ts#sanitizeLookupQuery`).
+  des Angerufenen, an Exa (`src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery`).
 - Status: `teilweise`. Luecke 8 in Teil C.
 
 ### Datenpraktiken, Metadaten
@@ -523,9 +523,9 @@ ausdrueckliche Aussage des Nutzers:
 Werkzeugtext (place_call): "Never invent one: take the frame from what the user has already said, otherwise leave the field out."
 Werkzeugtext (place_call): "Set 'accept_best' ONLY when the user explicitly says that any option suits them."
 Das Modell, das vor dem Anruf ein Hintergrund-Briefing erstellt, kann sich `accept_best` nicht
-selbst ausstellen: das Schema bietet den Wert nicht an (`src/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES`), und
-ein trotzdem gelieferter Wert wird abgestreift (`src/precall-briefing.js#withoutSelfGrantedAcceptBest`,
-angewendet in `src/precall-briefing.js#sanitizedBriefing`). Ob das Modell im Chat die Bedingung "explicitly
+selbst ausstellen: das Schema bietet den Wert nicht an (`src/elevenlabs/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES`), und
+ein trotzdem gelieferter Wert wird abgestreift (`src/elevenlabs/precall-briefing.js#withoutSelfGrantedAcceptBest`,
+angewendet in `src/elevenlabs/precall-briefing.js#sanitizedBriefing`). Ob das Modell im Chat die Bedingung "explicitly
 says" einhaelt, prueft der Server nicht - er kann es nicht sehen.
 
 **Was darf der Agent?** Nur muendlich zusagen. Das Mandat oeffnet keinen Buchungs- oder
@@ -579,9 +579,9 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 
 | Kategorie | Quelle im Code | Zweck | Aufbewahrung (Code-Default) | Empfaenger |
 |---|---|---|---|---|
-| Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/web-auth.js#makeAccounts.dropAccount`) | Login-Anbieter |
+| Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/kundenkonto/web-auth.js#makeAccounts.dropAccount`) | Login-Anbieter |
 | Sitzung | Tabelle `session` (`src/db/migrations/0001_ausgang.sql#session`) | Browser-Sitzung | Ablaufzeitpunkt je Sitzung; kein Loeschlauf im Code gefunden | - |
-| Mandant: Name des Auftraggebers, eigene Nummer, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Abrechnung | keine Frist im Code | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/claude.js#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.js#pickCall`). Abrechnungs-Kennungen: Zahlungsanbieter |
+| Mandant: Name des Auftraggebers, eigene Nummer, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Abrechnung | keine Frist im Code | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/elevenlabs/claude.js#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.js#pickCall`). Abrechnungs-Kennungen: Zahlungsanbieter |
 | Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.js#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.js#pickAgentStatus.number`) |
 | Einstellungen | Tabelle `settings` (`src/db/migrations/0001_ausgang.sql#settings`) | Verhalten des Assistenten | keine Frist im Code | OpenAI/ChatGPT ueber `get_agent_status`: die drei Freigaben (Zusammenfassungen, persoenliche Daten, Bankdaten) als Feld `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus.permissions`); Name des Assistenten in der Ergebnis-SMS an den Nutzer ueber den Telefonie-Anbieter (`src/anrufe/call-finish.ts#finishCall`). Auf dem Sprach-Agenten-Weg geht laut Code keines dieser Felder an den Sprach-Anbieter (`grep -rnE "agentName|agentStyle|allowPersonalData|allowBankData" src/elevenlabs` liefert 0) |
 | Anruf-Datensatz: Nummern, Anliegen, Briefing, Grenzen, Kontext, Mandat | Tabelle `call` (`src/db/migrations/0001_ausgang.sql#call`): `from_e164`/`to_e164` (`src/db/migrations/0001_ausgang.sql#call`), `goal` (`src/db/migrations/0001_ausgang.sql#call`), `briefing` (`src/db/migrations/0001_ausgang.sql#call`), `constraints` (`src/db/migrations/0001_ausgang.sql#call`), `context` (`src/db/migrations/0001_ausgang.sql#call`), `mandate` (`src/db/migrations/0001_ausgang.sql#call`) | Durchfuehrung und Ergebnis des Anrufs | beendete Anrufe: 30 Tage (`src/config.ts#rawConfig.retentionDays`, 0 = Loeschlauf aus); laufende Anrufe unbegrenzt (`src/store/state-ops.js#keepCall`) | Sprachmodell-Anbieter, Sprach-Anbieter, Telefonie-Anbieter; bei eingeschalteter Vorab-Recherche die serverseitige Suche von Anthropic (`objective`, `briefing`, `constraints`, ohne Nummer); OpenAI/ChatGPT (Werkzeug-Antworten) |
@@ -606,9 +606,9 @@ Reproduzierbar mit
 |---|---|---|
 | Telnyx | Telefonie, SMS | `src/config.ts#rawConfig.telnyxApiBase` |
 | ElevenLabs | Sprach-Agent und Sprachausgabe; erhaelt je Anruf u.a. den Namen des Auftraggebers als Variable `owner_name` | `src/config.ts#ELEVENLABS_API_BASE` |
-| DeepSeek | Sprachmodell (je nach Anbieter-Schalter) | `src/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE`, Schalter `src/config.ts#rawConfig.llmProvider` |
-| Anthropic | Sprachmodell (je nach Anbieter-Schalter), ueber das SDK; serverseitige Suche der Vorab-Recherche (nur wenn eingeschaltet) | `src/llm/adapters/anthropic.ts#createAnthropicProvider` |
-| Exa | Nachschlag waehrend ausgehender Anrufe (nur wenn eingeschaltet): vom Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen des Angerufenen | `src/config.ts#rawConfig.exaApiBase` |
+| DeepSeek | Sprachmodell (je nach Anbieter-Schalter) | `src/elevenlabs/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE`, Schalter `src/config.ts#rawConfig.llmProvider` |
+| Anthropic | Sprachmodell (je nach Anbieter-Schalter), ueber das SDK; serverseitige Suche der Vorab-Recherche (nur wenn eingeschaltet) | `src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider` |
+| Exa | Nachschlag waehrend ein- und ausgehender Anrufe (nur wenn eingeschaltet): vom Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen des Angerufenen | `src/config.ts#rawConfig.exaApiBase` |
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
 | WorkOS | Anmeldung | `src/config.ts#rawConfig.workosApiBase` |
 | Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/betrieb/brevo-mail.js#BREVO_API_BASE`, `src/betrieb/smtp-mail.js#buildTransporter` |
@@ -616,7 +616,7 @@ Reproduzierbar mit
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
 `src/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
-`src/geo` gibt es keinen Netzaufruf (`grep -rnE "fetch\(|https?\.request|http\.get" src/geo`
+`src/kundenkonto/geo` gibt es keinen Netzaufruf (`grep -rnE "fetch\(|https?\.request|http\.get" src/kundenkonto/geo`
 liefert 0). Der Hosting-Dienstleister selbst ist kein Code-Befund und muss im Rechtstext
 ergaenzt werden.
 
@@ -679,18 +679,18 @@ Einwilligungsformel sind Sache des Rechtstextes.
 - Eingangs-Eintraege erneut lesen, ohne Markierungen zu aendern: `check_inbox` mit
   `include_seen` (`src/mcp/mcp-tools.js#uiTool("check_inbox")`).
   Werkzeugtext (check_inbox): "Re-read entries that were already marked as seen. Changes NO marker."
-- Einstellungen im Self-Service (`src/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
-  Sprache und Stil des Assistenten (`src/self-service.js#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
-  persoenliche und Bankdaten, und diese nur restriktiver (`src/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
-  Nummer hat eine eigene Route (`src/self-service-routes.js#router.post("/api/self-service/private-number")`).
+- Einstellungen im Self-Service (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
+  Sprache und Stil des Assistenten (`src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
+  persoenliche und Bankdaten, und diese nur restriktiver (`src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
+  Nummer hat eine eigene Route (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number")`).
 
 ### Kontrollen, die fehlen
 
 - Zusammenfassungen abschalten: die Einstellung `allowSummaries` existiert (Default an,
   `src/db/migrate.js#defaultSettings.allowSummaries`), der Nutzer kann sie aber nicht setzen. Die Self-Service-Route
-  (`src/self-service-routes.js#router.post("/api/self-service/settings")`) weist das Feld ab (`src/self-service.js#selfServicePatch`); die Route
-  antwortet trotzdem mit den gespeicherten Einstellungen (`src/self-service-routes.js#router.post("/api/self-service/settings")`) und
-  nennt die Ablehnung nur im Audit-Log (`src/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
+  (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) weist das Feld ab (`src/kundenkonto/self-service.js#selfServicePatch`); die Route
+  antwortet trotzdem mit den gespeicherten Einstellungen (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) und
+  nennt die Ablehnung nur im Audit-Log (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
   nur der Betreiber durch einen Eingriff im Datenbestand.
 - Konto loeschen: keine Route. Im Self-Service gibt es keine DELETE-Route. Der Code sagt selbst, dass die
   Loeschung keinen Endpunkt hat (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`); es gibt dafuer nur ein
@@ -771,11 +771,11 @@ bestehende Durchsetzung.
    angeboten werden oder weiter als Vorgang des Betreibers auf Anfrage.
 8. **Datenabfluss an Such-Anbieter nicht in der Werkzeugdefinition**, zwei Mechanismen:
    (a) Vorab-Recherche: bei eingeschalteter Recherche gehen `briefing`, `objective` und
-   `constraints` an die Suche von Anthropic (`src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`,
+   `constraints` an die Suche von Anthropic (`src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS`,
    `src/anrufe/routen/api-calls.ts#router.post("/api/calls")`); (b) Nachschlag im Anruf: bei eingeschaltetem Nachschlag
    gehen vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech mit dem Angerufenen an
    Exa, gefiltert nur nach Ziffernfolgen, E-Mail, Zielnummer und woertlichem Zitat, ohne
-   Namensfilter (`src/research/lookup-guard.ts#sanitizeLookupQuery`).
+   Namensfilter (`src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery`).
    Klausel: "If a tool sends data outside the current environment ..., this must be clear
    from the tool definition."
    Ziel: bewusst nicht umgesetzt: die Beschreibung von `place_call`
@@ -791,8 +791,8 @@ bestehende Durchsetzung.
    eine Aenderung dort veraendert das Verhalten in echten Anrufen und wird nur mit eigener
    Messung an Anrufen umgesetzt, nicht zusammen mit der Werkzeugschnittstelle.
 10. **Auftraggeber-Name nicht identitaetsgeprueft**: der Name im Offenlegungssatz stammt aus
-    dem Profil des Login-Anbieters (`src/web-auth.js#makeOidc.exchange.claims`) bzw. aus Freitext im
-    Betreiber-Onboarding (`src/routes/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
+    dem Profil des Login-Anbieters (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) bzw. aus Freitext im
+    Betreiber-Onboarding (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
     Anrufe ist die Karte (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`). Klauseln: "impersonation",
     "Identity theft, impersonation".
     Ziel: Entscheidung des Betreibers: ob der Auftraggeber-Name vor ausgehenden Anrufen
@@ -859,7 +859,7 @@ src/anrufe/callee-is-owner.ts#calleeIsOwner | to === ownNumber
 src/anrufe/callee-is-owner.ts#ownerSelfCallGranted | export function ownerSelfCallGranted
 src/config.ts#rawConfig.ownerSelfCallEnabled | fallback: false
 src/elevenlabs/outbound.js#ownerFirstMessage | function ownerFirstMessage
-src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
+src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | RESEARCH_EGRESS_FIELDS = Object.freeze(["objective", "ownerNotes", "constraints"])
 src/anrufe/routen/api-calls.ts#ergaenzeBriefing | ownerNotes: briefing
 src/config.ts#rawConfig.researchEnabled | researchEnabled: boolEnv("RESEARCH_ENABLED", process.env.RESEARCH_ENABLED, { fallback: false })
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | NEVER search for names, phone numbers, addresses, health or financial details
@@ -877,21 +877,21 @@ src/anrufe/diagnostic-retention.ts#keepsTranscriptForDiagnosis | export function
 src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted | ein OPT-OUT: nur ein ausdruecklicher
 src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted | if (callerDeclined(requested)) return false;
 src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted | ausdruecklich NICHT, dass dem Tenant
-src/self-service.js#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
-src/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
-src/self-service.js#selfServicePatch | alles andere (allowSummaries
-src/self-service-routes.js#router.post("/api/self-service/settings") | store.updateSettings(tenant, clean)
-src/self-service-routes.js#router.post("/api/self-service/settings") | res.json(settings);
-src/self-service-routes.js#router.post("/api/self-service/settings") | rejected=
+src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
+src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
+src/kundenkonto/self-service.js#selfServicePatch | alles andere (allowSummaries
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | store.updateSettings(tenant, clean)
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | res.json(settings);
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | rejected=
 src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
 src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
 elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
 src/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
-src/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES | MANDATE_OUT_OF_SCOPE.ACCEPT_BEST
-src/precall-briefing.js#withoutSelfGrantedAcceptBest | function withoutSelfGrantedAcceptBest(mandate)
-src/precall-briefing.js#sanitizedBriefing | withoutSelfGrantedAcceptBest(mandate.value)
+src/elevenlabs/precall-briefing.js#BRIEFING_OUT_OF_SCOPE_VALUES | MANDATE_OUT_OF_SCOPE.ACCEPT_BEST
+src/elevenlabs/precall-briefing.js#withoutSelfGrantedAcceptBest | function withoutSelfGrantedAcceptBest(mandate)
+src/elevenlabs/precall-briefing.js#sanitizedBriefing | withoutSelfGrantedAcceptBest(mandate.value)
 src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE | keinen Kalender- oder Buchungspfad
 src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000
 src/begriffe/anrufe.ts#MANDATE_OUT_OF_SCOPE.ACCEPT_BEST | ACCEPT_BEST: "accept_best"
@@ -903,7 +903,7 @@ src/store/pg.js#makePgStore.pruneOldData | pruneOldData(
 src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 src/boot.js#bootServer | runRetention(store, config)
 src/db/migrations/0001_ausgang.sql#account | CREATE TABLE IF NOT EXISTS account
-src/web-auth.js#makeAccounts.dropAccount | async dropAccount(sub)
+src/kundenkonto/web-auth.js#makeAccounts.dropAccount | async dropAccount(sub)
 src/db/migrations/0001_ausgang.sql#session | CREATE TABLE IF NOT EXISTS session
 src/db/migrations/0001_ausgang.sql#tenant | CREATE TABLE IF NOT EXISTS tenant
 src/db/migrations/0001_ausgang.sql#tenant | owner_name
@@ -935,9 +935,9 @@ src/db/migrations/0001_ausgang.sql#call_cost_evidence | CREATE TABLE IF NOT EXIS
 src/db/migrations/0001_ausgang.sql#calendar_event | CREATE TABLE IF NOT EXISTS calendar_event
 src/config.ts#rawConfig.telnyxApiBase | https://api.telnyx.com
 src/config.ts#ELEVENLABS_API_BASE | https://api.elevenlabs.io
-src/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE | https://api.deepseek.com
+src/elevenlabs/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE | https://api.deepseek.com
 src/config.ts#rawConfig.llmProvider | llmProvider: enumEnv("LLM_PROVIDER"
-src/llm/adapters/anthropic.ts#createAnthropicProvider | import Anthropic from "@anthropic-ai/sdk";
+src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider | import Anthropic from "@anthropic-ai/sdk";
 src/config.ts#rawConfig.exaApiBase | https://api.exa.ai
 src/config.ts#rawConfig.stripeApiBase | https://api.stripe.com
 src/config.ts#rawConfig.workosApiBase | https://api.workos.com
@@ -946,8 +946,8 @@ src/betrieb/smtp-mail.js#buildTransporter | import nodemailer from "nodemailer";
 src/render-api.ts | der Server spricht nie mit Render
 src/mcp/mcp-tools.js#uiTool("cancel_call") | "cancel_call"
 src/mcp/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
-src/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
-src/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
@@ -960,23 +960,23 @@ src/mcp/mcp-server-info.js#CALL_PURPOSE_SHORT_RULE | export const CALL_PURPOSE_S
 src/mcp/mcp-server-info.js#CALL_PURPOSE_EXCLUSIONS | export const CALL_PURPOSE_EXCLUSIONS
 src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.context | open_questions: OPEN_QUESTIONS_FIELD
 src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely | decide_freely: z
-src/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | wir sehen die Query nicht, bevor sie rausgeht
-src/precall-briefing.js#fetchPrecallBriefing | settings.allowResearch === true
-src/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
-src/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
+src/elevenlabs/research/sanitize.ts#RESEARCH_EGRESS_FIELDS | wir sehen die Query nicht, bevor sie rausgeht
+src/elevenlabs/precall-briefing.js#fetchPrecallBriefing | settings.allowResearch === true
+src/elevenlabs/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER.ANTHROPIC_WEB_SEARCH
+src/elevenlabs/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
-src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
-src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
-src/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
-src/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
-src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
-src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120
-src/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
+src/elevenlabs/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
+src/elevenlabs/research/registry.ts#elevenLabsLookupProviderFor | if (call.status !== ANRUF_AKTIV) return null;
+src/elevenlabs/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
+src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
+src/elevenlabs/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
+src/elevenlabs/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120
+src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
-src/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name
-src/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
-src/routes/api-onboard.js#operator.post("/api/onboard") | Freitext
+src/kundenkonto/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name
+src/kundenkonto/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
+src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard") | Freitext
 src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
 src/mcp/mcp-tools.js#pickAgentStatus | function pickAgentStatus(s, texts)
 src/mcp/mcp-tools.js#pickAgentStatus.number | number: s.agent.number ?? null

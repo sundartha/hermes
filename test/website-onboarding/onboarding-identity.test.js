@@ -4,7 +4,7 @@ import express from "express";
 import { seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { nummerAendern } from "../helpers/nummern-in-datenbank.js";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";

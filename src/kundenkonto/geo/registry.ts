@@ -1,4 +1,4 @@
-import { config } from "../config.ts";
+import { config } from "../../config.ts";
 import { nullGeoLookup } from "./stub.ts";
 import { makeMaxmindGeoLookup } from "./maxmind.ts";
 

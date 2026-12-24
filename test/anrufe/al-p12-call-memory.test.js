@@ -5,7 +5,7 @@ import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { selfServicePatch } from "../../src/self-service.js";
+import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
 import {
   MEMORY_MAX_CHARS,
   memoryLine,

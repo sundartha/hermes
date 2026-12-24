@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
-import { activeLlmErrors } from "../../src/llm/registry.ts";
+import { activeLlmErrors } from "../../src/elevenlabs/llm/registry.ts";
 
 function anthropicMessage(text) {
   return {

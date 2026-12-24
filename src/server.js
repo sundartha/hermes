@@ -3,7 +3,6 @@ import { config } from "./config.ts";
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
-import { summarizeCall } from "./claude.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
@@ -39,16 +38,20 @@ import {
 } from "./nummern/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { elevenlabsConvai, elevenlabsOutbound, ladeSprachdienste } from "./elevenlabs/registry.ts";
+import {
+  elevenLabsLookupAvailableFor,
+  elevenlabsConvai,
+  elevenlabsOutbound,
+  ladeSprachdienste,
+} from "./elevenlabs/registry.ts";
 import {
   makeRequestTenant,
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-} from "./request-tenant.js";
+} from "./kundenkonto/request-tenant.js";
 import { makeConsultDelivery } from "./consult/delivery.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
-import { elevenLabsLookupAvailableFor } from "./research/registry.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
@@ -59,6 +62,8 @@ import { starteTelemetrie } from "./utils/telemetrie.ts";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 await store.oeffneSpeicher();
+
+const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 
 const provisioningQueue = createQueue();
 
@@ -216,8 +221,6 @@ const provisioning = makeProvisioningOrchestrator({
   classifyQueuedProvisioningJobs,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
 });
-
-const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe } = await ladeSprachdienste();
 
 const ttsStore = createTtsStore({
   ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs,
