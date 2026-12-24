@@ -123,8 +123,8 @@ export function makeWebAuthRoutes(deps) {
     anteiligesLimit(config.safety.rateLimitPerMin, config.safety.serverInstanzen),
   );
 
-  async function mintSession(res, { sub, email, firstName, lastName, workosSessionId }) {
-    const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email });
+  async function mintSession(res, { sub, email, firstName, lastName, sprache, workosSessionId }) {
+    const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email, ...(sprache && { sprache }) });
     await ensureTenant(tenantId);
     if (firstName || lastName) await applyTenantIdentity(tenantId, { firstName, lastName });
     const { id } = await sessions.create({ sub, tenantId, ttlSeconds, workosSessionId });
@@ -178,6 +178,7 @@ export function makeWebAuthRoutes(deps) {
         email: claims.email,
         firstName: claims.firstName,
         lastName: claims.lastName,
+        sprache: claims.sprache,
         workosSessionId,
       });
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
@@ -226,6 +227,7 @@ export function claimsFromPayload(payload) {
   if (typeof payload.firstName === "string" && payload.firstName)
     claims.firstName = payload.firstName;
   if (typeof payload.lastName === "string" && payload.lastName) claims.lastName = payload.lastName;
+  if (typeof payload.locale === "string" && payload.locale) claims.sprache = payload.locale;
   return claims;
 }
 
@@ -289,6 +291,7 @@ export function makeOidc(config, { _fetch = anfrage } = {}) {
           email_verified: user.email_verified,
           firstName: user.first_name,
           lastName: user.last_name,
+          locale: user.locale,
         }),
         workosSessionId: sidFromAccessToken(data.access_token),
       };
@@ -313,15 +316,16 @@ async function resolveOrCreateTenant(client, { sub, email, geo }) {
      WHERE a.email = $1 AND t.status <> $2 ORDER BY a.created_at ASC LIMIT 1`,
     [email, TENANT_STATUS.CLOSED],
   );
-  if (existing.rows.length > 0) return existing.rows[0].tenant_id;
+  if (existing.rows.length > 0) return { tenantId: existing.rows[0].tenant_id, neu: false };
   const tenantId = tenantIdForSubject(sub);
-  await client.query(
+  const { rows } = await client.query(
     `INSERT INTO tenant (id, status, idp_subject, country, timezone)
      VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4)
-     ON CONFLICT (id) DO UPDATE SET idp_subject = EXCLUDED.idp_subject`,
+     ON CONFLICT (id) DO UPDATE SET idp_subject = EXCLUDED.idp_subject
+     RETURNING (xmax = 0) AS neu`,
     [tenantId, sub, geo.country, geo.timezone],
   );
-  return tenantId;
+  return { tenantId, neu: rows[0].neu };
 }
 
 async function selectAccountAuth(client, sub) {
@@ -341,10 +345,10 @@ export function newestAccountIfUnanimousEmail(rows) {
   return { sub: newest.sub, email: newest.email };
 }
 
-export function makeAccounts(runner, { defaultCountry } = {}) {
+export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {}) {
   const signupGeo = tenantGeoForCountry(resolveOnboardCountry({ fallbackCountry: defaultCountry }));
   return {
-    async upsertOnFirstLogin({ sub, email }) {
+    async upsertOnFirstLogin({ sub, email, sprache }) {
       const normalizedEmail = normalizeEmail(email);
       if (!normalizedEmail) {
         console.warn("[web-auth] Login abgelehnt: Email nicht verifiziert");
@@ -353,7 +357,7 @@ export function makeAccounts(runner, { defaultCountry } = {}) {
       return runner.withClient(async (client) => {
         await client.query("BEGIN");
         try {
-          const tenantId = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
+          const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
           await client.query(
             `INSERT INTO account (sub, tenant_id, email, role)
              VALUES ($1, $2, $3, 'member')
@@ -361,6 +365,7 @@ export function makeAccounts(runner, { defaultCountry } = {}) {
             [sub, tenantId, normalizedEmail],
           );
           const row = await selectAccountAuth(client, sub);
+          if (neu && row?.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
           await client.query("COMMIT");
           const result = row || { tenantId, role: "member", status: TENANT_STATUS.SUSPENDED };
           return { tenantId: result.tenantId, status: result.status, role: result.role };

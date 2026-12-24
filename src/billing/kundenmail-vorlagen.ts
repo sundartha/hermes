@@ -1,3 +1,4 @@
+import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
 import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
 import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
@@ -114,7 +115,49 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
   });
 }
 
+const WILLKOMMEN_WORTE = {
+  de: {
+    betreff: "Willkommen bei Hermes",
+    vorschau: "Dein Konto ist angelegt.",
+    titel: "Willkommen bei Hermes.",
+    schild: ["GAIUS JULIUS CAESAR", "Geht seit 2026 nicht mehr selbst ans Telefon."],
+    anrede: "Hallo,",
+    einleitung: "dein Konto ist angelegt. Jetzt fehlt nur noch der Tarif, dann bekommt dein Assistent seine eigene Telefonnummer.",
+    knopf: "Tarif wählen",
+    hinweis: `Du hast dich nicht angemeldet? Dann schreib uns an ${KONTAKT_ADRESSE}.`,
+  },
+  en: {
+    betreff: "Welcome to Hermes",
+    vorschau: "Your account is set up.",
+    titel: "Welcome to Hermes.",
+    schild: ["GAIUS JULIUS CAESAR", "Hasn't answered his own phone since 2026."],
+    anrede: "Hello,",
+    einleitung: "your account is set up. All that's missing now is a plan, then your assistant gets its own phone number.",
+    knopf: "Choose a plan",
+    hinweis: `You didn't sign up? Then write to us at ${KONTAKT_ADRESSE}.`,
+  },
+} as const;
+
+function willkommen({ sprache }: OffeneKundenmail): Mailtext {
+  const worte = WILLKOMMEN_WORTE[sprache];
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff,
+    vorschau: worte.vorschau,
+    titel: worte.titel,
+    bueste: "caesar",
+    schild: worte.schild,
+    inhalt: [
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
+      { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
+      absatz(worte.hinweis),
+    ],
+  });
+}
+
 export const VORLAGEN: Readonly<Record<string, (zeile: OffeneKundenmail) => Mailtext>> = Object.freeze({
   vertrag: vertragsbestaetigung,
   abo_ende: aboEnde,
+  willkommen,
 });
