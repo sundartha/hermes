@@ -499,7 +499,7 @@ export const webAuthAllowPending = webAuthWithStatusGate((status) =>
 );
 
 export function adminOnly(deps) {
-  const allow = (deps.adminEmails || []).map((adresse) => adresse.toLowerCase());
+  const allow = deps.adminEmails.map((adresse) => adresse.toLowerCase());
   return function adminOnlyMiddleware(req, res, next) {
     const kontext = req.tenant;
     const isAdmin = kontext && (kontext.role === "admin" || (kontext.email && allow.includes(kontext.email.toLowerCase())));

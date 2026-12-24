@@ -246,7 +246,7 @@ async function speichereEinstellungen({ bereiche, audit }, req, res) {
   const tenant = req.tenant.tenantId;
   const locked = lockedSelfServiceKeys(req.body);
   if (locked.length) {
-    audit("self_service_settings_denied", req, `locked=${locked.join(",")}`);
+    audit("self_service_settings_denied", req, `locked=${locked}`);
     return res.status(HTTP_CONFLICT).json({ error: "country_change_unsupported", remedy: "contact_support" });
   }
   const current = (await bereiche.mandant.tenantContext(tenant)).settings;
@@ -255,7 +255,7 @@ async function speichereEinstellungen({ bereiche, audit }, req, res) {
   try {
     ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
   } catch (err) {
-    console.error("[self-service] Einstellungen nicht gespeichert:", err?.message);
+    console.error("[self-service] Einstellungen nicht gespeichert:", err.message);
     return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "settings_not_saved" });
   }
   const { settings, changed } = ergebnis;
