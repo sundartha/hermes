@@ -39,7 +39,7 @@ const aufgabenVon = async (db, tenantId) =>
   (await imKunden(db, tenantId, { sql: "SELECT id FROM action_item ORDER BY id" })).map((zeile) => zeile.id);
 
 async function aufbewahrungslauf(store) {
-  const { actionItems } = await store.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
+  const { actionItems } = await store.pruneOldData(FRIST_TAGE, FRIST_TAGE);
   await store.drainFlushes();
   return actionItems;
 }

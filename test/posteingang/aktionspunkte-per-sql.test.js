@@ -168,10 +168,10 @@ test("Die Aufbewahrung loescht abgelaufene Aktionspunkte, ob offen oder erledigt
   await einfuegen("ai_alt_offen", false, alt);
   await einfuegen("ai_frisch_erledigt", true, frisch);
   await einfuegen("ai_frisch_offen", false, frisch);
-  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
+  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
   const ids = (await db.query(`SELECT id FROM action_item ORDER BY id`)).rows.map((z) => z.id);
   assert.deepEqual(ids, ["ai_frisch_erledigt", "ai_frisch_offen"]);
-  await b.pruneOldData(0, FRIST_TAGE, FRIST_TAGE);
+  await b.pruneOldData(0, FRIST_TAGE);
   assert.equal((await db.query(`SELECT id FROM action_item`)).rows.length, 2);
 });
 

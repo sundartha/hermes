@@ -172,7 +172,6 @@ const routenConfig = withConfigNamespaces({
   perTargetWindowMs: 3600000,
   perTargetCallCap: 100,
   multiTenant: false,
-  diagnosticRetentionDays: 0,
   ownerSelfCallEnabled: false,
   ownerSelfCallTenantIds: [],
   ...vorspannKonfig(Array.from({ length: S19_MANDANTEN }, (_, nummer) => `T_+49171123${String(4000 + nummer)}`), EL_OUTBOUND_CONFIG),

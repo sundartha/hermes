@@ -1,4 +1,5 @@
-import { LANG_EVENT, applyStaticTranslations, getLang, setLang, t } from "../lib/i18n.js";
+import { t } from "../lib/i18n.js";
+import { wireSprachwahl } from "./sprachwahl.js";
 import { anchorFromHash } from "../lib/home-anchors.js";
 import { wireSwipePages } from "./home-swipe.js";
 import { EDGE_PX, keyDirection, sectionTarget } from "../lib/section-nav.js";
@@ -23,40 +24,14 @@ const NATIVE_KEY_TARGETS =
 
 const MENU_OPEN_CLASS = "menu-open";
 
-let lang = "en";
-const rt = (key) => t(key, lang);
+const rt = (key) => t(key, document.documentElement.lang);
 const refreshers = [];
 const reduceMotion = () =>
   Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-function translateLegalLinks(de) {
-  for (const link of document.querySelectorAll("[data-href-de]")) {
-    if (!link.dataset.hrefEn) link.dataset.hrefEn = link.getAttribute("href");
-    link.setAttribute("href", de ? link.dataset.hrefDe : link.dataset.hrefEn);
-  }
-}
-
-function markLangButtons() {
-  for (const btn of document.querySelectorAll("[data-lang]")) {
-    btn.setAttribute("aria-pressed", String(btn.dataset.lang === lang));
-  }
-}
-
-function applyLang(next) {
-  lang = next === "de" ? "de" : "en";
-  document.documentElement.lang = lang;
+function refreshOwnTexts(lang) {
   document.title = t("pageTitle", lang);
-  applyStaticTranslations(document, lang);
-  translateLegalLinks(lang === "de");
-  markLangButtons();
   for (const refresh of refreshers) refresh();
-}
-
-function wireLang() {
-  for (const btn of document.querySelectorAll("[data-lang]")) {
-    btn.addEventListener("click", () => setLang(btn.dataset.lang));
-  }
-  document.addEventListener(LANG_EVENT, () => applyLang(document.documentElement.lang));
 }
 
 function wireMenu() {
@@ -497,7 +472,6 @@ function wireEdges() {
 }
 
 function init() {
-  wireLang();
   wireMenu();
   wireReveal();
   wireCarousel();
@@ -522,7 +496,7 @@ function init() {
   wireSwipePages({ pageStarts: snapStarts, menuOpen, reduceMotion });
   wireEdges();
   wireDots();
-  if (getLang() === "de" || document.documentElement.lang === "de") applyLang("de");
+  wireSprachwahl(refreshOwnTexts);
   resolveLegacyHash();
   window.addEventListener("hashchange", resolveLegacyHash);
 }

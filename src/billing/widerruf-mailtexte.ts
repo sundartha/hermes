@@ -1,7 +1,6 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { escapeXml } from "../utils/text.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { datumFormat } from "./cancellation-mail.ts";
+import { absatz, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";
 
 export function eingangsZeit({ eingegangenAt, sprache }: Pick<Widerruf, "eingegangenAt" | "sprache">): string {
@@ -12,18 +11,7 @@ export function eingangsZeit({ eingegangenAt, sprache }: Pick<Widerruf, "eingega
 interface MailInhalt {
   subject: string;
   text: string;
-  html?: string;
 }
-
-interface Knopf {
-  beschriftung: string;
-  ziel: string;
-}
-
-type Zeile = string | Knopf;
-
-const KNOPF_STIL =
-  "display:inline-block;margin-top:8px;padding:12px 20px;border-radius:6px;background:#111111;color:#ffffff;text-decoration:none";
 
 export interface VertragsLage {
   tenantId: string;
@@ -40,21 +28,6 @@ const rueckgaengigLink = ({ id, rueckgaengigSchluessel }: Widerruf): string =>
 
 const absaetze = (...bloecke: string[][]): string => bloecke.map((zeilen) => zeilen.join("\n")).join("\n\n");
 
-const alsText = (zeile: Zeile): string => (typeof zeile === "string" ? zeile : zeile.ziel);
-
-const alsHtml = (zeile: Zeile): string =>
-  typeof zeile === "string"
-    ? escapeXml(zeile)
-    : `<a href="${escapeXml(zeile.ziel)}" style="${KNOPF_STIL}">${escapeXml(zeile.beschriftung)}</a>`;
-
-function textUndHtml(sprache: Widerruf["sprache"], bloecke: Zeile[][]): Pick<MailInhalt, "text" | "html"> {
-  const inhalt = bloecke.map((zeilen) => `<p>${zeilen.map(alsHtml).join("<br>")}</p>`).join("");
-  return {
-    text: absaetze(...bloecke.map((zeilen) => zeilen.map(alsText))),
-    html: `<html lang="${sprache}"><body style="font-family:sans-serif;line-height:1.5">${inhalt}</body></html>`,
-  };
-}
-
 function erstattungsDatum(eingegangenAt: Date): string {
   const datum = datumFormat("de", false);
   const tagZuerst = datum.format(eingegangenAt);
@@ -62,63 +35,61 @@ function erstattungsDatum(eingegangenAt: Date): string {
   return datum.format(mittagAmEingangstag + ERSTATTUNG_TAGE * MS_PER_DAY);
 }
 
-function bestaetigungDeutsch(widerruf: Widerruf, impressumUrl: string): MailInhalt {
-  const { name, vertrag, email } = widerruf;
-  return {
-    subject: "Eingangsbestätigung deines Widerrufs",
-    ...textUndHtml("de", [
-      ["Hallo,"],
-      ["wir haben deinen Widerruf erhalten."],
-      [`Eingegangen am ${eingangsZeit(widerruf)}`],
-      [
-        "Inhalt deiner Erklärung:",
-        "Hiermit widerrufe ich den folgenden Vertrag mit der Sundartha UG (haftungsbeschränkt).",
-        `Name: ${name}`,
-        `Vertrag: ${vertrag}`,
-        `E-Mail-Adresse: ${email}`,
-      ],
-      ["Steht dir eine Rückzahlung zu, bekommst du sie spätestens 14 Tage nach diesem Eingang."],
-      [
-        "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.",
-        { beschriftung: "Widerruf rückgängig machen", ziel: rueckgaengigLink(widerruf) },
-      ],
-      [`Hast du eine Frage dazu? Dann schreib uns an ${KONTAKT_ADRESSE}.`],
-      ["Viele Grüße", "Sundartha, Anbieter des Telefon-Assistenten Hermes", `Anbieterangaben: ${impressumUrl}`],
-    ]),
-  };
-}
+const WORTE = {
+  de: {
+    betreff: "Eingangsbestätigung deines Widerrufs",
+    vorschau: "Wir haben deinen Widerruf erhalten.",
+    titel: "Dein Widerruf ist\u00a0da.",
+    anrede: "Hallo,",
+    einleitung: "wir haben deinen Widerruf erhalten.",
+    zeilen: ["Eingegangen", "Name", "Vertrag", "E-Mail-Adresse"],
+    erklaerung: "Deine Erklärung: „Hiermit widerrufe ich den folgenden Vertrag mit der Sundartha UG (haftungsbeschränkt).“",
+    rueckzahlung: `Steht dir eine Rückzahlung zu, bekommst du sie spätestens ${String(ERSTATTUNG_TAGE)} Tage nach diesem Eingang.`,
+    hinweis: "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.",
+    knopf: "Widerruf rückgängig machen",
+  },
+  en: {
+    betreff: "We received your withdrawal",
+    vorschau: "We have received your withdrawal.",
+    titel: "We got your withdrawal.",
+    anrede: "Hello,",
+    einleitung: "we have received your withdrawal.",
+    zeilen: ["Received", "Name", "Contract", "Email address"],
+    erklaerung: "Your statement: “I hereby withdraw from the following contract with Sundartha UG (haftungsbeschränkt).”",
+    rueckzahlung: `If you are due a refund, you will get it no later than ${String(ERSTATTUNG_TAGE)} days after we received your withdrawal.`,
+    hinweis: "You did not send this? Then undo the withdrawal here.",
+    knopf: "Undo withdrawal",
+  },
+} as const;
 
-function bestaetigungEnglisch(widerruf: Widerruf, impressumUrl: string): MailInhalt {
-  const { name, vertrag, email } = widerruf;
-  return {
-    subject: "We received your withdrawal",
-    ...textUndHtml("en", [
-      ["Hello,"],
-      ["we have received your withdrawal."],
-      [`Received on ${eingangsZeit(widerruf)}`],
-      [
-        "Content of your statement:",
-        "I hereby withdraw from the following contract with Sundartha UG (haftungsbeschränkt).",
-        `Name: ${name}`,
-        `Contract: ${vertrag}`,
-        `Email address: ${email}`,
-      ],
-      ["If you are due a refund, you will get it no later than 14 days after we received your withdrawal."],
-      [
-        "You did not send this? Then undo the withdrawal here.",
-        { beschriftung: "Undo withdrawal", ziel: rueckgaengigLink(widerruf) },
-      ],
-      [`Do you have a question about it? Write to us at ${KONTAKT_ADRESSE}.`],
-      ["Kind regards", "Sundartha, provider of the phone assistant Hermes", `Provider information: ${impressumUrl}`],
-    ]),
-  };
-}
-
-export function bestaetigungsMail(widerruf: Widerruf, publicUrl: string): MailInhalt {
-  const impressumUrl = `${publicUrl}/impressum`;
-  return widerruf.sprache === "en"
-    ? bestaetigungEnglisch(widerruf, impressumUrl)
-    : bestaetigungDeutsch(widerruf, impressumUrl);
+export function bestaetigungsMail(widerruf: Widerruf): Mailtext {
+  const { sprache, name, vertrag, email } = widerruf;
+  const worte = WORTE[sprache];
+  const [eingegangen, nameZeile, vertragZeile, emailZeile] = worte.zeilen;
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff,
+    vorschau: worte.vorschau,
+    titel: worte.titel,
+    bueste: "marcus",
+    inhalt: [
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
+      {
+        art: "daten",
+        zeilen: [
+          [eingegangen, eingangsZeit(widerruf)],
+          [nameZeile, name],
+          [vertragZeile, vertrag],
+          [emailZeile, email],
+        ],
+      },
+      absatz(worte.erklaerung),
+      absatz(worte.rueckzahlung),
+      absatz(worte.hinweis),
+      { art: "knopf", text: worte.knopf, ziel: rueckgaengigLink(widerruf) },
+    ],
+  });
 }
 
 const KEIN_KONTO = "Zu dieser E-Mail-Adresse gibt es kein eindeutiges Konto.";

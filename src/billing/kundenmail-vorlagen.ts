@@ -4,8 +4,8 @@ import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 import { datumFormat } from "./cancellation-mail.ts";
 import { aboEnde } from "./kundenmail-abo-vorlagen.ts";
+import { absatz, gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
-import { gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 
 interface VertragsDaten {
   sprache: Sprache;
@@ -70,7 +70,6 @@ const WORTE = {
   },
 } as const;
 
-const absatz = (text: string): Baustein => ({ art: "absatz", text });
 const ueberschrift = (text: string): Baustein => ({ art: "ueberschrift", text });
 const abschnitt = (inhalt: { heading: string; text: string }): Baustein => ({ art: "abschnitt", ...inhalt });
 
@@ -110,7 +109,6 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
       ...belehrung.map(abschnitt),
       ueberschrift(agb.title),
       ...agb.abschnitte.map(abschnitt),
-      ...(agb.note ? [absatz(agb.note)] : []),
     ],
   });
 }
