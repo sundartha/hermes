@@ -37,7 +37,7 @@ import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
-import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } from "./mandant-sql.js";
+import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, identitaetJeZustand, kontextAusKunde } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
@@ -819,9 +819,7 @@ const direktSchreiben = ({ mandant }, schluesselListe) => async (tenantId, patch
   for (const [feld, key] of schluesselListe) {
     if (patch[feld] !== undefined) werte[key] = patch[feld];
   }
-  const zeile = await mandant.direktSchreiben(tenantId, werte);
-  if (!zeile) return null;
-  return Object.fromEntries(Object.entries(aboAusZeile(zeile)).filter(([key]) => key in werte));
+  await mandant.direktSchreiben(tenantId, werte);
 };
 
 function aboAbrechnungMethoden({ requireState, mandant }) {
