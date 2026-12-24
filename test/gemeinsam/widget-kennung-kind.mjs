@@ -13,7 +13,7 @@ fs.readFileSync = (pfad, ...optionen) => {
 };
 syncBuiltinESMExports();
 
-const { registerTools } = await import("../../src/mcp-tools.js");
+const { registerTools } = await import("../../src/mcp/mcp-tools.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 const ressourcen = {};
 const werkzeuge = {};

@@ -1,4 +1,4 @@
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "./texterzeugung.js";
 
 const SITZUNGEN = JSON.parse(process.env.WIDGET_SITZUNGEN ?? "[]");

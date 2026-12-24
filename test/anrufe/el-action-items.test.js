@@ -4,7 +4,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";

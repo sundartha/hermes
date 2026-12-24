@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mcpServerOptions } from "../../src/mcp-server-info.js";
+import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
 import { seedState, mcpPost, readToolResult, ROOT, BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";

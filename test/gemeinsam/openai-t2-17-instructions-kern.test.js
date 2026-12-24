@@ -8,7 +8,7 @@ import {
   oauthSnapshotPglite,
   stdioSnapshot,
 } from "../mcp-draht-pfade.js";
-import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE } from "../../src/mcp-server-info.js";
+import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE } from "../../src/mcp/mcp-server-info.js";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 
 const INSTRUCTIONS_PRIORITY_CHARS = 512;
