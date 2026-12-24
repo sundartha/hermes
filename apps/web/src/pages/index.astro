@@ -25,6 +25,7 @@ import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
 import Sprachknoepfe from "../components/site/Sprachknoepfe.astro";
+import WiderrufLink from "../components/site/WiderrufLink.astro";
 import { CANCEL_URL, LOGIN_URL } from "../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../lib/subscribe.js";
 import { PLAN_CATALOG, formatPlanPrice } from "../lib/plans.js";
@@ -648,6 +649,7 @@ const sectionDots = [
               <a class="f-support" href="/support">Support</a>
             </nav>
           </div>
+          <WiderrufLink zweisprachig />
           <div class="frow fbase">
             <span class="fcopy">
               <span class="fcr">© {year} Sundartha</span>

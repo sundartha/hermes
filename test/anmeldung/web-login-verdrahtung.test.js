@@ -247,7 +247,7 @@ test("OIDC-Login: Weiterleitung nennt die Callback-Adresse der oeffentlichen URL
 
 function protokollierenderEchterSpeicher(store) {
   const log = { saves: 0, calls: meldendeListe() };
-  const mitschreiben = new Set(["ensureTenant", "bindSubToTenant"]);
+  const mitschreiben = new Set(["bindSubToTenant"]);
   const echt = new Proxy(store, {
     get(ziel, name) {
       const wert = Reflect.get(ziel, name);
@@ -287,10 +287,6 @@ test("OIDC-Login: Callback legt Tenant an, die Anmeldung ist aus der Datenbank a
     assert.equal(erst.cb.headers.get("location"), "/");
     assert.ok(erst.session, "Session-Cookie gesetzt");
     const aufrufe = fake.log.calls;
-    assert.deepEqual(
-      aufrufe.filter((c) => c[0] === "ensureTenant"),
-      [["ensureTenant", tenantId]],
-    );
     assert.deepEqual(
       aufrufe.filter((c) => c[0] === "bindSubToTenant"),
       [],

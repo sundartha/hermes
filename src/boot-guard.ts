@@ -84,31 +84,32 @@ const STRIPE_LIVE_PRAEFIX = /^(sk|rk)_live_/;
 
 export function stripeSchluesselModusFindings({
   stripeSecretKey,
+  stripePublishableKey,
   isProduction,
   istStaging,
 }: {
   stripeSecretKey: string | undefined;
+  stripePublishableKey: string | undefined;
   isProduction: boolean;
   istStaging: boolean;
 }): Befund[] {
-  if (!stripeSecretKey || !isProduction) return [];
-  if (!istStaging && STRIPE_TEST_PRAEFIX.test(stripeSecretKey))
-    return [
-      {
-        fatal: true,
-        message:
-          "STRIPE_SECRET_KEY ist ein Schlüssel für den Testmodus (sk_test_/rk_test_), der Dienst läuft aber live - der Wert wird hier nie ausgegeben.",
-      },
-    ];
-  if (istStaging && STRIPE_LIVE_PRAEFIX.test(stripeSecretKey))
-    return [
-      {
-        fatal: true,
-        message:
-          "STRIPE_SECRET_KEY ist ein Live-Schlüssel (sk_live_/rk_live_), der Dienst läuft aber in Staging - der Wert wird hier nie ausgegeben.",
-      },
-    ];
-  return [];
+  if (!isProduction) return [];
+  const befunde: Befund[] = [];
+  const falscherModus = istStaging ? STRIPE_LIVE_PRAEFIX : STRIPE_TEST_PRAEFIX;
+  if (stripeSecretKey && falscherModus.test(stripeSecretKey))
+    befunde.push({
+      fatal: true,
+      message: istStaging
+        ? "STRIPE_SECRET_KEY ist ein Live-Schlüssel (sk_live_/rk_live_), der Dienst läuft aber in Staging - der Wert wird hier nie ausgegeben."
+        : "STRIPE_SECRET_KEY ist ein Schlüssel für den Testmodus (sk_test_/rk_test_), der Dienst läuft aber live - der Wert wird hier nie ausgegeben.",
+    });
+  const praefix = istStaging ? "pk_test_" : "pk_live_";
+  if (stripePublishableKey && !stripePublishableKey.startsWith(praefix))
+    befunde.push({
+      fatal: true,
+      message: `STRIPE_PUBLISHABLE_KEY beginnt nicht mit ${praefix}, ${istStaging ? "in Staging" : "live"} ist nur dieser veröffentlichbare Schlüssel erlaubt - der Wert wird hier nie ausgegeben.`,
+    });
+  return befunde;
 }
 
 export function unpricedModels(modelIds: string[], modelPricesUsd: object): string[] {

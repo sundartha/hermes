@@ -16,7 +16,7 @@ import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
 
 const HTTP_OK = 200;
 
-function storeOn(s, { ensureTenantCalls = [] } = {}) {
+function storeOn(s) {
   return {
     ...kundenmailImSpeicher(),
     setKycLevel: (t, l) => setKycLevel(s, t, l),
@@ -28,10 +28,6 @@ function storeOn(s, { ensureTenantCalls = [] } = {}) {
     billingHoldActive: () => null,
     stampBudgetPeriod: () => false,
     clearBillingHold: async () => {},
-    ensureTenant: async (t) => {
-      ensureTenantCalls.push(t);
-      return true;
-    },
   };
 }
 
@@ -45,9 +41,8 @@ async function runActivation(t, reason) {
   registerTenant(s, "t_order", {});
   setTenantSubscription(s, "t_order", { planSlug: "starter" });
   const accounts = fakeAccounts();
-  const ensureTenantCalls = [];
   const antwort = await bezahltMitTarif(t, {
-    store: storeOn(s, { ensureTenantCalls }),
+    store: storeOn(s),
     accounts,
     provision: async () => (reason == null ? { ok: false, fehler: reason } : { ok: true, wert: { reason } }),
     tenant: "t_order",
@@ -56,7 +51,7 @@ async function runActivation(t, reason) {
   assert.deepEqual(antwort.body, { received: true });
   assert.ok(kycReached(s, "t_order", KYC_OUTBOUND_MIN), "die Aktivierung lief (KYC gesetzt), bevor ueber die Freischaltung entschieden wurde");
   const r = { activated: accounts.calls.setStatus.some(([tenant, status]) => tenant === "t_order" && status === "active") };
-  return { s, accounts, ensureTenantCalls, r };
+  return { s, accounts, r };
 }
 
 for (const reason of Object.values(PROVISION_REASON)) {
@@ -93,11 +88,4 @@ test("KYC wird in JEDEM Fall gesetzt (Erfolg und Fehlschlag)", async (t) => {
   assert.equal(antwort.statusCode, HTTP_OK);
   assert.deepEqual(antwort.body, { received: true });
   assert.ok(kycReached(s, "t_kyc_fail", KYC_OUTBOUND_MIN));
-});
-
-test("Spiegel-Nachzug: im Erfolgsfall laedt die Aktivierung den Kunden nach der Freischaltung noch einmal, bei Fehlschlag nicht", async (t) => {
-  const { ensureTenantCalls: failCalls } = await runActivation(t, null);
-  const { ensureTenantCalls: okCalls } = await runActivation(t, PROVISION_REASON.QUEUED);
-
-  assert.equal(okCalls.length, failCalls.length + 1, "genau ein zusaetzliches ensureTenant im Erfolgsfall");
 });

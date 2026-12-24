@@ -224,7 +224,6 @@ export async function wireWebLogin({
       bezahlPfad: config.server.webDistDir ? bezahlseitenPfad : undefined,
       postLogoutUrl: config.server.publicUrl + LOGIN_ROUTE,
       devLoginEnabled: config.auth.devLoginEnabled,
-      ensureTenant: (tid) => store.ensureTenant(tid),
       applyTenantIdentity: makeApplyTenantIdentity(store),
     }),
   );

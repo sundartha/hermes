@@ -151,7 +151,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     return angelegt.then(() => schreibvorgaenge.momentaufnahme());
   }
 
-  const optionen = { runner, schreiber, requireState, fristMs: einstellungenFristMs };
+  const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
   const mandant = macheMandantSql(optionen);
   const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
@@ -674,7 +674,7 @@ function kostenBudgetMethoden({ runner, schreiber, wache, ttsZaehler, aktiveAnru
   };
 }
 
-function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
+function mandantBudgetMethoden({ mandant, nutzungsereignisse }) {
   const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
     recordUsageEventBestaetigt: schreiben,
@@ -731,7 +731,7 @@ const direktSchreiben = ({ mandant }, schluesselListe) => async (tenantId, patch
   await mandant.direktSchreiben(tenantId, werte);
 };
 
-function aboAbrechnungMethoden({ requireState, mandant }) {
+function aboAbrechnungMethoden({ mandant }) {
   const schreibeStripe = direktSchreiben({ mandant }, STRIPE_SCHLUESSEL);
   const schreibeAbo = direktSchreiben({ mandant }, ABO_SCHLUESSEL);
   const schreibeAufraeumen = direktSchreiben({ mandant }, AUFRAEUMEN_SCHLUESSEL);
@@ -760,7 +760,6 @@ function aboAbrechnungMethoden({ requireState, mandant }) {
       return { numberReleasePending: felder.numberReleasePending ?? false };
     },
     tenantsPendingContractEndCleanup: () => mandant.mandantenMitVermerk("numberReleasePending"),
-    tenantIdpSubject: (tenantId) => ops.tenantIdpSubject(requireState(), tenantId),
 
     setCancellationMailPending(tenantId, patch = {}) {
       const sprache = patch.sprache === undefined && patch.pending === false ? null : patch.sprache;
@@ -784,7 +783,7 @@ function startnummerEintragen({ nummernSql }, { e164, tenantId, provider, mandan
 }
 
 function mandantEinstellungenMethoden(kontext) {
-  const { requireState, posteingang, kunde } = kontext;
+  const { posteingang, kunde } = kontext;
   return {
     identitaetSetzenFallsLeer: (tenantId, identitaet) => kunde.identitaetSetzenFallsLeer(tenantId, identitaet),
 
