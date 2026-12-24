@@ -97,7 +97,6 @@ function konfig() {
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig(["T"], EL_OUTBOUND_CONFIG),

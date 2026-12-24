@@ -47,7 +47,6 @@ function testConfig(overrides = {}) {
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),

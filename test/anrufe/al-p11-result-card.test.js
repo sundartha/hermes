@@ -239,7 +239,6 @@ test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Cal
         status: "completed",
         endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
         result: { outcome: "x" },
-        diagnostic: false,
         transcript: [],
       },
     ],
@@ -248,7 +247,6 @@ test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Cal
   };
   const removed = pruneOldData(s, {
     retentionDays: ANRUFE_AUFBEWAHRUNG_TAGE,
-    diagnosticRetentionDays: AUFBEWAHRUNG_TAGE,
     evidenceRetentionDays: AUFBEWAHRUNG_TAGE,
   });
   assert.equal(removed.calls, 0, "ein Call innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
@@ -259,7 +257,7 @@ test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Cal
   );
 });
 
-test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
+test("AL-P11-9: pruneOldData komponiert die Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
   const s = {
     calls: [
       {
@@ -267,14 +265,13 @@ test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler
         status: "completed",
         endedAt: daysAgo(10),
         result: { outcome: "x", evidence: ["z"] },
-        diagnostic: false,
         transcript: [],
       },
     ],
     notifications: [],
     actionItems: [],
   };
-  const removed = pruneOldData(s, { retentionDays: 0, diagnosticRetentionDays: 0, evidenceRetentionDays: 7 });
+  const removed = pruneOldData(s, { retentionDays: 0, evidenceRetentionDays: 7 });
   assert.equal(removed.resultEvidence, 1, "die kuerzeste Frist wirkt unabhaengig von retentionDays=0");
   assert.equal(s.calls.length, 1, "der Call-Record selbst bleibt (retentionDays=0 = Retention aus)");
 });

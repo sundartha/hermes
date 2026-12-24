@@ -20,22 +20,23 @@ function gebauteStandardwerte(felderJeVariable) {
 }
 
 const RETENTION_DAYS_DEFAULT = 30;
-const DIAGNOSTIC_RETENTION_DAYS_DEFAULT = 7;
 
-test("LAW-15 (Mechanismus, gruen) - Retention-Defaults 30/7 stimmen in src/config.ts und .env.example ueberein", () => {
-  const standard = gebauteStandardwerte({
-    RETENTION_DAYS: "privacy.retentionDays",
-    DIAGNOSTIC_RETENTION_DAYS: "privacy.diagnosticRetentionDays",
-  });
+test("LAW-15 (Mechanismus, gruen) - der Retention-Default 30 stimmt in src/config.ts und .env.example ueberein", () => {
+  const standard = gebauteStandardwerte({ RETENTION_DAYS: "privacy.retentionDays" });
   const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
   assert.equal(standard.RETENTION_DAYS, RETENTION_DAYS_DEFAULT);
-  assert.equal(standard.DIAGNOSTIC_RETENTION_DAYS, DIAGNOSTIC_RETENTION_DAYS_DEFAULT);
   assert.equal(Number(readEnvValue(envExample, "RETENTION_DAYS")), RETENTION_DAYS_DEFAULT);
-  assert.equal(Number(readEnvValue(envExample, "DIAGNOSTIC_RETENTION_DAYS")), DIAGNOSTIC_RETENTION_DAYS_DEFAULT);
-  assert.ok(
-    DIAGNOSTIC_RETENTION_DAYS_DEFAULT < RETENTION_DAYS_DEFAULT,
-    "die Diagnose-Frist ist die STRENGERE und damit immer die bindende (src/config.js)",
-  );
+});
+
+test("#8555 K6.2: DIAGNOSTIC_RETENTION_DAYS wird von der Konfiguration nicht gelesen und steht weder in .env.example noch in render.yaml", () => {
+  const name = "DIAGNOSTIC_RETENTION_DAYS";
+  const { privacy } = gebauteKonfiguration({ [name]: "47" }, ["privacy"]);
+  const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
+  const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
+  assert.ok(!Object.values(privacy).includes(47), `die gesetzte Diagnose-Frist landet nirgends in der Konfiguration: ${JSON.stringify(privacy)}`);
+  assert.ok(!Object.keys(privacy).some((feld) => /diagnos/i.test(feld)), `privacy hat kein Diagnose-Feld mehr: ${Object.keys(privacy).join(", ")}`);
+  assert.ok(!envExample.includes(name), ".env.example nennt die entfallene Diagnose-Frist nicht mehr");
+  assert.ok(!renderYaml.includes(name), "render.yaml setzt die entfallene Diagnose-Frist nicht mehr");
 });
 
 test("IE3-7: ELEVENLABS_INBOUND_ENABLED ist weder in src/config.ts noch in .env.example oder render.yaml gefuehrt (Schalter gestrichen)", () => {

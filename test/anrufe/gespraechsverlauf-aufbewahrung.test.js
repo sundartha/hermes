@@ -260,7 +260,7 @@ test("#8555: abgeschlossener Anruf mit Zusammenfassung behält keinen Gesprächs
   });
 });
 
-const DIAGNOSE_ENV = { DIAGNOSTIC_RETENTION_DAYS: "7", ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
+const ZUSAMMENFASSUNG_SCHEITERT_ENV = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
 const summaryZeileDa = (srv) => /\[summary\]/.test(srv.stdout);
 
 const SCHEITERNDE_ZUSAMMENFASSUNG = [
@@ -269,15 +269,14 @@ const SCHEITERNDE_ZUSAMMENFASSUNG = [
 ];
 
 for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
-  test(`#8555 K4.1/K4.3: Diagnose-Anruf ${name}, die eigene Zusammenfassung scheitert -> das Transkript bleibt für den nächsten Versuch, keine Meldung`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`#8555 K4.1/K4.3: Anruf ${name}, die eigene Zusammenfassung scheitert -> das Transkript bleibt für den nächsten Versuch, keine Meldung`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServerAufPglite(
-      { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: retentionDays } },
+      { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: retentionDays } },
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
         await srv.warteBis(t, () => summaryZeileDa(srv));
         await srv.abschlussAbwarten();
         const stand = await srv.leseSpeicher();
-        assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
         assert.notDeepEqual(texteIn(stand), [], "ohne gespeicherte Zusammenfassung bleibt das Transkript");
         assert.equal(hatBenachrichtigung(stand), false, "keine Meldung trägt die Kurzfassung als Zusammenfassung");
       },
@@ -285,38 +284,16 @@ for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
   });
 }
 
-test("#8555: Diagnose-Anruf mit Status failed behält das Transkript nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#8555: ein Anruf mit Status failed behält das Transkript nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServerAufPglite(
-    { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: "30" } },
+    { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: "30" } },
     async ({ srv, el }) => {
       el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
       await speicherBis(t, srv, hatBenachrichtigung);
       const stand = await srv.leseSpeicher();
-      assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
       assert.deepEqual(texteIn(stand), []);
     },
   );
-});
-
-test("Kriterium 3: der Löschlauf entfernt das Transkript eines Diagnose-Anrufs nach der Diagnose-Frist", async () => {
-  const alt = (tage) => new Date(Date.now() - tage * 24 * 60 * 60 * 1000).toISOString();
-  const abgelaufen = seedCall({ id: "call_diag_alt", status: "completed", diagnostic: true, endedAt: alt(10), transcript: [{ role: "caller", text: "Geheim", at: alt(10) }] });
-  const frisch = seedCall({ id: "call_diag_frisch", status: "completed", diagnostic: true, endedAt: alt(1), transcript: [{ role: "caller", text: "Geheim", at: alt(1) }] });
-  const srv = await starteHermesAufPglite({
-    env: { DIAGNOSTIC_RETENTION_DAYS: "7", RETENTION_DAYS: "0" },
-    seed: seedState({ calls: [abgelaufen, frisch] }),
-  });
-  try {
-    const stand = await srv.leseSpeicher();
-    for (const id of [abgelaufen.id, frisch.id]) {
-      assert.equal(stand.calls.find((call) => call.id === id).diagnostic, true, `${id} ist auf Postgres ein Diagnose-Anruf`);
-    }
-    assert.deepEqual(stand.calls.find((call) => call.id === "call_diag_alt").transcript, []);
-    const frischAngelegt = stand.calls.find((call) => call.id === "call_diag_frisch");
-    assert.equal(frischAngelegt.transcript.length, 1);
-  } finally {
-    await srv.stop();
-  }
 });
 
 const BEENDET = {
