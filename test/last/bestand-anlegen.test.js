@@ -44,6 +44,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
   KUNDEN_VORHER: "0",
+  ANRUFE_VORHER: "0",
   NUMMER_AB: "0",
   GITHUB_OUTPUT: AUSGABE_DATEI,
   GITHUB_STEP_SUMMARY: ZUSAMMENFASSUNG_DATEI,
@@ -250,6 +251,7 @@ for (const { name, stufe, bestand, teile } of STARTBESTAENDE) {
     const werte = ausgabeWerte(vorbereitung.stand);
     assert.equal(werte.kunden_vorher, String(bestand.kunden), "die Vorbereitung gibt die vorhandenen Testkunden an die folgenden Jobs weiter");
     assert.equal(werte.nummer_ab, String(bestand.naechsteNummer), "die Vorbereitung gibt die erste freie Kundennummer an die folgenden Jobs weiter");
+    assert.equal(werte.anrufe_vorher, String(bestand.anrufe), "die Vorbereitung gibt die Anrufe der vorhandenen Testkunden an den Abschluss weiter");
     const nummern = JSON.parse(werte.teile);
     if (teile !== undefined) assert.deepEqual(nummern, [...Array(teile).keys()], `${stufe} braucht nur ${teile} Teile fuer die fehlenden Kunden`);
     let naechster = bestand.naechsteNummer;
@@ -469,33 +471,73 @@ test("Bestand H2 Abschluss: hat ein Teil an der Groessengrenze abgebrochen, nenn
 
 const HALBER_BESTAND_S2 = 5000;
 const ANRUFE_S1 = 50_000;
+const ANRUFE_S2 = 500_000;
+const S1_ABGEBROCHEN_ANRUFE = 851;
+const S1_ABGEBROCHEN_OHNE_ANRUF = 48;
+const S1_FORTGESETZT_SOLL_ANRUFE = 41_801;
+const S1_EIN_KUNDE_OHNE_ANRUF_ANRUFE = 49_950;
 const ABSCHLUESSE = [
-  { name: "S1 auf leerer Datenbank", stufe: "S1", vorher: 0, gezaehlt: 1000, neu: 1000, anrufe: ANRUFE_S1, sollAnrufe: ANRUFE_S1, gruen: true },
-  { name: "S2 nach S1", stufe: "S2", vorher: 1000, gezaehlt: 10_000, neu: 9000, anrufe: 500_000, sollAnrufe: 500_000, gruen: true },
-  { name: "S2 nach S1, bei 5000 Kunden abgebrochen", stufe: "S2", vorher: 1000, gezaehlt: HALBER_BESTAND_S2, neu: 4000, anrufe: 250_000, sollAnrufe: 500_000, gruen: false },
-  { name: "S3 nach S2", stufe: "S3", vorher: 10_000, gezaehlt: 100_000, neu: 90_000, anrufe: 950_000, sollAnrufe: 950_000, gruen: true },
-  { name: "S3 auf leerer Datenbank", stufe: "S3", vorher: 0, gezaehlt: 100_000, neu: 100_000, anrufe: 500_000, sollAnrufe: 500_000, gruen: true },
+  { name: "S1 auf leerer Datenbank", stufe: "S1", vorher: 0, anrufeVorher: 0, gezaehlt: 1000, neu: 1000, anrufe: ANRUFE_S1, sollAnrufe: ANRUFE_S1, gruen: true },
+  { name: "S2 nach S1", stufe: "S2", vorher: 1000, anrufeVorher: ANRUFE_S1, gezaehlt: 10_000, neu: 9000, anrufe: ANRUFE_S2, sollAnrufe: ANRUFE_S2, gruen: true },
+  { name: "S2 nach S1, bei 5000 Kunden abgebrochen", stufe: "S2", vorher: 1000, anrufeVorher: ANRUFE_S1, gezaehlt: HALBER_BESTAND_S2, neu: 4000, anrufe: 250_000, sollAnrufe: ANRUFE_S2, gruen: false },
+  { name: "S2 nach S1, in dem ein Kunde ohne Anruf blieb", stufe: "S2", vorher: 1000, anrufeVorher: S1_EIN_KUNDE_OHNE_ANRUF_ANRUFE, ohneAnruf: 1, gezaehlt: 10_000, neu: 9000, anrufe: 499_950, sollAnrufe: 499_950, gruen: false },
+  { name: "S3 nach S2", stufe: "S3", vorher: 10_000, anrufeVorher: ANRUFE_S2, gezaehlt: 100_000, neu: 90_000, anrufe: 950_000, sollAnrufe: 950_000, gruen: true },
+  { name: "S3 auf leerer Datenbank", stufe: "S3", vorher: 0, anrufeVorher: 0, gezaehlt: 100_000, neu: 100_000, anrufe: 500_000, sollAnrufe: 500_000, gruen: true },
+  {
+    name: "S1, fortgesetzt nach Abbruch bei 181 Kunden mit 851 Anrufen, 48 ohne Anruf",
+    stufe: "S1",
+    vorher: S1_ABGEBROCHEN,
+    anrufeVorher: S1_ABGEBROCHEN_ANRUFE,
+    ohneAnruf: S1_ABGEBROCHEN_OHNE_ANRUF,
+    gezaehlt: 1000,
+    neu: 819,
+    anrufe: S1_FORTGESETZT_SOLL_ANRUFE,
+    sollAnrufe: S1_FORTGESETZT_SOLL_ANRUFE,
+    gruen: false,
+  },
+  { name: "S1 auf schon vollem Bestand, anlegen uebersprungen", stufe: "S1", vorher: 1000, anrufeVorher: ANRUFE_S1, gezaehlt: 1000, neu: 0, anrufe: ANRUFE_S1, sollAnrufe: ANRUFE_S1, anlegen: "skipped", gruen: true },
+  { name: "S1 auf schon vollem Bestand mit einem Kunden ohne Anruf, anlegen uebersprungen", stufe: "S1", vorher: 1000, anrufeVorher: S1_EIN_KUNDE_OHNE_ANRUF_ANRUFE, ohneAnruf: 1, gezaehlt: 1000, neu: 0, anrufe: S1_EIN_KUNDE_OHNE_ANRUF_ANRUFE, sollAnrufe: S1_EIN_KUNDE_OHNE_ANRUF_ANRUFE, anlegen: "skipped", gruen: false },
 ];
 
-for (const { name, stufe, vorher, gezaehlt, neu, anrufe, sollAnrufe, gruen } of ABSCHLUESSE) {
-  test(`Bestand Stufen: der Abschluss von ${name} nennt ${vorher} vorhandene, ${neu} neue und ${gezaehlt} gezaehlte Kunden, Soll ${sollAnrufe} Anrufe, und ist ${gruen ? "gruen" : "rot"}`, async () => {
+for (const { name, stufe, vorher, anrufeVorher, ohneAnruf = 0, gezaehlt, neu, anrufe, sollAnrufe, anlegen = "success", gruen } of ABSCHLUESSE) {
+  test(`Bestand Stufen: der Abschluss von ${name} nennt ${vorher} vorhandene, ${neu} neue und ${gezaehlt} gezaehlte Kunden, ${ohneAnruf} ohne Anruf, Soll ${sollAnrufe} Anrufe aus ${anrufeVorher} vorhandenen plus denen der neuen Kunden, und ist ${gruen ? "gruen" : "rot"}`, async () => {
     const { stand, optionen } = aufbau({
-      bestand: { kunden: gezaehlt, anrufe, ohneAnruf: 0 },
+      bestand: { kunden: gezaehlt, anrufe, ohneAnruf },
       groesse: GROESSE_NACHHER,
       jetztMs: START_MS + EINE_STUNDE_MS,
-      umgebung: { BESTAND: stufe, KUNDEN_VORHER: String(vorher), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
+      umgebung: { BESTAND: stufe, KUNDEN_VORHER: String(vorher), ANRUFE_VORHER: String(anrufeVorher), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS), ANLEGEN_ERGEBNIS: anlegen },
     });
     const code = await fuehreBestandAus("abschliessen", optionen);
     const ergebnis = ergebnisZeile(stand);
     assert.deepEqual(
-      { kundenVorher: ergebnis.kundenVorher, kundenNeu: ergebnis.kundenNeu, kunden: ergebnis.kunden, sollAnrufe: ergebnis.sollAnrufe },
-      { kundenVorher: vorher, kundenNeu: neu, kunden: gezaehlt, sollAnrufe },
+      { kundenVorher: ergebnis.kundenVorher, kundenNeu: ergebnis.kundenNeu, kunden: ergebnis.kunden, ohneAnruf: ergebnis.ohneAnruf, sollAnrufe: ergebnis.sollAnrufe },
+      { kundenVorher: vorher, kundenNeu: neu, kunden: gezaehlt, ohneAnruf, sollAnrufe },
     );
     const zusammenfassung = zusammenfassungVon(stand);
-    for (const zahl of [vorher, neu, gezaehlt, sollAnrufe]) assert.match(zusammenfassung, new RegExp(`\\b${zahl}\\b`), `die Zusammenfassung nennt ${zahl}`);
+    for (const zahl of [vorher, neu, gezaehlt, ohneAnruf, sollAnrufe]) assert.match(zusammenfassung, new RegExp(`\\b${zahl}\\b`), `die Zusammenfassung nennt ${zahl}`);
     assert.equal(code === 0, gruen);
   });
 }
+
+test("Bestand Stufen: ein nach Abbruch fortgesetztes S1 meldet im Abschluss das Anruf-Soll aus den 851 vorhandenen Anrufen plus 50 je neuem Kunden, mit den Zahlen aus der Vorbereitung", async () => {
+  const vorhanden = { kunden: S1_ABGEBROCHEN, anrufe: S1_ABGEBROCHEN_ANRUFE, ohneAnruf: S1_ABGEBROCHEN_OHNE_ANRUF, naechsteNummer: SOLL.S1.kunden };
+  const vorbereitung = aufbau({ bestand: vorhanden, umgebung: { BESTAND: "S1" } });
+  await fuehreBestandAus("vorbereiten", vorbereitung.optionen);
+  const werte = ausgabeWerte(vorbereitung.stand);
+  const nachher = { kunden: SOLL.S1.kunden, anrufe: S1_FORTGESETZT_SOLL_ANRUFE, ohneAnruf: S1_ABGEBROCHEN_OHNE_ANRUF };
+  const { stand, optionen } = aufbau({
+    bestand: nachher,
+    groesse: GROESSE_NACHHER,
+    jetztMs: START_MS + EINE_STUNDE_MS,
+    umgebung: { BESTAND: "S1", KUNDEN_VORHER: werte.kunden_vorher, ANRUFE_VORHER: werte.anrufe_vorher, GROESSE_VORHER: werte.groesse_vorher, BEGINN_MS: werte.beginn_ms, ANLEGEN_ERGEBNIS: "success" },
+  });
+  const code = await fuehreBestandAus("abschliessen", optionen);
+  const ergebnis = ergebnisZeile(stand);
+  assert.equal(ergebnis.sollAnrufe, S1_FORTGESETZT_SOLL_ANRUFE, "Soll = 851 vorhandene Anrufe + 819 neue Kunden x 50");
+  assert.equal(ergebnis.kundenNeu, SOLL.S1.kunden - S1_ABGEBROCHEN);
+  assert.equal(ergebnis.ohneAnruf, S1_ABGEBROCHEN_OHNE_ANRUF, "die Kunden ohne Anruf aus dem Abbruch stehen ehrlich im Ergebnis");
+  assert.notEqual(code, 0, "Kunden ohne Anruf lassen den Abschluss rot");
+});
 
 const NEUE_KUNDEN_S2 = SOLL.S2.kunden - SOLL.S1.kunden;
 const NEUE_OHNE_ANRUF = NEUE_KUNDEN_S2 - 1;
@@ -505,7 +547,7 @@ test("Bestand Stufen: haben fast alle neuen Kunden von S2 keinen Anruf, ist der 
     bestand: { kunden: SOLL.S2.kunden, anrufe: ANRUFE_S1 + 1, ohneAnruf: NEUE_OHNE_ANRUF },
     groesse: GROESSE_NACHHER,
     jetztMs: START_MS + EINE_STUNDE_MS,
-    umgebung: { BESTAND: "S2", KUNDEN_VORHER: String(SOLL.S1.kunden), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
+    umgebung: { BESTAND: "S2", KUNDEN_VORHER: String(SOLL.S1.kunden), ANRUFE_VORHER: String(ANRUFE_S1), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
   });
   const code = await fuehreBestandAus("abschliessen", optionen);
   assert.notEqual(code, 0, "Kunden ohne Anruf machen den Lauf rot");
@@ -543,6 +585,13 @@ test("Bestand Stufen: kommt die Zahl der vorhandenen Kunden beim Abschluss nicht
   const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S1", KUNDEN_VORHER: "", GROESSE_VORHER: "1", BEGINN_MS: String(START_MS) } });
   await assert.rejects(fuehreBestandAus("abschliessen", optionen), /KUNDEN_VORHER_fehlt/);
   assert.deepEqual(stand.ausgabe, [], "es gibt kein Ergebnis mit falschen Zahlen");
+});
+
+test("Bestand Stufen: kommen die Anrufe der vorhandenen Kunden beim Abschluss nicht an, bricht er ab, statt ein falsches Anruf-Soll zu melden", async () => {
+  const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S1", KUNDEN_VORHER: String(S1_ABGEBROCHEN), ANRUFE_VORHER: "", GROESSE_VORHER: "1", BEGINN_MS: String(START_MS) } });
+  await assert.rejects(fuehreBestandAus("abschliessen", optionen), /ANRUFE_VORHER_fehlt/);
+  assert.deepEqual(stand.ausgabe, [], "es gibt kein Ergebnis mit falschen Zahlen");
+  assert.deepEqual(stand.angehaengt, [], "es gibt keine Zusammenfassung mit falschen Zahlen");
 });
 
 test("Bestand H2 Abschluss: ohne STAGING_DATENBANK_URL wird keine Datenbank geoeffnet", async () => {
@@ -767,7 +816,7 @@ test("Bestand H2 Workflow: manuell mit der Eingabe bestand S1, S2, S3 oder loesc
 
 test("Bestand H2 Workflow: vorbereiten gibt Teile, Groesse und Beginn aus, anlegen laeuft je Teil nacheinander mit der Job-Frist aus der Stufentabelle", () => {
   const vorbereiten = job("vorbereiten");
-  assert.deepEqual(Object.keys(vorbereiten.outputs ?? {}).sort(), ["beginn_ms", "groesse_vorher", "kunden_vorher", "nummer_ab", "teile"]);
+  assert.deepEqual(Object.keys(vorbereiten.outputs ?? {}).sort(), ["anrufe_vorher", "beginn_ms", "groesse_vorher", "kunden_vorher", "nummer_ab", "teile"]);
   assert.match(JSON.stringify(vorbereiten.steps), /node scripts\/last\/bestand\.mjs vorbereiten/);
   const anlegen = job("anlegen");
   assert.equal(anlegen.needs, "vorbereiten");
@@ -814,6 +863,12 @@ test("Bestand Stufen Workflow: die erste freie Nummer kommt aus der Vorbereitung
   assert.equal(job("vorbereiten").outputs?.nummer_ab, "${{ steps.vorbereiten.outputs.nummer_ab }}");
   const schritt = (job("anlegen").steps ?? []).find(({ run }) => String(run).includes("node scripts/last/bestand.mjs teil"));
   assert.equal(schritt?.env?.NUMMER_AB, "${{ needs.vorbereiten.outputs.nummer_ab }}", "anlegen bekommt die erste freie Nummer");
+});
+
+test("Bestand Stufen Workflow: die Anrufe der vorhandenen Kunden kommen aus der Vorbereitung beim Abschluss an", () => {
+  assert.equal(job("vorbereiten").outputs?.anrufe_vorher, "${{ steps.vorbereiten.outputs.anrufe_vorher }}");
+  const schritt = (job("abschliessen").steps ?? []).find(({ run }) => String(run).includes("node scripts/last/bestand.mjs abschliessen"));
+  assert.equal(schritt?.env?.ANRUFE_VORHER, "${{ needs.vorbereiten.outputs.anrufe_vorher }}", "der Abschluss bekommt die Anrufe der vorhandenen Kunden");
 });
 
 test("Bestand Stufen Workflow: die Zahl der vorhandenen Kunden kommt aus der Vorbereitung bei jedem Teil und beim Abschluss an", () => {
