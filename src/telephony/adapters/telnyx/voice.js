@@ -13,6 +13,7 @@ const JSON_HEADERS_TYPE = "application/json";
 const HANGUP_ACTION = "hangup";
 const PLAYBACK_START_ACTION = "playback_start";
 const BRIDGE_ACTION = "bridge";
+const CALL_ALREADY_ENDED_CODE = "90018";
 
 const TEXML_STATUS_COMPLETED = "completed";
 const REDIRECT_URL_METHOD = "POST";
@@ -349,11 +350,15 @@ export const telnyxVoice = {
     if (!config.telephony.telnyxApiKey)
       throw new Error("Telnyx endCallViaCallControl: TELNYX_API_KEY fehlt");
     if (!callControlId) throw new Error("Telnyx endCallViaCallControl: callControlId fehlt");
-    await postCallControlAction(callControlId, {
-      action: HANGUP_ACTION,
-      body: {},
-      op: "endCallViaCallControl",
-    });
+    try {
+      await postCallControlAction(callControlId, {
+        action: HANGUP_ACTION,
+        body: {},
+        op: "endCallViaCallControl",
+      });
+    } catch (err) {
+      if (err.providerCode !== CALL_ALREADY_ENDED_CODE) throw err;
+    }
   },
 
   async dialCallControl(wahl) {

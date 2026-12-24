@@ -9,4 +9,6 @@
   .strich i{box-sizing:border-box;width:9px;height:9px;border-radius:50%;border:1px solid var(--fg);flex-shrink:0}
   .hinweis{margin-top:20px;padding:14px 12px;animation-delay:.45s}
   .hinweis p{margin:0;max-width:400px;font-size:15px;line-height:21px}
+  .hinweis:not(.satz):not(.stand){display:none}
+  .hinweis.stand p:not([data-mcp]),.hinweis.satz [data-mcp="numberStatusText"]{display:none}
   @media (prefers-reduced-motion:reduce){.nummer i,.strich span{animation:none !important}}
