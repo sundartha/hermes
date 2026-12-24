@@ -21,6 +21,14 @@
     <p class="nr-schild"><span class="nr-nummer" id="nrNummer">+49 30 23125 044</span><button type="button" class="nr-kopie" id="nrKopie" data-fertig="Kopiert">Kopieren</button></p>
     <a class="k k-hell verbinden" href="dashboard.html#verbinden"><span class="vb-logos" aria-hidden="true"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>Assistenten verbinden</a>
     <p class="nr-mit">Sobald er verbunden ist, kann dein Assistent anrufen und Anrufe annehmen.</p>
+    <div class="nr-konto">
+      <p id="nrZeile">Du meldest dich an mit <span><b id="nrMail">gaius@spqr.example</b>. <button type="button" class="nr-link" id="nrAendern">Ändern</button></span></p>
+      <form id="nrForm" novalidate hidden>
+        <label for="nrEingabe">Mit dieser E-Mail-Adresse meldest du dich an</label>
+        <div><input type="email" id="nrEingabe" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"><button type="submit" class="nr-link">Speichern</button></div>
+        <em>Bitte prüf die E-Mail-Adresse.</em>
+      </form>
+    </div>
   </div>
 </main>
 <script src="weg.js"></script>

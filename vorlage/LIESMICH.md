@@ -15,5 +15,6 @@ Diese Dateien zeigen Aussehen, Texte und Bewegung der neuen Website. Die Logik (
 - Alle Kundendaten, Beträge und Rechnungen sind Beispielwerte.
 - `desktop/` lädt Schriften von Google und `hermes-gespraech.js` lädt sein Paket von jsDelivr. Auf der echten Seite kommt alles aus dem eigenen Ordner. Die Schriftdateien liegen in `handy/fonts`.
 - Skripte in der Seite und `style`-Attribute verbietet die Inhaltsrichtlinie von sundartha.com.
-- `handy/bezahlen.html` zeigt noch einen Tarif-Umschalter und kein E-Mail-Feld. Es gilt der Ablauf aus #8687: Name, E-Mail und Zahlungsmittel auf einer Seite, keine Anmeldung davor.
+- `handy/bezahlen.html`: Das Zahlungsfeld (`#kartenblock`) ist nur nachgestellt, dort sitzt im Betrieb das Element von Stripe. `kontoVorhanden()` in `bezahlen.js` hängt an der Antwort des Servers (#8687). Den Zustand „Konto gibt es schon“ zeigt die Vorlage unter `bezahlen.html?tarif=pro#konto` beim Absenden.
+- `handy/nummer.html`: Die E-Mail kommt in der Vorlage aus dem `sessionStorage`, im Betrieb nennt sie der Server.
 - Die Rahmen-Ansicht der Handy-Startseite für breite Fenster dient nur der Vorschau.

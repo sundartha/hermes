@@ -1,7 +1,9 @@
 /* Bezahl- und Abo-Ansicht (Entwurf, nichts wird gesendet):
-   Zustand der Ansicht, Tarifwahl, der eine Flügel, das Gespräch Hermes – Bank und das Stück auf der Säule.
+   Zustand der Ansicht, das Formular, der eine Flügel, das Gespräch Hermes – Bank und das Stück auf der Säule.
    Der Tarif kommt aus der Adresse (?tarif=starter oder ?tarif=pro), so wie man ihn auf der Startseite angetippt hat.
-   Er wird hier nicht noch einmal abgefragt: Der Umschalter in der Bestellkarte erscheint nur, wenn kein Tarif mitkommt. */
+   Er steht fest und wird hier nicht noch einmal abgefragt. Ohne Angabe gilt Pro.
+   Buchen ist zugleich die Registrierung: Name, E-Mail, Zahlungsmittel, ein Knopf. Der Server legt Konto und Abo zusammen an.
+   Gibt es zur E-Mail schon ein Konto, bucht er nichts ab und die Ansicht zeigt kontoVorhanden(): „Anmelden und weiter“. */
 (function () {
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
@@ -20,12 +22,11 @@ function setze(key) {
   $('tHeute').textContent = t.heute; $('rHeute').textContent = t.heute;
   $('tMenge').textContent = t.menge;
   alle('i', $('tBalken')).forEach(function (i, n) { i.className = n < t.balken ? '' : 'aus'; });
-  alle('.w-wahl button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tarif === key ? 'true' : 'false'); });
 }
 var gewaehlt = (/[?&]tarif=(starter|pro)\b/.exec(location.search) || [])[1];
-alle('.w-wahl button').forEach(function (b) { b.addEventListener('click', function () { gewaehlt = b.dataset.tarif; setze(gewaehlt); }); });
 
-/* ── Zustand der Ansicht. Im Betrieb kommt er vom Server, im Entwurf aus der Adresse (#neu, #abo, #pro, #gekuendigt, #offen).
+/* ── Zustand der Ansicht. Im Betrieb kommt er vom Server, im Entwurf aus der Adresse (#neu, #abo, #pro, #gekuendigt, #offen;
+      #konto zeigt das Formular so, als hätte der Server zur E-Mail schon ein Konto gefunden).
       Teile mit data-nur="…" sind nur in den genannten Zuständen da; „laeuft“ heißt: jeder Zustand außer „neu“. ── */
 var STAENDE = {
   neu: { tarif: 'pro' },
@@ -43,34 +44,45 @@ function stand() {
     n.hidden = !(w.indexOf(key) >= 0 || (key !== 'neu' && w.indexOf('laeuft') >= 0));
   });
   setze(key === 'neu' && gewaehlt ? gewaehlt : s.tarif);
-  if (key === 'neu' && /[?&]tarif=(starter|pro)\b/.test(location.search)) $('tWahl').hidden = true;
   if (key !== 'neu') { $('tMarke').textContent = s.marke; $('tHeuteText').textContent = s.zeile; $('tHeute').textContent = s.wert; }
   else $('tHeuteText').textContent = 'Heute';
   alle('.a-betrag').forEach(function (n, i) { n.textContent = (s.rechn || ['4,99 €', '6,99 €'])[i]; });
 }
 addEventListener('hashchange', stand); stand();
 
-/* Absenden: Im Entwurf wird nichts geprüft außer dem Haken, danach geht es zur Nummer. Im Betrieb bestätigt hier Stripe die Zahlung. */
+/* ── Das Formular. Geprüft wird hier nur, was ohne Server geht: Name, E-Mail, Haken. Das erste, was fehlt, bekommt den Fokus.
+      Im Betrieb legt der Server danach Konto und Abo an und Stripe bestätigt die Zahlung; im Entwurf geht es gleich zur Nummer. ── */
+var fName = $('fName'), fMail = $('fMail'), haken = $('fAgb'), vorhanden = $('zVorhanden');
+function kontoVorhanden() {          // Antwort des Servers: Zu dieser E-Mail gibt es schon ein Konto, abgebucht wurde nichts
+  vorhanden.hidden = false;
+  vorhanden.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('zWeiter').focus({ preventScroll: true });
+}
 $('zForm').addEventListener('submit', function (e) {
   e.preventDefault();
-  var haken = $('fAgb'), ok = haken.checked;
-  haken.parentNode.classList.toggle('fehlt', !ok); $('zFehler').hidden = ok;
-  if (!ok) { haken.focus(); return; }
+  var fehlt = [[fName, !fName.value.trim()], [fMail, !fMail.value.trim() || !fMail.validity.valid], [haken, !haken.checked]];
+  fehlt.forEach(function (f) { f[0].parentNode.classList.toggle('fehlt', f[1]); });
+  $('zFehler').hidden = haken.checked;
+  var erstes = fehlt.filter(function (f) { return f[1]; })[0];
+  if (erstes) { erstes[0].focus(); return; }
+  if (location.hash === '#konto') { kontoVorhanden(); return; }
+  try { sessionStorage.setItem('hermes-mail', fMail.value.trim()); } catch (_) {}   // nur im Entwurf: Die nächste Seite zeigt die Adresse; im Betrieb kennt sie der Server
   location.href = 'nummer.html?tarif=' + (gewaehlt || STAENDE.neu.tarif);
 });
-$('fAgb').addEventListener('change', function () { if (this.checked) { this.parentNode.classList.remove('fehlt'); $('zFehler').hidden = true; } });
+[fName, fMail].forEach(function (f) { f.addEventListener('input', function () { f.parentNode.classList.remove('fehlt'); if (f === fMail) vorhanden.hidden = true; }); });
+haken.addEventListener('change', function () { if (this.checked) { this.parentNode.classList.remove('fehlt'); $('zFehler').hidden = true; } });
 
 alle('.z-arten button').forEach(function (b) {
   b.addEventListener('click', function () { alle('button', b.parentNode).forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); }); });
 });
 
 /* Welche Bedienelemente Flügel und Säule beachten. Der Kartenblock zählt als EIN Ziel,
-   weil Stripe für Kartennummer, Ablaufdatum und Prüfziffer nur ein gemeinsames Fokus-Ereignis meldet. */
-var ZIELE = '.zahlen input,.zahlen select,.zahlen button,.a-rechn a,.w-wahl button';
+   weil Stripe für Kartennummer, Ablaufdatum und Prüfziffer nur ein gemeinsames Fokus-Ereignis meldet.
+   Auch der Zettel „schon ein Konto“ ist ein Ziel als Ganzes, damit der Flügel nicht auf seinem Text landet. */
+var ZIELE = '.zahlen input,.zahlen select,.zahlen button,.zahlen a.k,.a-rechn a';
 var block = $('kartenblock');
 function ziel(el) {
   var t = el && el.closest && el.closest(ZIELE); if (!t) return null;
-  return block.contains(t) ? block : t;
+  return block.contains(t) ? block : vorhanden.contains(t) ? vorhanden : t;
 }
 function beiZiel(fn) {
   document.addEventListener('focusin', function (e) { var t = ziel(e.target); if (t) fn(t); });
@@ -129,7 +141,7 @@ function nachVerlassen(fn) {      // 1,8 s nachdem kein Ziel mehr den Fokus hat
   };
   var H = 'Hermes', B = 'Bank von Phrygien';
   var ANRUF = [
-    { obj: 'karte', wer: H, s: '„Ich bin Hermes, der KI-Assistent von König Midas. Er braucht eine neue Karte.“' },
+    { obj: 'hoerer', wer: H, s: '„Ich bin Hermes, der KI-Assistent von König Midas. Er braucht eine neue Karte.“' },
     { obj: 'karte', wer: B, s: '„Schon wieder? Das ist die vierte in diesem Monat.“' },
     { obj: 'karte', wer: H, s: '„Die letzte ist jetzt aus Gold. Massiv.“' },
     { obj: 'feder', wer: B, s: '„Dann müsste er kurz persönlich unterschreiben.“' },
@@ -160,24 +172,25 @@ function nachVerlassen(fn) {      // 1,8 s nachdem kein Ziel mehr den Fokus hat
   }
   function ruhe() { clearTimeout(uhr); if (satz >= 0 || liegt !== 'hoerer') zeigSchild('hoerer'); }
 
-  function weiter() {              // Sätze 1 bis 3 laufen nacheinander und bleiben beim dritten stehen
-    uhr = null; sag(imBlock); imBlock++;
-    if (imBlock < 3) uhr = setTimeout(weiter, TAKT);
+  /* Das Gespräch folgt dem Formular von oben nach unten: Bei Name und E-Mail stellt Hermes sich vor (Satz 1),
+     im Kartenblock geht es um die Karte (Sätze 2 und 3), beim Haken um die Unterschrift (Sätze 4 und 5), am Knopf fällt der Schluss (Satz 6). */
+  function lauf(von, bis) {        // die Sätze von … bis laufen nacheinander und bleiben beim letzten stehen
+    clearTimeout(uhr); uhr = null; sag(von);
+    if (von < bis) uhr = setTimeout(function () { lauf(von + 1, bis); }, TAKT);
   }
   beiZiel(function (t) {
     if (schmal.matches) return;
     if (t === block) {             // wer den Block verlässt und zurückkommt, hört beim nächsten Satz weiter
-      if (imBlock >= 3) { if (satz !== 2) sag(2); } else if (!uhr) weiter();
+      if (!imBlock) { imBlock = 1; lauf(1, 2); } else if (!uhr && satz !== 2) sag(2);
       return;
     }
     clearTimeout(uhr); uhr = null;
     if (t.closest('form.z-form')) {
-      if (t.id === 'fName' || t.id === 'fLand') sag(3);
-      else if (t.id === 'fAgb') sag(4);
+      if (t.id === 'fName' || t.id === 'fMail') sag(0);
+      else if (t.id === 'fAgb') lauf(3, 4);
       else if (t.matches('.k-kauf')) sag(5);
       return;
     }
-    if (t.closest('.w-wahl')) return;
     zeigSchild(t.dataset.stueck || 'hoerer');
   });
   nachVerlassen(ruhe);

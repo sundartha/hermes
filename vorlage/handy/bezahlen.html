@@ -24,10 +24,6 @@
       <div class="szene" aria-hidden="true"><span class="glow ga"></span><span class="glow gb"></span><span class="glow gc"></span></div>
       <header class="w-kopf">
         <h1>Hermes <em id="tName">Pro</em></h1>
-        <div class="w-wahl" id="tWahl" data-nur="neu" role="tablist" aria-label="Tarif">
-          <button type="button" role="tab" data-tarif="starter" aria-selected="false">Starter</button>
-          <button type="button" role="tab" data-tarif="pro" aria-selected="true">Pro</button>
-        </div>
       </header>
       <p class="w-menge"><span id="tBalken"><i></i><i></i><i></i><i></i></span><b id="tMenge" data-nur="neu">4× so viel Gesprächszeit</b><span class="w-marke" id="tMarke" data-nur="laeuft">aktiv</span></p>
       <dl class="w-zeilen">
@@ -40,11 +36,24 @@
     </article>
   </section>
 
-  <!-- ───────── Bezahlen oder Abo verwalten (am Rechner rechts, am Handy in der Mitte) ───────── -->
+  <!-- ───────── Buchen oder Abo verwalten (am Rechner rechts, am Handy in der Mitte) ─────────
+       Buchen ist zugleich die Registrierung: Ein Formular, ein Knopf, der Konto und Abo zusammen anlegt. -->
   <section class="zahlen wand">
     <a class="zurueck zurueck-seite" data-nur="neu" href="index.html#preise">Zurück zu den Preisen</a><a class="zurueck zurueck-seite" data-nur="laeuft" href="dashboard.html">Zurück zur Übersicht</a>
     <form class="z-form" id="zForm" data-nur="neu" novalidate>
-      <h2>Womit möchtest du zahlen?</h2>
+      <h2>Konto anlegen und buchen</h2>
+      <p class="z-schon">Schon ein Konto? <a href="/auth/login">Anmelden</a></p>
+
+      <div class="z-zwei">
+        <label class="feld" id="lName"><span>Name</span><input id="fName" autocomplete="name"><em>Bitte gib deinen Namen an.</em></label>
+        <label class="feld" id="lMail"><span>E-Mail</span><input id="fMail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"><em>Bitte prüf deine E-Mail-Adresse.</em></label>
+      </div>
+
+      <!-- Erscheint nach dem Klick auf den Kaufknopf, wenn es zu dieser E-Mail schon ein Konto gibt. Dann wurde nichts abgebucht. -->
+      <div class="z-vorhanden" id="zVorhanden" role="alert" hidden>
+        <p><b>Zu dieser E-Mail gibt es schon ein Konto.</b> Abgebucht wurde nichts.</p>
+        <a class="k k-kauf" id="zWeiter" href="/auth/login">Anmelden und weiter</a>
+      </div>
 
       <!-- Dieser Block kommt im Betrieb als Ganzes von Stripe (Payment Element). Hier nur nachgestellt. -->
       <div class="z-karte" id="kartenblock">
@@ -56,15 +65,11 @@
         <label class="feld breit"><span>Kartennummer</span><input inputmode="numeric" placeholder="1234 1234 1234 1234"></label>
         <label class="feld"><span>Gültig bis</span><input inputmode="numeric" placeholder="MM / JJ"></label>
         <label class="feld"><span>Prüfziffer</span><input inputmode="numeric" placeholder="CVC"></label>
-      </div>
-
-      <div class="z-zwei">
-        <label class="feld"><span>Name</span><input id="fName" autocomplete="name" value="Gaius Julius Caesar"></label>
-        <label class="feld"><span>Land</span><select id="fLand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option></select></label>
+        <label class="feld breit"><span>Land</span><select id="fLand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option></select></label>
       </div>
 
       <div class="z-recht">
-        <p class="z-kurz"><b id="rTarif">Hermes Pro</b> für <b id="rPreis">9,99 €</b> im Monat, dazu heute einmalig <b>2,00 €</b> Setup-Gebühr. Heute <b id="rHeute">11,99 €</b>, inklusive Mehrwertsteuer. Das Abo verlängert sich jeden Monat und ist monatlich kündbar.</p>
+        <p class="z-kurz"><b id="rTarif">Hermes Pro</b> für <b id="rPreis">9,99 €</b> im Monat, dazu heute einmalig <b>2,00 €</b> Setup-Gebühr. Heute <b id="rHeute">11,99 €</b>, inklusive Mehrwertsteuer. Das Abo verlängert sich jeden Monat und ist monatlich kündbar. Mit der Buchung legst du dein Hermes-Konto an; es gilt die <a href="datenschutz.html">Datenschutzerklärung</a>.</p>
         <label class="z-haken"><input type="checkbox" id="fAgb"><span>Ich stimme den <a href="agb.html">AGB</a> zu. Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.</span></label>
         <p class="z-fehler" id="zFehler" role="alert" hidden>Bitte setz den Haken, dann geht es weiter.</p>
       </div>
