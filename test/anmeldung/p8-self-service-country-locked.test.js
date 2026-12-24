@@ -12,7 +12,7 @@ const SECRET = "p8-locked-web-secret-0123456789";
 const SUB = "sub-p8locked";
 const TENANT_ID = "t_sub-p8locked";
 
-async function setup() {
+async function setup({ audit = () => {} } = {}) {
   const { store, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
@@ -36,7 +36,7 @@ async function setup() {
       store,
       webAuthMw,
       webAuthPendingMw: webAuthMw,
-      audit: () => {},
+      audit,
       config: withConfigNamespaces({ paymentEnabled: false }),
       billing: {},
       provision: async () => {},
@@ -71,6 +71,17 @@ test("{country:US} -> 409 country_change_unsupported/contact_support, Tenant-Geo
 
     const kunde = await srv.store.kunde(TENANT_ID);
     assert.equal(kunde.country, "DE", "Tenant-Geo bleibt unveraendert");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("{country:US} -> genau ein Audit-Eintrag, der das abgelehnte Feld nennt", async () => {
+  const audits = [];
+  const srv = await setup({ audit: (name, _req, text) => audits.push([name, text]) });
+  try {
+    await postSettings(srv.base, srv.cookie, { country: "US" });
+    assert.deepEqual(audits, [["self_service_settings_denied", "locked=country"]]);
   } finally {
     await srv.close();
   }
