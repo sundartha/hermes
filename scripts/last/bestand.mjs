@@ -88,7 +88,7 @@ function vorbereiten(stufe, kontext) {
       pruefeAusgangsbestand(stufe, bestand);
       const groesse = await datenbank.groesse();
       const teile = teileVon(stufe, bestand.kunden, bestand.naechsteNummer).map(({ teil }) => teil);
-      kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, `teile=${JSON.stringify(teile)}\nkunden_vorher=${bestand.kunden}\nnummer_ab=${bestand.naechsteNummer}\ngroesse_vorher=${groesse}\nbeginn_ms=${kontext.jetztMs()}\n`);
+      kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, `teile=${JSON.stringify(teile)}\nkunden_vorher=${bestand.kunden}\nnummer_ab=${bestand.naechsteNummer}\nanrufe_vorher=${bestand.anrufe}\ngroesse_vorher=${groesse}\nbeginn_ms=${kontext.jetztMs()}\n`);
       return EXIT_GRUEN;
     });
   });
@@ -146,6 +146,7 @@ async function abschliessen(stufe, kontext) {
   const vorher = leseZahl(kontext.umgebung, "GROESSE_VORHER");
   const beginn = leseZahl(kontext.umgebung, "BEGINN_MS");
   const kundenVorher = leseZahl(kontext.umgebung, "KUNDEN_VORHER");
+  const anrufeVorher = leseZahl(kontext.umgebung, "ANRUFE_VORHER");
   const { bestand, nachher } = await mitDatenbank(kontext.oeffneDatenbank, adresse, async (datenbank) => ({
     bestand: await datenbank.zaehleBestand(),
     nachher: await datenbank.groesse(),
@@ -154,7 +155,7 @@ async function abschliessen(stufe, kontext) {
   const ergebnis = {
     stufe,
     sollKunden: kunden,
-    sollAnrufe: sollAnrufe(stufe, kundenVorher),
+    sollAnrufe: sollAnrufe(stufe, kundenVorher, anrufeVorher),
     kundenVorher,
     kundenNeu: bestand.kunden - kundenVorher,
     kunden: bestand.kunden,

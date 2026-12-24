@@ -38,7 +38,7 @@ import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
 import { auflegenNachEnde, hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
-import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
+import type { BeendeUndRechneAb, HangUp, billThunk } from "../call-termination.ts";
 import {
   elevenlabsOutbound,
   nachlaufPolitikFuer,
@@ -675,10 +675,29 @@ function armeTimer({ arm }: Werk, call: Anruf) {
   arm.armMaxDurationTimer(call, call.twilioSid);
 }
 
-async function beendeNachStartFehler({ abschlusswege }: Werk, call: Anruf, err: unknown) {
+async function leseVorDemEnde({ store }: Werk, call: Anruf): Promise<Anruf> {
+  try {
+    return (await leseAnruf(store, call.id)) ?? call;
+  } catch (fehler) {
+    console.error(`[place_call] Lesen vor dem Ende fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
+    return call;
+  }
+}
+
+function auflegenOhneWarten({ voiceControl, hangUpAction }: Werk, call: Anruf): NonNullable<HangUp> {
+  const auflegen = auflegenNachEnde(call, (mitBeinen) => hangUpAction(voiceControl, mitBeinen, undefined));
+  return (beendet) => {
+    auflegen(beendet).catch((fehler: unknown) => {
+      console.error(`[place_call] Auflegen nach Startfehler fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
+    });
+    return Promise.resolve();
+  };
+}
+
+async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus) } as const;
-  await beendeAnruf(call, { ende, auflegen: null }, abschlusswege);
+  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), nurEinmal: true, grundVorAnspruch: true } as const;
+  await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
 }

@@ -35,10 +35,9 @@ export function vorigeStufe(stufe) {
   return namen[namen.indexOf(stufe) - 1];
 }
 
-export function sollAnrufe(stufe, kundenVorher) {
+export function sollAnrufe(stufe, kundenVorher, anrufeVorher) {
   const { kunden, anrufe } = STUFEN[stufe];
-  const anrufeVorher = STUFEN[vorigeStufe(stufe)]?.anrufe ?? 0;
-  return kundenVorher * anrufeVorher + (kunden - kundenVorher) * anrufe;
+  return anrufeVorher + (kunden - kundenVorher) * anrufe;
 }
 
 export function teileVon(stufe, kundenVorher = 0, nummerAb = kundenVorher) {
