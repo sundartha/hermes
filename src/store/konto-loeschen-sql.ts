@@ -1,8 +1,17 @@
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 
+interface Zeile {
+  id: string;
+  sub: string;
+  suspended_at: string;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  idp_subject: string | null;
+}
+
 interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
 }
 
 export interface KontoLoeschStand {
@@ -39,24 +48,22 @@ async function imMandanten<T>(client: Verbindung, tenantId: string, arbeit: () =
   }
 }
 
-const text = (wert: unknown): string | null => (typeof wert === "string" && wert !== "" ? wert : null);
-
-export async function kontoLoeschKandidaten(client: Verbindung): Promise<{ id: string; suspendedAt: unknown }[]> {
+export async function kontoLoeschKandidaten(client: Verbindung): Promise<{ id: string; suspendedAt: string }[]> {
   const { rows } = await client.query(KANDIDATEN_SQL);
-  return rows.map((zeile) => ({ id: String(zeile["id"]), suspendedAt: zeile["suspended_at"] }));
+  return rows.map((zeile) => ({ id: zeile.id, suspendedAt: zeile.suspended_at }));
 }
 
 export function kontoLoeschStand(client: Verbindung, tenantId: string): Promise<KontoLoeschStand | null> {
   return imMandanten(client, tenantId, async () => {
     const zeile = (await client.query(STAND_SQL, [tenantId])).rows[0];
     if (!zeile) return null;
-    const kennungen = new Set((await client.query(KONTEN_SQL, [tenantId])).rows.map((konto) => String(konto["sub"])));
-    const idp = text(zeile["idp_subject"]);
+    const kennungen = new Set((await client.query(KONTEN_SQL, [tenantId])).rows.map((konto) => konto.sub));
+    const idp = zeile.idp_subject;
     if (idp && !kennungen.has(idp) && (await client.query(IDP_FREI_SQL, [tenantId, idp])).rows.length > 0) kennungen.add(idp);
     return {
-      suspendedAt: String(zeile["suspended_at"]),
-      stripeCustomerId: text(zeile["stripe_customer_id"]),
-      stripeSubscriptionId: text(zeile["stripe_subscription_id"]),
+      suspendedAt: zeile.suspended_at,
+      stripeCustomerId: zeile.stripe_customer_id,
+      stripeSubscriptionId: zeile.stripe_subscription_id,
       workosKennungen: [...kennungen],
     };
   });
