@@ -4,24 +4,6 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const ABO_FELDER = Object.freeze([
-  "kycLevel",
-  "suspendedAt",
-  "stripeCustomerId",
-  "stripePaymentMethodId",
-  "stripePaymentMethodType",
-  "stripeSubscriptionId",
-  "stripePlanSlug",
-  "stripeCurrentPeriodEnd",
-  "stripeCurrentPeriodStart",
-  "stripeCancelAtPeriodEnd",
-  "stripeAboZustand",
-  "stripeEndetAm",
-  "numberReleasePending",
-  "cancellationMailPending",
-  "cancellationMailReceivedAt",
-  "cancellationMailLanguage",
-]);
 const TENANT = "t_keine_abo_kopie";
 const PERIODENENDE = 1893456000;
 
@@ -51,31 +33,16 @@ async function kundeMitAboAnlegen(db, tenantId) {
   );
 }
 
-function kopieVon(speicher, tenantId) {
-  const objekt = speicher.load().tenants.find((t) => t.id === tenantId);
-  assert.ok(objekt, `Kunde ${tenantId} fehlt in load().tenants`);
-  return objekt;
-}
-
-function ohneAboFelder(objekt, wann) {
-  const gefunden = ABO_FELDER.filter((feld) => Object.hasOwn(objekt, feld));
-  assert.deepEqual(gefunden, [], `${wann}: das Kunden-Objekt im Speicher trägt noch eine Kopie von Abo, Stripe, KYC, Sperre oder Vermerk`);
-}
-
 async function kycInDatenbank(db, tenantId) {
   const { rows } = await db.query(`SELECT kyc_level FROM tenant WHERE id = $1`, [tenantId]);
   return rows[0].kyc_level;
 }
 
-test("Kriterium 8a: nach dem Start trägt das Kunden-Objekt keine Abo-Felder, der Speicher liest Abo und Sperre aus der Kundenzeile", async () => {
+test("Abo, KYC-Stufe und Sperre eines Kunden, der nach dem Start dieser Instanz entstand, liest der Speicher aus der Kundenzeile", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
-  await instanz(db);
+  const speicher = await instanz(db);
   await kundeMitAboAnlegen(db, TENANT);
 
-  const speicher = await instanz(db);
-
-  ohneAboFelder(kopieVon(speicher, TENANT), "nach init()");
-  ohneAboFelder(kopieVon(speicher, BOOTSTRAP_TENANT_ID), "Betreiber-Mandant nach init()");
   const abo = await speicher.tenantSubscription(TENANT);
   assert.equal(abo.subscriptionId, "sub_keine_kopie");
   assert.equal(abo.zustand, "aktiv");
@@ -83,22 +50,10 @@ test("Kriterium 8a: nach dem Start trägt das Kunden-Objekt keine Abo-Felder, de
   assert.equal(await speicher.tenantSuspendedAt(TENANT), "2026-12-01T00:00:00.000Z");
 });
 
-test("Kriterium 8a: ein nach dem Start nachgeladener Kunde trägt im Speicher keine Abo-Felder", async () => {
+test("Nach dem Schreiben von Abo, Stripe, KYC, Sperre und Vermerken über den Speicher stehen die Werte in der Kundenzeile", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const speicher = await instanz(db);
-  await kundeMitAboAnlegen(db, TENANT);
-
-  assert.equal(await speicher.ensureTenant(TENANT), true);
-
-  ohneAboFelder(kopieVon(speicher, TENANT), "nach ensureTenant()");
-  assert.equal((await speicher.tenantSubscription(TENANT)).subscriptionId, "sub_keine_kopie");
-});
-
-test("Kriterium 8a: nach dem Schreiben von Abo, Stripe, KYC, Sperre und Vermerken über den Speicher stehen die Werte nur in der Kundenzeile", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  await instanz(db);
   await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [TENANT]);
-  const speicher = await instanz(db);
 
   await speicher.stripeKundeSetzenFallsLeer(TENANT, "cus_geschrieben");
   await speicher.setTenantStripe(TENANT, { paymentMethodId: "pm_geschrieben", paymentMethodType: "sepa_debit" });
@@ -108,7 +63,6 @@ test("Kriterium 8a: nach dem Schreiben von Abo, Stripe, KYC, Sperre und Vermerke
   await speicher.setContractEndCleanupPending(TENANT, { numberReleasePending: true });
   await speicher.setCancellationMailPending(TENANT, { pending: true, receivedAt: "2026-12-03T00:00:00.000Z", sprache: "de" });
 
-  ohneAboFelder(kopieVon(speicher, TENANT), "nach den Schreibzugriffen");
   const abo = await speicher.tenantSubscription(TENANT);
   assert.equal(abo.subscriptionId, "sub_geschrieben");
   assert.equal(abo.zustand, "aktiv");
@@ -123,7 +77,7 @@ test("Kriterium 8a: nach dem Schreiben von Abo, Stripe, KYC, Sperre und Vermerke
   assert.equal((await speicher.cancellationMailPending(TENANT)).pending, true);
 });
 
-test("Kriterium 8c: fehlt dem Betreiber-Mandanten in der Datenbank die KYC-Stufe, setzt der Start sie auf id_verified", async () => {
+test("Fehlt dem Betreiber-Mandanten in der Datenbank die KYC-Stufe, setzt der Start sie auf id_verified", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await instanz(db);
   await db.query(`UPDATE tenant SET kyc_level = NULL WHERE id = $1`, [BOOTSTRAP_TENANT_ID]);

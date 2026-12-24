@@ -24,7 +24,6 @@ const call = {
 };
 
 await saeeBestand(db, seedState({ tenants: [{ id: MANDANT, status: "active" }], calls: [{ ...call, direction: "outbound" }] }));
-await speicher.zustandNachladen();
 
 function aufbau({ markerFehler = null } = {}) {
   const spur = [];

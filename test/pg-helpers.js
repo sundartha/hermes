@@ -257,7 +257,7 @@ async function kindHochfahren(child, bestand, vorStart = []) {
       meldung = await naechsteMeldung(child, signal);
     }
     if (meldung.art !== "bereit") throw new Error(meldung.meldung);
-    return meldung.port;
+    return { port: meldung.port, startabfragen: meldung.startabfragen };
   } finally {
     abbruch.abort();
   }
@@ -291,10 +291,11 @@ async function kindBeenden(child, fahrzeug) {
   await beendet;
 }
 
-function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
+function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereignisse }) {
   const { dataDir, fahrzeug, externeAdresse } = vorbereitet;
   return {
     port,
+    startabfragen,
     dataDir,
     child,
     localUrl: `http://localhost:${port}`,
@@ -353,9 +354,9 @@ async function kindNeuStarten({ child, vorbereitet }) {
   laufendeAusgaben.add(ausgabe);
   kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
-    const port = await kindHochfahren(kind, naechste.bestand);
+    const start = await kindHochfahren(kind, naechste.bestand);
     await startzeileAbwarten(ausgabe, ereignisse);
-    return laufendesKind({ child: kind, port, vorbereitet: naechste, ausgabe, ereignisse });
+    return laufendesKind({ child: kind, ...start, vorbereitet: naechste, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(kind, vorbereitet.fahrzeug);
     throw new Error(`Hermes auf pglite nicht neu gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
@@ -370,9 +371,9 @@ export async function starteHermesAufPglite(optionen = {}) {
   laufendeAusgaben.add(ausgabe);
   child.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
-    const port = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
+    const start = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
     await startzeileAbwarten(ausgabe, ereignisse);
-    return laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse });
+    return laufendesKind({ child, ...start, vorbereitet, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(child, vorbereitet.fahrzeug);
     throw new Error(`Hermes auf pglite nicht gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });

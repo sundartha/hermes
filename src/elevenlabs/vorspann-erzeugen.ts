@@ -66,9 +66,8 @@ interface Hoerprobe {
 }
 
 type SyntheseErgebnis =
-  | { quotaErschoepft: true }
-  | { quotaErschoepft?: undefined; ok: false }
-  | { quotaErschoepft?: undefined; ok: true; wert: { audio: Promise<Hoerprobe>; contentType: string } };
+  | { ok: false }
+  | { ok: true; wert: { audio: Promise<Hoerprobe>; contentType: string } };
 
 export type Synthese = (text: string, voiceId: string) => Promise<SyntheseErgebnis>;
 
@@ -86,7 +85,6 @@ const rueckfall = (grund: VorspannRueckfall): { rueckfall: VorspannRueckfall } =
 
 async function synthetisiere({ synthese, text, voiceId }: { synthese: Synthese; text: string; voiceId: string }): Promise<Vorspann> {
   const result = await synthese(text, voiceId);
-  if (result.quotaErschoepft) return rueckfall(VORSPANN_RUECKFALL.TTS_QUOTE);
   if (!result.ok) return rueckfall(VORSPANN_RUECKFALL.TTS_FEHLER);
   const audio = await result.wert.audio;
   const grund = audioRueckfall({ audio, zeichen: text.length });

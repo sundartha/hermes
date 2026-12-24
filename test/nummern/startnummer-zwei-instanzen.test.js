@@ -219,13 +219,26 @@ test("Scheitert das Schreiben der Startnummer, bleibt weder Kunde noch Nummer zu
   assert.deepEqual((await db.zeilen()).map((zeile) => zeile.tenant_id), [KUNDE]);
 });
 
-test("Hat eine andere Instanz den Kunden geloescht, legt A ihn mit der Startnummer nicht neu an, sondern meldet einen Fehler", async () => {
+test("Hat eine andere Instanz den Kunden geloescht, legt erst die neue Startnummer ihn auf A wieder an, und zwar leer", async () => {
   const db = await datenbank();
   await db.kundeAnlegen(KUNDE);
+  await db.alsMandant(KUNDE, "UPDATE tenant SET kyc_level = 'card' WHERE id = $1", [KUNDE]);
   const a = await db.instanz();
   await db.alsMandant(KUNDE, "DELETE FROM tenant WHERE id = $1", [KUNDE]);
+  await speichernGelingt(a);
+  assert.deepEqual(await db.mandant(KUNDE), [], "das Speichern allein legt ihn nicht wieder an");
 
-  await assert.rejects(a.bootstrapTenant(E164, KUNDE, "telnyx"));
+  await a.bootstrapTenant(E164, KUNDE, "telnyx");
+
+  assert.deepEqual(await db.mandant(KUNDE), [{ id: KUNDE, status: "active", kyc_level: null }]);
+  assert.deepEqual((await db.zeilen()).map((zeile) => zeile.tenant_id), [KUNDE]);
+});
+
+test("Eine Startnummer fuer einen Kunden, den es nicht gibt, wird abgelehnt und legt ihn nicht an", async () => {
+  const db = await datenbank();
+  const a = await db.instanz();
+
+  await assert.rejects(a.seedBootstrapNumber(E164, KUNDE, "telnyx"));
 
   assert.deepEqual(await db.mandant(KUNDE), []);
   assert.deepEqual(await db.zeilen(), []);

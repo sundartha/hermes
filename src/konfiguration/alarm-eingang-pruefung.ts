@@ -18,7 +18,7 @@ export function alarmEingangFindings({
         fatal: isProduction && !istStaging,
         message:
           "BETTERSTACK_ALERT_URL ist leer - Betriebsmeldungen (Ausfall, Ausgabenwarnung, " +
-          "Kostenabgleich, TTS-Kontingent, Stripe, Start) haben keinen Eingang und sieht niemand.",
+          "Kostenabgleich, Stripe, Start) haben keinen Eingang und sieht niemand.",
       },
     ];
   if (!betterstackAlertUrl.startsWith("https://"))

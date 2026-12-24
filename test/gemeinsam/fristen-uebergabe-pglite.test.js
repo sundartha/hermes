@@ -141,7 +141,6 @@ test("Uebergabe-Frist schreiben: ein beendeter Anruf und der Anruf eines anderen
 });
 
 test("Uebergabe-Frist schreiben: ein Anruf, dessen Zeile noch im ausstehenden Schreiben steht, bekommt die Frist trotzdem", async () => {
-  await speicher.zustandNachladen();
   const call = speicher.createCall({ direction: "inbound", from: "+4915112340002", to: "+4930555000303", tenantId: A });
   call.status = "active";
   const faelligAt = "2032-01-02T03:04:05.000Z";

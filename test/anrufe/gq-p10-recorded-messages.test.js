@@ -23,7 +23,6 @@ await saeeBestand(
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
   }),
 );
-await speicher.zustandNachladen();
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");

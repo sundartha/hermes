@@ -34,23 +34,23 @@ export const BOOTSTRAP_HEAL = Object.freeze({
 
 interface BootstrapHealFall {
   activeNumberPresent: boolean;
-  numberCount: number;
-  foreignTenantCount: number;
-  callCount: number;
+  numberPresent: boolean;
+  foreignTenantPresent: boolean;
+  callPresent: boolean;
   e164: string;
   provider: string;
 }
 
 export function bootstrapHealDecision({
   activeNumberPresent,
-  numberCount,
-  foreignTenantCount,
-  callCount,
+  numberPresent,
+  foreignTenantPresent,
+  callPresent,
   e164,
   provider,
 }: BootstrapHealFall): string {
   if (activeNumberPresent) return BOOTSTRAP_HEAL.NOT_NEEDED;
-  if (numberCount > 0 || foreignTenantCount > 0 || callCount > 0)
+  if (numberPresent || foreignTenantPresent || callPresent)
     return BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH;
   if (!E164.test(normNum(e164 || "")) || !Object.values<string>(PROVIDER).includes(provider))
     return BOOTSTRAP_HEAL.BLOCKED_PARAMS;

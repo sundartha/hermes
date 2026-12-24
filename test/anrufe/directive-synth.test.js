@@ -34,9 +34,6 @@ function fakeTtsStore() {
 function fakeCounterStore() {
   return { recordTtsCharacters: () => null };
 }
-function noopQuotaWarning() {
-  assert.fail("onQuotaWarning haette in dieser Datei nie aufgerufen werden duerfen");
-}
 
 function fakeConfig({ enabled }) {
   return withConfigNamespaces({
@@ -80,7 +77,6 @@ test("Flag AUS -> Direktiven referenz-identisch zurueck, kein put, kein fetch", 
     config: fakeConfig({ enabled: false }),
     ttsStore,
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
   const directives = [say("Hallo")];
   const call = { provider: "telnyx" };
@@ -97,7 +93,6 @@ test("Anbieter ohne Play-TTS-Faehigkeit (Flag AN) -> Direktiven unveraendert, ke
     config: fakeConfig({ enabled: true }),
     ttsStore,
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
   const directives = [say("Hallo")];
   const call = { provider: UNSUPPORTED_PROVIDER };
@@ -114,7 +109,6 @@ test("Telnyx + Flag AN + Synth-OK -> GATHER bekommt promptAudioUrl, SAY bekommt 
     config: fakeConfig({ enabled: true }),
     ttsStore,
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
   const call = { provider: "telnyx" };
   const directives = [say("Guten Tag"), gather({ promptText: "Wie kann ich helfen?", action: "/voice/turn" })];
@@ -159,7 +153,6 @@ test("Telnyx + Flag AN + Synth-FAIL -> Liste unveraendert (Fail-safe -> Azure-Sa
     config: fakeConfig({ enabled: true }),
     ttsStore,
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
   const call = { provider: "telnyx" };
   const directives = [say("Guten Tag")];
@@ -174,7 +167,6 @@ test("Telnyx + Flag AN + nicht-sprechende Direktive gemischt mit sprechender -> 
     config: fakeConfig({ enabled: true }),
     ttsStore,
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
   const call = { provider: "telnyx" };
   const hangupDirective = hangup();
@@ -191,7 +183,6 @@ async function synthMitStrom(directives, { eingangMs, beendeStrom, vorher = true
     config: fakeConfig({ enabled: true }),
     ttsStore,
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
   const restGate = deferred();
   const { fetchImpl } = recordingStreamFetch({ restGate: restGate.promise });
@@ -254,8 +245,7 @@ test("Sprachsynthese: ohne eingereichtes fetch geht die Anfrage mit der Gesamtfr
           },
         }),
         ttsStore: {},
-        store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
-        onQuotaWarning: () => {},
+        store: fakeCounterStore(),
       }).synthesizeVorspann("Hallo", "voice_1"),
     [NAHT_GESAMTFRIST_MS],
   ));
@@ -265,7 +255,6 @@ function synthMitAblage(put) {
     config: fakeConfig({ enabled: true }),
     ttsStore: { put },
     store: fakeCounterStore(),
-    onQuotaWarning: noopQuotaWarning,
   });
 }
 
@@ -378,8 +367,7 @@ async function vorspannKoerper() {
     makeDirectiveSynth({
       config: fakeConfig({ enabled: true }),
       ttsStore: {},
-      store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
-      onQuotaWarning: noopQuotaWarning,
+      store: fakeCounterStore(),
     }).synthesizeVorspann("Hallo", "stimme-des-anrufs"),
   );
   const [, anfrage] = aufzeichnung.calls[0];
@@ -423,42 +411,6 @@ test("Vorspann: die Stimme bleibt die wirksame Stimme des Anrufs, nicht die der 
   const { url } = await vorspannKoerper();
   assert.match(url, /\/v1\/text-to-speech\/stimme-des-anrufs\/stream/);
   assert.doesNotMatch(url, new RegExp(STAGING_TTS.voice_id));
-});
-
-const KONTINGENT_ZEICHEN = 1000;
-
-async function vorspannBeiVerbrauch(zeichen) {
-  const aufzeichnung = recordingStreamFetch();
-  const buchungen = [];
-  const ergebnis = await withFakeFetch(aufzeichnung.fetchImpl, () =>
-    makeDirectiveSynth({
-      config: fakeConfig({ enabled: true }),
-      ttsStore: {},
-      store: {
-        platformTtsUsageView: () => ({ characters: zeichen, quota: KONTINGENT_ZEICHEN }),
-        recordTtsCharacters: (anzahl) => {
-          buchungen.push(anzahl);
-          return null;
-        },
-      },
-      onQuotaWarning: noopQuotaWarning,
-    }).synthesizeVorspann("Hallo", "voice_1"),
-  );
-  return { ergebnis, sprachAnfragen: aufzeichnung.urls, buchungen };
-}
-
-test("Ein schon erschoepftes Kontingent verhindert das Synthetisieren des Vorspanns", async () => {
-  const { ergebnis, sprachAnfragen, buchungen } = await vorspannBeiVerbrauch(KONTINGENT_ZEICHEN);
-  assert.deepEqual(ergebnis, { quotaErschoepft: true });
-  assert.deepEqual(sprachAnfragen, []);
-  assert.deepEqual(buchungen, []);
-});
-
-test("Ein noch nicht erschoepftes Kontingent laesst den Vorspann synthetisieren und buchen", async () => {
-  const { ergebnis, sprachAnfragen, buchungen } = await vorspannBeiVerbrauch(KONTINGENT_ZEICHEN - 1);
-  assert.equal(ergebnis.ok, true);
-  assert.equal(sprachAnfragen.length, 1);
-  assert.deepEqual(buchungen, [5]);
 });
 
 async function warnungenBeiSynthese(fetchImpl) {
@@ -510,8 +462,7 @@ function aufbau6184(model) {
       },
     }),
     ttsStore: { put: (audio) => (puts.push(audio), `t${String(puts.length)}`) },
-    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
-    onQuotaWarning: () => {},
+    store: fakeCounterStore(),
   });
   return { synth, puts };
 }
@@ -593,19 +544,6 @@ test("K2: Vorspann ohne Klammer wird synthetisiert", async () => {
   assert.equal(result.ok, true);
 });
 
-test("K1: auch bei erschoepftem Kontingent geht der Azure-Text ohne Klammer hinaus", async () => {
-  const erschoepft = makeDirectiveSynth({
-    config: fakeConfig({ enabled: true }),
-    ttsStore: {},
-    store: { platformTtsUsageView: () => ({ characters: 2, quota: 1 }), recordTtsCharacters: () => null },
-    onQuotaWarning: () => {},
-  });
-  const { out } = await mitFetch6184(async () => ({
-    out: await erschoepft.synthesizeDirectiveAudio(call6184, [say("Hallo [calm]")]),
-  }));
-  assert.equal(out[0].text, "Hallo");
-});
-
 test("K5: Modell eleven_v3_conversational laesst Klammer durch, eleven_v4_turbo und unbekannte Modelle nicht", async () => {
   const ergebnis = {};
   for (const modell of ["eleven_v4_turbo", "eleven_v3", "eleven_v3_conversational", "staging_modell_x", undefined]) {
@@ -639,12 +577,10 @@ test("andere Synthesefehler als die Klammer: alle Direktiven ohne Audio, Warnung
     config: fakeConfig({ enabled: true }),
     ttsStore: { put: () => "t" },
     store: {
-      platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }),
       recordTtsCharacters: () => {
         throw new Error("zaehler kaputt");
       },
     },
-    onQuotaWarning: () => {},
   });
   const fehler = [];
   const err = mock.method(console, "error", (zeile) => fehler.push(String(zeile)));
@@ -713,8 +649,7 @@ test("Antwort ohne Kopfzeilen mit lesbarem Strom -> Audio-URL, Ablage mit Inhalt
   const synth = makeDirectiveSynth({
     config: fakeConfig({ enabled: true }),
     ttsStore,
-    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
-    onQuotaWarning: noopQuotaWarning,
+    store: fakeCounterStore(),
   });
   const ohneKopfzeilen = async () => {
     let gelesen = false;
@@ -742,8 +677,7 @@ test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail 
   const synth = makeDirectiveSynth({
     config: fakeConfig({ enabled: true }),
     ttsStore: fakeTtsStore(),
-    store: { platformTtsUsageView: () => ({ characters: 0, quota: 1_000_000 }), recordTtsCharacters: () => null },
-    onQuotaWarning: noopQuotaWarning,
+    store: fakeCounterStore(),
   });
   const warnungen = [];
   const warnMock = mock.method(console, "warn", (zeile) => warnungen.push(String(zeile)));
@@ -759,17 +693,6 @@ test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail 
   }
   assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback"));
   assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback"));
-});
-
-test("Vorspann ohne Kontingentansicht im Store gilt als erschoepft und synthetisiert nicht", async () => {
-  const synth = makeDirectiveSynth({
-    config: fakeConfig({ enabled: true }),
-    ttsStore: fakeTtsStore(),
-    store: { recordTtsCharacters: () => null },
-    onQuotaWarning: noopQuotaWarning,
-  });
-  const out = await withFakeFetch(throwingFetch, () => synth.synthesizeVorspann("Hallo", "v"));
-  assert.deepEqual(out, { quotaErschoepft: true });
 });
 
 test("Dokument endet mit Hangup, Strom noch offen, Frist abgelaufen -> Warnzeile nennt den Azure-Fallback, kein Wurf", async () => {

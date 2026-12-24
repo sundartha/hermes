@@ -7,6 +7,8 @@ const ALARM_NACH_MS = ALARM_NACH_MINUTEN * MS_PER_MINUTE;
 
 export interface KundenmailAuftrag {
   anlass: string;
+  thema?: string;
+  stand?: string;
   tenantId: string;
   aboKennung: string;
   sprache: "de" | "en";
@@ -63,10 +65,19 @@ export interface KundenmailRunner {
 }
 
 const VORMERKEN_SQL = `INSERT INTO kundenmail
-    (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, daten)
-  SELECT $1, $2, $3, $4, $5, $6, $7, $8, $7, $9::jsonb
+    (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, daten,
+     thema, stand, folge)
+  SELECT CASE WHEN bisher.n > 0 THEN $1 || ':' || bisher.n ELSE $1 END,
+    $2, $3, $4, $5, $6, $7, $8, $7, $9::jsonb, $10, $11, bisher.n
+  FROM (SELECT COALESCE(max(folge), -1) + 1 AS n FROM kundenmail WHERE thema = $10 AND abo_kennung = $3) bisher
   WHERE NOT EXISTS (
     SELECT 1 FROM kundenmail WHERE anlass = 'vertrag' AND abo_kennung = $3 AND freigegeben_at IS NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT split_part(anlass, ':', 1) AS anlass, stand FROM kundenmail
+      WHERE thema = $10 AND abo_kennung = $3 ORDER BY folge DESC LIMIT 1
+    ) neueste WHERE neueste.anlass = $1 AND neueste.stand = $11
   )
   ON CONFLICT (anlass, abo_kennung) DO NOTHING`;
 const FREIGEBEN_SQL = `UPDATE kundenmail
@@ -108,10 +119,14 @@ export interface KundenmailAblage {
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
+function ohneNummer(anlass: string): string {
+  return anlass.split(":")[0] ?? anlass;
+}
+
 function alsOffene(zeile: Zeile): OffeneKundenmail {
   return {
     id: String(zeile.id),
-    anlass: zeile.anlass,
+    anlass: ohneNummer(zeile.anlass),
     tenantId: zeile.tenant_id,
     aboKennung: zeile.abo_kennung,
     sprache: zeile.sprache,
@@ -129,7 +144,20 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
   return {
     async vormerken(auftrag) {
       const { anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, daten, freigeben, jetzt } = auftrag;
-      const werte = [anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, jetzt, freigeben ? jetzt : null, JSON.stringify(daten)];
+      const { thema = anlass, stand = "" } = auftrag;
+      const werte = [
+        anlass,
+        tenantId,
+        aboKennung,
+        sprache,
+        planSlug,
+        vertragsschlussAt,
+        jetzt,
+        freigeben ? jetzt : null,
+        JSON.stringify(daten),
+        thema,
+        stand,
+      ];
       await runner.withClient((client) => client.query(VORMERKEN_SQL, werte));
     },
     async freigeben({ anlass, aboKennung, planSlug, jetzt }) {
@@ -149,7 +177,7 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
     async ueberfaelligeAlarmieren(jetzt) {
       const vor = new Date(jetzt.getTime() - ALARM_NACH_MS);
       const { rows } = await runner.withClient((client) => client.query(ALARMIEREN_SQL, [jetzt, vor]));
-      return rows.map((zeile) => ({ id: String(zeile.id), tenantId: zeile.tenant_id, anlass: zeile.anlass }));
+      return rows.map((zeile) => ({ id: String(zeile.id), tenantId: zeile.tenant_id, anlass: ohneNummer(zeile.anlass) }));
     },
     async abgelaufeneLoeschen(jetzt) {
       await runner.withClient((client) => client.query(LOESCHEN_SQL, [jetzt]));

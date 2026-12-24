@@ -107,7 +107,6 @@ await saeeBestand(
     settings: { allowResearch: true },
   }),
 );
-await speicher.zustandNachladen();
 config = (await import("../../src/config.ts")).config;
 store = speicher;
 ({ fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());

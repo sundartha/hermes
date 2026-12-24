@@ -1,3 +1,4 @@
+import { fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
 import { elBelegBetrag } from "./kosten-beleg.ts";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
@@ -6,11 +7,9 @@ import { kiKostenMikroUsd } from "./ki-kosten.ts";
 import { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 
 const WARTEZEIT_MINUTEN = 2;
-const REIFEZEIT_STUNDEN = 5;
 const FENSTER_STUNDEN = 72;
 const MIKRO_CENT_JE_MIKRO_USD = 100;
 const WARTEZEIT_MS = WARTEZEIT_MINUTEN * MS_PER_MINUTE;
-const REIFEZEIT_MS = REIFEZEIT_STUNDEN * MS_PER_HOUR;
 const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 
 export const ANRUFKOSTEN_TAKT_MS = MS_PER_MINUTE;
@@ -26,22 +25,19 @@ interface OffenerAnruf {
   answeredUnclearReason: string | null;
   endedAt: string;
   elevenlabsConversationId: string | null;
-  zeileVorhanden: boolean;
 }
 
 interface Anrufkosten {
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   kiAntwortAblegen: (antwort: OffeneKiAntwort, kostenMikroUsd: number) => Promise<void>;
-  offeneAnrufe: (anfrage: { seitIso: string; bisIso: string; reifBisIso: string }) => Promise<OffenerAnruf[]>;
+  offeneAnrufe: (anfrage: { seitIso: string; bisIso: string }) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: {
     tenantId: string;
     callId: string;
     elevenlabsMikroUsd: number;
-    geprueft: boolean;
     telnyxMinuten: number;
     telnyxMikroUsd: number;
   }) => Promise<void>;
-  elevenlabsGeprueft: (aenderung: { tenantId: string; callId: string; elevenlabsMikroUsd: number }) => Promise<void>;
 }
 
 interface OffeneKiAntwort {
@@ -58,9 +54,14 @@ interface OffeneKiAntwort {
   erfasstAm: string;
 }
 
+interface Gespraech {
+  status?: unknown;
+  metadata?: unknown;
+}
+
 interface Abhaengigkeiten {
   speicher: Anrufkosten;
-  leseGespraech: (gespraechId: string) => Promise<{ metadata?: unknown } | null>;
+  leseGespraech: (gespraechId: string) => Promise<Gespraech | null>;
   jetzt: () => number;
 }
 
@@ -72,13 +73,14 @@ function meldeFehlt(quelle: string, grund: string, callId: string): void {
 }
 
 async function elevenlabsBetrag(leseGespraech: Abhaengigkeiten["leseGespraech"], gespraechId: string): Promise<Betrag> {
-  let gespraech: { metadata?: unknown } | null;
+  let gespraech: Gespraech | null;
   try {
     gespraech = await leseGespraech(gespraechId);
   } catch (err) {
     return { grund: `abruf_fehlgeschlagen:${fehlerText(err)}`.replace(/\s+/g, "_") };
   }
   if (gespraech === null) return { grund: "abruf_ohne_antwort" };
+  if (!fertigesAnbieterErgebnis(gespraech)) return { grund: "gespraech_nicht_fertig" };
   const ergebnis = elBelegBetrag(gespraech.metadata);
   if ("ablehnung" in ergebnis) return { grund: ergebnis.ablehnung };
   return { wert: Math.round(ergebnis.mikroCents / MIKRO_CENT_JE_MIKRO_USD) };
@@ -94,7 +96,7 @@ function telnyxKosten(anruf: OffenerAnruf): { minuten: number; mikroUsd: number 
 }
 
 export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaengigkeiten): { sammeln: () => Promise<void> } {
-  async function ersterWert(anruf: OffenerAnruf, reif: boolean): Promise<void> {
+  async function legeKostenAb(anruf: OffenerAnruf): Promise<void> {
     const telnyx = telnyxKosten(anruf);
     if ("grund" in telnyx) {
       meldeFehlt(QUELLE.TELNYX, telnyx.grund, anruf.id);
@@ -110,29 +112,14 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
       tenantId: anruf.tenantId,
       callId: anruf.id,
       elevenlabsMikroUsd: elevenlabs.wert,
-      geprueft: reif || gespraechId === null,
       telnyxMinuten: telnyx.minuten,
       telnyxMikroUsd: telnyx.mikroUsd,
     });
   }
 
-  async function nachpruefen(anruf: OffenerAnruf): Promise<void> {
-    if (anruf.elevenlabsConversationId === null) {
-      meldeFehlt(QUELLE.ELEVENLABS, "kein_gespraech", anruf.id);
-      return;
-    }
-    const elevenlabs = await elevenlabsBetrag(leseGespraech, anruf.elevenlabsConversationId);
-    if ("grund" in elevenlabs) {
-      meldeFehlt(QUELLE.ELEVENLABS, elevenlabs.grund, anruf.id);
-      return;
-    }
-    await speicher.elevenlabsGeprueft({ tenantId: anruf.tenantId, callId: anruf.id, elevenlabsMikroUsd: elevenlabs.wert });
-  }
-
-  async function verarbeite(anruf: OffenerAnruf, reifBis: number): Promise<void> {
+  async function verarbeite(anruf: OffenerAnruf): Promise<void> {
     try {
-      if (anruf.zeileVorhanden) await nachpruefen(anruf);
-      else await ersterWert(anruf, new Date(anruf.endedAt).getTime() <= reifBis);
+      await legeKostenAb(anruf);
     } catch (err) {
       meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), anruf.id);
     }
@@ -177,13 +164,12 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
       offene = await speicher.offeneAnrufe({
         seitIso: iso(jetztMs - FENSTER_MS),
         bisIso: iso(jetztMs - WARTEZEIT_MS),
-        reifBisIso: iso(jetztMs - REIFEZEIT_MS),
       });
     } catch (err) {
       meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
       return;
     }
-    for (const anruf of offene) await verarbeite(anruf, jetztMs - REIFEZEIT_MS);
+    for (const anruf of offene) await verarbeite(anruf);
   }
 
   return {
