@@ -1,32 +1,38 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
-import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import {
+  abbruchVorK6,
+  baueAbfrage,
+  DAUER_WEG,
+  dreiKunden,
+  EIGENE_NUMMER,
+  GESUND,
+  gruendeDerGrenze,
+  HTTP_OK,
+  INSTANZ_A,
+  INSTANZ_B,
+  JE_STUNDE,
+  JE_ZIEL,
+  laufe,
+  MCP_TOKEN,
+  mitWerten,
+  NORMALE_KUNDEN,
+  PRODUKTION,
+  pruefeKundeGenannt,
+  TEXTE,
+  UMGEBUNG,
+  werkzeug,
+  WIRKSAM,
+  zellen,
+  ZIEL_GRENZE,
+  ZWEI_INSTANZEN,
+} from "./grenzen-welt.js";
 
-const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
-const ERSATZ = "https://ersatz-last.example.invalid";
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
-const MCP_TOKEN = "mcp-zugriff-grenzen-wert";
-const EIGENE_NUMMER = "+493012345678";
-const START_MS = 1_800_000_000_000;
-const HTTP_OK = 200;
-const HTTP_WEITERLEITUNG = 302;
 const HTTP_KAPUTT = 500;
-const TEXTE = Object.freeze({
-  stundenlimit: "The hourly limit for outbound calls has been reached. No call was placed. Please try again later.",
-  ziel_limit: "The repeat limit for this destination has been reached. No call was placed. Please try again later.",
-  gleichzeitig_limit: "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.",
-  minutes:
-    "The call minutes included in your plan are used up. No call was placed. For more minutes right away, upgrade your plan in the customer portal (Hermes dashboard, Billing).",
-  ausgelastet: "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
-});
-const NORMALE_KUNDEN = [0, 1, 2, 3, 4, 5];
+const JE_ZIEL_PRODUKTION = 10;
 const KUNDEN_EINES_LAUFS = 120;
 const AUSGEHEND = 1;
 const ANDERER_AUSGEHEND = 2;
@@ -39,34 +45,6 @@ const GRENZ_GESPRAECH_MS = 60_000;
 const UEBLICHES_GESPRAECH_MS = 50_000;
 const WEIT_UEBER_DEM_BUDGET_MS = 30_000;
 const ZEILEN_BIS_ZUM_INHALT = 2;
-const DAUER_WEG = { dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" };
-const GESUND = Object.freeze({ cpu: 5, rueckfrageAnteil: 10, fehlerquote: 0 });
-const INSTANZ_A = "srv-last-a";
-const INSTANZ_B = "srv-last-b";
-const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
-const PLATZ_BEDARF = 20;
-const RESERVE = 10;
-const EIN_TAG_MS = 86_400_000;
-const PRODUKTION = Object.freeze({ MAX_CALLS_PER_HOUR: 6, PER_TARGET_WINDOW_MS: EIN_TAG_MS, MINUTEN_STARTER: 30 });
-const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
-const JE_STUNDE = PRODUKTION.MAX_CALLS_PER_HOUR;
-const JE_ZIEL = 3;
-const JE_ZIEL_PRODUKTION = 10;
-const WIRKSAM = Object.freeze({
-  ...PRODUKTION,
-  [ZIEL_GRENZE]: JE_ZIEL,
-  AUSGEHEND_JE_KUNDE: GRENZE,
-  MINUTEN_PRO: 121,
-  FRISTEN_TAKT_MS: 14_000,
-  RATE_LIMIT_PER_MIN: 5001,
-  LOGIN_RATE_LIMIT_PER_MIN: 3001,
-  SERVER_INSTANCES: 2,
-  ELEVENLABS_PLAETZE: PLATZ_BEDARF + RESERVE,
-  ELEVENLABS_PLAETZE_RESERVE: RESERVE,
-  TELNYX_PLAETZE: PLATZ_BEDARF + RESERVE + 1,
-  TELNYX_PLAETZE_RESERVE: RESERVE + 1,
-});
-const dreiKunden = (szenario) => [0, 1, 2].map((nummer) => `${szenario}-${nummer}`);
 const STUNDE = Object.freeze({
   name: "Anrufe je Stunde",
   muster: /stunde/i,
@@ -90,66 +68,11 @@ const ZIEL = Object.freeze({
 const GLEICHZEITIG = /gleichzeitig/i;
 const NACHEINANDER = [STUNDE, ZIEL];
 const ALLE_GRENZ_KUNDEN = [...GRENZ_KUNDEN, ...STUNDE.kunden, ...ZIEL.kunden];
+const MINUTEN_KUNDEN = dreiKunden("grenze_minuten");
 const versucheVon = ({ vorab, stoesse }) => vorab + stoesse * VERSUCHE;
 const ALLE_VERSUCHE = GRENZ_KUNDEN.length * VERSUCHE + NACHEINANDER.reduce((summe, grenze) => summe + grenze.kunden.length * versucheVon(grenze), 0);
 const KURZES_GESPRAECH_MS = 10_000;
 const PLATZ_SPAET_FREI_MS = 9000;
-const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  GITHUB_SHA: COMMIT,
-});
-
-const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
-
-function baueAbfrage({ status = GESUND, pfade = [DAUER_WEG], hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [], statusroute } = {}) {
-  let healthz = 0;
-  const naechsteInstanz = () => instanzen[healthz++ % instanzen.length];
-  const wege = {
-    [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT, instanz: naechsteInstanz() }),
-    [`${STAGING_ADRESSE}/intern/status`]: statusroute ?? (() => new Response(JSON.stringify(hermes), { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } })),
-    [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-    [`${ERSATZ}/status`]: () => json(status),
-    [`${ERSATZ}/ersatz/pfade`]: () => json(pfade),
-  };
-  return async (adresse) => {
-    const { origin, pathname } = new URL(adresse);
-    gefragt.push(pathname);
-    return wege[`${origin}${pathname}`]();
-  };
-}
-
-async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {}, antworten } = {}) {
-  const ordner = await mkdtemp(join(tmpdir(), "hermes-grenzen-"));
-  t.after(() => rm(ordner, { recursive: true, force: true }));
-  const protokoll = join(ordner, "protokoll.json");
-  const welt = { kunden, faelle, protokoll, token: MCP_TOKEN, eigeneNummer: EIGENE_NUMMER, zusammenfassung: "Tisch reserviert", texte: TEXTE, grenzen: { stunde: JE_STUNDE, ziel: JE_ZIEL } };
-  const ausgabe = [];
-  const schreiben = t.mock.method(process.stderr, "write", (teil) => {
-    ausgabe.push(String(teil));
-    return true;
-  });
-  try {
-    const lauf = await fuehreStagingLastlaufAus({
-      umgebung: { ...UMGEBUNG, ART: art },
-      abfrage: baueAbfrage(antworten),
-      jetztMs: () => START_MS,
-      k6Befehl: [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)],
-    });
-    const angehaengt = [];
-    const code = meldeLauf(lauf, { GITHUB_STEP_SUMMARY: "zusammenfassung.md" }, { schreibe: () => {}, haengeAn: (_datei, text) => angehaengt.push(text), ausgabe: (text) => ausgabe.push(text) });
-    const { anfragen, anrufe } = JSON.parse(await readFile(protokoll, "utf8"));
-    return { ...lauf, code, zusammenfassung: angehaengt.join("\n"), anfragen, anrufe, ausgabe: ausgabe.join("") };
-  } catch (fehler) {
-    return assert.fail(`der Lauf ${art} endet mit einem Ergebnis, brach aber ab: ${fehler.message}\n${ausgabe.join("")}`);
-  } finally {
-    schreiben.mock.restore();
-  }
-}
-
-const zellen = (zeile) => zeile.split("|").slice(1, -1).map((zelle) => zelle.trim());
-
 function leseZeile(spalten, werte) {
   const unter = (anfang) => spalten.flatMap((name, stelle) => (name.startsWith(anfang) ? [`${name} ${werte[stelle]}`] : [])).join(" ");
   const zahl = (anfang) => Number(/\d+$/.exec(unter(anfang))?.[0]);
@@ -178,21 +101,8 @@ const tabelle = (lauf, muster = GLEICHZEITIG) => ganzeTabelle(lauf).filter(({ gr
 const zahlen = ({ versuche, zugelassen, angelegt }) => ({ versuche, zugelassen, angelegt });
 const WIE_VORGESEHEN = Object.freeze({ versuche: VERSUCHE, zugelassen: GRENZE, angelegt: GRENZE });
 const vonKunde = ({ anfragen }, kunde) => anfragen.filter((anfrage) => anfrage.iteration === kunde);
-const werkzeug = ({ pfad, koerper }) => (pfad === "/mcp" ? JSON.parse(koerper).params : undefined);
 const platzierungen = (lauf, kunde) => vonKunde(lauf, kunde).filter((anfrage) => werkzeug(anfrage)?.name === "place_call");
 const angerufen = (anfrage) => werkzeug(anfrage).arguments.to;
-
-function gruendeDerGrenze(lauf, muster = GLEICHZEITIG) {
-  assert.equal(lauf.urteil.gruen, false, "der Lauf ist rot");
-  assert.notEqual(lauf.code, 0, "der Workflow-Schritt scheitert");
-  const gruende = lauf.urteil.gruende.filter((grund) => muster.test(grund));
-  assert.ok(gruende.length > 0, `ein Grund nennt die Grenze ${muster}, waren: ${lauf.urteil.gruende.join(", ")}`);
-  return gruende;
-}
-
-function pruefeKundeGenannt(gruende, kunde) {
-  assert.ok(gruende.some((grund) => new RegExp(`(?<!\\w)${kunde}(?!\\w)`).test(grund)), `ein Grund nennt den Kunden ${kunde}, waren: ${gruende.join(", ")}`);
-}
 
 test("Lastlauf grenzen: nimmt Hermes je Kunde 2 von 10 gleichzeitigen Anrufen an und weist 8 mit gleichzeitig_limit ab, ist der Lauf gruen und die Zusammenfassung nennt das je Kunde", async (t) => {
   const lauf = await laufe(t);
@@ -230,7 +140,7 @@ test("Lastlauf grenzen: keine zwei Kunden rufen dieselbe Nummer an, sonst gilt a
   const lauf = await laufe(t, { kunden });
   const jeKunde = [
     ...ALLE_GRENZ_KUNDEN.map((kunde) => [...new Set(platzierungen(lauf, kunde).map(angerufen))]),
-    ...kunden.map((kunde) => lauf.anrufe.filter(({ iteration }) => iteration === kunde).map(({ nummer }) => nummer)),
+    ...[...MINUTEN_KUNDEN, ...kunden].map((kunde) => lauf.anrufe.filter(({ iteration }) => iteration === kunde).map(({ nummer }) => nummer)),
   ];
   for (const nummern of jeKunde) assert.ok(nummern.length > 0, "jeder Kunde des Laufs ruft an oder wird angerufen");
   assert.equal(new Set(jeKunde.flat()).size, jeKunde.flat().length);
@@ -342,7 +252,7 @@ const LANGSAM = Object.freeze({ waehlenMs: WEIT_UEBER_DEM_BUDGET_MS });
 const alleLangsam = (kunden) => Object.fromEntries(kunden.map((kunde) => [kunde, LANGSAM]));
 
 test("Lastlauf grenzen: Abweisungen, Anrufe und langsame place_call der Kunden ueber der Grenze zaehlen nicht in Fehlerquote, verlorene Anrufe und Antwortzeiten", async (t) => {
-  const lauf = await laufe(t, { faelle: alleLangsam(ALLE_GRENZ_KUNDEN) });
+  const lauf = await laufe(t, { faelle: alleLangsam([...ALLE_GRENZ_KUNDEN, ...MINUTEN_KUNDEN]) });
   assert.equal(lauf.ergebnis.fehlerquoteProzent, 0);
   assert.equal(lauf.ergebnis.verloreneAnrufe, 0);
   const { istMs } = lauf.ergebnis.routen.find(({ name }) => name === "route_place_call");
@@ -390,21 +300,6 @@ for (const [name, antworten, grund] of ABBRUECHE) {
     await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage: baueAbfrage(antworten), fuehreAus }), grund);
     assert.deepEqual(k6, []);
   });
-}
-
-const mitWerten = (abweichend) => ({ hermes: { grenzen: { ...WIRKSAM, ...abweichend } } });
-
-async function abbruchVorK6(antworten) {
-  const k6 = [];
-  const fuehreAus = async (...argumente) => void k6.push(argumente);
-  const lauf = fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage: baueAbfrage(antworten), fuehreAus });
-  const fehler = await lauf.then(
-    () => undefined,
-    (grund) => grund,
-  );
-  assert.deepEqual(k6, [], "k6 darf nicht starten");
-  assert.match(String(fehler?.message), /^Staging-Lastlauf abgebrochen: /);
-  return fehler.message;
 }
 
 for (const name of Object.keys(PRODUKTION)) {
@@ -694,6 +589,13 @@ for (const [name, versuche] of [
     pruefeKundeGenannt(gruendeDerGrenze(lauf, ZIEL.muster), ZIEL_KUNDE);
   });
 }
+
+test("Lastlauf grenzen, Anrufe je Ziel: erreicht der erste Stoss nur die eine und der zweite nur die andere Instanz, ist der Lauf rot, denn nur im ersten ist noch ein Anruf frei", async (t) => {
+  const lauf = await laufe(t, { faelle: Object.fromEntries(ZIEL.kunden.map((kunde) => [kunde, { stapelInstanz: [INSTANZ_A, INSTANZ_B] }])) });
+  const gruende = gruendeDerGrenze(lauf, ZIEL.muster);
+  assert.ok(gruende.some((grund) => /instanz/i.test(grund)), `ein Grund nennt die Instanzen, waren: ${gruende.join(", ")}`);
+  assert.deepEqual(tabelle(lauf, ZIEL.muster).map(({ instanzen }) => instanzen), ZIEL.kunden.map(() => 1));
+});
 
 test("Lastlauf grenzen, Anrufe je Stunde: gibt Hermes den Platz eines beendeten Anrufs erst nach 9 s frei, wartet der Kunde vor dem Stoss lange genug und der Lauf bleibt gruen", async (t) => {
   const lauf = await laufe(t, { faelle: Object.fromEntries(STUNDE.kunden.map((kunde) => [kunde, { platzFreiNachMs: PLATZ_SPAET_FREI_MS }])) });
