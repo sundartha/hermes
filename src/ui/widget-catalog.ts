@@ -38,7 +38,7 @@ const WING_ASSETS_BY_VARIANT = {
 const WING_ENGINE_PLACEHOLDER = "<!--__WING_ENGINE__-->";
 const WING_ENGINE_SCRIPT = `<script>\n${gemeinsamesSkript("fluegel-animation", "HermesWingCanvas")}\n</script>`;
 
-export function withWingEngine(html: string): string {
+function withWingEngine(html: string): string {
   if (!html.includes(WING_ENGINE_PLACEHOLDER)) return html;
   return html.replace(WING_ENGINE_PLACEHOLDER, () => WING_ENGINE_SCRIPT);
 }
@@ -47,7 +47,7 @@ const WING_CANVAS_MOUNT_PLACEHOLDER = "<!--__WING_CANVAS_MOUNT__-->";
 const WING_CANVAS_MOUNT_CODE = gemeinsamesSkript("fluegel-ruhend", "HermesFluegelRuhend");
 const WING_CANVAS_MOUNT_SCRIPT = `<script>\n${WING_CANVAS_MOUNT_CODE}\nHermesFluegelRuhend.setzeRuhendenFluegel(window, document);\n</script>`;
 
-export function withWingCanvasMount(html: string): string {
+function withWingCanvasMount(html: string): string {
   if (!html.includes(WING_CANVAS_MOUNT_PLACEHOLDER)) return html;
   return html.replace(WING_CANVAS_MOUNT_PLACEHOLDER, () => WING_CANVAS_MOUNT_SCRIPT);
 }
@@ -55,14 +55,14 @@ export function withWingCanvasMount(html: string): string {
 const I18N_PLACEHOLDER = "<!--__I18N__-->";
 const I18N_SCRIPT = widgetSkript("uebersetzung");
 
-export function withI18nScript(html: string): string {
+function withI18nScript(html: string): string {
   if (!html.includes(I18N_PLACEHOLDER)) return html;
   return html.replace(I18N_PLACEHOLDER, () => I18N_SCRIPT);
 }
 
 const HUD_CARD_CSS_PLACEHOLDER = "/*__HUD_CARD_CSS__*/";
 
-export function withHudCardCss(html: string): string {
+function withHudCardCss(html: string): string {
   if (!html.includes(HUD_CARD_CSS_PLACEHOLDER)) return html;
   return html.replace(HUD_CARD_CSS_PLACEHOLDER, HUD_CARD_CSS);
 }

@@ -2,9 +2,10 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { anrufProfil, ANTEILE, ART_STRESS, waehleArt } from "./arten.mjs";
+import { anrufProfil, ANTEILE, ART_STRESS, neustartPlan, waehleArt } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
+import { leseRenderZugang, mitNeustart, pruefeRenderDienst } from "./neustart.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
 import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
@@ -136,10 +137,13 @@ export async function fuehreStagingLastlaufAus({
   fuehreAus = laufeMitDateien,
   jetztMs = Date.now,
   adresse = STAGING_ADRESSE,
+  uhr,
 } = {}) {
   const art = waehleArt(umgebung.ART);
   const werte = leseGeheimnisse(umgebung, art);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
+  const plan = neustartPlan(art);
+  const zugangRender = plan === undefined ? undefined : leseRenderZugang(umgebung);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
     await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
@@ -147,14 +151,19 @@ export async function fuehreStagingLastlaufAus({
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
     if (konfiguration.gespraechMs !== undefined) await pruefeErsatzDauerWeg({ abfrage, ersatz });
+    const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
     if (art === ART_STRESS) {
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
-    const ergebnis = await messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
-    const urteil = konfiguration.belege ? bewerteAusfall(ergebnis, konfiguration) : bewerteLauf(ergebnis);
-    return { ergebnis, urteil };
+    const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
+    if (plan !== undefined) {
+      const { ergebnis, neustart } = await mitNeustart(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
+      return bewerteAusfall(ergebnis, konfiguration, neustart);
+    }
+    const ergebnis = await lastlauf();
+    return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }
 
@@ -162,6 +171,10 @@ export function meldeLauf({ ergebnis, urteil, kurve, engpass }, umgebung, { schr
   if (kurve !== undefined) {
     schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
     if (umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `## Kapazitätskurve\n\n${fasseZusammen(kurve, engpass)}\n`);
+  }
+  if (ergebnis?.q9 !== undefined && umgebung.GITHUB_STEP_SUMMARY) {
+    const farbe = urteil.gruen ? "grün" : "rot";
+    haengeAn(umgebung.GITHUB_STEP_SUMMARY, `Q9 (Neustart unter Last): ${farbe}, ${ergebnis.q9.ueberstanden} Anrufe überstanden\n`);
   }
   ausgabe(JSON.stringify({ ergebnis, urteil, engpass }));
   return urteil.gruen ? 0 : EXIT_ROT;

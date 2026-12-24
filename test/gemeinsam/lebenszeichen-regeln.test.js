@@ -7,7 +7,7 @@ const GRENZE_MS = 20;
 const UNTER_DER_GRENZE_MS = GRENZE_MS - 1;
 const UEBER_DER_GRENZE_MS = GRENZE_MS + 1;
 
-const regeln = await import("../../src/lebenszeichen-regeln.js").catch((fehler) => {
+const regeln = await import("../../src/betrieb/lebenszeichen-regeln.js").catch((fehler) => {
   if (fehler?.code === MODUL_FEHLT) return null;
   throw fehler;
 });
