@@ -101,14 +101,17 @@ function sqlName(name) {
   return `"${name}"`;
 }
 
-async function rechteVorbereiten(db, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen }) {
+const appRolleMit = ({ appRolleErstelltRollen }) =>
+  appRolleErstelltRollen ? { appRolle: "kv2_app_rollenrecht", rollenrecht: "CREATEROLE" } : { appRolle: "kv2_app", rollenrecht: "NOCREATEROLE" };
+
+async function rechteVorbereiten(db, appRolle, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen }) {
   const anweisungen = zusatzRollen.map((rolle) => `CREATE ROLE ${sqlName(rolle)} NOLOGIN NOSUPERUSER NOBYPASSRLS;`);
   if (appRolleDatenbankAnlegen) {
     const { rows } = await db.query("SELECT current_database() AS name");
-    anweisungen.push(`GRANT CREATE ON DATABASE ${sqlName(rows[0].name)} TO kv2_app;`);
+    anweisungen.push(`GRANT CREATE ON DATABASE ${sqlName(rows[0].name)} TO ${appRolle};`);
   }
   if (appRolleVerwaltetZusatzRollen) {
-    anweisungen.push(...zusatzRollen.map((rolle) => `GRANT ${sqlName(rolle)} TO kv2_app WITH ADMIN OPTION;`));
+    anweisungen.push(...zusatzRollen.map((rolle) => `GRANT ${sqlName(rolle)} TO ${appRolle} WITH ADMIN OPTION;`));
   }
   return anweisungen.join("\n");
 }
@@ -116,11 +119,12 @@ async function rechteVorbereiten(db, { zusatzRollen, appRolleDatenbankAnlegen, a
 export async function datenbankOhneSonderrechte(storeHolen, rechte) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE kv2_app NOSUPERUSER NOBYPASSRLS;
-    GRANT CREATE, USAGE ON SCHEMA public TO kv2_app;`);
-  const zusaetzlich = await rechteVorbereiten(db, rechte);
+  const { appRolle, rollenrecht } = appRolleMit(rechte);
+  await db.exec(`CREATE ROLE ${appRolle} NOSUPERUSER NOBYPASSRLS ${rollenrecht};
+    GRANT CREATE, USAGE ON SCHEMA public TO ${appRolle};`);
+  const zusaetzlich = await rechteVorbereiten(db, appRolle, rechte);
   if (zusaetzlich) await db.exec(zusaetzlich);
-  await db.exec("SET ROLE kv2_app;");
+  await db.exec(`SET ROLE ${appRolle};`);
   return db;
 }
 
@@ -196,10 +200,6 @@ function clientAufPglite(db) {
     async end() {}
   };
   return angelegt;
-}
-
-async function appRolleErstelltRollenWenn(db, { appRolleErstelltRollen = false }) {
-  if (appRolleErstelltRollen) await db.exec("RESET ROLE; ALTER ROLE kv2_app CREATEROLE; SET ROLE kv2_app;");
 }
 
 function kennzahlenAufbauen(db, { clientBruecke, kennzahlenAdresse = "", unterKennzahlenLeser = false, ohneStartanruf = false }) {
@@ -385,6 +385,7 @@ async function hermesAufbauen({
   zusatzRollen = [],
   appRolleDatenbankAnlegen = false,
   appRolleVerwaltetZusatzRollen = false,
+  appRolleErstelltRollen,
   clientBruecke = false,
   ...kennzahlenOptionen
 }) {
@@ -401,8 +402,8 @@ async function hermesAufbauen({
   if (eingang) process.env.BETTERSTACK_ALERT_URL = EINGANG_ADRESSE;
   if (anrufstartAbgelehnt) telnyxLehntAnrufstartAb();
   vorspannLehntWahlAb(vorspannWahlAbgelehnt);
-  const db = await datenbankOhneSonderrechte(() => store, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen });
-  await appRolleErstelltRollenWenn(db, kennzahlenOptionen);
+  const rechte = { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen, appRolleErstelltRollen };
+  const db = await datenbankOhneSonderrechte(() => store, rechte);
   poolAufPglite(db);
   if (clientBruecke) clientAufPglite(db);
   kennzahlenAufbauen(db, { clientBruecke, ...kennzahlenOptionen });
@@ -468,5 +469,5 @@ async function hermesAufbauen({
 
   const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, aufwaermen });
 
-  return { db, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
+  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
 }

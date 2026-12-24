@@ -4,116 +4,12 @@ import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 
 const OWNER = "Jonas Beispiel";
 
-const STRING_FIELDS = [
-  "goalLabel",
-  "briefingLabel",
-  "constraintsLabel",
-  "outcomeOutbound",
-  "outcomeInbound",
-];
-const FUNCTION_FIELDS = [
-  "persona",
-  "situationOutbound",
-  "situationOutboundOwner",
-  "situationInbound",
-  "speechRules",
-  "clarificationRules",
-  "consultRules",
-];
-
-test("P11-1 jede unterstuetzte Sprache traegt den vollstaendigen Prompt-Vertrag", () => {
+test("P11-1 jede unterstuetzte Sprache traegt die Beschriftungen der Zusammenfassung", () => {
   for (const lang of SUPPORTED_LANGUAGES) {
     const p = LOCALES[lang].prompt;
     assert.ok(p, `${lang}: locale.prompt fehlt`);
-    for (const f of STRING_FIELDS) {
-      assert.equal(typeof p[f], "string", `${lang}: prompt.${f} ist kein String`);
-      assert.ok(p[f].length > 0, `${lang}: prompt.${f} ist leer`);
-    }
-    for (const f of FUNCTION_FIELDS) {
-      assert.equal(typeof p[f], "function", `${lang}: prompt.${f} ist keine Funktion`);
-    }
-    for (const f of [
-      "heading",
-      "personalData",
-      "bankData",
-      "noCalendar",
-      "noBooking",
-      "noBookingWithMandate",
-      "noLookup",
-      "noLookupWithConsult",
-      "noAskingCounterpartAboutOwnerWithConsult",
-      "toolThrift",
-    ]) {
-      assert.ok(f in p.boundaries, `${lang}: prompt.boundaries.${f} fehlt`);
-    }
-    for (const f of [
-      "scopeLabel",
-      "scopeRules",
-      "constraintsPrecedence",
-      "fallbackLabel",
-      "fallbackRules",
-      "outOfScopeLabel",
-      "outOfScopeRules",
-      "outOfScopeSentence",
-      "outOfScopeSentenceWithConsult",
-    ]) {
-      assert.ok(f in p.mandate, `${lang}: prompt.mandate.${f} fehlt`);
-    }
-    for (const f of ["take_message", "decline", "accept_best"]) {
-      assert.equal(
-        typeof p.mandate.outOfScopeSentence[f],
-        "function",
-        `${lang}: prompt.mandate.outOfScopeSentence.${f} ist keine Funktion`,
-      );
-    }
-    for (const f of ["heading", "summary", "relationship", "outcome", "facts", "guardrail"]) {
-      assert.ok(f in p.background, `${lang}: prompt.background.${f} fehlt`);
-    }
-    for (const f of ["heading", "entryPrefix", "guardrail"]) {
-      assert.ok(f in p.memory, `${lang}: prompt.memory.${f} fehlt`);
-    }
-    for (const f of ["endCallDescription", "endCallReasonParam", "takeMessageDescription", "takeMessageParam"]) {
-      assert.equal(typeof p.tools[f], "string", `${lang}: prompt.tools.${f} ist kein String`);
-      assert.ok(p.tools[f].length > 0, `${lang}: prompt.tools.${f} ist leer`);
-    }
-    for (const f of ["directionLabel", "goalLabel", "transcriptLabel", "agentRole", "callerRole"]) {
+    for (const f of ["directionLabel", "goalLabel", "callDateLabel", "transcriptLabel", "agentRole", "callerRole"]) {
       assert.equal(typeof p.summaryInput[f], "string", `${lang}: prompt.summaryInput.${f} ist kein String`);
-    }
-    assert.equal(typeof p.turnControl.openingBootstrap.outbound, "string");
-    assert.equal(typeof p.turnControl.openingBootstrap.inbound, "string");
-    assert.equal(typeof p.turnControl.silentTurn, "string");
-  }
-});
-
-test("P11-1b jede unterstuetzte Sprache traegt identityLines vollstaendig (OC-P3)", () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const localePrompt = LOCALES[lang].prompt;
-    for (const field of ["inbound", "outbound", "outboundOwner"]) {
-      assert.equal(
-        typeof localePrompt.identityLines[field],
-        "function",
-        `${lang}: prompt.identityLines.${field} ist keine Funktion`,
-      );
-    }
-  }
-});
-
-test("P11-6 GAP-28-Marker sind je Sprache uebersetzt (nicht leer, ungleich DE fuer en/fr)", () => {
-  const deLoc = LOCALES.de.prompt.turnControl;
-  const markers = [
-    ["openingBootstrap.outbound", (tc) => tc.openingBootstrap.outbound],
-    ["openingBootstrap.inbound", (tc) => tc.openingBootstrap.inbound],
-    ["silentTurn", (tc) => tc.silentTurn],
-  ];
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const tc = LOCALES[lang].prompt.turnControl;
-    for (const [name, get] of markers) {
-      const value = get(tc);
-      assert.equal(typeof value, "string", `${lang}: ${name} ist kein String`);
-      assert.ok(value.length > 0, `${lang}: ${name} ist leer`);
-      if (lang !== "de") {
-        assert.notEqual(value, get(deLoc), `${lang}: ${name} ist identisch zu DE (keine Uebersetzung)`);
-      }
     }
   }
 });
@@ -127,19 +23,25 @@ test("P11-9 jedes Locale traegt eine funktionale, nicht-leere disclosure mit own
   }
 });
 
-const ENTFALLEN = ["endCallWait", "unknownTool", "takeMessageResult", "takeMessageDuplicateResult"];
-const BLEIBT = [
+const ENTFALLEN = [
+  "endCallWait",
+  "unknownTool",
+  "takeMessageResult",
+  "takeMessageDuplicateResult",
   "openingBootstrap",
   "silentTurn",
-  "consultDeclined",
   "consultAnswered",
   "consultPending",
-  "consultTimeout",
   "lookUpDeclined",
+  "lookUpResult",
+];
+const BLEIBT = [
+  "openingQuestionNotice",
+  "consultDeclined",
+  "consultTimeout",
   "lookUpFactsFrame",
   "lookUpDeclinedSpoken",
   "lookUpUnavailable",
-  "lookUpResult",
 ];
 
 test("Sprachdateien: die entfallenen turnControl-Texte fehlen, die lebenden bleiben", () => {

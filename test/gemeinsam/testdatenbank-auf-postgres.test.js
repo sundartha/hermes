@@ -337,24 +337,97 @@ mitPostgres("Ein anderer Prozess erreicht über die gelieferte Adresse dieselbe 
   await prozess.beenden();
 });
 
+const LESEROLLE = "kennzahlen_leser";
+const GRENZE_SQL = `SELECT rolconnlimit AS grenze FROM pg_roles WHERE rolname = '${LESEROLLE}'`;
+
+async function eigeneRollen(adresse, { nummer }) {
+  const zeilen = await abfrage(adresse, "SELECT rolname FROM pg_roles WHERE starts_with(rolname, $1)", [`hermes_test_${nummer}_`]);
+  return zeilen.map(({ rolname }) => rolname);
+}
+
+for (const anlegen of [`CREATE ROLE ${LESEROLLE}`, `create role "${LESEROLLE}"`, `CREATE ROLE ${LESEROLLE.toUpperCase()}`]) {
+  mitPostgres(`${anlegen}: Zwei gleichzeitige Testprozesse haben je ihre eigene Leserolle, und keiner verstellt die des anderen`, async (t, adresse) => {
+    const prozesse = await Promise.all([testprozess(t), testprozess(t)]);
+    const [aendernd, unberuehrt] = prozesse;
+    await Promise.all(prozesse.map((prozess) => prozess.frage("oeffnen")));
+    await Promise.all(prozesse.map((prozess) => prozess.frage("ausfuehren", { text: `${anlegen} NOLOGIN CONNECTION LIMIT 2` })));
+    await aendernd.frage("ausfuehren", { text: `ALTER ROLE ${LESEROLLE} CONNECTION LIMIT -1` });
+    assert.deepEqual(await aendernd.frage("abfragen", { text: GRENZE_SQL }), [{ grenze: -1 }]);
+    assert.deepEqual(await unberuehrt.frage("abfragen", { text: GRENZE_SQL }), [{ grenze: 2 }], "die Grenze im anderen Prozess bleibt");
+    assert.deepEqual(await vorhandeneRollen(adresse, LESEROLLE), [], "auf dem Server darf keine geteilte Leserolle entstehen");
+    await Promise.all(prozesse.map((prozess) => prozess.beenden()));
+  });
+}
+
+mitPostgres("Ein Test liest die Leserolle überall unter ihrem Namen aus der Produktion, die Testdatenbank unter ihrem echten", async (t, adresse) => {
+  const prozess = await testprozess(t);
+  const datenbank = await prozess.frage("oeffnen");
+  await prozess.frage("ausfuehren", {
+    text: `CREATE ROLE ${LESEROLLE} NOLOGIN;
+      CREATE TABLE probe (wert int);
+      CREATE POLICY nur_leser ON probe TO ${LESEROLLE} USING (current_user = '${LESEROLLE}');
+      SET ROLE ${LESEROLLE}`,
+  });
+  const lesen = async (text, werte) => (await prozess.frage("abfragen", { text, werte }))[0];
+  assert.deepEqual(await lesen("SELECT current_user::text AS rolle, current_database() AS datenbank"), { rolle: LESEROLLE, datenbank });
+  assert.deepEqual(await lesen("SELECT rolname FROM pg_roles WHERE rolname = $1", [LESEROLLE]), { rolname: LESEROLLE });
+  assert.deepEqual(await lesen("SELECT count(*)::int AS anzahl FROM pg_roles WHERE rolname = ANY($1)", [[LESEROLLE]]), { anzahl: 1 });
+  const { roles, qual } = await lesen("SELECT roles::text[] AS roles, qual FROM pg_policies WHERE policyname = 'nur_leser'");
+  assert.deepEqual(roles, [LESEROLLE]);
+  assert.match(qual, /'kennzahlen_leser'/);
+  assert.deepEqual(await vorhandene(adresse, [datenbank]), new Set([datenbank]), "current_database() nennt die Datenbank, die es auf dem Server gibt");
+  await prozess.beenden();
+});
+
+mitPostgres("Über die gelieferte Adresse arbeitet auch ein anderer Prozess unter der Leserolle dieser Testdatenbank", async (t) => {
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  await prozess.frage("ausfuehren", { text: `CREATE ROLE ${LESEROLLE} NOLOGIN; CREATE TABLE probe (wert int); GRANT INSERT ON probe TO ${LESEROLLE}; SET ROLE ${LESEROLLE}` });
+  const [{ einfuegen, lesen }] = await abfrage(
+    await prozess.frage("adresseFuerAndereProzesse"),
+    "SELECT has_table_privilege('probe', 'INSERT') AS einfuegen, has_table_privilege('probe', 'SELECT') AS lesen",
+  );
+  assert.deepEqual({ einfuegen, lesen }, { einfuegen: true, lesen: false });
+  await prozess.beenden();
+});
+
+mitPostgres("Schließt die Testdatenbank, ist ihre Leserolle samt Rechten vom Server weg", async (t, adresse) => {
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  await prozess.frage("ausfuehren", { text: `CREATE ROLE ${LESEROLLE} NOLOGIN; CREATE TABLE probe (wert int); GRANT SELECT ON probe TO ${LESEROLLE}` });
+  assert.equal((await eigeneRollen(adresse, prozess)).length, 1, "solange die Testdatenbank offen ist, gibt es ihre Leserolle");
+  await prozess.frage("schliessen");
+  assert.deepEqual(await eigeneRollen(adresse, prozess), []);
+  await prozess.beenden();
+});
+
+for (const [zustand, zusatz] of Object.entries({ "": "", " mitten im Umbenennen": `; ALTER ROLE ${LESEROLLE} RENAME TO ${LESEROLLE}_weg` })) {
+  mitPostgres(`Wird ein Testprozess${zustand} abgeschossen, räumt der nächste Lauf seine Leserolle weg`, async (t, adresse) => {
+    const prozess = await testprozess(t);
+    const datenbank = await prozess.frage("oeffnen");
+    await prozess.frage("ausfuehren", { text: `CREATE ROLE ${LESEROLLE} NOLOGIN; CREATE TABLE probe (wert int); GRANT SELECT ON probe TO ${LESEROLLE}${zusatz}` });
+    assert.equal((await eigeneRollen(adresse, prozess)).length, 1);
+    await prozess.abschiessen();
+    await bisNiemandVerbundenIst(t, adresse, datenbank);
+    await (await testprozess(t)).beenden();
+    assert.deepEqual(await eigeneRollen(adresse, prozess), []);
+  });
+}
+
 mitPostgres("Befehle, die auf dem Server andere Läufe träfen, lehnt die Testhilfe ab und ändert dort nichts", async (t, adresse) => {
   const rechteAnPostgres = () => abfrage(adresse, "SELECT datacl::text FROM pg_database WHERE datname = 'postgres'");
   const vorher = await rechteAnPostgres();
   const prozess = await testprozess(t);
   await prozess.frage("oeffnen");
   const befehle = [
-    "CREATE ROLE kennzahlen_leser NOLOGIN",
-    'create role "kennzahlen_leser" NOLOGIN',
     "ALTER ROLE postgres CONNECTION LIMIT -1",
-    "ALTER ROLE kennzahlen_leser CONNECTION LIMIT 2",
     "DO $$ BEGIN ALTER ROLE postgres CONNECTION LIMIT -1; END $$",
     "GRANT CONNECT ON DATABASE postgres TO PUBLIC",
     'GRANT CONNECT ON DATABASE "postgres" TO PUBLIC',
   ];
   for (const befehl of befehle) {
-    for (const meldung of await prozess.frage("abgelehnt", { befehl })) assert.match(meldung ?? `ausgeführt: ${befehl}`, /ganzen Server.*kennzahlen_leser.*gehört dort nicht hin.*#8633/s, befehl);
+    for (const meldung of await prozess.frage("abgelehnt", { befehl })) assert.match(meldung ?? `ausgeführt: ${befehl}`, /ganzen Server.*ALTER ROLE.*fremden Datenbanken.*#8633/s, befehl);
   }
-  assert.deepEqual(await vorhandeneRollen(adresse, "kennzahlen_leser"), []);
   assert.deepEqual(await rechteAnPostgres(), vorher);
   const eigene = await prozess.frage("oeffnen");
   assert.deepEqual(await prozess.frage("ausfuehren", { text: `GRANT CREATE ON DATABASE "${eigene}" TO PUBLIC` }), [[]], "Rechte an der eigenen Testdatenbank bleiben erlaubt");

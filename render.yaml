@@ -285,6 +285,8 @@ services:
         sync: false
       - key: WORKOS_API_BASE
         value: https://api.workos.com
+      - key: WORKOS_MANAGEMENT_API_KEY
+        sync: false
       - key: ADMIN_EMAILS
         sync: false
       - key: LOGIN_RATE_LIMIT_PER_MIN

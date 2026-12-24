@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 const NAMENSBYTES = 6;
-const NAME_MIT_PROZESS = /^hermes_(?:pg|test)_(\d+)_[0-9a-f]+$/;
+const NAME_MIT_PROZESS = /^hermes_(?:pg|test)_(\d+)_[0-9a-f]+(?:_\w+)?$/;
 const SPERRE_AUFRAEUMEN = "hermes_pg_aufraeumen";
 const NOCH_BENUTZT = "55006";
 const BESITZT_NOCH_ETWAS = "2BP01";
@@ -48,7 +48,7 @@ async function loeschenWennFrei(verwaltung, befehl, nochGebraucht) {
 
 export const datenbankLoeschenWennFrei = (verwaltung, name) => loeschenWennFrei(verwaltung, `DROP DATABASE IF EXISTS "${name}"`, NOCH_BENUTZT);
 
-const rolleLoeschenWennFrei = (verwaltung, name) => loeschenWennFrei(verwaltung, `DROP ROLE IF EXISTS "${name}"`, BESITZT_NOCH_ETWAS);
+export const rolleLoeschenWennFrei = (verwaltung, name) => loeschenWennFrei(verwaltung, `DROP ROLE IF EXISTS "${name}"`, BESITZT_NOCH_ETWAS);
 
 async function resteAus(verwaltung, auflisten, loeschen) {
   const { rows } = await verwaltung.query(auflisten);

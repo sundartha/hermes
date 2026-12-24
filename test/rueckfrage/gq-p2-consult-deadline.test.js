@@ -147,11 +147,6 @@ test("GQ-P2-4: kein Ueberbrueckungstext behauptet eine fehlende Faehigkeit", () 
   for (const lang of SUPPORTED_LANGUAGES) {
     const tc = LOCALES[lang].prompt.turnControl;
     assert.doesNotMatch(
-      tc.consultPending,
-      FALSE_CAPABILITY_DENYLIST,
-      `${lang}: consultPending behauptet eine fehlende Faehigkeit`,
-    );
-    assert.doesNotMatch(
       tc.consultTimeout,
       FALSE_CAPABILITY_DENYLIST,
       `${lang}: consultTimeout behauptet eine fehlende Faehigkeit`,
