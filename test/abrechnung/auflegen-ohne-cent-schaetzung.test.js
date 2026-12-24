@@ -43,15 +43,24 @@ async function auflegen(srv, callId) {
   assert.equal(antwort.status, HTTP_OK);
 }
 
-test("Beim Auflegen werden in jeder Richtung nur die Minuten ab dem Abheben gebucht, keine Cent-Schätzung, auch wenn Tarife gesetzt sind", { timeout: ZEITGRENZE_MS }, async () => {
+async function standVon(srv, callId) {
+  const { rows } = await srv.sql(STAND_SQL, [callId]);
+  return rows[0];
+}
+
+const bisAbgerechnet = (t, srv, callId) =>
+  srv.warteBis(t, async () => {
+    const stand = await standVon(srv, callId);
+    return stand.abgerechnet && stand;
+  });
+
+test("Beim Auflegen werden in jeder Richtung nur die Minuten ab dem Abheben gebucht, keine Cent-Schätzung, auch wenn Tarife gesetzt sind", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: TARIF_UMGEBUNG, seed: seedState({ calls: ANRUFE.map(beendeterAnruf) }) });
   try {
     for (const anruf of ANRUFE) await auflegen(srv, anruf.id);
-    await srv.abschlussAbwarten();
 
     for (const anruf of ANRUFE) {
-      const [stand] = (await srv.sql(STAND_SQL, [anruf.id])).rows;
-      assert.equal(stand.abgerechnet, true, `${anruf.id}: der Anruf ist abgerechnet`);
+      const stand = await bisAbgerechnet(t, srv, anruf.id);
       assert.equal(stand.minuten, GEBUCHTE_MINUTEN, `${anruf.id}: 4 min 10 s ab dem Abheben ergeben 5 gebuchte Minuten`);
       assert.equal(stand.schaetzung, null, `${anruf.id}: am Anruf steht keine Cent-Schätzung`);
       assert.equal(stand.ereignis_cent, KEINE_CENT, `${anruf.id}: das Ereignis voice_minute trägt nur die Menge, keine Cent`);
