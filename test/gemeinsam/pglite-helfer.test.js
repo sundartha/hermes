@@ -164,9 +164,7 @@ test("Gleichheit: Schema-Vorlage plus init gleicht frischer Datenbank plus init"
   const frisch = await neuePglite();
   const frischerStore = makePgStore({ withClient: (fn) => fn(frisch) });
   await frischerStore.init();
-  await frischerStore.drainFlushes();
   const ausVorlage = await makePgTestStore();
-  await ausVorlage.store.drainFlushes();
 
   const erwartet = await beschreibung(frisch);
   const erhalten = await beschreibung(ausVorlage.db);
@@ -185,7 +183,6 @@ test("Versionstabelle: nach init gibt es schema_migrations mit version, name und
   const frisch = await neuePglite();
   const frischerStore = makePgStore({ withClient: (fn) => fn(frisch) });
   await frischerStore.init();
-  await frischerStore.drainFlushes();
 
   const { rows } = await frisch.query(
     "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'schema_migrations' ORDER BY column_name",

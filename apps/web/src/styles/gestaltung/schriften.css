@@ -1,0 +1,19 @@
+/* Schriften der neuen Gestaltung. Instrument Serif und Space Grotesk kommen aus dem vorhandenen fonts.css,
+   Inter und Cinzel (für die Geschichte) liegen im eigenen Ordner. */
+@import "../fonts.css";
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/assets/gestaltung/schriften/inter.woff2) format("woff2");
+}
+
+@font-face {
+  font-family: Cinzel;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/assets/gestaltung/schriften/cinzel-700.ttf) format("truetype");
+}
