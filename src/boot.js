@@ -307,10 +307,6 @@ export function inCallConsultBannerLine(tenancy) {
   return tenancy.inCallConsultEnabled ? "In-Call-Consult: AKTIV (IN_CALL_CONSULT_ENABLED=true)" : "";
 }
 
-export function thinkingSignalBannerLine(voice) {
-  return voice.thinkingSignalEnabled ? "Denk-Signal: AKTIV (THINKING_SIGNAL_ENABLED=true)" : "";
-}
-
 export function inboundOwnerGreetingBannerLine(voice) {
   if (!voice.inboundOwnerGreetingEnabled) return "";
   return `Inbound-Owner-Ton: AKTIV (INBOUND_OWNER_GREETING_ENABLED=true, ${voice.inboundOwnerGreetingTenantIds.length} Tenants)`;
@@ -433,8 +429,6 @@ function logBootBanner(config, port) {
   console.log(`  ${inboundSprechpfadBannerLine(config.voice)}`);
   const inCallConsult = inCallConsultBannerLine(config.tenancy);
   if (inCallConsult) console.log(`  ${inCallConsult}`);
-  const thinkingSignal = thinkingSignalBannerLine(config.voice);
-  if (thinkingSignal) console.log(`  ${thinkingSignal}`);
   const inboundOwnerGreeting = inboundOwnerGreetingBannerLine(config.voice);
   if (inboundOwnerGreeting) console.log(`  ${inboundOwnerGreeting}`);
   for (const line of capabilityProbeLines(config)) console.log(`  ${line}`);

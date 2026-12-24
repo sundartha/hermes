@@ -181,7 +181,9 @@ function makeVerifyOauth(ablehnungsDrossel) {
           () => deny403InsufficientScope(res),
         );
       }
-      req.auth = { sub: payload.sub, email: payload.email || null, claims: payload };
+      Object.assign(req, {
+        auth: { sub: payload.sub, email: payload.email || null, claims: payload },
+      });
       next();
     } catch (err) {
       const verifizierteSub =
