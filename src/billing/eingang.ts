@@ -7,7 +7,7 @@ export {
 } from "./cancellation-mail.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
-export { fristAbgelaufen, KONTO_LOESCHFRIST_MONATE, runKontoLoeschLauf } from "./konto-loeschen.ts";
+export { runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export {
