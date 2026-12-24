@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
 import { callerIsOwnerGranted } from "../../src/anrufe/callee-is-owner.ts";
-import { buildInitiationResponse } from "../../src/elevenlabs/inbound-initiation.ts";
+import { buildInitiationResponse } from "../../src/elevenlabs/registry.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/inbound-opening.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";

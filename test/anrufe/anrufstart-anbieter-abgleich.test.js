@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
 import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -28,7 +28,7 @@ const POLL_MS = "100";
 const KONVERSATION_SQL = "SELECT elevenlabs_conversation_id AS id FROM call WHERE id = $1";
 const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz";
 
-const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:${tenantId}`).digest("hex");
+const mandantenToken = (mandant) => mandantenTokenFuer({ geheimnis: GEHEIMNIS, mandant });
 
 async function starteKonto(gespraech) {
   const anfragen = [];
