@@ -12,6 +12,11 @@ export function kundenmailImSpeicher() {
       if (unveraendert || vertragWartet(auftrag.aboKennung)) return;
       zeilen.push({ daten: {}, ...auftrag, thema, stand, folge: Math.max(-1, ...desThemas.map((zeile) => zeile.folge)) + 1, freigegeben: auftrag.freigeben === true });
     },
+    kundenmailVerwerfen: async ({ thema, aboKennung, jetzt } = {}) => {
+      for (const zeile of zeilen) {
+        if (zeile.thema === thema && zeile.aboKennung === aboKennung && !zeile.versendet) zeile.entfallen ??= jetzt ?? true;
+      }
+    },
     kundenmailFreigeben: async (freigabe) => {
       const auftrag = zeilen.find(
         (zeile) => zeile.anlass === freigabe?.anlass && zeile.aboKennung === freigabe?.aboKennung && !zeile.freigegeben,

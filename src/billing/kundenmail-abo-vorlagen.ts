@@ -119,3 +119,47 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
     ],
   });
 }
+
+const ZAHLUNG_WORTE = {
+  de: {
+    betreff: "Deine Zahlung hat nicht geklappt",
+    vorschau: "Dein Assistent führt keine Anrufe, bis die Zahlung da ist.",
+    titel: "Deine Zahlung hat nicht geklappt.",
+    anrede: "Hallo,",
+    einleitung:
+      "wir konnten den Betrag für dein Abo nicht abbuchen. Bis die Zahlung da ist, führt dein Assistent keine Anrufe.",
+    tarif: "Tarif",
+    schluss: "Sobald die Zahlung eingeht, geht es von selbst weiter.",
+    knopf: "Zahlungsmittel prüfen",
+  },
+  en: {
+    betreff: "Your payment didn't go through",
+    vorschau: "Your assistant makes no calls until the payment arrives.",
+    titel: "Your payment didn't go through.",
+    anrede: "Hello,",
+    einleitung:
+      "we couldn't collect the amount for your subscription. Until the payment arrives, your assistant makes no calls.",
+    tarif: "Plan",
+    schluss: "As soon as the payment arrives, everything continues automatically.",
+    knopf: "Check payment method",
+  },
+} as const;
+
+export function zahlungsproblem({ sprache, planSlug }: OffeneKundenmail): Mailtext {
+  const worte = ZAHLUNG_WORTE[sprache];
+  const plan = planSlug ? findPlan(planSlug) : null;
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff,
+    vorschau: worte.vorschau,
+    titel: worte.titel,
+    bueste: "marcus",
+    inhalt: [
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
+      { art: "daten", zeilen: [[worte.tarif, plan ? `Hermes ${plan.name}` : "Hermes"]] },
+      absatz(worte.schluss),
+      { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
+    ],
+  });
+}

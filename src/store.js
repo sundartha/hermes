@@ -367,6 +367,7 @@ export const {
   aboGelesen,
   kundenmailVormerken,
   kundenmailFreigeben,
+  kundenmailVerwerfen,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
   setContractEndCleanupPending,
