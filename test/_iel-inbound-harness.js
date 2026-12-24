@@ -175,7 +175,7 @@ export function baueHarness(state) {
   const store = baueStore(state, beobachtung);
   const callFinish = makeCallFinish({
     store,
-    config: { billing: { paymentEnabled: false }, privacy: { diagnosticRetentionDays: 0 } },
+    config: { billing: { paymentEnabled: false }, privacy: {} },
     metering: {
       recordVoiceMinuteMeter: (call) => {
         beobachtung.gebucht.push(voiceMinutesOf(call));

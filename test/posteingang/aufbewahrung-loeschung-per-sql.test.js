@@ -86,9 +86,9 @@ test("Die Aufbewahrung loescht abgelaufene Benachrichtigungen, auch fremde, und 
   const alt = new Date(Date.now() - 2 * FRIST_TAGE * MS_JE_TAG).toISOString();
   await meldungEinfuegen(db, "nt_alt", alt);
   await meldungEinfuegen(db, "nt_frisch", new Date().toISOString());
-  await b.pruneOldData(0, FRIST_TAGE, FRIST_TAGE);
+  await b.pruneOldData(0, FRIST_TAGE);
   assert.deepEqual(await meldungen(db), ["nt_alt", "nt_frisch"]);
-  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
+  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
   assert.deepEqual(await meldungen(db), ["nt_frisch"]);
 });
 
@@ -100,6 +100,6 @@ test("Die Aufbewahrung loescht abgelaufene Benachrichtigungen jedes Mandanten", 
     `INSERT INTO notification (id, tenant_id, title, body, call_id, at) VALUES ('nt_fremd_alt', $1, 't', 'b', NULL, $2)`,
     [FREMDER_MANDANT, alt],
   );
-  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
+  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
   assert.deepEqual(await meldungen(db, FREMDER_MANDANT), []);
 });

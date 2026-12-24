@@ -57,7 +57,6 @@ async function wahlOhneAnrufstart() {
         outboundFrozen: false,
         paymentEnabled: false,
         multiTenant: false,
-        diagnosticRetentionDays: 0,
         ownerSelfCallEnabled: false,
         ownerSelfCallTenantIds: [],
         publicUrl: "http://127.0.0.1:1",

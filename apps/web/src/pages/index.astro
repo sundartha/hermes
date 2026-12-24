@@ -202,7 +202,7 @@ const hasVoice = (clip) => Object.hasOwn(VOICE_SCRIPT, clip);
 const sceneName = (uc) => uc.label.replace(/^[IV]+ · /, "");
 
 // Fussband: Rechtslinks EN /legal/*, in der DE-Ansicht die verbindlichen deutschen Seiten
-// (scripts/home.js tauscht href ueber data-href-de).
+// (scripts/sprachwahl.js tauscht href ueber data-href-de).
 const legalLinks = [
   { cls: "f-imp", key: "imprint", label: "Imprint", href: "/legal/imprint", hrefDe: "/impressum" },
   { cls: "f-priv", key: "privacy", label: "Privacy", href: "/legal/privacy", hrefDe: "/datenschutz" },

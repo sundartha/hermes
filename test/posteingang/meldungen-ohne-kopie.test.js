@@ -125,7 +125,7 @@ test("Aufbewahrung zaehlt die geloeschten Meldungen aus der Datenbank, auch solc
     db.query(`INSERT INTO notification (id, tenant_id, title, body, call_id, at) VALUES ($1, $2, $1, '', $3, $4)`, [id, K, callId, at]);
   await einfuegen("nt_alt", LANGE_ABGELAUFEN);
   await einfuegen("nt_neu", "2999-01-01T00:00:00.000Z");
-  const removed = await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
+  const removed = await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
   assert.equal(removed.notifications, 1);
   assert.deepEqual((await db.query(`SELECT id FROM notification`)).rows, [{ id: "nt_neu" }]);
 });

@@ -863,12 +863,10 @@ function verwaltungMethoden({ requireState, save, wache, schreibvorgaenge, runne
     transkripteAufraeumen: () => anrufe.transkripteAufraeumen(),
     async pruneOldData(
       days = config.privacy.retentionDays,
-      diagnosticDays = config.privacy.diagnosticRetentionDays,
       evidenceDays = config.privacy.evidenceRetentionDays,
     ) {
       const fristen = {
         retentionDays: days,
-        diagnosticRetentionDays: diagnosticDays,
         evidenceRetentionDays: evidenceDays,
       };
       const state = requireState();
@@ -1141,7 +1139,6 @@ function anrufAbschlussFelder(zeile) {
     billedAt: zeile.billed_at ?? null,
     callControlId: zeile.call_control_id ?? null,
     assistantId: zeile.assistant_id ?? null,
-    diagnostic: zeile.diagnostic === true,
     calleeIsOwner: zeile.callee_is_owner === true,
     callerIsOwner: zeile.caller_is_owner === true,
     inboxEntryAt: zeile.inbox_entry_at ?? null,
@@ -1247,7 +1244,6 @@ function anrufStammWerte(call, tenantId) {
 
 function anrufMandatKostenWerte(call) {
   return [
-    call.diagnostic === true,
     call.mandate ? JSON.stringify(call.mandate) : null,
     call.actualCostMicroCents ?? null,
     call.costTruedAt ?? null,
@@ -1348,7 +1344,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           briefing, constraints, caller_name, language, max_duration_s, requested_by,
           status, started_at, answered_at, ended_at, summary, objective_achieved, provider,
           context, failure_reason, billed_at,
-          call_control_id, assistant_id, diagnostic, mandate,
+          call_control_id, assistant_id, mandate,
           actual_cost_micro_cents, cost_trued_at,
           cost_trued_source, cost_truing_attempts, telnyx_conversation_id, caller_turns, result,
           consults,
@@ -1362,7 +1358,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67)
        ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );

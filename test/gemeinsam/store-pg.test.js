@@ -275,7 +275,6 @@ test("pruneOldData: Keep-Praedikate (aktiver Anruf und frisches Item bleiben, Al
     calls: 1,
     notifications: 1,
     actionItems: 1,
-    diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
   assert.ok(await store.leseCall(active.id), "aktiver Call bleibt");

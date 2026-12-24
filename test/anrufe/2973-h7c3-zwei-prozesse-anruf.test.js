@@ -81,7 +81,6 @@ async function mitZweiProzessen(t, lauf) {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
     ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
     RETENTION_DAYS: "30",
-    DIAGNOSTIC_RETENTION_DAYS: "7",
   };
   const gestartetProzesse = [];
   const starte = async () => {

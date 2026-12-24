@@ -46,5 +46,17 @@
     "file": "test/anrufe/el-fixtures-echte-antworten.test.js",
     "test": "[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Charakter): beide Detektoren still, Zaehlfeld 0",
     "seit": "2026-09-03"
+  },
+  {
+    "id": "E9-1",
+    "file": "test/gemeinsam/openai-e9-rechtstexte.test.js",
+    "test": "[abgenommen E9-1] Impressum und AGB tragen keine [OFFEN]-Marke mehr",
+    "seit": "2026-12-24"
+  },
+  {
+    "id": "E9-2",
+    "file": "test/gemeinsam/openai-e9-rechtstexte.test.js",
+    "test": "[abgenommen E9-2] Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr",
+    "seit": "2026-12-24"
   }
 ]

@@ -1888,9 +1888,6 @@
           "language": {
             "type": "string",
             "minLength": 1
-          },
-          "diagnostic": {
-            "type": "boolean"
           }
         }
       },
@@ -2508,6 +2505,12 @@
       "art": "bruch",
       "begruendung": "#8786: das wirkungslose Eingabefeld mandate.on_out_of_scope von place_call entfaellt; die Texte von decide_freely und place_call sagen, was am Telefon geschieht. Aeltere Aufrufer, die das Feld noch schicken, werden weiter bedient. Noch nichts veroeffentlicht.",
       "stand_sha256": "12ecf4365cbd5e700473b0dda02b2e7cb318bd821e85a56eb300c71b14734b2b"
+    },
+    {
+      "datum": "2026-12-24",
+      "art": "bruch",
+      "begruendung": "#8555: das Eingabefeld diagnostic von place_call entfaellt; Transkripte von Anrufen an die eigene Nummer werden nicht mehr laenger aufbewahrt. Noch nichts veroeffentlicht.",
+      "stand_sha256": "7a8eccb23da805a8aa252a614dc6c198dbc59bc332328d78cf34e11c0dae4204"
     }
   ]
 }

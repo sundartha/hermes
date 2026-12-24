@@ -38,7 +38,6 @@ const config = ({ tenant, maxCallsPerHour }) =>
     perTargetWindowMs: STUNDE_MS,
     perTargetCallCap: GRENZE_HOCH,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     publicUrl: "http://127.0.0.1:1",

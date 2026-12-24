@@ -66,7 +66,7 @@ test("Fristen: abgelaufene beendete Anrufe aller Mandanten verschwinden aus der 
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "aktiv_alt", status: "active", endedAt: vorTagen(40) });
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_ende" });
 
-  const removed = await store.pruneOldData(30, 7, 7);
+  const removed = await store.pruneOldData(30, 7);
   await store.drainFlushes();
 
   assert.equal(removed.calls, 2);
@@ -78,28 +78,23 @@ test("Fristen: abgelaufene beendete Anrufe aller Mandanten verschwinden aus der 
 test("Fristen: Frist 0 loescht keine Anrufe", async () => {
   const { store, db } = await aufbau();
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "alt", endedAt: vorTagen(400) });
-  const removed = await store.pruneOldData(0, 7, 7);
+  const removed = await store.pruneOldData(0, 7);
   assert.equal(removed.calls, 0);
   assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["alt"]);
 });
 
-test("Fristen: Diagnose-Transkripte abgelaufener Diagnose-Anrufe werden geloescht, der Anruf und andere Transkripte bleiben", async () => {
+test("#8555 K6.3 Fristen: der Lauf hat keinen Teil fuer Diagnose-Transkripte, ein alter Anruf mit gesetzter Spalte diagnostic wird wie jeder andere behandelt", async () => {
   const { store, db } = await aufbau();
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "diag_alt", diagnostic: true, endedAt: vorTagen(10), texte: ["x", "y"] });
-  await anrufEinfuegen(db, { tenantId: FREMD, id: "diag_fremd", diagnostic: true, endedAt: vorTagen(10), texte: ["z"] });
-  await anrufEinfuegen(db, { tenantId: KUNDE, id: "diag_frisch", diagnostic: true, endedAt: vorTagen(2), texte: ["f"] });
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "normal", endedAt: vorTagen(10), texte: ["n"] });
-  await anrufEinfuegen(db, { tenantId: KUNDE, id: "diag_leer", diagnostic: true, endedAt: vorTagen(10) });
 
-  const removed = await store.pruneOldData(30, 7, 0);
+  const removed = await store.pruneOldData(30, 0);
   await store.drainFlushes();
 
-  assert.equal(removed.diagnosticTranscripts, 2);
-  assert.equal(removed.calls, 0);
-  assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["diag_alt", "diag_frisch", "diag_leer", "normal"]);
-  const rest = await zeilen(db, KUNDE, `SELECT call_id FROM transcript_segment ORDER BY call_id`);
-  assert.deepEqual(rest.map((zeile) => zeile.call_id), ["diag_frisch", "normal"]);
-  assert.equal((await zeilen(db, FREMD, `SELECT 1 FROM transcript_segment`)).length, 0);
+  assert.deepEqual(removed, { calls: 0, notifications: 0, actionItems: 0, resultEvidence: 0 }, "der Lauf meldet keinen Teil fuer Diagnose-Transkripte");
+  assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["diag_alt", "normal"]);
+  const rest = await zeilen(db, KUNDE, `SELECT call_id FROM transcript_segment ORDER BY call_id, text`);
+  assert.deepEqual(rest.map((zeile) => zeile.call_id), ["diag_alt", "diag_alt", "normal"], "die Aufbewahrung loescht kein Transkript nach einer Diagnose-Frist");
 });
 
 test("Fristen: Ergebnis-Belege abgelaufener Anrufe fallen weg, die uebrige Karte bleibt", async () => {
@@ -111,7 +106,7 @@ test("Fristen: Ergebnis-Belege abgelaufener Anrufe fallen weg, die uebrige Karte
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_beleg", endedAt: vorTagen(10), result: { outcome: "nein" } });
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_karte", endedAt: vorTagen(10) });
 
-  const removed = await store.pruneOldData(0, 0, 7);
+  const removed = await store.pruneOldData(0, 7);
   await store.drainFlushes();
 
   assert.equal(removed.resultEvidence, 2);
@@ -132,7 +127,7 @@ test("Fristen: ein Datenbankfehler wirft und gilt nicht als nichts zu loeschen",
   });
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "alt", endedAt: vorTagen(40) });
   kaputt = true;
-  await assert.rejects(() => store.pruneOldData(30, 7, 7), /Datenbank weg/);
+  await assert.rejects(() => store.pruneOldData(30, 7), /Datenbank weg/);
   kaputt = false;
   assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["alt"]);
 });
@@ -146,20 +141,18 @@ test("Fristen: Anrufe im eigenen Spiegel verschwinden mit, Benachrichtigungen we
   await setzeKontext(db, KUNDE);
   await db.query(`UPDATE call SET ended_at = $1 WHERE id = $2`, [vorTagen(40), call.id]);
 
-  const removed = await store.pruneOldData(30, 7, 7);
+  const removed = await store.pruneOldData(30, 7);
 
   assert.equal(removed.calls, 1);
   assert.equal(await store.leseCall(call.id), null);
 });
 
-test("Fristen: Frist 0 oder negativ gilt ab jetzt, auch fuer Diagnose-Transkripte von vor einer Stunde", async () => {
+test("Fristen: Frist 0 oder negativ gilt fuer Belege ab jetzt, auch fuer Belege von vor einer Stunde", async () => {
   const { store, db } = await aufbau();
   const vorEinerStunde = new Date(Date.now() - 3600 * 1000).toISOString();
-  await anrufEinfuegen(db, { tenantId: KUNDE, id: "diag", diagnostic: true, endedAt: vorEinerStunde, texte: ["x"] });
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "beleg", endedAt: vorEinerStunde, result: { evidence: [] } });
 
-  const removed = await store.pruneOldData(0, -3, -3);
+  const removed = await store.pruneOldData(0, -3);
 
-  assert.equal(removed.diagnosticTranscripts, 1);
   assert.equal(removed.resultEvidence, 1);
 });
