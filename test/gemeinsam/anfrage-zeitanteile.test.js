@@ -162,20 +162,20 @@ test("Ohne solche Aufrufe fehlen beide Felder", async () => {
 test("Gleichzeitige Anfragen zaehlen nur ihre eigenen Aufrufe", async () => {
   const { zeilen, anfrage } = aufbau();
   const telnyx = anbieter(70);
-  let anbieterFertig;
-  const anbieterGelaufen = new Promise((fertig) => {
-    anbieterFertig = fertig;
-  });
+  const gespeichert = Promise.withResolvers();
+  const anbieterGelaufen = Promise.withResolvers();
   await Promise.all([
     anfrage(async () => {
+      await gespeichert.promise;
       await telnyx.sendSms();
-      anbieterFertig();
+      anbieterGelaufen.resolve();
       schritt(LANGSAM_MS);
     }),
     anfrage(
       async () => {
         await speichern(0);
-        await anbieterGelaufen;
+        gespeichert.resolve();
+        await anbieterGelaufen.promise;
         schritt(LANGSAM_MS);
       },
       { originalUrl: "/y" },
