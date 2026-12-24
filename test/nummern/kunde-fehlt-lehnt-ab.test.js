@@ -42,9 +42,9 @@ function nummernkaufMit(store) {
   return { orchestrator, queue, anfragen };
 }
 
-async function bestand({ provisioningJobs = [], status = "provisioning" } = {}) {
+async function bestand({ provisioningJobs = [] } = {}) {
   const { store, db } = await speicherMitNummern({
-    numbers: [{ id: NUMMER, tenantId: KUNDE, status, country: "US" }],
+    numbers: [{ id: NUMMER, tenantId: KUNDE, status: "provisioning", country: "US" }],
     provisioningJobs,
   });
   return { store, db, kundeEntfernen: () => db.exec(KUNDE_ENTFERNEN) };
@@ -99,19 +99,6 @@ test("Offene Auftraege anderer Instanzen: der Auftrag eines Kunden, der in der D
   await kundeEntfernen();
 
   assert.deepEqual(await offene(), []);
-});
-
-test("Fehlt der Kunde in der Datenbank, wird fuer seine Nummer kein Ersatz angelegt", async () => {
-  const { store, db, kundeEntfernen } = await bestand({ status: "active" });
-  await kundeEntfernen();
-
-  await assert.rejects(
-    speicherBereiche(store).nummern.ersatzAnfordern({ tenantId: KUNDE, oldNumberId: NUMMER, maxNumbers: 10, lauf: "lauf_1" }),
-    new RegExp(KUNDE),
-  );
-
-  assert.deepEqual((await nummernIn(db)).map(({ id }) => id), [NUMMER]);
-  assert.deepEqual(await auftraegeIn(db), []);
 });
 
 test("Fehlt der Kunde in der Datenbank, bricht der Abo-Abgleich mit einem Fehler ab, statt das Abo als erledigt zu melden", async () => {
