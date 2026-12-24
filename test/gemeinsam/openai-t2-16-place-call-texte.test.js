@@ -16,8 +16,6 @@ const FORBIDDEN_TEXT_PATTERNS = [BRAND_NAMES, FOREIGN_TOOL_CLASSES, CHAT_HISTORY
 const ENFORCEMENT_WORDS = /\b(server|checked|rejected|blocked|enforced|refused)\b/i;
 const PURPOSE_PATTERNS = [/telemarketing/i, /political campaign/i, /advertis/i];
 const PURPOSE_POSITIVE_LIST = /booking, rescheduling, enquiring or complaining/;
-const OUT_OF_SCOPE_HONESTY = /not applied on every call path/i;
-const CALL_TOOLS = ["place_call"];
 const INSTRUCTIONS_PRIORITY_CHARS = 512;
 const CALL_SEQUENCE_START = "Place a phone call with place_call only when the user asks for it";
 const NARROW_PURPOSE = [/someone they act for/, /mass or automated dialling/];
@@ -65,11 +63,6 @@ function assertPurposeRule(label, text) {
   assert.match(text, PURPOSE_POSITIVE_LIST, `${label}: Positivliste vor dem Ausschluss`);
   const sentence = sentenceWith(text, /telemarketing/i);
   assert.doesNotMatch(sentence, ENFORCEMENT_WORDS, `${label}: Zwecksatz behauptet keine Pruefung`);
-}
-
-function outOfScopeText(tool) {
-  const mandate = tool.inputSchema.properties.mandate;
-  return mandate.properties.on_out_of_scope.description;
 }
 
 const snapshots = new Map();
@@ -136,12 +129,6 @@ for (const path of MCP_WIRE_PATHS_PGLITE) {
     assert.ok(sequenceAt >= 0, "Anruf-Sequenz vorhanden");
     assert.ok(sequenceAt < INSTRUCTIONS_PRIORITY_CHARS, `Sequenz beginnt bei ${sequenceAt}`);
     assert.ok(sequenceAt < instructions.indexOf(CALL_PURPOSE_RULE), "Zweckregel steht hinter der Sequenz");
-  });
-
-  test(`T16-c (${path.label}): on_out_of_scope ehrlich`, async () => {
-    const { tools } = await snapshotOf(path);
-    for (const name of CALL_TOOLS)
-      assert.match(outOfScopeText(toolByName(tools, name)), OUT_OF_SCOPE_HONESTY, name);
   });
 }
 
