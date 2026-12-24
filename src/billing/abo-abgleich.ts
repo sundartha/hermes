@@ -6,6 +6,8 @@ import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
+import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
+import { MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
@@ -40,6 +42,7 @@ type Store = {
   ensureTenant: (tenant: string) => Promise<boolean>;
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
+  kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
   drainFlushes?: (() => Promise<unknown>) | undefined;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
@@ -174,6 +177,21 @@ async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten):
   }
 }
 
+async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+  if (!zustand.aboKennung) return;
+  const jetzt = jetztDatum();
+  await deps.store.kundenmailVormerken({
+    anlass: "vertrag",
+    tenantId: tenant,
+    aboKennung: zustand.aboKennung,
+    sprache: zustand.sprache,
+    planSlug: zustand.planSlug,
+    vertragsschlussAt: zustand.abgeschlossenAm == null ? jetzt : new Date(zustand.abgeschlossenAm * MS_PER_SECOND),
+    freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
+    jetzt,
+  });
+}
+
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { deps } = auftrag;
   const davor = gelesen.abo;
@@ -181,6 +199,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
   const neuVorgemerkt = zustand.kuendigungVorgemerkt && !warVorgemerkt;
   if (neuVorgemerkt) await kuendigungVormerken(auftrag, zustand.sprache);
+  if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
   await kopieSchreiben(auftrag, zustand);
   if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);

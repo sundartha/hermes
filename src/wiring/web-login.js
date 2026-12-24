@@ -14,7 +14,7 @@ import { makeAuditStore } from "../audit-store.js";
 import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
-import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
+import { makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
@@ -27,6 +27,7 @@ import {
   runStuendlicherAbgleich,
   runCancellationMailSweep,
   mountWiderruf,
+  kundenmailLauf,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
@@ -87,6 +88,12 @@ function scheduleWiderruf(zeitplan, nachlauf) {
   return scheduleSweep(zeitplan, { name: "widerruf", logTag: "[widerruf]", intervalMs: WIDERRUF_INTERVAL_MS }, nachlauf);
 }
 
+const KUNDENMAIL_INTERVAL_MS = MS_PER_MINUTE;
+
+function scheduleKundenmail(zeitplan, dienste) {
+  return scheduleSweep(zeitplan, { name: "kundenmail", logTag: "[kundenmail]", intervalMs: KUNDENMAIL_INTERVAL_MS }, () => kundenmailLauf(dienste));
+}
+
 const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleKontoLoeschen(zeitplan, deps) {
@@ -137,6 +144,7 @@ function loginBremseMiddleware(portalRunner, config) {
 async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleWiderruf(zeitplan, widerrufNachlauf);
+  await scheduleKundenmail(zeitplan, { ablage: makeKundenmailAblage(portalRunner), mailer, accounts });
   await scheduleContractEndCleanup(zeitplan, {
     store,
     numberProvisioner: telnyxProvisioner,

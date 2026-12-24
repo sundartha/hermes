@@ -2,7 +2,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { anrufProfil, ANTEILE, ART_STRESS, waehleArt, wechselPlan } from "./arten.mjs";
+import { anrufProfil, ANTEILE, ART_STRESS, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { bewerteGrenzen, pruefeGrenzwerte } from "./grenzen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
@@ -28,7 +28,6 @@ const KURZLAUF_STUFE = 0;
 const CPU_TAKT_MS = 10_000;
 const CPU_FRIST_MS = 5000;
 const INSTANZ_ABFRAGEN = 20;
-const INSTANZEN_MINDESTENS = 2;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
   ersatzZugang: "STAGING_ERSATZ_ZUGANG",
@@ -75,9 +74,13 @@ export async function pruefeTelefonie({ abfrage, basis, statusToken }) {
   return antwort;
 }
 
-async function leseGrenzwerte(statusAntwort) {
-  const koerper = await statusAntwort.json().catch(() => undefined);
-  return pruefeGrenzwerte(koerper?.grenzen);
+async function leseStatus(statusAntwort, { grenzen }) {
+  if (!grenzen) return undefined;
+  try {
+    return await statusAntwort.json();
+  } catch {
+    return abbruch("statusroute_nicht_lesbar");
+  }
 }
 
 async function pruefeZweiInstanzen({ abfrage, basis }) {
@@ -88,6 +91,13 @@ async function pruefeZweiInstanzen({ abfrage, basis }) {
     if (instanz) gesehen.add(instanz);
   }
   if (gesehen.size < INSTANZEN_MINDESTENS) abbruch("zweite_instanz_fehlt");
+}
+
+async function pruefeGrenzVoraussetzungen({ abfrage, basis, status, ersatzStatus }) {
+  pruefeErsatzOhneFehler(ersatzStatus);
+  const grenzwerte = pruefeGrenzwerte(status?.grenzen);
+  await pruefeZweiInstanzen({ abfrage, basis });
+  return grenzwerte;
 }
 
 export async function pruefeErsatzStatus({ abfrage, ersatz }) {
@@ -170,12 +180,11 @@ export async function fuehreStagingLastlaufAus({
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
     const statusAntwort = await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
+    const status = await leseStatus(statusAntwort, anrufProfil(art));
     const ersatzStatus = await pruefeErsatzStatus({ abfrage, ersatz });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
-    if (konfiguration.grenzen) pruefeErsatzOhneFehler(ersatzStatus);
-    const grenzwerte = konfiguration.grenzen ? await leseGrenzwerte(statusAntwort) : undefined;
-    if (konfiguration.grenzen) await pruefeZweiInstanzen({ abfrage, basis });
+    const grenzwerte = konfiguration.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status, ersatzStatus }) : undefined;
     if (konfiguration.gespraechMs !== undefined || konfiguration.grenzen) await pruefeErsatzDauerWeg({ abfrage, ersatz });
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
@@ -183,7 +192,7 @@ export async function fuehreStagingLastlaufAus({
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
-    const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
+    const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
     if (plan !== undefined) {
       const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
       return bewerteAusfall(ergebnis, konfiguration, wechsel);
