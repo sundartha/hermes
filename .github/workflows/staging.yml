@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       art:
-        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last, spitze, dauer, stress, ausfall; Rate, Dauer und Stufen stehen in scripts/last/arten.mjs)
+        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last, spitze, dauer, stress, ausfall, grenzen; Rate, Dauer und Stufen stehen in scripts/last/arten.mjs)
         type: choice
         default: kurz
         options:
@@ -22,6 +22,7 @@ on:
           - dauer
           - stress
           - ausfall
+          - grenzen
       alarmprobe:
         description: Nur eine Probemeldung nach Slack senden, ohne Staging-Deploy, Probe und Lastlauf (kein echter Fehler)
         type: boolean
@@ -177,7 +178,7 @@ jobs:
     name: Lastlauf gegen Staging
     if: github.event_name == 'workflow_dispatch' && inputs.lastlauf && !inputs.alarmprobe
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.art == 'dauer' && 140 || inputs.art == 'stress' && 180 || inputs.art == 'last' && 45 || inputs.art == 'spitze' && 30 || inputs.art == 'ausfall' && 60 || 15 }}
+    timeout-minutes: ${{ inputs.art == 'dauer' && 140 || inputs.art == 'stress' && 180 || inputs.art == 'last' && 45 || inputs.art == 'spitze' && 30 || inputs.art == 'ausfall' && 60 || inputs.art == 'grenzen' && 45 || 15 }}
     concurrency:
       group: staging-belegt
       queue: max
