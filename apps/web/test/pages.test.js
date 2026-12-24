@@ -17,6 +17,7 @@ import { CANCEL_URL, LOGIN_URL } from "../src/lib/routes.js";
 import { homeHref } from "../src/lib/home-anchors.js";
 import { HOME_GERMAN } from "../src/lib/home-german.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
+import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST_DIR = join(WEB_ROOT, "dist-test");
@@ -282,6 +283,38 @@ test("EN-Rechtsseiten tragen noindex + Vorrangklausel, DE-Rechtsseiten kein noin
   }
 });
 
+const EN_LEGAL_PAGES = ["legal/terms/index.html", "legal/privacy/index.html", "legal/imprint/index.html"];
+
+for (const page of [...LEGAL_PAGES, ...EN_LEGAL_PAGES]) {
+  test(`Rechtstexte: /${page.replace("/index.html", "")} zeigt keinen Entwurfsvermerk ([OFFEN], [OPEN], "Dieser Entwurf") und nennt die Gesellschaft nicht "in Gründung"`, () => {
+    const text = pageDocument(page).body.textContent.replace(/\s+/g, " ");
+    assert.ok(text.includes("Sundartha UG (haftungsbeschränkt)"), "Testaufbau: der Rechtstext steht auf der Seite");
+    assert.deepEqual(entwurfsvermerkeIn(text), []);
+  });
+}
+
+for (const { page, heading, court } of [
+  { page: "impressum/index.html", heading: "Handelsregister", court: /Amtsgericht Neuss/ },
+  { page: "legal/imprint/index.html", heading: "Commercial register", court: /Amtsgericht\)? of Neuss/ },
+]) {
+  test(`Impressum: /${page.replace("/index.html", "")} nennt unter "${heading}" das Amtsgericht Neuss und HRB 25796`, () => {
+    const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+    assert.ok(title, `Abschnitt "${heading}" fehlt`);
+    const text = title.parentElement.textContent;
+    assert.match(text, court);
+    assert.match(text, /HRB 25796\b/);
+  });
+}
+
+test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
+  const blocks = [...pageDocument("agb/index.html").querySelectorAll("main h2, main p")];
+  const last = blocks.findLastIndex((node) => node.tagName === "H2");
+  assert.equal(blocks[last]?.textContent.trim(), "Schlussbestimmungen");
+  const after = blocks.slice(last + 1).map((node) => node.textContent.trim());
+  assert.equal(after.length, 1, `nach der Überschrift steht nur ihr eigener Text, gefunden: ${JSON.stringify(after)}`);
+  assert.ok(after[0], "der Abschnitt hat einen Text");
+});
+
 const PUBLIC_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES];
 
 test("Cookie-Einwilligung: Banner + Wiederoeffnen-Link + viewport-fit auf jeder oeffentlichen Seite", () => {
@@ -440,7 +473,7 @@ const CLAUDE_USER_BUTTONS = {
   Abschluss: ".close .cbtns",
 };
 
-function homeDocument() {
+function pageDocument(page) {
   const window = new Window({
     settings: {
       disableJavaScriptEvaluation: true,
@@ -448,8 +481,10 @@ function homeDocument() {
       disableCSSFileLoading: true,
     },
   });
-  return new window.DOMParser().parseFromString(readDist("index.html"), "text/html");
+  return new window.DOMParser().parseFromString(readDist(page), "text/html");
 }
+
+const homeDocument = () => pageDocument("index.html");
 
 function assertExternalClaudeLink(link, href, where) {
   assert.ok(link, `${where}: Link fehlt`);
