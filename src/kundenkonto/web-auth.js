@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { tenantIdForSubject, TENANT_STATUS } from "../begriffe/mandant.ts";
+import { isKnownPlanSlug } from "../begriffe/plans.ts";
 import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
@@ -21,11 +22,22 @@ const RETRY_PARAM = "retry";
 const STATE_RETRY_MARKER = "~retry";
 const markRetryState = (token) => token + STATE_RETRY_MARKER;
 const isRetryState = (state) => String(state ?? "").endsWith(STATE_RETRY_MARKER);
-const SESSION_EXPIRED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const STATE_TRENNER = "~";
+const bekannterTarif = (wert) => (isKnownPlanSlug(wert) ? wert : null);
+const stateMitTarif = (token, tarif) => (tarif ? `${token}${STATE_TRENNER}${tarif}` : token);
+const TARIF_IM_STATE = z
+  .string()
+  .transform((state) => state.split(STATE_TRENNER).find(isKnownPlanSlug) ?? null)
+  .catch(null);
+function anmeldePfad(tarif, { neustart = false } = {}) {
+  const abfrage = new URLSearchParams({ ...(tarif && { tarif }), ...(neustart && { [RETRY_PARAM]: "1" }) }).toString();
+  return abfrage ? `${LOGIN_ROUTE}?${abfrage}` : LOGIN_ROUTE;
+}
+const sessionExpiredPage = (anmeldeLink) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Session expired</title></head><body>
 <h1>Session expired</h1>
 <p>Your sign-in session has expired, or your browser is blocking cookies. Please allow cookies for this site and sign in again.</p>
-<p><a href="${LOGIN_ROUTE}">Sign in again</a></p>
+<p><a href="${anmeldeLink}">Sign in again</a></p>
 </body></html>`;
 
 const ERROR_CSRF_STATE_INVALID = "csrf_state_invalid";
@@ -75,7 +87,7 @@ function readCookie(req, name) {
   return null;
 }
 
-function cookieAttrs(name, value, maxAge) {
+export function cookieAttrs(name, value, maxAge) {
   const encoded = encodeURIComponent(value ?? "");
   const age = value === null ? 0 : maxAge;
   return `${name}=${encoded}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${age}`;
@@ -107,14 +119,16 @@ function rejectCsrf(res) {
 }
 
 function recoverLogin(req, res) {
-  if (isRetryState(req.query.state)) return res.status(HTTP_OK).send(SESSION_EXPIRED_PAGE);
-  return res.redirect(HTTP_FOUND, `${LOGIN_ROUTE}?${RETRY_PARAM}=1`);
+  const tarif = TARIF_IM_STATE.parse(req.query.state);
+  if (isRetryState(req.query.state)) return res.status(HTTP_OK).send(sessionExpiredPage(anmeldePfad(tarif)));
+  return res.redirect(HTTP_FOUND, anmeldePfad(tarif, { neustart: true }));
 }
 
 export function makeWebAuthRoutes(deps) {
-  const { secret, redirectUri, ttlSeconds, oidc, accounts, sessions, audit } = deps;
+  const { secret, redirectUri, ttlSeconds, oidc, accounts, sessions, audit, bezahlPfad } = deps;
   const postLoginPath = deps.postLoginPath || "/";
   const postLogoutUrl = deps.postLogoutUrl;
+  const zielNachAnmeldung = (tarif) => (tarif && bezahlPfad ? bezahlPfad(tarif) : postLoginPath);
   const ensureTenant = deps.ensureTenant || (async () => {});
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
@@ -135,7 +149,8 @@ export function makeWebAuthRoutes(deps) {
   router.get(LOGIN_ROUTE, begrenzer, async (req, res) => {
     const { verifier, challenge } = makePkce();
     const stateToken = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
-    const state = req.query[RETRY_PARAM] === "1" ? markRetryState(stateToken) : stateToken;
+    const gewaehlt = stateMitTarif(stateToken, bekannterTarif(req.query.tarif));
+    const state = req.query[RETRY_PARAM] === "1" ? markRetryState(gewaehlt) : gewaehlt;
     const nonce = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
     setCookies(res, [
       ["pkce_verifier", signValue(verifier, secret), loginCookieTtlSeconds],
@@ -184,7 +199,7 @@ export function makeWebAuthRoutes(deps) {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
 
       await audit.record({ actorSub: claims.sub, tenantId, action: "login" });
-      res.redirect(HTTP_FOUND, postLoginPath);
+      res.redirect(HTTP_FOUND, zielNachAnmeldung(TARIF_IM_STATE.parse(stateFromCookie)));
     } catch {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_UNAUTHORIZED).send(ERROR_LOGIN_FAILED);

@@ -14,6 +14,10 @@ export const CHECKOUT_RETURN = Object.freeze({
   SUB_FAILED: `${APP_PATH}?sub=failed`,
 });
 
+export function bezahlseitenPfad(tarif) {
+  return `${APP_PATH}/bezahlen?${new URLSearchParams({ tarif })}`;
+}
+
 export function subscriptionReturnPath(result) {
   const succeeded = result.ok || result.reason === "already_subscribed";
   return succeeded ? CHECKOUT_RETURN.SUB_OK : CHECKOUT_RETURN.SUB_FAILED;

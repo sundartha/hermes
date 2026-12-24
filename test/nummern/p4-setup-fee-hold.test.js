@@ -18,8 +18,7 @@ test("createSubscriptionCheckoutSession traegt payment_method_collection=always 
         customerId: "cus_1",
         priceId: "price_starter",
         planSlug: "starter",
-        successUrl: "https://agent.test/ok",
-        cancelUrl: "https://agent.test/no",
+        oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
       }),
   );
   assert.equal(captured.opts.body.get("payment_method_collection"), "always");
