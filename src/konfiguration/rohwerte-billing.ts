@@ -39,9 +39,6 @@ interface BillingEnv {
   STRIPE_SECRET_KEY?: string | undefined;
   STRIPE_STARTER_PRICE_ID?: string | undefined;
   STRIPE_WEBHOOK_SECRET?: string | undefined;
-  TTS_CHARACTER_QUOTA?: string | undefined;
-  TTS_CHARACTER_QUOTA_WARN_PERCENT?: string | undefined;
-  TTS_QUOTA_CYCLE_ANCHOR_DAY?: string | undefined;
 }
 
 type Helfer<K extends keyof ReturnType<typeof umgebungMit>> = Pick<ReturnType<typeof umgebungMit>, K>;
@@ -145,25 +142,11 @@ function alarmRohwerte(
   };
 }
 
-function kontingentRohwerte(
+function preisRohwerte(
   env: BillingEnv,
   { numEnv }: Helfer<"numEnv">,
 ) {
   return {
-    ttsCharacterQuota: numEnv("TTS_CHARACTER_QUOTA", env.TTS_CHARACTER_QUOTA, {
-      fallback: 39981,
-      min: 1,
-    }),
-    ttsCharacterQuotaWarnPercent: numEnv(
-      "TTS_CHARACTER_QUOTA_WARN_PERCENT",
-      env.TTS_CHARACTER_QUOTA_WARN_PERCENT,
-      { fallback: 75, min: 0, max: 100 },
-    ),
-    ttsQuotaCycleAnchorDay: numEnv("TTS_QUOTA_CYCLE_ANCHOR_DAY", env.TTS_QUOTA_CYCLE_ANCHOR_DAY, {
-      fallback: 3,
-      min: 1,
-      max: 28,
-    }),
     platformFixedCostUsdCentsPerMonth: numEnv(
       "PLATFORM_FIXED_COST_CENTS_PER_MONTH",
       env.PLATFORM_FIXED_COST_CENTS_PER_MONTH,
@@ -201,12 +184,12 @@ export function rohwerteBilling(
   ReturnType<typeof abgleichRohwerte> &
   ReturnType<typeof meldewegRohwerte> &
   ReturnType<typeof alarmRohwerte> &
-  ReturnType<typeof kontingentRohwerte> {
+  ReturnType<typeof preisRohwerte> {
   return {
     ...zahlungsRohwerte(env, umgebung),
     ...abgleichRohwerte(env, umgebung),
     ...meldewegRohwerte(env),
     ...alarmRohwerte(env, umgebung),
-    ...kontingentRohwerte(env, umgebung),
+    ...preisRohwerte(env, umgebung),
   };
 }

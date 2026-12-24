@@ -43,7 +43,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "tenantNumbersForErase",
   "tenantsOf",
   "tokenCostMicroCents",
-  "ttsQuotaExhausted",
   "zustellbareKlingelAntwort",
 ];
 

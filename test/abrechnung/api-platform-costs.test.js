@@ -6,8 +6,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { platformTtsUsageView, makeDefaultState } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store.js";
+import { makeDefaultState } from "../../src/store/state-ops.js";
 import { countActiveNumbers } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -19,16 +18,11 @@ const NUMBER_MONTHLY_COST_CENTS = 92;
 const PLATFORM_FIXED_COST_USD_CENTS = 600;
 const ELEVENLABS_EUR_CENTS = 552;
 const PROVIDER_TO_BUCKET_RATE_MICRO = 920000;
-const TTS_CHARACTER_QUOTA = 39981;
-const TTS_WARN_PERCENT = 0;
 
 const PLATFORM_COSTS_CONFIG = withConfigNamespaces({
   numberMonthlyCostCents: NUMBER_MONTHLY_COST_CENTS,
   platformFixedCostUsdCentsPerMonth: PLATFORM_FIXED_COST_USD_CENTS,
   providerToBucketRateMicro: PROVIDER_TO_BUCKET_RATE_MICRO,
-  ttsCharacterQuota: TTS_CHARACTER_QUOTA,
-  ttsCharacterQuotaWarnPercent: TTS_WARN_PERCENT,
-  ttsQuotaCycleAnchorDay: 1,
 });
 
 const PII_PHONE = "+4915155599999";
@@ -41,7 +35,6 @@ async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG) {
       config,
       store: {
         load: () => state,
-        platformTtsUsageView: (nowIso) => platformTtsUsageView(state, PLATFORM_COSTS_CONFIG.billing, nowIso),
         alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
       },
       audit: () => {},
@@ -67,23 +60,20 @@ function number(id, e164, tenantId, status) {
 
 const ACTIVE_COUNT = 3;
 function mixedSeed() {
-  return {
-    ...seedState({
-      tenants: [
-        { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" },
-        { id: "kunde-1", status: "active", ownerName: "Kunde Eins" },
-        { id: PII_TENANT, status: "active", ownerName: "Kunde Zwei" },
-      ],
-      numbers: [
-        number("num_owner", "+15005550006", BOOTSTRAP_TENANT_ID, NUMBER_STATUS.ACTIVE),
-        number("num_k1", "+4930111", "kunde-1", NUMBER_STATUS.ACTIVE),
-        number("num_k2", PII_PHONE, PII_TENANT, NUMBER_STATUS.ACTIVE),
-        number("num_prov", "+4930222", "kunde-1", NUMBER_STATUS.PROVISIONING),
-        number("num_rel", "+4930333", "kunde-1", NUMBER_STATUS.RELEASED),
-      ],
-    }),
-    platformTtsUsage: emptyPlatformTtsUsage(),
-  };
+  return seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" },
+      { id: "kunde-1", status: "active", ownerName: "Kunde Eins" },
+      { id: PII_TENANT, status: "active", ownerName: "Kunde Zwei" },
+    ],
+    numbers: [
+      number("num_owner", "+15005550006", BOOTSTRAP_TENANT_ID, NUMBER_STATUS.ACTIVE),
+      number("num_k1", "+4930111", "kunde-1", NUMBER_STATUS.ACTIVE),
+      number("num_k2", PII_PHONE, PII_TENANT, NUMBER_STATUS.ACTIVE),
+      number("num_prov", "+4930222", "kunde-1", NUMBER_STATUS.PROVISIONING),
+      number("num_rel", "+4930333", "kunde-1", NUMBER_STATUS.RELEASED),
+    ],
+  });
 }
 
 test("GET /api/billing/platform-costs: Form, Arithmetik und ACTIVE-Filter", async () => {
@@ -110,10 +100,7 @@ test("GET /api/billing/platform-costs: Form, Arithmetik und ACTIVE-Filter", asyn
     );
     assert.ok(Number.isInteger(body.fixedCostCentsPerMonth), "Ganzzahl-Cent, kein Float");
 
-    assert.equal(body.ttsQuota.characters, 0, "frischer Store: noch keine Zeichen verbucht");
-    assert.equal(body.ttsQuota.quota, TTS_CHARACTER_QUOTA);
-    assert.equal(body.ttsQuota.warnPercent, TTS_WARN_PERCENT);
-    assert.equal(typeof body.ttsQuota.cycleKey, "string", "Zyklus-Schluessel ist gestempelt");
+    assert.equal("ttsQuota" in body, false, "eine gemeinsame Zeichengrenze gibt es nicht mehr, also zeigt die Antwort auch keine");
   } finally {
     await app.close();
   }

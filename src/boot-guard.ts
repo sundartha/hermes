@@ -311,8 +311,9 @@ export function latentCostPathFindings({
         "ELEVENLABS_PLAY_TTS_ENABLED=true - die von diesem Pfad selbst synthetisierten " +
         "Zeichen erzeugen KEINEN Telnyx-Beleg und erreichen deshalb weder den Stripe-Ledger " +
         "noch die Gate-Achse (der Ist-Abgleich sieht nur, was der Provider abrechnet). " +
-        "Gedeckt sind nur die ElevenLabs-Monatsgebuehr als Fixkosten-ANZEIGE " +
-        "(PLATFORM_FIXED_COST_CENTS_PER_MONTH) und der Zeichenzaehler TTS_CHARACTER_QUOTA. " +
+        "Gedeckt ist nur die ElevenLabs-Monatsgebuehr als Fixkosten-ANZEIGE " +
+        "(PLATFORM_FIXED_COST_CENTS_PER_MONTH); die Zeichen werden in " +
+        "platform_tts_usage.kostenstelle_zeichen gezaehlt. " +
         "Handlung: ELEVENLABS_PLAY_TTS_ENABLED=false lassen, bis entschieden ist, wie diese " +
         "Monatsgebuehr auf Anrufe umgelegt wird (Preisfrage, tasks/kv-p7-tts-klaerung.md).",
     });

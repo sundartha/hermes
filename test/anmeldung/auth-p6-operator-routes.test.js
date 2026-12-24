@@ -6,8 +6,7 @@ import { SESSION_COOKIE_NAME, webAuth, adminOnly, makeAccounts, makeSessions, si
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState, registerTenant, tenantActiveSubscriber, platformTtsUsageView } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store.js";
+import { makeDefaultState, registerTenant, tenantActiveSubscriber } from "../../src/store/state-ops.js";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -33,9 +32,6 @@ const OPERATOR_CONFIG = withConfigNamespaces({
   defaultTenantBudgetCents: 0,
   numberMonthlyCostCents: 92,
   platformFixedCostUsdCentsPerMonth: 600,
-  ttsCharacterQuota: 39981,
-  ttsCharacterQuotaWarnPercent: 0,
-  ttsQuotaCycleAnchorDay: 1,
   voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
   voiceTariffDomesticCents: 0,
   providerToBucketRateMicro: 920000,
@@ -82,8 +78,6 @@ async function setup() {
     withStoreLock: (fn) => Promise.resolve().then(fn),
     mandantZuAnmeldung: async () => null,
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
-    platformTtsUsageView: (nowIso) =>
-      platformTtsUsageView({ platformTtsUsage: emptyPlatformTtsUsage() }, OPERATOR_CONFIG.billing, nowIso),
     alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
   };
 
