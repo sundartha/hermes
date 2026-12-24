@@ -491,10 +491,10 @@
       }
     },
     "privacy": {
-      "retention_days": -1,
+      "retention_days": 1,
       "record_voice": false,
-      "delete_transcript_and_pii": false,
-      "delete_audio": false,
+      "delete_transcript_and_pii": true,
+      "delete_audio": true,
       "apply_to_existing_conversations": false,
       "zero_retention_mode": false,
       "conversation_history_redaction": {
@@ -502,6 +502,9 @@
         "entities": [],
         "excluded_data_collection_ids": []
       }
+    },
+    "topic_discovery": {
+      "enabled": false
     },
     "data_collection": {
       "appointment_date": {
