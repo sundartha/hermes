@@ -25,8 +25,7 @@ async function seedForeignActiveCall(runner) {
   await store1.init();
   const foreign = store1.createCall(outboundCall());
   foreign.callControlId = FOREIGN_CCID;
-  store1.markAnswered(foreign.id);
-  await store1.save();
+  await store1.markAnswered(foreign.id);
   return foreign.id;
 }
 
@@ -55,7 +54,6 @@ test("F12 fail-closed: unbekannte id -> null, completed-Call -> null", async () 
   await store1.init();
   const done = store1.createCall(outboundCall());
   await store1.endCallRecord(done.id, "completed");
-  await store1.save();
 
   assert.equal(await store2.attachActiveCall(done.id), null, "completed-Call -> null (nur status='active')");
   assert.equal(store2.anrufHierBewacht(done.id), false, "fail-closed: ein nicht-aktiver Call wird nicht bewacht");

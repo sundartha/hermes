@@ -85,7 +85,7 @@ async function kundeMitGespeichertemNewsletter() {
   const kundenbereich = await rufe("GET", "/api/self-service/state");
   assert.equal(kundenbereich.status, HTTP_OK, "Testaufbau: der Kunde ist angemeldet und der Kundenbereich eingeschaltet");
   const gespeichert = async () => {
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
     const { rows } = await hermes.db.query(
       "SELECT newsletter_consent, newsletter_consent_at, newsletter_recipients, newsletter_confirm_mail_log FROM tenant WHERE id = $1",
       [tenantId],
