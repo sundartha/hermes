@@ -12,6 +12,7 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
 const HTTP_STOERUNG = 500;
+const HTTP_NICHT_DA = 404;
 const MINUTENTAKT_MS = 60_000;
 const KENNZAHL = "hermes.cost.collect_failed";
 const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0 });
@@ -78,11 +79,25 @@ const modell = await starteAnbieterServer(({ body, res }) => {
 });
 
 const GESPRAECH_IN_ARBEIT = "conv_af_in_arbeit";
-const gespraeche = { status: HTTP_OK, inArbeit: false };
+const GESPRAECH_LOESCHEN_GESTOERT = "conv_af_loeschen_gestoert";
+const GESPRAECH_SCHON_WEG = "conv_af_schon_weg";
+const ZU_LOESCHEN = [GESPRAECH_LOESCHEN_GESTOERT, GESPRAECH_SCHON_WEG];
+const gespraeche = { status: HTTP_OK, inArbeit: false, loeschStatus: HTTP_OK, loeschungen: [] };
 const elevenlabs = await starteAnbieterServer(({ req, res }) => {
+  const gespraechId = req.url.split("/").at(-1);
+  if (req.method === "DELETE") {
+    gespraeche.loeschungen.push(gespraechId);
+    res.writeHead(gespraechId === GESPRAECH_SCHON_WEG ? HTTP_NICHT_DA : gespraeche.loeschStatus, { "content-type": "application/json" });
+    return res.end("{}");
+  }
   const inArbeit = gespraeche.inArbeit && req.url.endsWith(`/${GESPRAECH_IN_ARBEIT}`);
   res.writeHead(inArbeit ? HTTP_OK : gespraeche.status, { "content-type": "application/json" });
-  res.end(JSON.stringify({ status: inArbeit ? "processing" : "done", metadata: { cost_fiat: BETRAG_USD, call_duration_secs: GESPRAECH_61_S } }));
+  const metadata = {
+    cost_fiat: BETRAG_USD,
+    call_duration_secs: GESPRAECH_61_S,
+    ...(ZU_LOESCHEN.includes(gespraechId) ? { deletion_settings: { delete_transcript_and_pii: true } } : {}),
+  };
+  return res.end(JSON.stringify({ status: inArbeit ? "processing" : "done", metadata }));
 });
 
 after(async () => {
@@ -110,7 +125,7 @@ const setzeZeiten = (srv, callId, { endeVorSekunden, gespraechSekunden = null })
   srv.sql(ZEITEN_SETZEN, [callId, endeVorSekunden, gespraechSekunden]);
 
 async function mitDienst(t, anrufe, ablauf) {
-  Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
+  Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false, loeschStatus: HTTP_OK, loeschungen: [] });
   const empfaenger = await startEmpfaenger();
   let srv;
   try {
@@ -199,6 +214,30 @@ test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abr
     await einLauf(dienst);
     for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat jetzt eine Kostenzeile`);
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 2 }, "gelingt alles, steigt nichts");
+  });
+});
+
+test("anrufkosten-fehlen: scheitert das Löschen des Gesprächs bei ElevenLabs, zählt es je Lauf einmal als elevenlabs; nach Erfolg und bei schon fehlendem Gespräch steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anrufe = [
+    beendeterAnruf({ id: "call_af_loeschen_gestoert", gespraechId: GESPRAECH_LOESCHEN_GESTOERT }),
+    beendeterAnruf({ id: "call_af_schon_weg", gespraechId: GESPRAECH_SCHON_WEG }),
+  ];
+  await mitDienst(t, anrufe, async (dienst) => {
+    const { srv } = dienst;
+    gespraeche.loeschStatus = HTTP_STOERUNG;
+    for (const { id } of anrufe) await setzeZeiten(srv, id, { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
+
+    await einLauf(dienst);
+    for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat eine Kostenzeile`);
+    assert.deepEqual(gespraeche.loeschungen.toSorted(), ZU_LOESCHEN, "der Lauf versucht, beide Gespräche bei ElevenLabs zu löschen");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 1 }, "erster Lauf: ein gescheitertes Löschen zählt einmal, ein schon fehlendes Gespräch nicht");
+    await einLauf(dienst);
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "zweiter Lauf: dasselbe offene Löschen zählt noch einmal");
+
+    gespraeche.loeschStatus = HTTP_OK;
+    await einLauf(dienst);
+    await einLauf(dienst);
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "gelingt das Löschen, steigt nichts");
   });
 });
 

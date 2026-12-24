@@ -73,25 +73,42 @@ function gespraech(costFiat, dauerSekunden = GESPRAECH_61_S, status = "done") {
 }
 
 const gespraechMitMetadaten = (metadata) => ({ status: 200, koerper: { status: "done", metadata } });
+const mitLoeschfeld = (wert, { status = "done", betrag = ERSTER_BETRAG_USD } = {}) => ({
+  status: 200,
+  koerper: { status, metadata: { cost_fiat: betrag, call_duration_secs: GESPRAECH_61_S, deletion_settings: { delete_transcript_and_pii: wert } } },
+});
 const gespraechVon = (callId) => callId.replace("call_", "conv_");
 const STOERUNG = Object.freeze({ status: 500, koerper: { detail: "intern" } });
+const GELOESCHT = Object.freeze({ status: 200, koerper: {} });
+const SCHON_WEG = Object.freeze({ status: 404, koerper: { detail: "not found" } });
+const VERBINDUNG_BRICHT_AB = Object.freeze({ abbruch: true });
 
 async function starteElAttrappe() {
   const antworten = new Map();
   const abrufe = new Map();
   const gehalten = new Map();
-  const beantworte = (id, antwort) => {
+  const loeschAntworten = new Map();
+  const loeschungen = [];
+  const beantworteLoeschen = (id, antwort) => {
+    const vorgabe = loeschAntworten.get(id) ?? GELOESCHT;
+    loeschungen.push({ id, status: vorgabe.status ?? null });
+    if (vorgabe.abbruch) return antwort.destroy();
+    antwort.writeHead(vorgabe.status, { "content-type": "application/json" });
+    return antwort.end(JSON.stringify(vorgabe.koerper));
+  };
+  const beantworte = (id, antwort, methode) => {
+    if (id && methode === "DELETE") return beantworteLoeschen(id, antwort);
     const vorgabe = (id && antworten.get(id)) ?? { status: 404, koerper: {} };
     const koerper = id ? { conversation_id: id, ...vorgabe.koerper } : vorgabe.koerper;
     antwort.writeHead(vorgabe.status, { "content-type": "application/json" });
-    antwort.end(JSON.stringify(koerper));
+    return antwort.end(JSON.stringify(koerper));
   };
   const server = http.createServer((anfrage, antwort) => {
     const pfad = new URL(anfrage.url, "http://el.test").pathname;
     const id = pfad.startsWith(GESPRAECH_PFAD) ? decodeURIComponent(pfad.slice(GESPRAECH_PFAD.length)) : null;
     if (anfrage.method === "GET" && id) abrufe.set(id, (abrufe.get(id) ?? 0) + 1);
-    if (id && gehalten.has(id)) gehalten.get(id).push(() => beantworte(id, antwort));
-    else beantworte(id, antwort);
+    if (id && gehalten.has(id)) gehalten.get(id).push(() => beantworte(id, antwort, anfrage.method));
+    else beantworte(id, antwort, anfrage.method);
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -99,6 +116,10 @@ async function starteElAttrappe() {
     url: `http://127.0.0.1:${server.address().port}`,
     antworte: (gespraechId, vorgabe) => antworten.set(gespraechId, vorgabe),
     abrufe: (gespraechId) => abrufe.get(gespraechId) ?? 0,
+    antworteAufLoeschen: (gespraechId, vorgabe) => loeschAntworten.set(gespraechId, vorgabe),
+    loeschungen: (gespraechId) => loeschungen.filter(({ id }) => id === gespraechId).map(({ status }) => status),
+    geloeschteGespraeche: () => loeschungen.map(({ id }) => id).sort(),
+    wartende: (gespraechId) => gehalten.get(gespraechId)?.length ?? 0,
     halte: (gespraechId) => {
       gehalten.set(gespraechId, []);
       return () => {
@@ -133,15 +154,22 @@ function beendeterAnruf({ id, direction = "outbound", to = MOBILNUMMER, angenomm
 
 async function mitDienst(t, anrufe, lauf) {
   const attrappe = await starteElAttrappe();
-  let srv;
+  const dienst = {
+    t,
+    attrappe,
+    srv: null,
+    neuStarten: async () => {
+      dienst.srv = await dienst.srv.neustart();
+    },
+  };
   try {
-    srv = await starteHermesAufPglite({
+    dienst.srv = await starteHermesAufPglite({
       seed: seedState({ calls: anrufe }),
       env: { ELEVENLABS_API_BASE: attrappe.url, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}` },
     });
-    await lauf({ t, srv, attrappe });
+    await lauf(dienst);
   } finally {
-    await srv?.stop();
+    await dienst.srv?.stop();
     await attrappe.close();
   }
 }
@@ -459,5 +487,173 @@ test("anrufkosten: nach mehr als 72 Stunden keine Zeile und kein Abruf, nach 6 S
     assert.equal(attrappe.abrufe("conv_ak_mit_zeile"), 0, "hat der Anruf schon eine Kostenzeile, fragt der Lauf ElevenLabs auch nach 7 Stunden nicht ab");
     const danach = await zeilen(srv);
     assert.equal(danach.call_ak_alt_ohne_zeile, undefined, "Ende vor mehr als 72 Stunden: keine Zeile");
+  });
+});
+
+const KOSTENZEILE_61_S = zeile(BOOTSTRAP_TENANT_ID, { el: ERSTER_BETRAG_MIKRO_USD, minuten: 2, telnyx: MOBIL_ZWEI_MINUTEN_MIKRO_USD });
+const vorKurzemBeendet = (srv, callId, endeVorSekunden = ZWEIEINHALB_MINUTEN_NACH_ENDE_S) =>
+  setzeZeiten(srv, callId, { endeVorSekunden, gespraechSekunden: GESPRAECH_61_S });
+
+test("gespräch löschen: ist das Löschen bei ElevenLabs eingestellt, steht zuerst die Kostenzeile, dann löscht Hermes das Gespräch dort genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = beendeterAnruf({ id: "call_gl_loeschen", gespraechId: "conv_gl_loeschen" });
+  await mitDienst(t, [anruf], async ({ srv, attrappe }) => {
+    attrappe.antworte("conv_gl_loeschen", mitLoeschfeld(true));
+    const betragFreigeben = attrappe.halte("conv_gl_loeschen");
+    await srv.uhr.anhalten();
+    await vorKurzemBeendet(srv, anruf.id);
+    await srv.warteBis(t, () => attrappe.wartende("conv_gl_loeschen") === 1);
+    betragFreigeben();
+    const loeschenFreigeben = attrappe.halte("conv_gl_loeschen");
+
+    await warteZeilen(t, srv, (z) => z.call_gl_loeschen);
+    await warteLaeufe(t, srv);
+    assert.equal(attrappe.wartende("conv_gl_loeschen"), 1, "nach dem Speichern der Kosten schickt Hermes ElevenLabs ein DELETE für das Gespräch");
+    assert.deepEqual((await zeilen(srv)).call_gl_loeschen, KOSTENZEILE_61_S, "die Kostenzeile steht, bevor ElevenLabs das Löschen beantwortet");
+
+    loeschenFreigeben();
+    await warteLaeufe(t, srv);
+    assert.deepEqual(attrappe.loeschungen("conv_gl_loeschen"), [200], "das Gespräch wird genau einmal gelöscht");
+    assert.equal(attrappe.abrufe("conv_gl_loeschen"), 1, "nach dem Löschen fragt kein Lauf das Gespräch noch einmal ab");
+    assert.deepEqual(kostenMeldungen(srv), [], "gelingt alles, meldet der Lauf nichts");
+  });
+});
+
+test("gespräch löschen: nur bei genau true am Gespräch wird gelöscht; bei false, fehlendem oder anderem Wert bleibt es bei ElevenLabs liegen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const bleibtLiegen = {
+    call_gl_false: mitLoeschfeld(false),
+    call_gl_feld_fehlt: mitLoeschfeld(undefined),
+    call_gl_einstellungen_fehlen: gespraech(ERSTER_BETRAG_USD),
+    call_gl_einstellungen_null: gespraechMitMetadaten({ cost_fiat: ERSTER_BETRAG_USD, call_duration_secs: GESPRAECH_61_S, deletion_settings: null }),
+    call_gl_text: mitLoeschfeld("true"),
+    call_gl_zahl: mitLoeschfeld(1),
+  };
+  const antworten = { ...bleibtLiegen, call_gl_true: mitLoeschfeld(true) };
+  const ids = Object.keys(antworten);
+  await mitDienst(t, ids.map((id) => beendeterAnruf({ id, gespraechId: gespraechVon(id) })), async ({ srv, attrappe }) => {
+    for (const [id, vorgabe] of Object.entries(antworten)) attrappe.antworte(gespraechVon(id), vorgabe);
+    await srv.uhr.anhalten();
+    for (const id of ids) await vorKurzemBeendet(srv, id);
+
+    const stand = await warteZeilen(t, srv, (z) => ids.every((id) => z[id]));
+    for (const id of ids) assert.deepEqual(stand[id], KOSTENZEILE_61_S, `${id}: die Kosten stehen unabhängig vom Löschen`);
+    await warteLaeufe(t, srv);
+    assert.deepEqual(attrappe.geloeschteGespraeche(), ["conv_gl_true"], "gelöscht wird nur das Gespräch, an dem delete_transcript_and_pii genau true ist");
+  });
+});
+
+test("gespräch löschen: scheitert das Löschen, meldet es der Lauf und der nächste löscht erneut, ohne den Betrag neu zu lesen; nach Erfolg ist Ruhe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const scheitern = { call_gl_gestoert: STOERUNG, call_gl_ohne_antwort: VERBINDUNG_BRICHT_AB };
+  const ids = Object.keys(scheitern);
+  await mitDienst(t, ids.map((id) => beendeterAnruf({ id, gespraechId: gespraechVon(id) })), async ({ srv, attrappe }) => {
+    for (const id of ids) {
+      attrappe.antworte(gespraechVon(id), mitLoeschfeld(true));
+      attrappe.antworteAufLoeschen(gespraechVon(id), scheitern[id]);
+    }
+    await srv.uhr.anhalten();
+    for (const id of ids) await vorKurzemBeendet(srv, id);
+
+    await warteZeilen(t, srv, (z) => ids.every((id) => z[id]));
+    for (const id of ids) attrappe.antworte(gespraechVon(id), mitLoeschfeld(true, { betrag: HOEHERER_BETRAG_USD }));
+    await warteLaeufe(t, srv, 5);
+    for (const id of ids)
+      assert.ok(attrappe.loeschungen(gespraechVon(id)).length >= 2, `${id}: nach einem gescheiterten Löschen versucht es der nächste Lauf erneut`);
+    assert.match(
+      kostenMeldungen(srv, "call_gl_gestoert").join("\n"),
+      /\[anrufkosten\] quelle=elevenlabs grund=\S*500\S* call=/,
+      "die Meldung nennt Quelle, Grund mit Status und Anruf",
+    );
+    assert.match(
+      kostenMeldungen(srv, "call_gl_ohne_antwort").join("\n"),
+      /\[anrufkosten\] quelle=elevenlabs grund=\S+ call=/,
+      "auch ohne Antwort nennt die Meldung Quelle, Grund und Anruf",
+    );
+
+    const gelungen = (id) => attrappe.loeschungen(gespraechVon(id)).filter((status) => status === 200).length;
+    for (const id of ids) attrappe.antworteAufLoeschen(gespraechVon(id), GELOESCHT);
+    await srv.warteBis(t, () => ids.every((id) => gelungen(id) >= 1));
+    await warteLaeufe(t, srv);
+    const stand = await zeilen(srv);
+    for (const id of ids) {
+      assert.equal(gelungen(id), 1, `${id}: nach dem gelungenen Löschen folgt kein weiteres`);
+      assert.equal(attrappe.abrufe(gespraechVon(id)), 1, `${id}: für das Löschen wird das Gespräch nicht noch einmal gelesen`);
+      assert.deepEqual(stand[id], KOSTENZEILE_61_S, `${id}: der gespeicherte Betrag bleibt gleich`);
+    }
+  });
+});
+
+test("gespräch löschen: ist das Gespräch bei ElevenLabs schon weg (404), gilt es als gelöscht, ohne Wiederholung und ohne Fehlermeldung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = beendeterAnruf({ id: "call_gl_schon_weg", gespraechId: "conv_gl_schon_weg" });
+  await mitDienst(t, [anruf], async ({ srv, attrappe }) => {
+    attrappe.antworte("conv_gl_schon_weg", mitLoeschfeld(true));
+    attrappe.antworteAufLoeschen("conv_gl_schon_weg", SCHON_WEG);
+    await srv.uhr.anhalten();
+    await vorKurzemBeendet(srv, anruf.id);
+
+    await warteZeilen(t, srv, (z) => z.call_gl_schon_weg);
+    await warteLaeufe(t, srv, 5);
+    assert.deepEqual(attrappe.loeschungen("conv_gl_schon_weg"), [404], "nach 404 folgt kein weiterer Löschversuch");
+    assert.deepEqual(kostenMeldungen(srv), [], "ein schon fehlendes Gespräch ist kein Fehler");
+  });
+});
+
+test("gespräch löschen: startet Hermes nach einem gescheiterten Löschen neu, löscht der nächste Lauf das Gespräch trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = beendeterAnruf({ id: "call_gl_neustart", gespraechId: "conv_gl_neustart" });
+  await mitDienst(t, [anruf], async (dienst) => {
+    const { attrappe } = dienst;
+    attrappe.antworte("conv_gl_neustart", mitLoeschfeld(true));
+    attrappe.antworteAufLoeschen("conv_gl_neustart", STOERUNG);
+    await vorKurzemBeendet(dienst.srv, anruf.id);
+    await warteZeilen(t, dienst.srv, (z) => z.call_gl_neustart);
+    await warteLaeufe(t, dienst.srv);
+    assert.ok(attrappe.loeschungen("conv_gl_neustart").length >= 1, "vor dem Neustart hat Hermes das Löschen versucht");
+
+    await dienst.neuStarten();
+    attrappe.antworteAufLoeschen("conv_gl_neustart", GELOESCHT);
+    await warteLaeufe(t, dienst.srv, 5);
+    assert.equal(attrappe.loeschungen("conv_gl_neustart").at(-1), 200, "nach dem Neustart holt Hermes das Löschen nach");
+    assert.equal(attrappe.abrufe("conv_gl_neustart"), 1, "der Betrag wird auch nach dem Neustart nicht neu gelesen");
+    assert.deepEqual((await zeilen(dienst.srv)).call_gl_neustart, KOSTENZEILE_61_S);
+  });
+});
+
+test("gespräch löschen: ohne gespeicherte Kosten bleibt das Gespräch bei ElevenLabs, ob Betrag unbrauchbar, Speichern gescheitert oder Gespräch nicht fertig", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ohneKosten = {
+    call_gl_betrag_fehlt: mitLoeschfeld(true, { betrag: null }),
+    call_gl_nicht_speicherbar: mitLoeschfeld(true),
+    call_gl_in_arbeit: mitLoeschfeld(true, { status: "processing" }),
+  };
+  const ids = Object.keys(ohneKosten);
+  const anrufe = [...ids, "call_gl_mit_kosten"].map((id) => beendeterAnruf({ id, gespraechId: gespraechVon(id) }));
+  await mitDienst(t, anrufe, async ({ srv, attrappe }) => {
+    await srv.sql("ALTER TABLE anruf_kosten ADD CONSTRAINT test_sperre CHECK (call_id <> 'call_gl_nicht_speicherbar')");
+    for (const id of ids) attrappe.antworte(gespraechVon(id), ohneKosten[id]);
+    attrappe.antworte("conv_gl_mit_kosten", mitLoeschfeld(true));
+    await srv.uhr.anhalten();
+    for (const id of ids) await vorKurzemBeendet(srv, id, DREI_MINUTEN_NACH_ENDE_S);
+    await vorKurzemBeendet(srv, "call_gl_mit_kosten");
+
+    await warteZeilen(t, srv, (z) => z.call_gl_mit_kosten);
+    await warteLaeufe(t, srv);
+    assert.deepEqual(Object.keys(await zeilen(srv)), ["call_gl_mit_kosten"], "Voraussetzung: nur ein Anruf hat gespeicherte Kosten");
+    assert.deepEqual(attrappe.geloeschteGespraeche(), ["conv_gl_mit_kosten"], "gelöscht wird nur das Gespräch, dessen Kosten gespeichert sind");
+  });
+});
+
+test("gespräch löschen: scheitert das Löschen dauerhaft, versucht es Hermes ab 72 Stunden nach Anrufende nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = beendeterAnruf({ id: "call_gl_dauerhaft", gespraechId: "conv_gl_dauerhaft" });
+  await mitDienst(t, [anruf], async ({ srv, attrappe }) => {
+    attrappe.antworte("conv_gl_dauerhaft", mitLoeschfeld(true));
+    attrappe.antworteAufLoeschen("conv_gl_dauerhaft", STOERUNG);
+    await srv.uhr.anhalten();
+    await vorKurzemBeendet(srv, anruf.id);
+    await warteZeilen(t, srv, (z) => z.call_gl_dauerhaft);
+    await warteLaeufe(t, srv, 5);
+    assert.ok(attrappe.loeschungen("conv_gl_dauerhaft").length >= 2, "innerhalb von 72 Stunden wiederholt jeder Lauf das Löschen");
+
+    await srv.uhr.vorstellen(DREIUNDSIEBZIG_STUNDEN_S * MS_JE_SEKUNDE);
+    await warteLaeufe(t, srv);
+    const versuche = attrappe.loeschungen("conv_gl_dauerhaft").length;
+    await warteLaeufe(t, srv);
+    assert.equal(attrappe.loeschungen("conv_gl_dauerhaft").length, versuche, "73 Stunden nach Anrufende folgt kein Löschversuch mehr");
   });
 });
