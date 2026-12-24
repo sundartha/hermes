@@ -3,7 +3,6 @@ import { before, mock, test } from "node:test";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const ANBIETER = "https://telnyx.k8.invalid";
 
 process.env.MAX_NUMBERS = "20";
@@ -16,6 +15,7 @@ const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store.js");
+const { FLUSH_HINDERNIS, hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const anbieterAufrufe = [];
@@ -48,7 +48,7 @@ const auftragZeilen = (tenantId) =>
 
 const flushScheitert = () => {
   speicher.save();
-  return assert.rejects(speicher.drainFlushes(), /provisioning_job/);
+  return assert.rejects(speicher.drainFlushes(), FLUSH_HINDERNIS);
 };
 
 const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
@@ -59,16 +59,7 @@ before(async () => {
   sitzung = (await laufendesHermes().anmelden()).sessionCookie;
   await abfrage("UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)", [LOGIN_SUB]);
   await speicher.drainFlushes();
-  speicher.load().provisioningJobs.push({
-    id: "job_fremd_ohne_nummer",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    numberId: "num_gibt_es_nicht",
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: "job_fremd_ohne_nummer",
-    createdAt: ANGELEGT_AM,
-    attempts: 0,
-  });
+  hindernisFuerDenFlush(speicher);
 });
 
 const senden = (pfad, koerper) =>

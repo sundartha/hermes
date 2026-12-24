@@ -314,7 +314,7 @@ const WIDGET_LOCALE_TENANT_DE = { id: "t_p8k_de", sub: "sub-p8k-de", country: "D
 const WIDGET_LOCALE_TENANT_EN = { id: "t_p8k_en", sub: "sub-p8k-en", country: "US", e164: "+12025550301" };
 
 function widgetLocaleTenantSeed() {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.numbers.push({
     id: "num_owner_p8k",
     e164: "+4915199999801",

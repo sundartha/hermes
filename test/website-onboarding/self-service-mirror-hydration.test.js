@@ -148,10 +148,8 @@ const setupCheckout = (base, cookie, plan) =>
 const billingReturn = (base, cookie, query) =>
   request("GET", `${base}/api/self-service/billing/return?${query}`, { cookie });
 const mirrorTenant = (store) => store.load().tenants.find((t) => t.id === TENANT);
-const nummernInEinrichtung = (store, tenantId) =>
-  store
-    .load()
-    .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
+const nummernInEinrichtung = async (store, tenantId) =>
+  (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
 test("(1) frischer Signup: setup-checkout -> 200 (kein 502), Spiegel-Tenant ist suspended", async () => {
   const s = await setup();
@@ -191,7 +189,7 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal(
-      nummernInEinrichtung(s.store, TENANT).length,
+      (await nummernInEinrichtung(s.store, TENANT)).length,
       1,
       "genau eine Dry-Run-Nummer (Provisioning ueberlebte den Mirror-Status-Sync)",
     );

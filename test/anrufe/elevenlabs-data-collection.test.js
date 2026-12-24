@@ -96,7 +96,7 @@ function freshCall(state) {
 }
 
 test("recordProviderCollectedFields: schreibt alle vier Angaben additiv, ohne summary/objectiveAchieved anzufassen", () => {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = freshCall(state);
   call.summary = "Bestehende Zusammenfassung.";
   call.objectiveAchieved = true;
@@ -118,7 +118,7 @@ test("recordProviderCollectedFields: schreibt alle vier Angaben additiv, ohne su
 });
 
 test("recordProviderCollectedFields: fehlende Angaben (undefined) landen als null, kein Platzhaltertext", () => {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = freshCall(state);
 
   recordProviderCollectedFields(state, call.id, {
@@ -135,7 +135,7 @@ test("recordProviderCollectedFields: fehlende Angaben (undefined) landen als nul
 });
 
 test("recordCalleeConfirmedTimezone: Wert, Herkunft und Zeitstempel werden gemeinsam gesetzt", () => {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = freshCall(state);
   assert.equal(call.calleeConfirmedTimezone, null, "Vorbedingung: frischer Call ohne bestaetigte Zone");
 
@@ -153,7 +153,7 @@ test("recordCalleeConfirmedTimezone: Wert, Herkunft und Zeitstempel werden gemei
 });
 
 test("recordCalleeConfirmedTimezone: UEBERSCHREIBBAR (Eigentuemer-Auflage) - ein spaeterer bestaetigter Wert ersetzt einen frueheren, kein set-once", () => {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = freshCall(state);
 
   recordCalleeConfirmedTimezone(state, call.id, {

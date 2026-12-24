@@ -107,7 +107,7 @@ function baueInitStore(state) {
 }
 
 function baueZustand({ ownerName = OWNER_NAME } = {}) {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = ownerName;
   state.numbers.push({
     id: "num_b6",

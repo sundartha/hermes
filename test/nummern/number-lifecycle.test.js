@@ -14,7 +14,7 @@ import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { GLOBAL_CAP_REASON, shouldPersistProvisionResult } from "../../src/begriffe/nummern-vergabe.ts";
 
-const bildOhneBindungen = () => ({ ...makeDefaultState(), platformNumberUse: [] });
+const bildOhneBindungen = () => ({ ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [], platformNumberUse: [] });
 const fremdeBindung = (e164, purpose) => ({
   id: `pnu_${purpose}_${e164}`, e164, purpose, provider: "telnyx", tenantId: null,
   providerNumberId: null, boundAt: "2026-01-01T00:00:00.000Z", releasedAt: null, note: null,

@@ -13,7 +13,7 @@ const AT = "2026-01-01T00:00:00Z";
 
 
 test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-04, Teil 1)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
@@ -28,7 +28,7 @@ test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-
 });
 
 test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", async () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   s.numbers.push({
     id: "num_owner",
     e164: "+4915199999998",
@@ -63,7 +63,7 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
 });
 
 test("Zusammenfassung fuer den US-DID-Tenant enthaelt kein 'Anruf' (ex E2E-04)", async () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
   requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,

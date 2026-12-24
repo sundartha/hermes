@@ -17,7 +17,7 @@ const EINSTELLUNGSSPRACHE_B = "fr";
 const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_a_de", "t_b_en"]] }];
 
 function twoTenantSeed() {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   s.numbers.push({
     id: "num_owner",
     e164: "+4915199999999",

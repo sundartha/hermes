@@ -53,7 +53,7 @@ test("updateSettings: language in jeder Form wird nicht uebernommen", async () =
 });
 
 test("requestNumber: Default-Geo = DE/de", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const res = requestNumber(s, { tenantId: BOOTSTRAP_TENANT_ID, ...CAPS });
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.country, DEFAULT_COUNTRY);
@@ -61,7 +61,7 @@ test("requestNumber: Default-Geo = DE/de", () => {
 });
 
 test("requestNumber: country=FR ohne language -> keine Sprache an der Nummer", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const res = requestNumber(s, { tenantId: BOOTSTRAP_TENANT_ID, country: "FR", ...CAPS });
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.country, "FR");
@@ -69,7 +69,7 @@ test("requestNumber: country=FR ohne language -> keine Sprache an der Nummer", (
 });
 
 test("requestNumber: explizites country (FR) landet auf der angefragten Nummer, language nicht", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const res = requestNumber(s, {
     tenantId: BOOTSTRAP_TENANT_ID,
     country: "FR",

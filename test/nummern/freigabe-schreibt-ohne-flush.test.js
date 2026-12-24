@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
-const ANGELEGT_AM = "2026-12-02T10:00:00.000Z";
 const alteNummer = (nr) => `+491579998${String(nr).padStart(4, "0")}`;
 const ersatzNummer = (nr) => `+1202558${String(nr).padStart(4, "0")}`;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { legeNummernAn } = await import("../pg-helpers.js");
 
@@ -19,8 +18,6 @@ let zaehler = 0;
 
 afterEach(() => {
   const zustand = store.load();
-  zustand.numbers = zustand.numbers.filter(({ tenantId }) => !tenantId.startsWith("t_freigabe_direkt_"));
-  zustand.provisioningJobs = zustand.provisioningJobs.filter(({ tenantId }) => !tenantId.startsWith("t_freigabe_direkt_"));
   zustand.tenants = zustand.tenants.filter(({ id }) => !id.startsWith("t_freigabe_direkt_"));
 });
 
@@ -99,22 +96,12 @@ const alteNummerInDatenbank = (tenantId) =>
 
 test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht die freigegebene Nummer mit geleerter Registrierung trotzdem in der Datenbank", async () => {
   const tenantId = await mandantMitDeutscherNummer();
-  const fremd = {
-    id: "job_fremd_freigabe",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    numberId: "num_gibt_es_nicht",
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: "job_fremd_freigabe",
-    createdAt: ANGELEGT_AM,
-    attempts: 0,
-  };
-  store.load().provisioningJobs.push(fremd);
+  const hindernisEntfernen = hindernisFuerDenFlush(store);
   const gegenstelle = anbieter();
 
   const { ergebnis } = await tausche(gegenstelle);
   await store.drainFlushes().catch(() => {});
-  store.load().provisioningJobs.splice(store.load().provisioningJobs.indexOf(fremd), 1);
+  hindernisEntfernen();
 
   assert.match(ergebnis, /ergebnis=getauscht$/);
   assert.deepEqual(gegenstelle.freigaben, [`pnum_alt_${zaehler}`]);
