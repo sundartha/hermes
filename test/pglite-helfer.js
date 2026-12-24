@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite, types } from "@electric-sql/pglite";
+import { pg_stat_statements as abfragestatistik } from "@electric-sql/pglite/contrib/pg_stat_statements";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 import { abfragenZaehlendeHuelle, abwartenBisNichtsMehrLaeuft } from "./gemeinsam/pglite-instanz.js";
@@ -116,10 +117,10 @@ export function aufraeumenVormerken(storeHolen) {
     },
   };
   nachDemLauf(() => aufraeumen(eintrag));
-  return async (abbild) => {
+  return async (abbild, optionen = {}) => {
     const beginn = performance.now();
     try {
-      eintrag.pg = postgres ? await postgres.oeffnen(abbild) : await PGlite.create({ loadDataDir: abbild });
+      eintrag.pg = postgres ? await postgres.oeffnen(abbild) : await PGlite.create({ loadDataDir: abbild, ...optionen });
     } finally {
       datenbankStarts.zaehle(performance.now() - beginn);
     }
@@ -130,6 +131,11 @@ export function aufraeumenVormerken(storeHolen) {
 
 export function neuePglite() {
   return aufraeumenVormerken()(LEERE_VORLAGE);
+}
+
+export function neuePgliteMitAbfragestatistik() {
+  nurMitPglite("neuePgliteMitAbfragestatistik");
+  return aufraeumenVormerken()(LEERE_VORLAGE, { extensions: { pg_stat_statements: abfragestatistik } });
 }
 
 nachDemLauf(() => Promise.all([...offene].map(aufraeumen)));
