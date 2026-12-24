@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { indexLegalContent, legalFooterLinks } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
@@ -16,12 +12,12 @@ const LOGIN_TARGET = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/auth/login`;
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/api/cookie-consent`;
 const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
+const LEGAL_PATHS = Object.freeze({ imprint: "/impressum", privacy: "/datenschutz", terms: "/agb" });
 
 const PAGE = "/neu/404";
 const HOME = "/neu/";
 const VERSIONS = Object.freeze({ phone: "handy", desktop: "desktop" });
 const PICTURES_OF = Object.freeze({ handy: "/assets/gestaltung/handy/", desktop: "/assets/gestaltung/desktop/" });
-const LEGAL_CONTENT_DIR = fileURLToPath(new URL("../src/data/legal", import.meta.url));
 const PHONE = Object.freeze({ width: 320, height: 640 });
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const PHONE_HOME = Object.freeze({ width: 390, height: 844 });
@@ -66,15 +62,6 @@ const TEXT = {
     necessaryOnly: "Nur notwendige",
   },
 };
-
-function legalHrefs(lang) {
-  const modules = Object.fromEntries(
-    readdirSync(LEGAL_CONTENT_DIR)
-      .filter((name) => name.endsWith(".json"))
-      .map((name) => [`../data/legal/${name}`, JSON.parse(readFileSync(join(LEGAL_CONTENT_DIR, name), "utf8"))]),
-  );
-  return Object.fromEntries(legalFooterLinks(indexLegalContent(modules), lang).map(({ slug, href }) => [slug, href]));
-}
 
 function isShown(element) {
   if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -240,8 +227,7 @@ function assertFooterLinks(links, { origin, lang, phone }) {
   assertLink(links, { label: only, href: `${origin}${onlyHref}`, where });
   assert.equal(linkTo(links, absent), undefined, `${where}: „${absent}“ gehört in die andere Fassung`);
   assert.ok(linkTo(links, words.contact), `${where}: kein Verweis „${words.contact}“`);
-  const legal = legalHrefs(lang);
-  for (const [slug, label] of Object.entries(words.legal)) assertLink(links, { label, href: `${origin}${legal[slug]}`, where });
+  for (const [slug, label] of Object.entries(words.legal)) assertLink(links, { label, href: `${origin}${LEGAL_PATHS[slug]}`, where });
 }
 
 function assertFooter(seen, { origin, lang, phone }) {

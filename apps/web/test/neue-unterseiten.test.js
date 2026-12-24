@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { LEGAL_TRANSLATION_NOTICE } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
@@ -20,6 +22,8 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 320, height: 640 });
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+const CAMERA_CUTOUT_PX = 48;
+const PHONE_SIDEWAYS = Object.freeze({ width: 690, height: 320, cutout: CAMERA_CUTOUT_PX });
 const LANGUAGES = [
   { lang: "de", browserLanguage: "de-DE", other: "en" },
   { lang: "en", browserLanguage: "en-US", other: "de" },
@@ -36,12 +40,28 @@ const SUBPAGES = [
     de: { title: /kündigen/i, heading: /kündigen/i, content: /Du kannst deinen Hermes-Vertrag jederzeit kündigen/ },
     en: { title: /cancel/i, heading: /cancel/i, content: /You can cancel your Hermes contract at any time/ },
   },
+  {
+    path: "/neu/impressum",
+    de: { title: /Impressum/, heading: /^Impressum$/, content: /Anbieter des Telefon-Assistenten Hermes/ },
+    en: { title: /Imprint/, heading: /^Imprint$/, content: /provider of the Hermes phone assistant/ },
+  },
+  {
+    path: "/neu/datenschutz",
+    de: { title: /Datenschutz/, heading: /^Datenschutz$/, content: /Verantwortlich für die Verarbeitung ist/ },
+    en: { title: /Privacy/, heading: /^Privacy$/, content: /The controller responsible for the processing is/ },
+  },
+  {
+    path: "/neu/agb",
+    de: { title: /AGB|Geschäftsbedingungen/, heading: /^Allgemeine Geschäftsbedingungen$/, content: /Diese Bedingungen gelten für die Nutzung/ },
+    en: { title: /Terms/, heading: /^General Terms and Conditions$/, content: /These terms apply to the use/ },
+  },
 ];
+const LEGAL_PAGES = { "/neu/impressum": "imprint", "/neu/datenschutz": "privacy", "/neu/agb": "terms" };
 const NEW_PAGES = ["/neu/", ...SUBPAGES.map(({ path }) => path)];
 
 const WORDS = {
-  de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige" },
-  en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only" },
+  de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige", legal: { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" } },
+  en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only", legal: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" } },
 };
 
 const ENGLISH_CANCEL_FACTS = [
@@ -108,7 +128,10 @@ function shownTexts(root) {
     if (!plain(node.data) || !isShown(element)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    texts.push({ text: plain(node.data), cutOff: [...range.getClientRects()].some((box) => isCutOff(element, box)), look: lookOf(element) });
+    const boxes = [...range.getClientRects()];
+    const left = Math.min(...boxes.map((box) => box.left));
+    const right = Math.max(...boxes.map((box) => box.right));
+    texts.push({ text: plain(node.data), left, right, cutOff: boxes.some((box) => isCutOff(element, box)), look: lookOf(element) });
   }
   return texts;
 }
@@ -130,6 +153,7 @@ function whatIsShown() {
     headings: headings.map((heading) => plain(heading.innerText)),
     content: plain(main.innerText),
     contentLines: linesOf(main),
+    sectionHeadings: [...main.querySelectorAll("h2")].filter(isShown).map((heading) => plain(heading.innerText)),
     contentLinks: shownLinks(main),
     footerLinks: shownLinks(document.querySelector("footer")),
     texts: shownTexts(main),
@@ -216,6 +240,42 @@ function assertHeadingBand({ band, viewportWidth }, path) {
   );
 }
 
+function assertClearOfCutout({ texts, viewportWidth }, { path, cutout }) {
+  const tolerancePx = 1;
+  const covered = texts
+    .filter(({ left, right }) => left < cutout - tolerancePx || right > viewportWidth - cutout + tolerancePx)
+    .map(({ text, left, right }) => `„${text}“ von ${Math.round(left)} bis ${Math.round(right)} px`);
+  assert.ok(texts.length > 0, `${path}: kein sichtbarer Text`);
+  assert.deepEqual(covered, [], `${path}: Text liegt unter der ${cutout} px breiten Kamera-Aussparung: ${covered.join(" | ")}`);
+}
+
+function legalDocument(slug, lang) {
+  return JSON.parse(readFileSync(new URL(`../src/data/legal/${slug}.${lang}.json`, import.meta.url), "utf8"));
+}
+
+function assertSameWording(shown, expected, path) {
+  const longer = shown.length > expected.length ? shown : expected;
+  const index = longer.findIndex((line, position) => shown[position] !== expected[position]);
+  if (index < 0) return;
+  assert.equal(shown[index], expected[index], `${path}: Der Wortlaut weicht ab Absatz ${index + 1} vom Rechtstext ab`);
+}
+
+function legalPageTests(look) {
+  for (const [path, slug] of Object.entries(LEGAL_PAGES)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      test(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, async () => {
+        const { contentLines, sectionHeadings } = await look(path, { ...DESKTOP, browserLanguage });
+        const { title, sections, note = "" } = legalDocument(slug, lang);
+        const wording = [title, ...sections.flatMap(({ heading, text }) => [heading, text]), note].map(plain).filter(Boolean);
+        assertSameWording(contentLines.filter((line) => line !== LEGAL_TRANSLATION_NOTICE), wording, path);
+        assert.deepEqual(sectionHeadings, sections.map(({ heading }) => plain(heading)), `${path}: Screenreader finden die Abschnitte nicht als Überschriften`);
+        const notices = contentLines.filter((line) => line === LEGAL_TRANSLATION_NOTICE).length;
+        assert.equal(notices, lang === "en" ? 1 : 0, `${path}: Hinweis „${LEGAL_TRANSLATION_NOTICE}“ steht ${notices}-mal da`);
+      });
+    }
+  }
+}
+
 function cancelPageTests(look, origin) {
   test("/neu/kuendigen zeigt auf Deutsch den Text der heutigen Seite /kuendigen", async () => {
     const german = { ...DESKTOP, browserLanguage: "de-DE" };
@@ -294,18 +354,25 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
           assertHeadingBand(seen, path);
         });
 
-        test(`${situation}: nur diese Sprache, Kündigen und Widerruf im Fuß, keine fremde Anfrage`, () =>
+        test(`${situation}: nur diese Sprache, Rechtstexte, Kündigen und Widerruf im Fuß, keine fremde Anfrage`, () =>
           visit(path, { ...size, browserLanguage }, async (tab) => {
             const seen = await inPage(tab, whatIsShown);
             assertOnlyInLanguage(seen, page, language);
             const where = `${path}, Fuß`;
             assertLink(seen.footerLinks, { label: WORDS[lang].cancel, href: `${server.origin}${CANCEL_PATH}`, where });
             assertLink(seen.footerLinks, { label: WORDS[lang].withdraw, href: `${server.origin}${WITHDRAW_PATH}`, where });
+            for (const [label, target] of Object.entries(WORDS[lang].legal)) {
+              assertLink(seen.footerLinks, { label, href: `${server.origin}${target}`, where });
+            }
             assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
             assert.deepEqual(tab.foreign, [], `${path} fragt beim Öffnen eine fremde Adresse an`);
           }));
       }
     }
+
+    test(`${path} auf dem quer gehaltenen Handy: kein Text liegt unter der Kamera-Aussparung`, async () => {
+      assertClearOfCutout(await look(path, PHONE_SIDEWAYS), { path, cutout: PHONE_SIDEWAYS.cutout });
+    });
 
     test(`${path}: „DE“ und „EN“ schalten bei gleicher Adresse um, die Wahl bleibt nach Neuladen`, () =>
       visit(path, DESKTOP, async (tab) => {
@@ -338,5 +405,6 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
     }
   }
 
+  legalPageTests(look);
   cancelPageTests(look, () => server.origin);
 });
