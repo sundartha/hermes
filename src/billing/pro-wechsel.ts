@@ -53,9 +53,9 @@ export async function proWechselFuer({
   return gelesen.ok && gelesen.wert ? proWechselAus(gelesen.wert, config) : null;
 }
 
-function nurVormerkungOffen(laufend: LaufendesAbo, config: Config): Ergebnis<boolean> {
+export function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config): Ergebnis<boolean> {
   const { ergebnis, planSlug, kuendigungVorgemerkt } = laufend.stand;
-  if (ergebnis !== KUNDENZUSTAND.AKTIV || planSlug !== "business") return ok(false);
+  if (ergebnis !== KUNDENZUSTAND.AKTIV || planSlug !== "business") return fehler(WECHSEL_NICHT_MOEGLICH);
   if (kuendigungVorgemerkt) return ok(true);
   const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config));
   return wechsel.ok ? ok(wechsel.wert !== null) : wechsel;
@@ -82,7 +82,7 @@ export async function proVorschauFuer({
   const prorationDate = Math.floor(jetztMs() / MS_PER_SECOND);
   const wechsel = proWechselAus(laufend.stand, config);
   if (wechsel) return ok(await betragVonStripe(billing, wechsel, prorationDate));
-  const vormerkung = nurVormerkungOffen(laufend, config);
+  const vormerkung = vormerkungAmLaufendenPro(laufend, config);
   if (!vormerkung.ok) return vormerkung;
   if (!vormerkung.wert) return fehler(WECHSEL_NICHT_MOEGLICH);
   const [{ price }] = laufend.abo.items.data;

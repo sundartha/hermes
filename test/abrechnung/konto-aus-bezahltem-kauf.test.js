@@ -284,11 +284,21 @@ test("Steht das Abo nach dem Kauf auf Zahlung offen, gibt es das Konto schon, ab
   });
 });
 
-for (const [angabe, name] of [["ohne Namen", null], ["mit nur einem Namen", "Madonna"]]) {
-  test(`Ein bezahlter Kauf ${angabe} bekommt ein Konto`, ZEITGRENZE, async (t) => {
+const NAME_AN_WORKOS = [
+  { angabe: "ohne Namen", name: null, anWorkos: {} },
+  { angabe: "mit nur einem Namen", name: "Madonna", anWorkos: { first_name: "Madonna" } },
+  { angabe: "mit Leerzeichen um und zwischen den Namen", name: "  Anna  Maria   Muster ", anWorkos: { first_name: "Anna", last_name: "Maria Muster" } },
+];
+
+const namensfelder = (auftrag) => Object.fromEntries(Object.entries(auftrag).filter(([feld]) => feld === "first_name" || feld === "last_name"));
+
+for (const { angabe, name, anWorkos } of NAME_AN_WORKOS) {
+  test(`Ein bezahlter Kauf ${angabe} bekommt ein Konto, und WorkOS bekommt nur den Namen, der im Kauf steht`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const kauf = kaufe(hermes, { name });
       assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
+      assert.equal(hermes.anbieter.angelegt.length, 1, "WorkOS bekommt genau einen Auftrag, den Käufer anzulegen");
+      assert.deepEqual(namensfelder(hermes.anbieter.angelegt[0]), anWorkos, "fehlt ein Namensteil, fehlt auch das Feld, statt leer oder erfunden zu sein");
       await genauEinKonto(hermes, kauf);
     });
   });

@@ -167,9 +167,10 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
 (`GET /api/self-service/billing/subscription/upgrade-preview`,
-`src/billing/pro-wechsel.ts`) und bei laufendem Starter zu Pro wechseln
-(`POST /api/self-service/billing/subscription/upgrade`). Den Stand liest Hermes aus Stripe ab
-(`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
+`src/billing/pro-wechsel.ts`) und zu Pro wechseln
+(`POST /api/self-service/billing/subscription/upgrade`). Derselbe Auftrag hebt einen
+vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
+Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
 
@@ -178,7 +179,9 @@ Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.
 
 Vor dem Live-Gang im Testmodus prüfen, am echten Stripe ist das noch nicht belegt:
 Kündigen und Zurücknehmen bei angehängtem Zeitplan, Kündigen bei offener
-Wechselzahlung samt Storno der Wechselrechnung.
+Wechselzahlung samt Storno der Wechselrechnung, Wechsel zu Pro bei vorgemerkter
+Kündigung (auch zu festem Datum) und bei vorgemerktem Starter: Danach steht bei
+Stripe weder das eine noch das andere.
 
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
