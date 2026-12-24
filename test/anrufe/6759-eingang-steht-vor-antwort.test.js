@@ -185,21 +185,19 @@ async function uebernommenerAnruf() {
   return { db, a, b, kopie, callId: call.id };
 }
 
-test("6759 K1: Zeile und Transkript von Instanz A ueberstehen das Speichern von Instanz B mit aelterer Kopie", async () => {
+test("6759 K1: Zeile und Transkript von Instanz A ueberstehen den naechsten Schreibvorgang von Instanz B mit aelterer Kopie", async () => {
   const { db, a, b, callId } = await uebernommenerAnruf();
   await a.addTranscript(callId, "caller", "Ich moechte einen Termin");
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCallControlId(callId, "cc_spaeter");
   assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag", "Ich moechte einen Termin"]);
   await alsKunde(db, KUNDE);
   assert.deepEqual((await db.query("SELECT status FROM call WHERE id = $1", [callId])).rows, [{ status: "active" }]);
 });
 
-test("6759 K1: eine Zeile, die nur in der Kopie steht, schreibt das Speichern nicht in die Datenbank", async () => {
+test("6759 K1: eine Zeile, die nur in der Kopie steht, schreibt der naechste Schreibvorgang nicht in die Datenbank", async () => {
   const { db, b, kopie, callId } = await uebernommenerAnruf();
   kopie.transcript.push({ role: "agent", text: "nur in der Kopie", at: JETZT });
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCallControlId(callId, "cc_spaeter");
   assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag"]);
 });
 
@@ -215,7 +213,7 @@ test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter 
   const { db, a } = await mitKunde();
   await db.exec(SPERRE_SQL);
   const call = neuerAnruf(a);
-  await Promise.allSettled([a.drainFlushes()]);
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
   await db.exec(SPERRE_WEG_SQL);
   await assert.rejects(a.persistCall(call.id), ABGELEHNT, "das abgelehnte Anlegen meldet persistCall, auch wenn erst nach dem Wegfall der Sperre bestaetigt wird");
   assert.equal(await a.leseCall(call.id), null);

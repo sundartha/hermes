@@ -52,20 +52,20 @@ test('OC-P1-52: Rohwerte ("true", 1, {}) als Parameter -> false, nie der Rohwert
   assert.strictEqual(createCall(state, newCallInput({ calleeIsOwner: {} })).calleeIsOwner, false);
 });
 
-test("OC-P1-54: pg createCall(true) -> save -> Reopen -> calleeIsOwner === true", async () => {
+test("OC-P1-54: pg createCall(true) -> persistCall -> Reopen -> calleeIsOwner === true", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCallInput({ calleeIsOwner: true }));
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   const call = await reopened.leseCall(created.id);
-  assert.strictEqual(call.calleeIsOwner, true, "Spalte + Flush + Hydrat gemappt");
+  assert.strictEqual(call.calleeIsOwner, true, "beim Schreiben und Lesen der Spalte gemappt");
 });
 
-test("OC-P1-55: pg createCall(false) -> save -> Reopen -> calleeIsOwner === false", async () => {
+test("OC-P1-55: pg createCall(false) -> persistCall -> Reopen -> calleeIsOwner === false", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCallInput({ calleeIsOwner: false }));
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   const call = await reopened.leseCall(created.id);
@@ -76,7 +76,7 @@ test("OC-P1-55: pg createCall(false) -> save -> Reopen -> calleeIsOwner === fals
 test("OC-P1-56: pg-Bestandszeile ohne Wert (Spalten-Default) -> Reopen -> false", async () => {
   const { store, runner, db } = await makePgTestStore();
   const created = store.createCall(newCallInput());
-  await store.save();
+  await store.persistCall(created.id);
   await db.query("UPDATE call SET callee_is_owner = DEFAULT WHERE id = $1", [created.id]);
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -113,19 +113,19 @@ test("IEP-P6-42: die zwei Owner-Felder sind unabhaengig - keines setzt das ander
   assert.strictEqual(ausgehend.callerIsOwner, false);
 });
 
-test("IEP-P6-43: pg createCall(true) -> save -> Reopen -> callerIsOwner === true", async () => {
+test("IEP-P6-43: pg createCall(true) -> persistCall -> Reopen -> callerIsOwner === true", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newInboundCallInput({ callerIsOwner: true }));
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
-  assert.strictEqual((await reopened.leseCall(created.id)).callerIsOwner, true, "Spalte + Flush + Hydrat gemappt");
+  assert.strictEqual((await reopened.leseCall(created.id)).callerIsOwner, true, "beim Schreiben und Lesen der Spalte gemappt");
 });
 
 test("IEP-P6-44: pg-Bestandszeile ohne Wert (Spalten-Default) -> Reopen -> false", async () => {
   const { store, runner, db } = await makePgTestStore();
   const created = store.createCall(newInboundCallInput());
-  await store.save();
+  await store.persistCall(created.id);
   await db.query("UPDATE call SET caller_is_owner = DEFAULT WHERE id = $1", [created.id]);
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -134,30 +134,30 @@ test("IEP-P6-44: pg-Bestandszeile ohne Wert (Spalten-Default) -> Reopen -> false
   assert.equal(typeof call.callerIsOwner, "boolean");
 });
 
-test("IEP-P6-45: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINEN zweiten Flush", async () => {
+test("IEP-P6-45: pg set-once - eine spaetere In-Memory-Aenderung kommt mit dem naechsten Schreibvorgang NICHT in die Zeile", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newInboundCallInput({ callerIsOwner: false }));
-  await store.save();
+  await store.persistCall(created.id);
 
   (await store.leseCall(created.id)).callerIsOwner = true;
-  await store.save();
+  await store.recordCallControlId(created.id, "cc_spaeter");
 
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.strictEqual(
     (await reopened.leseCall(created.id)).callerIsOwner,
     false,
-    "set-once: der Create-Wert bleibt massgeblich, ein spaeterer Flush schreibt ihn nicht um",
+    "set-once: der Create-Wert bleibt massgeblich, ein spaeterer Schreibvorgang schreibt ihn nicht um",
   );
 });
 
-test("OC-P1-57: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINEN zweiten Flush", async () => {
+test("OC-P1-57: pg set-once - eine spaetere In-Memory-Aenderung kommt mit dem naechsten Schreibvorgang NICHT in die Zeile", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCallInput({ calleeIsOwner: false }));
-  await store.save();
+  await store.persistCall(created.id);
 
   (await store.leseCall(created.id)).calleeIsOwner = true;
-  await store.save();
+  await store.recordCallControlId(created.id, "cc_spaeter");
 
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -165,6 +165,6 @@ test("OC-P1-57: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINEN
   assert.strictEqual(
     call.calleeIsOwner,
     false,
-    "set-once: der Create-Wert bleibt massgeblich, ein spaeterer Flush schreibt ihn nicht um",
+    "set-once: der Create-Wert bleibt massgeblich, ein spaeterer Schreibvorgang schreibt ihn nicht um",
   );
 });

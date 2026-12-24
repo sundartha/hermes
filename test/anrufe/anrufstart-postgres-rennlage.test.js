@@ -16,7 +16,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe, vorspannKonfig } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const VON = "+491700006303";
@@ -119,7 +119,6 @@ function anrufApp({ store, gehalten }) {
       ...diAttrappe,
       store: Object.assign(Object.create(store), {
         numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
-        load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_6303" })] }),
       }),
       leitungsplaetze: {
         pruefenAusgehend: async () => "frei",
@@ -169,7 +168,7 @@ async function zeileLesen(runner, callId) {
   });
 }
 
-test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene Konversation in der Zeile call nicht", async (t) => {
+test("POST /api/calls: Der naechste Schreibvorgang der startenden Instanz loescht die vom Init gebundene Konversation in der Zeile call nicht", async (t) => {
   const { store: instanzA, runner, db } = await makePgTestStore();
   const gehalten = haltbarMachen(t, runner);
   const instanzB = makePgStore(runner);
@@ -191,7 +190,6 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     await db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, ANGENOMMEN_ISO]);
     gelesenB.answeredAt = ANGENOMMEN_ISO;
     await instanzB.persistCall(callId);
-    await instanzB.save();
     const bindungsToken = gelesenB.streamToken;
     const bindung = await abrufMitFrist(`${init.url}${ELEVENLABS_INIT_PATH}`, {
       method: "POST",
@@ -208,8 +206,7 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     const antwort = await antwortOffen;
     assert.equal(antwort.status, HTTP_OK);
     assert.equal((await antwort.json()).callId, callId);
-    await instanzA.drainFlushes();
-    await instanzB.drainFlushes();
+    await instanzA.recordFailureReason(callId, "busy");
     assert.deepEqual(await zeileLesen(runner, callId), { status: "active", elevenlabs_conversation_id: KONVERSATION });
   } finally {
     gehalten.freigeben();
