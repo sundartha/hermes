@@ -1,0 +1,217 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
+import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
+
+const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
+const DEADLINE_MS = 15_000;
+const POLL_MS = 25;
+const HTTP_OK = 200;
+const HTTP_NOT_FOUND = 404;
+const VIOLATIONS = "__cspVerstoesse";
+
+const CONTENT_TYPES = Object.freeze({
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".xml": "application/xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".avif": "image/avif",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+});
+
+export { findChrome };
+
+export function websiteCsp() {
+  const blueprint = readFileSync(RENDER_YAML, "utf8");
+  const hit = /name:\s*Content-Security-Policy\s*\n\s*value:\s*(.+)/.exec(blueprint);
+  if (!hit) throw new Error("render.yaml setzt keine Content-Security-Policy");
+  return hit[1].trim().replace(/^["']|["']$/g, "");
+}
+
+function fileFor(distDir, pathname) {
+  const clean = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, "");
+  const direct = join(distDir, clean);
+  if (existsSync(direct) && statSync(direct).isFile()) return direct;
+  const index = join(direct, "index.html");
+  return existsSync(index) ? index : null;
+}
+
+export async function serveSite(distDir) {
+  const csp = websiteCsp();
+  const server = createServer((request, response) => {
+    const file = fileFor(distDir, new URL(request.url, "http://x").pathname);
+    const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
+    if (!file) {
+      response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": "text/plain" });
+      response.end("not found");
+      return;
+    }
+    response.writeHead(HTTP_OK, { ...headers, "Content-Type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream" });
+    response.end(readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const close = () => {
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    return closed;
+  };
+  return { origin, close };
+}
+
+function connect(url) {
+  const socket = new WebSocket(url);
+  const pending = new Map();
+  const listeners = new Set();
+  let counter = 0;
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method) {
+      for (const listener of listeners) listener(message);
+      return;
+    }
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) waiting.reject(new Error(`${waiting.method}: ${message.error.message}`));
+    else waiting.resolve(message.result);
+  });
+  const opened = new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve);
+    socket.addEventListener("error", reject);
+  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      counter += 1;
+      pending.set(counter, { resolve, reject, method });
+      socket.send(JSON.stringify({ id: counter, method, params, sessionId }));
+    });
+  return { opened, send, on: (listener) => listeners.add(listener), close: () => socket.close() };
+}
+
+const RECORD_VIOLATIONS = `
+window.${VIOLATIONS} = [];
+document.addEventListener("securitypolicyviolation", (event) => {
+  window.${VIOLATIONS}.push(event.violatedDirective + " " + (event.blockedURI || "inline") + " " + (event.sourceFile || "") + ":" + event.lineNumber);
+});
+`;
+
+export async function startBrowser(chrome, origin) {
+  const browser = launch(chrome);
+  const client = connect(await browser.endpoint);
+  await client.opened;
+  const { send } = client;
+  const { userAgent } = await send("Browser.getVersion");
+  const pages = new Map();
+  client.on((message) => {
+    const page = pages.get(message.sessionId);
+    if (page) page.handle(message);
+  });
+
+  async function openTab({ width, height, browserLanguage = "en-US" }) {
+    const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const foreign = [];
+    let loads = 0;
+    const page = {
+      foreign,
+      handle(message) {
+        if (message.method === "Page.loadEventFired") loads += 1;
+        if (message.method !== "Fetch.requestPaused") return;
+        const { requestId, request } = message.params;
+        if (new URL(request.url).origin === origin) {
+          send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
+          return;
+        }
+        foreign.push(request.url);
+        send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+      },
+    };
+    pages.set(sessionId, page);
+    await send("Page.enable", {}, sessionId);
+    await send("Runtime.enable", {}, sessionId);
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
+    const language = browserLanguage.split("-")[0];
+    await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
+    await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+
+    async function evaluate(expression) {
+      const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
+      if (result.exceptionDetails) {
+        const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
+        throw new Error(`Im Browser fehlgeschlagen: ${detail}`);
+      }
+      return result.result.value;
+    }
+
+    async function until(what, expression) {
+      const end = Date.now() + DEADLINE_MS;
+      while (!(await evaluate(expression).catch(() => false))) {
+        if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht eingetreten: ${what}`);
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      }
+    }
+
+    async function settle() {
+      await until("Seite geladen", `document.readyState === "complete"`);
+      await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+    }
+
+    async function waitForLoad(before) {
+      const end = Date.now() + DEADLINE_MS;
+      while (loads === before) {
+        if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht geladen`);
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      }
+      await settle();
+    }
+
+    return {
+      foreign,
+      evaluate,
+      until,
+      settle,
+      async open(path) {
+        const before = loads;
+        await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
+        await waitForLoad(before);
+        return evaluate(`performance.getEntriesByType("navigation")[0].responseStatus`);
+      },
+      async reload() {
+        const before = loads;
+        await send("Page.reload", {}, sessionId);
+        await waitForLoad(before);
+      },
+      violations: () => evaluate(`window.${VIOLATIONS}`),
+      close: async () => {
+        pages.delete(sessionId);
+        await send("Target.closeTarget", { targetId }).catch(() => {});
+        await send("Target.disposeBrowserContext", { browserContextId }).catch(() => {});
+      },
+    };
+  }
+
+  return {
+    openTab,
+    stop: async () => {
+      await browser.stop(send);
+      client.close();
+    },
+  };
+}
