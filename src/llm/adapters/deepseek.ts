@@ -414,25 +414,29 @@ function mergeToolCallFragment(fragment: ToolCallFragment, acc: StreamAccumulato
     call.function.arguments += fragment.function.arguments;
 }
 
-function applyDelta(delta: StreamDelta, acc: StreamAccumulator, sink: StreamSink) {
+function applyDelta(delta: StreamDelta, acc: StreamAccumulator, sink: StreamSink): StreamAccumulator {
+  let { text } = acc;
   if (typeof delta.content === "string" && delta.content !== "") {
-    acc.text += delta.content;
+    text += delta.content;
     sink.pushText(delta.content);
   }
   for (const fragment of delta.tool_calls ?? []) mergeToolCallFragment(fragment, acc, sink);
+  return { ...acc, text };
 }
 
-function applySseEvent(rawEvent: string, acc: StreamAccumulator, sink: StreamSink) {
+function applySseEvent(rawEvent: string, before: StreamAccumulator, sink: StreamSink): StreamAccumulator {
+  let acc = before;
   for (const dataLine of sseDataLines(rawEvent)) {
     if (dataLine === SSE_DONE) continue;
     const event = safeJsonParse(dataLine);
     if (!event) continue;
-    if (event.usage) acc.usage = event.usage;
+    if (event.usage) acc = { ...acc, usage: event.usage };
     const choice = event.choices?.[0];
     if (!choice) continue;
-    if (choice.finish_reason) acc.finishReason = choice.finish_reason;
-    if (choice.delta) applyDelta(choice.delta, acc, sink);
+    if (choice.finish_reason) acc = { ...acc, finishReason: choice.finish_reason };
+    if (choice.delta) acc = applyDelta(choice.delta, acc, sink);
   }
+  return acc;
 }
 
 async function* sseEvents(body: StreamBody): AsyncGenerator<string> {
@@ -454,12 +458,13 @@ async function* sseEvents(body: StreamBody): AsyncGenerator<string> {
 }
 
 function orderedToolCalls(toolCalls: Map<number, AccumulatedToolCall>): AccumulatedToolCall[] {
-  return [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  const byIndex = [...toolCalls.entries()].sort(([left], [right]) => left - right);
+  return byIndex.map(([, call]) => call);
 }
 
 async function consumeStream(body: StreamBody, sink: StreamSink) {
-  const acc = newStreamAccumulator();
-  for await (const rawEvent of sseEvents(body)) applySseEvent(rawEvent, acc, sink);
+  let acc = newStreamAccumulator();
+  for await (const rawEvent of sseEvents(body)) acc = applySseEvent(rawEvent, acc, sink);
   return {
     message: { content: acc.text, tool_calls: orderedToolCalls(acc.toolCalls) },
     usage: acc.usage,
