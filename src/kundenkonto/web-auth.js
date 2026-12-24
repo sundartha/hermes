@@ -365,10 +365,9 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
             [sub, tenantId, normalizedEmail],
           );
           const row = await selectAccountAuth(client, sub);
-          if (neu && row?.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
+          if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
           await client.query("COMMIT");
-          const result = row || { tenantId, role: "member", status: TENANT_STATUS.SUSPENDED };
-          return { tenantId: result.tenantId, status: result.status, role: result.role };
+          return { tenantId: row.tenantId, status: row.status, role: row.role };
         } catch (err) {
           await client.query("ROLLBACK");
           throw err;
