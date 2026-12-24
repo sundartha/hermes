@@ -49,9 +49,12 @@ function agentView({ number, numberStatus }, { ownerName, sprache }) {
   };
 }
 
+const MASKE_VORNE = 3;
+const MASKE_HINTEN = 4;
+
 function maskPrivateNumber(e164) {
   if (!e164) return null;
-  return `${e164.slice(0, 3)}…${e164.slice(-4)}`;
+  return `${e164.slice(0, MASKE_VORNE)}…${e164.slice(-MASKE_HINTEN)}`;
 }
 
 async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
@@ -193,6 +196,126 @@ async function oeffneKundenportal({ bereiche, billing, config }, req, res) {
   res.redirect(HTTP_SEE_OTHER, session.url);
 }
 
+async function zeigeZustand(dienste, req, res) {
+  const { bereiche } = dienste;
+  const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
+  if (!abfrage) return;
+  const tenant = req.tenant.tenantId;
+  const data = await bereiche.konto.exportTenantDataGelesen(tenant);
+  const kunde = await bereiche.mandant.kunde(tenant);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
+  await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht });
+}
+
+async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis) {
+  const { res, tenant, abfrage, data, kunde, nummernsicht } = ergebnis;
+  const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
+  const language = localeFor(abfrage.sprache).language;
+  let accountEmail = null;
+  if (accounts) {
+    try {
+      const account = await accounts.accountByTenant(tenant);
+      accountEmail = account?.email ?? null;
+    } catch (fehler) {
+      console.error("[self-service] accountEmail lookup:", fehler.message);
+    }
+  }
+  res.json({
+    settings: ctx.settings,
+    language,
+    formatLocale: localeFor(language).dateLocale,
+    greetingTemplates: greetingTemplatesFor(language),
+    personaStyleIds: PERSONA_STYLE_IDS,
+    privateNumber: maskPrivateNumber(kunde.privateNumber),
+    accountEmail,
+    ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
+    numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
+    currency: config.billing.paymentCurrency,
+    calls: data.calls.map(publicCall),
+    actionItems: data.actionItems,
+    notifications: data.notifications,
+    calendar: await upcomingCalendar(store, tenant),
+    agent: agentView(nummernsicht, {
+      ownerName: ctx.ownerName,
+      sprache: language,
+    }),
+  });
+}
+
+async function speichereEinstellungen({ bereiche, audit }, req, res) {
+  const tenant = req.tenant.tenantId;
+  const locked = lockedSelfServiceKeys(req.body);
+  if (locked.length) {
+    audit("self_service_settings_denied", req, `locked=${locked.join(",")}`);
+    return res.status(HTTP_CONFLICT).json({ error: "country_change_unsupported", remedy: "contact_support" });
+  }
+  const current = (await bereiche.mandant.tenantContext(tenant)).settings;
+  const { clean, rejected } = selfServicePatch(req.body || {}, current);
+  let ergebnis;
+  try {
+    ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
+  } catch (err) {
+    console.error("[self-service] Einstellungen nicht gespeichert:", err?.message);
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "settings_not_saved" });
+  }
+  const { settings, changed } = ergebnis;
+  audit(
+    "self_service_settings",
+    req,
+    `keys=${changed.join(",") || "-"} rejected=${rejected.join(",") || "-"}`,
+  );
+  res.json(settings);
+}
+
+async function starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res) {
+  if (!requirePublicUrl(res, config)) return;
+  const tenant = req.tenant.tenantId;
+  const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
+  const locale = seitenSprache(sprache);
+  if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
+  const zumPortal = async () => {
+    const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
+    if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
+    audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
+    return res.json({ url: portal.url });
+  };
+  if (await hasActiveSubscription(store, tenant)) return zumPortal();
+  const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
+  if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
+  const { priceId } = voraussetzungen;
+  const neu = await neueCheckoutSitzung(
+    { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
+    (customerId) =>
+      createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),
+  );
+  if (neu.bezahlt) return zumPortal();
+  const { session, healed } = neu;
+  if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
+  audit(
+    "self_service_setup_checkout",
+    req,
+    `tenant=${tenant} plan=${planSlug} mode=subscription`,
+  );
+  res.json({ url: session.url });
+}
+
+async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
+  const tenant = req.tenant.tenantId;
+  const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
+  if (abfrage === undefined) return;
+
+  const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
+  const aktiv = abgleich.ergebnis === KUNDENZUSTAND.AKTIV;
+  audit(
+    "self_service_subscribe",
+    req,
+    `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
+      (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
+  );
+  if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
+  res.redirect(subscriptionReturnPath({ ok: true }));
+}
+
 export function makeSelfServiceRoutes({
   store,
   webAuthMw,
@@ -215,85 +338,13 @@ export function makeSelfServiceRoutes({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
 
-  router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
-    const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
-    if (!abfrage) return;
-    const tenant = req.tenant.tenantId;
-    let data;
-    let kunde;
-    let nummernsicht;
-    try {
-      data = await bereiche.konto.exportTenantDataGelesen(tenant);
-      kunde = await bereiche.mandant.kunde(tenant);
-      nummernsicht = await bereiche.nummern.nummernsicht(tenant);
-    } catch (err) {
-      return next(err);
-    }
-    try {
-      await zustandAntworten({ res, tenant, abfrage, data, kunde, nummernsicht });
-    } catch (err) {
-      next(err);
-    }
+  router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
+    zeigeZustand({ bereiche, accounts, config, store }, req, res).catch(next);
   });
 
-  async function zustandAntworten({ res, tenant, abfrage, data, kunde, nummernsicht }) {
-    const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
-    const language = localeFor(abfrage.sprache).language;
-    let accountEmail = null;
-    if (accounts) {
-      try {
-        const account = await accounts.accountByTenant(tenant);
-        accountEmail = account?.email ?? null;
-      } catch (e) {
-        console.error("[self-service] accountEmail lookup:", e.message);
-      }
-    }
-    res.json({
-      settings: ctx.settings,
-      language,
-      formatLocale: localeFor(language).dateLocale,
-      greetingTemplates: greetingTemplatesFor(language),
-      personaStyleIds: PERSONA_STYLE_IDS,
-      privateNumber: maskPrivateNumber(kunde.privateNumber),
-      accountEmail,
-      ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
-      numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
-      currency: config.billing.paymentCurrency,
-      calls: data.calls.map(publicCall),
-      actionItems: data.actionItems,
-      notifications: data.notifications,
-      calendar: await upcomingCalendar(store, tenant),
-      agent: agentView(nummernsicht, {
-        ownerName: ctx.ownerName,
-        sprache: language,
-      }),
-    });
-  }
-
-  router.post("/api/self-service/settings", webAuthMw, async (req, res) => {
-    const tenant = req.tenant.tenantId;
-    const locked = lockedSelfServiceKeys(req.body);
-    if (locked.length) {
-      audit("self_service_settings_denied", req, `locked=${locked.join(",")}`);
-      return res.status(HTTP_CONFLICT).json({ error: "country_change_unsupported", remedy: "contact_support" });
-    }
-    const current = (await bereiche.mandant.tenantContext(tenant)).settings;
-    const { clean, rejected } = selfServicePatch(req.body || {}, current);
-    let ergebnis;
-    try {
-      ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
-    } catch (err) {
-      console.error("[self-service] Einstellungen nicht gespeichert:", err?.message);
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "settings_not_saved" });
-    }
-    const { settings, changed } = ergebnis;
-    audit(
-      "self_service_settings",
-      req,
-      `keys=${changed.join(",") || "-"} rejected=${rejected.join(",") || "-"}`,
-    );
-    res.json(settings);
-  });
+  router.post("/api/self-service/settings", webAuthMw, (req, res) =>
+    speichereEinstellungen({ bereiche, audit }, req, res),
+  );
 
   router.post("/api/self-service/private-number", webAuthMw, (req, res, next) => {
     setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
@@ -313,37 +364,7 @@ export function makeSelfServiceRoutes({
     "/api/self-service/billing/setup-checkout",
     webAuthPendingMw,
     asyncBilling(
-      async (req, res) => {
-        if (!requirePublicUrl(res, config)) return;
-        const tenant = req.tenant.tenantId;
-        const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
-        const locale = seitenSprache(sprache);
-        if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
-        const zumPortal = async () => {
-          const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
-          if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
-          audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
-          return res.json({ url: portal.url });
-        };
-        if (await hasActiveSubscription(store, tenant)) return zumPortal();
-        const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
-        if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
-        const { priceId } = voraussetzungen;
-        const neu = await neueCheckoutSitzung(
-          { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
-          (customerId) =>
-            createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),
-        );
-        if (neu.bezahlt) return zumPortal();
-        const { session, healed } = neu;
-        if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
-        audit(
-          "self_service_setup_checkout",
-          req,
-          `tenant=${tenant} plan=${planSlug} mode=subscription`,
-        );
-        res.json({ url: session.url });
-      },
+      (req, res) => starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res),
       billingUnavailable,
     ),
   );
@@ -352,22 +373,7 @@ export function makeSelfServiceRoutes({
     "/api/self-service/billing/return",
     webAuthPendingMw,
     asyncBilling(
-      async (req, res) => {
-        const tenant = req.tenant.tenantId;
-        const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
-        if (abfrage === undefined) return;
-
-        const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
-        const aktiv = abgleich.ergebnis === KUNDENZUSTAND.AKTIV;
-        audit(
-          "self_service_subscribe",
-          req,
-          `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
-            (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
-        );
-        if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
-        res.redirect(subscriptionReturnPath({ ok: true }));
-      },
+      (req, res) => beendeRueckkehr({ audit, abgleichDienste }, req, res),
       (res) => res.redirect(CHECKOUT_RETURN.CARD_ERROR),
     ),
   );

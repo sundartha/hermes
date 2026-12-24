@@ -19,7 +19,7 @@ const { makeElevenLabsOutbound, makeVorspannErzeuger } = elevenlabsOutbound();
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
-  await import("../../src/elevenlabs/convai.ts");
+  await import("../../src/elevenlabs/eroeffnungs-waechter.ts");
 
 const OWNER_NAME = "Pin Testowner";
 const FIRST_NAME = "Pin";
