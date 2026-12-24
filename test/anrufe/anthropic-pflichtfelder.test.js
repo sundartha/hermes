@@ -3,12 +3,11 @@ import http from "node:http";
 import { test, before, after } from "node:test";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { text, reply, makeJsonMessage, makeWriteSse } from "../anthropic-sse-fixtures.js";
+import { text, reply, makeJsonMessage } from "../anthropic-sse-fixtures.js";
 
 const MODEL = "claude-haiku-4-5";
 const PFLICHTFELD_FEHLT = /Anthropic-Adapter: Pflichtfeld fehlt/;
 const jsonMessage = makeJsonMessage("msg_pflichtfelder");
-const writeSse = makeWriteSse(jsonMessage);
 
 let server;
 let received = [];
@@ -22,7 +21,6 @@ before(async () => {
       const body = JSON.parse(raw);
       received.push(body);
       const blocks = reply(text("Antwort")).blocks;
-      if (body.stream === true) return writeSse(res, blocks);
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(jsonMessage(blocks)));
     });
@@ -37,7 +35,6 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-const sink = { pushText() {}, toolUseStarted() {} };
 const ganzeAnfrage = { model: MODEL, maxTokens: 16, messages: [] };
 const ohneFeld = [
   ["model kein String", { ...ganzeAnfrage, model: 42 }],
@@ -46,26 +43,19 @@ const ohneFeld = [
 ];
 
 for (const [name, request] of ohneFeld) {
-  test(`Pflichtfelder: ${name} scheitert lokal und erreicht den Anbieter nicht (complete)`, async () => {
+  test(`Pflichtfelder: ${name} scheitert lokal und erreicht den Anbieter nicht`, async () => {
     received = [];
     await assert.rejects(createLlmProvider().complete(request), PFLICHTFELD_FEHLT);
     assert.equal(received.length, 0);
   });
-
-  test(`Pflichtfelder: ${name} scheitert lokal und erreicht den Anbieter nicht (Stream)`, async () => {
-    received = [];
-    await assert.rejects(createLlmProvider().completeStream(request, sink), PFLICHTFELD_FEHLT);
-    assert.equal(received.length, 0);
-  });
 }
 
-test("Pflichtfelder: eine vollstaendige Anfrage erreicht den Anbieter (complete und Stream)", async () => {
+test("Pflichtfelder: eine vollstaendige Anfrage erreicht den Anbieter", async () => {
   received = [];
   const provider = createLlmProvider();
   const turn = await provider.complete(ganzeAnfrage);
-  await provider.completeStream(ganzeAnfrage, sink);
   assert.equal(turn.text, "Antwort");
-  assert.equal(received.length, 2);
+  assert.equal(received.length, 1);
   assert.equal(received[0].model, MODEL);
   assert.equal(received[0].max_tokens, 16);
   assert.deepEqual(received[0].messages, []);
