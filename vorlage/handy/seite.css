@@ -69,8 +69,9 @@
 .tk{position:relative;display:block;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
   filter:drop-shadow(calc(5 * var(--u)) calc(5 * var(--u)) 0 rgba(60,35,10,.2));transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .tk input{position:absolute;opacity:0;pointer-events:none}
-/* Die Karte: oben Name und Preis, an der Risslinie zwei Kerben, unten die Gesprächszeit */
-.tk-blatt{--riss:calc(166 * var(--u));--kerbe:calc(8 * var(--u));display:flex;flex-direction:column;height:100%;background:var(--papier);color:var(--tinte);
+/* Die Karte: oben Name und Preis, an der Risslinie zwei Kerben, unten die Gesprächszeit.
+   Auf kleinen Bildschirmen schrumpft die Schrift nicht unter ihr Mindestmaß; die Risslinie rückt dann so weit hinunter, dass die Setup-Gebühr darüber bleibt */
+.tk-blatt{--riss:max(calc(166 * var(--u)),calc(118 * var(--u) + 2.625rem));--kerbe:calc(8 * var(--u));display:flex;flex-direction:column;height:100%;background:var(--papier);color:var(--tinte);
   -webkit-mask:radial-gradient(circle var(--kerbe) at 0 var(--riss),#0000 97%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle var(--kerbe) at 100% var(--riss),#0000 97%,#000) 100% 0/51% 100% no-repeat;
   mask:radial-gradient(circle var(--kerbe) at 0 var(--riss),#0000 97%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle var(--kerbe) at 100% var(--riss),#0000 97%,#000) 100% 0/51% 100% no-repeat;
   transition:background-color .25s ease,color .25s ease}
@@ -209,6 +210,12 @@
 .fu-recht{display:grid;grid-template-columns:1fr 1fr;gap:calc(10 * var(--u));margin-top:calc(10 * var(--u))}
 .fu-recht a{display:flex;align-items:center;justify-content:center;min-height:calc(50 * var(--u));padding:calc(4 * var(--u)) calc(8 * var(--u));border-radius:.125rem;font:500 max(.8125rem,calc(14.5 * var(--u)))/1.2 var(--sans);color:#f2ece3;text-align:center;text-wrap:balance;text-decoration:none;box-shadow:0 0 0 1px rgba(242,236,227,.38) inset}
 .fu-recht a:active{background:rgba(242,236,227,.1)}
-.fu-marke{margin-top:calc(14 * var(--u));font:400 calc(23 * var(--u))/1 var(--serif);color:#f2ece3}
+.fu-unten{display:flex;align-items:flex-end;justify-content:space-between;margin-top:calc(14 * var(--u))}
+.fu-marke{font:400 calc(23 * var(--u))/1 var(--serif);color:#f2ece3}
+/* Sprachumschalter: zwei kleine Knöpfe, die gewählte Sprache ist unterstrichen. Die Tippfläche ist größer als die Schrift */
+.flang{display:flex;margin-right:calc(-8 * var(--u))}
+.flang button{margin:calc(-12 * var(--u)) 0;padding:calc(12 * var(--u)) calc(8 * var(--u));border:0;background:none;font:600 max(.75rem,calc(13 * var(--u)))/1 var(--sans);letter-spacing:.1em;color:#b9af9f;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.flang button[aria-pressed="true"]{color:#f2ece3;text-decoration:underline;text-decoration-color:var(--ocker);text-decoration-thickness:.125rem;text-underline-offset:.3em}
+.flang button:focus-visible{outline:2px solid var(--ocker);outline-offset:-4px}
 .fu-marke small{margin-left:.5rem;font:500 max(.5625rem,calc(10.5 * var(--u)))/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#b9af9f}
 @media (prefers-reduced-motion:reduce){.ab-s1,.ab-s2,.ab-s5,.ab-s6,.ab-c1,.ab-c2,.ab-zb,.ab-zc,.ab-fragen summary::before,.ab-fragen summary::after{transition:none}.ab-fragen details[open] .ab-aw{animation:none}}

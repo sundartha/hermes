@@ -9,8 +9,11 @@
    Name, Anliegen und Zeitpunkt; open_points steht in den Daten, wird aber nicht angezeigt. */
 (function () {
   'use strict';
+  var TX = window.HERMES_I18N.t;                                          // Texte in der gewählten Sprache (sprache.js)
+  var ORT = document.documentElement.lang === 'en' ? 'en-US' : 'de-DE';   // danach richten sich Datum, Uhrzeit und Beträge
 
-  /* ───────── Beispieldaten ───────── */
+  /* ───────── Beispieldaten: ihre Texte stehen als „demo.…“ in den Textdateien, damit der Entwurf in beiden Sprachen
+     vollständig ist; im Betrieb kommen sie vom Server ───────── */
   var JETZT = new Date();
   function vor(minuten) { return new Date(JETZT.getTime() - minuten * 60000).toISOString(); }
   function periodenEnde() {              // nächster 14. als Abrechnungstag
@@ -47,104 +50,104 @@
   var ANRUFE = KONTO.subscription.zustand === 'ohne_abo' ? [] : [
     {
       id: 'c8', direction: 'outbound', status: 'completed', name: 'Trattoria Da Lucullus', to: '+493023125117',
-      goal: 'Tisch für vier am Freitag um 20 Uhr reservieren',
+      goal: TX('demo.c8.ziel'),
       startedAt: vor(148), minuten: 4,
-      outcome: 'Der Tisch für vier ist reserviert: Freitag, 20 Uhr.',
-      summary: 'Um 20 Uhr war nur noch der Tisch am Fenster frei, Hermes hat ihn auf deinen Namen genommen. Die Trattoria wollte eine Kreditkarte als Sicherheit. Hermes hatte keine und hat auch keine erfunden, es ging dann ohne.',
-      counterparty_commitments: ['Tisch am Fenster für vier, Freitag um 20 Uhr', 'Der Tisch wird bis 20:15 Uhr gehalten'],
+      outcome: TX('demo.c8.ergebnis'),
+      summary: TX('demo.c8.bericht'),
+      counterparty_commitments: [TX('demo.c8.zusage1'), TX('demo.c8.zusage2')],
       open_points: [],
-      next_step: 'Nichts weiter. Freitag hingehen.',
+      next_step: TX('demo.c8.schritt'),
       transcript: [
-        { role: 'counterparty', text: 'Trattoria Da Lucullus, buona sera.' },
-        { role: 'agent', text: 'Guten Tag, hier ist Hermes, der KI-Assistent von Gaius Julius. Ich möchte für Freitag um 20 Uhr einen Tisch für vier Personen reservieren.' },
-        { role: 'counterparty', text: 'Freitag, 20 Uhr … da habe ich nur noch den Tisch am Fenster. Geht das?' },
-        { role: 'agent', text: 'Sehr gern, den nehmen wir. Auf den Namen Julius, bitte.' },
-        { role: 'counterparty', text: 'Ist notiert. Haben Sie eine Kreditkarte zur Sicherheit?' },
-        { role: 'agent', text: 'Die habe ich nicht, und ich kann sie auch nicht nachschlagen. Reicht Ihnen der Name?' },
-        { role: 'counterparty', text: 'Ausnahmsweise. Wir halten den Tisch bis Viertel nach acht.' }
+        { role: 'counterparty', text: TX('demo.c8.t1') },
+        { role: 'agent', text: TX('demo.c8.t2') },
+        { role: 'counterparty', text: TX('demo.c8.t3') },
+        { role: 'agent', text: TX('demo.c8.t4') },
+        { role: 'counterparty', text: TX('demo.c8.t5') },
+        { role: 'agent', text: TX('demo.c8.t6') },
+        { role: 'counterparty', text: TX('demo.c8.t7') }
       ]
     },
     {
       id: 'c7', direction: 'inbound', status: 'completed', name: 'Brutus', from: '+493023125315',
-      goal: '', anliegen: 'Bittet um Rückruf, es geht um den 15. März',
+      goal: '', anliegen: TX('demo.c7.anliegen'),
       startedAt: vor(322), minuten: 2,
-      outcome: 'Brutus bittet um deinen Rückruf, es geht um den 15. März.',
-      summary: 'Er wollte dich persönlich sprechen und nicht sagen, worum es geht. Hermes hat keinen Termin zugesagt und nichts aus deinem Kalender erzählt, weil er ihn nicht kennt.',
-      counterparty_commitments: ['Meldet sich sonst morgen noch einmal'],
-      open_points: ['Rückruf an Brutus', 'Sein Anliegen für den 15. März'],
-      next_step: 'Zurückrufen. Oder es bleiben lassen.',
+      outcome: TX('demo.c7.ergebnis'),
+      summary: TX('demo.c7.bericht'),
+      counterparty_commitments: [TX('demo.c7.zusage1')],
+      open_points: [TX('demo.c7.offen1'), TX('demo.c7.offen2')],
+      next_step: TX('demo.c7.schritt'),
       transcript: [
-        { role: 'agent', text: 'Guten Tag, hier ist Hermes, der KI-Assistent von Gaius Julius. Er ist gerade nicht erreichbar. Was darf ich ausrichten?' },
-        { role: 'counterparty', text: 'Brutus hier. Ich müsste ihn dringend sprechen, es geht um den 15. März.' },
-        { role: 'agent', text: 'Ich richte es aus. Möchten Sie mir sagen, worum es geht?' },
-        { role: 'counterparty', text: 'Lieber persönlich. Hat er an dem Tag etwas vor?' },
-        { role: 'agent', text: 'Das weiß ich nicht, seinen Kalender kenne ich nicht. Er ruft Sie zurück.' }
+        { role: 'agent', text: TX('demo.c7.t1') },
+        { role: 'counterparty', text: TX('demo.c7.t2') },
+        { role: 'agent', text: TX('demo.c7.t3') },
+        { role: 'counterparty', text: TX('demo.c7.t4') },
+        { role: 'agent', text: TX('demo.c7.t5') }
       ]
     },
     {
-      id: 'c6', direction: 'outbound', status: 'completed', name: 'Aquädukt-Werke, Kundendienst', to: '+493023125400',
-      goal: 'Störung melden: seit Dienstag kaum Wasserdruck',
+      id: 'c6', direction: 'outbound', status: 'completed', name: TX('demo.c6.name'), to: '+493023125400',
+      goal: TX('demo.c6.ziel'),
       startedAt: vor(1404), minuten: 15,
-      outcome: 'Die Störung ist gemeldet, ein Techniker kommt am Donnerstag.',
-      summary: 'Elf Minuten Warteschleife, vier Minuten Gespräch. Die Störung betrifft die ganze Straße und ist dort bekannt. Hermes hat trotzdem einen Termin für dein Haus bekommen.',
-      counterparty_commitments: ['Techniker am Donnerstag zwischen 8 und 12 Uhr', 'Vorgangsnummer AQ-2291'],
+      outcome: TX('demo.c6.ergebnis'),
+      summary: TX('demo.c6.bericht'),
+      counterparty_commitments: [TX('demo.c6.zusage1'), TX('demo.c6.zusage2')],
       open_points: [],
-      next_step: 'Donnerstagvormittag muss jemand zu Hause sein.',
+      next_step: TX('demo.c6.schritt'),
       transcript: []
     },
     {
-      id: 'c5', direction: 'outbound', status: 'completed', name: 'Zahnarztpraxis Dr. Galen', to: '+493023125208',
-      goal: 'Kontrolltermin im Januar vereinbaren, am liebsten vormittags',
+      id: 'c5', direction: 'outbound', status: 'completed', name: TX('demo.c5.name'), to: '+493023125208',
+      goal: TX('demo.c5.ziel'),
       startedAt: vor(1870), minuten: 3,
-      outcome: 'Kontrolltermin am Dienstag, 12. Januar, um 9:30 Uhr.',
-      summary: 'Vormittags war im Januar nur dieser eine Termin frei. Die Praxis bittet darum, die Versichertenkarte mitzubringen.',
-      counterparty_commitments: ['Dienstag, 12. Januar, 9:30 Uhr bei Dr. Galen'],
+      outcome: TX('demo.c5.ergebnis'),
+      summary: TX('demo.c5.bericht'),
+      counterparty_commitments: [TX('demo.c5.zusage1')],
       open_points: [],
-      next_step: 'In den Kalender eintragen lassen.',
+      next_step: TX('demo.c5.schritt'),
       transcript: []
     },
     {
-      id: 'c4', direction: 'outbound', status: 'failed', name: 'Schneiderei Toga & Söhne', to: '+493023125561',
-      goal: 'Fragen, ob die Toga bis Samstag fertig wird',
+      id: 'c4', direction: 'outbound', status: 'failed', name: TX('demo.c4.name'), to: '+493023125561',
+      goal: TX('demo.c4.ziel'),
       startedAt: vor(3100), minuten: 0,
-      outcome: 'Niemand hat abgenommen. Die Schneiderei hat Betriebsferien.',
-      summary: 'Nach dem dritten Klingeln kam eine Ansage: geschlossen bis 4. Januar. Hermes hat keine Nachricht hinterlassen.',
+      outcome: TX('demo.c4.ergebnis'),
+      summary: TX('demo.c4.bericht'),
       counterparty_commitments: [],
-      open_points: ['Ob die Toga fertig wird, ist weiter unklar'],
-      next_step: 'Am 4. Januar noch einmal anrufen lassen.',
+      open_points: [TX('demo.c4.offen1')],
+      next_step: TX('demo.c4.schritt'),
       transcript: []
     },
     {
-      id: 'c3', direction: 'inbound', status: 'completed', name: 'Kleopatra', from: '+493023125730',
-      goal: '', anliegen: 'Kommt im Januar nach Rom und möchte dich sehen',
+      id: 'c3', direction: 'inbound', status: 'completed', name: TX('demo.c3.name'), from: '+493023125730',
+      goal: '', anliegen: TX('demo.c3.anliegen'),
       startedAt: vor(5890), minuten: 12,
-      outcome: 'Kleopatra ist ab 2. Januar in Rom und möchte dich sehen.',
-      summary: 'Sie hat ausführlich von der Überfahrt erzählt. Wichtig ist nur: Sie bleibt zwei Wochen und fragt, wann es dir passt. Hermes hat nichts zugesagt.',
+      outcome: TX('demo.c3.ergebnis'),
+      summary: TX('demo.c3.bericht'),
       counterparty_commitments: [],
-      open_points: ['Ihr einen Termin vorschlagen'],
-      next_step: 'Deinem Assistenten sagen, wann du Zeit hast.',
+      open_points: [TX('demo.c3.offen1')],
+      next_step: TX('demo.c3.schritt'),
       transcript: []
     },
     {
-      id: 'c2', direction: 'outbound', status: 'completed', name: 'Hausverwaltung Insula Felix', to: '+493023125682',
-      goal: 'Nachfragen, wann die Fußbodenheizung repariert wird',
+      id: 'c2', direction: 'outbound', status: 'completed', name: TX('demo.c2.name'), to: '+493023125682',
+      goal: TX('demo.c2.ziel'),
       startedAt: vor(7360), minuten: 10,
-      outcome: 'Noch kein Termin. Die Hausverwaltung meldet sich bis Freitag.',
-      summary: 'Der Heizungsbauer hat der Verwaltung noch keinen Termin genannt. Hermes hat darauf bestanden, dass jemand zurückruft, und deine Hermes-Nummer hinterlassen.',
-      counterparty_commitments: ['Rückruf bis Freitag mit einem Termin'],
-      open_points: ['Reparaturtermin steht aus'],
-      next_step: 'Abwarten. Ruft die Verwaltung an, nimmt Hermes ab.',
+      outcome: TX('demo.c2.ergebnis'),
+      summary: TX('demo.c2.bericht'),
+      counterparty_commitments: [TX('demo.c2.zusage1')],
+      open_points: [TX('demo.c2.offen1')],
+      next_step: TX('demo.c2.schritt'),
       transcript: []
     },
     {
-      id: 'c1', direction: 'inbound', status: 'completed', name: 'Bank von Troja', from: '+493023125999',
-      goal: '', anliegen: 'Fragte nach deiner Geheimzahl',
+      id: 'c1', direction: 'inbound', status: 'completed', name: TX('demo.c1.name'), from: '+493023125999',
+      goal: '', anliegen: TX('demo.c1.anliegen'),
       startedAt: vor(8815), minuten: 1,
-      outcome: 'Der Anrufer wollte deine Geheimzahl. Hermes kennt sie nicht.',
-      summary: 'Angeblich die Sicherheitsabteilung deiner Bank. Auf die Frage nach einer Rückrufnummer wurde aufgelegt. Hermes hat nichts herausgegeben, weil er nichts hat.',
+      outcome: TX('demo.c1.ergebnis'),
+      summary: TX('demo.c1.bericht'),
       counterparty_commitments: [],
       open_points: [],
-      next_step: 'Nichts. Deine echte Bank fragt nicht danach.',
+      next_step: TX('demo.c1.schritt'),
       transcript: []
     }
   ];
@@ -156,11 +159,11 @@
     { id: 'claude', name: 'Claude', logo: 'assets/logo-claude.svg', klick: true },
     { id: 'gemini', name: 'Gemini', logo: 'assets/logo-gemini-farbe.svg', klick: false },
     { id: 'muse', name: 'Muse', logo: 'assets/logo-muse.svg', klick: false },
-    { id: 'andere', name: 'Eine andere KI', kurz: 'Andere', logo: '', klick: false }
+    { id: 'andere', name: TX('konto.andereKi'), kurz: TX('konto.andere'), logo: '', klick: false }
   ];
   var MCP = 'https://app.sundartha.com/mcp';
-  var AUFTRAG = 'Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist ' + MCP + '. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.';
-  var PROBE = 'Wer hat heute angerufen?';
+  var AUFTRAG = TX('vb.auftrag');   // nennt die Adresse MCP
+  var PROBE = TX('konto.probe');
 
   /* ───────── Helfer ───────── */
   function $(id) { return document.getElementById(id); }
@@ -175,25 +178,25 @@
     s.setAttribute('viewBox', box || '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
     p.setAttribute('d', pfad); s.appendChild(p); return s;
   }
-  function zwei(n) { return (n < 10 ? '0' : '') + n; }
-  var TAGE = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
-  var MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  var KURZ = { weekday: 'short', day: 'numeric', month: 'short' }, TAG = { day: 'numeric', month: 'long' };   // Mo., 21. Dez. und 14. Januar
+  var GELD = new Intl.NumberFormat(ORT, { style: 'currency', currency: 'EUR' });
+  function euro(cent) { return GELD.format(cent / 100); }
   function tagesAbstand(d) {
     var a = new Date(JETZT.getFullYear(), JETZT.getMonth(), JETZT.getDate()), b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     return Math.round((a - b) / 86400000);
   }
   function tagKurz(d) {
     var n = tagesAbstand(d);
-    if (n === 0) return 'Heute';
-    if (n === 1) return 'Gestern';
-    return TAGE[d.getDay()] + ' ' + d.getDate() + '. ' + MONATE[d.getMonth()].slice(0, 3) + (MONATE[d.getMonth()].length > 3 ? '.' : '');
+    if (n === 0) return TX('konto.heute');
+    if (n === 1) return TX('konto.gestern');
+    return d.toLocaleDateString(ORT, KURZ);
   }
-  function uhr(d) { return zwei(d.getHours()) + ':' + zwei(d.getMinutes()); }
+  function uhr(d) { return d.toLocaleTimeString(ORT, { hour: ORT === 'de-DE' ? '2-digit' : 'numeric', minute: '2-digit' }); }   // 14:32 und 2:32 PM
   function tagLang(d) {
-    var n = tagesAbstand(d), vorn = n === 0 ? 'Heute, ' : n === 1 ? 'Gestern, ' : '';
-    return vorn + d.getDate() + '. ' + MONATE[d.getMonth()] + ', ' + uhr(d) + ' Uhr';
+    var n = tagesAbstand(d), vorn = n === 0 ? TX('konto.heute') + ', ' : n === 1 ? TX('konto.gestern') + ', ' : '';
+    return vorn + TX('konto.wannUhr', { tag: d.toLocaleDateString(ORT, TAG), uhr: uhr(d) });
   }
-  function dauer(min) { return min === 0 ? 'kein Gespräch' : min === 1 ? '1 Minute' : min + ' Minuten'; }
+  function dauer(min) { return TX(min === 0 ? 'konto.dauer0' : min === 1 ? 'konto.dauer1' : 'konto.dauerN', { n: min }); }
   /* +493023125044 → +49 30 23125 044 (nur für die Beispielnummern gedacht) */
   function schoen(nr) {
     var m = /^\+49(30)(\d{5})(\d+)$/.exec(nr);
@@ -210,7 +213,7 @@
     var c = document.getElementById('um-code'), k = document.getElementById('um-kop'), t = document.getElementById('um-tel'); if (!c) return;
     var nr = '+493023125044', code = '**61*' + nr + '**15#';
     c.textContent = code; t.href = 'tel:' + encodeURIComponent(code).replace(/\*/g, '*');
-    k.addEventListener('click', function () { kopiere(code, function () { kurzZeigen(k, 'Kopiert'); }); });
+    k.addEventListener('click', function () { kopiere(code, function () { kurzZeigen(k, TX('vb.kopiert')); }); });
   });
   function kurzZeigen(knopf, text) {     // „Kopiert“ für einen Moment, dann wieder der alte Text
     var alt = knopf.dataset.alt || knopf.textContent;
@@ -224,19 +227,19 @@
   /* ───────── Kopfband: Nummer des Assistenten, Konto ───────── */
   function kopf() {
     var z = $('hermes-nummer'), k = $('hermes-nummer-k'), h = $('hermes-nummer-hinweis');
-    if (!KONTO.agentNumber) { $('hermes-nummer-nr').textContent = 'Noch keine'; h.textContent = 'Sie kommt, sobald du einen Tarif gewählt hast.'; }
-    else if (KONTO.subscription.zustand === 'zahlung_offen') h.textContent = 'Gerade geht hier niemand ran. Eine Zahlung ist offen.';
-    else if (KONTO.quota.remainingMinutes <= 0) h.textContent = 'Gerade geht hier niemand ran. Deine Gesprächszeit ist aufgebraucht.';
+    if (!KONTO.agentNumber) { $('hermes-nummer-nr').textContent = TX('konto.nochKeine'); h.textContent = TX('konto.nummerKommt'); }
+    else if (KONTO.subscription.zustand === 'zahlung_offen') h.textContent = TX('konto.niemandZahlung');
+    else if (KONTO.quota.remainingMinutes <= 0) h.textContent = TX('konto.niemandZeit');
     var hAlt = h.textContent, kAlt = k.textContent;
     if (KONTO.agentNumber) $('hermes-nummer-nr').textContent = schoen(KONTO.agentNumber);
     if (KONTO.agentNumber) z.addEventListener('click', function () {
       kopiere(KONTO.agentNumber, function () {
-        k.textContent = 'Kopiert'; h.textContent = 'Die Nummer liegt in deiner Zwischenablage.'; z.classList.add('ist-kopiert');
+        k.textContent = TX('vb.kopiert'); h.textContent = TX('konto.inAblage'); z.classList.add('ist-kopiert');
         clearTimeout(z._t);
         z._t = setTimeout(function () { k.textContent = kAlt; h.textContent = hAlt; z.classList.remove('ist-kopiert'); }, 1800);
       });
     });
-    $('etikett-satz').textContent = 'Hat diesen Monat keinen einzigen Anruf selbst geführt.';
+    $('etikett-satz').textContent = TX('konto.etikett');
     [].forEach.call(document.querySelectorAll('[data-mail]'), function (e) { e.textContent = KONTO.email; });
   }
 
@@ -246,9 +249,9 @@
   function eckdaten(a) {
     var dl = el('dl', 'db-eck'), aus = a.direction === 'outbound', d = new Date(a.startedAt);
     function paar(k, v) { if (!v) return; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); }
-    paar('Nummer', schoen(aus ? a.to : a.from));
-    paar('Wann', tagLang(d));
-    paar('Dauer', dauer(a.minuten));
+    paar(TX('konto.eckNummer'), schoen(aus ? a.to : a.from));
+    paar(TX('konto.eckWann'), tagLang(d));
+    paar(TX('konto.eckDauer'), dauer(a.minuten));
     return dl;
   }
 
@@ -261,15 +264,15 @@
       liste.forEach(function (t) { dd.appendChild(el('span', '', t)); });
       dl.appendChild(dd);
     }
-    block('Zugesagt', a.counterparty_commitments);
-    block('Nächster Schritt', a.next_step ? [a.next_step] : []);
+    block(TX('konto.zugesagt'), a.counterparty_commitments);
+    block(TX('konto.naechster'), a.next_step ? [a.next_step] : []);
     return dl;
   }
 
   function wortlaut(a) {
     var h = el('div', 'db-wortlaut');
     if (!a.transcript || !a.transcript.length) return h;
-    var k = el('button', 'db-text-k', 'Gespräch nachlesen'), ol = el('ol', 'db-reden');
+    var k = el('button', 'db-text-k', TX('konto.nachlesen')), ol = el('ol', 'db-reden');
     k.type = 'button'; k.setAttribute('aria-expanded', 'false'); ol.hidden = true;
     a.transcript.forEach(function (t) {
       var li = el('li', t.role === 'agent' ? 'ist-hermes' : '');
@@ -279,7 +282,7 @@
     });
     k.addEventListener('click', function () {
       ol.hidden = !ol.hidden;
-      k.textContent = ol.hidden ? 'Gespräch nachlesen' : 'Gespräch ausblenden';
+      k.textContent = TX(ol.hidden ? 'konto.nachlesen' : 'konto.ausblenden');
       k.setAttribute('aria-expanded', String(!ol.hidden));
     });
     h.appendChild(k); h.appendChild(ol);
@@ -296,16 +299,16 @@
 
     var r = el('span', 'db-richtung ' + (aus ? 'ist-aus' : 'ist-ein'));
     r.appendChild(svg(aus ? PFEIL_AUS : PFEIL_EIN));
-    r.title = aus ? 'Hermes hat angerufen' : 'Hermes hat abgenommen';
+    r.title = TX(aus ? 'konto.hatAngerufen' : 'konto.hatAbgenommen');
 
     var wer = el('span', 'db-wer');
     wer.appendChild(el('b', '', a.name));
-    wer.appendChild(el('span', '', aus ? a.goal : a.anliegen || 'Hermes hat für dich abgenommen'));
+    wer.appendChild(el('span', '', aus ? a.goal : a.anliegen || TX('konto.fuerDich')));
 
     var wann = el('span', 'db-wann');
     wann.appendChild(el('b', '', tagKurz(d) + ', ' + uhr(d)));
-    wann.appendChild(el('span', '', a.minuten ? a.minuten + ' Min.' : '–'));
-    wann.dataset.kurz = tagKurz(d) + ', ' + uhr(d) + (a.minuten ? ' · ' + a.minuten + ' Min.' : '');   // Handy: eine Zeile
+    wann.appendChild(el('span', '', a.minuten ? TX('konto.min', { n: a.minuten }) : '–'));
+    wann.dataset.kurz = tagKurz(d) + ', ' + uhr(d) + (a.minuten ? ' · ' + TX('konto.min', { n: a.minuten }) : '');   // Handy: eine Zeile
 
     var winkel = el('span', 'db-winkel'); winkel.appendChild(svg(WINKEL));
 
@@ -384,9 +387,9 @@
     kopf.appendChild(el('span', 'db-griff'));
     var art = el('p', 'db-zettel-art'), r = el('span', 'db-richtung ' + (aus ? 'ist-aus' : 'ist-ein'));
     r.appendChild(svg(aus ? PFEIL_AUS : PFEIL_EIN));
-    art.appendChild(r); art.appendChild(el('span', '', aus ? 'Hermes hat angerufen' : 'Hermes hat abgenommen'));
+    art.appendChild(r); art.appendChild(el('span', '', TX(aus ? 'konto.hatAngerufen' : 'konto.hatAbgenommen')));
     var name = el('h2', '', a.name); name.id = 'zettel-t';
-    var zu = el('button', 'db-zettel-zu'); zu.type = 'button'; zu.setAttribute('aria-label', 'Schließen');
+    var zu = el('button', 'db-zettel-zu'); zu.type = 'button'; zu.setAttribute('aria-label', TX('vb.schliessen'));
     zu.appendChild(svg('M6 6l12 12M18 6 6 18'));
     zu.addEventListener('click', function () { blattZu(d); });
     kopf.appendChild(art); kopf.appendChild(name); kopf.appendChild(zu);
@@ -413,8 +416,8 @@
     $('anrufe').classList.toggle('zeigt-alle', alleDa);
     k.setAttribute('aria-expanded', String(alleDa));
     k.textContent = '';
-    k.appendChild(el('span', '', alleDa ? 'Weniger anzeigen' : 'Mehr anzeigen'));
-    if (!alleDa) k.appendChild(el('i', '', rest + ' ältere'));
+    k.appendChild(el('span', '', TX(alleDa ? 'konto.weniger' : 'konto.mehr')));
+    if (!alleDa) k.appendChild(el('i', '', TX('konto.aeltere', { n: rest })));
     [].forEach.call($('anrufe').children, function (li, i) {
       li.classList.toggle('ist-letzte', i === (alleDa ? ANRUFE.length : ZUERST) - 1);
     });
@@ -423,7 +426,7 @@
   function anrufe() {
     var ol = $('anrufe');
     if (!ANRUFE.length) {
-      ol.appendChild(el('li', 'db-leer', 'Noch kein Anruf. Sag deinem Assistenten, wen Hermes anrufen soll.'));
+      ol.appendChild(el('li', 'db-leer', TX('konto.keinAnruf')));
       $('mehr').hidden = true; return;
     }
     ANRUFE.forEach(function (a, i) { ol.appendChild(zeile(a, i)); });
@@ -446,18 +449,16 @@
     var q = KONTO.quota, ende = new Date(KONTO.subscription.currentPeriodEnd * 1000);
     var anteil = q.includedMinutes > 0 ? Math.min(100, Math.max(0, Math.round((q.includedMinutes - q.remainingMinutes) / q.includedMinutes * 100))) : 100;
     if (q.remainingMinutes > 0 && anteil === 100) anteil = 99;      // „100 %“ erst, wenn wirklich nichts mehr da ist
-    var preis = (KONTO.plan.amountCents / 100).toFixed(2).replace('.', ',') + ' €';
-    var tag = ende.getDate() + '. ' + MONATE[ende.getMonth()];
-    $('v-genutzt').textContent = anteil + ' %';
-    $('v-von').textContent = 'deiner Gesprächszeit verbraucht';
-    $('v-tarif').textContent = 'Tarif ' + KONTO.plan.name + ' · ' + preis + ' im Monat';
-    $('v-satz').textContent = anteil < 100
-      ? 'Noch ' + (100 - anteil) + ' % bis zum ' + tag + ', dann von vorn.'
-      : 'Für diesen Monat aufgebraucht. Am ' + tag + ' geht es von vorn los.';
-    if (KONTO.subscription.cancelAtPeriodEnd) $('v-satz').textContent = 'Noch ' + (100 - anteil) + ' % bis zum ' + tag + '. Dann endet dein Abo.';
-    if (KONTO.subscription.zustand === 'zahlung_offen') $('v-satz').textContent = 'Eine Zahlung ist offen. Bis sie durch ist, telefoniert Hermes nicht.';
+    var preis = euro(KONTO.plan.amountCents);
+    var tag = ende.toLocaleDateString(ORT, TAG);
+    $('v-genutzt').textContent = TX('konto.prozent', { n: anteil });
+    $('v-von').textContent = TX('konto.verbraucht');
+    $('v-tarif').textContent = TX('konto.tarifZeile', { name: KONTO.plan.name, preis: preis });
+    $('v-satz').textContent = TX(anteil < 100 ? 'konto.nochBis' : 'konto.aufgebraucht', { rest: 100 - anteil, tag: tag });
+    if (KONTO.subscription.cancelAtPeriodEnd) $('v-satz').textContent = TX('konto.nochBisEnde', { rest: 100 - anteil, tag: tag });
+    if (KONTO.subscription.zustand === 'zahlung_offen') $('v-satz').textContent = TX('konto.zahlungOffen');
     var mass = $('mass');
-    mass.setAttribute('aria-label', anteil + ' Prozent der Gesprächszeit verbraucht');
+    mass.setAttribute('aria-label', TX('konto.massAria', { n: anteil }));
     function messen() {
       /* Auf Geräte-Pixel gesetzt, damit auch bei 360 px kein Strich halb gezeichnet wird. */
       var breite = mass.clientWidth, n = 50;
@@ -483,7 +484,6 @@
 
   /* ───────── Abo: Stand und Weg in die Abo-Ansicht (bezahlen.html) ─────────
      Tarif wechseln, Zahlungsmittel, Rechnungen und Kündigen stehen dort; hier steht nur, was gilt und wohin es geht. */
-  function euro(cent) { return (cent / 100).toFixed(2).replace('.', ',') + ' €'; }
   function aboZiel() {
     var s = KONTO.subscription;
     return 'bezahlen.html#' + (s.zustand === 'zahlung_offen' ? 'offen' : s.cancelAtPeriodEnd ? 'gekuendigt' : KONTO.plan === TARIFE.starter ? 'abo' : 'pro');
@@ -493,51 +493,51 @@
   }
   function abo() {
     var s = KONTO.subscription, h = $('abo'), text = $('abo-text'), ende = new Date(s.currentPeriodEnd * 1000);
-    var tag = ende.getDate() + '. ' + MONATE[ende.getMonth()], starter = KONTO.plan === TARIFE.starter;
+    var tag = ende.toLocaleDateString(ORT, TAG), starter = KONTO.plan === TARIFE.starter;
     if (s.zustand === 'ohne_abo') {
-      $('abo-t').textContent = 'Wähl deinen Tarif';
-      text.textContent = 'Danach bekommt dein Assistent seine Nummer. Jeden Monat kündbar.';
+      $('abo-t').textContent = TX('konto.waehlTarif');
+      text.textContent = TX('konto.danachNummer');
       $('fuss-rechnungen').hidden = $('fuss-kuendigen').hidden = true;
       [TARIFE.starter, TARIFE.business].forEach(function (t) {
         var z = el('div', 'db-abo-tarif'), b = el('div'), pro = t === TARIFE.business;
-        b.appendChild(el('b', '', t.name)); b.appendChild(el('span', '', euro(t.amountCents) + ' im Monat'));
-        b.appendChild(el('small', '', pro ? '4× so viel Gesprächszeit' : 'Gesprächszeit für den Alltag'));
-        z.appendChild(b); z.appendChild(aboKnopf(t.name + ' wählen', 'db-k ' + (pro ? 'db-k-dunkel' : 'db-k-linie'), 'bezahlen.html?tarif=' + (pro ? 'pro' : 'starter')));
+        b.appendChild(el('b', '', t.name)); b.appendChild(el('span', '', TX('konto.imMonat', { preis: euro(t.amountCents) })));
+        b.appendChild(el('small', '', TX(pro ? 'tarif.proMenge' : 'tarif.starterMenge')));
+        z.appendChild(b); z.appendChild(aboKnopf(TX(pro ? 'tarif.proKnopf' : 'tarif.starterKnopf'), 'db-k ' + (pro ? 'db-k-dunkel' : 'db-k-linie'), 'bezahlen.html?tarif=' + (pro ? 'pro' : 'starter')));
         h.appendChild(z);
       });
-      h.appendChild(el('p', 'db-eigene-notiz', 'Dazu kommen einmalig 2 € Setup-Gebühr. Alle Preise inklusive Mehrwertsteuer.'));
+      h.appendChild(el('p', 'db-eigene-notiz', TX('konto.setupHinweis')));
       return;
     }
-    text.textContent = 'Tarif wechseln, Zahlungsmittel ändern, Rechnungen laden.';
+    text.textContent = TX('konto.aboText');
     $('v-aendern').href = $('fuss-rechnungen').href = $('fuss-kuendigen').href = aboZiel();
     var wert = el('p', 'db-eigene-wert');
-    wert.appendChild(el('b', '', KONTO.plan.name)); wert.appendChild(el('span', '', euro(KONTO.plan.amountCents) + ' im Monat'));
+    wert.appendChild(el('b', '', KONTO.plan.name)); wert.appendChild(el('span', '', TX('konto.imMonat', { preis: euro(KONTO.plan.amountCents) })));
     h.appendChild(wert);
-    if (s.zustand === 'zahlung_offen') $('v-aendern').textContent = 'Zahlung klären';
-    else if (starter && KONTO.quota.remainingMinutes <= 0) $('v-aendern').textContent = 'Auf Pro wechseln';
+    if (s.zustand === 'zahlung_offen') $('v-aendern').textContent = TX('konto.zahlungKlaeren');
+    else if (starter && KONTO.quota.remainingMinutes <= 0) $('v-aendern').textContent = TX('konto.aufPro');
     if (s.zustand === 'zahlung_offen') {
-      h.appendChild(el('p', 'db-eigene-notiz ist-fehler', 'Die letzte Zahlung hat nicht geklappt. Sobald sie durch ist, telefoniert Hermes wieder.'));
-      h.appendChild(knoepfe([aboKnopf('Zahlung klären')])); return;
+      h.appendChild(el('p', 'db-eigene-notiz ist-fehler', TX('konto.zahlungFehl')));
+      h.appendChild(knoepfe([aboKnopf(TX('konto.zahlungKlaeren'))])); return;
     }
     if (s.cancelAtPeriodEnd) {
-      h.appendChild(el('p', 'db-eigene-notiz', 'Gekündigt. Hermes telefoniert noch bis zum ' + tag + ', danach wird die Nummer frei.'));
-      h.appendChild(knoepfe([aboKnopf('Abo verwalten')])); return;
+      h.appendChild(el('p', 'db-eigene-notiz', TX('konto.gekuendigtBis', { tag: tag })));
+      h.appendChild(knoepfe([aboKnopf(TX('konto.aboVerwalten'))])); return;
     }
-    h.appendChild(el('p', 'db-eigene-notiz', 'Verlängert sich am ' + tag + '.' + (starter ? ' Mit Pro (' + euro(TARIFE.business.amountCents) + ' im Monat) hast du 4× so viel Gesprächszeit, und zwar sofort.' : '')));
-    h.appendChild(knoepfe(starter ? [aboKnopf('Auf Pro wechseln'), aboKnopf('Abo verwalten', 'db-text-k')] : [aboKnopf('Abo verwalten')]));
+    h.appendChild(el('p', 'db-eigene-notiz', TX('konto.verlaengert', { tag: tag }) + (starter ? ' ' + TX('konto.mitPro', { preis: euro(TARIFE.business.amountCents) }) : '')));
+    h.appendChild(knoepfe(starter ? [aboKnopf(TX('konto.aufPro')), aboKnopf(TX('konto.aboVerwalten'), 'db-text-k')] : [aboKnopf(TX('konto.aboVerwalten'))]));
   }
   function knoepfe(liste) { var p = el('p', 'db-abo-knoepfe'); liste.forEach(function (k) { p.appendChild(k); }); return p; }
 
   /* ───────── Eigene Nummer ───────── */
   function pruefe(roh) {
     var s = String(roh || '').trim();
-    if (!s) return { fehler: 'Bitte trag deine Nummer ein.' };
-    if (/[^\d+\s()\/.\-]/.test(s)) return { fehler: 'Hier gehören nur Ziffern hin. Beispiel: +49 151 23456789' };
+    if (!s) return { fehler: TX('konto.nrFehlt') };
+    if (/[^\d+\s()\/.\-]/.test(s)) return { fehler: TX('konto.nrZiffern') };
     var z = s.replace(/[\s()\/.\-]/g, '');
     if (z.indexOf('00') === 0) z = '+' + z.slice(2);
     else if (z.charAt(0) === '0') z = '+49' + z.slice(1);
-    if (!/^\+[1-9]\d{7,14}$/.test(z)) return { fehler: 'Die Nummer ist nicht vollständig. Beispiel: +49 151 23456789' };
-    if (z === KONTO.agentNumber) return { fehler: 'Das ist die Nummer deines Assistenten. Hier gehört deine eigene hin.' };
+    if (!/^\+[1-9]\d{7,14}$/.test(z)) return { fehler: TX('konto.nrKurz') };
+    if (z === KONTO.agentNumber) return { fehler: TX('konto.nrAssistent') };
     return { nummer: z };
   }
   function maske(nr) {                   // wie im Produkt: die volle Nummer wird nie wieder angezeigt
@@ -552,34 +552,34 @@
     if (eigeneLage === 'gespeichert') {
       var z = el('p', 'db-eigene-wert');
       z.appendChild(el('b', '', maske(KONTO.privateNumber)));
-      var aendern = el('button', 'db-text-k', 'Ändern'), weg = el('button', 'db-text-k ist-leise', 'Entfernen');
+      var aendern = el('button', 'db-text-k', TX('konto.aendern')), weg = el('button', 'db-text-k ist-leise', TX('konto.entfernen'));
       aendern.type = weg.type = 'button';
       aendern.addEventListener('click', function () { eigeneLage = 'bearbeiten'; eigeneNotiz = ''; eigene(); });
-      weg.addEventListener('click', function () { KONTO.privateNumber = null; eigeneLage = 'leer'; eigeneNotiz = 'Entfernt. Hermes stellt sich dir wieder vor wie jedem anderen.'; eigene(); });
+      weg.addEventListener('click', function () { KONTO.privateNumber = null; eigeneLage = 'leer'; eigeneNotiz = TX('konto.entfernt'); eigene(); });
       z.appendChild(aendern); z.appendChild(weg);
       h.appendChild(z);
-      h.appendChild(el('p', 'db-eigene-notiz ist-gut', eigeneNotiz || 'Hermes erkennt dich an dieser Nummer.'));
+      h.appendChild(el('p', 'db-eigene-notiz ist-gut', eigeneNotiz || TX('konto.erkennt')));
       return;
     }
 
-    var f = el('form', 'db-form'), feld = el('input'), ok = el('button', 'db-k db-k-dunkel', eigeneLage === 'bearbeiten' ? 'Ersetzen' : 'Speichern');
+    var f = el('form', 'db-form'), feld = el('input'), ok = el('button', 'db-k db-k-dunkel', TX(eigeneLage === 'bearbeiten' ? 'konto.ersetzen' : 'nummer.speichern'));
     f.noValidate = true;
     feld.type = 'tel'; feld.id = 'eigene-feld'; feld.autocomplete = 'tel'; feld.inputMode = 'tel'; feld.setAttribute('enterkeyhint', 'done');
-    feld.placeholder = '+49 151 23456789'; feld.setAttribute('aria-label', 'Deine eigene Telefonnummer');
+    feld.placeholder = '+49 151 23456789'; feld.setAttribute('aria-label', TX('konto.eigeneAria'));
     feld.setAttribute('aria-describedby', 'eigene-notiz');
     ok.type = 'submit';
     f.appendChild(feld); f.appendChild(ok);
     if (eigeneLage === 'bearbeiten') {
-      var ab = el('button', 'db-text-k ist-leise', 'Abbrechen'); ab.type = 'button';
+      var ab = el('button', 'db-text-k ist-leise', TX('konto.abbrechen')); ab.type = 'button';
       ab.addEventListener('click', function () { eigeneLage = 'gespeichert'; eigeneNotiz = ''; eigene(); });
       f.appendChild(ab);
     }
-    var notiz = el('p', 'db-eigene-notiz', eigeneNotiz || (eigeneLage === 'bearbeiten' ? 'Bisher: ' + maske(KONTO.privateNumber) : 'Mit Ländervorwahl. Du kannst sie jederzeit ändern oder entfernen.'));
+    var notiz = el('p', 'db-eigene-notiz', eigeneNotiz || (eigeneLage === 'bearbeiten' ? TX('konto.bisher', { nummer: maske(KONTO.privateNumber) }) : TX('konto.mitVorwahl')));
     notiz.id = 'eigene-notiz';
     feld.addEventListener('input', function () {
       if (!f.classList.contains('hat-fehler')) return;
       f.classList.remove('hat-fehler'); feld.removeAttribute('aria-invalid'); notiz.classList.remove('ist-fehler');
-      notiz.textContent = eigeneLage === 'bearbeiten' ? 'Bisher: ' + maske(KONTO.privateNumber) : 'Mit Ländervorwahl. Du kannst sie jederzeit ändern oder entfernen.';
+      notiz.textContent = eigeneLage === 'bearbeiten' ? TX('konto.bisher', { nummer: maske(KONTO.privateNumber) }) : TX('konto.mitVorwahl');
     });
     f.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -590,7 +590,7 @@
         feld.focus(); return;
       }
       KONTO.privateNumber = p.nummer; eigeneLage = 'gespeichert';
-      eigeneNotiz = 'Gespeichert. Hermes erkennt dich jetzt an dieser Nummer.';
+      eigeneNotiz = TX('konto.gespeichert');
       eigene();
     });
     h.appendChild(f); h.appendChild(notiz);
@@ -613,43 +613,43 @@
     var z = el('div', 'db-kopier ' + (klasse || '')), k = el('button', 'db-k db-k-dunkel ist-klein', knopfText);
     z.appendChild(el(klasse === 'ist-adresse' ? 'code' : 'blockquote', '', text));
     k.type = 'button';
-    k.addEventListener('click', function () { kopiere(text, function () { kurzZeigen(k, 'Kopiert'); }); });
+    k.addEventListener('click', function () { kopiere(text, function () { kurzZeigen(k, TX('vb.kopiert')); }); });
     z.appendChild(k);
     return z;
   }
   function weg() {
     var a = ASSISTENTEN.filter(function (x) { return x.id === gewaehlt; })[0], w = $('vb-weg');
-    var name = a.id === 'andere' ? 'deiner KI' : a.name;
+    var name = a.id === 'andere' ? TX('konto.deineKi') : a.name;
     w.textContent = '';
     var kopf = el('p', 'db-vb-kopf'); kopf.appendChild(logoKachel(a, true));
-    kopf.appendChild(el('span', '', a.id === 'andere' ? 'Jede KI, die MCP spricht' : 'Hermes in ' + a.name));
+    kopf.appendChild(el('span', '', a.id === 'andere' ? TX('konto.jedeKi') : TX('konto.hermesIn', { name: a.name })));
     w.appendChild(kopf);
 
     var ol = el('ol', 'db-schritte');
     if (a.klick) {
-      schritt(ol, 'Hermes in ' + a.name + ' öffnen', function (li) {
-        var k = el('a', 'db-k db-k-dunkel', 'In ' + a.name + ' öffnen'); k.href = '#'; k.setAttribute('role', 'button');
+      schritt(ol, TX('konto.hermesOeffnen', { name: a.name }), function (li) {
+        var k = el('a', 'db-k db-k-dunkel', TX('konto.inOeffnen', { name: a.name })); k.href = '#'; k.setAttribute('role', 'button');
         k.appendChild(el('i', '', '↗'));
         k.addEventListener('click', function (e) { e.preventDefault(); });
         li.appendChild(k);
       });
-      schritt(ol, 'Mit deinem Hermes-Konto bestätigen', function (li) {
-        li.appendChild(el('p', '', a.name + ' fragt einmal, ob es für dich telefonieren darf.'));
+      schritt(ol, TX('konto.bestaetigen'), function (li) {
+        li.appendChild(el('p', '', TX('konto.fragtEinmal', { name: a.name })));
       });
     } else {
-      schritt(ol, 'Diesen Auftrag kopieren', function (li) { li.appendChild(kopierZeile(AUFTRAG, 'Auftrag kopieren', 'ist-auftrag')); });
-      schritt(ol, 'In ' + (a.id === 'andere' ? 'deine KI' : a.name) + ' einfügen und abschicken', function (li) {
-        li.appendChild(el('p', '', (a.id === 'andere' ? 'Sie' : a.name) + ' sagt dir, wo du einmal bestätigen musst.'));
+      schritt(ol, TX('konto.auftragTitel'), function (li) { li.appendChild(kopierZeile(AUFTRAG, TX('vb.kopieren'), 'ist-auftrag')); });
+      schritt(ol, TX('konto.einfuegen', { name: name }), function (li) {
+        li.appendChild(el('p', '', TX('konto.sagtDir', { name: a.id === 'andere' ? TX('konto.sie') : a.name })));
       });
     }
-    schritt(ol, 'Ausprobieren', function (li) {
+    schritt(ol, TX('konto.ausprobieren'), function (li) {
       var p = el('p', 'db-probe'); p.appendChild(el('q', '', PROBE)); li.appendChild(p);
     });
     w.appendChild(ol);
 
     var fuss = el('div', 'db-vb-fuss');
-    fuss.appendChild(el('p', '', a.klick ? 'Lieber von Hand? Das ist die Adresse von Hermes:' : 'Fragt ' + name + ' nach einer Adresse, ist es diese:'));
-    fuss.appendChild(kopierZeile(MCP, 'Kopieren', 'ist-adresse'));
+    fuss.appendChild(el('p', '', a.klick ? TX('konto.vonHand') : TX('konto.fragtAdresse', { name: name })));
+    fuss.appendChild(kopierZeile(MCP, TX('nummer.kopieren'), 'ist-adresse'));
     w.appendChild(fuss);
   }
   function verbinden() {
@@ -660,7 +660,7 @@
       var nm = el('b', '', a.kurz ? null : a.name);
       if (a.kurz) { nm.appendChild(el('span', 'nur-breit', a.name)); nm.appendChild(el('span', 'nur-schmal', a.kurz)); }   // Handy: kurzer Name
       k.appendChild(nm);
-      k.appendChild(el('span', '', a.klick ? 'ein Klick' : 'ein Auftrag'));
+      k.appendChild(el('span', '', TX(a.klick ? 'konto.einKlick' : 'konto.einAuftrag')));
       k.addEventListener('click', function () { gewaehlt = a.id; markiere(); weg(); });
       k.id = 'vb-wahl-' + a.id;
       liste.appendChild(k);

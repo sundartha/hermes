@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#4b1e29">
-<title>Hermes: Dein KI-Assistent ruft an</title>
-<meta name="description" content="Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er ruft in deinem Auftrag an, nimmt deine Anrufe an und schreibt dir danach, was herauskam. Für Claude, ChatGPT, Gemini, Muse und jede andere KI, ab 4,99 € im Monat.">
+<title data-i18n="seite.titel">Hermes: Dein KI-Assistent ruft an</title>
+<meta name="description" content="Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er ruft in deinem Auftrag an, nimmt deine Anrufe an und schreibt dir danach, was herauskam. Für Claude, ChatGPT, Gemini, Muse und jede andere KI, ab 4,99 € im Monat." data-i18n-attr="content:seite.beschreibung">
 <link rel="icon" href="data:,">
+<script src="texte-de.js"></script>
+<script src="texte-en.js"></script>
+<script src="sprache.js"></script>
 <link rel="stylesheet" href="start.css">
 <link rel="stylesheet" href="fahrt.css">
 <link rel="stylesheet" href="seite.css">
@@ -21,19 +24,19 @@
  <div class="caesar tor" aria-hidden="true"><img src="assets/bueste-caesar.png" alt=""></div>
  <div class="sicht tor">
   <header class="kopf">
-    <p class="marke"><img src="assets/fluegel.png" alt=""><span>Hermes <small>von Sundartha</small></span></p>
-    <a class="k-text" href="/auth/login">Anmelden</a>
+    <p class="marke"><img src="assets/fluegel.png" alt=""><span data-i18n="kopf.marke">Hermes <small>von Sundartha</small></span></p>
+    <a class="k-text" href="/auth/login" data-i18n="kopf.anmelden">Anmelden</a>
   </header>
 
   <div class="e-text">
-    <h1><span class="z"><span>Dein</span> <span class="ki" id="ki" data-ki="claude"><img id="kiLogo" src="assets/logo-claude-farbe.svg" alt=""><span id="kiName">Claude</span></span></span><span class="z">ruft an.</span></h1>
-    <p class="e-lede"><span class="l-lang">Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer.</span><span class="l-kurz">Eine Telefonnummer für deinen KI-Assistenten.</span></p>
+    <h1><span class="z"><span data-i18n="start.dein">Dein</span> <span class="ki" id="ki" data-ki="claude"><img id="kiLogo" src="assets/logo-claude-farbe.svg" alt=""><span id="kiName">Claude</span></span></span><span class="z" data-i18n="start.ruftAn">ruft an.</span></h1>
+    <p class="e-lede"><span class="l-lang" data-i18n="start.ledeLang">Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer.</span><span class="l-kurz" data-i18n="start.ledeKurz">Eine Telefonnummer für deinen KI-Assistenten.</span></p>
   </div>
   <div class="e-knopf">
-    <button type="button" class="k k-hell verbinden" data-verbinden><span class="vb-logos"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>Assistenten verbinden</button>
+    <button type="button" class="k k-hell verbinden" data-verbinden><span class="vb-logos"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span><span data-i18n="vb.knopf">Assistenten verbinden</span></button>
   </div>
 
-  <div class="e-buehne" role="group" aria-label="Ein Handy klingelt: Dein KI-Assistent ruft über Hermes an.">
+  <div class="e-buehne" role="group" aria-label="Ein Handy klingelt: Dein KI-Assistent ruft über Hermes an." data-i18n-attr="aria-label:start.handyAria">
     <div class="hy-ort"><div class="hy aus">
       <i class="hy-taste l1"></i><i class="hy-taste l2"></i><i class="hy-taste l3"></i><i class="hy-taste r1"></i>
       <div class="hy-schirm">
@@ -45,27 +48,27 @@
             <img class="an" data-ki="claude" src="assets/logo-claude-farbe.svg" alt=""><img data-ki="openai" src="assets/logo-openai.svg" alt=""><img data-ki="gemini" src="assets/logo-gemini-farbe.svg" alt=""><img data-ki="muse" src="assets/logo-muse.svg" alt=""><img data-ki="hermes" src="assets/fluegel.png" alt="">
           </div>
           <div class="hy-namen" aria-hidden="true"><span class="an" data-ki="claude">Claude</span><span data-ki="openai">ChatGPT</span><span data-ki="gemini">Gemini</span><span data-ki="muse">Muse</span><span data-ki="hermes">Hermes</span></div>
-          <span class="hy-ueber"><span class="hu an" data-rolle="ruft"><img src="assets/fluegel.png" alt="">über Hermes</span><span class="hu" data-rolle="spricht">für <span id="huName">Claude</span></span></span>
+          <span class="hy-ueber"><span class="hu an" data-rolle="ruft"><img src="assets/fluegel.png" alt=""><span data-i18n="start.ueberHermes">über Hermes</span></span><span class="hu" data-rolle="spricht"><span data-i18n="start.fuer">für</span> <span id="huName">Claude</span></span></span>
         </div>
         <div class="hy-unten">
-          <div class="hy-schieber"><span class="hy-knopf" role="button" tabindex="0" aria-label="Anruf annehmen"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></span><span class="hy-txt" aria-hidden="true">Zum Annehmen streichen</span></div>
+          <div class="hy-schieber"><span class="hy-knopf" role="button" tabindex="0" aria-label="Anruf annehmen" data-i18n-attr="aria-label:ruf.annehmen"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></span><span class="hy-txt" aria-hidden="true" data-i18n="start.streichen">Zum Annehmen streichen</span></div>
         </div>
         <i class="hy-balken"></i>
         <div class="hy-gespraech" aria-hidden="true">
           <div class="hg-zeit" role="timer">0:00</div>
           <div class="hg-stand"></div>
           <p class="hg-text" aria-live="polite"></p>
-          <button type="button" class="hg-auflegen" tabindex="-1" aria-label="Auflegen"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></button>
+          <button type="button" class="hg-auflegen" tabindex="-1" aria-label="Auflegen" data-i18n-attr="aria-label:ruf.auflegen"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></button>
         </div>
       </div>
     </div></div>
-    <p class="schild"><b>GAIUS JULIUS CAESAR</b>Geht seit 2026 nicht mehr selbst ans Telefon.</p>
+    <p class="schild" data-i18n="start.schild"><b>GAIUS JULIUS CAESAR</b>Geht seit 2026 nicht mehr selbst ans Telefon.</p>
   </div>
  </div>
 </section>
 
 <!-- 2 · Ein Tag im Leben von Julius Caesar: fahrt.js zeichnet die Bühne -->
-<section class="fahrt" id="tag" aria-label="Ein Tag im Leben von Julius Caesar">
+<section class="fahrt" id="tag" aria-label="Ein Tag im Leben von Julius Caesar" data-i18n-attr="aria-label:tag.titelAria">
   <div class="fa-stage" id="faS"><div class="fa-welt" id="fa"></div></div>
   <i class="fa-ende" aria-hidden="true"></i>
 </section>
@@ -74,10 +77,10 @@
 <div class="borte" aria-hidden="true"></div>
 <section class="sz blatt" id="schutz">
 <div class="blatt-in">
-  <h2>Was Hermes nicht weiß, <em>kann ihm keiner entlocken.</em></h2>
-  <p class="sz-lede">Hermes bekommt nur den einen Auftrag. Alles andere bleibt bei deinem Assistenten.</p>
+  <h2 data-i18n="schutz.titel">Was Hermes nicht weiß, <em>kann ihm keiner entlocken.</em></h2>
+  <p class="sz-lede" data-i18n="schutz.lede">Hermes bekommt nur den einen Auftrag. Alles andere bleibt bei deinem Assistenten.</p>
   <figure class="sw-szene">
-    <svg class="sw-bild" viewBox="0 0 800 980" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Hermes, der Götterbote mit Reisehut, Umhang und Heroldsstab, hält seine Botentasche auf. Eine fremde Hand greift langsam hinein und kommt leer wieder heraus. Der Fremde fragt: Und wie lautet Caesars Passwort? Hermes antwortet: Kenne ich nicht. Würde ich dir auch nicht sagen.">
+    <svg class="sw-bild" viewBox="0 0 800 980" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Hermes, der Götterbote mit Reisehut, Umhang und Heroldsstab, hält seine Botentasche auf. Eine fremde Hand greift langsam hinein und kommt leer wieder heraus. Der Fremde fragt: Und wie lautet Caesars Passwort? Hermes antwortet: Kenne ich nicht. Würde ich dir auch nicht sagen." data-i18n-attr="aria-label:schutz.bildAria">
       <defs>
         <radialGradient id="sw-glut" cx="500" cy="620" r="400" gradientUnits="userSpaceOnUse">
           <stop offset="0" stop-color="#f3c77c" stop-opacity=".3"/>
@@ -186,13 +189,13 @@
       <!-- Der Fremde fragt, Hermes antwortet -->
       <g class="sw-blase sw-frage">
         <g filter="url(#sw-schatten)"><path d="M28 22h336v112H98l-46 38 10-38H28z" fill="#fbf6ea"/></g>
-        <text class="sw-b-text sw-b-dunkel" x="54" y="68">„Und wie lautet</text>
-        <text class="sw-b-text sw-b-dunkel" x="54" y="110">Caesars Passwort?“</text>
+        <text class="sw-b-text sw-b-dunkel" x="54" y="68" data-i18n="schutz.frage1">„Und wie lautet</text>
+        <text class="sw-b-text sw-b-dunkel" x="54" y="110" data-i18n="schutz.frage2">Caesars Passwort?“</text>
       </g>
       <g class="sw-blase sw-antwort">
         <g filter="url(#sw-schatten)"><path d="M262 150h510v112H566l-24 32-8-32H262z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/></g>
-        <text class="sw-b-text" x="290" y="196">„Kenne ich nicht.</text>
-        <text class="sw-b-text" x="290" y="238">Würde ich dir auch nicht sagen.“</text>
+        <text class="sw-b-text" x="290" y="196" data-i18n="schutz.antwort1">„Kenne ich nicht.</text>
+        <text class="sw-b-text" x="290" y="238" data-i18n="schutz.antwort2">Würde ich dir auch nicht sagen.“</text>
       </g>
     </svg>
   </figure>
@@ -204,46 +207,46 @@
 <div class="borte" aria-hidden="true"></div>
 <section class="pr blatt" id="preise">
 <div class="blatt-in">
-  <h2>Zwei Tarife. <em>Jeden Monat kündbar.</em></h2>
-  <div class="tk-paar" role="radiogroup" aria-label="Tarif">
+  <h2 data-i18n="tarif.titel">Zwei Tarife. <em>Jeden Monat kündbar.</em></h2>
+  <div class="tk-paar" role="radiogroup" aria-label="Tarif" data-i18n-attr="aria-label:tarif.wahlAria">
     <label class="tk">
-      <input type="radio" name="tarif" value="starter" data-knopf="Starter wählen" data-satz="Für alle, die keinen Anruf mehr verpassen wollen.">
+      <input type="radio" name="tarif" value="starter" data-knopf="Starter wählen" data-satz="Für alle, die keinen Anruf mehr verpassen wollen." data-i18n-attr="data-satz:tarif.starterSatz;data-knopf:tarif.starterKnopf">
       <span class="tk-blatt">
         <span class="tk-oben">
           <span class="tk-name">Starter</span>
-          <span class="tk-preis"><b>4,99 €</b><span>im Monat</span></span>
-          <strong class="tk-setup">+ 2 € einmalige <span class="nw">Setup-Gebühr</span></strong>
+          <span class="tk-preis"><b data-i18n="tarif.starterPreis">4,99 €</b><span data-i18n="tarif.imMonat">im Monat</span></span>
+          <strong class="tk-setup" data-i18n="tarif.setup">+ 2 € einmalige <span class="nw">Setup-Gebühr</span></strong>
         </span>
-        <span class="tk-unten"><span class="tk-balken" aria-hidden="true"><i></i><i class="aus"></i><i class="aus"></i><i class="aus"></i></span>Gesprächszeit für den Alltag</span>
+        <span class="tk-unten"><span class="tk-balken" aria-hidden="true"><i></i><i class="aus"></i><i class="aus"></i><i class="aus"></i></span><span data-i18n="tarif.starterMenge">Gesprächszeit für den Alltag</span></span>
       </span>
       <span class="tk-siegel" aria-hidden="true"></span>
     </label>
     <label class="tk tk-pro" id="tarif-pro">
-      <input type="radio" name="tarif" value="pro" checked data-knopf="Pro wählen" data-satz="Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind 33 Cent am Tag.">
+      <input type="radio" name="tarif" value="pro" checked data-knopf="Pro wählen" data-satz="Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind 33 Cent am Tag." data-i18n-attr="data-satz:tarif.proSatz;data-knopf:tarif.proKnopf">
       <span class="tk-blatt">
         <span class="tk-oben">
-          <span class="tk-name">Pro <small>empfohlen</small></span>
-          <span class="tk-preis"><b>9,99 €</b><span>im Monat</span></span>
-          <strong class="tk-setup">+ 2 € einmalige <span class="nw">Setup-Gebühr</span></strong>
+          <span class="tk-name" data-i18n="tarif.proName">Pro <small>empfohlen</small></span>
+          <span class="tk-preis"><b data-i18n="tarif.proPreis">9,99 €</b><span data-i18n="tarif.imMonat">im Monat</span></span>
+          <strong class="tk-setup" data-i18n="tarif.setup">+ 2 € einmalige <span class="nw">Setup-Gebühr</span></strong>
         </span>
-        <span class="tk-unten"><span class="tk-balken" aria-hidden="true"><i></i><i></i><i></i><i></i></span>4× so viel Gesprächszeit</span>
+        <span class="tk-unten"><span class="tk-balken" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-i18n="tarif.proMenge">4× so viel Gesprächszeit</span></span>
       </span>
       <span class="tk-siegel" aria-hidden="true"></span>
     </label>
   </div>
-  <p class="pr-satz" id="pr-satz" aria-live="polite">Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind 33 Cent am Tag.</p>
+  <p class="pr-satz" id="pr-satz" aria-live="polite" data-i18n="tarif.proSatz">Für alle, die nie wieder in einer Warteschleife hängen wollen. Das sind 33 Cent am Tag.</p>
   <div class="pr-beide">
-    <h3>In beiden Tarifen</h3>
+    <h3 data-i18n="tarif.beide">In beiden Tarifen</h3>
     <ul>
-      <li>Eigene Telefonnummer für deinen Assistenten</li>
-      <li>Ruft im Auftrag deines Assistenten an</li>
-      <li>Nimmt deine Anrufe an</li>
-      <li>Zusammenfassung zu jedem Anruf</li>
+      <li data-i18n="tarif.punkt1">Eigene Telefonnummer für deinen Assistenten</li>
+      <li data-i18n="tarif.punkt2">Ruft im Auftrag deines Assistenten an</li>
+      <li data-i18n="tarif.punkt3">Nimmt deine Anrufe an</li>
+      <li data-i18n="tarif.punkt4">Zusammenfassung zu jedem Anruf</li>
     </ul>
   </div>
   <div class="pr-fuss">
-    <a class="k k-dunkel pr-knopf" id="pr-knopf" href="bezahlen.html?tarif=pro">Pro wählen</a>
-    <p class="pr-sub">Alle Preise inklusive Mehrwertsteuer.</p>
+    <a class="k k-dunkel pr-knopf" id="pr-knopf" href="bezahlen.html?tarif=pro" data-i18n="tarif.proKnopf">Pro wählen</a>
+    <p class="pr-sub" data-i18n="tarif.mwst">Alle Preise inklusive Mehrwertsteuer.</p>
   </div>
 </div>
 </section>
@@ -252,8 +255,8 @@
 <div class="borte" aria-hidden="true"></div>
 <section class="ab blatt" id="loslegen">
 <div class="blatt-in">
-  <h2>Wie dein Assistent <em>zum Hörer greift.</em></h2>
-  <figure class="ab-szene" role="img" aria-label="Von oben nach unten: Caesar sagt seinem Assistenten im Chat „Tisch für vier, Freitag, 20 Uhr“. Der Assistent ruft das Werkzeug Hermes auf. Hermes telefoniert mit der Taverne. Die Taverne sagt zu, und die Zusammenfassung erscheint im Chat.">
+  <h2 data-i18n="ablauf.titel">Wie dein Assistent <em>zum Hörer greift.</em></h2>
+  <figure class="ab-szene" role="img" aria-label="Von oben nach unten: Caesar sagt seinem Assistenten im Chat „Tisch für vier, Freitag, 20 Uhr“. Der Assistent ruft das Werkzeug Hermes auf. Hermes telefoniert mit der Taverne. Die Taverne sagt zu, und die Zusammenfassung erscheint im Chat." data-i18n-attr="aria-label:ablauf.bildAriaHoch">
     <svg class="ab-l" viewBox="0 0 360 732" aria-hidden="true" focusable="false">
       <defs>
         <filter id="ab-s" x="-20%" y="-20%" width="150%" height="150%"><feDropShadow dx="7" dy="7" stdDeviation="0" flood-color="#000" flood-opacity=".3"/></filter>
@@ -268,13 +271,13 @@
     </svg>
     <img class="ab-caesar" data-bild="caesar" alt=""><img class="ab-marcus" data-bild="marcus" alt="">
     <svg class="ab-l" viewBox="0 0 360 732" aria-hidden="true" focusable="false">
-      <g class="ab-zeilen"><text x="58" y="62"><tspan>Du</tspan> sagst,</text><text x="58" y="89">was ansteht.</text></g>
+      <g class="ab-zeilen"><text x="58" y="62" data-i18n="ablauf.duSagst"><tspan>Du</tspan> sagst,</text><text x="58" y="89" data-i18n="ablauf.wasAnsteht">was ansteht.</text></g>
       <path class="ab-schnur ab-c1" d="M46 270C44 330 40 360 34 380C10 440 2 540 22 614"/>
       <g transform="translate(30 122)">
         <g filter="url(#ab-s)" fill="#fbf6ea"><path d="M0 12a12 12 0 0 1 12-12h276a12 12 0 0 1 12 12v41H0z"/><rect class="ab-fm" y="52" width="300" height="100"/><path class="ab-fk" d="M0-1h300v1a12 12 0 0 1-12 12H12a12 12 0 0 1-12-12z"/></g>
-        <text class="ab-c-kopf" x="103" y="28.5">Dein Assistent</text>
+        <text class="ab-c-kopf" x="103" y="28.5" data-i18n="ablauf.deinAssistent">Dein Assistent</text>
         <path d="M0 46H300" stroke="#1e1b17" stroke-opacity=".14"/>
-        <g class="ab-s1"><rect x="34" y="58" width="250" height="34" rx="13" fill="#55222e"/><text class="ab-c-du" x="159" y="80.5" text-anchor="middle">Tisch für vier, Freitag, 20 Uhr.</text></g>
+        <g class="ab-s1"><rect x="34" y="58" width="250" height="34" rx="13" fill="#55222e"/><text class="ab-c-du" x="159" y="80.5" text-anchor="middle" data-i18n="ablauf.auftrag">Tisch für vier, Freitag, 20 Uhr.</text></g>
         <g class="ab-s2">
           <rect x="16" y="104" width="268" height="48" rx="3" fill="#efe7d8" stroke="#c9993f" stroke-width="1.5"/>
           <g transform="translate(41 128) rotate(-8) scale(.74)"><g filter="url(#ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/></g>
@@ -283,10 +286,10 @@
           <circle class="ab-wartekreis" cx="262" cy="128" r="9" fill="none" stroke="#c9993f" stroke-width="2.5" stroke-dasharray="14 8"/>
           <g class="ab-s6"><circle cx="262" cy="128" r="11" fill="#55222e"/><path d="M256.5 128.5l3.8 3.8 7-7.6" fill="none" stroke="#fbf6ea" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
         </g>
-        <g class="ab-s6"><text class="ab-c-ki" x="17" y="178">Reserviert: Freitag, 20 Uhr,</text><text class="ab-c-ki" x="17" y="198.5">Tisch für vier.</text><text class="ab-c-ki" x="17" y="219">Die Taverne freut sich.</text></g>
+        <g class="ab-s6"><text class="ab-c-ki" x="17" y="178" data-i18n="ablauf.fazit1">Reserviert: Freitag, 20 Uhr,</text><text class="ab-c-ki" x="17" y="198.5" data-i18n="ablauf.fazit2">Tisch für vier.</text><text class="ab-c-ki" x="17" y="219" data-i18n="ablauf.fazit3">Die Taverne freut sich.</text></g>
       </g>
-      <g class="ab-zeilen ab-z2"><text x="58" y="396"><tspan>Dein Assistent</tspan></text><text x="58" y="422">gibt den Auftrag.</text></g>
-      <g class="ab-s5"><g filter="url(#ab-s)"><path d="M206 372h140v64H314l8 20-28-20H206z" fill="#fbf6ea"/></g><text class="ab-b-text" x="276" y="399" text-anchor="middle">„Freitag um acht?</text><text class="ab-b-text" x="276" y="424" text-anchor="middle">Ist notiert.“</text></g>
+      <g class="ab-zeilen ab-z2"><text x="58" y="396"><tspan data-i18n="ablauf.deinAssistent">Dein Assistent</tspan></text><text x="58" y="422" data-i18n="ablauf.gibtAuftrag">gibt den Auftrag.</text></g>
+      <g class="ab-s5"><g filter="url(#ab-s)"><path d="M206 372h140v64H314l8 20-28-20H206z" fill="#fbf6ea"/></g><text class="ab-b-text" x="276" y="399" text-anchor="middle" data-i18n="ablauf.wirt1">„Freitag um acht?</text><text class="ab-b-text" x="276" y="424" text-anchor="middle" data-i18n="ablauf.wirt2">Ist notiert.“</text></g>
       <g transform="translate(168 465.6) scale(.68)"><g filter="url(#ab-sk)">
     <rect x="0" y="256" width="250" height="74" fill="#c69a62"/>
     <path d="M0 281H250M0 305H250M62 256v25M150 256v25M106 281v24M200 281v24M40 305v25M168 305v25" stroke="#a57a4b" stroke-width="2.5" fill="none"/>
@@ -299,7 +302,7 @@
     <path d="M19 224c0-13 46-13 46 0v4H53v-3H31v3H19z" fill="#e3b96a"/>
     <g class="ab-klingel" fill="none" stroke="#e3b96a" stroke-width="2.4" stroke-linecap="round"><path d="M12 208q-6-9-1-18M72 208q6-9 1-18M27 200q-2-7 1-13M57 200q2-7-1-13"/></g>
   </g></g>
-      <g filter="url(#ab-sk)" transform="rotate(-2 253 478)"><rect x="189" y="461" width="128" height="34" fill="#fbf6ea"/><rect x="193" y="465" width="120" height="26" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><text class="ab-schild" x="253" y="483.5" text-anchor="middle">Taverne</text></g>
+      <g filter="url(#ab-sk)" transform="rotate(-2 253 478)"><rect x="189" y="461" width="128" height="34" fill="#fbf6ea"/><rect x="193" y="465" width="120" height="26" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><text class="ab-schild" x="253" y="483.5" text-anchor="middle" data-i18n="ablauf.schild">Taverne</text></g>
       <path class="ab-schnur ab-c2" d="M110.0 557.0L110.2 557.8L110.3 558.7L110.4 559.6L110.4 560.6L110.4 561.5L110.2 562.5L110.0 563.4L109.7 564.1L109.3 564.8L109.0 565.3L108.7 565.7L108.5 566.0L108.5 566.2L108.5 566.3L108.8 566.4L109.2 566.5L109.9 566.6L110.6 566.9L111.5 567.4L112.5 568.0L113.5 568.9L114.5 570.0L115.3 571.3L116.0 572.8L116.5 574.5L116.6 576.2L116.4 577.8L116.0 579.2L115.4 580.5L114.6 581.6L113.8 582.4L113.0 582.9L112.2 583.2L111.6 583.3L111.1 583.1L110.9 582.7L110.9 582.3L111.2 581.8L111.7 581.4L112.5 581.0L113.5 580.8L114.7 580.8L116.0 581.0L117.4 581.5L118.8 582.3L120.1 583.2L121.2 584.4L122.2 585.8L122.9 587.3L123.4 588.9L123.7 590.4L123.7 591.9L123.4 593.3L123.0 594.5L122.5 595.4L121.8 596.1L121.2 596.5L120.6 596.7L120.2 596.6L119.9 596.3L119.8 595.8L120.0 595.2L120.5 594.7L121.2 594.1L122.2 593.6L123.4 593.3L124.8 593.1L126.3 593.3L127.8 593.6L129.4 594.2L130.8 595.1L132.2 596.2L133.3 597.4L134.3 598.8L134.9 600.2L135.4 601.7L135.6 603.1L135.5 604.3L135.3 605.3L134.9 606.1L134.5 606.7L134.0 607.0L133.6 607.0L133.4 606.8L133.3 606.4L133.4 605.8L133.8 605.1L134.4 604.4L135.3 603.7L136.5 603.1L137.9 602.7L139.4 602.4L141.1 602.4L142.9 602.6L144.6 603.1L146.2 603.9L147.8 604.8L149.1 606.0L150.2 607.2L151.1 608.6L151.7 609.9L152.1 611.1L152.2 612.2L152.1 613.1L152.0 613.8L151.7 614.3L151.4 614.5L151.2 614.4L151.2 614.0L151.2 613.5L151.5 612.8L152.1 612.0L152.9 611.1L154.0 610.3L155.4 609.6L157.0 609.0L158.7 608.7L160.6 608.5L162.5 608.6L164.4 609.0L166.3 609.6L168.0 610.5L169.5 611.5L170.8 612.6L171.8 613.8L172.5 615.0L172.9 616.0L173.1 616.8L173.3 617.3L173.4 617.7L173.5 617.8L173.7 617.7L174.0 617.4L174.5 617.0L175.2 616.5L176.0 616.0L177.1 615.5L178.3 615.1L179.6 614.7L180.9 614.5L182.4 614.4L183.8 614.4L185.2 614.5L186.6 614.7L187.8 615.0L189.0 615.3L190.1 615.6L191.1 615.8L192.1 615.9L193.0 616.0"/>
       <g transform="translate(84 690) scale(.7) translate(-641 -500)"><g filter="url(#ab-s)">
     <path d="M615 330Q578 350 563 390" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
@@ -314,7 +317,7 @@
   <circle cx="559" cy="396" r="8" fill="#e9dfcd"/><circle cx="649" cy="299" r="7.5" fill="#e9dfcd"/></g>
       <g class="ab-zb" transform="translate(32 607) rotate(-12)"><g filter="url(#ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/></g>
       <g class="ab-zc" transform="translate(300 665) rotate(5)"><g filter="url(#ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/><circle cx="14" cy="8" r="9.5" fill="#55222e"/><path d="M9.4 8.2l3.2 3.2 5.8-6.4" fill="none" stroke="#fbf6ea" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
-      <g class="ab-zeilen ab-z3" text-anchor="middle"><text x="88" y="719"><tspan>Hermes</tspan> ruft an.</text><text x="262" y="719"><tspan>Die Taverne</tspan> hebt ab.</text></g>
+      <g class="ab-zeilen ab-z3" text-anchor="middle"><text x="88" y="719" data-i18n="ablauf.hermesRuft"><tspan>Hermes</tspan> ruft an.</text><text x="262" y="719" data-i18n="ablauf.taverneHebt"><tspan>Die Taverne</tspan> hebt ab.</text></g>
       <path class="ab-weg" id="abHin" d="M71 250C62 300 46 340 34 380C10 440 2 540 32 607" fill="none"/>
       <path class="ab-weg" id="abHer" d="M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C2 540 10 440 34 380C46 340 62 300 71 250" fill="none"/>
       <g class="ab-zettel" id="abZ"><g><g filter="url(#ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/></g><g class="ab-zh"><circle cx="14" cy="8" r="9.5" fill="#55222e"/><path d="M9.4 8.2l3.2 3.2 5.8-6.4" fill="none" stroke="#fbf6ea" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
@@ -328,15 +331,15 @@
 <div class="borte" aria-hidden="true"></div>
 <section class="fr blatt" id="fragen">
 <div class="blatt-in">
-  <h2>Fünf Fragen, <em>fünf Antworten.</em></h2>
+  <h2 data-i18n="fragen.titel">Fünf Fragen, <em>fünf Antworten.</em></h2>
   <div class="ab-fragen">
-        <details name="ab-frage"><summary>Merkt mein Gegenüber, dass eine KI anruft?</summary><div class="ab-aw"><p>Ja, im ersten Satz. Hermes nennt den Anlass und sagt dann: „Ich bin Hermes, der KI-Assistent von Julius.“ Verstellt wird nichts.</p></div></details>
-        <details name="ab-frage"><summary>Ruft Hermes auch von sich aus an?</summary><div class="ab-aw"><p>Nein. Hermes wählt nur, wenn dein Assistent ihm einen Auftrag gibt, und der hat ihn von dir. Werbeanrufe und Massenanrufe sind nicht erlaubt.</p></div></details>
-        <details name="ab-frage"><summary>Wie nimmt Hermes meine Anrufe an?</summary><div class="ab-aw"><p>Auf zwei Wegen. Jemand ruft Hermes’ Nummer direkt an. Oder du leitest dein Handy um: Hebst du nach 15 Sekunden nicht ab, geht Hermes ran. Dafür wählst du einmal einen Code; er steht fertig zum Antippen in deinem Konto.</p></div></details>
-        <details name="ab-frage"><summary>In welchen Ländern und Sprachen?</summary><div class="ab-aw"><p>In so gut wie jedem Land und in jeder Sprache. Du sagst deinem Assistenten, wen er anrufen soll. Hermes spricht, was dort gesprochen wird.</p></div></details>
-        <details name="ab-frage"><summary>Und wenn Hermes im Gespräch etwas nicht weiß?</summary><div class="ab-aw"><p>Dann fragt Hermes noch während des Anrufs bei deinem Assistenten nach. Weiß der es auch nicht, sagt Hermes das offen und kündigt an, dass du dich meldest.</p></div></details>
+        <details name="ab-frage"><summary data-i18n="fragen.f1">Merkt mein Gegenüber, dass eine KI anruft?</summary><div class="ab-aw"><p data-i18n="fragen.a1">Ja, im ersten Satz. Hermes nennt den Anlass und sagt dann: „Ich bin Hermes, der KI-Assistent von Julius.“ Verstellt wird nichts.</p></div></details>
+        <details name="ab-frage"><summary data-i18n="fragen.f2">Ruft Hermes auch von sich aus an?</summary><div class="ab-aw"><p data-i18n="fragen.a2">Nein. Hermes wählt nur, wenn dein Assistent ihm einen Auftrag gibt, und der hat ihn von dir. Werbeanrufe und Massenanrufe sind nicht erlaubt.</p></div></details>
+        <details name="ab-frage"><summary data-i18n="fragen.f3">Wie nimmt Hermes meine Anrufe an?</summary><div class="ab-aw"><p data-i18n="fragen.a3">Auf zwei Wegen. Jemand ruft Hermes’ Nummer direkt an. Oder du leitest dein Handy um: Hebst du nach 15 Sekunden nicht ab, geht Hermes ran. Dafür wählst du einmal einen Code; er steht fertig zum Antippen in deinem Konto.</p></div></details>
+        <details name="ab-frage"><summary data-i18n="fragen.f4">In welchen Ländern und Sprachen?</summary><div class="ab-aw"><p data-i18n="fragen.a4">In so gut wie jedem Land und in jeder Sprache. Du sagst deinem Assistenten, wen er anrufen soll. Hermes spricht, was dort gesprochen wird.</p></div></details>
+        <details name="ab-frage"><summary data-i18n="fragen.f5">Und wenn Hermes im Gespräch etwas nicht weiß?</summary><div class="ab-aw"><p data-i18n="fragen.a5">Dann fragt Hermes noch während des Anrufs bei deinem Assistenten nach. Weiß der es auch nicht, sagt Hermes das offen und kündigt an, dass du dich meldest.</p></div></details>
   </div>
-  <p class="fr-mehr">Etwas anderes? Schreib uns: <a href="mailto:kontakt@sundartha.com">kontakt@sundartha.com</a></p>
+  <p class="fr-mehr" data-i18n="fragen.mehr">Etwas anderes? Schreib uns: <a href="mailto:kontakt@sundartha.com">kontakt@sundartha.com</a></p>
 </div>
 </section>
 
@@ -346,18 +349,21 @@
 <div class="blatt-in">
   <div class="sl-kern">
     <img class="sl-fluegel" data-bild="fluegel" alt="">
-    <h2>Dein Assistent wartet auf <em>seine Nummer.</em></h2>
-    <button type="button" class="k k-hell verbinden sl-knopf" data-verbinden><span class="vb-logos" data-logos aria-hidden="true"></span>Assistenten verbinden</button>
-    <p class="sl-mit">Für Claude, ChatGPT, Gemini, Muse, Copilot und jede andere KI.</p>
-    <p class="sl-note">ab 4,99 € im Monat · monatlich kündbar</p>
+    <h2 data-i18n="schluss.titel">Dein Assistent wartet auf <em>seine Nummer.</em></h2>
+    <button type="button" class="k k-hell verbinden sl-knopf" data-verbinden><span class="vb-logos" data-logos aria-hidden="true"></span><span data-i18n="vb.knopf">Assistenten verbinden</span></button>
+    <p class="sl-mit" data-i18n="schluss.mit">Für Claude, ChatGPT, Gemini, Muse, Copilot und jede andere KI.</p>
+    <p class="sl-note" data-i18n="schluss.note">ab 4,99 € im Monat · monatlich kündbar</p>
   </div>
   <footer class="fu">
-    <nav aria-label="Seiten">
-      <a href="#preise">Preise</a><a href="#fragen">Fragen</a><a href="mailto:kontakt@sundartha.com">Kontakt</a><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="agb.html">AGB</a>
+    <nav aria-label="Seiten" data-i18n-attr="aria-label:fuss.navAria">
+      <a href="#preise" data-i18n="fuss.preise">Preise</a><a href="#fragen" data-i18n="fuss.fragen">Fragen</a><a href="mailto:kontakt@sundartha.com" data-i18n="fuss.kontakt">Kontakt</a><a href="impressum.html" data-href-en="legal-imprint.html" data-i18n="fuss.impressum">Impressum</a><a href="datenschutz.html" data-href-en="legal-privacy.html" data-i18n="fuss.datenschutz">Datenschutz</a><a href="agb.html" data-href-en="legal-terms.html" data-i18n="fuss.agb">AGB</a>
     </nav>
     <!-- Kündigen und Widerrufen stehen für sich: immer sichtbar, ohne Anmeldung, getrennt voneinander und von den übrigen Verweisen -->
-    <p class="fu-recht"><a href="kuendigen.html">Verträge hier kündigen</a><a href="/widerruf">Vertrag widerrufen</a></p>
-    <p class="fu-marke">Hermes <small>von Sundartha</small></p>
+    <p class="fu-recht"><a href="kuendigen.html" data-href-en="legal-cancel.html" data-i18n="fuss.kuendigen">Verträge hier kündigen</a><a href="/widerruf" data-i18n="fuss.widerrufen">Vertrag widerrufen</a></p>
+    <div class="fu-unten">
+      <p class="fu-marke" data-i18n="kopf.marke">Hermes <small>von Sundartha</small></p>
+      <div class="flang" role="group" aria-label="Sprache" data-i18n-attr="aria-label:sprache.wahl"><button type="button" data-lang="de" lang="de">DE</button><button type="button" data-lang="en" lang="en">EN</button></div>
+    </div>
   </footer>
 </div>
 </section>
@@ -368,17 +374,17 @@
 
 <dialog class="vb" id="vb" aria-labelledby="vb-t">
 <div class="vb-innen">
-  <form method="dialog"><button class="vb-zu" aria-label="Schließen">×</button></form>
-  <p class="vb-marke">Hermes <span>von Sundartha</span></p>
-  <h2 id="vb-t" tabindex="-1">Welchen Assistenten nutzt du?</h2>
+  <form method="dialog"><button class="vb-zu" aria-label="Schließen" data-i18n-attr="aria-label:vb.schliessen">×</button></form>
+  <p class="vb-marke" data-i18n="vb.marke">Hermes <span>von Sundartha</span></p>
+  <h2 id="vb-t" tabindex="-1" data-i18n="vb.titel">Welchen Assistenten nutzt du?</h2>
   <div class="vb-liste">
-    <a href="#preise" data-zu><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><b>Claude</b><span>Ein Klick, dann verbunden</span><i>→</i></a>
-    <a href="#preise" data-zu><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><b>ChatGPT</b><span>Ein Klick, dann verbunden</span><i>→</i></a>
+    <a href="#preise" data-zu><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><b>Claude</b><span data-i18n="vb.einKlick">Ein Klick, dann verbunden</span><i>→</i></a>
+    <a href="#preise" data-zu><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><b>ChatGPT</b><span data-i18n="vb.einKlick">Ein Klick, dann verbunden</span><i>→</i></a>
   </div>
   <div class="vb-andere">
-    <p><b>Eine andere KI?</b> Gemini, Muse, Copilot oder eine ganz andere: Gib ihr diesen Auftrag.</p>
-    <blockquote id="vb-prompt">Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist https://app.sundartha.com/mcp. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.</blockquote>
-    <button type="button" class="vb-kopie" id="vb-kopie">Auftrag kopieren</button>
+    <p data-i18n="vb.andere"><b>Eine andere KI?</b> Gemini, Muse, Copilot oder eine ganz andere: Gib ihr diesen Auftrag.</p>
+    <blockquote id="vb-prompt" data-i18n="vb.auftrag">Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist https://app.sundartha.com/mcp. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.</blockquote>
+    <button type="button" class="vb-kopie" id="vb-kopie" data-i18n="vb.kopieren">Auftrag kopieren</button>
   </div>
 </div>
 </dialog>

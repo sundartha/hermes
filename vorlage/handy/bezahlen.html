@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4b1e29">
-<title>Hermes · Bezahlen</title>
+<title data-i18n="buchen.seitentitel">Hermes · Bezahlen</title>
+<script src="texte-de.js"></script>
+<script src="texte-en.js"></script>
+<script src="sprache.js"></script>
 <link rel="stylesheet" href="schriften.css">
 <link rel="stylesheet" href="bezahlen.css">
 </head>
@@ -13,10 +16,10 @@
 <main class="kasse">
 
   <!-- ───────── Der Saal mit der Bestellung (am Rechner links, am Handy oben) ───────── -->
-  <section class="saal wand" aria-label="Deine Bestellung">
+  <section class="saal wand" aria-label="Deine Bestellung" data-i18n-attr="aria-label:buchen.bestellungAria">
     <div class="kopf">
-      <a class="marke" href="index.html"><span class="marke-platz" id="nest"><img src="assets/fluegel.png" alt=""></span><span>Hermes <small>von Sundartha</small></span></a>
-      <a class="zurueck zurueck-oben" data-nur="neu" href="index.html#preise">Zurück zu den Preisen</a><a class="zurueck zurueck-oben" data-nur="laeuft" href="dashboard.html">Zurück zur Übersicht</a>
+      <a class="marke" href="index.html"><span class="marke-platz" id="nest"><img src="assets/fluegel.png" alt=""></span><span data-i18n="kopf.marke">Hermes <small>von Sundartha</small></span></a>
+      <a class="zurueck zurueck-oben" data-nur="neu" href="index.html#preise" data-i18n="buchen.zurueckPreise">Zurück zu den Preisen</a><a class="zurueck zurueck-oben" data-nur="laeuft" href="dashboard.html" data-i18n="buchen.zurueckKonto">Zurück zur Übersicht</a>
     </div>
 
     <!-- Die Bestellung im Stil der Hermes-Widgets (helles Thema „Stein“) -->
@@ -25,12 +28,12 @@
       <header class="w-kopf">
         <h1>Hermes <em id="tName">Pro</em></h1>
       </header>
-      <p class="w-menge"><span id="tBalken"><i></i><i></i><i></i><i></i></span><b id="tMenge" data-nur="neu">4× so viel Gesprächszeit</b><span class="w-marke" id="tMarke" data-nur="laeuft">aktiv</span></p>
+      <p class="w-menge"><span id="tBalken"><i></i><i></i><i></i><i></i></span><b id="tMenge" data-nur="neu"></b><span class="w-marke" id="tMarke" data-nur="laeuft"></span></p>
       <dl class="w-zeilen">
-        <div><dt>Jeden Monat</dt><dd id="tPreis">9,99 €</dd></div>
-        <div data-nur="neu"><dt>Setup-Gebühr, einmalig</dt><dd>2,00 €</dd></div>
-        <div data-nur="laeuft"><dt>Gesprächszeit<span class="w-stand"><i style="width:82%"></i></span></dt><dd>82 %</dd></div>
-        <div class="w-heute"><dt id="tHeuteText">Heute</dt><dd id="tHeute">11,99 €</dd></div>
+        <div><dt data-i18n="buchen.jedenMonat">Jeden Monat</dt><dd id="tPreis"></dd></div>
+        <div data-nur="neu"><dt data-i18n="buchen.setupZeile">Setup-Gebühr, einmalig</dt><dd data-i18n="buchen.setupBetrag">2,00&nbsp;€</dd></div>
+        <div data-nur="laeuft"><dt><span data-i18n="buchen.gespraechszeit">Gesprächszeit</span><span class="w-stand"><i style="width:82%"></i></span></dt><dd>82 %</dd></div>
+        <div class="w-heute"><dt id="tHeuteText"></dt><dd id="tHeute"></dd></div>
       </dl>
       <span class="rim" aria-hidden="true"></span>
     </article>
@@ -39,83 +42,84 @@
   <!-- ───────── Buchen oder Abo verwalten (am Rechner rechts, am Handy in der Mitte) ─────────
        Buchen ist zugleich die Registrierung: Ein Formular, ein Knopf, der Konto und Abo zusammen anlegt. -->
   <section class="zahlen wand">
-    <a class="zurueck zurueck-seite" data-nur="neu" href="index.html#preise">Zurück zu den Preisen</a><a class="zurueck zurueck-seite" data-nur="laeuft" href="dashboard.html">Zurück zur Übersicht</a>
+    <a class="zurueck zurueck-seite" data-nur="neu" href="index.html#preise" data-i18n="buchen.zurueckPreise">Zurück zu den Preisen</a><a class="zurueck zurueck-seite" data-nur="laeuft" href="dashboard.html" data-i18n="buchen.zurueckKonto">Zurück zur Übersicht</a>
     <form class="z-form" id="zForm" data-nur="neu" novalidate>
-      <h2>Konto anlegen und buchen</h2>
-      <p class="z-schon">Schon ein Konto? <a href="/auth/login">Anmelden</a></p>
+      <h2 data-i18n="buchen.titel">Konto anlegen und buchen</h2>
+      <p class="z-schon" data-i18n="buchen.schonKonto">Schon ein Konto? <a href="/auth/login">Anmelden</a></p>
 
       <div class="z-zwei">
-        <label class="feld" id="lName"><span>Name</span><input id="fName" autocomplete="name"><em>Bitte gib deinen Namen an.</em></label>
-        <label class="feld" id="lMail"><span>E-Mail</span><input id="fMail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"><em>Bitte prüf deine E-Mail-Adresse.</em></label>
+        <label class="feld" id="lName"><span data-i18n="buchen.name">Name</span><input id="fName" autocomplete="name"><em data-i18n="buchen.nameFehlt">Bitte gib deinen Namen an.</em></label>
+        <label class="feld" id="lMail"><span data-i18n="buchen.mail">E-Mail</span><input id="fMail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"><em data-i18n="buchen.mailFehlt">Bitte prüf deine E-Mail-Adresse.</em></label>
       </div>
 
       <!-- Erscheint nach dem Klick auf den Kaufknopf, wenn es zu dieser E-Mail schon ein Konto gibt. Dann wurde nichts abgebucht. -->
       <div class="z-vorhanden" id="zVorhanden" role="alert" hidden>
-        <p><b>Zu dieser E-Mail gibt es schon ein Konto.</b> Abgebucht wurde nichts.</p>
-        <a class="k k-kauf" id="zWeiter" href="/auth/login">Anmelden und weiter</a>
+        <p data-i18n="buchen.kontoVorhanden"><b>Zu dieser E-Mail gibt es schon ein Konto.</b> Abgebucht wurde nichts.</p>
+        <a class="k k-kauf" id="zWeiter" href="/auth/login" data-i18n="buchen.anmeldenWeiter">Anmelden und weiter</a>
       </div>
 
       <!-- Dieser Block kommt im Betrieb als Ganzes von Stripe (Payment Element). Hier nur nachgestellt. -->
       <div class="z-karte" id="kartenblock">
-        <div class="z-arten" role="tablist" aria-label="Zahlungsart">
-          <button type="button" role="tab" aria-selected="true">Karte</button>
+        <div class="z-arten" role="tablist" aria-label="Zahlungsart" data-i18n-attr="aria-label:buchen.stripeArt">
+          <button type="button" role="tab" aria-selected="true" data-i18n="buchen.stripeKarte">Karte</button>
           <button type="button" role="tab" aria-selected="false">PayPal</button>
           <button type="button" role="tab" aria-selected="false">Klarna</button>
         </div>
-        <label class="feld breit"><span>Kartennummer</span><input inputmode="numeric" placeholder="1234 1234 1234 1234"></label>
-        <label class="feld"><span>Gültig bis</span><input inputmode="numeric" placeholder="MM / JJ"></label>
-        <label class="feld"><span>Prüfziffer</span><input inputmode="numeric" placeholder="CVC"></label>
-        <label class="feld breit"><span>Land</span><select id="fLand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option></select></label>
+        <label class="feld breit"><span data-i18n="buchen.stripeNummer">Kartennummer</span><input inputmode="numeric" placeholder="1234 1234 1234 1234"></label>
+        <label class="feld"><span data-i18n="buchen.stripeGueltig">Gültig bis</span><input inputmode="numeric" placeholder="MM / JJ" data-i18n-attr="placeholder:buchen.stripeMonatJahr"></label>
+        <label class="feld"><span data-i18n="buchen.stripePruefziffer">Prüfziffer</span><input inputmode="numeric" placeholder="CVC"></label>
+        <label class="feld breit"><span data-i18n="buchen.stripeLand">Land</span><select id="fLand"><option data-i18n="buchen.stripeDe">Deutschland</option><option data-i18n="buchen.stripeAt">Österreich</option><option data-i18n="buchen.stripeCh">Schweiz</option></select></label>
       </div>
 
       <div class="z-recht">
-        <p class="z-kurz"><b id="rTarif">Hermes Pro</b> für <b id="rPreis">9,99 €</b> im Monat, dazu heute einmalig <b>2,00 €</b> Setup-Gebühr. Heute <b id="rHeute">11,99 €</b>, inklusive Mehrwertsteuer. Das Abo verlängert sich jeden Monat und ist monatlich kündbar. Mit der Buchung legst du dein Hermes-Konto an; es gilt die <a href="datenschutz.html">Datenschutzerklärung</a>.</p>
-        <label class="z-haken"><input type="checkbox" id="fAgb"><span>Ich stimme den <a href="agb.html">AGB</a> zu. Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.</span></label>
-        <p class="z-fehler" id="zFehler" role="alert" hidden>Bitte setz den Haken, dann geht es weiter.</p>
+        <!-- Was gebucht wird und was es kostet: bezahlen.js setzt den Satz mit Tarif und Beträgen ein (Text „buchen.kurz“) -->
+        <p class="z-kurz" id="zKurz"></p>
+        <label class="z-haken"><input type="checkbox" id="fAgb"><span data-i18n="buchen.haken">Ich stimme den <a href="agb.html">AGB</a> zu. Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.</span></label>
+        <p class="z-fehler" id="zFehler" role="alert" hidden data-i18n="buchen.hakenFehlt">Bitte setz den Haken, dann geht es weiter.</p>
       </div>
 
-      <button class="k k-kauf" type="submit">Zahlungspflichtig abonnieren</button>
+      <button class="k k-kauf" type="submit" data-i18n="buchen.kaufen">Zahlungspflichtig abonnieren</button>
     </form>
 
     <!-- Derselbe Platz, wenn schon ein Abo läuft -->
     <div class="z-form z-abo" data-nur="laeuft">
-      <h2>Dein Abo.</h2>
+      <h2 data-i18n="buchen.aboTitel">Dein Abo.</h2>
 
       <!-- Starter läuft: Angebot, zu Pro zu wechseln -->
       <section class="a-kasten" data-nur="abo">
-        <div class="a-kopf"><h3>Hermes Pro</h3><p><span class="a-balken"><i></i><i></i><i></i><i></i></span>4× so viel Gesprächszeit</p><b>9,99 € <small>im Monat</small></b></div>
-        <p class="a-text">Der Wechsel gilt sofort. Heute zahlst du nur den Unterschied für den Rest des Monats: <b>3,55 €</b>, inklusive Mehrwertsteuer, von deiner Visa •••• 4242. Ab dem 14. Januar 9,99 € im Monat, monatlich kündbar.</p>
-        <button class="k k-kauf" type="button">Jetzt für 3,55 € zu Pro wechseln</button>
+        <div class="a-kopf"><h3>Hermes Pro</h3><p><span class="a-balken"><i></i><i></i><i></i><i></i></span><span data-i18n="tarif.proMenge">4× so viel Gesprächszeit</span></p><b data-i18n="buchen.proPreisMonat">9,99&nbsp;€ <small>im Monat</small></b></div>
+        <p class="a-text" data-i18n="buchen.wechselText">Der Wechsel gilt sofort. Heute zahlst du nur den Unterschied für den Rest des Monats: <b>3,55&nbsp;€</b>, inklusive Mehrwertsteuer, von deiner Visa&nbsp;••••&nbsp;4242. Ab dem 14. Januar 9,99&nbsp;€ im Monat, monatlich kündbar.</p>
+        <button class="k k-kauf" type="button" data-i18n="buchen.wechselKnopf">Jetzt für 3,55&nbsp;€ zu Pro wechseln</button>
       </section>
 
       <!-- Kündigung vorgemerkt -->
       <section class="a-kasten" data-nur="gekuendigt">
-        <h3>Endet am 14. Januar.</h3>
-        <p class="a-text">Bis dahin läuft alles weiter wie bisher. Danach wird nichts mehr abgebucht.</p>
-        <button class="k k-kauf" type="button">Kündigung zurücknehmen</button>
+        <h3 data-i18n="buchen.endetTitel">Endet am 14. Januar.</h3>
+        <p class="a-text" data-i18n="buchen.endetText">Bis dahin läuft alles weiter wie bisher. Danach wird nichts mehr abgebucht.</p>
+        <button class="k k-kauf" type="button" data-i18n="buchen.zuruecknehmen">Kündigung zurücknehmen</button>
       </section>
 
       <!-- Zahlung offen -->
       <section class="a-kasten a-offen" data-nur="offen">
-        <h3>Die letzte Zahlung hat nicht geklappt.</h3>
-        <p class="a-text"><b>4,99 €</b> vom 14. Dezember ließen sich nicht von deiner Visa •••• 4242 abbuchen.</p>
-        <div class="a-knoepfe"><button class="k k-kauf" type="button" data-stueck="karte">Zahlungsmittel ändern</button><button class="k-klein" type="button">Noch einmal versuchen</button></div>
+        <h3 data-i18n="buchen.offenTitel">Die letzte Zahlung hat nicht geklappt.</h3>
+        <p class="a-text" data-i18n="buchen.offenText"><b>4,99&nbsp;€</b> vom 14. Dezember ließen sich nicht von deiner Visa&nbsp;••••&nbsp;4242 abbuchen.</p>
+        <div class="a-knoepfe"><button class="k k-kauf" type="button" data-stueck="karte" data-i18n="buchen.mittelAendern">Zahlungsmittel ändern</button><button class="k-klein" type="button" data-i18n="buchen.nochmal">Noch einmal versuchen</button></div>
       </section>
 
       <dl class="a-liste">
-        <div data-nur="pro"><dt>Tarif</dt><dd>Starter kostet 4,99 € im Monat und gilt ab dem 14. Januar.</dd><dd class="a-tun"><button type="button" class="k-klein">Zu Starter wechseln</button></dd></div>
-        <div><dt>Zahlungsmittel</dt><dd>Visa •••• 4242</dd><dd class="a-tun"><button type="button" class="k-klein" data-stueck="karte">Ändern</button></dd></div>
-        <div><dt>Rechnungen</dt><dd class="a-rechn"><span>14. Dezember 2026</span><span class="a-betrag">4,99 €</span><a href="#" data-nur="abo pro gekuendigt" data-stueck="rolle">PDF</a><em data-nur="offen">offen</em><span>14. November 2026</span><span class="a-betrag">6,99 €</span><a href="#" data-stueck="rolle">PDF</a></dd></div>
-        <div data-nur="abo pro offen"><dt>Kündigen</dt><dd>Zum Ende des bezahlten Monats.</dd><dd class="a-tun"><a class="k-klein" href="kuendigen.html">Verträge hier kündigen</a></dd></div>
+        <div data-nur="pro"><dt data-i18n="buchen.tarif">Tarif</dt><dd data-i18n="buchen.starterAb">Starter kostet 4,99&nbsp;€ im Monat und gilt ab dem 14. Januar.</dd><dd class="a-tun"><button type="button" class="k-klein" data-i18n="buchen.zuStarter">Zu Starter wechseln</button></dd></div>
+        <div><dt data-i18n="buchen.zahlungsmittel">Zahlungsmittel</dt><dd>Visa&nbsp;••••&nbsp;4242</dd><dd class="a-tun"><button type="button" class="k-klein" data-stueck="karte" data-i18n="buchen.aendern">Ändern</button></dd></div>
+        <div><dt data-i18n="buchen.rechnungen">Rechnungen</dt><dd class="a-rechn"><span data-i18n="buchen.rechnungDez">14. Dezember 2026</span><span class="a-betrag"></span><a href="#" data-nur="abo pro gekuendigt" data-stueck="rolle">PDF</a><em data-nur="offen" data-i18n="buchen.rechnungOffen">offen</em><span data-i18n="buchen.rechnungNov">14. November 2026</span><span class="a-betrag"></span><a href="#" data-stueck="rolle">PDF</a></dd></div>
+        <div data-nur="abo pro offen"><dt data-i18n="buchen.kuendigen">Kündigen</dt><dd data-i18n="buchen.kuendigenWann">Zum Ende des bezahlten Monats.</dd><dd class="a-tun"><a class="k-klein" href="kuendigen.html" data-href-en="legal-cancel.html" data-i18n="fuss.kuendigen">Verträge hier kündigen</a></dd></div>
       </dl>
     </div>
   </section>
 
   <!-- ───────── Ausstellungsstück: König Midas und das, was er nur kurz anfassen wollte (am Rechner unten links, am Handy ganz unten) ───────── -->
-  <section class="schau wand" aria-label="Ausstellungsstück">
-    <figure class="exponat" id="exponat" role="img" aria-label="Marmorbüste von König Midas mit Krone. Er schaut auf einen Telefonhörer aus Gold, der auf einer Säule liegt."></figure>
+  <section class="schau wand" aria-label="Ausstellungsstück" data-i18n-attr="aria-label:buchen.schauAria">
+    <figure class="exponat" id="exponat" role="img" aria-label="Marmorbüste von König Midas mit Krone. Er schaut auf einen Telefonhörer aus Gold, der auf einer Säule liegt." data-i18n-attr="aria-label:buchen.ariaHoerer"></figure>
     <div class="anruf" id="anruf" aria-live="polite" hidden><span class="wer" id="aWer"></span><p id="aSatz"></p></div>
-    <p class="etikett" id="etikett"><b>HÖRER, VERGOLDET</b>Leihgabe von König Midas.<br>Er wollte nur kurz rangehen.</p>
+    <p class="etikett" id="etikett" data-i18n="buchen.stueckHoerer"><b>HÖRER, VERGOLDET</b>Leihgabe von König Midas.<br>Er wollte nur kurz rangehen.</p>
     <div class="sockelband" aria-hidden="true"></div>
   </section>
 </main>

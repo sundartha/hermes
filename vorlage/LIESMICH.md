@@ -10,7 +10,13 @@ Diese Dateien zeigen Aussehen, Texte und Bewegung der neuen Website. Die Logik (
 | `desktop/kuendigen.html`, `desktop/recht.css`, `handy/recht.css` | Unterseiten |
 | `GESPRAECH.md` | Gespräch mit Hermes: Datenschutz-Absatz und erlaubte Adressen |
 
+## Sprache
+Alle Seiten in `handy/` gibt es auf Deutsch und Englisch. Die Texte stehen in `handy/texte-de.js` und `handy/texte-en.js` mit denselben Schlüsseln, `handy/sprache.js` setzt sie ein. Übernommen werden nur die Texte und Schlüssel, nicht `sprache.js`: Den Sprachwechsel kann das Repo schon (`apps/web/src/lib/i18n.js`, `apps/web/src/scripts/sprachwahl.js`), und einen zweiten Weg soll es nicht geben. Unterschied: In der Vorlage steht Deutsch im HTML und die Marke heißt `data-href-en`, im Repo steht Englisch im HTML und sie heißt `data-href-de`.
+
+Den Umschalter gibt es im Fuß von Startseite und Kundenbereich, beim Buchen und auf der Seite mit der Nummer bewusst nicht. Schlüssel mit `demo.` gehören zu den Beispielanrufen und kommen nicht auf die echte Seite.
+
 ## Was die Vorlage noch falsch zeigt
+- `desktop/index.html` gibt es erst auf Deutsch. Die englische Fassung folgt, erst danach wird die Startseite gebaut.
 - Sterne, die Note 4,97 und „verifizierte Königin“ kommen nicht auf die echte Seite.
 - Alle Kundendaten, Beträge und Rechnungen sind Beispielwerte.
 - `desktop/` lädt Schriften von Google und `hermes-gespraech.js` lädt sein Paket von jsDelivr. Auf der echten Seite kommt alles aus dem eigenen Ordner. Die Schriftdateien liegen in `handy/fonts`.

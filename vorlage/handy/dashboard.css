@@ -228,6 +228,7 @@ em{font-style:italic}
 .db-vb-zu{position:absolute;right:14px;top:18px;z-index:2;width:36px;height:36px;border-radius:2px;font:400 24px/1 var(--sans);color:var(--text);text-align:center;transition:background .2s}
 .db-vb-zu:hover{background:rgba(30,27,23,.08)}
 .db-vb-wahl{padding:40px 30px 34px 36px;background:var(--wandweiss)}
+#vb-t em{white-space:nowrap}   /* „nutzt du?“ bleibt zusammen */
 .db-vb h2{font:400 38px/1.02 var(--serif);letter-spacing:-.012em}
 .db-vb h2 em{color:var(--aubergine)}
 .db-vb-liste{display:grid;margin-top:24px}
@@ -248,6 +249,7 @@ em{font-style:italic}
 .db-schritte li > .db-k{margin-top:12px}
 .db-probe{padding-left:2px}
 .db-probe q{font:italic 400 23px/1.2 var(--serif);color:var(--tinte);quotes:"„" "“"}
+:lang(en) .db-probe q{quotes:"“" "”"}
 .db-kopier{display:flex;align-items:center;gap:12px;margin-top:10px;padding:6px 6px 10px 14px;background:var(--wandweiss)}
 .db-kopier blockquote,.db-kopier code{flex:1;min-width:0;font:400 14px/1.45 var(--sans);color:var(--tinte)}
 .db-kopier.ist-auftrag{align-items:flex-end}
@@ -524,6 +526,11 @@ em{font-style:italic}
 
 /* Kündigen und Widerrufen: zwei eigene Schaltflächen unter den übrigen Verweisen */
 .db-fuss-recht{flex-basis:100%;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
+/* Sprachumschalter im Fuß: die gewählte Sprache ist unterstrichen (Verhalten: sprache.js) */
+.flang{flex-basis:100%;grid-column:1/-1;display:flex;margin:6px 0 0 -8px}
+.flang button{min-height:44px;padding:0 8px;border:0;background:none;font:600 13px/1 var(--sans);letter-spacing:.1em;color:var(--leise);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.flang button[aria-pressed="true"]{color:var(--tinte);text-decoration:underline;text-decoration-color:var(--ocker);text-decoration-thickness:2px;text-underline-offset:.3em}
+.flang button:focus-visible{outline:2px solid var(--ocker);outline-offset:-4px}
 .db-fuss .db-fuss-recht a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid rgba(30,27,23,.35);color:var(--tinte);text-decoration:none;font-size:14.5px}
 
 /* Über dem Seitenanfang und unter dem Seitenende zeigt Safari auf dem iPhone noch ein Stück in der Hintergrundfarbe von <body>.

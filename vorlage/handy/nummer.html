@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4b1e29">
 <meta name="format-detection" content="telephone=no">
-<title>Hermes · Die Nummer deines Assistenten</title>
+<title data-i18n="nummer.seitentitel">Hermes · Die Nummer deines Assistenten</title>
+<script src="texte-de.js"></script>
+<script src="texte-en.js"></script>
+<script src="sprache.js"></script>
 <link rel="stylesheet" href="schriften.css">
 <link rel="stylesheet" href="weg.css">
 </head>
@@ -13,20 +16,20 @@
 <!-- Der Bildschirm nach dem Bezahlen: die Nummer und der eine nächste Schritt. Der Knopf öffnet im eigenen Bereich sofort „Assistenten verbinden“. -->
 <main class="wg nr">
   <header class="wg-kopf">
-    <a class="marke" href="index.html"><img src="assets/fluegel.png" alt=""><span>Hermes <small>von Sundartha</small></span></a>
+    <a class="marke" href="index.html"><img src="assets/fluegel.png" alt=""><span data-i18n="kopf.marke">Hermes <small>von Sundartha</small></span></a>
   </header>
   <div class="wg-kern">
-    <p class="nr-ok"><i aria-hidden="true"></i><span>Hermes <b id="nrTarif">Pro</b> ist gebucht.</span></p>
-    <h1>Das ist die Nummer <em>deines Assistenten.</em></h1>
-    <p class="nr-schild"><span class="nr-nummer" id="nrNummer">+49 30 23125 044</span><button type="button" class="nr-kopie" id="nrKopie" data-fertig="Kopiert">Kopieren</button></p>
-    <a class="k k-hell verbinden" href="dashboard.html#verbinden"><span class="vb-logos" aria-hidden="true"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>Assistenten verbinden</a>
-    <p class="nr-mit">Sobald er verbunden ist, kann dein Assistent anrufen und Anrufe annehmen.</p>
+    <p class="nr-ok"><i aria-hidden="true"></i><span>Hermes <b id="nrTarif">Pro</b> <span data-i18n="nummer.gebucht">ist gebucht.</span></span></p>
+    <h1 data-i18n="nummer.titel">Das ist die Nummer <em>deines Assistenten.</em></h1>
+    <p class="nr-schild"><span class="nr-nummer" id="nrNummer">+49 30 23125 044</span><button type="button" class="nr-kopie" id="nrKopie" data-i18n="nummer.kopieren">Kopieren</button></p>
+    <a class="k k-hell verbinden" href="dashboard.html#verbinden"><span class="vb-logos" aria-hidden="true"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span><span data-i18n="vb.knopf">Assistenten verbinden</span></a>
+    <p class="nr-mit" data-i18n="nummer.dann">Sobald er verbunden ist, kann dein Assistent anrufen und Anrufe annehmen.</p>
     <div class="nr-konto">
-      <p id="nrZeile">Du meldest dich an mit <span><b id="nrMail">gaius@spqr.example</b>. <button type="button" class="nr-link" id="nrAendern">Ändern</button></span></p>
+      <p id="nrZeile"><span data-i18n="nummer.anmeldenMit">Du meldest dich an mit</span> <span><b id="nrMail">gaius@spqr.example</b>. <button type="button" class="nr-link" id="nrAendern" data-i18n="nummer.aendern">Ändern</button></span></p>
       <form id="nrForm" novalidate hidden>
-        <label for="nrEingabe">Mit dieser E-Mail-Adresse meldest du dich an</label>
-        <div><input type="email" id="nrEingabe" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"><button type="submit" class="nr-link">Speichern</button></div>
-        <em>Bitte prüf die E-Mail-Adresse.</em>
+        <label for="nrEingabe" data-i18n="nummer.feld">Mit dieser E-Mail-Adresse meldest du dich an</label>
+        <div><input type="email" id="nrEingabe" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false"><button type="submit" class="nr-link" data-i18n="nummer.speichern">Speichern</button></div>
+        <em data-i18n="nummer.mailFehlt">Bitte prüf die E-Mail-Adresse.</em>
       </form>
     </div>
   </div>

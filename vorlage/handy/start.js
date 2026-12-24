@@ -6,14 +6,11 @@
    Immer nur eine Bewegung zur selben Zeit, und jede hat einen Anlass. */
 (function () {
   'use strict';
+  var TX = window.HERMES_I18N.t;   // Texte in der gewählten Sprache (sprache.js)
   var KI = ['claude', 'openai', 'gemini', 'muse'];
   var NAME = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini', muse: 'Muse' };
   var VORSCHAU = [
-    'Guten Tag, hier ist Hermes.',
-    'Ich telefoniere für deinen Assistenten.',
-    'Ich reserviere Tische und frage beim Arzt nach.',
-    'Ich gehe ran, wenn jemand zurückruft.',
-    'Danach steht in deinem Chat, was dabei herauskam.'
+    TX('ruf.vorschau1'), TX('ruf.vorschau2'), TX('ruf.vorschau3'), TX('ruf.vorschau4'), TX('ruf.vorschau5')
   ];
   var TAKT = 4200;
 
@@ -203,9 +200,7 @@
 
   /* ── Gespräch. Mit agentId in hermes-gespraech.js spricht Hermes wirklich; sonst Vorschau ohne Ton (Begrüßung als Schrift, Wort für Wort) ── */
   var lauf = 0, uhren = [], uhrZeit = 0, beginn = 0, conv = null, G = window.HermesGespraech;
-  var WORT = G && G.sprache === 'en'
-    ? { verbindet: 'connecting …', hoert: 'Hermes is listening', spricht: 'Hermes is speaking', kein: 'No call' }
-    : { verbindet: 'verbindet …', hoert: 'Hermes hört zu', spricht: 'Hermes spricht', kein: 'Kein Gespräch' };
+  var WORT = { verbindet: TX('ruf.verbindet'), hoert: TX('ruf.hoert'), spricht: TX('ruf.spricht'), kein: TX('ruf.kein') };
   function uhrAn() {
     beginn = Date.now(); zeit.textContent = '0:00'; clearInterval(uhrZeit);
     uhrZeit = setInterval(function () { zeit.textContent = mmss(Math.floor((Date.now() - beginn) / 1000)); }, 250);
@@ -216,7 +211,7 @@
     conv = G.starten({
       verbunden: function () { if (meiner !== lauf) return; uhrAn(); stand.textContent = WORT.hoert; },
       modus: function (spricht) { if (meiner === lauf) stand.textContent = spricht ? WORT.spricht : WORT.hoert; },
-      satz: function (t) { if (meiner === lauf) text.textContent = '„' + t + '“'; },
+      satz: function (t) { if (meiner === lauf) text.textContent = TX('ruf.zitat', { satz: t }); },
       ende: function () { if (meiner !== lauf) return; conv = null; auflegen(); },
       fehler: function (satz) {
         if (meiner !== lauf) return;
@@ -246,12 +241,12 @@
     ebene.removeAttribute('aria-hidden'); knopf.tabIndex = -1; rot.tabIndex = 0;
     text.textContent = '';
     if (G && G.bereit()) { echt(meiner); return; }
-    stand.textContent = 'Vorschau ohne Ton'; uhrAn();
+    stand.textContent = TX('ruf.ohneTon'); uhrAn();
     var i = 0;
     dann(function weiter() {
       if (meiner !== lauf) return;
       if (i >= VORSCHAU.length) { dann(function () { if (meiner === lauf) auflegen(); }, 2600); return; }
-      var dauer = Math.max(sag('„' + VORSCHAU[i++] + '“'), 1200);
+      var dauer = Math.max(sag(TX('ruf.zitat', { satz: VORSCHAU[i++] })), 1200);
       dann(weiter, dauer + 1500);
     }, 700);
   }
@@ -259,7 +254,7 @@
     if (zustand !== 'gespraech') return;
     lauf++; raeumen();
     if (conv) { conv.auflegen(); conv = null; }
-    zeit.textContent = 'Anruf beendet'; stand.textContent = ''; text.textContent = '';
+    zeit.textContent = TX('ruf.beendet'); stand.textContent = ''; text.textContent = '';
     zustand = 'endet';
     setTimeout(function () {
       /* Erst verblasst das Gespräch an seinem Platz, dann steht das Klingelbild wieder da. Nie zwei Bewegungen übereinander */
@@ -311,10 +306,10 @@
     var kopie = $('vb-kopie');
     kopie.addEventListener('click', function () {
       var zitat = $('vb-prompt'), t = zitat.textContent;
-      var fertig = function () { kopie.textContent = 'Kopiert'; setTimeout(function () { kopie.textContent = 'Auftrag kopieren'; }, 1800); };
+      var fertig = function () { kopie.textContent = TX('vb.kopiert'); setTimeout(function () { kopie.textContent = TX('vb.kopieren'); }, 1800); };
       /* Darf die Seite nicht in die Zwischenablage schreiben, zeigt sie den ganzen Auftrag und markiert ihn */
       var vonHand = function () {
-        zitat.classList.add('ganz'); kopie.textContent = 'Markiert: jetzt kopieren';
+        zitat.classList.add('ganz'); kopie.textContent = TX('vb.markiert');
         try { var r = document.createRange(); r.selectNodeContents(zitat); var s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch (_) {}
       };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(fertig, vonHand); else vonHand();

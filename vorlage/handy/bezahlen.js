@@ -11,16 +11,19 @@ var alle = function (q, wo) { return [].slice.call((wo || document).querySelecto
 if (window.MidasExponat) window.MidasExponat($('exponat'));
 
 /* ── Tarif in der Bestellkarte ── */
+var TX = window.HERMES_I18N.t, TH = window.HERMES_I18N.html;   // Texte in der gewählten Sprache (sprache.js)
+var GELD = new Intl.NumberFormat(document.documentElement.lang, { style: 'currency', currency: 'EUR' });
+var geld = function (betrag) { return GELD.format(betrag); };   // 4,99 € auf Deutsch, €4.99 auf Englisch
+var SETUP = 2;
 var TARIFE = {
-  starter: { name: 'Starter', preis: '4,99 €', heute: '6,99 €', balken: 1, menge: 'Gesprächszeit für den Alltag' },
-  pro: { name: 'Pro', preis: '9,99 €', heute: '11,99 €', balken: 4, menge: '4× so viel Gesprächszeit' }
+  starter: { name: 'Starter', preis: 4.99, balken: 1, menge: TX('tarif.starterMenge') },
+  pro: { name: 'Pro', preis: 9.99, balken: 4, menge: TX('tarif.proMenge') }
 };
 function setze(key) {
   var t = TARIFE[key];
-  $('tName').textContent = t.name; $('rTarif').textContent = 'Hermes ' + t.name;
-  $('tPreis').textContent = t.preis; $('rPreis').textContent = t.preis;
-  $('tHeute').textContent = t.heute; $('rHeute').textContent = t.heute;
+  $('tName').textContent = t.name; $('tPreis').textContent = geld(t.preis); $('tHeute').textContent = geld(t.preis + SETUP);
   $('tMenge').textContent = t.menge;
+  $('zKurz').innerHTML = TH('buchen.kurz', { tarif: t.name, preis: geld(t.preis), setup: geld(SETUP), heute: geld(t.preis + SETUP) });
   alle('i', $('tBalken')).forEach(function (i, n) { i.className = n < t.balken ? '' : 'aus'; });
 }
 var gewaehlt = (/[?&]tarif=(starter|pro)\b/.exec(location.search) || [])[1];
@@ -30,10 +33,10 @@ var gewaehlt = (/[?&]tarif=(starter|pro)\b/.exec(location.search) || [])[1];
       Teile mit data-nur="…" sind nur in den genannten Zuständen da; „laeuft“ heißt: jeder Zustand außer „neu“. ── */
 var STAENDE = {
   neu: { tarif: 'pro' },
-  abo: { tarif: 'starter', marke: 'aktiv', zeile: 'Am 14. Januar', wert: '4,99 €' },
-  pro: { tarif: 'pro', marke: 'aktiv', zeile: 'Am 14. Januar', wert: '9,99 €', rechn: ['9,99 €', '11,99 €'] },
-  gekuendigt: { tarif: 'starter', marke: 'gekündigt', zeile: 'Endet am', wert: '14. Januar' },
-  offen: { tarif: 'starter', marke: 'Zahlung offen', zeile: 'Offen', wert: '4,99 €' }
+  abo: { tarif: 'starter', marke: TX('buchen.aktiv'), zeile: TX('buchen.am14'), wert: geld(4.99) },
+  pro: { tarif: 'pro', marke: TX('buchen.aktiv'), zeile: TX('buchen.am14'), wert: geld(9.99), rechn: [9.99, 11.99] },
+  gekuendigt: { tarif: 'starter', marke: TX('buchen.gekuendigt'), zeile: TX('buchen.endetAm'), wert: TX('buchen.tag14') },
+  offen: { tarif: 'starter', marke: TX('buchen.zahlungOffen'), zeile: TX('buchen.offen'), wert: geld(4.99) }
 };
 function stand() {
   var key = location.hash.slice(1); if (!STAENDE[key]) key = 'neu';
@@ -45,8 +48,8 @@ function stand() {
   });
   setze(key === 'neu' && gewaehlt ? gewaehlt : s.tarif);
   if (key !== 'neu') { $('tMarke').textContent = s.marke; $('tHeuteText').textContent = s.zeile; $('tHeute').textContent = s.wert; }
-  else $('tHeuteText').textContent = 'Heute';
-  alle('.a-betrag').forEach(function (n, i) { n.textContent = (s.rechn || ['4,99 €', '6,99 €'])[i]; });
+  else $('tHeuteText').textContent = TX('buchen.heute');
+  alle('.a-betrag').forEach(function (n, i) { n.textContent = geld((s.rechn || [4.99, 6.99])[i]); });
 }
 addEventListener('hashchange', stand); stand();
 
@@ -133,20 +136,19 @@ function nachVerlassen(fn) {      // 1,8 s nachdem kein Ziel mehr den Fokus hat
       Abo läuft: Auf der Säule liegt, was Midas dabei kurz angefasst hat, mit Schild. ── */
 (function () {
   var schild = $('etikett'), ex = $('exponat'), anruf = $('anruf'); if (!schild || !ex || !anruf) return;
-  var L = 'Leihgabe von König Midas.<br>Er wollte nur kurz ';
-  var STUECKE = {
-    hoerer: { t: 'HÖRER, VERGOLDET', s: L + 'rangehen.', alt: 'einen Telefonhörer aus Gold, der auf einer Säule liegt.' },
-    karte: { t: 'KARTE, VERGOLDET', s: L + 'zahlen.', alt: 'eine Bezahlkarte aus Gold, die auf einer Säule steht.' },
-    rolle: { t: 'RECHNUNG, VERGOLDET', s: L + 'nachsehen.', alt: 'eine Rechnung aus Gold, die auf einer Säule steht.' }
+  var STUECKE = {              // Schild und Bildbeschreibung je Stück
+    hoerer: { schild: TH('buchen.stueckHoerer'), alt: TX('buchen.ariaHoerer') },
+    karte: { schild: TH('buchen.stueckKarte'), alt: TX('buchen.ariaKarte') },
+    rolle: { schild: TH('buchen.stueckRolle'), alt: TX('buchen.ariaRolle') }
   };
-  var H = 'Hermes', B = 'Bank von Phrygien';
+  var H = 'Hermes', B = TX('buchen.bank');
   var ANRUF = [
-    { obj: 'hoerer', wer: H, s: '„Ich bin Hermes, der KI-Assistent von König Midas. Er braucht eine neue Karte.“' },
-    { obj: 'karte', wer: B, s: '„Schon wieder? Das ist die vierte in diesem Monat.“' },
-    { obj: 'karte', wer: H, s: '„Die letzte ist jetzt aus Gold. Massiv.“' },
-    { obj: 'feder', wer: B, s: '„Dann müsste er kurz persönlich unterschreiben.“' },
-    { obj: 'feder', wer: H, s: '„Lieber nicht. Dann ist die Feder auch weg.“' },
-    { obj: 'hoerer', wer: B, s: '„Verstehe. Wir schicken die Karte an Sie.“' }
+    { obj: 'hoerer', wer: H, s: TX('buchen.anruf1') },
+    { obj: 'karte', wer: B, s: TX('buchen.anruf2') },
+    { obj: 'karte', wer: H, s: TX('buchen.anruf3') },
+    { obj: 'feder', wer: B, s: TX('buchen.anruf4') },
+    { obj: 'feder', wer: H, s: TX('buchen.anruf5') },
+    { obj: 'hoerer', wer: B, s: TX('buchen.anruf6') }
   ];
   var schmal = window.matchMedia('(max-width:1000px)');   // am Handy steht Midas still am Seitenende, ohne die Sätze des Anrufs
   var TAKT = 3400;                 // so lange steht ein Satz, solange man im Kartenblock ist
@@ -166,8 +168,8 @@ function nachVerlassen(fn) {      // 1,8 s nachdem kein Ziel mehr den Fokus hat
   function zeigSchild(name) {
     var s = STUECKE[name];
     anruf.hidden = true; schild.hidden = false; satz = -1; imBlock = 0;
-    schild.innerHTML = '<b>' + s.t + '</b>' + s.s; neuAn(schild);
-    ex.setAttribute('aria-label', 'Marmorbüste von König Midas mit Krone. Er schaut auf ' + s.alt);
+    schild.innerHTML = s.schild; neuAn(schild);
+    ex.setAttribute('aria-label', s.alt);
     stueck(name);
   }
   function ruhe() { clearTimeout(uhr); if (satz >= 0 || liegt !== 'hoerer') zeigSchild('hoerer'); }

@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#55222e">
-<title>Hermes · Dein Bereich</title>
+<title data-i18n="konto.seitentitel">Hermes · Dein Bereich</title>
+<script src="texte-de.js"></script>
+<script src="texte-en.js"></script>
+<script src="sprache.js"></script>
 <link rel="stylesheet" href="schriften.css">
 <link rel="stylesheet" href="dashboard.css">
 </head>
@@ -17,23 +20,23 @@
     <div class="db-streifen" aria-hidden="true"></div>
     <div class="db-band-innen">
       <div class="db-leiste">
-        <a class="db-marke" href="index.html"><img src="assets/reel-fluegel.png" alt=""><span>Hermes <small>von Sundartha</small></span></a>
-        <p class="db-konto"><span data-mail></span><a href="index.html">Abmelden</a></p>
+        <a class="db-marke" href="index.html"><img src="assets/reel-fluegel.png" alt=""><span data-i18n="kopf.marke">Hermes <small>von Sundartha</small></span></a>
+        <p class="db-konto"><span data-mail></span><a href="index.html" data-i18n="konto.abmelden">Abmelden</a></p>
         <button type="button" class="db-k db-k-hell db-verbinden" data-verbinden>
           <span class="db-logos" aria-hidden="true"><span class="db-lk db-lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="db-lk db-lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="db-lk db-lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="db-lk db-lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>
-          Assistenten verbinden
+          <span data-i18n="vb.knopf">Assistenten verbinden</span>
         </button>
       </div>
 
       <div class="db-blick">
         <section class="db-nummer" aria-labelledby="db-nummer-t">
-          <h2 class="db-klein" id="db-nummer-t">Die Nummer deines Assistenten</h2>
-          <button type="button" class="db-ziffern" id="hermes-nummer"><span class="db-ziffern-nr" id="hermes-nummer-nr"></span><span class="db-kopieren" id="hermes-nummer-k">Kopieren</span></button>
-          <p class="db-nummer-zeile"><span class="db-punkt" aria-hidden="true"></span><span id="hermes-nummer-hinweis" aria-live="polite">Hermes geht ran, wenn hier jemand anruft.</span></p>
+          <h2 class="db-klein" id="db-nummer-t" data-i18n="konto.nummerTitel">Die Nummer deines Assistenten</h2>
+          <button type="button" class="db-ziffern" id="hermes-nummer"><span class="db-ziffern-nr" id="hermes-nummer-nr"></span><span class="db-kopieren" id="hermes-nummer-k" data-i18n="nummer.kopieren">Kopieren</span></button>
+          <p class="db-nummer-zeile"><span class="db-punkt" aria-hidden="true"></span><span id="hermes-nummer-hinweis" aria-live="polite" data-i18n="konto.gehtRan">Hermes geht ran, wenn hier jemand anruft.</span></p>
         </section>
 
         <section class="db-verbrauch" aria-labelledby="verbrauch-t">
-          <p class="db-tarif"><span class="db-klein" id="v-tarif"></span><a id="v-aendern" href="bezahlen.html#pro">Tarif ändern</a></p>
+          <p class="db-tarif"><span class="db-klein" id="v-tarif"></span><a id="v-aendern" href="bezahlen.html#pro" data-i18n="konto.tarifAendern">Tarif ändern</a></p>
           <h2 id="verbrauch-t"><b id="v-genutzt"></b> <span id="v-von"></span></h2>
           <div class="db-mass" id="mass" role="img">
             <i class="db-mass-striche" id="mass-leer"></i>
@@ -52,55 +55,56 @@
   <main class="db-blatt">
     <div class="db-spalte">
 
-      <h1 class="db-titel">Hermes <em>berichtet.</em></h1>
+      <h1 class="db-titel" data-i18n="konto.titel">Hermes <em>berichtet.</em></h1>
 
-      <section class="db-anrufe" aria-label="Letzte Anrufe">
+      <section class="db-anrufe" aria-label="Letzte Anrufe" data-i18n-attr="aria-label:konto.letzteAnrufe">
         <ol class="db-liste" id="anrufe"></ol>
         <button type="button" class="db-mehr" id="mehr" aria-controls="anrufe" aria-expanded="false"></button>
       </section>
 
       <section class="db-eigene" aria-labelledby="eigene-t">
         <div class="db-eigene-text">
-          <h2 id="eigene-t">Deine eigene Nummer</h2>
-          <p>Ruft Hermes dich selbst an, weiß er, dass du es bist, und stellt sich nicht vor wie bei einem Fremden.</p>
+          <h2 id="eigene-t" data-i18n="konto.eigeneTitel">Deine eigene Nummer</h2>
+          <p data-i18n="konto.eigeneText">Ruft Hermes dich selbst an, weiß er, dass du es bist, und stellt sich nicht vor wie bei einem Fremden.</p>
         </div>
         <div class="db-eigene-feld" id="eigene"></div>
       </section>
 
       <section class="db-eigene db-umleit" aria-labelledby="um-t">
         <div class="db-eigene-text">
-          <h2 id="um-t">Wenn du nicht rangehst</h2>
-          <p>Leite dein Handy auf Hermes um. Hebst du nach 15 Sekunden nicht ab, geht er ran, und was der Anrufer wollte, steht danach hier. Dafür wählst du einmal diesen Code.</p>
+          <h2 id="um-t" data-i18n="konto.umTitel">Wenn du nicht rangehst</h2>
+          <p data-i18n="konto.umText">Leite dein Handy auf Hermes um. Hebst du nach 15 Sekunden nicht ab, geht er ran, und was der Anrufer wollte, steht danach hier. Dafür wählst du einmal diesen Code.</p>
         </div>
         <div class="db-eigene-feld">
-          <div class="db-kopier db-um-code"><code id="um-code"></code><button type="button" class="db-k db-k-dunkel ist-klein" id="um-kop">Kopieren</button></div>
-          <a class="db-k db-k-dunkel db-um-tel" id="um-tel">Auf diesem Handy einrichten</a>
-          <p class="db-eigene-notiz">Ausschalten: <code>##61#</code> wählen. Nimmt dein Anbieter den Code nicht an (bei Vodafone kommt das vor), stell in der Telefon-App „Rufumleitung, wenn keine Antwort“ auf Hermes’ Nummer.</p>
+          <div class="db-kopier db-um-code"><code id="um-code"></code><button type="button" class="db-k db-k-dunkel ist-klein" id="um-kop" data-i18n="nummer.kopieren">Kopieren</button></div>
+          <a class="db-k db-k-dunkel db-um-tel" id="um-tel" data-i18n="konto.umEinrichten">Auf diesem Handy einrichten</a>
+          <p class="db-eigene-notiz" data-i18n="konto.umAus">Ausschalten: <code>##61#</code> wählen. Nimmt dein Anbieter den Code nicht an (bei Vodafone kommt das vor), stell in der Telefon-App „Rufumleitung, wenn keine Antwort“ auf Hermes’ Nummer.</p>
         </div>
       </section>
 
       <!-- Alles rund ums Geld steht in der Abo-Ansicht (bezahlen.html); hier steht nur, was gilt und wohin es geht. -->
       <section class="db-eigene db-abo" id="abrechnung" aria-labelledby="abo-t">
         <div class="db-eigene-text">
-          <h2 id="abo-t">Dein Abo</h2>
+          <h2 id="abo-t" data-i18n="konto.aboTitel">Dein Abo</h2>
           <p id="abo-text"></p>
         </div>
         <div class="db-eigene-feld" id="abo"></div>
       </section>
 
-      <p class="db-konto db-konto-unten"><span data-mail></span><a href="index.html">Abmelden</a></p>
+      <p class="db-konto db-konto-unten"><span data-mail></span><a href="index.html" data-i18n="konto.abmelden">Abmelden</a></p>
 
       <footer class="db-fuss">
-        <a href="mailto:kontakt@sundartha.com">Hilfe</a><a id="fuss-rechnungen" href="bezahlen.html#pro">Rechnungen</a><a href="agb.html">AGB</a><a href="datenschutz.html">Datenschutz</a><a href="impressum.html">Impressum</a>
+        <a href="mailto:kontakt@sundartha.com" data-i18n="konto.hilfe">Hilfe</a><a id="fuss-rechnungen" href="bezahlen.html#pro" data-i18n="buchen.rechnungen">Rechnungen</a><a href="agb.html" data-href-en="legal-terms.html" data-i18n="fuss.agb">AGB</a><a href="datenschutz.html" data-href-en="legal-privacy.html" data-i18n="fuss.datenschutz">Datenschutz</a><a href="impressum.html" data-href-en="legal-imprint.html" data-i18n="fuss.impressum">Impressum</a>
         <!-- Kündigen und Widerrufen stehen für sich: immer sichtbar, getrennt voneinander und von den übrigen Verweisen -->
-        <p class="db-fuss-recht"><a id="fuss-kuendigen" href="bezahlen.html#pro">Verträge hier kündigen</a><a href="/widerruf">Vertrag widerrufen</a></p>
+        <p class="db-fuss-recht"><a id="fuss-kuendigen" href="bezahlen.html#pro" data-i18n="fuss.kuendigen">Verträge hier kündigen</a><a href="/widerruf" data-i18n="fuss.widerrufen">Vertrag widerrufen</a></p>
+        <div class="flang" role="group" aria-label="Sprache" data-i18n-attr="aria-label:sprache.wahl"><button type="button" data-lang="de" lang="de">DE</button><button type="button" data-lang="en" lang="en">EN</button></div>
       </footer>
     </div>
   </main>
 
   <!-- ───────── Sockel: Caesar mit Museumsschild als Schlussbild ───────── -->
   <figure class="db-bueste">
-    <img src="assets/bueste-caesar.png" alt="Marmorbüste von Julius Caesar">
+    <img src="assets/bueste-caesar.png" alt="Marmorbüste von Julius Caesar" data-i18n-attr="alt:konto.bueste">
     <figcaption class="db-etikett"><b>GAIUS JULIUS CAESAR</b><span id="etikett-satz"></span></figcaption>
   </figure>
 </div>
@@ -108,10 +112,10 @@
 <!-- ───────── Assistenten verbinden ───────── -->
 <dialog class="db-vb" id="vb" aria-labelledby="vb-t">
   <div class="db-griff" aria-hidden="true"></div>
-  <form method="dialog"><button class="db-vb-zu" aria-label="Schließen">×</button></form>
+  <form method="dialog"><button class="db-vb-zu" aria-label="Schließen" data-i18n-attr="aria-label:vb.schliessen">×</button></form>
   <div class="db-vb-wahl">
-    <h2 id="vb-t">Welchen Assistenten <em>nutzt du?</em></h2>
-    <div class="db-vb-liste" id="vb-liste" role="tablist" aria-label="Assistent"></div>
+    <h2 id="vb-t" data-i18n="konto.vbTitel">Welchen Assistenten <em>nutzt du?</em></h2>
+    <div class="db-vb-liste" id="vb-liste" role="tablist" aria-label="Assistent" data-i18n-attr="aria-label:konto.vbWahl"></div>
   </div>
   <div class="db-vb-weg" id="vb-weg" role="tabpanel"></div>
 </dialog>

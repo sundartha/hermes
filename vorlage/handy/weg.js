@@ -12,7 +12,7 @@
   var k = $('nrKopie'), nr = $('nrNummer'), alt = k && k.textContent, uhr;
   if (k && nr) k.addEventListener('click', function () {
     var was = nr.textContent.replace(/\s/g, '');
-    var fertig = function () { k.textContent = k.getAttribute('data-fertig'); k.classList.add('fertig'); clearTimeout(uhr); uhr = setTimeout(function () { k.textContent = alt; k.classList.remove('fertig'); }, 1800); };
+    var fertig = function () { k.textContent = window.HERMES_I18N.t('vb.kopiert'); k.classList.add('fertig'); clearTimeout(uhr); uhr = setTimeout(function () { k.textContent = alt; k.classList.remove('fertig'); }, 1800); };
     var vonHand = function () {                       // ohne sichere Verbindung (Vorschau im WLAN) gibt es navigator.clipboard nicht
       var f = document.createElement('textarea'); f.value = was; f.setAttribute('readonly', ''); f.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
       document.body.appendChild(f); f.select(); f.setSelectionRange(0, was.length); try { if (document.execCommand('copy')) fertig(); } catch (_) {} document.body.removeChild(f); k.focus({ preventScroll: true });

@@ -72,9 +72,9 @@ body[data-stand=offen] .w-marke{background:var(--rot)}
 .w-menge b{font-weight:500}
 .w-zeilen{margin-top:1.25rem}
 .w-zeilen div{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:.75rem .125rem;border-top:1px solid var(--hair)}
-.w-zeilen dt{display:flex;align-items:center;gap:.875rem;font:400 1rem/1.25 var(--sans)}
+.w-zeilen dt{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.875rem;font:400 1rem/1.25 var(--sans);white-space:nowrap}
 .w-zeilen dd{font:500 1rem/1.25 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
-.w-stand{position:relative;display:block;width:7rem;height:.5rem;background:rgba(30,27,23,.12)}
+.w-stand{position:relative;display:block;flex:0 1 7rem;min-width:1.5rem;height:.5rem;background:rgba(30,27,23,.12)}   /* gibt nach, wenn das Handy schmal ist */
 .w-stand i{position:absolute;left:0;top:0;bottom:0;background:var(--ocker)}
 .w-zeilen .w-heute{padding:.875rem .125rem .125rem;border-top:max(1px,.0938rem) solid var(--tinte)}
 .w-zeilen .w-heute dt{font:600 1rem/1 var(--sans)}
@@ -221,6 +221,7 @@ a.k-klein{display:inline-block;text-decoration:none}
   .a-offen{box-shadow:.5rem .5rem 0 rgba(143,58,44,.28),0 0 0 .125rem var(--rot)}
   .zahlen .z-abo h2{font-size:2.375rem}
   .z-abo h3{font-size:1.875rem}
+  .a-kopf p{flex-wrap:wrap;row-gap:.375rem}   /* schmales Handy: der Satz rutscht unter die Balken, statt den Preis aus dem Kasten zu schieben */
   .a-kopf>b{font-size:2.25rem;text-align:right}
   .a-kopf>b small{display:block;margin-top:.25rem}
   .a-knoepfe{flex-direction:column;align-items:stretch;gap:.75rem}
