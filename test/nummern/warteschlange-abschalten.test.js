@@ -27,9 +27,9 @@ const ANBIETER_NUMMER = { e164: "+4915799990001", providerNumberId: "num_ext_abs
 
 const KAUF_ENDE = "kauf-ende";
 const GESTOPPT = "[shutdown] Warteschlange gestoppt";
-const NICHT_RECHTZEITIG = "[shutdown] Warteschlange nicht rechtzeitig gestoppt - weiter mit Flush";
+const NICHT_RECHTZEITIG = "[shutdown] Warteschlange nicht rechtzeitig gestoppt - weiter mit den Schreibvorgängen";
 const STOPP_FEHLGESCHLAGEN = "[shutdown] Warteschlange-Stopp fehlgeschlagen: Verbindung weg";
-const FLUSH_FERTIG = "[shutdown] Finaler Store-Flush abgeschlossen";
+const FLUSH_FERTIG = "[shutdown] Alle Schreibvorgänge abgeschlossen";
 const GESAMTFRIST_ABGELAUFEN = "[shutdown] Gesamtfrist abgelaufen - Exit 1";
 
 const naechsterZug = () => new Promise((fertig) => setImmediate(fertig));
@@ -118,10 +118,9 @@ function abschaltung({
   const logZeilen = [];
   const fehlerzeilen = [];
   const store = {
-    save: async () => {
+    schreibvorgaengeAbwarten: async (bis) => {
+      await bis;
       await beimFlush();
-    },
-    drainFlushes: async () => {
       flushStaende.push(await standBeimFlush());
     },
   };
@@ -168,7 +167,7 @@ function kauf(ereignisse, tor) {
 }
 
 test(
-  "K1b-A1: pgboss und SIGTERM - Warteschlange gestoppt steht vor dem finalen Store-Flush, Exit 0",
+  "K1b-A1: pgboss und SIGTERM - Warteschlange gestoppt steht vor der Zeile mit den abgeschlossenen Schreibvorgängen, Exit 0",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbankMitRolle(t);

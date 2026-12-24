@@ -635,7 +635,7 @@ test("AL-P13-28: makeGracefulShutdown ruft releaseLongPolls VOR httpServer.close
   };
   const shutdown = makeGracefulShutdown({
     httpServer,
-    store: { save: async () => {}, drainFlushes: async () => {} },
+    store: { schreibvorgaengeAbwarten: (bis) => bis },
     config: withConfigNamespaces({ shutdownDrainTimeoutMs: 5000 }),
     releaseLongPolls: () => order.push("release"),
     exit: () => {},
