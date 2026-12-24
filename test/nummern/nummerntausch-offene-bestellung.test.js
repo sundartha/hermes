@@ -78,7 +78,7 @@ test("Nummerntausch: bei noch offener Bestellung der Ersatznummer gilt der Tausc
   assert.equal(tauschZeilen.length, 1);
   assert.match(tauschZeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
   assert.deepEqual(sipRegistrar.registriert, [], "die Ersatznummer wird nicht registriert");
-  const { numbers } = store.load();
+  const { numbers } = await store.nummernbildVon(MANDANT);
   const alt = numbers.find((nummer) => nummer.id === ALTE_NUMMER_ID);
   const ersatz = numbers.find((nummer) => nummer.tenantId === MANDANT && nummer.id !== ALTE_NUMMER_ID);
   assert.deepEqual(

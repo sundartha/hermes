@@ -35,7 +35,7 @@ const ZEITGRENZE_MS = 120_000;
 const CONVERSATION_DONE_MIT_KOSTEN_MIKRO_CENTS = 10_420_301;
 
 function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = {
     id,
     tenantId: BOOTSTRAP_TENANT_ID,

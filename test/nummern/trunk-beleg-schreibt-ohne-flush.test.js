@@ -16,7 +16,7 @@ const SCHREIBFEHLER = "Testaufbau: gesperrt";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 
 let zaehler = 0;
 
@@ -54,20 +54,10 @@ const sweepe = (nummern, leitungFuer) =>
   });
 
 async function mitFlushHindernis(arbeit) {
-  const fremd = {
-    id: "job_fremd_trunk",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    numberId: "num_gibt_es_nicht",
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: "job_fremd_trunk",
-    createdAt: ANGELEGT_AM,
-    attempts: 0,
-  };
-  store.load().provisioningJobs.push(fremd);
+  const hindernisEntfernen = hindernisFuerDenFlush(store);
   const ergebnis = await arbeit();
   await store.drainFlushes().catch(() => {});
-  store.load().provisioningJobs.splice(store.load().provisioningJobs.indexOf(fremd), 1);
+  hindernisEntfernen();
   return ergebnis;
 }
 

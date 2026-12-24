@@ -115,7 +115,7 @@ const MCP_TENANT_DE = { id: "t_mcp_de", sub: "sub-mcp-de", country: "DE", e164: 
 const MCP_TENANT_EN = { id: "t_mcp_en", sub: "sub-mcp-en", country: "US", e164: "+12025550201" };
 
 function twoLanguageTenantSeed() {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.numbers.push({
     id: "num_owner_mcp16",
     e164: "+4915199999998",

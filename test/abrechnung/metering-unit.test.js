@@ -102,7 +102,7 @@ function gebuchteMonateAus(s) {
 }
 
 function stateWithNumbers(numbers) {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   s.numbers = numbers;
   const belege = [];
   belegeJeZustand.set(s, belege);
@@ -278,7 +278,7 @@ test("voiceMinutesOf: Zeitpunkte als Zahl oder Date ergeben dieselben Minuten wi
 });
 
 function leererZustand(numbers) {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   s.numbers = numbers;
   return s;
 }

@@ -55,7 +55,7 @@ function noopDeps() {
 }
 
 export async function startInboundHarness({ seed = {}, configureState } = {}) {
-  const state = Object.assign(ops.makeDefaultState(), seed);
+  const state = Object.assign({ ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] }, seed);
   if (configureState) configureState(state);
   const store = makeHarnessStore(state);
   const config = makeHarnessConfig();

@@ -54,7 +54,6 @@ function buchungsKasse(holds) {
 
 async function kaufe(price) {
   const { store } = await speicherMitNummern(BESTAND);
-  const state = store.load();
   const holds = [];
   const provisioner = fakeProvisioner({
     async searchNumbers() {
@@ -81,11 +80,12 @@ async function kaufe(price) {
   });
   await orchestrator.queueProvisioning(NUMMER_ID, TENANT_ID);
   await orchestrator.runProvisioningDrainExclusive().catch(() => undefined);
+  const bild = await store.nummernbildVon(TENANT_ID);
   return {
     holds,
     bestellungen: provisioner.orderCalls,
-    job: state.provisioningJobs.find((j) => j.numberId === NUMMER_ID),
-    number: state.numbers.find((n) => n.id === NUMMER_ID),
+    job: bild.provisioningJobs.find((j) => j.numberId === NUMMER_ID),
+    number: bild.numbers.find((n) => n.id === NUMMER_ID),
   };
 }
 
