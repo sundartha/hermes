@@ -67,7 +67,7 @@ function grundLesen(wert) {
   return vorab || GRUND_MUSTER.test(wert) ? wert : null;
 }
 
-const MESSUNG_GRUND_MUSTER = /^(?=.{1,60}$)[A-Za-z_]+(?:_\d{3})?$/;
+const MESSUNG_GRUND_MUSTER = /^(?=.{1,60}$)[A-Za-z_]+(?:_\d{3})?(?::[a-z_]+)?$/;
 
 function messungGrundLesen(wert) {
   return MESSUNG_GRUND_MUSTER.test(wert) ? wert : null;
