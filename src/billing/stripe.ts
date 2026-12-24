@@ -67,6 +67,7 @@ const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
+const SCHEDULES_PATH = "/v1/subscription_schedules";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
@@ -185,16 +186,20 @@ async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
 async function stripeJson(
   op: string,
   pfad: string,
-  { method = "GET", body }: { method?: string; body?: URLSearchParams } = {},
+  { method = "GET", body, fristMs = STRIPE_LESEN_FRIST_MS }: { method?: string; body?: URLSearchParams; fristMs?: number } = {},
 ): Promise<StripeAntwort> {
   const res = await anfrage(url(pfad), {
     method,
     headers: authHeaders(),
     ...(body ? { body } : {}),
-    fristMs: STRIPE_LESEN_FRIST_MS,
+    fristMs,
   });
   await assertOkWithDetail(res, op);
   return res.json();
+}
+
+function stripeSchreiben(op: string, pfad: string, felder: Record<string, string> = {}): Promise<StripeAntwort> {
+  return stripeJson(op, pfad, { method: "POST", body: new URLSearchParams(felder), fristMs: STRIPE_SCHREIBEN_FRIST_MS });
 }
 
 type PortalAblauf = { abo: string } | ProWechsel;
@@ -405,6 +410,19 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       method: "POST",
       body: new URLSearchParams(quelle),
     });
+  },
+
+  async setSubscriptionCancellation(subscriptionId: string, felder: Record<string, string>): Promise<void> {
+    const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`;
+    await stripeSchreiben("setSubscriptionCancellation", pfad, felder);
+  },
+
+  async releaseSubscriptionSchedule(scheduleId: string): Promise<void> {
+    await stripeSchreiben("releaseSubscriptionSchedule", `${SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}/release`);
+  },
+
+  async voidInvoice(invoiceId: string): Promise<void> {
+    await stripeSchreiben("voidInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/void`);
   },
 
   async retrieveSubscription(subscriptionId: string) {
