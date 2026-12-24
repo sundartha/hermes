@@ -94,7 +94,7 @@ for (const { tarif, name, preis, minuten } of [
   });
 }
 
-test("Nachweis: zur verschickten Bestätigung steht in kundenmail eine Zeile mit Anlass, Abo, Mandant, Empfänger, Versandzeit und genau dem verschickten Text", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Nachweis: zur verschickten Bestätigung steht in kundenmail eine Zeile mit Anlass, Abo, Mandant, Empfänger, Versandzeit, genau dem verschickten Text und genau dem verschickten HTML", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { mails, zeilen } = await kaufUndVersand(t, gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S }));
 
   assert.equal(mails.length, 1, "genau eine Vertragsbestätigung");
@@ -106,6 +106,8 @@ test("Nachweis: zur verschickten Bestätigung steht in kundenmail eine Zeile mit
   assert.equal(zeile.empfaenger, KAUF.mail);
   assert.ok(zeile.versendet_at instanceof Date, `der Zeitpunkt des Versands ist gespeichert: ${zeile.versendet_at}`);
   assert.equal(zeile.text, mails[0].text, "der gespeicherte Text ist genau der verschickte Text");
+  assert.ok(mails[0].html, "die Bestätigung geht auch als HTML hinaus");
+  assert.equal(zeile.html, mails[0].html, "das gespeicherte HTML ist genau das verschickte HTML");
 });
 
 test("Freischaltung bleibt: Stripe bekommt 200, das Konto wird aktiv, die Nummer wird beauftragt; dieselbe Meldung zweimal ergibt eine Zeile und eine Mail", { timeout: ZEITGRENZE_MS }, async (t) => {
