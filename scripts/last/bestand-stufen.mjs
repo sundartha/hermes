@@ -41,12 +41,12 @@ export function sollAnrufe(stufe, kundenVorher) {
   return kundenVorher * anrufeVorher + (kunden - kundenVorher) * anrufe;
 }
 
-export function teileVon(stufe, kundenVorher = 0) {
+export function teileVon(stufe, kundenVorher = 0, nummerAb = kundenVorher) {
   const { kunden } = STUFEN[stufe];
   const jeTeil = kundenJeTeil(stufe);
   const teile = [];
-  for (let kundenAb = kundenVorher; kundenAb < kunden; kundenAb += jeTeil) {
-    teile.push({ teil: teile.length, kundenAb, kunden: Math.min(jeTeil, kunden - kundenAb) });
+  for (let angelegt = kundenVorher; angelegt < kunden; angelegt += jeTeil) {
+    teile.push({ teil: teile.length, kundenAb: nummerAb + angelegt - kundenVorher, kunden: Math.min(jeTeil, kunden - angelegt) });
   }
   return teile;
 }

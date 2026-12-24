@@ -30,6 +30,7 @@ jobs:
       groesse_vorher: ${{ steps.vorbereiten.outputs.groesse_vorher }}
       beginn_ms: ${{ steps.vorbereiten.outputs.beginn_ms }}
       kunden_vorher: ${{ steps.vorbereiten.outputs.kunden_vorher }}
+      nummer_ab: ${{ steps.vorbereiten.outputs.nummer_ab }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -54,6 +55,7 @@ jobs:
   anlegen:
     name: Bestand anlegen, Teil ${{ matrix.teil }}
     needs: vorbereiten
+    if: ${{ needs.vorbereiten.outputs.teile != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     concurrency:
@@ -95,6 +97,7 @@ jobs:
           BESTAND: ${{ inputs.bestand }}
           TEIL: ${{ matrix.teil }}
           KUNDEN_VORHER: ${{ needs.vorbereiten.outputs.kunden_vorher }}
+          NUMMER_AB: ${{ needs.vorbereiten.outputs.nummer_ab }}
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
           STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
           STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
