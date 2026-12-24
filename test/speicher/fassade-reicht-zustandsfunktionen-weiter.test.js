@@ -19,11 +19,9 @@ const DOPPELTE_NAMEN = [
 
 const NAMEN_UNTER_EIGENEM_NAMEN = [
   "aiCostCents",
-  "callLookups",
   "classifyQueuedProvisioningJobs",
   "consultAnswerAwaitingDelivery",
   "convertProviderMicroToBucketCents",
-  "elevenLabsLookupCount",
   "findNumber",
   "hasPrunedSomething",
   "inputTokensOf",
