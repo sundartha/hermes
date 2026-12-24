@@ -238,21 +238,21 @@ test("Anruf: jeder Endstatus beendet die Abfrage ohne Auflegen", async () => {
   }
 });
 
-test("Anruf: läuft er nach genau 60000 ms noch, wird hart aufgelegt, danach einmal der Endstand gelesen", async () => {
+test("Anruf: läuft er nach genau 90000 ms noch, wird hart aufgelegt, danach einmal der Endstand gelesen", async () => {
   const { anrufer, von, uhr } = attrappe(
     gruenerAblauf({
       get_call_status: (argumente, nummer) => {
         const aufgelegt = von("cancel_call").length > 0;
-        return antwort(stand(aufgelegt ? { status: "cancelled", duration_s: 60 } : { status: "in_progress", duration_s: nummer }));
+        return antwort(stand(aufgelegt ? { status: "cancelled", duration_s: 90 } : { status: "in_progress", duration_s: nummer }));
       },
     }),
   );
   const messung = await anrufer.anrufen({ ziel: ZIEL });
   assert.equal(von("cancel_call").length, 1);
-  assert.equal(von("cancel_call")[0].zeit, JETZT + 60000);
+  assert.equal(von("cancel_call")[0].zeit, JETZT + 90000);
   assert.deepEqual(von("cancel_call")[0].argumente, { call_id: "c1" });
-  assert.equal(von("get_call_status").filter((x) => x.argumente.call_id === "c1").length, 32);
-  assert.equal(uhr.zeit, JETZT + 60000);
+  assert.equal(von("get_call_status").filter((x) => x.argumente.call_id === "c1").length, 47);
+  assert.equal(uhr.zeit, JETZT + 90000);
   assert.equal(messung.status, "cancelled");
   assert.deepEqual(urteilen(messung).gerissen.includes("status"), true);
 });
@@ -297,9 +297,9 @@ const TAGESSTAND = [
   ["kein Anruf heute", [], { erstversuche: 0, anrufe: 0 }],
   ["zwei Erstversuche weit auseinander", ["2026-11-17T01:00:00.000Z", "2026-11-17T07:00:00.000Z"], { erstversuche: 2, anrufe: 2 }],
   ["Wiederholung genau 120 s danach", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:02:00.000Z"], { erstversuche: 1, anrufe: 2 }],
-  ["Wiederholung genau 240 s danach", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:04:00.000Z"], { erstversuche: 1, anrufe: 2 }],
+  ["Wiederholung genau 300 s danach", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:05:00.000Z"], { erstversuche: 1, anrufe: 2 }],
   ["119 s danach ist keine Wiederholung", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:01:59.000Z"], { erstversuche: 2, anrufe: 2 }],
-  ["241 s danach ist keine Wiederholung", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:04:01.000Z"], { erstversuche: 2, anrufe: 2 }],
+  ["301 s danach ist keine Wiederholung", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:05:01.000Z"], { erstversuche: 2, anrufe: 2 }],
   ["Reihenfolge der Liste egal", ["2026-11-17T01:02:00.000Z", "2026-11-17T01:00:00.000Z"], { erstversuche: 1, anrufe: 2 }],
   ["gestern 23:59:59 zählt nicht, heute 00:00:00 schon", ["2026-11-16T23:59:59.000Z", "2026-11-17T00:00:00.000Z"], { erstversuche: 1, anrufe: 1 }],
   ["morgen zählt nicht", ["2026-11-18T00:00:00.000Z", "2026-11-17T23:59:59.000Z"], { erstversuche: 1, anrufe: 1 }],
