@@ -12,7 +12,7 @@ export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
 export { placeCallHopFristMs } from "./anruf-fristen.ts";
 export { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
-export { isSubstantialCallerText } from "../claude.js";
+export { isSubstantialCallerText } from "./anrufertext.ts";
 export {
   makeOutageWatch,
   meldeBetreiberAlarm,

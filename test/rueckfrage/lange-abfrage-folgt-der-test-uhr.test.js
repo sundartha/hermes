@@ -81,15 +81,25 @@ async function nochOffen(abfrage) {
   return Promise.race([abfrage.then(() => "beantwortet"), naechsteRunde]);
 }
 
-async function bleibtNachVorstellenOffen(srv, { runden, abfrage, ms }) {
-  await uhrVorstellen(srv, ms);
+async function zwischenZweiRundenVorstellen(t, srv, ms) {
+  await srv.stoeren.haengend(LESEN_DER_RUECKFRAGEN);
+  try {
+    await srv.warteBis({ signal: t.signal }, async () => (await srv.stoeren.gehalten()) >= 1);
+    await uhrVorstellen(srv, ms);
+  } finally {
+    await srv.stoeren.aufheben();
+  }
+}
+
+async function bleibtNachVorstellenOffen(t, srv, { runden, abfrage, ms }) {
+  await zwischenZweiRundenVorstellen(t, srv, ms);
   const nachDemVorstellen = await runden.gezaehlt();
   await runden.abwarten({ mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN });
   return nochOffen(abfrage);
 }
 
-async function endetNachVorstellen(srv, { runden, abfrage, ms }) {
-  await uhrVorstellen(srv, ms);
+async function endetNachVorstellen(t, srv, { runden, abfrage, ms }) {
+  await zwischenZweiRundenVorstellen(t, srv, ms);
   const nachDemVorstellen = await runden.gezaehlt();
   const beantwortet = new AbortController();
   try {
@@ -118,7 +128,7 @@ test(
       await runden.abwarten({ mindestens: RUNDEN_BIS_FRIST_BERECHNET });
 
       assert.equal(
-        await bleibtNachVorstellenOffen(srv, {
+        await bleibtNachVorstellenOffen(t, srv, {
           runden,
           abfrage,
           ms: HALTEFRIST_DER_LANGEN_ABFRAGE_MS - LETZTE_MILLISEKUNDE,
@@ -127,7 +137,7 @@ test(
         `eine Millisekunde vor Ablauf der Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) auf der Test-Uhr dreht die lange Abfrage weiter`,
       );
       assert.equal(
-        await endetNachVorstellen(srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
+        await endetNachVorstellen(t, srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
         "beantwortet",
         `ist die Test-Uhr um die Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, endet die lange Abfrage, statt auf die echte Uhr zu warten`,
       );
@@ -148,7 +158,7 @@ test(
       await runden.abwarten({ mindestens: RUNDEN_BIS_WARTEZEIT_BERECHNET });
 
       assert.equal(
-        await bleibtNachVorstellenOffen(srv, {
+        await bleibtNachVorstellenOffen(t, srv, {
           runden,
           abfrage,
           ms: WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS - LETZTE_MILLISEKUNDE,
@@ -157,7 +167,7 @@ test(
         `eine Millisekunde vor Ablauf der Wartezeit auf die Zusammenfassung (CONSULT_DONE_SUMMARY_WAIT_MS = ${WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS} ms, ${QUELLE_DER_FRISTEN}) wartet die lange Abfrage weiter`,
       );
       assert.equal(
-        await endetNachVorstellen(srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
+        await endetNachVorstellen(t, srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
         "beantwortet",
         `ist die Test-Uhr um die Wartezeit auf die Zusammenfassung (CONSULT_DONE_SUMMARY_WAIT_MS = ${WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, meldet die lange Abfrage done, statt auf die echte Uhr zu warten`,
       );
