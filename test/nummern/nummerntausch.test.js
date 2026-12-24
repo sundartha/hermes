@@ -198,6 +198,13 @@ const KEIN_KANDIDAT = [
     },
   },
   {
+    name: "Mandant mit +49-Nummer hat daneben schon eine aktive +1-Nummer",
+    aufbau: async () => {
+      await mandant(TENANT_A, ALT.a);
+      await mandant(TENANT_A, "+12025550177", { id: "num_schon_plus1", providerNumberId: "pnum_schon_plus1", country: KAUFLAND });
+    },
+  },
+  {
     name: "Nummer ohne providerNumberId",
     aufbau: async () => {
       await mandant(TENANT_A, ALT.a, { providerNumberId: null });

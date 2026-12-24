@@ -1,6 +1,6 @@
   .nutzung{margin-top:24px;display:flex;flex-direction:column;gap:14px}
   .nutzung .zahl{display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:21px;color:var(--fg2)}
-  .nutzung .zahl b{font-size:40px;line-height:44px;font-weight:500;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--fg)}
+  .nutzung .zahl b{flex:none;white-space:nowrap;font-size:40px;line-height:44px;font-weight:500;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--fg)}
   .nutzung:not(.bereit) .satz,.nutzung:not(.bereit) .proz{display:none}
   .nutzung:not(.bereit) .knob{visibility:hidden}
   .balken{position:relative;height:9px;--wert:0%}
