@@ -72,7 +72,7 @@ test("Postgres starten: scheitert der Abruf des Images zweimal, startet der drit
     [IMAGE, IMAGE, IMAGE],
   );
   assert.deepEqual(mit(aufrufe, "docker run "), [
-    `docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust ${IMAGE}`,
+    `docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust ${IMAGE} -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=none`,
   ]);
   assert.deepEqual(
     befehle.map((befehl) => befehl.replace(/^sleep \d+$/, "sleep")),
