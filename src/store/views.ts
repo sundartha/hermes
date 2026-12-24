@@ -51,7 +51,7 @@ const CALL_FIELDS_HIDDEN_FROM_VIEW = [
 
 export function publicCall(call: AnrufSicht): Record<string, unknown> {
   const sicht = omitKeys(call, CALL_FIELDS_HIDDEN_FROM_VIEW);
-  if (call["status"] !== ANRUF_AKTIV) sicht["transcript"] = [];
+  if (call["status"] !== ANRUF_AKTIV && "transcript" in sicht) sicht["transcript"] = [];
   const stimmenAnzahl = call.elDetectorCounts?.stimmenAnzahl;
   return Number.isInteger(stimmenAnzahl) ? { ...sicht, stimmenAnzahl } : sicht;
 }
