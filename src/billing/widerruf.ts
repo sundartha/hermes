@@ -11,7 +11,7 @@ const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
 
 interface Bereiche {
   konto: { tenantSubscription: ZustellDienste["leseAbo"] };
-  mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: string | null }> };
+  mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: string }> };
 }
 
 export function mountWiderruf({

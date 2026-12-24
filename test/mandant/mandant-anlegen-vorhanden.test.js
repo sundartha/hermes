@@ -1,28 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { speicherBereiche } from "../../src/store.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
-
-test("Mandant anlegen: ein Mandant, den die Datenbank erst nach dem Start dieser Instanz bekam, wird beim Speichern nicht noch einmal geschrieben", async () => {
-  const { db, runner } = await makePgTestStore();
-  const geschrieben = [];
-  const client = {
-    query: async (text, params) => {
-      if (/^\s*INSERT INTO tenant\b/.test(text) && params[0] !== BOOTSTRAP_TENANT_ID) geschrieben.push(params[0]);
-      return runner.withClient((echt) => echt.query(text, params));
-    },
-    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
-  };
-  const store = makePgStore({ withClient: (fn) => fn(client) });
-  await store.init();
-  const id = "t_anlegen_vorhanden_1";
-  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
-  store.load().tenants.push({ id, status: "active" });
-
-  await store.save();
-
-  assert.deepEqual(geschrieben, []);
-});
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den Mandanten der Nummer nicht liefert, und sonst die Nummer", async () => {
   const { db, runner } = await makePgTestStore();
@@ -47,46 +26,4 @@ test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den M
   mandantVerborgen = false;
   const gefunden = await anrufe.numberRecordByE164(e164);
   assert.deepEqual([gefunden?.id, gefunden?.tenantId], ["num_anlegen_1", id]);
-});
-
-test("Mandant anlegen: ein nach dem ersten Speichern neuer Mandant wird beim nächsten Speichern geschrieben", async () => {
-  const { db, runner } = await makePgTestStore();
-  const client = {
-    query: (text, params) => runner.withClient((echt) => echt.query(text, params)),
-    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
-  };
-  const store = makePgStore({ withClient: (fn) => fn(client) });
-  await store.init();
-  await store.save();
-  const id = "Stryker was here";
-  store.load().tenants.push({ id, status: "active" });
-
-  await store.save();
-
-  const zeilen = await db.query("SELECT id FROM tenant WHERE id = $1", [id]);
-  assert.equal(zeilen.rows.length, 1);
-});
-
-test("Mandant anlegen: ein per ensureTenant gefundener Mandant, der danach aus der Datenbank verschwindet, wird beim Speichern nicht wieder angelegt", async () => {
-  const { db, runner } = await makePgTestStore();
-  const geschrieben = [];
-  const client = {
-    query: async (text, params) => {
-      if (/^\s*INSERT INTO tenant\b/.test(text) && params[0] !== BOOTSTRAP_TENANT_ID) geschrieben.push(params[0]);
-      return runner.withClient((echt) => echt.query(text, params));
-    },
-    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
-  };
-  const store = makePgStore({ withClient: (fn) => fn(client) });
-  await store.init();
-  const id = "t_anlegen_geladen_1";
-  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
-  assert.equal(await store.ensureTenant(id), true);
-  await db.query("DELETE FROM tenant WHERE id = $1", [id]);
-
-  await store.save();
-
-  assert.deepEqual(geschrieben, []);
-  const zeilen = await db.query("SELECT id FROM tenant WHERE id = $1", [id]);
-  assert.equal(zeilen.rows.length, 0);
 });

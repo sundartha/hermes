@@ -40,7 +40,7 @@ async function kaufeOhneSchalter() {
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   }).runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   const [nummer] = await nummernIn(db);
   return { nummer, billing, monatsbelege };
 }

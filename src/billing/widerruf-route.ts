@@ -23,7 +23,7 @@ const COOKIE_ORIGINS: readonly string[] = WEBSITE_ORIGINS.filter((origin) => ori
 const VERTRAG_OHNE_TARIF = "Hermes";
 
 export interface KundenAngaben {
-  ownerName: string | null;
+  ownerName: string;
   planSlug: string | null;
 }
 
@@ -120,7 +120,7 @@ export function makeWiderrufRoutes({
     const { tenantId, email } = ANGEMELDET.parse(req).tenant;
     const { ownerName, planSlug } = await angaben.lese(tenantId);
     const plan = planSlug ? findPlan(planSlug) : null;
-    res.json({ name: ownerName ?? "", vertrag: plan ? `Hermes ${plan.name}` : VERTRAG_OHNE_TARIF, email });
+    res.json({ name: ownerName, vertrag: plan ? `Hermes ${plan.name}` : VERTRAG_OHNE_TARIF, email });
   }
 
   router.get(

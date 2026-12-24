@@ -32,9 +32,8 @@ pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
 };
 store = await import("../../src/store.js").then(oeffneSpeicherAn);
 {
-  const { legeNummernAn } = await import("../pg-helpers.js");
-  const [ersterMandant] = store.load().tenants;
-  const nummer = { id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: ersterMandant.id, status: "active", providerNumberId: null };
+  const { BOOTSTRAP_TENANT_ID, legeNummernAn } = await import("../pg-helpers.js");
+  const nummer = { id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };
   await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 }
 

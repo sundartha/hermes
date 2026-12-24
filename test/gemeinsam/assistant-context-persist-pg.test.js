@@ -39,13 +39,12 @@ test("PG1: context round-trippt ueber Re-Hydrierung (JSONB-Spalte + rowToCall)",
   const created = store.createCall(newCall({ context: CTX }));
   await store.persistCall(created.id);
   assert.deepEqual((await store.leseCall(created.id)).context, CTX, "nach dem Anlegen in der Zeile sichtbar");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.deepEqual(
     (await reopened.leseCall(created.id)).context,
     CTX,
-    "context ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
+    "context ueberlebt den Reopen (Spalte beim Schreiben und Lesen gemappt)",
   );
 });
 
@@ -53,7 +52,7 @@ test("PG2: ohne context -> null, round-trippt als null", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   assert.equal(created.context, null, "createCall ohne context -> null");
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(created.id)).context, null, "NULL -> null (json-Parity)");
