@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  kundenzustandAus,
-  nacheinanderJeSchluessel,
-  tarifZuPreis,
-  type SperreStore,
-} from "../billing/eingang.ts";
+import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { normalizeEmail } from "./web-auth.js";
 
@@ -33,6 +28,11 @@ interface Abhaengigkeiten {
     userByExternalId: (kennung: string) => Promise<Nutzer | null>;
     usersByEmail: (email: string) => Promise<Nutzer[]>;
   };
+  abrechnung: {
+    kundenzustandAus: typeof kundenzustandAus;
+    nacheinanderJeSchluessel: typeof nacheinanderJeSchluessel;
+    tarifZuPreis: typeof tarifZuPreis;
+  };
   config: Parameters<typeof tarifZuPreis>[0];
   applyTenantIdentity: (tenant: string, name: { firstName: string | undefined; lastName: string | undefined }) => Promise<void>;
 }
@@ -46,12 +46,12 @@ interface Kauf {
   lastName: string | undefined;
 }
 
-async function bezahltenKaufLesen({ billing, config }: Abhaengigkeiten, kunde: string): Promise<Kauf | null> {
+async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeiten, kunde: string): Promise<Kauf | null> {
   const sitzungen = await billing.listCompletedCheckoutSessions(kunde);
   const sitzung = sitzungen.find((eine) => KAUF_OHNE_KONTO.safeParse(eine).success);
   if (!sitzung) return null;
   const abos = await billing.listCustomerSubscriptions(kunde);
-  const zustand = kundenzustandAus(abos, { tarifZuPreis: tarifZuPreis(config), kennungInKopie: null });
+  const zustand = abrechnung.kundenzustandAus(abos, { tarifZuPreis: abrechnung.tarifZuPreis(config), kennungInKopie: null });
   if (zustand.ergebnis === KUNDENZUSTAND.BEENDET) return null;
   if (!BEZAHLT.has(zustand.ergebnis)) throw new Error(`Kauf noch nicht eindeutig kunde=${kunde} abo=${zustand.ergebnis}`);
   if (!KAUF_OHNE_KONTO.parse(sitzung).metadata.zustimmung_am) {
@@ -109,7 +109,7 @@ export function makeKaufKonto(deps: Abhaengigkeiten) {
   return async function mandantFuerStripeKunde(kunde: string): Promise<{ id: string } | null> {
     const bekannt = await deps.store.findTenantByCustomer(kunde);
     if (bekannt) return bekannt;
-    return nacheinanderJeSchluessel(deps.store, `kauf:${kunde}`, async () => {
+    return deps.abrechnung.nacheinanderJeSchluessel(deps.store, `kauf:${kunde}`, async () => {
       const inzwischen = await deps.store.findTenantByCustomer(kunde);
       if (inzwischen) return inzwischen;
       const kauf = await bezahltenKaufLesen(deps, kunde);

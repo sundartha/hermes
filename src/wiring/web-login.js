@@ -31,6 +31,9 @@ import {
   mountWiderruf,
   kundenmailLauf,
   seitenSprache,
+  kundenzustandAus,
+  nacheinanderJeSchluessel,
+  tarifZuPreis,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
@@ -158,7 +161,8 @@ function makeApplyTenantIdentity(store) {
 function verdrahteKauf({ store, accounts, config }) {
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const applyTenantIdentity = makeApplyTenantIdentity(store);
-  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, accounts, workos, config, applyTenantIdentity });
+  const abrechnung = { kundenzustandAus, nacheinanderJeSchluessel, tarifZuPreis };
+  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity });
   return { workos, applyTenantIdentity, mandantFuerStripeKunde };
 }
 
