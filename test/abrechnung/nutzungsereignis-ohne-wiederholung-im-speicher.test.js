@@ -21,7 +21,6 @@ async function bereit() {
   const { store, runner, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
-  await store.drainFlushes();
   const ids = async () => (await db.query(IDS_SQL)).rows.map((zeile) => zeile.id);
   return { store, runner, ids };
 }

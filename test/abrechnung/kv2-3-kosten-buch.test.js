@@ -28,7 +28,6 @@ async function seedCall() {
     tenantId: TENANT_ID,
   });
   await store.persistCall(call.id);
-  await store.drainFlushes();
   return call.id;
 }
 

@@ -139,9 +139,8 @@ async function nummerAnlegen(db, nummer) {
 
 const startnummer = (tenantId) => ({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
 
-async function nummerOhneAnrufAnlegen(store, db) {
-  const [ersterMandant] = store.load().tenants;
-  await nummerAnlegen(db, startnummer(ersterMandant.id));
+async function nummerOhneAnrufAnlegen(db) {
+  await nummerAnlegen(db, startnummer(BOOTSTRAP_TENANT_ID));
 }
 
 function vorMinutenIso(nowMs, minuten) {
@@ -149,7 +148,7 @@ function vorMinutenIso(nowMs, minuten) {
 }
 
 async function unbelegtenAnrufAnlegen(store, db) {
-  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store, db);
+  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(db);
   const nowMs = Date.now();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   call.status = "completed";
@@ -159,7 +158,6 @@ async function unbelegtenAnrufAnlegen(store, db) {
   await store.persistCall(call.id);
   await nummerAnlegen(db, startnummer(call.tenantId));
   await store.markBilled(call.id);
-  await store.drainFlushes();
 }
 
 const BYTEA_TYP = 17;

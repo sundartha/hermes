@@ -52,7 +52,6 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
   const angenommen = new Date(Date.parse(ende) - dauerMinuten * MS_JE_MINUTE).toISOString();
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
-  await speicher.drainFlushes();
   if (beendet) {
     const db = datenbankJeSpeicher.get(speicher);
     await db.query(MANDANT_SETZEN_SQL, [mandant]);
@@ -83,7 +82,6 @@ export async function abzugMit(einrichten, { stoerung } = {}) {
   const db = await neuePglite();
   const speicher = await speicherMitMandanten(db);
   const anrufe = await einrichten({ speicher, db });
-  await speicher.drainFlushes();
   await db.exec(FEHLER_FUNKTION_SQL);
   if (stoerung) await db.exec(stoerung);
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-nachbuchlauf-"));

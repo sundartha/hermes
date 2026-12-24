@@ -6,7 +6,7 @@
 import "../styles/gestaltung/schriften.css";
 import "../styles/gestaltung/grundlage.css";
 import "../styles/gestaltung/rahmen.css";
-import { CANCEL_URL, LOGIN_URL, WIDERRUF_PAGE_PATH } from "../lib/routes.js";
+import { CANCEL_PAGE_PATH, LOGIN_URL, WIDERRUF_PAGE_PATH } from "../lib/routes.js";
 import { LEGAL_CONTENT } from "../lib/legal-content.js";
 import { legalFooterLinks } from "../lib/legal.js";
 import { t } from "../lib/i18n.js";
@@ -47,6 +47,7 @@ const legal = [
     {noindex && <meta name="robots" content="noindex" />}
   </head>
   <body class="neu">
+    <a class="skip" href="#main" data-i18n="skip">{t("skip", "en")}</a>
     <header class="kopf">
       <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
         <picture>
@@ -74,7 +75,7 @@ const legal = [
         ))}
       </nav>
       <p class="fu-recht">
-        <a href={CANCEL_URL}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a>
+        <a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a>
         <a href={WIDERRUF_PAGE_PATH}><BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /></a>
       </p>
       <div class="fu-unten">

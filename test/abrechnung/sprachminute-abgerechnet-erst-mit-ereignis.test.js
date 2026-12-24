@@ -64,7 +64,6 @@ async function anrufAnlegen({ speicher, db }, { angenommen, beendet }) {
   const call = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT, provider: "telnyx" });
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
-  await speicher.drainFlushes();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   if (beendet) await db.query(ALTBESTAND_ENDE_SQL, [call.id, BEENDET]);
   else await setzeFrist((text, werte) => db.query(text, werte), { callId: call.id, art: "geld", inZeit: "1 day" });
@@ -273,7 +272,6 @@ test("Ein zweites Erfassen derselben Ereignis-Id legt in der Tabelle kein zweite
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
-  await store.drainFlushes();
   const minute = { id: "ue_voice_call_doppelt", tenantId: MANDANT, callId: "call_doppelt", kind: "voice_minute", quantity: MINUTEN, costCents: KEINE_CENT };
 
   await store.recordUsageEventBestaetigt({ ...minute, id: "ue_voice_call_anderer", callId: "call_anderer" });

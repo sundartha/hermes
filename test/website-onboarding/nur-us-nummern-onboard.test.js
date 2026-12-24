@@ -7,10 +7,10 @@ const KAUFLAND = "US";
 const PLATTFORMLAND = "DE";
 const NUMMERN_OBERGRENZE = 100;
 const ANMELDUNGEN = [
-  { gesendet: "DE", herkunft: "DE" },
-  { gesendet: "FR", herkunft: "FR" },
-  { gesendet: "CA", herkunft: "CA" },
-  { gesendet: undefined, herkunft: PLATTFORMLAND },
+  { gesendet: "DE", herkunft: "DE", kaufland: KAUFLAND },
+  { gesendet: "FR", herkunft: "FR", kaufland: KAUFLAND },
+  { gesendet: "CA", herkunft: "CA", kaufland: "CA" },
+  { gesendet: undefined, herkunft: PLATTFORMLAND, kaufland: KAUFLAND },
 ];
 const SCHALTER_WERTE = ["", "US"];
 
@@ -38,9 +38,9 @@ function landDerNummer(db, tenantId, numberId) {
   });
 }
 
-for (const { gesendet, herkunft } of ANMELDUNGEN) {
+for (const { gesendet, herkunft, kaufland } of ANMELDUNGEN) {
   for (const schalter of SCHALTER_WERTE) {
-    test(`Onboard: country ${gesendet ?? "(fehlt)"} und FORCE_NUMBER_COUNTRY "${schalter}" legt Nummer mit Land US an, Antwort bleibt am Herkunftsland`, async () => {
+    test(`Onboard: country ${gesendet ?? "(fehlt)"} und FORCE_NUMBER_COUNTRY "${schalter}" legt Nummer mit Land ${kaufland} an, Antwort bleibt am Herkunftsland`, async () => {
       const hermes = laufendesHermes();
       Object.assign(config.provisioning, {
         provisioningEnabled: false,
@@ -62,7 +62,7 @@ for (const { gesendet, herkunft } of ANMELDUNGEN) {
       const koerper = await antwort.json();
       assert.equal(koerper.country, herkunft);
       assert.equal("language" in koerper, false);
-      assert.deepEqual(await landDerNummer(hermes.db, tenantId, koerper.numberId), [KAUFLAND]);
+      assert.deepEqual(await landDerNummer(hermes.db, tenantId, koerper.numberId), [kaufland]);
     });
   }
 }

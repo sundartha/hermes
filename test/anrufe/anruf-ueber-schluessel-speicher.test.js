@@ -66,7 +66,7 @@ async function speicherAbfragenBei(anzahlKunden, anlegen, lauf) {
   const call = await anlegen(anleger, kundeNr(anzahlKunden - 1));
   const { store, mitschnitt } = await mitschneidendeInstanz(runner);
   await lauf(store, call);
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   return mitschnitt.length;
 }
 
@@ -78,7 +78,6 @@ async function gleichVieleAbfragen(anlegen, lauf) {
 
 async function beendeAnruf(store, call) {
   await store.endCallRecord(call.id);
-  await store.drainFlushes();
 }
 
 const LOKALER_KONTEXT = /set_config\(\s*'app\.current_tenant'\s*,\s*[^,]+,\s*true\s*\)/i;

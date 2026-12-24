@@ -27,7 +27,6 @@ async function zweiInstanzen({ bKenntAnruf = true } = {}) {
   await a.ensureTenant(ANDERER);
   const callId = await anrufAnlegen(a, MANDANT);
   const fremderCall = await anrufAnlegen(a, ANDERER);
-  await a.drainFlushes();
   const b = makePgStore(runner);
   await b.init();
   if (bKenntAnruf) await b.leseCall(callId);
@@ -48,7 +47,6 @@ test("Instanz B liest den Kostenbeleg, den Instanz A bucht, ohne Neustart", asyn
   const bereich = speicherBereiche(b).kostenbelege;
   assert.deepEqual(await bereich.callCostEvidence(callId), []);
   await a.recordCallCostEvidence({ callId, ...belegt(SIP, 1234) });
-  await a.drainFlushes();
   const gelesen = await bereich.callCostEvidence(callId);
   assert.deepEqual(
     gelesen.map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]),
@@ -59,18 +57,8 @@ test("Instanz B liest den Kostenbeleg, den Instanz A bucht, ohne Neustart", asyn
 test("Instanz B liest den Beleg zu einem Anruf, den sie selbst nie geladen hat, ohne Neustart", async () => {
   const { a, b, callId } = await zweiInstanzen({ bKenntAnruf: false });
   await a.recordCallCostEvidence({ callId, ...belegt(EL, 77) });
-  await a.drainFlushes();
   const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
   assert.deepEqual(gelesen.map((zeile) => zeile.betragMikroCents), [77]);
-});
-
-test("Das Speichern der anderen Instanz loescht keinen Beleg", async () => {
-  const { a, b, callId, zeilen } = await zweiInstanzen();
-  await a.recordCallCostEvidence({ callId, ...belegt(SIP, 500) });
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
-  assert.deepEqual(await zeilen(), [{ call_id: callId, traeger: SIP, reife: REIFE.BELEGT, betrag: 500, nachreifbar: true }]);
 });
 
 test("Eine Instanz, die zuletzt erwartet geschrieben hat, setzt den belegten Beleg der anderen nicht zurueck, sondern bekommt den Rueckschritt gemeldet", async () => {
@@ -89,21 +77,18 @@ test("Der Bereich bucht auf der anderen Instanz keinen Rueckschritt gegen den Be
   const bereich = speicherBereiche(b).kostenbelege;
   await bereich.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET });
   await a.recordCallCostEvidence({ callId, ...belegt(SIP, 700) });
-  await a.drainFlushes();
   await assert.rejects(
     bereich.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.VORLAEUFIG, betragMikroCents: 5, waehrung: "EUR" }),
     /Reife-Rueckschritt 'belegt' -> 'vorlaeufig'/,
   );
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeilen(), [{ call_id: callId, traeger: SIP, reife: REIFE.BELEGT, betrag: 700, nachreifbar: true }]);
 });
 
 test("Ein spaeterer Fortschritt von Instanz B ersetzt die Reife der Zeile von Instanz A in derselben Zeile", async () => {
   const { a, b, callId, zeilen } = await zweiInstanzen();
   await a.recordCallCostEvidence({ callId, traeger: EL, reife: REIFE.ERWARTET });
-  await a.drainFlushes();
   await speicherBereiche(b).kostenbelege.recordCallCostEvidence({ callId, ...belegt(EL, 42) });
-  await b.drainFlushes();
   assert.deepEqual(await zeilen(), [{ call_id: callId, traeger: EL, reife: REIFE.BELEGT, betrag: 42, nachreifbar: true }]);
   const bei = await speicherBereiche(a).kostenbelege.callCostEvidence(callId);
   assert.equal(bei[0].reife, REIFE.BELEGT);
@@ -112,9 +97,7 @@ test("Ein spaeterer Fortschritt von Instanz B ersetzt die Reife der Zeile von In
 test("Ein nicht mehr nachreifbarer Beleg wird von der anderen Instanz nicht wieder nachreifbar", async () => {
   const { a, b, callId, zeilen } = await zweiInstanzen();
   await a.recordCallCostEvidence({ callId, traeger: EL, reife: REIFE.VORLAEUFIG, betragMikroCents: 10, waehrung: "EUR", nachreifbar: false });
-  await a.drainFlushes();
   await b.recordCallCostEvidence({ callId, traeger: EL, reife: REIFE.BELEGT, betragMikroCents: 20, waehrung: "EUR", nachreifbar: true });
-  await b.drainFlushes();
   assert.deepEqual(await zeilen(), [{ call_id: callId, traeger: EL, reife: REIFE.BELEGT, betrag: 20, nachreifbar: false }]);
 });
 
@@ -122,9 +105,7 @@ test("Ein endgueltig unbeschaffbarer Beleg behaelt seine Werte, wenn dieselbe Re
   const { a, b, callId, zeilen } = await zweiInstanzen();
   const unbeschaffbar = { traeger: EL, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR };
   await a.recordCallCostEvidence({ callId, ...unbeschaffbar, betragMikroCents: 11, waehrung: "EUR" });
-  await a.drainFlushes();
   await b.recordCallCostEvidence({ callId, ...unbeschaffbar, betragMikroCents: 99, waehrung: "EUR" });
-  await b.drainFlushes();
   assert.deepEqual(await zeilen(), [
     { call_id: callId, traeger: EL, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, betrag: 11, nachreifbar: true },
   ]);
@@ -146,9 +127,7 @@ test("Bei gleicher, nicht endgueltiger Reife liest auch die zuerst schreibende I
   const { a, b, callId } = await zweiInstanzen();
   const vorlaeufig = (betrag) => ({ callId, traeger: EL, reife: REIFE.VORLAEUFIG, betragMikroCents: betrag, waehrung: "EUR" });
   await b.recordCallCostEvidence(vorlaeufig(1));
-  await b.drainFlushes();
   await a.recordCallCostEvidence(vorlaeufig(2));
-  await a.drainFlushes();
   const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
   assert.deepEqual(gelesen.map((zeile) => zeile.betragMikroCents), [2]);
 });
@@ -158,7 +137,6 @@ test("Die Belege eines Mandanten stehen unter seinem Mandanten und der Anruf des
   await b.leseCall(fremderCall);
   await a.recordCallCostEvidence({ callId, ...belegt(SIP, 1) });
   await a.recordCallCostEvidence({ callId: fremderCall, ...belegt(SIP, 2) });
-  await a.drainFlushes();
   assert.equal((await zeilen()).length, 2);
   const bereich = speicherBereiche(b).kostenbelege;
   const eigene = await bereich.callCostEvidence(callId);
@@ -170,7 +148,6 @@ test("Die Belege eines Mandanten stehen unter seinem Mandanten und der Anruf des
 test("Ein Beleg ohne Betrag kommt auf der anderen Instanz ohne Betrag an", async () => {
   const { a, b, callId } = await zweiInstanzen({ bKenntAnruf: false });
   await a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET });
-  await a.drainFlushes();
   const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
   assert.deepEqual(gelesen.map((zeile) => [zeile.traeger, zeile.betragMikroCents]), [[SIP, null]]);
 });
@@ -178,9 +155,7 @@ test("Ein Beleg ohne Betrag kommt auf der anderen Instanz ohne Betrag an", async
 test("Ein Beleg eines anderen Traegers desselben Anrufs von der anderen Instanz steht neben dem vorhandenen, statt ihn zu ueberschreiben", async () => {
   const { a, b, callId } = await zweiInstanzen();
   await b.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET });
-  await b.drainFlushes();
   await a.recordCallCostEvidence({ callId, ...belegt(EL, 15) });
-  await a.drainFlushes();
   const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
   assert.deepEqual(
     gelesen.map((zeile) => [zeile.traeger, zeile.reife, zeile.betragMikroCents]).sort(),
@@ -194,7 +169,6 @@ test("Ein Beleg eines anderen Traegers desselben Anrufs von der anderen Instanz 
 test("Ein unveraenderter endgueltiger Beleg schreibt nichts in call_cost_evidence", async () => {
   const { b, runner, callId } = await zweiInstanzen();
   await b.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR });
-  await b.drainFlushes();
   const echt = runner.withClient;
   const belegZugriffe = [];
   const zaehlend = (client) => ({
@@ -206,7 +180,7 @@ test("Ein unveraenderter endgueltiger Beleg schreibt nichts in call_cost_evidenc
   });
   const zugriffe = mock.method(runner, "withClient", (arbeit) => echt((client) => arbeit(zaehlend(client))));
   await b.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR });
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
   zugriffe.mock.restore();
   assert.deepEqual(belegZugriffe, []);
 });
@@ -214,9 +188,7 @@ test("Ein unveraenderter endgueltiger Beleg schreibt nichts in call_cost_evidenc
 test("Ein Beleg gleicher, nicht endgueltiger Reife wird mit den neuen Werten ueberschrieben", async () => {
   const { a, b, callId } = await zweiInstanzen({ bKenntAnruf: false });
   await a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET, versuche: 1 });
-  await a.drainFlushes();
   await a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET, versuche: 2, detail: { tier: "zweiter-versuch" } });
-  await a.drainFlushes();
   const gelesen = await speicherBereiche(b).kostenbelege.callCostEvidence(callId);
   assert.deepEqual(gelesen.map((zeile) => [zeile.reife, zeile.versuche, zeile.detail]), [
     [REIFE.ERWARTET, 2, { tier: "zweiter-versuch" }],
@@ -226,9 +198,7 @@ test("Ein Beleg gleicher, nicht endgueltiger Reife wird mit den neuen Werten ueb
 test("Ein erwarteter Beleg wird zu endgueltig unbeschaffbar hochgestuft und die Datenbank haelt die neue Reife", async () => {
   const { a, callId, zeilen } = await zweiInstanzen({ bKenntAnruf: false });
   await a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.ERWARTET, versuche: 1 });
-  await a.drainFlushes();
   await a.recordCallCostEvidence({ callId, traeger: SIP, reife: REIFE.STRUKTURELL_UNBESCHAFFBAR, versuche: 2 });
-  await a.drainFlushes();
   assert.deepEqual((await zeilen()).map((zeile) => [zeile.traeger, zeile.reife]), [[SIP, REIFE.STRUKTURELL_UNBESCHAFFBAR]]);
 });
 

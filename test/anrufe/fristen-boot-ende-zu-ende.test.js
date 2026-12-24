@@ -51,11 +51,10 @@ function aussenweltAbfangen() {
   return auflegen;
 }
 
-async function mandantAnlegen(store) {
-  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Frist Boot", ...kontingentSaat() });
-  store.save();
-  await store.drainFlushes();
-  const { legeNummernAn } = await import("../pg-helpers.js");
+async function mandantAnlegen() {
+  const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+  await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Frist Boot", ...kontingentSaat() });
+  await db.query("SELECT set_config('app.current_tenant', '', false)");
   await db.transaction((tx) =>
     legeNummernAn(tx, {
       numbers: [{
@@ -106,7 +105,7 @@ console.error = (...teile) => {
 };
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-await mandantAnlegen(store);
+await mandantAnlegen();
 const server = await serverImportieren();
 
 function beendetUndAbgerechnet(t, id) {
@@ -124,7 +123,7 @@ after(() => {
 test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, { fristIn: "-1 minute" });
   await beendetUndAbgerechnet(t, ANRUF);
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   const ende = await zeile(db);
   assert.equal(ende.status, "completed");
   assert.equal(ende.failure_reason, CAP_FAILURE_REASON);
