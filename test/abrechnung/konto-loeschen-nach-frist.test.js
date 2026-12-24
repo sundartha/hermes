@@ -505,6 +505,7 @@ const KONTO_FAELLE = [
   { name: "abo_zustand ist zahlung_offen, obwohl Stripe canceled meldet", anlage: { aboZustand: "zahlung_offen" } },
   { name: "suspended_at ist nicht lesbar (kaputt)", anlage: { suspendedAt: "kaputt" } },
   { name: "suspended_at ist kein gültiger Zeitpunkt (2025-13-45T00:00:00Z)", anlage: { suspendedAt: "2025-13-45T00:00:00Z" } },
+  { name: "suspended_at ist eine bloße Zahl (1)", anlage: { suspendedAt: "1" } },
 ];
 
 for (const fall of KONTO_FAELLE) {

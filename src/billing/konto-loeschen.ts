@@ -6,16 +6,14 @@ import { monthsForward } from "../utils/month.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 
 export const KONTO_LOESCHFRIST_MONATE = 12;
-const ISO_ZEIT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const AUDIT_AKTION = "konto_geloescht_nach_frist";
 
-function lesbar(suspendedAt: unknown): Date | null {
-  if (typeof suspendedAt !== "string" || !ISO_ZEIT.test(suspendedAt)) return null;
+function lesbar(suspendedAt: string): Date | null {
   const zeit = new Date(suspendedAt);
-  return Number.isNaN(zeit.getTime()) ? null : zeit;
+  return zeit.toJSON() === suspendedAt ? zeit : null;
 }
 
-export function fristAbgelaufen(suspendedAt: unknown, jetzt: Date): boolean {
+export function fristAbgelaufen(suspendedAt: string, jetzt: Date): boolean {
   const seit = lesbar(suspendedAt);
   return seit !== null && jetzt.getTime() >= monthsForward(seit, KONTO_LOESCHFRIST_MONATE).getTime();
 }
@@ -29,7 +27,7 @@ interface Stand {
 
 interface Abhaengigkeiten {
   store: SperreStore & {
-    kontoLoeschKandidaten: () => Promise<{ id: string; suspendedAt: unknown }[]>;
+    kontoLoeschKandidaten: () => Promise<{ id: string; suspendedAt: string }[]>;
     kontoLoeschStand: (tenantId: string) => Promise<Stand | null>;
     kontoLoeschen: (tenantId: string, suspendedAt: string) => Promise<boolean>;
   };
@@ -42,43 +40,39 @@ interface Abhaengigkeiten {
   auditStore: {
     record: (eintrag: { actorSub: string; tenantId: string; action: string; detail: string }) => Promise<unknown>;
   };
-  log?: Pick<Console, "log" | "warn" | "error">;
 }
 
-type Anlass = "uebersprungen" | "geloescht";
-
-async function pruefenUndLoeschen(id: string, geprueft: string, { store, billing, config, workos, auditStore, log = console }: Abhaengigkeiten): Promise<Anlass> {
+async function pruefenUndLoeschen(id: string, geprueft: string, { store, billing, config, workos, auditStore }: Abhaengigkeiten): Promise<void> {
   const stand = await store.kontoLoeschStand(id);
-  if (!stand?.stripeCustomerId || stand.suspendedAt !== geprueft) return "uebersprungen";
-  if ((await billing.listOpenCheckoutSessions(stand.stripeCustomerId)).length > 0) return "uebersprungen";
+  if (!stand?.stripeCustomerId || stand.suspendedAt !== geprueft) return;
+  if ((await billing.listOpenCheckoutSessions(stand.stripeCustomerId)).length > 0) return;
   const abos = await billing.listCustomerSubscriptions(stand.stripeCustomerId);
   const zustand = kundenzustandAus(abos, { tarifZuPreis: tarifZuPreis(config), kennungInKopie: stand.stripeSubscriptionId });
-  if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) return "uebersprungen";
+  if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) return;
   for (const kennung of stand.workosKennungen) await workos.deleteUser(kennung);
   if (!(await store.kontoLoeschen(id, geprueft))) {
-    log.warn(`[konto-loeschen] tenant=${id} grund=nach_workos_nicht_mehr_loeschbar`);
-    return "uebersprungen";
+    console.warn(`[konto-loeschen] tenant=${id} grund=nach_workos_nicht_mehr_loeschbar`);
+    return;
   }
   await auditStore.record({ actorSub: "system", tenantId: id, action: AUDIT_AKTION, detail: `frist_monate=${String(KONTO_LOESCHFRIST_MONATE)}` });
-  return "geloescht";
+  console.log(`[konto-loeschen] tenant=${id} geloescht`);
 }
 
 export async function runKontoLoeschLauf(deps: Abhaengigkeiten): Promise<void> {
-  const { store, log = console } = deps;
+  const { store } = deps;
   const jetzt = jetztDatum();
   for (const { id, suspendedAt } of await store.kontoLoeschKandidaten()) {
     try {
       if (!lesbar(suspendedAt)) {
-        log.warn(`[konto-loeschen] tenant=${id} grund=suspended_at_unlesbar`);
+        console.warn(`[konto-loeschen] tenant=${id} grund=suspended_at_unlesbar`);
         continue;
       }
       if (!fristAbgelaufen(suspendedAt, jetzt)) continue;
-      const anlass = await nacheinanderJeSchluessel(store, `checkout:${id}`, () =>
-        nacheinanderJeSchluessel(store, `abgleich:${id}`, () => pruefenUndLoeschen(id, String(suspendedAt), deps)),
+      await nacheinanderJeSchluessel(store, `checkout:${id}`, () =>
+        nacheinanderJeSchluessel(store, `abgleich:${id}`, () => pruefenUndLoeschen(id, suspendedAt, deps)),
       );
-      if (anlass === "geloescht") log.log(`[konto-loeschen] tenant=${id} geloescht`);
     } catch (fehler) {
-      log.error(`[konto-loeschen] tenant=${id} grund=${fehlerText(fehler)}`);
+      console.error(`[konto-loeschen] tenant=${id} grund=${fehlerText(fehler)}`);
     }
   }
 }
