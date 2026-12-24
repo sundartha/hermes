@@ -79,6 +79,24 @@ test("SEC-P5: der Static-Service behaelt script-src 'self' ohne 'unsafe-inline'"
   assert.doesNotMatch(csp, /unsafe-eval/);
 });
 
+function richtlinie(csp) {
+  const teile = csp.split(";").map((teil) => teil.trim().split(/\s+/));
+  const benannt = teile.filter(([name]) => name);
+  return Object.fromEntries(benannt.map(([name, ...quellen]) => [name, quellen.join(" ")]));
+}
+
+test("Website-CSP: Stile und Bilder wie in der App, Skripte und Verbindungen unverändert, keine fremde Schriftquelle", () => {
+  const csp = staticServiceHeaderWert(fs.readFileSync(RENDER_YAML, "utf8"), "Content-Security-Policy");
+  assert.ok(csp, "render.yaml fuehrt keine Content-Security-Policy");
+  const direktiven = richtlinie(csp);
+  assert.equal(direktiven["style-src"], "'self' 'unsafe-inline'", "style-src der Website");
+  assert.equal(direktiven["img-src"], "'self' data:", "img-src der Website");
+  assert.equal(direktiven["script-src"], "'self'", "script-src der Website bleibt beim eigenen Server");
+  assert.equal(direktiven["connect-src"], "'self' https://app.sundartha.com", "connect-src der Website bleibt");
+  assert.equal(direktiven["default-src"], "'self'", "default-src der Website bleibt");
+  assert.doesNotMatch(csp, /fonts\.googleapis\.com/, "Die Website laedt nichts von fonts.googleapis.com");
+});
+
 test("SEC-P5: keine apps/web-Quelle erzeugt Inline-Skript oder Inline-Handler", () => {
   const dateien = quelldateien(WEB_SRC_DIR);
   assert.ok(dateien.length > 0, "keine Quelldateien gefunden - die Pruefung sucht nichts");

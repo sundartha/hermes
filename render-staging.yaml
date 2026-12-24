@@ -1,0 +1,311 @@
+# Staging-Dienste, so wie sie bei Render eingestellt sind (Stand 2026-12-24).
+# Eigener Blueprint, damit eine Aenderung an Staging nie im Plan von render.yaml
+# (Produktion) landet. Verbinden und Freigeben: docs/RUNBOOK-LAB-LIVE.md,
+# Abschnitt "Blueprint einmal verbinden", Unterabschnitt Staging.
+# Hier steht nur, was bei Render gesetzt ist. Geheimnisse stehen nur mit Namen.
+services:
+  - type: web
+    name: hermes-staging
+    region: frankfurt
+    runtime: node
+    plan: 0.5c-512mb
+    branch: master
+    buildCommand: npm install && npm --prefix apps/web ci && PUBLIC_GATEWAY_URL=https://hermes-staging-erpv.onrender.com npm --prefix apps/web run build
+    preDeployCommand: npm run elevenlabs:push
+    startCommand: npm run start
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ALLOWED_COUNTRY_CODES
+        value: "+49,+33,+44,+1"
+      - key: ASSISTANT_CONTEXT_ENABLED
+        value: "true"
+      - key: BOOTSTRAP_E164
+        sync: false
+      - key: BOOTSTRAP_PROVIDER
+        value: "telnyx"
+      - key: CALL_SUMMARY_TIMEOUT_MS
+        value: "20000"
+      - key: CLAUDE_MODEL
+        value: "deepseek-v4-pro"
+      - key: CONSULT_ENABLED
+        value: "true"
+      - key: CONSULT_OPEN_MS
+        value: "47000"
+      - key: CONSULT_WAIT_MS
+        value: "4000"
+      - key: COST_TRUING_SWEEP_INTERVAL_MS
+        value: "3600000"
+      - key: CSRF_ENFORCE
+        value: "true"
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ELEVENLABS_AGENT_ID
+        sync: false
+      - key: ELEVENLABS_ENVIRONMENT
+        value: "staging"
+      - key: ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED
+        value: "true"
+      - key: ELEVENLABS_INBOUND_SIP_PASSWORD
+        sync: false
+      - key: ELEVENLABS_INBOUND_SIP_USER
+        sync: false
+      - key: ELEVENLABS_INIT_WEBHOOK_TOKEN
+        sync: false
+      - key: ELEVENLABS_MODEL
+        value: "eleven_v3_conversational"
+      - key: ELEVENLABS_OUTPUT_FORMAT
+        value: "mp3_44100_128"
+      - key: ELEVENLABS_PLAY_TTS_ENABLED
+        value: "true"
+      - key: ELEVENLABS_RESULT_POLL_MS
+        value: "5000"
+      - key: ELEVENLABS_SYNTH_TIMEOUT_MS
+        value: "2000"
+      - key: ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS
+        value: "10000"
+      - key: ELEVENLABS_TENANT_TOKEN_REQUIRED
+        value: "true"
+      - key: ELEVENLABS_TOOL_TOKEN
+        sync: false
+      - key: ELEVENLABS_TTS_TOKEN_TTL_MS
+        value: "60000"
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
+      - key: EL_CONSULT_ACK_MS
+        value: "5000"
+      - key: EL_CONSULT_ANSWER_MS
+        value: "30000"
+      - key: EL_CONSULT_DELIVERY_MS
+        value: "5000"
+      - key: EVIDENCE_RETENTION_DAYS
+        value: "0"
+      - key: FAKE_ORIGINATE
+        value: "false"
+      - key: HERMES_PROBE_TOKEN
+        sync: false
+      - key: HERMES_STATUS_TOKEN
+        sync: false
+      - key: INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT
+        value: "10"
+      - key: INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS
+        value: "20"
+      - key: INBOUND_OUTAGE_ALERT_MIN_FAILURES
+        value: "2"
+      - key: INBOUND_OUTAGE_ALERT_WINDOW_MS
+        value: "21600000"
+      - key: INBOUND_OWNER_GREETING_ENABLED
+        sync: false
+      - key: INBOUND_OWNER_GREETING_TENANT_IDS
+        sync: false
+      - key: IN_CALL_CONSULT_ENABLED
+        value: "true"
+      - key: LLM_BACKOFF_MS
+        value: "250"
+      - key: LLM_BREAKER_COOLDOWN_MS
+        value: "30000"
+      - key: LLM_BREAKER_THRESHOLD
+        value: "5"
+      - key: LLM_BREAKER_WINDOW_MS
+        value: "10000"
+      - key: LLM_MAX_RETRIES
+        value: "2"
+      - key: LLM_PROVIDER
+        value: "deepseek"
+      - key: LLM_REQUEST_TIMEOUT_MS
+        value: "3500"
+      - key: LOGIN_COOKIE_TTL_SECONDS
+        value: "1800"
+      - key: LOGIN_RATE_LIMIT_PER_MIN
+        value: "10"
+      - key: LOOKUP_SEARCH_FEE_CENTS
+        value: "1"
+      - key: MAX_CALLS_PER_HOUR
+        value: "6"
+      - key: MAX_NUMBERS_PER_TENANT
+        value: "1"
+      - key: MCP_AUTH
+        sync: false
+      - key: MCP_AUTH_TOKEN
+        sync: false
+      - key: MCP_UI_ENABLED
+        value: "true"
+      - key: METRICS_ENABLED
+        value: "true"
+      - key: MINUTEN_PRO
+        value: "120"
+      - key: MINUTEN_STARTER
+        value: "30"
+      - key: MULTI_TENANT
+        value: "true"
+      - key: NUMBER_MONTHLY_COST_CENTS
+        value: "92"
+      - key: OIDC_CLIENT_ID
+        sync: false
+      - key: OUTAGE_ALERT_DEBOUNCE_MS
+        value: "21600000"
+      - key: OUTAGE_ALERT_FAIL_SHARE_PERCENT
+        value: "20"
+      - key: OUTAGE_ALERT_MIN_ATTEMPTS
+        value: "20"
+      - key: OUTAGE_ALERT_MIN_FAILURES
+        value: "3"
+      - key: OUTAGE_ALERT_RETRY_MS
+        value: "900000"
+      - key: OUTAGE_ALERT_SELF_TEST_INTERVAL_MS
+        value: "2592000000"
+      - key: OUTBOUND_FROZEN
+        value: "false"
+      - key: OWNER_SELF_CALL_ENABLED
+        sync: false
+      - key: OWNER_SELF_CALL_TENANT_IDS
+        sync: false
+      - key: PAYMENT_CURRENCY
+        value: "eur"
+      - key: PER_TARGET_CALL_CAP
+        value: "15"
+      - key: PER_TARGET_WINDOW_MS
+        value: "86400000"
+      - key: PLATFORM_FIXED_COST_CENTS_PER_MONTH
+        value: "600"
+      - key: PLATFORM_HOLD_ESCALATION_MAX_AGE_MS
+        value: "86400000"
+      - key: PRECALL_BRIEFING_ENABLED
+        value: "true"
+      - key: PRECALL_BRIEFING_MODEL
+        value: "deepseek-v4-pro"
+      - key: PRECALL_BRIEFING_TIMEOUT_MS
+        value: "6000"
+      - key: PRICE_DRIFT_MIN_INTERVAL_MS
+        value: "86400000"
+      - key: PRICE_DRIFT_UNKNOWN_ESCALATE_AFTER
+        value: "3"
+      - key: PROVIDER_CURRENCY
+        value: "USD"
+      - key: PROVIDER_TO_BUCKET_RATE_MICRO
+        value: "920000"
+      - key: PROVISIONING_COUNTRY
+        value: "DE"
+      - key: PROVISIONING_ENABLED
+        value: "true"
+      - key: PROVISIONING_REDRIVE_MAX_AGE_MS
+        value: "0"
+      - key: PUBLIC_GATEWAY_URL
+        value: "https://hermes-staging-erpv.onrender.com"
+      - key: PUBLIC_URL
+        value: "https://hermes-staging-erpv.onrender.com"
+      - key: RATE_LIMIT_PER_MIN
+        value: "120"
+      - key: RESEARCH_ENABLED
+        value: "false"
+      - key: RESEARCH_SEARCH_FEE_CENTS
+        value: "1"
+      - key: RETENTION_DAYS
+        value: "30"
+      - key: SELF_SERVICE_ENABLED
+        value: "true"
+      - key: SESSION_SECRET
+        sync: false
+      - key: SESSION_TTL_SECONDS
+        value: "3600"
+      - key: SHUTDOWN_DRAIN_TIMEOUT_MS
+        value: "8000"
+      - key: STRIPE_BUSINESS_PRICE_ID
+        sync: false
+      - key: STRIPE_CUSTOMER_RETRY_DELAY_MS
+        value: "2000"
+      - key: STRIPE_STARTER_PRICE_ID
+        sync: false
+      - key: TELNYX_ACCOUNT_SID
+        sync: false
+      - key: TELNYX_CALL_CONTROL_APP_ID
+        sync: false
+      - key: TELNYX_CONNECTION_ID
+        sync: false
+      - key: TOOL_FOLLOW_UP_ENABLED
+        value: "true"
+      - key: WEB_DIST_DIR
+        value: "apps/web/dist"
+      - key: WORKOS_MANAGEMENT_API_KEY
+        sync: false
+      # Gruppe staging-echt mit diesen Namen (Render nimmt sync: false in Gruppen nicht an):
+      #   ANTHROPIC_API_KEY
+      #   BETTERSTACK_ALERT_URL
+      #   DEEPSEEK_API_KEY
+      #   ELEVENLABS_API_BASE
+      #   ELEVENLABS_API_KEY
+      #   EXA_API_KEY
+      #   MAX_NUMBERS
+      #   METRIKEN_OTLP_BENUTZER
+      #   METRIKEN_OTLP_TOKEN
+      #   METRIKEN_OTLP_URL
+      #   OAUTH_ISSUER_URL
+      #   OIDC_CLIENT_SECRET
+      #   OUTAGE_ALERT_WINDOW_MS
+      #   PLATFORM_ALERT_SMS_TO
+      #   STRIPE_API_BASE
+      #   STRIPE_SECRET_KEY
+      #   STRIPE_WEBHOOK_SECRET
+      #   TELNYX_API_BASE
+      #   TELNYX_API_KEY
+      #   TELNYX_PUBLIC_KEY
+      #   WORKOS_API_BASE
+      - fromGroup: staging-echt
+  - type: web
+    runtime: static
+    name: hermes-web-staging
+    branch: master
+    autoDeploy: true
+    rootDir: apps/web
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: PUBLIC_GATEWAY_URL
+        value: "https://app.sundartha.com"
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; connect-src 'self' https://app.sundartha.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+  - type: web
+    name: hermes-ersatz
+    region: frankfurt
+    runtime: node
+    plan: 0.5c-512mb
+    branch: master
+    buildCommand: npm ci
+    startCommand: npm run ersatz
+    healthCheckPath: /status
+    autoDeploy: false
+    envVars:
+      - key: ELEVENLABS_AGENT_ID
+        sync: false
+      - key: ELEVENLABS_INIT_WEBHOOK_TOKEN
+        sync: false
+      - key: ELEVENLABS_TOOL_TOKEN
+        sync: false
+      - key: ERSATZ_ADRESSE
+        sync: false
+      - key: ERSATZ_RUECKFRAGE_ANTEIL
+        value: "10"
+      - key: ERSATZ_STRIPE_GEHEIMNIS
+        sync: false
+      - key: ERSATZ_TELNYX_SCHLUESSEL
+        sync: false
+      - key: ERSATZ_ZUGANG
+        sync: false
+      - key: HERMES_ADRESSE
+        value: "https://hermes-staging-erpv.onrender.com"
+      - key: STRIPE_BUSINESS_PRICE_ID
+        sync: false
+      - key: STRIPE_STARTER_PRICE_ID
+        sync: false

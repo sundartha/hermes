@@ -499,11 +499,14 @@ jobs:
       - name: Node 22 und npm ci (mit apps/web)
         uses: ./.github/actions/node-npm-ci
 
+      - name: Festes Chromium einrichten
+        uses: ./.github/actions/chromium
+
       - name: Web-Tests
         env:
           NODE_ENV: test
           PUBLIC_GATEWAY_URL: https://gateway.example
-        run: npm test -- "apps/web/test/**/*.test.js" -- --test-concurrency=4
+        run: npm test -- "apps/web/test/**/*.test.js" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
 
       - name: Protokoll bei Rot hochladen
         if: failure()
