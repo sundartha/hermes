@@ -9,7 +9,6 @@ export interface ZustellDienste {
   ablage: WiderrufAblage;
   mailer: { sendMail: (mail: { to: string; subject: string; text: string; html?: string }) => Promise<unknown> };
   leseAbo: (tenantId: string) => Promise<Omit<VertragsLage, "tenantId">>;
-  publicUrl: string;
 }
 
 async function gelingt(schritt: string, id: string, arbeit: () => Promise<unknown>): Promise<boolean> {
@@ -23,12 +22,12 @@ async function gelingt(schritt: string, id: string, arbeit: () => Promise<unknow
 }
 
 export async function bestaetigeEingang(
-  { ablage, mailer, publicUrl }: ZustellDienste,
+  { ablage, mailer }: ZustellDienste,
   widerruf: Widerruf,
 ): Promise<boolean> {
   const { id, email } = widerruf;
   const verschickt = await gelingt("Eingangsbestaetigung", id, () =>
-    mailer.sendMail({ to: email, ...bestaetigungsMail(widerruf, publicUrl) }),
+    mailer.sendMail({ to: email, ...bestaetigungsMail(widerruf) }),
   );
   if (verschickt)
     await gelingt("Vermerk zur Eingangsbestaetigung", id, () => ablage.alsBestaetigtMerken(id, jetztDatum()));

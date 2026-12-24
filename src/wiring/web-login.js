@@ -29,6 +29,7 @@ import {
   runCancellationMailSweep,
   mountWiderruf,
   kundenmailLauf,
+  seitenSprache,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
@@ -44,13 +45,12 @@ const limitJeInstanz = () =>
 
 const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
 
-function verdrahteWiderruf({ app, runner, store, mailer, config }) {
+function verdrahteWiderruf({ app, runner, store, mailer }) {
   return mountWiderruf({
     app,
     runner,
     store,
     mailer,
-    publicUrl: config.server.publicUrl,
     versucheJeFenster: anteiligesLimit(WIDERRUF_VERSUCHE_JE_FENSTER, globaleConfig.safety.serverInstanzen),
   });
 }
@@ -126,6 +126,21 @@ export function selectMailer(
   return _makeSmtpMailer(config);
 }
 
+function willkommenVormerken(client, { tenantId, sprache }) {
+  const jetzt = jetztDatum();
+  return makeKundenmailAblage({ withClient: (arbeit) => arbeit(client) }).vormerken({
+    anlass: "willkommen",
+    tenantId,
+    aboKennung: tenantId,
+    sprache: seitenSprache(sprache),
+    planSlug: null,
+    vertragsschlussAt: jetzt,
+    daten: {},
+    freigeben: true,
+    jetzt,
+  });
+}
+
 function makeApplyTenantIdentity(store) {
   const bereiche = speicherBereiche(store);
   return async (tenantId, identity) => {
@@ -183,7 +198,7 @@ export async function wireWebLogin({
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
-  const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry });
+  const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry, willkommenVormerken });
   const sessions = makeSessions(portalRunner);
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
@@ -225,7 +240,7 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
-  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, config });
+  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer });
 
   if (isSelfServiceLive(config)) {
     app.use(

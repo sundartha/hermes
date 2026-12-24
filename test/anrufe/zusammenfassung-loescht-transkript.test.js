@@ -69,7 +69,7 @@ const LOESCHEN_GESPERRT_TRIGGER_SQL = `CREATE TRIGGER transkript_loeschen_gesper
 
 const callId = (name) => `call_8555_${name}`;
 
-function beendeterAnruf(name, { diagnostic = false } = {}) {
+function beendeterAnruf(name) {
   const angenommenUm = isoVor(ANGENOMMEN_VOR_S);
   return seedCall({
     id: callId(name),
@@ -79,19 +79,17 @@ function beendeterAnruf(name, { diagnostic = false } = {}) {
     startedAt: angenommenUm,
     answeredAt: angenommenUm,
     maxDurationS: 3600,
-    diagnostic,
     transcript: ZEILEN.map((zeile) => ({ ...zeile, at: angenommenUm })),
   });
 }
 
-async function starte(name, { allowSummaries = true, diagnostic = false } = {}) {
+async function starte(name, { allowSummaries = true } = {}) {
   return starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}`,
       RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
-      ...(diagnostic ? { DIAGNOSTIC_RETENTION_DAYS: "7" } : {}),
     },
-    seed: seedState({ settings: { allowSummaries }, calls: [beendeterAnruf(name, { diagnostic })] }),
+    seed: seedState({ settings: { allowSummaries }, calls: [beendeterAnruf(name)] }),
   });
 }
 
@@ -124,7 +122,6 @@ const hatZusammenfassungsMeldung = (stand, name) => stand.notifications.some((ei
 
 const MIT_ZUSAMMENFASSUNG = [
   ["normaler Anruf", "normal", {}],
-  ["Anruf an die eigene Nummer (bisher Diagnose-Anruf)", "eigene", { diagnostic: true }],
 ];
 
 for (const [beschreibung, name, optionen] of MIT_ZUSAMMENFASSUNG) {
@@ -152,7 +149,6 @@ for (const [beschreibung, name, optionen] of MIT_ZUSAMMENFASSUNG) {
 
 const OHNE_ZUSAMMENFASSUNG = [
   ["normaler Anruf", "aus_normal", {}],
-  ["Anruf an die eigene Nummer (bisher Diagnose-Anruf)", "aus_eigene", { diagnostic: true }],
 ];
 
 for (const [beschreibung, name, optionen] of OHNE_ZUSAMMENFASSUNG) {

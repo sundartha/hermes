@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { findPlan } from "../begriffe/plans.ts";
 import { datumFormat } from "./cancellation-mail.ts";
-import { gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
+import { absatz, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 const ENDE_DATEN = z.object({ beendetAm: z.coerce.date() });
@@ -40,8 +40,8 @@ export function aboEnde({ sprache, planSlug, daten }: OffeneKundenmail): Mailtex
     titel: worte.titel,
     bueste: "marcus",
     inhalt: [
-      { art: "absatz", text: worte.anrede },
-      { art: "absatz", text: worte.einleitung },
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
       {
         art: "daten",
         zeilen: [
@@ -49,7 +49,7 @@ export function aboEnde({ sprache, planSlug, daten }: OffeneKundenmail): Mailtex
           [worte.beendet, datumFormat(sprache, false).format(beendetAm)],
         ],
       },
-      { art: "absatz", text: worte.schluss },
+      absatz(worte.schluss),
     ],
   });
 }

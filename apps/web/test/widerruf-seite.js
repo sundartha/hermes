@@ -6,6 +6,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 
 const ORIGIN = "http://sundartha.test";
+const ENDPOINT = "/api/widerruf";
 const LANG_STORAGE_NAME = "hermes.lang.v2";
 const DEADLINE_MS = 10_000;
 const POLL_MS = 10;
@@ -147,7 +148,7 @@ export async function until(what, ready) {
   }
 }
 
-export async function openPage(site, path, { lang = "de", scripts = true } = {}) {
+export async function openPage(site, path, { lang = "de", browserLanguage = "en-US", scripts = true } = {}) {
   const file = join(site.distDir, path, "index.html");
   if (!existsSync(file)) throw new Error(`Die Website hat keine Seite ${path}`);
   const window = new Window({
@@ -166,10 +167,46 @@ export async function openPage(site, path, { lang = "de", scripts = true } = {})
     },
   });
   window.navigator.sendBeacon = () => true;
-  window.localStorage.setItem(LANG_STORAGE_NAME, lang);
+  Object.defineProperty(window.navigator, "language", { value: browserLanguage });
+  if (lang) window.localStorage.setItem(LANG_STORAGE_NAME, lang);
   const advance = holdTimersFromOneSecond(window);
   window.document.write(readFileSync(file, "utf8"));
   await window.happyDOM.waitUntilComplete();
   await until("Stile der Seite geladen", () => window.document.styleSheets.length > 0);
   return { window, document: window.document, main: window.document.querySelector("main"), advance };
+}
+
+export function visibleForm({ window, main }) {
+  const form = main.querySelector("form");
+  return form && isShown(window, form) ? form : null;
+}
+
+export function fieldsOf(page) {
+  const fields = [...page.main.querySelectorAll("input, textarea, select")];
+  return fields.filter((field) => !["hidden", "submit"].includes(field.type) && isShown(page.window, field));
+}
+
+export function valuesOf(page) {
+  return Object.fromEntries(fieldsOf(page).map((field) => [field.name, field.value]));
+}
+
+export function sendButton(page) {
+  return visibleForm(page)?.querySelector('button:not([type="button"])') ?? null;
+}
+
+export function isLocked(button) {
+  return button.disabled || button.getAttribute("aria-disabled") === "true";
+}
+
+export function fill(page, input) {
+  for (const [name, value] of Object.entries(input)) {
+    const field = fieldsOf(page).find((candidate) => candidate.name === name);
+    if (!field) throw new Error(`Feld ${name} fehlt`);
+    field.value = value;
+    field.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+  }
+}
+
+export function sentTo({ gateway }) {
+  return gateway.requests.filter(({ path }) => path === ENDPOINT);
 }

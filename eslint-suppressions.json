@@ -429,11 +429,6 @@
       "count": 1
     }
   },
-  "test/anrufe/diagnostic-retention.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/anrufe/llm-sdk-learning.test.js": {
     "no-param-reassign": {
       "count": 2

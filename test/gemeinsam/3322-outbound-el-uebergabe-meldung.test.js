@@ -32,7 +32,7 @@ const SCHWELLEN_ENV = Object.freeze({
 });
 
 const ausgehend = (id, extra = {}) =>
-  seedCall({ id, provider: "telnyx", twilioSid: `v3:${id}`, maxDurationS: MAX_DAUER_S, costProfile: OUTBOUND_EL, diagnostic: true, ...extra });
+  seedCall({ id, provider: "telnyx", twilioSid: `v3:${id}`, maxDurationS: MAX_DAUER_S, costProfile: OUTBOUND_EL, ...extra });
 const abgehoben = (id, extra = {}) => {
   const answeredAt = isoVor(FRISCH_S);
   return ausgehend(id, { answeredAt, startedAt: answeredAt, ...extra });
@@ -50,7 +50,7 @@ async function mitServer({ calls, outageAlerts = [], env = {} }, run) {
   const telnyx = await startTelnyxProvisioningMock();
   const telnyxEnv = { TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-3322", TELNYX_ACCOUNT_SID: "acct_3322" };
   const srv = await starteHermesAufPgliteGesaet({
-    env: { ...EL_OUTBOUND_BOOT_ENV, PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL, ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(LANGER_TAKT_MS), DIAGNOSTIC_RETENTION_DAYS: "7", ...telnyxEnv, ...env },
+    env: { ...EL_OUTBOUND_BOOT_ENV, PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL, ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(LANGER_TAKT_MS), ...telnyxEnv, ...env },
     seed: { ...seedState({ settings: { allowSummaries: false }, calls }), outageAlerts },
   });
   try {

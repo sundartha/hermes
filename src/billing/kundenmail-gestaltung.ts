@@ -28,6 +28,8 @@ export interface Mailbeschreibung {
   inhalt: readonly Baustein[];
 }
 
+export const absatz = (text: string): Baustein => ({ art: "absatz", text });
+
 const FIRMA = "Sundartha UG (haftungsbeschränkt)";
 
 interface Fuss {
@@ -67,7 +69,7 @@ const alsSichtbarerText = (text: string): string => escapeXml(text.replaceAll("E
 
 function tabellenzeile([name, wert]: readonly [string, string], letzte: boolean): string {
   const linie = `border-top:1px solid #cfc2ac;${letzte ? "border-bottom:1px solid #cfc2ac;" : ""}`;
-  return `<tr><td class="l linie" valign="top" style="padding:11px 16px 11px 0;${linie}font:400 15px/1.45 ${SANS};color:#6a5d4f">${alsSichtbarerText(name)}</td><td class="t linie" align="right" valign="top" style="padding:11px 0;${linie}font:500 15px/1.45 ${SANS};color:#1e1b17">${alsSichtbarerText(wert)}</td></tr>`;
+  return `<tr><td class="l linie" valign="top" style="padding:11px 16px 11px 0;${linie}font:400 15px/1.45 ${SANS};color:#6a5d4f">${alsSichtbarerText(name)}</td><td class="t linie" align="right" valign="top" style="padding:11px 0;${linie}font:500 15px/1.45 ${SANS};color:#1e1b17;word-break:break-word">${escapeXml(wert)}</td></tr>`;
 }
 
 function alsHtml(baustein: Baustein): string {
