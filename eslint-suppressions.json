@@ -231,11 +231,6 @@
       "count": 1
     }
   },
-  "src/auth.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "src/billing/cancellation-mail.ts": {
     "no-negated-condition": {
       "count": 1
@@ -282,25 +277,9 @@
       "count": 1
     }
   },
-  "src/portal-pool.js": {
-    "id-length": {
-      "count": 5
-    }
-  },
   "src/routes/_validation.ts": {
     "id-length": {
       "count": 1
-    }
-  },
-  "src/self-service-routes.js": {
-    "id-length": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 2
     }
   },
   "src/store/pg.js": {
@@ -378,17 +357,6 @@
   },
   "src/utils/timer.ts": {
     "no-magic-numbers": {
-      "count": 1
-    }
-  },
-  "src/web-auth.js": {
-    "id-length": {
-      "count": 17
-    },
-    "no-magic-numbers": {
-      "count": 6
-    },
-    "no-param-reassign": {
       "count": 1
     }
   },

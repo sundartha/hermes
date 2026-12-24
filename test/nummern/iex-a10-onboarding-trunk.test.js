@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchPhoneNumber } from "../../src/elevenlabs/convai.ts";
+import { elevenlabsConvai } from "../../src/elevenlabs/registry.ts";
 import {
   makeMemoryQueue,
   makeProvisioningOrchestrator,
@@ -27,8 +27,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { speicherMitNummern } from "../pg-helpers.js";
 import { nummerZumKaufen } from "./kauf-hilfen.js";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
-import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 
+const EL_ABRUF_FRIST_MS = 120000;
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -140,7 +140,7 @@ function fakeEl({ registrierungen = {}, getStatus = {}, patchStatus = HTTP_OK, p
 }
 
 function elReadVon(fetchImpl) {
-  return { fetchPhoneNumber: (phoneNumberId) => fetchPhoneNumber({ fetchImpl, account: EL_OUTBOUND, phoneNumberId }) };
+  return { fetchPhoneNumber: (phoneNumberId) => elevenlabsConvai().fetchPhoneNumber({ fetchImpl, account: EL_OUTBOUND, phoneNumberId }) };
 }
 
 function fakeLogger() {
@@ -480,7 +480,7 @@ test("IEX-A10-13: Zeilen-Kombinatorik - jede Kennung genau einmal, in fester Rei
 test("ElevenLabs-Nummer löschen: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", () =>
   pruefeNaht(
     () => makeElSipRegistrar({ el: EL_OUTBOUND, sipUser: "u", sipPasswort: "p" }).removeRegistration("pn_1"),
-    [REQUEST_TIMEOUT_MS],
+    [EL_ABRUF_FRIST_MS],
   ));
 
 test("ElevenLabs-Trunk schreiben: ohne eingereichtes fetch gehen beide Anfragen mit Frist hinaus", () =>
@@ -491,7 +491,7 @@ test("ElevenLabs-Trunk schreiben: ohne eingereichtes fetch gehen beide Anfragen 
         e164: "+4930123456",
         providerAgentPhoneNumberId: "pn_1",
       }),
-    [REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS],
+    [EL_ABRUF_FRIST_MS, EL_ABRUF_FRIST_MS],
   ));
 
 const ZUGANG_MINDESTLAENGE = 32;

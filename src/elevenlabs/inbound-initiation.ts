@@ -11,7 +11,7 @@ import {
   overrideLeafPaths,
   overrideValueAtPath,
   verboteneOverridePfade,
-} from "./convai.ts";
+} from "./eroeffnungs-waechter.ts";
 import { begruessungAus } from "../i18n/eroeffnung.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";

@@ -5,16 +5,12 @@ import {
   OVERRIDE_ALLOWED_LEAF_PATHS,
   OVERRIDE_FIRST_MESSAGE_LEAF_PATHS,
   assertEroeffnungGeprueft,
+  overrideLeafPaths,
   overrideValueAtPath,
-} from "../../src/elevenlabs/convai.ts";
+} from "../../src/elevenlabs/eroeffnungs-waechter.ts";
+import * as registry from "../../src/elevenlabs/registry.ts";
 import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
-import {
-  createPhoneNumber,
-  listConversations,
-  listConvaiSecrets,
-  overrideLeafPaths,
-} from "../../src/elevenlabs/convai.ts";
 
 const ACCOUNT = Object.freeze({ apiKey: "el-test-geheim-xyz", apiBase: "http://127.0.0.1:1" });
 const CALL_ID = "call_whitelist_test_1";
@@ -120,7 +116,7 @@ for (const datei of AGENT_DATEIEN) {
     assert.deepEqual(
       kartePfade,
       codePfade,
-      `${datei} erlaubt ${JSON.stringify(kartePfade)}, der Code (src/elevenlabs/convai.js#OVERRIDE_ALLOWED_LEAF_PATHS + OVERRIDE_FIRST_MESSAGE_LEAF_PATHS) erlaubt ${JSON.stringify(codePfade)} - beide muessen identisch sein`,
+      `${datei} erlaubt ${JSON.stringify(kartePfade)}, der Code (src/elevenlabs/eroeffnungs-waechter.ts#OVERRIDE_ALLOWED_LEAF_PATHS + OVERRIDE_FIRST_MESSAGE_LEAF_PATHS) erlaubt ${JSON.stringify(codePfade)} - beide muessen identisch sein`,
     );
   });
 }
@@ -177,7 +173,7 @@ const ID_TABELLE = [
 
 for (const [id, erwartet] of ID_TABELLE) {
   test(`convai: eine Anbieter-Kennung ${JSON.stringify(id)} wird zu ${JSON.stringify(erwartet)}`, async () => {
-    const antwort = await createPhoneNumber({
+    const antwort = await registry.elevenlabsNummernKonto().createPhoneNumber({
       fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ phone_number_id: id }) }),
       account: ACCOUNT,
       body: {},
@@ -187,26 +183,12 @@ for (const [id, erwartet] of ID_TABELLE) {
 }
 
 test("convai: ohne Antwortkoerper ist die Kennung null", async () => {
-  const antwort = await createPhoneNumber({
+  const antwort = await registry.elevenlabsNummernKonto().createPhoneNumber({
     fetchImpl: async () => ({ ok: true, status: 200, json: async () => null }),
     account: ACCOUNT,
     body: {},
   });
   assert.deepEqual(antwort, { phoneNumberId: null });
-});
-
-test("convai: Secret- und Gespraechsliste haengen die Abfrage als Text an den Pfad", async () => {
-  const urls = [];
-  const fetchImpl = async (url) => {
-    urls.push(url);
-    return { ok: true, status: 200, json: async () => ({}) };
-  };
-  await listConvaiSecrets({ fetchImpl, account: ACCOUNT, search: "a b", pageSize: 5 });
-  await listConversations({ fetchImpl, account: ACCOUNT, query: { agent_id: "x", cursor: "y z" } });
-  assert.deepEqual(urls, [
-    `${ACCOUNT.apiBase}/v1/convai/secrets?search=a+b&page_size=5`,
-    `${ACCOUNT.apiBase}/v1/convai/conversations?agent_id=x&cursor=y+z`,
-  ]);
 });
 
 test("EL-OVERRIDE: ohne Angabe zum Angerufenen gilt er nicht als Owner, first_message wird abgelehnt", async () => {
@@ -219,11 +201,12 @@ test("EL-OVERRIDE: ohne Angabe zum Angerufenen gilt er nicht als Owner, first_me
   assert.ok(fehlerZeilen.some((zeile) => zeile.includes("agent.first_message")));
 });
 
-test("EL-OVERRIDE: der Anbieter-Zugang kennt keinen Anrufstart am SIP-Trunk, der Eroeffnungs-Waechter und der Ergebnisabruf bleiben", async () => {
-  const convai = await import("../../src/elevenlabs/convai.ts");
+test("EL-OVERRIDE: der Anbieter-Zugang kennt keinen Anrufstart am SIP-Trunk vorbei am Eroeffnungs-Waechter, der Ergebnisabruf bleibt", () => {
+  const konto = registry.elevenlabsConvai();
 
-  assert.equal(convai.startOutboundCall, undefined);
-  assert.equal(convai.startResultOf, undefined);
-  assert.equal(typeof convai.assertEroeffnungGeprueft, "function");
-  assert.equal(typeof convai.fetchConversation, "function");
+  for (const zugang of [registry, konto]) {
+    assert.equal(zugang.startOutboundCall, undefined);
+    assert.equal(zugang.startResultOf, undefined);
+  }
+  assert.equal(typeof konto.fetchConversation, "function");
 });
