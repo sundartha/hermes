@@ -19,7 +19,6 @@ import {
 import {
   findNumber,
   makeDefaultState,
-  markNumberElInboundTrunkBelegt,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
@@ -332,7 +331,10 @@ function sweepStore(numbers) {
     load: () => state,
     aktiveNummern: async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE),
     trunkBelegSetzen: async ({ numberId, nowIso, zugangFp }) => {
-      markNumberElInboundTrunkBelegt(state, numberId, { nowIso, zugangFp });
+      const nummer = findNumber(state, numberId);
+      const schonBelegt = nummer?.elInboundTrunkBelegtAt && nummer.elInboundTrunkZugangFp === zugangFp;
+      if (nummer?.status === NUMBER_STATUS.ACTIVE && !schonBelegt)
+        Object.assign(nummer, { elInboundTrunkBelegtAt: nowIso, elInboundTrunkZugangFp: zugangFp });
     },
     trunkBelegLoeschen: async ({ numberId }) => {
       const nummer = findNumber(state, numberId);

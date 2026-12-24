@@ -1,13 +1,27 @@
 import { makeSingleFlight } from "../single-flight.ts";
 import { PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
-import { auftragHaltGrund, type releaseNumber } from "../store.js";
+import { auftragHaltGrund } from "../store.js";
 
 const FREMDER_AUFTRAG = "fremd";
 const KEINE_LAGE: Besitzlage = { eigene: null, lebende: [] };
 
-type ProvisionZustand = Parameters<typeof releaseNumber>[0];
-export type Nummer = ProvisionZustand["numbers"][number];
+export interface Nummer {
+  id: string;
+  tenantId: string;
+  e164: string | null;
+  status: string;
+  provider?: string;
+  country?: string | undefined;
+  providerNumberId?: string | null;
+  providerAgentPhoneNumberId?: string | null;
+  [feld: string]: unknown;
+}
+
+interface ProvisionZustand {
+  numbers: Nummer[];
+  [feld: string]: unknown;
+}
 
 export interface Bereitstellung {
   id: string;

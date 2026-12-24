@@ -52,14 +52,14 @@ export interface Vergabe {
 interface VergabeDeps {
   bereiche: { nummernkauf: VergabeNummernkauf; nummern: { aktiveNummern: () => Promise<Nummer[]> } };
   metering: VergabeMessung;
-  einreihen: (auftrag: Auftrag) => unknown;
+  stelleEin: (auftrag: Auftrag) => unknown;
   jetzt: () => number;
 }
 
 export function makeProvisioningVergabe({
   bereiche,
   metering,
-  einreihen,
+  stelleEin,
   jetzt,
 }: VergabeDeps): Vergabe {
   async function queueProvisioning(numberId: string, tenantId: string): Promise<JobSpur> {
@@ -71,7 +71,7 @@ export function makeProvisioningVergabe({
         idempotencyKey,
         jetztIso: new Date(jetzt()).toISOString(),
       });
-      await einreihen({ kind: PROVISION_NUMBER_JOB, payload: { numberId, tenantId }, idempotencyKey });
+      await stelleEin({ kind: PROVISION_NUMBER_JOB, payload: { numberId, tenantId }, idempotencyKey });
       return ok({ jobId: job.id });
     } catch (fehler) {
       console.error("[provision] Job-Spur fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
