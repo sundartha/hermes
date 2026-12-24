@@ -83,22 +83,33 @@ async function mitMessung(t, lauf) {
   const empfaenger = await startEmpfaenger();
   const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: OTLP_MESSWERTE_TOKEN, intervallMs: NUR_VON_HAND_MS });
   const takt = macheTakt(uhr);
-  async function sende() {
+  async function gesendet() {
     await telemetrie.spuele();
-    const messwert = messwerte(empfaenger.exporte.at(-1))[KENNZAHL];
+    return messwerte(empfaenger.exporte.at(-1))[KENNZAHL];
+  }
+  async function sende() {
+    const messwert = await gesendet();
     assert.ok(messwert, `Hermes sendet ${KENNZAHL} nicht: Die Dauer der Fristen-Runden ist in Grafana unsichtbar`);
     assert.equal(messwert.einheit, "ms");
     assert.equal(messwert.punkte.length, 1);
     return wert(messwert.punkte);
   }
   try {
-    await lauf({ takt, sende, uhr });
+    await lauf({ takt, gesendet, sende, uhr });
   } finally {
     takt.stoppen();
     await telemetrie.stoppe();
     await empfaenger.stop();
   }
 }
+
+test("Fristen-Runde: vor der ersten Runde sendet Hermes keinen Messwert, danach die Dauer der ersten Runde", GRENZE, async (t) => {
+  await mitMessung(t, async ({ takt, gesendet, sende }) => {
+    assert.equal(await gesendet(), undefined, "Es lief noch keine Runde: Ein Messwert sähe in Grafana aus wie eine gemessene Runde");
+    await takt.runde(MITTEL_MS);
+    assert.equal(await sende(), MITTEL_MS, "Dauer der ersten Runde");
+  });
+});
 
 test("Fristen-Runde: gesendet wird die längste Runde seit dem letzten Senden, nicht die letzte und nicht die Summe", GRENZE, async (t) => {
   await mitMessung(t, async ({ takt, sende, uhr }) => {
