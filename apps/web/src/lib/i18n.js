@@ -90,6 +90,9 @@ export function applyStaticTranslations(root = document, lang = getLang()) {
 const emphasis = (text) => ({ tag: "em", text });
 const bold = (text) => ({ tag: "b", text });
 
+const WIDERRUF_CONTACT = "kontakt@sundartha.com";
+const WIDERRUF_CONTACT_LINK = { tag: "a", text: WIDERRUF_CONTACT, href: `mailto:${WIDERRUF_CONTACT}` };
+
 const PLAN_BUTTONS_EN = Object.fromEntries(
   PLAN_CATALOG.flatMap((plan) => [
     [
@@ -419,6 +422,21 @@ export const STRINGS = {
     subChoice_subtitle: "Pick a plan to activate your assistant and get your phone number.",
     subChoice_bannerTitle: "Account pending",
     subChoice_bannerText: "You can subscribe anytime to activate your assistant.",
+    widerrufIntro: "You hereby withdraw from your contract with Sundartha UG (haftungsbeschränkt).",
+    widerrufName: "Name",
+    widerrufContract: "Contract details (e.g. your plan)",
+    widerrufEmail: "Email address",
+    widerrufSending: "Your withdrawal is being sent …",
+    widerrufReceived: "Your withdrawal has been received.",
+    widerrufReceivedAt: "Time of receipt:",
+    widerrufMailSent: "We have sent the confirmation to this address:",
+    widerrufMailPending: "The confirmation email is still on its way.",
+    widerrufRejected: "Your withdrawal was not accepted.",
+    widerrufCheckInput: "Please check your details.",
+    widerrufTryLater: "Please try again later.",
+    widerrufUnclear: "We did not get a confirmation.",
+    widerrufMayHaveArrived: "Your withdrawal may have arrived anyway. Check your inbox before you send it again.",
+    widerrufContact: ["You can also reach us at ", WIDERRUF_CONTACT_LINK, "."],
     ...PLAN_BUTTONS_EN,
     ...PLAN_FEATURES_EN,
   },
@@ -714,6 +732,21 @@ export const STRINGS = {
     subChoice_subtitle: "Wähle einen Tarif, um deinen Assistenten zu aktivieren und deine Rufnummer zu erhalten.",
     subChoice_bannerTitle: "Konto ausstehend",
     subChoice_bannerText: "Du kannst jederzeit abonnieren, um deinen Assistenten zu aktivieren.",
+    widerrufIntro: "Hiermit widerrufst du deinen Vertrag mit der Sundartha UG (haftungsbeschränkt).",
+    widerrufName: "Name",
+    widerrufContract: "Angabe zum Vertrag (z. B. dein Tarif)",
+    widerrufEmail: "E-Mail-Adresse",
+    widerrufSending: "Dein Widerruf wird gesendet …",
+    widerrufReceived: "Dein Widerruf ist eingegangen.",
+    widerrufReceivedAt: "Eingang:",
+    widerrufMailSent: "Die Bestätigung haben wir an diese Adresse geschickt:",
+    widerrufMailPending: "Die E-Mail mit der Bestätigung kommt noch.",
+    widerrufRejected: "Dein Widerruf wurde nicht angenommen.",
+    widerrufCheckInput: "Bitte prüfe deine Angaben.",
+    widerrufTryLater: "Bitte versuche es später noch einmal.",
+    widerrufUnclear: "Wir haben keine Bestätigung bekommen.",
+    widerrufMayHaveArrived: "Dein Widerruf kann trotzdem angekommen sein. Schau zuerst in dein Postfach, bevor du noch einmal sendest.",
+    widerrufContact: ["Du erreichst uns auch unter ", WIDERRUF_CONTACT_LINK, "."],
     ...PLAN_BUTTONS_DE,
     ...PLAN_FEATURES_DE,
   },
