@@ -77,7 +77,7 @@ const aboVon = (tenant) => `sub_${tenant}`;
 const beendet = (tenant) => [stripeAbo({ id: aboVon(tenant), status: "canceled" })];
 
 function anbieterAttrappe() {
-  const stand = { anfragen: [], stripe: new Map(), workos: new Map() };
+  const stand = { anfragen: [], stripe: new Map(), workos: new Map(), beimAboLesen: new Map(), beimWorkosLoeschen: new Map() };
   stand.stripeFuer = (tenant, antwort) => stand.stripe.set(kundeVon(tenant), antwort);
   stand.stripeNormal = (tenant) => stand.stripe.delete(kundeVon(tenant));
   stand.workosAntwortet = (kennung, status) => stand.workos.set(kennung, status);
@@ -89,11 +89,17 @@ function anbieterAttrappe() {
   stand.workosAnfragen = () => stand.anfragen.filter((a) => a.origin === WORKOS_BASIS);
   stand.stripeSchreibend = () => stand.anfragen.filter((a) => a.pfad.startsWith("/v1/") && a.methode !== "GET");
 
-  const stripeLesen = (ziel) => {
+  const einmal = async (haken, schluessel) => {
+    const arbeit = haken.get(schluessel);
+    haken.delete(schluessel);
+    if (arbeit) await arbeit();
+  };
+  const stripeLesen = async (ziel) => {
     const kunde = ziel.searchParams.get("customer");
     const tenant = kunde?.replace(/^cus_/, "") ?? "";
     const antwort = stand.stripe.get(kunde) ?? {};
     if (ziel.pathname === "/v1/subscriptions") {
+      await einmal(stand.beimAboLesen, tenant);
       if (antwort.abosStatus) return Response.json({ error: { message: "kaputt" } }, { status: antwort.abosStatus });
       return Response.json({ object: "list", data: antwort.abos ?? beendet(tenant), has_more: false });
     }
@@ -105,7 +111,11 @@ function anbieterAttrappe() {
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => Response.json({ object: "list", data: [], has_more: false }) },
     {
       passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE",
-      antwort: (z) => new Response(null, { status: stand.workos.get(decodeURIComponent(z.pathname.slice(NUTZER_PFAD.length))) ?? HTTP_OK }),
+      antwort: async (z) => {
+        const kennung = decodeURIComponent(z.pathname.slice(NUTZER_PFAD.length));
+        await einmal(stand.beimWorkosLoeschen, kennung);
+        return new Response(null, { status: stand.workos.get(kennung) ?? HTTP_OK });
+      },
     },
   ];
   stand.fetch = async (url, optionen = {}) => {
@@ -586,6 +596,73 @@ test("K8: der Betreiber-Mandant owner wird nie gelöscht, auch wenn er 13 Monate
       await bleibtUnveraendert(h, { tenant: BETREIBER, vorher, subs: [BETREIBER_SUB] });
       await h.geloescht(KONTROLLE);
       assert.deepEqual(h.anbieter.workosLoeschungen(), [KONTROLLE_SUB]);
+    },
+  );
+});
+
+test("Neue Sperre während des Laufs: wird ein Kandidat, bevor er dran ist, wieder bezahlt und neu gesperrt, beginnen seine 12 Monate neu, und er wird nicht gelöscht", async () => {
+  const ZUERST = "t_a_zuerst";
+  const NEU_GESPERRT = "t_x_neu_gesperrt";
+  const NEU_GESPERRT_SUB = `sub_login_${NEU_GESPERRT}`;
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, ZUERST);
+      await mandantAnlegen(db, NEU_GESPERRT);
+    },
+    async (h) => {
+      h.anbieter.beimAboLesen.set(ZUERST, () => h.db.query(`UPDATE tenant SET suspended_at = $2 WHERE id = $1`, [NEU_GESPERRT, STICHTAG]));
+      const vorher = await h.bestand(NEU_GESPERRT);
+      const erwartet = structuredClone(vorher);
+      erwartet.tenant[0].suspended_at = STICHTAG;
+
+      await h.lauf(STICHTAG);
+
+      await h.geloescht(ZUERST);
+      await bleibtUnveraendert(h, { tenant: NEU_GESPERRT, vorher: erwartet, subs: [NEU_GESPERRT_SUB] });
+    },
+  );
+});
+
+async function mitMitschnitt(arbeit) {
+  const zeilen = [];
+  const original = { log: console.log, warn: console.warn, error: console.error };
+  for (const art of Object.keys(original)) console[art] = (...teile) => zeilen.push(teile.map(String).join(" "));
+  try {
+    await arbeit();
+  } finally {
+    Object.assign(console, original);
+  }
+  return zeilen;
+}
+
+test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleibt der Mandant ohne Audit-Zeile, und das Log meldet es mit Mandanten-Kennung und Grund, ohne persönliche Daten", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+    },
+    async (h) => {
+      h.anbieter.beimWorkosLoeschen.set(FALL_SUB, () =>
+        h.db.query(`UPDATE tenant SET status = 'active', abo_zustand = 'aktiv', suspended_at = NULL WHERE id = $1`, [FALL]),
+      );
+      const vorher = await h.bestand(FALL);
+
+      const log = await mitMitschnitt(() => h.lauf(STICHTAG));
+
+      const nachher = await h.bestand(FALL);
+      assert.equal(nachher.tenant.length, 1, "der zahlende Mandant ist noch da");
+      assert.equal(nachher.tenant[0].abo_zustand, "aktiv");
+      for (const tabelle of MANDANTEN_TABELLEN) assert.deepEqual(nachher[tabelle], vorher[tabelle], `${tabelle}: jede Zeile des zahlenden Mandanten bleibt`);
+      assert.deepEqual(await auditZeilen(h.db, FALL), [], "keine Löschung im audit_log");
+
+      const meldungen = log.filter((zeile) => zeile.includes("[konto-loeschen]") && zeile.includes(`tenant=${FALL}`));
+      assert.ok(
+        meldungen.some((zeile) => /grund=\S+/.test(zeile)),
+        `das Log meldet, dass ${FALL} nach dem Löschen bei WorkOS nicht mehr gelöscht werden durfte (Zeilen: ${JSON.stringify(meldungen)})`,
+      );
+      const p = persoenlich(FALL);
+      for (const wert of [p.vorname, p.name, p.privat, p.nummer(0), FALL_SUB, p.mail(FALL_SUB), "@"]) {
+        for (const zeile of meldungen) assert.ok(!zeile.includes(wert), `die Meldung enthält nicht ${wert}`);
+      }
     },
   );
 });
