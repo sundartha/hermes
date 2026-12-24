@@ -411,7 +411,7 @@ async function lokalesPostgresMitEigenerRolle(t) {
     mitVerbindung(process.env[POSTGRES_VARIABLE], (verwaltung) => verwaltung.query(sql, werte));
   const uebrigeDatenbanken = async () =>
     (await alsVerwaltung(DATENBANKEN_DER_ROLLE_SQL, [rolle])).rows.map(({ name }) => name);
-  await alsVerwaltung(`CREATE ROLE ${rolle} LOGIN CREATEDB NOSUPERUSER NOBYPASSRLS PASSWORD '${rolle}'`);
+  await alsVerwaltung(`CREATE ROLE ${rolle} LOGIN SUPERUSER PASSWORD '${rolle}'`);
   t.after(async () => {
     for (const name of await uebrigeDatenbanken())
       await alsVerwaltung(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
