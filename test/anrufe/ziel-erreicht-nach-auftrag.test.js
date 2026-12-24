@@ -175,7 +175,7 @@ before(async (t) => {
       s.calls.every(
         (c) =>
           (c.billedAt && s.notifications.some((m) => m.callId === c.id)) ||
-          (c.billedAt && ["call_3491_aus", "call_3491_gescheitert", "call_3491_eingehend"].includes(c.id)),
+          (c.billedAt && ["call_3491_aus", "call_3491_gescheitert", "call_3491_eingehend", "call_3491_fehler"].includes(c.id)),
       ) && s
     );
   });
@@ -209,9 +209,10 @@ test("Zusammenfassungen aus: kein Modellaufruf, failure allein erzeugt kein fals
   assert.equal(callOf("aus").summary, PROVIDER_SUMMARY);
 });
 
-test("Modell faellt aus: Anbieter-Text bleibt, Ziel unclear", () => {
+test("Modell faellt aus: Anbieter-Text bleibt vorlaeufig stehen, Ziel unclear, keine Meldung traegt ihn als Zusammenfassung", () => {
   assert.equal(callOf("fehler").objectiveAchieved, "unclear");
   assert.equal(callOf("fehler").summary, PROVIDER_SUMMARY);
+  assert.deepEqual(stand.notifications.filter((m) => m.callId === "call_3491_fehler" && String(m.body).includes(PROVIDER_SUMMARY)), []);
 });
 
 test("Anruf nicht abgeschlossen: kein Modellaufruf fuer das Auftragsurteil", () => {

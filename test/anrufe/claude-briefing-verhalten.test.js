@@ -290,7 +290,7 @@ test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfa
   });
 });
 
-test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; ein Fehlversuch wird einmal wiederholt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; ein Fehlversuch wird beim Abschluss nicht wiederholt, das Transkript bleibt fuer den Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text(JSON.stringify({ summary: "x" }))]);
   await mitServer(
     { env: { ANTHROPIC_BASE_URL: attrappe.url }, settings: { allowSummaries: false }, calls: [ENDE_ZUSTAND()] },
@@ -303,8 +303,11 @@ test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; 
   neuerLauf([ausfall(), text(JSON.stringify({ summary: "Nach Wiederholung." }))]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url, LLM_BACKOFF_MS: "1" }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
-    assert.equal(anfragen.length, 2);
-    assert.equal((await anrufVon(srv)).summary, "Nach Wiederholung.");
+    await srv.warteBis(t, () => srv.stdout.includes("[summary]"));
+    assert.equal(anfragen.length, 1, "beim Abschluss genau eine Modellanfrage, keine sofortige Wiederholung");
+    assert.equal((await hinweise(srv)).length, 0, "ohne gespeicherte Zusammenfassung kein Hinweis");
+    const call = await anrufVon(srv);
+    assert.notEqual(call.summary, "Nach Wiederholung.");
+    assert.ok(call.transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
   });
 });

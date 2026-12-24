@@ -100,13 +100,18 @@ const standWenn = (srv, passt) => async () => {
 };
 const abgerechnet = (srv, id) => standWenn(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
 const abgeschlossen = (srv, ids) => standWenn(srv, (stand) => ids.every((id) => anrufIn(stand, id)?.billedAt && meldungenFuer(stand, id).length > 0));
+const geschlossenUndAbgerechnet = (srv, id) => async () => {
+  const stand = await srv.leseSpeicher();
+  return Boolean(anrufIn(stand, id)?.billedAt) && (await transkriptGeschlossen(srv.sql, id)) && stand;
+};
+const KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG = "Zusammenfassungen aus: keine Meldung, auch nicht mit der Kurzfassung von ElevenLabs";
 
 const post = (srv, pfad, felder = {}) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(felder).toString() });
 const postStatus = (srv, id, status) => post(srv, `/voice/status?callId=${id}`, { CallStatus: status });
 const postRueckfall = async (srv, id, quelle) => (await post(srv, `/voice/el-rueckfall?${new URLSearchParams({ callId: id, quelle })}`)).text();
 
-async function pruefeErgebnisWieHeute({ t, srv }, stand, id) {
+async function pruefeErgebnisWieHeute({ t, srv, meldungen = 0 }, stand, id) {
   const call = anrufIn(stand, id);
   assert.equal(call.summary, ZUSAMMENFASSUNG);
   assert.equal(call.objectiveAchieved, "unclear");
@@ -116,7 +121,7 @@ async function pruefeErgebnisWieHeute({ t, srv }, stand, id) {
   assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id).map((aufgabe) => aufgabe.text), [NAECHSTER_SCHRITT]);
   assert.equal(call.sipCallId ?? null, null, "kein telnyx_sip-Join-Schluessel");
   assert.deepEqual(await traegerFuer(srv, id), [KOSTENART.ELEVENLABS_CONVAI], "EL-Beleg, kein telnyx_sip");
-  assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+  assert.equal(meldungenFuer(stand, id).length, meldungen, meldungen > 0 ? "Abschluss genau einmal" : KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
 }
 
 test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie heute, completed, Abschluss genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -126,14 +131,15 @@ test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Ergebnis wie
     await postStatus(srv, id, "completed");
     await srv.warteBis(t, () => srv.stdout.includes("[el-inbound] nachlauf gestartet"));
     el.setzeAntwort(GESPRAECH_FERTIG);
-    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+    const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     assert.equal(anrufIn(stand, id).status, "completed");
     await pruefeErgebnisWieHeute({ t, srv }, stand, id);
 
     await postStatus(srv, id, "completed");
     await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
     assert.equal(anrufIn(await srv.leseSpeicher(), id).billedAt, anrufIn(stand, id).billedAt);
-    assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
+    assert.equal(await buchungenFuer(srv, id), EINMAL, "Abschluss genau einmal: eine Abrechnungsbuchung");
+    assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, 0, KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
   });
 });
 
@@ -148,7 +154,7 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
     assert.equal(anrufIn(stand, id).status, "cancelled");
     assert.equal(telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path.endsWith(`/Calls/v3:${id}`)).length, EINMAL);
     assert.equal(el.deletes().length, 0);
-    await pruefeErgebnisWieHeute({ t, srv }, stand, id);
+    await pruefeErgebnisWieHeute({ t, srv, meldungen: EINMAL }, stand, id);
   });
 });
 
@@ -214,11 +220,11 @@ const MS_PER_MINUTE = 60_000;
 const GRUND_ANBIETER_ABBRUCH = "provider-error";
 const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const GESPRAECHSERGEBNISSE = [
-  { fall: "fertig", antwort: GESPRAECH_FERTIG, status: "completed", grund: null },
-  { fall: "vom Anbieter nach dem Abheben abgebrochen", antwort: { ...GESPRAECH_FERTIG, status: "failed" }, status: "failed", grund: GRUND_ANBIETER_ABBRUCH },
+  { fall: "fertig", antwort: GESPRAECH_FERTIG, status: "completed", grund: null, meldungen: 0 },
+  { fall: "vom Anbieter nach dem Abheben abgebrochen", antwort: { ...GESPRAECH_FERTIG, status: "failed" }, status: "failed", grund: GRUND_ANBIETER_ABBRUCH, meldungen: EINMAL },
 ];
 
-for (const { fall, antwort, status, grund } of GESPRAECHSERGEBNISSE) {
+for (const { fall, antwort, status, grund, meldungen } of GESPRAECHSERGEBNISSE) {
   test(`6185: Gespraechsergebnis ${fall} eines gebundenen Auftrags -> Status ${status}, Traeger-Ende als endedAt, answeredAt und Fehlergrund wie heute, Minuten bis zum Traeger-Ende genau einmal gebucht`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const id = `call_6185_ergebnis_${status}`;
     await mitServer({ calls: [gebunden(id)] }, async ({ srv, el }) => {
@@ -229,7 +235,7 @@ for (const { fall, antwort, status, grund } of GESPRAECHSERGEBNISSE) {
       const traegerEnde = anrufIn(await srv.leseSpeicher(), id).elNachlaufStartedAt;
       assert.ok(traegerEnde, "der Nachlauf hat begonnen");
       el.setzeAntwort(antwort);
-      const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+      const stand = await srv.warteBis(t, meldungen > 0 ? abgeschlossen(srv, [id]) : geschlossenUndAbgerechnet(srv, id));
       const call = anrufIn(stand, id);
       assert.deepEqual(
         { status: call.status, endedAt: call.endedAt, answeredAt: call.answeredAt, grund: call.failureReason ?? null },
@@ -238,7 +244,7 @@ for (const { fall, antwort, status, grund } of GESPRAECHSERGEBNISSE) {
       );
       const minutenBisTraegerEnde = Math.ceil((Date.parse(traegerEnde) - Date.parse(answeredAt)) / MS_PER_MINUTE);
       assert.deepEqual((await srv.sql(MINUTEN_SQL, [id])).rows.map((zeile) => zeile.minuten), [minutenBisTraegerEnde], "genau eine Abrechnungsbuchung mit den Minuten bis zum Traeger-Ende");
-      assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+      assert.equal(meldungenFuer(stand, id).length, meldungen, meldungen > 0 ? "Abschluss genau einmal" : KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
     });
   });
 }
