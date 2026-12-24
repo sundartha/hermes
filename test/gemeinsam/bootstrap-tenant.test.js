@@ -15,10 +15,10 @@ async function nachBootstrap(tenantId, { laeufe = 1 } = {}) {
   for (let lauf = 0; lauf < laeufe; lauf += 1) await store.bootstrapTenant(E164, tenantId, PROVIDER.TELNYX);
   const mandanten = await db.query("SELECT status, kyc_level FROM tenant WHERE id = $1", [tenantId]);
   const nummern = await db.query("SELECT tenant_id, status, provider FROM number WHERE e164 = $1", [E164]);
-  const { tenants, numbers } = store.load();
+  const { tenants } = store.load();
   return {
     store,
-    kopie: { mandanten: tenants.filter(({ id }) => id === tenantId), nummern: numbers.filter(({ e164 }) => e164 === E164) },
+    kopie: { mandanten: tenants.filter(({ id }) => id === tenantId) },
     mandanten: mandanten.rows,
     nummern: nummern.rows,
   };
@@ -28,7 +28,7 @@ test("bootstrapTenant: legt den Bootstrap-Tenant (active) an + aktive Nummer", a
   const { store, mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(mandanten.map(({ status }) => status), ["active"]);
   assert.deepEqual(nummern, [{ tenant_id: BOOTSTRAP_TENANT_ID, status: "active", provider: PROVIDER.TELNYX }]);
-  assert.ok(hasActiveNumber(store.load()), "aktive Nummer vorhanden");
+  assert.ok(hasActiveNumber(await store.nummernbildVon(BOOTSTRAP_TENANT_ID)), "aktive Nummer vorhanden");
 });
 
 test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/Nummer", async () => {
@@ -36,7 +36,6 @@ test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/
   assert.equal(mandanten.length, 1);
   assert.equal(nummern.length, 1);
   assert.equal(kopie.mandanten.length, 1);
-  assert.equal(kopie.nummern.length, 1);
 });
 
 test("bootstrapTenant: optionale tenantId -> Tenant unter diesem Key", async () => {

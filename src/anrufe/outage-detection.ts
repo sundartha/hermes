@@ -70,7 +70,7 @@ export function outageWindow(
   for (const call of calls) {
     if (!zaehlweise.zaehltMit(call)) continue;
     const endedMs = Date.parse(call.endedAt ?? "");
-    if (Number.isNaN(endedMs) || endedMs < nowMs - windowMs || endedMs > nowMs) continue;
+    if (Number.isNaN(endedMs) || Math.abs(endedMs - nowMs) > windowMs) continue;
     zahlen.versuche += 1;
     if (zaehlweise.belegtErfolg(call)) {
       zahlen.erfolge += 1;
@@ -125,13 +125,10 @@ export function beurteileAusfall({
     const erholtBelegt = !!marker && fenster.erfolge > 0;
     return { urteil: erholtBelegt ? OUTAGE_VERDICT.RECOVERED : OUTAGE_VERDICT.NONE, zahlen: fenster };
   }
-  if (!marker) return { urteil: OUTAGE_VERDICT.FIRST, zahlen: fenster };
   const alarmBedingungErfuellt = kleinesVolumenAlarm(fenster, schwellen) || skalaAlarm(fenster, schwellen);
-  const urteil =
-    alarmBedingungErfuellt && meldeErlaubt(marker, nowMs, schwellen)
-      ? OUTAGE_VERDICT.ALERT
-      : OUTAGE_VERDICT.NONE;
-  return { urteil, zahlen: fenster };
+  if (alarmBedingungErfuellt && (!marker || meldeErlaubt(marker, nowMs, schwellen)))
+    return { urteil: OUTAGE_VERDICT.ALERT, zahlen: fenster };
+  return { urteil: marker ? OUTAGE_VERDICT.NONE : OUTAGE_VERDICT.FIRST, zahlen: fenster };
 }
 
 export function alarmZeile({

@@ -2,17 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
-const ANGELEGT_AM = "2026-12-02T10:00:00.000Z";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const store = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 
 let zaehler = 0;
 
 afterEach(() => {
   const zustand = store.load();
-  zustand.numbers = zustand.numbers.filter(({ tenantId }) => !tenantId.startsWith("t_boot_direkt_"));
   zustand.tenants = zustand.tenants.filter(({ id }) => !id.startsWith("t_boot_direkt_"));
 });
 
@@ -22,20 +20,10 @@ function naechsterMandant() {
 }
 
 async function mitFlushHindernis(arbeit) {
-  const fremd = {
-    id: "job_fremd_boot",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    numberId: "num_gibt_es_nicht",
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: "job_fremd_boot",
-    createdAt: ANGELEGT_AM,
-    attempts: 0,
-  };
-  store.load().provisioningJobs.push(fremd);
+  const hindernisEntfernen = hindernisFuerDenFlush(store);
   await arbeit();
   await store.drainFlushes().catch(() => {});
-  store.load().provisioningJobs.splice(store.load().provisioningJobs.indexOf(fremd), 1);
+  hindernisEntfernen();
 }
 
 const inDatenbank = (tenantId) =>

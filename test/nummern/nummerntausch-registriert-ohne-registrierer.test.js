@@ -66,6 +66,8 @@ function logZeilen() {
   return { logger, tausch: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")) };
 }
 
+const nummernVon = async (store) => (await store.nummernbildVon(TENANT)).numbers;
+
 async function mandantMitAlterNummer() {
   const { store } = await speicherMitNummern({
     nummern: [
@@ -80,7 +82,7 @@ async function mandantMitAlterNummer() {
       },
     ],
   });
-  return { store, state: store.load() };
+  return { store };
 }
 
 async function start(store, { sipRegistrar, audit }) {
@@ -104,7 +106,7 @@ async function ersterStartMitRegistrierer(store) {
 }
 
 test("Kriterium 1: registrierter Ersatz zaehlt ohne Registrierer als ersatz_aktiv, Anbieter bleibt unberuehrt", async () => {
-  const { store, state } = await mandantMitAlterNummer();
+  const { store } = await mandantMitAlterNummer();
   await ersterStartMitRegistrierer(store);
 
   const { anbieter, zeilen } = await start(store, { sipRegistrar: null });
@@ -112,19 +114,19 @@ test("Kriterium 1: registrierter Ersatz zaehlt ohne Registrierer als ersatz_akti
   assert.equal(zeilen.length, 1);
   assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
   assert.deepEqual(anbieter.spur, { suchen: [], bestellungen: [], freigaben: [] });
-  assert.equal(state.numbers.find((nummer) => nummer.id === `num_${TENANT}`).status, NUMMER_AKTIV);
+  assert.equal((await nummernVon(store)).find((nummer) => nummer.id === `num_${TENANT}`).status, NUMMER_AKTIV);
 });
 
 test("Kriterium 2: registrierter Ersatz ohne Registrierer, mit Audit-Senke -> alte Nummer wird freigegeben", async () => {
-  const { store, state } = await mandantMitAlterNummer();
+  const { store } = await mandantMitAlterNummer();
   await ersterStartMitRegistrierer(store);
   const audit = auditSenke();
 
   const { anbieter, zeilen } = await start(store, { sipRegistrar: null, audit });
 
   assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT}`]);
-  assert.equal(state.numbers.find((nummer) => nummer.id === `num_${TENANT}`).status, NUMMER_FREIGEGEBEN);
-  const ersatz = state.numbers.filter((nummer) => nummer.id !== `num_${TENANT}`);
+  assert.equal((await nummernVon(store)).find((nummer) => nummer.id === `num_${TENANT}`).status, NUMMER_FREIGEGEBEN);
+  const ersatz = (await nummernVon(store)).filter((nummer) => nummer.id !== `num_${TENANT}`);
   assert.equal(ersatz.length, 1);
   assert.equal(ersatz[0].status, NUMMER_AKTIV);
   assert.deepEqual(

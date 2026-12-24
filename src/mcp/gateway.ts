@@ -25,7 +25,6 @@ interface HopFehler extends Error {
   inputError?: string;
   inputField?: string;
   inputMax?: number;
-  inputAllowed?: string[];
 }
 
 interface HopAntwort {
@@ -45,12 +44,10 @@ function eingabehinweis(json: unknown, hinweis: string): Partial<HopFehler> {
   if (!KENNUNG.test(hinweis)) return {};
   const field = feld(json, "field");
   const max = feld(json, "max");
-  const allowed = feld(json, "allowed");
   return {
     inputError: hinweis,
     ...(typeof field === "string" ? { inputField: field } : {}),
     ...(typeof max === "number" ? { inputMax: max } : {}),
-    ...(Array.isArray(allowed) ? { inputAllowed: allowed.map(String) } : {}),
   };
 }
 

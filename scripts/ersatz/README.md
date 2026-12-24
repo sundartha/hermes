@@ -67,6 +67,20 @@ Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## Teuerste Datenbankabfragen
+
+Jeder Staging-Lastlauf setzt vorher die Statistik von `pg_stat_statements` zurück und nennt nachher in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht auch der Lastlauf das Secret `STAGING_DATENBANK_URL` (siehe „Bestand anlegen“), mit derselben Rolle, die Hermes auf `staging-last` nutzt.
+
+Lässt sich nicht messen, startet der Lauf nicht (beim Bestand: der Teil bricht vor seinem ersten Kunden ab):
+
+| Grund | Was zu tun ist |
+|---|---|
+| `abfragen_leserecht_fehlt` | Die Rolle des Secrets sieht die Texte von Hermes nicht. Das Secret auf die Rolle umstellen, mit der Hermes verbunden ist, und prüfen, dass Hermes läuft. |
+| `abfragen_erweiterung_fehlt` | Auf der Staging-Datenbank `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` ausführen. Scheitert das, bietet die Datenbank die Erweiterung nicht an oder lädt sie nicht vor; dann an Render wenden. |
+| `abfragen_ruecksetzrecht_fehlt` | Render um `GRANT EXECUTE ON FUNCTION pg_stat_statements_reset TO <rolle>;` bitten. |
+
+Scheitert erst das Lesen nach dem Lauf, steht `Datenbankabfragen nicht gemessen: <grund>` da, und der Lauf behält seine Farbe.
+
 ## Bestand anlegen
 
 Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Datenbank mit Testkunden samt Anrufverlauf. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`). Er braucht diese Werte:
@@ -78,6 +92,8 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden weder 0 noch die Kundenzahl der vorigen Stufe ist (`bestand_passt_nicht`), ein vorhandener Testkunde keinen Anruf hat (`bestand_unvollstaendig`) oder die Datenbank die Größengrenze erreicht hat. Auf dem Bestand der vorigen Stufe legt es nur die fehlenden Kunden an. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
+
+Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein Deploy oder Lastlauf laufen darf. Der Abschluss zählt die Teile zusammen und nennt die 20 teuersten Abfragen; Teile ohne Messung stehen mit ihrer Nummer darunter. Abbruchgründe siehe „Teuerste Datenbankabfragen“.
 
 Jeder Teil belegt Staging (Gruppe `staging-belegt`), Deploys warten bis zu seinem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
 

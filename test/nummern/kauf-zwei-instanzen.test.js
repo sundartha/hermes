@@ -478,13 +478,11 @@ test("Der Anspruch auf den Kauf laeuft 276 Sekunden nach dem Beanspruchen ab", {
   assert.ok(dauer.ab_jetzt <= ANSPRUCH_DAUER_S, `der Anspruch endet zu spaet: noch ${dauer.ab_jetzt} s`);
 });
 
-test("Steht eine Nummer nur im Speicher und nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Steht eine Nummer nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const instanz = await umgebung.instanz();
   const numberId = "num_nur_im_speicher";
-  const { numbers } = instanz.store.load();
-  numbers.push({ id: numberId, e164: null, tenantId: MANDANT, provider: "telnyx", country: "US", status: "provisioning", providerNumberId: null });
   const telnyx = verzoegerteBestellung();
   telnyx.freigeben();
   const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);

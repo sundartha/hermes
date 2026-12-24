@@ -104,7 +104,7 @@ function fakeLogger() {
 }
 
 function fakeStore(numbers, ueberschreibungen = {}) {
-  const state = { ...ops.makeDefaultState(), numbers };
+  const state = { ...ops.makeDefaultState(), numbers, numberAssignments: [], provisioningJobs: [] };
   const aufrufe = { setzen: 0, loeschen: 0 };
   return {
     state,
@@ -231,7 +231,7 @@ test("IEX-A8-4: trunkSweepHindernis in fester Reihenfolge", () => {
 });
 
 function opsState(numbers) {
-  return { ...ops.makeDefaultState(), numbers, platformNumberUse: [] };
+  return { ...ops.makeDefaultState(), numbers, numberAssignments: [], provisioningJobs: [], platformNumberUse: [] };
 }
 
 test("IEX-A8-5: markNumberElInboundTrunkBelegt - setzt beide Felder, set-once je Fingerabdruck", () => {

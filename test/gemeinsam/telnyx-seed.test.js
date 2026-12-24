@@ -24,7 +24,7 @@ test("pg: ueber die Fassade geseedete Telnyx-Nummer ueberlebt Re-Hydrierung, pro
   await store1.save();
   const store2 = pgStoreOn(db);
   await store2.init();
-  const num = findActiveNumber(store2.load(), BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
+  const num = findActiveNumber(await store2.nummernbildVon(BOOTSTRAP_TENANT_ID), BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
   assert.ok(num, "Telnyx-Nummer nach Re-Hydrierung vorhanden");
   assert.equal(num.e164, TELNYX_NR);
   assert.equal(num.provider, PROVIDER.TELNYX);

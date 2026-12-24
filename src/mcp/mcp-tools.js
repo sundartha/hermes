@@ -1,4 +1,4 @@
-import { MANDATE_OUT_OF_SCOPE_VALUES, KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
+import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import "../begriffe/call-result.ts";
 import "../restricted-data.ts";
@@ -21,7 +21,6 @@ export { pickTranscript } from "./anruf-ergebnis.ts";
 
 export function registerTools(server, optionen = {}) {
   const begriffe = {
-    MANDATE_OUT_OF_SCOPE_VALUES,
     KEY_FACTS_LIMITS,
     CONSULT_ANSWER_MODE,
   };

@@ -259,7 +259,6 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
     const weiterlaufen = async () => {
       await queue.stelleGescheiterteErneutZu();
       await abarbeiten();
-      await store.nummernWiederholen();
     };
     const monatslauf = async () => {
       await orchestrator.settleDueNumberMonthMeters();

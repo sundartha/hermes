@@ -98,9 +98,6 @@ export function makeDefaultState() {
   return {
     calls: [],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
-    numbers: [],
-    numberAssignments: [],
-    provisioningJobs: [],
     reservations: {},
   };
 }

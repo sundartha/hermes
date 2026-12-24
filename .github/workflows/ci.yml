@@ -704,6 +704,25 @@ jobs:
           PR_NUMMER: ${{ github.event.pull_request.number }}
         run: node tools/ci-issues.mjs --mutation-nach-merge
 
+  zwischenspeicher:
+    name: Zwischenspeicher für Chromium und ffmpeg
+    if: github.event_name == 'push' && !inputs.hermes_ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Festes Chromium einrichten
+        uses: ./.github/actions/chromium
+
+      - name: Festes ffmpeg einrichten
+        uses: ./.github/actions/ffmpeg
+
   lastlauf:
     name: Lastlauf
     if: github.event_name == 'merge_group' && !inputs.hermes_ref

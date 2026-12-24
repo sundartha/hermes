@@ -26,6 +26,7 @@ const HEUTE = {
   "nachgestellter-anruf": { name: "Nachgestellter Anruf", needs: undefined, frist: 20, ereignisse: ["merge_group"] },
   ci: { name: "CI", needs: ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf", "widget-auswahl"], frist: 45, ereignisse: ["pull_request", "merge_group"] },
   ueberholt: { name: "Überholte Läufe abbrechen", needs: undefined, frist: 5, ereignisse: ["merge_group"] },
+  zwischenspeicher: { name: "Zwischenspeicher für Chromium und ffmpeg", needs: undefined, frist: 10, ereignisse: ["push"] },
 };
 
 const HERMES_SCHRITTE = {

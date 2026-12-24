@@ -52,11 +52,6 @@ async function freigabeOffen(db) {
   return mandant.number_release_pending;
 }
 
-function statusInKopie(store) {
-  const { numbers } = store.load();
-  return numbers.find((nummer) => nummer.id === NUMMER_ID)?.status;
-}
-
 async function zweiInstanzen() {
   const { store: freigebende, runner, db } = await makePgTestStore();
   await legeMandantAn(freigebende, KUNDE);
@@ -137,7 +132,6 @@ test("Gibt Instanz A beim Vertragsende eine Nummer frei, die nur in der Datenban
   const welt = await zweiInstanzen();
   await nummerInDatenbank(welt.db);
   await welt.andere.init();
-  assert.equal(statusInKopie(welt.andere), "active", "Ausgangslage: Instanz B hat die Nummer in ihrer Kopie als aktiv");
   assert.equal((await welt.andere.aktiveNummerVon(KUNDE))?.e164, NUMMER, "Ausgangslage: B liest die Nummer als aktiv");
   const loeschungen = anbieterAbfangen(t);
 
@@ -234,7 +228,6 @@ test("Ist die Tabelle der Nummern nicht lesbar, gibt das Vertragsende keine Numm
   const welt = await zweiInstanzen();
   await nummerInDatenbank(welt.db);
   await welt.freigebende.init();
-  assert.equal(statusInKopie(welt.freigebende), "active", "Ausgangslage: die Kopie kennt die Nummer");
 
   await bleibtBeimAnbieter(t, welt, async () => {
     await welt.db.exec("ALTER TABLE number RENAME TO number_weg");
@@ -285,9 +278,6 @@ test("Das Vertragsende gibt die Nummer frei, auch wenn das Zurueckschreiben der 
   const loeschungen = anbieterAbfangen(t);
   const { lauf } = await vertragsendeLauf(welt);
   welt.freigebende.save = () => {
-    throw new Error("Testaufbau: die Kopie wird nicht zurueckgeschrieben");
-  };
-  welt.freigebende.nummernSichern = async () => {
     throw new Error("Testaufbau: die Kopie wird nicht zurueckgeschrieben");
   };
 

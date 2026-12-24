@@ -1,6 +1,7 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { meldeBetreiberAlarm, meldeVollBefund, reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { ausfallSpeicher } from "./ausfall-speicher.js";
 
@@ -304,6 +305,56 @@ test("M12 (G26, Review-Blocker Runde 2): zwei GLEICHZEITIG endende not-placed-An
   const [marker] = await marken();
   assert.ok(marker.lastAttemptAt, "lastAttemptAt gesetzt (Reservierung)");
 });
+
+const CONFIG_BEIDE_RICHTUNGEN = Object.freeze({
+  billing: {
+    ...CONFIG.billing,
+    inboundOutageAlertWindowMs: 21600000,
+    inboundOutageAlertMinFailures: 2,
+    inboundOutageAlertMinAttempts: 20,
+    inboundOutageAlertFailSharePercent: 10,
+  },
+  mail: CONFIG.mail,
+});
+
+function uebergabeGescheitert({ id, tenantId, endedAt }) {
+  return {
+    id, tenantId, endedAt, direction: "inbound", costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI,
+    answeredAt: "2026-08-27T16:40:00Z", elFallbackAt: "2026-08-27T16:41:00Z", failureReason: "el_uebergabe_gescheitert",
+  };
+}
+
+function erstLesenWennAlleDaSind(store, anzahl) {
+  const alleDa = Promise.withResolvers();
+  let angekommen = 0;
+  const lesen = async (...eingabe) => {
+    angekommen += 1;
+    if (angekommen === anzahl) alleDa.resolve();
+    await alleDa.promise;
+    return store.exportTenantDataGelesen(...eingabe);
+  };
+  return Object.create(store, { exportTenantDataGelesen: { value: lesen } });
+}
+
+for (const { name, anruf, anzahl, erwartet } of [
+  { name: "3 ausgehende: genau eine Meldung", anruf: callRow, anzahl: 3, erwartet: [BUCKET] },
+  { name: "2 eingehende: genau eine Meldung", anruf: uebergabeGescheitert, anzahl: 2, erwartet: ["inbound-el:uebergabe"] },
+  { name: "2 ausgehende, unter der Schwelle: keine Meldung", anruf: callRow, anzahl: 2, erwartet: [] },
+  { name: "1 eingehender, unter der Schwelle: keine Meldung", anruf: uebergabeGescheitert, anzahl: 1, erwartet: [] },
+]) {
+  test(`Gleichzeitig gescheiterte Anrufe, alle gelesen bevor ein Marker steht - ${name}`, async () => {
+    const spies = makeSpies();
+    const calls = Array.from({ length: anzahl }, (_, i) =>
+      anruf({ id: `call_gleich_${i}`, tenantId: "t_user_01ABC", endedAt: `2026-08-27T16:45:00.00${i}Z` }),
+    );
+    const store = erstLesenWennAlleDaSind((await makeStore({ calls })).store, anzahl);
+    await Promise.all(calls.map((call) =>
+      reportSystematicOutage({ store, config: CONFIG_BEIDE_RICHTUNGEN, call, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
+    ));
+    assert.deepEqual(spies.vorfaelle.map(({ id }) => id), erwartet);
+    assert.ok(spies.auditCalls.length > 0, "der Melder hat die Anrufe beurteilt");
+  });
+}
 
 const VOLL_BEFUND = Object.freeze({
   bucket: "price-drift:test",

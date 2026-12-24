@@ -59,7 +59,7 @@ function seedTenantWithNumber({
   bound = false,
   bindingTenantId = null,
 } = {}) {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(state, tenantId);
   state.numbers.push({
     id: numberId,
