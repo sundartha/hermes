@@ -495,6 +495,8 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptSchliessen(requireState(), callId),
     transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(requireState(), callId),
+    zusammenfassungBelegen: (callId) => anrufe.zusammenfassungBelegen(requireState(), callId),
+    zusammenfassungFreigeben: (callId) => anrufe.zusammenfassungFreigeben(requireState(), callId),
     zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
       anrufe.zusammenfassungAbschliessen(requireState(), callId, {
         summary: summary ?? null,

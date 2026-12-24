@@ -14,7 +14,7 @@ const bereiche = speicherBereiche(store);
 
 const SUMMARY_MAX_TOKENS = 800;
 
-const SUMMARY_MAX_RETRIES = 1;
+const SUMMARY_MAX_RETRIES = 0;
 
 const summaryLlm = createSecondaryLlmClient({
   config,

@@ -408,6 +408,14 @@ export function transkriptGeschlossen(callId) {
   return backend.transkriptGeschlossen(callId);
 }
 
+export function zusammenfassungBelegen(callId) {
+  return backend.zusammenfassungBelegen(callId);
+}
+
+export function zusammenfassungFreigeben(callId) {
+  return backend.zusammenfassungFreigeben(callId);
+}
+
 export function zusammenfassungAbschliessen(callId, ergebnis) {
   return backend.zusammenfassungAbschliessen(callId, ergebnis);
 }
