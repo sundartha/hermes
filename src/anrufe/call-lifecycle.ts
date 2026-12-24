@@ -4,7 +4,7 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
@@ -21,8 +21,6 @@ import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 export const CAP_FAILURE_REASON = "max-duration-cap";
 
 const ZOMBIE_ALTER_MINUTEN = 10;
-
-const MINUTEN_LESEN_FRIST_MS = 3000;
 
 export const ZOMBIE_ALTER_MS = ZOMBIE_ALTER_MINUTEN * MS_PER_MINUTE;
 
