@@ -131,10 +131,14 @@ test("widget-status-entwurf K6: Lichtszene, beide Themen, Drift 17/23/29 s und R
   assert.match(STATUS, /class="wing-canvas-mount" data-wing-canvas/);
 });
 
-test("widget-status-entwurf K7: Überschrift und Satz zur Nutzung stehen englisch im Markup und im Schlüsselbestand, ohne eingecheckte Übersetzung", () => {
-  assert.match(STATUS, /<h1 class="rise"><span data-i18n="Hermes is">Hermes is<\/span> <em data-i18n="ready\.">ready\.<\/em><\/h1>/);
+test("widget-status-entwurf K7: keine feste Überschrift „Hermes is ready.“, der Satz zur Nutzung steht englisch im Markup und im Schlüsselbestand, ohne eingecheckte Übersetzung", () => {
+  assert.doesNotMatch(STATUS, /<h1\b/, "die Statuskarte hat keine feste Überschrift");
+  assert.doesNotMatch(STATUS, /data-i18n="(Hermes is|ready\.)"/, "die Statuskarte behauptet nicht fest, dass Hermes bereit ist");
+  for (const schluessel of ["Hermes is", "ready."]) {
+    assert.ok(!WIDGET_SCHLUESSEL.includes(schluessel), "nicht mehr im Schlüsselbestand: " + schluessel);
+  }
   assert.match(STATUS, /<span class="satz" data-i18n="of your monthly allowance is used\.">of your monthly allowance is used\.<\/span>/);
-  for (const schluessel of ["Hermes is", "ready.", "of your monthly allowance is used.", "Owner"]) {
+  for (const schluessel of ["of your monthly allowance is used.", "Owner"]) {
     assert.ok(WIDGET_SCHLUESSEL.includes(schluessel), "Schlüsselbestand: " + schluessel);
   }
   for (const text of ["deines Monatskontingents sind verbraucht.", "de votre quota mensuel sont utilisés."]) {

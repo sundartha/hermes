@@ -28,8 +28,6 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "no calls",
   "yet.",
   "Unknown number",
-  "Hermes is",
-  "ready.",
   "of your monthly allowance is used.",
   "Owner",
   "Number",
