@@ -20,6 +20,7 @@ const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
 const HTTP_GATEWAY = 502;
 const WELT_STELLE = 2;
+const INSTANZEN = Object.freeze(["srv-last-a", "srv-last-b"]);
 const ERLEDIGT = Object.freeze({ objective_achieved: true, result_state: "done_confirmed", result_reason: null });
 const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
 
@@ -44,7 +45,7 @@ Object.assign(console, { error: schreibe("error"), warn: schreibe("warning"), lo
 const anfragen = [];
 const anrufe = [];
 const gemeldeteDauer = new Map();
-const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0 };
+const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0, mcpAnfragen: 0 };
 const fall = () => welt.faelle?.[messwerte.iteration] ?? {};
 
 const antwort = (status, { body = "", headers = {}, cookies = {} } = {}) => ({ status, body, headers, cookies, timings: { duration: 1 } });
@@ -173,6 +174,15 @@ const WERKZEUGE = {
   },
 };
 
+function mitInstanz(name, ergebnis) {
+  const reihum = INSTANZEN[messwerte.mcpAnfragen % INSTANZEN.length];
+  messwerte.mcpAnfragen += 1;
+  const feste = name === "place_call" ? fall().versuchsInstanz : undefined;
+  const instanz = feste === undefined ? reihum : feste;
+  if (ergebnis.status === 0 || instanz === null) return ergebnis;
+  return { ...ergebnis, headers: { ...ergebnis.headers, "X-Hermes-Instanz": instanz } };
+}
+
 const WEGE = {
   [`GET ${staging}/auth/login`]: () => (fall().loginStatus ? antwort(fall().loginStatus) : weiter(`${ersatz}/user_management/authorize?state=s`)),
   [`GET ${ersatz}/user_management/authorize`]: () => weiter(`${staging}/auth/callback?code=c&state=s`),
@@ -185,7 +195,7 @@ const WEGE = {
   [`POST ${ersatz}/oauth/token`]: () => json({ access_token: welt.token }),
   [`POST ${staging}/mcp`]: ({ koerper }) => {
     const { name, arguments: argumente } = JSON.parse(koerper).params;
-    return WERKZEUGE[name](argumente);
+    return mitInstanz(name, WERKZEUGE[name](argumente));
   },
   [`POST ${ersatz}/ersatz/gespraechsdauer`]: ({ koerper }) => {
     if (fall().meldungStatus) return json({ errors: [] }, fall().meldungStatus);

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { parse } from "yaml";
 
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
@@ -41,6 +44,27 @@ const WEIT_UEBER_DEM_BUDGET_MS = 30_000;
 const ZEILEN_BIS_ZUM_INHALT = 2;
 const DAUER_WEG = { dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" };
 const GESUND = Object.freeze({ cpu: 5, rueckfrageAnteil: 10, fehlerquote: 0 });
+const INSTANZ_A = "srv-last-a";
+const INSTANZ_B = "srv-last-b";
+const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
+const PLATZ_BEDARF = 20;
+const RESERVE = 10;
+const AUS_RENDER = ["MAX_CALLS_PER_HOUR", "PER_TARGET_CALL_CAP", "PER_TARGET_WINDOW_MS", "MINUTEN_STARTER"];
+const RENDER_WERTE = parse(readFileSync(new URL("../../render.yaml", import.meta.url), "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
+const SOLL = Object.freeze(Object.fromEntries(AUS_RENDER.map((name) => [name, Number(RENDER_WERTE.find(({ key }) => key === name).value)])));
+const WIRKSAM = Object.freeze({
+  ...SOLL,
+  AUSGEHEND_JE_KUNDE: GRENZE,
+  MINUTEN_PRO: 121,
+  FRISTEN_TAKT_MS: 14_000,
+  RATE_LIMIT_PER_MIN: 5001,
+  LOGIN_RATE_LIMIT_PER_MIN: 3001,
+  SERVER_INSTANCES: 2,
+  ELEVENLABS_PLAETZE: PLATZ_BEDARF + RESERVE,
+  ELEVENLABS_PLAETZE_RESERVE: RESERVE,
+  TELNYX_PLAETZE: PLATZ_BEDARF + RESERVE + 1,
+  TELNYX_PLAETZE_RESERVE: RESERVE + 1,
+});
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
@@ -50,21 +74,24 @@ const UMGEBUNG = Object.freeze({
 
 const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
 
-function baueAbfrage({ status = GESUND, pfade = [DAUER_WEG] } = {}) {
+function baueAbfrage({ status = GESUND, pfade = [DAUER_WEG], hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [] } = {}) {
+  let healthz = 0;
+  const naechsteInstanz = () => instanzen[healthz++ % instanzen.length];
   const wege = {
-    [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT }),
-    [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
+    [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT, instanz: naechsteInstanz() }),
+    [`${STAGING_ADRESSE}/intern/status`]: () => new Response(JSON.stringify(hermes), { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
     [`${ERSATZ}/status`]: () => json(status),
     [`${ERSATZ}/ersatz/pfade`]: () => json(pfade),
   };
   return async (adresse) => {
     const { origin, pathname } = new URL(adresse);
+    gefragt.push(pathname);
     return wege[`${origin}${pathname}`]();
   };
 }
 
-async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {} } = {}) {
+async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {}, antworten } = {}) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-grenzen-"));
   t.after(() => rm(ordner, { recursive: true, force: true }));
   const protokoll = join(ordner, "protokoll.json");
@@ -77,7 +104,7 @@ async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {} 
   try {
     const lauf = await fuehreStagingLastlaufAus({
       umgebung: { ...UMGEBUNG, ART: art },
-      abfrage: baueAbfrage(),
+      abfrage: baueAbfrage(antworten),
       jetztMs: () => START_MS,
       k6Befehl: [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)],
     });
@@ -104,6 +131,7 @@ function leseZeile(spalten, werte) {
     versuche: zahl("versuche"),
     zugelassen: zahl("zugelassen"),
     angelegt: zahl("angelegt"),
+    instanzen: zahl("instanzen"),
   };
 }
 
@@ -321,3 +349,115 @@ for (const [name, antworten, grund] of ABBRUECHE) {
     assert.deepEqual(k6, []);
   });
 }
+
+const mitWerten = (abweichend) => ({ hermes: { grenzen: { ...WIRKSAM, ...abweichend } } });
+
+async function abbruchVorK6(antworten) {
+  const k6 = [];
+  const fuehreAus = async (...argumente) => void k6.push(argumente);
+  const lauf = fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage: baueAbfrage(antworten), fuehreAus });
+  const fehler = await lauf.then(
+    () => undefined,
+    (grund) => grund,
+  );
+  assert.deepEqual(k6, [], "k6 darf nicht starten");
+  assert.match(String(fehler?.message), /^Staging-Lastlauf abgebrochen: /);
+  return fehler.message;
+}
+
+for (const name of AUS_RENDER) {
+  test(`Lastlauf grenzen: weicht ${name} auf Staging von render.yaml ab, startet k6 nicht und die Meldung nennt Einstellung, Ist und Soll`, async () => {
+    const ist = SOLL[name] + 44;
+    const meldung = await abbruchVorK6(mitWerten({ [name]: ist }));
+    assert.match(meldung, new RegExp(`(?<!\\w)${name}(?!\\w)`));
+    assert.match(meldung, new RegExp(`\\bist\\D*${ist}(?!\\d)`, "i"));
+    assert.match(meldung, new RegExp(`\\bsoll\\D*${SOLL[name]}(?!\\d)`, "i"));
+  });
+
+  test(`Lastlauf grenzen: nennt Staging ${name} nicht, startet k6 nicht`, async () => {
+    assert.match(await abbruchVorK6(mitWerten({ [name]: undefined })), new RegExp(`(?<!\\w)${name}(?!\\w)`));
+  });
+}
+
+test("Lastlauf grenzen: nennt die Statusroute gar keine Grenzwerte, startet k6 nicht und die Meldung sagt, dass sie fehlen", async () => {
+  assert.match(await abbruchVorK6({ hermes: {} }), /grenz|MAX_CALLS_PER_HOUR/i);
+});
+
+const ZU_WENIG_PLAETZE = [
+  ["ElevenLabs auf den Standardwerten 6 Plaetze und 2 Reserve steht", { ELEVENLABS_PLAETZE: 6, ELEVENLABS_PLAETZE_RESERVE: 2 }, /ELEVENLABS_PLAETZE/],
+  ["bei ElevenLabs nach Abzug der Reserve ein Platz fehlt", { ELEVENLABS_PLAETZE: WIRKSAM.ELEVENLABS_PLAETZE - 1 }, /ELEVENLABS_PLAETZE/],
+  ["bei Telnyx nach Abzug der Reserve ein Platz fehlt", { TELNYX_PLAETZE: WIRKSAM.TELNYX_PLAETZE - 1 }, /TELNYX_PLAETZE/],
+  ["Staging die Plaetze von ElevenLabs nicht nennt", { ELEVENLABS_PLAETZE: undefined }, /ELEVENLABS_PLAETZE/],
+  ["Staging die Reserve von Telnyx nicht nennt", { TELNYX_PLAETZE_RESERVE: undefined }, /TELNYX_PLAETZE/],
+];
+
+for (const [name, abweichend, grund] of ZU_WENIG_PLAETZE) {
+  test(`Lastlauf grenzen: startet k6 nicht, wenn ${name}, weil Hermes Anrufe sonst einreiht und die Grenze ungeprueft bliebe`, async () => {
+    assert.match(await abbruchVorK6(mitWerten(abweichend)), grund);
+  });
+}
+
+for (const [name, instanzen] of [
+  ["immer dieselbe Instanz antwortet", [INSTANZ_A]],
+  ["/healthz keine Instanz nennt", [undefined]],
+  ["neben einer Instanz nur Antworten ohne Instanz kommen", [INSTANZ_A, undefined]],
+]) {
+  test(`Lastlauf grenzen: startet k6 nicht, wenn ${name}`, async () => {
+    assert.match(await abbruchVorK6({ instanzen }), /instanz/i);
+  });
+}
+
+test("Lastlauf grenzen: antwortet die zweite Instanz erst beim fuenften Abruf von /healthz, laeuft der Lauf trotzdem", async (t) => {
+  const lauf = await laufe(t, { antworten: { instanzen: [INSTANZ_A, INSTANZ_A, INSTANZ_A, INSTANZ_A, INSTANZ_B] } });
+  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+});
+
+function pruefeAlleWerteGenannt({ zusammenfassung }) {
+  for (const [name, wert] of Object.entries(WIRKSAM)) {
+    assert.match(zusammenfassung, new RegExp(`(?<!\\w)${name}\\W+${wert}(?!\\d)`), `die Zusammenfassung nennt ${name} mit dem Wert ${wert}`);
+  }
+}
+
+test("Lastlauf grenzen: die Zusammenfassung nennt alle wirksamen Grenzwerte von Staging, auch die hochgesetzten Bremsen je Adresse", async (t) => {
+  pruefeAlleWerteGenannt(await laufe(t));
+});
+
+test("Lastlauf grenzen: auch bei einem roten Lauf nennt die Zusammenfassung alle wirksamen Grenzwerte", async (t) => {
+  const lauf = await laufe(t, { faelle: { [BETROFFENER]: { grenze: GRENZE + 1 } } });
+  assert.equal(lauf.urteil.gruen, false);
+  pruefeAlleWerteGenannt(lauf);
+});
+
+const instanzenJeZeile = (lauf) => tabelle(lauf).map(({ instanzen }) => instanzen);
+const versucheAuf = (kunden, versuchsInstanz) => Object.fromEntries(kunden.map((kunde) => [kunde, { versuchsInstanz }]));
+
+test("Lastlauf grenzen: verteilen sich die Versuche einer Grenze auf beide Instanzen, nennt jede Zeile der Tabelle 2 Instanzen", async (t) => {
+  const lauf = await laufe(t);
+  assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => 2));
+  assert.equal(lauf.urteil.gruen, true);
+});
+
+for (const [name, instanz, anzahl] of [
+  ["landen alle Versuche der Grenze auf einer Instanz", INSTANZ_A, 1],
+  ["nennt keine Antwort auf die Versuche ihre Instanz", null, 0],
+]) {
+  test(`Lastlauf grenzen: ${name}, ist der Lauf rot, auch wenn die uebrigen Anfragen beide Instanzen erreichen`, async (t) => {
+    const lauf = await laufe(t, { faelle: versucheAuf(GRENZ_KUNDEN, instanz) });
+    const gruende = gruendeDerGrenze(lauf);
+    assert.ok(gruende.some((grund) => /instanz/i.test(grund)), `ein Grund nennt die Instanzen, waren: ${gruende.join(", ")}`);
+    assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => anzahl));
+  });
+}
+
+test("Lastlauf grenzen: gezaehlt wird je Grenze, nicht je Kunde: jeder Kunde auf nur einer Instanz ist gruen, solange die Grenze beide erreicht", async (t) => {
+  const lauf = await laufe(t, { faelle: { ...versucheAuf(GRENZ_KUNDEN, INSTANZ_A), ...versucheAuf([BETROFFENER], INSTANZ_B) } });
+  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => 2));
+});
+
+test("Lastlauf last: laeuft wie bisher mit einer Instanz und ohne Grenzwerte in der Statusroute und fragt /healthz nur einmal", async (t) => {
+  const gefragt = [];
+  const lauf = await laufe(t, { art: "last", antworten: { hermes: {}, instanzen: [INSTANZ_A], gefragt } });
+  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  assert.equal(gefragt.filter((pfad) => pfad === "/healthz").length, 1);
+});

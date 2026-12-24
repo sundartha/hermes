@@ -7,9 +7,8 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
-  SCHLUESSEL,
-  COMMIT,
   abrufen,
+  konfiguration,
   mitStatusroute,
 } from "./statusroute-hilfe.mjs";
 
@@ -25,8 +24,7 @@ const krank = { pruefeVerbindung: async () => Promise.reject(new Error("aus")), 
 
 function konfig(telnyxPublicKey) {
   return {
-    auth: { statusToken: SCHLUESSEL, deployToken: "d".repeat(32) },
-    server: { deployedCommit: COMMIT },
+    ...konfiguration(),
     telephony: telnyxPublicKey === undefined ? undefined : { telnyxPublicKey },
   };
 }
