@@ -220,7 +220,7 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
         });
       },
     });
-    await pg.store.drainFlushes();
+    await pg.store.schreibvorgaengeAbwarten();
   });
 }
 

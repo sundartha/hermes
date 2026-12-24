@@ -7,7 +7,7 @@ import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimni
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 export const KUNDE = Object.freeze({ sub: "sub-abo-verwalten", tenant: "t_sub-abo-verwalten", stripe: "cus_abo_verwalten", abo: "sub_abo_verwalten" });
 export const PREIS_KENNUNG = Object.freeze({ starter: "price_starter_verwalten", business: "price_pro_verwalten" });
@@ -43,9 +43,7 @@ async function anmelden(runner, kontoStatus) {
 
 async function starten({ kundeBeiStripe, kontoStatus, kopie }) {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: KUNDE.tenant, status: "active", idpSubject: KUNDE.sub });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, KUNDE.tenant, { idpSubject: KUNDE.sub });
   if (kundeBeiStripe) await store.setTenantStripe(KUNDE.tenant, { customerId: KUNDE.stripe });
   await store.setTenantSubscription(KUNDE.tenant, kopie);
   const app = express();
