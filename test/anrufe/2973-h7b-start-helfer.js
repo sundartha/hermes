@@ -66,21 +66,24 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
   poolAufPglite(zaehlendeDatenbank(db, scheiterndAb, nachNeuemAnruf));
   store = await import("../../src/store.js");
   await store.oeffneSpeicher();
-  const state = store.load();
-  state.tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Start H7b" });
-  state.numbers.push({
-    id: "num_start_h7b",
-    tenantId: MANDANT,
-    e164: "+4915799990042",
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_start_h7b",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
+  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Start H7b" });
   store.save();
   await store.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((tx) =>
+    legeNummernAn(tx, {
+      numbers: [{
+        id: "num_start_h7b",
+        tenantId: MANDANT,
+        e164: "+4915799990042",
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: "pnum_start_h7b",
+        country: "DE",
+        paymentIntentId: null,
+      }],
+    }),
+  );
   const meldungen = [];
   const log = console.log;
   console.log = (...teile) => {

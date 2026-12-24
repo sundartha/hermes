@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
 import { hoechstdauerFaellig, mitHermesAufPostgres, neueAnrufe, postgresVorhanden, rufeAnMit } from "./hermes-mit-postgres.js";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -23,7 +23,7 @@ const BETREIBER_HOECHSTDAUER_S = 7200;
 const ABGEHOBEN_VOR_DER_HOECHSTDAUER_SQL = `UPDATE call SET answered_at = now() - make_interval(secs => $2 + 1), max_duration_s = $2
   WHERE id = $1 AND status = 'active' RETURNING id`;
 
-const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:${tenantId}`).digest("hex");
+const mandantenToken = (mandant) => mandantenTokenFuer({ geheimnis: GEHEIMNIS, mandant });
 
 async function starteKonto(gespraech) {
   const anfragen = [];

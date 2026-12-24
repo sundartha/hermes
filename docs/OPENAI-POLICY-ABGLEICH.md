@@ -197,7 +197,7 @@ nie gemessen.
 - Mechanismus, Sprach-Agenten-Weg: `first_message` der Agent-Dateien
   (`elevenlabs/agent_configs/staging.json` und `produktion.json`, je `#conversation_config.agent.first_message`) ist nur der
   Platzhalter der Variable `eroeffnung`; den Satz bildet `src/i18n/eroeffnung.ts#drittEroeffnung`, ihn sendet
-  `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/convai.ts` bricht den Anrufstart ab, wenn der
+  `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/eroeffnungs-waechter.ts` bricht den Anrufstart ab, wenn der
   KI-Hinweis darin fehlt. Der Satz nennt die KI-Eigenschaft und den Auftraggeber (den beim
   Mandanten hinterlegten Namen) und sagt, dass das Gespraech zusammengefasst wird.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`
@@ -253,14 +253,13 @@ nie gemessen.
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup`).
     Voraussetzungen: ein
     hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
-    (`src/research/in-call.ts#lookupProviderFor`, Sprach-Agenten-Weg `src/research/registry.ts#elevenLabsLookupProviderFor`); auf dem
-    Budget-/Telnyx-Weg zusaetzlich der Assistenten-Kontext (`src/research/in-call.ts#lookupProviderFor`).
+    (`src/research/registry.ts#elevenLabsLookupProviderFor`).
     Anbieter ist Exa
     (`src/research/registry.ts#IN_CALL_PROVIDER`), eine Hoechstzahl je Anruf gibt es nicht.
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
     Gespraech, also auch aus Aussagen des Angerufenen. Der einzige serverseitige Filter
     (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
-    Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Zielnummer oder
+    Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Nummer der Gegenstelle (to oder from) oder
     mit woertlichen Zitaten aus dem Transkript, und kuerzt auf 120 Zeichen
     (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/research/lookup-guard.ts#sanitizeLookupQuery`),
     Gesundheits- oder Geldbegriffe prueft er nicht. Umschriebene Aussagen des Angerufenen
@@ -967,9 +966,7 @@ src/research/registry.ts#PRECALL_PROVIDER | PRECALL_PROVIDER = RESEARCH_PROVIDER
 src/research/in-call.ts#LOOK_UP_TOOL_NAME | export const LOOK_UP_TOOL_NAME = "look_up";
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
 src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
-src/research/in-call.ts#lookupProviderFor | if (call.direction !== "outbound") return null;
 src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
-src/research/in-call.ts#lookupProviderFor | assistantContextEnabled !== true
 src/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
 src/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
 src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4

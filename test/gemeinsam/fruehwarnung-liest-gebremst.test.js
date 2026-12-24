@@ -82,12 +82,12 @@ globalThis.fetch = ((echtesFetch) => async (url, optionen) => {
 })(globalThis.fetch);
 
 store = await import("../../src/store.js");
-const { warteBis } = await import("../pg-helpers.js");
+const { legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Fruehwarnung Gebremst" });
-store.load().numbers.push({ id: "num_fruehwarnung_gebremst", tenantId: MANDANT, e164: "+4915799990061", provider: "telnyx", status: "active" });
 store.save();
 await store.drainFlushes();
+await db.transaction((tx) => legeNummernAn(tx, { numbers: [{ id: "num_fruehwarnung_gebremst", tenantId: MANDANT, e164: "+4915799990061", provider: "telnyx", status: "active" }] }));
 const uhr = { jetztMs: START.getTime() };
 mock.timers.enable({ apis: ["Date", "setInterval"], now: START });
 const server = await serverImportieren();

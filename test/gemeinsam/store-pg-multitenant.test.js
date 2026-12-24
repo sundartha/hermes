@@ -6,7 +6,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { bisDatenbankRuhig, legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeMandantAn, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -47,17 +47,12 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
 
   const iso1 = "2030-02-01T10:00:00.000Z";
   const iso2 = "2030-02-01T11:00:00.000Z";
-  s.numbers.push({
-    id: "num_b",
-    e164: "+49999000111",
-    tenantId: TENANT_B,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: null,
-  });
 
   await store.save();
   await store.drainFlushes();
+  await legeNummernAn(db, {
+    numbers: [{ id: "num_b", e164: "+49999000111", tenantId: TENANT_B, provider: PROVIDER.TELNYX, status: NUMBER_STATUS.ACTIVE, providerNumberId: null }],
+  });
   await store.trackUsage(TENANT_B, tokensOf(1_000_000, 0), PRICES);
 
   const cb = store.createCall({
@@ -97,17 +92,17 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.kunde(TENANT_B)).ownerName, "Maria");
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
   assert.equal(
-    rs.tenants.find((t) => t.id === TENANT_B).kycLevel,
+    (await r.aboGelesen(TENANT_B)).felder.kycLevel,
     KYC_LEVEL.CARD,
     "kyc_level round-trippt",
   );
   assert.equal(
-    rs.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID).kycLevel,
+    (await r.aboGelesen(BOOTSTRAP_TENANT_ID)).felder.kycLevel,
     KYC_LEVEL.ID_VERIFIED,
     "Owner via Boot-Seed auf id_verified geheilt (round-trippt)",
   );
   assert.deepEqual(
-    r.tenantStripe(TENANT_B),
+    (await r.aboGelesen(TENANT_B)).stripe,
     { customerId: "cus_b", paymentMethodId: "pm_b", paymentMethodType: "card" },
     "stripe-Referenzen round-trippen",
   );
@@ -177,9 +172,7 @@ function makeNumberRow(overrides) {
 }
 
 test("T-PA6-1 number: volle Lifecycle-Spalten round-trippen (Golden-Master)", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
+  const { db } = await makePgTestStore();
   const full = makeNumberRow({
     id: "num_b_full",
     e164: "+49999000222",
@@ -188,39 +181,27 @@ test("T-PA6-1 number: volle Lifecycle-Spalten round-trippen (Golden-Master)", as
     providerNumberId: "prov-xyz",
     country: "FR",
   });
-  s.numbers.push(full);
-
-  await store.save();
+  await legeNummernAn(db, { numbers: [full] });
   const r = await reopen(db);
-  const rs = r.load();
 
   assert.deepEqual(
-    rs.numbers.find((n) => n.id === "num_b_full"),
+    (await r.nummernbildVon(TENANT_B)).numbers.find((n) => n.id === "num_b_full"),
     full,
     "volle Lifecycle-Spalten (provider_number_id/country) round-trippen",
   );
 });
 
 test("number: monthly_cost_cents round-trippt (Provider-Preis, P4)", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.numbers.push(
-    makeNumberRow({ id: "num_b_cost", e164: "+49999000555", monthlyCostCents: 92 }),
-  );
+  const { db } = await makePgTestStore();
+  await legeNummernAn(db, { numbers: [makeNumberRow({ id: "num_b_cost", e164: "+49999000555", monthlyCostCents: 92 })] });
+  const { numbers } = await (await reopen(db)).nummernbildVon(TENANT_B);
 
-  await store.save();
-  const rs = (await reopen(db)).load();
-
-  assert.equal(rs.numbers.find((n) => n.id === "num_b_cost").monthlyCostCents, 92);
+  assert.equal(numbers.find((n) => n.id === "num_b_cost").monthlyCostCents, 92);
 });
 
 test("T-PA6-2 provisioning_job: Cross-Tenant own-Filter + volle Spalten round-trippen", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.numbers.push(makeNumberRow({ id: "num_owner", e164: "+49999000333", tenantId: BOOTSTRAP_TENANT_ID }));
-  s.numbers.push(makeNumberRow({ id: "num_b", e164: "+49999000444" }));
+  const { db } = await makePgTestStore();
+  const nummern = [makeNumberRow({ id: "num_owner", e164: "+49999000333", tenantId: BOOTSTRAP_TENANT_ID }), makeNumberRow({ id: "num_b", e164: "+49999000444" })];
 
   const auftrag = ({ id, numberId, tenantId, idempotencyKey }) => ({
     id,
@@ -235,24 +216,21 @@ test("T-PA6-2 provisioning_job: Cross-Tenant own-Filter + volle Spalten round-tr
   });
   const jobOwner = auftrag({ id: "job_owner", numberId: "num_owner", tenantId: BOOTSTRAP_TENANT_ID, idempotencyKey: "idem-o" });
   const jobB = { ...auftrag({ id: "job_b", numberId: "num_b", tenantId: TENANT_B, idempotencyKey: "idem-b" }), status: PROVISIONING_JOB_STATUS.FAILED, attempts: 1, lastError: "boom" };
-  s.provisioningJobs.push(jobOwner, jobB);
-
-  await store.save();
+  await legeNummernAn(db, { numbers: nummern, provisioningJobs: [jobOwner, jobB] });
   const r = await reopen(db);
-  const rs = r.load();
+  const auftraegeB = (await r.nummernbildVon(TENANT_B)).provisioningJobs;
+  const auftraegeOwner = (await r.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs;
 
   assert.deepEqual(
-    rs.provisioningJobs.filter((j) => j.tenantId === TENANT_B).map((j) => j.id),
+    auftraegeB.map((j) => j.id),
     [jobB.id],
   );
   assert.ok(
-    rs.provisioningJobs
-      .filter((j) => j.tenantId === BOOTSTRAP_TENANT_ID)
-      .every((j) => j.id !== jobB.id),
+    auftraegeOwner.every((j) => j.id !== jobB.id),
     "kein B-Job unter Owner-tenantId",
   );
 
-  const rehydrated = rs.provisioningJobs.find((j) => j.id === jobB.id);
+  const rehydrated = auftraegeB.find((j) => j.id === jobB.id);
   assert.equal(rehydrated.status, PROVISIONING_JOB_STATUS.FAILED);
   assert.equal(rehydrated.attempts, 1);
   assert.equal(rehydrated.lastError, "boom");

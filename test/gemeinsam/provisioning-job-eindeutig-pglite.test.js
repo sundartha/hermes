@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { legeMandantAn, makePgTestStore } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn, makePgTestStore } = await import("../pg-helpers.js");
+const { speicherBereiche } = await import("../../src/store.js");
 const { store, db } = await makePgTestStore();
 
 const MANDANT_A = "t_job_a";
@@ -58,9 +59,7 @@ const bestand = async () => {
   return rows;
 };
 
-test("Dieselbe Spur ueber den Speicher erneut speichern aendert den Status und bleibt eine Zeile", async () => {
-  await store.ensureTenant(MANDANT_A);
-  const zustand = store.load();
+test("Dieselbe Spur ueber den Speicher erneut schreiben aendert den Status und bleibt eine Zeile", async () => {
   const spur = {
     id: "j_update",
     numberId: "n_job_a",
@@ -72,12 +71,9 @@ test("Dieselbe Spur ueber den Speicher erneut speichern aendert den Status und b
     lastError: null,
     createdAt: "2026-01-01T00:00:00.000Z",
   };
-  zustand.numbers.push({ id: "n_job_a", tenantId: MANDANT_A, e164: null, status: "provisioning" });
-  zustand.provisioningJobs.push(spur);
-  await store.save();
+  await legeNummernAn(db, { provisioningJobs: [spur] });
   assert.deepEqual(await zeilen(MANDANT_A, "order_update"), [{ id: spur.id, status: "queued" }]);
-  spur.status = "done";
-  await store.save();
+  await speicherBereiche(store).nummernkauf.auftragMarkieren({ tenantId: MANDANT_A, jobId: spur.id, status: "done" });
   assert.deepEqual(await zeilen(MANDANT_A, "order_update"), [{ id: spur.id, status: "done" }]);
 });
 

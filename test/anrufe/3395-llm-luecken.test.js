@@ -73,16 +73,6 @@ const ok = (message, extra = {}) => ({
   text: async () => "",
 });
 const roh = { model: MODEL, system: "S", messages: [] };
-const sinkMitText = () => {
-  const gepusht = [];
-  let starts = 0;
-  return {
-    gepusht,
-    starts: () => starts,
-    pushText: (t) => gepusht.push(t),
-    toolUseStarted: () => starts++,
-  };
-};
 
 test("3395-5: DeepSeek - Adresse, Methode und Kopfzeilen; Standard-Basis und eigene Basis", async () => {
   const standard = sendet(ok({ content: "a" }));
@@ -197,73 +187,8 @@ test("3395-8: DeepSeek - Fehlerantwort - Text gekuerzt auf 200 Zeichen, ohne Anb
     await fehler({ ok: false, status: 500, text: () => Promise.reject(new Error("abgebrochen")) }),
     "DeepSeek-Adapter: HTTP 500",
   );
-  const stream = await sendet({ ok: false, status: 429, text: async () => "{}" })
-    .provider.completeStream(roh, { pushText() {}, toolUseStarted() {} })
+  const zuVieleAnfragen = await sendet({ ok: false, status: 429, text: async () => "{}" })
+    .provider.complete(roh)
     .catch((e) => e);
-  assert.equal(stream.status, 429);
-});
-
-function bytesAntwort(stuecke) {
-  let i = 0;
-  return {
-    ok: true,
-    status: 200,
-    body: {
-      getReader: () => ({
-        read: async () =>
-          i < stuecke.length
-            ? { value: stuecke[i++], done: false }
-            : { value: undefined, done: true },
-      }),
-    },
-  };
-}
-
-const kodiert = (text) => new TextEncoder().encode(text);
-const chunk = (delta, finish) =>
-  `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish }] })}`;
-
-test("3395-9: DeepSeek-Strom - letztes Ereignis ohne Trenner, kaputtes JSON, fremde Zeilen, leere Deltas, mehrere data-Zeilen und Umlaut ueber Chunk-Grenze", async () => {
-  const umlaut = kodiert(
-    "data: " + JSON.stringify({ choices: [{ delta: { content: "Grüße" } }] }) + "\n\n",
-  );
-  const schnitt = umlaut.indexOf(0xc3) + 1;
-  const stuecke = [
-    umlaut.slice(0, schnitt),
-    umlaut.slice(schnitt),
-    kodiert(`: kommentar\nevent: x\n${chunk({ content: "" })}\n\ndata: {kaputt\n\n`),
-    kodiert(
-      `data:${JSON.stringify({ choices: [{ delta: { content: " A" } }] })}\ndata: ${JSON.stringify({ choices: [{ delta: { content: "B" } }] })}\n\n`,
-    ),
-    kodiert(`${chunk({ content: "!" }, "stop")}`),
-  ];
-  const sink = sinkMitText();
-  const turn = await sendet(bytesAntwort(stuecke)).provider.completeStream(roh, sink);
-  assert.deepEqual(sink.gepusht, ["Grüße", " A", "B", "!"]);
-  assert.equal(turn.text, "Grüße AB!");
-  assert.equal(turn.stopReason, "stop");
-  assert.equal(sink.starts(), 0);
-});
-
-test("3395-10: DeepSeek-Strom - Werkzeugaufrufe nach index sortiert, Verbrauch aus dem Ereignis, nur Leerraum am Ende erzeugt kein Ereignis", async () => {
-  const text =
-    [
-      chunk({ tool_calls: [{ index: 1, id: "b", function: { name: "zwei", arguments: "{}" } }] }),
-      chunk({ tool_calls: [{ index: 0, id: "a", function: { name: "eins", arguments: "{}" } }] }),
-      `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 10, prompt_cache_hit_tokens: 4, prompt_cache_miss_tokens: 6, completion_tokens: 2 } })}`,
-      "data: [DONE]",
-    ].join("\n\n") + "\n\n  \n";
-  const sink = sinkMitText();
-  const turn = await sendet(bytesAntwort([kodiert(text)])).provider.completeStream(roh, sink);
-  assert.deepEqual(
-    turn.toolCalls.map((c) => c.name),
-    ["eins", "zwei"],
-  );
-  assert.equal(sink.starts(), 2);
-  assert.deepEqual(
-    [turn.usage.inputUncachedTokens, turn.usage.inputCacheReadTokens, turn.usage.outputTokens],
-    [6, 4, 2],
-  );
-  assert.equal(turn.usage.estimated, false);
-  assert.deepEqual(turn.text, "");
+  assert.equal(zuVieleAnfragen.status, 429);
 });

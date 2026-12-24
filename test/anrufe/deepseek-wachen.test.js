@@ -113,14 +113,3 @@ test("deepseek-wachen: messages ohne Wert scheitert lokal, ohne dass eine Anfrag
     assert.equal(seen.length, 0);
   });
 });
-
-test("deepseek-wachen: Stream-Antwort ohne Rumpf scheitert mit TypeError statt mit einem Zugriffsfehler", async () => {
-  const response = { ok: true, status: 200, body: null, text: async () => "" };
-  await mitDeepseek(response, async (provider) => {
-    const sink = { pushText: () => {}, toolUseStarted: () => {} };
-    await assert.rejects(
-      provider.completeStream({ model: MODEL, messages: [{ role: "user", content: "x" }] }, sink),
-      { name: "TypeError", message: "DeepSeek-Adapter: Antwort ohne Stream" },
-    );
-  });
-});

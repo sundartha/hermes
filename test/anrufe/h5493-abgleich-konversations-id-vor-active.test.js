@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
@@ -7,6 +6,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_h5493_kunde";
@@ -115,7 +115,7 @@ const anbieter = (anfragen) => async (url, init) => {
 
 const gespraech = () => ({
   conversation_initiation_client_data: {
-    dynamic_variables: { callee: ZIEL, tenant_token: createHmac("sha256", GEHEIMNIS).update(`v1:${MANDANT}`).digest("hex") },
+    dynamic_variables: { callee: ZIEL, tenant_token: mandantenTokenFuer({ geheimnis: GEHEIMNIS, mandant: MANDANT }) },
   },
 });
 

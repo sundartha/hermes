@@ -113,7 +113,7 @@ async function rechteVorbereiten(db, { zusatzRollen, appRolleDatenbankAnlegen, a
   return anweisungen.join("\n");
 }
 
-async function datenbankOhneSonderrechte(storeHolen, rechte) {
+export async function datenbankOhneSonderrechte(storeHolen, rechte) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
   await db.exec(`CREATE ROLE kv2_app NOSUPERUSER NOBYPASSRLS;
@@ -128,20 +128,24 @@ export const laufClients = [];
 let ohneStartanrufAktiv = false;
 let vorspannAktiv = false;
 
-async function nummerOhneAnrufAnlegen(store) {
-  const state = store.load();
-  state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: state.tenants[0].id, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
-  store.save();
-  await store.drainFlushes();
+async function nummerAnlegen(db, nummer) {
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
+}
+
+const startnummer = (tenantId) => ({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
+
+async function nummerOhneAnrufAnlegen(store, db) {
+  const [ersterMandant] = store.load().tenants;
+  await nummerAnlegen(db, startnummer(ersterMandant.id));
 }
 
 function vorMinutenIso(nowMs, minuten) {
   return new Date(nowMs - minuten * MS_JE_MINUTE).toISOString();
 }
 
-async function unbelegtenAnrufAnlegen(store) {
-  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store);
-  const state = store.load();
+async function unbelegtenAnrufAnlegen(store, db) {
+  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store, db);
   const nowMs = Date.now();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   call.status = "completed";
@@ -149,8 +153,7 @@ async function unbelegtenAnrufAnlegen(store) {
   call.endedAt = vorMinutenIso(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN);
   call.callControlId = "cc_1";
   await store.persistCall(call.id);
-  state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: call.tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
-  store.save();
+  await nummerAnlegen(db, startnummer(call.tenantId));
   await store.markBilled(call.id);
   await store.drainFlushes();
 }
@@ -405,7 +408,7 @@ async function hermesAufbauen({
   kennzahlenAufbauen(db, { clientBruecke, ...kennzahlenOptionen });
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
   store = await import("../../src/store.js").then(oeffneSpeicherAn);
-  await unbelegtenAnrufAnlegen(store);
+  await unbelegtenAnrufAnlegen(store, db);
   server = await serverImportieren();
   const basis = `http://127.0.0.1:${server.address().port}`;
 
@@ -441,8 +444,9 @@ async function hermesAufbauen({
     );
     Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingent });
     await store.setProfile(tenantId, { ...planProfileFor("starter") });
-    if (!state.numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
-      state.numbers.push({ id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
+    const { numbers } = await store.nummernbildVon(tenantId);
+    if (!numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
+      await nummerAnlegen(db, { id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
     store.save();
     await store.setKycLevel(tenantId, "card");
     await store.drainFlushes();

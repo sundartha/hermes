@@ -10,7 +10,7 @@ Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller f
 npm run ersatz
 ```
 
-Als Render-Dienst: Größe Starter, Startbefehl `npm run ersatz`.
+Als Render-Dienst: Größe Standard (2 GB), Startbefehl `npm run ersatz`. Der Ersatz hält den Bestand im Arbeitsspeicher, und bei der größten Stufe (`scripts/last/bestand-stufen.mjs`) passt er nicht in Starter. Die Heap-Grenze steht im Skript `ersatz` in `package.json`, damit sie nicht von der Vorgabe von Node abhängt.
 
 ## Werte der Gruppe `staging-last`
 
@@ -74,6 +74,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
 - Am Ersatz `ERSATZ_GESPRAECH_MS` höchstens `GESPRAECH_MS_HOECHSTENS` (Quelle: `scripts/last/bestand-stufen.mjs`); sonst bricht das Anlegen mit `gespraech_zu_lang` ab. Vor einem Lauf A–C wieder den Standard setzen (Quelle: `scripts/ersatz/einstellungen.mjs`, `server.mjs`).
 - In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`), `MAX_CALLS_PER_HOUR` (Quelle: `src/konfiguration/rohwerte-safety.ts`) mindestens die Anrufe je Kunde, `MINUTEN_STARTER` für diese Anrufe, und die Drosseln `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` passend zur Gleichzeitigkeit `GLEICHZEITIG` (Quelle: `scripts/last/bestand-stufen.mjs`).
+- In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt (`bestand_unvollstaendig`).
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden weder 0 noch die Kundenzahl der vorigen Stufe ist (`bestand_passt_nicht`), ein vorhandener Testkunde keinen Anruf hat (`bestand_unvollstaendig`) oder die Datenbank die Größengrenze erreicht hat. Auf dem Bestand der vorigen Stufe legt es nur die fehlenden Kunden an. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.

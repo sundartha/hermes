@@ -4,7 +4,6 @@ import express from "express";
 
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -56,6 +55,7 @@ const NACHLAUF_LOG = "[el-inbound] nachlauf gestartet";
 const NACHLAUF_LOG_MUSTER = /\[el-inbound\] nachlauf gestartet/;
 const EINMAL = 1;
 const ZWEIMAL = 2;
+const ERGEBNISABRUFE_BEIM_BEENDEN = 3;
 
 function seedBudgetInboundCall(state, { answeredVorS }) {
   const call = ops.createCall(state, {
@@ -290,7 +290,7 @@ test("IEL-B5-4: awaitAndPersistInboundElResult wartet begrenzt, persistiert ohne
   const nieFertig = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const dauerLaeufer = makeAnbieter(laeuftNoch);
   await withFetch(dauerLaeufer.fetch, () => harness.el.awaitAndPersistInboundElResult(nieFertig.id));
-  assert.equal(dauerLaeufer.gets, EL_TERMINATION_RESULT_ATTEMPTS);
+  assert.equal(dauerLaeufer.gets, ERGEBNISABRUFE_BEIM_BEENDEN);
   assert.equal(nieFertig.transcript.length, 0);
 
   const wartend = seedWartenderInboundCall(state);

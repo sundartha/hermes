@@ -5,8 +5,6 @@ import {
   registerTenant,
   setKycLevel,
   kycReached,
-  seedBootstrapKyc,
-  tenantActiveSubscriber,
 } from "../../src/store/state-ops.js";
 import { KYC_LEVEL, KYC_OUTBOUND_MIN, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -63,35 +61,3 @@ test("setKycLevel ist idempotent-set (eine kycLevel-Eigenschaft, kein Duplikat)"
   assert.equal(s.tenants.find((t) => t.id === A).kycLevel, KYC_LEVEL.CARD);
 });
 
-test("seedBootstrapKyc: frischer Owner -> id_verified, zweiter Lauf No-Op (idempotent)", () => {
-  const s = makeDefaultState();
-  assert.equal(seedBootstrapKyc(s, BOOTSTRAP_TENANT_ID), true, "erste Heilung mutiert");
-  assert.equal(s.tenants[0].kycLevel, KYC_LEVEL.ID_VERIFIED, "auf id_verified geseedet");
-  assert.equal(seedBootstrapKyc(s, BOOTSTRAP_TENANT_ID), false, "zweiter Lauf = No-Op");
-  assert.equal(s.tenants[0].kycLevel, KYC_LEVEL.ID_VERIFIED, "Wert unveraendert");
-});
-
-test("seedBootstrapKyc: gesetzter Wert gewinnt (kein Override)", () => {
-  const s = makeDefaultState();
-  setKycLevel(s, BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD);
-  assert.equal(seedBootstrapKyc(s, BOOTSTRAP_TENANT_ID), false, "schon gesetzt -> kein Seed");
-  assert.equal(s.tenants[0].kycLevel, KYC_LEVEL.CARD, "card bleibt (nicht ueberschrieben)");
-});
-
-test("seedBootstrapKyc: fehlender Tenant -> false (kein Throw)", () => {
-  const s = { tenants: [] };
-  assert.equal(seedBootstrapKyc(s, BOOTSTRAP_TENANT_ID), false, "kein Tenant -> No-Op statt Throw");
-});
-
-test("seedBootstrapKyc: heilt BEIDE Praedikate (kycReached + tenantActiveSubscriber)", () => {
-  const s = makeDefaultState();
-  assert.equal(kycReached(s, BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN), false, "vorher: fail-closed");
-  assert.equal(tenantActiveSubscriber(s, BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN), false, "vorher kein Sub");
-  seedBootstrapKyc(s, BOOTSTRAP_TENANT_ID);
-  assert.equal(kycReached(s, BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN), true, "nachher: passiert KYC-Gate");
-  assert.equal(
-    tenantActiveSubscriber(s, BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN),
-    true,
-    "nachher: gilt als Subscriber (Allowlist-Pfad-2)",
-  );
-});

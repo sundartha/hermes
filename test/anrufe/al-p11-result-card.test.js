@@ -64,7 +64,9 @@ const CALL_ID = "call_al_p11";
 const INBOUND_ID = "call_al_p11_inbound";
 const ZITAT_ANRUF = "call_al_p11_zitat";
 const UNLESBAR_ANRUF = "call_al_p11_unlesbar";
+const UNLESBAR_ID = UNLESBAR_ANRUF;
 const ANBIETER_TEXT_ANRUF = "call_al_p11_anbieter_text";
+const UMHUELLT_ID = "call_al_p11_umhuellt";
 const OWNER = "Jonas Beispiel";
 const GOAL = "Termin fuer eine Beratung vereinbaren";
 const TRANSCRIPT = [
@@ -90,7 +92,7 @@ function anthropicMessage(decision) {
     type: "message",
     role: "assistant",
     model: "claude-haiku-4-5",
-    content: [{ type: "text", text: JSON.stringify(decision) }],
+    content: [{ type: "text", text: typeof decision === "string" ? decision : JSON.stringify(decision) }],
     stop_reason: "end_turn",
     stop_sequence: null,
     usage: { input_tokens: 20, output_tokens: 30 },
@@ -99,6 +101,7 @@ function anthropicMessage(decision) {
 
 let server;
 let lastRequest = null;
+let anfragenAnDenAnbieter = 0;
 let mockDecision = MOCK_DECISION_WITH_CARD;
 let summarizeCall, store, configModule;
 
@@ -107,6 +110,7 @@ server = http.createServer((req, res) => {
   req.on("data", (d) => (body += d));
   req.on("end", () => {
     lastRequest = JSON.parse(body);
+    anfragenAnDenAnbieter += 1;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(anthropicMessage(mockDecision)));
   });
@@ -123,7 +127,7 @@ await saeeBestand(
   seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     calls: [
-      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, ANBIETER_TEXT_ANRUF].map((id) =>
+      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
         seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
       ),
       seedCall({ id: "call_json_migration" }),
@@ -132,7 +136,7 @@ await saeeBestand(
   }),
 );
 await speicher.zustandNachladen();
-for (const callId of [CALL_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
+for (const callId of [CALL_ID, UMHUELLT_ID, UNLESBAR_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
 configModule = await import("../../src/config.ts");
 store = speicher;
 ({ summarizeCall } = await import("../../src/claude.js"));
@@ -408,6 +412,31 @@ test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den A
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
   assert.equal((await store.leseCall(UNLESBAR_ANRUF)).summary, null);
+});
+
+test("unlesbare Modellantwort: am Anruf entsteht keine Aufgabe", async () => {
+  mockDecision = ABGESCHNITTEN;
+  await summarizeCall(await store.leseCall(UNLESBAR_ID));
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.deepEqual(await store.callActionItems(UNLESBAR_ID), []);
+});
+
+test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufgabe werden trotzdem gespeichert", async () => {
+  const antwort = JSON.stringify({ summary: "Umhuellt.", actionItems: ["Unterlagen mitbringen"] });
+  mockDecision = `Hier ist die Auswertung:\n\`\`\`json\n${antwort}\n\`\`\`\nIch hoffe, das hilft.`;
+  const call = await store.leseCall(UMHUELLT_ID);
+  call.summary = null;
+  await summarizeCall(call);
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.equal((await store.leseCall(UMHUELLT_ID)).summary, "Umhuellt.");
+  assert.deepEqual((await store.callActionItems(UMHUELLT_ID)).map((aufgabe) => aufgabe.text), ["Unterlagen mitbringen"]);
+});
+
+test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den Anbieter", async () => {
+  const call = await store.leseCall(CALL_ID);
+  const anfragenVorher = anfragenAnDenAnbieter;
+  assert.equal(await summarizeCall({ ...call, transcript: [] }), null);
+  assert.equal(anfragenAnDenAnbieter, anfragenVorher);
 });
 
 test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {

@@ -5,6 +5,7 @@ import { makeOutageWatch, runPlatformHoldEscalationSweep, runOutageRecoverySweep
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
+import { legeNummernAn } from "../pg-helpers.js";
 
 const SCHWELLE_MS = 86400000;
 const ZWEI_MELDUNGEN = 2;
@@ -87,18 +88,6 @@ function seedMehrere(nummern) {
   };
 }
 
-const MANDANT_SQL = "INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING";
-const NUMMER_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id)
-  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`;
-
-async function nummernInDatenbank(db, nummern) {
-  for (const nummer of nummern) {
-    await db.query("SELECT set_config('app.current_tenant', $1, false)", [nummer.tenantId]);
-    await db.query(MANDANT_SQL, [nummer.tenantId]);
-    await db.query(NUMMER_SQL, [nummer.id, nummer.tenantId, nummer.e164, nummer.provider, nummer.status, nummer.providerNumberId]);
-  }
-}
-
 const MANDANT_MIT_RUECKGABE_SQL = `INSERT INTO tenant (id, status, number_release_pending, suspended_at)
   VALUES ($1, 'active', $2, $3) ON CONFLICT (id) DO NOTHING`;
 
@@ -109,11 +98,11 @@ async function mandantenInDatenbank(db, mandanten) {
   }
 }
 
-async function makeStore(state, { db, nummernInKopie = [] } = {}) {
+async function makeStore(state, { db } = {}) {
   const { calls, numbers, ...rest } = state;
-  const speicher = await ausfallSpeicher({ calls, zustand: { ...rest, numbers: nummernInKopie }, db });
+  const speicher = await ausfallSpeicher({ calls, zustand: rest, db });
   await mandantenInDatenbank(speicher.db, rest.tenants ?? []);
-  await nummernInDatenbank(speicher.db, numbers);
+  await legeNummernAn(speicher.db, { numbers });
   return Object.assign(speicher.store, { marken: speicher.marken, db: speicher.db });
 }
 
@@ -220,6 +209,7 @@ test("C8 (d) Neustart zwischen den Sweeps -> immer noch KEIN zweiter Befund (Mar
 
   const stateNachNeustart = JSON.parse(JSON.stringify(stateVorNeustart));
   delete stateNachNeustart.platformNumberUse;
+  delete stateNachNeustart.numbers;
   const storeNachNeustart = await makeStore(stateNachNeustart, { db: storeVorNeustart.db });
   const spiesNachNeustart = makeSpies();
   await runPlatformHoldEscalationSweep({
@@ -414,23 +404,19 @@ test("HOLD-Eskalation: zwei ueberlappende Laeufe derselben Wache melden dieselbe
   assert.deepEqual(zugestellt, [`hold:${NUMBER_HOLD_REASON.PLATFORM_IN_USE}:n1`], "waehrend der erste Lauf zustellt, meldet der zweite Lauf derselben Wache die Nummer nicht noch einmal");
 });
 
-test("HOLD-Eskalation liest frisch: die gehaltene Nummer steht nur in der Datenbank, nicht in der Kopie der meldenden Instanz -> genau ein Befund", async () => {
+test("HOLD-Eskalation liest frisch: die gehaltene Nummer steht in der Datenbank -> genau ein Befund", async () => {
   const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
   const store = await makeStore(state);
-  assert.deepEqual(store.load().numbers, [], "Vorbedingung: die meldende Instanz kennt die Nummer nicht aus ihrer Kopie");
   const spies = makeSpies();
   await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
   assert.deepEqual(spies.auditCalls.map((eintrag) => eintrag.action), ["platform_hold_escalation"], "die Nummer aus der Datenbank wird eskaliert");
   assert.deepEqual(spies.vorfaelle.map((vorfall) => vorfall.id), [`hold:${NUMBER_HOLD_REASON.PLATFORM_IN_USE}:n1`]);
 });
 
-test("HOLD-Eskalation liest frisch: in der Kopie noch active, in der Datenbank schon released -> KEIN Befund", async () => {
+test("HOLD-Eskalation liest frisch: in der Datenbank schon released -> KEIN Befund", async () => {
   const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
   const [veraltet] = state.numbers;
-  const store = await makeStore(
-    { ...state, numbers: [{ ...veraltet, status: NUMBER_STATUS.RELEASED, e164: null }] },
-    { nummernInKopie: [veraltet] },
-  );
+  const store = await makeStore({ ...state, numbers: [{ ...veraltet, status: NUMBER_STATUS.RELEASED, e164: null }] });
   const spies = makeSpies();
   await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
   assert.deepEqual(spies.auditCalls, [], "eine in der Datenbank freigegebene Nummer wird nicht nach der veralteten Kopie eskaliert");
@@ -442,13 +428,13 @@ test("HOLD-Eskalation liest frisch: sind die Nummern in der Datenbank nicht lesb
   const zeilen = [];
   t.mock.method(console, "error", (...teile) => zeilen.push(teile));
   const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const store = await makeStore(state, { nummernInKopie: state.numbers });
+  const store = await makeStore(state);
   store.alleNummern = async () => {
     throw new Error("nummern nicht lesbar");
   };
   const spies = makeSpies();
   await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.deepEqual(spies.auditCalls, [], "ohne lesbaren Stand der Datenbank keine Eskalation nach der Kopie");
+  assert.deepEqual(spies.auditCalls, [], "ohne lesbaren Stand der Datenbank keine Eskalation");
   assert.deepEqual(spies.vorfaelle, []);
   assert.deepEqual(zeilen, [["[outage] HOLD-Eskalation fehlgeschlagen:", "nummern nicht lesbar"]]);
 });

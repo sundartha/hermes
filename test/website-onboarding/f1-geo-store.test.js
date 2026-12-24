@@ -20,9 +20,10 @@ async function reopen(db) {
 
 let makePgStore;
 let makePgTestStore;
+let legeNummernAn;
 let defaultSettings;
 before(async () => {
-  [{ makePgStore }, { makePgTestStore }, { defaultSettings }] = await Promise.all([
+  [{ makePgStore }, { makePgTestStore, legeNummernAn }, { defaultSettings }] = await Promise.all([
     import("../../src/store/pg.js"),
     import("../pg-helpers.js"),
     import("../../src/store.js"),
@@ -112,22 +113,23 @@ test("setTenantGeo: Owner ohne Geo-Patch bleibt unveraendert (kein leeres Feld)"
   assert.deepEqual(await geoVon(store, BOOTSTRAP_TENANT_ID), vorher, "leerer Patch aendert nichts");
 });
 
-test("pg: Number-Geo (country) ueberlebt Flush + Re-Hydrierung", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  s.numbers.push({
-    id: "num_fr",
-    e164: "+33999000111",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: null,
-    country: "FR",
-    language: "fr",
+test("pg: Number-Geo (country) ueberlebt Speichern + Neuoeffnen", async () => {
+  const { db } = await makePgTestStore();
+  await legeNummernAn(db, {
+    numbers: [
+      {
+        id: "num_fr",
+        e164: "+33999000111",
+        tenantId: BOOTSTRAP_TENANT_ID,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: null,
+        country: "FR",
+      },
+    ],
   });
-  await store.save();
   const reopened = await reopen(db);
-  const num = reopened.load().numbers.find((n) => n.id === "num_fr");
+  const num = (await reopened.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers.find((n) => n.id === "num_fr");
   assert.equal(num.country, "FR");
   assert.equal("language" in num, false);
 });
@@ -139,7 +141,7 @@ test("pg: Bestands-Nummer ohne country/language (pre-migration) hydriert zu null
     ["num_legacy", BOOTSTRAP_TENANT_ID, "+15005550006"],
   );
   const reopened = await reopen(db);
-  const num = reopened.load().numbers.find((n) => n.id === "num_legacy");
+  const num = (await reopened.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers.find((n) => n.id === "num_legacy");
   assert.equal(num.country, null, "fehlendes country -> null (kein undefined-Drift)");
   assert.equal("language" in num, false);
 });
@@ -242,7 +244,7 @@ test("pg: Owner ohne Geo behaelt KEIN country- oder Sprachfeld nach Re-Hydrierun
   const reopened = await reopen(db);
   const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
   assert.equal("country" in owner, false, "kein country-Feld am frischen Owner");
-  assert.deepEqual(Object.keys(owner).sort(), ["id", "kycLevel", "status"], "kein Sprachfeld am frischen Owner");
+  assert.deepEqual(Object.keys(owner).sort(), ["id", "status"], "kein Sprachfeld am frischen Owner");
 });
 
 test("pg: frische settings tragen kein language", async () => {

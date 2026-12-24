@@ -14,7 +14,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
@@ -59,8 +59,8 @@ const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc
   VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card')`;
 
 async function anrufAnlegen({ speicher, db }, { angenommen, beendet }) {
-  speicher.load().numbers.push({ id: "num_sprachminute", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
-  speicher.save();
+  const nummer = { id: "num_sprachminute", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   const call = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT, provider: "telnyx" });
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);

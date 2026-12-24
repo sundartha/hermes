@@ -123,6 +123,16 @@ export async function starteErsatz(t, umgebung = {}) {
   };
 }
 
+const GLEICHZEITIGE_ANFRAGEN = 50;
+
+export async function legeVieleAn(anzahl, legeAn) {
+  let naechste = 0;
+  const arbeite = async () => {
+    while (naechste < anzahl) await legeAn(naechste++);
+  };
+  await Promise.all(Array.from({ length: GLEICHZEITIGE_ANFRAGEN }, arbeite));
+}
+
 const HTTP_OK = 200;
 const WAHL_PFAD = "/v2/calls";
 const BINDUNGS_KOPF = "X-Hermes-Call-Binding";

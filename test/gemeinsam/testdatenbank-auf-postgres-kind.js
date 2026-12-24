@@ -1,10 +1,14 @@
 import { mock } from "node:test";
 
-import { aufraeumenVormerken, neuePglite, pgliteSocketServer, vorlage } from "../pglite-helfer.js";
+import { aufraeumenVormerken, datenbankAdresse, neuePglite, pgliteSocketServer, vorlage } from "../pglite-helfer.js";
+import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbankMitRolle } from "./test-rolle.js";
 
 const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
 const VORLAGENDATENBANK = /hermes_\w+/;
 const offene = [];
+const nachDemTest = [];
+const TESTKONTEXT = { after: (aufgabe) => nachDemTest.push(aufgabe), diagnostic: () => undefined, skip: () => undefined };
 
 const VERGLEICHSABFRAGEN = [
   "SELECT 1::int4 AS i4, 5::int8 AS i8, 9007199254740993::int8 AS gross, 1.50::numeric AS num, 2.5::float8 AS f8",
@@ -190,7 +194,18 @@ async function kopierenVerweigert(db, { weg }) {
   return { transaktion, geschrieben: await zeilen(db), sperre, nochGehalten: rows[0].gehalten };
 }
 
+const datenbankIn = ({ adresse }) => new URL(adresse).pathname.slice(1);
+
 const AUFTRAEGE = {
+  async echteDatenbank() {
+    const db = await echteDatenbank(TESTKONTEXT);
+    await db.verbinden();
+    return { datenbank: datenbankIn(db) };
+  },
+  async echteDatenbankMitRolle() {
+    const db = await echteDatenbankMitRolle(TESTKONTEXT);
+    return { datenbank: datenbankIn(db), rolle: db.rolle };
+  },
   kopieren: (angaben) => kopieren(offene.at(-1), angaben),
   kopierenVerweigert: (angaben) => kopierenVerweigert(offene.at(-1), angaben),
   abbild: async () => new Uint8Array(await (await offene.at(-1).dumpDataDir("none")).arrayBuffer()),
@@ -219,12 +234,18 @@ const AUFTRAEGE = {
     const db = offene.at(-1);
     return [await meldungVon(() => db.exec(befehl)), await meldungVon(() => db.transaction((transaktion) => transaktion.query(befehl)))];
   },
+  async adresseFuerAndereProzesse() {
+    const { adresse, schliessen } = await datenbankAdresse(offene.at(-1));
+    await schliessen();
+    return adresse;
+  },
   async ohnePostgres() {
     const db = offene.at(-1);
     return meldungVon(() => pgliteSocketServer(db));
   },
   async beenden() {
     await Promise.all(offene.map((db) => db.close()));
+    for (const aufgabe of nachDemTest) await aufgabe();
   },
 };
 

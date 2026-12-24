@@ -28,10 +28,9 @@ Object.assign(process.env, BASE_ENV, {
 const pglite = await neuePglite();
 const db = { query: (text, params) => pglite.query(text, params), exec: (sql) => pglite.exec(sql) };
 poolAufPglite(db);
-const { BOOTSTRAP_TENANT_ID, makePgStore, warteBis } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, warteBis } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().numbers.push({ id: "num_reattach", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
 store.load().tenants.push({
   id: KUNDE,
   status: "active",
@@ -42,6 +41,7 @@ store.load().tenants.push({
 });
 store.save();
 await store.drainFlushes();
+await legeNummernAn(db, { numbers: [{ id: "num_reattach", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null }] });
 
 const server = await serverImportieren();
 after(() => {

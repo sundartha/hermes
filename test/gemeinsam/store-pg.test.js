@@ -4,17 +4,16 @@ import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
-import { defaultSettings, demoCalendar } from "../../src/store.js";
+import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store.js";
 import { PROVIDER, GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import {
-  transitionNumber,
   registerTenant,
   requestNumber,
 } from "../../src/store/state-ops.js";
-import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 async function profilMandanten(db) {
@@ -355,30 +354,18 @@ test("numberRecordByE164: number ueberlebt Re-Hydrierung, unbekannte To -> null"
   );
 });
 
-test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-Hydrierung; nur active routet", async () => {
+test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Re-Hydrierung; nur active routet", async () => {
   {
     const { store, db } = await makePgTestStore();
-    const s = store.load();
-    s.numbers.push({
-      id: "num_req",
-      e164: null,
-      tenantId: BOOTSTRAP_TENANT_ID,
-      provider: PROVIDER.TELNYX,
-      status: "provisioning",
-      providerNumberId: null,
+    await legeNummernAn(db, {
+      numbers: [
+        { id: "num_req", e164: null, tenantId: BOOTSTRAP_TENANT_ID, provider: PROVIDER.TELNYX, status: "provisioning", providerNumberId: null },
+        { id: "num_act", e164: "+4915700000001", tenantId: BOOTSTRAP_TENANT_ID, provider: PROVIDER.TELNYX, status: "active", providerNumberId: "ext_1" },
+      ],
     });
-    s.numbers.push({
-      id: "num_act",
-      e164: "+4915700000001",
-      tenantId: BOOTSTRAP_TENANT_ID,
-      provider: PROVIDER.TELNYX,
-      status: "active",
-      providerNumberId: "ext_1",
-    });
-    await store.save();
 
     const r1 = await reopen(db);
-    const nums = r1.load().numbers;
+    const nums = (await r1.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers;
     const req = nums.find((n) => n.id === "num_req");
     const act = nums.find((n) => n.id === "num_act");
     assert.equal(req.status, "provisioning");
@@ -387,10 +374,9 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
     assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
-    transitionNumber({ ...r1.load(), platformNumberUse: await r1.plattformBindungenLesen() }, "num_act", NUMBER_STATUS.RELEASED);
-    await r1.save();
+    await speicherBereiche(store).nummern.nummerFreigeben(act);
     const r2 = await reopen(db);
-    assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");
+    assert.equal((await r2.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers.find((n) => n.id === "num_act").status, NUMBER_STATUS.RELEASED);
     assert.equal(
       (await r2.numberRecordByE164("+4915700000001"))?.tenantId ?? null,
       null,
@@ -403,7 +389,7 @@ test("numberProvisionSkipReason/-At ueberleben store.save() + Re-Hydrierung (Fix
   const { store, runner } = await makePgTestStore();
   const s = store.load();
   registerTenant(s, "t_cap_skip", {});
-  const r = requestNumber(s, {
+  const r = requestNumber({ ...(await store.nummernbildVon("t_cap_skip")), tenants: s.tenants }, {
     tenantId: "t_cap_skip",
     maxNumbers: 0,
     maxNumbersPerTenant: 1,
@@ -422,17 +408,8 @@ test("numberProvisionSkipReason/-At ueberleben store.save() + Re-Hydrierung (Fix
   assert.ok(tenant.numberProvisionSkipAt, "Zeitstempel persistiert");
 });
 
-test("provisioning_job ueberlebt Flush+Re-Hydrierung; ein erledigter Auftrag persistiert (P6b2)", async () => {
+test("provisioning_job ueberlebt Re-Hydrierung; ein erledigter Auftrag persistiert (P6b2)", async () => {
   const { store, db } = await makePgTestStore();
-  const s = store.load();
-  s.numbers.push({
-    id: "num_job1",
-    e164: null,
-    tenantId: BOOTSTRAP_TENANT_ID,
-    provider: PROVIDER.TELNYX,
-    status: "provisioning",
-    providerNumberId: null,
-  });
   const job = {
     id: "job_p6b2",
     numberId: "num_job1",
@@ -444,11 +421,13 @@ test("provisioning_job ueberlebt Flush+Re-Hydrierung; ein erledigter Auftrag per
     lastError: null,
     createdAt: "2026-01-01T00:00:00.000Z",
   };
-  s.provisioningJobs.push(job);
-  await store.save();
+  await legeNummernAn(db, {
+    numbers: [{ id: "num_job1", e164: null, tenantId: BOOTSTRAP_TENANT_ID, provider: PROVIDER.TELNYX, status: "provisioning", providerNumberId: null }],
+    provisioningJobs: [job],
+  });
 
   const r1 = await reopen(db);
-  const persisted = r1.load().provisioningJobs.find((j) => j.id === job.id);
+  const persisted = (await r1.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs.find((j) => j.id === job.id);
   assert.ok(persisted, "Job ueberlebt Re-Hydrierung");
   assert.equal(persisted.status, PROVISIONING_JOB_STATUS.QUEUED);
   assert.equal(persisted.idempotencyKey, "provision_num_job1");
@@ -457,10 +436,9 @@ test("provisioning_job ueberlebt Flush+Re-Hydrierung; ein erledigter Auftrag per
   assert.equal(persisted.attempts, 0);
   assert.equal(persisted.lastError, null, "ohne Fehler -> null (kein undefined-Drift)");
 
-  Object.assign(r1.load().provisioningJobs.find((j) => j.id === job.id), { status: PROVISIONING_JOB_STATUS.DONE, attempts: 1 });
-  await r1.save();
+  await speicherBereiche(store).nummernkauf.auftragMarkieren({ tenantId: BOOTSTRAP_TENANT_ID, jobId: job.id, status: PROVISIONING_JOB_STATUS.DONE });
   const r2 = await reopen(db);
-  const after = r2.load().provisioningJobs.find((j) => j.id === job.id);
+  const after = (await r2.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs.find((j) => j.id === job.id);
   assert.equal(after.status, PROVISIONING_JOB_STATUS.DONE, "Endstatus persistiert");
   assert.equal(after.attempts, 1, "attempts hochgezaehlt + persistiert");
 });
@@ -614,11 +592,8 @@ test("ensureTenant: vorhandener Spiegel-Tenant -> NUR status-Refresh (suspended 
   assert.equal(ok, true);
   const t = store.load().tenants.find((x) => x.id === "t_refresh");
   assert.equal(t.status, TENANT_STATUS.ACTIVE, "status auf den DB-Wert nachgezogen");
-  assert.equal(
-    t.stripeCustomerId,
-    "cus_keep",
-    "Spiegel-eigenes Feld nicht geclobbert (refresh ONLY status)",
-  );
+  const { stripe } = await store.aboGelesen("t_refresh");
+  assert.equal(stripe.customerId, "cus_keep", "die Stripe-Kundennummer bleibt in der Zeile");
 });
 
 test("ensureTenant: unbekannte Id -> false, fabriziert keinen Tenant", async () => {

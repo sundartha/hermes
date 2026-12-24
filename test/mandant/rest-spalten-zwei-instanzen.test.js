@@ -86,6 +86,30 @@ async function onboard(speicher, koerper, maxNumbers) {
 
 const gespeichert = async (tenantId) => (await gemeinsam.query(SPALTEN_SQL, [tenantId])).rows[0];
 
+async function mitScheiterndemKaufvermerk(t) {
+  const datenbank = { kaputt: false };
+  const { b, tenant } = await zweiInstanzen((text) => {
+    if (datenbank.kaputt && /^UPDATE tenant SET number_provision_skip_reason/.test(text)) throw new Error("Datenbank weg");
+  });
+  const fehlerausgabe = t.mock.method(console, "error", () => {});
+  const unbehandelt = [];
+  const merken = (grund) => unbehandelt.push(grund);
+  process.on("unhandledRejection", merken);
+  t.after(() => process.off("unhandledRejection", merken));
+  datenbank.kaputt = true;
+
+  async function nurGemeldet() {
+    await b.drainFlushes();
+    await new Promise((weiter) => setImmediate(weiter));
+    assert.deepEqual(unbehandelt, [], "der gescheiterte Kaufvermerk darf den Prozess nicht gefährden");
+    assert.ok(
+      fehlerausgabe.mock.calls.some(({ arguments: teile }) => teile.join(" ").includes("Datenbank weg")),
+      "der gescheiterte Kaufvermerk muss in der Fehlerausgabe stehen",
+    );
+  }
+  return { datenbank, speicher: b, tenant, nurGemeldet };
+}
+
 async function letzteFlushs(...speicher) {
   for (const s of speicher) {
     await s.drainFlushes();
@@ -193,6 +217,7 @@ test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, bekommt der Au
 test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrieben", async () => {
   const abfragen = [];
   const { b, tenant } = await zweiInstanzen((text) => abfragen.push(text));
+  abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, { workosDeletePending: true });
   await b.setCancellationMailPending(tenant, { receivedAt: EINGANG });
@@ -209,7 +234,7 @@ test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unvera
     (text) => abfragen.push(text),
     "number_release_pending = true, cancellation_mail_pending = true",
   );
-  await b.tenantExists(tenant);
+  abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, undefined);
   await b.setCancellationMailPending(tenant, undefined);
@@ -229,6 +254,7 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
     "workos_delete_pending = true, cancellation_mail_received_at = '2026-11-18T10:00:00.000Z'",
   );
   const fehlerausgabe = t.mock.method(console, "error", () => {});
+  abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, {});
   await b.setContractEndCleanupPending(tenant, { unbekannt: true });
@@ -253,4 +279,27 @@ test("Kriterium 1+2: lehnt der Webhook-Nummernkauf aus einem anderen Grund ab, b
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, null);
   assert.equal(zeile.number_provision_skip_at, null);
+});
+
+test("lehnt der Nummernkauf wegen der Plattformgrenze ab und scheitert das Schreiben des Grundes, bleibt die Antwort gleich, der Fehler wird gemeldet und der naechste Anstoss holt den Grund nach", async (t) => {
+  const { datenbank, speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
+  const kaufAnstossen = anstossImProbelauf(speicher, { maxNumbers: 0 });
+
+  assert.deepEqual(await kaufAnstossen(tenant), { ok: false, fehler: GLOBALE_DECKE });
+  await nurGemeldet();
+  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, null);
+
+  datenbank.kaputt = false;
+  assert.deepEqual(await kaufAnstossen(tenant), { ok: false, fehler: GLOBALE_DECKE });
+  await speicher.drainFlushes();
+  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, GLOBALE_DECKE);
+});
+
+test("scheitert nach dem Nummernkauf nur das Loeschen des Ueberspringgrundes, bekommt der Kunde trotzdem genau eine Nummer und der Fehler wird gemeldet", async (t) => {
+  const { speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
+
+  assert.equal((await anstossImProbelauf(speicher, { maxNumbers: 10 })(tenant)).ok, true);
+  await nurGemeldet();
+
+  assert.equal((await speicher.nummernbildVon(tenant)).numbers.length, 1);
 });

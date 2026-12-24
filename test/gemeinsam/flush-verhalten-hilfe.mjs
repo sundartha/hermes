@@ -1,26 +1,14 @@
 import { mock } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
+export const TABELLE_DES_FLUSHS = "tenant";
+const TABELLE_VERSTECKT = "tenant_versteckt";
+const SCHREIBEN_DES_FLUSHS = /^\s*INSERT INTO tenant\b/;
 
-export const TABELLE_DES_FLUSHS = "number";
-const TABELLE_VERSTECKT = "number_versteckt";
-const SCHREIBEN_DES_FLUSHS = /^\s*INSERT INTO number\b/;
-
-let laufendeNummer = 0;
+let laufenderMandant = 0;
 
 export function offeneAenderungFuerDenFlush(speicher) {
-  laufendeNummer += 1;
-  speicher.load().numbers.push({
-    id: `num_flush_${String(process.pid)}_${String(laufendeNummer)}`,
-    tenantId: BOOTSTRAP_TENANT_ID,
-    e164: null,
-    provider: "telnyx",
-    country: "US",
-    status: NUMBER_STATUS.RELEASED,
-    providerNumberId: null,
-    paymentIntentId: null,
-  });
+  laufenderMandant += 1;
+  speicher.load().tenants.push({ id: `t_flush_${String(process.pid)}_${String(laufenderMandant)}`, status: "active" });
 }
 
 async function umbenennen(db, von, nach) {

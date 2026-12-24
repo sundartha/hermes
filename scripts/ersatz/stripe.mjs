@@ -1,8 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, findeInRouten, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, HOECHSTENS_KUNDEN, findeInRouten, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 
-const HOECHSTENS = 10_000;
+const EREIGNISSE_HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
 const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
@@ -45,7 +45,7 @@ const ABO_MUSTER = musterVon(ABO_VORLAGE);
 
 const kennung = (vorsatz) => `${vorsatz}_${randomBytes(KENNUNG_BYTES).toString("hex")}`;
 const jetztS = () => Math.floor(Date.now() / MS_JE_SEKUNDE);
-const aufGebaut = (map) => (map.size >= HOECHSTENS ? null : map);
+const aufGebaut = (map) => (map.size >= HOECHSTENS_KUNDEN ? null : map);
 
 const unterfelder = (roh, vorsatz) => {
   const ergebnis = {};
@@ -152,7 +152,7 @@ export function erzeugeStripe(umgebung) {
 
   const legeEreignisAn = (sitzung) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };
-    if (ereignisse.length >= HOECHSTENS) ereignisse.shift();
+    if (ereignisse.length >= EREIGNISSE_HOECHSTENS) ereignisse.shift();
     ereignisse.push(ereignis);
     return ereignis;
   };
