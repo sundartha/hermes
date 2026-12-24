@@ -3,8 +3,6 @@ import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
-import request from "../gemeinsam/testserver-anfrage.mjs";
-import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -12,6 +10,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "./abo-abgleich-mit-liste.js";
+import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUENDIGUNG = Object.freeze({
   sub: "kuendigung-stripe-kunde",
@@ -36,7 +35,6 @@ const STRIPE_BASIS = "https://api.stripe.test";
 const BREVO_BASIS = "https://api.brevo.com";
 const ABO_LISTE = "/v1/subscriptions";
 const LOKAL = "127.0.0.1";
-const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
@@ -81,22 +79,21 @@ function brevoAntwort(stand, optionen) {
   return Response.json({}, { status: HTTP_CREATED });
 }
 
-function stripeAntwort(stand, { ziel, methode, optionen }) {
+function stripeAntwort(stand, { ziel, methode }) {
   if (methode === "GET" && ziel.pathname === ABO_LISTE) {
     const passt = ziel.searchParams.get("customer") === KUENDIGUNG.stripeKunde;
     return Response.json({ object: "list", data: passt ? stand.abos : [], has_more: false });
   }
-  if (methode !== "GET") stand.stripeSchreibzugriffe.push({ pfad: ziel.pathname, koerper: String(optionen.body ?? "") });
   return Response.json({}, { status: HTTP_NICHT_DA });
 }
 
 function anbieterAttrappe(abos) {
-  const stand = { abos, mails: [], stripeSchreibzugriffe: [], brevoErreichbar: true };
+  const stand = { abos, mails: [], brevoErreichbar: true };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
     if (ziel.origin === BREVO_BASIS) return brevoAntwort(stand, optionen);
-    if (ziel.origin === STRIPE_BASIS) return stripeAntwort(stand, { ziel, methode, optionen });
+    if (ziel.origin === STRIPE_BASIS) return stripeAntwort(stand, { ziel, methode });
     return Response.json({}, { status: HTTP_NICHT_DA });
   };
   return stand;
@@ -134,8 +131,6 @@ async function kundeAnlegen({ store, db, runner }, kopie) {
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUENDIGUNG.sub, email: KUENDIGUNG.mail });
   if (tenantId !== KUENDIGUNG.tenant) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KUENDIGUNG.tenant}`);
   await accounts.setStatus(KUENDIGUNG.tenant, "active");
-  const sitzung = await webAuth.makeSessions(runner).create({ sub: KUENDIGUNG.sub, tenantId: KUENDIGUNG.tenant, ttlSeconds: SITZUNG_DAUER_S });
-  return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(sitzung.id, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
 async function hermesStarten(t, { store, runner }, aenderungen) {
@@ -161,23 +156,6 @@ async function hermesStarten(t, { store, runner }, aenderungen) {
   return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden };
 }
 
-async function signiertSenden(basis, ereignis) {
-  const rumpf = JSON.stringify(ereignis);
-  const { headers } = await request("GET", `${basis}/`);
-  const zeit = Math.floor(Date.parse(headers.date) / MS_PER_S);
-  const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  const ziel = new URL(`${basis}${WEBHOOK_PFAD}`);
-  const kopf = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), "Stripe-Signature": `t=${zeit},v1=${mac}` };
-  return new Promise((fertig, scheitern) => {
-    const anfrage = anfrageMitFrist({ hostname: ziel.hostname, port: ziel.port, path: ziel.pathname, method: "POST", headers: kopf }, (antwort) => {
-      antwort.resume();
-      antwort.on("end", () => fertig({ status: antwort.statusCode }));
-    });
-    anfrage.on("error", scheitern);
-    anfrage.end(rumpf);
-  });
-}
-
 export function aboGeaendert(abo) {
   return {
     id: `evt_kuendigung_${crypto.randomUUID()}`,
@@ -194,14 +172,12 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
   await withStripeStub(anbieter.fetch, async () => {
     const pg = await makePgTestStore();
     const aenderungen = new EventEmitter();
-    const cookie = await kundeAnlegen(pg, kopie);
+    await kundeAnlegen(pg, kopie);
     const hermes = await hermesStarten(t, pg, aenderungen);
     await lauf({
       ...pg,
       anbieter,
-      cookie,
-      basis: hermes.basis,
-      sende: (ereignis) => signiertSenden(hermes.basis, ereignis),
+      sende: (ereignis) => signiertSenden({ basis: hermes.basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis),
       setzeAbos: (liste) => {
         anbieter.abos = liste;
       },
@@ -211,7 +187,6 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
       brevoIstZurueck: () => {
         anbieter.brevoErreichbar = true;
       },
-      post: (pfad, body) => request("POST", `${hermes.basis}${pfad}`, { cookie, body }),
       nachversand: async () => {
         await hermes.zeitplaeneAnmelden();
         await warteBis(t, { quellen: [aenderungen] }, async () => {
