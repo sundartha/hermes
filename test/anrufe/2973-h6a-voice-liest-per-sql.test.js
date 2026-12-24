@@ -115,17 +115,17 @@ async function mitServer(app, fn) {
   }
 }
 
-async function ohneLog(fn) {
-  const original = console.error;
+function fehlerzeilen(t) {
   const zeilen = [];
-  console.error = (...teile) => zeilen.push(teile.join(" "));
-  try {
-    await fn();
-  } finally {
-    console.error = original;
-  }
-  return zeilen;
+  const quelle = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    quelle.emit("aenderung", "fehlerzeile");
+  });
+  return { zeilen, quelle };
 }
+
+const protokolliert = (t, { zeilen, quelle }, text) => warteBis(t, { quellen: [quelle] }, () => zeilen.some((zeile) => zeile.includes(text)));
 
 test("H6a-5: /voice/status auf Instanz B findet den Anruf von Instanz A in der Datenbank und setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered", async () => {
   const { db, b, call } = await zweiInstanzen();
@@ -142,13 +142,12 @@ test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
   protokoll.anbindung = { call: null, logUnknown: false, fehlgeschlagen: true };
-  const zeilen = await ohneLog(() =>
-    mitServer(routen(b, protokoll), async (post) => {
-      const antwort = await post(`/voice/status?callId=${call.id}`, { CallStatus: "completed" });
-      assert.equal(antwort.status, 200);
-      await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.wiederaufnahmen.length === 3);
-    }),
-  );
+  const { zeilen } = fehlerzeilen(t);
+  await mitServer(routen(b, protokoll), async (post) => {
+    const antwort = await post(`/voice/status?callId=${call.id}`, { CallStatus: "completed" });
+    assert.equal(antwort.status, 200);
+    await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.wiederaufnahmen.length === 3);
+  });
   assert.ok(zeilen.some((zeile) => zeile.includes(`[voice/status] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
   assert.deepEqual(protokoll.wiederaufnahmen, [call.id, call.id, call.id]);
   const gespeichert = await zeile(db, call.id);
@@ -166,44 +165,41 @@ test("H6a-7: das Vorspann-Ereignis auf Instanz B erreicht den Ablauf mit dem Anr
   assert.deepEqual(protokoll.vorspann, [call.id]);
 });
 
-test("H6a-8: das Vorspann-Ereignis mit Lesefehler antwortet 200, protokolliert und startet keinen Ablauf", async () => {
+test("H6a-8: das Vorspann-Ereignis mit Lesefehler antwortet 200, protokolliert und startet keinen Ablauf", async (t) => {
   const { db, b, call } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
-  const zeilen = await ohneLog(() =>
-    mitServer(routen(b, protokoll), async (post) => {
-      const antwort = await post(`/voice/vorspann?callId=${call.id}`, { event: "x" });
-      assert.equal(antwort.status, 200);
-    }),
-  );
+  const { zeilen } = fehlerzeilen(t);
+  await mitServer(routen(b, protokoll), async (post) => {
+    const antwort = await post(`/voice/vorspann?callId=${call.id}`, { event: "x" });
+    assert.equal(antwort.status, 200);
+  });
   assert.ok(zeilen.some((zeile) => zeile.includes(`[vorspann] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
   assert.deepEqual(protokoll.vorspann, []);
 });
 
-test("H6a-9: das EL-Bein-Ereignis mit Lesefehler antwortet 200, protokolliert und setzt keine Frist", async () => {
+test("H6a-9: das EL-Bein-Ereignis mit Lesefehler antwortet 200, protokolliert und setzt keine Frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b, call } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
-  const zeilen = await ohneLog(() =>
-    mitServer(routen(b, protokoll), async (post) => {
-      const antwort = await post(`/voice/el-bein?callId=${call.id}`, { event: "x" });
-      assert.equal(antwort.status, 200);
-    }),
-  );
-  assert.ok(zeilen.some((zeile) => zeile.includes(`[el-bein] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
+  const log = fehlerzeilen(t);
+  await mitServer(routen(b, protokoll), async (post) => {
+    const antwort = await post(`/voice/el-bein?callId=${call.id}`, { event: "x" });
+    assert.equal(antwort.status, 200);
+  });
+  await protokolliert(t, log, `[el-bein] Anruf lesen fehlgeschlagen (callId=${call.id})`);
   assert.deepEqual(protokoll.fristen, []);
 });
 
-test("H6a-10: ein Ereignis ohne Anruf-Kennung und mit Lesefehler wird mit callId=- protokolliert und beantwortet", async () => {
+test("H6a-10: ein Ereignis ohne Anruf-Kennung und mit Lesefehler wird mit callId=- protokolliert und beantwortet", async (t) => {
   const { db, b } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
-  const zeilen = await ohneLog(() =>
-    mitServer(routen(b, protokoll), async (post) => {
-      const antwort = await post("/voice/vorspann", { event: "x" });
-      assert.equal(antwort.status, 200);
-    }),
-  );
+  const { zeilen } = fehlerzeilen(t);
+  await mitServer(routen(b, protokoll), async (post) => {
+    const antwort = await post("/voice/vorspann", { event: "x" });
+    assert.equal(antwort.status, 200);
+  });
   assert.ok(zeilen.some((zeile) => zeile.includes("[vorspann] Anruf lesen fehlgeschlagen (callId=-)")));
   assert.deepEqual(protokoll.vorspann, []);
 });
@@ -265,29 +261,27 @@ test("H6a-12b: ein EL-Bein-Ereignis ohne Annahme setzt auf der bewachenden Insta
   assert.deepEqual(protokoll.fristen, []);
 });
 
-test("H6a-13: /voice/status ohne Anruf-Kennung und mit Lesefehler antwortet 200 und protokolliert callId=-", async () => {
+test("H6a-13: /voice/status ohne Anruf-Kennung und mit Lesefehler antwortet 200 und protokolliert callId=-", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
-  const zeilen = await ohneLog(() =>
-    mitServer(routen(b, protokoll), async (post) => {
-      const antwort = await post("/voice/status", { CallStatus: "completed", CallSid: "CA_h6a_13_unbekannt" });
-      assert.equal(antwort.status, 200);
-    }),
-  );
-  assert.ok(zeilen.some((zeile) => zeile.includes("[voice/status] Anruf lesen fehlgeschlagen (callId=-)")));
+  const log = fehlerzeilen(t);
+  await mitServer(routen(b, protokoll), async (post) => {
+    const antwort = await post("/voice/status", { CallStatus: "completed", CallSid: "CA_h6a_13_unbekannt" });
+    assert.equal(antwort.status, 200);
+  });
+  await protokolliert(t, log, "[voice/status] Anruf lesen fehlgeschlagen (callId=-)");
 });
 
-test("H6a-14: das EL-Bein-Ereignis ohne Anruf-Kennung und mit Lesefehler antwortet 200 und protokolliert callId=-", async () => {
+test("H6a-14: das EL-Bein-Ereignis ohne Anruf-Kennung und mit Lesefehler antwortet 200 und protokolliert callId=-", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
-  const zeilen = await ohneLog(() =>
-    mitServer(routen(b, protokoll), async (post) => {
-      const antwort = await post("/voice/el-bein", { event: "x" });
-      assert.equal(antwort.status, 200);
-    }),
-  );
-  assert.ok(zeilen.some((zeile) => zeile.includes("[el-bein] Anruf lesen fehlgeschlagen (callId=-)")));
+  const log = fehlerzeilen(t);
+  await mitServer(routen(b, protokoll), async (post) => {
+    const antwort = await post("/voice/el-bein", { event: "x" });
+    assert.equal(antwort.status, 200);
+  });
+  await protokolliert(t, log, "[el-bein] Anruf lesen fehlgeschlagen (callId=-)");
   assert.deepEqual(protokoll.fristen, []);
 });
