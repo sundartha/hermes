@@ -56,7 +56,7 @@ async function laden() {
     () => import("../../src/app.js"),
     () => import("../../src/kundenkonto/web-auth.js"),
     () => import("../pg-helpers.js"),
-    () => import("../../src/anrufe/alert-sms.ts"),
+    () => import("../../src/anrufe/eingang.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
