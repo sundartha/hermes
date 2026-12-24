@@ -227,7 +227,7 @@ export function claimsFromPayload(payload) {
   if (typeof payload.firstName === "string" && payload.firstName)
     claims.firstName = payload.firstName;
   if (typeof payload.lastName === "string" && payload.lastName) claims.lastName = payload.lastName;
-  if (typeof payload.locale === "string" && payload.locale) claims.sprache = payload.locale;
+  if (payload.locale) claims.sprache = payload.locale;
   return claims;
 }
 
