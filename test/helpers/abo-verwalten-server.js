@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 import express from "express";
 
 import { config } from "../../src/config.ts";
@@ -118,4 +120,14 @@ export async function mitAngemeldetemKunden(
   } finally {
     await new Promise((fertig) => server.close(fertig));
   }
+}
+
+export function betreiberLog(t) {
+  const zeilen = [];
+  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  return { zeilenMit: (...teile) => zeilen.filter((zeile) => teile.every((teil) => zeile.includes(teil))), zeilen };
+}
+
+export function pruefeEineZeile({ zeilenMit, zeilen }, teile, wozu) {
+  assert.equal(zeilenMit(...teile).length, 1, `${wozu}: genau eine Zeile mit ${teile.join(", ")}, im Log steht: ${JSON.stringify(zeilen)}`);
 }
