@@ -358,7 +358,7 @@ for (const [art, wurf, text] of SPEICHER_FEHLER) {
     const zeilen = [];
     t.mock.method(console, "error", (...teile) => zeilen.push(teile));
     const store = await makeStore(seed({ suspendedAt: ALT_SUSPENDED_AT }));
-    store.load = () => {
+    store.bewachteAnrufe = () => {
       throw wurf;
     };
     await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: () => {}, nowMs: NOW_MS });

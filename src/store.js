@@ -27,7 +27,7 @@ function fristenSchreiber({ runner, store, schreibvorgaenge }) {
   const gemerkt = (schreiben) => (anfrage) => schreibvorgaenge.merke(schreiben(anfrage));
   const nachAnlegen = (art) =>
     gemerkt(async (anfrage) => {
-      await store.drainFlushes();
+      await store.anlegenAbwarten(anfrage.callId);
       return fristen()[art](anfrage);
     });
   return {

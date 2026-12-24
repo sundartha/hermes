@@ -112,7 +112,6 @@ function ergaenze(store) {
     recordWebhookAnchors: () => {},
     markInboundElFallback: () => {},
     recordFailureReason: () => {},
-    save: () => {},
   });
   return store;
 }

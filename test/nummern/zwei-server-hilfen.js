@@ -8,6 +8,7 @@ import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/stor
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { legeNummernAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -22,7 +23,11 @@ export const NUMMERN = "SELECT id, status FROM number";
 export const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
 export const VERMERK = `SELECT number_provision_skip_reason AS grund, number_provision_skip_at IS NOT NULL AS mit_zeitpunkt FROM tenant WHERE id = '${MANDANT}'`;
 export const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
-const KAUFANSPRUCH_SETZEN = /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/;
+const ANGEHALTENE_SCHREIBWEGE = [
+  ["vorNummernanlage", /^\s*INSERT INTO number\b/],
+  ["vorKaufvermerk", /^\s*UPDATE tenant SET number_provision_skip_reason\b/],
+  ["vorKaufanspruch", /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/],
+];
 export const ABO_BEENDEN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;";
 export const OFFENER_KAUF = {
   numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "provisioning", country: "US" }],
@@ -136,6 +141,8 @@ const ohneMiete = () => ({
 });
 
 const abgleiche = (store, orchestrator) => ({
+  bezahltesAboAbgleichen: () =>
+    abgleichMitAbos({ tenant: MANDANT, store, abos: [stripeAbo({ id: "sub_ausloesen" })], provision: orchestrator.triggerTenantProvisioning }),
   stundenabgleich: () =>
     runNummernAbgleich({
       bereiche: speicherBereiche(store),
@@ -157,16 +164,12 @@ const abgleiche = (store, orchestrator) => ({
 
 function abfrageMitEingriffen(db) {
   const stoerung = { bei: null, warteschlange: false };
-  const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null };
+  const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null, vorKaufvermerk: null };
   const query = async (text, werte) => {
-    if (/^\s*INSERT INTO number\b/.test(text)) {
-      const eingreifen = eingriff.vorNummernanlage;
-      eingriff.vorNummernanlage = null;
-      await eingreifen?.();
-    }
-    if (KAUFANSPRUCH_SETZEN.test(text)) {
-      const eingreifen = eingriff.vorKaufanspruch;
-      eingriff.vorKaufanspruch = null;
+    for (const [name, muster] of ANGEHALTENE_SCHREIBWEGE) {
+      if (!muster.test(text)) continue;
+      const eingreifen = eingriff[name];
+      eingriff[name] = null;
       await eingreifen?.();
     }
     if (ABO_LESEN.test(text)) {
@@ -178,6 +181,18 @@ function abfrageMitEingriffen(db) {
     return db.query(text, werte);
   };
   return { stoerung, eingriff, query };
+}
+
+function kaufvermerkAnhalten(eingriff) {
+  const { promise: erreicht, resolve: melden } = Promise.withResolvers();
+  const { promise: frei, resolve: weiter } = Promise.withResolvers();
+  Object.assign(eingriff, {
+    vorKaufvermerk: () => {
+      melden();
+      return frei;
+    },
+  });
+  return { erreicht, weiter };
 }
 
 export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, mitMiete = false, mitElevenlabs = false } = {}) {
@@ -266,7 +281,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, kaufvermerkAnhalten: () => kaufvermerkAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {

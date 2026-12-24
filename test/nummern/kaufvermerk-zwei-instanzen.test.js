@@ -137,3 +137,23 @@ test("Laesst sich die Ablehnung wegen der Plattformgrenze nicht vermerken, melde
   assert.deepEqual(await umgebung.lesen(VERMERK), VERMERKT);
   assert.deepEqual(await umgebung.lesen(NUMMERN), []);
 });
+
+test("Lehnt die Plattformgrenze die Nummer nach einer Zahlung ab, kehrt der Abo-Abgleich erst zurueck, wenn der Vermerk am Kunden in der Datenbank steht", async (t) => {
+  const umgebung = await aufbau(t, { maxNumbers: 1 });
+  const a = await umgebung.server();
+  await plattformVoll(umgebung);
+  const vermerk = a.kaufvermerkAnhalten();
+  let zurueck = false;
+  const abgleich = a.bezahltesAboAbgleichen().finally(() => {
+    zurueck = true;
+  });
+
+  await Promise.race([vermerk.erreicht, abgleich]);
+  for (let runde = 0; runde < 50; runde += 1) await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(zurueck, false, "der Abgleich ist zurueckgekehrt, waehrend der Vermerk noch geschrieben wird");
+
+  vermerk.weiter();
+  const { ergebnis } = await abgleich;
+  assert.equal(ergebnis, "aktiv");
+  assert.deepEqual(await umgebung.lesen(VERMERK), VERMERKT);
+});

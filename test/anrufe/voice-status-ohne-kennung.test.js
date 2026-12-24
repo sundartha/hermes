@@ -11,7 +11,6 @@ async function statusOhneKennung() {
   const store = {
     getCall: () => null,
     anrufHierBewacht: () => false,
-    save: () => {},
     markAnswered: async () => {},
     recordWebhookAnchors: () => {},
   };

@@ -11,7 +11,6 @@ function makeHarness({ summarizeCall, planSummarySms, smsCapture, notifyCapture 
   const store = {
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
