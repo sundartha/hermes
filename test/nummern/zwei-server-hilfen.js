@@ -189,7 +189,8 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
       return arbeit();
     });
-  await makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit(db)) }).init();
+  const runner = { withClient: (arbeit) => allein(() => arbeit(db)) };
+  await makePgStoreMitSperre(runner).init();
   await imMandanten(MANDANT, () => db.query("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, 'active', 'card', 'US')", [MANDANT]));
   const telnyx = anbieter();
   const el = elevenlabs();
@@ -239,7 +240,8 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
         };
       });
     const kaufvermerkWaehrendDesLesens = (grund) => {
-      eingriff.beimLesenDesAbos = () => speicherBereiche(store).nummernkauf.vermerkeKauf(MANDANT, grund);
+      eingriff.beimLesenDesAbos = () =>
+        imMandanten(MANDANT, () => db.query("UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = now() WHERE id = $1", [MANDANT, grund]));
     };
     const nummerVerschwindetVorDemKaufanspruch = () => {
       eingriff.vorKaufanspruch = async () => {
@@ -264,14 +266,15 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.drainFlushes();
     };
-    return { weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {
     telnyx,
     el,
+    runner,
     server,
-    ausfuehren: (sql) => imMandanten(MANDANT, () => db.exec(sql)),
+    ausfuehren: (sql, tenantId = MANDANT) => imMandanten(tenantId, () => db.exec(sql)),
     lesen: async (sql, tenantId = MANDANT) => (await imMandanten(tenantId, () => db.query(sql))).rows.map((zeile) => ({ ...zeile })),
     anlegen: (bestand, tenantId = MANDANT) => imMandanten(tenantId, () => legeNummernAn(db, bestand)),
   };
