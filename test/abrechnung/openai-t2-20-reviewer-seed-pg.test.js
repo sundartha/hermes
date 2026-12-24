@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
 import * as ops from "../../src/store/state-ops.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import {
   REVIEWER_SEED_CALLS,
   applyReviewerSeedAndPersist,
@@ -147,7 +148,7 @@ const ddlStatements = (log) => [
   ...log.query.filter((text) => DDL_ANWEISUNG.test(text)),
 ];
 
-const EXPECTED_SCHEMA = await expectedSchemaColumns();
+const EXPECTED_SCHEMA = await expectedSchemaColumns(process.env[POSTGRES_VARIABLE]);
 
 const SABOTAGE_FAELLE = [
   {
