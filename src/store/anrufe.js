@@ -2,7 +2,7 @@ import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
@@ -182,10 +182,10 @@ function grundSetzen(ergebnis, grund) {
   if (changed && grund && !call.failureReason) call.failureReason = grund;
 }
 
-async function rechne({ callId, lese, art, args }) {
+async function rechne({ callId, lese, art, args, zeitpunkt }) {
   const gelesen = await lese(callId);
   if (!gelesen) return null;
-  const bestand = { calls: [structuredClone(gelesen)] };
+  const bestand = { calls: [structuredClone(gelesen)], zeitpunkt };
   const ergebnis = art.aendern(bestand, callId, ...(art.argumente ? art.argumente(args) : args));
   if (art.mitGrund) grundSetzen(ergebnis, grundDerOptionen(args));
   return ergebnis;
@@ -305,9 +305,9 @@ function zusammenfassungVersuch({ schreibeMitVerbindung, anhaengen }) {
 }
 
 export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
-  const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
+  const schreibeOhneMerken = (tabelle, art, zeitpunkt) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
-    const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
+    const ergebnis = await rechne({ callId, lese, art: tabelle[art], args, zeitpunkt });
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
     if (!changed) return { call, geschrieben: false };
@@ -319,7 +319,8 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     return ergebnisDerZeile;
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
-    const lauf = schreibeJeAnruf(callId, () => schreibeOhneMerken(tabelle, art)(kontext, callId, ...args));
+    const zeitpunkt = jetztDatum().toISOString();
+    const lauf = schreibeJeAnruf(callId, () => schreibeOhneMerken(tabelle, art, zeitpunkt)(kontext, callId, ...args));
     merke(callId, lauf);
     return lauf;
   };
@@ -340,12 +341,13 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     beendeAnrufEinmal: async (...args) => gewonnenesEnde(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
     setCallEndedAt: lebenslauf("ende"),
     beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
-    transkriptAnhaengen: (_state, callId, { role, text }) =>
-      schreibeJeAnruf(callId, async () => {
+    transkriptAnhaengen: (_state, callId, { role, text }) => {
+      const zeitpunkt = jetztDatum().toISOString();
+      return schreibeJeAnruf(callId, async () => {
         const call = await lese(callId);
         if (!call) return undefined;
         const zeile = { id: callId, transcript: [] };
-        ops.addTranscript({ calls: [zeile] }, callId, role, text);
+        ops.addTranscript({ calls: [zeile], zeitpunkt }, callId, role, text);
         const [segment] = zeile.transcript;
         await runner.withClient((client) =>
           imMandantenArbeit(client, { tenantId: call.tenantId }, () =>
@@ -353,7 +355,8 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
           ),
         );
         return segment;
-      }),
+      });
+    },
     transkriptSchliessen: (_state, callId) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
