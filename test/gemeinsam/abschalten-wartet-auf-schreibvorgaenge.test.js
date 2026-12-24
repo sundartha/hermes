@@ -476,8 +476,16 @@ const ANRUF_SCHREIBER = [
     name: "der Einkaufspreis eines Anrufs,",
     schreibt: /INSERT INTO anruf_kosten/,
     starte: ({ store, callId, tenantId }) =>
-      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1 }),
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: false }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
+  },
+  {
+    name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",
+    schreibt: /UPDATE anruf_kosten SET/,
+    vorher: ({ store, callId, tenantId }) =>
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: true }).then(() => ({})),
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.gespraechGeloescht({ callId, tenantId }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1 AND NOT elevenlabs_loeschen_offen", [callId]),
   },
   {
     name: "der Anspruch auf den Nachlauf eines Anrufs,",
