@@ -369,7 +369,7 @@ test("Wache-Register (9): beendet diese Instanz einen Anruf über endCallRecord,
   const einmal = await bestaetigterEigenerAnruf();
   const mitEnde = await bestaetigterEigenerAnruf();
   await store.endCallRecord(ohneStatus.id);
-  assert.equal(await store.beendeAnrufEinmal(einmal.id, "failed", "busy"), true);
+  assert.equal((await store.beendeAnrufEinmal(einmal.id, "failed", "busy"))?.id, einmal.id);
   await store.setCallEndedAt(mitEnde.id, "completed", BEENDET_AM);
   for (const call of [ohneStatus, einmal, mitEnde]) assert.equal(store.anrufHierBewacht(call.id), false);
   assert.deepEqual(await zeile(db, ohneStatus.id), { status: "completed", failure_reason: null }, "endCallRecord ohne Status beendet mit completed");
