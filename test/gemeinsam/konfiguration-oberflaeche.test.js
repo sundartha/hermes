@@ -180,7 +180,6 @@ voice.ownerSelfCallEnabled
 voice.ownerSelfCallTenantIds
 voice.sttProfile
 voice.sttSpeechTimeoutSec
-voice.thinkingSignalEnabled
 voice.toolFollowUpEnabled
 voice.voiceEngine
 werkzeug.renderApiKey

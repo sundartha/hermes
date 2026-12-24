@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
-import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { legeVieleAn, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HTTP_NICHT_BERECHTIGT = 401;
@@ -19,6 +19,8 @@ const NICHT_BESTELLT = "failure";
 const NUMMERN_SEITENGROESSE = "250";
 const KOSTEN_SEITENGROESSE = "50";
 const RECHNUNGEN_SEITENGROESSE = "12";
+const KUNDEN_ERSTE_STUFE = 1000;
+const ERSTE_BESTANDSNUMMER = 4_930_100_000_000;
 
 const istErfolg = (status) => status >= 200 && status < 300;
 
@@ -175,4 +177,24 @@ test("ERSATZ-TELNYX-8: eine zweite Bestellung derselben Nummer scheitert mit Sta
   const freigabe = await rufe(ersatz, `${NUMMERN_PFAD}/${bestand[0].id}`, { methode: "DELETE" });
   assert.ok(istErfolg(freigabe.status), `DELETE ${NUMMERN_PFAD}/{id} der ersten Kennung antwortet 2xx, bekam ${freigabe.status} ${freigabe.text}`);
   assert.deepEqual(await nummerZu(ersatz, e164), [], "nach der Freigabe der ersten Kennung bleibt keine zweite Kennung fuer die Nummer uebrig");
+});
+
+const bestandsNummer = (kunde) => `+${ERSTE_BESTANDSNUMMER + kunde}`;
+
+async function kaufeBestandsnummer(ersatz, kunde) {
+  const antwort = await bestelle(ersatz, { e164: bestandsNummer(kunde), referenz: `kauf-bestand-${kunde}` });
+  const bestellung = erwarteErfolgMitData(antwort, `die Bestellung der Nummer fuer Kunde ${kunde + 1}`);
+  assert.equal(bestellung.status, BESTELLT, `Kunde ${kunde + 1} bekommt seine Nummer, bekam ${antwort.text}`);
+}
+
+test("ERSATZ-TELNYX-9: haben schon 1000 Kunden eine Nummer, bekommt auch der naechste eine, und die Nummer des ersten Kunden bleibt bestehen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  await legeVieleAn(KUNDEN_ERSTE_STUFE, (kunde) => kaufeBestandsnummer(ersatz, kunde));
+
+  await kaufeBestandsnummer(ersatz, KUNDEN_ERSTE_STUFE);
+
+  for (const kunde of [0, KUNDEN_ERSTE_STUFE]) {
+    const treffer = await nummerZu(ersatz, bestandsNummer(kunde));
+    assert.deepEqual(treffer.map((eintrag) => eintrag.phone_number), [bestandsNummer(kunde)], `die Nummer von Kunde ${kunde + 1} ist ueber filter[phone_number] zu finden`);
+  }
 });

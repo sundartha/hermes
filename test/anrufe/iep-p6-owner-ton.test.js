@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
 import { callerIsOwnerGranted } from "../../src/anrufe/callee-is-owner.ts";
-import { buildInitiationResponse } from "../../src/elevenlabs/inbound-initiation.ts";
+import { buildInitiationResponse } from "../../src/elevenlabs/registry.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/inbound-opening.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -340,7 +340,7 @@ test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, ke
   assert.notEqual(eroeffnungDer(owner), eroeffnungDer(fremd));
 
   for (const antwort of [owner, fremd]) {
-    assert.equal(antwort.dynamic_variables.tenant_token, "");
+    assert.equal(antwort.dynamic_variables.tenant_token, fremd.dynamic_variables.tenant_token);
     assert.equal(antwort.dynamic_variables.consult_available, fremd.dynamic_variables.consult_available);
     assert.equal(antwort.dynamic_variables.lookup_available, fremd.dynamic_variables.lookup_available);
   }

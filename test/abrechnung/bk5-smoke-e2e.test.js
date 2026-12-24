@@ -244,10 +244,10 @@ test("(4) Rueckkehr bucht+aktiviert+provisioniert genau eine Dry-Run-Nummer", as
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=${PLAN}`);
     assert.equal(ret.status, 302);
     assert.equal(ret.location, RETURN_SUB_OK);
-    const tenant = s.store.load().tenants.find((x) => x.id === TENANT);
-    assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert");
-    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
-    assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
+    const gelesen = await s.store.aboGelesen(TENANT);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo persistiert");
+    assert.equal(gelesen.abo.planSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal("subParams" in s.billingSpy, false, "kein zweiter Geld-Call (createSubscription)");

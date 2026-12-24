@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
-import { isTransient, withRetry, createLlmClient, LlmUnavailableError } from "../../src/llm.js";
+import {
+  attemptReachedProvider,
+  isTransient,
+  withRetry,
+  createLlmClient,
+  LlmUnavailableError,
+  LLM_UNAVAILABLE_REASON,
+} from "../../src/llm.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 function prematureClose() {
@@ -153,6 +160,33 @@ test("T-CP2-9: Breaker oeffnet nach threshold transienten Fehlern -> Folge-Call 
   );
   assert.equal(sdkCalls, callsAfterSaturation);
 });
+
+for (const { abstandMs, grund, anfragenBeimModell, folge } of [
+  { abstandMs: 9_999, grund: "circuit-open", anfragenBeimModell: 2, folge: "sperren das Modell" },
+  { abstandMs: 10_000, grund: "retries-exhausted", anfragenBeimModell: 3, folge: "sperren das Modell nicht" },
+]) {
+  test(`Zwei Modellfehler im Abstand von ${abstandMs} ms ${folge} (Zeitfenster 10000 ms)`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
+    let angekommen = 0;
+    const { client } = clientWith({
+      config: llmConfig({
+        llmBreakerThreshold: 2,
+        llmBreakerWindowMs: 10_000,
+        llmMaxRetries: 0,
+      }),
+      create: () => {
+        angekommen += 1;
+        return Promise.reject(prematureClose());
+      },
+    });
+    await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+    t.mock.timers.tick(abstandMs);
+    await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+
+    await assert.rejects(() => client.complete({}), { reason: grund });
+    assert.equal(angekommen, anfragenBeimModell, "Anfragen, die beim Modell ankommen");
+  });
+}
 
 test("T-CP2-10: Breaker open -> nach Cooldown half-open eine Probe -> Erfolg schliesst ihn", async () => {
   let attempt = 0;
@@ -312,4 +346,17 @@ test("T-CP2-13: Metrik-Stub wird je Outcome einmal mit der fixierten Form gerufe
   await assert.rejects(() => bad.client.complete({}));
   assert.equal(bad.metricCalls.length, 1);
   assert.equal(bad.metricCalls[0].outcome, "non-transient");
+});
+
+test("AL-P7-17: attemptReachedProvider trennt 'nie rausgegangen' von 'war auf der Leitung'", () => {
+  assert.equal(
+    attemptReachedProvider(new LlmUnavailableError(LLM_UNAVAILABLE_REASON.RETRIES_EXHAUSTED)),
+    true,
+  );
+  assert.equal(
+    attemptReachedProvider(new LlmUnavailableError(LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN)),
+    false,
+  );
+  assert.equal(attemptReachedProvider(new Error("4xx")), false);
+  assert.equal(attemptReachedProvider(null), false);
 });

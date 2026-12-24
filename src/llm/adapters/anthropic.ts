@@ -4,7 +4,6 @@ import type {
   Message,
   MessageCreateParamsNonStreaming,
   MessageParam,
-  RawMessageStreamEvent,
   Tool,
   ToolResultBlockParam,
   ToolChoice,
@@ -59,32 +58,17 @@ interface AnthropicBody {
   messages?: MessageParam[];
 }
 
-interface AnthropicStream extends AsyncIterable<RawMessageStreamEvent> {
-  finalMessage(): Promise<Message>;
-}
-
 interface ProviderOptions {
   apiKey?: string;
   requestTimeoutMs?: number;
   messagesCreate?: (params: AnthropicBody) => Promise<Message>;
-  messagesStream?: (params: AnthropicBody, options: StreamStartOptions) => AnthropicStream;
-}
-
-interface StreamSink {
-  toolUseStarted(): void;
-  pushText(text: string): void;
 }
 
 type LlmTurn = ReturnType<typeof toLlmTurn>;
 
 interface LlmProvider {
   complete(request: LlmRequest): Promise<LlmTurn>;
-  completeStream(request: LlmRequest & StreamStartOptions, sink: StreamSink): Promise<LlmTurn>;
   errors: typeof anthropicErrors;
-}
-
-interface StreamStartOptions {
-  signal?: AbortSignal | undefined;
 }
 
 const CACHE_CONTROL_EPHEMERAL = Object.freeze({ type: "ephemeral" });
@@ -233,7 +217,6 @@ export function createAnthropicProvider({
   apiKey,
   requestTimeoutMs,
   messagesCreate,
-  messagesStream,
 }: ProviderOptions = {}): LlmProvider {
   const sdk = new Anthropic({
     apiKey,
@@ -242,31 +225,10 @@ export function createAnthropicProvider({
   });
   const create =
     messagesCreate ?? ((params: AnthropicBody) => sdk.messages.create(sdkKoerper(params)));
-  const openStream =
-    messagesStream ??
-    ((params: AnthropicBody, options: StreamStartOptions) =>
-      sdk.messages.stream(sdkKoerper(params), options));
 
   async function complete(request: LlmRequest) {
     return toLlmTurn(await create(toAnthropicRequest(request)), request.model);
   }
 
-  async function completeStream(
-    { signal, ...request }: LlmRequest & { signal?: AbortSignal | undefined },
-    sink: StreamSink,
-  ) {
-    const stream = openStream(toAnthropicRequest(request), { signal });
-    let textBlocks = 0;
-    for await (const event of stream) {
-      if (event.type === "content_block_start") {
-        if (event.content_block.type === TOOL_USE_BLOCK) sink.toolUseStarted();
-        else if (event.content_block.type === TEXT_BLOCK && textBlocks++ > 0)
-          sink.pushText(TEXT_BLOCK_JOINER);
-      } else if (event.type === "content_block_delta" && event.delta.type === "text_delta")
-        sink.pushText(event.delta.text);
-    }
-    return toLlmTurn(await stream.finalMessage(), request.model);
-  }
-
-  return { complete, completeStream, errors: anthropicErrors };
+  return { complete, errors: anthropicErrors };
 }

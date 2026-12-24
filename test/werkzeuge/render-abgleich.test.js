@@ -289,6 +289,13 @@ test("S11 (#8549): LOOKUP_ENABLED steht nach dem Wegfall des Schalters noch bei 
   assert.ok(nennt(ergebnis.ueberholt, AGENT, ["LOOKUP_ENABLED"]), `Dienst und Name stehen unter „${UEBERHOLT_ABSCHNITT}“:\n${ergebnis.text}`);
 });
 
+test("S11 (#8646): THINKING_SIGNAL_ENABLED steht nach dem Wegfall des Denk-Signal-Schalters noch bei Render: Exit 0, steht unter bei Render überholt", async () => {
+  const ergebnis = await abgleich({ stand: renderVariablen({ THINKING_SIGNAL_ENABLED: "false" }) });
+  assertExit(ergebnis, GLEICH, "der alte Schalter bei Render ist kein Unterschied");
+  assertKeinUnterschied(ergebnis, AGENT, "THINKING_SIGNAL_ENABLED");
+  assert.ok(nennt(ergebnis.ueberholt, AGENT, ["THINKING_SIGNAL_ENABLED"]), `Dienst und Name stehen unter „${UEBERHOLT_ABSCHNITT}“:\n${ergebnis.text}`);
+});
+
 for (const [name, wert] of [["LLM_PROVIDER_FALLBACK", "deepseek"], ["LLM_BILLING_LATCH_COOLDOWN_MS", "900017"]]) {
   test(`S11 (#8649): ${name} steht nach dem Wegfall des Ersatzanbieters noch bei Render: Exit 0, steht unter bei Render überholt`, async () => {
     const ergebnis = await abgleich({ stand: renderVariablen({ [name]: wert }) });

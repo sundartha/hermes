@@ -2,7 +2,8 @@ import { z } from "zod";
 import { PROBE_AGENT_FELDER, PROBE_AGENT_NICHT_LESBAR, probeAgentWeichtAb } from "../begriffe/anrufe.ts";
 import { vorlagenKonfiguration } from "./agent-stimme.ts";
 import { anfrage } from "../utils/anfrage.ts";
-import { fetchAgent, isPlainObject, overrideValueAtPath, type ConvaiKonto } from "./convai.ts";
+import { fetchAgent, type ConvaiKonto } from "./convai.ts";
+import { isPlainObject, overrideValueAtPath } from "./eroeffnungs-waechter.ts";
 
 const FRIST_JE_VERSUCH_MS = 3500;
 

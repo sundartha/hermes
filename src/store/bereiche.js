@@ -8,7 +8,6 @@ import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
-  tenantsForPaymentMethodTypeReconcile,
 } from "./zustand/listen.js";
 import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
@@ -93,7 +92,6 @@ function ausfallBereich(speicher) {
 
 function abgleichBereich(speicher) {
   return {
-    zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
     bestandsKundennummern: async () => bestandsKundennummern({ tenants: await speicher.mandantenSperren() }),
   };
 }
@@ -158,7 +156,7 @@ async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
     if (instanz === eigene || !(await speicher.ensureTenant(job.tenantId))) continue;
     kandidaten.push({ job, nummer, instanz });
   }
-  return { tenants: speicher.load().tenants, kandidaten };
+  return { tenants: await speicher.mandantenSperren(), kandidaten };
 }
 
 async function uebernimmAuftrag(speicher, sql, eingabe) {
@@ -426,10 +424,10 @@ export function speicherBereiche(speicher) {
       tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
       tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
     },
-    abgleich: abgleichBereich(speicher),
     kuendigung: kuendigungBereich(speicher),
     ausfall: ausfallBereich(speicher),
     nummern: nummernBereich(speicher),
     nummernkauf: nummernkaufBereich(speicher),
+    abgleich: abgleichBereich(speicher),
   };
 }

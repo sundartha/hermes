@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { collectedFieldsOf, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
@@ -18,73 +18,11 @@ import { CONVERSATION_DONE_WITH_DATA_COLLECTION } from "../fixtures/elevenlabs-c
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
 
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
+
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-
-test("collectedFieldsOf: alle fuenf Angaben kommen woertlich an, amount als String (Anbieter liefert es als Zahl)", () => {
-  const collected = collectedFieldsOf(CONVERSATION_DONE_WITH_DATA_COLLECTION);
-
-  assert.equal(collected.appointmentDate, "March 3");
-  assert.equal(collected.appointmentTime, "2:30 PM");
-  assert.equal(collected.amount, "60", "amount kommt vom Anbieter als Zahl (type:number), reist hier als String");
-  assert.equal(collected.currency, "USD");
-  assert.equal(collected.confirmedTimezone, "Eastern time");
-});
-
-test("collectedFieldsOf: FEHLT data_collection_results ganz (Normalfall, s. Owner-Auflage), sind alle fuenf null - kein Fehler, kein Platzhalter", () => {
-  const collected = collectedFieldsOf({ analysis: { call_successful: "success", transcript_summary: "x" } });
-
-  assert.deepEqual(collected, {
-    appointmentDate: null,
-    appointmentTime: null,
-    amount: null,
-    currency: null,
-    confirmedTimezone: null,
-  });
-});
-
-test("collectedFieldsOf: analysis:null (kein Gespraech ausgewertet) liefert ebenfalls alle fuenf null, ohne zu werfen", () => {
-  const collected = collectedFieldsOf({ analysis: null });
-  assert.deepEqual(collected, {
-    appointmentDate: null,
-    appointmentTime: null,
-    amount: null,
-    currency: null,
-    confirmedTimezone: null,
-  });
-});
-
-test("collectedFieldsOf: FEHLT nur EINE Angabe im Gespraech (kein Preis verhandelt), bleiben die uebrigen vier unberuehrt - der haeufige Teil-Fall", () => {
-  const collected = collectedFieldsOf({
-    analysis: {
-      data_collection_results: {
-        appointment_date: { data_collection_id: "appointment_date", value: "March 3", rationale: "x" },
-        appointment_time: { data_collection_id: "appointment_time", value: "2:30 PM", rationale: "x" },
-      },
-    },
-  });
-
-  assert.equal(collected.appointmentDate, "March 3");
-  assert.equal(collected.appointmentTime, "2:30 PM");
-  assert.equal(collected.amount, null);
-  assert.equal(collected.currency, null);
-  assert.equal(collected.confirmedTimezone, null);
-});
-
-test("collectedFieldsOf: eine leere Zeichenkette (Anbieter hat das Feld erwaehnt, aber leer gelassen) zaehlt wie fehlend, nicht wie ein leerer Angaben-Wert", () => {
-  const collected = collectedFieldsOf({
-    analysis: {
-      data_collection_results: {
-        amount: { data_collection_id: "amount", value: "", rationale: "x" },
-        currency: { data_collection_id: "currency", value: "", rationale: "x" },
-      },
-    },
-  });
-
-  assert.equal(collected.amount, null);
-  assert.equal(collected.currency, null);
-});
 
 function freshCall(state) {
   return createCall(state, {
@@ -308,6 +246,47 @@ test("Ende-zu-Ende: KEIN Feld erhoben (kein Termin, kein Preis, keine bestaetigt
     "ohne bestaetigten Wert wird recordCalleeConfirmedTimezone NICHT aufgerufen - nur bestaetigte Werte werden gespeichert",
   );
 });
+
+const OHNE_ANGABEN = Object.freeze({
+  appointmentDate: null,
+  appointmentTime: null,
+  amount: null,
+  currency: null,
+  confirmedTimezone: null,
+});
+const erhoben = (werte) => ({
+  data_collection_results: Object.fromEntries(
+    Object.entries(werte).map(([id, value]) => [id, { data_collection_id: id, value, rationale: "x" }]),
+  ),
+});
+
+for (const { fall, analysis, erwartet } of [
+  { fall: "das Gespraech wurde nicht ausgewertet (analysis null): alle fuenf Angaben sind null", analysis: null, erwartet: OHNE_ANGABEN },
+  {
+    fall: "nur Datum und Uhrzeit erhoben, kein Preis verhandelt: die uebrigen drei Angaben sind null",
+    analysis: erhoben({ appointment_date: "March 3", appointment_time: "2:30 PM" }),
+    erwartet: { ...OHNE_ANGABEN, appointmentDate: "March 3", appointmentTime: "2:30 PM" },
+  },
+  {
+    fall: "der Anbieter nennt die Felder, laesst sie aber leer: leerer Text zaehlt wie fehlend",
+    analysis: erhoben({ appointment_date: "", appointment_time: "", amount: "", currency: "", confirmed_timezone: "" }),
+    erwartet: OHNE_ANGABEN,
+  },
+]) {
+  test(`Ende-zu-Ende: ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { call, captured } = await pollFixtureConversation(t, {
+      conversation_id: "conv_teilweise_erhoben",
+      status: "done",
+      transcript: [{ role: "agent", message: "Thank you, goodbye." }],
+      analysis,
+      metadata: { call_duration_secs: 12, error: null },
+    });
+
+    assert.deepEqual(captured.collectedFields, erwartet);
+    assert.equal(captured.confirmedTimezone, undefined, "ohne bestaetigte Zeitzone wird keine gespeichert");
+    assert.equal(call.status, "completed");
+  });
+}
 
 async function reopen(db) {
   const runner = {

@@ -113,7 +113,7 @@ async function rechteVorbereiten(db, { zusatzRollen, appRolleDatenbankAnlegen, a
   return anweisungen.join("\n");
 }
 
-async function datenbankOhneSonderrechte(storeHolen, rechte) {
+export async function datenbankOhneSonderrechte(storeHolen, rechte) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
   await db.exec(`CREATE ROLE kv2_app NOSUPERUSER NOBYPASSRLS;

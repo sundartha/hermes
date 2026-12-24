@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { before, mock, test } from "node:test";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
+const ZEITGRENZE_MS = 120_000;
 const ANBIETER = "https://telnyx.k8.invalid";
 
 process.env.MAX_NUMBERS = "20";
@@ -19,10 +21,12 @@ const { FLUSH_HINDERNIS, hindernisFuerDenFlush } = await import("../gemeinsam/fl
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const anbieterAufrufe = [];
+const anbieterEreignisse = new EventEmitter();
 const vorherigeAussenwelt = globalThis.fetch;
 mock.method(globalThis, "fetch", async (url, optionen) => {
   if (new URL(String(url)).origin === ANBIETER) {
     anbieterAufrufe.push(String(url));
+    anbieterEreignisse.emit("aenderung");
     return new Response("{}", { status: HTTP_SERVICE_UNAVAILABLE });
   }
   return vorherigeAussenwelt(url, { ...optionen, signal: fristSignal() });
@@ -52,6 +56,9 @@ const flushScheitert = () => {
 };
 
 const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
+
+const bisKaufversuch = (t, numberId) =>
+  laufendesHermes().warteBis(t, () => anbieterAufrufe.some((adresse) => adresse.includes(numberId)), [anbieterEreignisse]);
 
 let sitzung = "";
 
@@ -83,7 +90,7 @@ async function auftragAnlegenSperren(tenantId) {
   return () => laufendesHermes().db.exec("DROP TRIGGER test_k8_gesperrt ON provisioning_job;");
 }
 
-test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", async () => {
+test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k8_onboard";
   await bezahlterMandant(tenantId);
 
@@ -91,6 +98,7 @@ test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und
   assert.equal(antwort.status, HTTP_OK, await antwort.clone().text());
   const { numberId, jobId } = await antwort.json();
   await flushScheitert();
+  await bisKaufversuch(t, numberId);
 
   assert.equal(jobId, `job_${numberId}`);
   assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [{ id: numberId, status: "provisioning" }]);
@@ -99,7 +107,7 @@ test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und
   await flushAbwarten();
 });
 
-test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwohl der Flush scheitert", async () => {
+test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwohl der Flush scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k8_retry";
   await bezahlterMandant(tenantId);
 
@@ -107,6 +115,7 @@ test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwo
   assert.equal(antwort.status, HTTP_OK);
   const { numberId, jobId, reason } = await antwort.json();
   await flushScheitert();
+  await bisKaufversuch(t, numberId);
 
   assert.equal(reason, "queued");
   assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [{ id: numberId, status: "provisioning" }]);

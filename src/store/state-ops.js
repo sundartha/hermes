@@ -35,7 +35,6 @@ export {
   findTenant,
   applyOwnerIdentity,
   setKycLevel,
-  seedBootstrapKyc,
   kycReached,
   tenantActiveSubscriber,
   tenantInactive,
@@ -46,9 +45,7 @@ export {
   tenantStripe,
   setTenantSubscription,
   tenantSubscription,
-  findTenantBySubscription,
   findTenantByCustomer,
-  tenantExists,
   normalizePrivateNumber,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
@@ -95,7 +92,6 @@ export {
 export {
   allTenantIds,
   tenantIdpSubject,
-  tenantsForPaymentMethodTypeReconcile,
 } from "./zustand/listen.js";
 
 export function makeDefaultState() {

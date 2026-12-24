@@ -197,7 +197,7 @@ nie gemessen.
 - Mechanismus, Sprach-Agenten-Weg: `first_message` der Agent-Dateien
   (`elevenlabs/agent_configs/staging.json` und `produktion.json`, je `#conversation_config.agent.first_message`) ist nur der
   Platzhalter der Variable `eroeffnung`; den Satz bildet `src/i18n/eroeffnung.ts#drittEroeffnung`, ihn sendet
-  `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/convai.ts` bricht den Anrufstart ab, wenn der
+  `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/eroeffnungs-waechter.ts` bricht den Anrufstart ab, wenn der
   KI-Hinweis darin fehlt. Der Satz nennt die KI-Eigenschaft und den Auftraggeber (den beim
   Mandanten hinterlegten Namen) und sagt, dass das Gespraech zusammengefasst wird.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`
@@ -259,7 +259,7 @@ nie gemessen.
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
     Gespraech, also auch aus Aussagen des Angerufenen. Der einzige serverseitige Filter
     (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
-    Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Zielnummer oder
+    Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Nummer der Gegenstelle (to oder from) oder
     mit woertlichen Zitaten aus dem Transkript, und kuerzt auf 120 Zeichen
     (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/research/lookup-guard.ts#sanitizeLookupQuery`),
     Gesundheits- oder Geldbegriffe prueft er nicht. Umschriebene Aussagen des Angerufenen

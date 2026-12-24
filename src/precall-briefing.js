@@ -25,7 +25,7 @@ const BRIEFING_MAX_RETRIES = 0;
 const BRIEFING_TOOL_NAME = "hintergrund";
 const GESPRAECHS_WERKZEUGE = Object.freeze(["end_call", "take_message"]);
 const BRIEFING_OUT_OF_SCOPE_VALUES = MANDATE_OUT_OF_SCOPE_VALUES.filter(
-  (v) => v !== MANDATE_OUT_OF_SCOPE.ACCEPT_BEST,
+  (value) => value !== MANDATE_OUT_OF_SCOPE.ACCEPT_BEST,
 );
 
 const briefingTool = {

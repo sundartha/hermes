@@ -252,14 +252,9 @@ test("EL-LOOKUP L3d (#8549): Konto ganz ohne gespeichertes Profil schlaegt ebenf
   });
 });
 
-test("EL-LOOKUP L3c (B2-ROTPROBE, Sicherheitskern): INBOUND-Anruf -> 404 (einheitlicher Grund seit SEC-P4), die Rede eines fremden Anrufers erreicht NIE den Suchdienst", async () => {
+test("EL-LOOKUP L3c (#8549): auch im laufenden eingehenden Anruf schlaegt der Agent nach -> 200 ok mit Treffer, eine Suchanfrage, 1 Cent", async () => {
   await withLookupServer({}, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: INBOUND_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0);
-    const ok = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(ok.status, HTTP_OK);
+    await sucheLiefertTreffer(srv, exa, { conversationId: INBOUND_CONVERSATION_ID, tenantId: BOOTSTRAP_TENANT_ID });
   });
 });
 

@@ -47,7 +47,7 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
   let client;
   try {
     client = await pool.connect();
-    await assertNoBypassRls({ query: (t, p) => client.query(t, p) });
+    await assertNoBypassRls({ query: (text, params) => client.query(text, params) });
   } catch (fehler) {
     if (client) client.release();
     await pool.end();
@@ -56,11 +56,11 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
   client.release();
   return {
     withClient: async (fn) => {
-      const c = await pool.connect();
+      const verbindung = await pool.connect();
       try {
-        return await fn({ query: (t, p) => c.query(t, p) });
+        return await fn({ query: (text, params) => verbindung.query(text, params) });
       } finally {
-        c.release();
+        verbindung.release();
       }
     },
     _pool: pool,

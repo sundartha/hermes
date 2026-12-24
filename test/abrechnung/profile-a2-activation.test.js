@@ -9,7 +9,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  tenantExists,
 } from "../../src/store/state-ops.js";
 import { sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
@@ -36,7 +35,6 @@ function storeOn(s, profile = new Map()) {
     tenantSubscription: (t) => tenantSubscription(s, t),
     setProfile: profilAblage(profile),
     findTenantBySubscription: () => null,
-    tenantExists: (tenant) => tenantExists(s, tenant),
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
     billingHoldActive: () => null,

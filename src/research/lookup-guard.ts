@@ -26,20 +26,24 @@ function einzeilig(fact: string): string {
   return fact.replace(NON_PRINTABLE, " ").replace(/\s+/g, " ").trim();
 }
 
-function mentionsTarget(text: string, to: unknown): boolean {
-  const target = digitsOf(normNum(typeof to === "string" ? to : ""));
+function mentionsNumber(text: string, number: unknown): boolean {
+  const target = digitsOf(normNum(number));
   return Boolean(target) && digitsOf(text).includes(target);
+}
+
+function mentionsEndpoint(text: string, call: { to?: unknown; from?: unknown } | null | undefined): boolean {
+  return mentionsNumber(text, call?.to) || mentionsNumber(text, call?.from);
 }
 
 export function sanitizeLookupQuery(
   query: unknown,
-  call: { to?: unknown; transcript?: TranscriptLine[] | null } | null | undefined,
+  call: { to?: unknown; from?: unknown; transcript?: TranscriptLine[] | null } | null | undefined,
 ): string | null {
   if (typeof query !== "string") return null;
   const text = stripQuotedSpans(query).replace(/\s+/g, " ").trim();
   if (DIGIT_RUN.test(withoutNumberSeparators(text))) return null;
   if (EMAIL_LIKE.test(text)) return null;
-  if (mentionsTarget(text, call?.to)) return null;
+  if (mentionsEndpoint(text, call)) return null;
   if (containsVerbatimQuote(text, call?.transcript)) return null;
   return clampAtWordBoundary(text, LOOKUP_QUERY_MAX_CHARS).trim() || null;
 }
