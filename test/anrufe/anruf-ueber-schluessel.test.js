@@ -154,7 +154,7 @@ async function initAbfragenBei(anzahlKunden) {
     assert.equal(antwort.status, HTTP_OK, `${anzahlKunden} Kunden`);
     assert.equal((await antwort.json()).marke, call.id, `${anzahlKunden} Kunden`);
   });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   return mitschnitt.length;
 }
 
@@ -168,7 +168,7 @@ async function consultAbfragenBei(anzahlKunden) {
     assert.equal(antwort.status, HTTP_OK, `${anzahlKunden} Kunden`);
     assert.equal((await antwort.json()).status, "answered", `${anzahlKunden} Kunden`);
   });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   assert.deepEqual(gefragt, [call.id], `${anzahlKunden} Kunden`);
   return mitschnitt.length;
 }
@@ -202,7 +202,6 @@ test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, 
     const richtig = await initMitToken(url, wartend.streamToken);
     assert.equal(richtig.status, HTTP_OK);
     assert.equal((await richtig.json()).marke, wartend.id);
-    await store.drainFlushes();
     const abgelehnt = {
       falsch: await initMitToken(url, SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN),
       leer: await initMitToken(url, ""),

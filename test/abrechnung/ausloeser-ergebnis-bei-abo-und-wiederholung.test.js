@@ -66,7 +66,7 @@ test("Ein bezahltes Abo mit zurueckgehaltener Nummer bleibt unaktiviert und nenn
     audit: (aktion, _anfrage, detail) => protokoll.push([aktion, detail]),
     provision: async () => ({ ok: false, fehler: "global_cap" }),
   });
-  await speicher.drainFlushes();
+  await speicher.schreibvorgaengeAbwarten();
   assert.equal(ergebnis.aktivierung.activated, false);
   assert.equal(provisionAuditDetail(ergebnis.aktivierung.provisioned), "provision=withheld:global_cap");
   const [, zeile] = protokoll.find(([aktion]) => aktion === "stripe_webhook_activate");

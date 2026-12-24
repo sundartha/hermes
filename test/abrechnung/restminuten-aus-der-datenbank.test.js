@@ -147,11 +147,11 @@ const restsekundenVon = (store) =>
 
 async function speichernHaengt(t, instanz) {
   const halt = instanz.halteNaechsteVerbindung();
-  const gespeichert = instanz.store.save();
+  const gespeichert = instanz.store.setKycLevel(KUNDE, "card");
   await halt.erreichtVersprechen;
   t.after(async () => {
     halt.freigeben();
-    await gespeichert;
+    await Promise.allSettled([gespeichert]);
   });
   return halt;
 }

@@ -239,6 +239,7 @@ const ABBRUECHE = [
   ["Render den Dienst nicht kennt", { dienstFehlt: true }, {}, /Staging-Lastlauf abgebrochen: render_dienst_unerwartet/],
   ["Auto-Deploy auf commit steht", { dienst: { autoDeploy: "yes", autoDeployTrigger: "commit" } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
   ["Auto-Deploy auf checksPass steht", { dienst: { autoDeploy: "yes", autoDeployTrigger: "checksPass" } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
+  ["der Ersatz 2 Prozent Fehler erfindet", { fehlerquote: 2 }, {}, /Staging-Lastlauf abgebrochen: ersatz_fehlerquote/],
   ["Render den Auto-Deploy nicht nennt", { dienst: { autoDeployTrigger: undefined } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
 ];
 

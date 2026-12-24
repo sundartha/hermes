@@ -332,7 +332,7 @@ test("pg-Backend: die vier Angaben UND die bestaetigte Zeitzone (Wert+Herkunft+Z
   assert.equal(got.calleeConfirmedTimezoneAt, "2026-08-16T10:00:00.000Z");
 });
 
-test("pg-Backend: ein frischer Call ohne Data-Collection-Ergebnis hydriert alle sieben Felder als null (Bestand bleibt byte-identisch)", async () => {
+test("pg-Backend: ein frischer Call ohne Data-Collection-Ergebnis traegt nach dem Neustart alle sieben Felder als null (Bestand bleibt byte-identisch)", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({
     direction: "outbound",
@@ -340,7 +340,7 @@ test("pg-Backend: ein frischer Call ohne Data-Collection-Ergebnis hydriert alle 
     to: "+491701111111",
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-  await store.save();
+  await store.persistCall(call.id);
 
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
@@ -354,6 +354,6 @@ test("pg-Backend: ein frischer Call ohne Data-Collection-Ergebnis hydriert alle 
     "calleeConfirmedTimezoneOrigin",
     "calleeConfirmedTimezoneAt",
   ]) {
-    assert.equal(got[field], null, `${field} muss ohne Ergebnis null hydrieren`);
+    assert.equal(got[field], null, `${field} muss ohne Ergebnis nach dem Neustart null sein`);
   }
 });
