@@ -236,6 +236,7 @@ test("anrufkosten-fehlen: scheitert das Löschen des Gesprächs bei ElevenLabs, 
 
     gespraeche.loeschStatus = HTTP_OK;
     await einLauf(dienst);
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "der Lauf, in dem das Löschen gelingt, zählt nichts");
     await einLauf(dienst);
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "gelingt das Löschen, steigt nichts");
   });
