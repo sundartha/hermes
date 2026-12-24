@@ -186,7 +186,7 @@ test("ist kein veröffentlichbarer Schlüssel eingestellt: 503 publishable_key_u
       assert.deepEqual(kurz(await oeffne(hermes)), { status: 503, koerper: { error: "publishable_key_unconfigured" } });
       assert.deepEqual(stripe.aufrufe, [], "ohne veröffentlichbaren Schlüssel keine Sitzung, die niemand bezahlen kann");
     },
-    { stripePublishableKey: "" },
+    { abrechnung: { stripePublishableKey: "" } },
   );
 });
 
