@@ -23,9 +23,11 @@ const KANADISCHE_NUMMER = "+14165550123";
 function attrappe(angebot = "+12025550100") {
   const suchen = [];
   const bestellungen = [];
+  const bestellargumente = [];
   return {
     suchen,
     bestellungen,
+    bestellargumente,
     async searchNumbers({ countryCode }) {
       suchen.push(countryCode);
       return [{ e164: angebot }];
@@ -33,8 +35,10 @@ function attrappe(angebot = "+12025550100") {
     async bestellungenZurReferenz() {
       return [];
     },
-    async orderNumber({ e164 }) {
+    async orderNumber(argumente) {
+      const { e164 } = argumente;
       bestellungen.push(e164);
+      bestellargumente.push(argumente);
       return { e164, providerNumberId: "num_ext_1" };
     },
   };
@@ -77,6 +81,7 @@ for (const land of ANGEFRAGTE_LAENDER) {
 
       assert.deepEqual(anbieter.suchen, [KAUFLAND], "genau eine Suche, nur im Kaufland");
       assert.deepEqual(anbieter.bestellungen, ["+12025550100"]);
+      assert.equal(anbieter.bestellargumente[0].freigabe, undefined, "fuer US nennt die Laenderliste keine Freigabe-Kennung");
       await store.schreibvorgaengeAbwarten();
       const [nummer] = await nummernIn(db);
       assert.equal(nummer.status, NUMMER.AKTIV);
@@ -100,6 +105,7 @@ test("Hintergrundkauf fuer Nummer mit Land CA bei Plattformland DE: sucht in CA 
 
     assert.deepEqual(anbieter.suchen, [KANADA], "genau eine Suche, in Kanada");
     assert.deepEqual(anbieter.bestellungen, [KANADISCHE_NUMMER]);
+    assert.equal(anbieter.bestellargumente[0].freigabe, undefined, "fuer CA nennt die Laenderliste keine Freigabe-Kennung");
     await store.schreibvorgaengeAbwarten();
     const [nummer] = await nummernIn(db);
     assert.equal(nummer.status, NUMMER.AKTIV);

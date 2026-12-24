@@ -60,3 +60,20 @@ test("search liefert nichts -> die Fehlermeldung nennt das gesuchte Land", async
     { message: "provisionNumber: keine kaufbare Nummer fuer US verfuegbar" },
   );
 });
+
+test("Kauf mit Freigabe-Kennung im Auftrag: die Bestellung bekommt die Kennung mit", async () => {
+  const { kaufen } = await nummerZumKaufen({ country: "CA" });
+  const bestellungen = [];
+  const prov = fakeProvisioner({
+    async orderNumber(argumente) {
+      bestellungen.push(argumente);
+      return { e164: argumente.e164, providerNumberId: "num_ext_1" };
+    },
+  });
+
+  const { number } = await kaufen({ provisioner: prov, opts: { countryCode: "CA", type: "local", freigabe: "rg_test_1" } });
+
+  assert.equal(number.status, NUMBER_STATUS.ACTIVE);
+  assert.equal(bestellungen.length, 1, "genau eine Bestellung");
+  assert.equal(bestellungen[0].freigabe, "rg_test_1", "die Freigabe-Kennung erreicht die Bestellung bei Telnyx");
+});
