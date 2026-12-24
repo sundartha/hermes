@@ -1,3 +1,5 @@
+import { schlafe } from "../utils/zeitquelle.ts";
+
 export interface Runner<Argumente extends unknown[]> {
   withClient: <T>(arbeit: (...argumente: Argumente) => Promise<T>) => Promise<T>;
 }
@@ -39,7 +41,10 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
       beobachter.add(melden);
       try {
         await bis;
-        while (laufende.size > 0) await Promise.allSettled([...laufende]);
+        do {
+          await Promise.allSettled([...laufende]);
+          await schlafe(0);
+        } while (laufende.size > 0);
       } finally {
         beobachter.delete(melden);
       }

@@ -86,25 +86,24 @@ function buchungsWerte(tenantId, { inputTokens = 0, outputTokens = 0, calls = 0,
 }
 
 export async function nutzungBuchen(runner, tenantId, zuwachs) {
-  const { mikroCents = 0, cents = 0, calls = 0, kante } = zuwachs;
-  try {
     const gesperrt = await runner.withClient((client) =>
-      inMandantTransaktion(client, tenantId, async () => {
-        const { rows } = await client.query(BUCHEN_SQL, [
-          ...buchungsWerte(tenantId, zuwachs),
-        ]);
-        return rows[0].gesperrt === true;
-      }),
-    );
-    if (gesperrt)
-      console.error(
-        `[nutzung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`,
-      );
-  } catch (fehler) {
+    inMandantTransaktion(client, tenantId, async () => {
+      const { rows } = await client.query(BUCHEN_SQL, [
+        ...buchungsWerte(tenantId, zuwachs),
+      ]);
+      return rows[0].gesperrt === true;
+    }),
+  );
+  if (gesperrt)
     console.error(
-      `[nutzung] buchung verloren mandant=${tenantId} kante=${kante} betrag=${mikroCents || cents || calls}: ${fehler.message}`,
+      `[nutzung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`,
     );
-  }
+}
+
+export function buchungVerloren({ tenantId, callId, kante, betrag }, fehler) {
+  console.error(
+    `[nutzung] buchung verloren mandant=${tenantId}${callId === undefined ? "" : ` anruf=${callId}`} kante=${kante} betrag=${betrag}: ${fehler?.message ?? fehler}`,
+  );
 }
 
 export function turnBuchen(runner, { tenantId, tokens, cfg, nowIso }) {
@@ -118,7 +117,6 @@ export function turnBuchen(runner, { tenantId, tokens, cfg, nowIso }) {
     outputTokens: tokens.outputTokens,
     mikroCents,
     nowIso,
-    kante: "trackUsage",
   });
 }
 
@@ -127,12 +125,18 @@ export function gebuehrBuchen(runner, { tenantId, costCents, nowIso, quelle }) {
     discardCorruptWrite(null, `${quelle} tenant:${tenantId}`, costCents);
     return Promise.resolve();
   }
-  return nutzungBuchen(runner, tenantId, { cents: costCents, nowIso, kante: quelle });
+  return nutzungBuchen(runner, tenantId, { cents: costCents, nowIso });
 }
 
-export function anrufZaehlen(verbindung, tenantId) {
-  return nutzungBuchen(verbindung, tenantId, { calls: 1, kante: "calls" });
+export async function anrufZaehlen(runner, tenantId) {
+  try {
+    await nutzungBuchen(runner, tenantId, { calls: 1 });
+  } catch (fehler) {
+    buchungVerloren({ tenantId, kante: "calls", betrag: 1 }, fehler);
+  }
 }
+
+export const aufVerbindung = (client) => ({ withClient: (arbeit) => arbeit(client) });
 
 export function nutzungGelesen(runner, tenantId) {
   return runner.withClient((client) =>

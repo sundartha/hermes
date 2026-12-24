@@ -10,9 +10,9 @@ import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { migrate } from "../db/migrate.js";
 import {
   anrufZaehlen,
+  aufVerbindung,
   gebuehrBuchen,
   inMandantTransaktion,
-  nutzungBuchen,
   nutzungGelesen,
   turnBuchen,
 } from "./nutzung-pg.js";
@@ -279,7 +279,7 @@ function macheAnspruch({ runner, wache, save, schreibvorgaenge }) {
     uebernehme: async (call) => {
       wache.eintragen(call, true);
       save();
-      await nutzungBuchen(runner, call.tenantId, { calls: 1, kante: "calls" });
+      await anrufZaehlen(runner, call.tenantId);
     },
     zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
   });
@@ -1431,7 +1431,7 @@ async function anrufZeileAnlegen(client, call, schreibvorgaenge) {
     if (status !== ANRUF_AKTIV) await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
     return true;
   });
-  if (eingefuegt) await anrufZaehlen(schreibvorgaenge.laeufer({ withClient: (arbeit) => arbeit(client) }), call.tenantId);
+  if (eingefuegt) await anrufZaehlen(schreibvorgaenge.laeufer(aufVerbindung(client)), call.tenantId);
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {
