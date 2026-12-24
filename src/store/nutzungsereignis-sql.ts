@@ -63,6 +63,7 @@ interface Client {
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  schreiber?: Abhaengigkeiten["runner"];
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
@@ -92,14 +93,14 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
   ];
 }
 
-export function macheNutzungsereignisSql({ runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
+export function macheNutzungsereignisSql({ runner, schreiber = runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
   const fehlerMelden = (grund: string): void => {
     protokoll.error(FEHLER, grund);
   };
 
   async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T | null> {
     try {
-      return await runner.withClient((client) => inTransaktion(client, tenantId, arbeit));
+      return await schreiber.withClient((client) => inTransaktion(client, tenantId, arbeit));
     } catch (fehler) {
       fehlerMelden(fehlerText(fehler));
       return null;
@@ -147,7 +148,7 @@ export function macheNutzungsereignisSql({ runner, protokoll = console }: Abhaen
       if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
     },
     schreibenEinmal: async (ereignis) => {
-      await runner.withClient((client) => inTransaktion(client, ereignis.tenantId, (verbunden) => verbunden.query(SCHREIBEN_SQL, werte(ereignis))));
+      await schreiber.withClient((client) => inTransaktion(client, ereignis.tenantId, (verbunden) => verbunden.query(SCHREIBEN_SQL, werte(ereignis))));
     },
   };
 }

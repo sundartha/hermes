@@ -14,8 +14,10 @@ function aufbau() {
   const stoppen = makeGracefulShutdown({
     httpServer: { close: () => {}, closeIdleConnections() {} },
     store: {
-      save: async () => ereignisse.push("flush"),
-      drainFlushes: async () => {},
+      schreibvorgaengeAbwarten: async (bis) => {
+        await bis;
+        ereignisse.push("geschrieben");
+      },
     },
     config: CONFIG,
     abschluesse,
@@ -47,15 +49,15 @@ for (const herkunft of ["ausgehend (Abfrage-Takt)", "eingehend (HTTP-Anfrage)"])
     const laufend = abschluesse.umhuelle(finishCall)({ id: "c1" });
     const fertig = stoppen("SIGTERM");
     await einTakt();
-    assert.deepEqual(ereignisse, [], "Abschluss offen: noch kein Flush, kein Exit");
+    assert.deepEqual(ereignisse, [], "Abschluss offen: noch nicht fertig geschrieben, kein Exit");
     fertigstellen();
     await laufend;
     await fertig;
-    assert.deepEqual(ereignisse, ["benachrichtigung", "sms", "mail", "flush", "exit0"]);
+    assert.deepEqual(ereignisse, ["benachrichtigung", "sms", "mail", "geschrieben", "exit0"]);
   });
 }
 
-test("ueberschreitet der Abschluss die Teilfrist: Flush folgt, Zeile erscheint, Gesamtfrist und exit(1) bleiben", async (t) => {
+test("ueberschreitet der Abschluss die Teilfrist: das letzte Schreiben folgt, Zeile erscheint, Gesamtfrist und exit(1) bleiben", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { abschluesse, ereignisse, logs, stoppen } = aufbau();
   const { finishCall } = offenerAbschluss(ereignisse);
@@ -66,19 +68,19 @@ test("ueberschreitet der Abschluss die Teilfrist: Flush folgt, Zeile erscheint, 
   assert.deepEqual(ereignisse, [], "vor der Teilfrist wird weiter gewartet");
   t.mock.timers.tick(1);
   await fertig;
-  assert.deepEqual(ereignisse, ["flush", "exit0"]);
+  assert.deepEqual(ereignisse, ["geschrieben", "exit0"]);
   assert.ok(
     logs.includes("[shutdown] Teilfrist abgelaufen - 1 laufende Abschlüsse nicht abgewartet"),
     logs.join("\n"),
   );
   t.mock.timers.tick(GESAMTFRIST_MS - TEILFRIST_MS);
-  assert.deepEqual(ereignisse, ["flush", "exit0", "exit1"]);
+  assert.deepEqual(ereignisse, ["geschrieben", "exit0", "exit1"]);
 });
 
 test("ohne laufenden Abschluss: Ablauf unveraendert, keine Teilfrist-Zeile", async () => {
   const { ereignisse, logs, stoppen } = aufbau();
   await stoppen("SIGTERM");
-  assert.deepEqual(ereignisse, ["flush", "exit0"]);
+  assert.deepEqual(ereignisse, ["geschrieben", "exit0"]);
   assert.ok(!logs.some((zeile) => zeile.includes("Abschlüsse")));
 });
 
@@ -86,7 +88,7 @@ test("ein fertiger Abschluss zaehlt nicht mehr als laufend", async () => {
   const { abschluesse, ereignisse, logs, stoppen } = aufbau();
   await abschluesse.umhuelle(async () => {})({ id: "c1" });
   await stoppen("SIGTERM");
-  assert.deepEqual(ereignisse, ["flush", "exit0"]);
+  assert.deepEqual(ereignisse, ["geschrieben", "exit0"]);
   assert.ok(!logs.some((zeile) => zeile.includes("Abschlüsse")));
 });
 
@@ -101,7 +103,7 @@ test("endet der Abschluss mit Fehler: Fehler erreicht den Aufrufer, das Abschalt
   scheitern(new Error("Zusammenfassung kaputt"));
   await fehlerAmAufrufer;
   await fertig;
-  assert.deepEqual(ereignisse, ["flush", "exit0"]);
+  assert.deepEqual(ereignisse, ["geschrieben", "exit0"]);
 });
 
 test("umhuelle reicht Argumente und Ergebnis unveraendert durch", async () => {
