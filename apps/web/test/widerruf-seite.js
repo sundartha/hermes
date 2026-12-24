@@ -188,10 +188,33 @@ export async function openPage(site, path, { lang = "de", browserLanguage = "en-
   Object.defineProperty(window.navigator, "language", { value: browserLanguage });
   if (lang) window.localStorage.setItem(LANG_STORAGE_NAME, lang);
   const advance = holdTimersFromOneSecond(window);
+  let reloadAsked = false;
+  window.location.reload = () => {
+    reloadAsked = true;
+  };
   window.document.write(readFileSync(file, "utf8"));
   await window.happyDOM.waitUntilComplete();
   await until("Stile der Seite geladen", () => window.document.styleSheets.length > 0);
-  return { window, document: window.document, main: window.document.querySelector("main"), advance, outgoing };
+  return {
+    window,
+    document: window.document,
+    main: window.document.querySelector("main"),
+    advance,
+    outgoing,
+    wantsReload: () => reloadAsked,
+  };
+}
+
+export async function openOtherLinkInSameTab(site, page, hash) {
+  const { window } = page;
+  const changed = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+  window.location.hash = hash;
+  await changed;
+  if (!page.wantsReload()) return;
+  const { pathname } = window.location;
+  const lang = window.localStorage.getItem(LANG_STORAGE_NAME);
+  await window.happyDOM.close();
+  Object.assign(page, await openPage(site, pathname, { lang, hash }));
 }
 
 export function visibleForm({ window, main }) {

@@ -14,6 +14,7 @@ import {
   isShown,
   json,
   neverAnswer,
+  openOtherLinkInSameTab,
   openPage,
   sentTo,
   startSite,
@@ -33,6 +34,8 @@ const ANALYTICS = Object.freeze({
 const LINK_UUID = randomUUID();
 const SCHLUESSEL = `41.${LINK_UUID}`;
 const HASH = `#schluessel=${SCHLUESSEL}`;
+const OTHER_SCHLUESSEL = `42.${randomUUID()}`;
+const OTHER_HASH = `#schluessel=${OTHER_SCHLUESSEL}`;
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -43,6 +46,7 @@ const HTTP_BAD_GATEWAY = 502;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const DEADLINE_MS = 30_000;
 const LAST_SECOND_MS = 1_000;
+const LATE_ANSWER_MS = 200;
 const HEADERS_WITHOUT_PREFLIGHT = new Set(["accept", "accept-language", "content-language", "content-type"]);
 
 const BUTTON = { de: "Widerruf rückgängig machen", en: "Undo withdrawal" };
@@ -119,6 +123,7 @@ function undoButton({ window, main }) {
 async function press(page) {
   const button = undoButton(page);
   assert.ok(button, `der Knopf „${BUTTON.de}“ fehlt: ${page.text()}`);
+  assert.equal(isLocked(button), false, `der Knopf ist gesperrt: ${page.text()}`);
   const before = sent().length;
   button.click();
   await until("Anfrage an den Server", () => sent().length > before);
@@ -280,6 +285,76 @@ test("War es gerade nicht möglich, gelingt ein neuer Versuch mit demselben Link
     const [first, second, ...more] = sent();
     assert.deepEqual(more, []);
     assert.equal(second.body, first.body);
+  });
+});
+
+function assertLooksFreshlyOpened(page, freshText) {
+  assert.equal(page.text(), freshText, "unter dem neuen Link steht noch etwas vom alten");
+  const button = undoButton(page);
+  assert.ok(button && !isLocked(button), "der Knopf für den neuen Link fehlt oder ist gesperrt");
+}
+
+const sentSchluessel = () => sent().map(({ body }) => new URLSearchParams(body).get("schluessel"));
+
+for (const [situation, answer] of [
+  ["Ist ein Widerruf rückgängig gemacht", UNDONE],
+  ["War das Abo schon beendet", json(HTTP_CONFLICT, { error: "already_ended" })],
+  ["War der erste Link ungültig", json(HTTP_NOT_FOUND, { error: "not_found" })],
+  ["War es beim ersten Link gerade nicht möglich", json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" })],
+]) {
+  test(`${situation} und öffnet der Kunde im selben Tab den Link aus einer anderen E-Mail, gilt die Seite diesem Link`, async () => {
+    await withPage(async (page) => {
+      const freshText = page.text();
+      site.gateway.answer = answer;
+      await press(page);
+      await untilAnswered(page);
+      await openOtherLinkInSameTab(site, page, OTHER_HASH);
+      await page.window.happyDOM.waitUntilComplete();
+      assertLooksFreshlyOpened(page, freshText);
+      assert.deepEqual(sentSchluessel(), [SCHLUESSEL], "schon das Öffnen des zweiten Links hat etwas gesendet");
+      site.gateway.answer = UNDONE;
+      await press(page);
+      await untilAnswered(page);
+      assertOutcome(page, "undone", "de");
+      assert.deepEqual(sentSchluessel(), [SCHLUESSEL, OTHER_SCHLUESSEL]);
+    });
+  });
+}
+
+function holdAnswers() {
+  const waiting = [];
+  site.gateway.answer = (res) => waiting.push(res);
+  return waiting;
+}
+
+test("Öffnet der Kunde den zweiten Link, während der erste noch gesendet wird, erscheint die Antwort zum ersten nicht mehr", async () => {
+  await withPage(async (page) => {
+    const freshText = page.text();
+    const waiting = holdAnswers();
+    await press(page);
+    await openOtherLinkInSameTab(site, page, OTHER_HASH);
+    assertLooksFreshlyOpened(page, freshText);
+    UNDONE(waiting[0]);
+    await page.window.happyDOM.waitUntilComplete();
+    assertLooksFreshlyOpened(page, freshText);
+    assert.deepEqual(sentSchluessel(), [SCHLUESSEL], "schon das Öffnen des zweiten Links hat etwas gesendet");
+  });
+});
+
+test("Kommt die Antwort zum ersten Link erst, während der zweite gesendet wird, zählt nur die Antwort zum zweiten", async () => {
+  await withPage(async (page) => {
+    const waiting = holdAnswers();
+    await press(page);
+    await openOtherLinkInSameTab(site, page, OTHER_HASH);
+    await press(page);
+    assert.deepEqual(sentSchluessel(), [SCHLUESSEL, OTHER_SCHLUESSEL]);
+    UNDONE(waiting[0]);
+    await new Promise((resolve) => setTimeout(resolve, LATE_ANSWER_MS));
+    assert.deepEqual(statementsOn(page), [], `die Antwort zum ersten Link steht unter dem zweiten: ${page.text()}`);
+    assert.ok(isSending(page) && isLocked(undoButton(page)), "der zweite Link wird noch gesendet, die Seite zeigt das nicht mehr");
+    json(HTTP_NOT_FOUND, { error: "not_found" })(waiting[1]);
+    await untilAnswered(page);
+    assertOutcome(page, "invalid", "de");
   });
 });
 
