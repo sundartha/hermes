@@ -7,6 +7,8 @@ const ALARM_NACH_MS = ALARM_NACH_MINUTEN * MS_PER_MINUTE;
 
 export interface KundenmailAuftrag {
   anlass: string;
+  thema?: string;
+  stand?: string;
   tenantId: string;
   aboKennung: string;
   sprache: "de" | "en";
@@ -63,12 +65,19 @@ export interface KundenmailRunner {
 }
 
 const VORMERKEN_SQL = `INSERT INTO kundenmail
-    (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, daten)
-  SELECT $1, $2, $3, $4, $5, $6, $7, $8, $7, $9::jsonb
+    (anlass, tenant_id, abo_kennung, sprache, plan_slug, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, daten,
+     thema, stand, folge)
+  SELECT $1, $2, $3, $4, $5, $6, $7, $8, $7, $9::jsonb, $10, $11,
+    (SELECT count(*) FROM kundenmail WHERE thema = $10 AND abo_kennung = $3)
   WHERE NOT EXISTS (
     SELECT 1 FROM kundenmail WHERE anlass = 'vertrag' AND abo_kennung = $3 AND freigegeben_at IS NULL
   )
-  ON CONFLICT (anlass, abo_kennung) DO NOTHING`;
+  AND NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT anlass, stand FROM kundenmail WHERE thema = $10 AND abo_kennung = $3 ORDER BY folge DESC LIMIT 1
+    ) neueste WHERE neueste.anlass = $1 AND neueste.stand = $11
+  )
+  ON CONFLICT (thema, abo_kennung, folge) DO NOTHING`;
 const FREIGEBEN_SQL = `UPDATE kundenmail
   SET freigegeben_at = $3, plan_slug = COALESCE($4, plan_slug)
   WHERE anlass = $1 AND abo_kennung = $2 AND freigegeben_at IS NULL`;
@@ -129,7 +138,20 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
   return {
     async vormerken(auftrag) {
       const { anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, daten, freigeben, jetzt } = auftrag;
-      const werte = [anlass, tenantId, aboKennung, sprache, planSlug, vertragsschlussAt, jetzt, freigeben ? jetzt : null, JSON.stringify(daten)];
+      const { thema = anlass, stand = "" } = auftrag;
+      const werte = [
+        anlass,
+        tenantId,
+        aboKennung,
+        sprache,
+        planSlug,
+        vertragsschlussAt,
+        jetzt,
+        freigeben ? jetzt : null,
+        JSON.stringify(daten),
+        thema,
+        stand,
+      ];
       await runner.withClient((client) => client.query(VORMERKEN_SQL, werte));
     },
     async freigeben({ anlass, aboKennung, planSlug, jetzt }) {

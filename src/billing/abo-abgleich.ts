@@ -234,6 +234,38 @@ async function vertragFreigeben({ deps }: AbgleichAbhaengigkeiten, zustand: Kund
   });
 }
 
+async function tarifwechselVormerken(
+  { tenant, deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  davor: Gelesen["abo"],
+): Promise<void> {
+  const { aboKennung, planSlug } = zustand;
+  const alterTarif = davor.planSlug;
+  const gewechselt =
+    davor.zustand === KUNDENZUSTAND.AKTIV &&
+    zustand.ergebnis === KUNDENZUSTAND.AKTIV &&
+    aboKennung != null &&
+    aboKennung === davor.subscriptionId &&
+    planSlug != null &&
+    alterTarif != null &&
+    alterTarif !== planSlug;
+  if (!gewechselt) return;
+  const jetzt = jetztDatum();
+  await deps.store.kundenmailVormerken({
+    anlass: "tarifwechsel",
+    thema: "tarif",
+    stand: planSlug,
+    tenantId: tenant,
+    aboKennung,
+    sprache: zustand.sprache,
+    planSlug,
+    vertragsschlussAt: jetzt,
+    daten: { alterTarif },
+    freigeben: true,
+    jetzt,
+  });
+}
+
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { deps } = auftrag;
   const davor = gelesen.abo;
@@ -243,6 +275,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   if (neuVorgemerkt) await kuendigungVormerken(auftrag, zustand.sprache);
   if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
   await vertragFreigeben(auftrag, zustand);
+  await tarifwechselVormerken(auftrag, zustand, davor);
   await kopieSchreiben(auftrag, zustand);
   if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);

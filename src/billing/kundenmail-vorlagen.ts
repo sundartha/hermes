@@ -2,25 +2,15 @@ import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
 import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 import { datumFormat } from "./cancellation-mail.ts";
-import { aboEnde } from "./kundenmail-abo-vorlagen.ts";
+import { aboEnde, tarifwechsel } from "./kundenmail-abo-vorlagen.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
-import { gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, betrag, gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 
 interface VertragsDaten {
   sprache: Sprache;
   planSlug: string | null;
   vertragsschlussAt: Date;
 }
-
-const CENT_JE_EURO = 100;
-const CENT_STELLEN = 2;
-
-function betrag(cent: number, sprache: Sprache): string {
-  const zahl = (cent / CENT_JE_EURO).toFixed(CENT_STELLEN);
-  return sprache === "de" ? `${zahl.replace(".", ",")} €` : `€${zahl}`;
-}
-
-const KUNDENBEREICH = "https://sundartha.com/app";
 
 const WORTE = {
   de: {
@@ -117,4 +107,5 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
 export const VORLAGEN: Readonly<Record<string, (zeile: OffeneKundenmail) => Mailtext>> = Object.freeze({
   vertrag: vertragsbestaetigung,
   abo_ende: aboEnde,
+  tarifwechsel,
 });
