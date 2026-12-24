@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { makePgTestStore, makePgStore } from "../pg-helpers.js";
 
 const PLATFORM_TTS_TENANT = "platform:play-tts";
-const NOW_ISO = "2026-11-08T10:00:00.000Z";
 const ERSTE_ZEICHEN = 238;
 const WEITERE_ZEICHEN = 100;
 const SINGLETON_ID = 1;
@@ -14,10 +13,9 @@ async function neuGeoeffnet(runner) {
   return geoeffnet;
 }
 
-async function mitGeflushtenZeichen() {
+async function mitGebuchtenZeichen() {
   const { store, db, runner } = await makePgTestStore();
-  store.recordTtsCharacters(ERSTE_ZEICHEN, NOW_ISO);
-  await store.drainFlushes();
+  await store.recordTtsCharacters(ERSTE_ZEICHEN);
   return { store, db, runner };
 }
 
@@ -36,7 +34,7 @@ async function zaehlen(db, tabelle, spalte) {
 }
 
 test("Kostenstelle platform:play-tts behaelt ihre Zeichen ueber einen Neustart", async () => {
-  const { runner, db } = await mitGeflushtenZeichen();
+  const { runner, db } = await mitGebuchtenZeichen();
 
   await neuGeoeffnet(runner);
 
@@ -44,25 +42,24 @@ test("Kostenstelle platform:play-tts behaelt ihre Zeichen ueber einen Neustart",
 });
 
 test("Kostenstelle platform:play-tts wird nach dem Neustart fortgeschrieben, nicht ueberschrieben", async () => {
-  const { runner, db } = await mitGeflushtenZeichen();
+  const { runner, db } = await mitGebuchtenZeichen();
   const geoeffnet = await neuGeoeffnet(runner);
 
-  geoeffnet.recordTtsCharacters(WEITERE_ZEICHEN, NOW_ISO);
-  await geoeffnet.drainFlushes();
+  await geoeffnet.recordTtsCharacters(WEITERE_ZEICHEN);
   await neuGeoeffnet(runner);
 
   assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN + WEITERE_ZEICHEN);
 });
 
 test("Kostenstelle platform:play-tts legt keinen Schein-Mandanten in tenant oder usage an", async () => {
-  const { db } = await mitGeflushtenZeichen();
+  const { db } = await mitGebuchtenZeichen();
 
   assert.equal(await zaehlen(db, "tenant", "id"), 0);
   assert.equal(await zaehlen(db, "usage", "tenant_id"), 0);
 });
 
 test("Kostenstelle platform:play-tts steht in platform_tts_usage.kostenstelle_zeichen", async () => {
-  const { db } = await mitGeflushtenZeichen();
+  const { db } = await mitGebuchtenZeichen();
 
   const ergebnis = await db.query(`SELECT kostenstelle_zeichen FROM platform_tts_usage WHERE id = $1`, [
     SINGLETON_ID,

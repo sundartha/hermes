@@ -5,6 +5,8 @@ import { VORLAGEN } from "./kundenmail-vorlagen.ts";
 
 export interface KundenmailAuftrag {
   anlass: string;
+  thema?: string;
+  stand?: string;
   tenantId: string;
   aboKennung: string;
   sprache: "de" | "en";
