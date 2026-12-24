@@ -60,12 +60,24 @@ test("K3.5: laufen zwei Instanzen den Transkript-Lauf gleichzeitig, sind alle fa
   if (!db) return;
   const erste = await instanz(t, db.adresse);
   const zweite = await instanz(t, db.adresse);
-  const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
+  await mitVerbindungenBeendetVorDemLoeschenDerDatenbank(adminAdresse(db.adresse), (verwaltung, sperre) =>
+    beideInstanzenLaufen(t, { erste, zweite, verwaltung, sperre }));
+});
+
+async function mitVerbindungenBeendetVorDemLoeschenDerDatenbank(adresse, koerper) {
+  const verwaltung = new pg.Client({ connectionString: adresse });
   await verwaltung.connect();
-  t.after(() => verwaltung.end());
-  const sperre = new pg.Client({ connectionString: adminAdresse(db.adresse) });
-  await sperre.connect();
-  t.after(() => sperre.end());
+  const sperre = new pg.Client({ connectionString: adresse });
+  try {
+    await sperre.connect();
+    await koerper(verwaltung, sperre);
+  } finally {
+    await sperre.end();
+    await verwaltung.end();
+  }
+}
+
+async function beideInstanzenLaufen(t, { erste, zweite, verwaltung, sperre }) {
   const sql = (text, werte) => verwaltung.query(text, werte);
 
   for (const callId of ANRUFE) await beendetOhneSchliessen(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, endeVorMs: UEBER_24_STUNDEN_MS });
@@ -94,4 +106,4 @@ test("K3.5: laufen zwei Instanzen den Transkript-Lauf gleichzeitig, sind alle fa
   assert.equal(await ueberfaelligNachLauf(t, zweite), 0, "die zweite Instanz zaehlt kein Transkript als ueberfaellig");
   assert.deepEqual(fehlerzeilen(erste), [], "die erste Instanz meldet keinen Fehler beim Transkript");
   assert.deepEqual(fehlerzeilen(zweite), [], "die zweite Instanz meldet keinen Fehler beim Transkript");
-});
+}
