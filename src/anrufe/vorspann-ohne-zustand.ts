@@ -83,20 +83,22 @@ function nachBruecke({
   return beiAufgelegt({ call, zustand, vomElBein, abgehoben: true });
 }
 
-async function nochAktiv({ store, call, logFehler }: { store: Speicher; call: Anruf; logFehler: LogFehler }): Promise<boolean> {
+async function lesbarerStatus({ store, call, logFehler }: { store: Speicher; call: Anruf; logFehler: LogFehler }): Promise<string | undefined> {
   try {
-    return (await store.leseCallAusDatenbank(call.id))?.status === ANRUF_AKTIV;
+    return (await store.leseCallAusDatenbank(call.id))?.status;
   } catch (fehler) {
     logFehler("lesen", call.id, fehler);
-    return false;
+    return undefined;
   }
 }
 
-export async function behandleOhneZustand(args: Aufbau & Parameters<typeof nachBruecke>[0] & { ereignis: Ereignis }): Promise<void> {
+export async function behandleOhneZustand(args: Aufbau & Parameters<typeof nachBruecke>[0] & { ereignis: Ereignis; legeNachEndeAuf: () => Promise<void> }): Promise<void> {
   const { call, ereignis, vomElBein } = args;
-  const bekannt = vomElBein || ereignis.callControlId === call.callControlId;
-  if (!ereignis.ereignis || !ereignis.callControlId || !bekannt || call.status !== ANRUF_AKTIV) return;
-  if (!(await nochAktiv(args))) return;
+  if (!ereignis.ereignis || !ereignis.callControlId || call.status !== ANRUF_AKTIV) return;
+  const status = await lesbarerStatus(args);
+  if (!status) return;
+  if (status !== ANRUF_AKTIV) return args.legeNachEndeAuf();
+  if (!vomElBein && ereignis.callControlId !== call.callControlId) return;
   if (call.bridgedAt) return nachBruecke(args);
   return beendeAufbau(args);
 }
