@@ -1,4 +1,4 @@
-# RUNBOOK: Lab -> Live (Gateway `vodafone-agent` und Website `apps/web`)
+# RUNBOOK: Lab -> Live (Gateway `Hermes` und Website `apps/web`)
 
 Zweck: Jede Aenderung geht ueber einen Pull Request auf `master`. Nach dem
 Merge prueft der Workflow `staging` den Staging-Dienst; die Produktion
@@ -10,10 +10,10 @@ benutzt.
 
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
-| Staging (Gateway) | `hermes-staging` (Render Free) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); Auto-Deploy bei Render aus (im Dashboard nachgesehen am 2026-12-23) |
-| Produktion (Gateway) | `vodafone-agent` (srv-d8m0fhflk1mc73bno570, Render Free) | `master` | nur per Handstart des Commits im Render-Dashboard nach gruenem Handstart-Lauf von `staging` (Auto-Deploy bei Render aus) |
+| Staging (Gateway) | `hermes-staging` (Plan: im Render-Dashboard) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); Auto-Deploy bei Render aus (im Dashboard nachgesehen am 2026-12-23) |
+| Produktion (Gateway) | `Hermes` (srv-d8m0fhflk1mc73bno570, Plan `0.5c-512mb` laut `render.yaml`) | `master` | nur per Handstart des Commits im Render-Dashboard nach gruenem Handstart-Lauf von `staging` (Auto-Deploy bei Render aus) |
 | Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | gebaut vom Workflow `staging`; dazu baut Render selbst bei jedem Commit (Auto-Deploy "On Commit", im Dashboard nachgesehen am 2026-12-23; umstellen: "Auto-Deploy bei Render") |
-| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy aus (`autoDeploy` in `render.yaml`, dazu der Handgriff unter "Auto-Deploy bei Render") |
+| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy bei Render aus (seit dem 2026-12-24) |
 
 Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den
 Workflows, nicht als GitHub-Variablen: `STAGING_URL` =
@@ -29,7 +29,7 @@ Anrufpause setzt und liest und laufende Anrufe meldet (`anrufpause` in
 `deployTokenAbgewiesen`, `src/routes/intern-anrufe-laufend.js`). Das Format
 steht in `tools/deploy-weg/einstellungen.mjs` als Muster fuer `HERMES_DEPLOY_TOKEN`; es steht mit demselben Wert an
 zwei Stellen: als Secret im GitHub-Environment `produktion` und als
-Umgebungsvariable beim Render-Dienst `vodafone-agent`. Fehlt es auf dem
+Umgebungsvariable beim Render-Dienst `Hermes`. Fehlt es auf dem
 Server oder passt es nicht zum Muster, lehnt die Produktion die Anfragen von
 `notfall` ab.
 
@@ -75,7 +75,7 @@ ohne die Var bricht der Build ab).
 4. **Produktions-Deploy** (nur Antonio20045 oder jonas986): Nach einem gruenen
    Handstart-Lauf (`workflow_dispatch`, ohne `alarmprobe`) von `staging` fuer genau den
    Commit, den Staging zeigt, startet der Deploy von Hand im
-   Render-Dashboard -> `vodafone-agent` -> "Manual Deploy" -> den Commit
+   Render-Dashboard -> `Hermes` -> "Manual Deploy" -> den Commit
    waehlen. Danach mit `/healthz` pruefen, dass die Produktion den Commit
    meldet. Vor dem ersten Produktions-Deploy, der Stripe Tax im Checkout
    enthaelt, die Checkliste in `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt
@@ -83,31 +83,32 @@ ohne die Var bricht der Build ab).
    (`update_in_progress`) nicht ab, wird aber gekappt: #3375 (Anrufe
    ueberleben den Deploy ueber mehrere Instanzen) ist offen, die Produktion
    laeuft mit einer Instanz.
-   - **Aufwachen:** `vodafone-agent` und `hermes-staging` laufen auf Render
-     Free und schlafen nach 15 Minuten ohne Verkehr ein; das Aufwachen
-     dauert etwa eine Minute, solange zeigt Render eine Ladeseite. Der
-     Workflow `notfall` weckt die Produktion vor jeder Abfrage: `/healthz`
-     mit 90 Sekunden Frist, alle 20 Sekunden erneut, hoechstens 5 Minuten.
-     Wach ist sie erst, wenn `/healthz` mit HTTP 200 als JSON einen
-     40-stelligen Commit meldet; die Ladeseite zaehlt nicht. Staging weckt
-     die bestehende Warteschleife aus Schritt 3 mit.
+   - **Aufwachen:** Die Produktion laeuft auf einem bezahlten Plan und
+     schlaeft nicht ein. Ein Dienst auf Render Free schlaeft nach 15 Minuten
+     ohne Verkehr ein; das Aufwachen dauert etwa eine Minute, solange zeigt
+     Render eine Ladeseite. Der Workflow `notfall` weckt die Produktion
+     trotzdem vor jeder Abfrage: `/healthz` mit 90 Sekunden Frist, alle 20
+     Sekunden erneut, hoechstens 5 Minuten. Wach ist sie erst, wenn
+     `/healthz` mit HTTP 200 als JSON einen 40-stelligen Commit meldet; die
+     Ladeseite zaehlt nicht. Staging weckt die bestehende Warteschleife aus
+     Schritt 3 mit.
 5. **Hoertest:** Aendert ein Deploy den Prompt, die Sprach-Bausteine oder die
    Agent-Datei, vorher einen Testanruf ueber Staging machen: klingt der
    Agent richtig, sagt er das Richtige, in der richtigen Sprache und Stimme?
    Erst danach den Handstart aus Schritt 4.
 6. **Rollback:**
    - Workflow `notfall` mit `zurueckrollen` (Anrufpause und Aufwecken wie im
-     Workflow beschrieben), oder Render-Dashboard -> `vodafone-agent` ->
+     Workflow beschrieben), oder Render-Dashboard -> `Hermes` ->
      Deploys -> den frueheren Deploy waehlen -> "Rollback" -> "Rollback to
-     this deploy" (Sekunden). Auf Render Free geht das nur zu einem der zwei
-     letzten Deploys. Render schaltet dabei Auto-Deploy ab; bei
-     `vodafone-agent` ist es ohnehin aus. Danach mit `/healthz` pruefen,
+     this deploy" (Sekunden). Wie weit zurueck das geht, haengt am Tarif des
+     Render-Workspace (https://render.com/docs/rollbacks). Render schaltet
+     dabei Auto-Deploy ab; bei `Hermes` ist es ohnehin aus. Danach mit `/healthz` pruefen,
      welcher Commit in der Produktion laeuft.
    - Die Ursache mit `git revert` auf einem eigenen Branch per Pull Request
      beheben; der Revert geht denselben Weg wie oben. Die Korrektur geht mit
      dem naechsten Handstart in die Produktion.
 7. **Token wechseln** (`HERMES_DEPLOY_TOKEN`): neuen Wert an beiden Stellen
-   eintragen (GitHub-Environment `produktion` und Render `vodafone-agent`).
+   eintragen (GitHub-Environment `produktion` und Render `Hermes`).
    Render uebernimmt den neuen Wert erst mit einem Deploy. Danach deployt Antonio den Commit, den
    `/healthz` der Produktion gerade meldet, einmal von Hand im
    Render-Dashboard; so kommt kein neuer Code live. Bis dahin lehnt die
@@ -165,11 +166,14 @@ nennt je Zeile oben die Tests, die sie belegen.
   und `produktion.json`; welche Datei zu welcher Agent-ID gehoert, steht in
   `elevenlabs/agents.json`. Ablauf: erst `staging.json` aendern und mergen, auf
   Staging testen, dann dieselbe Aenderung in `produktion.json` uebernehmen und
-  die Produktion ausrollen. Ein Merge nur an `staging.json` baut Staging nicht
+  die Produktion ausrollen (das Ausrollen uebertraegt den Agenten dort nicht,
+  siehe "Uebertragung"). Ein Merge nur an `staging.json` baut Staging nicht
   sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
   Testen den Staging-Bau von Hand ausloesen.
-- Uebertragung: der `preDeployCommand` jedes Render-Dienstes ist
-  `npm run elevenlabs:push` (ohne Schalter). Er startet das offizielle
+- Uebertragung: Die Produktion (`Hermes`) hat keinen `preDeployCommand`
+  (#8335 zurueckgestellt), ein Produktions-Deploy uebertraegt also keine
+  Agent-Datei. Wo ein Dienst einen hat (im Render-Dashboard nachsehen), ist es
+  `npm run elevenlabs:push` (ohne Schalter). Der Befehl startet das offizielle
   ElevenLabs-CLI (`@elevenlabs/cli`, Version in `package.json`) und uebertraegt
   nur den Agenten aus der `ELEVENLABS_AGENT_ID` des Dienstes, mit dessen
   `ELEVENLABS_API_KEY`. Fehlt eines von beiden oder steht die ID nicht in
@@ -181,12 +185,13 @@ nennt je Zeile oben die Tests, die sie belegen.
   nicht. Nach einem Deploy mit geaenderter Agent-Datei das Protokoll des
   `preDeployCommand` lesen. Wertabweichungen faengt nur die Staging-Probe, und
   nur fuer die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`).
-  Den `preDeployCommand` setzen Antonio oder Jonas im
-  Render-Dashboard (Staging zuerst). `tool_configs/` wird beim Deploy nicht
+  Einen `preDeployCommand` setzen nur Antonio oder Jonas (Staging zuerst).
+  `tool_configs/` wird beim Deploy nicht
   uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
   bei ElevenLabs angelegt sein, je ein Wert fuer `production` und `staging`.
-- Render Free: 750 Free-Stunden je Workspace und Monat; danach setzt Render
-  alle Free-Dienste bis Monatsende aus, und `staging` endet rot.
+- Dienste, die auf Free laufen: 750 Free-Stunden je Workspace und Monat;
+  danach setzt Render alle Free-Dienste bis Monatsende aus. Ist ein
+  Staging-Dienst darunter, endet `staging` rot.
 - Bekannte Luecke: der Deploy fragt nicht nach laufenden Anrufen; ein Anruf
   kann also jederzeit beim Umschalten laufen. Der alte Prozess wartet beim Beenden hoechstens
   die Gesamtfrist `SHUTDOWN_DRAIN_TIMEOUT_MS` (Standard in `src/konfiguration/rohwerte-server.ts`) und
@@ -198,9 +203,9 @@ nennt je Zeile oben die Tests, die sie belegen.
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
 - `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/`
   geht auf der Live-Website erst mit einem Handstart live, auch ein
-  Abhaengigkeits-Update oder dessen Ruecknahme. Stand, Handgriff und Ruecknahme: "Auto-Deploy bei Render".
+  Abhaengigkeits-Update oder dessen Ruecknahme. Stand und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
-  `buildFilter` bei `vodafone-agent` und `hermes-web`; die Liste ist
+  `buildFilter` bei `Hermes` und `hermes-web`; die Liste ist
   `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test
   haelt beide gleich. Rueckname: den Eintrag in beiden streichen. Wird ein
   ausgenommener Pfad doch zur Laufzeit oder im Bau gelesen, geht eine
@@ -210,6 +215,8 @@ nennt je Zeile oben die Tests, die sie belegen.
 - `public/`-Assets werden nicht gehasht: bei Aenderungen Dateinamen
   versionieren und pfadgenaue Cache-Header mitziehen (Muster: Hero-Video
   in render.yaml).
+- Ein Standardwert steht nur im Code. In `render.yaml` steht nur, was bei
+  Render gesetzt ist.
 
 ## Staging gegen Live vergleichen
 
@@ -230,7 +237,7 @@ Erkennungszeichen:
   Bau gar nicht aus. Am Commit oder am Start liegt es dann nicht.
 
 Das Kontingent gilt fuer den ganzen Render-Workspace, also auch fuer Live: Bis
-es wieder da ist, ist auch fuer `vodafone-agent` kein Bau zu erwarten.
+es wieder da ist, ist auch fuer `Hermes` kein Bau zu erwarten.
 
 Es wird gewartet, bis das neue Kontingent da ist, oder ein Mensch gibt Geld
 frei. Ein Agent hinterlegt keine Zahlungsart und setzt kein Ausgabenlimit.
@@ -248,24 +255,8 @@ aendern die Produktion bei Render; sie loesen nur Antonio oder Jonas aus.
 
 ### Website live (`hermes-web`)
 
-**Handgriff noetig.** `autoDeploy` bei `hermes-web` in `render.yaml` haelt den
-Soll-Stand fest, stellt den bestehenden Dienst nach den Belegen aber nicht um:
-
-- `docs/RUNBOOK-ANALYTICS-CONSENT.md` fuehrt die Static-Services als
-  dashboard-managed.
-- Am 2026-10-01 war Auto-Deploy bei Render an, obwohl `render.yaml` seit dem
-  2026-06-24 `autoDeploy: false` nannte (Commits `85539dff` und `d0fb4aed`).
-- Die Cache-Regel fuer das Hero-Video in `render.yaml` (seit 2026-07-02, Commit
-  `cb3ad0c6`) liefert `sundartha.com` am 2026-11-30 nicht aus.
-
-Render wendet eine Aenderung der Datei nur ueber einen verknuepften Blueprint an
-(https://render.com/docs/infrastructure-as-code). Ob es einen gibt, ist im
-Dashboard nicht nachgesehen; der Handgriff schadet in keinem Fall:
-
-1. Render-Dashboard -> `hermes-web` -> "Settings" -> "Auto-Deploy" -> "Off" und
-   speichern.
-2. Nachsehen: nach dem naechsten Merge mit Aenderung unter `apps/web/`
-   erscheint unter "Deploys" kein neuer Eintrag.
+Auto-Deploy steht bei Render seit dem 2026-12-24 auf "Off", wie `autoDeploy` in
+`render.yaml`.
 
 **Website live bringen:**
 
@@ -297,6 +288,51 @@ zaehlt weiter nicht als gruener Staging-Lauf fuer einen Produktions-Deploy. Soll
 jedem Merge mit ausgelieferten Pfaden bauen und pruefen, geht
 `STAGING_BAU_SCHWELLE` in `tools/deploy-weg/einstellungen.mjs` per Pull Request
 auf 1.
+
+## Blueprint einmal verbinden
+
+Handschritt fuer Antonio, einmalig: `render.yaml` wird als Blueprint mit den
+bestehenden Diensten `Hermes`, `hermes-web` und der Datenbank `hermes-db`
+verbunden. Nicht ueber das Dashboard verbinden, das legt bei gleichen Namen neue
+Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
+
+1. Anlegen. Das zeigt nur den Plan und wendet nichts an:
+   `render blueprints create --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
+   Die Blueprint-ID (`exs-...`) aus der Ausgabe notieren. `create` nur dieses eine
+   Mal ausfuehren.
+2. Den Plan lesen. Zeigt er einen neuen Dienst, eine neue Datenbank oder
+   irgendeine Aenderung an einem bestehenden Dienst oder der Datenbank, nicht
+   freigeben, sondern klaeren: `adopt` gleicht Bestehendes an die Datei an
+   (https://render.com/docs/infrastructure-as-code). Einzige bekannte Ausnahme
+   ist die Cache-Regel fuer das Hero-Video bei `hermes-web`: Sie steht in
+   `render.yaml`, `sundartha.com` lieferte sie am 2026-12-24 nicht aus, und das
+   Verbinden kann sie einschalten. Das ist unschaedlich, weil der Dateiname
+   versioniert ist.
+3. Nachsehen, ob es `~/.render/state/manual-env-vars/<Blueprint-ID>.json` gibt.
+   Verlangt der Plan Werte von Hand, legt `create` diese Datei mit leeren Werten
+   an, und `approve` uebernimmt leere Werte als leeren Text. Bei bestehenden
+   Diensten sollte es sie nicht geben. Gibt es sie, nicht freigeben, sondern
+   klaeren.
+4. Freigeben: `render blueprints approve <Blueprint-ID>`. Erst das wendet den
+   Plan an. Es kann Dienste neu ausliefern und zaehlt wie ein Ausrollen: vorher
+   gelten die Bedingungen aus "Ablauf", Schritt 4 und 5, und ein laufender Anruf
+   kann gekappt werden. Einen Commit kann man dabei nicht waehlen, und welchen
+   Render ausliefert, sagt die gelesene Doku nicht. Deshalb direkt vor der
+   Freigabe pruefen: Die Spitze von `master` ist der Commit mit dem gruenen
+   Handstart-Lauf von `staging`. Sonst nicht freigeben. Ausserdem den Commit
+   notieren, den `/healthz` der Produktion jetzt meldet.
+5. `approve` wartet nicht, bis der Sync fertig ist. Erst im Render-Dashboard
+   abwarten, bis der Sync und ein davon ausgeloester Deploy fertig sind, dann
+   `/healthz` der Produktion lesen:
+   - Der in Schritt 4 notierte Commit: `Hermes` wurde nicht neu ausgeliefert,
+     nichts zu tun.
+   - Der in Staging gepruefte Commit: in Ordnung.
+   - Nur bei einem dritten Commit gilt "Ablauf", Schritt 6 (Rollback).
+
+Ein Plan, der nicht innerhalb von 24 Stunden freigegeben wird, verfaellt. Nach
+einem verfallenen oder nicht freigegebenen Plan `create` nicht wiederholen,
+sondern mit `render blueprints plan <Blueprint-ID>` einen neuen Plan holen und
+wieder ab Schritt 2 vorgehen.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 

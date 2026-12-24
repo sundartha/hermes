@@ -13,7 +13,7 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 - [ ] Stripe-Account ist LIVE-aktiviert (Geschaeftsdaten verifiziert, Bankkonto hinterlegt) — laut Owner: ja.
 - [ ] Du bist im Stripe-Dashboard und **oben rechts steht NICHT "Testmodus"** (Toggle aus). Alle folgenden Stripe-Schritte passieren im Live-Modus.
-- [ ] Render-Zugriff auf den Service `vodafone-agent` (Env-Vars aendern + Deploy ansehen).
+- [ ] Render-Zugriff auf den Service `Hermes` (Env-Vars aendern + Deploy ansehen).
 
 ## 1. ENTSCHEIDUNGEN (getroffen 2026-07-03)
 
@@ -75,7 +75,7 @@ Dashboard -> Entwickler -> API-Schluessel (Live-Modus) -> `sk_live_...` kopieren
 
 ## 6. Render: Env umstellen
 
-Render-Dashboard -> Service `vodafone-agent` -> Environment. ALLE Werte in einem
+Render-Dashboard -> Service `Hermes` -> Environment. ALLE Werte in einem
 Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 
 | Env-Var | Wert |
