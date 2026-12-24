@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { findPlan } from "../begriffe/plans.ts";
-import { datumFormat } from "./cancellation-mail.ts";
+import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
@@ -160,6 +160,64 @@ export function zahlungsproblem({ sprache, planSlug }: OffeneKundenmail): Mailte
       { art: "daten", zeilen: [[worte.tarif, plan ? `Hermes ${plan.name}` : "Hermes"]] },
       absatz(worte.schluss),
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
+    ],
+  });
+}
+
+const KUENDIGUNG_DATEN = z.object({ eingang: z.coerce.date(), endetAm: z.coerce.date().nullable() });
+
+const KUENDIGUNG_WORTE = {
+  de: {
+    betreff: "Bestätigung deiner Kündigung",
+    vorschau: "Wir haben deine Kündigung erhalten.",
+    titel: "Wir haben deine Kündigung erhalten.",
+    anrede: "Hallo,",
+    einleitung: "hiermit bestätigen wir den Eingang deiner Kündigung.",
+    eingang: "Eingegangen",
+    uhrzeit: (zeit: string) => `${zeit} Uhr`,
+    vertrag: "Vertrag",
+    art: ["Art", "ordentliche Kündigung"] as const,
+    endet: "Endet am",
+    schluss: "Bis dahin kannst du Hermes unverändert nutzen. Danach wird nichts mehr abgebucht.",
+  },
+  en: {
+    betreff: "Confirmation of your cancellation",
+    vorschau: "We have received your cancellation.",
+    titel: "We have received your cancellation.",
+    anrede: "Hello,",
+    einleitung: "we hereby confirm receipt of your cancellation.",
+    eingang: "Received",
+    uhrzeit: (zeit: string) => `${zeit} (Berlin time)`,
+    vertrag: "Contract",
+    art: ["Type", "ordinary cancellation"] as const,
+    endet: "Ends on",
+    schluss: "Until then you can use Hermes as before. After that, nothing more will be charged.",
+  },
+} as const;
+
+export function kuendigung({ sprache, planSlug, daten }: OffeneKundenmail): Mailtext {
+  const { eingang, endetAm } = KUENDIGUNG_DATEN.parse(daten);
+  const worte = KUENDIGUNG_WORTE[sprache];
+  const plan = planSlug ? findPlan(planSlug) : null;
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff,
+    vorschau: worte.vorschau,
+    titel: worte.titel,
+    bueste: "marcus",
+    inhalt: [
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
+      {
+        art: "daten",
+        zeilen: [
+          [worte.eingang, worte.uhrzeit(datumFormat(sprache, true).format(eingang))],
+          [worte.vertrag, plan ? `Hermes ${plan.name}` : "Hermes"],
+          worte.art,
+          ...(endetAm ? [[worte.endet, datumFormat(sprache, false).format(endetAm)] as const] : []),
+        ],
+      },
+      absatz(worte.schluss),
     ],
   });
 }
