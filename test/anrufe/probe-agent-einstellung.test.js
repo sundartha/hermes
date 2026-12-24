@@ -126,7 +126,7 @@ test("Agent-Einstellung: der Produktions-Agent wird gegen produktion.json geprü
 
 test("Agent-Einstellung: der Staging-Agent wird gegen staging.json geprüft, nicht gegen produktion.json", async () => {
   await mitDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(STAGING_ID) }, async ({ maengel }) => {
-    assert.deepEqual(await maengel(), ["agent_weicht_ab:tts.model_id"]);
+    assert.deepEqual(await maengel(), ["agent_weicht_ab:turn.silence_end_call_timeout", "agent_weicht_ab:tts.model_id"]);
   });
 });
 

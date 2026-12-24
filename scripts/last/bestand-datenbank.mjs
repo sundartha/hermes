@@ -19,7 +19,7 @@ export class BestandDatenbankFehler extends Error {
   }
 }
 
-function festerGrund(fehler) {
+export function festerGrund(fehler) {
   if (fehler instanceof BestandDatenbankFehler) return fehler;
   const erreichbar = typeof fehler?.code === "string" && NICHT_ERREICHBAR_CODES.includes(fehler.code);
   return new BestandDatenbankFehler(erreichbar || /timeout|terminated|ended/i.test(String(fehler?.message)) ? GRUND_NICHT_ERREICHBAR : GRUND_FEHLER);
@@ -99,6 +99,7 @@ export async function oeffneBestandDatenbank(adresse) {
     throw new BestandDatenbankFehler(GRUND_NICHT_ERREICHBAR);
   });
   return {
+    abfrage: (text, werte) => verbindung.query(text, werte),
     groesse: () => groesse(verbindung),
     zaehleBestand: () => zaehleBestand(verbindung),
     schliessen: () => verbindung.end().catch(() => undefined),
