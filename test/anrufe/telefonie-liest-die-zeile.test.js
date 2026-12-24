@@ -99,13 +99,17 @@ async function abschlussNachWeiterenAnrufen(t, weitereAnrufe) {
 }
 
 test("Dedup-Obergrenze: nach 10 000 weiteren abgeschlossenen Kennungen ist der aelteste Anruf verdraengt und wird erneut abgeschlossen", async (t) => {
-  const { meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN);
+  const { zaehler, meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN);
 
-  assert.equal(meldungen, 2, "ist die Menge mit 10 000 Kennungen voll, verdraengt die naechste den aeltesten Anruf, der dann erneut abgeschlossen wird");
+  assert.equal(zaehler.buchungen, 2, "ist die Menge mit 10 000 Kennungen voll, verdraengt die naechste den aeltesten Anruf, der dann erneut abgeschlossen wird");
+  assert.equal(zaehler.zusammenfassungen, 1, "die Zusammenfassung ist schon endgueltig gespeichert, der erneute Abschluss fragt das Modell nicht");
+  assert.equal(meldungen, 1, "die schon gemeldete Zusammenfassung wird beim erneuten Abschluss nicht ein zweites Mal gemeldet");
 });
 
 test("Dedup-Obergrenze: nach nur 9 999 weiteren abgeschlossenen Kennungen schliesst ein erneuter Ausloeser denselben Anruf nicht noch einmal ab", async (t) => {
-  const { meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN - 1);
+  const { zaehler, meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN - 1);
 
-  assert.equal(meldungen, 1, "solange die Menge die Obergrenze von 10 000 nicht erreicht, bleibt jeder abgeschlossene Anruf gemerkt");
+  assert.equal(zaehler.buchungen, 1, "solange die Menge die Obergrenze von 10 000 nicht erreicht, bleibt jeder abgeschlossene Anruf gemerkt");
+  assert.equal(zaehler.zusammenfassungen, 1);
+  assert.equal(meldungen, 1);
 });

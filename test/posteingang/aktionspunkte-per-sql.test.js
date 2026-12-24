@@ -198,7 +198,7 @@ test("Die Aktionspunkte des Anrufs kommen am pg-Speicher nur abgewartet aus der 
   assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Fahrzeugschein mitbringen"]);
 });
 
-test("Anrufende mit pg-Speicher und fertig gespeicherter Zusammenfassung meldet die Zusammenfassung ohne Fehler und ohne neuen Modellaufruf", async () => {
+test("Anrufende mit pg-Speicher und fertig gespeicherter Zusammenfassung laeuft ohne Fehler, ohne neuen Modellaufruf und ohne zweite Meldung, die Aufgaben bleiben", async () => {
   const { baueHarness } = await import("../_iel-inbound-harness.js");
   const { store: pg } = await makePgTestStore();
   const call = pg.createCall({ direction: "outbound", from: "+49", to: "+4915112345", tenantId: BOOTSTRAP_TENANT_ID });
@@ -212,9 +212,9 @@ test("Anrufende mit pg-Speicher und fertig gespeicherter Zusammenfassung meldet 
   harness.store.leseCallUngebunden = (id) => pg.leseCallUngebunden(id);
   harness.store.transkriptGeschlossen = (id) => pg.transkriptGeschlossen(id);
   await harness.callFinish.finishCall(live);
-  assert.equal(harness.zusammenfassungen.length, 0);
-  assert.equal(meldungen.length, 1);
-  assert.ok(meldungen[0].endsWith(": Alles geklaert"));
+  assert.equal(harness.zusammenfassungen.length, 0, "eine endgueltig gespeicherte Zusammenfassung darf kein neues Modell fragen");
+  assert.deepEqual(meldungen, [], "wer die Zusammenfassung endgueltig gespeichert hat, hat sie schon gemeldet; der spaete Abschluss meldet sie nicht ein zweites Mal");
+  assert.deepEqual((await pg.callActionItems(call.id)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
 });
 
 test("Ohne Angabe der Art wird der Aktionspunkt als todo geschrieben", async () => {
