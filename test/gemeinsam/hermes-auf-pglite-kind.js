@@ -3,6 +3,7 @@ import { EventEmitter, once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import pg from "pg";
+import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
 import { auftraegeBedienen, uhrAuftraege } from "./auftraege-bedienen.js";
@@ -155,13 +156,17 @@ async function serverMitStartabfragen() {
   }
 }
 
+async function offeneSchreibvorgaengeAbwarten() {
+  const { schreibvorgaengeAbwarten } = await import("../../src/store.js");
+  await Promise.allSettled([schreibvorgaengeAbwarten()]);
+}
+
 const AUFTRAEGE = Object.freeze({
   sql: ({ db, pool }, { text, werte }) =>
     inEigenerSitzung(pool, () => alsEigentuemer(db, async () => ({ rows: (await db.query(text, werte)).rows }))),
   sqlAlsHermes: ({ db, pool }, auftrag) => inEigenerSitzung(pool, () => alsDienst(db, auftrag)),
   async abbild({ db, pool }, { datei }) {
-    const { drainFlushes } = await import("../../src/store.js");
-    await drainFlushes();
+    await offeneSchreibvorgaengeAbwarten();
     const abzug = await kopieren({ db, pool }, () => db.dumpDataDir("none"));
     fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
     return datei;
@@ -173,8 +178,7 @@ const AUFTRAEGE = Object.freeze({
     return { gewartet: true };
   },
   async leseSpeicher({ db, pool }) {
-    const { drainFlushes } = await import("../../src/store.js");
-    await drainFlushes();
+    await offeneSchreibvorgaengeAbwarten();
     return inEigenerSitzung(pool, () => leseBestand(db));
   },
   ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
@@ -201,14 +205,14 @@ const AUFTRAEGE = Object.freeze({
     return true;
   },
   async speichernAnhalten() {
-    const { save } = await import("../../src/store.js");
+    const { setKycLevel } = await import("../../src/store.js");
     const erreicht = new Promise((erfuellen) => {
       speicherHalt.erreicht = erfuellen;
     });
     speicherHalt.tor = new Promise((erfuellen) => {
       speicherHalt.freigeben = erfuellen;
     });
-    speicherHalt.gespeichert = speicherHalt.kontext.run(true, () => save());
+    speicherHalt.gespeichert = speicherHalt.kontext.run(true, () => setKycLevel(BOOTSTRAP_TENANT_ID, KYC_LEVEL.ID_VERIFIED));
     await erreicht;
     return true;
   },

@@ -8,6 +8,7 @@ import { DEFAULT_GREETING } from "../i18n/locales.ts";
 import { periodStartFromEnd } from "../begriffe/period.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { POOL_GRENZEN } from "../utils/pg-pool.ts";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,8 +42,8 @@ const ohneTransaktion = (entry) => entry.name.endsWith(OHNE_TRANSAKTION_ENDUNG);
 const INDEX_ANWEISUNG = /^CREATE INDEX CONCURRENTLY IF NOT EXISTS ([a-z0-9_]+) /;
 const UNGUELTIGER_INDEX_SQL = `SELECT 1 FROM pg_class c JOIN pg_index x ON x.indexrelid = c.oid
   WHERE c.relname = $1 AND c.relnamespace = ANY (current_schemas(false)::regnamespace[]) AND NOT x.indisvalid`;
-const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout, coalesce(current_setting('app.current_tenant', true), '') AS current_tenant";
-const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false), set_config('app.current_tenant', $3, false)";
+const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout";
+const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)";
 
 async function ungueltigenIndexEntfernen(db, anweisung) {
   const treffer = INDEX_ANWEISUNG.exec(anweisung);
@@ -57,13 +58,12 @@ async function runWithoutTransaction(db, entry) {
   const anweisungen = zeilen.map((zeile) => zeile.trim()).filter((zeile) => zeile !== "");
   const { rows } = await db.query(FRISTEN_LESEN_SQL);
   try {
-    await setCurrentTenant(db, BOOTSTRAP_TENANT_ID);
     for (const anweisung of anweisungen) {
       await ungueltigenIndexEntfernen(db, anweisung);
       await db.query(anweisung);
     }
   } finally {
-    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout, rows[0].current_tenant]);
+    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
   }
 }
 
@@ -125,7 +125,7 @@ function assertRecordedMatchFiles(rows, eintraege) {
 }
 
 async function execInPlatformScope(db, entry) {
-  await setCurrentTenant(db, BOOTSTRAP_TENANT_ID);
+  await db.query("SELECT set_config('app.current_tenant', $1, true)", [BOOTSTRAP_TENANT_ID]);
   await db.exec(entry.read());
 }
 
@@ -237,18 +237,15 @@ export async function backfillAccountEmailCase(db) {
   await db.query(`UPDATE account SET email = lower(trim(email)) WHERE email <> lower(trim(email))`);
 }
 
-async function setCurrentTenant(db, tenantId) {
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
-}
-
 async function backfillNumberGeo(db) {
   const { rows } = await db.query(`SELECT id, tenant_id, e164 FROM nummern_aller_mandanten() WHERE country IS NULL`);
   let written = 0;
   for (const row of rows) {
     const country = countryForE164(row.e164);
     if (!country) continue;
-    await setCurrentTenant(db, row.tenant_id);
-    await db.query(`UPDATE number SET country = $1 WHERE id = $2 AND tenant_id = $3`, [country, row.id, row.tenant_id]);
+    await imMandantenArbeit(db, { tenantId: row.tenant_id }, () =>
+      db.query(`UPDATE number SET country = $1 WHERE id = $2 AND tenant_id = $3`, [country, row.id, row.tenant_id]),
+    );
     written++;
   }
   if (written) console.log(`[migrate] number geo backfill: ${written} Zeile(n) geheilt`);
@@ -364,8 +361,7 @@ export async function seedDefaults(db, tenantId) {
 }
 
 async function seedDefaultsInTenantScope(db, tenantId) {
-  await setCurrentTenant(db, tenantId);
-  await seedDefaults(db, tenantId);
+  await imMandantenArbeit(db, { tenantId }, () => seedDefaults(db, tenantId));
 }
 
 const MIGRATION_LOCK_CLASS = 72;

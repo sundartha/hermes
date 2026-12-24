@@ -100,7 +100,7 @@ async function mitScheiterndemKaufvermerk(t) {
   datenbank.kaputt = true;
 
   async function nurGemeldet() {
-    await b.drainFlushes();
+    await Promise.allSettled([b.schreibvorgaengeAbwarten()]);
     await new Promise((weiter) => setImmediate(weiter));
     assert.deepEqual(unbehandelt, [], "der gescheiterte Kaufvermerk darf den Prozess nicht gefährden");
     assert.ok(
@@ -111,29 +111,21 @@ async function mitScheiterndemKaufvermerk(t) {
   return { datenbank, speicher: b, tenant, nurGemeldet };
 }
 
-async function letzteFlushs(...speicher) {
-  for (const s of speicher) {
-    await s.drainFlushes();
-    s.save();
-    await s.drainFlushes();
-  }
-}
-
-test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
+test("Kriterium 1+2: der Freigabe-Vermerk von A steht in der Zeile, und B liest ihn", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   await a.setContractEndCleanupPending(tenant, { numberReleasePending: true });
-  await letzteFlushs(a, b);
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
+  assert.deepEqual(await b.contractEndCleanupPending(tenant), { numberReleasePending: true });
 });
 
-test("Kriterium 1+2: der Ueberspringgrund der globalen Decke samt Zeitpunkt aus dem Onboarding steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
-  const { a, b, tenant, sub } = await zweiInstanzen();
+test("Kriterium 1+2: der Ueberspringgrund der globalen Decke samt Zeitpunkt aus dem Onboarding steht in der Zeile", async () => {
+  const { a, tenant, sub } = await zweiInstanzen();
 
   await onboard(a, { idpSubject: sub }, 0);
-  await letzteFlushs(a, b);
+  await a.schreibvorgaengeAbwarten();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
@@ -141,31 +133,31 @@ test("Kriterium 1+2: der Ueberspringgrund der globalen Decke samt Zeitpunkt aus 
 });
 
 test("Kriterium 1: ein erfolgreiches Onboarding loescht den Ueberspringgrund in der Zeile", async () => {
-  const { a, b, tenant, sub } = await zweiInstanzen(
+  const { a, tenant, sub } = await zweiInstanzen(
     undefined,
     "number_provision_skip_reason = 'global_cap', number_provision_skip_at = now()",
   );
 
   assert.equal((await onboard(a, { idpSubject: sub }, 10)).status, 200);
-  await letzteFlushs(a, b);
+  await a.schreibvorgaengeAbwarten();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, null);
   assert.equal(zeile.number_provision_skip_at, null);
 });
 
-test("Kriterium 1+2: der Ueberspringgrund der Plattformgrenze aus dem Webhook-Nummernkauf von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
-  const { a, b, tenant } = await zweiInstanzen();
+test("Kriterium 1+2: der Ueberspringgrund der Plattformgrenze aus dem Webhook-Nummernkauf von A steht in der Zeile", async () => {
+  const { a, tenant } = await zweiInstanzen();
 
   assert.deepEqual(await anstossImProbelauf(a, { maxNumbers: 0 })(tenant), { ok: false, fehler: GLOBALE_DECKE });
-  await letzteFlushs(a, b);
+  await a.schreibvorgaengeAbwarten();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
   assert.ok(zeile.number_provision_skip_at);
 });
 
-test("Kriterium 2: ein letzter Flush der veralteten Instanz setzt vorhandene Vermerke nicht auf NULL oder false zurueck", async () => {
+test("Kriterium 2: eine Instanz, die vor den Vermerken gestartet ist, liest sie aus der Zeile und setzt sie nicht auf NULL oder false zurueck", async () => {
   const { b, tenant } = await zweiInstanzen();
   await gemeinsam.query(
     `UPDATE tenant SET number_release_pending = true, cancellation_mail_pending = true,
@@ -173,7 +165,7 @@ test("Kriterium 2: ein letzter Flush der veralteten Instanz setzt vorhandene Ver
     [tenant, EINGANG],
   );
 
-  await letzteFlushs(b);
+  assert.deepEqual(await b.contractEndCleanupPending(tenant), { numberReleasePending: true });
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
@@ -194,7 +186,6 @@ test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, bekommt der Au
   zustand.kaputt = true;
   await assert.rejects(b.setContractEndCleanupPending(tenant, { numberReleasePending: true }), /Datenbank weg/);
   zustand.kaputt = false;
-  await b.drainFlushes();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, null);
@@ -206,7 +197,7 @@ test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrie
   abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, { workosDeletePending: true });
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
 
   const gezielt = abfragen.filter((text) => /^UPDATE tenant SET/.test(text));
   assert.equal(gezielt.length, 0, "ein Vermerk zur Login-Löschung wird nicht mehr geschrieben");
@@ -214,17 +205,16 @@ test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrie
 
 test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unveraendert", async () => {
   const abfragen = [];
-  const { a, b, tenant } = await zweiInstanzen(
+  const { b, tenant } = await zweiInstanzen(
     (text) => abfragen.push(text),
     "number_release_pending = true, cancellation_mail_pending = true",
   );
   abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, undefined);
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
 
   assert.equal(abfragen.filter((text) => /^UPDATE tenant SET/.test(text)).length, 0);
-  await letzteFlushs(a);
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
   assert.equal(zeile.cancellation_mail_pending, true);
@@ -232,7 +222,7 @@ test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unvera
 
 test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf die Mandantenzeile aus", async (t) => {
   const abfragen = [];
-  const { a, b, tenant } = await zweiInstanzen(
+  const { b, tenant } = await zweiInstanzen(
     (text) => abfragen.push(text),
     "number_release_pending = true, cancellation_mail_received_at = '2026-11-18T10:00:00.000Z'",
   );
@@ -241,21 +231,20 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
 
   await b.setContractEndCleanupPending(tenant, {});
   await b.setContractEndCleanupPending(tenant, { unbekannt: true });
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
 
   assert.equal(abfragen.filter((text) => /^UPDATE tenant SET/.test(text)).length, 0);
   assert.equal(fehlerausgabe.mock.calls.length, 0);
-  await letzteFlushs(a);
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
   assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
 });
 
 test("Kriterium 1+2: lehnt der Webhook-Nummernkauf aus einem anderen Grund ab, bleibt der Ueberspringgrund in der Zeile leer", async () => {
-  const { a, b, tenant } = await zweiInstanzen();
+  const { a, tenant } = await zweiInstanzen();
 
   assert.deepEqual(await anstossImProbelauf(a, { maxNumbersPerTenant: 0 })(tenant), { ok: false, fehler: "tenant_cap" });
-  await letzteFlushs(a, b);
+  await a.schreibvorgaengeAbwarten();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, null);
@@ -272,7 +261,7 @@ test("lehnt der Nummernkauf wegen der Plattformgrenze ab und scheitert das Schre
 
   datenbank.kaputt = false;
   assert.deepEqual(await kaufAnstossen(tenant), { ok: false, fehler: GLOBALE_DECKE });
-  await speicher.drainFlushes();
+  await speicher.schreibvorgaengeAbwarten();
   assert.equal((await gespeichert(tenant)).number_provision_skip_reason, GLOBALE_DECKE);
 });
 
