@@ -30,7 +30,6 @@ const VOLLER_MANDANT = {
   suspendedAt: ZEITPUNKT,
   stripeCancelAtPeriodEnd: true,
   numberReleasePending: true,
-  workosDeletePending: true,
   cancellationMailPending: true,
   cancellationMailReceivedAt: ZEITPUNKT,
 };
@@ -111,7 +110,6 @@ test("Mandant anlegen: ein neuer Mandant landet mit jedem Feld in der Datenbank"
       `Spalte ${spalte}`,
     );
   }
-  assert.equal(zeile.workos_delete_pending, null, "der alte Vermerk zur Login-Löschung wird nicht mehr geschrieben");
 });
 
 test("Mandant anlegen: ein Mandant ohne weitere Felder bekommt Status active und sonst NULL", async () => {

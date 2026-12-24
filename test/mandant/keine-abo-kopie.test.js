@@ -14,7 +14,6 @@ const ABO_FELDER = Object.freeze([
   "stripePlanSlug",
   "stripeCurrentPeriodEnd",
   "stripeCurrentPeriodStart",
-  "stripeNumberSetupFeeExempt",
   "stripeCancelAtPeriodEnd",
   "stripeAboZustand",
   "stripeEndetAm",
@@ -42,11 +41,11 @@ async function kundeMitAboAnlegen(db, tenantId) {
   await db.query(
     `INSERT INTO tenant (id, status, kyc_level, suspended_at, stripe_customer_id, stripe_payment_method_id,
        stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, stripe_current_period_end,
-       stripe_current_period_start, stripe_number_setup_fee_exempt, stripe_cancel_at_period_end, abo_zustand,
+       stripe_current_period_start, stripe_cancel_at_period_end, abo_zustand,
        stripe_endet_am, number_release_pending, cancellation_mail_pending, cancellation_mail_received_at,
        cancellation_mail_language)
      VALUES ($1, 'active', 'card', '2026-12-01T00:00:00.000Z', 'cus_keine_kopie', 'pm_keine_kopie',
-       'card', 'sub_keine_kopie', 'starter', $2, $3, true, true, 'aktiv',
+       'card', 'sub_keine_kopie', 'starter', $2, $3, true, 'aktiv',
        $2, true, true, '2026-12-02T00:00:00.000Z', 'de')`,
     [tenantId, PERIODENENDE, PERIODENENDE - 2592000],
   );

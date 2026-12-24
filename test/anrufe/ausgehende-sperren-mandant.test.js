@@ -26,9 +26,9 @@ const TEXTE = {
   ziel: "ziel_limit",
 };
 
-const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2, stripe_billing_hold = $3 WHERE id = $1";
+const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
 
-const kopieSetzen = (srv, name, { aboZustand, halt = null }) => srv.sql(KOPIE_SETZEN_SQL, [`t-${name}`, aboZustand, halt]);
+const kopieSetzen = (srv, name, aboZustand) => srv.sql(KOPIE_SETZEN_SQL, [`t-${name}`, aboZustand]);
 
 test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlung offen, Name, Nummer, unbekannte Identitaet", async () => {
   const zeilen = [
@@ -39,14 +39,14 @@ test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlung offen, Name, Nummer, unbeka
     { name: "gesperrt", tenant: { status: "suspended", ...kontingentSaat() } },
     { name: "offen", tenant: kontingentSaat() },
     { name: "beendet", tenant: kontingentSaat() },
-    { name: "althalt", tenant: kontingentSaat() },
+    { name: "aktiv", tenant: kontingentSaat() },
     { name: "ohnename", tenant: { ownerName: "", ...kontingentSaat() } },
     { name: "ohnenummer", nr: null, tenant: kontingentSaat() },
   ];
   await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
-    await kopieSetzen(srv, "offen", { aboZustand: "zahlung_offen" });
-    await kopieSetzen(srv, "beendet", { aboZustand: "beendet" });
-    await kopieSetzen(srv, "althalt", { aboZustand: "aktiv", halt: "payment_failed" });
+    await kopieSetzen(srv, "offen", "zahlung_offen");
+    await kopieSetzen(srv, "beendet", "beendet");
+    await kopieSetzen(srv, "aktiv", "aktiv");
     abgelehnt(await rufe(srv, "otp"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
     abgelehnt(await rufe(srv, "none"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
     abgelehnt(await rufe(srv, "ohnekyc"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
@@ -62,9 +62,9 @@ test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlung offen, Name, Nummer, unbeka
     for (const name of ["otp", "none", "ohnekyc", "gesperrt", "offen", "beendet", "ohnename", "ohnenummer"])
       assert.deepEqual(await anrufeVon(srv, name), [], `${name}: kein Call-Datensatz`);
 
-    for (const name of ["ok", "althalt"]) {
+    for (const name of ["ok", "aktiv"]) {
       const antwort = await rufe(srv, name);
-      assert.equal(antwort.status, HTTP_OK, `${name}: ein Mandant mit Kopie aktiv wird trotz altem Zahlungs-Halt nicht abgelehnt (${JSON.stringify(antwort.body)})`);
+      assert.equal(antwort.status, HTTP_OK, `${name}: ein freigeschalteter Mandant wird nicht abgelehnt (${JSON.stringify(antwort.body)})`);
       assert.equal((await anrufeVon(srv, name)).length, 1);
     }
   });
