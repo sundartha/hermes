@@ -67,5 +67,6 @@ export function anrufeZeigen(dokument: Dokument, Beobachtung: Beobachter, fenste
 }
 
 export function nummerGliedern(dokument: Dokument, Beobachtung: Beobachter): void {
-  rufnummerBeobachten(element(dokument, '[data-mcp="number"]'), Beobachtung);
+  const feld = dokument.querySelector('[data-mcp="number"]');
+  if (feld) rufnummerBeobachten(feld, Beobachtung);
 }
