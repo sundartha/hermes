@@ -1,16 +1,16 @@
 ---
 // Neue Seite für unbekannte Adressen im neuen Rahmen (/neu/404). Texte: lib/texte/unterseiten.js.
-import Rahmen from "../../layouts/Rahmen.astro";
+import Unterseite from "../../layouts/Unterseite.astro";
 import { t } from "../../lib/i18n.js";
 ---
 
-<Rahmen
+<Unterseite
   title={t("nichtGefunden.titel", "en")}
   titleKey="nichtGefunden.titel"
   description={t("nichtGefunden.beschreibung", "en")}
   descriptionKey="nichtGefunden.beschreibung"
 >
-  <h1 data-i18n="nichtGefunden.ueberschrift">{t("nichtGefunden.ueberschrift", "en")}</h1>
+  <h1 slot="titel" data-i18n="nichtGefunden.ueberschrift">{t("nichtGefunden.ueberschrift", "en")}</h1>
   <p data-i18n="nichtGefunden.text">{t("nichtGefunden.text", "en")}</p>
   <p><a href="/" data-i18n="nichtGefunden.startseite">{t("nichtGefunden.startseite", "en")}</a></p>
-</Rahmen>
+</Unterseite>
