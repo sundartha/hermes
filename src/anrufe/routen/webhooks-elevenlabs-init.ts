@@ -16,6 +16,7 @@ import {
   eroeffnungsFelder,
   meldeFirstMessageErgebnis,
 } from "../../elevenlabs/registry.ts";
+import { elevenLabsLookupAvailableFor } from "../../research/registry.ts";
 import { msSeitAnnahme } from "../inbound-rueckfall.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../begriffe/anrufe.ts";
 import { RATE_WINDOW_MS, respondTooManyRequests } from "../../middleware.ts";
@@ -394,7 +395,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
   meldeBindung({ bindung, call, nowMs, eingangMs, outboundAntwort });
 
-  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: bindung.call, jetzt: () => jetztDatum() });
+  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: bindung.call, jetzt: () => jetztDatum(), lookupAvailableFor: elevenLabsLookupAvailableFor });
   return sendeAntwort({ res, status: HTTP_OK, antwort });
 }
 
