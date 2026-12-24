@@ -1,0 +1,149 @@
+/* Knöpfe und Kopfzeile (23.12.2026). Letztes Stylesheet, überschreibt die Knopf-Regeln aus styles.css und saal.css.
+
+   Ein Knopf ist ein Stück Papier vor der Wand. Das Licht kommt wie überall auf der Seite von links oben,
+   der harte Schatten fällt nach rechts unten. Mit der Maus hebt sich das Papier eine Spur, beim Drücken
+   setzt es auf der Wand auf: Der Schatten ist weg, die Fläche liegt dort, wo er war.
+
+   Drei Arten:  .k.k-hell / .k.k-dunkel  Hauptknopf (helles Papier auf dunkler Wand / dunkles auf heller)
+                .k.k-linie / .k.k-glas   Nebenknopf, nur eine Linie (auf heller / auf dunkler Wand)
+                .k-text                  Textlink-Knopf
+   Größen:      .k 52 px hoch, .k.verbinden 58 px (der große mit den Logos), .k.k-klein 40 px (Kopfzeile)
+   Die Trefferfläche ist überall mindestens 44 px hoch. */
+
+/* ── Grundform ── */
+.k{
+  --k-flaeche:var(--wandweiss);--k-text:var(--tinte);--k-rand:transparent;
+  --k-schatten:rgba(0,0,0,.3);--k-tief:.25rem;--k-fokus:var(--aubergine);
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.75rem;
+  min-height:3.25rem;padding:0 1.5rem;margin:0;border:0;border-radius:.125rem;cursor:pointer;
+  background:var(--k-flaeche);color:var(--k-text);
+  font:600 1rem/1 var(--sans);letter-spacing:.005em;text-decoration:none;white-space:nowrap;
+  box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-rand),var(--k-tief) var(--k-tief) 0 var(--k-schatten);
+  transform:translate(0,0);
+  transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s cubic-bezier(.2,.8,.2,1),background-color .18s ease,color .18s ease;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation;
+}
+/* Die Trefferfläche reicht über den Rand hinaus: Wer am Rand drückt, trifft auch dann noch, wenn die Fläche aufsetzt */
+.k::after{content:"";position:absolute;inset:-.3125rem}
+.k:active::after{transform:translate(calc(-1 * var(--k-tief)),calc(-1 * var(--k-tief)))}
+/* Ruhe gilt auch dort, wo saal.css bei :hover etwas anderes will (Touch bleibt so nie im Hover hängen) */
+.k.k-hell,.k.k-hell:hover,.k.k-dunkel,.k.k-dunkel:hover,.k.k-linie,.k.k-linie:hover,.k.k-glas,.k.k-glas:hover{
+  background:var(--k-flaeche);color:var(--k-text);transform:translate(0,0);
+  box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-rand),var(--k-tief) var(--k-tief) 0 var(--k-schatten);
+}
+
+/* ── Die Arten ── */
+.k.k-dunkel{--k-flaeche:var(--aubergine);--k-text:var(--wandweiss);--k-schatten:rgba(60,35,10,.28)}
+.k.k-linie{--k-flaeche:transparent;--k-text:var(--tinte);--k-rand:var(--tinte);--k-schatten:rgba(60,35,10,0);--k-voll:var(--tinte);--k-voll-text:var(--wandweiss);--k-voll-schatten:rgba(60,35,10,.24)}
+.k.k-glas{--k-flaeche:transparent;--k-text:var(--wandweiss);--k-rand:rgba(239,231,216,.6);--k-schatten:rgba(0,0,0,0);--k-voll:var(--wandweiss);--k-voll-text:var(--tinte);--k-voll-schatten:rgba(0,0,0,.3)}
+.einstieg .k,.schluss .k,.tarif-pro .k{--k-fokus:var(--ocker)}
+
+/* ── Größen ── */
+.k.verbinden{min-height:3.625rem;padding:0 1.75rem 0 1.25rem;gap:1rem;font-size:1.0625rem}
+.k.k-klein{min-height:2.5rem;padding:0 1rem;font-size:.9375rem;--k-tief:.1875rem}
+.tarif .k{width:100%}
+
+/* ── Maus darüber: das Papier hebt sich. Nur für Geräte mit echtem Zeiger ── */
+@media (hover:hover) and (pointer:fine){
+  .k.k-hell:hover,.k.k-dunkel:hover{
+    transform:translate(-1px,-1px);
+    box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-rand),calc(var(--k-tief) + .125rem) calc(var(--k-tief) + .125rem) 0 var(--k-schatten);
+  }
+  /* Die Linie wird zum Blatt: Sie füllt sich und wirft ab da auch einen Schatten */
+  .k.k-linie:hover,.k.k-glas:hover{
+    background:var(--k-voll);color:var(--k-voll-text);transform:translate(-1px,-1px);
+    box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-voll),calc(var(--k-tief) + max(1px,.0625rem)) calc(var(--k-tief) + max(1px,.0625rem)) 0 var(--k-voll-schatten);
+  }
+}
+
+/* ── Gedrückt: Die Fläche setzt auf, der Schatten gibt nach. Schnell hin, weich zurück ── */
+.k.k-hell:active,.k.k-dunkel:active,.k.k-hell:hover:active,.k.k-dunkel:hover:active{
+  transform:translate(var(--k-tief),var(--k-tief));
+  box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-rand),0 0 0 var(--k-schatten);
+  transition-duration:.07s;
+}
+.k.k-linie:active,.k.k-glas:active,.k.k-linie:hover:active,.k.k-glas:hover:active{
+  background:var(--k-voll);color:var(--k-voll-text);
+  transform:translate(var(--k-tief),var(--k-tief));
+  box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-voll),0 0 0 var(--k-voll-schatten);
+  transition-duration:.07s;
+}
+
+/* ── Tastatur: ein klarer Ring in der Farbe der Wand gegenüber; der Schatten tritt dafür zurück ── */
+.k:focus{outline:0}
+.k.k-hell:focus-visible,.k.k-dunkel:focus-visible,.k.k-linie:focus-visible,.k.k-glas:focus-visible{
+  outline:.125rem solid var(--k-fokus);outline-offset:.1875rem;border-radius:.125rem;
+  box-shadow:inset 0 0 0 max(1px,.0625rem) var(--k-rand),0 0 0 var(--k-schatten);
+}
+
+/* ── Markenzeichen des großen Knopfs: Die vier Logos liegen als Stapel und fächern beim Darüberfahren leicht auf ── */
+.vb-logos .lk{box-shadow:0 0 0 .125rem var(--wandweiss);transform-origin:50% 120%;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+@media (hover:hover) and (pointer:fine){
+  .k.verbinden:hover .lk:nth-child(1){transform:translate(-.25rem,0) rotate(-8deg)}
+  .k.verbinden:hover .lk:nth-child(2){transform:translate(-1.5px,-1px) rotate(-3deg);transition-delay:.02s}
+  .k.verbinden:hover .lk:nth-child(3){transform:translate(max(1px,.0625rem),-1px) rotate(2deg);transition-delay:.04s}
+  .k.verbinden:hover .lk:nth-child(4){transform:translate(.2188rem,0) rotate(7deg);transition-delay:.06s}
+}
+.k.verbinden:active .lk:nth-child(n){transform:none;transition-duration:.07s;transition-delay:0s}
+
+/* ── Textlink-Knopf: Schrift ohne Kasten. Die Linie zieht sich beim Darüberfahren von links unter das Wort ── */
+.k-text{
+  --k-fokus:var(--aubergine);
+  position:relative;display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .875rem;border:0;background:none;cursor:pointer;
+  font:500 .9688rem/1 var(--sans);letter-spacing:.005em;color:inherit;text-decoration:none;white-space:nowrap;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:opacity .15s ease;
+}
+.k-text::after{content:"";position:absolute;left:.875rem;right:.875rem;top:calc(50% + .78em);height:max(1px,.0938rem);background:var(--ocker);transform:scaleX(0);transform-origin:0 50%;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+@media (hover:hover) and (pointer:fine){.k-text:hover::after{transform:scaleX(1)}}
+.k-text:focus-visible{outline:.125rem solid var(--k-fokus);outline-offset:-.25rem;border-radius:.125rem}
+.k-text:focus-visible::after{transform:scaleX(0)}
+.k-text:active{opacity:.6}
+.k-text:active::after{transform:scaleX(1);transition-duration:.07s}
+.einstieg .k-text,.schluss .k-text,.tarif-pro .k-text{--k-fokus:var(--ocker)}
+
+/* ── Kopfzeile: rechts zwei ruhige Dinge auf einer Linie mit der Marke. „Anmelden“ ist Schrift,
+      „Assistenten verbinden“ eine feine Linie; der eine helle Hauptknopf der Seite bleibt der große darunter ── */
+.s-nav{right:0;top:calc(3 * var(--u) + clamp(1.5rem,calc(3.6 * var(--u)),2.125rem) / 2 - 1.375rem);gap:.625rem;height:2.75rem;color:var(--wandweiss)}
+.s-nav .k-text{color:var(--wandweiss)}
+
+/* Schmaler als 1000 px: die Marke steht 22 px unter dem Streifen, die Kopfzeile sitzt auf ihrer Mitte */
+@media (max-width:1000px){.s-nav{top:.9375rem}}
+/* Handy: Neben der Marke ist Platz für genau ein Ding. „Anmelden“ wird die feine Linie,
+   „Assistenten verbinden“ steht eine Daumenlänge darunter groß im Einstieg */
+@media (max-width:640px){
+  .s-nav .k-klein{display:none}
+  .s-nav .k-text{min-height:2.375rem;padding:0 .875rem;font-weight:600;font-size:.9062rem;border-radius:.125rem;box-shadow:inset 0 0 0 max(1px,.0625rem) rgba(239,231,216,.6);transition:background-color .1s ease,color .1s ease}
+  .s-nav .k-text::after{inset:-.25rem 0;top:-.25rem;height:auto;background:none;transform:none}
+  .s-nav .k-text:active{opacity:1;background:var(--wandweiss);color:var(--tinte);box-shadow:none}
+  .s-nav .k-text:focus-visible{outline-offset:.1875rem}
+  .einstieg .e-knoepfe .k.verbinden{width:100%;max-width:26.25rem}
+}
+/* Sehr schmal: nur noch das Wort */
+@media (max-width:350px){.s-nav .k-text{padding:0;box-shadow:none;font-weight:500}}
+
+/* ── Dialog: die Karte bleibt rund wie die Hermes-Widgets, bekommt aber dieselben klaren Zustände ── */
+.vb-zu{transition:background-color .15s ease,transform .1s ease}
+.vb-zu::after{content:"";position:absolute;inset:-.3125rem}
+.vb-kopie{min-height:2.75rem;padding:0 1.25rem;transition:background-color .15s ease,transform .1s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.vb-liste a{min-height:3.75rem;transition:background-color .15s ease;-webkit-tap-highlight-color:transparent}
+.vb-liste a i{transition:transform .24s cubic-bezier(.2,.8,.2,1)}
+.vb-liste a:hover{background:none}
+@media (hover:hover) and (pointer:fine){
+  .vb-zu:hover{background:rgba(255,255,255,.85)}
+  .vb-kopie:hover{background:#3a332b}
+  .vb-liste a:hover{background:rgba(255,255,255,.55)}
+  .vb-liste a:hover i{transform:translateX(.25rem)}
+}
+.vb-zu:active{background:rgba(255,255,255,.95);transform:scale(.94)}
+.vb-kopie:active{background:#000;transform:scale(.97)}
+.vb-liste a:active{background:rgba(30,27,23,.08)}
+.vb-zu:focus-visible,.vb-kopie:focus-visible{outline:.125rem solid var(--tinte);outline-offset:.1875rem;border-radius:62.4375rem}
+.vb-liste a:focus-visible{outline:.125rem solid var(--tinte);outline-offset:-.1875rem;border-radius:1.25rem}
+
+/* ── Weniger Bewegung gewünscht: Farbe und Schatten wechseln sofort, nichts gleitet oder fächert ── */
+@media (prefers-reduced-motion:reduce){
+  .k,.k-text,.k-text::after,.vb-logos .lk,.vb-zu,.vb-kopie,.vb-liste a,.vb-liste a i{transition:none!important}
+  .k.verbinden:hover .lk:nth-child(n),.vb-liste a:hover i{transform:none}
+  .k.k-hell:hover,.k.k-dunkel:hover,.k.k-linie:hover,.k.k-glas:hover{transform:translate(0,0)}
+  .vb-zu:active,.vb-kopie:active{transform:none}
+}

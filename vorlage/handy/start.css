@@ -1,0 +1,333 @@
+/* Hermes, Startbildschirm der Handy-Seite. Entwurf in Bewegung, 24.12.2026.
+   Alle Bausteine stammen von der Desktop-Startseite (Fassung 18): Wand, Überschrift, Knopf, Handy, Caesar mit Schild, Flügel.
+   Neu sind nur die Aufteilung für das Hochformat und die Bewegung.
+
+   Das Bild dahinter ist dasselbe wie am Desktop: Papierstücke vor einer Wand, das Licht kommt von links oben, der harte Schatten
+   fällt nach rechts unten. Was sich hebt, wirft einen längeren Schatten; was aufsetzt, verliert ihn.
+
+   Zwei Aufteilungen, umschaltbar über die Klasse am html-Element:
+     lay-a  Reihenfolge wie am Desktop: Überschrift, Satz, Knopf, darunter Handy und Caesar. Beim Annehmen hebt das Handy ab und kommt nach vorn.
+     lay-b  Das Handy groß in der Mitte, Caesar schaut von rechts ins Bild, der Knopf sitzt unten am Daumen. Beim Annehmen bleibt das Handy an seinem Platz. */
+
+/* Schriften (liegen als eigene Dateien bei, damit nichts von außen geladen wird) */
+@font-face{font-family:"Instrument Serif";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/instrument-serif.woff2) format("woff2")}
+@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url(fonts/instrument-serif-italic.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(fonts/space-grotesk.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/inter.woff2) format("woff2")}
+
+@property --hub{syntax:'<number>';inherits:true;initial-value:0}
+@property --zug{syntax:'<number>';inherits:true;initial-value:0}
+:root{
+  --aubergine:#55222e;--wand:#4b1e29;--aubergine-tief:#2c1118;--ocker:#c9993f;--wandweiss:#efe7d8;--rot:#8f3a2c;--tinte:#1e1b17;
+  --serif:"Instrument Serif",Georgia,serif;
+  --sans:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --handy:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;   /* im gezeichneten iPhone; ist Inter noch nicht da, steht die Systemschrift (auf dem iPhone San Francisco) */
+  --weich:cubic-bezier(.22,1,.36,1);
+  --korn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Maße des Bildschirms als Längen, damit dieselbe Seite auch in einem schmalen Rahmen am Rechner stimmt */
+  --bw:1vw;--bh:1svh;
+  --seite:max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right));
+  /* Überschrift: so groß, dass „Dein ChatGPT“ noch in die Zeile passt, auf niedrigen Bildschirmen kleiner */
+  --h:clamp(2.5rem,min(calc(15.4 * var(--bw)),calc(9 * var(--bh))),4.5rem);
+  /* Handy: Breite. --e ist seine Einheit (1e = 1/17,875 der Breite), alle Maße im Handy hängen daran */
+  --voll:100lvh;             /* Höhe des Bildschirms, wenn Safaris Leiste eingefahren ist */
+  /* Safari zeigt die Seite auch hinter der Uhr (62 Punkte über dem Seitenfenster) und hinter seiner Leiste (58 Punkte darunter).
+     Jeder Abschnitt ragt deshalb oben um --ob und unten um --un über den Bildschirm hinaus; so steht nie der Rand des Nachbarn im Bild. */
+  --ob:4.5rem;--un:5rem;
+  /* Einheit der Abschnitte nach dem Start: 1 auf einem Bildschirm von 402 × 714, auf kleineren Bildschirmen im selben Verhältnis kleiner */
+  --u:min(calc(var(--bw) / 4.02),calc(var(--bh) / 7.14));
+  --neig:-6deg;              /* Neigung des Handys an der Wand, wie am Desktop */
+}
+*{box-sizing:border-box}
+/* --wand ist die Wandfarbe im Mittel (Aubergine mit Korn). Safari füllt die Fläche hinter Uhr und Leisten mit dieser Farbe, deshalb ohne Kante. */
+/* Ein Wisch führt genau einen Abschnitt weiter: Die Seite rastet auf dem Anfang jedes Abschnitts ein. In der langen Geschichte scrollt man frei. */
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--wand);scroll-snap-type:y mandatory}
+body{margin:0;background:var(--wand);color:var(--wandweiss);font:400 1.0625rem/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
+[hidden]{display:none!important}   /* sonst hebt die Regel darüber das Attribut auf: Das große Quellbild des Flügels stünde am Seitenende */
+button{font:inherit;color:inherit}
+
+/* ── Wand ── */
+.einstieg{position:relative;isolation:isolate;min-height:calc(var(--voll) + var(--un));overflow:hidden;scroll-snap-align:start;background:var(--aubergine);color:var(--wandweiss);
+  --hub:0;--zug:0;transition:--hub .62s cubic-bezier(.3,1.3,.5,1),--zug .45s cubic-bezier(.2,.8,.2,1)}
+.einstieg::before{content:"";position:absolute;inset:0;background:var(--korn);mix-blend-mode:multiply;opacity:.5;z-index:-1;pointer-events:none}
+.einstieg::after{content:"";position:absolute;left:0;right:0;top:0;height:3rem;background:linear-gradient(var(--wand),rgba(75,30,41,0));z-index:-1;pointer-events:none}   /* Korn läuft nach oben aus */
+/* Der sichtbare Teil: so hoch wie der Bildschirm zwischen Uhrzeit und Adressleiste. Darunter geht die Wand weiter */
+.sicht{position:relative;display:flex;flex-direction:column;height:calc(100 * var(--bh));min-height:30rem}
+/* Erster Eindruck: Der Bildschirm bleibt leer auf der Wandfarbe, bis Bilder und Schriften bereit sind. Dann setzt start.js „bereit“,
+   und alles blendet gemeinsam ein. Läuft das Skript nicht, erscheint der Bildschirm nach 1,6 s von selbst. */
+.tor{animation:auftritt-ohne .45s ease 1.6s backwards}
+html.bereit .tor{animation:auftritt .4s ease backwards}
+html.da .tor{animation:none}
+@keyframes auftritt{from{opacity:0}}
+@keyframes auftritt-ohne{from{opacity:0}}
+
+/* ── Kopf ── */
+.kopf{flex:none;display:flex;align-items:center;justify-content:space-between;height:2.75rem;margin-top:.125rem;padding:0 calc(var(--seite) - .875rem) 0 var(--seite)}
+.marke{display:flex;align-items:center;gap:.5625rem;margin:0;font:400 1.625rem/1 var(--serif);letter-spacing:-.01em;white-space:nowrap}
+.marke img{width:1.5rem;height:auto;margin-top:-.3125rem;transform:rotate(-8deg);filter:drop-shadow(.125rem .25rem .25rem rgba(0,0,0,.45))}
+.marke small{margin-left:.5em;font:500 .4em/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#d9c3b4}
+.k-text{position:relative;display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .875rem;border:0;background:none;cursor:pointer;
+  font:500 .9688rem/1 var(--sans);letter-spacing:.005em;color:inherit;text-decoration:none;white-space:nowrap;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:opacity .15s ease}
+.k-text:active{opacity:.6}
+.k-text:focus-visible{outline:.125rem solid var(--ocker);outline-offset:-.25rem;border-radius:.125rem}
+
+/* ── Überschrift, der eine Satz, der Knopf ── */
+.e-text{flex:none;padding:0 var(--seite)}
+h1{margin:clamp(1rem,calc(3.5 * var(--bh)),1.625rem) 0 0 -.03em;font:400 var(--h)/.94 var(--serif);letter-spacing:-.025em;white-space:nowrap}
+h1 .z{display:block}
+.ki{display:inline-flex;align-items:center;gap:.14em;font-style:italic}
+.ki img{width:.66em;height:.66em;flex:none;transform:translateY(.04em)}
+.ki span{padding-right:.2em}   /* Raum für den Überhang des schrägen T, sonst schneidet Safari es ab */
+.ki[data-ki=claude]{color:#f2a688}.ki[data-ki=openai]{color:var(--wandweiss)}.ki[data-ki=gemini]{color:#a9c0ff}.ki[data-ki=muse]{color:#7db8ff}
+.e-lede{margin:clamp(.5rem,calc(1.6 * var(--bh)),.75rem) 0 0;max-width:20em;font:400 1.0313rem/1.4 var(--sans);color:#ecdfd2;text-wrap:balance}
+.e-knopf{flex:none;padding:0 var(--seite);margin-top:clamp(.875rem,calc(2.4 * var(--bh)),1.125rem)}
+/* Im Gespräch treten Satz, Knopf, Caesar und Schild zurück (nur Aufteilung A, dort kommt das Handy nach vorn) */
+
+/* ── Bühne: der Rest des sichtbaren Teils. Darin steht das Handy ganz, daneben Caesar ── */
+.e-buehne{position:relative;flex:1;min-height:0;margin-top:clamp(.625rem,calc(2 * var(--bh)),.875rem);container-type:size;z-index:1}
+/* --e ist die Einheit des Handys (1e = 1/17,875 seiner Breite). Es ist so hoch, wie die Bühne erlaubt, und nie breiter als --hmax der Breite.
+   --hub (0 bis 1) hebt es von der Wand, --zug (0 bis 1) ist der Weg des Fingers am Schieber: Schon beim Ziehen richtet es sich ein wenig auf. */
+.hy-ort{--e:calc(min(100cqh - 1.5rem,var(--hmax,46) * 1cqw * 2.049) / 36.625);position:absolute;left:var(--hx,calc(var(--seite) - .125rem));bottom:.75rem;width:calc(17.875 * var(--e));z-index:2;
+  transform-origin:50% 50%;
+  transform:translate(calc(var(--rx,0px) * var(--hub)),calc(var(--ry,0px) * var(--hub))) rotate(calc(var(--neig) * (1 - var(--hub)) * (1 - .5 * var(--zug)))) scale(calc(1 + (var(--rs,1) - 1) * var(--hub) + .02 * var(--zug)))}
+
+/* ── Handy (von der Desktop-Seite; Maße in --e statt rem) ── */
+
+.hy{position:relative;width:calc(17.875 * var(--e));aspect-ratio:286/586;border-radius:calc(3.125 * var(--e));padding:calc(.1875 * var(--e));
+  background:linear-gradient(145deg,#8f897e 0%,#3a3732 18%,#211f1b 50%,#4b4740 82%,#a39c8f 100%);
+  box-shadow:calc(.3125 * var(--e)) calc(.125 * var(--e)) 0 -1px #2c2a26,calc(.4375 * var(--e)) calc(.1875 * var(--e)) 0 -1px #77716a,
+    calc((1.875 + .9 * var(--hebt,1) * var(--hub) + .45 * var(--hebt,1) * var(--zug)) * var(--e)) calc((1.5 + .75 * var(--hebt,1) * var(--hub) + .35 * var(--hebt,1) * var(--zug)) * var(--e)) 0 rgba(0,0,0,calc(.26 - .06 * var(--hub)))}   /* je weiter von der Wand, desto länger und blasser der Schatten */
+.hy-taste{position:absolute;width:calc(.1875 * var(--e));border-radius:calc(.125 * var(--e));background:#4b4740}
+.hy-taste.l1{left:calc(-.1875 * var(--e));top:calc(7 * var(--e));height:calc(1.5 * var(--e))}.hy-taste.l2{left:calc(-.1875 * var(--e));top:calc(9.75 * var(--e));height:calc(2.875 * var(--e))}.hy-taste.l3{left:calc(-.1875 * var(--e));top:calc(13.25 * var(--e));height:calc(2.875 * var(--e))}.hy-taste.r1{right:calc(-.1875 * var(--e));top:calc(11 * var(--e));height:calc(4.625 * var(--e))}
+.hy-schirm{position:relative;height:100%;border-radius:calc(2.9375 * var(--e));border:calc(.4375 * var(--e)) solid #060605;background:#0d0c0a;overflow:hidden;color:#fff;font-family:var(--handy)}
+.hy-schirm>*{transition:opacity .7s ease}
+/* Vor dem ersten Klingeln ist der Bildschirm aus */
+.hy.aus .hy-schirm>*{opacity:0!important;transition:none}
+.hy.aus .hy-logos::before,.hy.aus .hy-logos::after{animation:none}
+.hy-schirm::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.1) 0%,transparent 28%);pointer-events:none}
+.hy-grund{position:absolute;inset:0;opacity:0;transition:opacity .8s ease}
+.hy-grund.an{opacity:1}
+.hy-grund[data-ki=claude]{background:radial-gradient(120% 62% at 50% 112%,rgba(217,119,87,.85),transparent 62%),radial-gradient(90% 46% at 12% -6%,rgba(200,166,115,.3),transparent 70%)}
+.hy-grund[data-ki=openai]{background:radial-gradient(120% 62% at 50% 112%,rgba(86,150,128,.8),transparent 62%),radial-gradient(90% 46% at 88% -6%,rgba(242,236,227,.2),transparent 70%)}
+.hy-grund[data-ki=gemini]{background:radial-gradient(120% 62% at 50% 112%,rgba(78,116,214,.85),transparent 62%),radial-gradient(90% 46% at 12% -6%,rgba(190,120,180,.3),transparent 70%)}
+.hy-grund[data-ki=muse]{background:radial-gradient(120% 62% at 50% 112%,rgba(10,108,255,.8),transparent 62%),radial-gradient(90% 46% at 88% -6%,rgba(120,200,255,.26),transparent 70%)}
+.hy-insel{position:absolute;top:calc(.6875 * var(--e));left:50%;width:calc(5.25 * var(--e));height:calc(1.5625 * var(--e));margin-left:calc(-2.625 * var(--e));border-radius:calc(.875 * var(--e));background:#000}
+.hy-leiste{position:absolute;top:calc(.9375 * var(--e));left:calc(1.625 * var(--e));right:calc(1.5 * var(--e));display:flex;justify-content:space-between;align-items:center;font:600 calc(.8125 * var(--e))/1 var(--handy)}
+.hy-ic{display:flex;align-items:center;gap:calc(.3125 * var(--e))}
+.hy-ic svg{width:calc(.9375 * var(--e));height:calc(.6875 * var(--e));fill:#fff}
+.hy-netz{display:flex;align-items:flex-end;gap:max(1px,calc(.0938 * var(--e)));height:calc(.625 * var(--e))}
+.hy-netz i{width:calc(.1562 * var(--e));background:#fff;border-radius:max(1px,calc(.0625 * var(--e)))}.hy-netz i:nth-child(1){height:calc(.25 * var(--e))}.hy-netz i:nth-child(2){height:calc(.375 * var(--e))}.hy-netz i:nth-child(3){height:calc(.5 * var(--e))}.hy-netz i:nth-child(4){height:calc(.625 * var(--e))}
+.hy-akku{width:calc(1.3125 * var(--e));height:calc(.625 * var(--e));border-radius:calc(.1875 * var(--e));border:max(1px,calc(.0625 * var(--e))) solid rgba(255,255,255,.5);padding:max(1px,calc(.0625 * var(--e)))}
+.hy-akku::after{content:"";display:block;width:78%;height:100%;border-radius:max(1px,calc(.0938 * var(--e)));background:#fff}
+
+/* Wer anruft: Logo im Ring, darunter groß der Name und klein „über Hermes“. Sitzt zwischen Insel und Schieber */
+.hy-wer{--wo:calc(6.2 * var(--e));position:absolute;left:0;right:0;top:var(--wo);display:grid;justify-items:center;
+  transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .7s ease}
+.hy-logos{position:relative;width:calc(4.625 * var(--e));height:calc(4.625 * var(--e))}
+.hy-logos::before,.hy-logos::after{content:"";position:absolute;inset:calc(-.875 * var(--e));border-radius:50%;border:max(1px,calc(.0938 * var(--e))) solid rgba(255,255,255,.4);animation:ring 2.6s ease-out infinite}
+.hy-logos::after{animation-delay:1.3s}
+/* Wechsel wie in der Überschrift: erst geht der alte Anrufer, dann kommt der neue. Nie zwei übereinander */
+.hy-logos img{position:absolute;inset:calc(.6875 * var(--e));width:calc(3.25 * var(--e));height:calc(3.25 * var(--e));opacity:0;transform:scale(.82);transition:opacity .34s cubic-bezier(.5,0,.75,0),transform .34s cubic-bezier(.5,0,.75,0)}
+.hy-logos img.an{opacity:1;transform:none;transition:opacity .72s cubic-bezier(.16,1,.3,1),transform .72s cubic-bezier(.16,1,.3,1)}
+.hy-logos img[data-ki=hermes]{object-fit:contain}
+.hy-namen{position:relative;width:100%;height:calc(2 * var(--e));margin-top:calc(1.9 * var(--e))}
+.hy-namen span{position:absolute;inset:0;text-align:center;font:600 calc(1.75 * var(--e))/calc(2 * var(--e)) var(--handy);letter-spacing:-.018em;opacity:0;transform:translateY(calc(.25 * var(--e)));transition:opacity .34s cubic-bezier(.5,0,.75,0),transform .34s cubic-bezier(.5,0,.75,0)}
+.hy-namen span.an{opacity:1;transform:none;transition:opacity .72s cubic-bezier(.16,1,.3,1),transform .72s cubic-bezier(.16,1,.3,1)}
+.hy-ueber{display:grid;justify-items:center;margin-top:calc(.6 * var(--e));font:500 calc(.7812 * var(--e))/1 var(--handy);letter-spacing:.02em;color:rgba(255,255,255,.72)}
+.hu{grid-area:1/1;display:inline-flex;align-items:center;gap:calc(.375 * var(--e));white-space:nowrap;opacity:0;transition:opacity .34s cubic-bezier(.5,0,.75,0)}
+.hu.an{opacity:1;transition:opacity .72s cubic-bezier(.16,1,.3,1)}
+.hu[data-rolle=spricht]{font-size:calc(1.02 * var(--e))}   /* im Gespräch ist der Kopf verkleinert, die Zeile bleibt so lesbar wie „über Hermes“ */
+.hy-ueber img{width:calc(.8125 * var(--e));height:auto;margin-top:calc(-.1875 * var(--e))}
+
+/* Schieber: sitzt unten im sichtbaren Teil */
+.hy-unten{position:absolute;left:calc(1.25 * var(--e));right:calc(1.25 * var(--e));bottom:calc(2.25 * var(--e));
+  transition:opacity .35s ease,transform .5s cubic-bezier(.16,1,.3,1),visibility 0s}
+.hy-schieber{--p:0;position:relative;height:calc(3.625 * var(--e));border-radius:calc(1.8125 * var(--e));background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(calc(.625 * var(--e)));backdrop-filter:blur(calc(.625 * var(--e)));display:grid;place-items:center;overflow:hidden;
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+.hy-knopf{position:absolute;left:calc(calc(.3125 * var(--e)) + (100% - calc(3.625 * var(--e))) * var(--p));top:calc(.3125 * var(--e));width:calc(3 * var(--e));height:calc(3 * var(--e));border-radius:50%;background:#fff;display:grid;place-items:center;
+  cursor:grab;touch-action:none;outline:0;-webkit-touch-callout:none;transition:left .55s cubic-bezier(.3,1.45,.45,1)}
+.hy-knopf::before{content:"";position:absolute;inset:calc(-.5 * var(--e)) calc(-.625 * var(--e))}
+.hy-knopf svg{width:calc(1.4375 * var(--e));height:calc(1.4375 * var(--e));fill:#34c759}
+.hy-knopf:focus-visible{box-shadow:0 0 0 calc(.125 * var(--e)) rgba(0,0,0,.55),0 0 0 calc(.2812 * var(--e)) #fff}
+.hy-schieber.zieht .hy-knopf{transition:none;cursor:grabbing}
+.hy-schieber.gleitet .hy-knopf{transition:left .42s cubic-bezier(.4,0,.2,1)}
+.hy-schieber.lockt .hy-knopf{animation:locken 1.1s cubic-bezier(.3,0,.2,1) 1}
+.hy-txt{padding-left:calc(3.125 * var(--e));font:500 calc(.7812 * var(--e))/1 var(--handy);color:rgba(255,255,255,.78);opacity:calc(1 - var(--p) * 2.4)}
+
+/* Gespräch: eigene Ebene im selben Handy, an derselben Stelle */
+.hy.im-gespraech .hy-wer{transform:translateY(calc(calc(2.7 * var(--e)) - var(--wo))) scale(.74);transform-origin:50% 0}
+.hy.im-gespraech .hy-logos::before,.hy.im-gespraech .hy-logos::after{animation:none;opacity:0}
+.hy.im-gespraech .hy-unten{opacity:0;transform:translateY(calc(1 * var(--e)));visibility:hidden;pointer-events:none;transition:opacity .35s ease,transform .5s cubic-bezier(.5,0,.75,0),visibility 0s .5s}
+.hy-gespraech{position:absolute;inset:0;z-index:2;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .4s ease,visibility 0s .4s;font-family:var(--handy);color:#fff}
+.hy.im-gespraech .hy-gespraech{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .6s ease .2s,visibility 0s}
+/* Nach dem Auflegen: Das Gespräch verblasst an seinem Platz (geht), dann springt der Kopf unsichtbar zurück (sprung) und der Anrufer erscheint */
+.hy.geht .hy-gespraech{opacity:0;transition:opacity .34s cubic-bezier(.5,0,.75,0)}
+.hy.sprung .hy-wer{transition:none}
+.hg-zeit{position:absolute;top:calc(11 * var(--e));left:0;right:0;text-align:center;font:500 calc(.9375 * var(--e))/1 var(--handy);letter-spacing:.01em;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.92)}
+.hg-stand{position:absolute;top:calc(12.45 * var(--e));left:0;right:0;text-align:center;font:600 calc(.625 * var(--e))/1 var(--handy);letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.55)}
+.hg-text{position:absolute;top:calc(13.5 * var(--e));bottom:calc(5.9 * var(--e));left:calc(1.375 * var(--e));right:calc(1.375 * var(--e));margin:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;column-gap:.28em;text-align:center;font:500 calc(1.25 * var(--e))/1.34 var(--handy);letter-spacing:-.005em;color:#fff}
+.hg-text span{opacity:0;animation:wort .45s ease forwards}
+.hg-auflegen{all:unset;box-sizing:border-box;position:absolute;left:50%;bottom:calc(1.7 * var(--e));width:calc(3.75 * var(--e));height:calc(3.75 * var(--e));margin-left:calc(-1.875 * var(--e));border-radius:50%;display:grid;place-items:center;background:#ff3b30;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.hg-auflegen::before{content:"";position:absolute;inset:calc(-.5 * var(--e))}
+.hg-auflegen:active{transform:scale(.93)}
+.hg-auflegen:focus-visible{box-shadow:0 0 0 calc(.125 * var(--e)) rgba(0,0,0,.55),0 0 0 calc(.2812 * var(--e)) #fff}
+.hg-auflegen svg{width:calc(1.625 * var(--e));height:calc(1.625 * var(--e));fill:#fff;transform:rotate(135deg)}
+
+.hy-balken{position:absolute;bottom:calc(.5 * var(--e));left:50%;width:calc(6.5 * var(--e));height:calc(.25 * var(--e));margin-left:calc(-3.25 * var(--e));border-radius:calc(.125 * var(--e));background:rgba(255,255,255,.9)}
+
+.hy.summt{animation:summen .95s linear 1}
+@keyframes summen{0%,34%,50%,84%,100%{transform:none}4%,14%,24%,54%,64%,74%{transform:translateX(calc(-.1875 * var(--e))) rotate(-.7deg)}9%,19%,29%,59%,69%,79%{transform:translateX(calc(.1875 * var(--e))) rotate(.7deg)}}
+@keyframes ring{0%{transform:scale(.78);opacity:.8}100%{transform:scale(1.25);opacity:0}}   /* bleibt über dem Namen */
+@keyframes locken{0%,100%{transform:none}38%{transform:translateX(calc(2.375 * var(--e)))}66%{transform:translateX(calc(-.25 * var(--e)))}82%{transform:translateX(calc(.125 * var(--e)))}}
+@keyframes wort{from{opacity:0;transform:translateY(.25em);filter:blur(.1875rem)}to{opacity:1;transform:none;filter:blur(0)}}
+
+/* ── Caesar und sein Schild (von der Desktop-Seite). Die Büste steht auf der Unterkante der Wand und schaut zum Handy.
+      Größe und Ort setzt start.js (--ch, --cl): Die Nase steht knapp neben dem Handy, der Kopf beginnt unter dem Knopf ── */
+.caesar{position:absolute;left:var(--cl,46%);bottom:0;height:var(--ch,37.75rem);aspect-ratio:930/1140;z-index:0;pointer-events:none;
+  transform-origin:46% 93%}
+.caesar img{position:absolute;left:0;bottom:-7%;width:100%;height:100%;max-width:none;transform:scaleX(-1);filter:drop-shadow(-.75rem .625rem 0 rgba(0,0,0,.24))}
+.schild{position:absolute;right:.75rem;bottom:.875rem;z-index:3;width:10.5rem;margin:0;background:var(--wandweiss);color:#4a4138;padding:.5625rem .75rem .625rem;
+  font:400 .75rem/1.4 var(--sans);box-shadow:.375rem .375rem 0 rgba(0,0,0,.24);opacity:calc(1 - var(--weg,0) * 4 * var(--hub))}
+.schild b{display:block;font:700 .6875rem/1.35 var(--sans);letter-spacing:.07em;color:var(--tinte)}
+.e-lede,.e-knopf{opacity:calc(1 - var(--weg,0) * 4 * var(--hub))}   /* A: Satz und Knopf sind weg, bevor das Handy über sie kommt */
+.lay-a .einstieg{--weg:1}
+/* Abheben und Aufsetzen: --hub läuft von 0 nach 1 und federt dabei leicht über; zurück geht es ohne Federn, das Papier setzt auf */
+.einstieg.im-ruf{--hub:1}
+.einstieg.setzt-ab{transition:--hub .52s cubic-bezier(.3,0,.2,1),--zug .45s cubic-bezier(.2,.8,.2,1)}
+.einstieg.greift{transition:--hub .62s cubic-bezier(.3,1.3,.5,1)}   /* solange der Finger zieht, folgt --zug ihm ohne Verzögerung */
+.lay-a .einstieg.im-ruf .e-knopf .k{pointer-events:none}
+
+/* ── Der Flügel (fluegel.js): hebt aus dem Logo ab, landet auf dem Namen und fliegt mit dem Scrollen zum nächsten Abschnitt ── */
+main{position:relative}
+#flug{position:absolute;left:0;top:0;z-index:5;max-width:none;pointer-events:none;will-change:transform}
+.flug-an .marke img{visibility:hidden;transition:width .7s cubic-bezier(.3,.7,.2,1),margin .7s cubic-bezier(.3,.7,.2,1)}
+.flug-los .marke img{width:0;margin-right:-.5625rem;transition-delay:.3s}   /* die Wortmarke rückt erst nach, wenn der Flügel weg ist */
+
+/* ── Der nächste Abschnitt, hier nur sein Anfang als Bild: „Ein Tag im Leben von Julius Caesar“. Auf dem r landet der Flügel ── */
+.tag{position:relative;background:#f2e0c8}
+.tag img{display:block;width:100%;height:auto}
+.sitz{position:absolute;left:88.3%;top:14.45%;width:1px;height:1px}
+
+/* ── Aufteilung B: Handy groß, Knopf unten am Daumen, kein Satz. Caesar kommt erst ins Bild, wenn es klingelt ── */
+.l-kurz{display:none}
+.lay-b .l-lang{display:none}
+.lay-b .l-kurz{display:inline}
+.lay-b .e-lede{white-space:nowrap;max-width:none;margin-top:clamp(.375rem,calc(1.3 * var(--bh)),.625rem);font-size:min(.9688rem,calc(3.82 * var(--bw)))}
+.lay-b{--hebt:.15}
+.lay-b .e-knopf{order:3;margin:0 0 clamp(.75rem,calc(2.2 * var(--bh)),1.125rem)}
+.lay-b .e-buehne{order:2;margin-top:clamp(.75rem,calc(2.2 * var(--bh)),1rem)}
+.lay-b{--neig:-4deg}
+.lay-b .hy-ort{--hmax:49;bottom:1.125rem}
+.lay-b .schild{bottom:1.375rem;width:9.75rem;padding:.5rem .625rem .5625rem;font-size:.7188rem}
+.lay-b .schild b{font-size:.6406rem;letter-spacing:.06em}
+
+/* Knopf (von der Desktop-Seite) */
+.k{--k-flaeche:var(--wandweiss);--k-text:var(--tinte);--k-schatten:rgba(0,0,0,.42);--k-tief:.25rem;
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.75rem;min-height:3.25rem;padding:0 1.5rem;margin:0;border:0;border-radius:.125rem;cursor:pointer;
+  background:var(--k-flaeche);color:var(--k-text);font:600 1rem/1 var(--sans);letter-spacing:.005em;text-decoration:none;white-space:nowrap;
+  box-shadow:var(--k-tief) var(--k-tief) 0 var(--k-schatten);transform:translate(0,0);
+  transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s cubic-bezier(.2,.8,.2,1);
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.k::after{content:"";position:absolute;inset:-.3125rem}
+.k:active{transform:translate(var(--k-tief),var(--k-tief));box-shadow:0 0 0 var(--k-schatten);transition-duration:.07s}
+.k:focus{outline:0}
+.k:focus-visible{outline:.125rem solid var(--ocker);outline-offset:.1875rem}
+.k.verbinden{min-height:3.375rem;padding:0 1.25rem 0 .875rem;gap:.75rem;font-size:1rem}
+.lk{flex:none;display:inline-grid;place-items:center;width:1.625rem;height:1.625rem;border-radius:.5rem}
+.lk img{width:62%;height:62%}
+.lk-claude{background:#d97757}.lk-openai{background:#131313}.lk-gemini,.lk-muse{background:#fff;box-shadow:0 0 0 max(1px,.0625rem) rgba(30,27,23,.12) inset}
+.vb-logos{display:flex}
+.vb-logos .lk{width:1.625rem;height:1.625rem;margin-right:-.4375rem;box-shadow:0 0 0 .125rem var(--wandweiss);transform-origin:50% 120%;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.vb-logos .lk:last-child{margin-right:0}
+.vb-logos .lk-gemini,.vb-logos .lk-muse{box-shadow:0 0 0 .125rem var(--wandweiss),0 0 0 max(1px,.0625rem) rgba(30,27,23,.12) inset}
+/* Nach dem Gespräch fächern die vier Logos einmal auf: Der Blick geht zum Knopf */
+.k.verbinden.wink .lk:nth-child(1){transform:rotate(-9deg) translate(-.125rem,-.0625rem)}
+.k.verbinden.wink .lk:nth-child(2){transform:rotate(-3deg) translateY(-.1875rem)}
+.k.verbinden.wink .lk:nth-child(3){transform:rotate(3deg) translateY(-.1875rem)}
+.k.verbinden.wink .lk:nth-child(4){transform:rotate(9deg) translate(.125rem,-.0625rem)}
+
+
+/* ── Auswahl „Welchen Assistenten nutzt du?“ (von der Desktop-Seite, als Blatt von unten) ── */
+.vb{width:100%;max-width:30rem;max-height:calc(100dvh - 1.5rem);margin:auto auto 0;inset:0;border:0;padding:0;color:#1e1b17;
+  border-radius:1.75rem 1.75rem 0 0;overflow:hidden;background:#e8e0d4;box-shadow:0 2.5rem 5rem rgba(0,0,0,.45)}
+.vb[open]{display:flex;flex-direction:column}
+/* Das Fenster selbst hat nur die eine Farbe; der Schimmer liegt auf der inneren Ebene und läuft nach unten in diese Farbe aus.
+   So ist die Fläche hinter der Adressleiste des iPhones dieselbe, ob Safari sie mit der Farbe des Fensters füllt oder das Fenster dort zeigt. */
+.vb-innen{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:1.5rem max(1.25rem,env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom)) max(1.25rem,env(safe-area-inset-left));
+  background:radial-gradient(90% 60% at 100% 0,rgba(196,140,128,.4),transparent 70%),radial-gradient(90% 46% at 100% 52%,rgba(200,166,115,.6),transparent 70%)}
+.vb::backdrop{background:rgba(28,10,15,.6)}
+/* Auf dem Handy: Safari färbt die Flächen hinter Uhr und Adressleiste nach einer deckenden Fläche über den ganzen Bildschirm ein und behält davon einen Rest.
+   Deshalb dort kein gefärbter Hintergrund hinter dem Blatt, sondern ein Schleier in der Seite selbst, der nach oben ausläuft. */
+.schleier{display:none}
+@media (max-width:559.98px){
+  .vb::backdrop{background:transparent}
+  .schleier{display:block;position:absolute;inset:0;z-index:6;pointer-events:none;opacity:0;transition:opacity .34s ease;
+    background:linear-gradient(to bottom,rgba(24,9,13,0) var(--so,0px),rgba(24,9,13,.64) calc(var(--so,0px) + 7rem))}
+  .vb-offen .schleier{opacity:1}
+}
+/* iPhone: das Blatt reicht bis zum unteren Bildschirmrand, auch hinter der schwebenden Adressleiste; der Inhalt bleibt darüber */
+@supports (-webkit-touch-callout:none) and (height:1lvh){
+  .vb{--unter:max(0px,calc(100lvh - 100dvh));max-height:calc(100dvh - 1.5rem + var(--unter));margin-bottom:calc(-1 * var(--unter))}
+  .vb-innen{padding-bottom:calc(1.25rem + env(safe-area-inset-bottom) + var(--unter))}
+}
+.vb[open]{animation:vb-blatt .42s cubic-bezier(.16,1,.3,1)}
+@keyframes vb-blatt{from{translate:0 100%}to{translate:0 0}}   /* translate statt transform: am Rechner trägt transform die Verkleinerung des Rahmens */
+.vb-zu{position:absolute;right:1rem;top:.875rem;width:2.75rem;height:2.75rem;border:0;border-radius:50%;background:rgba(255,255,255,.5);font:400 1.375rem/1 var(--sans);color:#4a433b;cursor:pointer}
+.vb-marke{margin:0;font:600 .8125rem/1 var(--sans);letter-spacing:.16em;text-transform:uppercase}
+.vb-marke span{font-weight:500;opacity:.6}
+.vb h2:focus{outline:0}
+.vb h2{margin:1.25rem 0 0;max-width:15ch;font:400 2rem/1.04 var(--serif);letter-spacing:-.01em}
+.vb-liste{margin-top:1.25rem;border-radius:1.375rem;background:rgba(255,255,255,.5);box-shadow:0 0 0 max(1px,.0625rem) rgba(255,255,255,.9) inset;overflow:hidden}
+.vb-liste a{display:grid;grid-template-columns:1.875rem 1fr auto;grid-template-rows:auto auto;align-items:center;gap:.25rem .875rem;padding:.875rem 1.125rem;min-height:4.25rem;color:inherit;text-decoration:none;font:400 .875rem/1 var(--sans);-webkit-tap-highlight-color:transparent}
+.vb-liste a+a{border-top:max(1px,.0625rem) solid rgba(30,27,23,.12)}
+.vb-liste a:active{background:rgba(30,27,23,.08)}
+.vb-liste .lk{width:1.875rem;height:1.875rem;grid-row:1/3}
+.vb-liste b{align-self:end;font:600 1.0625rem/1 var(--sans)}
+.vb-liste a>span:not(.lk){grid-column:2;grid-row:2;align-self:start;color:#4a433b}
+.vb-liste i{grid-column:3;grid-row:1/3;font-style:normal;font-size:1.125rem}
+.vb-andere{margin-top:.75rem;padding:1rem 1.125rem 1.125rem;border-radius:1.375rem;background:rgba(255,255,255,.5);box-shadow:0 0 0 max(1px,.0625rem) rgba(255,255,255,.9) inset}
+.vb-andere p{margin:0;font:400 1rem/1.45 var(--sans);color:#4a433b}.vb-andere p b{color:#1e1b17}
+.vb-andere blockquote{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:1.5rem .75rem .75rem;border-radius:.125rem;background:#e2dbd0;box-shadow:0 0 0 .75rem #e2dbd0;font:400 .875rem/1.4 var(--sans);color:#1e1b17}
+.vb-andere blockquote.ganz{display:block;-webkit-user-select:text;user-select:text}
+.vb-kopie{width:100%;margin-top:1.375rem;min-height:3rem;padding:0 1.25rem;border:0;border-radius:62.4375rem;background:#1e1b17;color:#f2ece3;font:600 1rem/1 var(--sans);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.vb-kopie:active{background:#000;transform:scale(.97)}
+
+/* ── Niedrige Bildschirme (kleines iPhone mit Leisten): der Satz unter der Überschrift entfällt, alles rückt zusammen ── */
+/* Die Höhenregeln gelten nur auf dem Handy, nicht im Rahmen auf großen Bildschirmen (dort ist der Bildschirm fest 714 px hoch) */
+@media (max-width:559.98px) and (max-height:680px){.l-lang{display:none}.l-kurz{display:inline}}
+@media (max-width:559.98px) and (max-height:520px){.e-lede{display:none}}
+@media (max-width:559.98px) and (max-height:600px){
+  .kopf{margin-top:.25rem}
+  .k.verbinden{min-height:3.25rem}
+}
+@media (max-width:350px){
+  .marke small{display:none}
+  .k.verbinden{padding:0 1rem 0 .75rem;gap:.625rem;font-size:.9375rem}
+  .k.verbinden .vb-logos .lk{width:1.5rem;height:1.5rem;margin-right:-.5rem}
+  .k.verbinden .vb-logos .lk:last-child{margin-right:0}   /* sonst rückt die Schrift bis auf 2 Pixel an das letzte Logo */
+}
+
+/* ── Am Rechner: dieselbe Seite in einem Rahmen in Handygröße ── */
+@media (min-width:560px){
+  :root{--bw:4.02px;--bh:7.14px;--voll:754px;--ob:0px}
+  html{background:#1c0a0f;scroll-snap-type:none}
+  body{display:grid;justify-content:center;align-content:start;min-height:100vh;padding:1.5rem 0;background:#1c0a0f}
+  /* Der Rahmen ist das Sichtfenster: so groß wie die Seite auf einem iPhone 17 in Safari (754 Punkte Seitenfenster, darunter noch 58 sichtbar), darin lässt sich scrollen */
+  .rahmen{width:402px;height:812px;overflow-x:hidden;overflow-y:auto;scroll-snap-type:y mandatory;scroll-padding-bottom:58px;scrollbar-width:none;box-shadow:0 2rem 4rem rgba(0,0,0,.5);transform-origin:50% 0}
+  .rahmen::-webkit-scrollbar{display:none}
+  /* Das Blatt sitzt im Rahmen wie auf dem Handy: so breit wie er, an seinem unteren Rand und mit ihm verkleinert (Maße aus einpassen() in start.js) */
+  .vb{position:fixed;max-width:402px;max-height:calc(714px - 1.5rem);margin-bottom:var(--rb,0px);transform:scale(var(--rs,1));transform-origin:50% 100%}
+}
+
+@media (prefers-reduced-motion:reduce){
+  html.bereit .tor{animation:none}
+  .hy-logos::before,.hy-logos::after{animation:none;opacity:.35;transform:none}
+  .hy.summt,.hy-schieber.lockt .hy-knopf,.hg-text span{animation:none}
+  .hg-text span{opacity:1}
+  .hy-knopf,.hy-wer,.hy-unten,.hy-gespraech,.k,.vb-logos .lk,.schleier,.einstieg{transition:none!important}
+  .vb[open]{animation:none}
+}

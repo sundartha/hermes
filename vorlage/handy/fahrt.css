@@ -1,0 +1,392 @@
+/* Abschnitt 2 der Handy-Seite: Ein Tag im Leben von Julius Caesar (gehört zu fahrt.js).
+   Dieser erste Teil stammt Regel für Regel aus der Desktop-Seite (fahrt.css) und ihrer Hochformat-Fassung. Was die neue Handy-Seite
+   anders macht, steht gesammelt am Ende der Datei unter „Neue Handy-Seite“. Längen hängen an --bw und --voll aus start.css. */
+/* Abschnitt 2, Fassung 28: ein Tag als durchgehende Fahrt seitwärts durch Rom. Die Kamera hängt am Scrollstand.
+   Stil: Papier-Schnitt wie die Büsten – klare Flächen, harte Schatten, Rasterpunkte, Gold. Der Himmel läuft von Morgenrot bis Nacht.
+   Das Bild ist 160 × 100 groß und sitzt mittig unten; 1em = ein Hundertstel seiner Höhe. */
+.fa-welt{position:sticky;top:0;height:calc(var(--voll) * 1);overflow:hidden;overflow:clip;background:linear-gradient(180deg,#f3e3d3 0,#f8dcb9 55%,#f3b27f 100%);color:#1e1b17;contain:layout paint;font-size:min(calc(var(--voll) * 0.01),calc(.625 * var(--bw)));line-height:1;--creme:#efe7d8;--tinte:#1e1b17;--gold:#d2ab6a}
+.fa-welt *{box-sizing:border-box}
+.f-defs{position:absolute}
+.ml{display:block;overflow:hidden;padding:.04em .06em .14em;margin:0 -.06em -.14em}
+.ml>span{display:block;will-change:transform}
+
+/* Himmel: drei Schichten über dem Morgenrot, die mit dem Tag ein- und ausgehen */
+.f-himmel,.f-himmel i{position:absolute;inset:0}
+.f-himmel i{opacity:0;will-change:opacity}
+#fH2{background:linear-gradient(180deg,#c9dfdc 0,#e7efe2 58%,#f6ead4 100%)}
+#fH3{background:linear-gradient(180deg,#54304f 0,#b9604f 48%,#f2b071 100%)}
+#fH4{background:linear-gradient(180deg,#0b0912 0,#151127 70%,#231a36 100%)}
+.f-korn{position:absolute;inset:0;z-index:20;pointer-events:none;background-size:128px 128px}
+
+.f-r{position:absolute;left:50%;bottom:0;width:160em;height:100em;margin-left:-80em}
+.f-lay{position:absolute;left:0;top:0;width:160em;height:100em;will-change:transform}
+.f-ort{position:absolute;top:0;width:160em;height:100em;margin:0}
+.f-svg{position:absolute;left:0;top:0;width:160em;height:100em;overflow:visible}
+.f-vorn{z-index:3}
+.f-sh{opacity:.2}.f-sh *{fill:#240a0a!important;stroke:none!important}
+.f-so,.f-mo{position:absolute;left:0;top:0;border-radius:50%;will-change:transform}
+.f-so{width:13em;height:13em;margin:-6.5em 0 0 -6.5em;background:#f6b545;box-shadow:0 0 0 2.2em rgba(250,196,96,.34),0 0 0 5em rgba(250,196,96,.16)}
+.f-mo{width:12em;height:12em;margin:-6em 0 0 -6em;background:#efe7d8;-webkit-mask:radial-gradient(circle at 30% 36%,transparent 0 49%,#000 50%);mask:radial-gradient(circle at 30% 36%,transparent 0 49%,#000 50%);visibility:hidden}
+#fSt{opacity:0}
+
+/* Auftakt */
+.f-titel{position:absolute;left:0;right:0;top:13em;margin:0;text-align:center;color:var(--tinte);will-change:transform;z-index:6}
+.f-titel p{margin:0;font:400 8.4em/1 var(--serif);letter-spacing:-.02em}
+.f-titel h2{margin:.01em 0 0;font:italic 400 21em/.94 var(--serif);letter-spacing:-.03em;color:#8f3b2e;max-width:none}
+
+/* Uhr: ein Papieranhänger oben links; die Zeit läuft mit dem Scrollen */
+.f-uhr{position:absolute;left:4em;top:4em;margin:0;display:flex;align-items:center;gap:1.6em;padding:1em 2.2em 1.1em 1.8em;background:#fdf9f0;color:var(--tinte);clip-path:polygon(0 6%,98.6% 0,100% 94%,1.2% 100%);z-index:7;will-change:transform;transition:opacity .3s}
+.f-uhr b{font:400 5.6em/.9 var(--serif);letter-spacing:-.02em;font-variant-numeric:tabular-nums;min-width:2.5em}
+.f-uhr span{font:600 1.4em/1.25 var(--sans);letter-spacing:.14em;text-transform:uppercase;opacity:.72;white-space:nowrap}
+
+/* Figuren: die echten Marmorbüsten */
+.f-fig{position:absolute;transform-origin:50% 86%;z-index:2}
+.f-bew{will-change:transform}
+.f-fig img{display:block;height:100%;width:100%;max-width:none;filter:drop-shadow(-1.4em 1.1em 0 rgba(30,8,8,.22))}
+.f-fig.f-sp>img{transform:scaleX(-1)}
+.f-sil{z-index:1}.f-sil img{filter:brightness(0) opacity(.32)}
+#fD .f-sil img{filter:brightness(0) invert(1) opacity(.09)}
+.f-zzz{position:absolute;left:28.9em;top:11.2em;font:700 4.6em/1 var(--sans);color:#6a5a86;letter-spacing:.2em;z-index:4}
+.f-zzz.f-zk{font-size:2em;color:#e9c9a4;z-index:2}
+.f-zzz i,.f-zzz em{animation:f-pose 2.4s steps(1) infinite reverse}.f-zzz em{animation-delay:-.6s}
+.f-zzz i{font-style:normal;font-size:1.5em;position:relative;top:-.5em}.f-zzz em{font-style:normal;font-size:2.2em;position:relative;top:-.9em}
+.f-hut{position:absolute;left:29%;top:-9%;width:46%;transform:rotate(-9deg);filter:drop-shadow(-.8em .8em 0 rgba(0,0,0,.18))}
+.f-sp .f-hut{left:25%;transform:rotate(9deg)}
+.f-dampf path{animation:f-dampf 1.6s steps(3,jump-none) infinite;transform-box:fill-box;transform-origin:50% 50%}
+.f-dampf path:nth-child(2){animation-delay:-.9s}.f-dampf path:nth-child(3){animation-delay:-1.7s}
+@keyframes f-dampf{0%{opacity:.8;transform:translateY(1.5px)}100%{opacity:.8;transform:translateY(-3px) scaleX(-1)}}
+.f-flamme,.f-flamme2,.f-feuer{transform-box:fill-box;transform-origin:50% 100%;animation:f-flacker .7s steps(2,jump-none) infinite alternate}
+.f-feuer{animation-duration:.5s}
+@keyframes f-flacker{from{transform:scale(1,1) rotate(-4deg)}to{transform:scale(.88,1.12) rotate(5deg)}}
+@keyframes f-pose{0%{opacity:1}50%{opacity:0}}
+
+/* Sprechblasen: handgeschnittene Papierzettel, die Spitze zeigt zum Sprecher */
+.f-bl{position:absolute;margin:0;padding:2.4em 3em 2.8em;color:var(--tinte);filter:drop-shadow(.7em .8em 0 rgba(30,12,6,.26));visibility:hidden;will-change:transform;z-index:5;--bl:#fdf9f0}
+.f-bl::before{content:"";position:absolute;inset:0;background:var(--bl);clip-path:polygon(.8% 5%,3% .6%,97.4% 0,100% 4.4%,99.2% 95%,96.6% 100%,2.4% 99%,0 94.6%)}
+.f-bl::after{content:"";position:absolute;bottom:1.8em;width:4em;height:4em;background:var(--bl)}
+.f-bl>*{position:relative}
+.f-bl.sp-l{transform-origin:-5% 96%}.f-bl.sp-l::after{left:-3.7em;clip-path:polygon(101% 0,0 100%,101% 66%)}
+.f-bl.sp-r{transform-origin:105% 96%}.f-bl.sp-r::after{right:-3.7em;clip-path:polygon(-1% 0,100% 100%,-1% 66%)}
+.f-bl b{display:flex;align-items:center;gap:.7em;margin:0 0 .9em;font:700 1.5em/1 var(--sans);letter-spacing:.15em;text-transform:uppercase;opacity:.72}
+.f-bl b .lk{width:1.9em;height:1.9em;border-radius:.5em;overflow:hidden}
+.f-bl b .f-fl{background:var(--gold);display:grid;place-items:center}.f-bl b .f-fl img{height:74%;width:auto}
+.f-bl b .f-kopfbild{border-radius:50%;background:#e7dccb}.f-bl b .f-kopfbild img{width:150%;height:150%;object-fit:cover;object-position:50% 10%}
+.f-tx{display:grid}
+.f-bl p{grid-area:1/1;margin:0;font:400 4.5em/1.06 var(--serif);letter-spacing:-.015em;text-wrap:balance;visibility:hidden}
+.f-bl p.an{visibility:inherit}
+.f-kis{display:inline-flex;margin-right:.3em}.f-kis .lk{margin-right:-.42em;box-shadow:0 0 0 .13em var(--bl,#fdf9f0)}.f-kis .lk-gemini,.f-kis .lk-muse{background-color:#fff}
+.f-bl.f-kl p{font-size:3.7em}
+.f-bl.f-eng{padding:1.9em 2.6em 2.2em}.f-bl.f-eng p{font-size:3.3em}
+.f-bl.f-dk{--bl:#1e1b17;color:#f6eedf}
+
+/* Handy: Gehäuse mit Seitentasten, Sperrbild, Anruf-Bild, Gesprächs-Bild */
+.fp{position:absolute;width:14.5em;height:30em;z-index:4;color:#fff}
+.fp-g{position:absolute;inset:0;border-radius:2.5em;background:#2c2c2e;box-shadow:inset 0 0 0 .1em #6b6b70,inset 0 0 0 .22em #1a1a1c,.8em .9em 0 rgba(20,8,4,.24)}
+.fp-kn{position:absolute;width:.16em;background:#3a3a3d;border-radius:.1em}
+.fp-k1{left:-.13em;top:6.2em;height:1.5em}.fp-k2{left:-.13em;top:8.6em;height:2.6em}.fp-k3{right:-.13em;top:8em;height:3.8em}
+.fp-s{position:absolute;inset:.45em;border-radius:2.1em;background:#060606;overflow:hidden;text-align:center;font-family:var(--sans)}
+.fp-s::before{content:"";position:absolute;inset:0;background:radial-gradient(130% 62% at 50% 0,var(--ton),#141110 72%);opacity:0}
+.fp-insel{position:absolute;left:50%;top:.55em;width:4.2em;height:1.2em;margin-left:-2.1em;border-radius:1em;background:#000}
+.fp-strich{position:absolute;left:50%;bottom:.4em;width:4.6em;height:.2em;margin-left:-2.3em;border-radius:.2em;background:rgba(255,255,255,.75)}
+.fp-st{position:absolute;left:1.5em;right:1.3em;top:.72em;margin:0;display:flex;justify-content:space-between;align-items:center;font:600 .78em/1 var(--sans)}
+.fp-netz{display:flex;align-items:flex-end;gap:.14em;height:.78em}
+.fp-netz i{width:.2em;border-radius:.06em;background:#fff;height:40%}.fp-netz i:nth-child(2){height:60%}.fp-netz i:nth-child(3){height:80%}.fp-netz i:nth-child(4){height:100%}
+.fp-netz em{width:1.5em;height:.78em;margin-left:.3em;border-radius:.24em;border:.07em solid rgba(255,255,255,.55);background:linear-gradient(90deg,#fff 72%,transparent 72%) content-box;padding:.08em}
+.fp-ruhe,.fp-ruf{position:absolute;inset:0}
+.fp-ruhe{opacity:.55}
+.fp-ruhe span{position:absolute;left:0;right:0;top:4.6em;font:500 .9em/1 var(--sans)}
+.fp-ruhe b{position:absolute;left:0;right:0;top:1.26em;font:500 4.4em/1 var(--sans);letter-spacing:-.03em}
+.fp-ruf{opacity:0}
+.fp-ruf>b{position:absolute;left:0;right:0;top:1.9em;font:600 2em/1.1 var(--sans);letter-spacing:-.01em}
+.fp-unter,.fp-live{position:absolute;left:0;right:0;top:6.6em;margin:0;display:flex;align-items:center;justify-content:center;gap:.35em;font:400 1em/1 var(--sans);color:#d9cdbd;white-space:nowrap}
+.fp-unter img,.fp-live img{height:1.15em;width:auto}
+.fp-live{color:#8fe0a6;opacity:0}
+.fp-bild{position:absolute;left:50%;top:9.4em;width:6.4em;height:6.4em;margin-left:-3.2em;display:grid;place-items:center;border-radius:1.6em;background:#D97757;overflow:hidden}
+.fp-bild img{width:62%;height:62%}
+.fp-rund{border-radius:50%;background:#efe7d8}.fp-rund img{width:120%;height:120%;object-fit:cover;object-position:50% 12%}
+.fp-pegel{position:absolute;left:0;right:0;top:17em;margin:0;display:flex;justify-content:center;align-items:center;gap:.3em;height:1.8em;opacity:0}
+.fp-pegel i{width:.26em;border-radius:.2em;background:#fff;height:40%;animation:fp-pegel .46s steps(2,jump-none) infinite alternate}
+.fp-pegel i:nth-child(2n){height:90%;animation-delay:-.2s}.fp-pegel i:nth-child(3n){height:60%;animation-delay:-.35s}
+@keyframes fp-pegel{to{transform:scaleY(.35)}}
+.fp-ein,.fp-akt{position:absolute;left:0;right:0;bottom:2em}
+.fp-ein{display:flex;justify-content:center;gap:2.6em;font:400 .72em/1 var(--sans);color:#e9e2d8}
+.fp-ein span{display:grid;justify-items:center;gap:.7em}
+.fp-ein i,.fp-akt i{display:grid;place-items:center;border-radius:50%}
+.fp-ein i{width:5em;height:5em;position:relative}
+.fp-akt>i{width:3.6em;height:3.6em;margin:0 auto}
+.fp-akt p{display:flex;justify-content:center;gap:1.1em;margin:0 0 1.3em}
+.fp-akt p i{width:2.9em;height:2.9em;background:rgba(255,255,255,.16)}
+.fp svg{width:52%;height:52%;fill:#fff}
+.fp .rot{background:#eb4e3d}.fp .rot svg{transform:rotate(135deg)}.fp .gruen{background:#34c759}
+.fp-akt{opacity:0}
+.fp.klingelt .fp-s::before,.fp.verbunden .fp-s::before,.fp.klingelt .fp-ruf,.fp.verbunden .fp-ruf{opacity:1}
+.fp.klingelt .fp-ruhe,.fp.verbunden .fp-ruhe,.fp.verbunden .fp-ein,.fp.verbunden .fp-unter{opacity:0}
+.fp.verbunden .fp-akt,.fp.verbunden .fp-pegel,.fp.verbunden .fp-live{opacity:1}
+.fp.hermes .fp-live{color:var(--gold);font-size:.86em}
+/* Klingeln: das Handy bleibt stehen; ausgeschnittene Striche an den oberen Ecken springen zwischen zwei Posen. Antippen: der grüne Knopf ist gedrückt. */
+.fp svg.fp-kl{position:absolute;left:-2.4em;top:-3.6em;width:19.3em;height:9.65em;overflow:visible;fill:none;stroke:#1e1b17;stroke-width:1.5;visibility:hidden}
+.f-dunkel .fp svg.fp-kl{stroke:#fdf3e2}
+.fp.klingelt svg.fp-kl{visibility:inherit}
+.fp.klingelt .fp-kl .a{animation:f-pose .44s steps(1) infinite}.fp.klingelt .fp-kl .b{animation:f-pose .44s steps(1) -.22s infinite}
+@keyframes f-pose{0%{opacity:1}50%{opacity:0}}
+.fp.tipp .gruen{transform:scale(.84);filter:brightness(.72)}
+.fp.weckt svg.fp-kl{visibility:inherit}.fp.weckt .fp-kl .a{animation:f-pose .44s steps(1) infinite}.fp.weckt .fp-kl .b{animation:f-pose .44s steps(1) -.22s infinite}
+/* Tagesplan: so sieht Caesars Morgen in Claude aus */
+
+/* Eine Zeile Schrift als Papierstreifen */
+
+/* Das echte Hermes-Fenster und der Bote */
+.f-widget{position:absolute;will-change:transform;filter:drop-shadow(1em 1.1em 0 rgba(60,20,8,.3));z-index:6;visibility:hidden}
+.f-widget .widget-rahmen{position:relative;width:calc(440px * var(--wz,1));height:calc(500px * var(--wz,1))}
+.f-widget .widget{position:absolute;left:0;top:0;width:440px;height:500px;border:0;background:transparent;transform:scale(var(--wz,1));transform-origin:0 0;color-scheme:normal}
+.f-bote{position:absolute;left:0;top:0;width:0;height:0;z-index:9;visibility:hidden;will-change:transform}
+.f-muenze{position:absolute;left:-6.5em;top:-13em;width:13em;height:13em;border-radius:50%;background:#d2ab6a;box-shadow:inset 0 0 0 .5em #d2ab6a,inset 0 0 0 .8em #b08a4f,-1em 1em 0 rgba(30,8,8,.26)}
+.f-bote img{position:absolute;left:-4.4em;top:-14.1em;height:15em;width:auto;max-width:none;filter:drop-shadow(-.5em .5em 0 rgba(30,8,8,.3))}
+
+.f-rolle{position:absolute;left:-5.2em;top:-.9em;width:10.4em;height:4.85em;transform-origin:50% 0;animation:f-pendel 1.7s ease-in-out infinite alternate;filter:drop-shadow(-.5em .5em 0 rgba(30,8,8,.28))}
+@keyframes f-pendel{from{transform:rotate(-13deg)}to{transform:rotate(-3deg)}}
+.f-bote.leer .f-rolle{visibility:hidden}
+.f-spur{z-index:3;pointer-events:none}
+.f-spur path{fill:#c9532f;stroke:#8f3b2e;stroke-width:.18;stroke-linejoin:round}
+
+/* Schluss */
+.f-gross{position:absolute;left:.435em;top:1.5em;margin:0;font:400 11.5em/.96 var(--serif);letter-spacing:-.03em;max-width:none;z-index:6;white-space:nowrap;color:#f6eedf}
+.f-gross em{color:var(--gold)}
+
+/* Der Auftragszettel, mit einer Nadel angeheftet: was Claude heute für Caesar erledigt */
+.f-zettel{position:absolute;padding:2em 2.4em .8em;background:#fdf9f0;color:var(--tinte);box-shadow:.9em 1em 0 rgba(20,8,4,.3);transform-origin:50% 0;visibility:hidden;will-change:transform;z-index:8}
+.f-nadel{position:absolute;left:50%;top:-.9em;width:2em;height:2em;margin-left:-1em;border-radius:50%;background:#c9532f;box-shadow:.3em .4em 0 rgba(20,8,4,.3),inset -.4em -.4em 0 rgba(0,0,0,.18)}
+.f-zettel p{display:flex;justify-content:space-between;align-items:baseline;gap:1em;margin:0 0 1em}
+.f-zettel p.f-zk{justify-content:flex-start;align-items:center;gap:.6em;margin:0 0 .9em;font:700 1.35em/1 var(--sans);letter-spacing:.15em;text-transform:uppercase}
+.f-zettel .f-zk span{font:inherit;letter-spacing:inherit}.f-zettel .f-zk .lk{width:2.3em;height:2.3em;border-radius:.56em}.f-zettel .f-zk .f-kis{margin-right:.5em}
+.f-zettel p b{font:400 4.3em/.9 var(--serif);letter-spacing:-.02em}
+.f-zettel p span{font:600 1.75em/1 var(--sans);white-space:nowrap}
+.f-zl{display:flex;align-items:center;gap:1.2em;height:5em;border-top:.14em solid rgba(30,27,23,.22);overflow:hidden}
+.f-zl span{font:600 2.2em/1 var(--sans);white-space:nowrap}
+.f-zl i{flex:none;position:relative;width:2.5em;height:2.5em;border:.26em solid var(--tinte)}
+.f-zl i svg{position:absolute;left:-8%;top:-42%;width:140%;height:140%;overflow:visible;fill:none;stroke:#c9532f;stroke-width:4.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:34;stroke-dashoffset:34;transition:stroke-dashoffset .3s ease-out}
+.f-zl.ok i svg{stroke-dashoffset:0}
+.f-zl.ok span{opacity:.5;text-decoration:line-through;text-decoration-thickness:.07em}
+.f-zl em{display:inline-flex;align-items:center;gap:.4em;margin-left:auto;padding:.42em .7em .46em;font:600 1.6em/1 var(--sans);font-style:normal;white-space:nowrap}
+.f-zl em:empty{display:none}.f-zl em img{height:1.3em;width:auto}
+.f-zl.lf em{background:#d2ab6a}.f-zl.lf{background:linear-gradient(90deg,transparent,rgba(210,171,106,.28))}
+.f-zl.ok em{opacity:.62}.f-zl.ok em img{filter:drop-shadow(0 0 .08em rgba(60,42,20,.9)) drop-shadow(0 .06em .1em rgba(60,42,20,.6))}
+.f-zl.f-neu:not(.da){height:0;opacity:0;border-top-width:0}
+.f-wasser{stroke-dasharray:2 1.4;animation:f-wasser .8s steps(4) infinite}
+.ruht *{animation-play-state:paused!important}
+@keyframes f-wasser{to{stroke-dashoffset:-3.4}}
+
+@media (prefers-reduced-motion:reduce){.fp-kl path,.fp-pegel i,.f-dampf path,.f-flamme,.f-flamme2,.f-feuer,.f-zzz i,.f-zzz em,.f-wasser,.f-rolle{animation:none!important}}
+
+/* Überspringen: schlichter Papieranhänger unten rechts */
+.f-skip{position:absolute;right:3em;bottom:3em;z-index:21;display:flex;align-items:center;gap:.7em;margin:0;padding:.85em 1.15em .9em 1.3em;border:0;background:#fdf9f0;color:#1e1b17;font:600 1.45em/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;cursor:pointer;box-shadow:.35em .4em 0 rgba(20,8,4,.26);opacity:0;visibility:hidden;transform:translateY(.6em);transition:opacity .3s,transform .3s,visibility 0s .3s,box-shadow .15s}
+.f-skip.da{opacity:1;visibility:visible;transform:none;transition:opacity .3s,transform .3s,box-shadow .15s}
+.f-skip svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+.f-skip.rauf svg{transform:rotate(180deg)}
+.f-skip:hover{box-shadow:.15em .2em 0 rgba(20,8,4,.26);transform:translate(.2em,.2em)}
+.f-skip:focus-visible{outline:.18em solid #d2ab6a;outline-offset:.25em}
+
+/* ───────── Hochformat (Handy, Tablet hochkant): Fenster höher als breit – dieselbe Bedingung steht in fahrt.js ─────────
+   Die Welt steht groß in den unteren 56 % (1em = .56 % der Bildschirmhöhe, die Kamera geht dicht heran), darüber der Himmel mit der fernen Stadt.
+   Uhr, Zeile, Zettel und Gespräch sind eigene Papierstücke in einer zweiten Einheit: --o = 10 «Entwurfs-px» eines 390 × 753 großen Handys.
+   Alle Höhen hängen an lvh (größte Fensterhöhe): blendet iOS-Safari seine Leisten ein oder aus, springt nichts. Mit eingeblendeter Leiste
+   liegt nur der Fußboden des Bildes (unterste ~20 Einheiten: Tresen, Tischkante, Sockel) hinter ihr; «Überspringen» rückt über dvh mit hoch. */
+/* ── ab hier: die Hochformat-Regeln aus fahrt.css, am Handy gelten sie immer ── */
+.fa-welt{font-size:calc(var(--voll) * 0.0056);--o:min(calc(2.564 * var(--bw)),calc(var(--voll) * 0.0133),14px);touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent}
+.f-r{left:0;right:0;top:0;bottom:0;width:auto;height:auto;margin:0}
+.f-lay{top:auto;bottom:0}
+#fSt{left:-24em;top:0;width:208em;height:130em}
+/* ferne Stadt: größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen */
+#fL0 .f-svg{width:448em;height:280em;top:-165.6em}
+#fL1 .f-svg{width:416em;height:260em;top:-147.2em}
+
+.f-titel{font-size:var(--o);top:9em}
+.f-titel p{font-size:2.8em}
+.f-titel h2{font-size:6.8em}
+
+.f-uhr{font-size:var(--o);left:1.2em;top:max(1em,env(safe-area-inset-top,0px));gap:1em;padding:.7em 1.4em .8em 1.2em}
+.f-uhr b{font-size:3.2em}
+.f-uhr span{font-size:1.3em;line-height:1.2;letter-spacing:.1em;white-space:normal;max-width:15em}
+
+.f-zettel{font-size:var(--o);left:auto!important;right:1.2em;top:9em!important;width:29.6em!important;padding:1.3em 1.5em .3em;box-shadow:.4em .5em 0 rgba(20,8,4,.3)}
+.f-nadel{top:-.6em;width:1.4em;height:1.4em;margin-left:-.7em}
+.f-zettel p{margin:0 0 .6em;gap:.8em}
+.f-zettel p.f-zk{font-size:1.3em;letter-spacing:.08em;margin:0 0 .55em;gap:.4em;white-space:nowrap}
+.f-zettel .f-zk .lk{width:1.6em;height:1.6em;border-radius:.4em}
+.f-zettel p b{font-size:2.7em}
+.f-zettel p span{font-size:1.4em}
+.f-zl{height:3em;gap:.9em;border-top-width:.1em}
+.f-zl span{font-size:1.6em}
+.f-zl i{width:1.7em;height:1.7em;border-width:.2em}
+.f-zl em{font-size:1.3em}
+
+/* Gespräch: feste Zone über den Köpfen, Unterkante hängt an der Dachkante der Welt (fahrt.js schiebt sie je Szene tiefer) */
+.f-chat{position:absolute;left:0;right:0;bottom:100em;height:0;z-index:5}
+.f-chat .f-bl{font-size:var(--o);left:auto!important;top:auto!important;bottom:0;width:min(30em,calc(calc(100 * var(--bw)) - 5em))!important;padding:1.1em 1.6em 1.3em;filter:drop-shadow(.4em .45em 0 rgba(30,12,6,.26))}
+.f-chat .f-bl.h-l{left:1.2em!important;transform-origin:3em 108%}
+.f-chat .f-bl.h-r{right:1.2em;transform-origin:calc(100% - 3em) 108%}
+.f-chat .f-bl::after{bottom:-1.5em;width:2.2em;height:1.7em}
+.f-chat .f-bl.h-l::after{left:2em;right:auto;clip-path:polygon(0 0,100% 0,0 100%)}
+.f-chat .f-bl.h-r::after{right:2em;left:auto;clip-path:polygon(0 0,100% 0,100% 100%)}
+.f-chat .f-bl.alt::after{visibility:hidden}
+.f-chat .f-bl b{font-size:1.3em;margin:0 0 .5em}
+.f-chat .f-bl p{font-size:1.9em;line-height:1.12}
+
+.f-widget{left:calc(var(--o)*1.2)!important;top:calc(var(--o)*23.8)!important;filter:drop-shadow(.8em .9em 0 rgba(60,20,8,.3))}
+.f-widget iframe{pointer-events:none}
+.f-muenze{transform:scale(var(--fr,1))}
+.f-rolle{opacity:var(--fr,1)}
+
+.f-gross{font-size:calc(var(--o)*3.8);left:.37em;top:.34em;line-height:1}
+
+.f-skip{font-size:var(--o);right:1.2em;bottom:calc(1.2em + env(safe-area-inset-bottom,0px));height:4.4em;padding:0 1.2em 0 1.4em;gap:.7em;box-shadow:.3em .35em 0 rgba(20,8,4,.26)}
+.f-skip span{font-size:1.3em}
+.f-skip svg{width:1.4em;height:1.4em}
+
+/* ── Abweichungen fürs Handy ── */
+/* Die Bühne steht von Anfang an fest hinter dem Startbildschirm. Ihre eigene Fläche ist aubergine (danach färbt Safari seine Leisten);
+   Himmel und Welt liegen als Kind darin und senken sich an ihren Platz, während sich die Wand hebt. */
+.fa-welt{position:absolute;inset:0;height:auto;font-size:calc(var(--voll) * 0.0066);--o:clamp(9px,min(calc(2.564 * var(--bw)),calc(var(--voll) * 0.0133)),14px);--hy:51.5}
+/* Räume füllen das Bild: Wand bis an den oberen Rand, dort die Dachkante */
+#fW{font-size:1.6em;transform-origin:0 100%}
+.f-ober{position:absolute;top:calc(var(--hy) * -1em);height:11em}
+.f-ober svg{position:absolute;left:0;top:0;width:100%;height:11em;overflow:visible}
+
+#fL0 .f-svg{top:-141.6em}
+#fL1 .f-svg{top:-123.2em}
+.f-uhr{align-items:center;max-width:calc(calc(100 * var(--bw)) - 2.4em)}
+.f-uhr span.satz{font:400 2em/1.04 var(--serif);letter-spacing:-.012em;text-transform:none;opacity:1;max-width:13em;text-wrap:balance}
+
+.f-bl b .f-fl img{display:block;height:1.4em;width:auto}
+.f-bl b .f-kopfbild img{display:block;width:2.9em;height:2.9em;max-width:none;margin:-.1em 0 0 -.5em}
+.f-fig img{-webkit-user-drag:none;user-select:none}
+/* Titel: der Hinweis ist gut lesbar */
+/* Caesar schläft: er atmet, die Z steigen groß und von selbst auf */
+.f-fig.schlaeft img{animation:f-atem 3.4s ease-in-out infinite alternate}
+@keyframes f-atem{from{transform:scaleX(-1) scale(1)}to{transform:scaleX(-1) scale(1.022,1.034)}}
+.f-zg{left:140em;top:20em;width:24em;height:42em;font-size:1em;letter-spacing:0;pointer-events:none}
+.f-zg b{position:absolute;left:0;bottom:0;font:700 12em/1 var(--sans);color:#5b4a7a;opacity:0;animation:f-zz 3.9s linear infinite;will-change:transform,opacity}
+.f-zg b:nth-child(2){animation-delay:-1.3s}.f-zg b:nth-child(3){animation-delay:-2.6s}
+@keyframes f-zz{0%{opacity:0;transform:translate(0,0) scale(.45) rotate(-10deg)}12%{opacity:1}72%{opacity:1}100%{opacity:0;transform:translate(-1.5em,-3em) scale(1.5) rotate(-4deg)}}
+/* Die Karte des Assistenten: dunkles Papier, mit einer Nadel neben Caesar an die Wand geheftet */
+.f-karte{position:absolute;left:51em;top:44em;z-index:4;transform-origin:50% 0;visibility:hidden;will-change:transform;filter:drop-shadow(.6em .7em 0 rgba(30,12,6,.28))}
+.fk{position:relative;width:15.6em;padding:1.2em .8em .8em;font-size:calc(var(--o) * 1.9);color:#f6eedf;font-family:var(--sans)}
+.fk::before{content:"";position:absolute;inset:0;background:#1e1b17;clip-path:polygon(.8% 2%,3% .3%,97.4% 0,100% 2%,99.2% 98%,96.6% 100%,2.4% 99.5%,0 97.6%)}
+.fk>*{position:relative}
+.fk .f-nadel{display:none}
+.fk-k{display:flex;align-items:center;gap:.5em;margin:0 0 .8em;font:700 1.2em/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;opacity:.8;white-space:nowrap}
+.fk-k .f-kis{margin-right:.5em}.fk-k .lk{width:1.6em;height:1.6em;border-radius:.4em;margin-right:-.4em;box-shadow:0 0 0 .12em #1e1b17}
+
+.fk-z{margin:.4em 0 0;padding:.45em .5em .5em;background:rgba(255,255,255,.1)}
+.fk-z em{display:block;font:500 1.25em/1.1 var(--sans);font-style:normal;opacity:.72}
+.fk-z b{display:block;margin-top:.2em;font:600 1.5em/1.15 var(--sans)}
+.fk-gold{display:none;background:#d2ab6a;color:#1e1b17}
+.fk-gold.da,.fk-gold.mass{display:block}
+.fk-gold.da{animation:fk-neu .35s ease-out}
+@keyframes fk-neu{from{opacity:0;transform:translateY(-.6em)}}
+.fk-gold em{opacity:.85;font-weight:600}
+.fk-gold span{display:none}
+/* Gespräch: mindestens 17 px */
+.f-chat .f-bl{width:min(30em,calc(calc(100 * var(--bw)) - 4.4em))!important}
+.f-chat .f-bl p{font-size:max(17px,1.9em)}
+.f-chat .f-bl b{font-size:max(12px,1.3em)}
+.f-uhr span{font-size:max(12px,1.3em)}
+/* „Überspringen“: Papieranhänger unten rechts, gut sichtbar über der Safari-Leiste */
+.f-skip{height:48px;padding:0 13px 0 15px;gap:7px;text-transform:none;letter-spacing:0}
+.f-skip span{font:600 16px/1 var(--sans);letter-spacing:0}
+.f-skip svg{width:14px;height:14px}
+.f-zettel{top:10.6em!important}
+@media (prefers-reduced-motion:reduce){.f-fig.schlaeft img,.f-zg b{animation:none!important}.f-zg b{opacity:1}.f-zg b:nth-child(2){transform:translate(.7em,-1.3em) scale(.8)}.f-zg b:nth-child(1){transform:translate(0,0) scale(.55)}.f-zg b:nth-child(3){transform:translate(1.5em,-2.9em) scale(1.2)}}
+
+/* ── Etappe 2b ── */
+.f-chat{left:16px;right:16px;top:0;bottom:auto}
+.f-chat .f-bl{left:0!important;right:0!important;top:0!important;bottom:auto;width:auto!important;padding:13px 18px 15px;transform-origin:50% 50%!important}
+.f-chat .f-bl p{font-size:20px;line-height:1.14}
+.f-chat .f-bl b{font-size:13px;margin:0 0 6px}
+.f-zettel{will-change:transform,opacity}
+.f-gross{font-size:min(calc(11.2 * var(--bw)),52px);left:20px;top:calc(var(--voll) * 0.13);line-height:1}
+
+/* ── Feinheiten nach Etappe 3 ── */
+/* Hermes-Fenster: so breit wie die Blasen, in Originalgröße (kleinste Schrift 13 px) */
+.f-widget{left:16px!important;top:calc(var(--o) * 6.6)!important;filter:drop-shadow(5px 6px 0 rgba(60,20,8,.3))}
+.f-widget .widget-rahmen{width:calc(calc(100 * var(--bw)) - 32px);height:auto!important}
+.f-widget .widget{position:relative;display:block;width:100%;height:300px;transform:none}
+/* keine einzelnen Wörter in der letzten Zeile */
+.f-chat .f-bl p,.f-gross{text-wrap:balance}
+
+.f-zettel{z-index:10}   /* die Münze fliegt hinter dem Auftragszettel vorbei, nie über die Schrift */
+/* ═════════ Etappe 6 · Fahrt im Hochformat: größere Handys, aufgeräumte Kulisse ═════════ */
+.fp.hermes .fp-live{font-size:1.14em;top:6.15em}
+.f-zl.ok span{opacity:1;color:#6B6259}
+.f-zl em{font-size:max(12px,1.3em)}
+.f-zl.ok em{opacity:1;color:#6B6259}
+/* Tavernenschild mit Luft zur Wand; die Standarte im Senat entfällt am Handy, sie stand nur als Rest am Rand */
+#fA>svg:first-of-type>:nth-child(n+18):nth-child(-n+24){transform:translate(-6px,0)}
+#fA>svg:first-of-type>:nth-child(20){transform:translate(-7.1px,1px)}
+#fC>svg:first-of-type>:nth-child(n+153):nth-child(-n+160){visibility:hidden}
+/* Garten: nur Kleopatra und Caesar am Tisch, näher beieinander; die Lichterkette hängt in der Mitte */
+#fD>.f-fig:not(.f-bew):not(.f-sil){visibility:hidden}
+#fDk{margin-left:8em}#fDc{margin-left:-8em}
+#fD>svg:first-of-type>:nth-child(n+32){transform:translateY(26px)}
+#fB>svg:first-of-type>:nth-child(n+31):nth-child(-n+34){visibility:hidden}   /* Kräuterbündel hingen hinter dem Flügel */
+.fp.hermes .fp-live img{display:none}
+#fC>svg:nth-of-type(2)>text{visibility:hidden}
+#fA>svg:first-of-type>:nth-child(3){visibility:hidden}   /* Zypresse stand als Streifen am Rand des Titelbilds */
+#fL0 g>:nth-child(n+40):nth-child(-n+44){transform:translateY(16px)}   /* Pinie steht unter dem Auftragszettel statt halb dahinter */
+#fC>svg:first-of-type>:nth-child(2),#fC>svg:first-of-type>:nth-child(3){visibility:hidden}   /* Rom am Nachmittag: Säule, Zypresse, zwei Fackeln, sonst nichts */
+.f-chat #fBb2.h-r::after{right:78px}   /* der Zipfel zeigt auf den Koch */
+@media (max-height:620px){#fA>.f-ober{visibility:hidden}}   /* niedriger Schirm: der Dachbalken stünde halb hinter der ersten Blase */
+
+/* Bewegung reduziert: die drei Z stehen wie in der bewegten Fassung über Caesars Kopf im hellen Fenster */
+@media (prefers-reduced-motion:reduce){.f-zg b:nth-child(1){transform:translate(-.25em,-.5em) scale(.6) rotate(-9deg)}.f-zg b:nth-child(2){transform:translate(-.8em,-1.55em) scale(1) rotate(-7deg)}.f-zg b:nth-child(3){transform:translate(-1.4em,-2.75em) scale(1.45) rotate(-4deg)}}
+
+/* ═════════ Neue Handy-Seite ═════════ */
+/* Die Bühne steht fest, solange der Abschnitt durchläuft. Sie ist nicht „sticky“: Safari auf dem iPhone legt sonst oben und unten
+   einfarbige Streifen hinter Uhrzeit und Adressleiste. Stattdessen schiebt eine Animation, die am Scrollstand hängt, die Bühne genau
+   so weit nach unten, wie die Seite nach oben läuft. fahrt.js liefert dafür --pa (ab welchem Scrollstand) und --pl (wie lange).
+   Safari zeigt die Seite über die Höhe hinaus, die es als Bildschirmhöhe meldet (100lvh): 62 Punkte darüber, hinter der Uhrzeit,
+   und 58 Punkte darunter, hinter der Adressleiste (gemessen am iPhone 17, iOS 27). Deshalb hat die Bühne oben und unten einen Rand
+   (--bl, --bu), in dem das Bild weitergeht. Alles Wichtige liegt innerhalb der gemeldeten Höhe.
+   --lang ist die Länge der Geschichte in Bildschirmhöhen; fahrt.js verteilt sie auf die Stücke. Sie steht hier und nicht im Skript,
+   damit die Seite vom ersten Layout an ihre endgültige Höhe hat. Ohne Skript setzt index.html sie auf 0: Dann steht hier nur das Titelbild. */
+.fahrt{--bl:5rem;--bu:5rem;--lang:9.288;position:relative;z-index:1;scroll-snap-align:start;scroll-margin:calc(-1 * var(--bl)) 0 calc(-1 * var(--bu));height:calc(var(--bl) + var(--bu) + var(--voll) * (1 + var(--lang)));background:#f3e3d3}
+.fa-stage{position:absolute;left:0;right:0;top:0;height:calc(var(--bl) + var(--voll) + var(--bu));overflow:hidden;background:#f3e3d3;will-change:transform;
+  animation:fa-fest linear both;animation-timeline:scroll(root);animation-range:var(--pa,0px) calc(var(--pa,0px) + var(--pl,0px))}
+@keyframes fa-fest{from{transform:translateY(0)}to{transform:translateY(var(--pl,0px))}}
+/* Das letzte Bild der Geschichte ist ein eigener Rastpunkt. Ohne ihn springt Safari beim Zurückwischen aus dem nächsten Abschnitt
+   über die ganze Geschichte hinweg an ihren Anfang, weil es am Ende eines Abschnitts, der länger ist als der Bildschirm, von sich aus nicht hält. */
+.fa-ende{position:absolute;left:0;bottom:var(--bu);width:1px;height:var(--voll);pointer-events:none;scroll-snap-align:start}
+@media (min-width:560px){.fa-stage{animation-timeline:scroll(nearest)}}   /* am Rechner scrollt der Rahmen, nicht die Seite */
+@supports not (animation-timeline:scroll()){.fa-stage{position:-webkit-sticky;position:sticky;top:calc(-1 * var(--bl));animation:none}}   /* ältere Browser */
+.fa-welt{font-size:calc(var(--voll) * .0066);--o:clamp(9px,min(calc(2.564 * var(--bw)),calc(var(--voll) * .0133)),14px)}
+.f-r{top:var(--bl);bottom:var(--bu)}   /* die gemeldete Bildschirmhöhe: Uhr, Gespräch und Titel hängen an ihrer Oberkante, die Welt steht auf ihrer Unterkante */
+
+/* Sprechblasen: stehen sofort ganz da. fahrt.js setzt nur „da“ und den Platz; Erscheinen und Nachrücken laufen hier */
+.f-chat .f-bl{opacity:0;visibility:hidden;scale:.96;transition:opacity .16s ease,scale .26s var(--weich),transform .32s var(--weich),visibility 0s .16s}
+.f-chat .f-bl.da{opacity:1;visibility:inherit;scale:1;transition:opacity .2s ease,scale .26s var(--weich),transform .32s var(--weich)}
+.f-chat .f-bl p{font-size:1.25rem;line-height:1.14}
+.f-chat .f-bl b{font-size:.8125rem}
+
+/* Titel: Auf dem r landet der Flügel der Seite (fluegel.js), von dort fliegt der Flügel der Bühne weiter */
+.f-sitz{position:relative}
+.f-sitz i{position:absolute;left:70%;top:.08em;width:1px;height:1px}
+.f-sitz-e i{left:calc(100% + .5em);top:.82em}   /* am Schluss steht der Flügel neben dem Wort „Hermes.“, wie im Logo */
+.f-bote.weg{opacity:0;transition:opacity 0s .13s}
+
+/* Titel: römische Inschrift (Cinzel), groß und mittig. Caesar ist der Herr im Haus, das zeigt die Schrift. */
+@font-face{font-family:Cinzel;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/cinzel-700.ttf) format("truetype")}
+.f-titel{top:calc(var(--voll) * .15)}
+.f-titel p{font:700 calc(var(--bw) * 3.7)/1 Cinzel,var(--serif);letter-spacing:.2em;text-transform:uppercase;margin-right:-.2em}
+.f-titel h2{margin:.16em 0 0;font:700 calc(var(--bw) * 18.6)/.98 Cinzel,var(--serif);letter-spacing:.02em;text-transform:uppercase}
+.f-titel h2>span{display:block}
+#flug{transition:opacity .12s linear}
+.fahrt-durch:not(.fahrt-zu) #flug{opacity:0}
+
+/* „Überspringen“ sitzt über Safaris Adressleiste; ein Pfeil in der Mitte zeigt am Titelbild, dass es nach unten weitergeht */
+.f-skip{right:1rem;bottom:calc(var(--bu) + 2.75rem)}
+.f-weiter{position:absolute;left:50%;bottom:calc(var(--bu) + 2.75rem);z-index:21;display:grid;place-items:center;width:3rem;height:3rem;margin-left:-1.5rem;border-radius:50%;background:#fdf9f0;
+  box-shadow:.3rem .35rem 0 rgba(20,8,4,.26);opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;pointer-events:none}
+.f-weiter.da{opacity:1;visibility:visible;transition:opacity .3s}
+.f-weiter svg{width:1.25rem;height:1.25rem;fill:none;stroke:#1e1b17;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;animation:f-wipp 1.7s ease-in-out infinite}
+@keyframes f-wipp{50%{transform:translateY(.3125rem)}}
+@media (prefers-reduced-motion:reduce){.f-weiter svg{animation:none}.f-chat .f-bl,.f-chat .f-bl.da{transition:none}}

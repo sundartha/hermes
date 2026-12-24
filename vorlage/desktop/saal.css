@@ -1,0 +1,382 @@
+/* Fassung 18: Saal in einer Farbe. Aubergine als Wand, helle Wand für Inhalt, dazu Messing; gemalte Streifen oben, Fliesenband zwischen den Sälen, Kanten eckig.
+   Der Einstieg samt Bewertungsband passt immer ganz in ein Fenster; --u ist seine Einheit. */
+:root{
+  --u:min(1vh,.62vw);--hz:.74;
+  --aubergine:#55222e;--aubergine-tief:#2c1118;--ocker:#c9993f;--wandweiss:#efe7d8;--rot:#8f3a2c;
+  --korn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  --fliese:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E");
+  --schloss:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='4.5' y='10.5' width='15' height='10.5' rx='1.5' fill='%2355222e'/%3E%3Cpath d='M8 10.5V7.5a4 4 0 0 1 8 0v3' fill='none' stroke='%2355222e' stroke-width='2.2'/%3E%3C/svg%3E");
+}
+body{background:var(--wandweiss)}
+.wand{position:relative;isolation:isolate}
+.wand::before{content:"";position:absolute;inset:0;background:var(--korn);mix-blend-mode:multiply;opacity:.5;z-index:-1;pointer-events:none}
+.tg::before,.los::before,.preise::before{opacity:.2}
+.streifen{flex:none;height:1.375rem;background:linear-gradient(var(--ocker) 0 .4375rem,var(--wandweiss) .4375rem .625rem,var(--rot) .625rem 1.0625rem,var(--wandweiss) 1.0625rem 1.1875rem,transparent 1.1875rem)}
+.band{height:2.25rem;background:var(--fliese) 0 0/2.25rem 2.25rem}
+.licht,.aura,.wellen{display:none}
+
+.k{border-radius:.125rem;padding:1rem 1.375rem;font-weight:600;box-shadow:0 .25rem 0 rgba(0,0,0,.28);transition:transform .15s,box-shadow .15s}
+.k:hover{transform:translateY(.125rem);box-shadow:0 .125rem 0 rgba(0,0,0,.28)}
+.k-hell{background:var(--wandweiss);color:var(--tinte)}
+.k-glas,.k-glas:hover{box-shadow:0 0 0 max(1px,.0938rem) rgba(239,231,216,.6) inset;color:var(--wandweiss)}
+.k-linie,.k-linie:hover{box-shadow:0 0 0 max(1px,.0938rem) var(--tinte) inset}
+.e-mit{display:flex;flex-wrap:wrap;align-items:center;gap:0 .375rem;margin:1.375rem 0 0;font:400 .9062rem/1.5 var(--sans);color:#e2d2c6}
+.e-mit img{width:1rem;height:1rem}
+
+/* ── Einstieg: ein Fenster hoch, Bewertungsband inklusive ── */
+.einstieg{display:flex;flex-direction:column;height:100vh;height:100svh;min-height:36.25rem;background:var(--aubergine);color:var(--wandweiss);overflow:hidden}
+.s-innen{position:relative;flex:1;min-height:0;width:var(--breit);margin:0 auto}
+.s-innen .marke{position:absolute;left:0;top:calc(3 * var(--u));font-size:clamp(1.5rem,calc(3.6 * var(--u)),2.125rem)}
+.s-innen .marke img{width:1.1em;filter:drop-shadow(.125rem .25rem .25rem rgba(0,0,0,.45))}
+.s-innen .marke small{margin-left:.5em;font:500 .4em/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#d9c3b4}
+.vb-marke span{font-weight:500;opacity:.6}
+.e-text{position:absolute;left:0;top:calc(9 * var(--u));bottom:calc(2.5 * var(--u));z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.einstieg h1{margin:0 0 0 -.04em;font-size:calc(12 * var(--u));line-height:.92;letter-spacing:-.025em;white-space:nowrap}
+.einstieg h1 .z{display:block}
+.ki[data-ki=claude]{color:#f2a688}.ki[data-ki=openai]{color:var(--wandweiss)}.ki[data-ki=gemini]{color:#a9c0ff}.ki[data-ki=muse]{color:#7db8ff}
+.einstieg .e-lede{margin:calc(3.4 * var(--u)) 0 0;width:calc(66 * var(--u));max-width:none;font-size:clamp(.9688rem,calc(2.3 * var(--u)),1.375rem);line-height:1.42;color:#ecdfd2}
+.einstieg .e-knoepfe{margin:calc(3.8 * var(--u)) 0 0}
+.einstieg .e-mit{margin-top:calc(2.8 * var(--u))}
+.einstieg .e-note{margin-top:calc(.7 * var(--u));font-size:.875rem;color:#cdb6a8}
+.s-caesar{position:absolute;right:calc(-3 * var(--u));bottom:calc(-5.8 * var(--u));height:calc(72 * var(--u));width:auto;max-width:none;transform:scaleX(-1);filter:drop-shadow(calc(-3.4 * var(--u)) calc(2.4 * var(--u)) 0 rgba(0,0,0,.24));z-index:1}
+.e-buehne{position:absolute;right:calc(45 * var(--u));bottom:calc(9 * var(--u));min-height:0;display:block;z-index:2}
+.hy-ort{transform:rotate(-6deg)}
+/* Das Handy ist in rem gebaut und wächst deshalb von selbst mit; .762 macht es 50 --u hoch (der Wert --hz aus index.html wird nicht mehr gebraucht) */
+.hy{zoom:.762;animation:none;box-shadow:.3125rem .125rem 0 -1px #2c2a26,.4375rem .1875rem 0 -1px #77716a,1.875rem 1.5rem 0 rgba(0,0,0,.26)}
+.hy.summt{animation:summen 2.1s linear infinite}
+@keyframes summen{0%,32%,100%{transform:none}2%,10%,18%,26%{transform:translateX(-.1875rem) rotate(-.8deg)}6%,14%,22%,30%{transform:translateX(.1875rem) rotate(.8deg)}}
+.hy-schirm>*{transition:opacity .7s ease}
+.hy.aus .hy-schirm>*:not(.hy-insel){opacity:0!important}
+.hy-grund[data-ki=muse]{background:radial-gradient(120% 62% at 50% 112%,rgba(10,108,255,.8),transparent 62%),radial-gradient(90% 46% at 88% -6%,rgba(120,200,255,.26),transparent 70%)}
+.s-nav{position:absolute;right:0;top:calc(2.6 * var(--u));z-index:6;display:flex;align-items:center;gap:1.625rem}
+.s-nav-a{font:500 .9688rem/1 var(--sans);color:var(--wandweiss);text-decoration:none;padding:.5rem 0;border-bottom:max(1px,.0625rem) solid rgba(239,231,216,.45);transition:border-color .2s}
+.s-nav-a:hover{border-color:var(--wandweiss)}
+.s-nav .s-nav-k{padding:.75rem 1.125rem;font-size:.9375rem;box-shadow:0 .1875rem 0 rgba(0,0,0,.28)}
+.s-etikett{position:absolute;right:calc(-.6 * max(1.75rem,4.5vw));top:auto;bottom:calc(3.4 * var(--u));z-index:4;width:11.125rem;background:var(--wandweiss);color:#4a4138;padding:.6875rem .875rem .75rem;font:400 .75rem/1.42 var(--sans);box-shadow:.5rem .5rem 0 rgba(0,0,0,.22)}
+.s-etikett b{display:block;font:700 .75rem/1.3 var(--sans);letter-spacing:.07em;color:var(--tinte)}
+.s-etikett i{display:block;font-style:normal;color:#8c8172;margin:max(1px,.0625rem) 0 .375rem}
+
+/* Bewertungen: ein ruhig laufendes Band, nebenbei */
+.st-leiste{flex:none;position:relative;z-index:5;height:calc(17 * var(--u));min-height:6.75rem;background:var(--aubergine-tief);border-top:.1875rem solid var(--ocker)}
+.st-innen{height:100%;width:var(--breit);margin:0 auto;display:flex;align-items:center}
+.st-sterne{display:block;color:#f0bd4f;font-size:.875rem;letter-spacing:.1875rem;line-height:1}
+.st-sterne i{font-style:normal;color:rgba(239,231,216,.25)}
+.st-band{flex:1;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 3.5rem,#000 calc(100% - 4.375rem),transparent);mask-image:linear-gradient(90deg,transparent,#000 3.5rem,#000 calc(100% - 4.375rem),transparent)}
+.st-zug{display:flex;width:max-content;animation:zug 80s linear infinite}
+.st-band:hover .st-zug{animation-play-state:paused}
+.st-kopie{display:flex}
+.st-drei{display:flex;justify-content:space-between;gap:1.75rem;padding-left:0;-webkit-mask-image:none;mask-image:none;overflow:visible}.st-drei .st{margin:0;flex:0 1 auto;min-width:0}.st-drei figcaption span{display:block}
+@media (max-width:1000px){.st-drei{gap:1rem}.st-drei .st{gap:.75rem}.st-drei .st blockquote{font-size:1.0312rem}.st-drei .st-bild{transform:scale(.84);margin:0 -.3125rem}}   /* galt früher bis 1300 px; darüber skaliert jetzt alles gemeinsam */
+@keyframes zug{to{transform:translateX(-50%)}}
+.st{flex:none;display:flex;align-items:center;gap:1.125rem;margin:0 0 0 4rem}
+.st-bild{flex:none;position:relative;width:4rem;height:4rem;border-radius:50%;overflow:hidden;background:var(--ocker);box-shadow:0 0 0 .125rem var(--wandweiss)}
+.st-bild img{position:absolute;max-width:none}
+.st-bild img{width:6.75rem;left:-1.125rem;top:-1.0625rem}
+.st blockquote{margin:.4375rem 0 0;max-width:41ch;font:400 1.2188rem/1.14 var(--serif);color:var(--wandweiss)}
+.st figcaption{margin-top:.375rem;font:500 .75rem/1.3 var(--sans);color:#c9b6a8}
+.st figcaption span{color:#8fd19e}
+
+/* ── Ein Tag: links scrollt der Film, rechts steht der Chat; in der Fenstermitte liegen beide auf einer Linie ── */
+.tg{background:var(--wandweiss);--H:min(calc(100vh - 2.5rem),49.375rem);--fenster:#faf5ec;--fenster-linie:rgba(30,27,23,.16);--blase:#1e1b17;--blase-text:#efe7d8;--schatten:rgba(60,35,10,.16)}
+.tg-kopf{padding:4rem 0 0}
+.tg-kopf h2{max-width:none}
+.tg-grid{grid-template-columns:minmax(0,1fr) 29.875rem;gap:3.5rem;align-items:start}
+.tg-links{min-width:0}
+.tg-schritte{padding:0 0 4vh}
+.tg-schritt{box-sizing:border-box;height:100vh;min-height:0;padding:calc((100vh - var(--H)) / 2) 0;display:flex;flex-direction:column;justify-content:flex-start;gap:0;opacity:.28;transition:opacity .5s ease}
+.tg-schritt.an{opacity:1}
+.tg-schritt:first-child{height:calc(50vh + var(--H) / 2);padding-top:1.75rem}
+.tg-oben{flex:none;display:flex;align-items:baseline;gap:1.25rem}
+.tg-zeit{font:400 clamp(2.875rem,9.4vh,5.25rem)/.86 var(--serif);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tg-art{margin:0;font:600 .7812rem/1.3 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--messing-tief)}
+.tg-bild{flex:0 1 auto;align-self:flex-start;min-height:0;margin:1rem 0 0;aspect-ratio:3/2;max-width:100%;height:calc(var(--H) - 12.25rem);max-height:calc((100vw - 2 * max(1.5rem,(100vw - 73.75rem) / 2) - 33.375rem) * 2 / 3)}
+.tg-szene{width:100%;height:100%;border-radius:.125rem;box-shadow:.875rem .875rem 0 var(--schatten)}
+.tg-titel{flex:none;margin:1.625rem 0 0;min-height:2.3em;max-width:24ch;font:400 clamp(1.5rem,4.4vh,2.375rem)/1.12 var(--serif);letter-spacing:-.01em}
+.tg-titel.neu{animation:titel .55s cubic-bezier(.16,1,.3,1)}
+@keyframes titel{from{opacity:0;transform:translateY(.35em)}}
+.tg-szene .pop{transform-box:fill-box;transform-origin:20% 100%;animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+.tg-szene .rappel{transform-box:fill-box;transform-origin:50% 50%;animation:rappel .16s linear infinite alternate}
+@keyframes rappel{from{transform:rotate(-2.4deg)}to{transform:rotate(2.4deg)}}
+.tg-szene .welle{animation:welle2 .8s ease-out infinite}
+@keyframes welle2{0%{opacity:0}30%{opacity:.75}100%{opacity:0}}
+
+.tg-chat{position:sticky;top:calc((100vh - var(--H)) / 2);height:var(--H);display:flex;flex-direction:column;min-height:0;background:var(--fenster);border:max(1px,.0625rem) solid var(--fenster-linie);border-radius:.875rem;box-shadow:.875rem .875rem 0 var(--schatten);overflow:hidden}
+.tg-chat-kopf{flex:none;display:flex;align-items:center;gap:.625rem;padding:.6875rem 1.125rem;border-bottom:max(1px,.0625rem) solid var(--fenster-linie);font:500 .9375rem/1 var(--sans)}
+.tg-chat-kopf b{font-weight:600}
+.tg-chat-kopf span:last-child{color:var(--leise);font-size:.8438rem}
+.tg-verlauf{flex:1;min-height:0;padding:.875rem 1.125rem 0;overflow:hidden}
+.tg-inhalt{display:grid;align-items:start;justify-items:center}
+.tg-gruppe{width:27.5rem}
+.tg-ki p{font-size:1rem}
+.tg-w{margin:.125rem 0 0;filter:drop-shadow(0 .75rem 1rem rgba(40,30,15,.14))}
+.tg-eingabe{flex:none;display:flex;align-items:center;justify-content:space-between;margin:.625rem 1rem .875rem;padding:.4375rem .4375rem .4375rem 1rem;border:max(1px,.0625rem) solid var(--fenster-linie);border-radius:1.375rem;font:400 .9062rem/1 var(--sans);color:var(--leise)}
+.tg-eingabe i{display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:50%;background:var(--blase)}
+.tg-eingabe svg{width:.9375rem;height:.9375rem;fill:none;stroke:var(--blase-text);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+
+/* Abschnitt 2 folgt dem Bildschirm: dunkel, wenn der Rechner dunkel ist. Die Widgets tun dasselbe. */
+@media (prefers-color-scheme:dark){
+  .tg{background:#1c1113;color:#f2ece3;--leise:#b3a397;--messing-tief:#d9b877;--fenster:#15130f;--fenster-linie:rgba(242,236,227,.16);--blase:#f2ece3;--blase-text:#1e1b17;--schatten:rgba(0,0,0,.4)}
+  .tg::before{opacity:.55;mix-blend-mode:normal}
+  .tg-w{filter:drop-shadow(0 .875rem 1.125rem rgba(0,0,0,.4))}
+}
+
+/* ── Was Hermes nicht weiß: ein Bild, ein Satz ── */
+.sagen{background:var(--aubergine-tief);color:var(--wandweiss);padding:6.875rem 0 6.875rem}
+.sagen h2{font-size:clamp(2.5rem,4.7vw,4.5rem)}
+.sagen h2 em,.sagen-grid div::before,.sagen-zw em{color:#e3b96a}
+.sz{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,32.5rem);gap:4.5rem;align-items:center}
+.sz-lede{margin:1.75rem 0 0;max-width:34ch;font-size:1.25rem;line-height:1.5;color:#dccbc0}
+.sz-bild{display:grid;grid-template-columns:14.375rem 1fr;grid-template-areas:"frage frage" "pferd antwort";align-items:end;gap:1.625rem 1.375rem}
+.sz-pferd{grid-area:pferd;width:14.375rem;filter:drop-shadow(.625rem .625rem 0 rgba(0,0,0,.3))}
+.sz-blase{position:relative;margin:0;padding:1rem 1.25rem 1.125rem;background:#fbf6ea;color:var(--tinte);font:400 1.6875rem/1.14 var(--serif);box-shadow:.5625rem .5625rem 0 rgba(0,0,0,.3)}
+.sz-frage{grid-area:frage;justify-self:start;max-width:25rem}
+.sz-frage::before{content:"";position:absolute;left:6rem;bottom:-.9375rem;border:.75rem solid transparent;border-top:.9375rem solid #fbf6ea;border-bottom:0}
+.sz-antwort{grid-area:antwort;align-self:center;background:var(--aubergine);color:var(--wandweiss);box-shadow:0 0 0 .125rem #e3b96a inset,.5625rem .5625rem 0 rgba(0,0,0,.3)}
+.sz-antwort b{display:block;margin-bottom:.375rem;font:600 .6875rem/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:#e3b96a}
+.sagen-zw{margin:6rem 0 0;font:400 clamp(1.875rem,3vw,2.75rem)/1.05 var(--serif)}
+.sagen-zw em{font-style:italic}
+.sagen-grid{margin-top:1.875rem}
+.sagen-grid div::before{margin-bottom:1.875rem}
+.sagen-grid p{color:#d6c5ba}
+
+/* ── Preise: helle Wand, Tarife als Tafeln ── */
+.preise{background:var(--wandweiss)}
+.preise h2 em{color:var(--aubergine)}
+.tarif{overflow:visible;border-radius:.125rem;background:#fbf6ea;box-shadow:1rem 1rem 0 rgba(60,35,10,.18),0 0 0 max(1px,.0625rem) rgba(30,27,23,.12)}
+.tarif h3 small{border-radius:.125rem;background:var(--ocker)}
+.tarif-pro{background:var(--aubergine);color:var(--wandweiss);box-shadow:1rem 1rem 0 rgba(60,35,10,.28)}
+.tarif-pro .tarif-fuer,.tarif-pro .tarif-preis span{color:#dcc8bd}
+
+.los{background:var(--wandweiss)}
+.los-schritte li::before{color:var(--aubergine)}
+.dev code{border-radius:.125rem}
+.schluss{background:var(--aubergine);color:var(--wandweiss)}
+.schluss h2 em{color:#f2a688}
+.schluss-fluegel{animation:none;filter:drop-shadow(1.625rem 1.375rem 0 rgba(0,0,0,.22))}
+.fuss{border-top:0}
+/* Kündigen und Widerrufen: zwei eigene Schaltflächen in einer eigenen Zeile unter den übrigen Verweisen */
+.fuss-recht{flex:1 0 100%;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.625rem;margin:0;padding-top:1rem;border-top:max(1px,.0625rem) solid rgba(242,236,227,.12)}
+.fuss-recht a{display:inline-flex;align-items:center;min-height:2.5rem;padding:0 1rem;border-radius:.125rem;color:#f2ece3;text-decoration:none;box-shadow:0 0 0 max(1px,.0625rem) rgba(242,236,227,.38) inset;transition:background-color .2s}
+.fuss-recht a:hover{background:rgba(242,236,227,.1)}
+
+/* Logos der Assistenten: überall dieselbe Kachel in der Farbe des Assistenten */
+.lk{flex:none;display:inline-grid;place-items:center;width:1.625rem;height:1.625rem;border-radius:.5rem}
+.lk img{width:62%;height:62%}
+.lk-claude{background:#d97757}.lk-openai{background:#131313}.lk-gemini,.lk-muse{background:#fff;box-shadow:0 0 0 max(1px,.0625rem) rgba(30,27,23,.12) inset}
+
+/* ── Assistenten verbinden: ein Knopf, dahinter eine kleine Karte in der Art der Hermes-Widgets ── */
+.verbinden{border:0;cursor:pointer;font-size:1.0625rem;padding:1.0625rem 1.625rem 1.0625rem 1.25rem;gap:.875rem}
+.vb-logos{display:flex}
+.vb-logos .lk{width:1.875rem;height:1.875rem;margin-right:-.375rem;box-shadow:0 0 0 .125rem var(--wandweiss)}
+.vb-logos .lk:last-child{margin-right:0}
+.vb{width:min(27.5rem,calc(100vw - 2rem));padding:1.5rem 1.5rem 1.375rem;border:0;border-radius:2.25rem;background:radial-gradient(90% 60% at 100% 0,rgba(196,140,128,.4),transparent 70%),radial-gradient(90% 70% at 100% 100%,rgba(200,166,115,.6),transparent 70%),#e8e0d4;color:#1e1b17;box-shadow:0 2.5rem 5rem rgba(0,0,0,.45)}
+.vb::backdrop{background:rgba(28,10,15,.6)}
+.vb[open]{animation:vb-auf .4s cubic-bezier(.16,1,.3,1)}
+@keyframes vb-auf{from{opacity:0;transform:translateY(1rem) scale(.97)}}
+.vb-zu{position:absolute;right:1.125rem;top:1rem;width:2.125rem;height:2.125rem;border:0;border-radius:50%;background:rgba(255,255,255,.5);font:400 1.375rem/1 var(--sans);color:#4a433b;cursor:pointer}
+.vb-marke{margin:0;font:600 .75rem/1 var(--sans);letter-spacing:.16em;text-transform:uppercase}
+.vb h2{margin:1.375rem 0 0;font:400 2.25rem/1.04 var(--serif);letter-spacing:-.01em}
+.vb-liste{margin-top:1.25rem;border-radius:1.375rem;background:rgba(255,255,255,.5);box-shadow:0 0 0 max(1px,.0625rem) rgba(255,255,255,.9) inset;overflow:hidden}
+.vb-liste a{display:grid;grid-template-columns:1.875rem auto 1fr auto;align-items:center;gap:.75rem;padding:.9375rem 1.125rem;color:inherit;text-decoration:none;font:400 .875rem/1 var(--sans)}
+.vb-liste a+a{border-top:max(1px,.0625rem) solid rgba(30,27,23,.12)}
+.vb-liste a:hover{background:rgba(255,255,255,.55)}
+.vb-liste .lk{width:1.875rem;height:1.875rem}.vb-liste b{font:600 1.0625rem/1 var(--sans)}.vb-liste span{color:#4a433b}.vb-liste i{font-style:normal;font-size:1.125rem}
+.vb-andere{margin-top:.75rem;padding:1rem 1.125rem 1.125rem;border-radius:1.375rem;background:rgba(255,255,255,.5);box-shadow:0 0 0 max(1px,.0625rem) rgba(255,255,255,.9) inset}
+.vb-andere p{margin:0;font:400 .9062rem/1.45 var(--sans);color:#4a433b}.vb-andere p b{color:#1e1b17}
+.vb-zeile{display:flex;align-items:center;gap:.625rem;margin-top:.875rem;padding:.3125rem .3125rem .3125rem 1rem;border-radius:62.4375rem;background:rgba(30,27,23,.08)}
+.vb-andere blockquote{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:400 .9062rem/1.3 var(--sans);color:#1e1b17}
+.vb-kopie{flex:none;padding:.75rem 1.125rem;border:0;border-radius:62.4375rem;background:#1e1b17;color:#f2ece3;font:600 .9062rem/1 var(--sans);cursor:pointer}
+
+/* ── Der Flügel fliegt mit: fluegel.js setzt ihn, die festen Flügel an den Landeplätzen treten dafür zurück ── */
+#flug{position:fixed;left:0;top:0;z-index:60;max-width:none;pointer-events:none;will-change:transform}
+.flug-an .sitz img{visibility:hidden}
+
+@media (max-width:1000px){
+  .einstieg{height:auto;min-height:0;display:block}
+  .s-innen{width:calc(100% - 2.75rem);padding:1.375rem 0 2.25rem}
+  .s-innen .marke,.e-text,.e-buehne{position:static}
+  .e-text{margin-top:1.75rem}
+  .einstieg h1{font-size:clamp(3.125rem,14.5vw,6.875rem);white-space:normal}
+  .einstieg .e-lede{width:auto;margin-top:1.25rem;font-size:1.125rem}
+  .einstieg .e-knoepfe{margin-top:1.5rem}
+  .e-buehne{margin:2.75rem auto 0;width:max-content}
+  .hy{zoom:.9}
+  .s-caesar,.s-etikett{display:none}
+  .st-leiste{height:auto;padding:1.125rem 0}
+  .st-innen{display:block;width:calc(100% - 2.75rem)}
+  .st{margin:0 2.75rem 0 0}
+  .tg-grid{display:block}
+  .tg-schritt,.tg-schritt:first-child{height:auto;padding:0;opacity:1;margin-bottom:2.75rem}
+  .tg-chat{position:static;height:auto}
+  .tg-gruppe{width:auto}
+  .sz-bild{display:block}.sz-blase{margin:1.125rem 0}
+  .tg-bild{height:auto;max-height:none;width:100%}
+  .tg-szene{width:100%}
+  .tg-oben{flex-wrap:wrap}
+  .tg-inhalt{display:block}
+  .tg-gruppe{opacity:1;visibility:visible;transform:none;margin-bottom:2.125rem}
+  .sz{display:block}
+}
+@media (prefers-reduced-motion:reduce){.st-zug{animation:none}.st-band{overflow-x:auto}.hy.summt{animation:none}}
+@media (max-width:1000px){.s-nav{top:1.25rem}.s-nav .s-nav-k{display:none}}
+
+/* Tarife: gleiche Leistung, Pro hat viermal so viel Gesprächszeit und ist eine Spur größer */
+/* Die Setup-Gebühr steht direkt am Preis und ist kräftiger als der Takt darüber */
+.tarif-preis{align-items:center}
+.tarif-preis strong{display:block;margin-top:.4375rem;font:600 1.125rem/1.2 var(--sans);color:var(--tinte,#1e1b17)}
+.tarif-pro .tarif-preis strong{color:#f0c878}
+.tarif-menge{margin:1.5rem 0 0;display:flex;align-items:center;gap:.875rem;font:500 .9688rem/1.2 var(--sans)}
+.tarif-menge span{display:flex;gap:.3125rem}
+.tarif-menge i{width:1.375rem;height:.75rem;background:var(--ocker)}
+.tarif-menge i.aus{background:none;box-shadow:0 0 0 max(1px,.0625rem) rgba(30,27,23,.28) inset}
+.tarif-menge b{font-weight:600}
+.tarif .tarif-menge+ul{margin-top:1.375rem}
+.tarif li.alles{font-weight:600}
+@media (min-width:1001px){.tarife{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);align-items:center}.tarif-pro{padding:2.875rem 2.5rem}.tarif-pro h3{font-size:2.625rem}.tarif-pro .tarif-preis b{font-size:4.5rem}}
+
+/* Der Flügel im Logo des Einstiegs ist der Flügel, der über die Seite fliegt: sobald er abhebt, rückt der Schriftzug bündig nach links */
+.flug-an .s-innen .marke img{visibility:hidden;transition:width .7s cubic-bezier(.3,.7,.2,1),margin .7s cubic-bezier(.3,.7,.2,1)}
+.flug-los .s-innen .marke img{width:0;margin-right:-.625rem}
+#preise{overflow-x:clip}
+
+/* Laptop bis Fernseher: die Tarife passen als Ganzes in eine Fensterhöhe */
+@media (min-width:1001px){.preise{padding:3.25rem 0 3.75rem}.tarife{margin-top:2.5rem}}
+
+/* ══════════ Handy (bis 640 px): der Einstieg als eine Bildschirmhöhe ══════════
+   Oben Marke und „Anmelden“, darunter Überschrift, Satz und Knopf. Unten ragt das klingelnde Handy ins Bild,
+   der Schieber liegt im Daumenbereich; Caesar schaut von rechts zu. Wer annimmt, bekommt das ganze Handy:
+   es fährt nach oben und der Text tritt zurück, bis aufgelegt ist. --z ist die Größe des Handys, --sicht, wie viel davon herausragt. */
+@media (max-width:640px){
+  .einstieg{--z:.93;--sicht:clamp(15.25rem,calc(100svh - 28.5rem),19rem);--seite:max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))}
+  .s-innen{display:flex;flex-direction:column;width:auto;margin:0;padding:0 var(--seite);height:calc(100svh - 1.375rem);min-height:36.5rem;max-height:58rem;overflow:hidden}
+  .s-innen .marke{flex:none;margin:.875rem 0 0;height:2.75rem;font-size:1.625rem}
+  .einstieg .s-nav{right:var(--seite);top:.875rem}
+  .e-text{flex:1;min-height:0;margin:0 0 calc(var(--sicht) + 1.5rem);padding:.5rem 0 0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;transition:opacity .45s ease}
+  .einstieg h1{margin:0 0 0 -.03em;font-size:clamp(2.75rem,min(14.2vw,8.4svh),4.25rem);line-height:.94}
+  .einstieg .e-lede{margin-top:1rem;font-size:1.0625rem;line-height:1.42;text-wrap:pretty}
+  .einstieg .e-knoepfe{margin-top:1.375rem}
+  .einstieg .e-knoepfe .k.verbinden{max-width:none}
+
+  .e-buehne{position:absolute;left:var(--seite);top:calc(100% - var(--sicht));width:max-content;margin:0;z-index:3;transition:transform .85s cubic-bezier(.16,1,.3,1)}
+  .hy-ort{transform:rotate(-3deg);transform-origin:50% 0;transition:transform .85s cubic-bezier(.16,1,.3,1)}
+  .hy{zoom:var(--z)}
+  .hy-mini{display:none}
+  .hy-unten{bottom:auto;top:calc(var(--sicht) / var(--z) - 5.25rem)}
+  .hy-wer{transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .7s ease,top .7s cubic-bezier(.16,1,.3,1)}
+  .hy:not(.im-gespraech) .hy-wer{top:calc(3rem + (var(--sicht) / var(--z) - 16.4rem) * .45)}
+
+  .s-caesar{display:block;right:calc(100vw - 17.875rem * var(--z) - 9.6rem);bottom:-1.25rem;height:15rem;filter:drop-shadow(-.75rem .625rem 0 rgba(0,0,0,.24));z-index:2;transition:opacity .45s ease}
+
+  /* Angenommen: das Handy gehört jetzt dem Gespräch */
+  .einstieg:has(.hy.im-gespraech) .e-buehne{transform:translate(calc((100vw - 2 * var(--seite) - 17.875rem * var(--z)) / 2),calc(var(--sicht) - 36.625rem * var(--z) - max(1rem,(min(100svh,59.375rem) - 5.125rem - 36.625rem * var(--z)) / 2)))}
+  .einstieg:has(.hy.im-gespraech) .hy-ort{transform:none}
+  .einstieg:has(.hy.im-gespraech) .e-text{opacity:0;pointer-events:none}
+  .einstieg:has(.hy.im-gespraech) .s-caesar{opacity:0}
+
+  /* Stimmen: drei ruhige Zeilen untereinander */
+  .st-leiste{height:auto;min-height:0;padding:1.75rem 0 .625rem}
+  .st-innen{display:block;width:auto;padding:0 var(--seite)}
+  .st-drei{display:block;padding:0}
+  .st-drei .st{display:flex;align-items:center;gap:1rem;margin:0;padding:1.125rem 0;border-top:1px solid rgba(239,231,216,.16)}
+  .st-drei .st-bild{transform:none;margin:0}
+  .st-drei .st blockquote{margin-top:.5rem;font-size:1.3125rem;line-height:1.16;max-width:none;text-wrap:balance}
+  .st figcaption{font-size:.8125rem}
+  .st-drei figcaption span{display:inline;margin-left:.25em}
+}
+@media (max-width:640px) and (max-height:700px){
+  .einstieg{--z:.86;--sicht:14.25rem}
+  .einstieg h1{font-size:clamp(2.5rem,min(14.2vw,7.3svh),4.25rem)}
+  .einstieg .e-lede{font-size:1rem;margin-top:.875rem}
+  .einstieg .e-knoepfe{margin-top:1.125rem}
+  .e-text{margin-bottom:calc(var(--sicht) + 1.125rem)}
+  .s-caesar{height:14rem;right:calc(100vw - 17.875rem * var(--z) - 9rem)}
+}
+/* Sehr niedrige Bildschirme (kleines iPhone mit Adressleiste): vom Handy ragt nur das Nötigste heraus */
+@media (max-width:640px) and (max-height:600px){
+  .einstieg{--sicht:12rem}
+  .s-innen{min-height:33rem}
+  .hy:not(.im-gespraech) .hy-ueber{display:none}
+  .hy:not(.im-gespraech) .hy-wer{top:2.75rem}
+}
+@media (max-width:640px){.s-innen .marke small{margin-left:.3em;font:400 .8125rem/1 var(--sans);letter-spacing:0;text-transform:none}}
+@media (max-width:372px){.s-innen .marke small{display:none}}
+@media (max-width:350px){
+  .einstieg{--z:.86}
+  .einstieg .k.verbinden,.schluss .k.verbinden{padding:0 .75rem;gap:.625rem;font-size:.9375rem}
+  .k.verbinden .vb-logos .lk{width:1.5rem;height:1.5rem;margin-right:-.5rem}
+  .st-drei figcaption span{display:block;margin-left:0}
+}
+/* Niedrige Bildschirme: im Gespräch braucht das Handy auch die Kopfzeile */
+@media (max-width:640px) and (max-height:640px){
+  .s-innen .marke,.einstieg .s-nav{transition:opacity .45s ease}
+  .einstieg:has(.hy.im-gespraech) .marke,.einstieg:has(.hy.im-gespraech) .s-nav{opacity:0;pointer-events:none}
+}
+@media (max-width:640px) and (prefers-reduced-motion:reduce){.e-buehne,.hy-ort,.e-text,.s-caesar{transition:none}}
+
+/* ══════════ Handy (bis 640 px): Tarife, Schluss, Fuß, Dialog ══════════ */
+@media (max-width:640px){
+  .wrap{width:auto;margin-left:max(1.5rem,env(safe-area-inset-left));margin-right:max(1.5rem,env(safe-area-inset-right))}
+
+  /* Tarife: zwei Karten untereinander. Pro wiederholt die Liste nicht, sondern sagt, was dazukommt. */
+  .preise{padding:3.5rem 0 4.75rem}
+  .preise h2{font-size:clamp(2.25rem,10.6vw,3rem)}
+  .preise .sub{margin-top:.75rem;font-size:1rem}
+  .tarife{gap:3.25rem;margin-top:2rem}
+  .tarif{padding:1.75rem 1.5rem 1.5rem;box-shadow:.625rem .625rem 0 rgba(60,35,10,.18),0 0 0 1px rgba(30,27,23,.12)}
+  .tarif-pro{box-shadow:.625rem .625rem 0 rgba(60,35,10,.28)}
+  .tarif h3 small{padding:.3125rem .5625rem;font-size:.8125rem;letter-spacing:.08em}
+  .tarif-fuer{max-width:none;text-wrap:pretty}
+  .tarif-preis{margin-top:1.25rem;gap:.25rem .75rem}
+  .tarif-preis span{font-size:.9375rem}
+  .tarif-menge{margin-top:1.25rem;font-size:1rem}
+  .tarif ul{margin:1.25rem 0 1.625rem;padding-top:1.25rem;gap:.75rem;line-height:1.35}
+  .tarif-pro li:not(.alles){display:none}
+  .tarif .k{min-height:3.375rem;font-size:1.0625rem}
+
+  /* Schluss: der Flügel sitzt über der Zeile statt hinter ihr */
+  .schluss{padding:3.25rem 0 4.5rem}
+  .schluss-fluegel{position:static;display:block;width:6.5rem;margin:0 0 1.25rem max(1.5rem,env(safe-area-inset-left));opacity:1;transform:rotate(-6deg);filter:drop-shadow(.75rem .75rem 0 rgba(0,0,0,.22))}
+  .schluss h2{max-width:none;font-size:clamp(2.75rem,13vw,3.75rem)}
+  .schluss .e-knoepfe{margin-top:1.75rem}
+  .schluss .k.verbinden{width:100%}
+  .schluss .e-mit{margin-top:1.25rem;font-size:1rem}
+  .schluss .e-note{margin-top:.5rem;font-size:.875rem}
+
+  /* Fuß: jede Zeile eine Daumenfläche */
+  .fuss{padding:1.75rem 0 calc(1.5rem + env(safe-area-inset-bottom));font-size:.9375rem}
+  .fuss .wrap{display:block}
+  .fuss nav{display:grid;grid-template-columns:1fr 1fr;gap:0 1.5rem;margin:1rem 0 0}
+  .fuss nav a{display:flex;align-items:center;min-height:2.75rem}
+  .fuss nav a:last-child,.fuss nav a:nth-last-child(2):nth-child(odd){grid-column:auto}
+  .fuss-recht{display:grid;justify-content:stretch;margin-top:1rem;padding-top:1.125rem}
+  .fuss-recht a{justify-content:center;min-height:2.875rem;font-size:1rem}
+
+  /* Dialog: ein Blatt von unten in voller Breite */
+  .vb{width:100%;max-width:100%;max-height:calc(100dvh - 1.5rem);margin:auto 0 0;inset:0;padding:1.5rem max(1.25rem,env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom)) max(1.25rem,env(safe-area-inset-left));border-radius:1.75rem 1.75rem 0 0;overflow-y:auto;overscroll-behavior:contain}
+  .vb[open]{animation:vb-blatt .42s cubic-bezier(.16,1,.3,1)}
+  .vb-zu{right:1rem;top:.875rem;width:2.75rem;height:2.75rem}
+  .vb-marke{font-size:.8125rem}
+  .vb h2{margin-top:1.25rem;font-size:2rem;max-width:15ch}
+  .vb-liste a{grid-template-columns:1.875rem 1fr auto;grid-template-rows:auto auto;gap:.25rem .875rem;padding:.875rem 1.125rem;min-height:4.25rem}
+  .vb-liste a .lk{grid-row:1/3}
+  .vb-liste a b{align-self:end}
+  .vb-liste a>span:not(.lk){grid-column:2;grid-row:2;align-self:start;font-size:.875rem}
+  .vb-liste a i{grid-column:3;grid-row:1/3}
+  .vb-andere p{font-size:1rem}
+  .vb-zeile{display:block;padding:0;background:none;border-radius:0}
+  .vb-andere blockquote{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin:1.5rem .75rem .75rem;border-radius:.125rem;background:#e2dbd0;box-shadow:0 0 0 .75rem #e2dbd0;font-size:.875rem;line-height:1.4}
+  .vb-kopie{width:100%;margin-top:1.375rem;min-height:3rem;font-size:1rem}
+}
+@keyframes vb-blatt{from{transform:translateY(100%)}to{transform:none}}
+@media (max-width:640px) and (prefers-reduced-motion:reduce){.vb[open]{animation:none}}
+
+/* Tablet hoch und Handy: kleine Schrift nie unter 13 px, Fußlinks als Daumenflächen */
+@media (max-width:1000px){
+  .st figcaption{font-size:.8125rem}
+  .tarif h3 small{font-size:.8125rem;letter-spacing:.08em}
+  .fuss nav a{display:inline-flex;align-items:center;min-height:2.75rem}
+  .fuss nav{gap:0 1.5rem}
+  .fuss-recht a{min-height:2.75rem}
+}
+@media (min-width:641px) and (max-width:1000px){.tarife{gap:2.75rem}}

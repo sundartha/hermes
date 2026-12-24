@@ -1,0 +1,64 @@
+/* Das Handy im Einstieg wird bedienbar (probe.js). Das Sperrbild bleibt, wie es ist: hier kommen nur Verhalten und das Gesprächsbild dazu. */
+
+/* ── Schieber: Knopf folgt dem Finger über --p (0 = links, 1 = angenommen) ── */
+.hy-schieber{--p:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.hy-knopf{left:calc(.3125rem + (100% - 3.625rem) * var(--p));cursor:grab;touch-action:none;animation:none;outline:0;-webkit-touch-callout:none;
+  transition:left .55s cubic-bezier(.3,1.45,.45,1),transform .35s cubic-bezier(.2,.8,.2,1)}
+.hy-knopf::before{content:"";position:absolute;inset:-.5rem -.625rem}   /* größere Trefferfläche für den Finger */
+.hy-knopf:focus-visible{box-shadow:0 0 0 .125rem rgba(0,0,0,.55),0 0 0 .2812rem #fff}
+.hy-txt{opacity:calc(1 - var(--p) * 2.4)}
+.hy-schieber.zieht .hy-knopf{transition:none;cursor:grabbing;transform:none}
+.hy-schieber.zieht{cursor:grabbing}
+
+/* Hinweis wie am echten Sperrbild: Der Knopf zuckt von selbst nach rechts und federt zurück, bis jemand zugreift. */
+.hy-schieber.lockt .hy-knopf{animation:probe-locken 3.2s cubic-bezier(.3,0,.2,1) infinite}
+@keyframes probe-locken{0%,46%,100%{transform:none}58%{transform:translateX(2.375rem)}70%{transform:translateX(-.25rem)}78%{transform:translateX(.125rem)}86%{transform:none}}
+@media (hover:hover){
+  .hy-schieber:not(.zieht):hover .hy-knopf{animation:none;transform:translateX(1rem)}   /* rückt an, sobald die Maus darüber ist */
+}
+
+/* ── Angenommen: Sperrbild tritt zurück, Gesprächsbild kommt ── */
+.hy.summt.hy-ruht{animation:none}
+.hy-wer{transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .7s ease}
+.hy.im-gespraech .hy-wer{transform:translateY(-.875rem)}
+.hy.im-gespraech .hy-logos::before,.hy.im-gespraech .hy-logos::after{animation:none;opacity:0}
+.hy-unten{transition:opacity .35s ease,transform .5s cubic-bezier(.16,1,.3,1),visibility 0s}
+.hy.im-gespraech .hy-unten{opacity:0;transform:translateY(1rem);visibility:hidden;pointer-events:none;transition:opacity .35s ease,transform .5s cubic-bezier(.5,0,.75,0),visibility 0s .5s}
+
+.hy-gespraech{position:absolute;inset:0;z-index:2;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .4s ease,visibility 0s .4s;font-family:Inter,var(--sans);color:#fff}
+.hy.im-gespraech .hy-gespraech{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .6s ease .2s,visibility 0s}
+.hg-zeit{position:absolute;top:11.375rem;left:0;right:0;text-align:center;font:500 .9375rem/1 Inter,var(--sans);letter-spacing:.01em;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.92)}
+.hg-pegel{position:absolute;top:14.125rem;left:0;right:0;height:2.375rem;display:flex;justify-content:center;align-items:center;gap:.25rem}
+.hg-pegel i{width:.1875rem;height:100%;border-radius:.125rem;background:#fff;opacity:.9;transform:scaleY(.12);will-change:transform}
+.hg-stand{position:absolute;top:17.375rem;left:0;right:0;text-align:center;font:600 .5938rem/1 Inter,var(--sans);letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+.hg-text{position:absolute;top:19rem;left:1.5rem;right:1.5rem;height:8rem;margin:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;column-gap:.28em;text-align:center;font:500 .9375rem/1.42 Inter,var(--sans);letter-spacing:-.005em;color:#fff;text-wrap:balance}
+.hg-text span{opacity:0;animation:probe-wort .45s ease forwards}
+@keyframes probe-wort{from{opacity:0;transform:translateY(.25rem);filter:blur(.1875rem)}to{opacity:1;transform:none;filter:blur(0)}}
+.hg-text.fehler{font-size:.875rem;color:rgba(255,255,255,.82)}
+
+.hg-tasten{position:absolute;left:0;right:0;bottom:2.25rem;display:flex;justify-content:center;gap:2.875rem}
+.hg-tasten button{all:unset;box-sizing:border-box;display:grid;justify-items:center;gap:.5rem;font:500 .6562rem/1 Inter,var(--sans);color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hg-tasten b{width:3.875rem;height:3.875rem;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(.5rem);backdrop-filter:blur(.5rem);transition:transform .25s cubic-bezier(.2,.8,.2,1),background .25s ease,filter .25s ease}
+.hg-tasten button:active b{transform:scale(.93)}
+.hg-tasten button:focus-visible b{box-shadow:0 0 0 .125rem rgba(0,0,0,.55),0 0 0 .2812rem #fff}
+.hg-tasten svg{width:1.625rem;height:1.625rem}
+.hg-auflegen b{background:#ff3b30}
+.hg-auflegen svg{fill:#fff;transform:rotate(135deg)}
+@media (hover:hover){.hg-auflegen:hover b{filter:brightness(1.1)}.hg-stumm:hover b{background:rgba(255,255,255,.24)}}
+.hg-stumm svg{fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.hg-stumm rect{fill:#fff;stroke:none}
+.hg-stumm .hg-strich{opacity:0}
+.hg-stumm[aria-pressed=true] b{background:#fff}
+.hg-stumm[aria-pressed=true] svg{stroke:#1a1816}
+.hg-stumm[aria-pressed=true] rect{fill:#1a1816}
+.hg-stumm[aria-pressed=true] .hg-strich{opacity:1}
+/* Stummschalten gibt es nur im echten Gespräch, und erst wenn die Leitung steht. */
+.hg-stumm{display:none!important}
+.hy-gespraech.echt .hg-stumm{display:grid!important;opacity:.4;pointer-events:none;transition:opacity .4s ease}
+.hy-gespraech.echt.verbunden .hg-stumm{opacity:1;pointer-events:auto}
+
+@media (prefers-reduced-motion:reduce){
+  .hy-knopf,.hy-wer,.hy-unten,.hy-gespraech{transition:none!important}
+  .hy-schieber.lockt .hy-knopf{animation:none}
+  .hg-text span{animation:none;opacity:1}
+}

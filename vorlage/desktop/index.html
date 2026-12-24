@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes Website-Entwurf, Fassung 18</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&amp;family=Instrument+Serif:ital@0;1&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="saal.css">
+<link rel="stylesheet" href="tag.css">
+<link rel="stylesheet" href="tag2.css">
+<link rel="stylesheet" href="fahrt.css">
+<link rel="stylesheet" href="schutz.css">
+<link rel="stylesheet" href="probe.css">
+<link rel="stylesheet" href="ablauf.css">
+<link rel="stylesheet" href="knoepfe.css">
+</head>
+<body>
+
+<main>
+<!-- ───────────── Einstieg ───────────── -->
+<section class="wand einstieg" id="top">
+  <div class="streifen"></div>
+  <div class="s-innen" id="e-innen">
+    <p class="marke"><img src="assets/reel-fluegel.png" alt=""><span>Hermes <small>von Sundartha</small></span></p>
+    <nav class="s-nav" aria-label="Konto"><a class="k-text" href="anmelden.html">Anmelden</a><button type="button" class="k k-glas k-klein" data-verbinden>Assistenten verbinden</button></nav>
+    <div class="e-text">
+      <h1><span class="z"><span id="kiDein">Dein</span> <span class="ki" id="ki" data-ki="claude"><img id="kiLogo" src="assets/logo-claude-farbe.svg" alt=""><span id="kiName">Claude</span></span></span><span class="z">ruft an.</span></h1>
+      <p class="e-lede">Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er reserviert, fragt nach und geht ran, wenn du gerade im Senat bist.</p>
+      <div class="e-knoepfe">
+        <button type="button" class="k k-hell verbinden" data-verbinden><span class="vb-logos"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>Assistenten verbinden</button>
+      </div>
+    </div>
+    <img class="s-caesar" src="assets/bueste-caesar.png" alt="Marmorbüste von Julius Caesar">
+    <div class="e-buehne" role="img" aria-label="Ein Handy klingelt. Auf dem Bildschirm steht das Logo deines KI-Assistenten.">
+    <div class="hy-ort"><div class="hy" aria-hidden="true">
+      <i class="hy-taste l1"></i><i class="hy-taste l2"></i><i class="hy-taste l3"></i><i class="hy-taste r1"></i>
+      <div class="hy-schirm">
+        <div class="hy-grund an" data-ki="claude"></div><div class="hy-grund" data-ki="openai"></div><div class="hy-grund" data-ki="gemini"></div><div class="hy-grund" data-ki="muse"></div>
+        <div class="hy-insel"></div>
+        <div class="hy-leiste"><span>9:41</span><span class="hy-ic"><span class="hy-netz"><i></i><i></i><i></i><i></i></span><svg viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.2-1.3A10.6 10.6 0 0 0 8 .4C5.1.4 2.5 1.5.6 3.4l1.2 1.3A8.7 8.7 0 0 1 8 2.2zm0 3.6c1.4 0 2.7.5 3.6 1.5l1.3-1.3A7 7 0 0 0 8 4c-1.9 0-3.6.7-4.9 2l1.3 1.3c1-1 2.2-1.5 3.6-1.5zm0 3.6c-.5 0-1 .2-1.3.6L8 11.6l1.3-1.6c-.3-.4-.8-.6-1.3-.6z"/></svg><span class="hy-akku"></span></span></div>
+        <div class="hy-wer">
+          <div class="hy-logos">
+            <img class="an" data-ki="claude" src="assets/logo-claude-farbe.svg" alt=""><img data-ki="openai" src="assets/logo-openai.svg" alt=""><img data-ki="gemini" src="assets/logo-gemini-farbe.svg" alt=""><img data-ki="muse" src="assets/logo-muse.svg" alt="">
+          </div>
+          <span class="hy-ueber"><img src="assets/reel-fluegel.png" alt="">über Hermes</span>
+        </div>
+        <div class="hy-unten">
+          <div class="hy-mini">
+            <div><b><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.2 1.6M5 4.5 2.8 6.5M19 4.5l2.2 2"/></svg></b>Erinnern</div>
+            <div><b><svg viewBox="0 0 24 24"><path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.5 19.5l1.2-3.6C4.3 14.6 3.5 12.9 3.5 11c0-3.9 3.8-7 8.5-7z"/></svg></b>Nachricht</div>
+          </div>
+          <div class="hy-schieber"><span class="hy-knopf"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></span><span class="hy-txt">Zum Annehmen streichen</span></div>
+        </div>
+        <div class="hy-balken"></div>
+      </div>
+    </div>
+    </div>
+    </div>
+    <div class="s-etikett"><b>GAIUS JULIUS CAESAR</b>Geht seit 2026 nicht mehr selbst ans Telefon.</div>
+  </div>
+  <div class="st-leiste" aria-label="Kundenstimmen">
+    <div class="st-innen">
+      <div class="st-band st-drei"><figure class="st"><span class="st-bild alt"><img src="assets/bueste-cleopatra.png" alt=""></span><div><span class="st-sterne" aria-label="5 von 5 Sternen">★★★★★</span><blockquote>„Mein Assistent reserviert. Ich erscheine.“</blockquote><figcaption>Kleopatra VII. <span>verifizierte Königin</span></figcaption></div></figure><figure class="st"><span class="st-bild neu"><img src="assets/bueste-alexander.png" alt=""></span><div><span class="st-sterne" aria-label="5 von 5 Sternen">★★★★★</span><blockquote>„Ich wollte die Welt erobern. Nicht den Kundendienst.“</blockquote><figcaption>Alexander d. Gr. <span>verifizierter Eroberer</span></figcaption></div></figure><figure class="st"><span class="st-bild alt"><img src="assets/bueste-caesar.png" alt=""></span><div><span class="st-sterne" aria-label="5 von 5 Sternen">★★★★★</span><blockquote>„Ich kam, sah und ließ anrufen.“</blockquote><figcaption>Gaius J. Caesar <span>verifizierter Diktator</span></figcaption></div></figure></div>
+    </div>
+  </div>
+</section>
+<div class="band"></div>
+
+<!-- ───────────── Ein Tag im Leben von Julius Caesar ───────────── -->
+<section class="fahrt" id="tag" aria-label="Ein Tag im Leben von Julius Caesar">
+  <div class="fa-stage" id="fa"></div>
+</section>
+
+<!-- ───────────── Kontrolle ───────────── -->
+<div class="band"></div>
+<section class="wand sagen" id="schutz">
+  <div class="wrap">
+    <div class="sw-kopf">
+      <h2>Was Hermes nicht weiß, <em>kann ihm keiner entlocken.</em></h2>
+      <p class="sw-lede">Hermes bekommt nur den einen Auftrag. Alles andere bleibt bei deinem Assistenten.</p>
+    </div>
+  </div>
+
+  <!-- Eine einzige Handlung: Hermes hält seine Botentasche auf, eine fremde Hand greift hinein und kommt leer wieder heraus.
+       Dieselbe Zeichnung wie auf der Handy-Seite. Im Querformat steht links eine Mauerkante, hinter der die Hand hervorkommt (schutz.js stellt den Ausschnitt). -->
+  <figure class="sw-szene">
+    <svg class="sw-bild" viewBox="-450 250 1700 730" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Hermes, der Götterbote mit Reisehut, Umhang und Heroldsstab, hält seine Botentasche auf. Hinter einer Mauerkante greift eine fremde Hand langsam hinein und kommt leer wieder heraus. Der Fremde fragt: Und wie lautet Caesars Passwort? Hermes antwortet: Kenne ich nicht. Würde ich dir auch nicht sagen.">
+      <defs>
+        <radialGradient id="sw-glut" cx="500" cy="620" r="400" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#f3c77c" stop-opacity=".3"/>
+          <stop offset=".55" stop-color="#e3a95e" stop-opacity=".1"/>
+          <stop offset="1" stop-color="#e3a95e" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="sw-schatten" x="-10%" y="-10%" width="130%" height="130%">
+          <feDropShadow dx="8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".34"/>
+        </filter>
+        <!-- für alles in der gespiegelten Gruppe: Der Schatten fällt auch dort nach rechts unten -->
+        <filter id="sw-schatten-sp" x="-25%" y="-10%" width="145%" height="130%">
+          <feDropShadow dx="-8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".34"/>
+        </filter>
+
+        <!-- Hermes, der Götterbote: Reisehut (Petasos), Umhang (Chlamys), kurzes Gewand, Sandalen. Ohne eigene Flügel: Der Flügel der Seite setzt sich an sein Bein.
+             Er blickt nach rechts; Füße bei y=500, Körpermitte x=641. Arme, Stab und Tasche gehören zur jeweiligen Szene. -->
+        <g id="hm-figur">
+          <path d="M616 320C592 332 574 384 569 452l15-10 9 16 13-14 10 12c-3-48 2-98 14-130z" fill="#8f3a2c"/>
+          <path d="M598 356c-8 26-11 54-12 84M611 342c-6 30-8 64-7 98" stroke="#732c21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M624 412h14v82h-14z" fill="#ddd0b8"/>
+          <path d="M645 412h14v82h-14z" fill="#e9dfcd"/>
+          <path d="M620 493h27v7h-27zM641 493h29v7h-29z" fill="#5a3d30"/>
+          <g stroke="#8a6238" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M624 485h14M624 475l14 8M624 483l14-8M624 465h14M645 485h14M645 475l14 8M645 483l14-8M645 465h14"/></g>
+          <path d="M612 318h58l12 106h-84z" fill="#fbf6ea"/>
+          <path d="M624 378l-6 46M641 378v46M657 378l6 46M670 378l9 46" stroke="#e4d8c0" stroke-width="2.6" fill="none"/>
+          <path d="M606.5 366h70.500l1 8h-72.400z" fill="#c9993f"/>
+          <path d="M607 319c9 13 22 20 36 20s25-7 31-20l4 9c-7 17-19 26-35 26s-30-9-38-26z" fill="#8f3a2c"/>
+          <circle cx="665" cy="329" r="5.5" fill="#e3b96a"/>
+          <rect x="633" y="298" width="15" height="26" fill="#ddd0b8"/>
+          <g fill="#c9b996"><circle cx="623" cy="291" r="7"/><circle cx="626" cy="301" r="6.5"/><circle cx="634" cy="307" r="5.5"/></g>
+          <path d="M640 262c12 0 21 7 22 18l7 11-6 2c0 6-1 11-4 13-4 2-9 2-14 1-14-2-25-10-25-23 0-13 9-22 20-22z" fill="#efe7d8"/>
+          <path d="M654 282h5.5" stroke="#5a3d30" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+          <g transform="rotate(-6 641 268)">
+            <path d="M622 269c1-22 37-22 38 0z" fill="#c9993f"/>
+            <path d="M624.5 260c8 3 25 3 33 0" stroke="#a57a3a" stroke-width="4" fill="none"/>
+            <ellipse cx="643" cy="270" rx="40" ry="6.5" fill="#c9993f"/>
+            <path d="M604 271.5c10 6 68 6 78 0" stroke="#a57a3a" stroke-width="2" fill="none" stroke-linecap="round"/>
+          </g>
+        </g>
+        <!-- Heroldsstab (Kerykeion): kurzer Stab, zwei Schlangen. Griff bei 0/0 -->
+        <g id="hm-stab" fill="none" stroke="#e3b96a" stroke-linecap="round">
+          <path d="M0 52V-112" stroke-width="5"/>
+          <path d="M0 -58C-17 -66 -17 -84 0 -90C15 -95 15 -109 4 -115" stroke-width="4"/>
+          <path d="M0 -58C17 -66 17 -84 0 -90C-15 -95 -15 -109 -4 -115" stroke-width="4"/>
+        </g>
+        <!-- Mauerwerk: große Quader, die rechte Fuge liegt genau auf der Mauerkante -->
+        <pattern id="sw-quader" x="40" y="72" width="260" height="240" patternUnits="userSpaceOnUse">
+          <rect width="260" height="240" fill="#4b1e29"/>
+          <path d="M0 1.5H260M0 121.5H260M130 0V120M1.5 120V240" stroke="#3a1620" stroke-width="3" fill="none"/>
+        </pattern>
+      </defs>
+
+
+      <rect x="-3000" y="0" width="7400" height="900" fill="url(#sw-glut)"/>
+      <rect x="-3000" y="900" width="7400" height="80" fill="#3b1620"/>
+      <rect x="-3000" y="900" width="7400" height="2" fill="#e3b96a" opacity=".4"/>
+
+      <!-- Die Szene ist gespiegelt gezeichnet: Hermes steht rechts und blickt nach links, die Hand kommt von links -->
+      <g transform="translate(800 0) scale(-1 1)">
+        <g filter="url(#sw-schatten-sp)">
+          <g transform="translate(285 900) scale(2.3) translate(-641 -500)">
+            <path d="M617 328Q600 346 602 380" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
+            <use href="#hm-stab" transform="translate(602 384) rotate(-9)"/>
+            <use href="#hm-figur"/>
+            <circle cx="602" cy="384" r="7.5" fill="#e9dfcd"/>
+            <!-- Botentasche aus Leder: Riemen über die Brust, die Klappe ist hochgeschlagen -->
+            <path d="M618 322L668 393" stroke="#6b4630" stroke-width="4" fill="none"/>
+            <path d="M667 393l3-27q25-7 50 0l3 27z" fill="#8a6238"/>
+            <rect x="692" y="361" width="6" height="11" fill="#6b4630"/><rect x="690.5" y="369" width="9" height="7" fill="#e3b96a"/>
+            <path d="M667 393q28-8 56 0q-28 9-56 0z" fill="#1c0a10"/>
+            <path d="M668 330Q700 338 713 366" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+            <circle cx="714" cy="368" r="7.5" fill="#e9dfcd"/>
+          </g>
+        </g>
+
+        <!-- die fremde Hand: greift langsam hinein und kommt leer wieder heraus -->
+        <g class="sw-arm"><g filter="url(#sw-schatten-sp)"><g transform="translate(424 653) rotate(-22) scale(1.5)">
+          <rect x="34" y="-13" width="360" height="26" fill="#8f3a2c"/>
+          <g fill="#efe7d8"><rect x="64" y="-13" width="15" height="26"/><rect x="109" y="-13" width="15" height="26"/><rect x="154" y="-13" width="15" height="26"/><rect x="199" y="-13" width="15" height="26"/><rect x="244" y="-13" width="15" height="26"/><rect x="289" y="-13" width="15" height="26"/><rect x="334" y="-13" width="15" height="26"/></g>
+          <rect x="26" y="-16" width="14" height="32" fill="#5a3d30"/>
+          <g class="sw-greif">
+            <g fill="none" stroke="#c69a62" stroke-width="10.5" stroke-linecap="round">
+              <path d="M6 8Q-30 16 -46 0"/><path d="M4 3Q-28 4 -44 -16"/><path d="M6 -2Q-18 -8 -32 -30"/><path d="M22 -6Q26 -26 12 -38"/>
+            </g>
+            <path d="M-4 -12h32v26h-30c-8 0-12-6-12-13s4-13 10-13z" fill="#c69a62"/>
+            <path d="M-8 4Q-2 -4 8 -4" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <g class="sw-offen">
+            <g fill="none" stroke="#c69a62" stroke-width="10.5" stroke-linecap="round">
+              <path d="M2 9L-40 19"/><path d="M0 4L-48 6"/><path d="M0 -2L-46 -9"/><path d="M4 -7L-36 -23"/><path d="M20 -8L10 -40"/>
+            </g>
+            <path d="M-6 -13h34v27h-32c-8 0-12-6-12-13.500s4-13.5 10-13.500z" fill="#c69a62"/>
+            <path d="M-6 6Q4 2 12 -6" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+        </g></g></g>
+
+        <!-- die Vorderseite der Tasche liegt über der Hand: Was hineingreift, verschwindet darin -->
+        <g filter="url(#sw-schatten-sp)">
+          <g transform="translate(285 900) scale(2.3) translate(-641 -500)"><g class="sw-tasche">
+            <path d="M667 393q28 9 56 0v28q0 12-12 12h-32q-12 0-12-12z" fill="#a57a4b"/>
+            <path d="M672.5 402v18q0 8 8 8h29q8 0 8-8v-18" stroke="#8a6238" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+            <path d="M681 409v13M709 409v13" stroke="#6b4630" stroke-width="5" fill="none"/>
+            <path d="M678.5 414h5M706.5 414h5" stroke="#e3b96a" stroke-width="2.4" fill="none"/>
+          </g></g>
+        </g>
+      </g>
+
+      <!-- Querformat: die Mauer, hinter der der Fremde steht. Sie liegt über dem Ärmel und endet unter der Überschrift mit einer Abdeckplatte. -->
+      <g class="sw-quer" filter="url(#sw-schatten)">
+        <rect x="-3000" y="312" width="3040" height="588" fill="url(#sw-quader)"/>
+        <rect x="-3000" y="290" width="3054" height="24" fill="#5c2532"/>
+      </g>
+
+      <!-- Hier setzt sich der Flügel der Seite an: Hermes' Knöchel. Fliegt kein Flügel (weniger Bewegung, schmale Fenster), sitzt dort ein fester. -->
+      <image class="sw-fluegel" href="assets/reel-fluegel.png" x="535.6" y="742.5" width="80" height="121" transform="rotate(22 554 849)"/>
+      <circle data-sitz="hermes" cx="554" cy="849" r="3" fill="#000" opacity="0"/>
+
+      <!-- Der Fremde fragt, Hermes antwortet. Querformat: die Frage steht auf der Mauer, die Antwort neben Hermes. Schmal: beide stehen über der Szene. -->
+      <g class="sw-blase sw-frage">
+        <g class="sw-quer">
+          <g filter="url(#sw-schatten)"><path d="M-300 342h336v112h-40l10 38-46-38H-300z" fill="#fbf6ea"/></g>
+          <text class="sw-b-text sw-b-dunkel" x="-274" y="388">„Und wie lautet</text>
+          <text class="sw-b-text sw-b-dunkel" x="-274" y="430">Caesars Passwort?“</text>
+        </g>
+        <g class="sw-hochkant">
+          <g filter="url(#sw-schatten)"><path d="M28 22h336v112H98l-46 38 10-38H28z" fill="#fbf6ea"/></g>
+          <text class="sw-b-text sw-b-dunkel" x="54" y="68">„Und wie lautet</text>
+          <text class="sw-b-text sw-b-dunkel" x="54" y="110">Caesars Passwort?“</text>
+        </g>
+      </g>
+      <g class="sw-blase sw-antwort">
+        <g class="sw-quer">
+          <g filter="url(#sw-schatten)"><path d="M702 318h440v112H702v-36l-28-10 28-26z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/></g>
+          <text class="sw-b-text" x="730" y="364">„Kenne ich nicht.</text>
+          <text class="sw-b-text" x="730" y="406">Würde ich dir auch nicht sagen.“</text>
+        </g>
+        <g class="sw-hochkant">
+          <g filter="url(#sw-schatten)"><path d="M262 150h510v112H566l-24 32-8-32H262z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/></g>
+          <text class="sw-b-text" x="290" y="196">„Kenne ich nicht.</text>
+          <text class="sw-b-text" x="290" y="238">Würde ich dir auch nicht sagen.“</text>
+        </g>
+      </g>
+    </svg>
+  </figure>
+</section>
+
+<!-- ───────────── Preise ───────────── -->
+<div class="band"></div>
+<section class="wand preise" id="preise">
+  <div class="wrap">
+    <h2>Zwei Tarife. <em>Jeden Monat kündbar.</em></h2>
+    <p class="sub">Alle Preise inklusive Mehrwertsteuer.</p>
+    <div class="tarife">
+      <article class="tarif">
+        <h3>Starter</h3>
+        <p class="tarif-fuer">Für alle, die keinen Anruf mehr verpassen wollen.</p>
+        <p class="tarif-preis"><b>4,99 €</b><span>im Monat<strong>+ 2 € einmalige Setup-Gebühr</strong></span></p>
+        <p class="tarif-menge" aria-label="Gesprächszeit für den Alltag"><span><i></i><i class="aus"></i><i class="aus"></i><i class="aus"></i></span><b>Gesprächszeit für den Alltag</b></p>
+        <ul>
+          <li>Eigene Telefonnummer für deinen Assistenten</li>
+          <li>Ruft im Auftrag deines Assistenten an</li>
+          <li>Nimmt deine Anrufe an</li>
+          <li>Zusammenfassung zu jedem Anruf</li>
+        </ul>
+        <a class="k k-linie" href="anmelden.html?tarif=starter">Starter wählen</a>
+      </article>
+      <article class="tarif tarif-pro" id="tarif-pro">
+        <span class="licht a" aria-hidden="true"></span><span class="licht c" aria-hidden="true"></span>
+        <h3>Pro <small>empfohlen</small></h3>
+        <p class="tarif-fuer">Für alle, die nie wieder in einer Warteschleife hängen wollen.</p>
+        <p class="tarif-preis"><b>9,99 €</b><span>im Monat · das sind 33 Cent am Tag<strong>+ 2 € einmalige Setup-Gebühr</strong></span></p>
+        <p class="tarif-menge" aria-label="Viermal so viel Gesprächszeit wie Starter"><span><i></i><i></i><i></i><i></i></span><b>4× so viel Gesprächszeit</b></p>
+        <ul>
+          <li class="alles">Alles aus Starter</li>
+          <li>Eigene Telefonnummer für deinen Assistenten</li>
+          <li>Ruft im Auftrag deines Assistenten an</li>
+          <li>Nimmt deine Anrufe an</li>
+          <li>Zusammenfassung zu jedem Anruf</li>
+        </ul>
+        <a class="k k-hell" href="anmelden.html?tarif=pro">Pro wählen</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── Loslegen ───────────── -->
+<div class="band"></div>
+<section class="wand los" id="loslegen">
+  <div class="wrap">
+    <div class="ab-kopf">
+      <h2>Wie dein Assistent <em>zum Hörer greift.</em></h2>
+      <p class="ab-lede">Hermes ist ein Werkzeug, das dein Assistent selbst bedient: Er gibt den Auftrag, Hermes telefoniert über eine echte Nummer, und danach steht im Chat, was herauskam.</p>
+    </div>
+
+    <figure class="ab-szene">
+      <svg class="ab-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+        <filter id="ab-s" x="-20%" y="-20%" width="150%" height="150%"><feDropShadow dx="8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".3"/></filter>
+        <filter id="ab-sk" x="-20%" y="-30%" width="150%" height="180%"><feDropShadow dx="5" dy="5" stdDeviation="0" flood-color="#000" flood-opacity=".28"/></filter>
+      </defs></svg>
+      <svg class="ab-bild ab-quer" viewBox="0 0 1200 428" role="img" aria-label="Von links nach rechts: Caesar sagt seinem Assistenten im Chat „Tisch für vier, Freitag, 20 Uhr“. Der Assistent ruft das Werkzeug Hermes auf, verbunden über MCP. Hermes telefoniert über das Telefonnetz mit der Taverne. Die Taverne sagt zu, und die Zusammenfassung erscheint im Chat.">
+  <rect x="14" y="54" width="1200" height="372" fill="#3c230a" opacity=".2"/>
+  <rect x="0" y="40" width="1200" height="312" fill="#55222e"/>
+  <rect x="0" y="352" width="1200" height="60" fill="#2c1118"/><rect x="0" y="352" width="1200" height="2" fill="#e3b96a" opacity=".45"/>
+  <g class="ab-chat" transform="translate(258 84)">
+  <g filter="url(#ab-s)"><rect width="300" height="250" rx="12" fill="#fbf6ea"/></g>
+  <rect class="ab-kachel" x="16" y="13" width="24" height="24" rx="7" fill="#d97757"/>
+  <image class="ab-kachel-logo" href="assets/logo-claude.svg" x="20.5" y="17.5" width="15" height="15"/>
+  <text class="ab-c-kopf" x="50" y="30.5">Dein Assistent</text>
+  <path d="M0 50H300" stroke="#1e1b17" stroke-opacity=".14"/>
+  <g class="ab-s1"><rect x="54" y="66" width="230" height="36" rx="13" fill="#55222e"/><text class="ab-c-du" x="169" y="89.5" text-anchor="middle">Tisch für vier, Freitag, 20 Uhr.</text></g>
+  <g class="ab-s2">
+    <rect x="16" y="118" width="268" height="54" rx="3" fill="#efe7d8" stroke="#c9993f" stroke-width="1.5"/>
+    <image href="assets/reel-fluegel.png" x="26" y="124" width="27" height="41" transform="rotate(-8 39 145)"/>
+    <text class="ab-c-klein" x="62" y="139">Werkzeug</text>
+    <text class="ab-c-hermes" x="61" y="162">Hermes</text>
+    <text class="ab-c-mono" x="124" y="161">place_call</text>
+    <circle class="ab-wartekreis" cx="262" cy="145" r="9" fill="none" stroke="#c9993f" stroke-width="2.5" stroke-dasharray="14 8"/>
+    <g class="ab-s6"><circle cx="262" cy="145" r="11" fill="#55222e"/><path d="M256.5 145.5l3.8 3.8 7-7.6" fill="none" stroke="#fbf6ea" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </g>
+  <g class="ab-s6"><text class="ab-c-klein" x="17" y="197">Zusammenfassung</text><text class="ab-c-ki" x="16" y="219">Reserviert: Freitag, 20 Uhr,</text><text class="ab-c-ki" x="16" y="239">Tisch für vier. Die Taverne freut sich.</text></g>
+</g>
+  <image class="ab-bueste" href="assets/bueste-caesar.png" x="-36" y="-31" width="336.1" height="412" filter="url(#ab-s)"/>
+  <path class="ab-schnur ab-schnur1" pathLength="1" d="M542 229 C586 225 616.88 283.24 662.88 257.24"/>
+  <g class="ab-anh" transform="rotate(5 601.69 251.37)"><path d="M601.69 251.37v15" stroke="#fbf6ea" stroke-width="1.5"/><g filter="url(#ab-sk)"><rect x="576.69" y="265.37" width="50" height="23" fill="#fbf6ea"/></g><circle cx="601.69" cy="269.87" r="1.8" fill="#55222e"/><text class="ab-anh-t" x="601.69" y="282.87" text-anchor="middle">MCP</text></g>
+  <g class="ab-taverne" transform="translate(962 352) scale(0.86) translate(0 -330)">
+  <g filter="url(#ab-s)">
+    <rect x="8" y="80" width="234" height="250" fill="#2c1118"/>
+    <rect x="6" y="84" width="9" height="170" fill="#a57a4b"/><rect x="235" y="84" width="9" height="170" fill="#a57a4b"/>
+  </g>
+  <image href="assets/bueste-marcus.png" width="184" height="225.5" transform="translate(246 70) scale(-1 1)"/>
+  <g filter="url(#ab-sk)">
+    <rect x="0" y="256" width="250" height="74" fill="#c69a62"/>
+    <path d="M0 281H250M0 305H250M62 256v25M150 256v25M106 281v24M200 281v24M40 305v25M168 305v25" stroke="#a57a4b" stroke-width="2.5" fill="none"/>
+    <rect x="-7" y="246" width="264" height="13" fill="#8a6238"/>
+  </g>
+  <g filter="url(#ab-sk)"><path d="M-4 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M17.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M39 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M60.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M82 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M103.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M125 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M146.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M168 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M189.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M211 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M232.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><rect x="-4" y="46" width="258" height="10" fill="#8a6238"/></g>
+  <g filter="url(#ab-sk)" transform="rotate(-2 125 26)"><rect x="56" y="8" width="138" height="36" fill="#fbf6ea"/><rect x="60" y="12" width="130" height="28" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><text class="ab-schild" x="125" y="31.5" text-anchor="middle">Taverne</text></g>
+  <g class="ab-telefon">
+    <path d="M22 246l5-20h30l5 20z" fill="#e3b96a"/><circle cx="42" cy="236" r="6" fill="#55222e"/><circle cx="42" cy="236" r="2.2" fill="#e3b96a"/>
+    <path d="M19 224c0-13 46-13 46 0v4H53v-3H31v3H19z" fill="#e3b96a"/>
+    <g class="ab-klingel" fill="none" stroke="#e3b96a" stroke-width="2.4" stroke-linecap="round"><path d="M12 208q-6-9-1-18M72 208q6-9 1-18M27 200q-2-7 1-13M57 200q2-7-1-13"/></g>
+  </g>
+</g>
+  <path class="ab-schnur ab-schnur2" pathLength="1" d="M774.2 184.6 L774.3 186.3 L774.0 187.8 L773.7 189.0 L773.4 189.9 L773.5 190.4 L774.1 190.9 L775.2 191.5 L776.8 192.4 L778.5 194.0 L780.0 196.2 L780.9 199.0 L781.1 202.0 L780.3 205.0 L778.7 207.6 L776.5 209.2 L774.3 209.8 L772.7 209.3 L772.3 208.1 L773.2 206.7 L775.3 205.8 L778.1 205.6 L781.3 206.5 L784.3 208.6 L786.5 211.5 L787.7 215.1 L787.7 218.8 L786.5 222.2 L784.5 224.8 L782.1 226.3 L779.9 226.8 L778.4 226.2 L777.9 224.9 L778.6 223.4 L780.4 222.1 L783.2 221.6 L786.5 222.0 L789.6 223.6 L792.2 226.2 L793.8 229.5 L794.2 233.1 L793.4 236.6 L791.7 239.3 L789.5 241.1 L787.3 241.8 L785.7 241.3 L785.0 240.1 L785.5 238.4 L787.2 236.9 L789.8 235.9 L793.0 235.9 L796.3 237.0 L799.2 239.2 L801.2 242.3 L802.0 245.8 L801.7 249.2 L800.3 252.1 L798.4 254.1 L796.3 255.0 L794.5 254.8 L793.7 253.6 L793.9 251.9 L795.3 250.1 L797.8 248.8 L801.0 248.3 L804.4 248.9 L807.5 250.7 L809.8 253.4 L811.1 256.7 L811.2 260.1 L810.2 263.2 L808.5 265.4 L806.5 266.6 L804.8 266.5 L803.7 265.4 L803.7 263.7 L804.9 261.7 L807.1 260.0 L810.2 259.1 L813.6 259.2 L816.9 260.5 L819.6 262.9 L821.3 266.0 L821.8 269.4 L821.3 272.5 L819.9 275.0 L818.1 276.3 L816.3 276.5 L815.1 275.6 L814.8 273.9 L815.7 271.7 L817.7 269.8 L820.6 268.4 L824.0 268.1 L827.4 268.9 L830.4 270.9 L832.5 273.7 L833.5 277.0 L833.4 280.2 L832.3 282.8 L830.7 284.4 L829.0 284.8 L827.6 284.1 L827.1 282.4 L827.7 280.1 L829.4 277.9 L832.1 276.2 L835.4 275.4 L839.0 275.8 L842.2 277.4 L844.6 279.9 L846.0 283.0 L846.3 286.2 L845.6 288.9 L844.2 290.8 L842.6 291.4 L841.2 290.8 L840.5 289.2 L840.8 286.9 L842.2 284.5 L844.7 282.5 L847.9 281.3 L851.4 281.2 L854.8 282.4 L857.6 284.6 L859.4 287.6 L860.1 290.7 L859.8 293.5 L858.6 295.4 L857.1 296.3 L855.6 295.9 L854.7 294.4 L854.8 292.1 L855.9 289.5 L858.2 287.2 L861.3 285.6 L864.8 285.2 L868.3 285.9 L871.4 287.8 L873.5 290.5 L874.6 293.6 L874.6 296.4 L873.7 298.5 L872.3 299.5 L870.8 299.3 L869.8 297.9 L869.6 295.6 L870.5 292.9 L872.5 290.4 L875.4 288.5 L878.9 287.6 L882.6 288.0 L885.8 289.6 L888.3 292.0 L889.7 295.0 L890.1 297.8 L889.4 300.0 L888.1 301.1 L886.7 301.0 L885.6 299.7 L885.2 297.5 L885.8 294.7 L887.5 292.0 L890.3 289.8 L893.7 288.6 L897.4 288.6 L900.9 289.9 L903.6 292.1 L905.4 294.8 L906.0 297.6 L905.6 299.8 L904.5 301.1 L903.1 301.2 L901.8 300.0 L901.3 297.8 L901.7 295.0 L903.2 292.1 L905.8 289.7 L909.1 288.1 L912.8 287.8 L916.4 288.7 L919.4 290.6 L921.4 293.2 L922.3 295.9 L922.2 298.2 L921.2 299.6 L919.8 299.7 L918.6 298.7 L917.8 296.5 L918.0 293.7 L919.3 290.6 L921.7 288.0 L925.0 286.2 L928.7 285.5 L932.3 286.1 L935.5 287.7 L937.8 290.1 L939.0 292.7 L939.1 295.0 L938.3 296.4 L936.9 296.7 L935.6 295.8 L934.7 293.7 L934.7 290.8 L935.8 287.7 L938.0 284.8 L941.1 282.7 L944.8 281.7 L948.6 282.0 L951.9 283.4 L954.4 285.6 L955.9 288.1 L956.2 290.3 L955.5 291.8 L954.3 292.2 L952.9 291.3 L951.9 289.3 L951.7 286.4 L952.5 283.2 L954.6 280.2 L957.5 277.8 L961.2 276.5 L964.9 276.7 L968.1 278.1 L970.3 279.9 L971.5 281.8 L971.9 283.2 L971.6 283.8 L971.2 283.6 L970.9 282.6 L971.1 281.0 L971.9 279.2 L973.2 277.6 L975.0 276.3 L976.9 275.5 L978.8 275.1 L980.4 275.0 L981.6 274.9 L982.6 274.6"/>
+  <g class="ab-anh" transform="rotate(-3 838.666 288.732)"><path d="M838.666 288.732v15" stroke="#fbf6ea" stroke-width="1.5"/><g filter="url(#ab-sk)"><rect x="786.666" y="302.732" width="104" height="23" fill="#fbf6ea"/></g><circle cx="838.666" cy="307.232" r="1.8" fill="#55222e"/><text class="ab-anh-t" x="838.666" y="320.232" text-anchor="middle">Telefonnetz</text></g>
+  <g class="ab-hermes" transform="translate(742 352) scale(0.92 0.92) translate(-641 -500)">
+  <g filter="url(#ab-s)">
+    <path d="M615 330Q578 350 563 390" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
+    <use href="#hm-figur"/>
+    <path d="M668 331Q702 352 680 324Q666 306 650 300" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+  </g>
+  <image href="assets/reel-fluegel.png" width="32" height="48.4" transform="translate(624 479) rotate(-22) scale(-1 1) translate(-7.4 -42.6)"/>
+  <path class="ab-schnur ab-schnur2" pathLength="1" style="stroke-width:3.4" d="M659 321Q668 326 676 318"/>
+  <g class="ab-hoerer" transform="rotate(-28 646 297)">
+    <rect x="641" y="271" width="10" height="52" rx="5" fill="#e3b96a"/><rect x="633" y="269" width="16" height="12" rx="4" fill="#e3b96a"/><rect x="633" y="313" width="16" height="12" rx="4" fill="#e3b96a"/>
+  </g>
+  <circle cx="559" cy="396" r="8" fill="#e9dfcd"/><circle cx="649" cy="299" r="7.5" fill="#e9dfcd"/>
+</g>
+  <g class="ab-s5"><g filter="url(#ab-s)"><path d="M808 60h152v72H943l9 20-31-20H808z" fill="#fbf6ea"/></g><text class="ab-b-text" x="884" y="91" text-anchor="middle">„Freitag um acht?</text><text class="ab-b-text" x="884" y="118" text-anchor="middle">Ist notiert.“</text></g>
+  <path class="ab-weg" d="M982.64 274.6 C886.64 318.6 788.2 292.56 774.2 184.56 L662.88 257.24 C616.88 283.24 586 225 542 229" fill="none"/>
+  <g class="ab-zettel"><g filter="url(#ab-sk)"><rect x="-17" y="-12" width="34" height="24" fill="#fbf6ea"/></g><rect x="-17" y="-12" width="34" height="4" fill="#c9993f"/><path d="M-11 -1H11M-11 5H5" stroke="#8f3a2c" stroke-width="2"/></g>
+  <g class="ab-zeilen" text-anchor="middle">
+    <text x="118" y="390"><tspan>Du</tspan> sagst, was ansteht.</text>
+    <text x="408" y="390"><tspan>Dein Assistent</tspan> gibt den Auftrag.</text>
+    <text x="742" y="390"><tspan>Hermes</tspan> ruft an.</text>
+    <text x="1068" y="390"><tspan>Die Taverne</tspan> hebt ab.</text>
+  </g>
+</svg>
+      <svg class="ab-bild ab-hoch" viewBox="0 0 360 1340" role="img" aria-label="Von oben nach unten: Caesar sagt seinem Assistenten im Chat „Tisch für vier, Freitag, 20 Uhr“. Der Assistent ruft das Werkzeug Hermes auf, verbunden über MCP. Hermes telefoniert über das Telefonnetz mit der Taverne. Die Taverne sagt zu, und die Zusammenfassung erscheint im Chat.">
+  <rect x="8" y="26" width="360" height="1314" fill="#3c230a" opacity=".2"/>
+  <rect x="0" y="18" width="360" height="1314" fill="#55222e"/>
+  <image class="ab-bueste" href="assets/bueste-caesar.png" x="-22" y="-6" width="192.5" height="236" filter="url(#ab-s)"/>
+  <g class="ab-zeilen ab-zeilen-h"><text x="150" y="112"><tspan>Du</tspan> sagst,</text><text x="150" y="141">was ansteht.</text></g>
+  <g class="ab-chat" transform="translate(34 226)">
+  <g filter="url(#ab-s)"><rect width="300" height="250" rx="12" fill="#fbf6ea"/></g>
+  <rect class="ab-kachel" x="16" y="13" width="24" height="24" rx="7" fill="#d97757"/>
+  <image class="ab-kachel-logo" href="assets/logo-claude.svg" x="20.5" y="17.5" width="15" height="15"/>
+  <text class="ab-c-kopf" x="50" y="30.5">Dein Assistent</text>
+  <path d="M0 50H300" stroke="#1e1b17" stroke-opacity=".14"/>
+  <g class="ab-s1"><rect x="54" y="66" width="230" height="36" rx="13" fill="#55222e"/><text class="ab-c-du" x="169" y="89.5" text-anchor="middle">Tisch für vier, Freitag, 20 Uhr.</text></g>
+  <g class="ab-s2">
+    <rect x="16" y="118" width="268" height="54" rx="3" fill="#efe7d8" stroke="#c9993f" stroke-width="1.5"/>
+    <image href="assets/reel-fluegel.png" x="26" y="124" width="27" height="41" transform="rotate(-8 39 145)"/>
+    <text class="ab-c-klein" x="62" y="139">Werkzeug</text>
+    <text class="ab-c-hermes" x="61" y="162">Hermes</text>
+    <text class="ab-c-mono" x="124" y="161">place_call</text>
+    <circle class="ab-wartekreis" cx="262" cy="145" r="9" fill="none" stroke="#c9993f" stroke-width="2.5" stroke-dasharray="14 8"/>
+    <g class="ab-s6"><circle cx="262" cy="145" r="11" fill="#55222e"/><path d="M256.5 145.5l3.8 3.8 7-7.6" fill="none" stroke="#fbf6ea" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </g>
+  <g class="ab-s6"><text class="ab-c-klein" x="17" y="197">Zusammenfassung</text><text class="ab-c-ki" x="16" y="219">Reserviert: Freitag, 20 Uhr,</text><text class="ab-c-ki" x="16" y="239">Tisch für vier. Die Taverne freut sich.</text></g>
+</g>
+  <g class="ab-zeilen ab-zeilen-h"><text x="26" y="528"><tspan>Dein Assistent</tspan></text><text x="26" y="557">gibt den Auftrag.</text></g>
+  <path class="ab-schnur ab-schnur1" pathLength="1" d="M318 371 C348 431 319.7 742.15 199.7 752.15"/>
+  <g class="ab-anh" transform="rotate(5 315.1 580.325)"><path d="M315.1 580.325v15" stroke="#fbf6ea" stroke-width="1.5"/><g filter="url(#ab-sk)"><rect x="290.1" y="594.325" width="50" height="23" fill="#fbf6ea"/></g><circle cx="315.1" cy="598.825" r="1.8" fill="#55222e"/><text class="ab-anh-t" x="315.1" y="611.825" text-anchor="middle">MCP</text></g>
+  <g class="ab-taverne" transform="translate(96 1276) scale(1) translate(0 -330)">
+  <g filter="url(#ab-s)">
+    <rect x="8" y="80" width="234" height="250" fill="#2c1118"/>
+    <rect x="6" y="84" width="9" height="170" fill="#a57a4b"/><rect x="235" y="84" width="9" height="170" fill="#a57a4b"/>
+  </g>
+  <image href="assets/bueste-marcus.png" width="184" height="225.5" transform="translate(246 70) scale(-1 1)"/>
+  <g filter="url(#ab-sk)">
+    <rect x="0" y="256" width="250" height="74" fill="#c69a62"/>
+    <path d="M0 281H250M0 305H250M62 256v25M150 256v25M106 281v24M200 281v24M40 305v25M168 305v25" stroke="#a57a4b" stroke-width="2.5" fill="none"/>
+    <rect x="-7" y="246" width="264" height="13" fill="#8a6238"/>
+  </g>
+  <g filter="url(#ab-sk)"><path d="M-4 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M17.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M39 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M60.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M82 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M103.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M125 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M146.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M168 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M189.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M211 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M232.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><rect x="-4" y="46" width="258" height="10" fill="#8a6238"/></g>
+  <g filter="url(#ab-sk)" transform="rotate(-2 125 26)"><rect x="56" y="8" width="138" height="36" fill="#fbf6ea"/><rect x="60" y="12" width="130" height="28" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><text class="ab-schild" x="125" y="31.5" text-anchor="middle">Taverne</text></g>
+  <g class="ab-telefon">
+    <path d="M22 246l5-20h30l5 20z" fill="#e3b96a"/><circle cx="42" cy="236" r="6" fill="#55222e"/><circle cx="42" cy="236" r="2.2" fill="#e3b96a"/>
+    <path d="M19 224c0-13 46-13 46 0v4H53v-3H31v3H19z" fill="#e3b96a"/>
+    <g class="ab-klingel" fill="none" stroke="#e3b96a" stroke-width="2.4" stroke-linecap="round"><path d="M12 208q-6-9-1-18M72 208q6-9 1-18M27 200q-2-7 1-13M57 200q2-7-1-13"/></g>
+  </g>
+</g>
+  <path class="ab-schnur ab-schnur2" pathLength="1" d="M84.8 677.1 L84.0 678.0 L83.1 678.7 L82.3 679.2 L81.8 679.6 L81.5 680.0 L81.6 680.6 L81.9 681.5 L82.2 682.8 L82.3 684.5 L81.9 686.5 L81.1 688.5 L79.6 690.2 L77.7 691.5 L75.5 692.2 L73.5 692.1 L72.0 691.5 L71.2 690.6 L71.4 689.7 L72.4 689.3 L74.1 689.7 L76.1 691.1 L77.8 693.5 L78.7 696.8 L78.5 700.4 L76.9 703.7 L74.3 706.2 L71.1 707.7 L67.8 708.1 L65.0 707.4 L63.2 706.1 L62.5 704.5 L63.1 703.2 L64.7 702.6 L67.0 703.1 L69.3 704.7 L71.2 707.4 L72.2 710.9 L72.0 714.6 L70.6 718.1 L68.1 720.9 L65.0 722.6 L61.8 723.3 L58.9 722.9 L57.0 721.7 L56.2 720.2 L56.7 719.0 L58.2 718.4 L60.4 718.8 L62.8 720.4 L64.9 723.0 L66.1 726.4 L66.1 730.2 L64.8 733.9 L62.5 736.9 L59.5 738.9 L56.3 739.8 L53.4 739.6 L51.3 738.6 L50.5 737.3 L50.8 736.1 L52.3 735.4 L54.6 735.8 L57.0 737.3 L59.2 739.9 L60.5 743.3 L60.7 747.2 L59.7 751.0 L57.5 754.2 L54.6 756.4 L51.4 757.5 L48.5 757.6 L46.4 756.8 L45.4 755.5 L45.7 754.3 L47.1 753.7 L49.4 754.0 L51.9 755.5 L54.2 758.0 L55.7 761.4 L56.0 765.4 L55.2 769.2 L53.1 772.6 L50.3 775.1 L47.1 776.4 L44.2 776.6 L42.0 776.0 L41.0 774.8 L41.2 773.7 L42.6 773.1 L44.9 773.3 L47.5 774.7 L49.8 777.2 L51.5 780.7 L52.0 784.6 L51.3 788.6 L49.4 792.1 L46.7 794.7 L43.5 796.3 L40.6 796.7 L38.4 796.2 L37.3 795.2 L37.5 794.1 L38.9 793.4 L41.1 793.7 L43.8 795.0 L46.2 797.4 L48.0 800.9 L48.7 804.8 L48.1 808.9 L46.4 812.5 L43.8 815.3 L40.7 817.1 L37.8 817.7 L35.6 817.3 L34.4 816.4 L34.6 815.3 L35.9 814.7 L38.1 814.9 L40.8 816.1 L43.4 818.6 L45.3 821.9 L46.1 825.9 L45.7 830.1 L44.1 833.8 L41.6 836.8 L38.6 838.7 L35.7 839.4 L33.5 839.2 L32.3 838.4 L32.4 837.4 L33.7 836.7 L35.9 836.9 L38.7 838.1 L41.3 840.4 L43.4 843.8 L44.4 847.8 L44.1 852.0 L42.7 855.8 L40.2 859.0 L37.3 861.0 L34.5 861.9 L32.2 861.8 L31.0 861.1 L31.0 860.1 L32.3 859.5 L34.6 859.6 L37.3 860.7 L40.1 863.0 L42.2 866.3 L43.4 870.3 L43.3 874.6 L42.0 878.5 L39.7 881.7 L36.9 883.9 L34.1 885.0 L31.8 885.0 L30.6 884.4 L30.6 883.4 L31.8 882.8 L34.1 882.8 L36.9 883.9 L39.7 886.1 L42.0 889.4 L43.3 893.4 L43.4 897.7 L42.2 901.7 L40.0 905.1 L37.3 907.4 L34.5 908.6 L32.3 908.7 L31.0 908.2 L31.0 907.3 L32.2 906.6 L34.4 906.6 L37.3 907.6 L40.2 909.7 L42.6 913.0 L44.1 916.9 L44.3 921.2 L43.3 925.3 L41.3 928.8 L38.6 931.3 L35.9 932.6 L33.6 932.9 L32.4 932.3 L32.3 931.5 L33.5 930.8 L35.7 930.7 L38.6 931.7 L41.6 933.7 L44.2 936.9 L45.8 940.8 L46.2 945.1 L45.3 949.3 L43.4 952.8 L40.9 955.4 L38.2 956.9 L36.0 957.3 L34.7 956.8 L34.6 956.0 L35.8 955.3 L38.0 955.1 L40.9 956.0 L44.0 957.9 L46.7 961.0 L48.4 964.9 L49.0 969.2 L48.3 973.4 L46.6 977.1 L44.1 979.8 L41.5 981.4 L39.3 981.9 L38.0 981.5 L37.9 980.7 L39.0 979.9 L41.3 979.7 L44.2 980.5 L47.4 982.3 L50.1 985.3 L52.1 989.1 L52.8 993.4 L52.3 997.7 L50.7 1001.4 L48.4 1004.3 L45.8 1006.0 L43.7 1006.5 L42.3 1006.2 L42.2 1005.5 L43.3 1004.7 L45.5 1004.4 L48.5 1005.0 L51.7 1006.8 L54.7 1009.6 L56.7 1013.4 L57.7 1017.7 L57.3 1022.0 L55.9 1025.8 L53.7 1028.7 L51.2 1030.5 L49.1 1031.2 L47.7 1031.0 L47.6 1030.2 L48.6 1029.4 L50.9 1029.1 L53.9 1029.6 L57.2 1031.2 L60.2 1033.9 L62.5 1037.6 L63.6 1041.8 L63.4 1046.1 L62.2 1050.0 L60.1 1053.1 L57.7 1055.0 L55.6 1055.8 L54.2 1055.6 L54.0 1054.9 L55.1 1054.0 L57.3 1053.6 L60.3 1054.0 L63.7 1055.4 L66.8 1058.0 L69.3 1061.6 L70.6 1065.8 L70.6 1070.1 L69.5 1074.1 L67.6 1077.2 L65.3 1079.2 L63.2 1080.1 L61.9 1080.0 L61.7 1079.3 L62.7 1078.4 L64.9 1077.9 L67.9 1078.1 L71.3 1079.4 L74.6 1081.9 L77.2 1085.3 L78.7 1089.5 L79.0 1093.8 L78.0 1097.8 L76.3 1101.0 L74.1 1103.1 L72.1 1104.1 L70.7 1104.1 L70.4 1103.4 L71.4 1102.5 L73.6 1101.8 L76.6 1101.9 L80.1 1103.1 L83.5 1105.4 L86.3 1108.7 L88.0 1112.7 L88.5 1117.0 L87.7 1121.1 L86.1 1124.4 L84.1 1126.6 L82.1 1127.7 L80.8 1127.8 L80.4 1127.1 L81.4 1126.1 L83.5 1125.3 L86.5 1125.3 L90.1 1126.2 L93.6 1128.4 L96.5 1131.6 L98.4 1135.5 L99.1 1139.8 L98.7 1143.8 L97.2 1147.2 L95.3 1149.6 L93.4 1150.8 L92.0 1150.9 L91.7 1150.2 L92.7 1149.2 L95.0 1148.6 L98.0 1148.7 L101.3 1149.8 L104.4 1151.9 L106.8 1154.8 L108.4 1158.2 L109.1 1161.7 L109.0 1164.8 L108.4 1167.4 L107.7 1169.2 L107.2 1170.4 L107.2 1171.1 L107.7 1171.5 L108.9 1172.0 L110.5 1172.7 L112.3 1173.8 L114.0 1175.3 L115.6 1177.1 L116.8 1179.1 L117.8 1181.1 L118.5 1183.0 L119.2 1184.6 L120.0 1186.0"/>
+  <g class="ab-anh" transform="rotate(-3 36.9225 879.023)"><path d="M36.9225 879.023v15" stroke="#fbf6ea" stroke-width="1.5"/><g filter="url(#ab-sk)"><rect x="24.9225" y="893.023" width="104" height="23" fill="#fbf6ea"/></g><circle cx="36.9225" cy="897.523" r="1.8" fill="#55222e"/><text class="ab-anh-t" x="76.9225" y="910.523" text-anchor="middle">Telefonnetz</text></g>
+  <g class="ab-hermes" transform="translate(118 850) scale(-0.95 0.95) translate(-641 -500)">
+  <g filter="url(#ab-s)">
+    <path d="M615 330Q578 350 563 390" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
+    <use href="#hm-figur"/>
+    <path d="M668 331Q702 352 680 324Q666 306 650 300" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+  </g>
+  <image href="assets/reel-fluegel.png" width="32" height="48.4" transform="translate(624 479) rotate(-22) scale(-1 1) translate(-7.4 -42.6)"/>
+  <path class="ab-schnur ab-schnur2" pathLength="1" style="stroke-width:3.4" d="M659 321Q668 326 676 318"/>
+  <g class="ab-hoerer" transform="rotate(-28 646 297)">
+    <rect x="641" y="271" width="10" height="52" rx="5" fill="#e3b96a"/><rect x="633" y="269" width="16" height="12" rx="4" fill="#e3b96a"/><rect x="633" y="313" width="16" height="12" rx="4" fill="#e3b96a"/>
+  </g>
+  <circle cx="559" cy="396" r="8" fill="#e9dfcd"/><circle cx="649" cy="299" r="7.5" fill="#e9dfcd"/>
+</g>
+  <g class="ab-zeilen ab-zeilen-h"><text x="222" y="812"><tspan>Hermes</tspan></text><text x="222" y="841">ruft an.</text></g>
+  <g class="ab-s5"><g filter="url(#ab-s)"><path d="M170 872h172v72H305l9 20-31-20H170z" fill="#fbf6ea"/></g><text class="ab-b-text" x="256" y="903" text-anchor="middle">„Freitag um acht?</text><text class="ab-b-text" x="256" y="930" text-anchor="middle">Ist notiert.“</text></g>
+  <g class="ab-zeilen ab-zeilen-h" text-anchor="middle"><text x="180" y="1318"><tspan>Die Taverne</tspan> hebt ab.</text></g>
+  <path class="ab-weg" d="M120 1186 C8 1016 22.75 767.1 84.75 677.1 L199.7 752.15 C319.7 742.15 348 431 318 371" fill="none"/>
+  <g class="ab-zettel"><g filter="url(#ab-sk)"><rect x="-17" y="-12" width="34" height="24" fill="#fbf6ea"/></g><rect x="-17" y="-12" width="34" height="4" fill="#c9993f"/><path d="M-11 -1H11M-11 5H5" stroke="#8f3a2c" stroke-width="2"/></g>
+</svg>
+    </figure>
+
+    <div class="ab-unten">
+      <div class="ab-ein">
+        <p class="ab-ein-t">Einrichten ist <em>ein Klick</em> in Claude oder ChatGPT. Jeder andere Assistent bekommt diese Adresse:</p>
+        <div class="ab-ein-z">
+          <p class="ab-adresse"><code id="ab-adr">https://app.sundartha.com/mcp</code><button type="button" class="ab-kopie" id="ab-kopie" aria-label="Adresse kopieren">Kopieren</button></p>
+          <button type="button" class="k k-dunkel" data-verbinden>Assistenten verbinden</button>
+        </div>
+      </div>
+      <div class="ab-fragen">
+        <details name="ab-frage"><summary>Merkt mein Gegenüber, dass eine KI anruft?</summary><p>Ja, im ersten Satz. Hermes nennt den Anlass und sagt dann: „Ich bin Hermes, der KI-Assistent von Julius.“ Verstellt wird nichts.</p></details>
+        <details name="ab-frage"><summary>Ruft Hermes auch von sich aus an?</summary><p>Nein. Hermes wählt nur, wenn dein Assistent ihm einen Auftrag gibt, und der hat ihn von dir. Werbeanrufe und Massenanrufe sind nicht erlaubt.</p></details>
+        <details name="ab-frage"><summary>Wie nimmt Hermes meine Anrufe an?</summary><p>Auf zwei Wegen. Jemand ruft Hermes’ Nummer direkt an. Oder du leitest dein Handy um: Hebst du nach 15 Sekunden nicht ab, geht Hermes ran. Dafür wählst du einmal einen Code; er steht fertig zum Antippen in deinem Konto.</p></details>
+        <details name="ab-frage"><summary>In welchen Ländern und Sprachen?</summary><p>In so gut wie jedem Land und in jeder Sprache. Du sagst deinem Assistenten, wen er anrufen soll. Hermes spricht, was dort gesprochen wird.</p></details>
+        <details name="ab-frage"><summary>Und wenn Hermes im Gespräch etwas nicht weiß?</summary><p>Dann fragt Hermes noch während des Anrufs bei deinem Assistenten nach. Weiß der es auch nicht, sagt Hermes das offen und kündigt an, dass du dich meldest.</p></details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── Schluss ───────────── -->
+<div class="band"></div>
+<section class="wand schluss">
+  <span class="licht a" aria-hidden="true"></span><span class="licht b" aria-hidden="true"></span><span class="licht c" aria-hidden="true"></span>
+  <img class="schluss-fluegel" src="assets/reel-fluegel.png" alt="">
+  <div class="wrap">
+    <h2>Dein Assistent wartet auf <em>seine Nummer.</em></h2>
+    <div class="e-knoepfe">
+        <button type="button" class="k k-hell verbinden" data-verbinden><span class="vb-logos"><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><span class="lk lk-gemini"><img src="assets/logo-gemini-farbe.svg" alt=""></span><span class="lk lk-muse"><img src="assets/logo-muse.svg" alt=""></span></span>Assistenten verbinden</button>
+      </div>
+    <p class="e-mit">Für Claude, ChatGPT, Gemini, Muse, Copilot und jede andere KI.</p>
+    <p class="e-note">ab 4,99 € im Monat · monatlich kündbar</p>
+  </div>
+</section>
+</main>
+
+<div class="band"></div>
+<footer class="fuss">
+  <div class="wrap">
+    <span class="marke"><img src="assets/reel-fluegel.png" alt=""><span>Hermes <small>von Sundartha</small></span></span>
+    <nav aria-label="Rechtliches">
+      <a href="#preise">Preise</a><a href="#loslegen">Einrichten</a><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="agb.html">AGB</a><a href="impressum.html">Kontakt</a>
+    </nav>
+    <!-- Kündigen und Widerrufen stehen für sich: immer sichtbar, ohne Anmeldung, getrennt voneinander und von den übrigen Verweisen -->
+    <p class="fuss-recht"><a href="kuendigen.html">Verträge hier kündigen</a><a href="/widerruf">Vertrag widerrufen</a></p>
+  </div>
+</footer>
+
+<dialog class="vb" id="vb" aria-labelledby="vb-t">
+  <form method="dialog"><button class="vb-zu" aria-label="Schließen">×</button></form>
+  <p class="vb-marke">Hermes <span>von Sundartha</span></p>
+  <h2 id="vb-t">Welchen Assistenten nutzt du?</h2>
+  <div class="vb-liste">
+    <a href="#preise" data-zu><span class="lk lk-claude"><img src="assets/logo-claude.svg" alt=""></span><b>Claude</b><span>Ein Klick, dann verbunden</span><i>→</i></a>
+    <a href="#preise" data-zu><span class="lk lk-openai"><img src="assets/logo-openai.svg" alt=""></span><b>ChatGPT</b><span>Ein Klick, dann verbunden</span><i>→</i></a>
+  </div>
+  <div class="vb-andere">
+    <p><b>Eine andere KI?</b> Gemini, Muse, Copilot oder eine ganz andere: Gib ihr diesen Auftrag.</p>
+    <div class="vb-zeile"><blockquote id="vb-prompt">Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist https://app.sundartha.com/mcp. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.</blockquote><button type="button" class="vb-kopie" id="vb-kopie">Auftrag kopieren</button></div>
+  </div>
+</dialog>
+<script src="buehne.js"></script>
+<script>
+/* Einstieg: Alle paar Sekunden ruft ein anderer Assistent an. Logo und Name in der Überschrift und das Handy wechseln gemeinsam, „Dein“ bleibt stehen; die Knöpfe bleiben stehen. */
+(function () {
+  var NAME = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini', muse: 'Muse' };
+  var BUNT = { claude: 'assets/logo-claude-farbe.svg', openai: 'assets/logo-openai.svg', gemini: 'assets/logo-gemini-farbe.svg', muse: 'assets/logo-muse.svg' };
+  var $ = function (id) { return document.getElementById(id); }, erst = true;
+  function setz(ki) {
+    $('ki').dataset.ki = ki; $('kiName').textContent = NAME[ki]; $('kiLogo').src = BUNT[ki];
+    [].forEach.call(document.querySelectorAll('.e-buehne .hy [data-ki]'), function (el) { el.classList.toggle('an', el.dataset.ki === ki); });
+  }
+  window.addEventListener('saal-ki', function (e) {
+    var ki = e.detail[0], el = $('ki');   // nur Logo und Name wechseln, „Dein“ bleibt stehen
+    if (erst || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { erst = false; setz(ki); return; }
+    el.animate([{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-.16em)', filter: 'blur(8px)' }], { duration: 340, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).finished.then(function () {
+      setz(ki);
+      el.animate([{ opacity: 0, transform: 'translateY(.2em)', filter: 'blur(8px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 720, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' });
+    });
+  });
+})();
+</script>
+<script>
+/* Der Einstieg passt immer ganz in ein Fenster: das Handy wird mit der Einheit --u mitskaliert. */
+(function () {
+  function mass() { var u = Math.min(innerHeight, 0.62 * innerWidth) / 100; document.documentElement.style.setProperty('--hz', Math.max(0.45, Math.min(1, 50 * u / 586)).toFixed(3)); }
+  addEventListener('resize', mass); mass();
+})();
+</script>
+<script src="handy.js"></script>
+<script src="hermes-gespraech.js"></script>
+<script src="probe.js"></script>
+<script src="fahrt.js"></script>
+<script src="szenen.js"></script>
+<script src="reel-parts.js"></script>
+<script src="reel-figur8.js"></script>
+<script src="szenen3.js"></script>
+<script src="schutz.js"></script>
+<script src="fluegel.js"></script>
+<script src="verbinden.js"></script>
+<script src="ablauf.js"></script>
+</body>
+</html>

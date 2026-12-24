@@ -1,0 +1,54 @@
+/* Abschnitt 3: Schutz – Überschrift, ein Satz, eine einzige Handlung: Hermes hält seine Botentasche auf, eine fremde Hand greift hinein
+   und kommt leer wieder heraus. Mehr zeigt das Bild nicht. Dieselbe Zeichnung wie auf der Handy-Seite; im Querformat steht links eine
+   Mauerkante, hinter der die Hand hervorkommt. */
+#schutz{padding:clamp(1.875rem,5.4vh,3.75rem) 0 0}
+#schutz h2{font-size:clamp(2rem,3.75vw,3.5rem);line-height:1.04}
+.sw-kopf{max-width:none}
+.sw-lede{margin:.75rem 0 0;font-size:clamp(1rem,1.25vw,1.125rem);line-height:1.5;color:#d8c6bb}
+
+.sw-szene{position:relative;margin:clamp(.375rem,1.4vh,1rem) 0 0}
+.sw-bild{display:block;width:100%;height:auto;max-height:max(20rem,calc(100vh - 12.8125rem));overflow:visible}
+.sw-b-text{font:400 33px var(--serif);fill:#fbf6ea}
+.sw-b-dunkel{fill:#1e1b17}
+.flug-an .sw-fluegel{display:none}   /* fliegt der Flügel der Seite, setzt ER sich an Hermes' Bein (fluegel.js) */
+.sw-hochkant{display:none}           /* Querformat und schmales Fenster zeigen dieselbe Zeichnung in zwei Ausschnitten (schutz.js) */
+.sw-hoch .sw-hochkant{display:inline}
+.sw-hoch .sw-quer{display:none}
+
+/* Ruhezustand (ohne Skript, mit „weniger Bewegung“ und nach dem Ablauf): Die Hand ist leer wieder draußen, beide Sätze stehen da */
+.sw-arm{transform:translate(139px,-56px)}
+.sw-greif{opacity:0}
+.sw-blase{transition:opacity .45s ease}
+.sw-tasche{transform-box:fill-box;transform-origin:50% 0}
+.sw-wartet .sw-blase{opacity:0}
+.sw-wartet .sw-arm{transform:translate(519px,-210px)}
+.sw-wartet .sw-greif{opacity:1}.sw-wartet .sw-offen{opacity:0}
+.sw-da .sw-frage{opacity:1;transition-delay:.2s}
+.sw-da .sw-arm{animation:sw-greifen 4.2s linear .7s both}
+.sw-da .sw-greif{animation:sw-zu 4.2s linear .7s both}
+.sw-da .sw-offen{animation:sw-auf 4.2s linear .7s both}
+.sw-da .sw-tasche{animation:sw-wackeln 4.2s linear .7s both}
+.sw-da .sw-antwort{opacity:1;transition-delay:5s}
+@keyframes sw-greifen{
+  0%{transform:translate(519px,-210px);animation-timing-function:cubic-bezier(.3,.1,.4,1)}
+  44%{transform:translate(111px,-45px)}
+  52%{transform:translate(111px,-45px);animation-timing-function:cubic-bezier(.4,0,.2,1)}
+  61%{transform:translate(0,0)}
+  66%{transform:translate(9px,7px)}71%{transform:translate(-7px,-2px)}76%{transform:translate(7px,5px)}81%{transform:translate(0,0)}
+  84%{transform:translate(0,0);animation-timing-function:cubic-bezier(.3,.6,.3,1)}
+  100%{transform:translate(139px,-56px)}
+}
+@keyframes sw-zu{0%,86%{opacity:1}86.1%,100%{opacity:0}}
+@keyframes sw-auf{0%,86%{opacity:0}86.1%,100%{opacity:1}}
+@keyframes sw-wackeln{0%,62%{transform:none}66%{transform:rotate(2.2deg)}71%{transform:rotate(-2deg)}76%{transform:rotate(1.6deg)}81%,100%{transform:none}}
+
+/* Schmale Fenster: der hohe Ausschnitt der Handy-Seite */
+@media (max-width:760px){
+  #schutz{padding:3.25rem 0 0}
+  #schutz h2{font-size:min(8.3vw,2.75rem)}
+  #schutz h2 em{display:block}
+  .sw-lede{font-size:1.0625rem;text-wrap:pretty}
+  .sw-szene{margin-top:1.125rem}
+  .sw-bild{max-height:none}
+}
+@media (prefers-reduced-motion:reduce){.sw-blase{transition:none}}

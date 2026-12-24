@@ -1,0 +1,214 @@
+/* Hermes, Handy-Seite: alles nach der Geschichte. Schutz, Tarife, „Wie dein Assistent zum Hörer greift“, Fragen, Schluss mit Fuß.
+   Jedes Thema ist ein Blatt, und ein Blatt füllt genau einen Bildschirm: Gescrollt wird nur von Thema zu Thema, nie innerhalb.
+   Bausteine, Farben und Schriften stammen von der Desktop-Seite (Fassung 18); gesetzt ist jedes Blatt eigens für das Hochformat.
+   Grundmaße (--bw, --bh, --voll, --ob, --un, --u, Farben, Knopf .k, Logos .lk) stehen in start.css. Alle Maße hängen an --u. */
+:root{--text:#4a433b;--leise:#6e655a;--papier:#fbf6ea;
+  --fliese:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E");
+}
+:where(.sz,.pr,.ab,.fr,.sl,.fu) :where(h2,h3,p,figure,ul,blockquote,figcaption){margin:0;padding:0}
+
+/* ═════════ Das Blatt ═════════
+   Außen: Bildschirmhöhe plus Überhang oben (hinter der Uhr) und unten (hinter Safaris Leiste). Die Seite rastet so ein, dass der Inhalt
+   unter der Uhr beginnt; der Überhang trägt nur die Farbe des Blatts. Innen (.blatt-in): der Teil, den Safaris ausgefahrene Leiste nie verdeckt.
+   Passt ein Inhalt auf einem sehr kleinen Bildschirm nicht, wird das Blatt höher, und nur dann scrollt man in ihm. */
+.blatt{position:relative;z-index:1;display:flex;flex-direction:column;overflow:hidden;
+  min-height:calc(var(--ob) + var(--voll) + var(--un));padding:var(--ob) 0 var(--un);
+  scroll-snap-align:start;scroll-margin:calc(-1 * var(--ob)) 0 calc(-1 * var(--un))}
+.blatt-in{flex:1 0 auto;display:flex;flex-direction:column;padding:0 0 calc(var(--voll) - 100 * var(--bh))}
+
+/* Borte zwischen den Abschnitten: die Fliese der Desktop-Seite, am Handy schmal */
+.borte{position:relative;z-index:1;height:18px;background:var(--fliese) 0 0/18px 18px}
+
+/* ═════════ 3 · Schutz: Überschrift, ein Satz, eine einzige Handlung ═════════
+   Hermes hält seine Botentasche auf, eine fremde Hand greift hinein und kommt leer wieder heraus. Mehr zeigt das Bild nicht. */
+.sz{background:linear-gradient(to top,#3b1620 calc(var(--un) + var(--voll) - 100 * var(--bh) + 1px),var(--aubergine-tief) 0);color:var(--wandweiss)}   /* unter dem Bild läuft der Boden bis zur Unterkante weiter */
+.sz h2{margin:calc(26 * var(--u)) calc(22 * var(--u)) 0;font:400 calc(34.5 * var(--u))/1.04 var(--serif);letter-spacing:-.02em}
+.sz h2 em{display:block;font-style:italic;color:#e3b96a}
+.sz-lede{margin:calc(10 * var(--u)) calc(22 * var(--u)) 0;font-size:max(.8125rem,calc(16.5 * var(--u)));line-height:1.42;color:#d8c6bb;text-wrap:pretty}
+/* Das Bild nimmt die Höhe, die bleibt, und steht mit dem Boden auf der Unterkante des sichtbaren Teils */
+.sw-szene{position:relative;flex:1 1 0;min-height:calc(98 * var(--bw));margin:calc(6 * var(--u)) 0 0}
+.sw-bild{position:absolute;left:0;top:0;display:block;width:100%;height:100%;overflow:visible}
+.sw-b-text{font:400 33px var(--serif);fill:#fbf6ea}
+.sw-b-dunkel{fill:#1e1b17}
+.flug-an .sw-fluegel{display:none}   /* fliegt der Flügel der Seite, setzt ER sich an Hermes' Bein (fluegel.js) */
+
+/* Ruhezustand (ohne Skript, mit „weniger Bewegung“ und nach dem Ablauf): Die Hand ist leer wieder draußen, beide Sätze stehen da */
+.sw-arm{transform:translate(139px,-56px)}
+.sw-greif{opacity:0}
+.sw-blase{transition:opacity .45s ease}
+.sw-tasche{transform-box:fill-box;transform-origin:50% 0}
+.sw-wartet .sw-blase{opacity:0}
+.sw-wartet .sw-arm{transform:translate(519px,-210px)}
+.sw-wartet .sw-greif{opacity:1}.sw-wartet .sw-offen{opacity:0}
+.sw-da .sw-frage{opacity:1;transition-delay:.2s}
+.sw-da .sw-arm{animation:sw-greifen 4.2s linear .7s both}
+.sw-da .sw-greif{animation:sw-zu 4.2s linear .7s both}
+.sw-da .sw-offen{animation:sw-auf 4.2s linear .7s both}
+.sw-da .sw-tasche{animation:sw-wackeln 4.2s linear .7s both}
+.sw-da .sw-antwort{opacity:1;transition-delay:5s}
+@keyframes sw-greifen{
+  0%{transform:translate(519px,-210px);animation-timing-function:cubic-bezier(.3,.1,.4,1)}
+  44%{transform:translate(111px,-45px)}
+  52%{transform:translate(111px,-45px);animation-timing-function:cubic-bezier(.4,0,.2,1)}
+  61%{transform:translate(0,0)}
+  66%{transform:translate(9px,7px)}71%{transform:translate(-7px,-2px)}76%{transform:translate(7px,5px)}81%{transform:translate(0,0)}
+  84%{transform:translate(0,0);animation-timing-function:cubic-bezier(.3,.6,.3,1)}
+  100%{transform:translate(139px,-56px)}
+}
+@keyframes sw-zu{0%,86%{opacity:1}86.1%,100%{opacity:0}}
+@keyframes sw-auf{0%,86%{opacity:0}86.1%,100%{opacity:1}}
+@keyframes sw-wackeln{0%,62%{transform:none}66%{transform:rotate(2.2deg)}71%{transform:rotate(-2deg)}76%{transform:rotate(1.6deg)}81%,100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.sw-blase{transition:none}}
+
+/* ═════════ 4 · Tarife: zwei Eintrittskarten nebeneinander. Antippen wählt, die gewählte Karte hebt sich ab; darunter ein einziger Knopf ═════════ */
+.pr{background:var(--wandweiss);color:var(--tinte)}
+.pr .blatt-in{padding-left:calc(22 * var(--u));padding-right:calc(22 * var(--u))}
+.pr h2{margin-top:calc(24 * var(--u));font:400 calc(40 * var(--u))/1 var(--serif);letter-spacing:-.02em}
+.pr h2 em{display:block;font-style:italic;color:var(--aubergine)}
+.tk-paar{display:grid;grid-template-columns:1fr 1fr;gap:calc(14 * var(--u));margin-top:calc(22 * var(--u))}
+.tk{position:relative;display:block;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  filter:drop-shadow(calc(5 * var(--u)) calc(5 * var(--u)) 0 rgba(60,35,10,.2));transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.tk input{position:absolute;opacity:0;pointer-events:none}
+/* Die Karte: oben Name und Preis, an der Risslinie zwei Kerben, unten die Gesprächszeit */
+.tk-blatt{--riss:calc(166 * var(--u));--kerbe:calc(8 * var(--u));display:flex;flex-direction:column;height:100%;background:var(--papier);color:var(--tinte);
+  -webkit-mask:radial-gradient(circle var(--kerbe) at 0 var(--riss),#0000 97%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle var(--kerbe) at 100% var(--riss),#0000 97%,#000) 100% 0/51% 100% no-repeat;
+  mask:radial-gradient(circle var(--kerbe) at 0 var(--riss),#0000 97%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle var(--kerbe) at 100% var(--riss),#0000 97%,#000) 100% 0/51% 100% no-repeat;
+  transition:background-color .25s ease,color .25s ease}
+.tk-oben{box-sizing:border-box;height:var(--riss);padding:calc(16 * var(--u)) calc(15 * var(--u)) 0}
+.tk-name{display:flex;align-items:center;gap:calc(8 * var(--u));font:400 calc(31 * var(--u))/1 var(--serif)}
+.tk-name small{padding:.3em .45em .34em;border-radius:.125rem;background:var(--ocker);color:var(--tinte);font:600 calc(10.5 * var(--u))/1 var(--sans);letter-spacing:.06em;text-transform:uppercase}
+.tk-preis{display:block;margin-top:calc(12 * var(--u));font:400 max(.75rem,calc(13 * var(--u)))/1.25 var(--sans)}
+.tk-preis b{display:block;font:400 calc(45 * var(--u))/1 var(--serif);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tk-preis span{opacity:.75}
+.tk-setup{display:block;margin-top:calc(8 * var(--u));font:600 max(.6875rem,calc(12.5 * var(--u)))/1.22 var(--sans)}
+.nw{white-space:nowrap}
+.tk-unten{position:relative;flex:1;padding:calc(14 * var(--u)) calc(15 * var(--u)) calc(15 * var(--u));font:600 max(.75rem,calc(13.5 * var(--u)))/1.25 var(--sans)}
+.tk-unten::before{content:"";position:absolute;left:calc(var(--kerbe) + 4 * var(--u));right:calc(var(--kerbe) + 4 * var(--u));top:-1px;border-top:2px dashed currentColor;opacity:.3}
+.tk-balken{display:flex;gap:calc(4 * var(--u));margin-bottom:calc(8 * var(--u))}
+.tk-balken i{width:calc(18 * var(--u));height:calc(11 * var(--u));background:var(--ocker)}
+.tk-balken i.aus{background:none;box-shadow:0 0 0 1px currentColor inset;opacity:.4}
+/* gewählt: Die Karte ist aubergine, hebt sich leicht schräg ab und trägt ein Siegel mit Haken */
+.tk input:checked+.tk-blatt{background:var(--aubergine);color:var(--wandweiss)}
+.tk input:checked+.tk-blatt .tk-setup{color:#f0c878}
+.tk:has(input:checked){transform:translateY(calc(-4 * var(--u))) rotate(-1.2deg);filter:drop-shadow(calc(7 * var(--u)) calc(8 * var(--u)) 0 rgba(60,35,10,.3))}
+.tk-pro:has(input:checked){transform:translateY(calc(-4 * var(--u))) rotate(1.2deg)}
+.tk:has(input:focus-visible){outline:2px solid var(--ocker);outline-offset:calc(5 * var(--u))}
+.tk-siegel{position:absolute;right:calc(-7 * var(--u));top:calc(-9 * var(--u));width:calc(30 * var(--u));height:calc(30 * var(--u));border-radius:50%;
+  background:var(--ocker) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.6l4.1 4.1L18.2 8' fill='none' stroke='%231e1b17' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/78% no-repeat;
+  transform:scale(0) rotate(-40deg);transition:transform .32s cubic-bezier(.3,1.5,.5,1)}
+.tk input:checked~.tk-siegel{transform:none}
+/* Der Satz zur gewählten Karte, darunter was beide können */
+.pr-satz{margin-top:calc(18 * var(--u));min-height:2.28em;font:italic 400 calc(22 * var(--u))/1.14 var(--serif);color:var(--aubergine);text-wrap:balance}
+.pr-beide{margin-top:calc(16 * var(--u))}
+.pr-beide h3{font:600 max(.6875rem,calc(12.5 * var(--u)))/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--leise)}
+.pr-beide ul{list-style:none;display:grid;gap:calc(7 * var(--u));margin-top:calc(11 * var(--u));font-size:max(.8125rem,calc(15 * var(--u)));line-height:1.3}
+.pr-beide li{display:flex;gap:calc(10 * var(--u));align-items:baseline}
+.pr-beide li::before{content:"";flex:none;width:.5em;height:.5em;border-radius:50%;background:var(--ocker);transform:translateY(-1px)}
+.pr-fuss{margin-top:auto;padding-top:calc(16 * var(--u))}
+.k-dunkel{--k-flaeche:var(--aubergine);--k-text:var(--wandweiss);--k-schatten:rgba(60,35,10,.32)}
+.k-dunkel .vb-logos .lk{box-shadow:0 0 0 .125rem var(--aubergine)}
+.pr-knopf{display:flex;width:100%;min-height:calc(58 * var(--u));font-size:max(.9375rem,calc(17 * var(--u)))}
+.pr-sub{margin-top:calc(13 * var(--u));font-size:max(.75rem,calc(13.5 * var(--u)));line-height:1.3;color:var(--leise);text-align:center}
+@media (prefers-reduced-motion:reduce){.tk,.tk-blatt,.tk-siegel{transition:none}}
+
+/* ═════════ 5 · Wie dein Assistent zum Hörer greift: Überschrift und ein Bild, das die Höhe füllt ═════════
+   Wand und Boden des Bildes sind die des Blatts: Die Wand trägt die Überschrift, der Boden läuft bis zur Unterkante weiter.
+   --ab-h ist die Höhe des Bildes: was unter der Überschrift bleibt, höchstens die volle Breite, mindestens so groß, dass seine Schrift lesbar bleibt. */
+.ab{--ab-kopf:calc(96 * var(--u));--ab-h:max(calc(120 * var(--bw)),min(calc(100 * var(--bh) - var(--ab-kopf)),calc(100 * var(--bw) * 732 / 360)));
+  --ab-boden:calc(var(--un) + var(--voll) - 100 * var(--bh) + var(--ab-h) * .0574);   /* Oberkante des Bodens im Bild, von der Unterkante des Blatts gemessen */
+  background:linear-gradient(to top,#0000 calc(var(--ab-boden) - var(--ab-h) * .0027),rgba(227,185,106,.45) calc(var(--ab-boden) - var(--ab-h) * .0027) var(--ab-boden),#0000 var(--ab-boden)),
+    linear-gradient(to top,var(--aubergine-tief) var(--ab-boden),var(--aubergine) 0);color:var(--wandweiss)}
+.ab h2{box-sizing:border-box;flex:none;height:var(--ab-kopf);margin:0 calc(22 * var(--u));padding-top:calc(20 * var(--u));font:400 calc(33 * var(--u))/1.02 var(--serif);letter-spacing:-.02em}
+.ab h2 em{display:block;font-style:italic;color:#e3b96a}
+.ab-szene{position:relative;flex:none;height:var(--ab-h);aspect-ratio:360/732;margin:auto auto 0;container-type:inline-size;overflow:hidden}
+.ab-caesar,.ab-marcus{position:absolute;max-width:none;object-fit:contain}
+.ab-caesar{right:3%;top:.55%;width:31.1%;height:18.7%;scale:-1 1;filter:drop-shadow(-1.9cqw 1.9cqw 0 rgba(0,0,0,.3))}   /* Caesar steht rechts und blickt auf seinen Satz */
+.ab-marcus{left:58.4%;top:70.11%;width:34.75%;height:20.94%;transform:scaleX(-1)}
+.ab-logos{position:absolute;left:12.78%;top:18.37%}
+.ab-logos .lk{width:6.67cqw;height:6.67cqw;border-radius:1.9cqw;margin-right:-1.7cqw;box-shadow:0 0 0 .5cqw #fbf6ea}
+.ab-l{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.ab-c-kopf{font:600 15px var(--sans);fill:#1e1b17}
+.ab-c-du{font:400 15px var(--sans);fill:#efe7d8}
+.ab-c-hermes{font:400 22px var(--serif);fill:#1e1b17}
+.ab-c-mono{font:500 15px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#76592f}
+.ab-c-ki{font:400 15px var(--sans);fill:#1e1b17}
+.ab-schild{font:700 15px var(--sans);letter-spacing:.16em;text-transform:uppercase;fill:#8f3a2c}
+.ab-b-text{font:400 21px var(--serif);fill:#1e1b17}
+.ab-zeilen text{font:400 25px var(--serif);fill:#efe7d8}
+.ab-zeilen tspan{fill:#e3b96a;font-style:italic}
+.ab-z2 text{font-size:21px}.ab-z3 text{font-size:22px}
+.ab-schnur{fill:none;stroke:#e3b96a;stroke-linecap:round;stroke-linejoin:round}
+.ab-c1{stroke-width:4.5}.ab-c2{stroke-width:2.4}
+.ab-zettel{opacity:0;pointer-events:none}.ab-zh{opacity:0}
+.ab-wartekreis{display:none}
+/* Ein einziger Auftritt beim Hereinscrollen: Satz, Auftrag, der Zettel wandert zu Hermes, Anruf, Zusage, der Zettel kommt abgehakt zurück. Danach steht alles still. */
+.ab-s1,.ab-s2,.ab-s5,.ab-s6,.ab-c1,.ab-c2,.ab-zb,.ab-zc{transition:opacity .5s ease}
+.ab-wartet .ab-s1,.ab-wartet .ab-s2,.ab-wartet .ab-s5,.ab-wartet .ab-s6,.ab-wartet .ab-c1,.ab-wartet .ab-c2,.ab-wartet .ab-zb,.ab-wartet .ab-zc,.ab-wartet .ab-klingel{opacity:0}
+.ab-wartet .ab-wartekreis{display:block;transform-box:fill-box;transform-origin:50% 50%;animation:ab-dreh 1.6s linear infinite}
+@keyframes ab-dreh{to{transform:rotate(360deg)}}
+.ab-da .ab-s1{opacity:1;transition-delay:.2s}
+.ab-da .ab-s2{opacity:1;transition-delay:.9s}
+.ab-da .ab-c1{opacity:1;transition-delay:1.3s}
+.ab-da .ab-zb{opacity:1;transition-delay:2.6s;transition-duration:.2s}
+.ab-da .ab-c2{opacity:1;transition-delay:3s}
+.ab-da .ab-klingel{opacity:1;animation:ab-klingeln .22s linear 3.5s 6 alternate}
+@keyframes ab-klingeln{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+.ab-da .ab-s5{opacity:1;transition-delay:4.5s}
+.ab-da .ab-zc{opacity:1;transition-delay:5.1s}
+.ab-da .ab-s2 .ab-s6,.ab-da .ab-s6{opacity:0;transition-delay:0s}
+.ab-fertig .ab-s2 .ab-s6,.ab-fertig .ab-s6{opacity:1}
+.ab-fertig .ab-wartekreis{display:none}
+
+.ab-fragen summary:focus-visible{outline:2px solid var(--aubergine);outline-offset:2px}
+
+/* ═════════ 6 · Fragen: fünf Zeilen, jeweils eine Antwort offen ═════════ */
+.fr{background:var(--wandweiss);color:var(--tinte)}
+.fr .blatt-in{padding-left:calc(22 * var(--u));padding-right:calc(22 * var(--u))}
+.fr h2{margin-top:calc(24 * var(--u));font:400 calc(40 * var(--u))/1 var(--serif);letter-spacing:-.02em}
+.fr h2 em{display:block;font-style:italic;color:var(--aubergine)}
+.ab-fragen{margin:calc(18 * var(--u)) 0 0;border-bottom:1px solid rgba(30,27,23,.22)}
+.ab-fragen details{border-top:1px solid rgba(30,27,23,.22)}
+.ab-fragen summary{position:relative;display:flex;align-items:center;min-height:calc(58 * var(--u));padding:calc(13 * var(--u)) 44px calc(14 * var(--u)) 0;font:400 calc(21.5 * var(--u))/1.16 var(--serif);color:var(--tinte);cursor:pointer;list-style:none;text-wrap:balance;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ab-fragen summary::-webkit-details-marker{display:none}
+.ab-fragen summary::before,.ab-fragen summary::after{content:"";position:absolute;right:8px;top:50%;width:16px;height:1.5px;background:var(--aubergine);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.ab-fragen summary::after{transform:rotate(90deg)}
+.ab-fragen details[open] summary::after{transform:rotate(0)}
+.ab-aw p{margin:-2px 0 0;padding:0 8px calc(20 * var(--u)) 0;font-size:max(.8125rem,calc(16.5 * var(--u)));line-height:1.48;color:var(--text);text-wrap:pretty}
+.ab-fragen details[open] .ab-aw{animation:ab-auf .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes ab-auf{from{opacity:0;transform:translateY(-8px)}}
+.fr-mehr{margin-top:auto;padding-top:calc(18 * var(--u));font-size:max(.8125rem,calc(15.5 * var(--u)));line-height:1.4;color:var(--leise)}
+.fr-mehr a{color:var(--tinte);font-weight:600;text-decoration-thickness:1px;text-underline-offset:.2em}
+
+/* Ablaufszene: das Chatfenster wächst mit seinem Inhalt */
+.ab-fm{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(1.68)}
+.ab-fk{transform:translateY(220px)}
+.ab-fm,.ab-fk,.ab-z2{transition:transform .6s cubic-bezier(.3,.7,.2,1)}
+.ab-wartet .ab-s1{opacity:1}
+.ab-wartet .ab-fm{transform:scaleY(.4)}.ab-wartet .ab-fk{transform:translateY(92px)}.ab-wartet .ab-z2{transform:translateY(-128px)}
+.ab-wartet.ab-da .ab-fm{transform:scaleY(1);transition-delay:.7s}.ab-wartet.ab-da .ab-fk{transform:translateY(152px);transition-delay:.7s}.ab-wartet.ab-da .ab-z2{transform:translateY(-68px);transition-delay:.7s}
+.ab-wartet.ab-da.ab-fertig .ab-fm{transform:scaleY(1.68);transition-delay:0s}.ab-wartet.ab-da.ab-fertig .ab-fk{transform:translateY(220px);transition-delay:0s}.ab-wartet.ab-da.ab-fertig .ab-z2{transform:none;transition-delay:0s}
+.ab-fertig .ab-s6{transition-delay:.3s}
+@media (prefers-reduced-motion:reduce){.ab-fm,.ab-fk,.ab-z2{transition:none}}
+
+/* ═════════ 7 · Schluss und Fuß: ein Blatt. Oben die Wand mit dem Knopf, unten der Fuß, der bis zur Unterkante reicht ═════════ */
+.sl{background:linear-gradient(to top,#15130f calc(var(--un) + 1px),var(--aubergine) 0);color:var(--wandweiss);isolation:isolate}
+.sl::before{content:"";position:absolute;inset:0;background:var(--korn);mix-blend-mode:multiply;opacity:.5;z-index:-1;pointer-events:none}
+.sl .blatt-in{padding-bottom:0}
+.sl-kern{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:calc(18 * var(--u)) calc(22 * var(--u))}
+.sl-fluegel{width:calc(74 * var(--u));height:auto;margin:0 0 calc(12 * var(--u)) calc(-5 * var(--u));transform:rotate(-6deg);filter:drop-shadow(calc(8 * var(--u)) calc(8 * var(--u)) 0 rgba(0,0,0,.22))}
+.sl h2{font:400 calc(52 * var(--u))/.98 var(--serif);letter-spacing:-.02em;text-wrap:balance}
+.sl h2 em{display:block;font-style:italic;color:#f2a688}
+.sl-knopf{margin-top:calc(22 * var(--u))}
+.sl-mit{margin-top:calc(18 * var(--u));font-size:max(.8125rem,calc(15.5 * var(--u)));line-height:1.42;color:#e2d2c6;text-wrap:pretty}
+.sl-note{margin-top:calc(6 * var(--u));font-size:max(.75rem,calc(14.5 * var(--u)));line-height:1.4;color:#cdb6a8}
+.fu{flex:none;background:#15130f;color:#b9af9f;padding:calc(12 * var(--u)) calc(22 * var(--u)) calc(14 * var(--u) + var(--voll) - 100 * var(--bh))}
+.fu nav{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;column-gap:calc(12 * var(--u))}
+.fu nav a{display:flex;align-items:center;min-height:calc(40 * var(--u));font:500 max(.8125rem,calc(15 * var(--u)))/1.2 var(--sans);color:#d6ccbd;text-decoration:none}
+.fu a:focus-visible{outline:2px solid var(--ocker);outline-offset:2px}
+/* Kündigen und Widerrufen: zwei eigene, umrandete Verweise unter den übrigen. Immer sichtbar, ohne Anmeldung erreichbar */
+.fu-recht{display:grid;grid-template-columns:1fr 1fr;gap:calc(10 * var(--u));margin-top:calc(10 * var(--u))}
+.fu-recht a{display:flex;align-items:center;justify-content:center;min-height:calc(50 * var(--u));padding:calc(4 * var(--u)) calc(8 * var(--u));border-radius:.125rem;font:500 max(.8125rem,calc(14.5 * var(--u)))/1.2 var(--sans);color:#f2ece3;text-align:center;text-wrap:balance;text-decoration:none;box-shadow:0 0 0 1px rgba(242,236,227,.38) inset}
+.fu-recht a:active{background:rgba(242,236,227,.1)}
+.fu-marke{margin-top:calc(14 * var(--u));font:400 calc(23 * var(--u))/1 var(--serif);color:#f2ece3}
+.fu-marke small{margin-left:.5rem;font:500 max(.5625rem,calc(10.5 * var(--u)))/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#b9af9f}
+@media (prefers-reduced-motion:reduce){.ab-s1,.ab-s2,.ab-s5,.ab-s6,.ab-c1,.ab-c2,.ab-zb,.ab-zc,.ab-fragen summary::before,.ab-fragen summary::after{transition:none}.ab-fragen details[open] .ab-aw{animation:none}}

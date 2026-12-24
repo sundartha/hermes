@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4b1e29">
+<title>Hermes · Bezahlen</title>
+<link rel="stylesheet" href="schriften.css">
+<link rel="stylesheet" href="bezahlen.css">
+</head>
+<body data-stand="neu">
+<div class="streifen"></div>
+<main class="kasse">
+
+  <!-- ───────── Der Saal mit der Bestellung (am Rechner links, am Handy oben) ───────── -->
+  <section class="saal wand" aria-label="Deine Bestellung">
+    <div class="kopf">
+      <a class="marke" href="index.html"><span class="marke-platz" id="nest"><img src="assets/fluegel.png" alt=""></span><span>Hermes <small>von Sundartha</small></span></a>
+      <a class="zurueck zurueck-oben" data-nur="neu" href="index.html#preise">Zurück zu den Preisen</a><a class="zurueck zurueck-oben" data-nur="laeuft" href="dashboard.html">Zurück zur Übersicht</a>
+    </div>
+
+    <!-- Die Bestellung im Stil der Hermes-Widgets (helles Thema „Stein“) -->
+    <article class="w" id="bestellung">
+      <div class="szene" aria-hidden="true"><span class="glow ga"></span><span class="glow gb"></span><span class="glow gc"></span></div>
+      <header class="w-kopf">
+        <h1>Hermes <em id="tName">Pro</em></h1>
+        <div class="w-wahl" id="tWahl" data-nur="neu" role="tablist" aria-label="Tarif">
+          <button type="button" role="tab" data-tarif="starter" aria-selected="false">Starter</button>
+          <button type="button" role="tab" data-tarif="pro" aria-selected="true">Pro</button>
+        </div>
+      </header>
+      <p class="w-menge"><span id="tBalken"><i></i><i></i><i></i><i></i></span><b id="tMenge" data-nur="neu">4× so viel Gesprächszeit</b><span class="w-marke" id="tMarke" data-nur="laeuft">aktiv</span></p>
+      <dl class="w-zeilen">
+        <div><dt>Jeden Monat</dt><dd id="tPreis">9,99 €</dd></div>
+        <div data-nur="neu"><dt>Setup-Gebühr, einmalig</dt><dd>2,00 €</dd></div>
+        <div data-nur="laeuft"><dt>Gesprächszeit<span class="w-stand"><i style="width:82%"></i></span></dt><dd>82 %</dd></div>
+        <div class="w-heute"><dt id="tHeuteText">Heute</dt><dd id="tHeute">11,99 €</dd></div>
+      </dl>
+      <span class="rim" aria-hidden="true"></span>
+    </article>
+  </section>
+
+  <!-- ───────── Bezahlen oder Abo verwalten (am Rechner rechts, am Handy in der Mitte) ───────── -->
+  <section class="zahlen wand">
+    <a class="zurueck zurueck-seite" data-nur="neu" href="index.html#preise">Zurück zu den Preisen</a><a class="zurueck zurueck-seite" data-nur="laeuft" href="dashboard.html">Zurück zur Übersicht</a>
+    <form class="z-form" id="zForm" data-nur="neu" novalidate>
+      <h2>Womit möchtest du zahlen?</h2>
+
+      <!-- Dieser Block kommt im Betrieb als Ganzes von Stripe (Payment Element). Hier nur nachgestellt. -->
+      <div class="z-karte" id="kartenblock">
+        <div class="z-arten" role="tablist" aria-label="Zahlungsart">
+          <button type="button" role="tab" aria-selected="true">Karte</button>
+          <button type="button" role="tab" aria-selected="false">PayPal</button>
+          <button type="button" role="tab" aria-selected="false">Klarna</button>
+        </div>
+        <label class="feld breit"><span>Kartennummer</span><input inputmode="numeric" placeholder="1234 1234 1234 1234"></label>
+        <label class="feld"><span>Gültig bis</span><input inputmode="numeric" placeholder="MM / JJ"></label>
+        <label class="feld"><span>Prüfziffer</span><input inputmode="numeric" placeholder="CVC"></label>
+      </div>
+
+      <div class="z-zwei">
+        <label class="feld"><span>Name</span><input id="fName" autocomplete="name" value="Gaius Julius Caesar"></label>
+        <label class="feld"><span>Land</span><select id="fLand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option></select></label>
+      </div>
+
+      <div class="z-recht">
+        <p class="z-kurz"><b id="rTarif">Hermes Pro</b> für <b id="rPreis">9,99 €</b> im Monat, dazu heute einmalig <b>2,00 €</b> Setup-Gebühr. Heute <b id="rHeute">11,99 €</b>, inklusive Mehrwertsteuer. Das Abo verlängert sich jeden Monat und ist monatlich kündbar.</p>
+        <label class="z-haken"><input type="checkbox" id="fAgb"><span>Ich stimme den <a href="agb.html">AGB</a> zu. Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei Widerruf einen anteiligen Wertersatz für die bis dahin erbrachte Leistung zahle und mein Widerrufsrecht bei vollständiger Erfüllung erlischt.</span></label>
+        <p class="z-fehler" id="zFehler" role="alert" hidden>Bitte setz den Haken, dann geht es weiter.</p>
+      </div>
+
+      <button class="k k-kauf" type="submit">Zahlungspflichtig abonnieren</button>
+    </form>
+
+    <!-- Derselbe Platz, wenn schon ein Abo läuft -->
+    <div class="z-form z-abo" data-nur="laeuft">
+      <h2>Dein Abo.</h2>
+
+      <!-- Starter läuft: Angebot, zu Pro zu wechseln -->
+      <section class="a-kasten" data-nur="abo">
+        <div class="a-kopf"><h3>Hermes Pro</h3><p><span class="a-balken"><i></i><i></i><i></i><i></i></span>4× so viel Gesprächszeit</p><b>9,99 € <small>im Monat</small></b></div>
+        <p class="a-text">Der Wechsel gilt sofort. Heute zahlst du nur den Unterschied für den Rest des Monats: <b>3,55 €</b>, inklusive Mehrwertsteuer, von deiner Visa •••• 4242. Ab dem 14. Januar 9,99 € im Monat, monatlich kündbar.</p>
+        <button class="k k-kauf" type="button">Jetzt für 3,55 € zu Pro wechseln</button>
+      </section>
+
+      <!-- Kündigung vorgemerkt -->
+      <section class="a-kasten" data-nur="gekuendigt">
+        <h3>Endet am 14. Januar.</h3>
+        <p class="a-text">Bis dahin läuft alles weiter wie bisher. Danach wird nichts mehr abgebucht.</p>
+        <button class="k k-kauf" type="button">Kündigung zurücknehmen</button>
+      </section>
+
+      <!-- Zahlung offen -->
+      <section class="a-kasten a-offen" data-nur="offen">
+        <h3>Die letzte Zahlung hat nicht geklappt.</h3>
+        <p class="a-text"><b>4,99 €</b> vom 14. Dezember ließen sich nicht von deiner Visa •••• 4242 abbuchen.</p>
+        <div class="a-knoepfe"><button class="k k-kauf" type="button" data-stueck="karte">Zahlungsmittel ändern</button><button class="k-klein" type="button">Noch einmal versuchen</button></div>
+      </section>
+
+      <dl class="a-liste">
+        <div data-nur="pro"><dt>Tarif</dt><dd>Starter kostet 4,99 € im Monat und gilt ab dem 14. Januar.</dd><dd class="a-tun"><button type="button" class="k-klein">Zu Starter wechseln</button></dd></div>
+        <div><dt>Zahlungsmittel</dt><dd>Visa •••• 4242</dd><dd class="a-tun"><button type="button" class="k-klein" data-stueck="karte">Ändern</button></dd></div>
+        <div><dt>Rechnungen</dt><dd class="a-rechn"><span>14. Dezember 2026</span><span class="a-betrag">4,99 €</span><a href="#" data-nur="abo pro gekuendigt" data-stueck="rolle">PDF</a><em data-nur="offen">offen</em><span>14. November 2026</span><span class="a-betrag">6,99 €</span><a href="#" data-stueck="rolle">PDF</a></dd></div>
+        <div data-nur="abo pro offen"><dt>Kündigen</dt><dd>Zum Ende des bezahlten Monats.</dd><dd class="a-tun"><a class="k-klein" href="kuendigen.html">Verträge hier kündigen</a></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ───────── Ausstellungsstück: König Midas und das, was er nur kurz anfassen wollte (am Rechner unten links, am Handy ganz unten) ───────── -->
+  <section class="schau wand" aria-label="Ausstellungsstück">
+    <figure class="exponat" id="exponat" role="img" aria-label="Marmorbüste von König Midas mit Krone. Er schaut auf einen Telefonhörer aus Gold, der auf einer Säule liegt."></figure>
+    <div class="anruf" id="anruf" aria-live="polite" hidden><span class="wer" id="aWer"></span><p id="aSatz"></p></div>
+    <p class="etikett" id="etikett"><b>HÖRER, VERGOLDET</b>Leihgabe von König Midas.<br>Er wollte nur kurz rangehen.</p>
+    <div class="sockelband" aria-hidden="true"></div>
+  </section>
+</main>
+
+<script src="reel-farben.js"></script>
+<script src="reel-parts.js"></script>
+<script src="midas.js"></script>
+<script src="bezahlen.js"></script>
+</body>
+</html>
