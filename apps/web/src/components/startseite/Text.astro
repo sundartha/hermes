@@ -1,0 +1,14 @@
+---
+// Ein Text aus dem Wörterbuch, englisch ausgeliefert, auch wenn er aus Teilen besteht (<em>, <small> ...).
+// data-i18n lässt ihn über denselben Sprachweg (lib/i18n.js) umschalten.
+import { t } from "../../lib/i18n.js";
+
+const { k, as: Element = "span", ...attributes } = Astro.props;
+const parts = [t(k, "en")].flat();
+---
+
+<Element {...attributes} data-i18n={k}>{parts.map((part) => {
+  if (typeof part === "string") return part;
+  const Part = part.tag;
+  return <Part class={part.className} href={part.href}>{part.text}</Part>;
+})}</Element>

@@ -1,0 +1,66 @@
+/* Knopf der neuen Startseite, für beide Fassungen (vorlage/handy/start.css). */
+.k {
+  --k-flaeche: var(--wandweiss);
+  --k-text: var(--tinte);
+  --k-schatten: rgba(0, 0, 0, 0.42);
+  --k-tief: 0.25rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0 1.5rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0.125rem;
+  cursor: pointer;
+  background: var(--k-flaeche);
+  color: var(--k-text);
+  font: 600 1rem/1 var(--sans);
+  letter-spacing: 0.005em;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: var(--k-tief) var(--k-tief) 0 var(--k-schatten);
+  transform: translate(0, 0);
+  transition:
+    transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.k::after {
+  content: "";
+  position: absolute;
+  inset: -0.3125rem;
+}
+
+.k:active {
+  transform: translate(var(--k-tief), var(--k-tief));
+  box-shadow: 0 0 0 var(--k-schatten);
+  transition-duration: 0.07s;
+}
+
+.k:focus {
+  outline: 0;
+}
+
+.k:focus-visible {
+  outline: 0.125rem solid var(--ocker);
+  outline-offset: 0.1875rem;
+}
+
+.k-dunkel {
+  --k-flaeche: var(--aubergine);
+  --k-text: var(--wandweiss);
+  --k-schatten: rgba(60, 35, 10, 0.32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k {
+    transition: none;
+  }
+}

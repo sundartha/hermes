@@ -17,7 +17,8 @@ import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
 
 // noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
-const { title, titleKey, description, descriptionKey, noindex = true } = Astro.props;
+// randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
+const { title, titleKey, description, descriptionKey, noindex = true, randlos = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const CONTACT = "kontakt@sundartha.com";
 const legalHrefs = (language) =>
@@ -57,7 +58,7 @@ const legal = [
       <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
     </header>
 
-    <main id="main" class="seite" tabindex="-1">
+    <main id="main" class={randlos ? "randlos" : "seite"} tabindex="-1">
       <slot />
     </main>
 

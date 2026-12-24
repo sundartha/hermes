@@ -1,0 +1,63 @@
+---
+// Tarife der Handy-Fassung: zwei Karten zum Wählen, darunter Satz und Knopf zur gewählten Karte.
+// Welches Paar zu sehen ist, entscheidet allein CSS (:has), deshalb geht die Wahl auch ohne JavaScript.
+import Text from "../Text.astro";
+import { t } from "../../../lib/i18n.js";
+import { PLAN_CATALOG } from "../../../lib/plans.js";
+import { planCheckoutUrl } from "../../../lib/routes.js";
+import "../../../styles/startseite/knoepfe.css";
+import "../../../styles/startseite/handy/tarife.css";
+
+const keys = { starter: "starter", business: "pro" };
+const smallest = Math.min(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
+const largest = Math.max(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
+// Der Balken zeigt die Gesprächszeit im Verhältnis zum kleinsten Tarif.
+const bars = Array.from({ length: largest / smallest });
+---
+
+<section class="pr blatt" id="preise" data-anker="preise">
+  <div class="blatt-in">
+    <Text as="h2" k="tarif.titel" />
+    <div class="tk-paar" role="radiogroup" aria-label={t("tarif.wahlAria", "en")} data-i18n-attr="aria-label:tarif.wahlAria">
+      {PLAN_CATALOG.map((plan) => (
+        <label class:list={["tk", plan.featured && "tk-pro"]}>
+          <input type="radio" name="handy-tarif" value={plan.slug} checked={plan.featured} />
+          <span class="tk-blatt">
+            <span class="tk-oben">
+              {plan.featured
+                ? <Text class="tk-name" k="tarif.proName" />
+                : <span class="tk-name">{plan.name}</span>}
+              <span class="tk-preis">
+                <Text as="b" k={`tarif.${keys[plan.slug]}Preis`} />
+                <Text k="tarif.imMonat" />
+              </span>
+              <Text as="strong" class="tk-setup" k="tarif.setup" />
+            </span>
+            <span class="tk-unten">
+              <span class="tk-balken" aria-hidden="true">
+                {bars.map((_, index) => <i class={index < plan.includedMinutes / smallest ? undefined : "aus"} />)}
+              </span>
+              <Text k={`tarif.${keys[plan.slug]}Menge`} />
+            </span>
+          </span>
+          <span class="tk-siegel" aria-hidden="true"></span>
+        </label>
+      ))}
+    </div>
+    <div class="pr-satz" aria-live="polite">
+      {PLAN_CATALOG.map((plan) => <Text as="p" data-tarif={plan.slug} k={`tarif.${keys[plan.slug]}Satz`} />)}
+    </div>
+    <div class="pr-beide">
+      <Text as="h3" k="tarif.beide" />
+      <ul>
+        {[1, 2, 3, 4].map((number) => <Text as="li" k={`tarif.punkt${number}`} />)}
+      </ul>
+    </div>
+    <div class="pr-fuss">
+      {PLAN_CATALOG.map((plan) => (
+        <Text as="a" class="k k-dunkel pr-knopf" data-tarif={plan.slug} href={planCheckoutUrl(plan.slug)} k={`tarif.${keys[plan.slug]}Knopf`} />
+      ))}
+      <Text as="p" class="pr-sub" k="tarif.mwst" />
+    </div>
+  </div>
+</section>

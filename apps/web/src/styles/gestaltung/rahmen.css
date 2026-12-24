@@ -85,8 +85,12 @@ body.neu {
   opacity: 0.6;
 }
 
-.seite {
+.seite,
+.randlos {
   flex: 1 0 auto;
+}
+
+.seite {
   background: var(--papier);
   color: var(--text);
   padding: 3rem max(1.5rem, env(safe-area-inset-left)) 4rem;
