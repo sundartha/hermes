@@ -153,7 +153,7 @@ test("Nutzung direkt: ein neuer Mandant bekommt seine Nutzungszeile erst mit der
   assert.equal(Number(zeilen[0].input_tokens), EINGABE_GROSS + EINGABE_KLEIN);
 });
 
-test("Nutzung direkt: scheitert das Schreiben, wird die verlorene Buchung mit Mandant gemeldet, die Buchung wirft nicht, und die naechste Buchung zaehlt", async (t) => {
+test("Nutzung direkt: scheitert das Schreiben, lehnt der Speicher die Buchung ab, meldet selbst nichts, und die naechste Buchung zaehlt", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, runner } = await makePgTestStore();
@@ -161,15 +161,15 @@ test("Nutzung direkt: scheitert das Schreiben, wird die verlorene Buchung mit Ma
   const a = await zweiteInstanz(laeufer);
 
   lage.verbleibend = 1;
-  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  await assert.rejects(a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES), "der Speicher lehnt die gescheiterte Buchung ab, der Ausloeser protokolliert");
   assert.equal(Number((await zeile(db))?.input_tokens ?? 0), 0);
-  assert.ok(meldungen.some((meldung) => meldung.startsWith(BUCHUNG_VERLOREN)), `Meldung fehlt: ${JSON.stringify(meldungen)}`);
+  assert.deepEqual(meldungen.filter((meldung) => meldung.startsWith(BUCHUNG_VERLOREN)), [], "den Verlust protokolliert der Ausloeser, nicht der Speicher");
 
   await a.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
   assert.equal(Number((await zeile(db)).input_tokens), EINGABE_KLEIN);
 });
 
-test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wird die verlorene Buchung mit Mandant gemeldet und die Buchung wirft nicht", async (t) => {
+test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, lehnt der Speicher die Buchung ab und meldet selbst nichts", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, runner } = await makePgTestStore();
@@ -185,9 +185,9 @@ test("Nutzung direkt: ist die Datenbank fuer das Schreiben nicht erreichbar, wir
   });
 
   verbleibend = 1;
-  await a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
+  await assert.rejects(a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES), /Leitung weg/);
 
-  assert.ok(meldungen.some((meldung) => meldung.startsWith(BUCHUNG_VERLOREN)), `Meldung fehlt: ${JSON.stringify(meldungen)}`);
+  assert.deepEqual(meldungen.filter((meldung) => meldung.startsWith(BUCHUNG_VERLOREN)), [], "den Verlust protokolliert der Ausloeser, nicht der Speicher");
   await a.trackUsage(BOOTSTRAP_TENANT_ID, KLEIN, PRICES);
   assert.equal(Number((await zeile(db)).input_tokens), EINGABE_KLEIN);
 });
