@@ -50,9 +50,9 @@ export function starteAnbieter() {
 
 export const wartenAuf = (quellen) => (t, bedingung) => warteBis(t, { quellen }, bedingung);
 
-export function ereignis(signer, srv, { callId, art: eventType, kennung }) {
+export function ereignis(signer, srv, { callId, art: eventType, kennung, leitung = CALLEE_BEIN }) {
   const rumpf = JSON.stringify({
-    data: { id: `evt-${eventType}-${callId}-${kennung}`, event_type: eventType, payload: { call_control_id: CALLEE_BEIN, status: "ok" } },
+    data: { id: `evt-${eventType}-${callId}-${kennung}`, event_type: eventType, payload: { call_control_id: leitung, status: "ok" } },
   });
   const zeitstempel = String(nowSeconds());
   return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
