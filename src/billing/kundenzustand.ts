@@ -41,6 +41,7 @@ const STRIPE_ABO = z
     ended_at: ZEITPUNKT,
     canceled_at: ZEITPUNKT,
     created: ZEITPUNKT,
+    start_date: ZEITPUNKT,
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
   })
@@ -57,6 +58,7 @@ export interface Kundenzustand {
   currentPeriodEnd: number | null;
   endetAm: number | null;
   kuendigungVorgemerkt: boolean;
+  abgeschlossenAm: number | null;
   sprache: "de" | "en";
   paymentMethodId: string | null;
   paymentMethodType: string | null;
@@ -77,6 +79,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   currentPeriodEnd: null,
   endetAm: null,
   kuendigungVorgemerkt: false,
+  abgeschlossenAm: null,
   sprache: "en",
   paymentMethodId: null,
   paymentMethodType: null,
@@ -120,6 +123,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),
     kuendigungVorgemerkt: abo.cancel_at_period_end === true || typeof abo.cancel_at === "number",
+    abgeschlossenAm: abo.start_date ?? abo.created ?? null,
     sprache: spracheDesAbos(abo),
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
