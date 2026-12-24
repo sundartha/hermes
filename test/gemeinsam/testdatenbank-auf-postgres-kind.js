@@ -1,6 +1,6 @@
 import { mock } from "node:test";
 
-import { aufraeumenVormerken, neuePglite, pgliteSocketServer, vorlage } from "../pglite-helfer.js";
+import { aufraeumenVormerken, datenbankAdresse, neuePglite, pgliteSocketServer, vorlage } from "../pglite-helfer.js";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 
@@ -233,6 +233,11 @@ const AUFTRAEGE = {
   async abgelehnt({ befehl }) {
     const db = offene.at(-1);
     return [await meldungVon(() => db.exec(befehl)), await meldungVon(() => db.transaction((transaktion) => transaktion.query(befehl)))];
+  },
+  async adresseFuerAndereProzesse() {
+    const { adresse, schliessen } = await datenbankAdresse(offene.at(-1));
+    await schliessen();
+    return adresse;
   },
   async ohnePostgres() {
     const db = offene.at(-1);
