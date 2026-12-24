@@ -8,6 +8,7 @@ import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
 import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
+import { ohneGrenzwerte } from "../gemeinsam/statusroute-hilfe.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
@@ -194,6 +195,7 @@ const ROUTE_FINGERPRINT = [
   "POST /api/self-service/private-number",
   "POST /api/self-service/settings",
   "POST /api/widerruf",
+  "POST /api/widerruf/rueckgaengig",
   "POST /auth/logout",
   "POST /intern/anrufpause",
   "POST /intern/probe/mcp",
@@ -394,7 +396,7 @@ test("Routen-Inventar: die echte App gibt /intern/status Konfiguration und Speic
   assert.equal(ohneSchluessel.status, HTTP_UNAUTHORIZED);
   assert.deepEqual(await ohneSchluessel.json(), { error: "unauthorized" });
   assert.equal(mitSchluessel.status, HTTP_OK);
-  assert.deepEqual(await mitSchluessel.json(), {
+  assert.deepEqual(ohneGrenzwerte(await mitSchluessel.json()), {
     datenbank: true,
     flush: true,
     commit: config.server.deployedCommit,

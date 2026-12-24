@@ -7,6 +7,7 @@ import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
 import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { AUSGEHEND_JE_KUNDE } from "../store.js";
 
 export const ANRUFE_KOPF = "x-hermes-anrufe";
 const STATUS_TOKEN_MIN_LENGTH = 32;
@@ -52,6 +53,26 @@ async function anrufLage(config) {
   return attrappe ? "attrappe" : "echt";
 }
 
+async function wirksameGrenzen({ safety, billing, store: anbieterPlaetze, auth }) {
+  const { fristenEinstellungen } = await import("../config.ts");
+  return {
+    MAX_CALLS_PER_HOUR: safety.maxCallsPerHour,
+    PER_TARGET_CALL_CAP: safety.perTargetCallCap,
+    PER_TARGET_WINDOW_MS: safety.perTargetWindowMs,
+    AUSGEHEND_JE_KUNDE,
+    MINUTEN_STARTER: billing.minutenJeTarif.starter,
+    MINUTEN_PRO: billing.minutenJeTarif.business,
+    FRISTEN_TAKT_MS: fristenEinstellungen.fristenTaktMs,
+    RATE_LIMIT_PER_MIN: safety.rateLimitPerMin,
+    LOGIN_RATE_LIMIT_PER_MIN: auth.loginRateLimitPerMin,
+    SERVER_INSTANCES: safety.serverInstanzen,
+    ELEVENLABS_PLAETZE: anbieterPlaetze.elevenLabsPlaetze,
+    ELEVENLABS_PLAETZE_RESERVE: anbieterPlaetze.elevenLabsPlaetzeReserve,
+    TELNYX_PLAETZE: anbieterPlaetze.telnyxPlaetze,
+    TELNYX_PLAETZE_RESERVE: anbieterPlaetze.telnyxPlaetzeReserve,
+  };
+}
+
 export function makeInternStatusRoutes({
   config,
   store,
@@ -69,7 +90,8 @@ export function makeInternStatusRoutes({
     const [datenbank, flush] = await innerhalbDerFrist([probeDerDatenbank(), flushAbfrage], datenbankFristMs);
     const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
-    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, ...(await Promise.resolve(fruehwarnung())) };
+    const grenzen = await wirksameGrenzen(config);
+    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, grenzen, ...(await Promise.resolve(fruehwarnung())) };
   }
 
   router.get(STATUS_PATH, begrenzer, (req, res, next) => {

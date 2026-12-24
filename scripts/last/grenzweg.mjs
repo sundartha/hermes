@@ -27,7 +27,7 @@ function versucheGleichzeitig(kunde, zugang, { nummern, melde }) {
   return antworten.map((antwort) => {
     const beleg = ausgangVon(antwort);
     if (beleg.ausgang === "offen" || beleg.grund === "unbekannt") kunde.hilfen.meldeFehler("route_place_call", antwort.fehlertext);
-    melde(beleg);
+    melde({ ...beleg, instanz: antwort.instanz });
     return beleg.anruf;
   });
 }

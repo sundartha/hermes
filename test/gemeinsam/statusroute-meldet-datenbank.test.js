@@ -28,6 +28,7 @@ import {
   FEHLERDETAIL,
   KEIN_ZWISCHENSPEICHER,
   konfiguration,
+  ohneGrenzwerte,
   bearer,
   abrufen,
   abrufeNacheinander,
@@ -91,7 +92,7 @@ async function mitApp(t, aufruf, statusToken = SCHLUESSEL) {
 function pruefeZustand(antwort, status, datenbankAntwortet) {
   assert.equal(antwort.status, status);
   assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER);
-  assert.deepEqual(JSON.parse(antwort.text), {
+  assert.deepEqual(ohneGrenzwerte(JSON.parse(antwort.text)), {
     datenbank: datenbankAntwortet,
     flush: true,
     commit: COMMIT,
