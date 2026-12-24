@@ -39,7 +39,7 @@ async function zeile(db, tenantId, callId) {
   await setzeKontext(db, tenantId);
   const { rows } = await db.query(
     `SELECT summary_sms_sent_at, summary_mail_sent_at, not_placed_mail_sent_at, billed_at, inbox_entry_at,
-            webhook_anchors, estimated_cost_cents, estimated_cost_spend_month_key, estimated_cost_period_key,
+            webhook_anchors, estimated_cost_cents,
             cost_truing_attempts, actual_cost_micro_cents, cost_trued_source, cost_trued_at, el_detector_counts
        FROM call WHERE id = $1`,
     [callId],

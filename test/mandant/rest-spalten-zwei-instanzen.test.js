@@ -11,7 +11,7 @@ import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const SPALTEN_SQL = `SELECT number_provision_skip_reason, number_provision_skip_at, number_release_pending,
-  workos_delete_pending, cancellation_mail_pending, cancellation_mail_received_at FROM tenant WHERE id = $1`;
+  cancellation_mail_pending, cancellation_mail_received_at FROM tenant WHERE id = $1`;
 const GLOBALE_DECKE = "global_cap";
 const EINGANG = "2026-11-18T10:00:00.000Z";
 
@@ -118,15 +118,14 @@ async function letzteFlushs(...speicher) {
   }
 }
 
-test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs beider Instanzen in der Zeile, ein Vermerk zur Login-Löschung nicht", async () => {
+test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  await a.setContractEndCleanupPending(tenant, { numberReleasePending: true, workosDeletePending: true });
+  await a.setContractEndCleanupPending(tenant, { numberReleasePending: true });
   await letzteFlushs(a, b);
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
-  assert.equal(zeile.workos_delete_pending, null, "der Vermerk zur Login-Löschung wird nicht mehr geschrieben");
 });
 
 test("Kriterium 1+2: Kuendigungsmail-Vermerk samt Eingangszeit von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
@@ -179,7 +178,7 @@ test("Kriterium 1+2: der Ueberspringgrund der Plattformgrenze aus dem Webhook-Nu
 test("Kriterium 2: ein letzter Flush der veralteten Instanz setzt vorhandene Vermerke nicht auf NULL oder false zurueck", async () => {
   const { b, tenant } = await zweiInstanzen();
   await gemeinsam.query(
-    `UPDATE tenant SET number_release_pending = true, workos_delete_pending = true, cancellation_mail_pending = true,
+    `UPDATE tenant SET number_release_pending = true, cancellation_mail_pending = true,
        cancellation_mail_received_at = $2, number_provision_skip_reason = 'global_cap', number_provision_skip_at = $2 WHERE id = $1`,
     [tenant, EINGANG],
   );
@@ -188,7 +187,6 @@ test("Kriterium 2: ein letzter Flush der veralteten Instanz setzt vorhandene Ver
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
-  assert.equal(zeile.workos_delete_pending, true);
   assert.equal(zeile.cancellation_mail_pending, true);
   assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
   assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
@@ -251,7 +249,7 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
   const abfragen = [];
   const { a, b, tenant } = await zweiInstanzen(
     (text) => abfragen.push(text),
-    "workos_delete_pending = true, cancellation_mail_received_at = '2026-11-18T10:00:00.000Z'",
+    "number_release_pending = true, cancellation_mail_received_at = '2026-11-18T10:00:00.000Z'",
   );
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   abfragen.length = 0;
@@ -266,7 +264,7 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
   assert.equal(fehlerausgabe.mock.calls.length, 0);
   await letzteFlushs(a);
   const zeile = await gespeichert(tenant);
-  assert.equal(zeile.workos_delete_pending, true);
+  assert.equal(zeile.number_release_pending, true);
   assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
 });
 

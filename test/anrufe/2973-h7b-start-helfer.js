@@ -80,7 +80,6 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
         status: "active",
         providerNumberId: "pnum_start_h7b",
         country: "DE",
-        paymentIntentId: null,
       }],
     }),
   );

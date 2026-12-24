@@ -126,7 +126,6 @@ await db.transaction((tx) =>
       status: "active",
       providerNumberId: "pnum_abfrage_boot",
       country: "DE",
-      paymentIntentId: null,
     }],
   }),
 );
