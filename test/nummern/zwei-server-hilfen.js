@@ -271,7 +271,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await new Promise((weiter) => setImmediate(weiter));
       await orchestrator.runProvisioningDrainExclusive();
       await orchestrator.runProvisioningDrainExclusive();
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
     };
     const weiterlaufen = async () => {
       await queue.stelleGescheiterteErneutZu();
@@ -279,7 +279,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
     };
     const monatslauf = async () => {
       await orchestrator.settleDueNumberMonthMeters();
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
     };
     return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, kaufvermerkAnhalten: () => kaufvermerkAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
