@@ -24,6 +24,7 @@ process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
 const speicher = await import("../../src/store.js");
 
+const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 const ANRUF_SQL = "SELECT id, tenant_id, status, call_control_id FROM call WHERE to_e164 = $1";
 const FRIST_SQL = "SELECT faellig_um FROM anruf_frist WHERE call_id = $1 AND art = $2";
 const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
@@ -83,8 +84,12 @@ async function rufeAn(hermes, ziel) {
 }
 
 async function zeileZu({ db }, ziel) {
-  const { rows } = await db.query(ANRUF_SQL, [ziel]);
-  return rows[0];
+  const mandant = await speicher.mandantZuAnmeldung(LOGIN_SUB);
+  return db.transaction(async (transaktion) => {
+    await transaktion.query(MANDANT_SETZEN_SQL, [mandant]);
+    const { rows } = await transaktion.query(ANRUF_SQL, [ziel]);
+    return rows[0];
+  });
 }
 
 async function fristVon({ db }, callId, art) {

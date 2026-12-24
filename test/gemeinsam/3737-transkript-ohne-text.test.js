@@ -6,7 +6,6 @@ import { saeeBestand } from "./pglite-bestand.js";
 
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "tenant-3737b", status: "active" }] }));
-await store.zustandNachladen();
 
 for (const fehlend of [undefined, null]) {
   test(`Transkript speichert fehlenden Text (${fehlend}) als leeren Text`, async () => {

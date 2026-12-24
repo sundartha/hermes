@@ -135,7 +135,6 @@ test("A4: ein beendeter (nicht mehr aktiver) Anruf sperrt das Ziel NICHT - Posit
 
 const { speicher: speicherTeilB, db: datenbankTeilB } = await oeffneFassadeAufPglite();
 await saeeBestand(datenbankTeilB, seedState({ tenants: MANDANTEN_TEIL_B.map((id) => ({ id, status: "active" })) }));
-await speicherTeilB.zustandNachladen();
 
 function kettenStoreTeilB(speicher, tenant, overrides = {}) {
   return mitSperreGelesen({

@@ -78,7 +78,6 @@ await saeeBestand(
     ],
   }),
 );
-await speicher.zustandNachladen();
 mock.timers.enable({ apis: ["Date"], now: FIXED_NOW });
 store = speicher;
 sprachdienste = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste();

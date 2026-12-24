@@ -24,13 +24,6 @@ async function vermerk(store, tenantId = TENANT) {
   return { pending, receivedAt: receivedAt && new Date(receivedAt).toISOString(), sprache };
 }
 
-test("Anmeldekonto zum Kunden: der gespeicherte Wert, ohne Konto und bei unbekanntem Kunden null", async () => {
-  const store = await speicherMitKunden();
-  assert.equal(store.tenantIdpSubject(TENANT), "sub-123");
-  assert.equal(store.tenantIdpSubject(ANDERER), null);
-  assert.equal(store.tenantIdpSubject(UNBEKANNT), null);
-});
-
 test("Vermerk zur Kündigungsmail: eine Teiländerung lässt die übrigen Angaben stehen, für einen unbekannten Kunden geht er nicht still verloren", async () => {
   const store = await speicherMitKunden();
   await assert.rejects(store.setCancellationMailPending(UNBEKANNT, { pending: true }), /Mandant nicht in der Datenbank/);

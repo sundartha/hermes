@@ -2,7 +2,11 @@ import { test } from "node:test";
 import { mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank, starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { config } from "../../src/config.ts";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { healBootstrapStore } from "../../src/boot.js";
 import { BOOTSTRAP_HEAL } from "../../src/boot-guard.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -23,6 +27,8 @@ test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein
     assert.match(srv.stdout, /\[bootstrap-heal\] Leerer Store .* geheilt/);
     assert.match(srv.stdout, /\[audit\] bootstrap_store_geheilt/);
     assert.doesNotMatch(srv.stdout, E164_LOG_LEAK, "die Bootstrap-Nummer darf nie im Log stehen");
+    const { rows } = await srv.sql("SELECT tenant_id, e164, status FROM number", []);
+    assert.deepEqual(rows, [{ tenant_id: BOOTSTRAP_TENANT_ID, e164: BOOTSTRAP_ENV.BOOTSTRAP_E164, status: "active" }], "genau eine Betreibernummer");
   } finally {
     await srv.stop();
   }
@@ -53,27 +59,6 @@ test("gelebter Store ohne aktive Nummer wird NICHT geheilt (Proliferations-Schut
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });
 
-test("healBootstrapStore reicht einen Store-Ladefehler hoch und schreibt nichts", async () => {
-  let bootstrapCalls = 0;
-  const store = {
-    load() {
-      throw new Error("Store nicht ladbar");
-    },
-    alleNummern: async () => {
-      throw new Error("Store nicht ladbar");
-    },
-    bootstrapTenant() {
-      bootstrapCalls += 1;
-    },
-  };
-  const config = { provisioning: { bootstrapE164: "+15005550006", bootstrapProvider: "telnyx" } };
-  await assert.rejects(
-    () => healBootstrapStore({ config, store, messaging: () => ({}) }),
-    /Store nicht ladbar/,
-  );
-  assert.equal(bootstrapCalls, 0, "ohne lesbaren Store darf NIE geschrieben werden");
-});
-
 test("BOOTSTRAP_HEAL-Ausgaenge sind eine geschlossene, unveraenderliche Menge", () => {
   assert.deepEqual(Object.values(BOOTSTRAP_HEAL).sort(), [
     "blocked_params",
@@ -85,155 +70,138 @@ test("BOOTSTRAP_HEAL-Ausgaenge sind eine geschlossene, unveraenderliche Menge", 
 });
 
 const CONFIG = Object.freeze({
-  provisioning: { bootstrapE164: "+15005550006", bootstrapProvider: "telnyx" },
+  ...config,
+  provisioning: { ...config.provisioning, bootstrapE164: BOOTSTRAP_ENV.BOOTSTRAP_E164, bootstrapProvider: BOOTSTRAP_ENV.BOOTSTRAP_PROVIDER },
 });
 
-function speicherNachHeilungDerAnderen(ergebnis) {
-  const aufrufe = { nachgeladen: 0 };
-  const store = {
-    load: () => ({ numbers: [], tenants: [], calls: [] }),
-    alleNummern: async () => [],
-    exportTenantDataGelesen: async () => ({ calls: [] }),
-    mitStartSperre: async () => ({ uebersprungen: false, ergebnis }),
-    nummernVorhanden: async () => true,
-    zustandNachladen: async () => {
-      aufrufe.nachgeladen += 1;
-    },
-  };
-  return { store, aufrufe };
+const db = await neueHermesDatenbank();
+let vorAbfrage = () => {};
+Object.assign(config.store, pgSpeicherKonfiguration("postgres://bootstrap-heal.invalid/hermes"));
+poolAufPglite({
+  query: async (text, werte) => {
+    vorAbfrage();
+    return db.query(text, werte);
+  },
+  exec: async (sql) => {
+    vorAbfrage();
+    return db.exec(sql);
+  },
+}, { exklusiv: false });
+const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+
+afterEach(async () => {
+  mock.timers.reset();
+  vorAbfrage = () => {};
+  await db.exec("DELETE FROM call; DELETE FROM number;");
+  await db.query("DELETE FROM tenant WHERE id <> $1", [BOOTSTRAP_TENANT_ID]);
+});
+
+const FREMDER_KUNDE = "t_andere_instanz";
+const KUNDE_SQL = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
+const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_bestand', $1, $2, 'telnyx', $3, 'US')";
+const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
+  VALUES ('call_bestand', $1, 'tok_bestand', 'inbound', 'completed', now()::text)`;
+
+const nummernInDerDatenbank = async () => (await db.query("SELECT id, status FROM number ORDER BY id")).rows;
+
+const BESTAENDE_OHNE_AKTIVE_NUMMER = [
+  ["einen fremden Kunden", [[KUNDE_SQL, [FREMDER_KUNDE]]], []],
+  ["eine nicht aktive Nummer des Betreibers", [[NUMMER_SQL, [BOOTSTRAP_TENANT_ID, null, "failed"]]], [{ id: "num_bestand", status: "failed" }]],
+  ["einen Anruf des Betreibers", [[ANRUF_SQL, [BOOTSTRAP_TENANT_ID]]], []],
+];
+
+for (const [bestand, zeilen, nummern] of BESTAENDE_OHNE_AKTIVE_NUMMER) {
+  test(`Die Datenbank hat keine aktive Nummer, aber ${bestand}: der Start legt keine Betreibernummer an`, async () => {
+    for (const [sql, werte] of zeilen) await db.query(sql, werte);
+
+    const entscheidung = await healBootstrapStore({ config: CONFIG, store: speicher, messaging: null });
+
+    assert.equal(entscheidung, BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
+    assert.deepEqual(await nummernInDerDatenbank(), nummern);
+  });
 }
 
-test("Sperre frei, Nummer aber schon von der anderen Instanz angelegt: der Speicher wird neu geladen", async () => {
-  const { store, aufrufe } = speicherNachHeilungDerAnderen(false);
-  const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
+test("Ein anderer Kunde hat eine aktive Nummer: keine Heilung noetig, der Start legt keine Betreibernummer an", async () => {
+  await db.query(KUNDE_SQL, [FREMDER_KUNDE]);
+  await db.query(NUMMER_SQL, [FREMDER_KUNDE, "+15005550007", "active"]);
+
+  const entscheidung = await healBootstrapStore({ config: CONFIG, store: speicher, messaging: null });
+
   assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
-  assert.equal(aufrufe.nachgeladen, 1);
+  assert.deepEqual(await nummernInDerDatenbank(), [{ id: "num_bestand", status: "active" }]);
+});
+
+test("Faellt eine beliebige Datenbankabfrage vor der Entscheidung aus, wirft der Start und legt keine Betreibernummer an", async () => {
+  await db.query(ANRUF_SQL, [BOOTSTRAP_TENANT_ID]);
+  let abfragen = 0;
+  let ausfallBei = 0;
+  vorAbfrage = () => {
+    abfragen += 1;
+    if (abfragen === ausfallBei) throw new Error("boot-lesen-ausgefallen");
+  };
+  const starten = () => healBootstrapStore({ config: CONFIG, store: speicher, messaging: null });
+  assert.equal(await starten(), BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
+  const alle = abfragen;
+  assert.ok(alle > 0, "Ausgangslage: die Entscheidung fragt die Datenbank");
+
+  for (ausfallBei = 1; ausfallBei <= alle; ausfallBei += 1) {
+    abfragen = 0;
+    await assert.rejects(starten(), /boot-lesen-ausgefallen/, `Ausfall der Abfrage ${ausfallBei} von ${alle}`);
+  }
+
+  assert.deepEqual(await nummernInDerDatenbank(), []);
 });
 
 const TAKT_MS = 100;
 const FRIST_MS = 30_000;
 
-afterEach(() => mock.timers.reset());
-
 function wartespeicher({ uebersprungen, nummernAbAufruf }) {
-  mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_700_000_000_000 });
-  const stand = { abfragen: 0, nachgeladen: 0, zeitBeiNachladen: null };
-  const start = Date.now();
+  const stand = { abfragen: 0, wartet: false, gewartetMs: null };
+  let start = null;
   const store = {
-    load: () => ({ numbers: [], tenants: [], calls: [] }),
-    alleNummern: async () => [],
-    exportTenantDataGelesen: async () => ({ calls: [] }),
-    mitStartSperre: async () => ({ uebersprungen, ergebnis: false }),
+    ...speicher,
+    mitStartSperre: async () => {
+      mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_700_000_000_000 });
+      start = Date.now();
+      stand.wartet = true;
+      return { uebersprungen, ergebnis: false };
+    },
     nummernVorhanden: async () => {
       stand.abfragen += 1;
       return stand.abfragen >= nummernAbAufruf;
     },
-    zustandNachladen: async () => {
-      stand.nachgeladen += 1;
-      stand.zeitBeiNachladen = Date.now() - start;
-    },
   };
-  return { store, stand };
+  const warteEnde = () => {
+    stand.gewartetMs = Date.now() - start;
+  };
+  return { store, stand, warteEnde };
 }
 
-async function laufMitWarteuhr(store) {
-  let entscheidung = null;
-  const lauf = healBootstrapStore({ config: CONFIG, store, messaging: null }).then((wert) => {
-    entscheidung = wert;
+async function laufMitWarteuhr({ store, stand, warteEnde }) {
+  let fertig = false;
+  const lauf = healBootstrapStore({ config: CONFIG, store, messaging: null }).finally(() => {
+    warteEnde();
+    fertig = true;
   });
-  while (entscheidung === null) {
-    await new Promise((fertig) => setImmediate(fertig));
-    mock.timers.tick(TAKT_MS);
+  while (!fertig) {
+    await new Promise((weiter) => setImmediate(weiter));
+    if (stand.wartet && !fertig) mock.timers.tick(TAKT_MS);
   }
-  await lauf;
-  return entscheidung;
+  return lauf;
 }
 
-test("Sperre belegt, Nummer nie da: wartet genau bis zur Frist, laedt dann neu", async () => {
-  const { store, stand } = wartespeicher({ uebersprungen: true, nummernAbAufruf: Infinity });
-  const entscheidung = await laufMitWarteuhr(store);
-  assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
-  assert.equal(stand.abfragen, FRIST_MS / TAKT_MS + 1);
-  assert.equal(stand.nachgeladen, 1);
-  assert.equal(stand.zeitBeiNachladen, FRIST_MS);
-});
+const WARTEFAELLE = [
+  ["Sperre belegt, Nummer nie da: der Start wartet genau bis zur Frist", { uebersprungen: true, nummernAbAufruf: Infinity }, { abfragen: FRIST_MS / TAKT_MS + 1, gewartetMs: FRIST_MS }],
+  ["Sperre belegt, Nummer erscheint beim dritten Blick: der Start wartet nur bis dahin", { uebersprungen: true, nummernAbAufruf: 3 }, { abfragen: 3, gewartetMs: 2 * TAKT_MS }],
+  ["Sperre belegt, Nummer schon beim ersten Blick da: kein Warten", { uebersprungen: true, nummernAbAufruf: 1 }, { abfragen: 1, gewartetMs: 0 }],
+  ["Sperre frei, Nummer schon von der anderen Instanz angelegt: keine Abfrage, kein Warten", { uebersprungen: false, nummernAbAufruf: Infinity }, { abfragen: 0, gewartetMs: 0 }],
+];
 
-test("Sperre belegt, Nummer erscheint beim dritten Blick: wartet nur bis dahin, laedt neu", async () => {
-  const { store, stand } = wartespeicher({ uebersprungen: true, nummernAbAufruf: 3 });
-  const entscheidung = await laufMitWarteuhr(store);
-  assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
-  assert.equal(stand.abfragen, 3);
-  assert.equal(stand.zeitBeiNachladen, 2 * TAKT_MS);
-  assert.equal(stand.nachgeladen, 1);
-});
-
-test("Sperre belegt, Nummer schon beim ersten Blick da: kein Warten, Neuladen", async () => {
-  const { store, stand } = wartespeicher({ uebersprungen: true, nummernAbAufruf: 1 });
-  await laufMitWarteuhr(store);
-  assert.equal(stand.abfragen, 1);
-  assert.equal(stand.zeitBeiNachladen, 0);
-  assert.equal(stand.nachgeladen, 1);
-});
-
-test("Sperre frei (Ergebnis leer), Nummer nie da: keine Abfrage, kein Warten, Neuladen", async () => {
-  const { store, stand } = wartespeicher({ uebersprungen: false, nummernAbAufruf: Infinity });
-  await laufMitWarteuhr(store);
-  assert.equal(stand.abfragen, 0);
-  assert.equal(stand.zeitBeiNachladen, 0);
-  assert.equal(stand.nachgeladen, 1);
-});
-
-const FREMDER_ANRUF = Object.freeze({ id: "call_fremd_instanz" });
-
-function speicherMitAnrufNurInDerDatenbank(lesen, nummernInDerDatenbank = []) {
-  const aufrufe = { bootstrap: 0, nachgeladen: 0 };
-  const store = {
-    load: () => ({ numbers: [], tenants: [], calls: [] }),
-    alleNummern: async () => nummernInDerDatenbank,
-    exportTenantDataGelesen: lesen,
-    mitStartSperre: async () => {
-      aufrufe.bootstrap += 1;
-      return { uebersprungen: false, ergebnis: true };
-    },
-    zustandNachladen: async () => {
-      aufrufe.nachgeladen += 1;
-    },
-  };
-  return { store, aufrufe };
-}
-
-test("Anruf nur in der Datenbank (andere Instanz): der Store gilt nicht als leer, keine Heilung", async () => {
-  const { store, aufrufe } = speicherMitAnrufNurInDerDatenbank(async () => ({ calls: [FREMDER_ANRUF] }));
-  const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
-  assert.equal(entscheidung, BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
-  assert.equal(aufrufe.bootstrap, 0);
-});
-
-test("Lesefehler beim Zaehlen der Anrufe: der Boot wirft und heilt nicht", async () => {
-  const { store, aufrufe } = speicherMitAnrufNurInDerDatenbank(async () => {
-    throw new Error("boot-lesen-ausgefallen");
+for (const [name, lage, erwartet] of WARTEFAELLE) {
+  test(name, async () => {
+    const aufbau = wartespeicher(lage);
+    assert.equal(await laufMitWarteuhr(aufbau), BOOTSTRAP_HEAL.NOT_NEEDED);
+    const { abfragen, gewartetMs } = aufbau.stand;
+    assert.deepEqual({ abfragen, gewartetMs }, erwartet);
   });
-  await assert.rejects(healBootstrapStore({ config: CONFIG, store, messaging: null }), /boot-lesen-ausgefallen/);
-  assert.equal(aufrufe.bootstrap, 0);
-});
-
-const OHNE_ANRUFE = async () => ({ calls: [] });
-
-test("aktive Nummer nur in der Datenbank (andere Instanz): keine Heilung noetig, die Startsperre wird nicht angefasst", async () => {
-  const { store, aufrufe } = speicherMitAnrufNurInDerDatenbank(OHNE_ANRUFE, [
-    { id: "num_fremd_instanz", tenantId: "t_andere_instanz", e164: "+15005550007", status: "active" },
-  ]);
-  const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
-  assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
-  assert.equal(aufrufe.bootstrap, 0);
-  assert.equal(aufrufe.nachgeladen, 1, "die Kopie muss die Nummer der anderen Instanz danach kennen, sonst bricht der Start ab");
-});
-
-test("Nummer ohne aktiven Status nur in der Datenbank (andere Instanz): der Store gilt nicht als leer, keine Heilung", async () => {
-  const { store, aufrufe } = speicherMitAnrufNurInDerDatenbank(OHNE_ANRUFE, [
-    { id: "num_fremd_gescheitert", tenantId: "t_andere_instanz", e164: null, status: "failed" },
-  ]);
-  const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
-  assert.equal(entscheidung, BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH);
-  assert.equal(aufrufe.bootstrap, 0);
-});
+}

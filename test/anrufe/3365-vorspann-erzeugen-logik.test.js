@@ -22,7 +22,6 @@ const lieferAudio = (audio = bereitesAudio()) => ({ ok: true, wert: { contentTyp
 const ERZEUGEN_TABELLE = [
   ["Synthese scheitert", { ok: false, fehler: "http_503" }, "tts_fehler"],
   ["Synthese scheitert trotz vorhandenem Audio", { ...lieferAudio(), ok: false }, "tts_fehler"],
-  ["Quote erschoepft", { quotaErschoepft: true }, "tts_quote"],
   ["Audio unvollstaendig", lieferAudio({ complete: false, bytes: mindestBytes(EROEFFNUNG.text.length) }), "tts_unvollstaendig"],
   ["Audio zu kurz", lieferAudio({ complete: true, bytes: Buffer.alloc(1) }), "tts_unplausibel"],
 ];
@@ -85,10 +84,10 @@ for (const [name, eroeffnung, erwartet] of OHNE_SYNTHESE_TABELLE)
 
 test("3365-K23: die Logzeilen nennen nur Grund und Anruf-Kennung", (t) => {
   const log = t.mock.method(console, "log", () => {});
-  meldeVorspannRueckfall({ callId: "call_1", grund: "tts_quote" });
+  meldeVorspannRueckfall({ callId: "call_1", grund: "tts_fehler" });
   meldeVorspannBereit("call_2");
   const zeilen = log.mock.calls.map((aufruf) => aufruf.arguments);
   assert.equal(zeilen.length, 2);
-  assert.match(zeilen[0][0], /^\[el-vorspann\] rueckfall grund=tts_quote call=call_1 instanz=-$/);
+  assert.match(zeilen[0][0], /^\[el-vorspann\] rueckfall grund=tts_fehler call=call_1 instanz=-$/);
   assert.deepEqual(zeilen[1], ["[el-vorspann] bereit call=call_2"]);
 });

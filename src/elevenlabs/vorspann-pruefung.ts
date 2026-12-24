@@ -24,7 +24,6 @@ export const vorspannZeileTtlMs = ({
 export const VORSPANN_RUECKFALL = Object.freeze({
   KEINE_CALL_CONTROL_APP: "keine_call_control_app",
   EROEFFNUNG: "eroeffnung",
-  TTS_QUOTE: "tts_quote",
   TTS_FEHLER: "tts_fehler",
   TTS_UNVOLLSTAENDIG: "tts_unvollstaendig",
   TTS_FRIST: "tts_frist",

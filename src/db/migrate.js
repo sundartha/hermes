@@ -241,24 +241,15 @@ async function setCurrentTenant(db, tenantId) {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 }
 
-async function healNumberGeoForTenant(db, tenantId) {
-  const { rows } = await db.query(`SELECT id, e164 FROM number WHERE tenant_id = $1 AND country IS NULL`, [tenantId]);
+async function backfillNumberGeo(db) {
+  const { rows } = await db.query(`SELECT id, tenant_id, e164 FROM nummern_aller_mandanten() WHERE country IS NULL`);
   let written = 0;
   for (const row of rows) {
     const country = countryForE164(row.e164);
     if (!country) continue;
-    await db.query(`UPDATE number SET country = $1 WHERE id = $2 AND tenant_id = $3`, [country, row.id, tenantId]);
+    await setCurrentTenant(db, row.tenant_id);
+    await db.query(`UPDATE number SET country = $1 WHERE id = $2 AND tenant_id = $3`, [country, row.id, row.tenant_id]);
     written++;
-  }
-  return written;
-}
-
-async function backfillNumberGeo(db) {
-  const { rows } = await db.query(`SELECT id FROM tenant`);
-  let written = 0;
-  for (const { id } of rows) {
-    await setCurrentTenant(db, id);
-    written += await healNumberGeoForTenant(db, id);
   }
   if (written) console.log(`[migrate] number geo backfill: ${written} Zeile(n) geheilt`);
 }
