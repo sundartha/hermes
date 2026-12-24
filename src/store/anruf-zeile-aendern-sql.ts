@@ -40,14 +40,14 @@ type Aenderung = Ziel & {
 };
 
 interface Abhaengigkeiten {
-  einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
   schluesselZu: (client: Client, id: string) => Promise<{ callId: string; tenantId: string } | null>;
   anrufAusZeile: (client: Client, zeile: unknown) => Promise<Anruf>;
 }
 
 export type AnrufZeileAendern = (aenderung: Aenderung) => Promise<Anruf | null>;
 
-export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
+export function macheAnrufZeileAendern({ schreibeMitVerbindung, schluesselZu, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
   async function gesperrtAendern(client: Client, aenderung: Aenderung): Promise<Anruf | null> {
     const { callId, anwenden, kopie } = aenderung;
     const schluessel = await schluesselZu(client, callId);
@@ -66,7 +66,7 @@ export function macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile 
   }
 
   return (aenderung) =>
-    einreihen(async (client) => {
+    schreibeMitVerbindung(aenderung.callId, async (client) => {
       await client.query("BEGIN");
       try {
         await client.query(FRIST_SQL, [String(LEITUNGSPLATZ_DB_FRIST_MS)]);

@@ -3,13 +3,14 @@ import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.direction, call.to_e164, call.answered_at,
-    call.answered_unclear_reason, call.ended_at, call.elevenlabs_conversation_id
+    call.answered_unclear_reason, call.ended_at, call.elevenlabs_conversation_id, anruf_kosten.elevenlabs_loeschen_offen
   FROM call LEFT JOIN anruf_kosten ON anruf_kosten.call_id = call.id
   WHERE call.tenant_id = $1 AND call.status <> $2 AND call.ended_at >= $3 COLLATE "C" AND call.ended_at <= $4 COLLATE "C"
-    AND anruf_kosten.call_id IS NULL
+    AND (anruf_kosten.call_id IS NULL OR anruf_kosten.elevenlabs_loeschen_offen)
   ORDER BY call.ended_at ASC`;
-const ABLEGEN_SQL = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd)
-  VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`;
+const ABLEGEN_SQL = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd, elevenlabs_loeschen_offen)
+  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`;
+const GELOESCHT_SQL = `UPDATE anruf_kosten SET elevenlabs_loeschen_offen = false WHERE call_id = $1 AND tenant_id = $2`;
 
 const KI_FELDER = `id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens`;
 const KI_ABLEGEN_SQL = `INSERT INTO anruf_ki_kosten (${KI_FELDER}, kosten_mikro_usd)
@@ -20,7 +21,8 @@ const KI_VORMERKEN_SQL = `INSERT INTO anruf_ki_offen (${KI_FELDER}, grund)
 const KI_NAECHSTES_SQL = `SELECT min(erfasst_am::timestamptz) AS ab FROM anruf_ki_offen`;
 const KOSTEN_NAECHSTES_SQL = `SELECT min(anruf_frist_lesbar(call.ended_at, '-infinity')) AS ab
   FROM call LEFT JOIN anruf_kosten ON anruf_kosten.call_id = call.id
-  WHERE call.status <> $3 AND call.ended_at >= $4 COLLATE "C" AND anruf_kosten.call_id IS NULL`;
+  WHERE call.status <> $3 AND call.ended_at >= $4 COLLATE "C"
+    AND (anruf_kosten.call_id IS NULL OR anruf_kosten.elevenlabs_loeschen_offen)`;
 const SUCHE_ABLEGEN_SQL = `INSERT INTO anruf_suche_kosten (id, tenant_id, call_id, kosten_mikro_usd)
   VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen WHERE tenant_id = $1 ORDER BY erfasst_am ASC`;
@@ -48,6 +50,7 @@ interface Zeile {
   answered_unclear_reason: string | null;
   ended_at: string;
   elevenlabs_conversation_id: string | null;
+  elevenlabs_loeschen_offen: boolean | null;
 }
 
 interface Client {
@@ -67,6 +70,7 @@ export interface OffenerAnruf {
   answeredUnclearReason: string | null;
   endedAt: string;
   elevenlabsConversationId: string | null;
+  elevenlabsLoeschenOffen: boolean;
 }
 
 export interface OffeneAnrufeAnfrage {
@@ -80,6 +84,7 @@ export interface KostenZeile {
   elevenlabsMikroUsd: number;
   telnyxMinuten: number;
   telnyxMikroUsd: number;
+  elevenlabsLoeschenOffen: boolean;
 }
 
 export type KiZweck = "zusammenfassung" | "uebersetzung" | "briefing";
@@ -116,6 +121,7 @@ export interface Anrufkosten {
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   offeneAnrufe: (anfrage: OffeneAnrufeAnfrage) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: KostenZeile) => Promise<void>;
+  gespraechGeloescht: (anruf: { tenantId: string; callId: string }) => Promise<void>;
 }
 
 const zuAnruf = (zeile: Zeile): OffenerAnruf => ({
@@ -127,6 +133,7 @@ const zuAnruf = (zeile: Zeile): OffenerAnruf => ({
   answeredUnclearReason: zeile.answered_unclear_reason,
   endedAt: zeile.ended_at,
   elevenlabsConversationId: zeile.elevenlabs_conversation_id,
+  elevenlabsLoeschenOffen: zeile.elevenlabs_loeschen_offen === true,
 });
 
 const kiWerte = (antwort: KiAntwort): unknown[] => [
@@ -196,8 +203,10 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
     ablegen: async (zeile) => {
       await imKontext(zeile.tenantId, ABLEGEN_SQL, [
         zeile.callId, zeile.tenantId, zeile.elevenlabsMikroUsd, zeile.telnyxMinuten, zeile.telnyxMikroUsd,
+        zeile.elevenlabsLoeschenOffen,
       ]);
     },
+    gespraechGeloescht: ({ tenantId, callId }) => imKontext(tenantId, GELOESCHT_SQL, [callId, tenantId]),
   };
 }
 
@@ -209,5 +218,6 @@ export function macheAnrufkostenFassade(offenes: () => Anrufkosten | null | unde
     offeneKiAntworten: () => offenes()?.offeneKiAntworten() ?? Promise.resolve([]),
     offeneAnrufe: (anfrage) => offenes()?.offeneAnrufe(anfrage) ?? Promise.resolve([]),
     ablegen: (zeile) => offenes()?.ablegen(zeile) ?? Promise.resolve(),
+    gespraechGeloescht: (anruf) => offenes()?.gespraechGeloescht(anruf) ?? Promise.resolve(),
   };
 }
