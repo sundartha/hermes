@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { recordingStreamFetch } from "./fake-tts-stream.mjs";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth } = await ladeSprachdienste();
 
 export const PROBE_PLATTFORM_STIMME = "voice123";
 

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import {
@@ -13,6 +12,9 @@ import {
   turnBudgetMs,
   turnBudgetOverrun,
 } from "../../src/begriffe/turn-budget.ts";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth } = await ladeSprachdienste();
 
 const PUBLIC_URL = "https://agent.test";
 const TOKEN = "ie7-token";

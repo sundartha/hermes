@@ -5,9 +5,6 @@ import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
-import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
-import { createTtsStore } from "./tts/store.ts";
-import { makeDirectiveSynth } from "./tts/directive-synth.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
@@ -42,7 +39,7 @@ import {
 } from "./nummern/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
+import { elevenlabsConvai, elevenlabsOutbound, ladeSprachdienste } from "./elevenlabs/registry.ts";
 import {
   makeRequestTenant,
   internalIdentity,
@@ -219,6 +216,8 @@ const provisioning = makeProvisioningOrchestrator({
   classifyQueuedProvisioningJobs,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
 });
+
+const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe } = await ladeSprachdienste();
 
 const ttsStore = createTtsStore({
   ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs,

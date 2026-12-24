@@ -9,7 +9,7 @@ import { fetchAgent } from "../src/elevenlabs/convai.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../src/begriffe/inbound-path-decision.ts";
 import { INIT_TOKEN_HEADER } from "../src/begriffe/anrufe.ts";
 import { EINE_STIMME_ID } from "../src/elevenlabs/stimme-festlegen.ts";
-import { synthesizeSpeechStream } from "../src/tts/synth.ts";
+import { synthesizeSpeechStream } from "../src/elevenlabs/tts/synth.ts";
 import { exitVon, jaNein, meldeNachUrteil, urteilText } from "./iel-geheimnisse-ausgabe.mjs";
 import { HTTP, RENDER_SCHLUESSEL, dienstLesbar, leseDienstEnv } from "./iel-geheimnisse-render.mjs";
 

@@ -16,7 +16,6 @@ import {
   kaufVermerkSetzen,
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
-  unbindOwnPlatformBindings,
 } from "./zustand/nummern.ts";
 import { SKIP_VERMERK_SCHLUESSEL, GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
@@ -83,6 +82,7 @@ function ausfallBereich(speicher) {
       ausfall.holdKandidaten(
         {
           ...speicher.load(),
+          platformNumberUse: await speicher.plattformBindungenLesen(),
           tenants: await speicher.mandantenSperren(),
           numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
         },
@@ -252,12 +252,11 @@ async function nummerntauschKandidatenGelesen(speicher) {
   );
   const bilder = [];
   for (const tenantId of new Set(aktive.map((nummer) => nummer.tenantId))) bilder.push(await kaufbild(speicher, tenantId));
-  await speicher.plattformBindungenNachladen();
   const zustand = {
     numbers: bilder.flatMap((bild) => bild.numbers),
     provisioningJobs: bilder.flatMap((bild) => bild.provisioningJobs),
     tenants: bilder.flatMap((bild) => bild.tenants),
-    platformNumberUse: speicher.load().platformNumberUse,
+    platformNumberUse: await speicher.plattformBindungenLesen(),
   };
   return nummerntauschKandidaten(zustand);
 }
@@ -275,12 +274,12 @@ function nummernBereich(speicher) {
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
     registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
     freigabeBild: async (tenantId) => {
-      await speicher.plattformBindungenNachladen?.();
+      const platformNumberUse = await speicher.plattformBindungenLesen();
       const zustand = speicher.load();
       return {
         ...(await speicher.nummernbildVon(tenantId)),
         tenants: zustand.tenants,
-        platformNumberUse: zustand.platformNumberUse,
+        platformNumberUse,
         calls: speicher.bewachteAnrufe?.() ?? zustand.calls,
       };
     },
@@ -295,12 +294,9 @@ function nummernBereich(speicher) {
       const sql = speicher.nummernSql?.();
       if (!sql) throw new Error("Freigabe braucht die Datenbank: nummernSql fehlt");
       return speicher.withStoreLock(async () => {
-        await speicher.plattformBindungenNachladen?.();
-        const zustand = speicher.load();
-        unbindOwnPlatformBindings(zustand, nummer);
-        await speicher.plattformBindungenSchreiben?.();
+        await speicher.eigenePlattformBindungenSchliessen({ e164: nummer.e164, tenantId: nummer.tenantId });
         const zeile = await sql.nummerFreigeben({ tenantId: nummer.tenantId, numberId: nummer.id });
-        if (zeile) gleicheAn(zustand.numbers, zeile, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+        if (zeile) gleicheAn(speicher.load().numbers, zeile, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
         return zeile;
       });
     },
