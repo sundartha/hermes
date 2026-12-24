@@ -119,17 +119,17 @@ function assertOk(res: Antwort, op: string): void {
   if (!res.ok) throw mitStatus(new Error(failureMessage(op, res.status)), res.status);
 }
 
-async function readErrorBody(res: Antwort): Promise<{ text: string; body: FehlerKoerper }> {
-  let text = "";
+async function readErrorBody(res: Antwort): Promise<FehlerKoerper> {
   try {
-    text = await res.text();
+    return parseJson(await res.text());
   } catch {
+    return {};
   }
-  try {
-    return { text, body: parseJson(text) };
-  } catch {
-    return { text, body: {} };
-  }
+}
+
+function meldungOhneRohtext(body: FehlerKoerper | null): string {
+  const { param, message } = body?.error ?? {};
+  return [typeof param === "string" ? `param=${param}` : "", typeof message === "string" ? message : ""].filter(Boolean).join(" ");
 }
 
 async function leseJsonKoerper(res: Antwort): Promise<StripeAntwort> {
@@ -169,8 +169,8 @@ function classifiedError({
 
 async function assertOkWithDetail(res: Antwort, op: string): Promise<void> {
   if (res.ok) return;
-  const { text, body } = await readErrorBody(res);
-  throw classifiedError({ body, op, status: res.status, detail: text });
+  const body = await readErrorBody(res);
+  throw classifiedError({ body, op, status: res.status, detail: meldungOhneRohtext(body) });
 }
 
 const url = (path: string): string => stripeKonfig().stripeApiBase + path;
@@ -191,11 +191,16 @@ async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
 async function stripeJson(
   op: string,
   pfad: string,
-  { method = "GET", body, fristMs = STRIPE_LESEN_FRIST_MS }: { method?: string; body?: URLSearchParams; fristMs?: number } = {},
+  {
+    method = "GET",
+    body,
+    kopfzeilen,
+    fristMs = STRIPE_LESEN_FRIST_MS,
+  }: { method?: string; body?: URLSearchParams; kopfzeilen?: Kopfzeilen; fristMs?: number } = {},
 ): Promise<StripeAntwort> {
   const res = await anfrage(url(pfad), {
     method,
-    headers: authHeaders(),
+    headers: authHeaders(kopfzeilen),
     ...(body ? { body } : {}),
     fristMs,
   });
@@ -467,6 +472,26 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async voidInvoice(invoiceId: string): Promise<void> {
     await stripeSchreiben("voidInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/void`);
+  },
+
+  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Omit<ProWechsel, "kuendigungVorgemerkt"> & { prorationDate: number }): Promise<void> {
+    await stripeJson("changeSubscriptionPlan", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(abo)}`, {
+      method: "POST",
+      body: new URLSearchParams({
+        "items[0][id]": posten,
+        "items[0][price]": preis,
+        proration_behavior: "always_invoice",
+        payment_behavior: "pending_if_incomplete",
+        proration_date: String(prorationDate),
+      }),
+      kopfzeilen: { "Idempotency-Key": `pro-wechsel:${abo}:${String(prorationDate)}` },
+      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
+  },
+
+  async retrieveInvoice(invoiceId: string): Promise<unknown> {
+    const abfrage = new URLSearchParams({ "expand[]": "payments.data.payment.payment_intent" });
+    return stripeJson("retrieveInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}?${abfrage.toString()}`);
   },
 
   async retrieveSubscription(subscriptionId: string) {
