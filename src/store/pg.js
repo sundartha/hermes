@@ -191,7 +191,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
 
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
-  const ttsZaehler = macheTtsZaehlerSql({ runner });
+  const ttsZaehler = macheTtsZaehlerSql({ schreiber });
 
   async function drainFlushes() {
     let ref = flushChain;
@@ -200,7 +200,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       if (flushChain === ref) break;
       ref = flushChain;
     }
-    await ttsZaehler.abwarten();
     if (lastFlushError) throw lastFlushError;
   }
 
@@ -394,16 +393,9 @@ async function kundeVorhanden(runner, tenantId) {
   }
 }
 
-async function ersatzAngefordert({ runner, nummernkaufSql }, eingabe) {
-  if (!(await kundeVorhanden(runner, eingabe.tenantId)))
-    throw new Error(`Ersatz nicht anforderbar: tenant=${eingabe.tenantId}`);
-  const { ergebnis } = await nummernkaufSql.ersatzAnfordern(eingabe);
-  return ergebnis;
-}
-
 function nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }) {
   return {
-    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(ersatzAngefordert({ runner, nummernkaufSql }, eingabe)),
+    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(nummernkaufSql.ersatzAnfordern(eingabe).then(({ ergebnis }) => ergebnis)),
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
@@ -690,7 +682,7 @@ function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
   };
 }
 
-function kostenBudgetMethoden({ runner, schreiber, schreibvorgaenge, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ runner, schreiber, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage: (tenantId, tokens, cfg) =>
@@ -708,8 +700,7 @@ function kostenBudgetMethoden({ runner, schreiber, schreibvorgaenge, wache, ttsZ
       gebuehrBuchen(schreiber, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
     usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
 
-    recordTtsCharacters: (chars, nowIso) => schreibvorgaenge.merke(ttsZaehler.buchenPlattform(chars, config.billing, nowIso)),
-    platformTtsUsageView: (nowIso) => ttsZaehler.ansicht(config.billing, nowIso),
+    recordTtsCharacters: (chars) => ttsZaehler.buchen(chars),
   };
 }
 

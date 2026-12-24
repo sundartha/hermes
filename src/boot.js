@@ -387,13 +387,6 @@ export function modelPriceScheduleBannerLine(llm) {
   return `Preisstaffeln: ${label(llm.claudeModel)} | ${label(llm.briefingModel)}`;
 }
 
-export function ttsQuotaCoverageBannerLine(billing) {
-  return (
-    `ElevenLabs-Kontingent: TTS_CHARACTER_QUOTA=${billing.ttsCharacterQuota} Zeichen/Zyklus | ` +
-    "Relay-Verbrauch: nachtraeglich ueber den Ist-Abgleich gezaehlt (UNTERGRENZE - nur belegte Anrufe)"
-  );
-}
-
 function publicUrlOrHint(server) {
   return server.publicUrl || "PUBLIC_URL fehlt!";
 }
@@ -425,7 +418,6 @@ function logBootBanner(config, port) {
   );
   for (const line of costConfigBannerLines(config)) console.log(`  ${line}`);
   console.log(`  ${modelPriceScheduleBannerLine(config.llm)}`);
-  console.log(`  ${ttsQuotaCoverageBannerLine(config.billing)}`);
 }
 
 async function heileUnterSperre({ config, store, messaging }) {
