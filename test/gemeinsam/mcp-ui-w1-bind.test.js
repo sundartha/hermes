@@ -510,3 +510,43 @@ test("host-context-changed mit ungültigem theme lässt das vorige Farbschema st
   handleHostMessage(root, doc, kontextWechsel({ theme: "dark", locale: "de-DE" }));
   assert.equal(doc.documentElement.style.colorScheme, "dark", "host-context-changed mit theme dark wechselt zurück auf dark");
 });
+
+function dokumentMitStilvariablen() {
+  const variablen = {};
+  const doc = makeThemeDoc();
+  const style = doc.documentElement.style;
+  style.setProperty = function (name, wert) {
+    if (this !== style) throw new TypeError("Illegal invocation");
+    variablen[name] = wert;
+  };
+  return { doc, variablen };
+}
+
+test("Meldet das Chat-Programm beim Start hell oder dunkel, trägt das Dokument genau diesen Wert in --farbschema, aus dem die Karte ihre Farben nimmt", () => {
+  const { handleHostMessage } = host();
+  for (const { theme, farbschema } of GUELTIGE_THEMES) {
+    const { doc, variablen } = dokumentMitStilvariablen();
+    handleHostMessage(makeThemeRoot(doc), doc, initAntwort({ hostContext: { theme } }));
+    assert.deepEqual(variablen, { "--farbschema": farbschema }, `theme ${theme}`);
+  }
+});
+
+test("Wechselt das Chat-Programm von hell auf dunkel, folgt --farbschema, ein danach gemeldetes ungültiges theme ändert nichts", () => {
+  const { handleHostMessage } = host();
+  const { doc, variablen } = dokumentMitStilvariablen();
+  const root = makeThemeRoot(doc);
+  handleHostMessage(root, doc, initAntwort({ hostContext: { theme: "light" } }));
+  handleHostMessage(root, doc, kontextWechsel({ theme: "dark" }));
+  assert.deepEqual(variablen, { "--farbschema": "dark" }, "nach dem Wechsel auf dark");
+  handleHostMessage(root, doc, kontextWechsel({ theme: "blue" }));
+  assert.deepEqual(variablen, { "--farbschema": "dark" }, "theme blue lässt dark stehen");
+});
+
+test("Meldet das Chat-Programm beim Start kein gültiges theme, bleibt --farbschema ungesetzt und die Karte folgt dem Gerät", () => {
+  const { handleHostMessage } = host();
+  for (const { fall, result } of UNGUELTIGE_KONTEXTE) {
+    const { doc, variablen } = dokumentMitStilvariablen();
+    handleHostMessage(makeThemeRoot(doc), doc, initAntwort(result));
+    assert.deepEqual(variablen, {}, fall);
+  }
+});
