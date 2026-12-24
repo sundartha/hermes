@@ -87,7 +87,6 @@ function anruferMit(basis, abfrage) {
     basis,
     token: TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,

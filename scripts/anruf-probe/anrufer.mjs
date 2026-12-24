@@ -5,8 +5,9 @@ import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { RUECKFALL_SPRACHE } from "../../src/i18n/sprache.ts";
 import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widgets/gemeinsam/woerterbuch.ts";
-import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
+import { DAUER_GRENZE_S } from "./urteil.mjs";
 import { vorabBauen } from "./vorab.mjs";
 import { ABSTAND_MS, normalisiert } from "./wiederholung.mjs";
 
@@ -22,15 +23,15 @@ const MIT_TEXT = /[\p{L}\p{N}]/u;
 const WORTGRENZE = /\P{L}+/u;
 const MIN_FREMDWOERTER = 2;
 const woerter = (liste) => new Set(liste.split(" "));
-const DEUTSCH = woerter(
-  "ich du sie er wir ihr ja nein und oder aber der die das den dem ein eine ist sind bin nicht kein gern gerne " +
-    "hallo danke bitte wie was wo kann helfen mit für von zu auf bei mir dir ihnen es auch gut guten tag schön " +
-    "genau natürlich klar hier herr frau tschüss",
+const ENGLISCH = woerter(
+  "yes of course how can i help you your the are what hello thank thanks please with today would like speaking " +
+    "this good morning goodbye welcome my we",
 );
 const FREMDSPRACHEN = Object.freeze([
   woerter(
-    "yes of course how can i help you your the are what hello thank thanks please with today would like speaking " +
-      "this good morning goodbye welcome my we",
+    "ich du sie er wir ihr ja nein und oder aber der die das den dem ein eine ist sind bin nicht kein gern gerne " +
+      "hallo danke bitte wie was wo kann helfen mit für von zu auf bei mir dir ihnen es auch gut guten tag schön " +
+      "genau natürlich klar hier herr frau tschüss",
   ),
   woerter(
     "sí señor señora hola gracias por favor cómo puedo ayudar ayudarle ayudarte usted buenos buenas días tardes " +
@@ -44,10 +45,11 @@ const FREMDSPRACHEN = Object.freeze([
 const PROBEN_LAENGEN_IM_PUFFER = 2;
 const WIEDERHOLUNG_PUFFER_MS = PROBEN_LAENGEN_IM_PUFFER * DAUER_GRENZE_S * MS_JE_SEKUNDE;
 const WIEDERHOLUNG_BIS_MS = ABSTAND_MS + WIEDERHOLUNG_PUFFER_MS;
-const SPRACHE = "de";
+const SPRACHE = RUECKFALL_SPRACHE;
 const RICHTUNG = "eingehend";
-const ZIEL_OBJECTIVE = `Staging-Anrufprobe: Verbindung und Begrüßung prüfen, das Gespräch mindestens ${MINDESTDAUER_S} Sekunden führen.`;
-const ZIEL_BEGRUESSUNGSSATZ = "Ich rufe an, um die Verbindung und die Begrüßung zu prüfen.";
+const ZIEL_OBJECTIVE =
+  "Staging call probe: ask one short question, wait for the answer, say goodbye and hang up the call.";
+const ZIEL_BEGRUESSUNGSSATZ = "I am calling to check the connection and the greeting.";
 const TAG_LAENGE = 10;
 export const LISTE_OBERGRENZE = 30;
 const ERGEBNIS_FRIST_MS = DAUER_GRENZE_S * MS_JE_SEKUNDE;
@@ -154,28 +156,31 @@ async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur =
   return { ...ergebnis.structuredContent, _meta: ergebnis._meta };
 }
 
-function gegenseitenText(zeile) {
-  return zeile?.role === "counterparty" ? String(zeile.text) : undefined;
+const GEGENSEITE = "counterparty";
+const AGENT = "agent";
+
+function textVon(zeile, rolle) {
+  return zeile?.role === rolle ? String(zeile.text) : undefined;
 }
 
-function begruessungStelle(zeilen) {
-  return zeilen.findIndex((zeile) => MIT_TEXT.test(gegenseitenText(zeile) ?? ""));
+function begruessungStelle(zeilen, rolle) {
+  return zeilen.findIndex((zeile) => MIT_TEXT.test(textVon(zeile, rolle) ?? ""));
 }
 
 function rauschzeileBeantwortet(vorBegruessung) {
   return vorBegruessung.some(
-    (zeile, index) => gegenseitenText(zeile) !== undefined && vorBegruessung[index + 1]?.role === "agent",
+    (zeile, index) => textVon(zeile, GEGENSEITE) !== undefined && vorBegruessung[index + 1]?.role === AGENT,
   );
 }
 
 function fremdsprachig(zeile) {
   const gesagt = String(zeile.text).toLowerCase().split(WORTGRENZE);
-  if (gesagt.some((wort) => DEUTSCH.has(wort))) return false;
+  if (gesagt.some((wort) => ENGLISCH.has(wort))) return false;
   return FREMDSPRACHEN.some((liste) => gesagt.filter((wort) => liste.has(wort)).length >= MIN_FREMDWOERTER);
 }
 
 function befundeVon(zeilen, stand) {
-  const stelle = begruessungStelle(zeilen);
+  const stelle = begruessungStelle(zeilen, GEGENSEITE);
   const davor = stelle < 0 ? zeilen : zeilen.slice(0, stelle);
   const danach = stelle < 0 ? [] : zeilen.slice(stelle + 1);
   const gefunden = {
@@ -193,15 +198,16 @@ function ueberlappung(bisher, fenster) {
   return 0;
 }
 
-function verlaufNeu() {
-  return { zeilen: [], eroeffnungMs: undefined, naechsteMs: undefined };
+function verlaufNeu(rolle) {
+  return { rolle, zeilen: [], eroeffnungMs: undefined, naechsteMs: undefined };
 }
 
 function verlaufAufnehmen(verlauf, fenster, jetzt) {
   const zeilen = [...verlauf.zeilen, ...fenster.slice(ueberlappung(verlauf.zeilen, fenster))];
-  const index = begruessungStelle(zeilen);
+  const index = begruessungStelle(zeilen, verlauf.rolle);
   if (index < 0) return { ...verlauf, zeilen };
   return {
+    rolle: verlauf.rolle,
     zeilen,
     eroeffnungMs: verlauf.eroeffnungMs ?? jetzt,
     naechsteMs: verlauf.naechsteMs ?? (zeilen.length > index + 1 ? jetzt : undefined),
@@ -209,7 +215,7 @@ function verlaufAufnehmen(verlauf, fenster, jetzt) {
 }
 
 function verlaufErgebnis(verlauf, endeMs) {
-  const gegenseite = verlauf.zeilen.map(gegenseitenText).filter((text) => text !== undefined);
+  const gegenseite = verlauf.zeilen.map((zeile) => textVon(zeile, AGENT)).filter((text) => text !== undefined);
   const stillstandSekunden =
     verlauf.eroeffnungMs === undefined
       ? undefined
@@ -247,6 +253,23 @@ async function gegenAnruf(ruf, probeStartMs, nachlaufMs) {
   return undefined;
 }
 
+function laufenderGegenanruf(calls, probeStartMs) {
+  return calls.find((eintrag) => {
+    const nach = Date.parse(eintrag.startedAt) - probeStartMs;
+    return (
+      eintrag.direction === "inbound" &&
+      !ENDSTATUS.includes(eintrag.status) &&
+      nach >= -GEGEN_VORLAUF_MS &&
+      nach <= GEGEN_NACHLAUF_MS
+    );
+  });
+}
+
+async function gegenSuchen(ruf, probeStartMs) {
+  const { calls } = await ruf("list_calls", {});
+  return laufenderGegenanruf(calls, probeStartMs)?.id;
+}
+
 const stimmenAnzahlVon = (gegen) => gegen?._meta?.[STIMMEN_ANZAHL_META_KEY];
 
 const klingelnSekundenVon = (gegen, probeStartMs) =>
@@ -281,34 +304,45 @@ function drossel(uhr, abstandMs) {
 
 const LESE_WERKZEUGE = new Set(["list_calls", "get_call_status", "get_call_result", "get_agent_number"]);
 
-export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vorname, abfrage, uhr = ECHTE_UHR, abstandMs = 0 }) {
+function beobachterBauen({ ruf, abbrechen, uhr }) {
+  return async (callId) => {
+    const beginn = uhr.jetzt();
+    let eigen = verlaufNeu(GEGENSEITE);
+    let gegen = verlaufNeu(AGENT);
+    let gegenId;
+    const ergebnis = (stand, jetzt) => ({ stand, eigeneZeilen: eigen.zeilen, ...verlaufErgebnis(gegen, jetzt) });
+    for (;;) {
+      const stand = await ruf("get_call_status", { call_id: callId });
+      const jetzt = uhr.jetzt();
+      eigen = verlaufAufnehmen(eigen, stand.last_transcript_lines, jetzt);
+      if (ENDSTATUS.includes(stand.status)) return ergebnis(stand, jetzt);
+      gegenId ??= await gegenSuchen(ruf, startMs(stand));
+      if (gegenId !== undefined) {
+        const gegenStand = await ruf("get_call_status", { call_id: gegenId });
+        gegen = verlaufAufnehmen(gegen, gegenStand.last_transcript_lines, uhr.jetzt());
+      }
+      if (jetzt - beginn >= DAUER_GRENZE_S * MS_JE_SEKUNDE) {
+        await abbrechen(callId);
+        return ergebnis(await ruf("get_call_status", { call_id: callId }), jetzt);
+      }
+      await uhr.warte(TAKT_MS);
+    }
+  }
+}
+
+export function anruferBauen({ basis, token, ziel, auftraggeber, vorname, abfrage, uhr = ECHTE_UHR, abstandMs = 0 }) {
   const platz = drossel(uhr, abstandMs);
   const aufruf = async (angaben) => {
     await platz();
     return werkzeug({ abfrage, basis, token, ...angaben });
   };
-  const ruf = (name, argumente) => aufruf({ name, argumente: LESE_WERKZEUGE.has(name) ? { ...argumente, language: sprache } : argumente });
+  const ruf = (name, argumente) => aufruf({ name, argumente: LESE_WERKZEUGE.has(name) ? { ...argumente, language: SPRACHE } : argumente });
   const zielNorm = normalisiert(ziel);
   const abbrechen = (callId) => aufruf({ name: "cancel_call", argumente: { call_id: callId }, ohneStruktur: true });
 
   let probeStartMs = Number.NaN;
   let probeCallId;
-
-  async function beobachten(callId) {
-    const beginn = uhr.jetzt();
-    let verlauf = verlaufNeu();
-    for (;;) {
-      const stand = await ruf("get_call_status", { call_id: callId });
-      const jetzt = uhr.jetzt();
-      verlauf = verlaufAufnehmen(verlauf, stand.last_transcript_lines, jetzt);
-      if (ENDSTATUS.includes(stand.status)) return { stand, ...verlaufErgebnis(verlauf, jetzt) };
-      if (jetzt - beginn >= DAUER_GRENZE_S * MS_JE_SEKUNDE) {
-        await abbrechen(callId);
-        return { stand: await ruf("get_call_status", { call_id: callId }), ...verlaufErgebnis(verlauf, jetzt) };
-      }
-      await uhr.warte(TAKT_MS);
-    }
-  }
+  const beobachten = beobachterBauen({ ruf, abbrechen, uhr });
 
   async function ergebnisAbwarten(callId) {
     const beginn = uhr.jetzt();
@@ -364,8 +398,8 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
         await abbrechen(platziert.call_id).catch(() => undefined);
         throw fehler;
       }
-      const { stand, zeilen, begruessung, begruessungAntwort, gegenseite, stillstandSekunden } = beobachtet;
-      const befunde = befundeVon(zeilen, stand);
+      const { stand, eigeneZeilen, begruessung, begruessungAntwort, gegenseite, stillstandSekunden } = beobachtet;
+      const befunde = befundeVon(eigeneZeilen, stand);
       probeStartMs = Date.parse(stand.started_at);
       probeCallId = platziert.call_id;
       return {
@@ -374,7 +408,7 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
         begruessungAntwort,
         gegenseite,
         stillstandSekunden,
-        sprache,
+        sprache: SPRACHE,
         auftraggeber,
         vorname,
         richtung: RICHTUNG,
@@ -394,6 +428,6 @@ const ZUGANG = Object.freeze({
 const SOLL = Object.freeze({ auftraggeber: env.STAGING_PROBE_AUFTRAGGEBER, vorname: env.STAGING_PROBE_VORNAME });
 
 export const anrufer = {
-  ...anruferBauen({ ...ZUGANG, ...SOLL, ziel: env.STAGING_PROBE_ZIEL, sprache: SPRACHE, abstandMs: ROUTEN_ABSTAND_MS }),
+  ...anruferBauen({ ...ZUGANG, ...SOLL, ziel: env.STAGING_PROBE_ZIEL, abstandMs: ROUTEN_ABSTAND_MS }),
   vorab: vorabBauen({ ...SOLL, senden: (rpc) => probeAnfrage(ZUGANG, rpc) }),
 };
