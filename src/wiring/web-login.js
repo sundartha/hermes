@@ -29,6 +29,7 @@ import {
   runCancellationMailSweep,
   mountWiderruf,
   kundenmailLauf,
+  seitenSprache,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
@@ -125,6 +126,21 @@ export function selectMailer(
   return _makeSmtpMailer(config);
 }
 
+function willkommenVormerken(client, { tenantId, sprache }) {
+  const jetzt = jetztDatum();
+  return makeKundenmailAblage({ withClient: (arbeit) => arbeit(client) }).vormerken({
+    anlass: "willkommen",
+    tenantId,
+    aboKennung: tenantId,
+    sprache: seitenSprache(sprache),
+    planSlug: null,
+    vertragsschlussAt: jetzt,
+    daten: {},
+    freigeben: true,
+    jetzt,
+  });
+}
+
 function makeApplyTenantIdentity(store) {
   const bereiche = speicherBereiche(store);
   return async (tenantId, identity) => {
@@ -182,7 +198,7 @@ export async function wireWebLogin({
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
-  const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry });
+  const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry, willkommenVormerken });
   const sessions = makeSessions(portalRunner);
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
