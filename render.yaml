@@ -148,8 +148,6 @@ services:
         value: claude-haiku-4-5
       - key: LLM_PROVIDER
         value: anthropic
-      - key: LLM_PROVIDER_FALLBACK
-        value: ""
       - key: PRECALL_BRIEFING_ENABLED
         value: "false"
       - key: PRECALL_BRIEFING_MODEL
@@ -249,8 +247,6 @@ services:
         value: "10000"
       - key: LLM_BREAKER_COOLDOWN_MS
         value: "30000"
-      - key: LLM_BILLING_LATCH_COOLDOWN_MS
-        value: "900000"
       - key: METRICS_ENABLED
         value: "true"
       - key: LOG_REQUEST_ID

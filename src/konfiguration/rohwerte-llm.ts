@@ -2,7 +2,6 @@ import { DEFAULT_LLM_PROVIDER, LLM_PROVIDER_VALUES } from "../begriffe/llm-provi
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
-const LLM_BILLING_LATCH_COOLDOWN_MINUTES_DEFAULT = 15;
 const TEXTE_FRIST_MS = 8000;
 const TEXTE_SPERRFENSTER_MINUTEN = 10;
 
@@ -11,7 +10,6 @@ export function rohwerteLlm(
     ANTHROPIC_API_KEY?: string | undefined;
     LLM_PROVIDER?: string | undefined;
     DEEPSEEK_API_KEY?: string | undefined;
-    LLM_PROVIDER_FALLBACK?: string | undefined;
     CLAUDE_MODEL?: string | undefined;
     LLM_REQUEST_TIMEOUT_MS?: string | undefined;
     LLM_MAX_RETRIES?: string | undefined;
@@ -19,7 +17,6 @@ export function rohwerteLlm(
     LLM_BREAKER_THRESHOLD?: string | undefined;
     LLM_BREAKER_WINDOW_MS?: string | undefined;
     LLM_BREAKER_COOLDOWN_MS?: string | undefined;
-    LLM_BILLING_LATCH_COOLDOWN_MS?: string | undefined;
     PRECALL_BRIEFING_MODEL?: string | undefined;
     PRECALL_BRIEFING_TIMEOUT_MS?: string | undefined;
     CALL_SUMMARY_TIMEOUT_MS?: string | undefined;
@@ -33,7 +30,6 @@ export function rohwerteLlm(
   anthropicApiKey: string;
   llmProvider: string;
   deepseekApiKey: string;
-  llmProviderFallback: string;
   claudeModel: string;
   llmRequestTimeoutMs: number | undefined;
   llmMaxRetries: number | undefined;
@@ -41,7 +37,6 @@ export function rohwerteLlm(
   llmBreakerThreshold: number | undefined;
   llmBreakerWindowMs: number | undefined;
   llmBreakerCooldownMs: number | undefined;
-  llmBillingLatchCooldownMs: number;
   briefingModel: string;
   briefingTimeoutMs: number;
   summaryTimeoutMs: number | undefined;
@@ -55,10 +50,6 @@ export function rohwerteLlm(
       fallback: DEFAULT_LLM_PROVIDER,
     }),
     deepseekApiKey: env.DEEPSEEK_API_KEY ?? "",
-    llmProviderFallback: enumEnv("LLM_PROVIDER_FALLBACK", env.LLM_PROVIDER_FALLBACK, {
-      allowed: LLM_PROVIDER_VALUES,
-      fallback: "",
-    }),
     claudeModel: textEnv(env.CLAUDE_MODEL, "claude-haiku-4-5"),
 
     llmRequestTimeoutMs: numEnv("LLM_REQUEST_TIMEOUT_MS", env.LLM_REQUEST_TIMEOUT_MS, {
@@ -79,14 +70,6 @@ export function rohwerteLlm(
       fallback: 30000,
       min: 1,
     }),
-    llmBillingLatchCooldownMs: numEnv(
-      "LLM_BILLING_LATCH_COOLDOWN_MS",
-      env.LLM_BILLING_LATCH_COOLDOWN_MS,
-      {
-        fallback: LLM_BILLING_LATCH_COOLDOWN_MINUTES_DEFAULT * MS_PER_MINUTE,
-        min: 1,
-      },
-    ),
 
     briefingModel: textEnv(env.PRECALL_BRIEFING_MODEL, "claude-sonnet-5"),
     briefingTimeoutMs: numEnv("PRECALL_BRIEFING_TIMEOUT_MS", env.PRECALL_BRIEFING_TIMEOUT_MS, {

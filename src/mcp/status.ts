@@ -1,5 +1,4 @@
-import { WIDGET_AGENT_STATUS } from "../ui/adapters/mcp-native.ts";
-import { WIDGET_MY_NUMBER, type WidgetId } from "../ui/widget-catalog.ts";
+import { WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, type WidgetId } from "../ui/widget-catalog.ts";
 import { jsonText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT, anzeigeInputSchema } from "./schemata.ts";

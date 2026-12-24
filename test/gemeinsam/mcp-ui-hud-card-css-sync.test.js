@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HUD_CARD_CSS } from "../../src/ui/hud-card-css.ts";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 
-const CALL_HTML = (await ausgelieferteWidgets()).call;
+const { call: CALL_HTML, "agent-status": AGENT_STATUS_HTML } = await ausgelieferteWidgets();
 
 const SHARED_CUSTOM_PROPERTIES = [
   "color-night", "color-card", "color-card-2", "color-white",
@@ -26,23 +25,23 @@ function ruleBody(css, selectorSource, source) {
   return match[1].replace(/\s+/g, "");
 }
 
-test("T-hud-card-css-sync-tokens: geteilte Custom Properties sind wortgleich in call.html und HUD_CARD_CSS", () => {
+test("T-hud-card-css-sync-tokens: geteilte Custom Properties sind wortgleich in call und agent-status", () => {
   for (const name of SHARED_CUSTOM_PROPERTIES) {
     const fromCallHtml = customPropertyValue(CALL_HTML, name, "call.html");
-    const fromHudCardCss = customPropertyValue(HUD_CARD_CSS, name, "HUD_CARD_CSS");
+    const fromAgentStatus = customPropertyValue(AGENT_STATUS_HTML, name, "agent-status.html");
     assert.equal(
-      fromHudCardCss, fromCallHtml,
-      `--${name} ist auseinandergelaufen (call.html="${fromCallHtml}" vs HUD_CARD_CSS="${fromHudCardCss}") - beide Orte synchron pflegen`,
+      fromAgentStatus, fromCallHtml,
+      `--${name} ist auseinandergelaufen (call.html="${fromCallHtml}" vs agent-status.html="${fromAgentStatus}") - beide Orte synchron pflegen`,
     );
   }
 });
 
-test("T-hud-card-css-sync-rules: geteilte Basisregeln (body/.wing-canvas-mount) sind wortgleich (whitespace-normalisiert)", () => {
+test("T-hud-card-css-sync-rules: geteilte Basisregeln (body/.wing-canvas-mount) sind in call und agent-status wortgleich (whitespace-normalisiert)", () => {
   for (const selector of SHARED_RULE_SELECTORS) {
     const fromCallHtml = ruleBody(CALL_HTML, selector, "call.html");
-    const fromHudCardCss = ruleBody(HUD_CARD_CSS, selector, "HUD_CARD_CSS");
+    const fromAgentStatus = ruleBody(AGENT_STATUS_HTML, selector, "agent-status.html");
     assert.equal(
-      fromHudCardCss, fromCallHtml,
+      fromAgentStatus, fromCallHtml,
       `Regel "${selector}" ist auseinandergelaufen - beide Orte synchron pflegen`,
     );
   }

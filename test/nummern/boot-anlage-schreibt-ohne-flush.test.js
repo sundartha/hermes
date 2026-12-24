@@ -59,8 +59,8 @@ test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, stehen Mandant u
 
 test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht die eingetragene Eigentuemer-Nummer trotzdem in der Datenbank", async () => {
   const { tenantId, e164 } = naechsterMandant();
-  store.load().tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Boot Tester" });
-  await store.nummernSichern(tenantId);
+  await laufendesHermes().db.query("INSERT INTO tenant (id, status, kyc_level, owner_name) VALUES ($1, 'active', 'card', 'Boot Tester')", [tenantId]);
+  assert.equal(await store.ensureTenant(tenantId), true);
 
   await mitFlushHindernis(() => store.seedBootstrapNumber(e164, tenantId, "telnyx"));
 
