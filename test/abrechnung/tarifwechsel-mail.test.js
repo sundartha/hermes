@@ -194,7 +194,16 @@ test("Tarifwechsel bei offener Zahlung (Starter aktiv, dann Pro mit past_due): k
 
     const mails = hermes.mailsAnKunden();
     assert.equal(tarifmails(hermes).length, 0, `solange die Zahlung offen ist, kommt keine Tarifmail; gekommen: ${betreffe(mails)}`);
-    assert.equal(mails.length, 1, `es bleibt bei der Vertragsbestätigung; gekommen: ${betreffe(mails)}`);
+    assert.equal(
+      mails.filter((mail) => mail.text.includes("Muster-Widerrufsformular")).length,
+      1,
+      `es bleibt bei der einen Vertragsbestätigung; gekommen: ${betreffe(mails)}`,
+    );
+    assert.deepEqual(
+      mails.map((mail) => mail.subject),
+      ["Dein Vertrag mit Hermes", "Deine Zahlung hat nicht geklappt"],
+      "dazu kommt nur die Mail zum Zahlungsproblem",
+    );
   });
 });
 
