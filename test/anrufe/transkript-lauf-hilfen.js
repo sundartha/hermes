@@ -56,8 +56,9 @@ export async function beendetOhneSchliessen(sql, { callId, tenantId, endeVorMs }
   await sql(ANRUF_BEENDEN_SQL, [callId, vorMs(endeVorMs)]);
 }
 
+export const LOESCHEN_GESPERRT_TEXT = "Loeschen gesperrt 8555";
 const SPERRE_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION transkript_loeschen_gesperrt_8555() RETURNS trigger AS $$ BEGIN
-  RAISE EXCEPTION 'Loeschen gesperrt 8555'; END $$ LANGUAGE plpgsql`;
+  RAISE EXCEPTION '${LOESCHEN_GESPERRT_TEXT}'; END $$ LANGUAGE plpgsql`;
 
 export async function sperreLoeschen(sql, callIds) {
   const liste = callIds.map((id) => `'${id}'`).join(", ");
@@ -67,3 +68,30 @@ export async function sperreLoeschen(sql, callIds) {
 }
 
 export const gibLoeschenFrei = (sql) => sql("DROP TRIGGER transkript_loeschen_gesperrt_8555 ON transcript_segment");
+
+export const zeilenMit = (text, teil) => text.split("\n").filter((zeile) => zeile.includes(teil));
+
+const LAUF_PRAEFIX = "[transkript] ";
+const ANFAENGE_EINZELNER_MELDUNGEN = ["Lauf fuer Mandant", "loeschen ", "geschlossen:"];
+const istEinzelneMeldung = (zeile) => ANFAENGE_EINZELNER_MELDUNGEN.some((anfang) => zeile.slice(LAUF_PRAEFIX.length).startsWith(anfang));
+
+export function laufGescheitertZeile(text) {
+  return text.split("\n").find((zeile) => zeile.startsWith(LAUF_PRAEFIX) && !istEinzelneMeldung(zeile));
+}
+
+const UNLESBAR_NAME = "transcript_segment_unlesbar_8794";
+export const machTranskripteUnlesbar = (sql) => sql(`ALTER TABLE transcript_segment RENAME TO ${UNLESBAR_NAME}`);
+export const machTranskripteLesbar = (sql) => sql(`ALTER TABLE ${UNLESBAR_NAME} RENAME TO transcript_segment`);
+
+export const SUCHTEXT_IM_HANDBUCH_TRANSKRIPT_UEBERFAELLIG = "[transkript] loeschen fehlgeschlagen call=";
+
+export const ueberfaelligWerte = (exporte) => exporte.map(ueberfaelligIn).filter((wert) => wert !== null);
+
+export async function ueberfaelligImNaechstenExport({ t, srv, empfaenger }) {
+  const ab = empfaenger.exporte.length + 1;
+  const naechster = () => {
+    const [wert] = ueberfaelligWerte(empfaenger.exporte.slice(ab));
+    return wert === undefined ? undefined : { wert };
+  };
+  return (await srv.warteBis(t, naechster, [empfaenger.ereignisse])).wert;
+}
