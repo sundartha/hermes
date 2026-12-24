@@ -197,7 +197,7 @@ nie gemessen.
 - Mechanismus, Sprach-Agenten-Weg: `first_message` der Agent-Dateien
   (`elevenlabs/agent_configs/staging.json` und `produktion.json`, je `#conversation_config.agent.first_message`) ist nur der
   Platzhalter der Variable `eroeffnung`; den Satz bildet `src/i18n/eroeffnung.ts#drittEroeffnung`, ihn sendet
-  `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/convai.ts` bricht den Anrufstart ab, wenn der
+  `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/eroeffnungs-waechter.ts` bricht den Anrufstart ab, wenn der
   KI-Hinweis darin fehlt. Der Satz nennt die KI-Eigenschaft und den Auftraggeber (den beim
   Mandanten hinterlegten Namen) und sagt, dass das Gespraech zusammengefasst wird.
 - Ohne hinterlegten Auftraggeber-Namen kein Anruf: Gate `owner_name`

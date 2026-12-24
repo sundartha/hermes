@@ -40,7 +40,7 @@ NACH verifiziertem Deploy, Rollback = Flag aus).
 
 - **Outbound-Freigabe:** per-Tenant-Verifikation (aktives Abo + KYC). Globaler Not-Aus: `OUTBOUND_FROZEN`.
 - **Max-Dauer:** `MAX_CALL_DURATION_S` (Default 180 s, Max 300) beendet jeden Call hart (Provider-Zeitlimit + Timer).
-- **Disclosure-Pflicht:** Der KI-Hinweis bei Outbound ist fest verdrahtet (Wortlaut: `src/i18n/locales.ts`, Schlüssel `disclosure` je Sprache; der Eröffnungssatz an Dritte: `src/i18n/eroeffnung.ts`). Auf dem ElevenLabs-Weg steht er im selben ersten Redebeitrag nach Gruß und Anlass, vor jeder Antwort des Gegenübers; der Anruf bricht ab, wenn er fehlt (`src/elevenlabs/convai.ts`). Auf dem `/voice`-Weg steht er weiter zuerst.
+- **Disclosure-Pflicht:** Der KI-Hinweis bei Outbound ist fest verdrahtet (Wortlaut: `src/i18n/locales.ts`, Schlüssel `disclosure` je Sprache; der Eröffnungssatz an Dritte: `src/i18n/eroeffnung.ts`). Auf dem ElevenLabs-Weg steht er im selben ersten Redebeitrag nach Gruß und Anlass, vor jeder Antwort des Gegenübers; der Anruf bricht ab, wenn er fehlt (`src/elevenlabs/eroeffnungs-waechter.ts`). Auf dem `/voice`-Weg steht er weiter zuerst.
 - **Minutengrenze:** die **pro-Tenant-Minutengrenze** (Zustand Aktiv und Restminuten, Kontingent je Tarif aus `MINUTEN_STARTER` und `MINUTEN_PRO`) sperrt ein- und ausgehende Anrufe und beendet sie im Gespräch. Es gibt keine Euro-Kostendecke mehr.
 - **Permissions:** Kalender / Buchen / persönliche Daten / Bankdaten pro Toggle im Dashboard — wirkt sofort auf die Tools des Agenten.
 

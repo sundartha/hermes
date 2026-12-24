@@ -373,6 +373,15 @@ describe("IEL-B10 setzen: Verteilen, Ausgabe, Trockenlauf", () => {
     assert.deepEqual(schreibendeAufrufe(aufrufe.slice(letzteListe)), [], "nach dem abschliessenden Inventar folgt ein Schreibaufruf");
   });
 
+  it("IEL-B10-2a: setzen sucht das bestehende Workspace-Secret bei ElevenLabs nach seinem Namen", async () => {
+    const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN);
+    assert.equal(code, 0, ausgabe);
+    const abfragen = aufrufeAn(aufrufe, `${EL_BASIS}${SECRETS}`).filter((aufruf) => aufruf.methode === METHODE_GET);
+    assert.ok(abfragen.length > 0, "ohne Suche legt setzen ein zweites Secret mit gleichem Namen an");
+    for (const { adresse } of abfragen)
+      assert.equal(adresse, `${EL_BASIS}/v1/convai/secrets?search=hermes_init_webhook_token&page_size=100`);
+  });
+
   it("IEL-B10-3: Zufallsquelle zu kurz -> ROT ohne Wert, 0 schreibende Aufrufe", async () => {
     const zuKurz = (laenge) => Buffer.alloc(Math.floor(laenge / ZU_KURZ_TEILER), FUELL_BYTE_USER);
     const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN, {}, { zufall: zuKurz });
