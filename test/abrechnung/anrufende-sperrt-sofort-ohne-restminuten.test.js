@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";

@@ -5,7 +5,7 @@ import { neuePglite } from ".././pglite-helfer.js";
 import { applySchema } from "../../src/db/migrate.js";
 import { guardedBoot } from "../../src/boot-guard.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { webLoginBasisKonfiguration } from ".././gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
@@ -221,7 +221,7 @@ function appAusBuildApp(t, zusatz) {
   return appOhneAbhaengigkeiten(t, { store: fakeStore, audit: noopAudit, ...zusatz });
 }
 
-test("[NIE1] Start mit pg und SESSION_SECRET ohne eingespritzten createPortalRunner bietet /auth/login an und baut den Portal-Pool aus src/portal-pool.js", async (t) => {
+test("[NIE1] Start mit pg und SESSION_SECRET ohne eingespritzten createPortalRunner bietet /auth/login an und baut den Portal-Pool aus src/kundenkonto/portal-pool.js", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await applySchema(db);
   const pools = pgPoolAufPglite(t, db);
@@ -252,7 +252,7 @@ test("[NIE2] ein über buildApp durchgereichter createPortalRunner wird von wire
   assert.equal(
     pools.length,
     0,
-    "kein Portal-Pool aus src/portal-pool.js neben dem eingespritzten Runner",
+    "kein Portal-Pool aus src/kundenkonto/portal-pool.js neben dem eingespritzten Runner",
   );
   const res = await abrufMitFrist(`${basis}/auth/dev-login`, {
     method: "POST",

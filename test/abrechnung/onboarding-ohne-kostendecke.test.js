@@ -5,7 +5,7 @@ import express from "express";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeConfigOverrides } from "../helpers.js";

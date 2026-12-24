@@ -32,7 +32,7 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "nummern", "consult", "conversation", "anrufe/routen", "mcp/routen"];
+const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "nummern", "consult", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
 const QUELL_DATEIEN = `src/**/*.${ENDUNGEN}`;
@@ -81,7 +81,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/mcp/mcp-no-tenant.js",
       "src/mcp/anruf-ergebnis.js",
       "src/mcp/kontext.js",
-      "src/self-service-routes.js",
+      "src/kundenkonto/routen/self-service-routes.js",
       "src/anrufe/outbound-gates.ts",
     ],
     meldung:
@@ -111,13 +111,13 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/outbound.js",
       "src/elevenlabs/outbound.ts",
       "src/elevenlabs/time-context.ts",
-      "src/geo/resolve.js",
+      "src/kundenkonto/geo/resolve.js",
       "src/store.js",
       "src/begriffe/sprache-zeit.js",
       "src/store/pg.js",
       "src/store/state-ops.js",
       "src/store/zustand/mandant.js",
-      "src/web-auth.js",
+      "src/kundenkonto/web-auth.js",
     ],
     meldung:
       "Zeitzonen und Zeitzonen-Quellen gehören nicht in diese Datei (LAW-07: kein Anrufzeit-Gate). Wer eine Zeitzone braucht, braucht einen Eintrag in der nurIn-Liste dieser Regel in eslint.config.js mit Freigabe der Owner; Gate-Kette, Anrufabschluss und Dauerbegrenzung nie.",
@@ -321,8 +321,9 @@ const hermesBloecke = [
   {
     name: "hermes-modulweite-sammlung",
     files: [
-      ...["src/elevenlabs", "src/telephony", "src/routes", "src/mcp/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
+      ...["src/elevenlabs", "src/telephony", "src/routes", "src/mcp/routen", "src/kundenkonto/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
+      "src/kundenkonto/request-tenant.js",
       `src/llm/gegenseiten-urteil.${ENDUNGEN}`,
     ],
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
@@ -587,7 +588,7 @@ const dateiBloecke = [
   },
   {
     name: "route-in-router-form",
-    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.js"],
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN],
     },
@@ -879,7 +880,7 @@ export default [
   ...testRegelBloecke,
   {
     name: "uhr-als-wert-quellen",
-    files: UHR_QUELLEN_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`),
+    files: [...UHR_QUELLEN_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`), "src/kundenkonto/request-tenant.js"],
     ignores: UHR_QUELLEN_BESTAND,
     rules: {
       "no-restricted-globals": [
@@ -916,7 +917,7 @@ export default [
   },
   {
     name: "uhr-als-wert-quellen-routen",
-    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.js"],
     ignores: UHR_QUELLEN_BESTAND,
     rules: { "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN, UHR_DATUM_REGEL] },
   },

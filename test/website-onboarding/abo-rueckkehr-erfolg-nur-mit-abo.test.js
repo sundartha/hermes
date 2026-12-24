@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { subscriptionReturnPath } from "../../src/portal-paths.js";
+import { subscriptionReturnPath } from "../../src/kundenkonto/portal-paths.js";
 
 const FAELLE = [
   { ausgang: { ok: true }, ziel: "/app?sub=ok" },

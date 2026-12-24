@@ -4,7 +4,7 @@ import http from "node:http";
 import { test } from "node:test";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { config } from "../../src/config.ts";
-import { _resetJwksCache, makeMcpAuth, OAUTH_SCOPES } from "../../src/auth.js";
+import { _resetJwksCache, makeMcpAuth, OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ERLAUBT = () => ({ allowed: true, retryAfterS: 0 });

@@ -9,7 +9,7 @@ import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
 
 const { wireWebLogin } = await import("../../src/wiring/web-login.js");
-const { SESSION_COOKIE_NAME } = await import("../../src/web-auth.js");
+const { SESSION_COOKIE_NAME } = await import("../../src/kundenkonto/web-auth.js");
 const { makePgTestStore, warteBis } = await import("../pg-helpers.js");
 
 const echtesFetch = globalThis.fetch;

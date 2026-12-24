@@ -13,7 +13,7 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { OAUTH_SCOPES } from "../../src/auth.js";
+import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TEXT_OHNE_HERMES_KONTO =

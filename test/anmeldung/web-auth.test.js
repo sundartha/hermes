@@ -12,7 +12,7 @@ import {
   claimsFromPayload,
   adminOnly,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
+} from "../../src/kundenkonto/web-auth.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";

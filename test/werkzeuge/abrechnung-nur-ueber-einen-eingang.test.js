@@ -41,7 +41,7 @@ const FRUEHERE_TEST_EINGAENGE = [
   "^src/billing/webhook\\.[jt]s$",
   "^src/billing/abo-abgleich\\.[jt]s$",
 ];
-const SELBSTBEDIENUNG = "src/self-service-routes.js";
+const SELBSTBEDIENUNG = "src/kundenkonto/routen/self-service-routes.js";
 const INNERE_DATEI = "src/billing/metering.ts";
 const DIESE_DATEI = "test/werkzeuge/abrechnung-nur-ueber-einen-eingang.test.js";
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;

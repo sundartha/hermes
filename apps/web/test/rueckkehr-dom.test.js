@@ -5,7 +5,7 @@ import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:f
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { CHECKOUT_RETURN } from "../../../src/portal-paths.js";
+import { CHECKOUT_RETURN } from "../../../src/kundenkonto/portal-paths.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { AA_NORMAL_TEXT, LIGHTEST_PAGE_BACKDROP_HEX, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { ERR_TONE, LANG, NEUTRAL_TONE, OK_TONE, SHELL_HTML } from "./rueckkehr-dom-shell.js";

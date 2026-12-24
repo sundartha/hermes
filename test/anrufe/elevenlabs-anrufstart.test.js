@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { timezoneForCountry } from "../../src/geo/resolve.ts";
+import { timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";

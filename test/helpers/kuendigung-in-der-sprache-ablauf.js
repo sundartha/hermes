@@ -11,7 +11,7 @@ import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration
 import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, stripeAbo } from "./abo-abgleich-mit-liste.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { installGlobalMiddleware } from "../../src/app.js";
 

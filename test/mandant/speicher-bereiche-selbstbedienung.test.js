@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { speicherBereiche } from "../../src/store.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";

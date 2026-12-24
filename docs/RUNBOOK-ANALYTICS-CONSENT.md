@@ -27,7 +27,7 @@ das notwendige Sitzungs-Cookie.
 Jede Entscheidung (Zustimmung, Ablehnung, Aenderung, Widerruf) schickt `consent.js` per
 `navigator.sendBeacon` (Typ `text/plain`, kein CORS-Preflight) an
 `POST <PUBLIC_GATEWAY_URL>/api/cookie-consent` (Ziel steht als `data-consent-log` an der
-Karte, Quelle `lib/routes.js`). Der Gateway (`src/cookie-consent-log.js`, gemountet im
+Karte, Quelle `lib/routes.js`). Der Gateway (`src/kundenkonto/cookie-consent-log.js`, gemountet im
 pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
 `cookie_consent_log`: `at, consent_id, version, statistics, marketing, site`.
 **Keine IP, kein User-Agent, kein Account/Tenant.** `site` = Host aus dem Origin-Header

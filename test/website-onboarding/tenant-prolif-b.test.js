@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from ".././pglite-helfer.js";
 import { makePgStore } from "../../src/store/pg.js";
-import { makeAccounts } from "../../src/web-auth.js";
+import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
-import { checkSubAlreadyMerged } from "../../src/onboard-guard.js";
+import { checkSubAlreadyMerged } from "../../src/kundenkonto/onboard-guard.js";
 
 const runnerFor = (db) => ({
   withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -113,7 +113,7 @@ test("checkSubAlreadyMerged: isoliert ohne Store - unbekannter sub -> null, sub-
   assert.equal(noSub, null, "Operator-Pfad ohne idpSubject bleibt byte-identisch (kein Guard)");
 });
 
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from ".././pg-helpers.js";
 import { operatorAuthPassThrough, startRouterApp } from ".././operator-route-app.js";

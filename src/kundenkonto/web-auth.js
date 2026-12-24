@@ -1,16 +1,16 @@
 import crypto from "crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { tenantIdForSubject, TENANT_STATUS } from "./begriffe/mandant.ts";
-import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "./util.ts";
+import { tenantIdForSubject, TENANT_STATUS } from "../begriffe/mandant.ts";
+import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
-import { pruefeKoerper } from "./utils/eingabe-pruefen.ts";
-import { anfrage } from "./utils/anfrage.ts";
-import { jetztMs, fristSignal } from "./utils/zeitquelle.ts";
-import { config } from "./config.ts";
-import { createRateLimiter } from "./middleware.ts";
-import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
-import { HTTP_BAD_REQUEST,HTTP_FORBIDDEN, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_NO_CONTENT, HTTP_OK, HTTP_SERVER_ERROR, HTTP_UNAUTHORIZED } from "./utils/http.ts";
+import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
+import { anfrage } from "../utils/anfrage.ts";
+import { jetztMs, fristSignal } from "../utils/zeitquelle.ts";
+import { config } from "../config.ts";
+import { createRateLimiter } from "../middleware.ts";
+import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
+import { HTTP_BAD_REQUEST,HTTP_FORBIDDEN, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_NO_CONTENT, HTTP_OK, HTTP_SERVER_ERROR, HTTP_UNAUTHORIZED } from "../utils/http.ts";
 
 const RANDOM_BYTES = 16;
 const PKCE_VERIFIER_BYTES = 32;
