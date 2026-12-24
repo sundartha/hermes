@@ -430,3 +430,48 @@ test("8783: meldet Telnyx die Leitung zu ElevenLabs als angelegt, laufen Ansage 
   await fuehreBisVerbindung(t, callId);
   assert.deepEqual(befehle().sort(), befehleBisVerbindung(callId));
 });
+
+const CALLEE_SPERRE_FUNKTION_SQL = `CREATE FUNCTION callee_gesperrt_8823() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'callee gesperrt'; END $$`;
+const calleeSperreSql = (callId) =>
+  `CREATE TRIGGER callee_gesperrt_8823 BEFORE UPDATE OF callee_id ON vorspann_zustand FOR EACH ROW WHEN (OLD.call_id = '${callId}') EXECUTE FUNCTION callee_gesperrt_8823()`;
+const CALLEE_SPERRE_WEG_SQL = ["DROP TRIGGER IF EXISTS callee_gesperrt_8823 ON vorspann_zustand", "DROP FUNCTION IF EXISTS callee_gesperrt_8823()"];
+const INSTANZ_ANHANG = /^( instanz=\S+)?$/;
+
+function zustandFehlerzeile(callId) {
+  const anfang = `[el-vorspann] zustand fehlgeschlagen call=${callId}: callee gesperrt`;
+  const zeilen = umgebung.srv.stdout.split("\n");
+  return zeilen.some((zeile) => zeile.startsWith(anfang) && INSTANZ_ANHANG.test(zeile.slice(anfang.length)));
+}
+
+test("8823: scheitert das Merken der als angelegt gemeldeten Leitung, steht eine Fehlerzeile mit Schritt, Anruf und Fehlertext im Log und der Server laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
+  let gemeldet;
+  await starteMitHaengenderWahl(t, "+4915112387839", {
+    ausgang: WAHL_AUSGANG.GELINGT,
+    waehrend: async (id) => {
+      gemeldet = id;
+      await umgebung.srv.sql(CALLEE_SPERRE_FUNKTION_SQL);
+      try {
+        await umgebung.srv.sql(calleeSperreSql(id));
+        await melde(t, id, { typ: "call.initiated", leitung: "cc_8823_gesperrt" });
+      } finally {
+        for (const anweisung of CALLEE_SPERRE_WEG_SQL) await umgebung.srv.sql(anweisung);
+      }
+    },
+  });
+  assert.ok(zustandFehlerzeile(gemeldet), umgebung.srv.stdout);
+  assert.equal((await abrufMitFrist(`${umgebung.srv.localUrl}/healthz`)).status, HTTP_OK);
+});
+
+test("8823: meldet Telnyx angelegt erst ohne Leitungskennung und dann mit Leitung und laeuft die Wahl in die Frist, wird genau diese Leitung einmal aufgelegt und der Anruf ist failed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const leitung = "cc_8823_nach_leerer_meldung";
+  const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387840", {
+    ausgang: WAHL_AUSGANG.FRIST,
+    waehrend: async (id) => {
+      await melde(t, id, { typ: "call.initiated" });
+      await melde(t, id, { typ: "call.initiated", leitung });
+    },
+  });
+  assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+  await pruefeAufgelegt(befehle, [leitung]);
+  assert.equal((await anrufIn(callId)).status, "failed");
+});

@@ -13,6 +13,7 @@ import { skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const KARTE = "my-number";
 const KARTE_MODUL = "src/ui/widgets/my-number/karte.ts";
+const RUFNUMMER_MODUL = "src/ui/widgets/gemeinsam/rufnummer.ts";
 const ALTE_DATEI = new URL("../../src/ui/widgets/my-number.html", import.meta.url);
 const FLUEGEL_PX = 48;
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
@@ -25,10 +26,11 @@ const NUMMER_OHNE_LEERZEICHEN = "+492115550142";
 const NUMMER_IN_GRUPPEN = ["+49", "211", "555", "01", "42"];
 
 const karte = await import("../../src/ui/widgets/my-number/karte.ts").catch(() => ({}));
+const rufnummer = await import("../../src/ui/widgets/gemeinsam/rufnummer.ts").catch(() => ({}));
 
-function funktion(name) {
-  assert.equal(typeof karte[name], "function", `${KARTE_MODUL} stellt ${name} bereit`);
-  return karte[name];
+function funktion(name, modul = karte, pfad = KARTE_MODUL) {
+  assert.equal(typeof modul[name], "function", `${pfad} stellt ${name} bereit`);
+  return modul[name];
 }
 
 function versuche(ablauf) {
@@ -115,8 +117,8 @@ function nummernseite(text) {
   return { quelle, ziel, anzeige: () => anzeige(ziel) };
 }
 
-test("Kriterium 6: gruppen gliedert eine Nummer nach Vorwahl, Dreier- und Zweiergruppen", () => {
-  const gruppen = funktion("gruppen");
+test("Kriterium 6: gruppen aus gemeinsam/rufnummer.ts gliedert eine Nummer nach Vorwahl, Dreier- und Zweiergruppen", () => {
+  const gruppen = funktion("gruppen", rufnummer, RUFNUMMER_MODUL);
   const tabelle = [
     ["+49 211 5550142", ["+49", "211", "5550142"]],
     ["+492115550142", ["+49", "211", "555", "01", "42"]],

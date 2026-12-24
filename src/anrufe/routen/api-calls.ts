@@ -36,7 +36,7 @@ import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
-import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
+import { auflegenNachEnde, hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
 import {
   elevenlabsOutbound,
@@ -1034,18 +1034,30 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   return antwort;
 }
 
+function abbruchAuflegen(werk: Werk, call: Anruf) {
+  const { voiceControl, hangUpAction, elevenLabsHangUpAction, endActiveCall, awaitAndPersistInboundElResult } = werk;
+  const bestimme = (mitBeinen: Anruf) => {
+    const providerHangUp = hangUpAction(voiceControl, mitBeinen, mitBeinen.twilioSid);
+    const elHangUp = providerHangUp ? null : elevenLabsHangUpAction(endActiveCall, mitBeinen);
+    return { providerHangUp, elHangUp };
+  };
+  let weg: ReturnType<typeof bestimme> | undefined;
+  const auflegen = auflegenNachEnde(call, (mitBeinen) => {
+    weg = bestimme(mitBeinen);
+    return hangUpForCall({ call: mitBeinen, hangUp: weg.providerHangUp ?? weg.elHangUp, awaitAndPersistInboundElResult });
+  });
+  return { auflegen, gewaehlterWeg: () => weg ?? bestimme(call) };
+}
+
 async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Response) {
-  const { store, leitungsplaetze, audit, voiceControl, hangUpAction, elevenLabsHangUpAction } = werk;
-  const { endActiveCall, awaitAndPersistInboundElResult, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
+  const { store, leitungsplaetze, audit, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
   audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
-  const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
-  const isElevenLabsCall = !providerHangUp;
-  const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
+  const { auflegen, gewaehlterWeg } = abbruchAuflegen(werk, call);
   let auflegenGescheitert = false;
   const politik = nachlaufPolitikFuer(call);
   const nowMs = jetztMs();
@@ -1058,7 +1070,7 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
         nurEinmal: true,
         zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
       },
-      auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
+      auflegen,
       beiAuflegefehler: (fehler) => {
         auflegenGescheitert = true;
         console.error("[cancel]", nachrichtOf(fehler));
@@ -1066,8 +1078,9 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
     },
     abschlusswege,
   );
+  const { providerHangUp, elHangUp } = gewaehlterWeg();
   gibPlatzNachAuflegenFrei({ leitungsplaetze, callId: call.id, aufgelegt: Boolean(providerHangUp) && !auflegenGescheitert });
-  if (isElevenLabsCall)
+  if (!providerHangUp)
     return res.json({
       status: "cancelled",
       line_hangup_confirmed: false,
