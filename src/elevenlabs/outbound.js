@@ -8,7 +8,7 @@ import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../begriffe/failure-reason.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
@@ -312,35 +312,6 @@ const GATE_AVAILABLE = "available";
 const GATE_UNAVAILABLE = "unavailable";
 
 const ohneRueckfrageTor = () => false;
-
-function meldeZusammenfassungsfehler(err) {
-  console.error("[summary]", Reflect.get(Object(err), "message"));
-}
-
-const BEWERTETE_ANRUFE_HOECHSTENS = 10_000;
-
-function merkeBewertet(bewertet, callId) {
-  if (bewertet.size >= BEWERTETE_ANRUFE_HOECHSTENS) {
-    for (const aeltester of bewertet) {
-      bewertet.delete(aeltester);
-      break;
-    }
-  }
-  bewertet.add(callId);
-}
-
-export function mitAuftragsurteil({ finishCall, summarizeCall, lieseKunde }) {
-  const bewertet = new Set();
-  return async (call) => {
-    let kunde;
-    if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call.id)) {
-      merkeBewertet(bewertet, call.id);
-      kunde = await lieseKunde?.(call.tenantId).catch(() => undefined);
-      await summarizeCall(call, kunde).catch(meldeZusammenfassungsfehler);
-    }
-    return finishCall(call, kunde);
-  };
-}
 
 const ohneRechercheTor = () => false;
 

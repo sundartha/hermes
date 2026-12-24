@@ -3,7 +3,6 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   CONV_ID,
@@ -399,40 +398,3 @@ test("Scheitert die Wache des Medienwegs, nennt die Zeile den Anruf und den Grun
   assert.equal(gespeichert.ergebnisse.length, 1);
 });
 
-function urteilMit(summarizeCall) {
-  const beendet = [];
-  const finishCall = async (call) => {
-    beendet.push(call.id);
-    return "fertig";
-  };
-  const mitUrteil = elevenlabsOutbound().mitAuftragsurteil({ finishCall, summarizeCall });
-  const call = { id: "call_urteil", status: "completed", costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI };
-  return { beendet, lauf: () => mitUrteil(call) };
-}
-
-test("Scheitert die Zusammenfassung, steht ihre Meldung im Log und der Abschluss laeuft", async () => {
-  const tabelle = [[new Error("Modell weg"), "[summary] Modell weg"], ["nur Text", "[summary] undefined"]];
-  for (const [grund, zeile] of tabelle) {
-    const { beendet, lauf } = urteilMit(() => Promise.reject(grund));
-    let ergebnis;
-
-    const fehler = await fehlerausgabeVonAsync(async () => {
-      ergebnis = await lauf();
-    });
-
-    assert.deepEqual(fehler, [zeile]);
-    assert.equal(ergebnis, "fertig");
-    assert.deepEqual(beendet, ["call_urteil"]);
-  }
-});
-
-test("Scheitert die Zusammenfassung ohne Grund, schliesst der Anruf trotzdem ab", async () => {
-  for (const grund of [null, undefined]) {
-    const { beendet, lauf } = urteilMit(() => Promise.reject(grund));
-
-    const fehler = await fehlerausgabeVonAsync(lauf);
-
-    assert.deepEqual(fehler, ["[summary] undefined"]);
-    assert.deepEqual(beendet, ["call_urteil"]);
-  }
-});

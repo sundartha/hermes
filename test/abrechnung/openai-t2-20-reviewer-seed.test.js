@@ -30,8 +30,9 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { MS_PER_HOUR } from "../../src/utils/timer.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { nameMitProzess } from "../gemeinsam/testdatenbank-namen.js";
 import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const SCRIPT = "scripts/seed-reviewer-demo.mjs";
@@ -112,11 +113,17 @@ async function mitReviewerDatenbank(t, lauf) {
   }
 }
 
-function runSeed(adresse, args) {
+function runSeed(adresse, args, zusatz = {}) {
   const datenOrdner = fs.mkdtempSync(path.join(os.tmpdir(), "reviewer-seed-"));
   const res = spawnSync(process.execPath, ["--import", SPION, "--import", POOL_SPION, SCRIPT, ...args], {
     cwd: ROOT,
-    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse), DATA_DIR: datenOrdner }),
+    env: kindUmgebung({
+      ...BASE_ENV,
+      ...pgSpeicherUmgebung(adresse),
+      [POSTGRES_VARIABLE]: process.env[POSTGRES_VARIABLE],
+      DATA_DIR: datenOrdner,
+      ...zusatz,
+    }),
     encoding: "utf8",
   });
   const datenOrdnerLeer = fs.readdirSync(datenOrdner).length === 0;
@@ -394,6 +401,106 @@ async function seedeFremdenMandanten(sql) {
 }
 
 const SEED_LAUF = ["--apply", "--tenant", REVIEWER_TENANT, "--dienst-gestoppt"];
+
+const DATENBANKEN_DER_ROLLE_SQL = `SELECT datname AS name FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = $1)`;
+
+async function lokalesPostgresMitEigenerRolle(t) {
+  const rolle = nameMitProzess("test");
+  const alsVerwaltung = (sql, werte) =>
+    mitVerbindung(process.env[POSTGRES_VARIABLE], (verwaltung) => verwaltung.query(sql, werte));
+  const uebrigeDatenbanken = async () =>
+    (await alsVerwaltung(DATENBANKEN_DER_ROLLE_SQL, [rolle])).rows.map(({ name }) => name);
+  await alsVerwaltung(`CREATE ROLE ${rolle} LOGIN SUPERUSER PASSWORD '${rolle}'`);
+  t.after(async () => {
+    for (const name of await uebrigeDatenbanken())
+      await alsVerwaltung(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await alsVerwaltung(`DROP ROLE ${rolle}`);
+  });
+  const url = new URL(process.env[POSTGRES_VARIABLE]);
+  url.username = rolle;
+  url.password = rolle;
+  return {
+    umgebung: { [POSTGRES_VARIABLE]: url.href },
+    uebrigeDatenbanken,
+    migrationScheitern: () => alsVerwaltung(`ALTER ROLE ${rolle} SET search_path = 'gibt_es_nicht'`),
+  };
+}
+
+const DDL_VERBIETEN_SQL = `CREATE FUNCTION ddl_verboten() RETURNS event_trigger LANGUAGE plpgsql
+    AS $$ BEGIN RAISE EXCEPTION 'DDL verboten'; END $$;
+  CREATE EVENT TRIGGER ddl_verboten ON ddl_command_start EXECUTE FUNCTION ddl_verboten();`;
+
+test("Reviewer-Seed: --apply legt die Anrufe auch an, wenn die Zieldatenbank jede DDL ablehnt, und laesst keine Vergleichsdatenbank zurueck", (t) =>
+  mitReviewerDatenbank(t, async ({ db, sql }) => {
+    const lokal = await lokalesPostgresMitEigenerRolle(t);
+    await sql(DDL_VERBIETEN_SQL);
+    await assert.rejects(sql("CREATE TABLE probe (id int)"), /DDL verboten/, "die Sperre wirkt");
+
+    const run = runSeed(db.adresse, SEED_LAUF, lokal.umgebung);
+
+    assert.equal(run.code, EXIT_OK, run.stderr);
+    assert.match(run.stdout, /angelegt: 3 Anrufe, 4 Action Items/);
+    assert.deepEqual(await lokal.uebrigeDatenbanken(), [], "Vergleichsdatenbank geloescht");
+  }));
+
+test("Reviewer-Seed: fehlt der Zieldatenbank eine Spalte, nennt der Abbruch sie, nichts geschrieben, keine Vergleichsdatenbank bleibt", (t) =>
+  mitReviewerDatenbank(t, async ({ db, sql }) => {
+    const lokal = await lokalesPostgresMitEigenerRolle(t);
+    await sql("ALTER TABLE call DROP COLUMN inbox_seen_at");
+    const before = await abbild(sql);
+    assertAbbildGefuellt(before);
+
+    const run = runSeed(db.adresse, SEED_LAUF, lokal.umgebung);
+
+    assert.equal(run.code, EXIT_ABORT, run.stderr);
+    assert.match(run.stderr, /fehlt: call\.inbox_seen_at; unbekannt: -\)/);
+    assert.deepEqual(await abbild(sql), before, "Datenbank unveraendert");
+    assert.deepEqual(await lokal.uebrigeDatenbanken(), [], "Vergleichsdatenbank geloescht");
+  }));
+
+test("Reviewer-Seed: scheitert die Migration der Vergleichsdatenbank auf dem lokalen Postgres, bricht das Skript ab und loescht sie", (t) =>
+  mitReviewerDatenbank(t, async ({ db, sql }) => {
+    const lokal = await lokalesPostgresMitEigenerRolle(t);
+    await lokal.migrationScheitern();
+    const before = await abbild(sql);
+    assertAbbildGefuellt(before);
+
+    const run = runSeed(db.adresse, SEED_LAUF, lokal.umgebung);
+
+    assert.equal(run.code, EXIT_ABORT, `Abbruch erwartet: ${run.stdout}${run.stderr}`);
+    assert.match(run.stderr, /Abbruch: Migration fehlgeschlagen/);
+    assert.deepEqual(await abbild(sql), before, "Datenbank unveraendert");
+    assert.deepEqual(await lokal.uebrigeDatenbanken(), [], "Vergleichsdatenbank geloescht");
+  }));
+
+const OHNE_LOKALES_POSTGRES = [
+  ["fehlt", undefined],
+  ["ist leer", ""],
+  ["zeigt auf einen entfernten Server", "postgres://postgres@db.example.invalid:5432/postgres"],
+  ["lenkt localhost per Parameter um", "postgres://postgres@localhost:5432/postgres?host=db.example.invalid"],
+];
+
+test("Reviewer-Seed: ohne lokales Postgres fuer den Schema-Vergleich bricht --apply ab und nennt die Variable, nichts geschrieben", (t) =>
+  mitReviewerDatenbank(t, async ({ db, sql }) => {
+    const before = await abbild(sql);
+    assertAbbildGefuellt(before);
+    for (const [fall, adresse] of OHNE_LOKALES_POSTGRES) {
+      await t.test(`${POSTGRES_VARIABLE} ${fall}`, async () => {
+        const run = runSeed(db.adresse, SEED_LAUF, { [POSTGRES_VARIABLE]: adresse });
+        const stand = await abbild(sql);
+        assert.equal(run.code, EXIT_ABORT, `Abbruch erwartet: ${run.stdout}${run.stderr}`);
+        assert.match(run.stderr, new RegExp(`Abbruch: .*${POSTGRES_VARIABLE}`));
+        assert.deepEqual(stand, before, "Datenbank unveraendert");
+      });
+    }
+  }));
+
+test("Reviewer-Seed: fehlen beide Adressen, nennt der Abbruch DATABASE_URL", () => {
+  const run = runSeed("", SEED_LAUF, { [POSTGRES_VARIABLE]: undefined });
+  assert.equal(run.code, EXIT_ABORT, run.stderr);
+  assert.match(run.stderr, /Abbruch: .*DATABASE_URL/);
+});
 
 test("Reviewer-Seed: --apply schreibt nur Anrufe/Items, ist idempotent und erscheint ueber /mcp", (ctx) =>
   mitReviewerDatenbank(ctx, async ({ db, sql }) => {

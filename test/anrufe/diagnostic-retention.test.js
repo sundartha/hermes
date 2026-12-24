@@ -249,7 +249,7 @@ test("P2b-13 (Bestandspin): erfolgreiche Summary + diagnostic=false -> Purge wie
   assert.deepEqual(store.purged, [call.id]);
 });
 
-test("P2b-14: summarizeCall wirft -> Transkript wird gelöscht (Issue #4284: im Zweifel löschen)", async () => {
+test("#8555 K4.1: summarizeCall wirft -> Transkript bleibt für den nächsten Versuch", async () => {
   const call = seedCall({ status: "completed", transcript: [{ role: "caller", text: "Geheim", at: AT }] });
   const { callFinish, store } = makeHarness({
     call,
@@ -258,7 +258,7 @@ test("P2b-14: summarizeCall wirft -> Transkript wird gelöscht (Issue #4284: im 
     },
   });
   await callFinish.finishCall(call);
-  assert.deepEqual(store.purged, [call.id]);
+  assert.deepEqual(store.purged, []);
 });
 
 const wirft = async () => {
@@ -266,12 +266,22 @@ const wirft = async () => {
 };
 const keineZusammenfassung = async () => null;
 const loeschenAufFehlerwegen = [
-  ["Diagnose, Zusammenfassung wirft, Frist 7", { status: "completed", diagnostic: true }, wirft, 7],
   ["Diagnose, Status failed, Frist 7", { status: "failed", diagnostic: true }, keineZusammenfassung, 7],
-  ["Diagnose, Zusammenfassung wirft, Frist 0", { status: "completed", diagnostic: true }, wirft, 0],
   ["Diagnose, Status failed, Frist 0", { status: "failed", diagnostic: true }, keineZusammenfassung, 0],
   ["kein Diagnose-Anruf, Status failed, Frist 7", { status: "failed" }, keineZusammenfassung, 7],
 ];
+const behaltenBisZumNachholen = [
+  ["Diagnose, Zusammenfassung wirft, Frist 7", { status: "completed", diagnostic: true }, 7],
+  ["Diagnose, Zusammenfassung wirft, Frist 0", { status: "completed", diagnostic: true }, 0],
+];
+for (const [name, zustand, diagnosticRetentionDays] of behaltenBisZumNachholen) {
+  test(`#8555 K4.1: scheitert die Zusammenfassung, bleibt das Transkript auch bei Diagnose für den nächsten Versuch: ${name}`, async () => {
+    const call = seedCall({ ...zustand, transcript: [{ role: "caller", text: "Geheim", at: AT }] });
+    const { callFinish, store } = makeHarness({ call, summarizeCall: wirft, diagnosticRetentionDays });
+    await callFinish.finishCall(call);
+    assert.deepEqual(store.purged, []);
+  });
+}
 for (const [name, zustand, summarizeCall, diagnosticRetentionDays] of loeschenAufFehlerwegen) {
   test(`P2b-15: Fehlerweg löscht das Transkript immer, auch bei Diagnose (#4284, #8555): ${name} -> gelöscht`, async () => {
     const call = seedCall({ ...zustand, transcript: [{ role: "caller", text: "Geheim", at: AT }] });
@@ -420,7 +430,7 @@ test("P2b-32: json-Store-Durchstich - pruneOldData(30,7) persistiert den Diagnos
   const removed = await speicher.pruneOldData(30, 7);
   assert.equal(removed.diagnosticTranscripts, 1);
 
-  const onDisk = await leseBestand(await db.clone());
+  const onDisk = await leseBestand(db);
   assert.ok(!JSON.stringify(onDisk).includes("geheimer diagnose text"));
   assert.ok(onDisk.calls.some((c) => c.id === "call_diag_old"), "Call-Record bleibt auf Platte");
 });
