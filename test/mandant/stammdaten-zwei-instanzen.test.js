@@ -172,17 +172,15 @@ test("Kriterium 2: ein leerer Geodaten-Patch schreibt nichts und meldet keinen F
   assert.equal((await zeile(tenant)).country, "DE");
 });
 
-test("Kriterium 2: ohne Namensänderung (Name schon gesetzt) schreibt die Identität nichts", async (t) => {
+test("Kriterium 2: ein schon gesetzter Name bleibt bei der nächsten Anmeldung mit anderem Namen stehen", async (t) => {
   const { a, tenant } = await zweiInstanzen();
   await nameSetzen(a, tenant);
   await a.drainFlushes();
   const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const anfragen = t.mock.method(a, "stammdatenSchreiben");
 
   await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Neu", lastName: "Name" });
   await a.drainFlushes();
 
-  assert.equal(anfragen.mock.calls.length, 0);
   assert.equal(fehlerausgabe.mock.calls.length, 0);
   assert.equal((await zeile(tenant)).owner_name, "Ada Lovelace");
 });

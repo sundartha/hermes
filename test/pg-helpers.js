@@ -162,9 +162,6 @@ export async function pgliteAlsRolleOhneSuperuser() {
   return { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
 }
 
-export const mandantSperreGelesenVon = (zustand, tenantId) =>
-  pgSpeicher.mandantSperreGelesenVon(zustand, tenantId);
-
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
 export { BOOTSTRAP_TENANT_ID };
