@@ -202,6 +202,8 @@ export async function mitHermes(t, lauf) {
       const versuch = kundenmailLaufMit(laufender);
       return { versuch, nachversand: nachversandMit(versuch) };
     };
+    const hauptinstanz = instanz(verdrahtet);
+    await hauptinstanz.versuch();
     await lauf({
       store,
       brevo,
@@ -217,7 +219,7 @@ export async function mitHermes(t, lauf) {
         await kopieMitAbo();
         return metadatenDesCheckouts(stripe.checkouts[0]);
       },
-      ...instanz(verdrahtet),
+      ...hauptinstanz,
       neustart: async () => {
         await store.drainFlushes();
         const neu = makePgStoreMitSperre(runner);

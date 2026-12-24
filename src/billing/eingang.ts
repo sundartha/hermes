@@ -1,12 +1,10 @@
 export { aboAbgleichen } from "./abo-abgleich.ts";
 export type { AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
+export { aboAuftragAusfuehren } from "./abo-auftrag.ts";
+export type { AboAuftrag, AboSchreiber } from "./abo-auftrag.ts";
 export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
-export {
-  buildCancellationMailText,
-  runCancellationMailSweep,
-} from "./cancellation-mail.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
 export { laeuftEinAbo } from "./kundenzustand.ts";

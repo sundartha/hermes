@@ -6,7 +6,7 @@ import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { antworteFehler, HTTP_CONFLICT, HTTP_NOT_FOUND, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import { fehlerKennung } from "./cancellation-mail.ts";
+import { fehlerKennung } from "./mail-hilfen.ts";
 import { ERKLAERUNG } from "./widerruf-erklaerung.ts";
 import { eingangsZeit } from "./widerruf-mailtexte.ts";
 import { nimmZurueck } from "./widerruf-rueckgaengig.ts";

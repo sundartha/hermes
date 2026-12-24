@@ -27,7 +27,6 @@ import {
   runContractEndCleanupSweep,
   runKontoLoeschLauf,
   runStuendlicherAbgleich,
-  runCancellationMailSweep,
   mountWiderruf,
   kundenmailLauf,
   seitenSprache,
@@ -67,12 +66,6 @@ async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbw
 
 function scheduleContractEndCleanup(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "contract-end", logTag: "[contract-end]", intervalMs: CONTRACT_END_CLEANUP_INTERVAL_MS }, () => runContractEndCleanupSweep(deps));
-}
-
-const CANCELLATION_MAIL_SWEEP_INTERVAL_MS = 6 * MS_PER_HOUR;
-
-function scheduleCancellationMailSweep(zeitplan, deps) {
-  return scheduleSweep(zeitplan, { name: "cancellation-mail", logTag: "[cancellation-mail]", intervalMs: CANCELLATION_MAIL_SWEEP_INTERVAL_MS }, () => runCancellationMailSweep(deps));
 }
 
 const ABGLEICH_INTERVAL_MS = MS_PER_HOUR;
@@ -168,7 +161,6 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
     nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: nummern?.sipRegistrar,
   });
-  await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
   await scheduleKontoLoeschen(zeitplan, { store, billing: stripeBilling, config, workos, auditStore });
   await scheduleNummernAbgleich(zeitplan, {

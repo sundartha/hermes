@@ -122,10 +122,6 @@ function kostenkorrekturBereich(speicher) {
 
 function kuendigungBereich(speicher) {
   return {
-    cancellationMailPending: async (tenantId) => speicher.cancellationMailPending(tenantId),
-    setCancellationMailPending: async (tenantId, patch) =>
-      speicher.setCancellationMailPending(tenantId, patch),
-    tenantsPendingCancellationMail: async () => speicher.tenantsPendingCancellationMail(),
     setTenantSubscription: async (tenantId, patch) =>
       speicher.setTenantSubscription(tenantId, patch),
   };

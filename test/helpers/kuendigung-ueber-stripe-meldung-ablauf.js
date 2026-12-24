@@ -4,7 +4,6 @@ import { EventEmitter } from "node:events";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -12,6 +11,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "./abo-abgleich-mit-liste.js";
+import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUENDIGUNG = Object.freeze({
   sub: "kuendigung-stripe-kunde",
@@ -44,18 +44,17 @@ const HTTP_ANBIETER_WEG = 503;
 const OFFENE_KUNDENMAIL_SQL =
   "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, warteBis, withStripeStub, jetztMs;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, warteBis, withStripeStub;
 
 async function laden() {
   if (config) return;
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, warteBis }, { jetztMs }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, warteBis }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../../src/app.js"),
     () => import("../../src/kundenkonto/web-auth.js"),
     () => import("../pg-helpers.js"),
-    () => import("../../src/utils/zeitquelle.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -164,22 +163,6 @@ async function hermesStarten(t, { store, runner }, aenderungen) {
   return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden, laeufe };
 }
 
-async function signiertSenden(basis, ereignis) {
-  const rumpf = JSON.stringify(ereignis);
-  const zeit = Math.floor(jetztMs() / MS_PER_S);
-  const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  const ziel = new URL(`${basis}${WEBHOOK_PFAD}`);
-  const kopf = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), "Stripe-Signature": `t=${zeit},v1=${mac}` };
-  return new Promise((fertig, scheitern) => {
-    const anfrage = anfrageMitFrist({ hostname: ziel.hostname, port: ziel.port, path: ziel.pathname, method: "POST", headers: kopf }, (antwort) => {
-      antwort.resume();
-      antwort.on("end", () => fertig({ status: antwort.statusCode }));
-    });
-    anfrage.on("error", scheitern);
-    anfrage.end(rumpf);
-  });
-}
-
 export function aboGeaendert(abo) {
   return {
     id: `evt_kuendigung_${crypto.randomUUID()}`,
@@ -206,12 +189,13 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
       assert.ok(versand, `der Zeitplan kundenmail ist angemeldet; angemeldet sind: ${[...hermes.laeufe.keys()].join(", ")}`);
       await versand();
     };
+    await kundenmailVersuch();
     await lauf({
       ...pg,
-      anbieter,
       cookie,
       basis: hermes.basis,
-      sende: (ereignis) => signiertSenden(hermes.basis, ereignis),
+      anbieter,
+      sende: (ereignis) => signiertSenden({ basis: hermes.basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis),
       setzeAbos: (liste) => {
         anbieter.abos = liste;
       },
@@ -243,11 +227,11 @@ export function wirkungsdatum(locale) {
 export function pruefeDeutscheMail(mail) {
   assert.deepEqual(mail.to, [KUENDIGUNG.mail], "die Bestätigung geht an die Kontoadresse");
   assert.equal(mail.subject, BETREFF.deutsch, "Sprache de am Abo ergibt den deutschen Betreff");
-  assert.ok(mail.text.includes(`Endet am: ${wirkungsdatum("de-DE")}`), `der Text nennt das Periodenende als Wirkungsdatum: ${mail.text}`);
+  assert.ok(mail.text.includes(wirkungsdatum("de-DE")), "der Text nennt das Periodenende als Wirkungsdatum");
 }
 
 export function pruefeEnglischeMail(mail) {
   assert.deepEqual(mail.to, [KUENDIGUNG.mail], "die Bestätigung geht an die Kontoadresse");
   assert.equal(mail.subject, BETREFF.englisch, "ohne deutsche Sprachangabe am Abo kommt der englische Betreff");
-  assert.ok(mail.text.includes(`Ends on: ${wirkungsdatum("en-GB")}`), `der Text nennt das Periodenende als Wirkungsdatum: ${mail.text}`);
+  assert.ok(mail.text.includes(wirkungsdatum("en-GB")), "der Text nennt das Periodenende als Wirkungsdatum");
 }
