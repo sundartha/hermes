@@ -503,6 +503,9 @@
         "excluded_data_collection_ids": []
       }
     },
+    "topic_discovery": {
+      "enabled": false
+    },
     "data_collection": {
       "appointment_date": {
         "type": "string",

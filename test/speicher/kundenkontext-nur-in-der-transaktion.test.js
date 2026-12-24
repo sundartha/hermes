@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-
+import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
 const KUNDE_A = "t_8322_k2_a";
 const KUNDE_B = "t_8322_k2_b";
@@ -47,10 +47,14 @@ async function anrufAnlegen(store, tenantId, from) {
   return call;
 }
 
+const poolMitEinerVerbindung = (db) => ({
+  withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
+});
+
 async function welt() {
   steuereTestUhr({ art: "anhalten" });
   const db = await pgliteAlsRolleOhneSuperuser();
-  const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
+  const runner = poolMitEinerVerbindung(db);
   await makePgStore(runner).init();
   await kundeAnlegen(db, KUNDE_A);
   await kundeAnlegen(db, KUNDE_B);
@@ -64,7 +68,7 @@ async function welt() {
     await store.endCallRecord(call.id);
   }
   await ohneKontext(db);
-  return { db, store, anrufA, anrufB };
+  return { db, runner, store, anrufA, anrufB };
 }
 
 async function danach(w, weg) {
@@ -168,4 +172,112 @@ test("kundenkontext: nach der Aufbewahrung hängt kein Kundenkontext an der Verb
   const { ergebnis, sichtbar } = await danach(w, () => w.store.pruneOldData(ZEHN_JAHRE, ZEHN_JAHRE));
   assert.equal(ergebnis.calls, 0);
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
+});
+
+async function kundeAnDerVerbindung(db) {
+  const { rows } = await db.query("SELECT coalesce(current_setting('app.current_tenant', true), '') AS kunde");
+  return rows[0].kunde;
+}
+
+async function alsKunde(db, tenantId, { text, werte = [] }) {
+  await db.query("BEGIN");
+  await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+  const { rows } = await db.query(text, werte);
+  await db.query("COMMIT");
+  return rows;
+}
+
+const KEIN_KUNDE = "an der zurückgegebenen Verbindung darf kein Kunde mehr hängen";
+const KONVERSATION = "conv_8825";
+const GEBUNDEN_AM = "2026-01-01T00:00:00.000Z";
+const NUMMER_OHNE_LAND = "+4930555008825";
+const ABGELEHNT = /Schreiben abgelehnt \(Test\)/;
+
+async function schreibenAblehnen(db, tabelle) {
+  await db.exec(`CREATE FUNCTION test_ablehnen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Schreiben abgelehnt (Test)'; END $$;
+    CREATE TRIGGER test_ablehnen BEFORE UPDATE ON ${tabelle} FOR EACH ROW EXECUTE FUNCTION test_ablehnen();`);
+}
+
+async function weltMitNummerOhneLand() {
+  const w = await welt();
+  await alsKunde(w.db, KUNDE_A, {
+    text: "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_8825', $1, $2, 'telnyx', 'active', NULL)",
+    werte: [KUNDE_A, NUMMER_OHNE_LAND],
+  });
+  return w;
+}
+
+async function weltMitLaufendemAnruf() {
+  const w = await welt();
+  const call = w.store.createCall({ direction: "outbound", from: "+493055588250", to: ZIEL, goal: "Test 8825", tenantId: KUNDE_A, provider: "telnyx" });
+  Object.assign(call, { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: GEBUNDEN_AM });
+  await w.store.persistCall(call.id);
+  const andereInstanz = makePgStore(w.runner);
+  await andereInstanz.init();
+  await ohneKontext(w.db);
+  return { ...w, call, andereInstanz };
+}
+
+async function gespraechBinden({ store, call }) {
+  const stand = await store.leseCall(call.id);
+  return store.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: GEBUNDEN_AM, stand }).dauerhaft;
+}
+
+test("kundenkontext: nach dem Start an einer leeren Datenbank und nach einem weiteren Start hängt kein Kunde an der Verbindung", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await makePgStore(poolMitEinerVerbindung(db)).init();
+  assert.equal(await kundeAnDerVerbindung(db), "", KEIN_KUNDE);
+  await ohneKontext(db);
+  await makePgStore(poolMitEinerVerbindung(db)).init();
+  assert.equal(await kundeAnDerVerbindung(db), "", KEIN_KUNDE);
+});
+
+test("kundenkontext: scheitert der Start beim Anlegen der Startdaten, hängt kein Kunde an der Verbindung", async () => {
+  const w = await welt();
+  await w.db.exec("ALTER TABLE calendar_event RENAME TO calendar_event_weg");
+  await assert.rejects(makePgStore(w.runner).init(), /calendar_event/);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
+});
+
+test("kundenkontext: nach einer Migration, die das Land einer Kundennummer nachträgt, hängt kein Kunde an der Verbindung", async () => {
+  const w = await weltMitNummerOhneLand();
+  await schemaMitStartdatenAnlegen(w.db);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
+  assert.deepEqual(await alsKunde(w.db, KUNDE_A, { text: "SELECT country FROM number WHERE id = 'num_8825'" }), [{ country: "DE" }]);
+});
+
+test("kundenkontext: scheitert die Migration an der Nummer eines Kunden, hängt dieser Kunde nicht an der Verbindung", async () => {
+  const w = await weltMitNummerOhneLand();
+  await schreibenAblehnen(w.db, "number");
+  await assert.rejects(schemaMitStartdatenAnlegen(w.db), ABGELEHNT);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
+});
+
+test("kundenkontext: nach dem Wiederanbinden eines laufenden Anrufs hängt kein Kunde an der Verbindung", async () => {
+  const w = await weltMitLaufendemAnruf();
+  const angebunden = await w.andereInstanz.attachActiveCall(w.call.id, { mandant: KUNDE_A });
+  assert.equal(angebunden?.id, w.call.id);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
+});
+
+test("kundenkontext: scheitert das Wiederanbinden, hängt kein Kunde an der Verbindung", async () => {
+  const w = await weltMitLaufendemAnruf();
+  await w.db.exec("ALTER TABLE transcript_segment RENAME TO transcript_segment_weg");
+  await assert.rejects(w.andereInstanz.attachActiveCall(w.call.id, { mandant: KUNDE_A }), /transcript_segment/);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
+});
+
+test("kundenkontext: nach dem Schreiben der Gesprächskennung hängt kein Kunde an der Verbindung", async () => {
+  const w = await weltMitLaufendemAnruf();
+  assert.equal(await gespraechBinden(w), true);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
+  const [zeile] = await alsKunde(w.db, KUNDE_A, { text: "SELECT elevenlabs_conversation_id AS kennung FROM call WHERE id = $1", werte: [w.call.id] });
+  assert.equal(zeile.kennung, KONVERSATION);
+});
+
+test("kundenkontext: scheitert das Schreiben der Gesprächskennung, hängt kein Kunde an der Verbindung", async () => {
+  const w = await weltMitLaufendemAnruf();
+  await schreibenAblehnen(w.db, "call");
+  await assert.rejects(gespraechBinden(w), ABGELEHNT);
+  assert.equal(await kundeAnDerVerbindung(w.db), "", KEIN_KUNDE);
 });

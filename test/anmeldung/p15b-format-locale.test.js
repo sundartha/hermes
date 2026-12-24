@@ -5,7 +5,6 @@ import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -17,12 +16,7 @@ const TENANTS = Object.freeze([
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function seedActiveTenant(store, accounts, { sub, tenantId }) {
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "Kunde", lastName: sub });
-  const tenant = s.tenants.find((x) => x.id === tenantId);
-  tenant.status = "active";
-  tenant.idpSubject = sub;
+async function seedActiveTenant(accounts, { sub, tenantId }) {
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
 }
@@ -37,7 +31,7 @@ async function setup() {
 
   const cookies = {};
   for (const tenant of TENANTS) {
-    await seedActiveTenant(store, accounts, tenant);
+    await seedActiveTenant(accounts, tenant);
     const { id } = await sessions.create({
       sub: tenant.sub,
       tenantId: tenant.tenantId,

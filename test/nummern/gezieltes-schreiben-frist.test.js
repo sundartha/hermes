@@ -5,7 +5,6 @@ import { json } from "node:stream/consumers";
 import { test } from "node:test";
 import pg from "pg";
 
-import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -18,6 +17,8 @@ const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
 const STARTNUMMER_ANLEGEN = /^\s*INSERT\s+INTO\s+number\b/i;
 const NUMMER_AENDERN = /^\s*UPDATE\s+number\b/i;
 const ZEITGRENZE_MS = 120_000;
+const SCHREIBFRIST_MS = 120_000;
+const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const RUNDEN_NACH_DER_FRIST = 200;
 
 const db = await neuePglite();
@@ -57,7 +58,6 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
 
 Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
-await speicher.drainFlushes();
 const { warteBis } = await import("../pg-helpers.js");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
@@ -118,7 +118,7 @@ test("Haengt das Schreiben eines Trunk-Belegs, meldet der Sweep nach der Frist e
   assert.equal(haengende.length, 1, `der Sweep schreibt den Beleg in die Datenbank, stattdessen endete er mit: ${zeilen?.join(" | ")}`);
   haengtBei = null;
 
-  t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs - 1);
+  t.mock.timers.tick(SCHREIBFRIST_MS - 1);
   await runde();
   assert.equal(zeilen, null, "vor Ablauf der Frist wartet der Sweep");
   assert.deepEqual(verworfen(), []);
@@ -146,14 +146,13 @@ test("Haengt das Anlegen der Startnummer, meldet es nach der Frist einen Fehler,
   const anlegen = ausgangVon(speicher.bootstrapTenant(e164, tenantId, "telnyx"));
   await bisHaengt(t);
   haengtBei = null;
-  t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs - 1);
+  t.mock.timers.tick(SCHREIBFRIST_MS - 1);
   await runde();
   assert.equal(anlegen.stand, "offen");
 
   t.mock.timers.tick(1);
   for (let warten = 0; warten < RUNDEN_NACH_DER_FRIST && anlegen.stand === "offen"; warten += 1) await runde();
-  assert.notEqual(anlegen.stand, "offen", "nach Ablauf der Frist wartet das Anlegen nicht weiter");
-  assert.notEqual(anlegen.stand, "geschrieben");
+  assert.equal(anlegen.stand, FRIST_MELDUNG, "nach Ablauf der Frist wartet das Anlegen nicht weiter und nennt den Grund");
   assert.equal(verworfen().length, 1, "die haengende Verbindung geht nicht in den Pool zurueck");
 
   await speicher.bootstrapTenant(e164, tenantId, "telnyx");
@@ -206,7 +205,7 @@ for (const { was, haengt } of [
     });
     await bisHaengt(t);
     haengtBei = null;
-    t.mock.timers.tick(POOL_GRENZEN.flushStatementTimeoutMs - 1);
+    t.mock.timers.tick(SCHREIBFRIST_MS - 1);
     await runde();
     assert.equal(antwort, null, "vor Ablauf der Frist wartet die Anmeldung");
 

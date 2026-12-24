@@ -11,13 +11,13 @@ import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, makePgTestStore } from "../pg-helpers
 const { store } = await makePgTestStore();
 
 async function ausDerDatenbank(callId) {
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   return store.leseCallAusDatenbank(callId);
 }
 
 async function gespeicherterAnruf(eingabe) {
   const call = store.createCall({ ...eingabe, tenantId: BOOTSTRAP });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   return call;
 }
 

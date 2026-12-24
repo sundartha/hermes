@@ -120,6 +120,7 @@ export const ELEVENLABS_TOOL_TOKEN_ERSTE_RUECKFRAGE = "el-tool-token-erste-rueck
 export const ELEVENLABS_TOOL_TOKEN_TEST_UHR = "el-tool-token-test-uhr-testgeheim";
 export const TELNYX_KAUF_ECHT_SCHLUESSEL = "KEYtest-kauf-echt-schluessel";
 export const OIDC_KAUF_ECHT_GEHEIMNIS = "kauf-echt-oidc-geheimnis-erfunden";
+export const WORKOS_VERWALTUNG_SCHLUESSEL = "workos-verwaltung-erfunden";
 export const EL_LISTE_SCHLUESSEL = "xi_liste_key";
 export const VORSPANN_RUECKFALL_SCHLUESSEL = "vorspann-rueckfall-erfunden";
 export const VORSPANN_RUECKFALL_TELNYX_SCHLUESSEL = "KEYtest-vorspann-rueckfall-erfunden";
@@ -146,6 +147,10 @@ export const STRIPE_START_TEST_SCHLUESSEL = "sk_test_erfunden_startpruefung";
 export const STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT = "rk_test_erfunden_startpruefung";
 export const STRIPE_START_LIVE_SCHLUESSEL = "sk_live_erfunden_startpruefung";
 export const STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT = "rk_live_erfunden_startpruefung";
+export const STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH = "pk_test_erfunden_startpruefung";
+export const STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH = "pk_live_erfunden_startpruefung";
+export const STRIPE_START_SCHLUESSEL_OHNE_MODUS = "pk_erfunden_startpruefung";
+export const STRIPE_START_SCHLUESSEL_OHNE_ART = "erfunden_startpruefung";
 
 export const STRIPE_NUR_US_SCHLUESSEL = "sk_test_nur_us";
 export const STRIPE_ABGLEICH_SCHLUESSEL = "sk_test_abgleich";
@@ -171,3 +176,4 @@ export const SCHLUESSELSUCHE_WERKZEUG_TOKEN = "schluesselsuche-werkzeug-token-te
 export const SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN = "schluesselsuche-bindungs-token-das-keiner-hat";
 
 export const ELEVENLABS_PUSH_SCHLUESSEL = "sk_push_cli_erfunden_0001";
+export const STRIPE_FREIGABE_ENDUNG = "_secret_erfundene_freigabe";

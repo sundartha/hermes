@@ -170,7 +170,10 @@ async function kuendbaresAbo(bereiche, tenant) {
 }
 
 async function portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }) {
-  if (ziel === PORTAL_ZIEL_PRO) return proWechselFuer({ billing, config, customerId });
+  if (ziel === PORTAL_ZIEL_PRO) {
+    const wechsel = await proWechselFuer({ billing, config, customerId });
+    return wechsel?.kuendigungVorgemerkt ? null : wechsel;
+  }
   if (ziel !== PORTAL_ZIEL_KUENDIGEN) return null;
   const abo = await kuendbaresAbo(bereiche, tenant);
   return abo ? { abo } : null;
@@ -424,7 +427,7 @@ export function makeSelfServiceRoutes({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
 
-  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config }));
+  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config, abgleichDienste }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
     zeigeZustand({ bereiche, accounts, config, store }, req, res).catch(next);

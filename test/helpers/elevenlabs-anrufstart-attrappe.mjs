@@ -119,19 +119,3 @@ export async function sendeAnrufstart(args) {
   return rumpf.dynamic_variables;
 }
 
-export function mitRegistrierterDid(store, { tenantId, e164 }) {
-  const nummer = {
-    id: "num_registriert_test",
-    e164,
-    tenantId,
-    status: "active",
-    provider: "telnyx",
-    providerAgentPhoneNumberId: "phnum_registriert_test",
-  };
-  return Object.defineProperty(Object.create(store), "load", {
-    value: () => ({ ...store.load(), numbers: [nummer] }),
-    writable: true,
-    enumerable: true,
-    configurable: true,
-  });
-}

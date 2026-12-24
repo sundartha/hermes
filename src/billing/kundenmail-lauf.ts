@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import { fehlerKennung } from "./cancellation-mail.ts";
+import { fehlerKennung } from "./mail-hilfen.ts";
 import { VORLAGEN } from "./kundenmail-vorlagen.ts";
 
 export interface KundenmailAuftrag {
@@ -27,6 +27,7 @@ export interface OffeneKundenmail extends Omit<KundenmailAuftrag, "freigeben" | 
 
 export interface KundenmailAblage {
   vormerken: (auftrag: KundenmailAuftrag) => Promise<void>;
+  istEntfallen: (id: string) => Promise<boolean>;
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Inhalt) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
@@ -74,6 +75,7 @@ async function verschicken(dienste: KundenmailDienste, auftrag: OffeneKundenmail
   const { ablage, mailer } = dienste;
   if (!mailer) throw Object.assign(new Error("Mailversand nicht eingerichtet"), { code: "mail_not_configured" });
   const { empfaenger, betreff, text, html } = await inhaltVon(dienste, auftrag);
+  if (await ablage.istEntfallen(auftrag.id)) return;
   const antwort = await mailer.sendMail({
     to: empfaenger,
     subject: betreff,

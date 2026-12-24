@@ -212,12 +212,11 @@ function gestoerterClient(client, stoerungen) {
     get(ziel, name) {
       if (name === "query") {
         return (sql, ...weiteres) => {
-          const treffer = stoerungen.findIndex((muster) => muster.test(String(sql)));
-          if (treffer >= 0) {
-            stoerungen.splice(treffer, 1);
-            return Promise.reject(new Error("Absturz beim Schreiben in die Datenbank"));
-          }
-          return ziel.query(sql, ...weiteres);
+          const treffer = stoerungen.findIndex(({ muster }) => muster.test(String(sql)));
+          if (treffer < 0) return ziel.query(sql, ...weiteres);
+          const [{ vorher }] = stoerungen.splice(treffer, 1);
+          if (!vorher) return Promise.reject(new Error("Absturz beim Schreiben in die Datenbank"));
+          return vorher().then(() => ziel.query(sql, ...weiteres));
         };
       }
       const wert = Reflect.get(ziel, name);
@@ -474,7 +473,8 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
     const freigegebeneVersendet = () =>
       warteBis(t, { quellen: [aenderungen] }, async () =>
         (await zeilen()).every(
-          (zeile) => zeile.freigegeben_at === null || zeile.versendet_at !== null,
+          (zeile) =>
+            zeile.freigegeben_at === null || zeile.versendet_at !== null || zeile.entfallen_at != null,
         ),
       );
     const kundenmailLauf = async (instanz = erste) => {
@@ -489,7 +489,8 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
       alarme,
       erste,
       anmelden: () => erste.anmelden(),
-      schreibenScheitertEinmal: (muster) => void stoerungen.push(muster),
+      schreibenScheitertEinmal: (muster) => void stoerungen.push({ muster }),
+      vorDemBefehlEinmal: (muster, vorher) => void stoerungen.push({ muster, vorher }),
       kontoAdresseEntfernen: () => kontoAdresseEntfernen(pg.db),
       zweite,
       sende: erste.sende,
@@ -520,7 +521,7 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
       },
       mailsAnKunden: () => anbieter.mails.filter((mail) => mail.to.includes(KAUF.mail)),
     });
-    await pg.store.drainFlushes();
+    await Promise.allSettled([pg.store.schreibvorgaengeAbwarten()]);
   });
 }
 

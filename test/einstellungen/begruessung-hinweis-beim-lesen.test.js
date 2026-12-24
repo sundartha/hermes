@@ -21,7 +21,6 @@ function runnerFuer(db) {
 async function instanz(runner) {
   const speicher = makePgStoreMitSperre(runner);
   await speicher.init();
-  await speicher.drainFlushes();
   return speicher;
 }
 

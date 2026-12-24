@@ -11,19 +11,18 @@ test("pg: frischer Owner-Bucket traegt agentStyle null (Default)", async () => {
   assert.equal((await store.kunde(BOOTSTRAP_TENANT_ID)).settings.agentStyle, null);
 });
 
-test("pg: agentStyle round-trippt (set -> save -> reopen)", async () => {
+test("pg: agentStyle round-trippt (set -> reopen)", async () => {
   const { store, runner } = await makePgTestStore();
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     agentStyle: "formell-professionell",
   });
   assert.ok(changed.includes("agentStyle"), "Key in der updateSettings-Whitelist");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
     (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.agentStyle,
     "formell-professionell",
-    "Stil ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
+    "Stil ueberlebt den Reopen (Spalte beim Schreiben und Lesen gemappt)",
   );
 });
 

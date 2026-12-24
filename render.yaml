@@ -222,7 +222,7 @@ services:
         value: "max-age=15552000; includeSubDomains"
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; connect-src 'self' https://app.sundartha.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://app.sundartha.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
       - path: /assets/hermes_olymp_v2.mp4
         name: Cache-Control
         value: "public, max-age=31536000, immutable"

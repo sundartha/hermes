@@ -7,7 +7,6 @@ import express from "express";
 import pg from "pg";
 
 import {
-  flushAnfang,
   hauptPoolOptionen,
   POOL_GRENZEN,
   poolFehlerZeile,
@@ -29,7 +28,6 @@ const KINDPROZESS_GRENZE_MS = 20_000;
 const ABFRAGE_ABGEBROCHEN = "57014";
 const ABBRUCH_SPAETESTENS_MS = 4000;
 const UNERREICHBAR = "postgres://postgres@127.0.0.1:1/postgres";
-const FLUSH_FRIST_ALS_TEXT = "2min";
 const STANDARD_FRIST_ALS_TEXT = "30s";
 const START_FRIST_ALS_TEXT = "5min";
 
@@ -66,24 +64,6 @@ function speicherMitKindprozess(adresse, skript) {
     timeout: KINDPROZESS_GRENZE_MS,
   });
 }
-
-const FRIST_PROTOKOLL = `
-import pg from "pg";
-const speicher = await import("./src/store.js");
-await speicher.oeffneSpeicher();
-const probe = new pg.Client({ connectionString: process.env.DATABASE_URL });
-await probe.connect();
-await probe.query("CREATE TABLE frist_protokoll (frist text)");
-await probe.query("CREATE FUNCTION frist_merken() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO frist_protokoll VALUES (current_setting('statement_timeout')); RETURN NEW; END $$");
-await probe.query("CREATE TRIGGER frist_merken AFTER INSERT OR UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION frist_merken()");
-const { registerTenant } = await import("./src/store/state-ops.js");
-registerTenant(speicher.load(), "frist-protokoll-mandant", {});
-await speicher.save();
-await speicher.drainFlushes();
-const { rows } = await probe.query("SELECT frist FROM frist_protokoll");
-process.stdout.write(JSON.stringify(rows.map((zeile) => zeile.frist)));
-process.exit(0);
-`;
 
 const START_FRIST_PROTOKOLL = `
 import pg from "pg";
@@ -172,15 +152,6 @@ test("Pool-Schutz: Verbindungsbudget, (Instanzen + 1 beim Deploy) mal alle Pools
   assert.ok(beimDeploy * jeInstanz <= POOL_GRENZEN.datenbankBudget, `${beimDeploy} x ${jeInstanz}`);
 });
 
-test("Pool-Schutz: der Flush beginnt mit BEGIN und hebt statement_timeout danach nur lokal auf die Flush-Frist an", () => {
-  const [beginn, frist] = flushAnfang();
-  assert.equal(beginn.text, "BEGIN");
-  assert.deepEqual(beginn.params, []);
-  assert.match(frist.text, /^SELECT set_config\('statement_timeout', \$1, true\)$/);
-  assert.deepEqual(frist.params, [String(POOL_GRENZEN.flushStatementTimeoutMs)]);
-  assert.ok(POOL_GRENZEN.flushStatementTimeoutMs > POOL_GRENZEN.statementTimeoutMs);
-});
-
 test("Pool-Schutz: die Startfrist hebt die Abfragefrist der Sitzung an und gibt sie danach zurück", async () => {
   const { startFrist } = await import("../../src/utils/pg-pool.ts");
   const { anheben, zuruecksetzen } = startFrist();
@@ -198,14 +169,6 @@ test("Echtes Postgres: Migration und Laden beim Start laufen mit der Startfrist 
   const fristen = JSON.parse(speicherMitKindprozess(db.adresse, START_FRIST_PROTOKOLL));
   assert.ok(fristen.length > 0);
   assert.deepEqual([...new Set(fristen)], [START_FRIST_ALS_TEXT]);
-});
-
-test("Echtes Postgres: jedes Schreiben im Flush des Speichers läuft mit der Flush-Frist von zwei Minuten", { timeout: KINDPROZESS_GRENZE_MS * 2 }, async (t) => {
-  const db = await echteDatenbank(t);
-  if (!db) return;
-  const fristen = JSON.parse(speicherMitKindprozess(db.adresse, FRIST_PROTOKOLL));
-  assert.ok(fristen.length > 0);
-  assert.deepEqual([...new Set(fristen)], [FLUSH_FRIST_ALS_TEXT]);
 });
 
 test("Pool-Schutz: ein Fehler einer Leerlauf-Verbindung wird mit Poolname protokolliert und wirft nicht", { timeout: KINDPROZESS_GRENZE_MS * 2 }, async (t) => {

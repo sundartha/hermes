@@ -13,7 +13,12 @@ const DATEIEN = [
   "src/store/anrufe.js",
   "src/store/anrufkosten-sql.ts",
   "src/store/offene-sprachminuten-sql.ts",
+  "src/store/pg.js",
+  "src/store/nutzung-pg.js",
+  "src/store/zustand/mandant.ts",
+  "src/db/migrate.js",
 ];
+const GELTUNGSBEREICH = ["src/store/**/*.{js,ts}", "src/db/migrate.js"];
 const MELDUNG = /Kundenkontext.*nur innerhalb der Transaktion/;
 const FUER_DIE_SITZUNG = "export const K = `SELECT set_config('app.current_tenant', $1, false)`;\n";
 const FUER_DIE_SITZUNG_IN_ANFUEHRUNG = "export const K = \"SELECT set_config('app.current_tenant', $1, false)\";\n";
@@ -27,19 +32,19 @@ async function meldungen(datei, quelltext) {
   return kontextMeldungen(ergebnis);
 }
 
-test("kundenkontext: ein Kundenkontext für die ganze Sitzung ist in jeder der fünf Speicherdateien rot", async () => {
+test("kundenkontext: ein Kundenkontext für die ganze Sitzung ist im ganzen Speicher und in der Migration rot", async () => {
   for (const datei of DATEIEN) {
     assert.equal((await meldungen(datei, FUER_DIE_SITZUNG)).length, 1, `${datei}: Vorlage`);
     assert.equal((await meldungen(datei, FUER_DIE_SITZUNG_IN_ANFUEHRUNG)).length, 1, `${datei}: Zeichenkette`);
   }
 });
 
-test("kundenkontext: ein Kundenkontext nur für die Transaktion bleibt in den fünf Speicherdateien erlaubt", async () => {
+test("kundenkontext: ein Kundenkontext nur für die Transaktion bleibt im Speicher und in der Migration erlaubt", async () => {
   for (const datei of DATEIEN) assert.deepEqual(await meldungen(datei, FUER_DIE_TRANSAKTION), [], datei);
 });
 
-test("kundenkontext: keine der fünf Speicherdateien setzt heute den Kundenkontext für die ganze Sitzung", async () => {
-  const ergebnisse = await eslint.lintFiles(DATEIEN.map((datei) => resolve(WURZEL, datei)));
+test("kundenkontext: weder der Speicher noch die Migration setzt heute den Kundenkontext für die ganze Sitzung", async () => {
+  const ergebnisse = await eslint.lintFiles(GELTUNGSBEREICH);
   const funde = ergebnisse.flatMap((ergebnis) =>
     kontextMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath.slice(WURZEL.length + 1)}:${meldung.line}`),
   );

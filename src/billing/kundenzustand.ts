@@ -32,6 +32,9 @@ const PREIS_ODER_LEER = PREIS.nullish().catch(null);
 const POSTEN = z.object({ id: TEXT_ODER_LEER, price: PREIS_ODER_LEER }).passthrough();
 const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
 const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
+const RECHNUNG_ALS_OBJEKT = z.object({ id: z.string().min(1) }).transform((rechnung) => rechnung.id);
+const RECHNUNG_ODER_LEER = z.union([z.string().min(1), RECHNUNG_ALS_OBJEKT]).nullish();
+const RECHNUNG = RECHNUNG_ODER_LEER.catch(null);
 const STRIPE_ABO = z
   .object({
     id: z.string().min(1),
@@ -44,6 +47,7 @@ const STRIPE_ABO = z
     start_date: ZEITPUNKT,
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
+    latest_invoice: RECHNUNG,
   })
   .passthrough();
 
@@ -58,11 +62,13 @@ export interface Kundenzustand {
   currentPeriodEnd: number | null;
   endetAm: number | null;
   beendetAm: number | null;
+  gekuendigtAm: number | null;
   kuendigungVorgemerkt: boolean;
   abgeschlossenAm: number | null;
   sprache: "de" | "en";
   paymentMethodId: string | null;
   paymentMethodType: string | null;
+  rechnungKennung: string | null;
   kennungen: string[];
 }
 
@@ -80,11 +86,13 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   currentPeriodEnd: null,
   endetAm: null,
   beendetAm: null,
+  gekuendigtAm: null,
   kuendigungVorgemerkt: false,
   abgeschlossenAm: null,
   sprache: "en",
   paymentMethodId: null,
   paymentMethodType: null,
+  rechnungKennung: null,
   kennungen,
 });
 
@@ -117,6 +125,11 @@ function einzigerPosten(abo: StripeAbo): string | null {
   return kennungen?.length === 1 ? (kennungen[0] ?? null) : null;
 }
 
+const zeitpunkteDesEndes = (abo: StripeAbo) => ({
+  beendetAm: abo.ended_at ?? abo.canceled_at ?? null,
+  gekuendigtAm: abo.canceled_at ?? null,
+});
+
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
   const periodenende = periode.currentPeriodEnd ?? null;
@@ -128,12 +141,13 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     currentPeriodStart: periode.currentPeriodStart ?? null,
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),
-    beendetAm: abo.ended_at ?? abo.canceled_at ?? null,
+    ...zeitpunkteDesEndes(abo),
     kuendigungVorgemerkt: abo.cancel_at_period_end === true || typeof abo.cancel_at === "number",
     abgeschlossenAm: abo.start_date ?? abo.created ?? null,
     sprache: spracheDesAbos(abo),
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
+    rechnungKennung: abo.latest_invoice ?? null,
     kennungen: [abo.id],
   };
 }

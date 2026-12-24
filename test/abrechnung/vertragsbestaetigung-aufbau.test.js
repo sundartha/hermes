@@ -84,7 +84,7 @@ for (const { fall, kauf, betreff, ueberschrift, vertragsdaten, knopf, zustimmung
           betreff,
           ersteZeile: ueberschrift,
           vertragsdaten,
-          knopfMitAdresse: [knopf, "https://sundartha.com/app"],
+          knopfMitAdresse: [knopf, "https://app.sundartha.com/app"],
           ueberschriftDerZustimmung: zustimmung,
         },
       );

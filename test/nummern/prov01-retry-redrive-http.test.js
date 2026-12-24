@@ -171,7 +171,7 @@ async function einreihen(store, db, { orchestrator, tenantId }) {
 async function fertigArbeiten(store, orchestrator) {
   await orchestrator.runProvisioningDrainExclusive();
   await orchestrator.runProvisioningDrainExclusive();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 }
 
 const nummerZeile = async (db, id) => ({ ...(await db.query("SELECT status, e164, provider_number_id FROM number WHERE id = $1", [id])).rows[0] });
@@ -361,7 +361,6 @@ async function hermesMitAbgleich(t) {
   await store.init();
   const setzeKundenzustand = async (zustand) => {
     await store.setTenantSubscription(ABGLEICH_MANDANT, { dauerhaft: true, zustand });
-    await store.drainFlushes();
   };
   await setzeKundenzustand(KUNDENZUSTAND.AKTIV);
   const { orchestrator, cfg } = orchestratorAufSpeicher(store);
@@ -388,7 +387,7 @@ async function hermesMitAbgleich(t) {
   const fertig = async () => {
     await orchestrator.runProvisioningDrainExclusive();
     await orchestrator.runProvisioningDrainExclusive();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
   };
   const laufen = async () => {
     await imAbgleichLauf.run(true, () => plan.lauf.lauf());

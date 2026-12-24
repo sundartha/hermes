@@ -104,7 +104,7 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "kein-anrufzeit-gate",
     nurIn: [
-      "src/billing/cancellation-mail.ts",
+      "src/billing/mail-hilfen.ts",
       "src/elevenlabs/claude.js",
       "src/elevenlabs/inbound-initiation.ts",
       "src/elevenlabs/nanp-area-codes.ts",
@@ -567,13 +567,7 @@ const dateiBloecke = [
   },
   {
     name: "kundenkontext-nur-in-der-transaktion",
-    files: [
-      `src/store/aktive-anrufe-sql.${ENDUNGEN}`,
-      `src/store/anruf-export-sql.${ENDUNGEN}`,
-      `src/store/anrufe.${ENDUNGEN}`,
-      `src/store/anrufkosten-sql.${ENDUNGEN}`,
-      `src/store/offene-sprachminuten-sql.${ENDUNGEN}`,
-    ],
+    files: [`src/store/**/*.${ENDUNGEN}`, `src/db/**/*.${ENDUNGEN}`],
     plugins: { "hermes-kontext": { rules: { "nur-in-der-transaktion": builtinRules.get("no-restricted-syntax") } } },
     rules: {
       "hermes-kontext/nur-in-der-transaktion": [

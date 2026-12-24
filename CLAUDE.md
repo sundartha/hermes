@@ -6,7 +6,7 @@ Hermes ist ein Telefon-KI-Agent als MCP-Server. Nutzer steuern ihn mit ihrem eig
 
 - Installieren: `npm ci`
 - Eine Testdatei: `npm test -- test/<bereich>/<name>.test.js`
-- Lint: `npm run lint`
+- Lint: `npx eslint <geänderte Dateien>` (das ganze Repo prüft die CI)
 - Typen: `npm run typecheck`
 - Eine Prüfung der CI lokal: `node tools/pruefen.mjs <schritt>`
 - Neue Datei: `npm run neu -- <route|fachdatei|test> <baustein oder bereich> <name>`

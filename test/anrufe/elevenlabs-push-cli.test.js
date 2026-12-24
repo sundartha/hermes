@@ -124,13 +124,15 @@ const promptVon = (konfiguration) => konfiguration?.agent?.prompt?.prompt ?? "";
 const saetzeMit = (text, wort) => text.split(/(?<=[.!?])\s+/).filter((satz) => satz.includes(wort));
 
 
-async function agentAusPatch(t, agentId) {
+async function patchKoerper(t, agentId) {
   const attrappe = await elevenLabsAttrappe(t);
   const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
   const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
   assert.ok(patch, `ein PATCH erwartet, Ausgabe:\n${lauf.ausgabe}`);
-  return patch.koerper?.conversation_config;
+  return patch.koerper;
 }
+
+const agentAusPatch = async (t, agentId) => (await patchKoerper(t, agentId))?.conversation_config;
 
 for (const { agentId, name } of WARTESCHLEIFE) {
   test(`elevenlabs:push fuer "${name}" nennt ElevenLabs bei jedem eingebauten Werkzeug params.system_tool_type, sonst lehnt ElevenLabs die Uebertragung mit HTTP 400 ab, und behaelt den Mailbox-Text`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -170,6 +172,30 @@ for (const { agentId, name, datei } of UEBERTRAGUNGEN) {
       true,
       `"${name}" spricht nach einem Tastendruck nicht in das Menue hinein`,
     );
+  });
+}
+
+const DATENSCHUTZ = [
+  {
+    agentId: STAGING_ID,
+    name: "Hermes Staging",
+    verhalten: "die Gespraeche bleiben fuer unsere Tests bei ElevenLabs nachlesbar",
+    privacy: { retention_days: -1, delete_transcript_and_pii: false, delete_audio: false, record_voice: false, apply_to_existing_conversations: false },
+  },
+  {
+    agentId: PRODUKTION_ID,
+    name: "Hermes",
+    verhalten: "nach dem Kostenlauf wird das Gespraech bei ElevenLabs geloescht, spaetestens die Aufbewahrung von einem Tag raeumt es weg",
+    privacy: { retention_days: 1, delete_transcript_and_pii: true, delete_audio: true, record_voice: false, apply_to_existing_conversations: false },
+  },
+];
+
+for (const { agentId, name, verhalten, privacy } of DATENSCHUTZ) {
+  test(`elevenlabs:push fuer "${name}": ${verhalten}, und ElevenLabs wertet ihre Themen nicht aus (Issue 8556)`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const einstellungen = (await patchKoerper(t, agentId))?.platform_settings;
+    const gesendet = Object.fromEntries(Object.keys(privacy).map((feld) => [feld, einstellungen?.privacy?.[feld]]));
+    assert.deepEqual(gesendet, privacy, `"${name}": ${verhalten}`);
+    assert.deepEqual(einstellungen?.topic_discovery, { enabled: false }, `das PATCH an "${name}" schaltet die Themenauswertung (platform_settings.topic_discovery) aus`);
   });
 }
 

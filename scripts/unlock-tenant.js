@@ -78,7 +78,6 @@ if (!updated) {
   console.error(`[unlock-tenant] Tenant '${tenantId}' beim Schreiben nicht getroffen - Abbruch.`);
   await exitWith(1);
 }
-await store.ensureTenant(tenantId);
 await store.clearSuspendedAt(tenantId);
 await audit.record({
   actorSub: AUDIT_ACTOR,

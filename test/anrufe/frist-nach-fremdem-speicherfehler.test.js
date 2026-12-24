@@ -29,13 +29,18 @@ const ANRUF_SQL = "SELECT id, tenant_id, status, call_control_id FROM call WHERE
 const FRIST_SQL = "SELECT faellig_um FROM anruf_frist WHERE call_id = $1 AND art = $2";
 const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   VALUES ($1, 'elevenlabs', $1, now() + interval '1 hour')`;
-const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz WHERE tenant_id LIKE 'voll_%'";
-const MARKER_SQL = "INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES ($1, $2, now())";
+const START_SCHON_VERSUCHT_SQL = `CREATE FUNCTION start_schon_versucht() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES (NEW.id, NEW.tenant_id, now());
+    RETURN NULL;
+  END $$;
+  CREATE TRIGGER start_schon_versucht AFTER INSERT ON call
+  FOR EACH ROW WHEN (NEW.to_e164 = '${ZIEL_ABGEGLICHEN}') EXECUTE FUNCTION start_schon_versucht();`;
 
 const beinVon = (befehl) => `cc_${befehl}`;
 const json = (daten) => new Response(JSON.stringify(daten), { status: HTTP_OK, headers: { "content-type": "application/json" } });
 
-function anbieterNachstellen(t, { gespraech, ereignisse }) {
+function anbieterNachstellen(t, { gespraech, liste, ereignisse }) {
   const bisher = globalThis.fetch;
   const anbieter = { aufgelegt: [], gewaehlt: [] };
   globalThis.fetch = async (url, optionen = {}) => {
@@ -52,7 +57,7 @@ function anbieterNachstellen(t, { gespraech, ereignisse }) {
       return json({ data: { result: "ok" } });
     }
     if (host.startsWith("elevenlabs.") && pathname.startsWith("/v1/convai/conversations"))
-      return json(search ? { conversations: [{ conversation_id: KONVERSATION }], has_more: false } : gespraech());
+      return json(search ? await liste() : gespraech());
     return bisher(url, { ...optionen, signal: AbortSignal.any([fristSignal(), ...(optionen.signal ? [optionen.signal] : [])]) });
   };
   t.after(() => (globalThis.fetch = bisher));
@@ -136,21 +141,29 @@ test("Konnte ein anderer Anruf kurz nicht gespeichert werden, holt Hermes das Er
     hermes.ereignisse.emit("aenderung", "protokoll");
   });
   let mandant;
+  const abgleichLaeuft = Promise.withResolvers();
+  const stoerungVorbei = Promise.withResolvers();
   anbieterNachstellen(t, {
     ereignisse: hermes.ereignisse,
+    liste: async () => {
+      abgleichLaeuft.resolve();
+      await stoerungVorbei.promise;
+      return { conversations: [{ conversation_id: KONVERSATION }], has_more: false };
+    },
     gespraech: () => ({
       conversation_initiation_client_data: {
         dynamic_variables: { callee: ZIEL_ABGEGLICHEN, tenant_token: mandantenTokenFuer({ geheimnis: GEHEIMNIS, mandant }) },
       },
     }),
   });
+  await hermes.db.exec(START_SCHON_VERSUCHT_SQL);
   for (let platz = 0; platz < EL_PLAETZE; platz += 1) await hermes.db.query(PLATZ_SQL, [`voll_${platz}`]);
   const { id: callId, tenant_id: tenantId } = await rufeAn(hermes, ZIEL_ABGEGLICHEN);
   mandant = tenantId;
 
+  await abgleichLaeuft.promise;
   await andererAnrufScheitertAmSpeicher(tenantId);
-  await hermes.db.query(MARKER_SQL, [callId, tenantId]);
-  await hermes.db.query(PLAETZE_LEEREN_SQL);
+  stoerungVorbei.resolve();
   const fristGescheitert = () => meldungen.some((meldung) => meldung.includes(callId) && meldung.includes(VERBINDUNG_WEG));
   await hermes.warteBis(t, async () => fristGescheitert() || (await fristVon(hermes, callId, "abfrage")));
 

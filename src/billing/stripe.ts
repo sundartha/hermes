@@ -15,7 +15,7 @@ const anfrage: (
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown());
-const OFFENE_SITZUNGEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
+const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
   customer: z.string().nullish().catch(null),
@@ -71,6 +71,7 @@ const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
+const SCHEDULES_PATH = "/v1/subscription_schedules";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
@@ -117,17 +118,17 @@ function assertOk(res: Antwort, op: string): void {
   if (!res.ok) throw mitStatus(new Error(failureMessage(op, res.status)), res.status);
 }
 
-async function readErrorBody(res: Antwort): Promise<{ text: string; body: FehlerKoerper }> {
-  let text = "";
+async function readErrorBody(res: Antwort): Promise<FehlerKoerper> {
   try {
-    text = await res.text();
+    return parseJson(await res.text());
   } catch {
+    return {};
   }
-  try {
-    return { text, body: parseJson(text) };
-  } catch {
-    return { text, body: {} };
-  }
+}
+
+function meldungOhneRohtext(body: FehlerKoerper | null): string {
+  const { param, message } = body?.error ?? {};
+  return [typeof param === "string" ? `param=${param}` : "", typeof message === "string" ? message : ""].filter(Boolean).join(" ");
 }
 
 async function leseJsonKoerper(res: Antwort): Promise<StripeAntwort> {
@@ -167,8 +168,8 @@ function classifiedError({
 
 async function assertOkWithDetail(res: Antwort, op: string): Promise<void> {
   if (res.ok) return;
-  const { text, body } = await readErrorBody(res);
-  throw classifiedError({ body, op, status: res.status, detail: text });
+  const body = await readErrorBody(res);
+  throw classifiedError({ body, op, status: res.status, detail: meldungOhneRohtext(body) });
 }
 
 const url = (path: string): string => stripeKonfig().stripeApiBase + path;
@@ -189,16 +190,32 @@ async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
 async function stripeJson(
   op: string,
   pfad: string,
-  { method = "GET", body }: { method?: string; body?: URLSearchParams } = {},
+  {
+    method = "GET",
+    body,
+    kopfzeilen,
+    fristMs = STRIPE_LESEN_FRIST_MS,
+  }: { method?: string; body?: URLSearchParams; kopfzeilen?: Kopfzeilen; fristMs?: number } = {},
 ): Promise<StripeAntwort> {
   const res = await anfrage(url(pfad), {
     method,
-    headers: authHeaders(),
+    headers: authHeaders(kopfzeilen),
     ...(body ? { body } : {}),
-    fristMs: STRIPE_LESEN_FRIST_MS,
+    fristMs,
   });
   await assertOkWithDetail(res, op);
   return res.json();
+}
+
+async function leseSitzungen(op: string, customerId: string, status: "open" | "complete") {
+  const abfrage = `customer=${encodeURIComponent(customerId)}&status=${status}&limit=100`;
+  const json = await stripeJson(op, `${CHECKOUT_SESSIONS_PATH}?${abfrage}`);
+  if (json.has_more === true) throw new Error(`${op}: mehr als eine Seite Sitzungen`);
+  return SITZUNGEN_EINES_KUNDEN.parse(json.data);
+}
+
+function stripeSchreiben(op: string, pfad: string, felder: Record<string, string> = {}): Promise<StripeAntwort> {
+  return stripeJson(op, pfad, { method: "POST", body: new URLSearchParams(felder), fristMs: STRIPE_SCHREIBEN_FRIST_MS });
 }
 
 type PortalAblauf = { abo: string } | ProWechsel;
@@ -299,16 +316,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
-    const abfrage = `customer=${encodeURIComponent(customerId)}&status=open&limit=100`;
-    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}?${abfrage}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    await assertOkWithDetail(res, "listOpenCheckoutSessions");
-    const json: StripeAntwort = await res.json();
-    if (json.has_more === true) throw new Error("listOpenCheckoutSessions: mehr als eine Seite offener Sitzungen");
-    return OFFENE_SITZUNGEN.parse(json.data);
+    return leseSitzungen("listOpenCheckoutSessions", customerId, "open");
+  },
+
+  async listCompletedCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
+    return leseSitzungen("listCompletedCheckoutSessions", customerId, "complete");
   },
 
   async expireCheckoutSession(sessionId: string): Promise<void> {
@@ -424,6 +436,62 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       method: "POST",
       body: new URLSearchParams(quelle),
     });
+  },
+
+  async previewPlanChange({
+    abo,
+    posten,
+    preis,
+    prorationDate,
+  }: {
+    abo: string;
+    posten: string;
+    preis: string;
+    prorationDate: number;
+  }): Promise<unknown> {
+    return stripeJson("previewPlanChange", `${INVOICES_PATH}/create_preview`, {
+      method: "POST",
+      body: new URLSearchParams({
+        subscription: abo,
+        "subscription_details[items][0][id]": posten,
+        "subscription_details[items][0][price]": preis,
+        "subscription_details[proration_behavior]": "always_invoice",
+        "subscription_details[proration_date]": String(prorationDate),
+      }),
+    });
+  },
+
+  async setSubscriptionCancellation(subscriptionId: string, felder: Record<string, string>): Promise<void> {
+    const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`;
+    await stripeSchreiben("setSubscriptionCancellation", pfad, felder);
+  },
+
+  async releaseSubscriptionSchedule(scheduleId: string): Promise<void> {
+    await stripeSchreiben("releaseSubscriptionSchedule", `${SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}/release`);
+  },
+
+  async voidInvoice(invoiceId: string): Promise<void> {
+    await stripeSchreiben("voidInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/void`);
+  },
+
+  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Omit<ProWechsel, "kuendigungVorgemerkt"> & { prorationDate: number }): Promise<void> {
+    await stripeJson("changeSubscriptionPlan", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(abo)}`, {
+      method: "POST",
+      body: new URLSearchParams({
+        "items[0][id]": posten,
+        "items[0][price]": preis,
+        proration_behavior: "always_invoice",
+        payment_behavior: "pending_if_incomplete",
+        proration_date: String(prorationDate),
+      }),
+      kopfzeilen: { "Idempotency-Key": `pro-wechsel:${abo}:${String(prorationDate)}` },
+      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
+  },
+
+  async retrieveInvoice(invoiceId: string): Promise<unknown> {
+    const abfrage = new URLSearchParams({ "expand[]": "payments.data.payment.payment_intent" });
+    return stripeJson("retrieveInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}?${abfrage.toString()}`);
   },
 
   async retrieveSubscription(subscriptionId: string) {

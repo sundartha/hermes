@@ -149,7 +149,6 @@ interface Anlage {
 }
 
 export interface AusloeserNummernkauf {
-  ensureTenant: (tenantId: string) => Promise<unknown>;
   kaufbild: (tenantId: string) => Promise<Zustand>;
   legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant" | "plattform"; job?: Bereitstellung }>;
 }
@@ -234,7 +233,6 @@ export function makeProvisioningAusloeser({
   }
 
   async function triggerTenantProvisioning(tenantId: string): Promise<Triggerergebnis> {
-    await bereiche.nummernkauf.ensureTenant(tenantId);
     await settleDueNumberMonthMeters({ tenantId }).catch((fehler: unknown) => {
       console.error("[number-month]", Reflect.get(Object(fehler), "message"));
     });

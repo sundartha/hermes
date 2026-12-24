@@ -361,6 +361,14 @@ test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch pre
   assert.deepEqual([...abo.keys()].filter((feld) => feld.startsWith("preferred_locales")), []);
 });
 
+test("Stripe-Anfrage: Bezahlseite ohne locale zeigt neben dem Zustimmungshaken den englischen Widerrufs-Wortlaut", async () => {
+  const feld = "custom_text[terms_of_service_acceptance][message]";
+  const ohneLocale = (await widerrufBody({})).get(feld);
+  const englisch = (await widerrufBody({ locale: "en" })).get(feld);
+  assert.match(englisch, /withdrawal/, "der englische Wortlaut spricht vom Widerrufsrecht");
+  assert.equal(ohneLocale, englisch);
+});
+
 const STEUERFELDER = {
   "automatic_tax[enabled]": "true",
   billing_address_collection: "required",
@@ -565,3 +573,15 @@ test("retrieveCheckoutSession: Stripe-Fehler -> wirft mit HTTP-Status, ohne Secr
     },
   );
 });
+
+for (const [vorgang, aufruf] of [
+  ["retrieveCheckoutSession", () => stripeBilling.retrieveCheckoutSession("cs_x")],
+  ["setCheckoutSessionMetadata", () => stripeBilling.setCheckoutSessionMetadata("cs_x", { a: "b" })],
+]) {
+  test(`Fehlermeldung von ${vorgang} nennt den Vorgang und den HTTP-Status`, async () => {
+    await assert.rejects(
+      withStripeStub(async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => "" }), aufruf),
+      { message: `Stripe ${vorgang} fehlgeschlagen: HTTP 503` },
+    );
+  });
+}

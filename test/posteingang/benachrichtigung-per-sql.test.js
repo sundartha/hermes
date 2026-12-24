@@ -73,7 +73,6 @@ test("Nach der Mandanten-Loeschung durch eine andere Instanz entsteht aus dem en
   const { a, b, db, callId } = await zweiInstanzen();
   await b.eraseTenantData(BOOTSTRAP_TENANT_ID);
   await a.addNotification("Zusammenfassung", "+4915112345678: Geheim", callId);
-  await a.drainFlushes();
   assert.deepEqual((await db.query(`SELECT id FROM notification`)).rows, []);
 });
 
@@ -82,6 +81,7 @@ test("Ein Schreibfehler wirft und rollt zurueck", async () => {
   const protokoll = [];
   const kaputt = makePgStore(runnerFuer(db, protokoll, (text) => text.includes("INSERT INTO notification")));
   await kaputt.init();
+  protokoll.length = 0;
   await assert.rejects(() => kaputt.addNotification("Geht nicht", "b", callId), /Schreibfehler/);
   assert.equal(protokoll.includes("ROLLBACK"), true);
   assert.equal(protokoll.includes("COMMIT"), false);
@@ -93,6 +93,7 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
   const protokoll = [];
   const store = makePgStore(runnerFuer(db, protokoll));
   await store.init();
+  protokoll.length = 0;
   await store.addNotification("Gut", "b", callId);
   assert.equal(protokoll.includes("COMMIT"), true);
   assert.equal(protokoll.includes("ROLLBACK"), false);
@@ -102,17 +103,16 @@ test("Ohne Anrufkennung wird abgelehnt, zu einem unbekannten Anruf entsteht nich
   const { store, db } = await makePgTestStore();
   await assert.rejects(async () => store.addNotification("Ohne Anruf", "b", null));
   await store.addNotification("Unbekannt", "b", "call_unbekannt");
-  await store.drainFlushes();
   assert.deepEqual(await titel(db), []);
 });
 
 test("Anruf nicht in der Datenbank: die Benachrichtigung entsteht nicht und loest kein eigenes Speichern aus", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
   await store.addNotification("Spaeter", "b", call.id);
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await titel(db), []);
   assert.deepEqual((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows, []);
 });

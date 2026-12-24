@@ -215,7 +215,7 @@ test("6759 K4: ein abgelehntes Anlegen bleibt abgelehnt, auch wenn erst spaeter 
   const { db, a } = await mitKunde();
   await db.exec(SPERRE_SQL);
   const call = neuerAnruf(a);
-  await a.drainFlushes();
+  await Promise.allSettled([a.drainFlushes()]);
   await db.exec(SPERRE_WEG_SQL);
   await assert.rejects(a.persistCall(call.id), ABGELEHNT, "das abgelehnte Anlegen meldet persistCall, auch wenn erst nach dem Wegfall der Sperre bestaetigt wird");
   assert.equal(await a.leseCall(call.id), null);

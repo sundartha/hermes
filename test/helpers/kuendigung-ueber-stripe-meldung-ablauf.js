@@ -4,7 +4,6 @@ import { EventEmitter } from "node:events";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -12,6 +11,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "./abo-abgleich-mit-liste.js";
+import { signiertSenden } from "./stripe-meldung-senden.js";
 
 export const KUENDIGUNG = Object.freeze({
   sub: "kuendigung-stripe-kunde",
@@ -41,7 +41,8 @@ const MS_PER_S = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
 const HTTP_ANBIETER_WEG = 503;
-const VERSANDT_SQL = "SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'cancellation_mail_sent'";
+const OFFENE_KUNDENMAIL_SQL =
+  "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL";
 
 let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, warteBis, withStripeStub;
 
@@ -139,6 +140,7 @@ async function kundeAnlegen({ store, db, runner }, kopie) {
 }
 
 async function hermesStarten(t, { store, runner }, aenderungen) {
+  const laeufe = new Map();
   const app = express();
   installGlobalMiddleware({ app, config });
   const { zeitplaeneAnmelden } = await wireWebLogin({
@@ -152,30 +154,13 @@ async function hermesStarten(t, { store, runner }, aenderungen) {
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
-    zeitplan: { plane: async () => {} },
+    zeitplan: { plane: async (name, _intervallMs, { lauf }) => void laeufe.set(name, lauf) },
   });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden };
-}
-
-async function signiertSenden(basis, ereignis) {
-  const rumpf = JSON.stringify(ereignis);
-  const { headers } = await request("GET", `${basis}/`);
-  const zeit = Math.floor(Date.parse(headers.date) / MS_PER_S);
-  const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  const ziel = new URL(`${basis}${WEBHOOK_PFAD}`);
-  const kopf = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), "Stripe-Signature": `t=${zeit},v1=${mac}` };
-  return new Promise((fertig, scheitern) => {
-    const anfrage = anfrageMitFrist({ hostname: ziel.hostname, port: ziel.port, path: ziel.pathname, method: "POST", headers: kopf }, (antwort) => {
-      antwort.resume();
-      antwort.on("end", () => fertig({ status: antwort.statusCode }));
-    });
-    anfrage.on("error", scheitern);
-    anfrage.end(rumpf);
-  });
+  return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden, laeufe };
 }
 
 export function aboGeaendert(abo) {
@@ -196,12 +181,21 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
     const aenderungen = new EventEmitter();
     const cookie = await kundeAnlegen(pg, kopie);
     const hermes = await hermesStarten(t, pg, aenderungen);
+    let angemeldet = null;
+    const kundenmailVersuch = async () => {
+      angemeldet ??= hermes.zeitplaeneAnmelden();
+      await angemeldet;
+      const versand = hermes.laeufe.get("kundenmail");
+      assert.ok(versand, `der Zeitplan kundenmail ist angemeldet; angemeldet sind: ${[...hermes.laeufe.keys()].join(", ")}`);
+      await versand();
+    };
+    await kundenmailVersuch();
     await lauf({
       ...pg,
-      anbieter,
       cookie,
       basis: hermes.basis,
-      sende: (ereignis) => signiertSenden(hermes.basis, ereignis),
+      anbieter,
+      sende: (ereignis) => signiertSenden({ basis: hermes.basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis),
       setzeAbos: (liste) => {
         anbieter.abos = liste;
       },
@@ -212,15 +206,16 @@ export async function mitHermes(t, { abos, kopie = {}, ohneMailer = false }, lau
         anbieter.brevoErreichbar = true;
       },
       post: (pfad, body) => request("POST", `${hermes.basis}${pfad}`, { cookie, body }),
-      nachversand: async () => {
-        await hermes.zeitplaeneAnmelden();
+      kundenmailVersuch,
+      kundenmailLauf: async () => {
+        await kundenmailVersuch();
         await warteBis(t, { quellen: [aenderungen] }, async () => {
-          const { rows } = await pg.db.query(VERSANDT_SQL, [KUENDIGUNG.tenant]);
-          return rows.length > 0;
+          const { rows } = await pg.db.query(OFFENE_KUNDENMAIL_SQL, [KUENDIGUNG.tenant]);
+          return rows.length === 0;
         });
       },
     });
-    await pg.store.drainFlushes();
+    await pg.store.schreibvorgaengeAbwarten();
   });
 }
 

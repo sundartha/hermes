@@ -281,7 +281,7 @@ test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt can
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D5: scheitert store.save() beim Vermerk der Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-D5: scheitert das Speichern des Vermerks zur Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {

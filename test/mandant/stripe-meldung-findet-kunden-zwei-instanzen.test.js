@@ -111,6 +111,7 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
     },
   };
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://hermes.stripe-suche.invalid" } },
     store: speicher,
     messaging: null,
@@ -138,7 +139,6 @@ test("Stripe-Kundennummer von B gesetzt, nachdem A gestartet ist: die Meldung an
   const a = await instanz(runnerFuer(gemeinsam));
   const b = await instanz(runnerFuer(gemeinsam));
   await b.setTenantStripe(tenant, { customerId: kunde });
-  await b.drainFlushes();
   const abo = stripeAbo({ id: `sub_${kunde}`, kunde, zahlungsart: "pm_aus_dem_abo" });
 
   const antwort = await meldungAn(a, ereignis("evt_nachher", kunde), { abos: [abo] });

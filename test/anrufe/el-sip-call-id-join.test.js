@@ -14,7 +14,6 @@ import {
 import { neuePglite } from "../pglite-helfer.js";
 import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
-import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -65,7 +64,7 @@ function testConfig() {
 function outboundFactory(store) {
   return makeElevenLabsOutbound({
     texte: erzeugeTexte(),
-    store: mitRegistrierterDid(store, { tenantId: BOOTSTRAP, e164: "+4915005550001" }),
+    store,
     config: testConfig(),
     beendeAnruf,
     ergebnisSchreiben,

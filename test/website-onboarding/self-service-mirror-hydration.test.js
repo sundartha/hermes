@@ -102,7 +102,6 @@ async function setup() {
       sessions,
       audit: { record: async () => {} },
       devLoginEnabled: true,
-      ensureTenant: (tid) => store.ensureTenant(tid),
     }),
   );
   app.use(

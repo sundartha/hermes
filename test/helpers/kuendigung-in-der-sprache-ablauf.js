@@ -14,6 +14,7 @@ import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { installGlobalMiddleware } from "../../src/app.js";
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
 const SUB = "sub-kuendigung-sprache";
 export const TENANT = "t_sub-kuendigung-sprache";
@@ -34,8 +35,8 @@ const HTTP_ANBIETER_WEG = 503;
 const STRIPE_ORIGIN = "https://api.stripe.test";
 const BREVO_ORIGIN = "https://api.brevo.com";
 
-const SPRACHE_SQL = "SELECT cancellation_mail_language FROM tenant WHERE id = $1";
-const VERSANDT_SQL = "SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'cancellation_mail_sent'";
+const OFFENE_KUNDENMAIL_SQL =
+  "SELECT 1 FROM kundenmail WHERE tenant_id = $1 AND freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL";
 
 const mitStripe = makeStripeStub(config, STRIPE_LESEN_SCHLUESSEL);
 
@@ -141,7 +142,7 @@ async function starte(t, { store, runner, aenderungen }) {
     const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { ...verdrahtet, base: `http://127.0.0.1:${server.address().port}` };
+  return { ...verdrahtet, laeufe, base: `http://127.0.0.1:${server.address().port}` };
 }
 
 async function anmelden(base, accounts) {
@@ -159,8 +160,7 @@ async function signiertMelden(base) {
     created: PERIODE.beginn,
     data: { object: { object: "subscription", id: ABO, customer: STRIPE_KUNDE } },
   });
-  const datum = (await request("GET", `${base}/`)).headers.date;
-  const zeit = Math.floor(Date.parse(datum) / MS_PER_SECOND);
+  const zeit = Math.floor(jetztMs() / MS_PER_SECOND);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const antwort = await abrufMitFrist(`${base}${WEBHOOK_PFAD}`, {
     method: "POST",
@@ -176,17 +176,34 @@ export async function mitHermes(t, lauf) {
   await mitStripe(fetch, async () => {
     const { store, db, runner } = await makePgTestStore();
     const aenderungen = new EventEmitter();
-    const { base, accounts, zeitplaeneAnmelden } = await starte(t, { store, runner, aenderungen });
+    const verdrahtet = await starte(t, { store, runner, aenderungen });
+    const { base, accounts } = verdrahtet;
     await makeAccounts(runner).upsertOnFirstLogin({ sub: SUB, email: ACCOUNT_EMAIL });
     const cookie = await anmelden(base, accounts);
     await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
     const kopieMitAbo = () =>
       store.setTenantSubscription(TENANT, { subscriptionId: ABO, planSlug: PLAN_SLUG, currentPeriodEnd: ALTES_PERIODENENDE });
     await kopieMitAbo();
-    const nachversandMit = (anmeldenVon) => async () => {
-      await anmeldenVon();
-      await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(VERSANDT_SQL, [TENANT])).rows.length > 0);
+    const kundenmailLaufMit = ({ zeitplaeneAnmelden, laeufe }) => {
+      let angemeldet = null;
+      return async () => {
+        angemeldet ??= zeitplaeneAnmelden();
+        await angemeldet;
+        const lauf = laeufe.get("kundenmail");
+        assert.ok(lauf, `der Zeitplan kundenmail ist angemeldet; angemeldet sind: ${[...laeufe.keys()].join(", ")}`);
+        await lauf();
+      };
     };
+    const nachversandMit = (versuch) => async () => {
+      await versuch();
+      await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(OFFENE_KUNDENMAIL_SQL, [TENANT])).rows.length === 0);
+    };
+    const instanz = (laufender) => {
+      const versuch = kundenmailLaufMit(laufender);
+      return { versuch, nachversand: nachversandMit(versuch) };
+    };
+    const hauptinstanz = instanz(verdrahtet);
+    await hauptinstanz.versuch();
     await lauf({
       store,
       brevo,
@@ -202,19 +219,14 @@ export async function mitHermes(t, lauf) {
         await kopieMitAbo();
         return metadatenDesCheckouts(stripe.checkouts[0]);
       },
-      nachversand: nachversandMit(zeitplaeneAnmelden),
+      ...hauptinstanz,
       neustart: async () => {
-        await store.drainFlushes();
+        await store.schreibvorgaengeAbwarten();
         const neu = makePgStoreMitSperre(runner);
         await neu.init();
-        t.after(() => neu.drainFlushes());
+        t.after(() => Promise.allSettled([neu.schreibvorgaengeAbwarten()]));
         const neuVerdrahtet = await starte(t, { store: neu, runner, aenderungen });
-        return { store: neu, nachversand: nachversandMit(neuVerdrahtet.zeitplaeneAnmelden) };
-      },
-      spracheInDatenbank: async () => {
-        await store.drainFlushes();
-        const { rows } = await db.query(SPRACHE_SQL, [TENANT]).catch(() => ({ rows: [{}] }));
-        return rows[0]?.cancellation_mail_language;
+        return { store: neu, ...instanz(neuVerdrahtet) };
       },
     });
   });

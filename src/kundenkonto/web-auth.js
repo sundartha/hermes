@@ -129,7 +129,6 @@ export function makeWebAuthRoutes(deps) {
   const postLoginPath = deps.postLoginPath || "/";
   const postLogoutUrl = deps.postLogoutUrl;
   const zielNachAnmeldung = (tarif) => (tarif && bezahlPfad ? bezahlPfad(tarif) : postLoginPath);
-  const ensureTenant = deps.ensureTenant || (async () => {});
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
   const router = Router();
@@ -139,7 +138,6 @@ export function makeWebAuthRoutes(deps) {
 
   async function mintSession(res, { sub, email, firstName, lastName, sprache, workosSessionId }) {
     const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email, ...(sprache && { sprache }) });
-    await ensureTenant(tenantId);
     if (firstName || lastName) await applyTenantIdentity(tenantId, { firstName, lastName });
     const { id } = await sessions.create({ sub, tenantId, ttlSeconds, workosSessionId });
     res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));
@@ -320,18 +318,23 @@ export function makeOidc(config, { _fetch = anfrage } = {}) {
   };
 }
 
-function normalizeEmail(email) {
+export function normalizeEmail(email) {
   return typeof email === "string" ? email.trim().toLowerCase() : email;
 }
 
-async function resolveOrCreateTenant(client, { sub, email, geo }) {
-  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
-  const existing = await client.query(
+async function offenerMandantZurEmail(client, email) {
+  const { rows } = await client.query(
     `SELECT a.tenant_id FROM account a JOIN tenant t ON t.id = a.tenant_id
      WHERE a.email = $1 AND t.status <> $2 ORDER BY a.created_at ASC LIMIT 1`,
     [email, TENANT_STATUS.CLOSED],
   );
-  if (existing.rows.length > 0) return { tenantId: existing.rows[0].tenant_id, neu: false };
+  return rows[0]?.tenant_id ?? null;
+}
+
+async function resolveOrCreateTenant(client, { sub, email, geo }) {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
+  const vorhanden = await offenerMandantZurEmail(client, email);
+  if (vorhanden) return { tenantId: vorhanden, neu: false };
   const tenantId = tenantIdForSubject(sub);
   const { rows } = await client.query(
     `INSERT INTO tenant (id, status, idp_subject, country, timezone)
@@ -343,6 +346,24 @@ async function resolveOrCreateTenant(client, { sub, email, geo }) {
   return { tenantId, neu: rows[0].neu };
 }
 
+async function kontoSchreiben(client, { sub, tenantId, email }) {
+  await client.query(
+    `INSERT INTO account (sub, tenant_id, email, role)
+     VALUES ($1, $2, $3, 'member')
+     ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email`,
+    [sub, tenantId, email],
+  );
+}
+
+async function stripeKundeEintragen(client, { tenantId, stripeKunde }) {
+  const { rows } = await client.query(
+    `UPDATE tenant SET stripe_customer_id = $2
+     WHERE id = $1 AND status <> $3 AND (stripe_customer_id IS NULL OR stripe_customer_id = $2) RETURNING id`,
+    [tenantId, stripeKunde, TENANT_STATUS.CLOSED],
+  );
+  return rows.length > 0;
+}
+
 async function selectAccountAuth(client, sub) {
   const { rows } = await client.query(
     `SELECT a.sub, a.email, a.role, a.tenant_id AS "tenantId", t.status
@@ -350,6 +371,30 @@ async function selectAccountAuth(client, sub) {
     [sub],
   );
   return rows[0] || null;
+}
+
+function inTransaktion(runner, arbeit) {
+  return runner.withClient(async (client) => {
+    await client.query("BEGIN");
+    try {
+      const ergebnis = await arbeit(client);
+      await client.query(ergebnis === null ? "ROLLBACK" : "COMMIT");
+      return ergebnis;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    }
+  });
+}
+
+async function kontoAusKaufSchreiben(client, { sub, email, stripeKunde, sprache }, { geo, willkommenVormerken }) {
+  const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email, geo });
+  if (neu) await kontoSchreiben(client, { sub, tenantId, email });
+  const konto = await selectAccountAuth(client, sub);
+  if (konto?.tenantId !== tenantId) return null;
+  if (!(await stripeKundeEintragen(client, { tenantId, stripeKunde }))) return null;
+  if (neu) await willkommenVormerken?.(client, { tenantId, sprache });
+  return { tenantId };
 }
 
 export function newestAccountIfUnanimousEmail(rows) {
@@ -362,6 +407,7 @@ export function newestAccountIfUnanimousEmail(rows) {
 
 export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {}) {
   const signupGeo = tenantGeoForCountry(resolveOnboardCountry({ fallbackCountry: defaultCountry }));
+  const transaktion = (arbeit) => inTransaktion(runner, arbeit);
   return {
     async upsertOnFirstLogin({ sub, email, sprache }) {
       const normalizedEmail = normalizeEmail(email);
@@ -369,25 +415,21 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
         console.warn("[web-auth] Login abgelehnt: Email nicht verifiziert");
         throw new Error("login rejected: verified email required");
       }
-      return runner.withClient(async (client) => {
-        await client.query("BEGIN");
-        try {
-          const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
-          await client.query(
-            `INSERT INTO account (sub, tenant_id, email, role)
-             VALUES ($1, $2, $3, 'member')
-             ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email`,
-            [sub, tenantId, normalizedEmail],
-          );
-          const row = await selectAccountAuth(client, sub);
-          if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
-          await client.query("COMMIT");
-          return { tenantId: row.tenantId, status: row.status, role: row.role };
-        } catch (err) {
-          await client.query("ROLLBACK");
-          throw err;
-        }
+      return transaktion(async (client) => {
+        const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
+        await kontoSchreiben(client, { sub, tenantId, email: normalizedEmail });
+        const row = await selectAccountAuth(client, sub);
+        if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
+        return { tenantId: row.tenantId, status: row.status, role: row.role };
       });
+    },
+
+    async kontoAusKauf(kauf) {
+      return transaktion((client) => kontoAusKaufSchreiben(client, kauf, { geo: signupGeo, willkommenVormerken }));
+    },
+
+    async mandantZurEmail(email) {
+      return runner.withClient((client) => offenerMandantZurEmail(client, email));
     },
 
     async resolve(sub) {
@@ -561,7 +603,6 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
       const ok = await accounts.setStatus(req.params.id, TENANT_STATUS.SUSPENDED);
       if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
       await sessions.invalidateByTenant(req.params.id);
-      await store.ensureTenant(req.params.id);
       await audit.record({
         actorSub: req.tenant.sub,
         tenantId: req.params.id,

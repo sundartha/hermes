@@ -76,10 +76,31 @@ const ROLLE_OHNE_SUPERUSER = "migrations_rolle";
 
 const datenbankJeSpeicher = new WeakMap();
 
-export async function legeMandantAn(store, tenantId) {
-  const db = datenbankJeSpeicher.get(store);
+const SCHLUESSEL_SPALTE = Object.freeze({ tenant: "id", settings: "tenant_id" });
+const SPALTE_ABWEICHEND = Object.freeze({ stripeAboZustand: "abo_zustand" });
+const SPALTEN_SQL = "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1";
+
+const alsSpalte = (feld) => SPALTE_ABWEICHEND[feld] ?? feld.replace(/[A-Z]/g, (gross) => "_" + gross.toLowerCase());
+
+async function einfuegenFuer(db, tabelle, werte) {
+  const { rows } = await db.query(SPALTEN_SQL, [tabelle]);
+  const vorhanden = new Set(rows.map((zeile) => zeile.column_name));
+  const unbekannt = Object.keys(werte).filter((feld) => !vorhanden.has(alsSpalte(feld)));
+  if (unbekannt.length) throw new Error(`legeMandantAn kennt ${unbekannt.join(", ")} nicht (Tabelle ${tabelle})`);
+  const spalten = [SCHLUESSEL_SPALTE[tabelle], ...Object.keys(werte).map(alsSpalte)];
+  const platzhalter = spalten.map((_, index) => "$" + (index + 1));
+  const sql = `INSERT INTO ${tabelle} (${spalten.join(", ")}) VALUES (${platzhalter.join(", ")})`;
+  return (tenantId) => db.query(sql, [tenantId, ...Object.values(werte)]);
+}
+
+export async function legeMandantAn(speicherOderDb, tenantId, { settings = {}, ...felder } = {}) {
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
+  const kundeEinfuegen = await einfuegenFuer(db, "tenant", { status: "active", ...felder });
+  const { defaultSettings } = await import("../src/store.js");
+  const einstellungenEinfuegen = await einfuegenFuer(db, "settings", { ...defaultSettings(), ...settings });
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
-  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [tenantId]);
+  await kundeEinfuegen(tenantId);
+  if (Object.keys(settings).length) await einstellungenEinfuegen(tenantId);
 }
 
 let schemaVorlage = null;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { runCancellationMailSweep, runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
+import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -26,12 +26,11 @@ const KONFIG = Object.freeze({
 });
 const PERIODENBEGINN = 1_893_456_000;
 const PERIODENENDE = 1_896_134_400;
-const OFFENE_KUENDIGUNGSMAIL_SQL =
-  "UPDATE tenant SET cancellation_mail_pending = true, cancellation_mail_received_at = now(), stripe_cancel_at_period_end = true WHERE id = $1";
-const VERMERKE_SQL = "SELECT cancellation_mail_pending, number_release_pending FROM tenant WHERE id = $1";
-const VERMERK_IN_WHERE = /\bFROM\s+tenant\b[\s\S]*\bWHERE\b[\s\S]*\b(cancellation_mail_pending|number_release_pending)\b/i;
+const VERMERKE_SQL = "SELECT number_release_pending FROM tenant WHERE id = $1";
+const KUENDIGUNG_ZEILEN_SQL = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND thema = 'kuendigung' ORDER BY id";
+const VERMERK_IN_WHERE = /\bFROM\s+tenant\b[\s\S]*\bWHERE\b[\s\S]*\bnumber_release_pending\b/i;
 const vermerkImSet = (spalte) => new RegExp(`^\\s*UPDATE\\s+tenant\\s+SET\\b(?:(?!\\bWHERE\\b)[\\s\\S])*\\b${spalte}\\s*=`, "i");
-const KUENDIGUNGSMAIL_SCHREIBEN = vermerkImSet("cancellation_mail_pending");
+const KUENDIGUNG_VORMERKEN = /^\s*INSERT\s+INTO\s+kundenmail\b/i;
 const FREIGABE_VERMERK_SCHREIBEN = vermerkImSet("number_release_pending");
 const ABO_LESEN = /^\s*SELECT\b[\s\S]*\babo_zustand\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 
@@ -91,6 +90,7 @@ async function nummerEintragen(tenant) {
 }
 
 const vermerke = async (tenant) => (await gemeinsam.query(VERMERKE_SQL, [tenant])).rows[0];
+const kuendigungsZeilen = async (tenant) => (await gemeinsam.query(KUENDIGUNG_ZEILEN_SQL, [tenant])).rows;
 
 function stripeAbo({ kunde, status = "active", kuendigungZumEnde = false }) {
   const id = `sub_${kunde}`;
@@ -117,17 +117,12 @@ function signiert(meldung) {
   return { rumpf, signatur: `t=${zeit},v1=${pruefsumme}` };
 }
 
-function postfach() {
-  const mails = [];
-  return { mails, sendMail: async (mail) => void mails.push(mail), an: (tenant) => mails.filter((m) => m.to === mailAdresse(tenant)) };
-}
-
 const konten = {
   accountByTenant: async (tenant) => ({ sub: `sub-${tenant}`, email: mailAdresse(tenant) }),
   setStatus: async () => {},
 };
 
-async function meldungAn(speicher, { kunde, type, abo, mailer = null, ereignis = `evt_${kunde}_${type}_${crypto.randomUUID()}` }) {
+async function meldungAn(speicher, { kunde, type, abo, ereignis = `evt_${kunde}_${type}_${crypto.randomUUID()}` }) {
   const meldung = {
     id: ereignis,
     type,
@@ -148,6 +143,7 @@ async function meldungAn(speicher, { kunde, type, abo, mailer = null, ereignis =
     },
   };
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: KONFIG,
     store: speicher,
     messaging: null,
@@ -157,7 +153,7 @@ async function meldungAn(speicher, { kunde, type, abo, mailer = null, ereignis =
     accounts: konten,
     sessions: { invalidateByTenant: async () => {} },
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-    mailer,
+    mailer: null,
     numberProvisioner: null,
     nummernFreigabe: null,
     auditStore: { record: async () => {} },
@@ -166,8 +162,8 @@ async function meldungAn(speicher, { kunde, type, abo, mailer = null, ereignis =
   return antwort;
 }
 
-const kuendigungZumEnde = (kunde, optionen = {}) =>
-  ({ kunde, type: "customer.subscription.updated", abo: stripeAbo({ kunde, kuendigungZumEnde: true }), ...optionen });
+const kuendigungZumEnde = (kunde) =>
+  ({ kunde, type: "customer.subscription.updated", abo: stripeAbo({ kunde, kuendigungZumEnde: true }) });
 const vertragsende = (kunde) =>
   ({ kunde, type: "customer.subscription.deleted", abo: stripeAbo({ kunde, status: "canceled" }) });
 
@@ -176,9 +172,6 @@ function protokoll() {
   const schreiben = (m) => zeilen.push(String(m));
   return { zeilen, log: schreiben, warn: schreiben, error: schreiben };
 }
-
-const mailLauf = (speicher, mailer, logger = protokoll()) =>
-  runCancellationMailSweep({ store: speicher, mailer, accounts: konten, config: KONFIG, auditStore: { record: async () => {} }, logger });
 
 function anbieterNummern() {
   const freigegeben = [];
@@ -198,7 +191,7 @@ const fehlerausgabeStumm = (t) => {
   for (const art of ["error", "warn", "log"]) t.mock.method(console, art, () => {});
 };
 
-test("Kündigung an A ohne Mailer: der Mail-Lauf auf B schickt genau eine Bestätigung und setzt den Vermerk zurück, ein zweiter Lauf auf A schickt keine", async (t) => {
+test("Kündigung an A, dieselbe Kündigung danach an B: in der gemeinsamen Ausgangsliste liegt genau eine freigegebene Kündigungsbestätigung", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kuendigung");
   await kundeEintragen(tenant, kunde);
@@ -206,34 +199,27 @@ test("Kündigung an A ohne Mailer: der Mail-Lauf auf B schickt genau eine Bestä
   const b = await instanz(runnerFuer(gemeinsam));
 
   assert.equal((await meldungAn(a, kuendigungZumEnde(kunde))).status, HTTP_OK);
-  assert.equal((await vermerke(tenant)).cancellation_mail_pending, true, "die Meldung vermerkt die offene Bestätigung in der Datenbank");
+  assert.equal((await meldungAn(b, kuendigungZumEnde(kunde))).status, HTTP_OK);
+  assert.equal((await meldungAn(a, kuendigungZumEnde(kunde))).status, HTTP_OK);
 
-  const postB = postfach();
-  await mailLauf(b, postB);
-  assert.equal(postB.an(tenant).length, 1, "B findet den Vermerk, den A nach dem Start von B gesetzt hat, und schickt genau eine Bestätigung");
-  assert.equal((await vermerke(tenant)).cancellation_mail_pending, false, "nach dem Versand ist der Vermerk in der Datenbank erledigt");
-
-  const postA = postfach();
-  await mailLauf(a, postA);
-  assert.equal(postA.an(tenant).length, 0, "A schickt keine zweite Bestätigung, obwohl A den Vermerk selbst gesetzt hatte");
+  const zeilen = await kuendigungsZeilen(tenant);
+  assert.equal(zeilen.length, 1, `genau eine Kündigungsbestätigung in der Ausgangsliste: ${JSON.stringify(zeilen.map((zeile) => zeile.anlass))}`);
+  assert.ok(zeilen[0].freigegeben_at, "die Bestätigung ist zum Versand freigegeben");
 });
 
-test("Kündigung und Freischaltung in derselben Meldung an A mit Mailer: der Kunde bekommt über alle folgenden Läufe auf A und B genau eine Bestätigung", async (t) => {
+test("Kündigung und Freischaltung in derselben Meldung an A: genau eine freigegebene Kündigungsbestätigung, auch nach einer weiteren Meldung an B", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kuendigung_aktiv");
   await kundeEintragen(tenant, kunde, { abo_zustand: "zahlung_offen", kyc_level: null });
   const a = await instanz(runnerFuer(gemeinsam));
   const b = await instanz(runnerFuer(gemeinsam));
-  const post = postfach();
 
-  assert.equal((await meldungAn(a, kuendigungZumEnde(kunde, { mailer: post }))).status, HTTP_OK);
-  await mailLauf(a, post);
-  await mailLauf(b, post);
-  await mailLauf(a, post);
+  assert.equal((await meldungAn(a, kuendigungZumEnde(kunde))).status, HTTP_OK);
+  assert.equal((await meldungAn(b, kuendigungZumEnde(kunde))).status, HTTP_OK);
 
-  assert.equal(post.an(tenant).length, 1, "die Bestätigung geht genau einmal hinaus");
-  const danach = await vermerke(tenant);
-  assert.equal(danach.cancellation_mail_pending, false, "der Vermerk ist in der Datenbank erledigt");
+  const zeilen = await kuendigungsZeilen(tenant);
+  assert.equal(zeilen.length, 1, "die Bestätigung liegt genau einmal in der Ausgangsliste");
+  assert.ok(zeilen[0].freigegeben_at, "die Bestätigung ist zum Versand freigegeben");
 });
 
 test("Vertragsende an A ohne Nummern-Freigabe: der Vertragsende-Lauf auf B gibt die Nummer beim Anbieter frei und setzt den Vermerk zurück", async (t) => {
@@ -255,12 +241,6 @@ test("Vertragsende an A ohne Nummern-Freigabe: der Vertragsende-Lauf auf B gibt 
 });
 
 for (const [lauf, art, vorbereiten, starten] of [
-  [
-    "Mail-Lauf",
-    "cancellation_mail_pending",
-    (tenant) => gemeinsam.query(OFFENE_KUENDIGUNGSMAIL_SQL, [tenant]),
-    (speicher) => mailLauf(speicher, postfach()),
-  ],
   [
     "Vertragsende-Lauf",
     "number_release_pending",
@@ -309,18 +289,17 @@ async function webhookMitKaputtemVermerk(muster, kunde, meldung) {
   const ereignis = `evt_${kunde}_wiederholt_${crypto.randomUUID()}`;
   zustand.kaputt = true;
   const erste = await meldungAn(a, { ...meldung(kunde), ereignis });
-  await a.drainFlushes();
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
   zustand.kaputt = false;
   assert.ok(zustand.getroffen > 0, "Testaufbau: das Schreiben des Vermerks wurde versucht und ist gescheitert");
   return { a, ereignis, erste };
 }
 
-test("Scheitert das Schreiben des Kündigungsmail-Vermerks, antwortet der Webhook 503; stellt Stripe dieselbe Meldung erneut zu, bekommt der Kunde genau eine Bestätigung", async (t) => {
+test("Scheitert das Vormerken der Kündigungsbestätigung in der Ausgangsliste, antwortet der Webhook 503; stellt Stripe dieselbe Meldung erneut zu, liegt die Bestätigung genau einmal vor", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kuendigungsmail_kaputt");
   await kundeEintragen(tenant, kunde);
-  const { a, ereignis, erste } = await webhookMitKaputtemVermerk(KUENDIGUNGSMAIL_SCHREIBEN, kunde, kuendigungZumEnde);
-  const b = await instanz(runnerFuer(gemeinsam));
+  const { a, ereignis, erste } = await webhookMitKaputtemVermerk(KUENDIGUNG_VORMERKEN, kunde, kuendigungZumEnde);
 
   assert.equal(
     erste.status,
@@ -330,13 +309,9 @@ test("Scheitert das Schreiben des Kündigungsmail-Vermerks, antwortet der Webhoo
 
   const zweite = await meldungAn(a, { ...kuendigungZumEnde(kunde), ereignis });
   assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.koerper));
-  assert.equal((await vermerke(tenant)).cancellation_mail_pending, true, "die erneute Zustellung vermerkt die offene Bestätigung in der Datenbank");
-
-  const post = postfach();
-  await mailLauf(b, post);
-  await mailLauf(a, post);
-  assert.equal(post.an(tenant).length, 1, "der Kunde bekommt die Kündigungsbestätigung genau einmal");
-  assert.equal((await vermerke(tenant)).cancellation_mail_pending, false, "nach dem Versand ist der Vermerk in der Datenbank erledigt");
+  const zeilen = await kuendigungsZeilen(tenant);
+  assert.equal(zeilen.length, 1, "nach der erneuten Zustellung liegt die Bestätigung genau einmal in der Ausgangsliste");
+  assert.ok(zeilen[0].freigegeben_at, "die Bestätigung ist zum Versand freigegeben");
 });
 
 test("Scheitert beim Vertragsende das Schreiben des Freigabe-Vermerks, antwortet der Webhook 503; stellt Stripe dieselbe Meldung erneut zu, gibt der Lauf auf B die Nummer frei", async (t) => {
@@ -361,32 +336,6 @@ test("Scheitert beim Vertragsende das Schreiben des Freigabe-Vermerks, antwortet
   await vertragsendeLauf(b, anbieter);
   assert.deepEqual(anbieter.freigegeben.filter((id) => id === nummer.anbieterId), [nummer.anbieterId], "die Nummer des Kunden wird beim Anbieter freigegeben");
   assert.equal((await vermerke(tenant)).number_release_pending, false, "nach der Freigabe ist der Vermerk in der Datenbank erledigt");
-});
-
-test("Mail-Lauf: scheitert das Zurücksetzen des Vermerks nach dem Versand, steht der Fehler mit dem Kunden im Log und der Vermerk bleibt in der Datenbank stehen", async (t) => {
-  fehlerausgabeStumm(t);
-  const { tenant, kunde } = neuerName("zuruecksetzen_kaputt");
-  await kundeEintragen(tenant, kunde);
-  const zustand = { kaputt: false };
-  const b = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && KUENDIGUNGSMAIL_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
-  await gemeinsam.query(OFFENE_KUENDIGUNGSMAIL_SQL, [tenant]);
-
-  const logger = protokoll();
-  const post = postfach();
-  zustand.kaputt = true;
-  await mailLauf(b, post, logger);
-  zustand.kaputt = false;
-
-  assert.equal(post.an(tenant).length, 1, "B findet den offenen Vermerk und versendet");
-  assert.ok(
-    logger.zeilen.some((zeile) => zeile.includes("[cancellation-mail]") && zeile.includes(tenant)),
-    `der Fehler steht mit dem Kunden im Log des Laufs: ${JSON.stringify(logger.zeilen)}`,
-  );
-  assert.equal((await vermerke(tenant)).cancellation_mail_pending, true, "der Vermerk bleibt stehen, der nächste Lauf versucht es erneut");
 });
 
 test("Vertragsende-Lauf: ist das Abo eines offenen Kunden nicht lesbar, steht das im Log, und der Lauf gibt die Nummer eines anderen offenen Kunden trotzdem frei", async (t) => {

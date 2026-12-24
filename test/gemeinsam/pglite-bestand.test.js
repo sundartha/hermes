@@ -25,6 +25,21 @@ const TERMIN = Object.freeze({
   end: "2026-09-16T09:30:00.000Z",
 });
 
+const BEREICHE = Object.freeze([
+  "actionItems",
+  "calendar",
+  "callCostEvidence",
+  "calls",
+  "notifications",
+  "numbers",
+  "outageAlerts",
+  "profiles",
+  "provisioningJobs",
+  "settings",
+  "tenants",
+  "usage",
+]);
+
 async function gelesen(db) {
   return leseBestand(db);
 }
@@ -81,4 +96,9 @@ test("Lesen des Bestands sieht alle Mandanten und lässt Daten, Rolle und Mandan
   await db.exec("RESET ROLE");
   const { rows } = await db.query("SELECT DISTINCT kyc_level FROM tenant");
   assert.deepEqual(rows, [{ kyc_level: null }]);
+});
+
+test("Lesen des Bestands liefert jeden Bereich aus der Datenbank, auch die leeren, und sonst nichts", async () => {
+  const db = await neueHermesDatenbank();
+  assert.deepEqual(Object.keys(await gelesen(db)).sort(), BEREICHE);
 });

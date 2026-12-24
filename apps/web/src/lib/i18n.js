@@ -1,4 +1,11 @@
 import { PLAN_CATALOG } from "./plans.js";
+import rahmen from "./texte/rahmen.js";
+import startseite from "./texte/startseite.js";
+import geschichte from "./texte/geschichte.js";
+import gespraech from "./texte/gespraech.js";
+import unterseiten from "./texte/unterseiten.js";
+import kundenbereich from "./texte/kundenbereich.js";
+import bezahlen from "./texte/bezahlen.js";
 
 const LANG_KEY = "hermes.lang.v2";
 const LEGACY_LANG_KEY = "hermes.lang";
@@ -133,6 +140,13 @@ const PLAN_FEATURES_DE = Object.fromEntries(
       `${plan.numberCount} ${plan.numberCount === 1 ? "Telefonnummer" : "Telefonnummern"}`,
       ...(PLAN_EXTRA_FEATURES_DE[plan.slug] ?? []),
     ],
+  ]),
+);
+
+const NEUE_TEXTE = Object.fromEntries(
+  ["en", "de"].map((lang) => [
+    lang,
+    Object.assign({}, ...[rahmen, startseite, geschichte, gespraech, unterseiten, kundenbereich, bezahlen].map((datei) => datei[lang])),
   ]),
 );
 
@@ -451,6 +465,7 @@ export const STRINGS = {
     widerrufUndoUnavailable: "This is not possible right now.",
     ...PLAN_BUTTONS_EN,
     ...PLAN_FEATURES_EN,
+    ...NEUE_TEXTE.en,
   },
   de: {
     signIn: "Anmelden",
@@ -773,5 +788,6 @@ export const STRINGS = {
     widerrufUndoUnavailable: "Das ist gerade nicht möglich.",
     ...PLAN_BUTTONS_DE,
     ...PLAN_FEATURES_DE,
+    ...NEUE_TEXTE.de,
   },
 };

@@ -6,15 +6,14 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
-import { offeneAenderungFuerDenFlush } from "./flush-verhalten-hilfe.mjs";
 
 const BOOTSTRAP_MANDANT = "owner";
 const FREMDER_MANDANT = "fremd-a";
 const ZWEITER_FREMDER_MANDANT = "fremd-b";
-const FLUSH_FRIST_MS = 120_000;
 const BEGRUESSUNG_OHNE_HINWEIS = "Hallo, hier ist der Assistent.";
 const EIGENER_ZUGANG = "owner-zugang-start-und-flush";
 const MANDANT_SETZEN = /set_config\('app\.current_tenant'/;
+const MANDANT_NUR_FUER_DIE_TRANSAKTION = /set_config\('app\.current_tenant', \$1, true\)/;
 const SCHREIBANWEISUNG = /^\s*(INSERT|UPDATE|DELETE)\b/i;
 
 function aufzeichnen(db, protokoll) {
@@ -63,12 +62,13 @@ async function startMitFremdenMandanten() {
   await mitAttrappenPool(db, () => import("../../src/store.js?schema-anlegen").then(oeffneSpeicherAn));
   await fremdeMandantenAnlegen(db);
   const protokoll = [];
-  const speicher = await mitAttrappenPool(
+  await mitAttrappenPool(
     aufzeichnen(db, protokoll),
     () => import("../../src/store.js?aufgezeichneter-start").then(oeffneSpeicherAn),
   );
   const startAnweisungen = protokoll.length;
-  return { speicher, protokoll, startAnweisungen };
+  const { rows } = await db.query("SELECT coalesce(current_setting('app.current_tenant', true), '') AS mandant");
+  return { protokoll, startAnweisungen, mandantNachStart: rows[0].mandant };
 }
 
 let gestartet;
@@ -82,28 +82,11 @@ const mandantenAnweisungen = (anweisungen) =>
     .filter((eintrag) => MANDANT_SETZEN.test(eintrag.text))
     .map((eintrag) => eintrag.params[0]);
 
-test("[NIE1] der Flush beginnt mit BEGIN, setzt vor der ersten Schreibanweisung die lokale Flush-Frist von zwei Minuten und schreibt danach", async () => {
-  const { speicher, protokoll, startAnweisungen } = await startOhnePostgres();
-  offeneAenderungFuerDenFlush(speicher);
-  await speicher.save();
-  await speicher.drainFlushes();
-  const flush = protokoll.slice(startAnweisungen);
-  const beginn = flush.findIndex((eintrag) => eintrag.text.trim() === "BEGIN");
-  assert.notEqual(beginn, -1);
-  const nachBeginn = flush.slice(beginn + 1);
-  const ersteSchreibung = nachBeginn.findIndex((eintrag) => SCHREIBANWEISUNG.test(eintrag.text));
-  assert.notEqual(ersteSchreibung, -1);
-  const frist = nachBeginn
-    .slice(0, ersteSchreibung)
-    .find((eintrag) => /set_config\('statement_timeout', \$1, true\)/.test(eintrag.text));
-  assert.deepEqual(frist?.params, [String(FLUSH_FRIST_MS)]);
-});
-
-test("[NIE2] beim ersten Start nennt die erste und die letzte Mandanten-Anweisung den Bootstrap-Mandanten", async () => {
-  const { protokoll, startAnweisungen } = await startOhnePostgres();
+test("[NIE2] der Start arbeitet nur für den Bootstrap-Mandanten und lässt danach keinen Mandanten an der Verbindung", async () => {
+  const { protokoll, startAnweisungen, mandantNachStart } = await startOhnePostgres();
   const mandanten = mandantenAnweisungen(protokoll.slice(0, startAnweisungen));
-  assert.equal(mandanten[0], BOOTSTRAP_MANDANT);
-  assert.equal(mandanten.at(-1), BOOTSTRAP_MANDANT);
+  assert.deepEqual([...new Set(mandanten)], [BOOTSTRAP_MANDANT]);
+  assert.equal(mandantNachStart, "");
 });
 
 test("[NIE3] beim Start trägt keine Schreibanweisung des Nachziehens von Zugang und KYC die Kennung eines fremden Mandanten", async () => {
@@ -142,20 +125,16 @@ test("[NIE4] beim Start steht vor jedem Schreiben in settings der Mandant gesetz
   );
 });
 
-test("[NIE1] beim Start steht nach der Startfrist der Bootstrap-Mandant vor dem Aufbau des Schemas", async () => {
+test("[NIE1] beim Start wird der Mandant nur innerhalb einer Transaktion und nur für sie gesetzt", async () => {
   const { protokoll, startAnweisungen } = await startOhnePostgres();
-  const start = protokoll.slice(0, startAnweisungen);
-  const frist = start.findIndex((eintrag) => /set_config\('statement_timeout'/.test(eintrag.text));
-  assert.notEqual(frist, -1);
-  const nachFrist = start.slice(frist + 1);
-  const ersterMandant = nachFrist.findIndex((eintrag) => MANDANT_SETZEN.test(eintrag.text));
-  assert.notEqual(ersterMandant, -1);
-  assert.equal(nachFrist[ersterMandant].params[0], BOOTSTRAP_MANDANT);
-  const davor = nachFrist.slice(0, ersterMandant);
-  assert.deepEqual(
-    davor.filter((eintrag) => !/set_config|^\s*(BEGIN|SHOW)\b/i.test(eintrag.text)),
-    [],
-  );
+  let inTransaktion = false;
+  const fuerDieSitzung = [];
+  for (const { text } of protokoll.slice(0, startAnweisungen)) {
+    if (/^\s*BEGIN\b/i.test(text)) inTransaktion = true;
+    else if (/^\s*(COMMIT|ROLLBACK)\b/i.test(text)) inTransaktion = false;
+    else if (MANDANT_SETZEN.test(text) && !(inTransaktion && MANDANT_NUR_FUER_DIE_TRANSAKTION.test(text))) fuerDieSitzung.push(text);
+  }
+  assert.deepEqual(fuerDieSitzung, []);
 });
 
 test("[NIE5] beim Start steht vor dem Aufbau die Anhebung der Startfrist auf fünf Minuten und als letzte Anweisung die Rückgabe auf dreißig Sekunden", async () => {

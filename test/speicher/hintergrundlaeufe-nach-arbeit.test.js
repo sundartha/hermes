@@ -281,9 +281,9 @@ async function beendeterAnruf(welt, tenantId, endeIso) {
   return call;
 }
 
-const kostenAblegen = (welt, call) =>
+const kostenAblegen = (welt, call, { loeschenOffen = false } = {}) =>
   imDienstOhneMessung(welt, () =>
-    speicher.anrufkosten.ablegen({ tenantId: call.tenantId, callId: call.id, elevenlabsMikroUsd: 40, telnyxMinuten: 1, telnyxMikroUsd: 900 }),
+    speicher.anrufkosten.ablegen({ tenantId: call.tenantId, callId: call.id, elevenlabsMikroUsd: 40, telnyxMinuten: 1, telnyxMikroUsd: 900, elevenlabsLoeschenOffen: loeschenOffen }),
   );
 
 const kiAntwort = (tenantId, callId, nr) => ({
@@ -348,6 +348,30 @@ test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und läs
   await kostenAblegen(welt, anrufB);
   assert.deepEqual((await offeneKostenLesen(welt, spaeter)).ergebnis, [], "nach dem Ablegen ist nichts mehr offen");
   const danach = await offeneKostenLesen(welt, spaeter);
+  assert.deepEqual(danach.ergebnis, []);
+  assert.equal(danach.abfragen, leer.abfragen, "A und B werden nicht mehr besucht");
+});
+
+test("Anrufkosten: ein offenes Löschen bei ElevenLabs hält den Kunden im Lauf, bis gelöscht ist oder 72 Stunden um sind, danach wird er losgelassen", async () => {
+  const welt = await datenbankWieNachStartAufBestand(WENIGE);
+  await kostenLaeufeAufwaermen(welt, T);
+  const leer = await offeneKostenLesen(welt, T);
+  const A = kunde(2);
+  const B = kunde(6);
+  const anrufA = await beendeterAnruf(welt, A, iso(T - 20 * MINUTE_MS));
+  const anrufB = await beendeterAnruf(welt, B, iso(T - 10 * MINUTE_MS));
+  await offeneKostenLesen(welt, T);
+  for (const anruf of [anrufA, anrufB]) await kostenAblegen(welt, anruf, { loeschenOffen: true });
+
+  for (const lauf of ["erster", "zweiter"])
+    assert.deepEqual(offen((await offeneKostenLesen(welt, T)).ergebnis), [[A, anrufA.id], [B, anrufB.id]], `${lauf} Lauf nach dem Ablegen: beide Gespräche sind noch zu löschen`);
+
+  await imDienstOhneMessung(welt, () => speicher.anrufkosten.gespraechGeloescht({ tenantId: A, callId: anrufA.id }));
+  assert.deepEqual(offen((await offeneKostenLesen(welt, T)).ergebnis), [[B, anrufB.id]], "das Gespräch von A ist gelöscht, das von B noch nicht");
+
+  const nachDemFenster = T + KOSTEN_FENSTER_MS;
+  assert.deepEqual((await offeneKostenLesen(welt, nachDemFenster)).ergebnis, [], "nach 72 Stunden kommt auch B nicht mehr");
+  const danach = await offeneKostenLesen(welt, nachDemFenster);
   assert.deepEqual(danach.ergebnis, []);
   assert.equal(danach.abfragen, leer.abfragen, "A und B werden nicht mehr besucht");
 });

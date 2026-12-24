@@ -15,7 +15,6 @@ function runnerFuer(db) {
 async function instanz(db) {
   const speicher = makePgStoreMitSperre(runnerFuer(db));
   await speicher.init();
-  await speicher.drainFlushes();
   return speicher;
 }
 
@@ -61,7 +60,6 @@ test("Nach dem Schreiben von Abo, Stripe, KYC, Sperre und Vermerken über den Sp
   await speicher.setKycLevel(TENANT, KYC_LEVEL.CARD);
   await speicher.setSuspendedAtIfAbsent(TENANT);
   await speicher.setContractEndCleanupPending(TENANT, { numberReleasePending: true });
-  await speicher.setCancellationMailPending(TENANT, { pending: true, receivedAt: "2026-12-03T00:00:00.000Z", sprache: "de" });
 
   const abo = await speicher.tenantSubscription(TENANT);
   assert.equal(abo.subscriptionId, "sub_geschrieben");
@@ -74,7 +72,6 @@ test("Nach dem Schreiben von Abo, Stripe, KYC, Sperre und Vermerken über den Sp
   assert.equal(await kycInDatenbank(db, TENANT), KYC_LEVEL.CARD);
   assert.ok(await speicher.tenantSuspendedAt(TENANT), "die Sperre steht in der Kundenzeile");
   assert.equal((await speicher.contractEndCleanupPending(TENANT)).numberReleasePending, true);
-  assert.equal((await speicher.cancellationMailPending(TENANT)).pending, true);
 });
 
 test("Fehlt dem Betreiber-Mandanten in der Datenbank die KYC-Stufe, setzt der Start sie auf id_verified", async () => {

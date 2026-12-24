@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_ohne_sprache";
 
@@ -28,10 +28,8 @@ test("setTenantGeo speichert Land und Zeitzone, eine mitgegebene Sprache nicht",
 
 test("Postgres: setTenantGeo mit Sprache schreibt nur das Land", async () => {
   const { store, db } = await makePgTestStore();
-  store.load().tenants.push({ id: MANDANT, status: "active", defaultLanguage: "de" });
-  await store.save();
+  await legeMandantAn(store, MANDANT);
   await store.setTenantGeo(MANDANT, { country: "FR", defaultLanguage: "fr" });
-  await store.save();
   const zeile = (await db.query("SELECT country FROM tenant WHERE id = $1", [MANDANT])).rows[0];
   assert.deepEqual(zeile, { country: "FR" });
 });

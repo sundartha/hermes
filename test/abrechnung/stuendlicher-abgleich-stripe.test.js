@@ -43,6 +43,7 @@ const STRIPE_BASIS = "https://api.stripe.test";
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const EREIGNIS_LISTE = "/v1/events";
 const ABO_LISTE = "/v1/subscriptions";
+const SITZUNGEN_LISTE = "/v1/checkout/sessions";
 const LESEFENSTER_S = 2 * 60 * 60;
 const MS_PER_S = 1000;
 const VOR_ZEHN_MINUTEN_S = 10 * 60;
@@ -62,6 +63,7 @@ function stripeAttrappe() {
     if (ziel.origin === TELNYX_BASIS) return stand.telnyx.fetchImpl(url, optionen);
     if (ziel.origin !== STRIPE_BASIS) return Response.json({}, { status: HTTP_NICHT_DA });
     if (ziel.pathname === EREIGNIS_LISTE) return ereignisSeite(stand, ziel);
+    if (ziel.pathname === SITZUNGEN_LISTE) return Response.json({ object: "list", data: [], has_more: false });
     if (ziel.pathname === ABO_LISTE) return aboSeite(stand, ziel.searchParams.get("customer"));
     return Response.json({}, { status: HTTP_NICHT_DA });
   };

@@ -132,6 +132,5 @@ test("Abfrage-Frist schreiben: ein Anruf, dessen Zeile noch im ausstehenden Schr
   call.status = "active";
   const faelligAt = "2032-01-02T03:04:05.000Z";
   await speicher.setzeAbfrageFrist({ callId: call.id, tenantId: A, faelligAt });
-  await speicher.drainFlushes();
   assert.equal((await zeile(A, call.id)).abfrage.toISOString(), faelligAt);
 });

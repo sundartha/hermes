@@ -6,6 +6,8 @@ import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzus
 import { tarifZuPreis } from "./subscribe.ts";
 
 const ABO_NICHT_EINDEUTIG = "subscription_unclear";
+const KEIN_KUNDE = "no_customer";
+const KEIN_ABO = "no_subscription";
 
 const STATUS_NIE_GEKAUFT = "incomplete";
 const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncollectible"]);
@@ -16,10 +18,13 @@ const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
 const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) });
 const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) });
 const PREIS = z.object({ unit_amount: z.number().int(), currency: z.string() });
-const POSTEN = z.object({ price: PREIS });
+const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
   items: z.object({ data: z.tuple([POSTEN]).rest(POSTEN) }),
   schedule: ZEITPLAN.nullable(),
+  cancel_at_period_end: z.boolean(),
+  pending_update: z.object({}).passthrough().nullable(),
+  latest_invoice: z.string().nullable(),
   default_payment_method: ZAHLUNGSMITTEL.nullable(),
   customer: z.object({ invoice_settings: z.object({ default_payment_method: ZAHLUNGSMITTEL.nullable() }) }),
 });
@@ -42,6 +47,7 @@ export interface AboLeser {
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
   listCustomerInvoices: (customerId: string) => Promise<unknown>;
   previewNextInvoice: (quelle: { subscription: string } | { schedule: string }) => Promise<unknown>;
+  previewPlanChange: (wechsel: { abo: string; posten: string; preis: string; prorationDate: number }) => Promise<unknown>;
 }
 
 interface Auftrag {
@@ -50,8 +56,10 @@ interface Auftrag {
   customerId: string | null | undefined;
 }
 
-interface LaufendesAbo {
-  stand: Kundenzustand & { aboKennung: string };
+export type LaufenderStand = Kundenzustand & { aboKennung: string };
+
+export interface LaufendesAbo {
+  stand: LaufenderStand;
   abo: AboEinzeln;
 }
 
@@ -75,23 +83,41 @@ export interface AboStand {
   invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null })[];
 }
 
-async function laufendesAbo({
+export async function laufenderStand({
   billing,
   config,
   customerId,
-}: Auftrag & { customerId: string }): Promise<Ergebnis<LaufendesAbo | null>> {
+}: {
+  billing: Pick<AboLeser, "listCustomerSubscriptions">;
+  config: Config;
+  customerId: string;
+}): Promise<Ergebnis<LaufenderStand | null>> {
   const alle = await billing.listCustomerSubscriptions(customerId);
   const gekauft = alle.filter((abo) => STATUS.safeParse(abo).data?.status !== STATUS_NIE_GEKAUFT);
   if (gekauft.length === 0) return ok(null);
   const stand = kundenzustandAus(gekauft, { tarifZuPreis: tarifZuPreis(config), kennungInKopie: null });
   if (stand.ergebnis === KUNDENZUSTAND.BEENDET) return ok(null);
   const { aboKennung } = stand;
-  if (!aboKennung) return fehler(ABO_NICHT_EINDEUTIG);
-  const abo = ABO_EINZELN.parse(await billing.retrieveSubscriptionDetails(aboKennung));
-  return ok({ stand: { ...stand, aboKennung }, abo });
+  return aboKennung ? ok({ ...stand, aboKennung }) : fehler(ABO_NICHT_EINDEUTIG);
 }
 
-function vorgemerkterWechsel(
+export async function laufendesAbo(auftrag: Auftrag & { customerId: string }): Promise<Ergebnis<LaufendesAbo | null>> {
+  const gelesen = await laufenderStand(auftrag);
+  if (!gelesen.ok) return gelesen;
+  const stand = gelesen.wert;
+  if (!stand) return ok(null);
+  const abo = ABO_EINZELN.parse(await auftrag.billing.retrieveSubscriptionDetails(stand.aboKennung));
+  return ok({ stand, abo });
+}
+
+export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo>> {
+  if (!customerId) return fehler(KEIN_KUNDE);
+  const gelesen = await laufendesAbo({ billing, config, customerId });
+  if (!gelesen.ok) return gelesen;
+  return gelesen.wert ? ok(gelesen.wert) : fehler(KEIN_ABO);
+}
+
+export function vorgemerkterWechsel(
   { stand, abo }: LaufendesAbo,
   tarife: Tarife,
 ): Ergebnis<NonNullable<AboStand["subscription"]>["scheduledChange"]> {
@@ -106,10 +132,14 @@ function vorgemerkterWechsel(
   return ok(null);
 }
 
+export function endetMitDerPeriode({ endetAm, currentPeriodEnd }: Kundenzustand): boolean {
+  return endetAm !== null && currentPeriodEnd !== null && endetAm <= currentPeriodEnd;
+}
+
 async function naechsteAbbuchung(billing: AboLeser, { stand, abo }: LaufendesAbo) {
-  const { currentPeriodEnd, endetAm } = stand;
+  const { currentPeriodEnd } = stand;
   if (stand.ergebnis !== KUNDENZUSTAND.AKTIV || currentPeriodEnd === null) return null;
-  if (endetAm !== null && endetAm <= currentPeriodEnd) return null;
+  if (endetMitDerPeriode(stand)) return null;
   const quelle = abo.schedule ? { schedule: abo.schedule.id } : { subscription: stand.aboKennung };
   const vorschau = VORSCHAU.parse(await billing.previewNextInvoice(quelle));
   return { amountCents: vorschau.amount_due, currency: vorschau.currency, at: currentPeriodEnd };

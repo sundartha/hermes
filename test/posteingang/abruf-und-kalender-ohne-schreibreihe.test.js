@@ -120,7 +120,7 @@ test("Nach dem Abruf schreibt der Speicher nichts weiter in die Datenbank, nur L
   protokoll.length = 0;
   const seite = await b.takeInboxEntries(K, { limit: 5, includeSeen: false });
   assert.equal(seite.marked, 1);
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
   const fremd = protokoll.filter((text) => !NUR_LESEN_ODER_MARKIEREN.test(text));
   assert.deepEqual(fremd, [], `der Abruf hat weitere Anweisungen ausgeloest:\n${fremd.join("\n")}`);
 });
@@ -145,10 +145,9 @@ test("Haengt ein Schreiben in der Schreibreihe, liest und schreibt der Kalender 
   }
 });
 
-test("Der Speicher fuehrt keine Kopie des Kalenders: load() hat keinen Schluessel calendar, der Mandantenkontext kein Feld calendar", async () => {
+test("Der Mandantenkontext fuehrt keine Kopie des Kalenders: er hat kein Feld calendar", async () => {
   const { b } = await instanzMitProtokoll();
   await b.addCalendarEvent(TERMIN);
-  assert.equal(b.load().calendar, undefined);
   assert.equal(Object.hasOwn(await b.tenantContext(K), "calendar"), false);
 });
 

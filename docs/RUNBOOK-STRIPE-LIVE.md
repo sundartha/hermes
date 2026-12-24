@@ -81,7 +81,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | Env-Var | Wert |
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
-| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
@@ -162,11 +162,30 @@ Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
 
 ## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
 
-Tarifwechsel, Kartenwechsel, Rechnungen und Kündigung laufen nur über das
-Stripe-Kundenportal. Hermes liest nur die Meldungen ab (`src/billing/abo-abgleich.ts`)
-und hat keine eigene Kündigungslogik. Die Einstellungen unten setzt Antonio im
+Tarifwechsel, Kartenwechsel und Rechnungen laufen in der App über das
+Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
+(`POST /api/self-service/billing/subscription/cancel` und `/resume`,
+`src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
+(`GET /api/self-service/billing/subscription/upgrade-preview`,
+`src/billing/pro-wechsel.ts`) und bei laufendem Starter zu Pro wechseln
+(`POST /api/self-service/billing/subscription/upgrade`). Den Stand liest Hermes aus Stripe ab
+(`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
+
+Ein eingeschränkter Stripe-Schlüssel braucht für die eigenen Endpunkte Rechte auf
+Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.
+
+Vor dem Live-Gang im Testmodus prüfen, am echten Stripe ist das noch nicht belegt:
+Kündigen und Zurücknehmen bei angehängtem Zeitplan, Kündigen bei offener
+Wechselzahlung samt Storno der Wechselrechnung.
+
+Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
+Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
+Vorschau `502`, nicht live gehen. Außerdem mit den Testkarten für Ablehnung
+(`402`, keine offene Rechnung bleibt) und Bankfreigabe wechseln, und zwei
+Wechselaufträge mit verschiedenen Zeitpunkten schicken: Es darf nur eine
+Zahlung entstehen.
 
 1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
    Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
@@ -248,3 +267,34 @@ geoeffnet hat und danach denselben Tarif erneut oeffnet, wird von Stripe
 abgewiesen, bis der Schluessel verfaellt (fruehestens nach 24 Stunden). Das ist
 einmalig und wird hingenommen. Das gilt bei jedem Deploy, der die Felder oder Texte
 der Bezahlseite ändert, auch beim Entfernen der USt-IdNr.-Abfrage.
+
+## 13. Alarm „bezahlter Kauf ohne Konto“
+
+Jemand hat ohne Anmeldung bezahlt, und es gibt dazu kein Konto. Der Alarm nennt
+Ursache, Stripe-Kunde (`cus_…`), Abo (`sub_…`) und, falls vorhanden, den
+betroffenen Mandanten. Die E-Mail steht beim Kunden im Stripe-Dashboard. Je
+Kunde und Ursache kommt ein Alarm; den Vermerk `alarm_<ursache>` trägt die
+Checkout-Sitzung in ihren Metadaten.
+
+Stripe wiederholt eine Meldung nur begrenzt lange. Nach dem Beheben deshalb im
+Dashboard das Ereignis `checkout.session.completed` erneut senden.
+
+### `konto_vergeben`
+
+Die E-Mail oder der Mandant gehört schon jemand anderem. Es entsteht kein Konto,
+auch nicht durch Wiederholen. Mit dem Käufer klären, ob er das bestehende Konto
+meint. Dann in Stripe das neue Abo kündigen und die Zahlung erstatten.
+
+### `abo_unklar`
+
+Stripe zeigt zu dem Kunden kein Abo, mehrere laufende Abos oder einen Preis, der
+zu keinem Tarif gehört. Bei einem unbekannten Preis `STRIPE_STARTER_PRICE_ID` und
+`STRIPE_BUSINESS_PRICE_ID` berichtigen. Bei mehreren Abos die überzähligen
+kündigen und erstatten. Danach das Ereignis erneut senden.
+
+### `konto_gescheitert`
+
+WorkOS, Stripe oder die Datenbank hat nicht mitgemacht. Im Log nach dem
+Stripe-Kunden suchen, die Störung beheben (bei WorkOS auch
+`WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen) und das Ereignis erneut
+senden.

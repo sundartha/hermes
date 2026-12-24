@@ -4,6 +4,7 @@ export { reconcileOrphanAccounts } from "./orphan-account-reconcile.js";
 export { createPortalRunner } from "./portal-pool.js";
 export { ANON_IDENTITY, makeRequestTenant, TENANT_REJECT } from "./request-tenant.js";
 export { makeAccounts } from "./web-auth.js";
+export { makeKaufKonto } from "./kauf-konto.ts";
 export {
   AUTH_MIDDLEWARE_NAMES,
   classifyRoute,

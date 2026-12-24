@@ -1,15 +1,15 @@
 export { aboAbgleichen } from "./abo-abgleich.ts";
 export type { AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
+export { aboAuftragAusfuehren, ZAHLUNG_GESCHEITERT } from "./abo-auftrag.ts";
+export type { AboAuftrag, AboSchreiber } from "./abo-auftrag.ts";
 export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
-export {
-  buildCancellationMailText,
-  runCancellationMailSweep,
-} from "./cancellation-mail.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
-export { laeuftEinAbo } from "./kundenzustand.ts";
+export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
+export { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
+export type { SperreStore } from "./abrechnungs-sperre.ts";
 export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
@@ -31,7 +31,7 @@ export {
   PREIS_URTEIL,
   priceDriftBucket,
 } from "./price-drift-watch.ts";
-export { proWechselFuer } from "./pro-wechsel.ts";
+export { proVorschauFuer, proWechselFuer } from "./pro-wechsel.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
 export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 export {
@@ -49,6 +49,7 @@ export {
   PLAN_SLUGS,
   priceIdForPlan,
   seitenSprache,
+  tarifZuPreis,
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 export { mountWiderruf } from "./widerruf.ts";

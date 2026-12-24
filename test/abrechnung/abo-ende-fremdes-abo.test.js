@@ -227,7 +227,7 @@ const ABO_FELDER_DER_KOPIE = [
   "kycLevel", "suspendedAt", "stripeCustomerId", "stripePaymentMethodId", "stripePaymentMethodType",
   "stripeSubscriptionId", "stripePlanSlug", "stripeCurrentPeriodEnd", "stripeCurrentPeriodStart",
   "stripeNumberSetupFeeExempt", "stripeCancelAtPeriodEnd", "stripeAboZustand", "stripeEndetAm",
-  "numberReleasePending", "cancellationMailPending", "cancellationMailReceivedAt", "cancellationMailLanguage",
+  "numberReleasePending",
 ];
 
 test("Kriterium 8a: nach einer Stripe-Meldung steht das Abo nur in der Kundenzeile, das Kunden-Objekt im Speicher trägt keine Abo-Felder", async () => {

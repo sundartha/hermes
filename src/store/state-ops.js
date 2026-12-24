@@ -29,7 +29,6 @@ import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
-  seedBootstrapIdpSubject,
   canTransitionNumber,
   findNumber,
   findTenant,
@@ -79,9 +78,6 @@ export {
   ersatzZuAlterNummer,
   numbersDueForMonthMeter,
 } from "./zustand/nummern.ts";
-export {
-  tenantIdpSubject,
-} from "./zustand/listen.js";
 
 export function makeDefaultState() {
   return {
@@ -196,10 +192,12 @@ export function createCall(s, felder) {
   return call;
 }
 
+const zeitpunktDer = (bestand) => bestand.zeitpunkt ?? jetztDatum().toISOString();
+
 export function addTranscript(s, callId, role, text) {
   const call = getCall(s, callId);
   if (!call) return false;
-  call.transcript.push({ role, text: entferneKlammern(text), at: jetztDatum().toISOString() });
+  call.transcript.push({ role, text: entferneKlammern(text), at: zeitpunktDer(s) });
   return true;
 }
 
@@ -244,7 +242,7 @@ function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
 }
 
 export function markAnswered(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "answeredAt");
+  return setOnceTimestamp(getCall(state, callId), "answeredAt", zeitpunktDer(state));
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {
@@ -260,7 +258,7 @@ export function setCallEndedAt(s, callId, status, endedAtIso) {
 }
 
 export function endCallRecord(state, callId, status = "completed") {
-  return setCallEndedAt(state, callId, status, jetztDatum().toISOString());
+  return setCallEndedAt(state, callId, status, zeitpunktDer(state));
 }
 
 export function endCallRecordMitGrund(state, callId, { status, grund, endedAt }) {
@@ -270,7 +268,7 @@ export function endCallRecordMitGrund(state, callId, { status, grund, endedAt })
 }
 
 export function markBilled(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "billedAt");
+  return setOnceTimestamp(getCall(state, callId), "billedAt", zeitpunktDer(state));
 }
 
 function istKanonischerIsoZeitpunkt(wert) {
@@ -328,7 +326,7 @@ export function recordWebhookAnchors(state, callId, anchors) {
 
 export function markInboxEntry(state, callId, qualifies) {
   if (!qualifies) return { call: null, changed: false };
-  return setOnceTimestamp(getCall(state, callId), "inboxEntryAt");
+  return setOnceTimestamp(getCall(state, callId), "inboxEntryAt", zeitpunktDer(state));
 }
 
 export function inboxEntryView(call, actionItemTexts) {

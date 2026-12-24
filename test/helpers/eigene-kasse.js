@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -13,7 +13,7 @@ import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimni
 
 const SESSION_GEHEIMNIS = webLoginBasisKonfiguration("").auth.sessionSecret;
 const SUB = "sub-eigene-kasse";
-const TENANT = "t_sub-eigene-kasse";
+export const TENANT = "t_sub-eigene-kasse";
 const WORKOS_BASIS = "https://api.workos.test";
 const PERIODENBEGINN = 1767225600;
 const PERIODENENDE = 1893456000;
@@ -28,6 +28,7 @@ const HTTP_SERVER_ERROR = 500;
 
 export const EMAIL = "eigene-kasse@kunde.de";
 export const CUSTOMER = "cus_eigene_kasse";
+export const NEUER_CUSTOMER = "cus_eigene_kasse_neu";
 export const FREMDER_CUSTOMER = "cus_fremder_kunde";
 export const ALTES_ABO = "sub_eigene_kasse_alt";
 export const PUBLIC_URL = "https://hermes.eigene-kasse.test";
@@ -43,8 +44,8 @@ export const ALTE_BEZAHLSEITE = "/api/self-service/billing/setup-checkout";
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-export const stripeFehler = (status, code) =>
-  Response.json({ error: { type: "invalid_request_error", code, message: code } }, { status });
+export const stripeFehler = (status, code, param) =>
+  Response.json({ error: { type: "invalid_request_error", code, message: code, ...(param ? { param } : {}) } }, { status });
 
 export const stripeStoerung = () => stripeFehler(HTTP_SERVER_ERROR, "api_error");
 
@@ -111,7 +112,7 @@ function sitzungsSpeicher() {
   return { anlegen, aendern, lesen: (id) => sitzungen.get(id), alle: () => [...sitzungen.values()] };
 }
 
-function sitzungsWege(speicher) {
+function sitzungsWege(speicher, vergessen) {
   function anlegen({ felder }) {
     const metadata = metadatenAus(felder);
     if (zuLang(metadata)) return stripeFehler(HTTP_BAD_REQUEST, "metadata_value_too_long");
@@ -143,6 +144,7 @@ function sitzungsWege(speicher) {
   function auflisten({ adresse: { searchParams } }) {
     const status = searchParams.get("status");
     const kunde = searchParams.get("customer");
+    if (vergessen.has(kunde)) return stripeFehler(HTTP_BAD_REQUEST, "resource_missing", "customer");
     return liste(speicher.alle().filter((s) => s.customer === kunde && (!status || s.status === status)), SITZUNGEN_PFAD);
   }
 
@@ -160,6 +162,7 @@ function stripeAttrappe() {
   const abos = [];
   const aufrufe = [];
   const stoerung = {};
+  const vergessen = new Set();
 
   function abosAuflisten({ adresse: { searchParams } }) {
     const auchBeendete = searchParams.get("status") === "all";
@@ -168,7 +171,8 @@ function stripeAttrappe() {
   }
 
   const WEGE = [
-    ...sitzungsWege(speicher),
+    ...sitzungsWege(speicher, vergessen),
+    ["kundeAnlegen", "POST", /^\/v1\/customers$/, () => Response.json({ id: NEUER_CUSTOMER, object: "customer" })],
     ["abosLesen", "GET", /^\/v1\/subscriptions$/, abosAuflisten],
     ["portal", "POST", /^\/v1\/billing_portal\/sessions$/, () => Response.json({ id: "bps_eigene_kasse", url: PORTAL_URL, customer: CUSTOMER })],
   ];
@@ -215,17 +219,19 @@ function stripeAttrappe() {
       stoerung[vorgang] = antwort;
     },
     vergissAufrufe: () => aufrufe.splice(0),
+    kenntKundenNichtMehr: (kunde = CUSTOMER) => vergessen.add(kunde),
+
     anSitzungen: () => aufrufe.filter((a) => a.pfad.startsWith(SITZUNGEN_PFAD)).map((a) => `${a.vorgang} ${a.pfad}`),
   };
 }
 
-function konfiguration(abrechnungAenderung = {}) {
+function konfiguration({ abrechnung = {}, server = {} } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
     auth: { ...config.auth, ...basis.auth, workosManagementApiKey: "" },
-    server: { ...config.server, publicUrl: PUBLIC_URL, webDistDir: "" },
+    server: { ...config.server, publicUrl: PUBLIC_URL, webDistDir: "", ...server },
     billing: {
       ...config.billing,
       paymentEnabled: true,
@@ -235,7 +241,7 @@ function konfiguration(abrechnungAenderung = {}) {
       stripeNumberSetupPriceId: EINRICHTUNG_PREIS,
       stripePublishableKey: VEROEFFENTLICHBARER_SCHLUESSEL,
       stripeCustomerRetryDelayMs: 0,
-      ...abrechnungAenderung,
+      ...abrechnung,
     },
     safety: { ...config.safety, ...basis.safety },
   };
@@ -258,22 +264,21 @@ async function anmelden(runner) {
   return { sitzungskennung: id, cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SESSION_GEHEIMNIS))}` };
 }
 
-async function starteHermes(zustand, abrechnungAenderung) {
+async function starteHermes(zustand, aenderung) {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: TENANT, status: "suspended", idpSubject: SUB });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, TENANT, { status: "suspended", idpSubject: SUB });
   await store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
   const kopieZeigt = (neu) => store.setTenantSubscription(TENANT, aboInKopie(neu));
   await kopieZeigt(zustand);
+  const audit = [];
   const app = express();
   app.use(express.json());
   await wireWebLogin({
     sendeAlarm: () => {},
     app,
-    config: konfiguration(abrechnungAenderung),
+    config: konfiguration(aenderung),
     store,
-    audit: () => {},
+    audit: (event, _req, detail) => audit.push({ event, detail }),
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     createPortalRunner: () => runner,
     stripeWebhookPath: "/webhooks/stripe",
@@ -288,13 +293,14 @@ async function starteHermes(zustand, abrechnungAenderung) {
     ...anmeldung,
     base: `http://127.0.0.1:${server.address().port}`,
     kopieZeigt,
+    audit,
     close: () => new Promise((fertig) => server.close(fertig)),
   };
 }
 
-export async function mitHermes(zustand, ablauf, abrechnungAenderung) {
+export async function mitHermes(zustand, ablauf, aenderung) {
   const stripe = stripeAttrappe();
-  const hermes = await starteHermes(zustand, abrechnungAenderung);
+  const hermes = await starteHermes(zustand, aenderung);
   try {
     await withStripeStub(stripe.fetchAttrappe, () => ablauf(hermes, stripe));
   } finally {

@@ -1288,3 +1288,10 @@
   line-height: 1.15;
   letter-spacing: 0;
 }
+
+/* Fuss des Kundenbereichs: nur der Link "Vertrag widerrufen", in jedem Zustand da. */
+.app-foot {
+  max-width: var(--app-measure);
+  margin-inline: auto;
+  padding: 0 var(--app-gutter) calc(32px + env(safe-area-inset-bottom, 0px));
+}
