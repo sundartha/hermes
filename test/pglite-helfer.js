@@ -16,6 +16,7 @@ export const VORLAGEN_ORDNER = path.join(PAKETE_ORDNER, ".cache", "hermes-pglite
 const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
 const DATENBANK_VARIABLE = "HERMES_TESTDATENBANK";
 const AUF_POSTGRES = "postgres";
+const ABFRAGESTATISTIK = "pg_stat_statements";
 
 function paketDateiFinden(name) {
   let ordner = path.dirname(fileURLToPath(import.meta.resolve(name)));
@@ -133,9 +134,19 @@ export function neuePglite() {
   return aufraeumenVormerken()(LEERE_VORLAGE);
 }
 
-export function neuePgliteMitAbfragestatistik() {
-  nurMitPglite("neuePgliteMitAbfragestatistik");
-  return aufraeumenVormerken()(LEERE_VORLAGE, { extensions: { pg_stat_statements: abfragestatistik } });
+async function abfragestatistikEinschalten(db) {
+  const { rows } = await db.query("SHOW shared_preload_libraries");
+  const [{ shared_preload_libraries: vorgeladen }] = rows;
+  if (!vorgeladen.split(/\s*,\s*/).includes(ABFRAGESTATISTIK))
+    throw new Error(`Das Postgres der Tests lädt ${ABFRAGESTATISTIK} nicht vor. Starte es mit -c shared_preload_libraries=${ABFRAGESTATISTIK} -c ${ABFRAGESTATISTIK}.track=none.`);
+  await db.exec(`DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET ${ABFRAGESTATISTIK}.track = ''top''', current_database()); END $$`);
+  await db.exec(`SET ${ABFRAGESTATISTIK}.track = 'top'`);
+}
+
+export async function neuePgliteMitAbfragestatistik() {
+  const db = await aufraeumenVormerken()(LEERE_VORLAGE, { extensions: { [ABFRAGESTATISTIK]: abfragestatistik } });
+  if (postgres) await abfragestatistikEinschalten(db);
+  return db;
 }
 
 nachDemLauf(() => Promise.all([...offene].map(aufraeumen)));
