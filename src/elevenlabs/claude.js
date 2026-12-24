@@ -12,7 +12,7 @@ import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urte
 
 const bereiche = speicherBereiche(store);
 
-const SUMMARY_MAX_TOKENS = 800;
+const SUMMARY_MAX_TOKENS = 1500;
 
 const SUMMARY_MAX_RETRIES = 0;
 

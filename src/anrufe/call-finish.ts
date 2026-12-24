@@ -56,7 +56,6 @@ interface Kundenkontext {
 }
 
 interface Speicher extends Ergebnisspeicher {
-  callActionItems: (callId: string) => Promise<{ text: string }[]>;
   purgeTranscript: (callId: string) => Promise<unknown>;
   transkriptGeschlossen?: (callId: string) => Promise<boolean>;
   zusammenfassungBelegen?: (callId: string) => Promise<boolean>;
@@ -181,10 +180,6 @@ function logGescheiterteUebergabe(call: Anruf): void {
   console.log(`${EL_UEBERGABE_LOG_PREFIX} gescheitert call=${call.id} grund=${call.failureReason ?? GRUND_KEINER} zustand=${String(zustand)}`);
 }
 
-async function storedActionItemTexts(store: Speicher, callId: string): Promise<string[]> {
-  return (await store.callActionItems(callId)).map((item) => item.text);
-}
-
 interface Abschlusskontext {
   store: Speicher;
   config: Konfiguration;
@@ -217,6 +212,7 @@ async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
 }
 
 const VERSUCH_BELEGT = Symbol("versuch-belegt");
+const SCHON_GEMELDET = Symbol("schon-gemeldet");
 
 async function versuchGescheitert(store: Speicher, callId: string): Promise<void> {
   if (await store.zusammenfassungVerbraucht?.(callId)) {
@@ -230,11 +226,9 @@ async function summaryOf({ store, summarizeCall, call, kunde, belegt }: {
   call: Anruf;
   kunde: Kundenkontext;
   belegt: boolean;
-}): Promise<Zusammenfassung | null | typeof VERSUCH_BELEGT> {
+}): Promise<Zusammenfassung | null | typeof VERSUCH_BELEGT | typeof SCHON_GEMELDET> {
   const summary = await gespeicherteSummary(store, call.id);
-  if (summary && (await store.transkriptGeschlossen?.(call.id))) {
-    return { summary, actionItems: await storedActionItemTexts(store, call.id) };
-  }
+  if (summary && (await store.transkriptGeschlossen?.(call.id))) return SCHON_GEMELDET;
   if (!belegt && store.zusammenfassungBelegen && !(await store.zusammenfassungBelegen(call.id))) return VERSUCH_BELEGT;
   try {
     return await summarizeCall(call, kunde);
@@ -330,7 +324,7 @@ export function makeCallFinish({
 
   async function deliverSummary(call: Anruf, { texts, kunde, belegt = false }: { texts: Texte; kunde: Kundenkontext; belegt?: boolean }): Promise<void> {
     const result = await summaryOf({ store, summarizeCall, call, kunde, belegt });
-    if (result === VERSUCH_BELEGT) return;
+    if (result === VERSUCH_BELEGT || result === SCHON_GEMELDET) return;
     const aktuell = await neuGelesen(store, call);
     await store.purgeTranscript(call.id);
     if (!result) return;
