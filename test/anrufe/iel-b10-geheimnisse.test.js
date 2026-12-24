@@ -5,7 +5,6 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { HERMES_RENDER_SERVICE_ID, initWebhookUrl } from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/render-api.ts";
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
 import { stimmenUrteil } from "../../scripts/iel-geheimnisse-belege.mjs";
@@ -24,6 +23,8 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 
+const HERMES_RENDER_SERVICE_ID = "srv-d8m0fhflk1mc73bno570";
+const INIT_ADRESSE = "https://app.sundartha.com/webhooks/elevenlabs/init";
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -241,7 +242,7 @@ function elRoute({ aufruf, zustand, welt }) {
 
 function route(aufruf, zustand, welt) {
   if (aufruf.adresse.startsWith(RENDER_DIENST)) return renderRoute({ aufruf, zustand, welt });
-  if (aufruf.adresse === initWebhookUrl()) {
+  if (aufruf.adresse === INIT_ADRESSE) {
     const status = aufruf.kopf[INIT_HEADER] ? welt.initStatus.mitToken : welt.initStatus.ohneToken;
     return { status, koerper: {} };
   }
@@ -447,7 +448,7 @@ describe("IEL-B10 setzen: Vorab-Riegel, Inventar und Secret", () => {
     const klartext = "klartext-header-wert-geheim";
     const faelle = [{ secret_id: "sec_fremd" }, klartext];
     for (const kopf of faelle) {
-      const settings = { [WEBHOOK_SCHLUESSEL]: { url: initWebhookUrl(), request_headers: { [INIT_HEADER]: kopf } } };
+      const settings = { [WEBHOOK_SCHLUESSEL]: { url: INIT_ADRESSE, request_headers: { [INIT_HEADER]: kopf } } };
       const { code, ausgabe } = await laufe(ARG_SETZEN_AUSFUEHREN, { settings });
       assert.equal(code, 1, ausgabe);
       assert.ok(!ausgabe.includes(klartext));
@@ -491,7 +492,7 @@ describe("IEL-B10 beleg-init", () => {
       assert.equal(code, erwartet, ausgabe);
       assert.ok(!ausgabe.includes(LESE_TOKEN));
       const proben = schreibendeAufrufe(aufrufe);
-      assert.deepEqual(proben.map((aufruf) => aufruf.adresse), [initWebhookUrl(), initWebhookUrl()]);
+      assert.deepEqual(proben.map((aufruf) => aufruf.adresse), [INIT_ADRESSE, INIT_ADRESSE]);
       assert.equal(proben[0].kopf[INIT_HEADER], undefined);
       assert.equal(proben[1].kopf[INIT_HEADER], LESE_TOKEN);
       assert.ok(proben.every((aufruf) => aufruf.redirect === "manual"));
@@ -521,7 +522,7 @@ describe("IEL-B10 beleg-init", () => {
         }
         const gruen = await laufe(["beleg-init"]);
         assert.equal(gruen.code, 0, gruen.ausgabe);
-        assert.equal(aufrufeAn(gruen.aufrufe, initWebhookUrl()).length, INIT_PROBEN);
+        assert.equal(aufrufeAn(gruen.aufrufe, INIT_ADRESSE).length, INIT_PROBEN);
       }
     } finally {
       if (vorher === undefined) delete process.env.PUBLIC_URL;
