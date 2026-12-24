@@ -317,9 +317,6 @@
     }
   },
   "src/store/pg.js": {
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
       "count": 5
     }
@@ -434,17 +431,11 @@
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
       "count": 6
-    },
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "test/abrechnung/bk5-smoke-e2e.test.js": {
     "no-param-reassign": {
       "count": 5
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
@@ -472,9 +463,6 @@
   },
   "test/anmeldung/w4-self-service-subscribe.test.js": {
     "no-param-reassign": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -689,7 +677,7 @@
   },
   "test/website-onboarding/i9-self-service.test.js": {
     "no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   },
   "test/website-onboarding/onboarding-identity.test.js": {

@@ -363,15 +363,12 @@ export const {
   clearSuspendedAt,
   tenantSuspendedAt,
   setTenantStripe,
-  tenantStripe,
   setTenantSubscription,
   tenantSubscription,
-  findTenantBySubscription,
   findTenantByCustomer,
   aboGelesen,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
-  tenantExists,
   setContractEndCleanupPending,
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
@@ -446,7 +443,6 @@ export {
   pendingConsult as pendingConsultImZustand,
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
   tenantInactive as tenantInactiveImZustand,
-  tenantStripe as tenantStripeImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./store/state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";

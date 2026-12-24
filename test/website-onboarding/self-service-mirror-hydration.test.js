@@ -182,12 +182,12 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
     assert.equal(ret.status, 302);
     assert.equal(ret.location, RETURN_SUB_OK);
 
-    const tenant = mirrorTenant(s.store);
-    assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert am Spiegel");
-    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
+    const gelesen = await s.store.aboGelesen(TENANT);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo in der Datenbank");
+    assert.equal(gelesen.abo.planSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
     assert.equal((await s.store.tenantSubscription(TENANT)).zustand, "aktiv", "die Rueckkehr gleicht die Kopie bei Stripe ab");
-    assert.equal(tenant.stripePaymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
-    assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal(gelesen.stripe.paymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal(

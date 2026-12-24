@@ -29,26 +29,6 @@ async function schliessZeiten() {
 
 const iso = (ms) => new Date(ms).toISOString();
 
-test("abgleich: die Kandidatenliste fuer den Zahlart-Typ liefert ihre Mandanten als Promise und liest load erst beim Aufruf", async () => {
-  const zustand = {
-    tenants: [
-      { id: "t_karte", status: "active", stripePaymentMethodId: "pm_1" },
-      { id: "t_karte_mit_typ", status: "active", stripePaymentMethodId: "pm_2", stripePaymentMethodType: "card" },
-      { id: "t_leer", status: "active" },
-    ],
-  };
-  const speicher = {};
-  const { abgleich } = speicherBereiche(speicher);
-  speicher.load = () => zustand;
-  const kandidaten = abgleich.zahlartTypKandidaten();
-  assert.ok(kandidaten instanceof Promise);
-  assert.deepEqual((await kandidaten).map(({ id }) => id), ["t_karte"]);
-  speicher.load = () => {
-    throw new Error("kaputt");
-  };
-  await assert.rejects(abgleich.zahlartTypKandidaten(), /kaputt/);
-});
-
 test("ausfall: offeneMarkerSchliessen schliesst nur offene Marker, die das Urteil trifft, und zaehlt sie", async () => {
   const speicher = await speicherMit([
     marker("treffer:offen"),

@@ -179,8 +179,13 @@ function stammdatenVon(kunde) {
   return Object.fromEntries(STAMMDATEN_DER_KUNDENZEILE.filter((feld) => !fehlt(kunde[feld])).map((feld) => [feld, kunde[feld]]));
 }
 
+async function leseMandant(speicher, mandant) {
+  const { felder: aboFelder } = await speicher.aboGelesen(mandant.id);
+  return { ...mandant, ...aboFelder, ...stammdatenVon(await speicher.kunde(mandant.id)) };
+}
+
 async function leseMandanten(speicher, mandanten) {
-  return Promise.all(mandanten.map(async (mandant) => ({ ...mandant, ...stammdatenVon(await speicher.kunde(mandant.id)) })));
+  return Promise.all(mandanten.map((mandant) => leseMandant(speicher, mandant)));
 }
 
 async function leseEinstellungen(speicher, mandanten) {

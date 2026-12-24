@@ -48,6 +48,10 @@ function zeileZuSperre(zeile) {
   };
 }
 
+function zeileZuKopie(zeile) {
+  return { status: zeile.status };
+}
+
 function sperreAusZustand(zustand, tenantId) {
   return {
     kycReached: (minLevel) => kycReached(zustand, tenantId, minLevel),
@@ -198,7 +202,7 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     const stand = Number(zeile.stand);
     if (stand <= (staende.get(tenantId) ?? KEIN_STAND)) return;
     staende.set(tenantId, stand);
-    Object.assign(tenant, zeileZuSperre(zeile));
+    Object.assign(tenant, zeileZuKopie(zeile));
   }
 
   async function sperreLesen(tenantId) {

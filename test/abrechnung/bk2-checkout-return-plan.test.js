@@ -199,7 +199,7 @@ test("(4) return ?plan=starter -> 302 sub=ok, Abo aus dem Abgleich bei Stripe ak
     assert.equal(ret.location, "/app?sub=ok", "Redirect ins Abo-gebucht-Ziel");
     assert.deepEqual(s.billingSpy.kundenAbfragen, [CUSTOMER], "liest die Abo-Liste des eigenen Kunden bei Stripe");
     assert.equal("subParams" in s.billingSpy, false, "kein zweiter Geld-Call (createSubscription)");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
+    const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeSubscriptionId, "sub_new", "Abo persistiert");
     assert.equal(t.stripePlanSlug, "starter", "Tarif aus dem Abo bei Stripe gebucht");
     assert.equal((await s.store.tenantSubscription(TENANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
@@ -246,7 +246,7 @@ test("(11) return ?plan=starter mit fremder Session: es zaehlt nur das Abo des e
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet nach dem Abgleich weiter");
     assert.equal(ret.location, "/app?sub=failed", "ohne Abo des eigenen Kunden bei Stripe kein Erfolg");
     assert.deepEqual(s.billingSpy.kundenAbfragen, [CUSTOMER], "Hermes fragt nur nach dem eigenen Kunden");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
+    const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeSubscriptionId ?? null, null, "kein Abo persistiert");
     assert.equal(t.stripePaymentMethodId ?? null, null, "keine Karte gebunden");
     assert.deepEqual(s.provisionSpy, [], "kein Provisioning");
@@ -263,7 +263,7 @@ test("(12) return ?plan=business, bei Stripe laeuft ein starter-Abo (Plan-Tamper
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=business`);
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet nach dem Abgleich weiter");
     assert.equal(ret.location, "/app?sub=ok", "das Abo bei Stripe ist aktiv");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
+    const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeSubscriptionId, "sub_new");
     assert.equal(t.stripePlanSlug, "starter", "der Tarif kommt von Stripe, nicht aus dem Parameter plan");
   } finally {
@@ -314,7 +314,7 @@ test("(15) return ?plan=business bei bereits (starter-)aboniertem Tenant, Stripe
       "zwei laufende Abos sind NIE ein Erfolg (kein falsches sub=ok)",
     );
     assert.deepEqual(s.provisionSpy, [], "kein Provisioning der verwaisten Subscription");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
+    const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeSubscriptionId, "sub_old", "das bestehende (starter-)Abo bleibt unveraendert");
     assert.equal(t.stripePlanSlug, "starter", "kein stiller Plan-Wechsel auf business");
     const acct = await s.accounts.resolve(SUB);
@@ -330,7 +330,7 @@ test("(17) setup-checkout {plan:starter} bei stale Stripe-Customer (resource_mis
     const res = await setupCheckout(s, "starter");
     assert.equal(res.status, 200, "Self-Heal liefert die Checkout-URL statt 502");
     assert.equal(JSON.parse(res.body).url, "https://stripe.test/c/cs_b");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
+    const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeCustomerId, "cus_fresh", "stale Customer verworfen, frischer persistiert");
     assert.ok(
       s.auditCalls.some((c) => c.event === "stripe_customer_self_heal" && c.detail === `tenant=${TENANT}`),

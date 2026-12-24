@@ -27,7 +27,7 @@ export function stripeAboFuer({ config, planSlug, aboKennung, kunde, zahlungsart
   };
 }
 
-export function aboUeberAbgleich({
+export async function aboUeberAbgleich({
   store,
   config,
   tenant,
@@ -37,7 +37,7 @@ export function aboUeberAbgleich({
   accounts = { setStatus: async () => {} },
   provision = async () => ({ ok: true, wert: { reason: "queued" } }),
 }) {
-  const kunde = store.tenantStripe(tenant).customerId;
+  const kunde = (await store.aboGelesen(tenant)).stripe.customerId;
   const abo = stripeAboFuer({ config, planSlug, aboKennung, kunde, zahlungsart });
   return aboAbgleichen({
     tenant,

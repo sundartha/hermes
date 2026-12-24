@@ -92,17 +92,17 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.kunde(TENANT_B)).ownerName, "Maria");
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
   assert.equal(
-    rs.tenants.find((t) => t.id === TENANT_B).kycLevel,
+    (await r.aboGelesen(TENANT_B)).felder.kycLevel,
     KYC_LEVEL.CARD,
     "kyc_level round-trippt",
   );
   assert.equal(
-    rs.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID).kycLevel,
+    (await r.aboGelesen(BOOTSTRAP_TENANT_ID)).felder.kycLevel,
     KYC_LEVEL.ID_VERIFIED,
     "Owner via Boot-Seed auf id_verified geheilt (round-trippt)",
   );
   assert.deepEqual(
-    r.tenantStripe(TENANT_B),
+    (await r.aboGelesen(TENANT_B)).stripe,
     { customerId: "cus_b", paymentMethodId: "pm_b", paymentMethodType: "card" },
     "stripe-Referenzen round-trippen",
   );
