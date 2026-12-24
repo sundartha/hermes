@@ -60,10 +60,9 @@ test("setTenantGeo: selektiver Patch, tenantGeo() bleibt ohne timezone (D2)", as
   assert.equal(await store.tenantTimezone(A), "Pacific/Auckland", "timezone bleibt vom geo-Patch unberuehrt");
 });
 
-test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () => {
+test("pg: setTenantGeo({timezone}) ueberlebt einen Neustart", async () => {
   const { store, db } = await makePgTestStore();
   await store.setTenantGeo("owner", { timezone: "Europe/Paris" });
-  await store.save();
   const reopened = await reopen(db);
   assert.equal(await reopened.tenantTimezone("owner"), "Europe/Paris");
 });

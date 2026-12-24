@@ -2,10 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "account-email-web-secret-0123456789";
@@ -16,11 +15,7 @@ const ACCOUNT_EMAIL = "kunde-mail-a@example.test";
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
 async function seedActiveTenant(store, accounts, { sub, tenantId, email }) {
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "Kunde", lastName: "Mail" });
-  const t = s.tenants.find((x) => x.id === tenantId);
-  t.status = "active";
-  t.idpSubject = sub;
+  await legeMandantAn(store, tenantId, { status: "active", idpSubject: sub, firstName: "Kunde", ownerName: "Kunde Mail" });
   await accounts.upsertOnFirstLogin({ sub, email });
   await accounts.setStatus(tenantId, "active");
 }

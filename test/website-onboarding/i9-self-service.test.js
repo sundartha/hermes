@@ -2,14 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { defaultSettings } from "../../src/store.js";
-import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "self-service-web-secret-0123456789";
@@ -36,14 +35,14 @@ function fakeBilling() {
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
 async function seedActiveTenant(store, accounts, { sub, tenantId }) {
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "Kunde", lastName: "B" });
-  const t = s.tenants.find((x) => x.id === tenantId);
-  t.status = "active";
-  t.idpSubject = sub;
-  await store.save();
+  await legeMandantAn(store, tenantId, { status: "active", idpSubject: sub, firstName: "Kunde", ownerName: "Kunde B" });
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
+}
+
+async function landSetzen({ db }, country) {
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT_B]);
+  await db.query(`UPDATE tenant SET country = $1 WHERE id = $2`, [country, TENANT_B]);
 }
 
 const einstellungenVon = async (store, tenantId) => (await store.kunde(tenantId)).settings;
@@ -61,8 +60,6 @@ async function setup({ bankData } = {}) {
     tenantId: TENANT_B,
   });
 
-  await store.save();
-  await store.drainFlushes();
   if (bankData !== undefined) await store.updateSettings(TENANT_B, { allowBankData: bankData });
   const ownerCall = store.createCall({
     direction: "inbound",
@@ -125,6 +122,7 @@ async function setup({ bankData } = {}) {
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     store,
+    db,
     accounts,
     ownerCallId: ownerCall.id,
     bCallId: bCall.id,
@@ -168,13 +166,11 @@ test("(a) Lese-Sicht: B sieht nur B's Daten, kein Owner-Call, kein streamToken, 
 test("(w1) /state liefert die aufgeloeste Tenant-Sprache (Quelle des lang-Attributs, ex WEB-01)", async () => {
   const s = await setup();
   try {
-    const { tenants } = s.store.load();
-    const tenantB = tenants.find((t) => t.id === TENANT_B);
-    tenantB.country = "US";
+    await landSetzen(s, "US");
     const en = JSON.parse((await getState(s)).body);
     assert.equal(en.language, "en", "ohne Sprache englisch, das Land zaehlt nicht");
     assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("en"), "eine Aufloesung fuer beides (G5)");
-    tenantB.country = "FR";
+    await landSetzen(s, "FR");
     const fr = JSON.parse((await getState(s)).body);
     assert.equal(fr.language, "en", "ohne Sprache englisch, das Land zaehlt nicht");
   } finally {
