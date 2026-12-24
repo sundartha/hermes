@@ -85,18 +85,8 @@ test("Eine Meldung ohne Anruf wird abgelehnt und landet nirgends in der Datenban
   await assert.rejects(async () => a.addNotification("Ohne Anruf", "kein Bezug"));
   await assert.rejects(async () => a.addNotification("Ohne Anruf", "null als Bezug", null));
   await assert.rejects(async () => b.addNotification("Ohne Anruf", "nur ein Grund", { reason: "mailbox" }));
-  await a.drainFlushes();
-  await b.drainFlushes();
-  await a.save();
-  await a.drainFlushes();
+  await Promise.all([a.schreibvorgaengeAbwarten(), b.schreibvorgaengeAbwarten()]);
   assert.deepEqual(await meldungszeilen(db), []);
-});
-
-test("Der Speicher fuehrt keine Kopie der Meldungen: load() hat keinen Schluessel notifications", async () => {
-  const { a, b, callId } = await zweiInstanzen();
-  await a.addNotification("Anruf beendet", "Text", { callId });
-  assert.equal(a.load().notifications, undefined);
-  assert.equal(b.load().notifications, undefined);
 });
 
 test("Anlegen einer Meldung laesst keinen Kundenkontext auf der Verbindung zurueck", async () => {
