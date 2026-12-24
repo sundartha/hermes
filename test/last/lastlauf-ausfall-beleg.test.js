@@ -61,7 +61,7 @@ function baueAbfrage({ anrufe = "attrappe", pfade = pfadeAktuell } = {}) {
   const wege = {
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": anrufe } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-    [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }),
+    [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }),
     [`${ERSATZ}/ersatz/pfade`]: pfade,
     [`${UMGEBUNG.STAGING_METRIK_URL}/api/v1/query`]: () => json({ data: { result: [{ value: [0, "9999"] }] } }),
   };
