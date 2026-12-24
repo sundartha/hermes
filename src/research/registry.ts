@@ -4,7 +4,6 @@ import { config } from "../config.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface LookupAnruf {
-  direction?: unknown;
   status?: unknown;
   tenantId?: string;
   lookupLog?: unknown;
@@ -39,7 +38,7 @@ export function inCallSearchProvider(): typeof exaSearch | null {
 }
 
 export function elevenLabsLookupProviderFor(call: LookupAnruf | null | undefined): typeof exaSearch | null {
-  if (call?.direction !== "outbound") return null;
+  if (!call) return null;
   if (call.status !== ANRUF_AKTIV) return null;
   return inCallSearchProvider();
 }

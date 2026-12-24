@@ -193,6 +193,7 @@ test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, bekommt der Au
 test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrieben", async () => {
   const abfragen = [];
   const { b, tenant } = await zweiInstanzen((text) => abfragen.push(text));
+  abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, { workosDeletePending: true });
   await b.setCancellationMailPending(tenant, { receivedAt: EINGANG });
@@ -209,7 +210,7 @@ test("Kriterium 3: ein Aufruf ohne Patch wirft nicht und laesst die Zeile unvera
     (text) => abfragen.push(text),
     "number_release_pending = true, cancellation_mail_pending = true",
   );
-  await b.tenantExists(tenant);
+  abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, undefined);
   await b.setCancellationMailPending(tenant, undefined);
@@ -229,6 +230,7 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
     "workos_delete_pending = true, cancellation_mail_received_at = '2026-11-18T10:00:00.000Z'",
   );
   const fehlerausgabe = t.mock.method(console, "error", () => {});
+  abfragen.length = 0;
 
   await b.setContractEndCleanupPending(tenant, {});
   await b.setContractEndCleanupPending(tenant, { unbekannt: true });

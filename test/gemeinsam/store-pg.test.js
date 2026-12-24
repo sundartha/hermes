@@ -592,11 +592,8 @@ test("ensureTenant: vorhandener Spiegel-Tenant -> NUR status-Refresh (suspended 
   assert.equal(ok, true);
   const t = store.load().tenants.find((x) => x.id === "t_refresh");
   assert.equal(t.status, TENANT_STATUS.ACTIVE, "status auf den DB-Wert nachgezogen");
-  assert.equal(
-    t.stripeCustomerId,
-    "cus_keep",
-    "Spiegel-eigenes Feld nicht geclobbert (refresh ONLY status)",
-  );
+  const { stripe } = await store.aboGelesen("t_refresh");
+  assert.equal(stripe.customerId, "cus_keep", "die Stripe-Kundennummer bleibt in der Zeile");
 });
 
 test("ensureTenant: unbekannte Id -> false, fabriziert keinen Tenant", async () => {

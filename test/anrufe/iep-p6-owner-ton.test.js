@@ -340,7 +340,7 @@ test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, ke
   assert.notEqual(eroeffnungDer(owner), eroeffnungDer(fremd));
 
   for (const antwort of [owner, fremd]) {
-    assert.equal(antwort.dynamic_variables.tenant_token, "");
+    assert.equal(antwort.dynamic_variables.tenant_token, fremd.dynamic_variables.tenant_token);
     assert.equal(antwort.dynamic_variables.consult_available, fremd.dynamic_variables.consult_available);
     assert.equal(antwort.dynamic_variables.lookup_available, fremd.dynamic_variables.lookup_available);
   }

@@ -126,7 +126,7 @@ async function kuendigen(t, store) {
   const antwort = { status: () => antwort, json: () => antwort };
   await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
   await store.drainFlushes();
-  const mandant = store.load().tenants.find((eintrag) => eintrag.id === KUNDE);
+  const mandant = await store.contractEndCleanupPending(KUNDE);
   return { freigaben: provisioner.log.filter((zeile) => zeile.startsWith("release:")), mandant };
 }
 

@@ -112,14 +112,14 @@ test("(a) Happy: Rueckkehr von der Bezahlseite mit Abo bei Stripe -> Abo persist
     const res = await bezahltUndZurueck(s, "starter");
     assert.equal(res.status, 302);
     assert.equal(res.location, "/app?sub=ok");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripeSubscriptionId, "sub_new");
-    assert.equal(t.stripePlanSlug, "starter");
+    const gelesen = await s.store.aboGelesen(TENANT_B);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new");
+    assert.equal(gelesen.abo.planSlug, "starter");
     assert.equal((await s.store.tenantSubscription(TENANT_B)).zustand, "aktiv", "die Kopie kommt aus dem Abgleich bei Stripe");
     const acct = await s.accounts.resolve(SUB_B);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal((await s.store.tenantSubscription(TENANT_B)).currentPeriodEnd, 1893456000);
-    assert.equal(t.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     assert.deepEqual(s.provisionSpy, [TENANT_B], "Provisioning genau 1x mit dem eigenen Tenant");
   } finally {
     await s.close();

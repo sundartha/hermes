@@ -69,12 +69,12 @@ for (const { weg, senden, email } of SENDEWEGE) {
 }
 
 const PFLICHTINHALTE = [
-  { sprache: "de", erklaerung: /widerrufe ich/i },
-  { sprache: "en", erklaerung: /I hereby withdraw/i },
+  { sprache: "de", erklaerung: /widerrufe ich/i, frist: /\b14 Tage/ },
+  { sprache: "en", erklaerung: /I hereby withdraw/i, frist: /\b14 days\b/ },
 ];
 
-for (const { sprache, erklaerung } of PFLICHTINHALTE) {
-  test(`Die Bestätigung (${sprache}) enthält die Erklärung, je eine Zeile für Name, Vertrag und Adresse, unsere Kontaktadresse und die Anbieterangaben`, async () => {
+for (const { sprache, erklaerung, frist } of PFLICHTINHALTE) {
+  test(`Die Bestätigung (${sprache}) enthält die Erklärung, die Rückzahlungsfrist von 14 Tagen, je eine Zeile für Name, Vertrag und Adresse, unsere Kontaktadresse und die Anbieterangaben`, async () => {
     const email = `pflicht-${sprache}@kunde.example`;
     const { name, vertrag } = angaben();
     const antwort = await widerrufe(hermes.srv, angaben({ email, sprache }));
@@ -82,6 +82,7 @@ for (const { sprache, erklaerung } of PFLICHTINHALTE) {
     assert.equal(antwort.status, HTTP_OK);
     const [{ text }] = hermes.mail.an(email);
     assert.match(text, erklaerung, `der Widerrufssatz fehlt:\n${text}`);
+    assert.match(text, frist, `die Rückzahlungsfrist von 14 Tagen fehlt:\n${text}`);
     const zeilen = text.split(ZEILENENDE);
     for (const inhalt of [name, vertrag, email]) {
       const eigene = zeilen.filter((zeile) => zeile.includes(inhalt));

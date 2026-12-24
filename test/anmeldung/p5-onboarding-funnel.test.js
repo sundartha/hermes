@@ -116,11 +116,10 @@ test("(1) suspended + Karte -> Rueckkehr von der Bezahlseite aktiviert voll: act
     assert.equal(res.location, "/app?sub=ok");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "PG-Account ueber accounts.setStatus aktiviert");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
-    assert.equal(t.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal((await s.store.aboGelesen(TENANT)).felder.kycLevel, "card", "KYC auf CARD gehoben");
     assert.deepEqual(s.provisionSpy, [TENANT], "Provisioning genau 1x");
     assert.equal(
-      ops.tenantActiveSubscriber(s.store.load(), TENANT, KYC_OUTBOUND_MIN),
+      await s.store.tenantActiveSubscriber(TENANT, KYC_OUTBOUND_MIN),
       true,
       "aktiver, KYC-verifizierter Subscriber",
     );

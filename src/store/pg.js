@@ -775,8 +775,7 @@ function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
 
     async setKycLevel(tenantId, level) {
       if (!KYC_ORDER.includes(level)) throw new Error(`setKycLevel: unbekannte KYC-Stufe ${level}`);
-      const zeile = await mandant.direktSchreiben(tenantId, { kycLevel: level });
-      inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
+      await mandant.direktSchreiben(tenantId, { kycLevel: level });
       return ops.findTenant(requireState(), tenantId);
     },
     kycReached: async (tenantId, minLevel) => (await mandant.sperreLesen(tenantId)).kycReached(minLevel),
@@ -786,12 +785,10 @@ function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
     tenantInactive: async (tenantId) => (await mandant.sperreLesen(tenantId)).inactive(),
 
     async setSuspendedAtIfAbsent(tenantId) {
-      const zeile = await mandant.suspendierungSetzenFallsLeer(tenantId, jetztDatum().toISOString());
-      if (zeile) inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
+      await mandant.suspendierungSetzenFallsLeer(tenantId, jetztDatum().toISOString());
     },
     async clearSuspendedAt(tenantId) {
-      const zeile = await mandant.suspendierungAufheben(tenantId);
-      if (zeile) inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
+      await mandant.suspendierungAufheben(tenantId);
     },
 
     tenantSuspendedAt: async (tenantId) => (await mandant.sperreLesen(tenantId)).suspendedAt(),
@@ -816,28 +813,23 @@ const KUENDIGUNGSMAIL_SCHLUESSEL = [
   ["sprache", "cancellationMailLanguage"],
 ];
 
-const direktInKopie = ({ mandant, requireState }, schluesselListe) => async (tenantId, patch) => {
+const direktSchreiben = ({ mandant }, schluesselListe) => async (tenantId, patch) => {
   const werte = {};
   for (const [feld, key] of schluesselListe) {
     if (patch[feld] !== undefined) werte[key] = patch[feld];
   }
   const zeile = await mandant.direktSchreiben(tenantId, werte);
   if (!zeile) return null;
-  const felder = Object.fromEntries(
-    Object.entries(aboAusZeile(zeile)).filter(([key]) => key in werte),
-  );
-  inKopieUebertragen(requireState, tenantId, felder);
-  return felder;
+  return Object.fromEntries(Object.entries(aboAusZeile(zeile)).filter(([key]) => key in werte));
 };
 
 function aboAbrechnungMethoden({ requireState, mandant }) {
-  const schreibeStripe = direktInKopie({ mandant, requireState }, STRIPE_SCHLUESSEL);
-  const schreibeAbo = direktInKopie({ mandant, requireState }, ABO_SCHLUESSEL);
-  const schreibeAufraeumen = direktInKopie({ mandant, requireState }, AUFRAEUMEN_SCHLUESSEL);
-  const schreibeKuendigungsmail = direktInKopie({ mandant, requireState }, KUENDIGUNGSMAIL_SCHLUESSEL);
+  const schreibeStripe = direktSchreiben({ mandant }, STRIPE_SCHLUESSEL);
+  const schreibeAbo = direktSchreiben({ mandant }, ABO_SCHLUESSEL);
+  const schreibeAufraeumen = direktSchreiben({ mandant }, AUFRAEUMEN_SCHLUESSEL);
+  const schreibeKuendigungsmail = direktSchreiben({ mandant }, KUENDIGUNGSMAIL_SCHLUESSEL);
   return {
     setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
-    tenantStripe: (tenantId) => ops.tenantStripe(requireState(), tenantId),
 
     async setTenantSubscription(tenantId, patch) {
       assertKnownPlanSlugIfSet(patch?.planSlug);
@@ -848,16 +840,11 @@ function aboAbrechnungMethoden({ requireState, mandant }) {
     mandantZuAnmeldung: (sub) => mandant.mandantZuAnmeldung(sub),
     async stripeKundeSetzenFallsLeer(tenantId, customerId) {
       const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);
-      inKopieUebertragen(requireState, tenantId, { stripeCustomerId: felder.stripeCustomerId });
       return felder.stripeCustomerId;
     },
     tenantSubscription: async (tenantId) => (await mandant.aboLesen(tenantId)).abo,
-    findTenantBySubscription: (subscriptionId) =>
-      ops.findTenantBySubscription(requireState(), subscriptionId),
-
     findTenantByCustomer: async (customerId) =>
       customerId ? mandant.mandantZuStripeKunde(customerId) : null,
-    tenantExists: (tenantId) => ops.tenantExists(requireState(), tenantId),
 
     setContractEndCleanupPending: (tenantId, patch = {}) => schreibeAufraeumen(tenantId, patch),
     async contractEndCleanupPending(tenantId) {
@@ -1009,8 +996,10 @@ async function aufbauen(client, prepareSchema, beiGeladen) {
     await sperreSchreiben(client, BOOTSTRAP_TENANT_ID, {
       idpSubject: ops.findTenant(state, BOOTSTRAP_TENANT_ID).idpSubject,
     });
-  if (ops.seedBootstrapKyc(state, BOOTSTRAP_TENANT_ID))
-    await sperreSchreiben(client, BOOTSTRAP_TENANT_ID, { kycLevel: KYC_LEVEL.ID_VERIFIED });
+  await client.query(`UPDATE tenant SET kyc_level = $2 WHERE id = $1 AND kyc_level IS NULL`, [
+    BOOTSTRAP_TENANT_ID,
+    KYC_LEVEL.ID_VERIFIED,
+  ]);
   await setTenant(client, BOOTSTRAP_TENANT_ID);
   return state;
 }
@@ -1034,41 +1023,14 @@ async function hydrate(client) {
 }
 
 const TENANT_COLUMNS =
-  "id, status, idp_subject, kyc_level, stripe_customer_id, " +
-  "stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, " +
-  "stripe_current_period_end, stripe_current_period_start, " +
-  "number_provision_skip_reason, number_provision_skip_at, " +
-  "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
-  "number_release_pending, " +
-  "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language";
+  "id, status, idp_subject, number_provision_skip_reason, number_provision_skip_at";
 
 function rowToTenant(r) {
   const tenant = { id: r.id, status: r.status };
   if (r.idp_subject != null) tenant.idpSubject = r.idp_subject;
-  if (r.kyc_level != null) tenant.kycLevel = r.kyc_level;
-  if (r.stripe_customer_id != null) tenant.stripeCustomerId = r.stripe_customer_id;
-  if (r.stripe_payment_method_id != null) tenant.stripePaymentMethodId = r.stripe_payment_method_id;
-  if (r.stripe_payment_method_type != null)
-    tenant.stripePaymentMethodType = r.stripe_payment_method_type;
-  if (r.stripe_subscription_id != null) tenant.stripeSubscriptionId = r.stripe_subscription_id;
-  if (r.stripe_plan_slug != null) tenant.stripePlanSlug = r.stripe_plan_slug;
-  if (r.stripe_current_period_end != null)
-    tenant.stripeCurrentPeriodEnd = Number(r.stripe_current_period_end);
-  if (r.stripe_current_period_start != null)
-    tenant.stripeCurrentPeriodStart = Number(r.stripe_current_period_start);
   if (r.number_provision_skip_reason != null)
     tenant.numberProvisionSkipReason = r.number_provision_skip_reason;
   if (r.number_provision_skip_at != null) tenant.numberProvisionSkipAt = r.number_provision_skip_at;
-  if (r.suspended_at != null) tenant.suspendedAt = r.suspended_at;
-  if (r.stripe_cancel_at_period_end != null)
-    tenant.stripeCancelAtPeriodEnd = r.stripe_cancel_at_period_end;
-  if (r.abo_zustand != null) tenant.stripeAboZustand = r.abo_zustand;
-  if (r.stripe_endet_am != null) tenant.stripeEndetAm = Number(r.stripe_endet_am);
-  if (r.number_release_pending != null) tenant.numberReleasePending = r.number_release_pending;
-  if (r.cancellation_mail_pending != null) tenant.cancellationMailPending = r.cancellation_mail_pending;
-  if (r.cancellation_mail_received_at != null)
-    tenant.cancellationMailReceivedAt = r.cancellation_mail_received_at;
-  if (r.cancellation_mail_language != null) tenant.cancellationMailLanguage = r.cancellation_mail_language;
   return tenant;
 }
 
