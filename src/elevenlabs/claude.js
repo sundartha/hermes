@@ -1,13 +1,13 @@
 import { createSecondaryLlmClient } from "./llm/registry.ts";
-import { config } from "./config.ts";
-import * as store from "./store.js";
-import { speicherBereiche } from "./store.js";
-import { resolveTimezone } from "./begriffe/sprache-zeit.ts";
-import { bookTokenUsage, kiAntwortErfassen } from "./billing/eingang.ts";
-import { spracheVon } from "./i18n/sprache.ts";
-import { kundentext } from "./i18n/kundentext.ts";
-import { metrics } from "./metrics.ts";
-import { evidenceRetentionEnabled, normalizeCallResult } from "./begriffe/call-result.ts";
+import { config } from "../config.ts";
+import * as store from "../store.js";
+import { speicherBereiche } from "../store.js";
+import { resolveTimezone } from "../begriffe/sprache-zeit.ts";
+import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
+import { spracheVon } from "../i18n/sprache.ts";
+import { kundentext } from "../i18n/kundentext.ts";
+import { metrics } from "../metrics.ts";
+import { evidenceRetentionEnabled, normalizeCallResult } from "../begriffe/call-result.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const bereiche = speicherBereiche(store);

@@ -5,4 +5,4 @@ export {
   createLlmClient,
   createSecondaryLlmClient,
   isFristAblauf,
-} from "../llm.js";
+} from "./client.js";

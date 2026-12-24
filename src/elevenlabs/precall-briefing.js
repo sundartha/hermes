@@ -5,16 +5,16 @@ import {
   bookTokenUsage,
   bookEstimatedTokenUsage,
   bookResearchSearchFee,
-} from "./billing/eingang.ts";
-import { config } from "./config.ts";
-import { metrics } from "./metrics.ts";
+} from "../billing/eingang.ts";
+import { config } from "../config.ts";
+import { metrics } from "../metrics.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
-import { validateAssistantContext, validateMandate } from "./i18n/anruf-eingabe-texte.ts";
-import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "./begriffe/anrufe.ts";
-import * as store from "./store.js";
-import { speicherBereiche } from "./store.js";
-import { omitKeys } from "./utils/object.ts";
-import { fehlerText } from "./utils/fehler-text.ts";
+import { validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
+import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "../begriffe/anrufe.ts";
+import * as store from "../store.js";
+import { speicherBereiche } from "../store.js";
+import { omitKeys } from "../utils/object.ts";
+import { fehlerText } from "../utils/fehler-text.ts";
 import { precallResearchProvider, inCallSearchProvider } from "./research/registry.ts";
 import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
 import { researchEgressInput } from "./research/sanitize.ts";

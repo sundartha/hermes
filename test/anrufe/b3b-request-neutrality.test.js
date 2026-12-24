@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLlmProvider } from "../../src/llm/registry.ts";
-import { LLM_TOOL_CHOICE, forcedTool } from "../../src/llm/tool-choice.ts";
+import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { LLM_TOOL_CHOICE, forcedTool } from "../../src/elevenlabs/llm/tool-choice.ts";
 
 function providerReturning(resp) {
   const seen = [];

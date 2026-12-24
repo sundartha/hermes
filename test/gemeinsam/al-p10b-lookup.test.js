@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { LOOKUP_MAX_FACTS } from "../../src/research/lookup-guard.ts";
+import { LOOKUP_MAX_FACTS } from "../../src/elevenlabs/research/lookup-guard.ts";
 
 const EXA_REQUEST_PRICE_CENTS = 0.7;
 const EXA_PAGE_PRICE_CENTS = 0.1;

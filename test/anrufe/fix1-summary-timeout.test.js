@@ -80,7 +80,7 @@ for (const id of [CALL_ID, LANGSAMER_ANRUF]) await speicher.attachActiveCall(id)
 await import("../../src/config.ts");
 store = await import("../../src/store.js");
 ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
-({ LlmUnavailableError } = await import("../../src/llm/registry.ts"));
+({ LlmUnavailableError } = await import("../../src/elevenlabs/llm/registry.ts"));
 
 after(async () => {
   for (const timer of pending) clearTimeout(timer);

@@ -17,6 +17,14 @@ const GROSSE_AUSGABE = 268_435_456;
 const FRUEHERE_SPRACHAUSGABE = "src/tts";
 const SPRACHAUSGABE = ["ablage-bis-freigabe", "directive-synth", "store", "synth"].map((name) => `src/elevenlabs/tts/${name}.ts`);
 const SPRACHDIENSTE = ["createTtsStore", "fetchPrecallBriefing", "makeAblageBisFreigabe", "makeDirectiveSynth", "summarizeCall"];
+const FRUEHERER_ORT_VON_LLM_UND_RECHERCHE = ["src/llm", "src/research", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
+const LLM_UND_RECHERCHE = [
+  "src/elevenlabs/claude.js",
+  "src/elevenlabs/llm/client.js",
+  "src/elevenlabs/llm/registry.ts",
+  "src/elevenlabs/precall-briefing.js",
+  "src/elevenlabs/research/registry.ts",
+];
 const NUR_VON_INNEN = [
   "src/elevenlabs/elevenlabs-agent-config.ts",
   "src/elevenlabs/sprechtext.ts",
@@ -28,20 +36,20 @@ const VON_AUSSEN = ["src/anrufe/routen/voice.ts", "src/anrufe/vorspann-ablauf.ts
 const BELEG_SKRIPT_ZUR_SPRACHAUSGABE = "scripts/iel-geheimnisse-belege.mjs → src/elevenlabs/tts/synth.ts";
 
 const INNERE_DATEIEN = [
-  "src/claude.js",
   "src/elevenlabs/anrufstart-auftrag.ts",
   "src/elevenlabs/anrufstart-messung.ts",
   "src/elevenlabs/call-locale.ts",
+  "src/elevenlabs/claude.js",
   "src/elevenlabs/inbound-initiation.ts",
   "src/elevenlabs/inbound-sip-uri.ts",
+  "src/elevenlabs/llm/client.js",
+  "src/elevenlabs/llm/registry.ts",
   "src/elevenlabs/nachlauf-politik.ts",
+  "src/elevenlabs/precall-briefing.js",
+  "src/elevenlabs/research/registry.ts",
   "src/elevenlabs/tenant-tool-token.ts",
   "src/elevenlabs/vorspann-erzeugen.ts",
   "src/elevenlabs/vorspann-pruefung.ts",
-  "src/llm.js",
-  "src/llm/registry.ts",
-  "src/precall-briefing.js",
-  "src/research/registry.ts",
 ];
 const ANRUF_DATEIEN = ["src/anrufe/routen/webhooks-elevenlabs-init.ts", "src/anrufe/vorspann-ablauf.ts"];
 
@@ -112,6 +120,16 @@ test("Sprachagent-Eingang: die Sprachausgabe liegt unter src/elevenlabs/tts/, sr
     assert.ok(existsSync(join(WURZEL, pfad)), `${pfad} fehlt am neuen Ort`);
     assert.equal(bausteinVon(pfad), SPRACHAGENT, `${pfad} gehört zu ${SPRACHAGENT}`);
   }
+});
+
+test("Sprachagent-Eingang: Sprachmodell und Recherche liegen unter src/elevenlabs/, am früheren Ort liegt nichts mehr, auch keine Weiterleitung", () => {
+  const geblieben = FRUEHERER_ORT_VON_LLM_UND_RECHERCHE.filter((pfad) => existsSync(join(WURZEL, pfad)));
+  const fehlend = LLM_UND_RECHERCHE.filter((pfad) => !existsSync(join(WURZEL, pfad)));
+  assert.deepEqual({ geblieben, fehlend }, { geblieben: [], fehlend: [] }, "Sprachmodell und Recherche gehören zum Sprachagenten und liegen nur in seinem Ordner");
+});
+
+test("Sprachagent-Eingang: zum Sprachagenten gehört in tools/bausteine.json genau der Ordner src/elevenlabs/", () => {
+  assert.deepEqual(sprachagent.quellen, ["src/elevenlabs/"], "alles vom Sprachagenten liegt in einem Ordner, die Karte braucht keine weiteren Pfade");
 });
 
 test("Sprachagent-Eingang: ladeSprachdienste() aus registry.ts liefert genau Sprachausgabe, Ablage, Zusammenfassung und Vorab-Briefing", async () => {
