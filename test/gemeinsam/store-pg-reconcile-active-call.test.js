@@ -27,11 +27,10 @@ async function seedForeignActiveCall(runner, { withTranscript = false } = {}) {
   const store1 = makePgStore(runner);
   await store1.init();
   const foreign = store1.createCall(outboundCall());
-  store1.markAnswered(foreign.id);
+  await store1.markAnswered(foreign.id);
   if (withTranscript) {
-    store1.addTranscript(foreign.id, "caller", "Hallo");
+    await store1.addTranscript(foreign.id, "caller", "Hallo");
   }
-  await store1.save();
   return foreign;
 }
 
@@ -47,44 +46,29 @@ async function transcriptSegmentsInDb(db, callId) {
   );
 }
 
-test("F8: fremde aktive Zeile ueberlebt Flush mit nicht-leerem Call-Spiegel", async () => {
+test("F8: der aktive Anruf einer anderen Instanz bleibt stehen, wenn diese Instanz einen eigenen Anruf anlegt", async () => {
   const { db, runner } = await sharedDb();
   const store2 = makePgStore(runner);
   await store2.init();
   const foreign = await seedForeignActiveCall(runner);
 
-  store2.createCall(outboundCall());
-  await store2.save();
+  await store2.persistCall(store2.createCall(outboundCall()).id);
 
   const rows = await statusInDb(db, foreign.id);
-  assert.equal(rows.length, 1, "fremde aktive Zeile ueberlebt den divergenten Flush");
+  assert.equal(rows.length, 1, "fremde aktive Zeile steht noch in der Datenbank");
   assert.equal(rows[0].status, "active");
 });
 
-test("F8: fremde aktive Zeile ueberlebt Flush mit leerem Call-Spiegel", async () => {
-  const { db, runner } = await sharedDb();
-  const store2 = makePgStore(runner);
-  await store2.init();
-  const foreign = await seedForeignActiveCall(runner);
-
-  await store2.save();
-
-  const rows = await statusInDb(db, foreign.id);
-  assert.equal(rows.length, 1, "leerer Spiegel loescht die aktive Zeile nicht");
-  assert.equal(rows[0].status, "active");
-});
-
-test("stab-p10 (I8-CASCADE-Schutz): aktiver Call + transcript_segment ueberleben divergenten Flush; Rehydrat traegt tenantId", async () => {
+test("stab-p10 (I8-CASCADE-Schutz): aktiver Call + transcript_segment bleiben stehen, wenn eine andere Instanz schreibt; der uebernommene Anruf traegt tenantId", async () => {
   const { db, runner } = await sharedDb();
   const foreign = await seedForeignActiveCall(runner, { withTranscript: true });
 
   const store2 = makePgStore(runner);
   await store2.init();
-  store2.createCall(outboundCall());
-  await store2.save();
+  await store2.persistCall(store2.createCall(outboundCall()).id);
 
   const rows = await statusInDb(db, foreign.id);
-  assert.equal(rows.length, 1, "fremde aktive Zeile ueberlebt den divergenten Flush");
+  assert.equal(rows.length, 1, "fremde aktive Zeile steht noch in der Datenbank");
   assert.equal(rows[0].status, "active");
 
   const segs = await transcriptSegmentsInDb(db, foreign.id);

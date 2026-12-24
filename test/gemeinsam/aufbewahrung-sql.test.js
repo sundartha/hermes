@@ -67,7 +67,6 @@ test("Fristen: abgelaufene beendete Anrufe aller Mandanten verschwinden aus der 
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_ende" });
 
   const removed = await store.pruneOldData(30, 7);
-  await store.drainFlushes();
 
   assert.equal(removed.calls, 2);
   assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["aktiv_alt", "frisch", "ohne_ende"]);
@@ -89,7 +88,6 @@ test("#8555 K6.3 Fristen: der Lauf hat keinen Teil fuer Diagnose-Transkripte, ei
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "normal", endedAt: vorTagen(10), texte: ["n"] });
 
   const removed = await store.pruneOldData(30, 0);
-  await store.drainFlushes();
 
   assert.deepEqual(removed, { calls: 0, notifications: 0, actionItems: 0, resultEvidence: 0 }, "der Lauf meldet keinen Teil fuer Diagnose-Transkripte");
   assert.deepEqual(await idsDerAnrufe(db, KUNDE), ["diag_alt", "normal"]);
@@ -107,7 +105,6 @@ test("Fristen: Ergebnis-Belege abgelaufener Anrufe fallen weg, die uebrige Karte
   await anrufEinfuegen(db, { tenantId: KUNDE, id: "ohne_karte", endedAt: vorTagen(10) });
 
   const removed = await store.pruneOldData(0, 7);
-  await store.drainFlushes();
 
   assert.equal(removed.resultEvidence, 2);
   const ergebnisse = await zeilen(db, KUNDE, `SELECT id, result FROM call ORDER BY id`);

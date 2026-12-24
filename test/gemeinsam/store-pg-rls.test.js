@@ -211,22 +211,16 @@ function ensureTenantAs(db, store, role) {
   return withRole(db, role, BOOTSTRAP_TENANT_ID, () => store.ensureTenant(SIGNUP_TENANT_ID));
 }
 
-test("PA-3/S1-1 (rot-vor-Fix): ensureTenant hydriert nicht-aktive Call-Zeile unter FORCE RLS - kein Flush-Datenverlust", async () => {
+test("PA-3/S1-1: ensureTenant findet einen Kunden unter FORCE RLS, sein beendeter Anruf bleibt erhalten", async () => {
   const { db, store } = await setupSignup();
 
   const ok = await ensureTenantAs(db, store, ENSURE_ROLE);
   assert.equal(ok, true, "ensureTenant meldet Erfolg (Tenant existiert in der DB)");
 
-  assert.equal(
-    (await db.query(`SELECT id FROM call WHERE id = $1`, [LOST_CALL_ID])).rows.length,
-    1,
-    "die nicht-aktive Call-Zeile steht vor dem Flush in der Datenbank",
+  const { rows } = await withRole(db, ENSURE_ROLE, SIGNUP_TENANT_ID, () =>
+    db.query(`SELECT id FROM call WHERE id = $1`, [LOST_CALL_ID]),
   );
-
-  store.save();
-  await store.drainFlushes();
-  const rows = (await db.query(`SELECT id FROM call WHERE id = $1`, [LOST_CALL_ID])).rows;
-  assert.equal(rows.length, 1, "nicht-aktive Call-Zeile ueberlebt den Flush (kein stiller Datenverlust)");
+  assert.equal(rows.length, 1, "der beendete Anruf steht fuer seinen Kunden noch in der Datenbank (kein stiller Datenverlust)");
 });
 
 test("PA-3/S1-1 Gegenprobe: als Superuser (BYPASSRLS) faellt der Bug NICHT auf - die NOBYPASSRLS-Rolle ist Pflicht", async () => {
