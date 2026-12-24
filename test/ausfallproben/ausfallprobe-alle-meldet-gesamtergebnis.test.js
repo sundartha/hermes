@@ -38,7 +38,7 @@ function fuehreAus(zusatz = {}) {
 }
 
 let ohneLauf = null;
-const ohne = () => (ohneLauf ??= fuehreAus());
+const ohne = () => (ohneLauf ??= fuehreAus({ [POSTGRES_VARIABLE]: undefined }));
 let mitLauf = null;
 const mit = () =>
   (mitLauf ??= fuehreAus({ [POSTGRES_VARIABLE]: process.env[POSTGRES_VARIABLE] }));

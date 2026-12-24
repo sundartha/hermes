@@ -18,7 +18,7 @@ runs:
           sleep $((abruf * 5))
           abruf=$((abruf + 1))
         done
-        docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" > /dev/null
+        docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=none > /dev/null
         for _ in $(seq 1 60); do
           if docker exec postgres pg_isready --quiet --host localhost --port 5432; then
             exit 0

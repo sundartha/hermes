@@ -9,7 +9,7 @@ import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import { elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import { auflegenNachEnde, elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
@@ -51,6 +51,8 @@ interface Call {
   tenantId: string;
   twilioSid: string;
   maxDurationS?: number;
+  callControlId?: string | null;
+  elCallControlId?: string | null;
 }
 
 interface FristEintrag {
@@ -236,7 +238,9 @@ export function makeCallLifecycle({
           ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true },
           auflegen: hangUpForCall({
             call,
-            hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
+            hangUp: auflegenNachEnde(call, (mitBeinen) =>
+              hangUpAction(voiceControl, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
+            ),
             awaitAndPersistInboundElResult,
           }),
         },

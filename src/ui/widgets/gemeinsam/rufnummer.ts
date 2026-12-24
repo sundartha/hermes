@@ -25,3 +25,29 @@ export function gruppen(text: string | null): string[] {
   }
   return aus;
 }
+
+const NUR_NUMMER = /^\+[\d ]+$/;
+
+interface Feld {
+  textContent: string | null;
+  setAttribute(name: string, wert: string): void;
+}
+
+export function rufnummerGliedern(feld: Feld): void {
+  const roh = String(feld.textContent).trim();
+  if (!roh) return;
+  const text = gruppen(roh).join(" ");
+  const ziel = feld;
+  if (ziel.textContent !== text) ziel.textContent = text;
+  if (NUR_NUMMER.test(text)) ziel.setAttribute("data-rufnummer", "");
+}
+
+type Beobachter = new (rueckruf: () => void) => { observe(ziel: object, angaben: object): void };
+
+export function rufnummerBeobachten(feld: Feld, Beobachtung: Beobachter): void {
+  const gliedern = (): void => {
+    rufnummerGliedern(feld);
+  };
+  new Beobachtung(gliedern).observe(feld, { childList: true, characterData: true, subtree: true });
+  gliedern();
+}

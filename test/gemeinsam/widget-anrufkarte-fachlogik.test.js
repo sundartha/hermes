@@ -119,17 +119,6 @@ tabelle("Zeit eines nächsten Schritts", {
   ],
 });
 
-tabelle("Nummer in Gruppen", {
-  datei: "anzeige",
-  name: "groupNumber",
-  faelle: [
-    { fall: "Berlin", eingabe: ["+493012345678"], erwartet: "+49 30 12345678" },
-    { fall: "deutsche Mobilnummer", eingabe: ["+4915112345678"], erwartet: "+49 151 12345678" },
-    { fall: "andere Vorwahl bleibt unverändert", eingabe: ["+49711123456"], erwartet: "+49711123456" },
-    { fall: "ausländische Nummer bleibt unverändert", eingabe: ["+34911234567"], erwartet: "+34911234567" },
-  ],
-});
-
 tabelle("Abfragetakt je Status in Millisekunden", {
   datei: "abfrage",
   name: "pollPeriodFor",

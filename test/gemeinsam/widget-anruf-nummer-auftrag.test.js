@@ -9,7 +9,7 @@ const ANRUF = (await ausgelieferteWidgets()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
 const ERGEBNIS = "ui/notifications/tool-result";
 const NUMMER = "+492115550142";
-const ANZEIGE = "+492115550142";
+const ANZEIGE = "+49 211 555 01 42";
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
 
 function knoten() {
@@ -103,13 +103,13 @@ test("widget-anruf-nummer-auftrag K2: die Zeile heißt Auftrag und die Nummer st
   assert.ok(WIDGET_SCHLUESSEL.includes("Assignment"), "die Beschriftung Assignment steht im englischen Schluesselbestand und wird je Sprache mitgeliefert");
 });
 
-test("widget-anruf-nummer-auftrag K2: die Nummer wird nur bei +49 mit Vorwahl und Rest von mindestens vier Ziffern gruppiert", () => {
+test("widget-anruf-nummer-auftrag K2: die Nummer ist wie in den anderen Karten nach Landesvorwahl, Dreier- und Zweiergruppen gegliedert, Unbekanntes bleibt stehen", () => {
   const faelle = [
-    ["+492115550142", "+492115550142"],
+    ["+492115550142", "+49 211 555 01 42"],
     ["+4921155", "+4921155"],
-    ["+492115555", "+492115555"],
-    ["+49211555", "+49211555"],
-    ["+14155550142", "+14155550142"],
+    ["+492115555", "+49 211 55 55"],
+    ["+49211555", "+49 211 555"],
+    ["+14155550142", "+1 415 555 01 42"],
     ["x+492115550142", "x+492115550142"],
     ["+492115550142x", "+492115550142x"],
     ["+49 211 5550142", "+49 211 5550142"],

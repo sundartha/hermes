@@ -96,5 +96,5 @@ test("S4-K12: unter CI und ohne Postgres-Adresse schlägt der Rückfall-Abnahmet
   delete umgebung.NODE_TEST_CONTEXT;
   const lauf = kriteriumLauf("test/anrufe/webhook-zustellung-rueckfall.test.js", `${KRITERIUM_NAME}:`, umgebung);
   assert.notEqual(lauf.status, 0, `der Lauf darf nicht grün sein:\n${lauf.stdout}`);
-  assert.match(lauf.stdout + lauf.stderr, /fehlt unter CI/);
+  assert.match(lauf.stdout + lauf.stderr, new RegExp(`${POSTGRES_VARIABLE} fehlt unter CI|braucht ${POSTGRES_VARIABLE}`));
 });
