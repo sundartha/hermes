@@ -10,7 +10,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { legeNummernAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
@@ -136,21 +136,14 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   const { store, db } = await makePgTestStore();
   const zustand = store.load();
   zustand.tenants.push({ id: BOOTSTRAP_MANDANT, status: "active", firstName: "Betreiber", ownerName: "Betreiber Halt" });
-  zustand.numbers.push({
+  const numbers = [{
     id: "num_halt",
     e164: BOOTSTRAP_NUMMER,
     tenantId: BOOTSTRAP_MANDANT,
     provider: "telnyx",
     status: "active",
     providerNumberId: "ext_halt",
-  });
-  zustand.numberAssignments.push({
-    id: "a_halt",
-    numberId: "num_halt",
-    tenantId: BOOTSTRAP_MANDANT,
-    assignedAt: ZEITPUNKT,
-    releasedAt: null,
-  });
+  }];
   await bindungSaeen(db, {
     id: "pnu_halt",
     e164: BOOTSTRAP_NUMMER,
@@ -161,7 +154,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     boundAt: ZEITPUNKT,
     releasedAt: null,
   });
-  await inDieDatenbank(store);
+  await inDieDatenbank(store, numbers);
   await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const provisioner = fakeProvisioner();
@@ -189,10 +182,10 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   assert.equal(await nummernStatus(store, "num_halt"), "active");
 });
 
-async function inDieDatenbank(store) {
+async function inDieDatenbank(store, numbers) {
   store.save();
   await store.drainFlushes();
-  await store.nummernSichern(BOOTSTRAP_MANDANT);
+  await legeNummernAn(store, { numbers });
 }
 
 async function nummernStatus(store, id) {
@@ -275,21 +268,12 @@ function offeneZeilen(zustand, zweck) {
 async function kuendigeMitStartzeilen(gestartet) {
   const { store, db } = await makePgTestStore();
   const zustand = store.load();
-  for (const feld of ["tenants", "numbers"]) {
-    zustand[feld].push(...structuredClone(gestartet[feld]));
-  }
+  zustand.tenants.push(...structuredClone(gestartet.tenants));
   for (const zeile of gestartet.platformNumberUse) {
     const releasedAt = zeile.purpose === ALERT_ZWECK ? ZEITPUNKT : zeile.releasedAt;
     await bindungSaeen(db, { ...zeile, releasedAt });
   }
-  zustand.numberAssignments.push({
-    id: "a_halt",
-    numberId: "num_halt",
-    tenantId: BOOTSTRAP_MANDANT,
-    assignedAt: ZEITPUNKT,
-    releasedAt: null,
-  });
-  await inDieDatenbank(store);
+  await inDieDatenbank(store, structuredClone(gestartet.numbers));
   await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const vorher = offeneZeilen({ platformNumberUse: await store.plattformBindungenLesen() }, ALERT_ZWECK).length;

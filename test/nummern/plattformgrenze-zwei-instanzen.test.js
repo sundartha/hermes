@@ -185,8 +185,8 @@ test("Zwei Mandanten auf zwei Instanzen kaufen bei Plattformgrenze 1 genau eine 
   assert.deepEqual(ergebnisse.find((e) => !e.ok), ABGELEHNT);
   assert.equal(await umgebung.gesamt(), 1);
   assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
-  const imSpeicher = ({ store }) => store.load().numbers.length;
-  assert.equal(imSpeicher(a) + imSpeicher(b), 1);
+  const gelesen = async ({ store }, mandant) => (await store.nummernbildVon(mandant)).numbers.length;
+  assert.equal((await gelesen(a, A)) + (await gelesen(b, B)), 1);
 });
 
 test("Kauf und Nummerntausch gleichzeitig auf zwei Instanzen ueberschreiten die Plattformgrenze 2 nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -227,7 +227,7 @@ test("Plattformgrenze 2 lehnt den Kauf neben zwei fremden lebenden Nummern ab", 
   assert.deepEqual(await ausloesenUndAbarbeiten(a, A), ABGELEHNT);
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal(await umgebung.gesamt(), 2);
-  assert.deepEqual(a.store.load().numbers, []);
+  assert.deepEqual((await a.store.nummernbildVon(A)).numbers, []);
 });
 
 test("Freigegebene und fehlgeschlagene Nummern anderer Mandanten zaehlen nicht gegen die Plattformgrenze", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -275,7 +275,8 @@ test("Faellt die Plattformzaehlung aus, wird nichts gekauft und die Nummer im Sp
   assert.deepEqual(await ausloesenUndAbarbeiten(a, A), { ok: false, fehler: "persist_error" });
   assert.equal(await umgebung.gesamt(), 0);
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  assert.deepEqual(a.store.load().numbers, []);
+  ausfall = false;
+  assert.deepEqual((await a.store.nummernbildVon(A)).numbers, []);
 });
 
 test("Die Plattformzaehlung gibt einem Mandanten nur eine Anzahl, keine fremden Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {

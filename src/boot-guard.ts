@@ -1,7 +1,6 @@
 import { E164, normNum } from "./begriffe/rufnummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "./begriffe/nummern-vergabe.ts";
 import { STT_PROFILE, isSttProfile } from "./begriffe/stt-profile.ts";
-import { usableFallbackProvider } from "./begriffe/llm-provider.ts";
 import { inboundElAccessDefects } from "./begriffe/inbound-path-decision.ts";
 import { normalisierterOrigin } from "./middleware.ts";
 import { MS_PER_DAY } from "./utils/timer.ts";
@@ -110,29 +109,6 @@ export function stripeSchluesselModusFindings({
       },
     ];
   return [];
-}
-
-export const LLM_FALLBACK_FINDING = Object.freeze({ SAME_AS_PRIMARY: "llm_fallback_same_as_primary" });
-
-export function llmFallbackFindings({
-  provider,
-  fallback,
-}: {
-  provider?: string | undefined;
-  fallback?: string | null | undefined;
-} = {}): Befund[] {
-  if (!fallback) return [];
-  if (usableFallbackProvider({ provider, fallback })) return [];
-  return [
-    {
-      code: LLM_FALLBACK_FINDING.SAME_AS_PRIMARY,
-      fatal: false,
-      message:
-        `LLM_PROVIDER_FALLBACK=${fallback} ist identisch mit LLM_PROVIDER - es gibt keinen Anbieter, ` +
-        "auf den ausgewichen werden koennte; der Guthaben-Latch bleibt wirkungslos. Wert im " +
-        "Render-Dashboard auf einen ANDEREN gueltigen Anbieter setzen oder leeren.",
-    },
-  ];
 }
 
 export function unpricedModels(modelIds: string[], modelPricesUsd: object): string[] {

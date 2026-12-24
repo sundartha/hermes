@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { createLlmProvider, latchBillingBlockedProvider } from "../../src/llm/registry.ts";
+import { createLlmProvider } from "../../src/llm/registry.ts";
 import { makeTransientClassifier } from "../../src/llm/transient-errors.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { LLM_LUECKEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -50,22 +50,6 @@ test("3395-2: Transient-Klassifizierer - Anbieter-Verbindungsfehler zaehlt nur, 
   const mitAnbieter = makeTransientClassifier((err) => err === verbindung);
   assert.equal(mitAnbieter(verbindung), true);
   assert.equal(mitAnbieter({ name: "andere" }), false);
-});
-
-test("3395-3: Latch - ohne Ausweichanbieter null, mit Ausweichanbieter wechselt der Zielanbieter und meldet die Frist", async () => {
-  const ZEIT_IN_DER_VERGANGENHEIT_MS = 1000;
-  assert.equal(latchBillingBlockedProvider(ZEIT_IN_DER_VERGANGENHEIT_MS), null);
-  await withConfigOverrides(
-    { llmProviderFallback: "deepseek", llmBillingLatchCooldownMs: 4321 },
-    async () => {
-      assert.deepEqual(latchBillingBlockedProvider(ZEIT_IN_DER_VERGANGENHEIT_MS), {
-        blockedProvider: "anthropic",
-        nextProvider: "deepseek",
-        cooldownMs: 4321,
-        freshlyLatched: true,
-      });
-    },
-  );
 });
 
 function sendet(antwort, optionen = {}) {

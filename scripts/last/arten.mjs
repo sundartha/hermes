@@ -30,6 +30,13 @@ const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
 });
 
+const MINUTE_MS = 60_000;
+const NEUSTART_NACH_MIN = 5;
+const UMSCHALTEN_BIS_MIN = 10;
+const NEUSTART_PLAENE = Object.freeze({
+  ausfall: Object.freeze({ nachMs: NEUSTART_NACH_MIN * MINUTE_MS, umschaltenBisMs: UMSCHALTEN_BIS_MIN * MINUTE_MS }),
+});
+
 const SPITZE_NORMAL = 4;
 const SPITZE_HOCH = 15;
 const SPITZE = Object.freeze({
@@ -52,6 +59,10 @@ export function waehleArt(art) {
 
 export function anrufProfil(art) {
   return ANRUF_PROFILE[art] ?? {};
+}
+
+export function neustartPlan(art) {
+  return NEUSTART_PLAENE[art];
 }
 
 function profilFuer(art, rate) {

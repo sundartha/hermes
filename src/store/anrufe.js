@@ -71,9 +71,6 @@ const ZAEHLER = {
   noSpeech: {
     sql: `UPDATE call SET no_speech_streak = no_speech_streak + 1 WHERE tenant_id = $1 AND id = $2 RETURNING no_speech_streak AS wert`,
   },
-  lookups: {
-    sql: `UPDATE call SET lookups = lookups + 1 WHERE tenant_id = $1 AND id = $2 RETURNING lookups AS wert`,
-  },
 };
 const STILLE_ZURUECK_SQL = `UPDATE call SET no_speech_streak = 0 WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
@@ -303,7 +300,6 @@ function macheZaehlerSql({ einreihen, lese }) {
   };
   return {
     countNoSpeechTurn: zaehler("noSpeech"),
-    countCallLookup: zaehler("lookups"),
     clearNoSpeechStreak: async (state, callId) => {
       const call = await lese(callId);
       if (!call) return;

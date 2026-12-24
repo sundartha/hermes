@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anthropicErrors, createAnthropicProvider } from "../../src/llm/adapters/anthropic.ts";
+import { createAnthropicProvider } from "../../src/llm/adapters/anthropic.ts";
 import { providerTurnMessage, toolResultsMessage } from "../../src/llm/messages.ts";
 import { LLM_TOOL_CHOICE } from "../../src/llm/tool-choice.ts";
 
@@ -145,17 +145,4 @@ test("B3A-9: die Schluessel-Reihenfolge der Anfrage bleibt erhalten, auch wenn m
     "tools",
     "tool_choice",
   ]);
-});
-
-test("B3A-10: isBillingError erkennt Anthropics zwei Marken - und keinen beliebigen 400er", () => {
-  assert.equal(anthropicErrors.isBillingError({ type: "billing_error" }), true);
-  assert.equal(
-    anthropicErrors.isBillingError({
-      status: 400,
-      message: "Your credit balance is too low to access the Anthropic API",
-    }),
-    true,
-  );
-  assert.equal(anthropicErrors.isBillingError({ status: 400, message: "invalid_request" }), false);
-  assert.equal(anthropicErrors.isBillingError(null), false);
 });

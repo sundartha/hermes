@@ -5,12 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { baueWelt, COMMIT, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const ERSATZ = "https://ersatz-last.example.invalid";
 const STATUS_TOKEN = "status-token-nur-im-test-0123456789abcdef";
 const MCP_TOKEN = "mcp-zugriff-ausfall-wert";
@@ -49,14 +50,15 @@ const UMGEBUNG = Object.freeze({
   STAGING_METRIK_URL: "https://metriken.example.invalid",
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
   GITHUB_SHA: COMMIT,
+  RENDER_API_KEY: UMGEBUNG_AUSFALL.RENDER_API_KEY,
+  RENDER_API_URL: UMGEBUNG_AUSFALL.RENDER_API_URL,
 });
 
 const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { status });
 const pfadeAktuell = () => json([...ANDERE_WEGE, DAUER_WEG]);
 
-function baueAbfrage({ commit = COMMIT, anrufe = "attrappe", pfade = pfadeAktuell } = {}) {
+function baueAbfrage({ anrufe = "attrappe", pfade = pfadeAktuell } = {}) {
   const wege = {
-    [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit }),
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": anrufe } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
     [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }),
@@ -80,9 +82,9 @@ async function laufe(t, { art = "ausfall", kunden = ALLE_KUNDEN, faelle = {} } =
     return true;
   });
   try {
-    const { ergebnis, urteil } = await fuehreStagingLastlaufAus({
+    const { ergebnis, urteil } = await baueWelt(t, { sonst: baueAbfrage() }).laufe({
       umgebung: { ...UMGEBUNG, ART: art },
-      abfrage: baueAbfrage(),
+      echtesK6: laufeMitDateien,
       k6Befehl: [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)],
     });
     const { anfragen, anrufe } = JSON.parse(await readFile(protokoll, "utf8"));
@@ -149,7 +151,7 @@ for (const [richtung, kunde] of RICHTUNGEN) {
   });
 }
 
-test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des Servers und Ausgang, aber ohne Nummer, Token und Gespraechstext, und ist gruen", async (t) => {
+test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des Servers und Ausgang, aber ohne Nummer, Token und Gespraechstext, und keiner gilt als falsch", async (t) => {
   const abgelehnt = { objective_achieved: false, result_state: "not_done", result_reason: "declined" };
   const unklar = { objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null };
   const erledigt = { objective_achieved: true, result_state: "done_confirmed", result_reason: null };
@@ -160,7 +162,7 @@ test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des 
     return { kennung: kunde, richtung, beginn, ende: beginn + GESPRAECH_MS, status: "completed", ...(eigene[kunde] ?? erledigt), zusammenfassung: true };
   });
   assert.deepEqual(belege(lauf), erwartet, "die Kennung ist die Nummer des Kunden im Lauf");
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  assert.deepEqual(anrufGruende(lauf), []);
 });
 
 test("Lastlauf ausfall: weder Ergebnis noch Protokoll des Laufs enthalten Rufnummern, Zugaenge oder Gespraechstext", async (t) => {
@@ -182,11 +184,11 @@ test("Lastlauf ausfall: die Belege der Anrufe zaehlen nicht als Fehler", async (
 });
 
 for (const [richtung, kunde] of RICHTUNGEN) {
-  test(`Lastlauf ausfall: ein ${richtung} Anruf von 230 s endet innerhalb der Frist von 240 s und bleibt gruen`, async (t) => {
+  test(`Lastlauf ausfall: ein ${richtung} Anruf von 230 s endet innerhalb der Frist von 240 s und gilt als richtig`, async (t) => {
     const lauf = await laufe(t, { faelle: { [kunde]: { gespraechMs: FAST_BIS_ZUR_FRIST_MS } } });
     const { beginn, ende } = belegVon(lauf, kunde) ?? {};
     assert.equal(ende - beginn, FAST_BIS_ZUR_FRIST_MS);
-    assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+    assert.deepEqual(anrufGruende(lauf), []);
   });
 }
 
@@ -195,7 +197,7 @@ for (const [richtung, kunde] of RICHTUNGEN) {
     const lauf = await laufe(t, { faelle: { [kunde]: { gespraechMs: NUR_GERUNDET_KUERZER_MS } } });
     const { beginn, ende } = belegVon(lauf, kunde) ?? {};
     assert.equal(ende - beginn, NUR_GERUNDET_KUERZER_MS);
-    assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+    assert.deepEqual(anrufGruende(lauf), []);
   });
 }
 
@@ -301,11 +303,11 @@ for (const [richtung, kunde] of RICHTUNGEN) {
     });
   }
 
-  test(`Lastlauf ausfall: ist das Ergebnis eines ${richtung.replace(/er$/, "en")} Anrufs erst 60 s nach dem Ende fertig, fragt der Kunde weiter und der Lauf bleibt gruen`, async (t) => {
+  test(`Lastlauf ausfall: ist das Ergebnis eines ${richtung.replace(/er$/, "en")} Anrufs erst 60 s nach dem Ende fertig, fragt der Kunde weiter und der Anruf gilt als richtig`, async (t) => {
     const lauf = await laufe(t, { faelle: { [kunde]: { ergebnisOffenMs: ERGEBNIS_SPAETER_MS } } });
     const { beginn, ende, zusammenfassung, result_state: zustand } = belegVon(lauf, kunde) ?? {};
     assert.deepEqual({ dauer: ende - beginn, zusammenfassung, zustand }, { dauer: GESPRAECH_MS, zusammenfassung: true, zustand: "done_confirmed" });
-    assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+    assert.deepEqual(anrufGruende(lauf), []);
   });
 }
 
@@ -328,10 +330,10 @@ const ABBRUECHE = [
 ];
 
 for (const [name, antworten, optionen, grund] of ABBRUECHE) {
-  test(`SG-30 Lastlauf ausfall: startet k6 nicht, wenn ${name}`, async () => {
+  test(`SG-30 Lastlauf ausfall: startet k6 nicht, wenn ${name}`, async (t) => {
     const k6 = [];
     const fuehreAus = async (...argumente) => void k6.push(argumente);
-    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueAbfrage(antworten), fuehreAus, ...optionen }), grund);
+    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { commit: antworten.commit, sonst: baueAbfrage(antworten) }).abfrage, fuehreAus, ...optionen }), grund);
     assert.deepEqual(k6, []);
   });
 }

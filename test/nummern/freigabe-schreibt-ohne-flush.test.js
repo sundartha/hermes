@@ -11,6 +11,7 @@ const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
+const { legeNummernAn } = await import("../pg-helpers.js");
 
 Object.assign(config.provisioning, { provisioningEnabled: true, maxNumbers: 100, maxNumbersPerTenant: 1 });
 
@@ -26,9 +27,9 @@ afterEach(() => {
 async function mandantMitDeutscherNummer() {
   zaehler += 1;
   const tenantId = `t_freigabe_direkt_${zaehler}`;
-  const zustand = store.load();
-  zustand.tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Freigabe Tester" });
-  zustand.numbers.push({
+  await laufendesHermes().db.query("INSERT INTO tenant (id, status, kyc_level, owner_name) VALUES ($1, 'active', 'card', 'Freigabe Tester')", [tenantId]);
+  assert.equal(await store.ensureTenant(tenantId), true);
+  const nummer = {
     id: `num_alt_${zaehler}`,
     tenantId,
     e164: alteNummer(zaehler),
@@ -37,10 +38,9 @@ async function mandantMitDeutscherNummer() {
     providerNumberId: `pnum_alt_${zaehler}`,
     providerAgentPhoneNumberId: `phnum_alt_${zaehler}`,
     country: "DE",
-    language: "de",
     paymentIntentId: null,
-  });
-  await store.nummernSichern(tenantId);
+  };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return tenantId;
 }
 
