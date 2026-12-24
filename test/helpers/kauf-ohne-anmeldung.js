@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import express from "express";
 
 import { config } from "../../src/config.ts";
+import { sendeVorfall } from "../../src/anrufe/eingang.ts";
 import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -88,6 +89,7 @@ async function starten(t, anbieter) {
     stripeWebhookPath: STRIPE_PFAD,
     appPath: "/app",
     sendeAlarm: () => {},
+    sendeVorfall,
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void plaene.set(name, lauf) },
     anrufAbschluss: {
       abgleichen: async () => {
