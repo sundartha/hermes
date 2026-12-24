@@ -10,7 +10,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
-import { angaben, EINGANG_ISO, macheRueckgaengig, schluesselAus, widerrufe } from "./widerruf-hilfen.js";
+import { angaben, betreffRueckgaengig, EINGANG_ISO, macheRueckgaengig, rueckgaengigMails, schluesselAus, widerrufe } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
 const NACHLAUF_FRIST_MS = 10_000;
@@ -86,6 +86,7 @@ async function starteHermes(t) {
     meldungVermerkt: (email = KUNDE) =>
       bis(async () => (await db.query("SELECT 1 FROM widerruf WHERE email = $1 AND gemeldet_at IS NOT NULL", [email])).rows.length > 0),
     rueckgaengig: (schluessel) => macheRueckgaengig(srv, { schluessel }),
+    rueckgaengigVermerkt: () => bis(async () => (await db.query("SELECT 1 FROM widerruf WHERE rueckgaengig_gemeldet_at IS NOT NULL")).rows.length > 0),
     sql: (text) => db.query(text),
     nachlauf: () => {
       const lauf = laeufe.get("widerruf");
@@ -283,6 +284,137 @@ test("Der Nachlauf startet, während die Mails eines frischen Widerrufs noch unt
   await meldungVermerkt();
   for (const adresse of [KUNDE, UNSERE_ADRESSE]) assert.equal(mail.versuche(adresse), 1, `Mails an ${adresse}`);
 });
+
+async function klickeRueckgaengig({ mail, bis, rueckgaengig }) {
+  const schluessel = schluesselAus(mail.an(KUNDE)[0]);
+  const vorher = mail.versuche(UNSERE_ADRESSE);
+  const { status, koerper } = await rueckgaengig(schluessel);
+  assert.equal(status, HTTP_OK);
+  assert.equal(koerper.status, "undone");
+  await bis(() => mail.versuche(UNSERE_ADRESSE) > vorher);
+  const [nummer, uuid] = schluessel.split(".");
+  return { schluessel, nummer, uuid };
+}
+
+const KLICKS = [
+  { wann: "eine Stunde nach dem Eingang", klickNach: 60 * MINUTE_MS },
+  { wann: "20 Tage nach dem Eingang", klickNach: 20 * TAG_MS },
+];
+
+for (const { wann, klickNach } of KLICKS) {
+  test(`Rückgängig gemacht ${wann}, und unsere Mail darüber scheitert: ab 10 Minuten nach dem Klick kommt sie genau einmal an, mit allen Angaben`, ZEITGRENZE, async (t) => {
+    const hermes = await starteHermes(t);
+    const { mail, absenden, meldungVermerkt, nachlauf } = hermes;
+    assert.equal((await absenden()).status, HTTP_OK);
+    await meldungVermerkt();
+
+    nachEingang(klickNach);
+    const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
+    const { nummer, uuid } = await klickeRueckgaengig(hermes);
+    wiederAnnehmen();
+    const bisherigeVersuche = mail.versuche(UNSERE_ADRESSE);
+
+    nachEingang(klickNach + 9 * MINUTE_MS);
+    await nachlauf();
+    assert.equal(mail.versuche(UNSERE_ADRESSE), bisherigeVersuche, "vor Ablauf von 10 Minuten kein neuer Versuch");
+
+    for (const minuten of [10, 25, 40]) {
+      nachEingang(klickNach + minuten * MINUTE_MS);
+      await nachlauf();
+      assert.equal(rueckgaengigMails(mail, nummer).length, 1, `Mails „rückgängig gemacht“ an uns, ${minuten} Minuten nach dem Klick`);
+      assert.equal(mail.versuche(UNSERE_ADRESSE), bisherigeVersuche + 1, `Versuche an uns, ${minuten} Minuten nach dem Klick`);
+    }
+    const [{ text }] = rueckgaengigMails(mail, nummer);
+    const { name, vertrag } = angaben();
+    for (const inhalt of [name, vertrag, KUNDE, "23.12.2026, 15:10"]) assert.ok(text.includes(inhalt), `„${inhalt}“ fehlt:\n${text}`);
+    assert.ok(!text.includes(uuid), `der Schlüssel steht nicht in unserer Mail:\n${text}`);
+  });
+}
+
+test("Der Nachlauf startet, während die Mail „rückgängig gemacht“ noch unterwegs ist: wir bekommen sie nur einmal", ZEITGRENZE, async (t) => {
+  const hermes = await starteHermes(t);
+  const { mail, absenden, meldungVermerkt, rueckgaengigVermerkt, nachlauf } = hermes;
+  assert.equal((await absenden()).status, HTTP_OK);
+  await meldungVermerkt();
+
+  const klickNach = 60 * MINUTE_MS;
+  nachEingang(klickNach);
+  const weiter = mail.halteAn(UNSERE_ADRESSE);
+  let nummer;
+  try {
+    ({ nummer } = await klickeRueckgaengig(hermes));
+    await ohneAufVersandZuWarten(nachlauf());
+  } finally {
+    weiter();
+  }
+  await rueckgaengigVermerkt();
+
+  nachEingang(klickNach + 25 * MINUTE_MS);
+  await nachlauf();
+  assert.equal(rueckgaengigMails(mail, nummer).length, 1);
+  assert.equal(mail.versuche(UNSERE_ADRESSE), 2, "eine Meldung über den Eingang und eine über das Rückgängigmachen");
+});
+
+test("Die Mail „rückgängig gemacht“ scheitert dauerhaft: Hermes versucht es 14 Tage ab dem Klick, dann nicht mehr; ein weiterer Klick bekommt dieselbe Antwort", ZEITGRENZE, async (t) => {
+  const hermes = await starteHermes(t);
+  const { mail, absenden, meldungVermerkt, nachlauf, rueckgaengig } = hermes;
+  assert.equal((await absenden()).status, HTTP_OK);
+  await meldungVermerkt();
+
+  const klickNach = 20 * TAG_MS;
+  nachEingang(klickNach);
+  const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
+  const { schluessel, nummer } = await klickeRueckgaengig(hermes);
+  const bisherigeVersuche = mail.versuche(UNSERE_ADRESSE);
+  for (const { wann, ms, weitere } of [
+    { wann: "10 Minuten", ms: 10 * MINUTE_MS, weitere: 1 },
+    { wann: "14 Tage weniger 1 Minute", ms: NACHSENDEN_MS - MINUTE_MS, weitere: 2 },
+    { wann: "14 Tage und 15 Minuten", ms: NACHSENDEN_MS + 15 * MINUTE_MS, weitere: 2 },
+  ]) {
+    nachEingang(klickNach + ms);
+    await nachlauf();
+    assert.equal(mail.versuche(UNSERE_ADRESSE), bisherigeVersuche + weitere, `Versuche an uns ${wann} nach dem Klick`);
+  }
+
+  wiederAnnehmen();
+  const { status, koerper } = await rueckgaengig(schluessel);
+  assert.equal(status, HTTP_OK);
+  assert.equal(koerper.status, "undone");
+  const spaeterer = "spaeterer@kunde.example";
+  assert.equal((await absenden({ email: spaeterer })).status, HTTP_OK);
+  await meldungVermerkt(spaeterer);
+  await nachlauf();
+  assert.equal(rueckgaengigMails(mail, nummer).length, 0, "nach 14 Tagen geht keine Mail „rückgängig gemacht“ mehr raus");
+});
+
+for (const { fall, scheitert } of [
+  { fall: "die Mail „rückgängig gemacht“ kam sofort an", scheitert: false },
+  { fall: "auch die Mail „rückgängig gemacht“ ist gescheitert", scheitert: true },
+]) {
+  test(`Beim Rückgängigmachen sind die Mails zum Eingang noch offen (${fall}): nachgesendet wird keine davon, „rückgängig gemacht“ bekommen wir einmal`, ZEITGRENZE, async (t) => {
+    const hermes = await starteHermes(t);
+    const { mail, absenden, bis, rueckgaengigVermerkt, nachlauf, sql } = hermes;
+    const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
+    assert.equal((await absenden()).status, HTTP_OK);
+    await bis(() => mail.versuche(UNSERE_ADRESSE) > 0);
+    await sql("UPDATE widerruf SET bestaetigt_at = NULL");
+
+    const klickNach = 60 * MINUTE_MS;
+    nachEingang(klickNach);
+    if (!scheitert) wiederAnnehmen();
+    const { nummer } = await klickeRueckgaengig(hermes);
+    if (!scheitert) await rueckgaengigVermerkt();
+    wiederAnnehmen();
+
+    for (const minuten of [10, 25]) {
+      nachEingang(klickNach + minuten * MINUTE_MS);
+      await nachlauf();
+      assert.equal(mail.versuche(KUNDE), 1, "der Kunde bekommt keine Eingangsbestätigung mehr nachgesendet");
+      const betreffe = mail.an(UNSERE_ADRESSE).map(({ betreff }) => betreff);
+      assert.deepEqual(betreffe, [betreffRueckgaengig(nummer)], `Mails an uns, ${minuten} Minuten nach dem Klick`);
+    }
+  });
+}
 
 test("Widerrufe werden sechs Jahre nach Ende des Eingangsjahres gelöscht, gerechnet nach deutscher Zeit", ZEITGRENZE, async (t) => {
   const { absenden, meldungVermerkt, nachlauf, gespeichert } = await starteHermes(t);
