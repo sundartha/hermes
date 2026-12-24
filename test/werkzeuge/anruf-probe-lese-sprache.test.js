@@ -8,7 +8,7 @@ const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const JETZT = Date.parse("2026-11-17T10:00:00.000Z");
 const START = new Date(JETZT).toISOString();
-const SPRACHEN = ["de", "en"];
+const SPRACHE = "en";
 const LESE_WERKZEUGE = ["list_calls", "get_call_status", "get_call_result", "get_agent_number"];
 
 function antwort(strukturiert) {
@@ -40,7 +40,7 @@ const ANTWORTEN = {
   cancel_call: () => antwort({}),
 };
 
-function probeMit(sprache) {
+function probe() {
   const uhr = { zeit: JETZT, jetzt: () => uhr.zeit, warte: async (ms) => (uhr.zeit += ms) };
   const aufrufe = [];
   const abfrage = async (_url, optionen) => {
@@ -48,7 +48,7 @@ function probeMit(sprache) {
     aufrufe.push({ name, argumente });
     return ANTWORTEN[name](argumente);
   };
-  const anrufer = anruferBauen({ basis: BASIS, token: PROBE_STAGING_TEST_TOKEN, ziel: ZIEL, sprache, auftraggeber: "Probe GmbH", vorname: "Anna", abfrage, uhr });
+  const anrufer = anruferBauen({ basis: BASIS, token: PROBE_STAGING_TEST_TOKEN, ziel: ZIEL, auftraggeber: "Probe GmbH", vorname: "Anna", abfrage, uhr });
   return { anrufer, aufrufe };
 }
 
@@ -61,34 +61,32 @@ async function ganzeProbe(anrufer) {
   await anrufer.klingelnSekunden();
 }
 
-for (const sprache of SPRACHEN) {
-  test(`Anrufprobe mit Sprache ${sprache}: jeder Aufruf der vier Lese-Werkzeuge trägt language "${sprache}"`, async () => {
-    const { anrufer, aufrufe } = probeMit(sprache);
-    await ganzeProbe(anrufer);
-    const gerufen = new Set(aufrufe.map((aufruf) => aufruf.name));
-    for (const name of LESE_WERKZEUGE) assert.ok(gerufen.has(name), `die Probe ruft ${name} auf`);
-    for (const aufruf of aufrufe.filter((eintrag) => LESE_WERKZEUGE.includes(eintrag.name))) {
-      assert.equal(aufruf.argumente.language, sprache, `${aufruf.name} sendet language "${sprache}" aus sprache der Probe`);
-    }
-  });
+test("Anrufprobe: jeder Aufruf der vier Lese-Werkzeuge trägt Englisch, die Sprache eingehender Anrufe", async () => {
+  const { anrufer, aufrufe } = probe();
+  await ganzeProbe(anrufer);
+  const gerufen = new Set(aufrufe.map((aufruf) => aufruf.name));
+  for (const name of LESE_WERKZEUGE) assert.ok(gerufen.has(name), `die Probe ruft ${name} auf`);
+  for (const aufruf of aufrufe.filter((eintrag) => LESE_WERKZEUGE.includes(eintrag.name))) {
+    assert.equal(aufruf.argumente.language, SPRACHE, `${aufruf.name} sendet language "${SPRACHE}" aus Sprache der Probe`);
+  }
+});
 
-  test(`Anrufprobe mit Sprache ${sprache}: get_call_status und get_call_result behalten call_id und bekommen nur language dazu`, async () => {
-    const { anrufer, aufrufe } = probeMit(sprache);
-    await ganzeProbe(anrufer);
-    const mitAnruf = aufrufe.filter((eintrag) => eintrag.name === "get_call_status" || eintrag.name === "get_call_result");
-    for (const aufruf of mitAnruf) {
-      assert.deepEqual(aufruf.argumente, { call_id: aufruf.argumente.call_id, language: sprache }, `${aufruf.name} sendet call_id und language`);
-    }
-    const listen = aufrufe.filter((eintrag) => eintrag.name === "list_calls" || eintrag.name === "get_agent_number");
-    for (const aufruf of listen) assert.deepEqual(aufruf.argumente, { language: sprache }, `${aufruf.name} sendet nur language`);
-  });
+test("Anrufprobe: get_call_status und get_call_result behalten call_id und bekommen nur language dazu", async () => {
+  const { anrufer, aufrufe } = probe();
+  await ganzeProbe(anrufer);
+  const mitAnruf = aufrufe.filter((eintrag) => eintrag.name === "get_call_status" || eintrag.name === "get_call_result");
+  for (const aufruf of mitAnruf) {
+    assert.deepEqual(aufruf.argumente, { call_id: aufruf.argumente.call_id, language: SPRACHE }, `${aufruf.name} sendet call_id und language`);
+  }
+  const listen = aufrufe.filter((eintrag) => eintrag.name === "list_calls" || eintrag.name === "get_agent_number");
+  for (const aufruf of listen) assert.deepEqual(aufruf.argumente, { language: SPRACHE }, `${aufruf.name} sendet nur language`);
+});
 
-  test(`Anrufprobe mit Sprache ${sprache}: cancel_call sendet weiter nur call_id, place_call bleibt Deutsch`, async () => {
-    const { anrufer, aufrufe } = probeMit(sprache);
-    await ganzeProbe(anrufer);
-    const abbrueche = aufrufe.filter((eintrag) => eintrag.name === "cancel_call");
-    assert.deepEqual(abbrueche.map((aufruf) => aufruf.argumente), [{ call_id: "c1" }]);
-    const [platziert] = aufrufe.filter((eintrag) => eintrag.name === "place_call");
-    assert.equal(platziert.argumente.language, "de");
-  });
-}
+test("Anrufprobe: cancel_call sendet weiter nur call_id, place_call wählt Englisch", async () => {
+  const { anrufer, aufrufe } = probe();
+  await ganzeProbe(anrufer);
+  const abbrueche = aufrufe.filter((eintrag) => eintrag.name === "cancel_call");
+  assert.deepEqual(abbrueche.map((aufruf) => aufruf.argumente), [{ call_id: "c1" }]);
+  const [platziert] = aufrufe.filter((eintrag) => eintrag.name === "place_call");
+  assert.equal(platziert.argumente.language, SPRACHE);
+});

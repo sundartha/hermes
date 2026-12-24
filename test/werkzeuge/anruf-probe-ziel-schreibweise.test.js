@@ -42,7 +42,6 @@ for (const [name, ziel] of SCHREIBWEISEN) {
       basis: "https://hermes-staging-erpv.onrender.com",
       token: PROBE_STAGING_TEST_TOKEN,
       ziel: GEWAEHLT,
-      sprache: "de",
       auftraggeber: "Probe GmbH",
       vorname: "Anna",
       abfrage,

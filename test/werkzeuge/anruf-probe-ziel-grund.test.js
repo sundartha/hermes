@@ -118,7 +118,6 @@ function anruferFuerZiel(ziel, status) {
     basis: STAGING,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,

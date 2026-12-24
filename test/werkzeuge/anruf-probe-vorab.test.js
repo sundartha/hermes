@@ -8,18 +8,15 @@ import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { GEGEN_GESPRAECH, GRUSS_EN, agentZeile, gespraechNachstellen } from "../helpers/anruf-probe-staging-gespraech.mjs";
 
 const PROBE_AGENT = await probeAgentFuerDatei();
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-vorab.mjs", import.meta.url));
 const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const COMMIT = "d".repeat(40);
-const START = Date.parse("2026-11-26T07:00:00.000Z");
-const GRUSS = {
-  role: "counterparty",
-  text: "Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?",
-};
-const GESPRAECH = [GRUSS, { role: "agent", text: "Guten Tag." }, { role: "counterparty", text: "Ja, gern." }];
+const GRUSS = agentZeile(GRUSS_EN);
+const GESPRAECH = GEGEN_GESPRAECH;
 const LAUF_FRIST_MS = 60_000;
 const KEIN_ANRUF = "Es fand kein Anruf statt.";
 const LEER = Object.freeze({ status: 200, koerper: { jsonrpc: "2.0", id: 1, result: { maengel: [] } } });
@@ -32,34 +29,6 @@ const VORAB_GRUENDE = [
 ];
 
 const mitMaengeln = (maengel) => ({ status: 200, koerper: { jsonrpc: "2.0", id: 1, result: { maengel } } });
-
-function anrufStand(abweichung) {
-  return {
-    status: "completed",
-    duration_s: 30,
-    started_at: new Date(START).toISOString(),
-    answered_at: new Date(START + 4000).toISOString(),
-    last_transcript_lines: [],
-    failure_reason: null,
-    ...abweichung,
-  };
-}
-
-function werkzeugAntwort(name, argumente, zeilen) {
-  if (name === "get_agent_number") return { structuredContent: { number: ZIEL } };
-  if (name === "list_calls") {
-    return { structuredContent: { calls: [{ id: "gegen", direction: "inbound", counterparty: ZIEL, status: "completed" }] } };
-  }
-  if (name === "place_call") return { structuredContent: { call_id: "probe-1", status: "dialing" } };
-  if (name === "get_call_result") return { structuredContent: { result_summary: "Es wurde begrüßt." } };
-  if (argumente.call_id === "gegen") {
-    return {
-      structuredContent: anrufStand({ started_at: new Date(START + 2000).toISOString() }),
-      _meta: { "hermes/stimmen_anzahl": 1 },
-    };
-  }
-  return { structuredContent: anrufStand({ last_transcript_lines: zeilen }) };
-}
 
 function lesend(anfrage, fertig) {
   const teile = [];
@@ -77,6 +46,7 @@ function lauschen(dienst) {
 }
 
 function stagingNachstellen({ vorab, zeilen, empfangen }) {
+  const gespraech = gespraechNachstellen({ gegen: [zeilen] });
   return createServer((anfrage, rueckgabe) => {
     lesend(anfrage, (text) => {
       const rpc = JSON.parse(text);
@@ -85,7 +55,7 @@ function stagingNachstellen({ vorab, zeilen, empfangen }) {
         if (vorab !== null) antworten(rueckgabe, vorab.status, vorab.koerper);
         return;
       }
-      const result = werkzeugAntwort(rpc.params.name, rpc.params.arguments, zeilen);
+      const result = gespraech.antwort(rpc.params.name, rpc.params.arguments);
       antworten(rueckgabe, 200, { jsonrpc: "2.0", id: 1, result });
     });
   });
