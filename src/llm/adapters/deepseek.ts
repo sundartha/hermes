@@ -33,28 +33,14 @@ interface RawMessage {
   tool_calls?: RawToolCall[] | null | undefined;
 }
 
-interface ToolCallFragment {
-  index: number;
-  id?: string | null;
-  function?: { name?: string | null; arguments?: unknown } | null;
-}
-
-interface StreamDelta {
-  content?: unknown;
-  tool_calls?: ToolCallFragment[] | null;
-}
-
-interface StreamChoice {
+interface DeepseekChoice {
   finish_reason?: string | null;
-  delta?: StreamDelta | null;
   message?: RawMessage | null;
 }
 
 interface ParsedJson {
   [key: string]: unknown;
   error?: { message?: unknown } | null;
-  usage?: DeepseekUsage | null;
-  choices?: StreamChoice[] | null;
 }
 
 interface ToolResult {
@@ -126,14 +112,8 @@ interface DeepseekBody {
 }
 
 interface DeepseekResponse {
-  choices?: StreamChoice[] | null;
+  choices?: DeepseekChoice[] | null;
   usage?: DeepseekUsage | null;
-}
-
-interface StreamBody {
-  getReader(): {
-    read(): Promise<{ value?: Uint8Array | undefined; done: boolean }>;
-  };
 }
 
 interface ResponseLike {
@@ -141,7 +121,6 @@ interface ResponseLike {
   status: number;
   json(): Promise<DeepseekResponse | null | undefined>;
   text(): Promise<string>;
-  body?: StreamBody | null | undefined;
 }
 
 interface PostInit {
@@ -160,26 +139,7 @@ interface ProviderOptions {
   chatCompletionsFetch?: Post | undefined;
 }
 
-interface StreamSink {
-  toolUseStarted(): void;
-  pushText(text: string): void;
-}
-
-interface AccumulatedToolCall {
-  id: string;
-  type: typeof FUNCTION_TOOL_TYPE;
-  function: { name: string; arguments: string };
-}
-
-interface StreamAccumulator {
-  text: string;
-  toolCalls: Map<number, AccumulatedToolCall>;
-  usage: DeepseekUsage | null;
-  finishReason: string | null;
-}
-
 const THINKING_DISABLED = Object.freeze({ type: "disabled" });
-const STREAM_OPTIONS_WITH_USAGE = Object.freeze({ include_usage: true });
 
 const SYSTEM_ROLE = "system";
 const ASSISTANT_ROLE = "assistant";
@@ -187,10 +147,6 @@ const TOOL_ROLE = "tool";
 const FUNCTION_TOOL_TYPE = "function";
 const TOOL_CHOICE_AUTO = "auto";
 const TOOL_CHOICE_REQUIRED = "required";
-
-const SSE_EVENT_SEPARATOR = "\n\n";
-const SSE_DATA_PREFIX = "data:";
-const SSE_DONE = "[DONE]";
 
 const PROVIDER_ERROR_MESSAGE_MAX_CHARS = 200;
 const DEEPSEEK_ANFRAGE_FRIST_MS = 120_000;
@@ -384,94 +340,6 @@ function toDeepseekBody(request: LlmRequest): DeepseekBody {
   return out;
 }
 
-const streamBody = (body: DeepseekBody): DeepseekBody => ({
-  ...body,
-  stream: true,
-  stream_options: STREAM_OPTIONS_WITH_USAGE,
-});
-
-function newStreamAccumulator(): StreamAccumulator {
-  return { text: "", toolCalls: new Map(), usage: null, finishReason: null };
-}
-
-function sseDataLines(rawEvent: string): string[] {
-  return rawEvent
-    .split("\n")
-    .filter((line) => line.startsWith(SSE_DATA_PREFIX))
-    .map((line) => line.slice(SSE_DATA_PREFIX.length).trim());
-}
-
-function mergeToolCallFragment(fragment: ToolCallFragment, acc: StreamAccumulator, sink: StreamSink) {
-  let call = acc.toolCalls.get(fragment.index);
-  if (!call) {
-    call = { id: "", type: FUNCTION_TOOL_TYPE, function: { name: "", arguments: "" } };
-    acc.toolCalls.set(fragment.index, call);
-    sink.toolUseStarted();
-  }
-  if (fragment.id) call.id = fragment.id;
-  if (fragment.function?.name) call.function.name += fragment.function.name;
-  if (typeof fragment.function?.arguments === "string")
-    call.function.arguments += fragment.function.arguments;
-}
-
-function applyDelta(delta: StreamDelta, acc: StreamAccumulator, sink: StreamSink): StreamAccumulator {
-  let { text } = acc;
-  if (typeof delta.content === "string" && delta.content !== "") {
-    text += delta.content;
-    sink.pushText(delta.content);
-  }
-  for (const fragment of delta.tool_calls ?? []) mergeToolCallFragment(fragment, acc, sink);
-  return { ...acc, text };
-}
-
-function applySseEvent(rawEvent: string, before: StreamAccumulator, sink: StreamSink): StreamAccumulator {
-  let acc = before;
-  for (const dataLine of sseDataLines(rawEvent)) {
-    if (dataLine === SSE_DONE) continue;
-    const event = safeJsonParse(dataLine);
-    if (!event) continue;
-    if (event.usage) acc = { ...acc, usage: event.usage };
-    const choice = event.choices?.[0];
-    if (!choice) continue;
-    if (choice.finish_reason) acc = { ...acc, finishReason: choice.finish_reason };
-    if (choice.delta) acc = applyDelta(choice.delta, acc, sink);
-  }
-  return acc;
-}
-
-async function* sseEvents(body: StreamBody): AsyncGenerator<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let separator = buffer.indexOf(SSE_EVENT_SEPARATOR);
-    while (separator >= 0) {
-      yield buffer.slice(0, separator);
-      buffer = buffer.slice(separator + SSE_EVENT_SEPARATOR.length);
-      separator = buffer.indexOf(SSE_EVENT_SEPARATOR);
-    }
-  }
-  if (buffer.trim() !== "") yield buffer;
-}
-
-function orderedToolCalls(toolCalls: Map<number, AccumulatedToolCall>): AccumulatedToolCall[] {
-  const byIndex = [...toolCalls.entries()].sort(([left], [right]) => left - right);
-  return byIndex.map(([, call]) => call);
-}
-
-async function consumeStream(body: StreamBody, sink: StreamSink) {
-  let acc = newStreamAccumulator();
-  for await (const rawEvent of sseEvents(body)) acc = applySseEvent(rawEvent, acc, sink);
-  return {
-    message: { content: acc.text, tool_calls: orderedToolCalls(acc.toolCalls) },
-    usage: acc.usage,
-    finishReason: acc.finishReason,
-  };
-}
-
 function armedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | undefined): AbortSignal | undefined {
   const signals: AbortSignal[] = [];
   if (callerSignal) signals.push(callerSignal);
@@ -495,10 +363,6 @@ async function providerError(res: ResponseLike): Promise<Error & { status: numbe
 
 interface DeepseekProvider {
   complete(request: LlmRequest & { signal?: AbortSignal | undefined }): Promise<LlmTurn>;
-  completeStream(
-    request: LlmRequest & { signal?: AbortSignal | undefined },
-    sink: StreamSink,
-  ): Promise<LlmTurn>;
   errors: typeof deepseekErrors;
 }
 
@@ -536,15 +400,5 @@ export function createDeepseekProvider({
     });
   }
 
-  async function completeStream(
-    { signal, ...request }: LlmRequest & { signal?: AbortSignal | undefined },
-    sink: StreamSink,
-  ) {
-    const res = await send(streamBody(toDeepseekBody(request)), signal);
-    if (!res.body) throw new TypeError("DeepSeek-Adapter: Antwort ohne Stream");
-    const { message, usage, finishReason } = await consumeStream(res.body, sink);
-    return toLlmTurn({ message, usage, finishReason, billingModelId: request.model });
-  }
-
-  return { complete, completeStream, errors: deepseekErrors };
+  return { complete, errors: deepseekErrors };
 }
