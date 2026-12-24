@@ -16,7 +16,6 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { TRAEGER_SID, baueInitZustand, elInboundInitSpawnEnv, initBindungsKoerper, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_FEHLERSERIE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/fehlerserie.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const SICHTBAR_FRIST_MS = 15_000;
@@ -359,7 +358,7 @@ test("Eingehend live K6: scheitert das Setzen der Abfrage-Frist, antwortet der I
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
-const UEBER_DIE_GRENZE = PERMANENT_ERROR_STREAK_LIMIT + 2;
+const FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE = 8;
 const DAUERHAFTE_FEHLER = [
   { fall: "Gespraech beim Anbieter noch nicht abrufbar", httpStatus: HTTP_NOT_FOUND },
   { fall: "API-Schluessel abgelehnt", httpStatus: HTTP_UNAUTHORIZED },
@@ -394,8 +393,8 @@ for (const { fall, httpStatus } of DAUERHAFTE_FEHLER) {
     await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
       el.setzeFehler(httpStatus);
       await initPost(srv, seed.calls[0]);
-      const ziel = await abrufeOhneUrteil(t, el, UEBER_DIE_GRENZE);
-      await laeuftWeiter(srv, el, `nach ${el.gets} Abrufen mit ${httpStatus} (Grenze der Fehlerserie ${PERMANENT_ERROR_STREAK_LIMIT}), Telnyx hat kein Ende gemeldet`);
+      const ziel = await abrufeOhneUrteil(t, el, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
+      await laeuftWeiter(srv, el, `nach ${el.gets} Abrufen mit ${httpStatus}, Telnyx hat kein Ende gemeldet`);
       assert.ok(el.gets >= ziel, `Hermes fragt trotz der Fehler weiter ab (${el.gets} Abrufe, erwartet mindestens ${ziel})`);
 
       el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
@@ -411,7 +410,7 @@ test("Eingehend live K7: Abruffehler vor der Telnyx-Endemeldung zaehlen im Nachl
   await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
     el.setzeFehler(HTTP_NOT_FOUND);
     await initPost(srv, seed.calls[0]);
-    await abrufeOhneUrteil(t, el, UEBER_DIE_GRENZE);
+    await abrufeOhneUrteil(t, el, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
     await laeuftWeiter(srv, el, `Vorbedingung: nach ${el.gets} Abrufen mit 404 waehrend des Gespraechs`);
 
     const meldung = await postTelnyxEnde(srv);
