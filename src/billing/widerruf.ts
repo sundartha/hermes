@@ -1,7 +1,7 @@
-import type { Express } from "express";
+import type { Express, RequestHandler } from "express";
 import { speicherBereiche } from "../store.js";
 import { makeWiderrufAblage, type Runner } from "./widerruf-ablage.ts";
-import { makeWiderrufRoutes } from "./widerruf-route.ts";
+import { makeWiderrufRoutes, type KundenAngaben } from "./widerruf-route.ts";
 import { widerrufLauf, type ZustellDienste } from "./widerruf-zustellung.ts";
 
 const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
@@ -11,6 +11,7 @@ const KEIN_MAILVERSAND: ZustellDienste["mailer"] = {
 
 interface Bereiche {
   konto: { tenantSubscription: ZustellDienste["leseAbo"] };
+  mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: string | null }> };
 }
 
 export function mountWiderruf({
@@ -19,19 +20,27 @@ export function mountWiderruf({
   store,
   mailer,
   versucheJeFenster,
+  webAuthPendingMw,
+  abrufeJeMinute,
 }: {
+  webAuthPendingMw: RequestHandler;
+  abrufeJeMinute: number;
   mailer: ZustellDienste["mailer"] | null;
   app: Express;
   runner: Runner;
   store: unknown;
   versucheJeFenster: number;
 }): () => Promise<void> {
-  const { konto }: Bereiche = speicherBereiche(store);
+  const { konto, mandant }: Bereiche = speicherBereiche(store);
   const dienste: ZustellDienste = {
     ablage: makeWiderrufAblage(runner),
     leseAbo: (tenantId) => konto.tenantSubscription(tenantId),
     mailer: mailer ?? KEIN_MAILVERSAND,
   };
-  app.use(makeWiderrufRoutes({ dienste, versucheJeFenster }));
+  const lese = async (tenantId: string): Promise<KundenAngaben> => ({
+    ownerName: (await mandant.tenantContext(tenantId)).ownerName,
+    planSlug: (await konto.tenantSubscription(tenantId)).planSlug,
+  });
+  app.use(makeWiderrufRoutes({ dienste, versucheJeFenster, angaben: { webAuthPendingMw, abrufeJeMinute, lese } }));
   return () => widerrufLauf(dienste);
 }
