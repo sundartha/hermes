@@ -35,6 +35,7 @@ async function runnerMitOffenemCommit() {
 
 async function spaeterCommit(t, aktion) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => t.mock.timers.reset());
   const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
   const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
   await warteBis(t, { quellen: [zustand.ereignisse] }, () => zustand.commitFertig);

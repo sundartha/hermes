@@ -14,7 +14,6 @@ import {
   CONVERSATION_DONE_MIT_KOSTEN,
   CONVERSATION_FAILED_INVALID_DESTINATION,
 } from "../fixtures/elevenlabs-conversations.js";
-import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, legeMandantAn, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 
@@ -313,7 +312,7 @@ async function outboundFactory(store, terminateAndBillCallOverride) {
   const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
   return makeElevenLabsOutbound({
     texte: erzeugeTexte(),
-    store: mitRegistrierterDid(store, { tenantId: BOOTSTRAP, e164: "+4915005550001" }),
+    store,
     config: testConfig(),
     beendeAnruf,
     ergebnisSchreiben,

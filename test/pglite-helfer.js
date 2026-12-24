@@ -89,7 +89,7 @@ const nachDemLauf = OHNE_TESTRAHMEN ? () => {} : (await import("node:test")).aft
 
 async function flushesAbwartenOhneFehlerFolge(storeHolen) {
   const store = storeHolen?.();
-  if (store) await Promise.allSettled([store.drainFlushes()]);
+  if (store) await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
 }
 
 async function schliessenSobaldNichtsMehrLaeuft(eintrag) {
