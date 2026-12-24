@@ -46,11 +46,11 @@ import {
   beginneAnrufstartMessung,
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
+  ladeSprachdienste,
 } from "../../elevenlabs/registry.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
 import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
 import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
-import { fetchPrecallBriefing } from "../../precall-briefing.js";
 import { metrics } from "../../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";
@@ -84,7 +84,7 @@ const vorabBriefing: (args: {
   to: string;
   tenantId: string | undefined;
   callId: string;
-}) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
+}) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = async (args) => (await ladeSprachdienste()).fetchPrecallBriefing(args);
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {

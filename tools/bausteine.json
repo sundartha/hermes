@@ -227,23 +227,16 @@
     },
     {
       "baustein": "anrufe",
-      "zweck": "Anruf führen: Anrufablauf, LLM, TTS, Recherche und Anruf-Routen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
+      "zweck": "Anruf führen: Anrufablauf und Anruf-Routen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
       "quellen": [
-        "src/anrufe/",
-        "src/llm/",
-        "src/research/",
-        "src/llm.js",
-        "src/claude.js",
-        "src/precall-briefing.js"
+        "src/anrufe/"
       ],
       "eingaenge": [
         "src/anrufe/eingang.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
-        "^src/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
-        "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
+        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$"
       ]
     },
     {
@@ -265,8 +258,15 @@
     },
     {
       "baustein": "elevenlabs",
-      "zweck": "Gespräch über ElevenLabs.",
-      "quellen": ["src/elevenlabs/"],
+      "zweck": "Sprachagent: Gespräch über ElevenLabs, Sprachmodell (LLM), Sprachausgabe (TTS) und Recherche.",
+      "quellen": [
+        "src/elevenlabs/",
+        "src/llm/",
+        "src/research/",
+        "src/llm.js",
+        "src/claude.js",
+        "src/precall-briefing.js"
+      ],
       "eingaenge": [
         "src/elevenlabs/registry.ts"
       ],
@@ -289,7 +289,9 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter)\\.[jt]s$"
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter)\\.[jt]s$",
+        "^src/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
+        "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
     }
   ],

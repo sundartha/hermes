@@ -72,7 +72,7 @@ async function umgebungAufbauen() {
   await speicher.zustandNachladen();
   await speicher.leseCall(CALL_ID);
   store = speicher;
-  ({ summarizeCall } = await import("../../src/claude.js"));
+  ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
   ({ LOCALES } = await import("../../src/i18n/locales.ts"));
 }
 await umgebungAufbauen();

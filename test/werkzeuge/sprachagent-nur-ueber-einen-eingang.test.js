@@ -16,7 +16,7 @@ const GROSSE_AUSGABE = 268_435_456;
 
 const FRUEHERE_SPRACHAUSGABE = "src/tts";
 const SPRACHAUSGABE = ["ablage-bis-freigabe", "directive-synth", "store", "synth"].map((name) => `src/elevenlabs/tts/${name}.ts`);
-const SPRACHDIENSTE = ["createTtsStore", "makeAblageBisFreigabe", "makeDirectiveSynth"];
+const SPRACHDIENSTE = ["createTtsStore", "fetchPrecallBriefing", "makeAblageBisFreigabe", "makeDirectiveSynth", "summarizeCall"];
 const NUR_VON_INNEN = [
   "src/elevenlabs/elevenlabs-agent-config.ts",
   "src/elevenlabs/sprechtext.ts",
@@ -28,6 +28,7 @@ const VON_AUSSEN = ["src/anrufe/routen/voice.ts", "src/anrufe/vorspann-ablauf.ts
 const BELEG_SKRIPT_ZUR_SPRACHAUSGABE = "scripts/iel-geheimnisse-belege.mjs → src/elevenlabs/tts/synth.ts";
 
 const INNERE_DATEIEN = [
+  "src/claude.js",
   "src/elevenlabs/anrufstart-auftrag.ts",
   "src/elevenlabs/anrufstart-messung.ts",
   "src/elevenlabs/call-locale.ts",
@@ -37,6 +38,10 @@ const INNERE_DATEIEN = [
   "src/elevenlabs/tenant-tool-token.ts",
   "src/elevenlabs/vorspann-erzeugen.ts",
   "src/elevenlabs/vorspann-pruefung.ts",
+  "src/llm.js",
+  "src/llm/registry.ts",
+  "src/precall-briefing.js",
+  "src/research/registry.ts",
 ];
 const ANRUF_DATEIEN = ["src/anrufe/routen/webhooks-elevenlabs-init.ts", "src/anrufe/vorspann-ablauf.ts"];
 
@@ -109,11 +114,11 @@ test("Sprachagent-Eingang: die Sprachausgabe liegt unter src/elevenlabs/tts/, sr
   }
 });
 
-test("Sprachagent-Eingang: ladeSprachdienste() aus registry.ts liefert genau makeDirectiveSynth, createTtsStore und makeAblageBisFreigabe", async () => {
+test("Sprachagent-Eingang: ladeSprachdienste() aus registry.ts liefert genau Sprachausgabe, Ablage, Zusammenfassung und Vorab-Briefing", async () => {
   const { ladeSprachdienste } = await import("../../src/elevenlabs/registry.ts");
   assert.equal(typeof ladeSprachdienste, "function", `${EINGANG} reicht ladeSprachdienste weiter`);
   const dienste = await ladeSprachdienste();
-  assert.deepEqual(Object.keys(dienste).toSorted(), SPRACHDIENSTE, "die Sprachdienste sind genau diese drei");
+  assert.deepEqual(Object.keys(dienste).toSorted(), SPRACHDIENSTE, "die Sprachdienste sind genau diese fünf");
   for (const name of SPRACHDIENSTE) assert.equal(typeof dienste[name], "function", name);
 });
 

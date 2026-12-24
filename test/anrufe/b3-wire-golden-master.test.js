@@ -26,7 +26,7 @@ let queue = [];
 let scenario = null;
 const recorded = {};
 
-let store, claude, briefing;
+let store, sprachdienste;
 
 server = http.createServer((req, res) => {
   let raw = "";
@@ -81,8 +81,7 @@ await saeeBestand(
 await speicher.zustandNachladen();
 mock.timers.enable({ apis: ["Date"], now: FIXED_NOW });
 store = speicher;
-claude = await import("../../src/claude.js");
-briefing = await import("../../src/precall-briefing.js");
+sprachdienste = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste();
 
 after(async () => {
   mock.timers.reset();
@@ -105,14 +104,14 @@ async function wire(name, blocksQueue, run) {
 
 test("B3-WIRE-6 (G6): summarizeCall", async () => {
   await wire("G6", [[text('{"summary":"Termin bestaetigt","actionItems":[]}')]], async () =>
-    claude.summarizeCall(await store.leseCall("call_b3a_g6")),
+    sprachdienste.summarizeCall(await store.leseCall("call_b3a_g6")),
   );
 });
 
 test("B3-WIRE-7 (G7): fetchPrecallBriefing ohne Recherche-Anbieter", async () => {
   await (await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false })).geschrieben;
   await wire("G7", [[toolUse("hintergrund", { summary: "Terminanfrage" })]], () =>
-    briefing.fetchPrecallBriefing({
+    sprachdienste.fetchPrecallBriefing({
       objective: "Termin beim Friseur vereinbaren",
       ownerNotes: "Am liebsten Donnerstag",
       constraints: "Nicht vor 10 Uhr",
@@ -125,7 +124,7 @@ test("B3-WIRE-7 (G7): fetchPrecallBriefing ohne Recherche-Anbieter", async () =>
 test("B3-WIRE-8 (G8): fetchPrecallBriefing mit Recherche-Anbieter", async () => {
   await (await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true })).geschrieben;
   await wire("G8", [[toolUse("hintergrund", { summary: "Terminanfrage" })]], () =>
-    briefing.fetchPrecallBriefing({
+    sprachdienste.fetchPrecallBriefing({
       objective: "Termin beim Friseur vereinbaren",
       ownerNotes: "Am liebsten Donnerstag",
       constraints: "Nicht vor 10 Uhr",

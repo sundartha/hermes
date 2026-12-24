@@ -139,7 +139,7 @@ await speicher.zustandNachladen();
 for (const callId of [CALL_ID, UMHUELLT_ID, UNLESBAR_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
 configModule = await import("../../src/config.ts");
 store = speicher;
-({ summarizeCall } = await import("../../src/claude.js"));
+({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 
 after(async () => {
   await new Promise((r) => server.close(r));

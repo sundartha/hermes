@@ -79,7 +79,7 @@ await speicher.zustandNachladen();
 for (const id of [CALL_ID, LANGSAMER_ANRUF]) await speicher.attachActiveCall(id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");
-({ summarizeCall } = await import("../../src/claude.js"));
+({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 ({ LlmUnavailableError } = await import("../../src/llm/registry.ts"));
 
 after(async () => {
