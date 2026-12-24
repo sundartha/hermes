@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { LINK_ZEILE, gehtEin, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, starteHermesMitMail, warteAufMail } from "./widerruf-hilfen.js";
-import { liesHtml } from "../helpers/mail-html.js";
+import { gehtEin, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, starteHermesMitMail, warteAufMail } from "./widerruf-hilfen.js";
+import { bilder, liesHtml, ohneKopfdaten, sichtbareZeilen, stilAngaben, woerter } from "../helpers/mail-html.js";
 
 const ZEITGRENZE = { timeout: 30_000 };
 const HTTP_OK = 200;
-const OEFFENTLICHE_ADRESSE = "https://widerruf.example";
+const BUESTE = "https://sundartha.com/mail/bueste-marcus.png";
 
 let hermes;
 before(async () => {
-  hermes = await starteHermesMitMail({ env: { PUBLIC_URL: OEFFENTLICHE_ADRESSE } });
+  hermes = await starteHermesMitMail();
 });
 after(() => hermes?.beenden());
 
@@ -22,6 +22,10 @@ async function bestaetigungFuer(t, abweichend) {
 const SPRACHEN = [
   {
     sprache: "de",
+    vorschau: "Wir haben deinen Widerruf erhalten.",
+    ueberschrift: "Dein Widerruf ist da.",
+    anrede: "Hallo,",
+    impressum: "https://sundartha.com/impressum",
     satz: "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.",
     knopf: "Widerruf rückgängig machen",
     eingang: "23.12.2026, 15:10 Uhr (deutsche Zeit)",
@@ -31,6 +35,10 @@ const SPRACHEN = [
   },
   {
     sprache: "en",
+    vorschau: "We have received your withdrawal.",
+    ueberschrift: "We got your withdrawal.",
+    anrede: "Hello,",
+    impressum: "https://sundartha.com/legal/imprint",
     satz: "You did not send this? Then undo the withdrawal here.",
     knopf: "Undo withdrawal",
     eingang: "23 Dec 2026, 15:10 (German time)",
@@ -40,12 +48,9 @@ const SPRACHEN = [
   },
 ];
 
-const eigenschaftAus = (angabe) => {
-  const [name] = angabe.split(":", 1);
-  return name.trim().toLowerCase();
-};
+const hatEigenschaft = (stil, gesucht) => stilAngaben(stil).some(([name]) => name === gesucht || name.startsWith(`${gesucht}-`));
 
-for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRACHEN) {
+for (const { sprache, vorschau, ueberschrift, anrede, impressum, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRACHEN) {
   test(`Die HTML-Fassung der Eingangsbestätigung (${sprache}) zeigt unter dem Satz „nicht abgeschickt?“ den Knopf „${knopf}“`, ZEITGRENZE, async (t) => {
     const { bestaetigung } = await bestaetigungFuer(t, { email: `knopf-${sprache}@html.example`, sprache });
 
@@ -58,7 +63,7 @@ for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRAC
   test(`Wer nur die HTML-Fassung (${sprache}) sieht, bekommt dieselben Angaben wie in der Textfassung, und sie bestätigt nur den Eingang`, ZEITGRENZE, async (t) => {
     const { name, vertrag, email, bestaetigung } = await bestaetigungFuer(t, { email: `angaben-${sprache}@html.example`, sprache });
 
-    const { zeilen } = liesHtml(bestaetigung);
+    const { zeilen, links } = liesHtml(bestaetigung);
     const gelesen = zeilen.join("\n");
     for (const inhalt of [name, vertrag, email]) {
       const eigene = zeilen.filter((zeile) => zeile.includes(inhalt));
@@ -69,7 +74,7 @@ for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRAC
     for (const inhalt of [eingang, "kontakt@sundartha.com"]) assert.ok(gelesen.includes(inhalt), `„${inhalt}“ fehlt:\n${gelesen}`);
     assert.match(gelesen, erklaerung, "der Widerrufssatz fehlt");
     assert.match(gelesen, frist, "die Rückzahlungsfrist von 14 Tagen fehlt");
-    assert.ok(bestaetigung.html.includes(`${OEFFENTLICHE_ADRESSE}/impressum`), `die Anbieterangaben fehlen:\n${bestaetigung.html}`);
+    assert.ok(links.some(({ ziel }) => ziel === impressum), `die Anbieterangaben fehlen:\n${bestaetigung.html}`);
     assert.doesNotMatch(gelesen, zuViel, "die Mail bestätigt nur den Eingang");
   });
 
@@ -82,19 +87,30 @@ for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRAC
   test(`Der Knopf „${knopf}“ in der HTML-Fassung (${sprache}) sieht wie ein Knopf aus, auch wenn das Mailprogramm <style> entfernt`, ZEITGRENZE, async (t) => {
     const { bestaetigung } = await bestaetigungFuer(t, { email: `knopfstil-${sprache}@html.example`, sprache });
 
-    const [{ stil }] = liesHtml(bestaetigung).links.filter((link) => link.beschriftung === knopf);
-    const eigenschaften = stil.split(";").map(eigenschaftAus);
-    for (const noetig of ["background", "padding"]) {
-      assert.ok(eigenschaften.some((name) => name === noetig || name.startsWith(`${noetig}-`)), `der Knopf hat kein Inline-${noetig}, er ist nur ein nackter Link: style="${stil}"`);
-    }
+    const [{ stil, zellenStil }] = liesHtml(bestaetigung).links.filter((link) => link.beschriftung === knopf);
+    assert.ok(hatEigenschaft(stil, "padding"), `der Knopf hat keinen Inline-Innenabstand, er ist nur ein nackter Link: style="${stil}"`);
+    const farbig = [stil, zellenStil].some((einer) => hatEigenschaft(einer, "background"));
+    assert.ok(farbig, `weder der Knopf noch die Zelle direkt darum hat inline einen Hintergrund: style="${stil}", Zelle: style="${zellenStil}"`);
   });
 
-  test(`Die HTML-Fassung (${sprache}) zeigt genau die Zeilen der Textfassung, nur mit dem Knopf statt der Adresse, und nichts dazu`, ZEITGRENZE, async (t) => {
+  test(`Die HTML-Fassung (${sprache}) zeigt unter dem Kopf jede Angabe der Textfassung, in derselben Reihenfolge und ohne Zusatz`, ZEITGRENZE, async (t) => {
     const { bestaetigung } = await bestaetigungFuer(t, { email: `zeilen-${sprache}@html.example`, sprache });
 
-    const textZeilen = bestaetigung.text.split("\n").map((zeile) => zeile.trim());
-    const ausText = textZeilen.filter(Boolean).map((zeile) => (LINK_ZEILE.test(zeile) ? knopf : zeile));
-    assert.deepEqual(liesHtml(bestaetigung).zeilen, ausText, "HTML- und Textfassung zeigen verschiedene Zeilen");
+    const ausText = woerter(bestaetigung.text);
+    const ausHtml = woerter(sichtbareZeilen(bestaetigung).join("\n"));
+    assert.deepEqual(ausHtml.slice(-ausText.length), ausText, "HTML- und Textfassung zeigen verschiedene Angaben");
+  });
+
+  test(`Die Eingangsbestätigung (${sprache}) sieht aus wie unsere anderen Kundenmails: Vorschausatz, Büste und Überschrift, darunter gleich die Anrede ohne Schild mit Witz`, ZEITGRENZE, async (t) => {
+    const { bestaetigung } = await bestaetigungFuer(t, { email: `gestaltung-${sprache}@html.example`, sprache });
+
+    assert.equal(liesHtml({ html: ohneKopfdaten(bestaetigung.html) }).zeilen[0], vorschau, "im Posteingang erscheint hinter dem Betreff der Vorschausatz");
+    const zeilen = sichtbareZeilen(bestaetigung);
+    const ab = zeilen.indexOf(ueberschrift);
+    assert.deepEqual(zeilen.slice(ab, ab + 2), [ueberschrift, anrede], "unter der Überschrift folgt gleich die Anrede");
+    const gefunden = bilder(bestaetigung);
+    assert.ok(gefunden.some(({ adresse }) => adresse === BUESTE), `die Büste ${BUESTE} fehlt`);
+    for (const { adresse, alt } of gefunden) assert.equal(alt, "", `${adresse} ist Schmuck und braucht ein leeres alt`);
   });
 
   test(`HTML in Name und Vertrag erscheint in der Eingangsbestätigung (${sprache}) als Text, damit niemand fremde Links oder Bilder in unsere Mail setzt`, ZEITGRENZE, async (t) => {
@@ -109,6 +125,14 @@ for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRAC
     pruefeKnopf(bestaetigung, knopf);
   });
 }
+
+test("Was der Kunde eingetragen hat, steht Zeichen für Zeichen in der HTML-Fassung, auch „E-Mail“ mit normalem Bindestrich", ZEITGRENZE, async (t) => {
+  const eingaben = { name: "Erika E-Mail", vertrag: "Hermes Starter, bestellt per E-Mail", email: "E-Mail@kunde.example" };
+  const { bestaetigung } = await bestaetigungFuer(t, eingaben);
+
+  const gelesen = liesHtml(bestaetigung).zeilen.join("\n");
+  for (const eingabe of Object.values(eingaben)) assert.ok(gelesen.includes(eingabe), `„${eingabe}“ steht verändert in der Mail:\n${gelesen}`);
+});
 
 test("Die Mails an uns über Eingang und Rückgängigmachen gehen nur als Text raus", ZEITGRENZE, async (t) => {
   const { nummer, schluessel, meldung } = await gehtEin(hermes, t, { email: "nur-text@html.example" });

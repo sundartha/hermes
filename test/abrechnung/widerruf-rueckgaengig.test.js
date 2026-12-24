@@ -95,19 +95,20 @@ async function pruefeAnzahlMails(t, nummer, anzahl) {
 }
 
 const HINWEISE = [
-  { sprache: "de", satz: "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.", nichtAbgeschickt: /nicht abgeschickt/gi, zuViel: /\b(beendet|gekündigt|geprüft|wirksam)\b/i },
-  { sprache: "en", satz: "You did not send this? Then undo the withdrawal here.", nichtAbgeschickt: /did not send/gi, zuViel: /\b(ended|cancell?ed|terminated|verified|reviewed)\b/i },
+  { sprache: "de", satz: "Du hast das nicht abgeschickt? Dann mach den Widerruf hier rückgängig.", knopf: "Widerruf rückgängig machen", nichtAbgeschickt: /nicht abgeschickt/gi, zuViel: /\b(beendet|gekündigt|geprüft|wirksam)\b/i },
+  { sprache: "en", satz: "You did not send this? Then undo the withdrawal here.", knopf: "Undo withdrawal", nichtAbgeschickt: /did not send/gi, zuViel: /\b(ended|cancell?ed|terminated|verified|reviewed)\b/i },
 ];
 
-for (const { sprache, satz, nichtAbgeschickt, zuViel } of HINWEISE) {
-  test(`Die Eingangsbestätigung (${sprache}) bietet genau einen Weg zum Rückgängigmachen: den Satz und in der Zeile darunter den Link`, ZEITGRENZE, async (t) => {
+for (const { sprache, satz, knopf, nichtAbgeschickt, zuViel } of HINWEISE) {
+  test(`Die Eingangsbestätigung (${sprache}) bietet genau einen Weg zum Rückgängigmachen: den Satz und direkt darunter den beschrifteten Link`, ZEITGRENZE, async (t) => {
     const email = `hinweis-${sprache}@rueck.example`;
     const { schluessel } = await gehtEin(hermes, t, { email, sprache });
 
     const [{ text }] = hermes.mail.an(email);
-    const zeilen = text.split("\n");
+    const zeilen = text.split("\n").filter(Boolean);
     assert.ok(zeilen.includes(satz), `der Satz fehlt:\n${text}`);
-    assert.equal(zeilen[zeilen.indexOf(satz) + 1], `https://sundartha.com/widerruf/rueckgaengig#schluessel=${schluessel}`);
+    const ab = zeilen.indexOf(satz) + 1;
+    assert.deepEqual(zeilen.slice(ab, ab + 2), [`${knopf}:`, `https://sundartha.com/widerruf/rueckgaengig#schluessel=${schluessel}`]);
     assert.equal(text.match(nichtAbgeschickt).length, 1, `kein zweiter Weg für jemanden, der nichts abgeschickt hat:\n${text}`);
     assert.doesNotMatch(text, zuViel, "die Mail bestätigt nur den Eingang");
   });
