@@ -85,9 +85,8 @@ async function laufendesAbo({
   if (gekauft.length === 0) return ok(null);
   const stand = kundenzustandAus(gekauft, { tarifZuPreis: tarifZuPreis(config), kennungInKopie: null });
   if (stand.ergebnis === KUNDENZUSTAND.BEENDET) return ok(null);
-  const laeuft = stand.ergebnis === KUNDENZUSTAND.AKTIV || stand.ergebnis === KUNDENZUSTAND.ZAHLUNG_OFFEN;
   const { aboKennung } = stand;
-  if (!laeuft || !aboKennung) return fehler(ABO_NICHT_EINDEUTIG);
+  if (!aboKennung) return fehler(ABO_NICHT_EINDEUTIG);
   const abo = ABO_EINZELN.parse(await billing.retrieveSubscriptionDetails(aboKennung));
   return ok({ stand: { ...stand, aboKennung }, abo });
 }
