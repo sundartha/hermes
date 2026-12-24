@@ -77,7 +77,7 @@ const aboVon = (tenant) => `sub_${tenant}`;
 const beendet = (tenant) => [stripeAbo({ id: aboVon(tenant), status: "canceled" })];
 
 function anbieterAttrappe() {
-  const stand = { anfragen: [], stripe: new Map(), workos: new Map(), beimAboLesen: new Map(), beimWorkosLoeschen: new Map() };
+  const stand = { anfragen: [], stripe: new Map(), workos: new Map(), beimAboLesen: new Map(), nachErsterStripeAbfrage: new Map(), beimWorkosLoeschen: new Map() };
   stand.stripeFuer = (tenant, antwort) => stand.stripe.set(kundeVon(tenant), antwort);
   stand.stripeNormal = (tenant) => stand.stripe.delete(kundeVon(tenant));
   stand.workosAntwortet = (kennung, status) => stand.workos.set(kennung, status);
@@ -94,10 +94,8 @@ function anbieterAttrappe() {
     haken.delete(schluessel);
     if (arbeit) await arbeit();
   };
-  const stripeLesen = async (ziel) => {
-    const kunde = ziel.searchParams.get("customer");
-    const tenant = kunde?.replace(/^cus_/, "") ?? "";
-    const antwort = stand.stripe.get(kunde) ?? {};
+  const stripeAntwort = async (ziel, tenant) => {
+    const antwort = stand.stripe.get(kundeVon(tenant)) ?? {};
     if (ziel.pathname === "/v1/subscriptions") {
       await einmal(stand.beimAboLesen, tenant);
       if (antwort.abosStatus) return Response.json({ error: { message: "kaputt" } }, { status: antwort.abosStatus });
@@ -105,6 +103,12 @@ function anbieterAttrappe() {
     }
     if (antwort.sitzungenStatus) return Response.json({ error: { message: "kaputt" } }, { status: antwort.sitzungenStatus });
     return Response.json({ object: "list", data: antwort.sitzungen ?? [], has_more: false });
+  };
+  const stripeLesen = async (ziel) => {
+    const tenant = ziel.searchParams.get("customer")?.replace(/^cus_/, "") ?? "";
+    const antwort = await stripeAntwort(ziel, tenant);
+    await einmal(stand.nachErsterStripeAbfrage, tenant);
+    return antwort;
   };
   const wege = [
     { passt: (z, m) => m === "GET" && (z.pathname === "/v1/subscriptions" || z.pathname === "/v1/checkout/sessions"), antwort: stripeLesen },
@@ -414,6 +418,8 @@ test("K3: einen Tag vor Ablauf der 12 Monate bleibt alles erhalten, ein Mandant 
 const FALL = "t_fall";
 const FALL_SUB = `sub_login_${FALL}`;
 
+const OFFENE_BEZAHLSEITE = { id: "cs_offen", object: "checkout.session", status: "open" };
+
 const STRIPE_FAELLE = [
   { name: "Stripe antwortet beim Lesen der Abos mit 500", antwort: { abosStatus: HTTP_FEHLER } },
   { name: "Stripe antwortet beim Lesen offener Checkout-Sitzungen mit 500", antwort: { sitzungenStatus: HTTP_FEHLER } },
@@ -424,7 +430,7 @@ const STRIPE_FAELLE = [
     name: "Stripe liefert zwei laufende Abos (zwei_laufende)",
     antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "active" }), stripeAbo({ id: `${aboVon(FALL)}_zwei`, status: "active" })] },
   },
-  { name: "Stripe meldet eine offene Checkout-Sitzung", antwort: { sitzungen: [{ id: "cs_offen", object: "checkout.session", status: "open" }] } },
+  { name: "Stripe meldet eine offene Checkout-Sitzung", antwort: { sitzungen: [OFFENE_BEZAHLSEITE] } },
 ];
 
 for (const fall of STRIPE_FAELLE) {
@@ -453,6 +459,30 @@ for (const fall of STRIPE_FAELLE) {
     );
   });
 }
+
+test("Zahlt der Kunde auf einer offenen Bezahlseite, während der Löschlauf sein Konto bei Stripe prüft, bleiben Konto und WorkOS-Anmeldung; ein anderes abgelaufenes Konto wird im selben Lauf gelöscht", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+      await mandantAnlegen(db, KONTROLLE);
+    },
+    async (h) => {
+      h.anbieter.stripeFuer(FALL, { abos: beendet(FALL), sitzungen: [OFFENE_BEZAHLSEITE] });
+      let bezahlt = false;
+      h.anbieter.nachErsterStripeAbfrage.set(FALL, () => {
+        bezahlt = true;
+        h.anbieter.stripeFuer(FALL, { abos: [...beendet(FALL), stripeAbo({ id: `${aboVon(FALL)}_neu`, status: "active" })], sitzungen: [] });
+      });
+      const vorher = await h.bestand(FALL);
+
+      await h.lauf(STICHTAG);
+
+      assert.ok(bezahlt, "Testaufbau: der Kunde hat während des Laufs bezahlt");
+      await bleibtUnveraendert(h, { tenant: FALL, vorher, subs: [FALL_SUB] });
+      await h.geloescht(KONTROLLE);
+    },
+  );
+});
 
 const KONTO_FAELLE = [
   { name: "stripe_customer_id fehlt", anlage: { kunde: null } },
