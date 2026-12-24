@@ -22,8 +22,6 @@ async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = fa
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await db.query(SETZEN, [MANDANT, inDatenbank]);
-  const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active" });
   const spur = { audit: [], eingereiht: [] };
   const orchestrator = makeProvisioningOrchestrator({
     store,
@@ -39,7 +37,7 @@ async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = fa
     findNumber: () => null,
   });
   spur.ergebnis = await orchestrator.triggerTenantProvisioning(MANDANT);
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   spur.nummern = (await store.nummernbildVon(MANDANT)).numbers;
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   const { rows } = await db.query(LESEN, [MANDANT]);
