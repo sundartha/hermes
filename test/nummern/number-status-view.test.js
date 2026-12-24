@@ -4,15 +4,15 @@ import {
   makeDefaultState,
   registerTenant,
   requestNumber,
-  transitionNumber,
+  findNumber,
 } from "../../src/store/state-ops.js";
 import { numberStatusFor, activeNumberFor } from "../../src/store/views.ts";
 
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const TENANT = "t_user1";
 const aktivieren = (s, numberId, { e164, providerNumberId }) =>
-  Object.assign(transitionNumber(s, numberId, "active"), { e164, providerNumberId });
-const scheitern = (s, numberId) => transitionNumber(s, numberId, "failed");
+  Object.assign(findNumber(s, numberId), { status: "active", e164, providerNumberId });
+const scheitern = (s, numberId) => Object.assign(findNumber(s, numberId), { status: "failed" });
 const IN_EINRICHTUNG = "eine angeforderte Nummer wird sofort als provisioning angezeigt";
 
 function seedInEinrichtung(tenantId = TENANT) {

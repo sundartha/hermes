@@ -25,7 +25,6 @@ const MODULPFADE_AUF_STATE_OPS = [
 const START = ["src/boot.js", "src/server.js"];
 
 const DOPPELTE_NAMEN = [
-  "markNumberElInboundTrunkBelegt",
   "newId",
   "pendingConsult",
   "tenantActiveSubscriber",
