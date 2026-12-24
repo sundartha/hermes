@@ -508,14 +508,14 @@ test("expireCheckoutSession: Stripe lehnt ab -> wirft mit HTTP-Status, ohne Secr
   );
 });
 
-test("retrieveCheckoutSessionStatus: GET /v1/checkout/sessions/<id> mit Bearer", async () => {
+test("retrieveCheckoutSession: GET /v1/checkout/sessions/<id> mit Bearer", async () => {
   let captured;
   await withStripeStub(
     async (url, opts) => {
       captured = { url: new URL(url), opts };
       return okJson({ id: "cs_alt", object: "checkout.session", status: "complete" });
     },
-    () => stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+    () => stripeBilling.retrieveCheckoutSession("cs_alt"),
   );
   assert.equal(captured.url.pathname, "/v1/checkout/sessions/cs_alt");
   assert.equal(captured.opts.method ?? "GET", "GET");
@@ -523,12 +523,12 @@ test("retrieveCheckoutSessionStatus: GET /v1/checkout/sessions/<id> mit Bearer",
 });
 
 for (const status of ["open", "complete", "expired"]) {
-  test(`retrieveCheckoutSessionStatus: Stripe meldet status=${status} -> liefert "${status}"`, async () => {
+  test(`retrieveCheckoutSession: Stripe meldet status=${status} -> liefert "${status}"`, async () => {
     const gelesen = await withStripeStub(
       async () => okJson({ id: "cs_alt", object: "checkout.session", status }),
-      () => stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+      () => stripeBilling.retrieveCheckoutSession("cs_alt"),
     );
-    assert.equal(gelesen, status);
+    assert.equal(gelesen.status, status);
   });
 }
 
@@ -539,7 +539,7 @@ const UNBRAUCHBARE_SITZUNGEN = [
 ];
 
 for (const [fall, antwort] of UNBRAUCHBARE_SITZUNGEN) {
-  test(`retrieveCheckoutSessionStatus: ${fall} -> wirft statt einen Status zu raten (sonst entstünde neben einem offenen Fenster ein zweites)`, async () => {
+  test(`retrieveCheckoutSession: ${fall} -> wirft statt einen Status zu raten (sonst entstünde neben einem offenen Fenster ein zweites)`, async () => {
     let gefragt = false;
     await assert.rejects(
       withStripeStub(
@@ -547,17 +547,17 @@ for (const [fall, antwort] of UNBRAUCHBARE_SITZUNGEN) {
           gefragt = true;
           return antwort();
         },
-        () => stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+        () => stripeBilling.retrieveCheckoutSession("cs_alt"),
       ),
     );
     assert.equal(gefragt, true, "die Sitzung wurde bei Stripe gelesen und ihre Antwort verworfen");
   });
 }
 
-test("retrieveCheckoutSessionStatus: Stripe-Fehler -> wirft mit HTTP-Status, ohne Secret-Key", async () => {
+test("retrieveCheckoutSession: Stripe-Fehler -> wirft mit HTTP-Status, ohne Secret-Key", async () => {
   await assert.rejects(
     withStripeStub(async () => errJson(500, { error: { type: "api_error" } }), () =>
-      stripeBilling.retrieveCheckoutSessionStatus("cs_alt"),
+      stripeBilling.retrieveCheckoutSession("cs_alt"),
     ),
     (err) => {
       assert.match(err.message, /HTTP 500/);
