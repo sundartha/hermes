@@ -13,9 +13,9 @@ const HTTP_NOT_FOUND = 404;
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
 const VIOLATIONS = "__cspVerstoesse";
-const KEY_CODES = Object.freeze({ Tab: 9, ArrowLeft: 37 });
 
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -145,12 +145,6 @@ function pageTools(send, sessionId, { javaScript }) {
 }
 
 function inputTools(send, sessionId) {
-  async function press(key) {
-    const event = { key, code: key, windowsVirtualKeyCode: KEY_CODES[key] };
-    await send("Input.dispatchKeyEvent", { ...event, type: "keyDown" }, sessionId);
-    await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" }, sessionId);
-  }
-
   async function clickAt(left, top) {
     const event = { "x": left, "y": top, button: "left", clickCount: 1 };
     await send("Input.dispatchMouseEvent", { ...event, type: "mousePressed" }, sessionId);
@@ -164,7 +158,7 @@ function inputTools(send, sessionId) {
     return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
   }
 
-  return { press, clickAt, readAloud };
+  return { clickAt, readAloud };
 }
 
 export async function startBrowser(chrome, origin) {
