@@ -66,7 +66,6 @@ async function laufMitGehaltenemStrom({ store, chunks }) {
     config: fakeConfig(),
     ttsStore,
     store,
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
   });
   const { fetchImpl } = recordingStreamFetch({ restGate: restGate.promise, chunks });
   const originalFetch = globalThis.fetch;
@@ -108,7 +107,6 @@ test("Kein erstes Paket -> gar kein <Play>: Direktiven unveraendert, kein put", 
     config: fakeConfig(),
     ttsStore,
     store: zaehlenderStore(),
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
   });
   const directives = [say(SPOKEN_TEXT)];
   const { fetchImpl } = recordingStreamFetch({ chunks: [] });

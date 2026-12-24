@@ -216,12 +216,12 @@ test("sendBootstrapAlertSms: Body = prefix+detail, Empfaenger aus config, Bootst
     numbers: [BOOTSTRAP_SENDER],
     prefix: "[Hermes] Warnung: ",
     detail: "zeichen=800/1000",
-    logTag: "tts_quota_warning",
+    logTag: "betriebsmeldung",
   });
   assert.equal(meldungen.length, 1);
   assert.equal(meldungen[0].text, "[Hermes] Warnung: zeichen=800/1000");
   assert.equal(meldungen[0].status, "alert");
-  assert.match(meldungen[0].id, /^tts_quota_warning:/);
+  assert.match(meldungen[0].id, /^betriebsmeldung:/);
   assert.equal(smsCalls.length, 0, "keine SMS mehr");
 });
 
