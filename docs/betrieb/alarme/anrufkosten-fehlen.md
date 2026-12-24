@@ -21,8 +21,8 @@ Für mindestens einen beendeten Anruf steht keine Zeile in `anruf_kosten` oder k
 ## Beheben
 
 - `telnyx`, Grund `kein_minutenpreis`: den belegten Preis aus der Telnyx-Rechnung als Eintrag in `src/billing/telnyx-minutenpreise.ts` nachtragen; der nächste Lauf schreibt die Zeile, solange das Ende höchstens 72 Stunden zurückliegt. Keinen Preis raten.
-- `elevenlabs`: Status von ElevenLabs und die Antwort des Gesprächs prüfen; der nächste Lauf versucht es erneut.
-- `elevenlabs`, Grund `loeschen_gescheitert`: Status von ElevenLabs prüfen; jeder Lauf wiederholt das Löschen bis 72 Stunden nach Anrufende. Danach das Gespräch im ElevenLabs-Dashboard von Hand löschen.
+- `elevenlabs`: Status von ElevenLabs und die Antwort des Gesprächs prüfen; der nächste Lauf versucht es erneut. In Produktion sind fehlende Kosten nur etwa einen Tag lang nachholbar, nicht 72 Stunden: Dann hat die Aufbewahrung bei ElevenLabs (`retention_days` in der Agent-Datei) das Gespräch in der Regel schon gelöscht.
+- `elevenlabs`, Grund `loeschen_gescheitert`: Status von ElevenLabs prüfen; jeder Lauf wiederholt das Löschen bis 72 Stunden nach Anrufende. Danach das Gespräch, falls es dort noch liegt, im ElevenLabs-Dashboard von Hand löschen.
 - `speicher`: Datenbank und Verbindung prüfen.
 - `suche`: nichts nachzuholen; bei Häufung den Status von Exa prüfen.
 - `ki`, Grund `preis`: Modellpreis in `src/konfiguration/preise.ts` ergänzen.
