@@ -279,35 +279,6 @@
       "count": 2
     }
   },
-  "src/llm.js": {
-    "id-length": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/llm/adapters/anthropic.ts": {
-    "id-length": {
-      "count": 4
-    },
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/llm/adapters/deepseek.ts": {
-    "id-length": {
-      "count": 2
-    },
-    "no-param-reassign": {
-      "count": 3
-    }
-  },
-  "src/llm/transient-errors.ts": {
-    "no-magic-numbers": {
-      "count": 3
-    }
-  },
   "src/middleware.ts": {
     "id-length": {
       "count": 2
@@ -326,11 +297,6 @@
   },
   "src/precall-briefing.js": {
     "id-length": {
-      "count": 1
-    }
-  },
-  "src/research/adapters/exa-search.js": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },

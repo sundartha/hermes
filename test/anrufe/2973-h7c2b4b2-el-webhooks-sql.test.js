@@ -280,20 +280,20 @@ async function mitExaZaehler(lauf) {
   }
 }
 
-test("H7c2b4b2-9: auf Instanz B wird der dritte Lookup eines Anrufs von A abgelehnt, die Grenze von 2 gilt auch dort", async () => {
+test("H7c2b4b2-9 (#8549): auf Instanz B werden vier Lookups eines Anrufs von A alle beantwortet, es gibt keine Hoechstzahl", async () => {
   const { a, b } = await zweiInstanzen();
   await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
   await mitExaZaehler(async (anfragen) => {
     await mitServer(werkzeugRouter(b, []), async (url) => {
       const antworten = [];
-      for (let i = 0; i < 3; i++) {
-        const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abc"[i]}` });
+      for (let i = 0; i < 4; i++) {
+        const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abcd"[i]}` });
         assert.equal(antwort.status, HTTP_OK);
         antworten.push((await antwort.json()).status);
       }
-      assert.deepEqual(antworten, ["ok", "ok", "declined"]);
+      assert.deepEqual(antworten, ["ok", "ok", "ok", "ok"]);
     });
-    assert.equal(anfragen.length, 2);
+    assert.equal(anfragen.length, 4);
   });
 });
 
@@ -312,22 +312,22 @@ test("H7c2b4b2-10: Consult auf Instanz B findet den Anruf von A und läuft zu En
   assert.deepEqual(gefragt, [call.id]);
 });
 
-test("H7c2b4b2-11: wechseln die Lookups eines Anrufs zwischen Instanz B und A, wird der dritte abgelehnt und Exa genau 2-mal gerufen", async () => {
+test("H7c2b4b2-11 (#8549): wechseln die Lookups eines Anrufs zwischen Instanz B und A, werden alle vier beantwortet und Exa genau 4-mal gerufen", async () => {
   const { a, b } = await zweiInstanzen();
   await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
   await mitExaZaehler(async (anfragen) => {
     await mitServer(werkzeugRouter(b, []), async (urlB) => {
       await mitServer(werkzeugRouter(a, []), async (urlA) => {
         const antworten = [];
-        for (const [i, url] of [urlB, urlB, urlA].entries()) {
-          const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abc"[i]}` });
+        for (const [i, url] of [urlB, urlB, urlA, urlB].entries()) {
+          const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abcd"[i]}` });
           assert.equal(antwort.status, HTTP_OK);
           antworten.push((await antwort.json()).status);
         }
-        assert.deepEqual(antworten, ["ok", "ok", "declined"]);
+        assert.deepEqual(antworten, ["ok", "ok", "ok", "ok"]);
       });
     });
-    assert.equal(anfragen.length, 2);
+    assert.equal(anfragen.length, 4);
   });
 });
 
@@ -474,25 +474,6 @@ test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten mit laufendem Anruf f
   await b.init();
   await assert.rejects(b.aktiveAnrufeAlle(), { message: "mandanten-abfrage-kaputt" });
   assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "mandanten-abfrage-kaputt"]]);
-});
-
-test("H7c2b4b2-18: der dritte Lookup eines Anrufs wird mit genau einer Logzeile grund=kontingent und Anruf abgelehnt", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { a, b } = await zweiInstanzen();
-  const call = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  await mitExaZaehler(async () => {
-    await mitServer(werkzeugRouter(b, []), async (urlB) => {
-      await mitServer(werkzeugRouter(a, []), async (urlA) => {
-        for (const [i, url] of [urlB, urlB, urlA].entries())
-          await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abc"[i]}` });
-      });
-    });
-  });
-  assert.deepEqual(
-    protokoll.filter((zeile) => zeile.includes("grund=kontingent")),
-    [`[el-lookup] abgelehnt grund=kontingent call=${call.id}`],
-  );
 });
 
 function initRouterMitMarke(store) {

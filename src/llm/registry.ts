@@ -21,15 +21,13 @@ const ADAPTERS = Object.freeze({
   }),
 });
 
-const ADAPTER_BY_PROVIDER = new Map(Object.entries(ADAPTERS));
-
 function adapterEntry(provider: string) {
-  const entry = ADAPTER_BY_PROVIDER.get(provider);
-  if (!entry)
+  const known = LLM_PROVIDER_VALUES.find((value) => value === provider);
+  if (!known)
     throw new Error(
       `LLM_PROVIDER '${provider}' nicht unterstuetzt (gueltig: ${LLM_PROVIDER_VALUES.join("|")})`,
     );
-  return entry;
+  return ADAPTERS[known];
 }
 
 export function createLlmProvider(options: AdapterOptionen = {}): AnthropicProvider | DeepseekProvider {

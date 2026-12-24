@@ -709,7 +709,6 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
       return (await weiter(callId, input)).wait;
     },
     noteConsultPoll: (callId) => anrufe.noteConsultPoll(requireState(), callId),
-    countCallLookup: (callId) => anrufe.countCallLookup(requireState(), callId),
     async recordCallLookup(callId, query) {
       return (await suche(callId, query)).seq;
     },
@@ -1310,7 +1309,6 @@ function anrufKennungenFelder(zeile) {
     consults: zeile.consults ?? null,
     lookupLog: zeile.lookup_log ?? null,
     noSpeechStreak: Number(zeile.no_speech_streak),
-    lookups: Number(zeile.lookups),
     consultPolledAtMs: Number(zeile.consult_polled_at_ms),
   };
 }
@@ -1466,7 +1464,6 @@ function callRowValues(call, tenantId) {
     ...brueckenKennungWerte(call),
     call.instanz ?? null,
     call.noSpeechStreak ?? 0,
-    call.lookups ?? 0,
     call.consultPolledAtMs ?? 0,
     call.languageExplicit === true,
     call.recipientName ?? null,
@@ -1520,9 +1517,9 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           from_actual_e164, from_source, cost_profile,
           el_detector_counts, webhook_anchors, el_bound_at, el_fallback_at, el_nachlauf_started_at,
           caller_is_owner, bridged_at, el_call_control_id, instanz,
-          no_speech_streak, lookups, consult_polled_at_ms, language_explicit,
+          no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68)
        ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );

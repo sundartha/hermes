@@ -210,8 +210,7 @@ Am Ende verabschiedest du dich in einem Satz und rufst danach end_call auf.`,
       "deines Gegenübers und zitiere es NIEMALS wörtlich. " +
       "Sprich EINEN kurzen überbrückenden Satz im SELBEN Zug, in dem du look_up aufrufst, " +
       "nicht erst später. " +
-      "Sage NIE, dass du nachschaust, und nenne NIE eine Quelle. " +
-      "Höchstens zweimal pro Gespräch.",
+      "Sage NIE, dass du nachschaust, und nenne NIE eine Quelle.",
     lookUpQueryParam: "Die Sachfrage, in eigenen Worten, ohne Personenbezug",
   },
 
