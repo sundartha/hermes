@@ -2,6 +2,8 @@ import crypto from "crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { tenantIdForSubject, TENANT_STATUS } from "../begriffe/mandant.ts";
+import { isKnownPlanSlug } from "../begriffe/plans.ts";
+import { seitenSprache } from "../billing/eingang.ts";
 import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
@@ -21,6 +23,16 @@ const RETRY_PARAM = "retry";
 const STATE_RETRY_MARKER = "~retry";
 const markRetryState = (token) => token + STATE_RETRY_MARKER;
 const isRetryState = (state) => String(state ?? "").endsWith(STATE_RETRY_MARKER);
+const STATE_WAHL_TRENNER = "~";
+const tarifWahl = (planSlug, sprache) =>
+  isKnownPlanSlug(planSlug) ? { planSlug, sprache: seitenSprache(sprache) } : null;
+const stateMitWahl = (token, wahl) =>
+  wahl ? `${token}${STATE_WAHL_TRENNER}${wahl.planSlug}.${wahl.sprache}` : token;
+function wahlImState(state) {
+  const [, angabe = ""] = String(state).split(STATE_WAHL_TRENNER);
+  const [planSlug, sprache] = angabe.split(".");
+  return tarifWahl(planSlug, sprache);
+}
 const SESSION_EXPIRED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Session expired</title></head><body>
 <h1>Session expired</h1>
@@ -115,6 +127,8 @@ export function makeWebAuthRoutes(deps) {
   const { secret, redirectUri, ttlSeconds, oidc, accounts, sessions, audit } = deps;
   const postLoginPath = deps.postLoginPath || "/";
   const postLogoutUrl = deps.postLogoutUrl;
+  const bezahlPfad = deps.bezahlPfad;
+  const zielNachAnmeldung = (wahl) => (wahl && bezahlPfad ? bezahlPfad(wahl) : postLoginPath);
   const ensureTenant = deps.ensureTenant || (async () => {});
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
@@ -135,7 +149,8 @@ export function makeWebAuthRoutes(deps) {
   router.get(LOGIN_ROUTE, begrenzer, async (req, res) => {
     const { verifier, challenge } = makePkce();
     const stateToken = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
-    const state = req.query[RETRY_PARAM] === "1" ? markRetryState(stateToken) : stateToken;
+    const gewaehlt = stateMitWahl(stateToken, tarifWahl(req.query.plan, req.query.sprache));
+    const state = req.query[RETRY_PARAM] === "1" ? markRetryState(gewaehlt) : gewaehlt;
     const nonce = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
     setCookies(res, [
       ["pkce_verifier", signValue(verifier, secret), loginCookieTtlSeconds],
@@ -183,7 +198,7 @@ export function makeWebAuthRoutes(deps) {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
 
       await audit.record({ actorSub: claims.sub, tenantId, action: "login" });
-      res.redirect(HTTP_FOUND, postLoginPath);
+      res.redirect(HTTP_FOUND, zielNachAnmeldung(wahlImState(stateFromCookie)));
     } catch {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_UNAUTHORIZED).send(ERROR_LOGIN_FAILED);

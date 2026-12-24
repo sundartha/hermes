@@ -14,6 +14,12 @@ export const CHECKOUT_RETURN = Object.freeze({
   SUB_FAILED: `${APP_PATH}?sub=failed`,
 });
 
+export const CHECKOUT_ROUTE = "/api/self-service/billing/checkout";
+
+export function checkoutPath({ planSlug, sprache }) {
+  return `${CHECKOUT_ROUTE}?${new URLSearchParams({ plan: planSlug, sprache })}`;
+}
+
 export function subscriptionReturnPath(result) {
   const succeeded = result.ok || result.reason === "already_subscribed";
   return succeeded ? CHECKOUT_RETURN.SUB_OK : CHECKOUT_RETURN.SUB_FAILED;
