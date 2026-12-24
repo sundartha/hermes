@@ -5,7 +5,8 @@
 .f-withdraw {
   flex-basis: 100%;
   width: 100%;
-  order: 12;
+  /* 14 = Zeilenumbruch nach der Linkreihe (site.css, home.css); 12/13 teilen die Reihe. */
+  order: 14;
   display: flex;
   justify-content: center;
   margin: 10px 0;
@@ -42,9 +43,6 @@
 
 @media (max-width: 760px) {
   .foot .f-withdraw {
-    order: 12;
-    flex-basis: 100%;
-    width: 100%;
     min-height: 44px;
   }
   .foot .f-withdraw a {
