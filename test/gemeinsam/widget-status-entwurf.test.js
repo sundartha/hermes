@@ -108,11 +108,16 @@ test("widget-status-entwurf K2: Füllung und Kreis stehen beim Wert, auf 100 % b
   assert.ok(!STATUS.includes("innerHTML"));
 });
 
-test("widget-status-entwurf K2: darunter stehen Inhaber, Nummer, Anrufe, Berechtigungen in dieser Reihenfolge auf Glas", () => {
+test("widget-status-entwurf K2: darunter stehen Inhaber, Nummer, Anrufe, Berechtigungen in dieser Reihenfolge auf Glas, mit 96 px breiter Etikettspalte", () => {
   const felder = [...STATUS.matchAll(/<dd data-mcp="(\w+)">/g)].map((m) => m[1]);
   assert.deepEqual(felder, ["owner", "number", "callsThisMonth", "permissions"]);
   assert.match(STATUS, /<dl class="sheet angaben">/);
-  assert.match(regel(stil(STATUS), ".angaben"), /--spalte:132px/);
+  assert.match(regel(stil(STATUS), ".angaben"), /--spalte:96px/, "die Etikettspalte der Angaben ist 96 px breit, damit eine gegliederte Nummer bei 320 px in eine Zeile passt");
+  assert.equal(
+    (stil(STATUS).replace(/\s+/g, "").match(/--spalte:/g) || []).length,
+    1,
+    "die Etikettspalte wird nur an .angaben gesetzt, keine zweite Regel überdeckt den Wert",
+  );
   assert.match(STATUS, /<div class="zeile rise d1"><dt data-i18n="Owner">Owner<\/dt>/);
   assert.match(regel(stil(STATUS), ".sheet"), /border-radius:24px.*backdrop-filter:blur\(26px\)saturate\(1\.5\)/);
 });
