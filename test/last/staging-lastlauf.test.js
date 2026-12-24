@@ -286,6 +286,29 @@ for (const [name, abweichung] of ABWEICHENDE_ANTEILE) {
   });
 }
 
+const UMGEBUNG_MIT_METRIK = Object.freeze({ ...UMGEBUNG, STAGING_METRIK_URL: "https://metriken.example.invalid", STAGING_METRIK_TOKEN: "metrik-token-nur-im-test" });
+const ERFUNDENE_FEHLER = [
+  ["ohne Angabe der Art", undefined, "2 Prozent", 2],
+  ["kurz", "kurz", "2 Prozent", 2],
+  ["last", "last", "2 Prozent", 2],
+  ["spitze", "spitze", "2 Prozent", 2],
+  ["dauer", "dauer", "2 Prozent", 2],
+  ["stress", "stress", "2 Prozent", 2],
+  ["kurz", "kurz", "nur 0,1 Prozent", 0.1],
+  ["kurz", "kurz", "gar nicht", undefined],
+  ["kurz", "kurz", "als null", null],
+  ["kurz", "kurz", "als Text 0", "0"],
+];
+
+for (const [name, art, meldung, fehlerquote] of ERFUNDENE_FEHLER) {
+  test(`Lastlauf ${name}: meldet der Ersatz seine Fehlerquote ${meldung}, bricht der Lauf vor k6 mit ersatz_fehlerquote ab, damit kein erfundener Fehler im Ergebnis steht`, async () => {
+    const ersatzAntwort = () => new Response(JSON.stringify(ersatzKoerper({ fehlerquote })), { status: HTTP_OK });
+    const { stand, optionen } = aufbau({ ersatzAntwort });
+    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, umgebung: { ...UMGEBUNG_MIT_METRIK, ART: art } }), /Staging-Lastlauf abgebrochen: ersatz_fehlerquote/);
+    assert.deepEqual(stand.k6, [], "ohne Fehlerquote 0 startet k6 nicht");
+  });
+}
+
 const CPU_TAKT_MS = 10_000;
 const HALBER_TAKT_MS = 5000;
 const NACHLAUF_MS = 60_000;
