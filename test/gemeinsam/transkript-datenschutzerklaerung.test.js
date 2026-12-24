@@ -74,3 +74,79 @@ for (const [sprache, t] of Object.entries(RECHTSTEXTE)) {
     assert.deepEqual(treffer, []);
   });
 }
+
+const BEIM_ANBIETER = Object.freeze({
+  de: {
+    ...RECHTSTEXTE.de,
+    anbieter: /Anbieter der Gesprächs-Plattform/,
+    loeschen: /lösch/i,
+    wenigeMinuten: /wenige\w* Minuten/i,
+    inDerRegel: /in der Regel|normalerweise|üblicherweise/i,
+    kosten: /Kosten/,
+    einTag: /\b(ein(en|em|es)?|1) Tag(es)?\b/i,
+    aeltere: /Umstellung|älter|früher/i,
+    nochDort: /\bnoch\b/i,
+    anfrage: /Anfrage/,
+    alterStand: /unbegrenzt|Wert -1|keine automatische Löschung|automatische Löschung findet[^.;]*nicht statt|nicht automatisch gelöscht/i,
+    messungAufbewahrung: /(Aufbewahrung|Speicherdauer)[^.;]*20\. September|20\. September[^.;]*(Aufbewahrung|Speicherdauer)/,
+  },
+  en: {
+    ...RECHTSTEXTE.en,
+    anbieter: /provider of the conversation platform/,
+    loeschen: /delet/i,
+    wenigeMinuten: /(a )?few minutes/i,
+    inDerRegel: /usually|generally|normally|typically|as a rule/i,
+    kosten: /\bcosts?\b/i,
+    einTag: /\b(one|1|a)[ -]day\b/i,
+    aeltere: /change|switch|older|earlier/i,
+    nochDort: /\bstill\b|\bremain/i,
+    anfrage: /request/i,
+    alterStand: /unlimited|value -1|no automatic deletion|not (currently )?(automatically )?deleted? (them )?automatically/i,
+    messungAufbewahrung: /retention[^.;]*20 September|20 September[^.;]*retention/i,
+  },
+});
+
+const SATZENDE = /(?<!\b\d{1,2})\.\s/;
+const saetze = (text) => text.split(SATZENDE).map((satz) => satz.trim()).filter(Boolean);
+
+function anbieterTeil(t) {
+  const text = abschnitt(t.doc, t.speicherdauer);
+  const start = text.search(t.anbieter);
+  assert.ok(start >= 0, `"${t.speicherdauer}" nennt den Anbieter der Gespraechs-Plattform nicht: ${text}`);
+  return text.slice(start);
+}
+
+for (const [sprache, t] of Object.entries(BEIM_ANBIETER)) {
+  test(`#8556 (${sprache}): Speicherdauer sagt, dass Hermes das Gespraech beim Anbieter der Gespraechs-Plattform nach dem Lesen der Kosten loescht, in der Regel wenige Minuten nach dem Ende`, () => {
+    const teil = anbieterTeil(t);
+    const loeschSatz = saetze(teil).find((satz) => t.loeschen.test(satz) && t.wenigeMinuten.test(satz));
+    assert.ok(loeschSatz, `kein Satz sagt, dass das Gespraech beim Anbieter wenige Minuten nach dem Ende geloescht wird: ${teil}`);
+    assert.match(loeschSatz, t.inDerRegel, "die Frist gilt nur in der Regel, ein gescheitertes Loeschen wird spaeter wiederholt");
+    assert.match(teil, t.kosten, "es fehlt, dass erst nach dem Lesen der Kosten geloescht wird");
+  });
+
+  test(`#8556 (${sprache}): Speicherdauer nennt die Aufbewahrung von einem Tag beim Anbieter der Gespraechs-Plattform`, () => {
+    assert.match(anbieterTeil(t), t.einTag);
+  });
+
+  test(`#8556 (${sprache}): Speicherdauer sagt, dass aeltere Gespraeche beim Anbieter noch liegen koennen und auf Anfrage geloescht werden`, () => {
+    const teil = anbieterTeil(t);
+    assert.ok(saetze(teil).some((satz) => t.aeltere.test(satz) && t.nochDort.test(satz)), `kein Satz sagt, dass Gespraeche von vor der Umstellung dort noch liegen koennen: ${teil}`);
+    assert.ok(saetze(teil).some((satz) => t.anfrage.test(satz) && t.loeschen.test(satz)), `kein Satz sagt, dass sie auf Anfrage geloescht werden: ${teil}`);
+  });
+
+  test(`#8556 (${sprache}): "${t.rechte}" nennt das Loeschen von Hand beim Anbieter nur fuer aeltere Gespraeche, sonst widerspricht es der Speicherdauer`, () => {
+    const anbieterSaetze = saetze(abschnitt(t.doc, t.rechte)).filter((satz) => t.anbieter.test(satz));
+    assert.ok(anbieterSaetze.length > 0, "der Weg zum Loeschen aelterer Gespraeche beim Anbieter fehlt");
+    const ohneEinschraenkung = anbieterSaetze.filter((satz) => !t.aeltere.test(satz) && !t.nochDort.test(satz));
+    assert.deepEqual(ohneEinschraenkung, [], "der Satz klingt, als wuerden alle Gespraeche beim Anbieter nur von Hand geloescht");
+  });
+
+  test(`#8556 (${sprache}): die Datenschutzerklaerung nennt die Aufbewahrung beim Anbieter nicht mehr als unbegrenzt, ohne Loeschung oder am 20. September gemessen`, () => {
+    const abschnitte = t.doc.sections.map((section) => section.text);
+    const text = [t.doc.note ?? "", ...abschnitte].join("\n");
+    const alt = saetze(text).filter((satz) => t.alterStand.test(satz) && !t.aeltere.test(satz));
+    assert.deepEqual(alt, [], "alter Stand steht noch als heutiger Stand im Text");
+    assert.doesNotMatch(text, t.messungAufbewahrung, "die Messung vom 20. September gilt nur noch fuer den Audio-Mitschnitt");
+  });
+}
