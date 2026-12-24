@@ -14,7 +14,7 @@ async function pruefeUndMelde({ art, info, pruefen, log, logError }) {
   } catch (err) {
     logError(
       `[mail] ${art} konfiguriert (${info}) - Verbindung/Anmeldung fehlgeschlagen ` +
-        `(code=${err?.code ?? "?"}, name=${err?.name ?? "?"})`,
+        `(code=${err.code ?? "?"}, name=${err.name})`,
     );
   }
 }
