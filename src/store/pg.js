@@ -245,6 +245,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden(kontext),
     kundenmailVormerken: makeKundenmailAblage(runner).vormerken,
+    kundenmailFreigeben: makeKundenmailAblage(runner).freigeben,
     ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
@@ -849,19 +850,6 @@ function aboAbrechnungMethoden({ requireState, mandant }) {
   };
 }
 
-function inKopieUebertragen(requireState, tenantId, felder) {
-  try {
-    const tenant = ops.findTenant(requireState(), tenantId);
-    if (!tenant) return;
-    for (const [feld, wert] of Object.entries(felder)) {
-      if (wert === null) Reflect.deleteProperty(tenant, feld);
-      else tenant[feld] = wert;
-    }
-  } catch (err) {
-    console.error("[pg] kunde in kopie uebertragen fehlgeschlagen:", err.message);
-  }
-}
-
 const macheIdentitaetSetzen = (kunde) => async (tenantId, identitaet) => {
   await kunde.identitaetSetzenFallsLeer(tenantId, identitaet);
 };
@@ -875,11 +863,8 @@ async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant
 }
 
 function mandantEinstellungenMethoden(kontext) {
-  const { requireState, posteingang, mandant, kunde } = kontext;
+  const { requireState, posteingang, kunde } = kontext;
   return {
-    stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
-    kundeAlsGeschrieben: (tenantId, felder) => inKopieUebertragen(requireState, tenantId, felder),
-
     kunde: (tenantId) => kunde.lesen(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 

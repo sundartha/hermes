@@ -18,12 +18,12 @@ const vergibt = (zustand) => {
 };
 const ablehnung = (grund) => () => ({ ok: false, fehler: grund });
 
-async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provisioningEnabled = false, maxNumbers = 5 } = {}) {
+async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = false, maxNumbers = 5 } = {}) {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await db.query(SETZEN, [MANDANT, inDatenbank]);
   const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active", numberProvisionSkipReason: imSpeicher });
+  zustand.tenants.push({ id: MANDANT, status: "active" });
   const spur = { audit: [], eingereiht: [] };
   const orchestrator = makeProvisioningOrchestrator({
     store,
@@ -56,7 +56,7 @@ test("Ist die Plattformgrenze erreicht, nennt die Antwort den Grund und der Verm
 });
 
 test("Lehnt die Vergabe einen Mandanten ohne Abo ab, wird nichts gespeichert und nichts gekauft", async () => {
-  const spur = await ausloesen(ablehnung("tenant_inactive"), { imSpeicher: "tenant_inactive", inDatenbank: null });
+  const spur = await ausloesen(ablehnung("tenant_inactive"));
 
   assert.deepEqual(spur.ergebnis, { ok: false, fehler: "tenant_inactive" });
   assert.equal(spur.vermerk, null);
@@ -82,7 +82,7 @@ test("Ein haengender Auftrag wird mit seiner Nummer erneut eingereiht", async ()
 });
 
 test("Eine neue Anfrage ohne Kauffreigabe speichert den geraeumten Vermerk und wird als Probelauf gemeldet", async () => {
-  const spur = await ausloesen(vergibt, { imSpeicher: null, inDatenbank: "global_cap" });
+  const spur = await ausloesen(vergibt, { inDatenbank: "global_cap" });
 
   assert.deepEqual(spur.ergebnis, { ok: true, wert: { reason: "dry_run", numberId: NUMMER } });
   assert.equal(spur.vermerk, null);
