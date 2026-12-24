@@ -1,4 +1,4 @@
-import { WIDERRUF_URL } from "./routes.js";
+import { WIDERRUF_UNDO_URL, WIDERRUF_URL } from "./routes.js";
 
 export const WIDERRUF_LABEL = Object.freeze({ de: "Vertrag widerrufen", en: "Withdraw from contract" });
 export const WIDERRUF_SUBMIT_LABEL = Object.freeze({ de: "Widerruf bestätigen", en: "Confirm withdrawal" });
@@ -10,6 +10,7 @@ const REJECTION_ADVICE = Object.freeze({
   429: "widerrufTryLater",
   503: "widerrufTryLater",
 });
+const UNDO_OUTCOMES = Object.freeze({ 200: "undone", 400: "invalid", 404: "invalid", 409: "ended" });
 
 async function postForm(url, fields) {
   const abort = new AbortController();
@@ -33,4 +34,9 @@ export async function sendWiderruf(fields) {
   }
   const advice = REJECTION_ADVICE[status];
   return advice ? { kind: "rejected", advice } : { kind: "unclear" };
+}
+
+export async function sendWiderrufUndo(schluessel) {
+  const { status } = await postForm(WIDERRUF_UNDO_URL, { schluessel });
+  return UNDO_OUTCOMES[status] ?? "unavailable";
 }

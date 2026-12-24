@@ -5,7 +5,7 @@ interface Billing {
   createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string }>;
   listOpenCheckoutSessions: (customerId: string) => Promise<{ id: string }[]>;
   expireCheckoutSession: (sessionId: string) => Promise<unknown>;
-  retrieveCheckoutSessionStatus: (sessionId: string) => Promise<string>;
+  retrieveCheckoutSession: (sessionId: string) => Promise<{ status: string }>;
 }
 
 const BEZAHLT = Symbol("bezahlt");
@@ -15,7 +15,7 @@ async function machUngueltig(billing: Billing, sessionId: string): Promise<"beza
     await billing.expireCheckoutSession(sessionId);
     return "ungueltig";
   } catch (fehler) {
-    const status = await billing.retrieveCheckoutSessionStatus(sessionId).catch(() => null);
+    const status = (await billing.retrieveCheckoutSession(sessionId).catch(() => null))?.status;
     if (status === "complete") return "bezahlt";
     if (status === "expired") return "ungueltig";
     throw fehler;

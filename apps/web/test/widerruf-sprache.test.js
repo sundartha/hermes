@@ -1,12 +1,14 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  chooseLanguage,
   fieldsOf,
   fill,
   hangUp,
   isLocked,
   isShown,
   json,
+  languageButtons,
   neverAnswer,
   openPage,
   sendButton,
@@ -94,26 +96,6 @@ async function withPage(options, run, path = PAGE) {
   } finally {
     await page.window.happyDOM.close();
   }
-}
-
-function languageButtons({ window, document }) {
-  return [...document.querySelectorAll("footer button")].filter(
-    (button) => isShown(window, button) && /^(DE|EN)$/.test(button.textContent.trim()),
-  );
-}
-
-function forgetStylesHappyDomCachedForOldLanguage(document) {
-  for (const element of document.querySelectorAll("body *")) {
-    element.setAttribute("data-touched", "");
-    element.removeAttribute("data-touched");
-  }
-}
-
-function chooseLanguage(page, lang) {
-  const button = languageButtons(page).find((candidate) => candidate.textContent.trim() === lang.toUpperCase());
-  assert.ok(button, `Im Fuß fehlt der Knopf ${lang.toUpperCase()}`);
-  button.click();
-  forgetStylesHappyDomCachedForOldLanguage(page.document);
 }
 
 function menuButtonNames({ document }) {

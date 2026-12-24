@@ -36,6 +36,7 @@ interface BillingEnv {
   STRIPE_BUSINESS_PRICE_ID?: string | undefined;
   STRIPE_CUSTOMER_RETRY_DELAY_MS?: string | undefined;
   STRIPE_NUMBER_SETUP_PRICE_ID?: string | undefined;
+  STRIPE_PUBLISHABLE_KEY?: string | undefined;
   STRIPE_SECRET_KEY?: string | undefined;
   STRIPE_STARTER_PRICE_ID?: string | undefined;
   STRIPE_WEBHOOK_SECRET?: string | undefined;
@@ -49,6 +50,7 @@ function zahlungsRohwerte(
 ) {
   return {
     stripeSecretKey: env.STRIPE_SECRET_KEY ?? "",
+    stripePublishableKey: env.STRIPE_PUBLISHABLE_KEY ?? "",
     stripeApiBase: stripTrailingSlash(textEnv(env.STRIPE_API_BASE, "https://api.stripe.com")),
     paymentCurrency: textEnv(env.PAYMENT_CURRENCY, "eur").toLowerCase(),
     providerCurrency: textEnv(env.PROVIDER_CURRENCY, "USD").toUpperCase(),

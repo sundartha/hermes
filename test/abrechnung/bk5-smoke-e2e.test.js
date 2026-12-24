@@ -61,7 +61,7 @@ function fakeBilling(spy = {}) {
     expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async (p) => {
       spy.subCheckoutParams = p;
-      spy.successUrl = p.successUrl;
+      spy.successUrl = p.oberflaeche?.successUrl;
       return { url: "https://stripe.test/c/cs_bk5", sessionId: SESSION };
     },
     getCheckoutSessionResult: async () => ({
