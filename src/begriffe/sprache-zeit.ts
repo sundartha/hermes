@@ -22,3 +22,17 @@ export function resolveTimezone(timezone: unknown): string {
     return DEFAULT_TIMEZONE;
   }
 }
+
+export function normCountry(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cc = raw.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(cc) ? cc : null;
+}
+
+export function timezoneForCountry(country: unknown): string {
+  return TIMEZONE_FOR_COUNTRY[String(country).toUpperCase()] ?? DEFAULT_TIMEZONE;
+}
+
+export function tenantGeoForCountry(country: string): { country: string; timezone: string } {
+  return { country, timezone: timezoneForCountry(country) };
+}

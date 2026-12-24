@@ -3,7 +3,7 @@ import { provisionAuditDetail } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
-import { tenantGeoForCountry } from "../kundenkonto/geo/resolve.ts";
+import { tenantGeoForCountry } from "../begriffe/sprache-zeit.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
