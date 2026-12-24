@@ -232,7 +232,7 @@ test("H5137-6: das gezielte Speichern schreibt die ID nur in die Zeile eines lau
   assert.equal(await konversationInDatenbank(runner, laufend.id), KONVERSATION);
 });
 
-test("H5137-7: das gezielte Speichern hinterlaesst auf der Leitung nicht den Mandanten des Anrufs", async () => {
+test("H5137-7: das gezielte Speichern hinterlaesst auf der Leitung keinen Mandanten", async () => {
   const FREMDER_MANDANT = "tenant_h5137_fremd";
   const { store, runner } = await makePgTestStore();
   await legeMandantAn(store, FREMDER_MANDANT);
@@ -245,12 +245,13 @@ test("H5137-7: das gezielte Speichern hinterlaesst auf der Leitung nicht den Man
     streamToken: H7C2B4B2_BINDUNGS_TOKEN,
   });
   await store.persistCall(call.id);
+  await runner.withClient((client) => client.query("SELECT set_config('app.current_tenant', '', false)"));
   await store.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await store.leseCall(call.id) }).dauerhaft;
   const mandant = await runner.withClient(async (client) => {
     const { rows } = await client.query("SELECT current_setting('app.current_tenant', true) AS mandant");
     return rows[0].mandant;
   });
-  assert.equal(mandant, BOOTSTRAP_TENANT_ID);
+  assert.equal(mandant, "");
 });
 
 test("H5137-8: dieselbe Bindung ein zweites Mal liefert kein dauerhaft und schreibt die Zeile nicht noch einmal", async () => {
