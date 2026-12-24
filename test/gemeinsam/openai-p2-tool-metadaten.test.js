@@ -4,10 +4,8 @@ import http from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { uiResourceUri } from "../../src/ui/contract.ts";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
   seedState,
   mcpPost,
@@ -17,11 +15,13 @@ import {
   TOOLS_WITH_OUTPUT_SCHEMA,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
 const OPENAI_INVOKING_KEY = "openai/toolInvocation/invoking";
 const OPENAI_INVOKED_KEY = "openai/toolInvocation/invoked";
 const MAX_INVOCATION_CHARS = 64;
-const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
+const { resources: WIDGET_RESSOURCEN } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const RESOURCE_URI_CALL = WIDGET_RESSOURCEN.find(({ name }) => name === "call").uri;
 const CHATGPT_META_KEY = "openai/outputTemplate";
 const CHATGPT_UI_MIME = "text/html+skybridge";
 const HTTP_OK = 200;

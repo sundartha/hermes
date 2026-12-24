@@ -122,7 +122,7 @@ function faelligeIds(s, { belege = [], ...opts }) {
 }
 
 test("numbersDueForMonthMeter: nur ACTIVE (provisioning/failed/released nicht faellig)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   seedNumber(s, { id: NUMBER_ID_A });
   for (const status of [NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.FAILED, NUMBER_STATUS.RELEASED])
     seedNumber(s, { id: `num_${status}`, status });
@@ -131,7 +131,7 @@ test("numbersDueForMonthMeter: nur ACTIVE (provisioning/failed/released nicht fa
 });
 
 test("numbersDueForMonthMeter: tenantId filtert; null liefert alle", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   seedNumber(s, { id: NUMBER_ID_A });
   seedNumber(s, { id: NUMBER_ID_B, tenantId: TENANT_B });
 
@@ -140,7 +140,7 @@ test("numbersDueForMonthMeter: tenantId filtert; null liefert alle", () => {
 });
 
 test("numbersDueForMonthMeter: Beleg im VORmonat -> wieder faellig; Beleg im selben Monat -> nicht", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   seedNumber(s, { id: NUMBER_ID_A });
   const belege = [{ numberId: NUMBER_ID_A, occurredAt: JANUAR }];
 
@@ -149,7 +149,7 @@ test("numbersDueForMonthMeter: Beleg im VORmonat -> wieder faellig; Beleg im sel
 });
 
 test("numbersDueForMonthMeter: unlesbare Uhr -> leer (fail-closed, bucht nichts)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   seedNumber(s, { id: NUMBER_ID_A });
 
   assert.deepEqual(faelligeIds(s, { nowIso: "kein-datum" }), []);

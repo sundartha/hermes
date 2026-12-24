@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { pruefeFusszeile } from "../helpers/vertragsbestaetigung-teile.js";
 import { angaben, EINGANG_ISO, starteHermesMitMail, starteHermesMitUhr, widerrufe, widerrufeAlsFormular } from "./widerruf-hilfen.js";
 
 const HTTP_OK = 200;
@@ -16,12 +17,11 @@ const ZEILENENDE = /\r\n|[\n\r\u0085\u2028\u2029]/;
 const JEDE_ANFRAGE = /./;
 const VERMERK = /^\s*UPDATE\s+widerruf\b/i;
 const SPEICHERN = /INSERT\s+INTO\s+widerruf\b/i;
-const OEFFENTLICHE_ADRESSE = "https://widerruf.example";
 
 let hermes;
 let ohneAnnahme;
 before(async () => {
-  hermes = await starteHermesMitMail({ env: { PUBLIC_URL: OEFFENTLICHE_ADRESSE } });
+  hermes = await starteHermesMitMail();
   ohneAnnahme = await starteHermesMitMail();
 });
 after(async () => {
@@ -69,12 +69,12 @@ for (const { weg, senden, email } of SENDEWEGE) {
 }
 
 const PFLICHTINHALTE = [
-  { sprache: "de", erklaerung: /widerrufe ich/i },
-  { sprache: "en", erklaerung: /I hereby withdraw/i },
+  { sprache: "de", erklaerung: /widerrufe ich/i, frist: /\b14 Tage/, impressum: "https://sundartha.com/impressum" },
+  { sprache: "en", erklaerung: /I hereby withdraw/i, frist: /\b14 days\b/, impressum: "https://sundartha.com/legal/imprint" },
 ];
 
-for (const { sprache, erklaerung } of PFLICHTINHALTE) {
-  test(`Die Bestätigung (${sprache}) enthält die Erklärung, je eine Zeile für Name, Vertrag und Adresse, unsere Kontaktadresse und die Anbieterangaben`, async () => {
+for (const { sprache, erklaerung, frist, impressum } of PFLICHTINHALTE) {
+  test(`Die Bestätigung (${sprache}) enthält die Erklärung, die Rückzahlungsfrist von 14 Tagen, je eine Zeile für Name, Vertrag und Adresse, unsere Kontaktadresse und die Anbieterangaben`, async () => {
     const email = `pflicht-${sprache}@kunde.example`;
     const { name, vertrag } = angaben();
     const antwort = await widerrufe(hermes.srv, angaben({ email, sprache }));
@@ -82,6 +82,7 @@ for (const { sprache, erklaerung } of PFLICHTINHALTE) {
     assert.equal(antwort.status, HTTP_OK);
     const [{ text }] = hermes.mail.an(email);
     assert.match(text, erklaerung, `der Widerrufssatz fehlt:\n${text}`);
+    assert.match(text, frist, `die Rückzahlungsfrist von 14 Tagen fehlt:\n${text}`);
     const zeilen = text.split(ZEILENENDE);
     for (const inhalt of [name, vertrag, email]) {
       const eigene = zeilen.filter((zeile) => zeile.includes(inhalt));
@@ -90,7 +91,40 @@ for (const { sprache, erklaerung } of PFLICHTINHALTE) {
     const [namensZeile] = zeilen.filter((zeile) => zeile.includes(name));
     assert.ok(!namensZeile.includes(vertrag) && !namensZeile.includes(email), `Name, Vertrag und Adresse stehen auf eigenen Zeilen:\n${text}`);
     assert.ok(text.includes("kontakt@sundartha.com"), `unsere Kontaktadresse fehlt:\n${text}`);
-    assert.ok(text.includes(`${OEFFENTLICHE_ADRESSE}/impressum`), `der Link zu den Anbieterangaben fehlt:\n${text}`);
+    assert.ok(text.includes(impressum), `der Link zu den Anbieterangaben fehlt:\n${text}`);
+  });
+}
+
+const AUFBAU = [
+  {
+    sprache: "de",
+    betreff: "Eingangsbestätigung deines Widerrufs",
+    ueberschrift: "Dein Widerruf ist da.",
+    angabenZeilen: ({ name, vertrag, email }) => [`Eingegangen: ${EINGANG_DEUTSCH}`, `Name: ${name}`, `Vertrag: ${vertrag}`, `E-Mail-Adresse: ${email}`],
+  },
+  {
+    sprache: "en",
+    betreff: "We received your withdrawal",
+    ueberschrift: "We got your withdrawal.",
+    angabenZeilen: ({ name, vertrag, email }) => [`Received: ${EINGANG_ENGLISCH}`, `Name: ${name}`, `Contract: ${vertrag}`, `Email address: ${email}`],
+  },
+];
+
+for (const { sprache, betreff, ueberschrift, angabenZeilen } of AUFBAU) {
+  test(`Die Bestätigung (${sprache}) ist aufgebaut wie unsere anderen Kundenmails: Überschrift, Eingang und Angaben untereinander, am Ende die gemeinsame Fußzeile`, async () => {
+    const erklaerung = angaben({ email: `aufbau-${sprache}@kunde.example`, sprache });
+    assert.equal((await widerrufe(hermes.srv, erklaerung)).status, HTTP_OK);
+
+    const [mail] = hermes.mail.an(erklaerung.email);
+    assert.equal(mail.betreff, betreff);
+    const zeilen = mail.text.replaceAll("\u00a0", " ").split(ZEILENENDE);
+    assert.equal(zeilen[0], ueberschrift, "die erste Zeile ist die Überschrift");
+    const erwartet = angabenZeilen(erklaerung);
+    const ab = zeilen.indexOf(erwartet[0]);
+    assert.deepEqual(zeilen.slice(ab, ab + erwartet.length), erwartet, `Eingang, Name, Vertrag und Adresse stehen untereinander:\n${mail.text}`);
+    const [, fuss] = mail.text.split("\n\n--\n");
+    assert.ok(fuss, `die Fußzeile unter der Trennzeile -- fehlt:\n${mail.text}`);
+    pruefeFusszeile(fuss, sprache);
   });
 }
 
@@ -119,9 +153,8 @@ for (const sprache of ["de", "en"]) {
 
     assert.equal(antwort.status, HTTP_OK);
     const [{ text }] = hermes.mail.an(email);
-    const [anrede] = text.split(ZEILENENDE);
-    assert.ok(!anrede.includes(name), `die Anrede enthält den eingegebenen Namen: ${anrede}`);
-    assert.ok(text.includes(name), "der Name steht weiter im Inhalt der Erklärung");
+    const mitName = text.split(ZEILENENDE).filter((zeile) => zeile.includes(name));
+    assert.deepEqual(mitName, [`Name: ${name}`], `der eingegebene Name steht nur bei den Angaben, nicht in Überschrift oder Anrede:\n${text}`);
   });
 }
 
@@ -209,7 +242,7 @@ test("Mailversand scheitert: der Widerruf ist trotzdem gespeichert, der Kunde er
   assert.deepEqual(await bestaetigtAm(hermes.srv, email), [null], "nicht verschickt heißt nicht bestätigt");
 });
 
-test("Mailversand ist nicht eingerichtet: der Widerruf ist gespeichert, die Antwort sagt, dass die Bestätigung fehlt", async () => {
+test("Mailversand ist nicht eingerichtet: der Widerruf ist gespeichert, die Antwort sagt, dass die Bestätigung fehlt, nichts ist als bestätigt oder gemeldet vermerkt", async () => {
   const srv = await starteHermesMitUhr({});
   try {
     const { name, vertrag, email, sprache } = angaben();
@@ -218,6 +251,8 @@ test("Mailversand ist nicht eingerichtet: der Widerruf ist gespeichert, die Antw
     assert.equal(antwort.status, HTTP_OK);
     assert.deepEqual(antwort.koerper, { receivedAt: EINGANG_DEUTSCH, confirmationSent: false });
     assert.deepEqual(await gespeichert(srv, email), [{ name, vertrag, email }]);
+    const { rows } = await srv.sql("SELECT bestaetigt_at, gemeldet_at FROM widerruf WHERE email = $1", [email]);
+    assert.deepEqual(rows, [{ bestaetigt_at: null, gemeldet_at: null }], "ohne Mailversand ist nichts verschickt, also nichts vermerkt");
   } finally {
     await srv.stop();
   }

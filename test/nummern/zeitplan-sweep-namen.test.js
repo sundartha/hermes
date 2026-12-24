@@ -5,11 +5,12 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
-const VIERTELSTUNDE_MS = 15 * 60_000;
+const MINUTE_MS = 60_000;
+const VIERTELSTUNDE_MS = 15 * MINUTE_MS;
 const STUNDE_MS = 60 * 60_000;
 const SECHS_STUNDEN_MS = 6 * STUNDE_MS;
 const TAG_MS = 24 * STUNDE_MS;
-const TAKT_JE_ZEITPLAN = { abgleich: STUNDE_MS, "abgleich-nummern": TAG_MS, widerruf: VIERTELSTUNDE_MS };
+const TAKT_JE_ZEITPLAN = { abgleich: STUNDE_MS, "abgleich-nummern": TAG_MS, "konto-loeschen": TAG_MS, kundenmail: MINUTE_MS, widerruf: VIERTELSTUNDE_MS };
 
 function aufzeichnung() {
   const plaene = [];
@@ -44,12 +45,12 @@ async function webLogin(zeitplan, billing) {
   }
 }
 
-test("Sweep-Namen-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine Sweeps, den stuendlichen Abgleich, den Tageslauf abgleich-nummern und die Session-Aufbewahrung an, den Abgleich mit Takt 1 Stunde, den Tageslauf mit 24 Stunden, den Widerruf-Nachlauf mit 15 Minuten, die uebrigen mit 6 Stunden", async () => {
+test("Sweep-Namen-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine Sweeps, den stuendlichen Abgleich, den Tageslauf abgleich-nummern und die Session-Aufbewahrung an, den Abgleich mit Takt 1 Stunde, den Tageslauf mit 24 Stunden, den Widerruf-Nachlauf mit 15 Minuten, den Versand der Kundenmails mit 1 Minute, die uebrigen mit 6 Stunden", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: false });
   assert.deepEqual(
     zeitplan.plaene.map((p) => p.name).sort(),
-    ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "session-aufbewahrung", "widerruf"],
+    ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"],
     "der stuendliche Abgleich und der Tageslauf abgleich-nummern muessen auch mit PAYMENT_ENABLED=false geplant sein",
   );
   for (const p of zeitplan.plaene) assert.equal(p.intervallMs, TAKT_JE_ZEITPLAN[p.name] ?? SECHS_STUNDEN_MS, p.name);
@@ -63,6 +64,8 @@ test("Sweep-Namen-2: mit aktiver Zahlung kommen der stuendliche Abgleich mit Tak
     "abgleich-nummern",
     "cancellation-mail",
     "contract-end",
+    "konto-loeschen",
+    "kundenmail",
     "session-aufbewahrung",
     "widerruf",
   ]);
@@ -79,7 +82,7 @@ test("Sweep-Namen-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem Log-
     const zeilen = fehler.mock.calls.map((a) => a.arguments.join(" "));
     assert.deepEqual(
       zeilen.sort(),
-      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[cancellation-mail] kaputt", "[contract-end] kaputt", "[widerruf] kaputt"],
+      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[cancellation-mail] kaputt", "[contract-end] kaputt", "[konto-loeschen] kaputt", "[kundenmail] kaputt", "[widerruf] kaputt"],
     );
   } finally {
     fehler.mock.restore();

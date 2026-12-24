@@ -98,12 +98,13 @@ test("H3 Workflow: der Lastlauf startet nachts und per Eingabe ohne Adresse, die
   assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
 });
 
-test("H3 Workflow: der Lastlauf liest Status-Token, Ersatz-Zugang und Ersatz-Adresse und nennt keine Adresse", () => {
+test("H3 Workflow: der Lastlauf liest Status-Token, Ersatz-Zugang, Ersatz-Adresse, Datenbankadresse und Render-Schluessel und nennt keine Adresse", () => {
   const text = job("lastlauf");
-  const geheim = [...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1]).sort();
-  assert.deepEqual(geheim, ["STAGING_ERSATZ_ZUGANG", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL", "STAGING_STATUS_TOKEN"], "der Lastlauf liest kein Testtoken und keinen Telnyx-Schluessel mehr");
+  const geheim = [...new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1]))].sort();
+  assert.deepEqual(geheim, ["RENDER_API_KEY", "STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL", "STAGING_STATUS_TOKEN"], "der Lastlauf liest kein Testtoken und keinen Telnyx-Schluessel mehr");
   assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
   assert.match(text, /^ {10}STAGING_ERSATZ_ZUGANG: \$\{\{ secrets\.STAGING_ERSATZ_ZUGANG \}\}$/m);
+  assert.match(text, /^ {10}RENDER_API_KEY: \$\{\{ secrets\.RENDER_API_KEY \}\}$/m);
   assert.match(text, /^ {10}STAGING_ERSATZ_ADRESSE: \$\{\{ vars\.STAGING_ERSATZ_ADRESSE \}\}$/m);
   assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
   assert.ok(!/https?:\/\//.test(text));

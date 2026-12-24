@@ -199,6 +199,7 @@ test("Kindprozess: alle Anbieter-Adressen zeigen auf 127.0.0.1, Arbeitsverzeichn
     "ANTHROPIC_BASE_URL",
   ];
   for (const name of basen) assert.match(umgebung[name], /^http:\/\/127\.0\.0\.1:\d+$/, name);
+  assert.equal(umgebung.PORT, "0", "das Betriebssystem vergibt den Port erst beim Belegen");
   assert.match(umgebung.PUBLIC_URL, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.ok(umgebung.DATA_DIR.includes("ausfallprobe-"));
   assert.ok(!fs.existsSync(umgebung.DATA_DIR), "Temp-Verzeichnis wird aufgeraeumt");
@@ -221,7 +222,7 @@ test("elevenlabs-aus: im Datenverzeichnis entsteht keine store.json, die Wegwerf
 });
 
 test("elevenlabs-aus: ohne HERMES_TEST_POSTGRES_URL ist die Probe rot mit Grund, Exit 1, ohne Hermes-Kind", async () => {
-  const lauf = await fuehreBeobachtetAus(["elevenlabs-aus", "--ziel", "127.0.0.1"]);
+  const lauf = await fuehreBeobachtetAus(["elevenlabs-aus", "--ziel", "127.0.0.1"], { [POSTGRES_VARIABLE]: undefined });
   assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
   assert.equal(lauf.zeile.probe, "elevenlabs-aus");
   assert.equal(lauf.zeile.ergebnis, "rot");

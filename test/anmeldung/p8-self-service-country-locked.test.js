@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -12,7 +12,7 @@ const SECRET = "p8-locked-web-secret-0123456789";
 const SUB = "sub-p8locked";
 const TENANT_ID = "t_sub-p8locked";
 
-async function setup() {
+async function setup({ audit = () => {} } = {}) {
   const { store, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
@@ -36,7 +36,7 @@ async function setup() {
       store,
       webAuthMw,
       webAuthPendingMw: webAuthMw,
-      audit: () => {},
+      audit,
       config: withConfigNamespaces({ paymentEnabled: false }),
       billing: {},
       provision: async () => {},
@@ -71,6 +71,17 @@ test("{country:US} -> 409 country_change_unsupported/contact_support, Tenant-Geo
 
     const kunde = await srv.store.kunde(TENANT_ID);
     assert.equal(kunde.country, "DE", "Tenant-Geo bleibt unveraendert");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("{country:US} -> genau ein Audit-Eintrag, der das abgelehnte Feld nennt", async () => {
+  const audits = [];
+  const srv = await setup({ audit: (name, _req, text) => audits.push([name, text]) });
+  try {
+    await postSettings(srv.base, srv.cookie, { country: "US" });
+    assert.deepEqual(audits, [["self_service_settings_denied", "locked=country"]]);
   } finally {
     await srv.close();
   }

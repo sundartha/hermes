@@ -4,11 +4,7 @@ import assert from "node:assert/strict";
 
 import { beendeAnruf, billThunk, elevenLabsHangUpAction, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
-import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
-import {
-  EL_ABORT_PROVIDER_TIMEOUT_MS,
-  makeElevenLabsOutbound,
-} from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
@@ -21,11 +17,15 @@ import { storeOpsFacade, withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
+
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const CONV_ID = "conv_geldpfad";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const SECONDS_PER_MINUTE = 60;
+const ABBRUCH_FRIST_MS = 10_000;
+const BESTANDSFRIST_MS = 120_000;
 const ZEITGRENZE_MS = 120_000;
 
 const elConfig = () => withConfigNamespaces({ elevenLabsOutbound: ACCOUNT });
@@ -274,11 +274,11 @@ test("S1-C: ein stummer Anbieter laesst den Abbruch nach der KURZEN Frist zuruec
 
   assert.deepEqual(
     angeforderteFristen,
-    [EL_ABORT_PROVIDER_TIMEOUT_MS, EL_ABORT_PROVIDER_TIMEOUT_MS],
+    [ABBRUCH_FRIST_MS, ABBRUCH_FRIST_MS],
     "BEIDE Anbieter-Aufrufe des Abbruch-Pfades (Ergebnisabruf GET, Loeschversuch DELETE) muessen die kurze Frist anfordern",
   );
   assert.ok(
     gemesseneRueckkehrMs < RUECKKEHR_SCHWELLE_MS,
-    `der Abbruch kam erst nach ${gemesseneRueckkehrMs} ms zurueck (Zeitraffer 1:${ZEITRAFFER}) - mit der 120-s-Bestandsfrist am DELETE waeren es ueber ${REQUEST_TIMEOUT_MS / ZEITRAFFER} ms`,
+    `der Abbruch kam erst nach ${gemesseneRueckkehrMs} ms zurueck (Zeitraffer 1:${ZEITRAFFER}) - mit der 120-s-Bestandsfrist am DELETE waeren es ueber ${BESTANDSFRIST_MS / ZEITRAFFER} ms`,
   );
 });

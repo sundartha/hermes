@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { probeMailBoot } from "../../src/mail-boot-probe.js";
+import { probeMailBoot } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -202,6 +202,30 @@ test("Pflichttest 5b: Brevo-Netzwerkfehler ohne .code -> Platzhalter statt Wurf/
   assert.match(errorLines[0], /code=\?/);
   assert.match(errorLines[0], /name=Error/);
 });
+
+for (const { kanal, zugang, zeile } of [
+  {
+    kanal: "SMTP",
+    zugang: { smtpHost: HOST, smtpPort: PORT, smtpUser: "u", smtpPassword: SECRET_PASSWORD },
+    zeile: "[mail] SMTP konfiguriert (host=smtp.zoho.eu:465, from=fehlt) - Verbindung/Anmeldung ok",
+  },
+  {
+    kanal: "Brevo",
+    zugang: { brevoApiKey: SECRET_API_KEY },
+    zeile: "[mail] Brevo (HTTP) konfiguriert (from=fehlt) - Verbindung/Anmeldung ok",
+  },
+]) {
+  test(`Mail-Startprobe: ${kanal}-Anmeldung gelingt, aber MAIL_FROM fehlt -> Protokoll nennt die fehlende Absenderadresse`, async () => {
+    const _nodemailer = fakeNodemailer({ verify: async () => true });
+    const _fetch = fakeFetch({ ok: true, status: 200 });
+    const { log, logError, logLines, errorLines } = fakeLogger();
+
+    await probeMailBoot(mailConfig({ ...zugang, mailFrom: "" }), { _nodemailer, _fetch, log, logError });
+
+    assert.deepEqual(logLines, [zeile]);
+    assert.deepEqual(errorLines, []);
+  });
+}
 
 test("Pflichttest 6: SMTP-Passwort erscheint in keiner Zeile - weder bei Erfolg noch bei Fehlschlag", async () => {
   const passwordLeakingError = new Error(

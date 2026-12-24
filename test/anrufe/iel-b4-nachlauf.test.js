@@ -4,12 +4,10 @@ import assert from "node:assert/strict";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.js";
 import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { POLL_TIMEOUT_REASON } from "../../src/begriffe/failure-reason.ts";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   CONVERSATION_IN_PROGRESS,
@@ -43,7 +41,9 @@ const GESPRAECH_MINUTEN_BIS_MARKER = 3;
 const FRIST_UEBERZUG_S = 1;
 const BEIN_VOR_MARKER_S = 120;
 const BEIN_MINUTEN_BIS_MARKER = 2;
-const FRISCHER_MARKER_S = 1;
+const NACHLAUF_FRIST_S = 600;
+const MARKER_KURZ_VOR_FRIST_S = 570;
+const DAUERHAFTE_FEHLER_BIS_ENDE = 3;
 const ZWEI_SCHLEIFEN = 2;
 const ZEITGRENZE_MS = 120_000;
 
@@ -201,10 +201,10 @@ test("IEL-B4-3: Inbound done 90 s nach dem Carrier-Ende -> endedAt ist der Nachl
   assert.equal(voiceMinutesOf(call), GESPRAECH_MINUTEN_BIS_MARKER);
 });
 
-test("IEL-B4-4: Frist ab Marker abgelaufen -> Abschluss ueber das Traeger-Bein, Frist nicht gebucht, Anker bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-4: Frist von 600 s ab Marker abgelaufen -> Abschluss ueber das Traeger-Bein, Frist nicht gebucht, Anker bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
-  const nachlaufVorS = INBOUND_NACHLAUF_FRIST_MS / MS_PER_SECOND + FRIST_UEBERZUG_S;
+  const nachlaufVorS = NACHLAUF_FRIST_S + FRIST_UEBERZUG_S;
   const call = seedInboundElCall(state, { answeredVorS: nachlaufVorS + BEIN_VOR_MARKER_S, nachlaufVorS });
   const { elNachlaufStartedAt: marker, answeredAt: ankerVorher } = call;
   const harness = baueHarness(state);
@@ -224,10 +224,10 @@ test("IEL-B4-4: Frist ab Marker abgelaufen -> Abschluss ueber das Traeger-Bein, 
   assert.equal(call.answeredAt, ankerVorher);
 });
 
-test("IEL-B4-5: Frist zaehlt ab dem Marker, nicht ab dem Anbieter-Deckel - 20 min altes Bein bleibt im Nachlauf aktiv", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-5: Frist zaehlt ab dem Marker, nicht ab dem Anbieter-Deckel - 20 min altes Bein bleibt 570 s nach dem Marker im Nachlauf aktiv", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: ZWANZIG_MINUTEN_S, nachlaufVorS: FRISCHER_MARKER_S });
+  const call = seedInboundElCall(state, { answeredVorS: ZWANZIG_MINUTEN_S, nachlaufVorS: MARKER_KURZ_VOR_FRIST_S });
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_IN_PROGRESS));
 
@@ -285,7 +285,7 @@ test("IEL-B4-6: 3x 404 -> Anker bleibt (kein clearAnchor), Traeger-Bein wird bee
     await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
   });
 
-  assert.equal(anbieter.gets, PERMANENT_ERROR_STREAK_LIMIT);
+  assert.equal(anbieter.gets, DAUERHAFTE_FEHLER_BIS_ENDE);
   assert.equal(call.answeredAt, ankerVorher);
   assert.equal(call.answeredUnclearReason, null);
   assert.deepEqual(harness.traegerAuflegen, [call.id]);

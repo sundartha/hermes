@@ -7,7 +7,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";

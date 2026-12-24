@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { nameMitProzess } from "./testdatenbank-namen.js";
 
-const NAMENSBYTES = 6;
 const KENNWORTBYTES = 16;
 
 function adresseMitRolle(adresse, rolle, kennwort) {
@@ -20,7 +20,7 @@ export async function echteDatenbankMitRolle(t) {
   const db = await echteDatenbank(t);
   if (!db) return null;
   const datenbank = new URL(db.adresse).pathname.slice(1);
-  const rolle = `hermes_test_${randomBytes(NAMENSBYTES).toString("hex")}`;
+  const rolle = nameMitProzess("test");
   const kennwort = randomBytes(KENNWORTBYTES).toString("hex");
   t.after(() =>
     alsVerwaltung(async (verwaltung) => {

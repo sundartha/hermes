@@ -14,7 +14,7 @@ const HTTP_OK = 200;
 const HTTP_STOERUNG = 500;
 const MINUTENTAKT_MS = 60_000;
 const KENNZAHL = "hermes.cost.collect_failed";
-const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0 });
+const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0 });
 const ALTES_DATUM = "2020-01-01T00:00:00.000Z";
 const AUFBEWAHRUNG_TAGE = 3650;
 

@@ -17,6 +17,7 @@ export const TELNYX_RESERVIERUNG_SCHLUESSEL = "KEYtest-reservierung";
 export const TELNYX_MESSZEILE_SCHLUESSEL = "KEYtest-secret";
 export const TELNYX_GAP10_SCHLUESSEL = "KEYtest-gap10-schluessel";
 export const TELNYX_ABBRUCH_SCHLUESSEL = "KEYtest-abbruch-zwei-instanzen";
+export const TELNYX_FEHLERSERIE_SCHLUESSEL = "KEYtest-fehlerserie-eingehend";
 export const STRIPE_ALARM_GEHEIMNIS = "whsec_2d7f90c3e5a18b46f0c2d9e7a3b51f64";
 
 export const ANTHROPIC_SCHLUESSEL_BEISPIEL = "test-eroeffnung-3735-key";
@@ -160,9 +161,7 @@ export const ERSATZ_MANDANTEN_TOKEN = "ersatz_mandanten_token_a63e9f20c7b14d58";
 export const ERSATZ_SIP_PASSWORT = "ersatz_sip_passwort_3f7c0a9e2b6d1584";
 export const ERSATZ_OIDC_CLIENT_GEHEIMNIS = "ersatz_oidc_client_geheimnis_8e2a6c41f0b9d357";
 
-export const RENDER_ABGLEICH_SCHLUESSEL = "rnd_erfunden_abgleich_nicht_echt";
-export const RENDER_ABGLEICH_GEHEIMER_WERT = "abgleich-geheimer-wert-erfunden-0001";
-export const RENDER_ABGLEICH_ADRESSE_MIT_ZUGANG = `postgres://hermes:${KENNZAHLEN_PASSWORT}@db.example/hermes`;
+export const RENDER_SCHLUESSEL_BEISPIEL = "rnd_erfunden_beispiel_nicht_echt";
 
 export const SLACK_WEBHOOK_GEHEIMER_TEIL = "slackgeheimnisErfunden4711q7x9";
 export const SLACK_WEBHOOK_PFAD = `T0ERFUNDEN/B0ERFUNDEN/${SLACK_WEBHOOK_GEHEIMER_TEIL}`;

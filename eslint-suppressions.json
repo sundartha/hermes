@@ -231,11 +231,6 @@
       "count": 1
     }
   },
-  "src/auth.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "src/billing/cancellation-mail.ts": {
     "no-negated-condition": {
       "count": 1
@@ -246,17 +241,6 @@
       "count": 1
     }
   },
-  "src/claude.js": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 24
-    },
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
   "src/db/migrate.js": {
     "id-length": {
       "count": 1
@@ -264,55 +248,6 @@
   },
   "src/i18n/greeting-catalog.ts": {
     "id-length": {
-      "count": 1
-    }
-  },
-  "src/i18n/prompts/de.ts": {
-    "id-length": {
-      "count": 2
-    }
-  },
-  "src/i18n/prompts/en.ts": {
-    "id-length": {
-      "count": 2
-    }
-  },
-  "src/i18n/prompts/fr.ts": {
-    "id-length": {
-      "count": 2
-    }
-  },
-  "src/llm.js": {
-    "id-length": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/llm/adapters/anthropic.ts": {
-    "id-length": {
-      "count": 4
-    },
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/llm/adapters/deepseek.ts": {
-    "id-length": {
-      "count": 2
-    },
-    "no-param-reassign": {
-      "count": 3
-    }
-  },
-  "src/llm/transient-errors.ts": {
-    "no-magic-numbers": {
-      "count": 3
-    }
-  },
-  "src/mail-boot-probe.js": {
-    "complexity": {
       "count": 1
     }
   },
@@ -327,48 +262,14 @@
       "count": 1
     }
   },
-  "src/portal-pool.js": {
-    "id-length": {
-      "count": 5
-    }
-  },
-  "src/precall-briefing.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
-  "src/research/adapters/exa-search.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/routes/_validation.ts": {
     "id-length": {
       "count": 1
     }
   },
-  "src/self-service-routes.js": {
-    "id-length": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 2
-    }
-  },
-  "src/smtp-mail.js": {
-    "no-magic-numbers": {
-      "count": 2
-    }
-  },
   "src/store/pg.js": {
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
-      "count": 5
+      "count": 4
     }
   },
   "src/store/portal.js": {
@@ -429,11 +330,6 @@
       "count": 1
     }
   },
-  "src/tts/store.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/util.ts": {
     "id-length": {
       "count": 4
@@ -446,17 +342,6 @@
   },
   "src/utils/timer.ts": {
     "no-magic-numbers": {
-      "count": 1
-    }
-  },
-  "src/web-auth.js": {
-    "id-length": {
-      "count": 17
-    },
-    "no-magic-numbers": {
-      "count": 6
-    },
-    "no-param-reassign": {
       "count": 1
     }
   },
@@ -486,17 +371,11 @@
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
       "count": 6
-    },
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "test/abrechnung/bk5-smoke-e2e.test.js": {
     "no-param-reassign": {
       "count": 5
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
@@ -525,9 +404,6 @@
   "test/anmeldung/w4-self-service-subscribe.test.js": {
     "no-param-reassign": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "test/anmeldung/web-auth-pg.test.js": {
@@ -553,24 +429,9 @@
       "count": 1
     }
   },
-  "test/anrufe/diagnostic-retention.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/anrufe/gq-p10-recorded-messages.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "test/anrufe/llm-sdk-learning.test.js": {
     "no-param-reassign": {
       "count": 2
-    }
-  },
-  "test/anrufe/p11-agent-language-contract.test.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "test/anrufe/telnyx-call-control.test.js": {
@@ -581,11 +442,6 @@
   "test/config-namespaces-helper.js": {
     "complexity": {
       "count": 1
-    }
-  },
-  "test/gemeinsam/al-p7-llm-stream.test.js": {
-    "no-restricted-syntax": {
-      "count": 5
     }
   },
   "test/gemeinsam/b4a-model-prices.test.js": {
@@ -731,7 +587,7 @@
   },
   "test/rueckfrage/gq-p8-consult-arrival-marker.test.js": {
     "no-restricted-syntax": {
-      "count": 6
+      "count": 2
     }
   },
   "test/start/gap-38-plan-free-predeploy.test.js": {
@@ -741,7 +597,7 @@
   },
   "test/website-onboarding/i9-self-service.test.js": {
     "no-restricted-syntax": {
-      "count": 3
+      "count": 2
     }
   },
   "test/website-onboarding/onboarding-identity.test.js": {

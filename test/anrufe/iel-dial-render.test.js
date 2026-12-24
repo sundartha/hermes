@@ -29,7 +29,7 @@ const { telnyxVoice } = await import("../../src/telephony/adapters/telnyx/voice.
 const { renderDirectives } = await import("../../src/telephony/adapters/telnyx/render.ts");
 const { say, redirect, dialSip } = await import("../../src/begriffe/directives.ts");
 const { elSipUri, EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
-const initiation = await import("../../src/elevenlabs/inbound-initiation.ts");
+const { callBindingTokenOf } = await import("../../src/elevenlabs/registry.ts");
 const { config } = await import("../../src/config.ts");
 
 const { withBlankedConfig } = makeConfigOverrides(config);
@@ -279,9 +279,10 @@ test("IEL-B7-8: Token wird kodiert und aendert die URI nicht", () => {
   assert.equal(uri.split(host).length - 1, 1);
 });
 
-test("IEL-B7-9: Schreiber und Leser teilen den Header-Namen", () => {
+test("IEL-B7-9: die Kopfzeile aus der gewaehlten SIP-Adresse liest der Init-Webhook als Bindungs-Token", () => {
   assert.equal(EL_CALL_BINDING_SIP_HEADER, "X-Hermes-Call-Binding");
-  assert.equal(initiation.EL_CALL_BINDING_SIP_HEADER, EL_CALL_BINDING_SIP_HEADER);
+  const kopfzeilen = Object.fromEntries(new URLSearchParams(elSipUri({ did: DID, token: TOKEN }).split("?")[1]));
+  assert.equal(callBindingTokenOf({ sip_headers: kopfzeilen }), TOKEN);
 });
 
 test("IEL-B7-10: redirectCall mit Fake-fetch", async () => {

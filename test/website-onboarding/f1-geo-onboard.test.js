@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -23,7 +23,6 @@ function onboardConfig(overrides = {}) {
 
 async function startOnboardApp({ config = onboardConfig() } = {}) {
   const { store } = await makePgTestStore();
-  const state = store.load();
   const app = express();
   app.use(express.json());
   app.use(
@@ -43,7 +42,7 @@ async function startOnboardApp({ config = onboardConfig() } = {}) {
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    state,
+    nummer: async (id) => (await store.alleNummern()).find((n) => n.id === id),
     kunde: (tenantId) => store.kunde(tenantId),
     close: () => new Promise((r) => server.close(r)),
   };
@@ -68,7 +67,7 @@ test("Onboard mit body.country=FR -> tenant.country/timezone und number.country,
     const tenant = (await app.kunde("t_fr"));
     assert.equal(tenant.country, "FR", "tenant.country persistiert");
     assert.equal(tenant.timezone, "Europe/Paris", "tenant.timezone persistiert");
-    const num = app.state.numbers.find((n) => n.id === json.numberId);
+    const num = (await app.nummer(json.numberId));
     assert.equal(num.country, "US", "number.country persistiert");
     assert.equal("language" in num, false);
   } finally {
@@ -84,7 +83,7 @@ test("Onboard mit body.country=GB -> GB mit Londoner Zeitzone (case-insensitiv)"
     assert.equal(json.country, "GB", "case-insensitiv normalisiert");
     assert.equal("language" in json, false);
     assert.equal((await app.kunde("t_gb")).timezone, "Europe/London");
-    assert.equal("language" in app.state.numbers.find((n) => n.id === json.numberId), false);
+    assert.equal("language" in (await app.nummer(json.numberId)), false);
   } finally {
     await app.close();
   }
@@ -106,8 +105,8 @@ test("LANG-23 (Mechanismus, gruen) - parallele Onboards bleiben isoliert (kein G
 
     assert.equal((await app.kunde("t_par_fr")).timezone, "Europe/Paris");
     assert.equal((await app.kunde("t_par_gb")).timezone, "Europe/London");
-    const frNum = app.state.numbers.find((n) => n.id === frJson.numberId);
-    const gbNum = app.state.numbers.find((n) => n.id === gbJson.numberId);
+    const frNum = (await app.nummer(frJson.numberId));
+    const gbNum = (await app.nummer(gbJson.numberId));
     assert.equal("language" in frNum, false);
     assert.equal("language" in gbNum, false);
     assert.notEqual(frJson.numberId, gbJson.numberId, "keine geteilte Nummer zwischen den Tenants");
@@ -131,8 +130,8 @@ test("LAW-22 (Mechanismus, gruen) - zwei parallele US-Onboards bleiben isoliert 
       assert.equal("language" in json, false);
     }
     for (const id of ["t_us_par_a", "t_us_par_b"]) {
-      assert.ok(app.state.tenants.find((t) => t.id === id), `${id} ist angelegt (kein Record ging im Rennen verloren)`);
       const tenant = await app.kunde(id);
+      assert.ok(tenant, `${id} ist angelegt (kein Record ging im Rennen verloren)`);
       assert.equal(tenant.country, "US");
       assert.equal(tenant.timezone, "America/New_York");
     }
@@ -152,7 +151,7 @@ test("Onboard ohne country (Geo aus) -> Fallback DE", async () => {
     const tenant = (await app.kunde("t_de"));
     assert.equal(tenant.country, "DE");
     assert.equal(tenant.timezone, "Europe/Berlin");
-    assert.equal("language" in app.state.numbers.find((n) => n.id === json.numberId), false);
+    assert.equal("language" in (await app.nummer(json.numberId)), false);
   } finally {
     await app.close();
   }
@@ -195,7 +194,7 @@ test("Onboard mit body.country=US -> tenant.country US mit US-Zeitzone, ohne Spr
     const tenant = (await app.kunde("t_us"));
     assert.equal(tenant.country, "US", "tenant.country persistiert");
     assert.equal(tenant.timezone, "America/New_York", "tenant.timezone persistiert");
-    const num = app.state.numbers.find((n) => n.id === json.numberId);
+    const num = (await app.nummer(json.numberId));
     assert.equal(num.country, "US", "number.country persistiert");
     assert.equal("language" in num, false);
   } finally {
@@ -212,7 +211,7 @@ test("FORCE_NUMBER_COUNTRY=US: number.country US, tenant am Herkunftsland (DE)",
     const tenant = (await app.kunde("t_force"));
     assert.equal(tenant.country, "DE", "tenant.country = Herkunftsland (nicht US)");
     assert.equal(tenant.timezone, "Europe/Berlin", "Zeitzone am Herkunftsland");
-    const num = app.state.numbers.find((n) => n.id === json.numberId);
+    const num = (await app.nummer(json.numberId));
     assert.equal(num.country, "US", "number.country = erzwungenes Kauf-Land");
     assert.equal("language" in num, false);
   } finally {

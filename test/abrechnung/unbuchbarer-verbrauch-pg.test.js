@@ -9,11 +9,10 @@ const ANDERER_MANDANT = "tenant_gueltig";
 const KI_PREISE = Object.freeze({ ...PRICES, usdToEur: 1 });
 const TOKENS_JE_CENT = 10_000;
 const SPAETER_MONAT = "2099-12";
-const ZEITRAUM_ALT = "2026-06-01T00:00:00.000Z";
 const KAPUTTE_WERTE = ["-5", "-0.004", "-0.001", "-0.005", "NaN", "Infinity", "-Infinity"];
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
-const ZEILE_SQL = `SELECT cost_eur::text AS kosten, calls, spend_month_key AS monat, spend_month_cost_cents::text AS monat_cent,
-  budget_period_key AS zeitraum, budget_period_baseline_cents::text AS anker FROM usage WHERE tenant_id = $1`;
+const ZEILE_SQL = `SELECT cost_eur::text AS kosten, calls, spend_month_key AS monat, spend_month_cost_cents::text AS monat_cent
+  FROM usage WHERE tenant_id = $1`;
 
 async function sql(db, { tenantId, text, parameter }) {
   await db.query(MANDANT_SETZEN_SQL, [tenantId]);
@@ -132,14 +131,6 @@ test("Buchen fuer zwei Mandanten: B wird gebucht und normal geprüft, bei A blei
   assert.ok(!log.text().includes("Nutzung speichern fehlgeschlagen"), log.text());
 });
 
-test("Anker -5 und cost_eur -5 in der Datenbank: ein neuer Anruf zaehlt calls, Anker und cost_eur bleiben, kein Fehler", async (t) => {
-  const { db, runner, speicher, log } = await gesperrtGeladen(t, "-5", { budget_period_key: ZEITRAUM_ALT, budget_period_baseline_cents: -5 });
-  await neuerAnruf(speicher, runner);
-  const gespeichert = await zeile(db);
-  assert.deepEqual([Number(gespeichert.kosten), gespeichert.calls, Number(gespeichert.anker), gespeichert.zeitraum], [-5, 1, -5, ZEITRAUM_ALT]);
-  assert.ok(!log.text().includes("Nutzung speichern fehlgeschlagen"), log.text());
-});
-
 test("Monatszähler -5 und cost_eur -5 in der Datenbank: ein neuer Anruf zaehlt calls, cost_eur bleibt, kein Fehler", async (t) => {
   const { db, runner, speicher, log } = await gesperrtGeladen(t, "-5", { spend_month_key: SPAETER_MONAT, spend_month_cost_cents: -5 });
   await neuerAnruf(speicher, runner);
@@ -172,11 +163,3 @@ for (const roh of ["-5", "NaN"]) {
     assert.equal(Number((await zeile(db)).kosten), 0.45, "nur neue Kosten kommen hinzu");
   });
 }
-
-test("Reparatur unter den Anker: Anker 500, Reparatur auf 0.40, der Verbrauch ist wieder lesbar und ein neuer Anruf laesst den Anker stehen", async (t) => {
-  const { db, runner, speicher } = await gesperrtGeladen(t, "-5", { budget_period_key: ZEITRAUM_ALT, budget_period_baseline_cents: 500 });
-  await setzeZeile(db, { cost_eur: "0.40" });
-  assert.equal((await nutzung(speicher)).costCents, 40, "der reparierte Verbrauch ist ohne Neustart wieder lesbar");
-  await neuerAnruf(speicher, runner);
-  assert.equal(Number((await zeile(db)).anker), 500, "der Anker wird nicht verändert");
-});

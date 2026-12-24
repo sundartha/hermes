@@ -80,20 +80,19 @@ async function aufbau(t) {
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
   const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
-  const verlustZeile = (quantity) => [VERLOREN_LOG, `mandant=${tenantId} anruf=null menge=${quantity} cost_cents=${CENT}`, "Datenbank weg"];
 
   const stoeren = () => db.query(AUSFALL_AN_SQL);
-  return { eingabe, zeilen, vormerken, verloren, verlustZeile, stoeren };
+  return { eingabe, zeilen, vormerken, verloren, stoeren };
 }
 
-test("Scheitert das Schreiben bei vorhandener Id, bleibt die erste Menge in der Datenbank, und die Logzeile nennt den moeglichen Verlust", async (t) => {
+test("Scheitert das Schreiben bei vorhandener Id, lehnt der Speicher ab, und die erste Menge bleibt in der Datenbank", async (t) => {
   const lauf = await aufbau(t);
   await lauf.vormerken("ue_vorhanden_ausfall");
   await lauf.stoeren();
 
-  await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_vorhanden_ausfall", MENGE_ZWEITER_VERSUCH));
+  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_vorhanden_ausfall", MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
-  assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_ZWEITER_VERSUCH)], "ohne Kopie im Prozess weiss die Instanz nicht, dass die Id schon steht, und meldet lieber einmal zu viel");
+  assert.deepEqual(lauf.verloren(), [], "den moeglichen Verlust protokolliert der Ausloeser, nicht der Speicher");
   assert.deepEqual(await lauf.zeilen("ue_vorhanden_ausfall"), [MENGE_VORHANDEN]);
 });
 
@@ -107,12 +106,12 @@ test("Bei vorhandener Id und funktionierender Datenbank bleibt genau eine Zeile 
   assert.deepEqual(lauf.verloren(), []);
 });
 
-test("Scheitert das Schreiben eines neuen Ereignisses, nennt genau eine Verlustzeile seine Menge", async (t) => {
+test("Scheitert das Schreiben eines neuen Ereignisses, lehnt der Speicher ab, und der Speicher selbst protokolliert nichts", async (t) => {
   const lauf = await aufbau(t);
   await lauf.stoeren();
 
-  await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_wirklich_neu_ausfall", MENGE_ZWEITER_VERSUCH));
+  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_wirklich_neu_ausfall", MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
   assert.deepEqual(await lauf.zeilen("ue_wirklich_neu_ausfall"), []);
-  assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_ZWEITER_VERSUCH)]);
+  assert.deepEqual(lauf.verloren(), [], "den Verlust protokolliert der Ausloeser, nicht der Speicher");
 });

@@ -10,7 +10,7 @@ const REGEL = "hermes/wort-nur-in";
 const VORSPANN = "zustand-aktiv:";
 const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
 const AUSSERHALB_JS = [
-  "src/web-auth.js",
+  "src/kundenkonto/web-auth.js",
   "src/store.js",
   "src/store/state-ops.js",
   "src/elevenlabs/outbound.js",

@@ -1,0 +1,41 @@
+import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
+import { CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
+import "../begriffe/call-result.ts";
+import "../restricted-data.ts";
+import "../begriffe/failure-reason.ts";
+import { toolErrorText } from "./fehler.ts";
+import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./gateway.ts";
+import { createToolContext } from "./kontext.ts";
+import { registerPlaceCall, registerCancelCall } from "./anruf-starten.ts";
+import { registerGetAgentNumber, registerGetAgentStatus } from "./status.ts";
+import {
+  registerGetCallStatus,
+  registerGetCallResult,
+  registerListCalls,
+} from "./anruf-lesen.ts";
+import { registerAwaitCallEvent, registerAnswerConsult } from "./rueckfrage.ts";
+import { registerCheckInbox, registerListActionItems } from "./posteingang.ts";
+
+export { toolErrorText, PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS };
+export { pickTranscript } from "./anruf-ergebnis.ts";
+
+export function registerTools(server, optionen = {}) {
+  const begriffe = {
+    KEY_FACTS_LIMITS,
+    CONSULT_ANSWER_MODE,
+  };
+  const ctx = createToolContext(server, optionen, begriffe);
+  registerPlaceCall(ctx);
+  if (ctx.consultAllowed) {
+    registerAwaitCallEvent(ctx);
+    registerAnswerConsult(ctx);
+  }
+  registerGetCallStatus(ctx);
+  registerGetCallResult(ctx);
+  registerCancelCall(ctx);
+  registerGetAgentNumber(ctx);
+  registerListCalls(ctx);
+  registerCheckInbox(ctx);
+  registerListActionItems(ctx);
+  registerGetAgentStatus(ctx);
+}

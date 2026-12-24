@@ -11,7 +11,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "ersatz": "node scripts/ersatz/server.mjs",
+    "ersatz": "node --max-old-space-size=1536 scripts/ersatz/server.mjs",
     "mcp": "node src/mcp-server.js",
     "check": "node scripts/check-setup.js",
     "launch-pruefliste": "node scripts/launch-pruefliste.mjs",

@@ -40,12 +40,9 @@ const PROMPT_FIELD_FINGERPRINT = [
   "tool_ids",
 ];
 
-const BUILT_IN_TOOL_FINGERPRINT = [
-  "end_call",
-  "language_detection",
-  "play_keypad_touch_tone",
-  "voicemail_detection",
-];
+const SKIP_TURN_BEGRUENDUNG =
+  "skip_turn auf beiden Agenten (Issue 8787, 8335): der Agent schweigt in Warteschleifen.";
+const BUILT_IN_TOOL_FINGERPRINT = ["end_call", "language_detection", "play_keypad_touch_tone", "skip_turn", "voicemail_detection"];
 
 const DEFERRED_BUILT_IN_TOOL = "play_keypad_touch_tone";
 
@@ -77,16 +74,11 @@ for (const datei of AGENT_DATEIEN) {
   });
 
   test(`Werkzeug-Inventar ${datei}: die eingebauten Werkzeuge sind exakt die gepinnte Menge`, () => {
-    assert.ok(
-      BUILT_IN_TOOL_FINGERPRINT.length > 0,
-      "der Fingerprint ist besetzt - sonst misst er nichts",
-    );
-
     assert.deepEqual(
       configKeysOf(builtInTools(datei)),
       BUILT_IN_TOOL_FINGERPRINT,
       `Die eingebauten Werkzeuge in ${datei} (prompt.built_in_tools) sind andere als ` +
-        `gepinnt. ${DRIFT_HINT}`,
+        `gepinnt. ${SKIP_TURN_BEGRUENDUNG} ${DRIFT_HINT}`,
     );
   });
 

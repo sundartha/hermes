@@ -16,9 +16,9 @@ const HEUTE = {
   verteilung: { name: "Verteilung", needs: undefined, frist: 5, ereignisse: ["pull_request", "merge_group"] },
   tests: { name: "Tests ${{ matrix.teil }}/${{ needs.verteilung.outputs.anzahl }}", needs: "verteilung", frist: 20, ereignisse: ["pull_request", "merge_group"] },
   webtests: { name: "Web-Tests", needs: undefined, frist: 10, ereignisse: ["pull_request", "merge_group"] },
-  wiederholung: { name: "Wiederholung ${{ matrix.lauf }}/${{ strategy.job-total }}", needs: undefined, frist: 60, ereignisse: ["pull_request"] },
+  wiederholung: { name: "Wiederholung ${{ matrix.lauf }}/${{ strategy.job-total }}", needs: "widget-auswahl", frist: 60, ereignisse: ["pull_request"] },
   mutanten: { name: "Mutanten zählen", needs: undefined, frist: 15, ereignisse: ["pull_request"] },
-  mutation: { name: "Mutation ${{ matrix.teil }}/${{ strategy.job-total }}", needs: ["tests", "mutanten"], frist: 60, ereignisse: ["pull_request"] },
+  mutation: { name: "Mutation ${{ matrix.teil }}/${{ strategy.job-total }}", needs: ["tests", "mutanten", "widget-auswahl"], frist: 60, ereignisse: ["pull_request"] },
   "mutation-nach-merge": { name: "Mutation nach dem Merge", needs: ["mutanten", "mutation"], frist: 5, ereignisse: ["pull_request", "push"] },
   lastlauf: { name: "Lastlauf", needs: undefined, frist: 30, ereignisse: ["merge_group"] },
   "widget-browser": { name: "Widget-Browsertests ${{ matrix.teil }}/${{ needs.widget-auswahl.outputs.anzahl }}", needs: "widget-auswahl", frist: 20, ereignisse: ["pull_request", "merge_group", "schedule"] },
@@ -26,6 +26,7 @@ const HEUTE = {
   "nachgestellter-anruf": { name: "Nachgestellter Anruf", needs: undefined, frist: 20, ereignisse: ["merge_group"] },
   ci: { name: "CI", needs: ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf", "widget-auswahl"], frist: 45, ereignisse: ["pull_request", "merge_group"] },
   ueberholt: { name: "Überholte Läufe abbrechen", needs: undefined, frist: 5, ereignisse: ["merge_group"] },
+  zwischenspeicher: { name: "Zwischenspeicher für Chromium und ffmpeg", needs: undefined, frist: 10, ereignisse: ["push"] },
 };
 
 const HERMES_SCHRITTE = {

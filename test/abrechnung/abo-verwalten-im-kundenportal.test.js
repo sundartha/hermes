@@ -6,7 +6,7 @@ import express from "express";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -204,6 +204,20 @@ test("Kundenportal ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", 
   await mitApp({ customerId: null }, stripe, async (app) => {
     const res = await portal(app);
     assert.equal(res.status, 409, "ohne Stripe-Kunde antwortet die Portal-Route 409");
+    assert.deepEqual(JSON.parse(res.body), { error: "no_customer" });
+    assert.equal(stripe.aufrufe.length, 0);
+  });
+});
+
+test("Tarif wählen mit laufendem Abo, aber ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", async () => {
+  const stripe = stripeAttrappe();
+  await mitApp({ customerId: null }, stripe, async (app) => {
+    const res = await request("POST", `${app.base}/api/self-service/billing/setup-checkout`, {
+      cookie: app.cookie,
+      origin: app.base,
+      body: { plan: "starter" },
+    });
+    assert.equal(res.status, 409, "ohne Stripe-Kunde antwortet die Checkout-Route 409");
     assert.deepEqual(JSON.parse(res.body), { error: "no_customer" });
     assert.equal(stripe.aufrufe.length, 0);
   });

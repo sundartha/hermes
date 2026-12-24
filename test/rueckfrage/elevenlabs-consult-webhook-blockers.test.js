@@ -50,22 +50,21 @@ const BEANTWORTBAR_ENV = Object.freeze({
   EL_CONSULT_ANSWER_MS: String(ANTWORT_OFFEN_MS),
 });
 
+const PLAETZE_BLEIBEN_BELEGT_ENV = BEANTWORTBAR_ENV;
+
 const MAX_DURATION_S = 300;
 const ANSWERED_AGO_MS = 5000;
 const PARALLELE_AUFRUFE = 8;
 
-const post = (srv, body, headers = {}) =>
-  abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-
-const withToken = (srv, conversationId) =>
-  post(
-    srv,
-    { conversation_id: conversationId, question: QUESTION },
-    { [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
+const withToken = (srv, conversationId, frist) =>
+  abrufMitFrist(
+    `${srv.localUrl}${CONSULT_PATH}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
+      body: JSON.stringify({ conversation_id: conversationId, question: QUESTION }),
+    },
+    frist,
   );
 
 const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
@@ -260,7 +259,7 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
       assert.equal(
         res.status,
         HTTP_NOT_FOUND,
-        "call.direction === 'outbound' ist der Sicherheitskern (consult/in-call.js)",
+        "call.direction === 'outbound' ist der Sicherheitskern",
       );
       assert.equal(consultCount(await callOf(srv, INBOUND_CALL_ID)), 0, "kein Consult am Inbound-Anruf");
     });
@@ -276,10 +275,12 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
 });
 
 test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaubt -> die ueberzaehligen werden abgelehnt statt gehalten", async (ctx) => {
-  const srv = await starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed() });
+  const srv = await starteHermesAufPglite({ env: PLAETZE_BLEIBEN_BELEGT_ENV, seed: outboundSeed() });
   try {
     const antworten = await Promise.all(
-      Array.from({ length: PARALLELE_AUFRUFE }, () => withToken(srv, OUTBOUND_CONVERSATION_ID)),
+      Array.from({ length: PARALLELE_AUFRUFE }, () =>
+        withToken(srv, OUTBOUND_CONVERSATION_ID, { wartezeitMs: ANTWORT_OFFEN_MS }),
+      ),
     );
     const angenommen = antworten.filter((res) => res.ok).length;
 

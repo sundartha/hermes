@@ -935,7 +935,7 @@ const meldungen = {
 };
 
 const UHR_MELDUNG =
-  "Uhr, Wecker und Frist nur über {{quelle}} (jetztMs, stelleWecker, stelleTakt, fristSignal, schlafe): kein Date.now, new Date(), performance.now, process.hrtime, setTimeout, setInterval, AbortSignal.timeout und kein node:timers; steuereTestUhr ruft nur der Testcode.";
+  "Uhr, Wecker und Frist nur über {{quelle}} (jetztMs, stelleWecker, stelleEchtenWecker, stelleTakt, fristSignal, schlafe): kein Date.now, new Date(), performance.now, process.hrtime, setTimeout, setInterval, AbortSignal.timeout und kein node:timers; steuereTestUhr ruft nur der Testcode.";
 const UHR_WECKER = new Set(["setTimeout", "setInterval", "clearTimeout", "clearInterval"]);
 const UHR_GLOBALE = new Set(["globalThis", "global", "window", "self"]);
 const UHR_MEMBER = { Date: "now", performance: "now", process: "hrtime", AbortSignal: "timeout" };

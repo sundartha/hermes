@@ -6,7 +6,6 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { ROOT } from "../helpers.js";
 import { commitAll, probeRepository, runIn } from "./umgebung.mjs";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
   legacySnapshotPglite,
   oauthSnapshotPglite,
@@ -40,7 +39,8 @@ const JSON_EINRUECKUNG = 2;
 
 const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, aenderungen: [] };
 const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG_PFAD, "utf8")) : LEERER_VERTRAG;
-const HERMES_WIDGETS = Object.freeze(["agent-status", "call", "calls", "my-number"]);
+const WIDGET_CALL = "call";
+const HERMES_WIDGETS = Object.freeze(["agent-status", WIDGET_CALL, "calls", "my-number"]);
 const FREMDE_KENNUNG = "a".repeat(64);
 const alteAdressen = (widgetId) => ["v68", FREMDE_KENNUNG].map((kennung) => `ui://hermes/${widgetId}/${kennung}.html`);
 const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: HERMES_WIDGETS.flatMap(alteAdressen) });

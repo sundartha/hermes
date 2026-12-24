@@ -10,6 +10,7 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 const BENUTZER = "123456";
 const HTTP_OK = 200;
+const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_ZU_VIELE = 429;
 const HTTP_FEHLER = 500;
 const ZAEHLER = "hermes.anbieter.aufrufe";
@@ -18,6 +19,26 @@ const GRENZE_ABBRUCH_MS = 1000;
 const ZIEL = "+4915100000009";
 const NUMMER_IM_FEHLERTEXT = "+4915100000001";
 const FEHLERTEXT_SUCHE = `Number ${NUMMER_IM_FEHLERTEXT} rate limited`;
+const AUFLEGE_ANTWORTEN = [
+  {
+    kennung: "schon_beendet",
+    fall: "422 mit Code 90018, die Leitung ist schon beendet",
+    antwort: { status: HTTP_NICHT_VERARBEITBAR, koerper: { errors: [{ code: "90018", title: "Call has already ended" }] } },
+    ergebnis: "ok",
+  },
+  {
+    kennung: "andere_ablehnung",
+    fall: "422 mit einem anderen Code",
+    antwort: { status: HTTP_NICHT_VERARBEITBAR, koerper: { errors: [{ code: "90015", title: "Invalid Call Control ID" }] } },
+    ergebnis: "fehler",
+  },
+  {
+    kennung: "serverfehler",
+    fall: "500",
+    antwort: { status: HTTP_FEHLER, koerper: {} },
+    ergebnis: "fehler",
+  },
+];
 const BELEG_MIKRO_CENT = 5_000_000;
 const SOLL_RUFNUMMER = "+4930123456";
 const HOECHSTDAUER_S = 60;
@@ -37,7 +58,7 @@ const telnyxStub = http.createServer(async (req, res) => {
   telnyx.anfragen.push({ methode: req.method, pfad: req.url, rumpf });
   let antwort = telnyx.suche;
   if (req.url.startsWith("/v2/texml/calls/")) antwort = telnyx.anrufStart;
-  else if (req.url.startsWith("/v2/texml/Accounts/")) antwort = telnyx.auflegen;
+  else if (req.url.startsWith("/v2/texml/Accounts/") || req.url.endsWith("/actions/hangup")) antwort = telnyx.auflegen;
   else if (req.url.startsWith("/v2/number_orders?")) antwort = { status: HTTP_OK, koerper: { data: [] } };
   else if (req.url.startsWith("/v2/detail_records"))
     antwort = { status: HTTP_OK, koerper: telnyx.belege(new URL(req.url, "http://x").searchParams) };
@@ -61,15 +82,20 @@ const { speicher: store, db } = await oeffneFassadeAufPglite();
 await saeeBestand(
   db,
   seedState({
-    calls: ["b13", "b14"].map((kennung) =>
-      seedCall({ id: `anruf_${kennung}`, twilioSid: `CA_${kennung}`, provider: "telnyx", maxDurationS: HOECHSTDAUER_S }),
-    ),
+    calls: [
+      ...["b13", "b14"].map((kennung) =>
+        seedCall({ id: `anruf_${kennung}`, twilioSid: `CA_${kennung}`, provider: "telnyx", maxDurationS: HOECHSTDAUER_S }),
+      ),
+      ...AUFLEGE_ANTWORTEN.map(({ kennung }) =>
+        seedCall({ id: `anruf_${kennung}`, twilioSid: null, callControlId: `cc_${kennung}`, provider: "telnyx", maxDurationS: HOECHSTDAUER_S }),
+      ),
+    ],
   }),
 );
 await store.zustandNachladen();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, numberProvisioning } = await import("../../src/telephony/registry.ts");
@@ -181,8 +207,7 @@ function einrichtungOhneHold(speicher) {
   const provisioning = {
     queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_steuerung" } }),
     runProvisioningDrainExclusive: async () => {
-      const state = speicher.load();
-      const nummer = state.numbers.find((n) => n.tenantId === "t_steuerung");
+      const nummer = (await speicher.nummernbildVon("t_steuerung")).numbers.find((n) => n.tenantId === "t_steuerung");
       const zustandVorDemKauf = nummer?.status;
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
       await kaufAn(speicher)({ numberId: nummer?.id, tenantId: nummer?.tenantId }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
@@ -377,3 +402,21 @@ test("B14: eine haengende Messung haelt die Abrechnung nach einem gescheiterten 
   assert.deepEqual(abgerechnet, [ANRUF_FUER("b14")]);
   assert.equal((await store.leseCall(ANRUF_FUER("b14"))).status, "cancelled");
 });
+
+for (const { kennung, fall, antwort, ergebnis } of AUFLEGE_ANTWORTEN) {
+  test(`8783: beantwortet Telnyx das Auflegen beim Abbrechen mit ${fall}, zaehlt der Aufruf als ${ergebnis}`, async (t) => {
+    zuruecksetzen();
+    telnyx.auflegen = antwort;
+    const exporte = await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
+      const abbruch = await mitAnrufApp(t, keineAbrechnung, (url) => bricheAb(url, kennung));
+      assert.deepEqual(abbruch.koerper, { status: "cancelled" });
+      await telemetrie.spuele();
+      return empfaenger.empfangen;
+    });
+    assert.deepEqual(telnyx.anfragen.map(({ pfad }) => pfad), [`/v2/calls/cc_${kennung}/actions/hangup`]);
+    assert.deepEqual(
+      zaehlerPunkte(exporte).filter(({ anbieter }) => anbieter === "telnyx"),
+      [{ anbieter: "telnyx", vorgang: "anruf-beenden-callcontrol", ergebnis, wert: 1 }],
+    );
+  });
+}

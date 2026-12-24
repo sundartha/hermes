@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { widgetSeite } from "../../src/ui/registry.ts";
 import { fluegelBrowser } from "../helpers/fluegel-browser.js";

@@ -18,6 +18,8 @@ const HTTP_OK = 200;
 const HTTP_CLIENT_ERROR = 400;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_FORBIDDEN = 403;
+const HTTP_BAD_GATEWAY = 502;
+const ANBIETERSTATUS = 500;
 const WURF_MARKER = "interner-datenquellen-defekt";
 
 const NUMMERN_BEREICH = 10_000_000;
@@ -27,7 +29,7 @@ const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
 await speicher.zustandNachladen();
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
-const { makeOutboundGates, GATE_ERROR_GRUND } = await import("../../src/anrufe/eingang.ts");
+const { erzeugeAbrechnungsverfolgung, hangUpAction: echtesAuflegen, makeOutboundGates, GATE_ERROR_GRUND } = await import("../../src/anrufe/eingang.ts");
 
 let nummernZaehler = 0;
 const naechstesZiel = () => `+49171${String((nummernZaehler += 1) % NUMMERN_BEREICH).padStart(7, "0")}`;
@@ -76,7 +78,6 @@ function kettenStore(overrides = {}) {
     beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
     recordCostProfile: () => {},
     recordCallControlId: async () => {},
-    save: () => {},
     ...overrides,
   };
 }
@@ -105,7 +106,6 @@ function testConfig(overrides = {}) {
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),
@@ -123,10 +123,18 @@ async function anrufeAn(to) {
   return rows[0].anzahl;
 }
 
-async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl = () => ({}) }) {
+async function postCall({
+  store,
+  aufrufe,
+  config,
+  audit = () => {},
+  voiceControl = () => ({}),
+  attrappe = vorspannDiAttrappe(),
+  terminateAndBillCall = async () => {},
+  hangUpAction = () => null,
+}) {
   await db.query("DELETE FROM leitungsplatz");
   const to = naechstesZiel();
-  const attrappe = vorspannDiAttrappe();
   const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
     store,
     config,
@@ -148,8 +156,8 @@ async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl
       outboundGates,
       callQuotaDenial,
       voiceControl,
-      terminateAndBillCall: async () => {},
-      hangUpAction: () => null,
+      terminateAndBillCall,
+      hangUpAction,
       billThunk: () => () => {},
       finishCall: () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
@@ -218,7 +226,6 @@ const NICHT_KETTEN_QUELLEN = Object.freeze([
   "activeCallsFor",
   "recordCostProfile",
   "recordCallControlId",
-  "save",
 ]);
 
 async function postMitWerfenderQuelle(quelle, variante) {
@@ -422,3 +429,88 @@ for (const [fall, zusatz] of SPEICHER_OHNE_PAUSEN_LESEWEG) {
     assert.equal(await anrufeAn(ergebnis.to), 0, "ein Anruf-Datensatz entstand");
   });
 }
+
+const leitungAngerufener = (callId) => `cc_callee_${callId}`;
+const leitungElevenLabs = (callId) => `cc_el_${callId}`;
+
+const datenbankFaelltAus = async () => {
+  throw new Error("Datenbank nicht erreichbar");
+};
+
+function wahlScheitertNachdemLeitungenOffenSind({ mitElevenLabs }) {
+  const anruf = { id: null };
+  const attrappe = vorspannDiAttrappe();
+  attrappe.vorspannAblauf.waehle = async ({ call }) => {
+    anruf.id = call.id;
+    await speicher.recordCallControlId(call.id, leitungAngerufener(call.id));
+    if (mitElevenLabs) await speicher.recordElCallControlId(call.id, leitungElevenLabs(call.id));
+    throw Object.assign(new Error("Wahl abgelehnt"), { providerStatus: ANBIETERSTATUS });
+  };
+  return { attrappe, anruf };
+}
+
+async function postMitGescheiterterWahl({ mitElevenLabs = false, speicherausfall = {}, auflegen = async () => {} }) {
+  const { attrappe, anruf } = wahlScheitertNachdemLeitungenOffenSind({ mitElevenLabs });
+  const aufgelegt = [];
+  const { store, aufrufe } = zaehlenderStore(
+    kettenStore({
+      leseCall: (...argumente) => speicher.leseCall(...argumente),
+      recordFailureReason: (...argumente) => speicher.recordFailureReason(...argumente),
+      beendeAnrufEinmal: (...argumente) => speicher.beendeAnrufEinmal(...argumente),
+      ...speicherausfall,
+    }),
+  );
+  const antwort = postCall({
+    store,
+    aufrufe,
+    config: testConfig(),
+    attrappe,
+    terminateAndBillCall: erzeugeAbrechnungsverfolgung().terminateAndBillCall,
+    hangUpAction: echtesAuflegen,
+    voiceControl: () => ({
+      endCallViaCallControl: async (leitung) => {
+        aufgelegt.push(leitung);
+        await auflegen();
+      },
+    }),
+  });
+  const ergebnis = await antwort.catch((fehler) => {
+    if (!(fehler instanceof SyntaxError)) throw fehler;
+    return { antwortOhneJson: true };
+  });
+  for (const ausgefallen of Object.keys(speicherausfall))
+    assert.ok(aufrufe.get(ausgefallen) > 0, `Testaufbau: ${ausgefallen} wurde nie gefragt, dieser Fall misst nichts`);
+  return { ...ergebnis, aufgelegt, callId: anruf.id };
+}
+
+test("8909: scheitert die Wahl und laesst sich das Ende des Anrufs nicht speichern, werden trotzdem beide offenen Leitungen genau einmal aufgelegt", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { aufgelegt, callId } = await postMitGescheiterterWahl({
+    mitElevenLabs: true,
+    speicherausfall: { beendeAnrufEinmal: datenbankFaelltAus },
+  });
+  assert.deepEqual(aufgelegt.sort(), [leitungAngerufener(callId), leitungElevenLabs(callId)], "Auflegebefehle an den Anbieter");
+});
+
+test("8909: scheitert die Wahl und laesst sich der Anruf danach nicht lesen, wird die Leitung des Angerufenen trotzdem genau einmal aufgelegt und der Kunde erfaehrt den Anbieterfehler", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { status, aufgelegt, callId } = await postMitGescheiterterWahl({ speicherausfall: { leseCall: datenbankFaelltAus } });
+  assert.deepEqual(aufgelegt, [leitungAngerufener(callId)], "Auflegebefehle an den Anbieter");
+  assert.equal(status, HTTP_BAD_GATEWAY);
+});
+
+test("8909: scheitert nach der Wahl auch das Auflegen, erfaehrt der Kunde den Anbieterfehler und das Protokoll nennt die womoeglich offene Leitung genau einmal mit Call-Id", async () => {
+  const auflegefehler = "Auflegen abgelehnt";
+  let ergebnis;
+  const zeilen = await fehlerausgabeVonAsync(async () => {
+    ergebnis = await postMitGescheiterterWahl({
+      auflegen: async () => {
+        throw new Error(auflegefehler);
+      },
+    });
+  });
+  assert.equal(ergebnis.status, HTTP_BAD_GATEWAY);
+  const meldungen = zeilen.filter((zeile) => zeile.includes(auflegefehler));
+  assert.equal(meldungen.length, 1, `Meldungen ueber das gescheiterte Auflegen, Protokoll: ${zeilen.join(" | ")}`);
+  assert.ok(meldungen[0].includes(ergebnis.callId), meldungen[0]);
+});

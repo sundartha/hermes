@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   FROM_SOURCE,
   makeDefaultState,
@@ -27,13 +27,15 @@ import {
   CONVERSATION_VORFALL_2026_09_02,
 } from "../fixtures/elevenlabs-conversations.js";
 
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
+
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const CONVERSATION_DONE_MIT_KOSTEN_MIKRO_CENTS = 10_420_301;
 
 function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = {
     id,
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -199,15 +201,16 @@ function ohneKlammerMarken(fixture) {
   };
 }
 
-test("Riegel Klammer-Marken: der echte Anruf-6-Datensatz schlaegt beim Produktions-Agenten an - vier Marken gemeldet, Transkript unveraendert gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Klammer-Marken: der echte Anruf-6-Datensatz beim Produktions-Agenten - vier Marken gezaehlt, keine [el-tags]-Fehlerzeile, Transkript unveraendert gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
-    const { captured } = await mitAgentDatei("produktion.json", () => pollFixtureConversation(t, CONVERSATION_MIT_KLAMMER_MARKEN));
+    const { call, captured } = await mitAgentDatei("produktion.json", () => pollFixtureConversation(t, CONVERSATION_MIT_KLAMMER_MARKEN));
 
-    const meldung = zeilen.find((zeile) => zeile.startsWith("[el-tags]"));
-    assert.ok(meldung, `keine [el-tags]-Meldung - der Riegel hat nicht angeschlagen. Log: ${zeilen.join(" | ")}`);
-    assert.match(meldung, /treffer=4\b/, `erwartet vier Marken, Meldung: ${meldung}`);
-    for (const marke of ["[warmly]", "[patient]", "[Curious]", "[confident]"])
-      assert.ok(meldung.includes(marke), `die Meldung nennt ${marke} nicht: ${meldung}`);
+    assert.deepEqual(
+      zeilen.filter((zeile) => zeile.startsWith("[el-tags]")),
+      [],
+      `der Produktions-Agent spricht mit Betonungsangaben, eine Marke ist kein Fehler. Log: ${zeilen.join(" | ")}`,
+    );
+    assert.equal(call.elDetectorCounts.elTags, 4, "die vier Marken werden gezaehlt");
 
     const gespeichert = captured.transcript.map((eintrag) => eintrag.message).join("\n");
     for (const marke of ["[warmly]", "[patient]", "[Curious]", "[confident]"])
@@ -237,7 +240,7 @@ const vollsaetzeVon = (transcript) =>
     .flatMap((eintrag) => eintrag.message.split(/\n+|(?<=[.!?])\s+/))
     .filter((satz) => satz.length > MINIMALE_VOLLSATZ_LAENGE);
 
-test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el-tags] meldet [fröhlich], Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [fröhlich] wird gezaehlt ohne [el-tags]-Fehlerzeile, Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
     const { call, captured } = await mitAgentDatei("produktion.json", () => pollFixtureConversation(t, CONVERSATION_VORFALL_2026_09_02));
 
@@ -248,10 +251,11 @@ test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el
     assert.ok(b1Meldung.includes("cues=gut+klar"), `die Meldung nennt die Cues nicht: ${b1Meldung}`);
     assert.ok(b1Meldung.includes("zeilen=2"), `die Meldung nennt den Zeilenindex nicht: ${b1Meldung}`);
 
-    const tagsMeldung = zeilen.find((zeile) => zeile.startsWith("[el-tags]"));
-    assert.ok(tagsMeldung, `keine [el-tags]-Meldung. Log: ${zeilen.join(" | ")}`);
-    assert.match(tagsMeldung, /treffer=1\b/, `erwartet treffer=1, Meldung: ${tagsMeldung}`);
-    assert.ok(tagsMeldung.includes("[fröhlich]"), `die Meldung nennt [fröhlich] nicht: ${tagsMeldung}`);
+    assert.deepEqual(
+      zeilen.filter((zeile) => zeile.startsWith("[el-tags]")),
+      [],
+      `der Produktions-Agent spricht mit Betonungsangaben, [fröhlich] ist kein Fehler. Log: ${zeilen.join(" | ")}`,
+    );
 
     assert.deepEqual(
       captured.transcript,

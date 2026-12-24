@@ -7,23 +7,27 @@ import tseslint from "typescript-eslint";
 import * as fassade from "../../src/store.js";
 import { ROOT } from "../helpers.js";
 
-const NUR_IM_ZUSTAND = ["markNumberElInboundTrunkBelegt"];
+const ENTFALLENE_NUMMERN_MUTATOREN = [
+  "markNumberElInboundTrunkBelegt",
+  "markNumberElInboundTrunkBelegtImZustand",
+  "releaseNumber",
+  "setzeMonatspreis",
+  "transitionNumber",
+  "mandantIstAktiverKunde",
+];
 const DOPPELTE_NAMEN = [
   "newId",
   "pendingConsult",
   "tenantActiveSubscriber",
   "tenantInactive",
-  "tenantStripe",
   "tenantSubscription",
 ];
 
 const NAMEN_UNTER_EIGENEM_NAMEN = [
   "aiCostCents",
-  "callLookups",
   "classifyQueuedProvisioningJobs",
   "consultAnswerAwaitingDelivery",
   "convertProviderMicroToBucketCents",
-  "elevenLabsLookupCount",
   "findNumber",
   "hasPrunedSomething",
   "inputTokensOf",
@@ -34,15 +38,12 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "numbersDueForMonthMeter",
   "openPlatformBindingByPurpose",
   "registerTenant",
-  "releaseNumber",
   "requestNumber",
-  "syncPlatformBindings",
   "tenantHasLiveNumber",
   "tenantNumbersForErase",
   "tenantsOf",
   "tokenCostMicroCents",
   "ttsQuotaExhausted",
-  "unbindOwnPlatformBindings",
   "zustellbareKlingelAntwort",
 ];
 
@@ -65,12 +66,11 @@ const ALLE_NAMEN = [
   ...NAMEN_UNTER_EIGENEM_NAMEN,
   ...BISHER_WEITERGEREICHT,
   ...NUR_IM_SPEICHER_GEBRAUCHT,
-  ...NUR_IM_ZUSTAND,
   ...DOPPELTE_NAMEN,
 ];
 const PAARE = [
   ...[...NAMEN_UNTER_EIGENEM_NAMEN, ...BISHER_WEITERGEREICHT].map((name) => [name, name]),
-  ...[...NUR_IM_ZUSTAND, ...DOPPELTE_NAMEN].map((name) => [`${name}ImZustand`, name]),
+  ...DOPPELTE_NAMEN.map((name) => [`${name}ImZustand`, name]),
 ];
 
 async function weiterreichungenAusStateOps() {
@@ -132,11 +132,12 @@ test("fassade-reicht-zustandsfunktionen-weiter: die bisherigen Weiterreichungen 
   }
 });
 
-test("fassade-reicht-zustandsfunktionen-weiter: den Trunk-Beleg gibt es an der Fassade nur noch als reine Zustandsfunktion", () => {
-  for (const name of NUR_IM_ZUSTAND) {
-    assert.equal(weitergereicht.reichtWeiter(`${name}ImZustand`, name), true, `store.${name}ImZustand ist die Funktion aus state-ops.js`);
-    assert.equal(fassade[name], undefined, `erwartet: src/store.js liefert kein ${name} mehr, das über die Kopie schreibt`);
-  }
+test("fassade-reicht-zustandsfunktionen-weiter: Nummern ändert nur die Datenbank, die Fassade bietet keine Funktion mehr an, die eine Nummer im Zustand ändert", () => {
+  assert.deepEqual(
+    ENTFALLENE_NUMMERN_MUTATOREN.filter((name) => fassade[name] !== undefined),
+    [],
+    "erwartet: src/store.js liefert keinen Mutator, der Status, Freigabe, Monatspreis oder Trunk-Beleg einer Nummer im Speicher setzt",
+  );
 });
 
 for (const name of DOPPELTE_NAMEN) {

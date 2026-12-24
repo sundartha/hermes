@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
+import { findChrome } from "./widget-im-rahmen.js";
+import { farbtokensJeKarte, OHNE_CHROMIUM } from "./widget-schmal-messen.mjs";
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_IDS = ["agent-status", "my-number", "calls", "call"];
+const chrome = findChrome();
+const OPTIONS = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 const AA = 4.5;
-const STEIN_BLOCK = /@media\s*\(prefers-color-scheme\s*:\s*light\)\s*\{/;
 const STIL = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
-const WURZEL_REGEL = /(?:^|[}\s])\.w\s*\{([^{}]*--bg\s*:[^{}]*)\}/;
-const EIGENSCHAFT = /(--[\w-]+)\s*:\s*([^;{}]+)/g;
 const VAR = /var\(\s*(--[\w-]+)\s*\)/g;
 const REGEL = /([^{}]+)\{([^{}]*)\}/g;
 const TEXTFARBE = /(?<![\w-])color\s*:\s*([^;}]+)/;
@@ -17,34 +18,21 @@ const HINTERGRUND = /(?<![\w-])background\s*:\s*([^;}]+)/;
 const HEX = /#([0-9a-fA-F]{6})(?![0-9a-zA-Z])/;
 const RGB = /rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)/;
 const THEMEN = ["nacht", "stein"];
-const BEKANNTE_GRUNDFARBE = { nacht: "#15130f", stein: "#e8e0d4" };
+const HOST_SCHEMA = { nacht: "dark", stein: "light" };
+const VORLAGE = {
+  nacht: { "--bg": "#15130f", "--fg": "#f2ece3", "--fg2": "#b9af9f", "--line2": "#746b5e", "--accent": "#c8a673" },
+  stein: { "--bg": "#e8e0d4", "--fg": "#1e1b17", "--fg2": "#4a433b", "--line2": "#8c8273", "--accent": "#76592f" },
+};
+const KARTEN = Object.fromEntries(WIDGET_IDS.map((id) => [id, WIDGETS[id]]));
+const gemessen = new Map();
+
+function tokens(thema) {
+  if (!gemessen.has(thema)) gemessen.set(thema, farbtokensJeKarte(chrome, KARTEN, HOST_SCHEMA[thema]));
+  return gemessen.get(thema);
+}
 
 function stile(html) {
   return [...html.matchAll(STIL)].map((m) => m[1]).join("\n");
-}
-
-function steinBlock(css) {
-  const m = STEIN_BLOCK.exec(css);
-  assert.ok(m, "Stein-Block fehlt");
-  let tiefe = 1;
-  let i = m.index + m[0].length;
-  while (tiefe > 0 && i < css.length) {
-    if (css[i] === "{") tiefe += 1;
-    if (css[i] === "}") tiefe -= 1;
-    i += 1;
-  }
-  return { innen: css.slice(m.index + m[0].length, i - 1), ohne: css.slice(0, m.index) + css.slice(i) };
-}
-
-function variablen(regelInhalt) {
-  return new Map([...regelInhalt.matchAll(EIGENSCHAFT)].map((m) => [m[1], m[2].trim()]));
-}
-
-function themaVariablen(css) {
-  const { innen, ohne } = steinBlock(css);
-  const nacht = variablen(WURZEL_REGEL.exec(ohne)[1]);
-  const stein = new Map([...nacht, ...variablen(WURZEL_REGEL.exec(innen)[1])]);
-  return { nacht, stein, ohne };
 }
 
 function aufloesen(wert, props) {
@@ -97,17 +85,19 @@ function textmessungen(css, props) {
 }
 
 for (const thema of THEMEN) {
-  test("Thema " + thema + ": der Grund der Karte ist der Wert aus der Designvorlage", () => {
+  test("Thema " + thema + ": Grund, Text, zweiter Text, Linie und Akzent der Karte sind die Werte der Designvorlage", OPTIONS, async () => {
+    const jeKarte = await tokens(thema);
     for (const id of WIDGET_IDS) {
-      const props = themaVariablen(stile(WIDGETS[id]))[thema];
-      assert.equal(props.get("--bg"), BEKANNTE_GRUNDFARBE[thema], id + ": --bg");
+      const props = jeKarte[id];
+      const werte = Object.fromEntries(Object.keys(VORLAGE[thema]).map((name) => [name, props.get(name)]));
+      assert.deepEqual(werte, VORLAGE[thema], id + ": Farbwerte im Thema " + thema);
     }
   });
 
-  test("Thema " + thema + ": jede Textfarbe erreicht auf dem Grund der Karte und auf Glas mindestens 4,5:1", () => {
+  test("Thema " + thema + ": jede Textfarbe erreicht auf dem Grund der Karte und auf Glas mindestens 4,5:1", OPTIONS, async () => {
+    const jeKarte = await tokens(thema);
     for (const id of WIDGET_IDS) {
-      const { ohne, ...themen } = themaVariablen(stile(WIDGETS[id]));
-      const messungen = textmessungen(ohne, themen[thema]);
+      const messungen = textmessungen(stile(WIDGETS[id]), jeKarte[id]);
       assert.ok(messungen.length >= 4, id + ": zu wenige Textfarben (" + messungen.length + ")");
       for (const m of messungen) {
         const wert = kontrast(mischen(m.vorn.rgb, m.vorn.alpha, m.grund), m.grund);
@@ -117,14 +107,11 @@ for (const thema of THEMEN) {
   });
 }
 
-test("Thema stein: die Variablen unterscheiden sich von Nacht in Grund, Text und Akzent", () => {
+test("Thema stein: die Variablen unterscheiden sich von Nacht in Grund, Text und Akzent", OPTIONS, async () => {
+  const [nachtJeKarte, steinJeKarte] = [await tokens("nacht"), await tokens("stein")];
   for (const id of WIDGET_IDS) {
-    const { nacht, stein } = themaVariablen(stile(WIDGETS[id]));
     for (const name of ["--bg", "--fg", "--fg2", "--accent"]) {
-      assert.notEqual(stein.get(name), nacht.get(name), id + ": " + name + " gleich in beiden Themen");
+      assert.notEqual(steinJeKarte[id].get(name), nachtJeKarte[id].get(name), id + ": " + name + " gleich in beiden Themen");
     }
-    assert.equal(stein.get("--fg"), "#1e1b17");
-    assert.equal(stein.get("--accent"), "#76592f");
-    assert.equal(nacht.get("--accent"), "#c8a673");
   }
 });

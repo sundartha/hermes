@@ -28,6 +28,8 @@ const KOSTEN_NAECHSTES_SQL = `SELECT min(CASE WHEN anruf_kosten.call_id IS NULL 
   FROM call LEFT JOIN anruf_kosten ON anruf_kosten.call_id = call.id
   WHERE call.status <> $3 AND call.ended_at >= $4 COLLATE "C"
     AND (anruf_kosten.call_id IS NULL OR anruf_kosten.elevenlabs_geprueft_am IS NULL)`;
+const SUCHE_ABLEGEN_SQL = `INSERT INTO anruf_suche_kosten (id, tenant_id, call_id, kosten_mikro_usd)
+  VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen WHERE tenant_id = $1 ORDER BY erfasst_am ASC`;
 
 interface KiZeile {
@@ -111,7 +113,15 @@ export interface OffeneKiAntwort extends KiAntwort {
   erfasstAm: string;
 }
 
+export interface SucheKosten {
+  id: string;
+  tenantId: string;
+  callId: string;
+  kostenMikroUsd: number;
+}
+
 export interface Anrufkosten {
+  sucheAblegen: (suche: SucheKosten) => Promise<void>;
   kiAntwortAblegen: (antwort: KiAntwort, kostenMikroUsd: number) => Promise<void>;
   kiAntwortVormerken: (antwort: KiAntwort, grund: KiGrund) => Promise<void>;
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
@@ -151,18 +161,20 @@ const zuKiAntwort = (zeile: KiZeile): OffeneKiAntwort => ({
   erfasstAm: new Date(zeile.erfasst_am).toISOString(),
 });
 
-export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
+export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runner): Anrufkosten {
   const imKontext = (tenantId: string, abfrage: string, werte: unknown[]) =>
-    runner.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => {
+    schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => {
         await client.query(abfrage, werte);
       }));
   const inTransaktion = (tenantId: string, schritte: [string, unknown[]][]) =>
-    runner.withClient((client) =>
+    schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => {
         for (const [abfrage, werte] of schritte) await client.query(abfrage, werte);
       }),
     );
   return {
+    sucheAblegen: (suche) =>
+      imKontext(suche.tenantId, SUCHE_ABLEGEN_SQL, [suche.id, suche.tenantId, suche.callId, suche.kostenMikroUsd]),
     kiAntwortAblegen: (antwort, kostenMikroUsd) =>
       inTransaktion(antwort.tenantId, [
         [KI_ABLEGEN_SQL, [...kiWerte(antwort), kostenMikroUsd]],
@@ -207,6 +219,7 @@ export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
 
 export function macheAnrufkostenFassade(offenes: () => Anrufkosten | null | undefined): Anrufkosten {
   return {
+    sucheAblegen: (suche) => offenes()?.sucheAblegen(suche) ?? Promise.resolve(),
     kiAntwortAblegen: (antwort, kosten) => offenes()?.kiAntwortAblegen(antwort, kosten) ?? Promise.resolve(),
     kiAntwortVormerken: (antwort, grund) => offenes()?.kiAntwortVormerken(antwort, grund) ?? Promise.resolve(),
     offeneKiAntworten: () => offenes()?.offeneKiAntworten() ?? Promise.resolve([]),

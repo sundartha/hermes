@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { registerTools, pickTranscript } from "../../src/mcp-tools.js";
+import { registerTools, pickTranscript } from "../../src/mcp/mcp-tools.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
-import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp-server-info.js";
+import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
 import { NOT_PLACED, failureReasonBase } from "../../src/begriffe/failure-reason.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 

@@ -45,8 +45,8 @@ async function lesen(db, text, werte = []) {
   return (await db.query(text, werte)).rows;
 }
 
-function auftragId({ store }) {
-  const [auftrag] = store.load().provisioningJobs;
+async function auftragId({ store }) {
+  const [auftrag] = (await store.nummernbildVon(MANDANT)).provisioningJobs;
   return auftrag.id;
 }
 async function besitzerDesAuftrags(db) {
@@ -128,17 +128,6 @@ async function auftragVonA(umgebung) {
   return a;
 }
 
-test("Nummernkauf: ein neuer Auftrag traegt die Kennung der anlegenden Instanz, der Gesamt-Flush schreibt sie nicht", async () => {
-  const umgebung = await aufbau();
-  const a = await auftragVonA(umgebung);
-  assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const [auftrag] = a.store.load().provisioningJobs;
-  auftrag.instanz = "fremd-gesetzt";
-  a.store.save();
-  await a.store.drainFlushes();
-  assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-});
-
 test("Nummernkauf: B stoesst den Auftrag der lebenden A nicht an, weder beim Start noch im Takt", async (t) => {
   const umgebung = await aufbau();
   const logs = meldungen(t);
@@ -150,7 +139,7 @@ test("Nummernkauf: B stoesst den Auftrag der lebenden A nicht an, weder beim Sta
   await abgleichenUndAbarbeiten(fruehB, spaetB);
   assert.deepEqual(umgebung.bestellungen, []);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const jobId = auftragId(a);
+  const jobId = await auftragId(a);
   assert.equal(logs.filter((zeile) => zeile === `[provision-reconcile] fremd job=${jobId}`).length, 2, logs.join("|"));
 });
 
@@ -195,7 +184,7 @@ test("Nummernkauf: ist das Lebenszeichen nicht lesbar, haelt B den fremden Auftr
   await abgleichenUndAbarbeiten(b);
   assert.deepEqual(umgebung.bestellungen, []);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const jobId = auftragId(a);
+  const jobId = await auftragId(a);
   const halt = logs.filter((zeile) => zeile.startsWith(`[provision-reconcile] hold job=${jobId} `) && zeile.endsWith(" grund=lebenszeichen_unlesbar"));
   assert.equal(halt.length, EINMAL, logs.join("|"));
 });
@@ -214,7 +203,7 @@ test("Nummernkauf: der Auftrag wechselt nur aus dem erwarteten Zustand und nur e
   const umgebung = await aufbau();
   const a = await auftragVonA(umgebung);
   const b = await instanz(umgebung, KENNUNG_B);
-  const jobId = auftragId(a);
+  const jobId = await auftragId(a);
   const uebernehmen = (eingabe) => b.store.nummernSql().auftragUebernehmen({ tenantId: MANDANT, jobId, neu: KENNUNG_B, ...eingabe });
   assert.equal(await uebernehmen({ alt: KENNUNG_C }), false);
   assert.equal(await uebernehmen({ alt: null }), false);
@@ -228,11 +217,9 @@ test("Nummernkauf: der Auftrag wechselt nur aus dem erwarteten Zustand und nur e
   assert.equal(await uebernehmen({ alt: KENNUNG_A }), false);
 });
 
-test("Nummernkauf: der Abgleich von B schreibt den Kauf der lebenden A nicht in den Spiegel zurueck, nach As Ausfall gibt es keine zweite Bestellung", async () => {
+test("Nummernkauf: der Abgleich von B laesst den Kauf der lebenden A stehen, nach As Ausfall gibt es keine zweite Bestellung", async () => {
   const umgebung = await aufbau();
   const b = await instanz(umgebung, KENNUNG_B);
-  const spiegel = b.store.load();
-  spiegel.numbers.splice(0, spiegel.numbers.length, ...spiegel.numbers.filter((nummer) => nummer.id !== NUMMER_ID));
   const a = await auftragVonA(umgebung);
   await lebt(umgebung.db, KENNUNG_B);
   await b.orchestrator.reconcileOrphanedProvisioning();
@@ -349,6 +336,6 @@ test("Nummernkauf: ein neuer Auftrag traegt als Anlagezeit die Uhr des Dienstes"
   const umgebung = await aufbau();
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(anlagezeit) });
   const a = await auftragVonA(umgebung);
-  const [auftrag] = a.store.load().provisioningJobs;
+  const [auftrag] = (await a.store.nummernbildVon(MANDANT)).provisioningJobs;
   assert.equal(auftrag.createdAt, anlagezeit);
 });

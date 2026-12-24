@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { publicCall } from "../../src/store/views.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
 import {
@@ -15,6 +15,8 @@ import { neuePglite } from "../pglite-helfer.js";
 import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 import { mitRegistrierterDid } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const OTB_JOINT = JOIN_SCHLUESSEL_ANRUF_2.telnyxDetailRecord.sip_call_id;
 const SCL_JOINT_NICHT = JOIN_SCHLUESSEL_ANRUF_2.startAntwort.sip_call_id;

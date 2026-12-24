@@ -47,7 +47,6 @@ const seed = () => seedState({ calls: [laufenderAnruf(CALL_ID, CONVERSATION_ID)]
 const GEHALTENE_ANFRAGE_MS = 30_000;
 const GESTELLT_ZEILE = /\[consult-raised\] gestellt call=(\S+) event=\S+ zustellung_ms=(\d+)/g;
 const GEKUERZTE_RUECKFRAGE_FRISTEN = Object.freeze([
-  "EL_CONSULT_DELIVERY_MS",
   "EL_CONSULT_ACK_MS",
   "EL_CONSULT_ANSWER_MS",
 ]);

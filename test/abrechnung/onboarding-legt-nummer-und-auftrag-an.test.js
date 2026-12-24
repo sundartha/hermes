@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import express from "express";
+
+import { config as basisKonfiguration } from "../../src/config.ts";
+import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
+import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makeConfigOverrides } from "../helpers.js";
+import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
+import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+
+const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
+
+const HTTP_OK = 200;
+const HTTP_CONFLICT = 409;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const PLATZ_FUER_VIELE = 5;
+const BESTAND = "t_bestand";
+const NEU = "t_neu";
+const BELEGT = { error: "tenant_cap" };
+const VOLL = { error: "global_cap" };
+const NUMMER_SCHREIBEN = "INSERT INTO number";
+const NUMMERN_SQL = "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id";
+const AUFTRAEGE_SQL = "SELECT number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id";
+
+function stoerbar(runner, stoerung) {
+  const durchlassen = (sql) => {
+    if (stoerung.beendet) throw new Error("Instanz beendet");
+    if (stoerung.anweisungen.some((anweisung) => sql.includes(anweisung))) throw new Error("Datenbank weg");
+  };
+  return {
+    withClient: (arbeit) =>
+      runner.withClient((client) =>
+        arbeit({
+          query: async (sql, werte) => {
+            durchlassen(sql);
+            return client.query(sql, werte);
+          },
+          exec: async (sql) => {
+            durchlassen(sql);
+            return client.exec(sql);
+          },
+        }),
+      ),
+  };
+}
+
+const nummerMitKennung = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
+
+function konfiguration({ provisioningEnabled, maxNumbers }) {
+  return withConfigNamespaces({
+    ...basisKonfiguration.billing,
+    ...OHNE_EL_ZUGANG,
+    paymentEnabled: false,
+    provisioningEnabled,
+    provisioningCountry: "DE",
+    forceNumberCountry: "",
+    geoEnabled: false,
+    maxNumbers,
+    maxNumbersPerTenant: 1,
+  });
+}
+
+async function instanz(t, runner, { provisioningEnabled = true, maxNumbers = PLATZ_FUER_VIELE } = {}) {
+  const stoerung = { anweisungen: [], beendet: false };
+  const store = makePgStoreMitSperre(stoerbar(runner, stoerung));
+  await store.init();
+  const eingereiht = [];
+  const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
+  t.mock.method(queue, "enqueue", async (auftrag) => void eingereiht.push(auftrag.payload.numberId));
+  const config = konfiguration({ provisioningEnabled, maxNumbers });
+  const orchestrator = makeProvisioningOrchestrator({
+    store,
+    config,
+    queue,
+    billing: {},
+    metering: {},
+    numberProvisioning: () => ({}),
+    handleProvisionJob: async () => ({}),
+    resolveProvisionRetry: () => ({ ok: false, fehler: "unbenutzt" }),
+    audit: () => {},
+    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
+    findNumber: nummerMitKennung,
+  });
+  const protokoll = [];
+  const router = express.Router();
+  router.use(
+    makeOnboardRoutes({
+      store,
+      config,
+      audit: (aktion) => protokoll.push(aktion),
+      provisioning: {
+        queueProvisioning: orchestrator.queueProvisioning,
+        runProvisioningDrainExclusive: async () => {},
+      },
+      operatorAuth: operatorAuthPassThrough(),
+    }),
+  );
+  const app = await startRouterApp(router);
+  t.after(app.close);
+
+  async function onboard(tenantId) {
+    const antwort = await abrufMitFrist(`${app.base}/api/onboard`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tenantId, country: "DE" }),
+    });
+    const inhalt = await antwort.json();
+    return { status: antwort.status, inhalt };
+  }
+
+  async function imSpeicher(tenantId) {
+    const { numbers } = await store.nummernbildVon(tenantId);
+    return numbers.length;
+  }
+
+  return { store, stoerung, onboard, imSpeicher, eingereiht, protokoll };
+}
+
+async function aufbau(t, optionen) {
+  const fehlerausgabe = t.mock.method(console, "error", () => {});
+  const { db, runner } = await makePgTestStore();
+  const hermes = await instanz(t, runner, optionen);
+  const zeilen = async (sql, tenantId) => (await db.query(sql, [tenantId])).rows;
+  const bestand = async (tenantId) => ({
+    nummern: await zeilen(NUMMERN_SQL, tenantId),
+    auftraege: await zeilen(AUFTRAEGE_SQL, tenantId),
+  });
+  return { runner, hermes, bestand, fehlerausgabe };
+}
+
+
+const genauEine = (numberId) => ({
+  nummern: [{ id: numberId, status: "provisioning" }],
+  auftraege: [{ number_id: numberId, status: "queued" }],
+});
+
+const ABGEWIESEN = { status: HTTP_SERVICE_UNAVAILABLE, inhalt: { error: "persistence_failed" } };
+
+
+
+
+
+
+test("Ein neuer Kunde wird angelegt: 200, genau eine Nummer, genau ein Auftrag", async (t) => {
+  const { hermes, bestand } = await aufbau(t);
+
+  const antwort = await hermes.onboard(NEU);
+
+  const { numberId, provisioning } = antwort.inhalt;
+  assert.deepEqual({ status: antwort.status, provisioning }, { status: HTTP_OK, provisioning: "queued" });
+  assert.deepEqual(await bestand(NEU), genauEine(numberId));
+  assert.deepEqual(hermes.eingereiht, [numberId]);
+  assert.equal(await hermes.imSpeicher(NEU), 1);
+});
+
+test("Absicherung: eine Nummer aus einem früheren Aufruf bleibt samt Auftrag stehen, die Antwort ist 409 tenant_cap", async (t) => {
+  const { hermes, bestand } = await aufbau(t);
+  const angelegt = await hermes.onboard(BESTAND);
+  assert.equal(angelegt.status, HTTP_OK);
+
+  const antwort = await hermes.onboard(BESTAND);
+
+  assert.deepEqual(antwort, { status: HTTP_CONFLICT, inhalt: BELEGT });
+  assert.equal(await hermes.imSpeicher(BESTAND), 1);
+  assert.deepEqual(await bestand(BESTAND), genauEine(angelegt.inhalt.numberId));
+});
+
+test("An der plattformweiten Grenze bleibt es bei 429, und für den abgewiesenen Kunden entsteht weder Nummer noch Auftrag", async (t) => {
+  const { hermes, bestand } = await aufbau(t, { maxNumbers: 1 });
+  assert.equal((await hermes.onboard(BESTAND)).status, HTTP_OK);
+
+  const antwort = await hermes.onboard(NEU);
+
+  assert.deepEqual(antwort, { status: HTTP_TOO_MANY_REQUESTS, inhalt: VOLL });
+  assert.deepEqual(await bestand(NEU), { nummern: [], auftraege: [] });
+  assert.equal(await hermes.imSpeicher(BESTAND), 1);
+});
+
+test("Absicherung: scheitert schon das Schreiben der Nummer, antwortet die Route 503 und es bleibt keine Nummer im Speicher", async (t) => {
+  const { hermes } = await aufbau(t);
+  hermes.stoerung.anweisungen.push(NUMMER_SCHREIBEN);
+
+  const antwort = await hermes.onboard(NEU);
+
+  assert.deepEqual(antwort, ABGEWIESEN);
+  assert.equal(await hermes.imSpeicher(NEU), 0);
+  assert.deepEqual(hermes.eingereiht, []);
+});

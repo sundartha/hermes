@@ -53,7 +53,6 @@ export function makeInboundBridges({
     getCall: (id: string) => Anruf | null | undefined;
     setzeUebergabeFrist?: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
     leseCallUngebunden?: (id: string) => Promise<Anruf | null | undefined>;
-    load: () => { calls: Anruf[] };
   };
   umleiten: (umleitung: Umleitung) => unknown;
   now: () => number;

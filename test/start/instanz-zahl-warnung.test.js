@@ -35,13 +35,15 @@ for (const stufe of ["log", "warn", "error"]) {
   };
 }
 store = await import("../../src/store.js");
-const { warteBis } = await import("../pg-helpers.js");
+const { legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 const stand = store.load();
 stand.tenants.push({ id: "t_instanz_zahl", status: "active", kycLevel: "card", ownerName: "Instanz Zahl" });
-stand.numbers.push({ id: "num_instanz_zahl", tenantId: "t_instanz_zahl", e164: "+4915799990041", provider: "telnyx", status: "active" });
 store.save();
 await store.drainFlushes();
+await db.transaction((transaktion) =>
+  legeNummernAn(transaktion, { numbers: [{ id: "num_instanz_zahl", tenantId: "t_instanz_zahl", e164: "+4915799990041", provider: "telnyx", status: "active" }] }),
+);
 await db.query("INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())", [FREMDE_KENNUNG]);
 mock.timers.enable({ apis: ["setInterval"] });
 const server = await serverImportieren();

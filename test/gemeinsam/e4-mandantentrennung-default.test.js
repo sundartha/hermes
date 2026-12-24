@@ -271,17 +271,6 @@ test("E4-22: Richtung B - Tenant B ruft die hinterlegte Nummer von A an -> calle
   assert.strictEqual(call.calleeIsOwner, false);
 });
 
-test("E4-23: Diagnose-Retention folgt der echten Tenant-Achse, nicht der Allowlist", async () => {
-  const call = await placeCallAndRead({
-    env: { ...ALLOWLIST_A, DIAGNOSTIC_RETENTION_DAYS: "7" },
-    identity: SUB_B,
-    to: PRIV_B,
-  });
-  assert.strictEqual(call.diagnostic, true);
-  assert.equal(call.tenantId, TENANT_B);
-  assert.strictEqual(call.calleeIsOwner, false);
-});
-
 test("E4-24: der Bootstrap-Tenant erbt die Ausnahme NICHT (identitaetsloser Anrufer)", async () => {
   const call = await placeCallAndRead({ env: ALLOWLIST_A, identity: null, to: PRIV_A });
   assert.equal(call.tenantId, BOOTSTRAP_TENANT_ID);

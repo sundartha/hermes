@@ -278,14 +278,21 @@ test("Laufendes Abo neben beendetem und nie bezahltem: der Stand zeigt das laufe
   assert.equal(subscription.zustand, "aktiv");
 });
 
+const UNBEKANNTER_PREIS = Object.freeze({ ...STARTER, id: "price_unbekannt" });
 const NICHT_EINDEUTIG = [
   { fall: "zwei laufende Abos", abos: [abo(), abo({ id: "sub_zweites", preis: PRO })] },
-  { fall: "Preis gehört zu keinem Tarif", abos: [abo({ preis: { ...STARTER, id: "price_unbekannt" } })] },
+  { fall: "Preis gehört zu keinem Tarif", abos: [abo({ preis: UNBEKANNTER_PREIS })] },
+  { fall: "Stripe nennt für das Abo keinen Status", abos: [abo({ status: undefined })] },
+  {
+    fall: "vorgemerkter Wechsel zu einem Preis, der zu keinem Tarif gehört",
+    abos: [abo({ schedule: ZEITPLAN })],
+    objekte: [zeitplan([phase(STARTER, PERIODE), phase(UNBEKANNTER_PREIS, FOLGEPERIODE)])],
+  },
 ];
 
-for (const { fall, abos } of NICHT_EINDEUTIG) {
+for (const { fall, abos, objekte } of NICHT_EINDEUTIG) {
   test(`${fall}: 409 subscription_unclear statt eines geratenen Stands`, async () => {
-    assert.deepEqual(await standBei(stripeMit({ abos })), { status: 409, body: { error: "subscription_unclear" } });
+    assert.deepEqual(await standBei(stripeMit({ abos, objekte })), { status: 409, body: { error: "subscription_unclear" } });
   });
 }
 

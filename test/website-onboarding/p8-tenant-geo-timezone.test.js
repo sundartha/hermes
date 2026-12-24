@@ -4,7 +4,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { speicherBereiche } from "../../src/store.js";
 import { DEFAULT_TIMEZONE, resolveTimezone } from "../../src/begriffe/sprache-zeit.ts";
-import { timezoneForCountry, tenantGeoForCountry } from "../../src/geo/resolve.ts";
+import { timezoneForCountry, tenantGeoForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 
 const A = "tenant_a";
 

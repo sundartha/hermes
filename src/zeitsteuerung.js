@@ -2,6 +2,7 @@ import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
+import { zaehleTranskriptUeberfaellig } from "./utils/betriebsmessung.ts";
 import { loescheTakt, stelleTakt } from "./utils/zeitquelle.ts";
 
 const MINUTES_PER_HOUR = 60;
@@ -12,6 +13,19 @@ const RETENTION_SWEEP_INTERVAL_MS = RETENTION_SWEEP_INTERVAL_HOURS * MINUTES_PER
 export async function starteAufbewahrung(aufraeumen, zeitplan) {
   await aufraeumen();
   await zeitplan.plane(RETENTION_SWEEP_NAME, RETENTION_SWEEP_INTERVAL_MS, aufraeumen);
+}
+
+export async function starteTranskriptLauf(transkripteAufraeumen, zeitplan, abschlussNachholen) {
+  await zeitplan.plane("transkript", MS_PER_MINUTE, {
+    lauf: async () => {
+      const { ueberfaellig, nachzuholen } = await transkripteAufraeumen();
+      if (ueberfaellig > 0) zaehleTranskriptUeberfaellig(ueberfaellig);
+      for (const callId of nachzuholen) {
+        await abschlussNachholen(callId).catch((err) => console.error(`[transkript] Abschluss nachholen fehlgeschlagen call=${callId}:`, err.message));
+      }
+    },
+    beiFehler: (err) => console.error("[transkript]", err.message),
+  });
 }
 
 export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {

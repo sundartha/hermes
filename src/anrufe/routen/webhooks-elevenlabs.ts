@@ -4,17 +4,17 @@ import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
 import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
-import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/registry.ts";
-import { kundentext } from "../../i18n/kundentext.ts";
-import { bookLookupSearchFee } from "../../billing/eingang.ts";
-import { lookupFactsFrom, sanitizeLookupQuery } from "../../research/lookup-guard.ts";
 import {
-  LOOKUP_MAX_PER_CALL,
+  TENANT_TOKEN_VERDICT,
+  tenantTokenVerdict,
   elevenLabsLookupProviderFor,
-} from "../../research/registry.ts";
+  lookupFactsFrom,
+  sanitizeLookupQuery,
+} from "../../elevenlabs/registry.ts";
+import { kundentext } from "../../i18n/kundentext.ts";
+import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
 import { speicherBereiche } from "../../store.js";
 import {
-  elevenLabsLookupCount,
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
 } from "../../store.js";
@@ -96,7 +96,6 @@ interface Speicher {
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
-  countCallLookup(callId: string): Promise<number>;
 }
 
 interface Konfiguration {
@@ -107,6 +106,7 @@ interface Konfiguration {
 interface Suchergebnis {
   ok: unknown;
   facts?: unknown;
+  kostenUsd?: unknown;
 }
 
 interface Suchanbieter {
@@ -348,10 +348,6 @@ function preflightLookup({
 }): { done: Response; sanitized?: undefined } | { sanitized: string; done?: undefined } {
   const declined = () =>
     lookupAnswer(res, { callId: call.id, status: "declined", answer: control.lookUpDeclinedSpoken });
-  if (elevenLabsLookupCount(call) >= LOOKUP_MAX_PER_CALL) {
-    console.log(`[${LOOKUP_LOG_TAG}] abgelehnt grund=kontingent call=${call.id}`);
-    return { done: declined() };
-  }
   const sanitized = sanitizeLookupQuery(query, call);
   if (!sanitized) {
     console.warn(`[${LOOKUP_LOG_TAG}] verworfen grund=egress call=${call.id}`);
@@ -375,16 +371,12 @@ async function executeLookup({
   control: TurnControl;
   res: Response;
 }): Promise<unknown> {
-  const gezaehlt = await store.countCallLookup(call.id);
-  if (gezaehlt > LOOKUP_MAX_PER_CALL) {
-    console.log(`[${LOOKUP_LOG_TAG}] abgelehnt grund=kontingent call=${call.id}`);
-    return lookupAnswer(res, { callId: call.id, status: "declined", answer: control.lookUpDeclinedSpoken });
-  }
   const bereiche = speicherBereiche(store);
   const seq = await store.recordCallLookup(call.id, query);
-  await bookLookupSearchFee({ tenantId: call.tenantId });
+  await bookLookupSearchFee({ tenantId: call.tenantId, callId: call.id });
   const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
+  await sucheKostenErfassen({ tenantId: call.tenantId, callId: call.id, kostenUsd: result.ok ? result.kostenUsd : null });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];
   const dauerMs = jetztMs() - startedAt;
   await bereiche.recherche.finishCallLookup(call.id, seq, {

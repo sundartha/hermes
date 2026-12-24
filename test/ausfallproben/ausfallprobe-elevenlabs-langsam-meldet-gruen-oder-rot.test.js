@@ -84,7 +84,7 @@ test("elevenlabs-langsam: ohne gesehenen Anbieter-Aufruf ist die Probe rot, Exit
 });
 
 test("elevenlabs-langsam: ohne HERMES_TEST_POSTGRES_URL ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["elevenlabs-langsam"]);
+  const lauf = await fuehreAus(["elevenlabs-langsam"], { [POSTGRES_VARIABLE]: undefined });
   assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
   assert.equal(lauf.zeile.probe, "elevenlabs-langsam");
   assert.equal(lauf.zeile.ergebnis, "rot");

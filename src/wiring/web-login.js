@@ -1,3 +1,4 @@
+import { jetztDatum } from "../utils/zeitquelle.ts";
 import {
   makeWebAuthRoutes,
   makeAdminRoutes,
@@ -8,13 +9,13 @@ import {
   webAuthAllowPending,
   adminOnly,
   LOGIN_ROUTE,
-} from "../web-auth.js";
-import { createPortalRunner as defaultCreatePortalRunner } from "../portal-pool.js";
+} from "../kundenkonto/web-auth.js";
+import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
 import { makeAuditStore } from "../audit-store.js";
-import { mountCookieConsentLog } from "../cookie-consent-log.js";
-import { mountSelfServiceRoutes } from "../self-service-routes.js";
+import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
+import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
-import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
+import { makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
@@ -23,17 +24,20 @@ import {
   stripeBilling,
   makeStripeWebhookRoute,
   runContractEndCleanupSweep,
+  runKontoLoeschLauf,
   runStuendlicherAbgleich,
   runCancellationMailSweep,
   mountWiderruf,
+  kundenmailLauf,
+  seitenSprache,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
-import { makeSmtpMailer } from "../smtp-mail.js";
-import { makeBrevoMailer } from "../brevo-mail.js";
+import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
+import { makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
-import { scheduleSessionRetention } from "./session-aufbewahrung.ts";
+import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
 const limitJeInstanz = () =>
@@ -41,13 +45,12 @@ const limitJeInstanz = () =>
 
 const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
 
-function verdrahteWiderruf({ app, runner, store, mailer, config }) {
+function verdrahteWiderruf({ app, runner, store, mailer }) {
   return mountWiderruf({
     app,
     runner,
     store,
     mailer,
-    publicUrl: config.server.publicUrl,
     versucheJeFenster: anteiligesLimit(WIDERRUF_VERSUCHE_JE_FENSTER, globaleConfig.safety.serverInstanzen),
   });
 }
@@ -86,6 +89,18 @@ function scheduleWiderruf(zeitplan, nachlauf) {
   return scheduleSweep(zeitplan, { name: "widerruf", logTag: "[widerruf]", intervalMs: WIDERRUF_INTERVAL_MS }, nachlauf);
 }
 
+const KUNDENMAIL_INTERVAL_MS = MS_PER_MINUTE;
+
+function scheduleKundenmail(zeitplan, dienste) {
+  return scheduleSweep(zeitplan, { name: "kundenmail", logTag: "[kundenmail]", intervalMs: KUNDENMAIL_INTERVAL_MS }, () => kundenmailLauf(dienste));
+}
+
+const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
+
+function scheduleKontoLoeschen(zeitplan, deps) {
+  return scheduleSweep(zeitplan, { name: "konto-loeschen", logTag: "[konto-loeschen]", intervalMs: KONTO_LOESCHEN_INTERVAL_MS, ersterLauf: false }, () => runKontoLoeschLauf(deps));
+}
+
 const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleNummernAbgleich(zeitplan, deps, nummern) {
@@ -111,6 +126,21 @@ export function selectMailer(
   return _makeSmtpMailer(config);
 }
 
+function willkommenVormerken(client, { tenantId, sprache }) {
+  const jetzt = jetztDatum();
+  return makeKundenmailAblage({ withClient: (arbeit) => arbeit(client) }).vormerken({
+    anlass: "willkommen",
+    tenantId,
+    aboKennung: tenantId,
+    sprache: seitenSprache(sprache),
+    planSlug: null,
+    vertragsschlussAt: jetzt,
+    daten: {},
+    freigeben: true,
+    jetzt,
+  });
+}
+
 function makeApplyTenantIdentity(store) {
   const bereiche = speicherBereiche(store);
   return async (tenantId, identity) => {
@@ -127,9 +157,10 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf }) {
+async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleWiderruf(zeitplan, widerrufNachlauf);
+  await scheduleKundenmail(zeitplan, { ablage: makeKundenmailAblage(portalRunner), mailer, accounts, alarmieren });
   await scheduleContractEndCleanup(zeitplan, {
     store,
     numberProvisioner: telnyxProvisioner,
@@ -138,6 +169,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
+  await scheduleKontoLoeschen(zeitplan, { store, billing: stripeBilling, config, workos, auditStore });
   await scheduleNummernAbgleich(zeitplan, {
     bereiche: abgleich.bereiche,
     provision: abgleich.provision,
@@ -165,7 +197,8 @@ export async function wireWebLogin({
 }) {
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
-  const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry });
+  const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
+  const accounts = makeAccounts(portalRunner, { defaultCountry: config.provisioning.provisioningCountry, willkommenVormerken });
   const sessions = makeSessions(portalRunner);
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
@@ -207,7 +240,7 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
-  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, config });
+  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer });
 
   if (isSelfServiceLive(config)) {
     app.use(
@@ -248,7 +281,9 @@ export async function wireWebLogin({
     },
   };
   const zeitplaeneAnmelden = () =>
-    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf });
+    anmeldenZeitplaene({
+      alarmieren: (alarm) => sendeAlarm({ messaging, config, store, ...alarm, logTag: "kundenmail", jetzt: () => jetztDatum() }),
+      zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, workos });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }

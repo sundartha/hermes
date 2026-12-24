@@ -101,26 +101,30 @@ function sqlName(name) {
   return `"${name}"`;
 }
 
-async function rechteVorbereiten(db, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen }) {
+const appRolleMit = ({ appRolleErstelltRollen }) =>
+  appRolleErstelltRollen ? { appRolle: "kv2_app_rollenrecht", rollenrecht: "CREATEROLE" } : { appRolle: "kv2_app", rollenrecht: "NOCREATEROLE" };
+
+async function rechteVorbereiten(db, appRolle, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen }) {
   const anweisungen = zusatzRollen.map((rolle) => `CREATE ROLE ${sqlName(rolle)} NOLOGIN NOSUPERUSER NOBYPASSRLS;`);
   if (appRolleDatenbankAnlegen) {
     const { rows } = await db.query("SELECT current_database() AS name");
-    anweisungen.push(`GRANT CREATE ON DATABASE ${sqlName(rows[0].name)} TO kv2_app;`);
+    anweisungen.push(`GRANT CREATE ON DATABASE ${sqlName(rows[0].name)} TO ${appRolle};`);
   }
   if (appRolleVerwaltetZusatzRollen) {
-    anweisungen.push(...zusatzRollen.map((rolle) => `GRANT ${sqlName(rolle)} TO kv2_app WITH ADMIN OPTION;`));
+    anweisungen.push(...zusatzRollen.map((rolle) => `GRANT ${sqlName(rolle)} TO ${appRolle} WITH ADMIN OPTION;`));
   }
   return anweisungen.join("\n");
 }
 
-async function datenbankOhneSonderrechte(storeHolen, rechte) {
+export async function datenbankOhneSonderrechte(storeHolen, rechte) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE kv2_app NOSUPERUSER NOBYPASSRLS;
-    GRANT CREATE, USAGE ON SCHEMA public TO kv2_app;`);
-  const zusaetzlich = await rechteVorbereiten(db, rechte);
+  const { appRolle, rollenrecht } = appRolleMit(rechte);
+  await db.exec(`CREATE ROLE ${appRolle} NOSUPERUSER NOBYPASSRLS ${rollenrecht};
+    GRANT CREATE, USAGE ON SCHEMA public TO ${appRolle};`);
+  const zusaetzlich = await rechteVorbereiten(db, appRolle, rechte);
   if (zusaetzlich) await db.exec(zusaetzlich);
-  await db.exec("SET ROLE kv2_app;");
+  await db.exec(`SET ROLE ${appRolle};`);
   return db;
 }
 
@@ -128,20 +132,24 @@ export const laufClients = [];
 let ohneStartanrufAktiv = false;
 let vorspannAktiv = false;
 
-async function nummerOhneAnrufAnlegen(store) {
-  const state = store.load();
-  state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: state.tenants[0].id, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
-  store.save();
-  await store.drainFlushes();
+async function nummerAnlegen(db, nummer) {
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
+}
+
+const startnummer = (tenantId) => ({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
+
+async function nummerOhneAnrufAnlegen(store, db) {
+  const [ersterMandant] = store.load().tenants;
+  await nummerAnlegen(db, startnummer(ersterMandant.id));
 }
 
 function vorMinutenIso(nowMs, minuten) {
   return new Date(nowMs - minuten * MS_JE_MINUTE).toISOString();
 }
 
-async function unbelegtenAnrufAnlegen(store) {
-  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store);
-  const state = store.load();
+async function unbelegtenAnrufAnlegen(store, db) {
+  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store, db);
   const nowMs = Date.now();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   call.status = "completed";
@@ -149,8 +157,7 @@ async function unbelegtenAnrufAnlegen(store) {
   call.endedAt = vorMinutenIso(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN);
   call.callControlId = "cc_1";
   await store.persistCall(call.id);
-  state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: call.tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
-  store.save();
+  await nummerAnlegen(db, startnummer(call.tenantId));
   await store.markBilled(call.id);
   await store.drainFlushes();
 }
@@ -195,10 +202,6 @@ function clientAufPglite(db) {
   return angelegt;
 }
 
-async function appRolleErstelltRollenWenn(db, { appRolleErstelltRollen = false }) {
-  if (appRolleErstelltRollen) await db.exec("RESET ROLE; ALTER ROLE kv2_app CREATEROLE; SET ROLE kv2_app;");
-}
-
 function kennzahlenAufbauen(db, { clientBruecke, kennzahlenAdresse = "", unterKennzahlenLeser = false, ohneStartanruf = false }) {
   if (clientBruecke) laufClientsVerfolgen(db, unterKennzahlenLeser);
   if (kennzahlenAdresse) process.env.KENNZAHLEN_DATABASE_URL = kennzahlenAdresse;
@@ -223,10 +226,47 @@ function leserAbfrage(db, text, params) {
   });
 }
 
-export function poolAufPglite(db, { exklusiv = true } = {}) {
+function sitzungsSperre() {
+  let frei = Promise.resolve();
+  return async function ausleihen() {
+    const vorgaenger = frei;
+    let freigeben;
+    frei = new Promise((erfuellen) => {
+      freigeben = erfuellen;
+    });
+    await vorgaenger;
+    return freigeben;
+  };
+}
+
+async function inAusleihe(ausleihen, arbeit) {
+  const freigeben = await ausleihen();
+  try {
+    return await arbeit();
+  } finally {
+    freigeben();
+  }
+}
+
+const HINTER_SPERRE = new Set(["query", "exec", "transaction"]);
+
+function zwischenAusleihen(db, ausleihen) {
+  return new Proxy(db, {
+    get(ziel, name) {
+      const wert = Reflect.get(ziel, name, ziel);
+      if (typeof wert !== "function") return wert;
+      if (!HINTER_SPERRE.has(name)) return wert.bind(ziel);
+      return (...argumente) => inAusleihe(ausleihen, () => wert.apply(ziel, argumente));
+    },
+    set(_ziel, name) {
+      throw new Error(`Testaufbau: db ist die eigene Verbindung des Tests, ${String(name)} zu ersetzen erreicht Hermes nicht. Fehler für Hermes über pg.Pool.prototype.connect einspielen.`);
+    },
+  });
+}
+
+export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre() } = {}) {
   const angelegt = [];
   const abfrage = abfrageAn(db);
-  let frei = Promise.resolve();
   pg.Pool = class PglitePool extends EventEmitter {
     waitingCount = 0;
     totalCount = 0;
@@ -239,13 +279,7 @@ export function poolAufPglite(db, { exklusiv = true } = {}) {
 
     async connect() {
       if (!exklusiv) return { query: abfrage, release() {} };
-      const vorgaenger = frei;
-      let freigeben;
-      frei = new Promise((erfuellen) => {
-        freigeben = erfuellen;
-      });
-      await vorgaenger;
-      return { query: abfrage, release: freigeben };
+      return { query: abfrage, release: await ausleihen() };
     }
 
     async end() {}
@@ -382,6 +416,7 @@ async function hermesAufbauen({
   zusatzRollen = [],
   appRolleDatenbankAnlegen = false,
   appRolleVerwaltetZusatzRollen = false,
+  appRolleErstelltRollen,
   clientBruecke = false,
   ...kennzahlenOptionen
 }) {
@@ -398,14 +433,16 @@ async function hermesAufbauen({
   if (eingang) process.env.BETTERSTACK_ALERT_URL = EINGANG_ADRESSE;
   if (anrufstartAbgelehnt) telnyxLehntAnrufstartAb();
   vorspannLehntWahlAb(vorspannWahlAbgelehnt);
-  const db = await datenbankOhneSonderrechte(() => store, { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen });
-  await appRolleErstelltRollenWenn(db, kennzahlenOptionen);
-  poolAufPglite(db);
-  if (clientBruecke) clientAufPglite(db);
-  kennzahlenAufbauen(db, { clientBruecke, ...kennzahlenOptionen });
+  const rechte = { zusatzRollen, appRolleDatenbankAnlegen, appRolleVerwaltetZusatzRollen, appRolleErstelltRollen };
+  const sitzung = await datenbankOhneSonderrechte(() => store, rechte);
+  const ausleihen = sitzungsSperre();
+  poolAufPglite(sitzung, { ausleihen });
+  if (clientBruecke) clientAufPglite(sitzung);
+  kennzahlenAufbauen(sitzung, { clientBruecke, ...kennzahlenOptionen });
+  const db = zwischenAusleihen(sitzung, ausleihen);
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);
   store = await import("../../src/store.js").then(oeffneSpeicherAn);
-  await unbelegtenAnrufAnlegen(store);
+  await unbelegtenAnrufAnlegen(store, db);
   server = await serverImportieren();
   const basis = `http://127.0.0.1:${server.address().port}`;
 
@@ -441,8 +478,9 @@ async function hermesAufbauen({
     );
     Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingent });
     await store.setProfile(tenantId, { ...planProfileFor("starter") });
-    if (!state.numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
-      state.numbers.push({ id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
+    const { numbers } = await store.nummernbildVon(tenantId);
+    if (!numbers.some((nummer) => nummer.id === "num_kv2_betreiber"))
+      await nummerAnlegen(db, { id: "num_kv2_betreiber", ...DOMESTIC_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_kv2_betreiber", ...vorspannNummerFelder() });
     store.save();
     await store.setKycLevel(tenantId, "card");
     await store.drainFlushes();
@@ -464,5 +502,5 @@ async function hermesAufbauen({
 
   const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, aufwaermen });
 
-  return { db, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
+  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
 }

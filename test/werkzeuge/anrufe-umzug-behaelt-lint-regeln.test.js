@@ -14,7 +14,6 @@ const EINTRAGS_REGELN = ["no-restricted-globals", "no-restricted-imports", "no-r
 const NACH_ANRUFE = [
   "src/call-duration.ts",
   "src/callee-is-owner.ts",
-  "src/diagnostic-retention.ts",
   ...["inbound-bridges", "inbound-fristen", "inbound-rueckfall", "inbound-uebergabe-gescheitert", "outbound-weg", "vorspann-ablauf-typen", "vorspann-ablauf", "vorspann-bruecke", "vorspann-fristen", "vorspann-ohne-zustand"].map((name) => `src/elevenlabs/${name}.ts`),
   ...[
     "alert-sms",
@@ -56,6 +55,13 @@ const NACH_BEGRIFFE = [
 ];
 const NACH_NUMMERN = ["inbound-trunk-beleg", "nummern-port", "nummern-registrierung"].map((name) => `src/elevenlabs/${name}.ts`);
 
+const ZUM_SPRACHAGENTEN = [
+  ...["adapters/anthropic", "adapters/deepseek", "anbieter", "messages", "registry", "tool-choice", "transient-errors"].map((name) => `llm/${name}.ts`),
+  ...["adapters/anthropic-web-search.ts", "adapters/exa-search.js", "in-call.ts", "lookup-guard.ts", "registry.ts", "sanitize.ts"].map((name) => `research/${name}`),
+  "claude.js",
+  "precall-briefing.js",
+];
+
 const dateiname = (pfad) => pfad.slice(pfad.lastIndexOf("/") + 1);
 
 const UMZUEGE = [
@@ -67,11 +73,16 @@ const UMZUEGE = [
   ["src/conversation/agent-stimme.ts", "src/elevenlabs/agent-stimme.ts"],
   ["src/conversation/elevenlabs-agent-config.ts", "src/elevenlabs/elevenlabs-agent-config.ts"],
   ...NACH_NUMMERN.map((alt) => [alt, `src/nummern/${dateiname(alt)}`]),
+  ["src/anrufe/ergebnis-zustand.ts", "src/elevenlabs/llm/gegenseiten-urteil.ts"],
   ["src/anrufe/turn-budget.ts", "src/begriffe/turn-budget.ts"],
   ["src/telephony/directives.ts", "src/begriffe/directives.ts"],
   ["src/telephony/registry.ts", "src/begriffe/anbieter-faehigkeiten.ts"],
+  ...["ablage-bis-freigabe", "directive-synth", "store", "synth"].map((name) => [`src/tts/${name}.ts`, `src/elevenlabs/tts/${name}.ts`]),
+  ...["mcp", "intern-probe-mcp"].map((name) => [`src/routes/${name}.js`, `src/mcp/routen/${name}.js`]),
+  ...ZUM_SPRACHAGENTEN.map((name) => [`src/${name}`, `src/elevenlabs/${name}`]),
+  ["src/llm.js", "src/elevenlabs/llm/client.js"],
 ];
-const GEPLANTE_UMZUEGE = 61;
+const GEPLANTE_UMZUEGE = 83;
 
 function eingeschaltet(einstellung) {
   const stufe = Array.isArray(einstellung) ? einstellung[0] : einstellung;
@@ -110,7 +121,7 @@ async function verloreneRegeln(alt, neu) {
   return verloren;
 }
 
-test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 61 geplanten Umzüge, jeden alten Pfad einmal", () => {
+test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 83 geplanten Umzüge, jeden alten Pfad einmal", () => {
   assert.equal(UMZUEGE.length, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([alt]) => alt)).size, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([, neu]) => neu)).size, GEPLANTE_UMZUEGE);

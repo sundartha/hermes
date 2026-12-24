@@ -34,7 +34,7 @@ export function stripeAbo({
 }
 
 export async function kundeAnlegen(store, tenant, kunde = `cus_${tenant}`) {
-  if (!store.tenantStripe(tenant).customerId) await store.setTenantStripe(tenant, { customerId: kunde });
+  if (!(await store.aboGelesen(tenant)).stripe.customerId) await store.setTenantStripe(tenant, { customerId: kunde });
   return kunde;
 }
 

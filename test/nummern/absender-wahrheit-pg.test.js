@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { legeNummernAn } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
-let makePgStore, BOOTSTRAP, requestNumber, registerTenant, FROM_SOURCE;
+let makePgStore, BOOTSTRAP, FROM_SOURCE;
 
 before(async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-absender-wahrheit-pg-"));
@@ -13,8 +14,7 @@ before(async () => {
   await import("../../src/config.ts");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
-  ({ requestNumber, registerTenant, FROM_SOURCE } =
-    await import("../../src/store/state-ops.js"));
+  ({ FROM_SOURCE } = await import("../../src/store/state-ops.js"));
 });
 
 async function makePgTestStore() {
@@ -24,7 +24,7 @@ async function makePgTestStore() {
   };
   const store = makePgStore(runner);
   await store.init();
-  return { store, runner };
+  return { store, runner, db };
 }
 
 async function reopen(runner) {
@@ -52,40 +52,25 @@ test("Call-Spalten (fromActualE164/fromSource) ueberleben einen echten Reopen", 
 });
 
 test("number.providerAgentPhoneNumberId ueberlebt einen echten Reopen", async () => {
-  const { store, runner } = await makePgTestStore();
-  const state = store.load();
-  registerTenant(state, "t_pg_test1");
-  const { number } = requestNumber(state, {
-    tenantId: "t_pg_test1",
-    maxNumbers: 10,
-    maxNumbersPerTenant: 5,
-  }).wert;
-  assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
-  Object.assign(number, { status: "active", e164: "+18643028341", providerNumberId: "ext_1", providerAgentPhoneNumberId: "phnum_pg_test1" });
-  await store.save();
+  const { runner, db } = await makePgTestStore();
+  const number = { id: "num_pg_test1", tenantId: "t_pg_test1", status: "active", e164: "+18643028341", providerNumberId: "ext_1", providerAgentPhoneNumberId: "phnum_pg_test1" };
+  await legeNummernAn(db, { numbers: [number] });
 
   const reopened = await reopen(runner);
-  const gespeicherteNummer = reopened.load().numbers.find((eintrag) => eintrag.id === number.id);
+  const gespeicherteNummer = (await reopened.nummernbildVon(number.tenantId)).numbers.find((eintrag) => eintrag.id === number.id);
   assert.equal(gespeicherteNummer.providerAgentPhoneNumberId, "phnum_pg_test1");
 });
 
 test("Bestandszeile ohne gesetzte Werte hydriert als null (kein Backfill, kein undefined-Drift)", async () => {
-  const { store, runner } = await makePgTestStore();
+  const { store, runner, db } = await makePgTestStore();
   const call = store.createCall({
     direction: "outbound",
     from: "+18643028341",
     to: "+4915005550002",
     tenantId: BOOTSTRAP,
   });
-  const state = store.load();
-  registerTenant(state, "t_pg_test2");
-  const { number } = requestNumber(state, {
-    tenantId: "t_pg_test2",
-    maxNumbers: 10,
-    maxNumbersPerTenant: 5,
-  }).wert;
-  assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
-  Object.assign(number, { status: "active", e164: "+15005559999", providerNumberId: "ext_2" });
+  const number = { id: "num_pg_test2", tenantId: "t_pg_test2", status: "active", e164: "+15005559999", providerNumberId: "ext_2" };
+  await legeNummernAn(db, { numbers: [number] });
   await store.save();
 
   const reopened = await reopen(runner);
@@ -93,6 +78,6 @@ test("Bestandszeile ohne gesetzte Werte hydriert als null (kein Backfill, kein u
   assert.equal(gespeicherterCall.fromActualE164, null);
   assert.equal(gespeicherterCall.fromSource, null);
   assert.equal(gespeicherterCall.fromRegistrationSource, undefined);
-  const gespeicherteNummer = reopened.load().numbers.find((eintrag) => eintrag.id === number.id);
+  const gespeicherteNummer = (await reopened.nummernbildVon(number.tenantId)).numbers.find((eintrag) => eintrag.id === number.id);
   assert.equal(gespeicherteNummer.providerAgentPhoneNumberId, null, "NULL, kein undefined-Drift nach der Hydrierung");
 });

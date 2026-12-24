@@ -41,7 +41,7 @@ const FRUEHERE_TEST_EINGAENGE = [
   "^src/billing/webhook\\.[jt]s$",
   "^src/billing/abo-abgleich\\.[jt]s$",
 ];
-const SELBSTBEDIENUNG = "src/self-service-routes.js";
+const SELBSTBEDIENUNG = "src/kundenkonto/routen/self-service-routes.js";
 const INNERE_DATEI = "src/billing/metering.ts";
 const DIESE_DATEI = "test/werkzeuge/abrechnung-nur-ueber-einen-eingang.test.js";
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
@@ -609,6 +609,7 @@ const FESTE_LISTE_REINER_NAMEN = [
   "EL_BELEG_ABLEHNUNG",
   "EL_BELEG_QUELLE",
   "buildCancellationMailText",
+  "gestalteKundenmail",
 ];
 const FESTE_BEISPIELE = "test/abrechnung/betraege-feste-beispiele.test.js";
 const RECHENFUNKTION_DER_BEISPIELE = /\brechenfunktion\(\s*["'`](\w+)["'`]/g;

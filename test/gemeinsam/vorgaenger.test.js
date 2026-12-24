@@ -142,13 +142,13 @@ test(
 );
 
 test(
-  "[NIE4] Beide Prozesse führen dieselbe Test-Datenbank hermes_test_<hex>",
+  "[NIE4] Beide Prozesse führen dieselbe Test-Datenbank hermes_test_<Prozessnummer>_<hex>",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const prozesse = await neuUndVorgaenger(t);
     if (!prozesse) return;
     const { db, vorgaenger } = prozesse;
-    assert.match(new URL(db.adresse).pathname, /^\/hermes_test_[0-9a-f]+$/);
+    assert.match(new URL(db.adresse).pathname, new RegExp(`^/hermes_test_${process.pid}_[0-9a-f]+$`));
     assert.equal(vorgaenger.umgebung.DATABASE_URL, db.adresse);
   },
 );

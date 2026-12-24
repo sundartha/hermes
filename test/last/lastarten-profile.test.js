@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -14,6 +14,7 @@ const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
 const ANRUF_FRIST_S = 90;
+const ANRUF_FRIST_AUSFALL_S = 240;
 const NUMMER_ABFRAGEN_HOECHSTENS = 90;
 const NUMMER_ABFRAGE_TAKT_S = 4;
 const KONTOSTAND_BUDGET_S = 1;
@@ -22,6 +23,7 @@ const UEBRIGE_ANFRAGE_BUDGET_S = 1;
 const LAUFENDES_EREIGNIS_WARTEN_S = 20;
 const STRESS_RESERVE_MIN = 15;
 const AUSLAUF_MIN = 10;
+const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const RUECKFRAGE_ANTEIL_PROZENT = 10;
@@ -30,6 +32,10 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
+  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
+  RENDER_API_URL: "http://127.0.0.1:9",
+  STAGING_METRIK_URL: "https://metriken.example.invalid",
+  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
 });
 const GRUEN = {
   fehlerquoteProzent: 0.1,
@@ -49,6 +55,8 @@ const TREIBER = Object.freeze({
   spitze: () => import("../../scripts/last/ablaeufe.js?art=spitze"),
   dauer: () => import("../../scripts/last/ablaeufe.js?art=dauer"),
   stress: () => import("../../scripts/last/ablaeufe.js?art=stress"),
+  ausfall: () => import("../../scripts/last/ablaeufe.js?art=ausfall"),
+  grenzen: () => import("../../scripts/last/ablaeufe.js?art=grenzen"),
 });
 const STRESS_STUFEN = 11;
 const HOECHSTE_STRESS_RATE = 100;
@@ -132,14 +140,18 @@ const PROFILE = [
     },
   ],
   ["dauer", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 7200 }],
+  ["ausfall", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 2100 }],
+  ["grenzen", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 1800 }],
 ];
+const NUR_SCHWELLEN = PROFILE.filter(([art]) => !["ausfall", "grenzen"].includes(art));
+const ZUSAETZLICH = Object.freeze({ spitze: ["neukunden"], grenzen: ["grenze_gleichzeitig", "grenze_stunde", "grenze_ziel", "grenze_minuten"] });
 
 for (const [art, profil] of PROFILE) {
   test(`A2-A4 Profil: Art ${art} gibt dem Szenario kunde eine feste Kundenrate je Minute im offenen Lastmodell`, async () => {
     const { options } = await treiberFuer(art);
     const { scenarios } = options;
-    const erwartet = art === "spitze" ? ["kunde", "neukunden", "web", "web_erster"] : ["kunde", "web", "web_erster"];
-    assert.deepEqual(Object.keys(scenarios).sort(), erwartet, "der Staging-Treiber hat Kunden, Web-Besuche, den ersten Web-Besuch und nur in spitze die Neukunden-Welle");
+    const erwartet = ["kunde", "web", "web_erster", ...(ZUSAETZLICH[art] ?? [])].sort();
+    assert.deepEqual(Object.keys(scenarios).sort(), erwartet, "der Staging-Treiber hat Kunden, Web-Besuche, den ersten Web-Besuch, nur in spitze die Neukunden-Welle und nur in grenzen die Kunden ueber ihrer Grenze");
     assert.deepEqual(kern(scenarios.kunde), profil);
     assert.equal(typeof scenarios.kunde.exec, "string");
   });
@@ -149,7 +161,7 @@ test("A2-A4 Profil: ohne Art laeuft der Kurzlauf mit einem Kunden je Minute uebe
   assert.deepEqual(kern(await kundenProfil(undefined)), PROFILE[0][1]);
 });
 
-for (const [art] of PROFILE.slice(1)) {
+for (const [art] of NUR_SCHWELLEN.slice(1)) {
   test(`A2-A4 Lauf: Art ${art} gibt der Staging-Konfiguration die Art mit, Schwellen und Ziel bleiben`, async () => {
     const { stand, optionen } = aufbau(art);
     const ergebnis = await laufeOhneAbbruch(optionen);
@@ -178,7 +190,7 @@ for (const art of ["Stress", "Last", "last ", "__proto__", "constructor", "alle"
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer"]) {
+for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "grenzen"]) {
   for (const adresse of PRODUKTION) {
     test(`SG-30 A8 Art ${art} bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
       const { stand, optionen } = aufbau(art);
@@ -189,15 +201,15 @@ for (const art of ["kurz", "last", "spitze", "dauer"]) {
   }
 }
 
-test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer und stress und hat keine Adresse", () => {
-  assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n/m);
+test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer, stress, ausfall und grenzen und hat keine Adresse", () => {
+  assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n {10}- ausfall\n {10}- grenzen\n/m);
 });
 
 test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgebungswerte weiter", () => {
   const text = job("lastlauf");
   assert.match(text, /^ {10}ART: \$\{\{ inputs\.art \}\}$/m);
   assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
-  assert.equal([...text.matchAll(/secrets\.(\w+)/g)].length, 4, "Status-Token, Ersatz-Zugang und Metrik-Zugang");
+  assert.equal(new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1])).size, 6, "Status-Token, Ersatz-Zugang, Metrik-Zugang, Render-Schluessel und Datenbankadresse");
   assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
 });
 
@@ -215,6 +227,8 @@ const FRISTEN = [
   ["spitze", 30],
   ["dauer", 140],
   ["stress", 180],
+  ["ausfall", 60],
+  ["grenzen", 45],
 ];
 
 for (const [art, minuten] of FRISTEN) {
@@ -233,10 +247,12 @@ for (const [art] of PROFILE) {
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
-  test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von 10 Minuten`, async () => {
+const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
+
+for (const [art, minuten] of AUSLAEUFE) {
+  test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von ${minuten} Minuten`, async () => {
     const profil = await kundenProfil(art);
-    assert.equal(sekunden(profil.gracefulStop), AUSLAUF_MIN * SEKUNDEN_JE.m, `gracefulStop ist 10 Minuten, war ${profil.gracefulStop}`);
+    assert.equal(sekunden(profil.gracefulStop), minuten * SEKUNDEN_JE.m, `gracefulStop ist ${minuten} Minuten, war ${profil.gracefulStop}`);
   });
 }
 
@@ -247,12 +263,14 @@ test("A2 Workflow: die Frist fuer stress reicht fuer alle 11 Stufen samt Auslauf
   assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s und ${STRESS_RESERVE_MIN} min Reserve`);
 });
 
-for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
+const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
+
+for (const [art, anrufFristS] of ANRUF_FRISTEN) {
   test(`A2 Profil: in Art ${art} reicht der Auslauf eines Kunden fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit, das Warten auf den Anruf, ein laufendes await_call_event und die uebrigen Anfragen`, async () => {
     const profil = await kundenProfil(art);
     const nummerS = NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S);
     const uebrigeS = UEBRIGE_ANFRAGEN_JE_KUNDE * UEBRIGE_ANFRAGE_BUDGET_S;
-    const noetigS = nummerS + ANRUF_FRIST_S + LAUFENDES_EREIGNIS_WARTEN_S + uebrigeS;
+    const noetigS = nummerS + anrufFristS + LAUFENDES_EREIGNIS_WARTEN_S + uebrigeS;
     assert.ok(sekunden(profil.gracefulStop) >= noetigS, `gracefulStop ${profil.gracefulStop} deckt ${noetigS} s fuer Nummernwarten, Anruf, letztes Warten auf ein Ereignis, Login, Abo und Token`);
   });
 }
@@ -261,10 +279,23 @@ test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfr
   assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 });
 
-const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress"];
+const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen"];
 const WEB_START_S = 60;
 const NEUKUNDEN = 200;
 const NEUKUNDEN_START_S = 300;
+const GRENZ_KUNDEN = 3;
+const GRENZ_START_S = 300;
+const JE_ANRUF_S = ANRUF_FRIST_S + LAUFENDES_EREIGNIS_WARTEN_S;
+const VORVERBRAUCH_S = 150;
+const MINUTEN_PRUEFUNG_S = 300;
+const ANRUFZEIT_JE_GRENZ_KUNDE_S = Object.freeze({
+  grenze_gleichzeitig: 2 * JE_ANRUF_S,
+  grenze_stunde: 6 * JE_ANRUF_S,
+  grenze_ziel: 3 * JE_ANRUF_S,
+  grenze_minuten: VORVERBRAUCH_S + MINUTEN_PRUEFUNG_S + 2 * LAUFENDES_EREIGNIS_WARTEN_S,
+});
+const PAUSEN_JE_GRENZ_KUNDE_S = 20;
+const K6_HOECHSTDAUER_OHNE_ANGABE = "10m";
 
 function lastdauerS(profil) {
   return profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
@@ -332,7 +363,7 @@ for (const art of ALLE_ARTEN) {
   });
 }
 
-for (const art of ["kurz", "last", "dauer", "stress"]) {
+for (const art of ["kurz", "last", "dauer", "stress", "ausfall", "grenzen"]) {
   test(`H2 Profil: nur spitze hat die Neukunden-Welle, ${art} nicht`, async () => {
     const { neukunden } = await szenarienFuer(art);
     assert.equal(neukunden, undefined);
@@ -358,3 +389,29 @@ test("H2 Workflow: die Frist fuer spitze reicht auch fuer die Neukunden-Welle: S
   assert.ok(noetigS <= lastdauerS(kunde) + sekunden(neukunden.gracefulStop) + FRIST_RESERVE_MIN * SEKUNDEN_JE.m);
   assert.ok(fristFuer("spitze") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("spitze")} min fuer ${noetigS} s`);
 });
+
+for (const [szenario, anrufzeitS] of Object.entries(ANRUFZEIT_JE_GRENZ_KUNDE_S)) {
+  test(`Profil grenzen: nach 5 Minuten gehen im Szenario ${szenario} 3 eigene Kunden je einmal ueber ihre Grenze`, async () => {
+    const { options } = await treiberFuer("grenzen");
+    const { [szenario]: grenze, ...andere } = options.scenarios;
+    assert.ok(grenze, `grenzen hat das Szenario ${szenario}`);
+    assert.deepEqual(
+      { executor: grenze.executor, vus: grenze.vus, iterations: grenze.iterations, startS: sekunden(grenze.startTime) },
+      { executor: "per-vu-iterations", vus: GRENZ_KUNDEN, iterations: 1, startS: GRENZ_START_S },
+    );
+    assert.ok(typeof grenze.exec === "string" && Object.values(andere).every(({ exec }) => exec !== grenze.exec), "die Kunden ueber dieser Grenze haben eine eigene Funktion");
+  });
+
+  test(`Profil grenzen: die Zeit eines Kunden in ${szenario} reicht fuer das Warten auf die Nummer und ${anrufzeitS} s Anrufe und passt in die Frist des Workflows`, async () => {
+    const { options } = await treiberFuer("grenzen");
+    const { [szenario]: grenze } = options.scenarios;
+    assert.ok(grenze, `grenzen hat das Szenario ${szenario}`);
+    const hoechstensS = sekunden(grenze.maxDuration ?? K6_HOECHSTDAUER_OHNE_ANGABE);
+    const nummerS = NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S);
+    const anrufeS = anrufzeitS + PAUSEN_JE_GRENZ_KUNDE_S;
+    const noetigS = nummerS + anrufeS + UEBRIGE_ANFRAGEN_JE_KUNDE * UEBRIGE_ANFRAGE_BUDGET_S;
+    assert.ok(hoechstensS >= noetigS, `k6 startet den Auslauf des Kunden nach ${hoechstensS} s, noetig sind ${noetigS} s`);
+    const endeS = sekunden(grenze.startTime) + hoechstensS + sekunden(grenze.gracefulStop) + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+    assert.ok(fristFuer("grenzen") * SEKUNDEN_JE.m >= endeS, `Frist ${fristFuer("grenzen")} min fuer ${endeS} s`);
+  });
+}

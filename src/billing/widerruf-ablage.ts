@@ -14,6 +14,8 @@ interface Zeile extends Erklaerung {
   eingegangen_at: Date;
   bestaetigt_at: Date | null;
   gemeldet_at: Date | null;
+  rueckgaengig_schluessel: string;
+  rueckgaengig_at: Date | null;
 }
 
 interface Client {
@@ -28,13 +30,21 @@ const ADRESSE_SPERREN_SQL = "SELECT pg_advisory_xact_lock(hashtext('widerruf:' |
 const ZAEHLEN_SQL =
   "SELECT count(*)::int AS anzahl FROM widerruf WHERE lower(email) = lower($1) AND eingegangen_at > $2";
 const ANLEGEN_SQL = `INSERT INTO widerruf (eingegangen_at, name, vertrag, email, sprache, zustellung_ab)
-  VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`;
+  VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, rueckgaengig_schluessel`;
 const BESTAETIGT_SQL = "UPDATE widerruf SET bestaetigt_at = $2 WHERE id = $1";
 const GEMELDET_SQL = "UPDATE widerruf SET gemeldet_at = $2 WHERE id = $1";
 const MANDANTEN_SQL = "SELECT DISTINCT tenant_id FROM account WHERE email = lower($1) LIMIT 2";
-const RESERVIEREN_SQL = `UPDATE widerruf SET zustellung_ab = $3 WHERE id = (
+const LESEN_SQL = "SELECT * FROM widerruf WHERE id = $1";
+const RUECKGAENGIG_SQL = `UPDATE widerruf SET rueckgaengig_at = $2, zustellung_ab = $3
+  WHERE id = $1 AND rueckgaengig_at IS NULL RETURNING id`;
+const RUECKGAENGIG_GEMELDET_SQL = "UPDATE widerruf SET rueckgaengig_gemeldet_at = $2 WHERE id = $1";
+const RESERVIEREN_SQL = `UPDATE widerruf SET zustellung_ab = $3,
+    rueckgaengig_schluessel = COALESCE(rueckgaengig_schluessel, gen_random_uuid())
+  WHERE id = (
     SELECT id FROM widerruf
-    WHERE (bestaetigt_at IS NULL OR gemeldet_at IS NULL) AND zustellung_ab <= $1 AND eingegangen_at > $2
+    WHERE CASE WHEN rueckgaengig_at IS NULL THEN bestaetigt_at IS NULL OR gemeldet_at IS NULL
+        ELSE rueckgaengig_gemeldet_at IS NULL END
+      AND zustellung_ab <= $1 AND COALESCE(rueckgaengig_at, eingegangen_at) > $2
     ORDER BY zustellung_ab FOR UPDATE SKIP LOCKED LIMIT 1
   ) RETURNING *`;
 const LOESCHEN_SQL = `DELETE FROM widerruf
@@ -44,6 +54,12 @@ export interface OffenerWiderruf {
   widerruf: Widerruf;
   bestaetigt: boolean;
   gemeldet: boolean;
+  rueckgaengig: boolean;
+}
+
+export interface GespeicherterWiderruf {
+  widerruf: Widerruf;
+  rueckgaengig: boolean;
 }
 
 export interface WiderrufAblage {
@@ -51,6 +67,9 @@ export interface WiderrufAblage {
   alsBestaetigtMerken: (id: string, jetzt: Date) => Promise<void>;
   alsGemeldetMerken: (id: string, jetzt: Date) => Promise<void>;
   mandantZuEmail: (email: string) => Promise<string | null>;
+  lesen: (id: string) => Promise<GespeicherterWiderruf | null>;
+  alsRueckgaengigMerken: (id: string, jetzt: Date) => Promise<boolean>;
+  alsRueckgaengigGemeldetMerken: (id: string, jetzt: Date) => Promise<void>;
   naechsteOffene: (laufBeginn: Date, jetzt: Date) => Promise<OffenerWiderruf | null>;
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
@@ -62,16 +81,21 @@ async function legeAnWennFrei(client: Client, erklaerung: Erklaerung, jetzt: Dat
   if (Number(gezaehlt.rows[0]?.anzahl) >= WIDERRUFE_JE_ADRESSE_UND_TAG) return null;
   const zustellungAb = new Date(jetzt.getTime() + RESERVIERUNG_MS);
   const angelegt = await client.query(ANLEGEN_SQL, [jetzt, name, vertrag, email, sprache, zustellungAb]);
-  return { ...erklaerung, id: String(angelegt.rows[0]?.id), eingegangenAt: jetzt };
+  const zeile = angelegt.rows[0];
+  if (!zeile) throw new Error("Widerruf nicht angelegt");
+  return { ...erklaerung, id: String(zeile.id), eingegangenAt: jetzt, rueckgaengigSchluessel: zeile.rueckgaengig_schluessel };
+}
+
+function alsWiderruf(zeile: Zeile): Widerruf {
+  const { id, eingegangen_at, name, vertrag, email, sprache, rueckgaengig_schluessel } = zeile;
+  const kennung = { id: String(id), rueckgaengigSchluessel: rueckgaengig_schluessel };
+  return { ...kennung, eingegangenAt: eingegangen_at, name, vertrag, email, sprache };
 }
 
 function alsOffenerWiderruf(zeile: Zeile): OffenerWiderruf {
-  const { id, eingegangen_at, name, vertrag, email, sprache, bestaetigt_at, gemeldet_at } = zeile;
-  return {
-    widerruf: { id: String(id), eingegangenAt: eingegangen_at, name, vertrag, email, sprache },
-    bestaetigt: bestaetigt_at !== null,
-    gemeldet: gemeldet_at !== null,
-  };
+  const { bestaetigt_at, gemeldet_at, rueckgaengig_at } = zeile;
+  const stand = { bestaetigt: bestaetigt_at !== null, gemeldet: gemeldet_at !== null };
+  return { widerruf: alsWiderruf(zeile), ...stand, rueckgaengig: rueckgaengig_at !== null };
 }
 
 export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
@@ -98,6 +122,19 @@ export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
       const { rows } = await runner.withClient((client) => client.query(MANDANTEN_SQL, [email]));
       const [erster, zweiter] = rows;
       return erster && !zweiter ? erster.tenant_id : null;
+    },
+    async lesen(id) {
+      const { rows } = await runner.withClient((client) => client.query(LESEN_SQL, [id]));
+      const [zeile] = rows;
+      return zeile ? { widerruf: alsWiderruf(zeile), rueckgaengig: zeile.rueckgaengig_at !== null } : null;
+    },
+    async alsRueckgaengigMerken(id, jetzt) {
+      const werte = [id, jetzt, new Date(jetzt.getTime() + RESERVIERUNG_MS)];
+      const { rows } = await runner.withClient((client) => client.query(RUECKGAENGIG_SQL, werte));
+      return rows.length > 0;
+    },
+    async alsRueckgaengigGemeldetMerken(id, jetzt) {
+      await runner.withClient((client) => client.query(RUECKGAENGIG_GEMELDET_SQL, [id, jetzt]));
     },
     async naechsteOffene(laufBeginn, jetzt) {
       const werte = [laufBeginn, new Date(laufBeginn.getTime() - NACHSENDEN_MS), new Date(jetzt.getTime() + RESERVIERUNG_MS)];

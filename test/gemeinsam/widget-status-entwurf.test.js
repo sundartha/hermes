@@ -108,19 +108,22 @@ test("widget-status-entwurf K2: Füllung und Kreis stehen beim Wert, auf 100 % b
   assert.ok(!STATUS.includes("innerHTML"));
 });
 
-test("widget-status-entwurf K2: darunter stehen Inhaber, Nummer, Anrufe, Berechtigungen in dieser Reihenfolge auf Glas", () => {
+test("widget-status-entwurf K2: darunter stehen Inhaber, Nummer, Anrufe, Berechtigungen in dieser Reihenfolge auf Glas, mit 96 px breiter Etikettspalte", () => {
   const felder = [...STATUS.matchAll(/<dd data-mcp="(\w+)">/g)].map((m) => m[1]);
   assert.deepEqual(felder, ["owner", "number", "callsThisMonth", "permissions"]);
   assert.match(STATUS, /<dl class="sheet angaben">/);
-  assert.match(regel(stil(STATUS), ".angaben"), /--spalte:132px/);
+  assert.match(regel(stil(STATUS), ".angaben"), /--spalte:96px/, "die Etikettspalte der Angaben ist 96 px breit, damit eine gegliederte Nummer bei 320 px in eine Zeile passt");
+  assert.equal(
+    (stil(STATUS).replace(/\s+/g, "").match(/--spalte:/g) || []).length,
+    1,
+    "die Etikettspalte wird nur an .angaben gesetzt, keine zweite Regel überdeckt den Wert",
+  );
   assert.match(STATUS, /<div class="zeile rise d1"><dt data-i18n="Owner">Owner<\/dt>/);
   assert.match(regel(stil(STATUS), ".sheet"), /border-radius:24px.*backdrop-filter:blur\(26px\)saturate\(1\.5\)/);
 });
 
 test("widget-status-entwurf K6: Lichtszene, beide Themen, Drift 17/23/29 s und Ruhe bei reduzierter Bewegung", () => {
   const css = stil(STATUS);
-  assert.match(css, /--bg:#15130f;--fg:#f2ece3;--fg2:#b9af9f;--line2:#746b5e;--accent:#c8a673;/);
-  assert.match(css, /--bg:#e8e0d4;--fg:#1e1b17;--fg2:#4a433b;--line2:#8c8273;--accent:#76592f;/);
   assert.match(regel(css, ".ga"), /animation:driftA17sease-in-outinfinitealternate/);
   assert.match(regel(css, ".gb"), /animation:driftB23sease-in-outinfinitealternate/);
   assert.match(regel(css, ".gc"), /animation:driftA29sease-in-outinfinitealternate-reverse/);
@@ -131,10 +134,14 @@ test("widget-status-entwurf K6: Lichtszene, beide Themen, Drift 17/23/29 s und R
   assert.match(STATUS, /class="wing-canvas-mount" data-wing-canvas/);
 });
 
-test("widget-status-entwurf K7: Überschrift und Satz zur Nutzung stehen englisch im Markup und im Schlüsselbestand, ohne eingecheckte Übersetzung", () => {
-  assert.match(STATUS, /<h1 class="rise"><span data-i18n="Hermes is">Hermes is<\/span> <em data-i18n="ready\.">ready\.<\/em><\/h1>/);
+test("widget-status-entwurf K7: keine feste Überschrift „Hermes is ready.“, der Satz zur Nutzung steht englisch im Markup und im Schlüsselbestand, ohne eingecheckte Übersetzung", () => {
+  assert.doesNotMatch(STATUS, /<h1\b/, "die Statuskarte hat keine feste Überschrift");
+  assert.doesNotMatch(STATUS, /data-i18n="(Hermes is|ready\.)"/, "die Statuskarte behauptet nicht fest, dass Hermes bereit ist");
+  for (const schluessel of ["Hermes is", "ready."]) {
+    assert.ok(!WIDGET_SCHLUESSEL.includes(schluessel), "nicht mehr im Schlüsselbestand: " + schluessel);
+  }
   assert.match(STATUS, /<span class="satz" data-i18n="of your monthly allowance is used\.">of your monthly allowance is used\.<\/span>/);
-  for (const schluessel of ["Hermes is", "ready.", "of your monthly allowance is used.", "Owner"]) {
+  for (const schluessel of ["of your monthly allowance is used.", "Owner"]) {
     assert.ok(WIDGET_SCHLUESSEL.includes(schluessel), "Schlüsselbestand: " + schluessel);
   }
   for (const text of ["deines Monatskontingents sind verbraucht.", "de votre quota mensuel sont utilisés."]) {

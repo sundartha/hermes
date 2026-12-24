@@ -122,24 +122,22 @@ export async function makePgTestStore() {
   return { store, db, runner };
 }
 
-async function legeAuftraegeAn(db, provisioningJobs) {
-  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}`, instanz = null } of provisioningJobs) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query(
-      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz) VALUES ($1, $2, $3, 'provision_number', $4, $5, $6)",
-      [id, tenantId, numberId, status, idempotencyKey, instanz],
-    );
-  }
-}
+const NUMMER_VORGABE = Object.freeze({ provider: "telnyx" });
+const auftragVorgabe = ({ numberId }) => ({ kind: "provision_number", status: "queued", idempotencyKey: `provision_${numberId}` });
 
-export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
+export async function legeNummernAn(speicherOderDb, { numbers = [], provisioningJobs = [] }) {
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
-  for (const { id, tenantId, status, country = null, e164 = null } of numbers) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
+  const zeilen = [
+    ...numbers.map((nummer, index) => ["numbers", index, { ...NUMMER_VORGABE, ...nummer }]),
+    ...provisioningJobs.map((auftrag, index) => ["provisioningJobs", index, { ...auftragVorgabe(auftrag), ...auftrag }]),
+  ];
+  for (const [bereich, index, werte] of zeilen) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [werte.tenantId]);
+    await fuegeBestandszeileEin(db, bereich, { werte, pfad: `${bereich}.${index}` });
   }
-  await legeAuftraegeAn(db, provisioningJobs);
 }
 
 export const auftraegeIn = async (db) =>
@@ -163,9 +161,6 @@ export async function pgliteAlsRolleOhneSuperuser() {
   );
   return { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
 }
-
-export const mandantSperreGelesenVon = (zustand, tenantId) =>
-  pgSpeicher.mandantSperreGelesenVon(zustand, tenantId);
 
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
@@ -325,6 +320,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     stoeren: Object.freeze({
       mitFehler: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "fehler" }),
       haengend: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "haengen" }),
+      gehalten: () => frageKind(child, { art: "anfragenGehalten" }),
       aufheben: () => frageKind(child, { art: "anfragenFreigeben" }),
     }),
     speichern: Object.freeze({
@@ -338,7 +334,12 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
 
 async function kindNeuStarten({ child, vorbereitet }) {
   const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
-  await frageKind(child, { art: "abbild", datei: abbild });
+  try {
+    await frageKind(child, { art: "abbild", datei: abbild });
+  } catch (fehler) {
+    await kindBeenden(child, vorbereitet.fahrzeug);
+    throw fehler;
+  }
   if (child.exitCode === null && child.signalCode === null) {
     const beendet = once(child, "exit");
     child.kill("SIGTERM");

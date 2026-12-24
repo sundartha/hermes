@@ -35,7 +35,6 @@ export {
   findTenant,
   applyOwnerIdentity,
   setKycLevel,
-  seedBootstrapKyc,
   kycReached,
   tenantActiveSubscriber,
   tenantInactive,
@@ -46,9 +45,7 @@ export {
   tenantStripe,
   setTenantSubscription,
   tenantSubscription,
-  findTenantBySubscription,
   findTenantByCustomer,
-  tenantExists,
   normalizePrivateNumber,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
@@ -77,15 +74,7 @@ export {
   openPlatformBindingByPurpose,
   numberBusyReason,
   activeCallOnNumber,
-  bindPlatformNumber,
-  unbindPlatformNumber,
-  unbindOwnPlatformBindings,
-  syncPlatformBindings,
-  transitionNumber,
-  markNumberElInboundTrunkBelegt,
-  setzeMonatspreis,
   kaufAufgegebenFuer,
-  releaseNumber,
   redriveAgeHoldReason,
   classifyQueuedProvisioningJobs,
   tenantNumbersForErase,
@@ -97,19 +86,13 @@ export {
   numbersDueForMonthMeter,
 } from "./zustand/nummern.ts";
 export {
-  allTenantIds,
   tenantIdpSubject,
-  tenantsForPaymentMethodTypeReconcile,
 } from "./zustand/listen.js";
 
 export function makeDefaultState() {
   return {
     calls: [],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
-    numbers: [],
-    numberAssignments: [],
-    platformNumberUse: [],
-    provisioningJobs: [],
     reservations: {},
   };
 }
@@ -141,7 +124,6 @@ export function neuerAnruf(
     tenantId,
     provider,
     reserveCents,
-    diagnostic,
     calleeIsOwner,
     callerIsOwner, instanz, id,
   },
@@ -187,7 +169,6 @@ export function neuerAnruf(
     costTruingAttempts: 0,
     callControlId: null,
     assistantId: null,
-    diagnostic: diagnostic === true,
     ...ownerMarkierungen({ calleeIsOwner, callerIsOwner }),
     reserveCents: reserveCents || 0,
     reserveReleased: false,
@@ -593,17 +574,6 @@ export function answerConsult(state, callId, { eventId, facts, nowMs, openMs }) 
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED, mergedFacts };
 }
 
-export function countCallLookup(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return 0;
-  call.lookups = (call.lookups || 0) + 1;
-  return call.lookups;
-}
-
-export function callLookups(call) {
-  return call?.lookups || 0;
-}
-
 export function recordCallLookup(state, callId, query) {
   const call = getCall(state, callId);
   if (!call || typeof query !== "string" || !query) {
@@ -631,10 +601,6 @@ export function finishCallLookup(state, callId, { seq, ok, factCount, dauerMs })
   eintrag.factCount = Number.isFinite(factCount) ? factCount : 0;
   eintrag.dauerMs = Number.isFinite(dauerMs) ? dauerMs : null;
   return { call, changed: true };
-}
-
-export function elevenLabsLookupCount(call) {
-  return Array.isArray(call?.lookupLog) ? call.lookupLog.length : 0;
 }
 
 export function expireOpenConsults(state, callId) {
@@ -870,16 +836,6 @@ function pruneExpiredRecords(s, days) {
   return removed;
 }
 
-export function purgeExpiredDiagnosticTranscripts(state, days) {
-  const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
-  let purged = 0;
-  for (const call of state.calls) {
-    if (call.diagnostic !== true || !call.endedAt || call.endedAt >= cutoff) continue;
-    if (purgeTranscript(state, call.id)) purged++;
-  }
-  return purged;
-}
-
 export function purgeExpiredResultEvidence(state, days) {
   const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
   let purged = 0;
@@ -893,9 +849,8 @@ export function purgeExpiredResultEvidence(state, days) {
   return purged;
 }
 
-export function pruneOldData(state, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
+export function pruneOldData(state, { retentionDays, evidenceRetentionDays }) {
   const removed = pruneExpiredRecords(state, retentionDays);
-  removed.diagnosticTranscripts = purgeExpiredDiagnosticTranscripts(state, diagnosticRetentionDays);
   removed.resultEvidence = purgeExpiredResultEvidence(state, evidenceRetentionDays);
   return removed;
 }

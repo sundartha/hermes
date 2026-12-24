@@ -4,12 +4,12 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import { elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import { auflegenNachEnde, elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
@@ -21,8 +21,6 @@ import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 export const CAP_FAILURE_REASON = "max-duration-cap";
 
 const ZOMBIE_ALTER_MINUTEN = 10;
-
-const MINUTEN_LESEN_FRIST_MS = 3000;
 
 export const ZOMBIE_ALTER_MS = ZOMBIE_ALTER_MINUTEN * MS_PER_MINUTE;
 
@@ -51,6 +49,8 @@ interface Call {
   tenantId: string;
   twilioSid: string;
   maxDurationS?: number;
+  callControlId?: string | null;
+  elCallControlId?: string | null;
 }
 
 interface FristEintrag {
@@ -62,10 +62,9 @@ interface FristEintrag {
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
 interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
-  load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   anrufHierBewacht?: (callId: string) => boolean;
-  bewachteAnrufe?: () => Call[];
+  bewachteAnrufe: () => Call[];
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
@@ -155,14 +154,9 @@ function nochBewacht(store: Store, callId: string, hierBewacht: boolean | undefi
   return hierBewacht ?? store.getCall(callId)?.status === ANRUF_AKTIV;
 }
 
-function activeCallsOf(store: Store): Call[] {
-  if (store.bewachteAnrufe) return store.bewachteAnrufe();
-  return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
-}
-
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
   const nowMs = jetztMs();
-  return activeCallsOf(store).filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
+  return store.bewachteAnrufe().filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
 }
 
 function readCall(store: Store, callId: string): Promise<Call | null | undefined> | Call | null | undefined {
@@ -236,7 +230,9 @@ export function makeCallLifecycle({
           ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true },
           auflegen: hangUpForCall({
             call,
-            hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
+            hangUp: auflegenNachEnde(call, (mitBeinen) =>
+              hangUpAction(voiceControl, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
+            ),
             awaitAndPersistInboundElResult,
           }),
         },

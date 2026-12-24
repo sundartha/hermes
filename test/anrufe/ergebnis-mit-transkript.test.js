@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
@@ -39,21 +39,14 @@ async function resultFor(callBody) {
 }
 
 for (const status of ["completed", "failed", "cancelled"]) {
-  test(`get_call_result liefert nach Status ${status} das Transkript nur im _meta als Rolle und maskierten Text`, async () => {
+  test(`get_call_result liefert nach Status ${status} keinen Gesprächsverlauf, auch nicht im _meta, selbst wenn die Anrufdaten noch Zeilen tragen`, async () => {
     const { structured, content, meta } = await resultFor({ status, summary: "Fertig.", transcript: THREE_TURNS });
-    assert.equal(meta.transcript.length, 3);
-    assert.deepEqual(
-      meta.transcript.map((turn) => turn.role),
-      ["agent", "counterparty", "agent"],
-    );
-    assert.equal(meta.transcript[0].text, "Guten Tag, ich rufe fuer Frau Beispiel an.");
-    const masked = meta.transcript[1];
-    assert.equal(masked.text, "Kreditkarte ****5904 notieren Sie.");
-    assert.deepEqual(Object.keys(masked).sort(), ["role", "text"]);
-    const modelVisible = JSON.stringify({ content, structuredContent: structured });
-    assert.ok(!modelVisible.includes("Guten Tag, ich rufe"));
-    assert.ok(!modelVisible.includes("Danke, auf"));
-    assert.ok(!modelVisible.includes("3056 930902"));
+    assert.ok(structured, "get_call_result antwortet mit einem Ergebnis");
+    const alles = JSON.stringify({ content, structuredContent: structured, _meta: meta });
+    for (const zeile of ["Guten Tag, ich rufe", "Kreditkarte", "5904", "Danke, auf"]) {
+      assert.ok(!alles.includes(zeile), `"${zeile}" steht im Ergebnis`);
+    }
+    assert.equal(meta?.transcript, undefined);
     assert.equal(structured.transcript, undefined);
   });
 }
@@ -66,12 +59,4 @@ test("get_call_result liefert bei laufendem Anruf kein Transkript", async () => 
   });
   assert.equal(result.structured, undefined);
   assert.ok(result.fehler.includes("Call is still running"), `der Hinweis an die KI ist englisch, war: ${result.fehler}`);
-});
-
-test("get_call_result benennt eine fremde Rolle als Gegenueber", async () => {
-  const { meta } = await resultFor({
-    status: "completed",
-    transcript: [{ role: "caller", text: "Hallo" }],
-  });
-  assert.deepEqual(meta.transcript, [{ role: "counterparty", text: "Hallo" }]);
 });

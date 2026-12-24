@@ -6,7 +6,7 @@ import express from "express";
 
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import * as speicher from "../../src/store.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -20,7 +20,6 @@ const ZEITGRENZE_MS = 120_000;
 const KUNDEN = 4;
 const PLAETZE = 4;
 const WAHL_PFAD = "/v2/calls";
-const RESERVE_SQL = "SELECT cents FROM budget_reservierung WHERE call_id = $1";
 const BUDGET_UMGEBUNG = { MAX_BUDGET_EUR: "10", VOICE_TARIFF_DOMESTIC_CENTS: "20", VOICE_TARIFF_DEFAULT_CENTS: "20", ALLOWED_COUNTRY_CODES: "*" };
 const kundeVon = (index) => `t_queued_${index}`;
 const absenderVon = (index) => `+1202555${String(3100 + index).padStart(4, "0")}`;
@@ -107,8 +106,6 @@ test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anruflist
 test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne Wahl, und er steht danach nicht mehr als queued da", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitVollerPlattform(t, async ({ srv, wartend, gewaehlt }) => {
     assert.equal(gewaehlt(), PLAETZE);
-    const reserveVon = async () => (await srv.sql(RESERVE_SQL, [wartend])).rows;
-    assert.deepEqual(await reserveVon(), [], "der wartende Anruf haelt keine Budget-Reserve");
     const antwort = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}/cancel`, methode: "POST" });
     assert.equal(antwort.status, "cancelled");
     const danach = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}` });
@@ -116,7 +113,6 @@ test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne
     assert.equal(danach.queued, undefined);
     assert.equal(danach.callControlId ?? null, null);
     assert.equal(gewaehlt(), PLAETZE);
-    assert.deepEqual(await reserveVon(), []);
   });
 });
 

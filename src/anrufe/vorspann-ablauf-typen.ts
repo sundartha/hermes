@@ -68,10 +68,10 @@ export type Speicher = Behandlung["store"] &
   Endespeicher &
   Parameters<typeof makeVorspannBruecke>[0]["store"] &
   Parameters<typeof setzeKlingelfrist>[0]["store"] & {
-    save: () => void;
     leseCall: (callId: string) => Promise<Anruf>;
     markAnswered: (callId: string) => Promise<unknown>;
-    recordElCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
+    recordCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
+    recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
     markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   } & Parameters<typeof setzeHoechstdauerAbAbheben>[0]["store"];
 

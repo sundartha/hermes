@@ -11,6 +11,9 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
+import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -24,6 +27,7 @@ const FERTIG = "completed";
 const EIGENE_NUMMER = "+491713920012";
 const GESPRAECHSZEILEN = CONVERSATION_DONE_WITH_ANALYSIS.transcript.length;
 const MIT_VORSPANN_ZEILE = GESPRAECHSZEILEN + EINMAL;
+const EIGENE_ZUSAMMENFASSUNG = "Termin am Donnerstag vereinbart.";
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const warteAufAnruf = (t, callId, bedingung) => umgebung.srv.warteBis(t, async () => bedingung(anrufIn(await umgebung.srv.leseSpeicher(), callId) ?? {}));
@@ -92,6 +96,7 @@ const umgebung = {};
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
+  umgebung.modell = await starteGelingendesZusammenfassungsModell(EIGENE_ZUSAMMENFASSUNG);
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv(AGENT_ID),
@@ -110,15 +115,18 @@ beforeEach(async () => {
     SKIP_TWILIO_SIGNATURE_CHECK: "false",
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL,
-    DIAGNOSTIC_RETENTION_DAYS: "7",
+    ANTHROPIC_BASE_URL: umgebung.modell.url,
+    ...MINUTENTAKT_AUF_SIGNAL,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
+  await protokolliereTranskript(umgebung.srv.sql);
 }, { timeout: ZEITGRENZE_MS });
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
+  await umgebung.modell.close();
 }, { timeout: ZEITGRENZE_MS });
 
 let zaehler = 0;
@@ -162,7 +170,6 @@ async function gebundenerAnruf(t) {
       to: EIGENE_NUMMER,
       objective: "Termin am Donnerstag vereinbaren",
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
-      diagnostic: true,
     }),
   });
   const { callId } = await antwort.json();
@@ -181,30 +188,34 @@ async function gebrueckterAnruf(t) {
   return callId;
 }
 
-async function pruefeNachlauf(callId) {
+const geschriebeneZeilenZahl = async (callId) => (await geschriebeneZeilen(umgebung.srv.sql, callId)).length;
+
+async function pruefeNachlauf(t, callId) {
+  await warteAuf(t, () => transkriptGeschlossen(umgebung.srv.sql, callId));
   const call = await aktuellerAnruf(callId);
   assert.equal(call.status, "completed");
-  assert.equal(call.transcript.length, MIT_VORSPANN_ZEILE);
-  assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
+  assert.equal(await geschriebeneZeilenZahl(callId), MIT_VORSPANN_ZEILE);
+  assert.deepEqual(call.transcript, [], "nach dem Abschluss ist das Transkript geloescht");
+  assert.equal(call.summary, EIGENE_ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
 }
 
 async function wartenAufAbrechnung(t, callId) {
   await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
-  assert.equal((await aktuellerAnruf(callId)).transcript.length, MIT_VORSPANN_ZEILE);
+  assert.equal(await geschriebeneZeilenZahl(callId), MIT_VORSPANN_ZEILE, "die Gespraechszeilen sind geschrieben, bevor abgerechnet wird");
 }
 
 test("3603-K1/K3: Angerufener legt nach der Bruecke auf -> Gespraechszeilen und Zusammenfassung stehen, bevor abgerechnet wird", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup");
   await wartenAufAbrechnung(t, callId);
-  await pruefeNachlauf(callId);
+  await pruefeNachlauf(t, callId);
 });
 
 test("3603-K2: EL-Bein legt zuerst auf -> Gespraechszeilen und Zusammenfassung stehen, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   await wartenAufAbrechnung(t, callId);
-  await pruefeNachlauf(callId);
+  await pruefeNachlauf(t, callId);
 });
 
 test("3603-K4: Ergebnis beim Anbieter nicht abrufbar -> trotzdem abgerechnet, Logzeile nennt den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -228,13 +239,16 @@ test("3603-K5: Angerufener legt waehrend des Vorspanns auf -> trotzdem abgerechn
   assert.equal((await aktuellerAnruf(callId)).status, "completed");
 });
 
-test("5137: Ende vor Bruecke mit ID speichert die Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("5137: Ende vor Bruecke mit ID speichert die Zusammenfassung, die nachgetragenen Zeilen loescht der naechste Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebundenerAnruf(t);
   assert.equal((await aktuellerAnruf(callId)).bridgedAt ?? null, null);
   await sende(callId, "call.hangup");
   await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
-  await warteAufAnruf(t, callId, (anruf) => anruf.transcript?.length === GESPRAECHSZEILEN && anruf.summary);
-  assert.equal((await aktuellerAnruf(callId)).transcript.length, GESPRAECHSZEILEN);
+  await warteAufAnruf(t, callId, (anruf) => anruf.summary);
+  await warteAuf(t, async () => (await geschriebeneZeilenZahl(callId)) >= GESPRAECHSZEILEN);
+  starteMinutenlauf(umgebung.srv);
+  await warteAuf(t, () => transkriptGeschlossen(umgebung.srv.sql, callId));
+  assert.deepEqual((await aktuellerAnruf(callId)).transcript, [], "nach dem Minutenlauf hat der Anruf keine Zeile mehr");
   assert.equal((await aktuellerAnruf(callId)).summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
 });
 
@@ -297,7 +311,7 @@ test("7219: scheitert beim Auflegen das andere Bein, steht das im Log und der An
   attrappe.steuerung.hangupFehler = true;
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
   await wartenAufAbrechnung(t, callId);
-  await pruefeNachlauf(callId);
+  await pruefeNachlauf(t, callId);
   assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, EINMAL);
   assert.ok(srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}:`), srv.stdout);
   assert.ok(!srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`), srv.stdout);

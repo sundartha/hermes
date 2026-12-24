@@ -7,9 +7,8 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
-  SCHLUESSEL,
-  COMMIT,
   abrufen,
+  konfiguration,
   mitStatusroute,
 } from "./statusroute-hilfe.mjs";
 
@@ -20,13 +19,12 @@ const PEM = SCHLUESSELPAAR.publicKey.export({ format: "pem", type: "spki" }).toS
 const UNGUELTIG = "abc-nicht-der-schluessel-wert";
 const BOOT_WARNUNG = /\[boot\] Konfig-Warnung: [^\n]*TELNYX_PUBLIC_KEY[^\n]*Telnyx-Rueckmeldung wird mit 403 abgewiesen/;
 
-const gesund = { pruefeVerbindung: async () => undefined, letzterFlushGelungen: async () => true, load: () => ({ calls: [] }) };
-const krank = { pruefeVerbindung: async () => Promise.reject(new Error("aus")), letzterFlushGelungen: async () => true, load: () => ({ calls: [] }) };
+const gesund = { pruefeVerbindung: async () => undefined, bewachteAnrufe: () => [] };
+const krank = { pruefeVerbindung: async () => Promise.reject(new Error("aus")), bewachteAnrufe: () => [] };
 
 function konfig(telnyxPublicKey) {
   return {
-    auth: { statusToken: SCHLUESSEL, deployToken: "d".repeat(32) },
-    server: { deployedCommit: COMMIT },
+    ...konfiguration(),
     telephony: telnyxPublicKey === undefined ? undefined : { telnyxPublicKey },
   };
 }

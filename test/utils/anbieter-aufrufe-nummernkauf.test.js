@@ -35,7 +35,7 @@ const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespa
 const { fakeBilling } = await import("../helpers.js");
 const { auftraegeIn, makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
@@ -137,7 +137,7 @@ async function aufbau() {
 
 async function onboardMitKauf(antwort) {
   bestellAntwort = antwort;
-  const { state, store, billing, cfg, orchestrator, db } = await aufbau();
+  const { store, billing, cfg, orchestrator, db } = await aufbau();
   const app = express();
   app.use(express.json());
   app.use(
@@ -163,7 +163,8 @@ async function onboardMitKauf(antwort) {
       await orchestrator.runProvisioningDrainExclusive();
       await telemetrie.spuele();
       await store.drainFlushes();
-      return { state, billing, auftraege: await auftraegeIn(db), status: res.status, koerper, exporte: empfaenger.empfangen };
+      const { numbers: nummern } = await store.nummernbildVon(TENANT);
+      return { nummern, billing, auftraege: await auftraegeIn(db), status: res.status, koerper, exporte: empfaenger.empfangen };
     });
   } finally {
     await new Promise((r) => server.close(r));
@@ -183,11 +184,11 @@ test("S10: ein 429 mit Telnyx-Code 10011 beim Nummernkauf ueber POST /api/onboar
 });
 
 test("B9/R3: ein 500 beim Kauf laesst die Nummer provisioning (Bestellung offen), reserviert nichts und zaehlt fehler ohne Inhalte im Export", async () => {
-  const { state, billing, auftraege, exporte } = await onboardMitKauf({
+  const { nummern, billing, auftraege, exporte } = await onboardMitKauf({
     status: HTTP_FEHLER,
     koerper: { errors: [{ code: "20000", title: FEHLERTITEL, detail: FEHLERDETAIL }] },
   });
-  const nummer = state.numbers.find((n) => n.tenantId === TENANT);
+  const nummer = nummern.find((n) => n.tenantId === TENANT);
   assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING, "nach 5xx bleibt die Bestellung offen, die Nummer wird eingerichtet");
   assert.deepEqual(auftraege, [
     {

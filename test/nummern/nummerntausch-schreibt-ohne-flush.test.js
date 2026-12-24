@@ -6,12 +6,12 @@ const NUMMERN_OBERGRENZE = 100;
 const alteNummer = (nr) => `+491579999${String(nr).padStart(4, "0")}`;
 const MONATSPREIS = { currency: "USD", upfrontMicroCents: 100_000_000, monthlyMicroCents: 100_000_000 };
 const ersatzNummer = (nr) => `+1202555${String(nr).padStart(4, "0")}`;
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
+const { legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 Object.assign(config.provisioning, {
@@ -26,29 +26,16 @@ let fehler = [];
 afterEach(async () => {
   fehler = [];
   await nummernInDatenbankLoeschen(`t_tausch_direkt_${zaehler}`);
-  const zustand = store.load();
-  const betroffen = new Set(zustand.numbers.filter(({ tenantId }) => tenantId.startsWith("t_tausch_direkt_")).map(({ tenantId }) => tenantId));
-  zustand.numbers = zustand.numbers.filter(({ tenantId }) => !betroffen.has(tenantId));
-  zustand.provisioningJobs = zustand.provisioningJobs.filter(({ tenantId }) => !betroffen.has(tenantId));
 });
 
 async function mandantMitDeutscherNummer() {
   zaehler += 1;
   const tenantId = `t_tausch_direkt_${zaehler}`;
-  const zustand = store.load();
-  zustand.tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  zustand.numbers.push({
-    id: `num_alt_${zaehler}`,
-    tenantId,
-    e164: alteNummer(zaehler),
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: `pnum_alt_${zaehler}`,
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
-  await store.nummernSichern(tenantId);
+  store.load().tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
+  store.save();
+  await store.drainFlushes();
+  const nummer = { id: `num_alt_${zaehler}`, tenantId, e164: alteNummer(zaehler), provider: "telnyx", status: "active", providerNumberId: `pnum_alt_${zaehler}`, country: "DE" };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return tenantId;
 }
 
@@ -135,21 +122,11 @@ async function sperre(name, tenantId, bedingung) {
 
 test("K11: scheitert der Gesamt-Flush an einer fremden Tabelle, steht der Anspruch trotzdem geschrieben und der Ersatz wird gekauft", async () => {
   const tenantId = await mandantMitDeutscherNummer();
-  const fremd = {
-    id: "job_fremd_tausch",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    numberId: "num_gibt_es_nicht",
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: "job_fremd_tausch",
-    createdAt: ANGELEGT_AM,
-    attempts: 0,
-  };
-  store.load().provisioningJobs.push(fremd);
+  const hindernisEntfernen = hindernisFuerDenFlush(store);
   const gegenstelle = anbieter();
 
   const zeilen = await tausche(gegenstelle);
-  store.load().provisioningJobs.splice(store.load().provisioningJobs.indexOf(fremd), 1);
+  hindernisEntfernen();
   await store.drainFlushes().catch(() => {});
 
   assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);

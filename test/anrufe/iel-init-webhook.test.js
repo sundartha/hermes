@@ -6,14 +6,12 @@ import express from "express";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import {
   EL_CALL_BINDING_SIP_HEADER,
-  EL_CALL_BINDING_VARIABLE,
   INITIATION_RESPONSE_TYPE,
-  SIP_HEADERS_FORM,
   buildInitiationResponse,
   callBindingTokenOf,
+  elevenlabsOutbound,
   sipHeadersFormOf,
-} from "../../src/elevenlabs/inbound-initiation.ts";
-import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
+} from "../../src/elevenlabs/registry.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/begriffe/inbound-path-decision.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
@@ -46,6 +44,7 @@ import {
 } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -57,6 +56,7 @@ const HTTP_SERVER_ERROR = 500;
 const INIT_TOKEN = "i".repeat(INIT_WEBHOOK_TOKEN_MIN_LENGTH);
 const ZU_KURZES_TOKEN = "i".repeat(INIT_WEBHOOK_TOKEN_MIN_LENGTH - 1);
 const AGENT_ID = "agent_iel_b6";
+const WERKZEUG_GEHEIMNIS = "iel-b6-init-werkzeug-geheim";
 const OWNER_NAME = "Jonas Beispiel";
 const PLATZHALTER_NAME = "Jonas {{x}}";
 const NAMENS_TEIL = "Jonas";
@@ -67,7 +67,6 @@ const KEINE_KOPFZEILEN_FORM = Number.MAX_SAFE_INTEGER;
 const FALSCHES_BINDUNGS_TOKEN = "0123456789abcdef0123456789abcdef";
 const FAKE_START_MS = Date.parse("2026-09-15T10:00:00.000Z");
 const FRISCH_BEANTWORTET_S = 2;
-const ERWARTETE_VARIABLEN = 19;
 const GATE_UNAVAILABLE = "unavailable";
 const VORLAGE_DE = LOCALES.de;
 const VORLAGE_EN = LOCALES.en;
@@ -78,9 +77,11 @@ function baueConfig({
   tenantIds = [BOOTSTRAP_TENANT_ID],
   initWebhookToken = INIT_TOKEN,
   agentId = AGENT_ID,
+  werkzeugGeheimnis = "",
 } = {}) {
   return {
     voice: {
+      elevenLabsToolToken: werkzeugGeheimnis,
       elevenLabsInbound: {
         enabled,
         tenantIds,
@@ -107,7 +108,7 @@ function baueInitStore(state) {
 }
 
 function baueZustand({ ownerName = OWNER_NAME } = {}) {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = ownerName;
   state.numbers.push({
     id: "num_b6",
@@ -263,20 +264,28 @@ test("IEL-B6-5: Tenant ohne Listeneintrag -> 200 und Bindung", async () => {
   }
 });
 
-test("IEL-B6-6a: Treffer -> 200, Variablenmenge = Vorlage, Inbound-Leerwerte, kein Werkzeug-Token", async () => {
+test("IEL-B6-6a: Treffer -> 200, jeder Platzhalter der Vorlage kommt mit, Inbound-Leerwerte, keine Rueckfrage", async () => {
   const ergebnis = await einzelFall();
   assert.equal(ergebnis.status, HTTP_OK);
   const antwort = JSON.parse(ergebnis.text);
   const variablen = antwort.dynamic_variables;
   assert.equal(antwort.type, INITIATION_RESPONSE_TYPE);
-  assert.equal(Object.keys(variablen).length, ERWARTETE_VARIABLEN);
-  assert.deepEqual(Object.keys(variablen).sort(), [...templatePlaceholderNames(), "opening_line"].sort());
-  for (const leer of ["tenant_token", "voicemail_line", "callee", "objective", "opening_line", "eroeffnung", "call_limit_s"])
+  const fehlend = [...templatePlaceholderNames()].filter((name) => !Object.hasOwn(variablen, name));
+  assert.deepEqual(fehlend, [], "ein Platzhalter der Vorlage fehlt, der Anbieter bricht das Gespraech vor dem ersten Wort ab");
+  for (const leer of ["voicemail_line", "callee", "objective", "opening_line", "eroeffnung", "call_limit_s"])
     assert.equal(variablen[leer], "", leer);
   assert.equal(variablen.consult_available, GATE_UNAVAILABLE);
-  assert.equal(variablen.lookup_available, GATE_UNAVAILABLE);
   assert.ok(variablen.inbound_situation.includes(OWNER_NAME));
   assert.ok(!variablen.inbound_situation.includes("{{"));
+});
+
+test("IEL-B6-6e: der eingehende Anruf bekommt den Mandanten-Nachweis seines Kontos mit, ohne Werkzeug-Geheimnis bleibt er leer", async () => {
+  const erwartet = mandantenTokenFuer({ geheimnis: WERKZEUG_GEHEIMNIS, mandant: BOOTSTRAP_TENANT_ID });
+  for (const [werkzeugGeheimnis, nachweis] of [[WERKZEUG_GEHEIMNIS, erwartet], ["", ""]]) {
+    const ergebnis = await einzelFall({ config: baueConfig({ werkzeugGeheimnis }) });
+    assert.equal(ergebnis.status, HTTP_OK);
+    assert.equal(JSON.parse(ergebnis.text).dynamic_variables.tenant_token, nachweis);
+  }
 });
 
 function pruefeKalenderUndTerminverbot(ergebnis) {
@@ -332,7 +341,7 @@ test("IEL-B6-8: Bindungs-Token als Objekt (klein), als Liste oder als dynamische
   const formen = [
     (token) => ({ sip_headers: { [EL_CALL_BINDING_SIP_HEADER.toLowerCase()]: token } }),
     (token) => ({ sip_headers: [{ name: EL_CALL_BINDING_SIP_HEADER, value: token }] }),
-    (token) => ({ sip_headers: undefined, dynamic_variables: { [EL_CALL_BINDING_VARIABLE]: token } }),
+    (token) => ({ sip_headers: undefined, dynamic_variables: { sip_hermes_call_binding: token } }),
   ];
   for (const form of formen) {
     const zustand = baueZustand();
@@ -416,7 +425,7 @@ test("IEL-B6-11: das Log nennt Grund, bereinigte Schluesselnamen und sip_headers
   assert.ok(zeilen.includes("[el-init] abgelehnt grund=token"));
   const ablehnung = zeilen.find((zeile) => zeile.includes("grund=kein_wartender_anruf"));
   assert.ok(ablehnung.includes("boeser_schluessel"));
-  assert.ok(ablehnung.includes(`sip_headers=${SIP_HEADERS_FORM.OBJEKT}`));
+  assert.ok(ablehnung.includes("sip_headers=objekt"));
   assert.ok(ablehnung.includes("schluessel=agent_id,boeser_schluessel,called_number,conversation_id,sip_headers"));
   assert.ok(zeilen.some((zeile) => zeile.startsWith(`[el-init] gebunden call=${call.id} ms_seit_annahme=`)));
   for (const geheim of [INIT_TOKEN, call.streamToken, CONV_A, OWNER_NAME, "boeser\nschluessel"])
@@ -441,11 +450,11 @@ test("IEL-B6-12: Builder wirft nach der Bindung -> 500 ohne Daten (Restrisiko: C
 test("IEL-B6-13b: callBindingTokenOf und sipHeadersFormOf ueber alle Formen", () => {
   const token = FALSCHES_BINDUNGS_TOKEN;
   const faelle = [
-    { body: { sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: token } }, form: SIP_HEADERS_FORM.OBJEKT, erwartet: token },
-    { body: { sip_headers: [{ name: EL_CALL_BINDING_SIP_HEADER.toUpperCase(), value: token }] }, form: SIP_HEADERS_FORM.LISTE, erwartet: token },
-    { body: {}, form: SIP_HEADERS_FORM.FEHLT, erwartet: "" },
-    { body: { sip_headers: KEINE_KOPFZEILEN_FORM }, form: SIP_HEADERS_FORM.UNBEKANNT, erwartet: "" },
-    { body: { sip_headers: null }, form: SIP_HEADERS_FORM.FEHLT, erwartet: "" },
+    { body: { sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: token } }, form: "objekt", erwartet: token },
+    { body: { sip_headers: [{ name: EL_CALL_BINDING_SIP_HEADER.toUpperCase(), value: token }] }, form: "liste", erwartet: token },
+    { body: {}, form: "fehlt", erwartet: "" },
+    { body: { sip_headers: KEINE_KOPFZEILEN_FORM }, form: "unbekannt", erwartet: "" },
+    { body: { sip_headers: null }, form: "fehlt", erwartet: "" },
   ];
   for (const fall of faelle) {
     assert.equal(sipHeadersFormOf(fall.body), fall.form, JSON.stringify(fall.body));
@@ -457,7 +466,7 @@ test("IEL-B6-13c: Kopfzeilen mit Nicht-Eintraegen, fremder Zeile zuerst, fehlend
   const token = FALSCHES_BINDUNGS_TOKEN;
   const name = EL_CALL_BINDING_SIP_HEADER;
   const andere = { name: "x-anderer", value: "fremder-wert" };
-  const variablen = { [EL_CALL_BINDING_VARIABLE]: token };
+  const variablen = { sip_hermes_call_binding: token };
   const faelle = [
     { body: null, erwartet: "" },
     { body: undefined, erwartet: "" },

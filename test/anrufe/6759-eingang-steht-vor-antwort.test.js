@@ -51,6 +51,16 @@ async function zeilenMitSid(sid) {
   return treffer;
 }
 
+async function vorhandeneAnrufe() {
+  const { db } = laufendesHermes();
+  const kennungen = new Set();
+  for (const { id } of (await db.query("SELECT id FROM tenant")).rows) {
+    await alsKunde(db, id);
+    for (const zeile of (await db.query("SELECT id FROM call")).rows) kennungen.add(zeile.id);
+  }
+  return kennungen;
+}
+
 async function eingang(sid) {
   const antwort = await laufendesHermes().aufwaermen("/voice/incoming", {
     method: "POST",
@@ -140,7 +150,8 @@ test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen
 
 test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn spaetere Schreiben noch offen sind", async (t) => {
   const sid = "v3:6759-h2-profil";
-  const halt = halteAbfragen(t, (text) => text.includes("UPDATE call SET answered_at"));
+  const vorher = await vorhandeneAnrufe();
+  const halt = halteAbfragen(t, (text, werte) => text.includes("UPDATE call SET answered_at") && !vorher.has(werte?.[1]));
   assert.equal((await eingang(sid)).status, HTTP_OK);
   const [zeile] = await zeilenMitSid(sid);
   assert.equal(zeile?.cost_profile, KOSTENPROFIL_EINGANG);

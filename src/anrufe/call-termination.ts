@@ -12,7 +12,7 @@ interface Call extends CallRef {
   elCallControlId: string;
 }
 
-export type HangUp = (() => Promise<unknown>) | null | undefined;
+export type HangUp = ((beendet?: BeendetesErgebnis) => Promise<unknown>) | null | undefined;
 
 export type BeendetesErgebnis = BeendeterAnruf | null | undefined;
 
@@ -75,7 +75,7 @@ export function erzeugeAbrechnungsverfolgung(): Abrechnungsverfolgung {
     } finally {
       if (hangUp) {
         try {
-          await hangUp();
+          await hangUp(beendet);
         } catch (fehler) {
           onHangUpError?.(fehler);
         }
@@ -146,6 +146,16 @@ export function hangUpAction(
   };
 }
 
+type Beine = Pick<BeendeterAnruf, "callControlId" | "elCallControlId">;
+
+export function auflegenNachEnde<Gelesen extends Beine>(call: Gelesen, wegFuer: (mitBeinen: Gelesen) => HangUp): NonNullable<HangUp> {
+  return async (beendet) => {
+    const callControlId = beendet?.callControlId ?? call.callControlId;
+    const elCallControlId = beendet?.elCallControlId ?? call.elCallControlId;
+    return wegFuer({ ...call, callControlId, elCallControlId })?.(beendet);
+  };
+}
+
 export function elevenLabsHangUpAction(
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined,
   call: CallRef,
@@ -174,10 +184,10 @@ function bridgedInboundHangUp({
   carrierHangUp: HangUp;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   callId: string;
-}): () => Promise<void> {
-  return async () => {
+}): NonNullable<HangUp> {
+  return async (beendet) => {
     try {
-      await carrierHangUp?.();
+      await carrierHangUp?.(beendet);
     } finally {
       await awaitAndPersistInboundElResult(callId);
     }

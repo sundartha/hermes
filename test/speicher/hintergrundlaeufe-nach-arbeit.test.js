@@ -664,7 +664,7 @@ test("Bericht: er liefert alle Anrufe nach Kunde und neueste zuerst, und nach de
     "drei Kunden: Kunde aufsteigend, darin der neueste Anruf zuerst",
   );
 
-  const removed = await imDienstOhneMessung(welt, () => speicher.pruneOldData(30, 30, 30));
+  const removed = await imDienstOhneMessung(welt, () => speicher.pruneOldData(30, 30));
   assert.equal(
     removed.calls,
     2,
@@ -722,30 +722,22 @@ test("Bericht: entsteht der erste Anruf eines Kunden, während der Bericht läuf
 
 const TAG_MS = 24 * STUNDE_MS;
 const AUFBEWAHREN_TAGE = 30;
-const DIAGNOSE_TAGE = 7;
 const BELEGE_TAGE = 7;
 const BELEG_KARTE = { outcome: "ok", evidence: [{ quote: "Zitat" }] };
 const zeitVergeht = (ms) => steuereTestUhr({ art: "vorstellen", ms });
-const aufbewahren = async (welt, tage = [AUFBEWAHREN_TAGE, DIAGNOSE_TAGE, BELEGE_TAGE]) => {
+const aufbewahren = async (welt, tage = [AUFBEWAHREN_TAGE, BELEGE_TAGE]) => {
   const lauf = await imDienst(welt, () => speicher.pruneOldData(...tage));
   await speicher.drainFlushes();
   return lauf;
 };
-const geloescht = ({ calls, actionItems, notifications, diagnosticTranscripts, resultEvidence }) => ({
-  calls,
-  actionItems,
-  notifications,
-  diagnosticTranscripts,
-  resultEvidence,
-});
-const nichtsGeloescht = { calls: 0, actionItems: 0, notifications: 0, diagnosticTranscripts: 0, resultEvidence: 0 };
+const geloescht = (ergebnis) => ({ ...ergebnis });
+const nichtsGeloescht = { calls: 0, actionItems: 0, notifications: 0, resultEvidence: 0 };
 
-async function laufenderAnruf(welt, tenantId, { diagnostic = false, beleg = false } = {}) {
+async function laufenderAnruf(welt, tenantId, { beleg = false } = {}) {
   const call = welt.store.createCall({
-    direction: "outbound", from: welt.naechsterAbsender(), to: ZIEL, goal: "Test 8322", tenantId, provider: "telnyx", diagnostic,
+    direction: "outbound", from: welt.naechsterAbsender(), to: ZIEL, goal: "Test 8322", tenantId, provider: "telnyx",
   });
   await welt.store.persistCall(call.id);
-  if (diagnostic) await welt.store.addTranscript(call.id, "agent", "Diagnose-Satz");
   if (beleg) await imKunden(welt.db, tenantId, ["UPDATE call SET result = $1::jsonb WHERE id = $2", [JSON.stringify(BELEG_KARTE), call.id]]);
   return call;
 }
@@ -804,27 +796,27 @@ test("Aufbewahrung: der Lauf löscht genau das Abgelaufene bei A und B, bei kein
   const bestand = {};
   for (const tenantId of [A, B]) {
     const alt = await jetztBeendeterAnruf(welt, tenantId);
-    const jung = await laufenderAnruf(welt, tenantId, { diagnostic: true, beleg: true });
+    const jung = await laufenderAnruf(welt, tenantId, { beleg: true });
     await postfachAmAnruf(welt, jung);
     bestand[tenantId] = { alt, jung };
   }
   zeitVergeht(2 * TAG_MS);
   for (const tenantId of [A, B]) await welt.store.endCallRecord(bestand[tenantId].jung.id);
   zeitVergeht((AUFBEWAHREN_TAGE - 1) * TAG_MS);
-  const frischC = await jetztBeendeterAnruf(welt, C, { diagnostic: true, beleg: true });
+  const frischC = await jetztBeendeterAnruf(welt, C, { beleg: true });
   const vorherC = await bestandVon(welt, C);
 
   const erster = await aufbewahren(welt);
   assert.deepEqual(
     geloescht(erster.ergebnis),
-    { calls: 2, actionItems: 2, notifications: 2, diagnosticTranscripts: 2, resultEvidence: 2 },
-    "je Kunde A und B: der Anruf von vor 31 Tagen, der erledigte Punkt und die Meldung von vor 31 Tagen, Transkript und Belege des Diagnoseanrufs von vor 29 Tagen",
+    { calls: 2, actionItems: 2, notifications: 2, resultEvidence: 2 },
+    "je Kunde A und B: der Anruf von vor 31 Tagen, der erledigte Punkt und die Meldung von vor 31 Tagen und die Belege des Anrufs von vor 29 Tagen; einen Teil für Diagnose-Transkripte gibt es nicht",
   );
   for (const tenantId of [A, B])
     assert.deepEqual(
       await bestandVon(welt, tenantId),
       { anrufe: [bestand[tenantId].jung.id], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 },
-      `${tenantId}: nur der Anruf von vor 29 Tagen bleibt, ohne Transkript und Belege`,
+      `${tenantId}: nur der Anruf von vor 29 Tagen bleibt, ohne Belege`,
     );
   assert.deepEqual(await bestandVon(welt, C), vorherC, "C hat nur Frisches und verliert nichts");
   assert.deepEqual(vorherC.anrufe, [frischC.id]);
@@ -840,7 +832,7 @@ test("Aufbewahrung: der Lauf löscht genau das Abgelaufene bei A und B, bei kein
   assert.deepEqual(await bestandVon(welt, C), vorherC, "C ist erst 2 Tage alt und bleibt");
 });
 
-test("Aufbewahrung: ist die Frist 0 oder kleiner, bleiben Anrufe, Punkte und Meldungen, Diagnose-Transkripte und Belege gelten ab jetzt, und eine spätere Frist löscht das Alte doch", async () => {
+test("Aufbewahrung: ist die Frist 0 oder kleiner, bleiben Anrufe, Punkte und Meldungen, Belege gelten ab jetzt, und eine spätere Frist löscht das Alte doch", async () => {
   steuereTestUhr({ art: "anhalten" });
   const welt = await datenbankWieNachStartAufBestand(WENIGE);
   await aufbewahren(welt);
@@ -848,24 +840,24 @@ test("Aufbewahrung: ist die Frist 0 oder kleiner, bleiben Anrufe, Punkte und Mel
   const alt = await jetztBeendeterAnruf(welt, A);
   await postfachAmAnruf(welt, alt);
   zeitVergeht((AUFBEWAHREN_TAGE + 1) * TAG_MS - STUNDE_MS);
-  const diagnose = await jetztBeendeterAnruf(welt, A, { diagnostic: true, beleg: true });
+  const mitBeleg = await jetztBeendeterAnruf(welt, A, { beleg: true });
   zeitVergeht(STUNDE_MS);
 
-  const abgeschaltet = await aufbewahren(welt, [0, 0, -3]);
+  const abgeschaltet = await aufbewahren(welt, [0, -3]);
   assert.deepEqual(
     geloescht(abgeschaltet.ergebnis),
-    { ...nichtsGeloescht, diagnosticTranscripts: 1, resultEvidence: 1 },
-    "Frist 0 löscht keine Anrufe, Punkte und Meldungen, aber Transkript und Belege des Diagnoseanrufs von vor 1 Stunde",
+    { ...nichtsGeloescht, resultEvidence: 1 },
+    "Frist 0 löscht keine Anrufe, Punkte und Meldungen, aber die Belege des Anrufs von vor 1 Stunde",
   );
-  assert.deepEqual(await bestandVon(welt, A), { anrufe: [alt.id, diagnose.id].sort(), punkte: 1, meldungen: 1, transkripte: 0, belege: 0 });
-  assert.deepEqual(geloescht((await aufbewahren(welt, [-1, DIAGNOSE_TAGE, BELEGE_TAGE])).ergebnis), nichtsGeloescht, "auch eine negative Frist löscht nichts");
+  assert.deepEqual(await bestandVon(welt, A), { anrufe: [alt.id, mitBeleg.id].sort(), punkte: 1, meldungen: 1, transkripte: 0, belege: 0 });
+  assert.deepEqual(geloescht((await aufbewahren(welt, [-1, BELEGE_TAGE])).ergebnis), nichtsGeloescht, "auch eine negative Frist löscht nichts");
 
   assert.deepEqual(
     geloescht((await aufbewahren(welt)).ergebnis),
     { ...nichtsGeloescht, calls: 1, actionItems: 1, notifications: 1 },
     "wird die Frist wieder eingeschaltet, löscht der Lauf den Anruf, den Punkt und die Meldung von vor 31 Tagen",
   );
-  assert.deepEqual(await bestandVon(welt, A), { anrufe: [diagnose.id], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 });
+  assert.deepEqual(await bestandVon(welt, A), { anrufe: [mitBeleg.id], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 });
 });
 
 test("Aufbewahrung: keine Zeile wird vor ihrer Grenze gelöscht, auch nicht 1 ms davor, und an der Grenze wird sie beim nächsten Lauf gelöscht", async () => {
@@ -904,33 +896,26 @@ test("Aufbewahrung: keine Zeile wird vor ihrer Grenze gelöscht, auch nicht 1 ms
   assert.deepEqual(await bestandVon(welt, B), { anrufe: [], punkte: 0, meldungen: 0, transkripte: 0, belege: 0 });
 });
 
-test("Aufbewahrung: ein Diagnose-Transkript, das erst nach dem Ende des Anrufs und nach einem Lauf ankommt, wird nach seiner Frist trotzdem gelöscht", async () => {
+const transkripteAufraeumen = (welt) => imDienst(welt, () => speicher.transkripteAufraeumen());
+
+async function welteMitFrischemTranskript(anzahl) {
+  const welt = await datenbankWieNachStartAufBestand(anzahl);
+  for (let nr = 0; nr < anzahl; nr += 1) {
+    const call = await laufenderAnruf(welt, kunde(nr));
+    await welt.store.addTranscript(call.id, "agent", "Guten Tag, hier spricht ein KI-Assistent.");
+    await welt.store.endCallRecord(call.id);
+  }
+  return welt;
+}
+
+test("Transkript-Lauf: bei 10 und bei 200 Kunden mit je einem frisch beendeten Anruf, dessen Transkript noch nicht fällig ist, braucht der Lauf gleich viele Abfragen und löscht nichts", async () => {
   steuereTestUhr({ art: "anhalten" });
-  const welt = await datenbankWieNachStartAufBestand(WENIGE);
-  await aufbewahren(welt);
-  const A = kunde(7);
-  await jetztBeendeterAnruf(welt, A, { diagnostic: true });
-  zeitVergeht((DIAGNOSE_TAGE + 1) * TAG_MS);
-  const spaet = welt.store.createCall({
-    direction: "outbound", from: welt.naechsterAbsender(), to: ZIEL, goal: "Test 8322", tenantId: A, provider: "telnyx", diagnostic: true,
-  });
-  await welt.store.persistCall(spaet.id);
-  await welt.store.endCallRecord(spaet.id);
-
-  assert.deepEqual(
-    geloescht((await aufbewahren(welt)).ergebnis),
-    { ...nichtsGeloescht, diagnosticTranscripts: 1 },
-    "der Lauf löscht das Transkript des älteren Diagnoseanrufs; der gerade beendete hat noch keins",
-  );
-  await welt.store.addTranscript(spaet.id, "agent", "Diagnose-Satz, vom Anbieter nachgeliefert");
-  assert.equal((await bestandVon(welt, A)).transkripte, 1, "das nachgelieferte Transkript ist angekommen");
-  assert.deepEqual(geloescht((await aufbewahren(welt)).ergebnis), nichtsGeloescht, "innerhalb der Frist bleibt es");
-
-  zeitVergeht((DIAGNOSE_TAGE + 1) * TAG_MS);
-  assert.deepEqual(
-    geloescht((await aufbewahren(welt)).ergebnis),
-    { ...nichtsGeloescht, diagnosticTranscripts: 1 },
-    "nach seiner Frist löscht der Lauf das nachgelieferte Transkript, obwohl es nach dem letzten Lauf kam",
-  );
-  assert.equal((await bestandVon(welt, A)).transkripte, 0, "von A ist kein Diagnose-Transkript mehr da");
+  const wenigeWelt = await welteMitFrischemTranskript(WENIGE);
+  const vieleWelt = await welteMitFrischemTranskript(VIELE);
+  await transkripteAufraeumen(wenigeWelt);
+  await transkripteAufraeumen(vieleWelt);
+  const wenige = await transkripteAufraeumen(wenigeWelt);
+  const viele = await transkripteAufraeumen(vieleWelt);
+  assert.equal(viele.abfragen, wenige.abfragen, `Transkript-Lauf bei ${WENIGE} und bei ${VIELE} Kunden mit nicht fälligem Transkript`);
+  assert.equal((await bestandVon(vieleWelt, kunde(VIELE - 1))).transkripte, 1, "das noch nicht fällige Transkript bleibt");
 });

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
-import { fasseFehlerZusammen } from "./ergebnis.js";
+import { KUNDEN_GRENZEN } from "./arten.mjs";
+import { fasseFehlerZusammen, leseAnrufBelege, leseGrenzBelege } from "./ergebnis.js";
 import { bewerteLauf, nurFehlerquoteUeberGrenze } from "./schwellen.mjs";
 import { fuehreAusWennErlaubt } from "./ziel.mjs";
 import { starteLokaleUmgebung } from "./umgebung.mjs";
@@ -17,6 +18,7 @@ const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
 const ROTPROBE_ARGUMENT = "--rotprobe=";
 const BEGRENZER_SCHLUESSEL = Object.freeze(["ausgelastet", "gleichzeitig_limit"]);
+const GRUND_SCHLUESSEL = Object.freeze([...KUNDEN_GRENZEN, "ausgelastet"]);
 const ROTPROBEN = Object.freeze(["fehler", "verwerfen"]);
 
 function fuehreK6Aus(k6Befehl, dateien) {
@@ -32,8 +34,9 @@ function fuehreK6Aus(k6Befehl, dateien) {
     });
     kind.on("error", fehler);
     kind.on("close", (code) => {
-      for (const zeile of fasseFehlerZusammen(ausgabe.split("\n"))) process.stderr.write(`${zeile}\n`);
-      if (code === 0) fertig();
+      const zeilen = ausgabe.split("\n");
+      for (const zeile of fasseFehlerZusammen(zeilen)) process.stderr.write(`${zeile}\n`);
+      if (code === 0) fertig(zeilen);
       else fehler(new Error(`k6 endete mit ${code}`));
     });
   });
@@ -43,14 +46,25 @@ function ablehnungstexte() {
   return Object.values(MCP_DENIAL_TEXTS).flatMap((sprache) => BEGRENZER_SCHLUESSEL.map((schluessel) => sprache[schluessel]));
 }
 
+function grundTexte() {
+  return Object.fromEntries(Object.values(MCP_DENIAL_TEXTS).flatMap((sprache) => GRUND_SCHLUESSEL.map((grund) => [sprache[grund], grund])));
+}
+
+function mitBelegen(ergebnis, konfiguration, zeilen) {
+  if (konfiguration.grenzen) return { ...ergebnis, grenzBelege: leseGrenzBelege(zeilen) };
+  return konfiguration.belege ? { ...ergebnis, anrufe: leseAnrufBelege(zeilen) } : ergebnis;
+}
+
 export async function laufeMitDateien(k6Befehl, konfiguration) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-last-"));
   try {
     const konfigDatei = join(ordner, "konfiguration.json");
     const ergebnisDatei = join(ordner, "ergebnis.json");
-    await writeFile(konfigDatei, JSON.stringify({ ...konfiguration, ablehnungstexte: ablehnungstexte() }));
-    await fuehreK6Aus(k6Befehl, { LAST_KONFIG: konfigDatei, LAST_ERGEBNIS: ergebnisDatei });
-    return JSON.parse(await readFile(ergebnisDatei, "utf8"));
+    const texte = { ablehnungstexte: ablehnungstexte(), ...(konfiguration.grenzen && { grundTexte: grundTexte() }) };
+    await writeFile(konfigDatei, JSON.stringify({ ...konfiguration, ...texte }));
+    const zeilen = await fuehreK6Aus(k6Befehl, { LAST_KONFIG: konfigDatei, LAST_ERGEBNIS: ergebnisDatei });
+    const ergebnis = JSON.parse(await readFile(ergebnisDatei, "utf8"));
+    return mitBelegen(ergebnis, konfiguration, zeilen);
   } finally {
     await rm(ordner, { recursive: true, force: true });
   }

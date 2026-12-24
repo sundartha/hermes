@@ -15,6 +15,7 @@ import {
   type InitiationsSpeicher,
   eroeffnungsFelder,
   meldeFirstMessageErgebnis,
+  elevenLabsLookupAvailableFor,
 } from "../../elevenlabs/registry.ts";
 import { msSeitAnnahme } from "../inbound-rueckfall.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../begriffe/anrufe.ts";
@@ -47,6 +48,7 @@ interface InitKoerper extends Bindungskoerper {
 
 interface Konfiguration {
   voice: {
+    elevenLabsToolToken?: unknown;
     elevenLabsInbound: { initWebhookToken?: unknown };
     elevenLabsOutbound: { agentId?: unknown };
   };
@@ -66,6 +68,7 @@ interface Speicher extends InitiationsSpeicher {
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   numberRecordByE164(e164: string): Promise<NummernSatz>;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
+  setzeAbfrageFrist(frist: { callId: string; tenantId: string; faelligAt: string }): Promise<unknown>;
 }
 
 type NummernSatz = Parameters<typeof inboundElPathFor>[0]["numberRecord"];
@@ -359,6 +362,14 @@ async function leseOderAnhaengen(
   return store.getCall(callId) ?? (await store.attachActiveCall(callId));
 }
 
+async function abfrageSofortFaellig({ store, call, nowMs }: { store: Speicher; call: Anruf; nowMs: number }): Promise<void> {
+  try {
+    await store.setzeAbfrageFrist({ callId: call.id, tenantId: call.tenantId, faelligAt: new Date(nowMs).toISOString() });
+  } catch (fehler) {
+    console.error(`[${INIT_LOG_TAG}] abfrage-frist fehlgeschlagen`, call.id, String(fehler));
+  }
+}
+
 async function handleInit({ req, res, deps }: { req: Request; res: Response; deps: Abhaengigkeiten }): Promise<unknown> {
   const eingangMs = jetztMs();
   const { store, config, bridges, now, outboundInitInhalt, vorspannText, speicherFristMs } = deps;
@@ -392,8 +403,9 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   if (!(await bindungUebernommen({ bindung, bridges, callId: call.id, fristMs: speicherFristMs })))
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
   meldeBindung({ bindung, call, nowMs, eingangMs, outboundAntwort });
+  if (!outboundAntwort) await abfrageSofortFaellig({ store, call, nowMs });
 
-  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: bindung.call, jetzt: () => jetztDatum() });
+  const antwort = outboundAntwort ?? buildInitiationResponse({ kunde, config, call: bindung.call, jetzt: () => jetztDatum(), lookupAvailableFor: elevenLabsLookupAvailableFor });
   return sendeAntwort({ res, status: HTTP_OK, antwort });
 }
 

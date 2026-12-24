@@ -227,7 +227,7 @@ function seedBeinCalls(state) {
 }
 
 test("IEL-B8-11: /voice/el-bein - nur answered/in-progress eines aktiven WARTENDEN Beins armiert die innere Frist, genau einmal", async () => {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const calls = seedBeinCalls(state);
   const zeilen = await captureConsole(() =>
     mitBeinRoute(state, async ({ postBein, armiert }) => {
@@ -253,9 +253,6 @@ const ANRUFZEILEN_SQL = `SELECT c.id, c.stream_token, c.max_duration_s, c.cost_p
     c.billed_at, c.summary, c.inbox_entry_at, c.elevenlabs_conversation_id,
     (SELECT count(*)::int FROM transcript_segment t WHERE t.call_id = c.id) AS transkript_zeilen
   FROM call c ORDER BY c.seq`;
-const KOSTENDECKE_SQL = `INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $3)
-  ON CONFLICT (tenant_id) DO UPDATE SET budget_cents = EXCLUDED.budget_cents, hard_cap_cents = EXCLUDED.hard_cap_cents
-  RETURNING tenant_id`;
 
 const anrufAusZeile = (zeile) => ({
   id: zeile.id,
@@ -288,27 +285,8 @@ const einzigerCall = async (srv, t) => (await anrufeSobald(srv, t, (anrufe) => a
 const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 const bindungsTokenAus = (texml) => texml.match(new RegExp(`${EL_CALL_BINDING_SIP_HEADER}=([0-9a-f]{32})`))[1];
 
-async function kostendeckenNachsaeen(srv, tenantBudgets) {
-  for (const { tenantId, budgetCents, hardCapCents } of tenantBudgets) {
-    const { rows } = await srv.sql(KOSTENDECKE_SQL, [tenantId, budgetCents, hardCapCents]);
-    if (rows.length !== EINMAL) throw new Error(`Testaufbau: Kostendecke fuer ${tenantId} nicht gesetzt`);
-  }
-}
-
-async function starteMitDeutscherNummer({ env, seed }) {
-  const { tenantBudgets = [], ...bestand } = seed;
-  const srv = await starteHermesAufPglite({ env, seed: bestand });
-  try {
-    await kostendeckenNachsaeen(srv, tenantBudgets);
-    return await srv.neustart();
-  } catch (fehler) {
-    await srv.stop();
-    throw fehler;
-  }
-}
-
 async function mitServer({ env = {}, seed }, run) {
-  const srv = seed === undefined ? await starteHermesAufPglite({ env }) : await starteMitDeutscherNummer({ env, seed });
+  const srv = await starteHermesAufPglite({ env, seed });
   try {
     return await run(srv);
   } finally {
@@ -486,8 +464,10 @@ async function pruefeFehlersatz(srv, t, { callId, quelle }) {
   const zeilenVorher = (await storeCall(srv, callId)).transkriptZeilen;
   const ergebnis = await rueckfallMitLog(srv, t, { callId, quelle, entscheidung: RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ });
   assert.equal(ergebnis.text, fehlersatzTexml());
-  const anrufe = await anrufeSobald(srv, t, (zeilen) => Boolean(zeilen.find((zeile) => zeile.id === callId)?.elFallbackAt));
+  const vermerkt = (zeile) => Boolean(zeile?.elFallbackAt) && zeile.failureReason === INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT;
+  const anrufe = await anrufeSobald(srv, t, (zeilen) => vermerkt(zeilen.find((zeile) => zeile.id === callId)));
   const call = anrufe.find((zeile) => zeile.id === callId);
+  assert.ok(call.elFallbackAt);
   assert.equal(call.failureReason, INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT);
   assert.equal(call.transkriptZeilen, zeilenVorher);
   return ergebnis;

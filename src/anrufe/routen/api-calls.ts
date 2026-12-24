@@ -3,6 +3,7 @@ import { makeKeyedChainMutex } from "../../chain-mutex.ts";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
+import { fehlerText } from "../../utils/fehler-text.ts";
 import { normNum } from "../../begriffe/rufnummern.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
@@ -31,13 +32,12 @@ import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../../begri
 import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../../begriffe/speicher.ts";
 import { findDuplicateOutboundCall } from "../call-dedup.ts";
 import { mapStatus } from "../../begriffe/call-result.ts";
-import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
-import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
-import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
+import { auflegenNachEnde, hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
+import type { BeendeUndRechneAb, HangUp, billThunk } from "../call-termination.ts";
 import {
   elevenlabsOutbound,
   nachlaufPolitikFuer,
@@ -46,11 +46,11 @@ import {
   beginneAnrufstartMessung,
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
+  ladeSprachdienste,
 } from "../../elevenlabs/registry.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
 import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
 import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
-import { fetchPrecallBriefing } from "../../precall-briefing.js";
 import { metrics } from "../../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";
@@ -84,7 +84,7 @@ const vorabBriefing: (args: {
   to: string;
   tenantId: string | undefined;
   callId: string;
-}) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
+}) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = async (args) => (await ladeSprachdienste()).fetchPrecallBriefing(args);
 const KONSULT_OFFEN_MS: unknown = CONSULT_OPEN_MS;
 
 interface Anruf {
@@ -102,7 +102,6 @@ interface Anruf {
   callControlId: string;
   elCallControlId: string;
   provider?: string;
-  diagnostic?: boolean;
   elevenlabsConversationId?: string | null;
   maxDurationS?: number;
 }
@@ -164,7 +163,6 @@ interface Koerper {
   language?: unknown;
   briefing?: unknown;
   constraints?: unknown;
-  diagnostic?: unknown;
   opening_sentence?: unknown;
   recipient_name?: string | null | undefined;
 }
@@ -172,7 +170,6 @@ interface Koerper {
 interface Konfiguration {
   tenancy: { assistantContextEnabled: boolean };
   server: { publicUrl: string };
-  privacy: { diagnosticRetentionDays: number };
   voice: {
     ownerSelfCallEnabled: unknown;
     ownerSelfCallTenantIds: unknown;
@@ -188,7 +185,6 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
-  save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
@@ -420,22 +416,14 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
   return res.json({ accepted: true, merged_facts: mergedFacts });
 }
 
-function resolveCallPrivacyFlags({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
-  const ownNumber = ctx.kunde?.privateNumber ?? null;
-  const diagnostic = diagnosticRetentionGranted({
-    requested: ctx.koerper.diagnostic,
+function resolveCalleeIsOwner({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
+  return ownerSelfCallGranted({
     to: ctx.to,
-    ownNumber,
-    privacy: config.privacy,
-  });
-  const calleeIsOwnerOfThisCall = ownerSelfCallGranted({
-    to: ctx.to,
-    ownNumber,
+    ownNumber: ctx.kunde?.privateNumber ?? null,
     tenantId: ctx.tenantId,
     enabled: config.voice.ownerSelfCallEnabled,
     allowedTenantIds: config.voice.ownerSelfCallTenantIds,
   });
-  return { diagnostic, calleeIsOwnerOfThisCall };
 }
 
 function denialDimensions({ grund, country, language }: { grund: string; country: string | null; language: string | undefined }) {
@@ -533,7 +521,6 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
     objective: call.goal,
     deduplicated,
     context_received: contextReceivedMeta(ctx.context, config),
-    diagnostic: call.diagnostic,
   };
 }
 
@@ -674,10 +661,29 @@ function armeTimer({ arm }: Werk, call: Anruf) {
   arm.armMaxDurationTimer(call, call.twilioSid);
 }
 
-async function beendeNachStartFehler({ abschlusswege }: Werk, call: Anruf, err: unknown) {
+async function leseVorDemEnde({ store }: Werk, call: Anruf): Promise<Anruf> {
+  try {
+    return (await leseAnruf(store, call.id)) ?? call;
+  } catch (fehler) {
+    console.error(`[place_call] Lesen vor dem Ende fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
+    return call;
+  }
+}
+
+function auflegenOhneWarten({ voiceControl, hangUpAction }: Werk, call: Anruf): NonNullable<HangUp> {
+  const auflegen = auflegenNachEnde(call, (mitBeinen) => hangUpAction(voiceControl, mitBeinen, undefined));
+  return (beendet) => {
+    auflegen(beendet).catch((fehler: unknown) => {
+      console.error(`[place_call] Auflegen nach Startfehler fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
+    });
+    return Promise.resolve();
+  };
+}
+
+async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus) } as const;
-  await beendeAnruf(call, { ende, auflegen: null }, abschlusswege);
+  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), nurEinmal: true, grundVorAnspruch: true } as const;
+  await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
 }
@@ -871,7 +877,7 @@ async function ergaenzeBriefing({ ctx, eingabe, vorlauf }: Anlage) {
 
 function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
   const { koerper, openingLine, requestedLanguage } = eingabe;
-  const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
+  const calleeIsOwnerOfThisCall = resolveCalleeIsOwner({ config, ctx });
   return {
     id: ctx.callId,
     direction: "outbound",
@@ -889,7 +895,6 @@ function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
     requestedBy: ctx.requestedBy,
     tenantId: ctx.tenantId,
     provider: ctx.outboundProvider,
-    diagnostic,
     calleeIsOwner: calleeIsOwnerOfThisCall,
   };
 }
@@ -995,7 +1000,9 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
     return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
-  await bereiche.rueckfrage.noteConsultPoll(call.id);
+  await bereiche.rueckfrage.noteConsultPoll(call.id).catch((fehler: unknown) => {
+    console.error("[consult] abfrage notieren fehlgeschlagen", `anruf=${call.id} mandant=${call.tenantId}`, fehlerText(fehler));
+  });
   const event = await consultDelivery.waitForEvent({
     callId: call.id,
     tenantId: call.tenantId,
@@ -1034,18 +1041,30 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
   return antwort;
 }
 
+function abbruchAuflegen(werk: Werk, call: Anruf) {
+  const { voiceControl, hangUpAction, elevenLabsHangUpAction, endActiveCall, awaitAndPersistInboundElResult } = werk;
+  const bestimme = (mitBeinen: Anruf) => {
+    const providerHangUp = hangUpAction(voiceControl, mitBeinen, mitBeinen.twilioSid);
+    const elHangUp = providerHangUp ? null : elevenLabsHangUpAction(endActiveCall, mitBeinen);
+    return { providerHangUp, elHangUp };
+  };
+  let weg: ReturnType<typeof bestimme> | undefined;
+  const auflegen = auflegenNachEnde(call, (mitBeinen) => {
+    weg = bestimme(mitBeinen);
+    return hangUpForCall({ call: mitBeinen, hangUp: weg.providerHangUp ?? weg.elHangUp, awaitAndPersistInboundElResult });
+  });
+  return { auflegen, gewaehlterWeg: () => weg ?? bestimme(call) };
+}
+
 async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Response) {
-  const { store, leitungsplaetze, audit, voiceControl, hangUpAction, elevenLabsHangUpAction } = werk;
-  const { endActiveCall, awaitAndPersistInboundElResult, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
+  const { store, leitungsplaetze, audit, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
   if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
   audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
-  const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
-  const isElevenLabsCall = !providerHangUp;
-  const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
+  const { auflegen, gewaehlterWeg } = abbruchAuflegen(werk, call);
   let auflegenGescheitert = false;
   const politik = nachlaufPolitikFuer(call);
   const nowMs = jetztMs();
@@ -1058,7 +1077,7 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
         nurEinmal: true,
         zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
       },
-      auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
+      auflegen,
       beiAuflegefehler: (fehler) => {
         auflegenGescheitert = true;
         console.error("[cancel]", nachrichtOf(fehler));
@@ -1066,8 +1085,9 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
     },
     abschlusswege,
   );
+  const { providerHangUp, elHangUp } = gewaehlterWeg();
   gibPlatzNachAuflegenFrei({ leitungsplaetze, callId: call.id, aufgelegt: Boolean(providerHangUp) && !auflegenGescheitert });
-  if (isElevenLabsCall)
+  if (!providerHangUp)
     return res.json({
       status: "cancelled",
       line_hangup_confirmed: false,

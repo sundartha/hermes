@@ -3,7 +3,7 @@
     ["basis"],
     ["begriffe"],
     ["konfiguration"],
-    ["mail", "sperrdaten"],
+    ["sperrdaten"],
     ["texte"],
     ["speicher"],
     [
@@ -29,19 +29,13 @@
         "src/abschalten.js",
         "src/abschaltweiche.js",
         "src/zeitsteuerung.js",
-        "src/lebenszeichen.js",
-        "src/lebenszeichen-regeln.js",
         "src/app.js",
         "src/wiring/web-login.js",
         "src/mcp-server.js",
-        "src/process-guards.js",
-        "src/mail-boot-probe.js"
+        "src/process-guards.js"
       ],
       "eingaenge": [],
       "nutzt": [],
-      "fachlogik": [
-        "^src/lebenszeichen-regeln\\.[jt]s$"
-      ],
       "importiertJedeDatei": true
     },
     {
@@ -129,26 +123,9 @@
     {
       "baustein": "mcp",
       "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
-      "quellen": [
-        "src/mcp-tools.js",
-        "src/mcp/",
-        "src/ui/",
-        "src/mcp-server-info.js",
-        "src/mcp-rate-limit.js",
-        "src/mcp-no-tenant.js",
-        "src/mcp-security-schemes.js",
-        "src/routes/mcp.js",
-        "src/routes/intern-probe-mcp.js"
-      ],
+      "quellen": ["src/mcp/", "src/ui/"],
       "eingaenge": ["src/mcp/eingang.ts"],
       "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
-      "nutzt": []
-    },
-    {
-      "baustein": "mail",
-      "zweck": "Mailversand über Brevo und SMTP.",
-      "quellen": ["src/brevo-mail.js", "src/smtp-mail.js"],
-      "eingaenge": ["src/brevo-mail.js", "src/smtp-mail.js"],
       "nutzt": []
     },
     {
@@ -163,21 +140,20 @@
     },
     {
       "baustein": "betrieb",
-      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe).",
+      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP und das Lebenszeichen.",
       "quellen": [
+        "src/betrieb/",
         "src/routes/api-deploy-info.js",
         "src/routes/bearer-schluessel.js",
         "src/routes/intern-anrufe-laufend.js",
         "src/routes/intern-anrufpause.js",
         "src/routes/intern-status.js"
       ],
-      "eingaenge": [
-        "src/routes/bearer-schluessel.js",
-        "src/routes/intern-anrufe-laufend.js",
-        "src/routes/intern-anrufpause.js",
-        "src/routes/intern-status.js"
-      ],
-      "nutzt": []
+      "eingaenge": ["src/betrieb/eingang.ts"],
+      "nutzt": [],
+      "fachlogik": [
+        "^src/betrieb/lebenszeichen-regeln\\.[jt]s$"
+      ]
     },
     {
       "baustein": "rueckfrage",
@@ -236,22 +212,7 @@
       "zweck": "Login, Mandant zur Anfrage, Rechte, Website-Anmeldung, Portal und Geo.",
       "quellen": [
         "src/kundenkonto/",
-        "src/auth.js",
-        "src/web-auth.js",
         "src/route-policy.js",
-        "src/request-tenant.js",
-        "src/workos-management.js",
-        "src/orphan-account-reconcile.js",
-        "src/portal-pool.js",
-        "src/wiring/session-aufbewahrung.ts",
-        "src/routes/_tenant.js",
-        "src/self-service-routes.js",
-        "src/self-service.js",
-        "src/portal-paths.js",
-        "src/cookie-consent-log.js",
-        "src/onboard-guard.js",
-        "src/geo/",
-        "src/routes/api-onboard.js",
         "src/routes/_validation.ts",
         "src/routes/abo-verwalten.ts",
         "src/routes/billing-fehler.ts"
@@ -262,30 +223,22 @@
       "nutzt": ["abrechnung"],
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
-        "^src/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
-        "^src/geo/resolve\\.[jt]s$"
+        "^src/kundenkonto/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
+        "^src/kundenkonto/geo/resolve\\.[jt]s$"
       ]
     },
     {
       "baustein": "anrufe",
-      "zweck": "Anruf führen: Anrufablauf, LLM, TTS, Recherche und Anruf-Routen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
+      "zweck": "Anruf führen: Anrufablauf und Anruf-Routen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
       "quellen": [
-        "src/anrufe/",
-        "src/llm/",
-        "src/tts/",
-        "src/research/",
-        "src/llm.js",
-        "src/claude.js",
-        "src/precall-briefing.js"
+        "src/anrufe/"
       ],
       "eingaenge": [
         "src/anrufe/eingang.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
-        "^src/llm/(messages|tool-choice|transient-errors)\\.[jt]s$",
-        "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
+        "^src/anrufe/(call-duration|callee-is-owner|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$"
       ]
     },
     {
@@ -307,13 +260,12 @@
     },
     {
       "baustein": "elevenlabs",
-      "zweck": "Gespräch über ElevenLabs.",
-      "quellen": ["src/elevenlabs/"],
+      "zweck": "Sprachagent: Gespräch über ElevenLabs, Sprachmodell (LLM), Sprachausgabe (TTS) und Recherche.",
+      "quellen": [
+        "src/elevenlabs/"
+      ],
       "eingaenge": [
-        "src/elevenlabs/registry.ts",
-        "src/elevenlabs/sprechtext.ts",
-        "src/elevenlabs/stimme-festlegen.ts",
-        "src/elevenlabs/elevenlabs-agent-config.ts"
+        "src/elevenlabs/registry.ts"
       ],
       "innereien": [
         {
@@ -334,7 +286,9 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$"
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter)\\.[jt]s$",
+        "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
+        "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
     }
   ],
@@ -352,70 +306,74 @@
     "^src/nummern/eingang\\.ts$",
     "^src/kundenkonto/eingang\\.ts$",
     "^src/wiring/web-login\\.[jt]s$",
-    "^src/(auth|web-auth)\\.[jt]s$",
-    "^src/self-service-routes\\.[jt]s$",
+    "^src/kundenkonto/(auth|web-auth)\\.[jt]s$",
+    "^src/kundenkonto/routen/[^_/][^/]*\\.[jt]s$",
     "^src/(server|mcp-server|abschalten)\\.[jt]s$",
     "^src/app\\.[jt]s$",
     "^src/middleware\\.[jt]s$",
     "^src/routes/[^_/][^/]*\\.[jt]s$",
     "^src/mcp/eingang\\.ts$",
-    "^src/mcp-tools\\.[jt]s$",
-    "^src/mcp-server-info\\.[jt]s$",
+    "^src/mcp/mcp-tools\\.[jt]s$",
+    "^src/mcp/mcp-server-info\\.[jt]s$",
+    "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
     "^src/store\\.[jt]s$",
     "^src/config\\.[jt]s$",
     "^src/boot-guard\\.[jt]s$",
-    "^src/lebenszeichen\\.[jt]s$",
-    "^src/(telephony|elevenlabs|geo|llm|research|ui)/registry\\.[jt]s$"
+    "^src/betrieb/eingang\\.ts$",
+    "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
+    "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
+    "^src/kundenkonto/geo/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
     "src/abschalten.js",
     "src/abschaltweiche.js",
     "src/app.js",
     "src/audit-store.js",
-    "src/auth.js",
+    "src/betrieb/brevo-mail.js",
+    "src/betrieb/lebenszeichen-regeln.js",
+    "src/betrieb/lebenszeichen.js",
+    "src/betrieb/mail-boot-probe.js",
+    "src/betrieb/smtp-mail.js",
     "src/billing/llm-usage.js",
     "src/billing/meter.js",
     "src/boot.js",
     "src/brand-icon-data.js",
-    "src/brevo-mail.js",
-    "src/claude.js",
     "src/config-fingerprint.js",
-    "src/cookie-consent-log.js",
     "src/db/migrate.js",
     "src/durable-audit.js",
+    "src/elevenlabs/claude.js",
+    "src/elevenlabs/llm/client.js",
     "src/elevenlabs/outbound.js",
-    "src/lebenszeichen-regeln.js",
-    "src/lebenszeichen.js",
-    "src/llm.js",
-    "src/mail-boot-probe.js",
-    "src/mcp-no-tenant.js",
-    "src/mcp-rate-limit.js",
-    "src/mcp-security-schemes.js",
-    "src/mcp-server-info.js",
+    "src/elevenlabs/precall-briefing.js",
+    "src/elevenlabs/research/adapters/exa-search.js",
+    "src/kundenkonto/auth.js",
+    "src/kundenkonto/cookie-consent-log.js",
+    "src/kundenkonto/onboard-guard.js",
+    "src/kundenkonto/orphan-account-reconcile.js",
+    "src/kundenkonto/portal-paths.js",
+    "src/kundenkonto/portal-pool.js",
+    "src/kundenkonto/request-tenant.js",
+    "src/kundenkonto/routen/api-onboard.js",
+    "src/kundenkonto/routen/self-service-routes.js",
+    "src/kundenkonto/self-service.js",
+    "src/kundenkonto/web-auth.js",
+    "src/kundenkonto/workos-management.js",
     "src/mcp-server.js",
-    "src/mcp-tools.js",
-    "src/onboard-guard.js",
-    "src/orphan-account-reconcile.js",
-    "src/portal-paths.js",
-    "src/portal-pool.js",
-    "src/precall-briefing.js",
+    "src/mcp/mcp-no-tenant.js",
+    "src/mcp/mcp-rate-limit.js",
+    "src/mcp/mcp-security-schemes.js",
+    "src/mcp/mcp-server-info.js",
+    "src/mcp/mcp-tools.js",
+    "src/mcp/routen/intern-probe-mcp.js",
+    "src/mcp/routen/mcp.js",
     "src/process-guards.js",
-    "src/request-tenant.js",
-    "src/research/adapters/exa-search.js",
     "src/route-policy.js",
-    "src/routes/_tenant.js",
     "src/routes/api-deploy-info.js",
-    "src/routes/api-onboard.js",
     "src/routes/bearer-schluessel.js",
     "src/routes/intern-anrufe-laufend.js",
     "src/routes/intern-anrufpause.js",
-    "src/routes/intern-probe-mcp.js",
     "src/routes/intern-status.js",
-    "src/routes/mcp.js",
-    "src/self-service-routes.js",
-    "src/self-service.js",
     "src/server.js",
-    "src/smtp-mail.js",
     "src/store.js",
     "src/store/aktive-anrufe-sql.js",
     "src/store/anruf-nummern-sql.js",
@@ -464,9 +422,7 @@
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
     "src/utils/healthz-route.js",
-    "src/web-auth.js",
     "src/wiring/web-login.js",
-    "src/workos-management.js",
     "src/zeitsteuerung.js"
   ]
 }

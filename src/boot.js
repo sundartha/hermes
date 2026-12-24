@@ -22,13 +22,12 @@ import {
   sttProfileFindings,
   stalePriceFindings,
   platformAlertSenderFindings,
-  llmFallbackFindings,
   elInboundAccessFindings,
   angekuendigterOriginFindings,
   instanzZahlFindings,
 } from "./boot-guard.ts";
 import { sleep } from "./utils/uhr-warten.ts";
-import { arbeitGehoertLebenderFremder, hasActiveNumber, speicherBereiche } from "./store.js";
+import { arbeitGehoertLebenderFremder, speicherBereiche } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
@@ -43,22 +42,19 @@ import {
   hasPrunedSomething,
   pendingConsultImZustand as pendingConsult,
   tenantsOf,
-  syncPlatformBindings,
 } from "./store.js";
 import { CATALOG_SLUGS } from "./begriffe/plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { audit } from "./util.ts";
 import { turnBudgetOverrun } from "./begriffe/turn-budget.ts";
 import { evidenceRetentionEnabled } from "./begriffe/call-result.ts";
-import { diagnosticRetentionEnabled } from "./anrufe/diagnostic-retention.ts";
-import { probeMailBoot } from "./mail-boot-probe.js";
+import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { starteAnrufkosten, starteAufbewahrung, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
-import { starteLebenszeichen } from "./lebenszeichen.js";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
@@ -75,7 +71,6 @@ async function runRetention(store, config) {
   console.log(
     `[retention] geloescht: ${removed.calls} Calls, ${removed.notifications} Notifications, ` +
       `${removed.actionItems} Action Items (aelter als ${config.privacy.retentionDays} Tage), ` +
-      `${removed.diagnosticTranscripts} Diagnose-Transkripte (aelter als ${config.privacy.diagnosticRetentionDays} Tage), ` +
       `${removed.resultEvidence} Ergebnis-Zitate (aelter als ${config.privacy.evidenceRetentionDays} Tage)`,
   );
 }
@@ -179,14 +174,6 @@ function warnTurnBudgetOverrun(config) {
   );
 }
 
-function warnLlmFallbackUnusable(config) {
-  for (const finding of llmFallbackFindings({
-    provider: config.llm.llmProvider,
-    fallback: config.llm.llmProviderFallback,
-  }))
-    console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
-}
-
 function warnMissingProvisioningConnection(config) {
   if (!config.provisioning.provisioningEnabled || config.telephony.telnyxConnectionId) return;
   console.warn(
@@ -251,7 +238,7 @@ function assertAngekuendigterOrigin(config) {
   );
 }
 
-function assertBootGates(config, store, durableAudit) {
+async function assertBootGates(config, store, durableAudit) {
   const ok = assertConfig();
   if (!ok) {
     console.error("[boot] Start abgebrochen: Safety-/Pflicht-Konfiguration ungueltig (siehe oben).");
@@ -271,7 +258,7 @@ function assertBootGates(config, store, durableAudit) {
     process.exit(1);
   }
 
-  if (!hasActiveNumber(store.load())) {
+  if ((await store.alleNummern({ status: NUMBER_STATUS.ACTIVE })).length === 0) {
     console.error(
       "[boot] Keine aktive Nummer im Store. Erst seeden: " +
         "npm run bootstrap-tenant -- <e164> <provider>",
@@ -289,7 +276,6 @@ function assertBootGates(config, store, durableAudit) {
   warnAlarmEingangUnset(config);
   warnKostenAlarmZielUnset(config, durableAudit);
   warnTurnBudgetOverrun(config);
-  warnLlmFallbackUnusable(config);
   warnMissingProvisioningConnection(config);
   warnTelnyxSignaturSchluessel(config);
   warnApiSchluesselLeer(config);
@@ -317,10 +303,6 @@ export function inboundSprechpfadBannerLine(voice) {
 
 export function inCallConsultBannerLine(tenancy) {
   return tenancy.inCallConsultEnabled ? "In-Call-Consult: AKTIV (IN_CALL_CONSULT_ENABLED=true)" : "";
-}
-
-export function thinkingSignalBannerLine(voice) {
-  return voice.thinkingSignalEnabled ? "Denk-Signal: AKTIV (THINKING_SIGNAL_ENABLED=true)" : "";
 }
 
 export function inboundOwnerGreetingBannerLine(voice) {
@@ -378,18 +360,6 @@ function evidenceProbeLine(privacy) {
   );
 }
 
-function diagnosticRetentionProbeLine(privacy) {
-  const days = privacy.diagnosticRetentionDays;
-  const keeping = diagnosticRetentionEnabled(privacy);
-  return probeLine(
-    "Diagnose-Transkripte",
-    envState("DIAGNOSTIC_RETENTION_DAYS", days, keeping),
-    keeping
-      ? `Rohtranskript ueberlebt die Summary bei Anrufen an die eigene Nummer, Loeschung nach ${days} Tagen`
-      : "0 = kein Rohtranskript ueberlebt",
-  );
-}
-
 export function capabilityProbeLines({ tenancy, research, privacy }) {
   return [
     precallBriefingProbeLine(tenancy),
@@ -397,7 +367,6 @@ export function capabilityProbeLines({ tenancy, research, privacy }) {
     lookupProbeLine(research),
     consultProbeLine(tenancy),
     evidenceProbeLine(privacy),
-    diagnosticRetentionProbeLine(privacy),
   ];
 }
 
@@ -445,8 +414,6 @@ function logBootBanner(config, port) {
   console.log(`  ${inboundSprechpfadBannerLine(config.voice)}`);
   const inCallConsult = inCallConsultBannerLine(config.tenancy);
   if (inCallConsult) console.log(`  ${inCallConsult}`);
-  const thinkingSignal = thinkingSignalBannerLine(config.voice);
-  if (thinkingSignal) console.log(`  ${thinkingSignal}`);
   const inboundOwnerGreeting = inboundOwnerGreetingBannerLine(config.voice);
   if (inboundOwnerGreeting) console.log(`  ${inboundOwnerGreeting}`);
   for (const line of capabilityProbeLines(config)) console.log(`  ${line}`);
@@ -535,7 +502,7 @@ export async function healBootstrapStore({ config, store, messaging }) {
 }
 
 export function derivePlatformNumberBindings({ store, alertSender }) {
-  const open = syncPlatformBindings(store.load(), [
+  return store.plattformBindungenAbgleichen([
     {
       purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
       e164: alertSender?.e164 || "",
@@ -549,8 +516,6 @@ export function derivePlatformNumberBindings({ store, alertSender }) {
       note: "abgeleitet aus der aktiven Bootstrap-Nummer (Halt gegen Freigabe)",
     },
   ]);
-  store.save();
-  return open;
 }
 
 async function uebernimmAnrufVonAusgefallenem(store, call) {
@@ -602,7 +567,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, nachholliste,
+  nachbuchlauf, anrufkostenLauf, nachholliste, callFinish,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -619,10 +584,10 @@ export async function bootServer({
 
   await healBootstrapStore({ config, store, messaging });
   const alertSender = await resolveBootstrapAlertSender(store);
-  const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store, alertSender }));
+  const openPlatformBindings = await derivePlatformNumberBindings({ store, alertSender });
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
     console.warn(`[boot] ${finding.message}`);
-  assertBootGates(config, store, durableAudit);
+  await assertBootGates(config, store, durableAudit);
 
   assertLoeschtakt(config);
 
@@ -642,6 +607,7 @@ export async function bootServer({
 
   await store.starteZustellungsLoeschtakt(provisioning);
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
+  await starteTranskriptLauf(store.transkripteAufraeumen, provisioning, callFinish.abschlussNachholen);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
   await starteKiNachholen();
 

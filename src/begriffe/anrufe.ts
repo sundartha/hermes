@@ -3,17 +3,9 @@ export const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
 export const MINUTEN_WACHE_TAKT_MS = 15_000;
 
-export const MANDATE_OUT_OF_SCOPE = Object.freeze({
-  TAKE_MESSAGE: "take_message",
-  DECLINE: "decline",
-  ACCEPT_BEST: "accept_best",
-});
+export const MINUTEN_LESEN_FRIST_MS = 3000;
 
 export const KEY_FACTS_LIMITS = Object.freeze({ maxItems: 10, maxLen: 200 });
-
-export const MANDATE_OUT_OF_SCOPE_DEFAULT = MANDATE_OUT_OF_SCOPE.TAKE_MESSAGE;
-
-export const MANDATE_OUT_OF_SCOPE_VALUES = Object.freeze(Object.values(MANDATE_OUT_OF_SCOPE));
 
 export const ANRUFSTART_JOB = "anrufstart";
 

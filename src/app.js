@@ -8,7 +8,7 @@ import {
   RATE_WINDOW_MS,
   RATE_SWEEP_INTERVAL_MS,
 } from "./middleware.ts";
-import { registerWellKnown } from "./auth.js";
+import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
 import { PLAN_CATALOG } from "./begriffe/plans.ts";
@@ -32,7 +32,7 @@ import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
-import { makeOnboardRoutes } from "./routes/api-onboard.js";
+import { makeOnboardRoutes } from "./kundenkonto/routen/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
 import { anrufeAbgleichen } from "./anrufe/anruf-abgleich.ts";
 import { sendBootstrapAlertSms } from "./anrufe/eingang.ts";
@@ -40,9 +40,9 @@ import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
 import { makeInternStatusRoutes } from "./routes/intern-status.js";
 import { makeHealthzRoutes } from "./utils/healthz-route.js";
-import { makeMcpRoutes } from "./routes/mcp.js";
+import { makeMcpRoutes } from "./mcp/routen/mcp.js";
 import { bearerAbgewiesen } from "./routes/bearer-schluessel.js";
-import { makeInternProbeMcpRoutes } from "./routes/intern-probe-mcp.js";
+import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
 import { wireWebLogin } from "./wiring/web-login.js";
 import { guardedBoot } from "./boot-guard.ts";
 import {
@@ -50,13 +50,13 @@ import {
   internalIdentity,
   OWNER_ID,
   tenantOwnsCall,
-} from "./request-tenant.js";
+} from "./kundenkonto/request-tenant.js";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
 import { anfrageKennungMiddleware } from "./utils/anfrage-kennung.ts";
 import { anfrageMessung } from "./utils/anfrage-messung.ts";
 import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
 import { KONTAKT_ADRESSE } from "./begriffe/kontakt.ts";
 import { jetztMs } from "./utils/zeitquelle.ts";
@@ -67,6 +67,7 @@ const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
+const INSTANZ_KOPF = "x-hermes-instanz";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 export const SECURITY_TXT_PATH = "/.well-known/security.txt";
 export const SECURITY_CONTACT = `mailto:${KONTAKT_ADRESSE}`;
@@ -76,6 +77,11 @@ export const SECURITY_TXT_BODY =
 const captureRawBody = (req, _res, buf) => {
   if (req.path.startsWith(VOICE_PATH_PREFIX) || req.path === STRIPE_WEBHOOK_PATH)
     Object.assign(req, { rawBody: buf });
+};
+
+const nenneInstanz = (instanz) => (_req, res, next) => {
+  res.set(INSTANZ_KOPF, instanz);
+  next();
 };
 
 const isClientError = (err) => err?.status >= HTTP_BAD_REQUEST && err.status < HTTP_SERVER_ERROR;
@@ -115,6 +121,7 @@ export function installGlobalMiddleware({
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
+  app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
 

@@ -1,8 +1,8 @@
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
 import { ELEVENLABS_INIT_PATH } from "./begriffe/anrufe.ts";
 import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH, STATUS_PATH } from "./begriffe/betriebswege.ts";
-import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
-import { WIDERRUF_PATH } from "./begriffe/abrechnung.ts";
+import { COOKIE_CONSENT_PATH } from "./kundenkonto/cookie-consent-log.js";
+import { WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "./begriffe/abrechnung.ts";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
   "webAuthGateMiddleware",
@@ -36,6 +36,14 @@ export const PUBLIC_ROUTES = Object.freeze([
       "Widerrufsfunktion nach § 356a BGB, muss ohne Anmeldung erreichbar sein. Speichert nur die Erklaerung " +
       "und verschickt Mails. Beendet kein Abo und erstattet nichts. Die Antwort verraet nie, ob es zu " +
       "einer E-Mail-Adresse ein Konto gibt. Drossel je IP und Obergrenze je Adresse und Tag.",
+  },
+  {
+    method: "POST",
+    path: WIDERRUF_RUECKGAENGIG_PATH,
+    reason:
+      "Rueckgaengigmachen aus der Eingangsbestaetigung, ohne Anmeldung: Ausweis ist der nicht erratbare " +
+      "Schluessel aus der Mail, gueltig fuer genau einen Widerruf. Wer ihn hat, erfaehrt hoechstens, dass " +
+      "das Abo beendet ist. Beendet kein Abo und erstattet nichts. Drossel je IP, gemeinsam mit dem Widerruf.",
   },
   {
     method: "GET",
@@ -128,8 +136,8 @@ export const PUBLIC_ROUTES = Object.freeze([
       "einen aus dem Mandanten abgeleiteten Wert mit, den die Werkzeug-Definition " +
       "zurueckschickt; ein Aufruf fuer Mandant A passt an keinem Anruf von Mandant B), " +
       "danach das Recherche-Gate (EXA_API_KEY + " +
-      "Richtung outbound, research/registry.ts), die pro-Tenant-Kostendecke und der " +
-      "Deckel LOOKUP_MAX_PER_CALL. Jede dieser drei Ablehnungen antwortet mit demselben " +
+      "Status aktiv, elevenlabs/research/registry.ts); nur die Gespraechsdauer begrenzt die Zahl der Suchen. " +
+      "Jede dieser Ablehnungen antwortet mit demselben " +
       "Grund (404), nur das Log unterscheidet sie. Egress-Filter sanitizeLookupQuery vor " +
       "jedem Versand.",
   },

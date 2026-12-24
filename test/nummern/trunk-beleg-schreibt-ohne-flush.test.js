@@ -14,14 +14,14 @@ const GEPRUEFT_AM = "2026-12-03T11:00:00.000Z";
 const SCHREIBFEHLER = "Testaufbau: gesperrt";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const { legeNummernAn } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 
 let zaehler = 0;
 
 afterEach(() => {
   const zustand = store.load();
-  zustand.numbers = zustand.numbers.filter(({ tenantId }) => !tenantId.startsWith("t_trunk_direkt_"));
   zustand.tenants = zustand.tenants.filter(({ id }) => !id.startsWith("t_trunk_direkt_"));
 });
 
@@ -30,9 +30,7 @@ async function mandantMitNummer({ belegt = false } = {}) {
   const tenantId = `t_trunk_direkt_${zaehler}`;
   const e164 = `+1202556${String(zaehler).padStart(4, "0")}`;
   const registrierung = `phnum_trunk_${zaehler}`;
-  const zustand = store.load();
-  zustand.tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Trunk Tester" });
-  zustand.numbers.push({
+  const nummer = {
     id: `num_trunk_${zaehler}`,
     tenantId,
     e164,
@@ -41,11 +39,9 @@ async function mandantMitNummer({ belegt = false } = {}) {
     providerNumberId: `pnum_trunk_${zaehler}`,
     providerAgentPhoneNumberId: registrierung,
     country: "US",
-    language: "en",
-    paymentIntentId: null,
     ...(belegt ? { elInboundTrunkBelegtAt: ANGELEGT_AM, elInboundTrunkZugangFp: SWEEP_FINGERABDRUCK } : {}),
-  });
-  await store.nummernSichern(tenantId);
+  };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return { tenantId, e164, registrierung };
 }
 
@@ -57,20 +53,10 @@ const sweepe = (nummern, leitungFuer) =>
   });
 
 async function mitFlushHindernis(arbeit) {
-  const fremd = {
-    id: "job_fremd_trunk",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    numberId: "num_gibt_es_nicht",
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: "job_fremd_trunk",
-    createdAt: ANGELEGT_AM,
-    attempts: 0,
-  };
-  store.load().provisioningJobs.push(fremd);
+  const hindernisEntfernen = hindernisFuerDenFlush(store);
   const ergebnis = await arbeit();
   await store.drainFlushes().catch(() => {});
-  store.load().provisioningJobs.splice(store.load().provisioningJobs.indexOf(fremd), 1);
+  hindernisEntfernen();
   return ergebnis;
 }
 

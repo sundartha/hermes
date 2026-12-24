@@ -1,7 +1,7 @@
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
+import { seedState, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 
@@ -24,7 +24,6 @@ const FULL_BRIEFING_INPUT = Object.freeze({
   mandate: Object.freeze({
     decide_freely: "Termin an einem Werktag, bis 60 Euro",
     fallback_order: "zuerst Freitag, sonst Montag",
-    on_out_of_scope: "take_message",
   }),
 });
 
@@ -48,7 +47,7 @@ let requestCount = 0;
 let lastRequest = null;
 
 let server;
-let config, store, systemPrompt, fetchPrecallBriefing, withConfig;
+let config, store, fetchPrecallBriefing, withConfig;
 
 server = http.createServer((req, res) => {
   let body = "";
@@ -97,8 +96,7 @@ await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "
 await speicher.zustandNachladen();
 config = (await import("../../src/config.ts")).config;
 store = speicher;
-({ systemPrompt } = await import("../../src/claude.js"));
-({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
+({ fetchPrecallBriefing } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 ({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {
@@ -106,6 +104,7 @@ after(async () => {
 });
 
 beforeEach(() => {
+  lastRequest = null;
   mode = "toolUse";
   nextToolInput = FULL_BRIEFING_INPUT;
   nextUsage = { input_tokens: 50, output_tokens: 40 };
@@ -166,7 +165,7 @@ test("B5 Injection/DoS: ueberlanges Feld (summary > Cap) -> null (Fail-Soft stat
   assert.equal(result, null);
 });
 
-test("B6 D8: accept_best wird abgestreift; ein NUR-accept_best-Mandat wird null", async () => {
+test("B6 D8: das entfallene Feld on_out_of_scope fällt aus dem Mandat; war es das einzige, ist das Mandat null", async () => {
   nextToolInput = {
     ...FULL_BRIEFING_INPUT,
     mandate: { decide_freely: "X", fallback_order: "Y", on_out_of_scope: "accept_best" },
@@ -237,28 +236,9 @@ test("B11 assistantContextEnabled aus (Briefing-Flag bleibt an) -> null, kein Re
   assert.equal(requestCount, before, "ohne Konsument darf kein Request ausgeloest werden");
 });
 
-const NOW_TOKEN = "<NOW>";
-const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
-
 test("PROMPT-07 (Luecke, gruen) - der Briefing-System-Prompt enthaelt keine Sprachvorgabe fuer die Freitextfelder", async () => {
   await fetchPrecallBriefing(briefingArgs());
   assert.doesNotMatch(lastRequest.system, /english|englisch|reply in|answer in|antworte auf|sprache/i);
-});
-
-test("B12 Byte-Identitaet (Abnahme b): systemPrompt nach fehlgeschlagenem Briefing ist byte-identisch zur Baseline", async () => {
-  const base = {
-    tenantId: BOOTSTRAP_TENANT_ID,
-    direction: "outbound",
-    language: "de",
-    goal: "Testziel",
-    briefing: "Kontext X",
-    constraints: "Nur vormittags",
-  };
-  const baseline = freezeNow(await systemPrompt(seedCall({ ...base })));
-  const afterFailedBriefing = freezeNow(
-    await systemPrompt(seedCall({ ...base, context: null, mandate: null })),
-  );
-  assert.equal(afterFailedBriefing, baseline, "context:null/mandate:null muss byte-identisch bleiben");
 });
 
 test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () => {

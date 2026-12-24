@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { buildApp } from "../../src/app.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";

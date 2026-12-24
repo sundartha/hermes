@@ -43,8 +43,8 @@ export const ANRUF_FELDER_MELDUNG =
 export const ANRUF_FELDER_NUR_IN = {
   eingang: "src/store/anruf-ende.ts",
   ausnahmen: [
-    { datei: "src/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
-    { datei: "src/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
+    { datei: "src/elevenlabs/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
+    { datei: "src/elevenlabs/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
     { datei: "src/mcp/anruf-lesen.ts", objekt: "entry", begriff: "Anzeige-Eintrag für die MCP-Ausgabe, kein gespeicherter Anruf" },
     { datei: "src/nummern/queue/adapters/memory/queue.ts", objekt: "job", begriff: "Auftrag der Warteschlange" },
     { datei: "src/store/pg.js", objekt: "present", begriff: "Mandant" },

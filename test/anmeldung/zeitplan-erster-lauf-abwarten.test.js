@@ -7,17 +7,17 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
 const ZEITGRENZE_MS = 120_000;
-const ZEITPLAENE = 6;
+const ZEITPLAENE = 8;
 
 test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weiteren Zeitplaene trotzdem angemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { store, runner } = await makePgTestStore();
   let vertragsendeLaeuft = false;
-  const nachladen = store.plattformBindungenNachladen;
+  const lesen = store.plattformBindungenLesen;
   store.tenantsPendingContractEndCleanup = () => {
     vertragsendeLaeuft = true;
     return [{ id: "t_haengt" }];
   };
-  store.plattformBindungenNachladen = () => (vertragsendeLaeuft ? new Promise(() => {}) : nachladen.call(store));
+  store.plattformBindungenLesen = () => (vertragsendeLaeuft ? new Promise(() => {}) : lesen.call(store));
   const namen = [];
   const angemeldet = new EventEmitter();
   const stumm = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {}), mock.method(console, "warn", () => {})];
@@ -48,7 +48,7 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
     await warteBis(t, { quellen: [angemeldet] }, () => anmelden.fertig || namen.length >= ZEITPLAENE);
     assert.deepEqual(
       namen.sort(),
-      ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "session-aufbewahrung", "widerruf"],
+      ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"],
       "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
     );
   } finally {

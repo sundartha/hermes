@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import express from "express";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
@@ -51,7 +51,7 @@ function fakeProvisioning() {
 }
 
 async function startOnboardApp({ bestand = {}, config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
-  const store = (await speicherMitNummern(bestand)).store;
+  const { store, db } = await speicherMitNummern(bestand);
   const app = express();
   app.use(express.json());
   app.use(
@@ -68,7 +68,8 @@ async function startOnboardApp({ bestand = {}, config = onboardConfig(), provisi
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    state: store.load(),
+    kundenZurAnmeldung: async (idpSubject) => (await db.query("SELECT id FROM tenant WHERE idp_subject = $1", [idpSubject])).rows.map(({ id }) => id),
+    nummern: async (tenantId) => (await store.nummernbildVon(tenantId)).numbers,
     kunde: (tenantId) => store.kunde(tenantId),
     provisioning,
     close: () => new Promise((r) => server.close(r)),
@@ -86,11 +87,8 @@ test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'provisio
     const json = await res.json();
     assert.equal(json.status, "provisioning");
     assert.equal(json.provisioning, "disabled");
-    assert.ok(
-      app.state.tenants.find((t) => t.id === "t_user1"),
-      "Tenant registriert",
-    );
-    const num = app.state.numbers.find((n) => n.id === json.numberId);
+    assert.ok(await app.kunde("t_user1"), "Tenant registriert");
+    const num = (await app.nummern("t_user1")).find((n) => n.id === json.numberId);
     assert.equal(num.status, "provisioning");
     assert.equal(num.e164, null, "Nummer in Einrichtung hat keine e164 (kein Kauf)");
     assert.equal(num.tenantId, "t_user1");
@@ -226,7 +224,7 @@ test("idpSubject als null, Zahl oder Array wird mit 400 abgelehnt, ein gültiger
     }
     const ok = await postJson(app, "/api/onboard", { idpSubject: "sub-onboard-1" });
     assert.equal(ok.status, 200);
-    assert.ok(app.state.tenants.find((t) => t.idpSubject === "sub-onboard-1"));
+    assert.deepEqual(await app.kundenZurAnmeldung("sub-onboard-1"), ["t_sub-onboard-1"]);
   } finally {
     await app.close();
   }

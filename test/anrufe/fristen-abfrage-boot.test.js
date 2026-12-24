@@ -113,19 +113,22 @@ globalThis.fetch = async (url) => {
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Abfrage Boot", ...kontingentSaat() });
-store.load().numbers.push({
-  id: "num_abfrage_boot",
-  tenantId: MANDANT,
-  e164: "+4915799990061",
-  provider: "telnyx",
-  status: "active",
-  providerNumberId: "pnum_abfrage_boot",
-  country: "DE",
-  language: "de",
-  paymentIntentId: null,
-});
 store.save();
 await store.drainFlushes();
+const { legeNummernAn } = await import("../pg-helpers.js");
+await db.transaction((tx) =>
+  legeNummernAn(tx, {
+    numbers: [{
+      id: "num_abfrage_boot",
+      tenantId: MANDANT,
+      e164: "+4915799990061",
+      provider: "telnyx",
+      status: "active",
+      providerNumberId: "pnum_abfrage_boot",
+      country: "DE",
+    }],
+  }),
+);
 await db.exec(`CREATE FUNCTION abfrage_fehler() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'schreiben verweigert'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER abfrage_fehler BEFORE UPDATE OF faellig_um ON anruf_frist FOR EACH ROW
   WHEN (NEW.call_id = '${ANRUF_FEHLER}' AND NEW.art = 'abfrage' AND NEW.faellig_um IS DISTINCT FROM OLD.faellig_um)

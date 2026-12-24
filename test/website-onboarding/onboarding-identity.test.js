@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import { seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { nummerAendern } from "../helpers/nummern-in-datenbank.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
@@ -28,20 +29,18 @@ function onboardConfig(overrides = {}) {
 function zustandsSpeicher(state) {
   return {
     load: () => state,
-    save: () => {},
     withStoreLock: (fn) => Promise.resolve().then(fn),
     mandantZuAnmeldung: async (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
   };
 }
 
 async function onboardSpeicher(state) {
-  if (state) return zustandsSpeicher(state);
-  const { store } = await makePgTestStore();
-  return store;
+  if (state) return { store: zustandsSpeicher(state), db: null };
+  return makePgTestStore();
 }
 
 async function startOnboardApp({ state, config = onboardConfig(), provisioning } = {}) {
-  const store = await onboardSpeicher(state);
+  const { store, db } = await onboardSpeicher(state);
   const app = express();
   app.use(express.json());
   app.use(
@@ -62,6 +61,8 @@ async function startOnboardApp({ state, config = onboardConfig(), provisioning }
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     state: store.load(),
+    db,
+    nummern: async (tenantId) => (await store.nummernbildVon(tenantId)).numbers,
     kunde: (tenantId) => store.kunde(tenantId),
     close: () => new Promise((r) => server.close(r)),
   };
@@ -97,13 +98,13 @@ test("onboard mit firstName -> Tenant-Record traegt ownerName", async () => {
   }
 });
 
-test("onboard ohne Namen -> Record ohne ownerName-Feld (Owner-Fallback)", async () => {
+test("onboard ohne Namen -> Kunde ohne ownerName (Owner-Fallback)", async () => {
   const app = await startOnboardApp();
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_plain" });
     assert.equal(res.status, 200);
-    const t = app.state.tenants.find((x) => x.id === "t_plain");
-    assert.ok(!("ownerName" in t), "kein leeres/gesetztes ownerName-Feld am Record");
+    const { rows } = await app.db.query("SELECT owner_name FROM tenant WHERE id = 't_plain'");
+    assert.deepEqual(rows.map((zeile) => zeile.owner_name), [null], "kein leerer oder gesetzter Name am Kunden");
   } finally {
     await app.close();
   }
@@ -114,9 +115,8 @@ test("onboard mit idpSubject -> genau ein idp-gebundener Tenant t_<sub>", async 
   try {
     const res = await postJson(app, "/api/onboard", { idpSubject: "sub-maria", firstName: OWNER_NAME });
     assert.equal(res.status, 200);
-    const tenants = app.state.tenants.filter((t) => t.idpSubject === "sub-maria");
-    assert.equal(tenants.length, 1);
-    assert.equal(tenants[0].id, "t_sub-maria");
+    const { rows } = await app.db.query("SELECT id FROM tenant WHERE idp_subject = 'sub-maria'");
+    assert.deepEqual(rows.map((zeile) => zeile.id), ["t_sub-maria"]);
     assert.equal((await app.kunde("t_sub-maria")).ownerName, OWNER_NAME);
   } finally {
     await app.close();
@@ -193,10 +193,7 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
     config: onboardConfig({ provisioningEnabled: true, maxNumbers: 10 }),
     provisioning: {
       queueProvisioning: async (numberId) => {
-        const num = onboardApp.state.numbers.find((n) => n.id === numberId);
-        num.e164 = ACTIVE_E164;
-        num.status = "active";
-        num.providerNumberId = "num_ext_1";
+        await nummerAendern(onboardApp.db, { id: numberId, tenantId: "t_maria", e164: ACTIVE_E164, status: "active" });
         return { ok: true, wert: { jobId: "job_identity1" } };
       },
       runProvisioningDrainExclusive: async () => {},
@@ -206,18 +203,17 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
     const onb = await postJson(onboardApp, "/api/onboard", { tenantId: "t_maria", firstName: OWNER_NAME });
     const j = await onb.json();
     assert.equal(j.provisioning, "queued");
-    const num = onboardApp.state.numbers.find((n) => n.id === j.numberId);
+    const num = (await onboardApp.nummern("t_maria")).find((n) => n.id === j.numberId);
     assert.equal(num.status, "active");
     assert.equal(num.e164, ACTIVE_E164);
   } finally {
     await onboardApp.close();
   }
 
-  const { tenants, numbers } = onboardApp.state;
+  const numbers = await onboardApp.nummern("t_maria");
   const { ownerName, firstName, country } = await onboardApp.kunde("t_maria");
-  const mitKontingent = tenants
-    .filter((tenant) => tenant.id === "t_maria")
-    .map(({ id, status }) => ({ id, status, ownerName, firstName, country, ...kontingentSaat() }));
+  const { rows } = await onboardApp.db.query("SELECT id, status FROM tenant WHERE id = 't_maria'");
+  const mitKontingent = rows.map(({ id, status }) => ({ id, status, ownerName, firstName, country, ...kontingentSaat() }));
   const srv = await starteHermesAufPglite({
     seed: seedState({ tenants: mitKontingent, numbers }),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: ["t_maria"] }],

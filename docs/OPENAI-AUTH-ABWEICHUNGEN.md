@@ -16,7 +16,7 @@
 
 ## 1. Architektur kurz
 
-Hermes ist ausschliesslich **OAuth-2.1-Resource-Server** fuer `/mcp` (`src/auth.js`), niemals
+Hermes ist ausschliesslich **OAuth-2.1-Resource-Server** fuer `/mcp` (`src/kundenkonto/auth.js`), niemals
 Authorization Server - es gibt keinen eigenen `/.well-known/oauth-authorization-server` und
 keine eigene Login-/Consent-Seite. **WorkOS AuthKit** (`https://fearless-network-26.authkit.app`)
 ist der Authorization Server; Hermes vertraut ihm ueber JWKS-Discovery und prueft jedes Bearer-
@@ -24,22 +24,22 @@ Token lokal: Signatur, Issuer, Audience, **`exp` ist Pflicht** (`requiredClaims`
 `nbf` weiterhin **nur, wenn der Claim im Token vorhanden ist** (Details T-12).
 
 Die Token-Pruefung sitzt **einmal pro HTTP-Request** in der Middleware `mcpAuth`
-(`src/routes/mcp.js#router.post("/mcp")`), **vor** jedem MCP-Tool-Aufruf; waehrend eines Tool-Aufrufs wird das
+(`src/mcp/routen/mcp.js#router.post("/mcp")`), **vor** jedem MCP-Tool-Aufruf; waehrend eines Tool-Aufrufs wird das
 Token nicht erneut geprueft. Es gibt aber **zwei weitere Stellen**, an denen ein bereits
 authentifizierter Request abgelehnt wird:
 
-- **`rejectIfNoTenant`** (`src/routes/mcp.js`): gueltiges Token, aber keine Tenant-Zuordnung.
+- **`rejectIfNoTenant`** (`src/mcp/routen/mcp.js`): gueltiges Token, aber keine Tenant-Zuordnung.
   Im Token-/Legacy-/off-Modus (kein `req.auth`) weiterhin HTTP 403 **ohne**
   `WWW-Authenticate`. Im OAuth-Modus (`req.auth` gesetzt) seit 2026-09-23 **kein** 403 mehr:
   `rejectIfNoTenant` laesst den Request dann durch, und der `/mcp`-Handler in derselben
   Datei registriert statt der echten Werkzeuge (`registerTools`) Stub-Werkzeuge
-  (`registerNoTenantStubs`, `src/mcp-no-tenant.js`), deren `tools/call`-Ergebnis eine
+  (`registerNoTenantStubs`, `src/mcp/mcp-no-tenant.js`), deren `tools/call`-Ergebnis eine
   Re-Auth-Challenge in `_meta["mcp/www_authenticate"]` traegt. Beide Faelle auditieren
   `auth_failed` (Befund B-1, Abschnitt 7).
-- **Der interne REST-Hop der Tools** (`src/mcp-tools.js#api`): liefert der Gateway
+- **Der interne REST-Hop der Tools** (`src/mcp/mcp-tools.js#api`): liefert der Gateway
   dort 403 (z. B. `src/utils/vertrauter-aufruf.ts#internalOnly`, ebenfalls auditiert als
   `auth_failed`), kommt das beim Client als Tool-Ergebnis mit `isError: true` an
-  (`src/mcp-tools.js#wrapHandler`). Aufzaehlung der Faelle unter T-14.
+  (`src/mcp/mcp-tools.js#wrapHandler`). Aufzaehlung der Faelle unter T-14.
 
 ## 2. Status je ID
 
@@ -65,26 +65,26 @@ Verknuepfungs-UI zeigt, ist weiterhin **UNKNOWN** (Owner-Probe O-6 unten).
 **Ist-Zustand seit 2026-09-23.** Die erste Haelfte war schon vorhanden fuer den Modus, in dem
 ChatGPT den Server ueberhaupt erreicht (`MCP_AUTH=oauth` — nur dort spricht ChatGPT den
 Connector, s. Abschnitt T-16 unten): `securitySchemes` traegt dort an jedem Tool die volle
-beworbene Scope-Menge (P3, `src/mcp-security-schemes.js#TOOL_SECURITY_SCHEMES`, angewandt in
-`src/routes/mcp.js`). **Nachtrag 2026-09-22:** im Token-/Legacy-Modus (statischer Bearer-Token
+beworbene Scope-Menge (P3, `src/mcp/mcp-security-schemes.js#TOOL_SECURITY_SCHEMES`, angewandt in
+`src/mcp/routen/mcp.js`). **Nachtrag 2026-09-22:** im Token-/Legacy-Modus (statischer Bearer-Token
 bzw. lokaler Dev-Bypass, kein OAuth-Flow) traegt `tools/list` seither GAR KEIN
 `securitySchemes`-Feld mehr — vorher wurde faelschlich derselbe oauth2-Wert gemeldet,
 unabhaengig vom aktiven Modus; das war eine Regression, die ein unabhaengiger Pruefer fand und
-die in `src/mcp-security-schemes.js` behoben ist. Ebenfalls vorhanden (in jedem Modus): die
-Protected-Resource-Metadata (`src/auth.js`). **Die zweite Haelfte ist jetzt fuer Fall B-1
+die in `src/mcp/mcp-security-schemes.js` behoben ist. Ebenfalls vorhanden (in jedem Modus): die
+Protected-Resource-Metadata (`src/kundenkonto/auth.js`). **Die zweite Haelfte ist jetzt fuer Fall B-1
 gebaut:** ein gueltiges OAuth-Token ohne verknuepften Hermes-Mandanten (`scopedTenant ===
 TENANT_REJECT`) bekommt statt HTTP 403 eine normale Werkzeugliste
 (`initialize`/`tools/list` unveraendert) und JEDER `tools/call` liefert ein Ergebnis mit
 `isError: true` und `_meta["mcp/www_authenticate"]` als Array mit genau einem RFC-7235-String
-(`grep -rn www_authenticate src/` liefert genau `src/mcp-no-tenant.js`). Beide Haelften der
+(`grep -rn www_authenticate src/` liefert genau `src/mcp/mcp-no-tenant.js`). Beide Haelften der
 OpenAI-Bedingung sind fuer diesen Fall damit gleichzeitig erfuellt.
 
 **Was stattdessen fuer Token-Ablauf/ungueltiges Token passiert (bewusst unveraendert).** Die
-Token-Pruefung laeuft als Express-Middleware vor `POST /mcp` (`mcpAuth`, `src/routes/mcp.js`),
+Token-Pruefung laeuft als Express-Middleware vor `POST /mcp` (`mcpAuth`, `src/mcp/routen/mcp.js`),
 bevor irgendein MCP-Handler erreicht wird. Ein Token, das zwischen zwei Turns ungueltig wird,
 trifft den **naechsten** `POST /mcp` als HTTP 401 mit Bearer-Challenge inkl.
 `resource_metadata` (`deny401`, jetzt ueber die geteilte Funktion `oauthBearerChallenge`,
-`src/auth.js`; Challenge belegt fuer den OAuth-Zweig in
+`src/kundenkonto/auth.js`; Challenge belegt fuer den OAuth-Zweig in
 `test/openai-p7-token-pruefachsen.test.js`, `OpenAI-P7-T1`, UND fuer den B-1-Fall in
 `test/openai-t2-05-reauth-challenge.test.js` T05-9) — nicht als Tool-Ergebnis mit
 `isError: true`. Das ist bewusst so geblieben: ein Tool-Fehler statt 401 verlangte, dass
@@ -106,9 +106,9 @@ Gespraech einen Tool-Aufruf ausloesen, beobachten ob die Verknuepfungs-UI ersche
 
 1. ~~B-1 — gueltiges Token, kein Tenant~~ **seit 2026-09-23 gebaut** (s. o.): statt 403 jetzt
    ein Tool-Fehler mit Challenge bei jedem `tools/call` (der `/mcp`-Handler registriert
-   `registerNoTenantStubs`, `src/mcp-no-tenant.js`; `rejectIfNoTenant`, `src/routes/mcp.js`,
+   `registerNoTenantStubs`, `src/mcp/mcp-no-tenant.js`; `rejectIfNoTenant`, `src/mcp/routen/mcp.js`,
    sperrt mit 403 nur noch im Token-/Legacy-/off-Modus, d. h. wenn `req.auth` fehlt).
-2. **REST-Hop-403 als `isError`-Tool-Ergebnis** (`api()`, `src/mcp-tools.js`, gefangen in
+2. **REST-Hop-403 als `isError`-Tool-Ergebnis** (`api()`, `src/mcp/mcp-tools.js`, gefangen in
    `wrapHandler`). Quellen eines 403 dort:
    - `internalOnly` — Request nicht vertrauenswuerdig lokal (`src/utils/vertrauter-aufruf.ts`);
      ein interner Konfigurations-/Programmierfehler;
@@ -136,7 +136,7 @@ gelingen) — deshalb ebenfalls bewusst nicht gebaut.
 **Bedingung (woertlich, Pflicht-Wiederholung vor jeder Einreichung):** der Transport-401 traegt
 `resource_metadata` NUR, solange Produktion `MCP_AUTH=oauth` faehrt. Im token-/Legacy-Zweig
 traegt der 401 seit P6 zwar ebenfalls eine Challenge, aber **ohne** `resource_metadata`
-(`src/auth.js#STATIC_BEARER_CHALLENGE`) — dann findet ChatGPT keinen OAuth-Einstieg ueber
+(`src/kundenkonto/auth.js#STATIC_BEARER_CHALLENGE`) — dann findet ChatGPT keinen OAuth-Einstieg ueber
 den Header. Pruefkommando:
 
 ```
@@ -158,13 +158,13 @@ tokens that have expired or have not yet become valid (`exp`/`nbf`)." — "Confi
 minted for your server (`aud` or the `resource` claim) and contains the scopes you marked as
 required."
 
-Geprueft wird in `verifyOauth()` (`src/auth.js#verifyOauth`) in einem einzigen `jwtVerify`-Aufruf
+Geprueft wird in `verifyOauth()` (`src/kundenkonto/auth.js#verifyOauth`) in einem einzigen `jwtVerify`-Aufruf
 (`#verifyOauth`): Signatur gegen den per JWKS-Discovery gefundenen Schluessel, `issuer` gegen
 `config.auth.oauthIssuerUrl`, `audience` gegen die kanonische Resource, `clockTolerance: 30`
 Sekunden.
 
 **Einschraenkung `nbf`, `exp` jetzt Pflicht (T2-03):** `jose` (6.2.3) prueft `nbf` und `exp`
-frueher **nur, wenn der Claim vorhanden war** (`node_modules/jose/dist/webapi/lib/jwt_claims_set.js#validateClaimsSet`, `if (payload.exp !== undefined)`). Seit T2-03 setzt `src/auth.js#verifyOauth`
+frueher **nur, wenn der Claim vorhanden war** (`node_modules/jose/dist/webapi/lib/jwt_claims_set.js#validateClaimsSet`, `if (payload.exp !== undefined)`). Seit T2-03 setzt `src/kundenkonto/auth.js#verifyOauth`
 `requiredClaims: ['exp']`: ein vom Anbieter signiertes Token **ohne `exp`** wird jetzt
 abgelehnt (401 + oauth-Challenge, `test/oauth.test.js`, Subtest "Token ohne exp"), nicht mehr
 unbefristet angenommen. `nbf` bleibt weiterhin **nur** geprueft, wenn der Claim vorhanden ist
@@ -197,18 +197,18 @@ dieser Reihenfolge, weiterhin mit der VOLLEN beworbenen Menge inkl. `offline_acc
 
 Eigene Policy (jenseits des Tokens) existiert: Tenant-Bindung ueber `sub`; ein gueltiges Token
 ohne zugeordneten Tenant sperrt weiterhin den Werkzeug-AUFRUF (`rejectIfNoTenant`,
-`src/routes/mcp.js`, belegt in `test/gemeinsam/e4-mandantentrennung-default.test.js`). Seit
+`src/mcp/routen/mcp.js`, belegt in `test/gemeinsam/e4-mandantentrennung-default.test.js`). Seit
 2026-09-23 ist das im OAuth-Modus kein 403 mehr, sondern ein Tool-Fehler MIT Challenge
 in `_meta["mcp/www_authenticate"]` (B-1, s. T-14 oben) — die Werkzeugliste selbst wird sichtbar,
 nur der Aufruf bleibt gesperrt.
 
-**Scope WIRD geprueft (T2-23 Commit B, `src/auth.js` `hasRequiredScopes`/`grantedScopes`):** nach
+**Scope WIRD geprueft (T2-23 Commit B, `src/kundenkonto/auth.js` `hasRequiredScopes`/`grantedScopes`):** nach
 erfolgreicher Signatur-/Claim-Pruefung liest der Resource Server `scope` (leerzeichengetrennter
 String) oder `scp` (Array oder String) aus dem Token und verlangt jedes Element der ERZWUNGENEN
 Menge `ENFORCED_OAUTH_SCOPES` = `openid`, `email` — NICHT die volle beworbene Menge `S`
 (`OAUTH_SCOPES` = `openid`, `email`, `offline_access`, die PRM/Challenge/`securitySchemes` seit
-Commit A bewerben, `src/mcp-security-schemes.js`). `offline_access` ist ausgenommen
-(`GRANT_ONLY_SCOPES`, `src/auth.js`): es ist ein Grant-Scope, der nur die Ausgabe eines
+Commit A bewerben, `src/mcp/mcp-security-schemes.js`). `offline_access` ist ausgenommen
+(`GRANT_ONLY_SCOPES`, `src/kundenkonto/auth.js`): es ist ein Grant-Scope, der nur die Ausgabe eines
 Refresh-Tokens steuert und bei einem spec-treuen IdP typischerweise nicht im Access-Token
 steht — eine Erzwingung haette nach dem Deploy jeden gueltigen Aufruf mit 403 abgelehnt (Fund
 eines Safety-Reviews derselben Phase, s. `PLAN-SECURITY.md` Abschnitt "OpenAI-T2-23", Nachtrag
@@ -236,8 +236,8 @@ nur eben nicht mehr durch einen Scope ausgeloest, den kein Access-Token je traeg
 "Configure your authorization server to copy that value into the access token (commonly the
 `aud` claim)."
 
-Wir verlangen `aud` == kanonische Resource. Die erwartete Audience (`src/auth.js#audience`) und die in der Protected-Resource-Metadata angekuendigte `resource`
-(`src/auth.js#doc.resource`) kommen aus **derselben Funktion**; die Pruefung nutzt sie in `#verifyOauth`. Live
+Wir verlangen `aud` == kanonische Resource. Die erwartete Audience (`src/kundenkonto/auth.js#audience`) und die in der Protected-Resource-Metadata angekuendigte `resource`
+(`src/kundenkonto/auth.js#doc.resource`) kommen aus **derselben Funktion**; die Pruefung nutzt sie in `#verifyOauth`. Live
 gemessen: `"resource":"https://app.sundartha.com/mcp"` (Abschnitt 3). Boot-fatal ist genau ein
 Fall: `OAUTH_AUDIENCE` gesetzt und ungleich `publicUrl + /mcp` (`src/boot-guard.ts#audienceFindings`,
 belegt in `test/oauth.test.js#"MCP_AUTH=oauth: divergenter OAUTH_AUDIENCE -> Boot verweigert (exit 1)"`). Falsches `aud` im Token -> 401
@@ -318,19 +318,19 @@ real, completed login) are German-only; their English equivalents are 2c.2 and 2
 
 **Architecture.** Hermes is an OAuth 2.1 resource server for `/mcp` only; WorkOS AuthKit
 (`https://fearless-network-26.authkit.app`) is the authorization server. Every bearer token is
-verified locally once per HTTP request in the `mcpAuth` middleware (`src/routes/mcp.js#router.post("/mcp")`),
+verified locally once per HTTP request in the `mcpAuth` middleware (`src/mcp/routen/mcp.js#router.post("/mcp")`),
 before any MCP tool runs: signature (JWKS), issuer, audience, **`exp` is now required**
 (`requiredClaims`, since T2-03); `nbf` still **only if the claim is present** (see T-12). The
 token is not re-checked during a tool call. Two further places can
-reject an already-authenticated request: `rejectIfNoTenant` (`src/routes/mcp.js`) rejects a
+reject an already-authenticated request: `rejectIfNoTenant` (`src/mcp/routen/mcp.js`) rejects a
 valid token that maps to no tenant. In token/legacy/off mode (no `req.auth`) this remains HTTP
 403 **without** a `WWW-Authenticate` challenge. In OAuth mode (`req.auth` set), since
 2026-09-23, there is no 403 any more: `rejectIfNoTenant` lets the request through, and the
 `/mcp` handler in the same file then registers stub tools (`registerNoTenantStubs`,
-`src/mcp-no-tenant.js`) instead of the real tools (`registerTools`); their `tools/call` result
+`src/mcp/mcp-no-tenant.js`) instead of the real tools (`registerTools`); their `tools/call` result
 carries a re-auth challenge in `_meta["mcp/www_authenticate"]`. Both cases are audited as `auth_failed` (finding B-1, Section
-7). And the tools' internal REST hop (`src/mcp-tools.js#api`) can receive a 403,
-which reaches the client as a tool result with `isError: true` (`src/mcp-tools.js#wrapHandler`).
+7). And the tools' internal REST hop (`src/mcp/mcp-tools.js#api`) can receive a 403,
+which reaches the client as a tool result with `isError: true` (`src/mcp/mcp-tools.js#wrapHandler`).
 
 ### T-14 — in-conversation auth UI only via an error result carrying `_meta["mcp/www_authenticate"]`
 
@@ -346,23 +346,23 @@ show the linking UI for that tool." (plugins/build/auth)
 
 What we have since 2026-09-23: the first half already existed for the mode ChatGPT actually uses to
 reach the server (`MCP_AUTH=oauth` — ChatGPT never speaks the connector any other way, see the
-T-16 section below): `securitySchemes` on every tool (`src/mcp-security-schemes.js`, applied in
-`src/routes/mcp.js`). **Addendum 2026-09-22:** in the token/legacy mode (static bearer token or
+T-16 section below): `securitySchemes` on every tool (`src/mcp/mcp-security-schemes.js`, applied in
+`src/mcp/routen/mcp.js`). **Addendum 2026-09-22:** in the token/legacy mode (static bearer token or
 local dev bypass, no OAuth flow), `tools/list` carries NO `securitySchemes` field at all — an
 independent reviewer found and fixed an earlier regression that reported the same oauth2 value
-regardless of mode. Also present in every mode: the protected-resource metadata (`src/auth.js`).
+regardless of mode. Also present in every mode: the protected-resource metadata (`src/kundenkonto/auth.js`).
 **The second half is now built for case B-1:** a valid OAuth token without a linked Hermes
 tenant (`scopedTenant === TENANT_REJECT`) gets a normal tool list (`initialize`/`tools/list`
 unchanged) and every `tools/call` returns a result with `isError: true` and
 `_meta["mcp/www_authenticate"]` as an array holding exactly one RFC-7235 string (`grep -rn
-www_authenticate src/` now finds exactly `src/mcp-no-tenant.js`). Both halves of the OpenAI
+www_authenticate src/` now finds exactly `src/mcp/mcp-no-tenant.js`). Both halves of the OpenAI
 condition are met simultaneously for this case.
 
 What still happens for token expiry / an invalid token (deliberately unchanged): token
-verification runs as HTTP middleware (`mcpAuth`, `src/routes/mcp.js`) in front of `POST /mcp`. A
+verification runs as HTTP middleware (`mcpAuth`, `src/mcp/routen/mcp.js`) in front of `POST /mcp`. A
 token that becomes invalid between turns hits the *next* `POST /mcp` as HTTP 401 with a bearer
 challenge including `resource_metadata` (`deny401`, now via the shared `oauthBearerChallenge`,
-`src/auth.js`; asserted in `test/openai-p7-token-pruefachsen.test.js` case T1 AND in
+`src/kundenkonto/auth.js`; asserted in `test/openai-p7-token-pruefachsen.test.js` case T1 AND in
 `test/openai-t2-05-reauth-challenge.test.js` T05-9 for the B-1 case) — never as a tool result.
 This stayed deliberate: a tool error instead of a 401 would require `initialize` to succeed
 without a valid token — that would weaken authentication; the server accepts no MCP session
@@ -381,7 +381,7 @@ Cases that still carry no `_meta` field (deliberately):
 
 1. ~~Valid token, no tenant~~ **built since 2026-09-23** (see above): instead of 403, every
    `tools/call` now returns a tool error with a challenge (the `/mcp` handler registers
-   `registerNoTenantStubs`, `src/mcp-no-tenant.js`; `rejectIfNoTenant`, `src/routes/mcp.js`,
+   `registerNoTenantStubs`, `src/mcp/mcp-no-tenant.js`; `rejectIfNoTenant`, `src/mcp/routen/mcp.js`,
    now answers 403 only in token/legacy/off mode, i.e. when `req.auth` is absent).
 2. **403 from the internal REST hop, arriving as an `isError` tool result.** Sources: the
    `internalOnly` guard (request not trusted-local, `src/utils/vertrauter-aufruf.ts`) — an
@@ -404,7 +404,7 @@ would have to succeed without a valid token) — so that too remains deliberatel
 
 Condition: the transport 401 carries `resource_metadata` only while production runs
 `MCP_AUTH=oauth`; in the static-token/legacy mode the 401 carries `Bearer error="invalid_token"`
-without `resource_metadata` (`src/auth.js#STATIC_BEARER_CHALLENGE`). Verify before every submission:
+without `resource_metadata` (`src/kundenkonto/auth.js#STATIC_BEARER_CHALLENGE`). Verify before every submission:
 `curl -sS -D - -o /dev/null -X POST https://app.sundartha.com/mcp` must contain a
 `www-authenticate: Bearer resource_metadata="https://app.sundartha.com/...` line. Measured live
 2026-09-21T10:06:03Z: it does (Section 3).
@@ -419,12 +419,12 @@ Requirement: "verify the token's signature and `iss`." — "Deny tokens that hav
 not yet become valid (`exp`/`nbf`)." — "Confirm the token was minted for your server (`aud` or
 the `resource` claim) and contains the scopes you marked as required."
 
-`verifyOauth()` (`src/auth.js#verifyOauth`) checks, in one `jwtVerify` call (`#verifyOauth`), signature
+`verifyOauth()` (`src/kundenkonto/auth.js#verifyOauth`) checks, in one `jwtVerify` call (`#verifyOauth`), signature
 against the JWKS-discovered key, issuer and audience, with a 30-second clock tolerance.
 
 **Limitation on `nbf`, `exp` now required (T2-03):** the `jose` library (6.2.3) used to check
 `nbf` and `exp` **only when the claim was present** (`jwt_claims_set.js#validateClaimsSet`). Since
-T2-03, `src/auth.js#verifyOauth` sets `requiredClaims: ['exp']`: a token signed by the provider
+T2-03, `src/kundenkonto/auth.js#verifyOauth` sets `requiredClaims: ['exp']`: a token signed by the provider
 **without `exp` is now rejected** (401 + oauth challenge, `test/oauth.test.js`, subtest "Token
 ohne exp"), no longer accepted without time limit. `nbf` still has no start of validity if
 absent (not part of this requirement). Whether real WorkOS access tokens carry `exp` is still
@@ -446,18 +446,18 @@ the same challenge order each time (`error`, `scope`, `resource_metadata`, `erro
 still carrying the full advertised set including `offline_access` in the `scope=` parameter).
 
 Own policy beyond the token: tenant binding via `sub`; a valid token without a tenant still
-blocks the tool CALL (`src/routes/mcp.js`, `test/gemeinsam/e4-mandantentrennung-default.test.js`).
+blocks the tool CALL (`src/mcp/routen/mcp.js`, `test/gemeinsam/e4-mandantentrennung-default.test.js`).
 Since 2026-09-23 that is no longer a 403 in OAuth mode but a tool error WITH a
 challenge in `_meta["mcp/www_authenticate"]` (B-1, see T-14 above) — the tool list itself
 becomes visible, only the call stays blocked.
 
-**Scope IS checked (T2-23 Commit B, `src/auth.js` `hasRequiredScopes`/`grantedScopes`):** after
+**Scope IS checked (T2-23 Commit B, `src/kundenkonto/auth.js` `hasRequiredScopes`/`grantedScopes`):** after
 signature/claim verification succeeds, the resource server reads `scope` (space-separated
 string) or `scp` (array or string) from the token and requires every element of the ENFORCED set
 `ENFORCED_OAUTH_SCOPES` = `openid`, `email` — **not** the full advertised set `S` (`OAUTH_SCOPES`
 = `openid`, `email`, `offline_access`, still advertised in the PRM, the 401 challenge and
 `securitySchemes` since Commit A). `offline_access` is excluded (`GRANT_ONLY_SCOPES`,
-`src/auth.js`): it is a grant scope that only controls whether a refresh token is issued and,
+`src/kundenkonto/auth.js`): it is a grant scope that only controls whether a refresh token is issued and,
 with a spec-compliant IdP, typically does not appear in the access token itself — enforcing it
 would have rejected every valid call with 403 after deploy (a safety-review finding from the
 same phase, see `PLAN-SECURITY.md`, section "OpenAI-T2-23", addendum 2026-09-22). If one of the
@@ -484,7 +484,7 @@ requests." — "Configure your authorization server to copy that value into the 
 (commonly the `aud` claim)."
 
 We require `aud == https://app.sundartha.com/mcp`. The expected audience and the `resource`
-announced in the protected-resource metadata come from the **same function** (`src/auth.js#audience`, used for the check at `#verifyOauth` and for the metadata at `#doc.resource`), so they cannot
+announced in the protected-resource metadata come from the **same function** (`src/kundenkonto/auth.js#audience`, used for the check at `#verifyOauth` and for the metadata at `#doc.resource`), so they cannot
 diverge at runtime. Boot is refused in exactly one case: `OAUTH_AUDIENCE` is set and differs from
 `publicUrl + /mcp` (`src/boot-guard.ts#audienceFindings`, `test/oauth.test.js#"MCP_AUTH=oauth: divergenter OAUTH_AUDIENCE -> Boot verweigert (exit 1)"`). A wrong `aud` in
 the token -> 401 (`test/oauth.test.js#"falsche Audience -> 401"`).
@@ -576,7 +576,7 @@ noted here only).
   token)". Likewise `--- POST /mcp ohne Token (Live-Gateway) ---`: "POST /mcp without a token
   (live gateway)".
 - `error_description="Kein Token"` and `{"error":"Kein Token"}` — the Hermes gateway's own error
-  text, sent verbatim by `src/auth.js#verifyOauth`: "No token".
+  text, sent verbatim by `src/kundenkonto/auth.js#verifyOauth`: "No token".
 - `=== Sonde AS-Faehigkeiten (scripts/probe-as-faehigkeiten.mjs) ===` — header of the probe
   script: "Probe: authorization-server capabilities". `Ziel:` = "target".
 - `WWW-Authenticate vorhanden -> Modus oauth` — "WWW-Authenticate present -> mode oauth".
@@ -626,16 +626,16 @@ require a completed login (owner-only).
 ### 2c.4 Open findings, not built, only recorded (German original: Section 7)
 
 - **B-1 — CLOSED (2026-09-23):** in the OAuth mode, `rejectIfNoTenant`
-  (`src/routes/mcp.js`) no longer answers a valid token with no tenant mapping with 403 - it
+  (`src/mcp/routen/mcp.js`) no longer answers a valid token with no tenant mapping with 403 - it
   lets the request through, and the `/mcp` handler in the same file registers stub tools
-  (`registerNoTenantStubs`, `src/mcp-no-tenant.js`) instead of the real ones; their `tools/call`
+  (`registerNoTenantStubs`, `src/mcp/mcp-no-tenant.js`) instead of the real ones; their `tools/call`
   result carries `isError: true` and a `_meta["mcp/www_authenticate"]` challenge with
   `error="insufficient_scope"` (RFC 6750 §3.1 wording, as suggested here previously). The
   token/legacy/off mode is unaffected (still 403 without a challenge - no OAuth flow exists
   there). Whether ChatGPT actually offers the account-linking UI on this tool error is
   UNKNOWN (open owner probe with a real ChatGPT connector).
 - **`exp` required since T2-03, scope check since T2-23 Commit B (T-12 fully met in code):**
-  `jwtVerify` in `src/auth.js#verifyOauth` sets `requiredClaims: ['exp']`; a signed token without
+  `jwtVerify` in `src/kundenkonto/auth.js#verifyOauth` sets `requiredClaims: ['exp']`; a signed token without
   `exp` has been rejected since (401), no longer accepted without time limit (`PLAN-SECURITY.md`
   updated accordingly). Since T2-23 Commit B, `verifyOauth` also checks `scope`/`scp` against
   `ENFORCED_OAUTH_SCOPES` (`openid`, `email` — **not** the full advertised `OAUTH_SCOPES`, which
@@ -646,19 +646,19 @@ require a completed login (owner-only).
   longer part of that confirmation: it was never expected to be enforceable, and now isn't.
 - **T-8 (side finding, outside the requirements covered by this document):** `code_challenge_methods_supported` is missing from
   `openid-configuration`, present in `oauth-authorization-server` (Section 3). Our
-  `discoverJwksUri()` tries `openid-configuration` first (`src/auth.js#discoverJwksUri`) - inconsequential for
+  `discoverJwksUri()` tries `openid-configuration` first (`src/kundenkonto/auth.js#discoverJwksUri`) - inconsequential for
   us (we only read `jwks_uri` there), but UNKNOWN for ChatGPT's own discovery order (question d,
   2c.2). Owner item, not built.
 
 ### 2c.5 Duplicate paths (completeness check; German original: Section 8)
 
 - **HTTP `/mcp` vs. stdio:** `mcpAuth` is the **only** token-check path - it exists only on the
-  HTTP route (`src/routes/mcp.js#router.post("/mcp")`). stdio (`src/mcp-server.js`) registers tools without
+  HTTP route (`src/mcp/routen/mcp.js#router.post("/mcp")`). stdio (`src/mcp-server.js`) registers tools without
   the auth middleware and deliberately never calls `applyToolSecuritySchemes`;
   T-9/T-11/T-12/T-14/T-16 are **not applicable** to stdio (no token, no OpenAI connector path
   there) - this is a limitation of scope, not a claim that stdio meets them.
 - **mcp-native adapter (since T2-01 the only one, ChatGPT-/Skybridge adapter removed):**
-  `mcpAuth` runs **before** renderer selection (`src/routes/mcp.js#router.post("/mcp")`) - only one
+  `mcpAuth` runs **before** renderer selection (`src/mcp/routen/mcp.js#router.post("/mcp")`) - only one
   renderer exists for every host now, a second auth test per adapter has become moot (it was not
   needed before either, since both adapters shared the same auth code path).
 
@@ -687,7 +687,7 @@ require a completed login (owner-only).
   would have to succeed without a valid token) and stays an explicit owner decision, not a
   default.
 - **... production no longer runs `MCP_AUTH=oauth`:** the transport 401 no longer points at the
-  protected-resource metadata (`src/auth.js#STATIC_BEARER_CHALLENGE`); ChatGPT finds no
+  protected-resource metadata (`src/kundenkonto/auth.js#STATIC_BEARER_CHALLENGE`); ChatGPT finds no
   OAuth entry point via the header. Whether the transport path even covers T-14 is UNKNOWN
   regardless (O-6).
 
@@ -804,23 +804,23 @@ sie verlangen einen abgeschlossenen Login (Owner-Only).
   Authentisierung auf (`initialize` duerfte dann ohne gueltiges Token gelingen) und bleibt eine
   ausdrueckliche Owner-Entscheidung, kein Default.
 - **… Produktion nicht mehr `MCP_AUTH=oauth` faehrt:** der Transport-401 verweist nicht mehr auf
-  die Protected-Resource-Metadata (`src/auth.js#STATIC_BEARER_CHALLENGE`); ChatGPT findet
+  die Protected-Resource-Metadata (`src/kundenkonto/auth.js#STATIC_BEARER_CHALLENGE`); ChatGPT findet
   ueber den Header keinen OAuth-Einstieg. Ob der Transport-Pfad T-14 ueberhaupt abdeckt, ist
   unabhaengig davon UNKNOWN (O-6).
 
 ## 7. Offene Befunde (nicht gebaut, nur notiert)
 
 - **B-1 — GESCHLOSSEN (2026-09-23):** im OAuth-Modus antwortet `rejectIfNoTenant`
-  (`src/routes/mcp.js`) einem gueltigen Token ohne zugeordneten Tenant nicht mehr mit 403 —
+  (`src/mcp/routen/mcp.js`) einem gueltigen Token ohne zugeordneten Tenant nicht mehr mit 403 —
   er laesst den Request durch, und der `/mcp`-Handler in derselben Datei registriert statt
-  der echten Werkzeuge Stub-Werkzeuge (`registerNoTenantStubs`, `src/mcp-no-tenant.js`), deren
+  der echten Werkzeuge Stub-Werkzeuge (`registerNoTenantStubs`, `src/mcp/mcp-no-tenant.js`), deren
   `tools/call`-Ergebnis `isError: true` und eine `_meta["mcp/www_authenticate"]`-Challenge mit
   `error="insufficient_scope"` traegt (RFC-6750-§3.1-Wortlaut, wie hier zuvor vorgeschlagen).
   Token-/Legacy-/off-Modus bleibt unveraendert 403 ohne Challenge (dort existiert kein
   OAuth-Flow). Ob ChatGPT bei diesem Tool-Fehler tatsaechlich die Konto-Verknuepfungs-UI zeigt,
   ist UNKNOWN (offene Owner-Probe mit einem echten ChatGPT-Connector).
 - **`exp` verlangt seit T2-03, Scope-Pruefung seit T2-23 Commit B (T-12 damit code-seitig
-  vollstaendig):** `jwtVerify` in `src/auth.js#verifyOauth` setzt `requiredClaims: ['exp']`; ein
+  vollstaendig):** `jwtVerify` in `src/kundenkonto/auth.js#verifyOauth` setzt `requiredClaims: ['exp']`; ein
   signiertes Token ohne `exp` wird seither abgelehnt (401), nicht mehr unbefristet angenommen
   (`PLAN-SECURITY.md` entsprechend nachgezogen). Seit T2-23 Commit B prueft `verifyOauth`
   zusaetzlich `scope`/`scp` gegen `OAUTH_SCOPES`; fehlt ein Element, folgt 403
@@ -828,19 +828,19 @@ sie verlangen einen abgeschlossenen Login (Owner-Only).
   alle drei Scopes) VOR dem Deploy — ohne sie wird Commit B laut Plan zurueckgenommen.
 - **T-8 (Nebenbefund, ausserhalb der in diesem Dokument behandelten Anforderungen):** `code_challenge_methods_supported` fehlt in
   `openid-configuration`, steht in `oauth-authorization-server` (Abschnitt 3). Unser
-  `discoverJwksUri()` probiert `openid-configuration` zuerst (`src/auth.js#discoverJwksUri`) — fuer uns
+  `discoverJwksUri()` probiert `openid-configuration` zuerst (`src/kundenkonto/auth.js#discoverJwksUri`) — fuer uns
   folgenlos (wir lesen dort nur `jwks_uri`), fuer ChatGPTs eigene Discovery-Reihenfolge UNKNOWN
   (Frage d, Abschnitt 4). Owner-Punkt, nicht gebaut.
 
 ## 8. Doppelte Pfade (Vollstaendigkeits-Check)
 
 - **HTTP `/mcp` vs. stdio:** `mcpAuth` ist der **einzige** Token-Pruefpfad — er existiert nur fuer
-  die HTTP-Route (`src/routes/mcp.js#router.post("/mcp")`). stdio (`src/mcp-server.js`) registriert Tools
+  die HTTP-Route (`src/mcp/routen/mcp.js#router.post("/mcp")`). stdio (`src/mcp-server.js`) registriert Tools
   ohne Auth-Middleware und ruft bewusst kein `applyToolSecuritySchemes` auf;
   T-9/T-11/T-12/T-14/T-16 sind fuer stdio **nicht anwendbar** (kein Token, kein
   OpenAI-Connector-Pfad dort).
 - **mcp-nativer Adapter (seit T2-01 der einzige, ChatGPT-/Skybridge-Adapter entfernt):**
-  `mcpAuth` laeuft **vor** der Renderer-Wahl (`src/routes/mcp.js#router.post("/mcp")`) — es gibt
+  `mcpAuth` laeuft **vor** der Renderer-Wahl (`src/mcp/routen/mcp.js#router.post("/mcp")`) — es gibt
   seit T2-01 nur noch einen Renderer fuer JEDEN Host, ein zweiter Auth-Test pro Adapter
   ist damit gegenstandslos geworden (er war schon vorher nicht noetig, da beide Adapter
   denselben Auth-Codepfad teilten).

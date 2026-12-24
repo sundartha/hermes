@@ -80,30 +80,29 @@ async function aufbau(t) {
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
   const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
-  const verlustZeile = (quantity) => [VERLOREN_LOG, `mandant=${tenantId} anruf=null menge=${quantity} cost_cents=${CENT}`, "Datenbank weg"];
 
   const stoeren = () => db.query(AUSFALL_AN_SQL);
-  return { eingabe, zeilen, vormerken, verloren, verlustZeile, stoeren };
+  return { eingabe, zeilen, vormerken, verloren, stoeren };
 }
 
-test("Scheitert das Einmal-Schreiben mit der Id eines vorhandenen Ereignisses, bleibt dieses genau einmal mit seiner Menge in der Datenbank", async (t) => {
+test("Scheitert das Einmal-Schreiben mit der Id eines vorhandenen Ereignisses, lehnt der Speicher ab, und das vorhandene bleibt genau einmal mit seiner Menge in der Datenbank", async (t) => {
   const lauf = await aufbau(t);
   await lauf.vormerken("ue_gleiche_id_ausfall");
   await lauf.stoeren();
 
-  await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_ausfall", MENGE_ZWEITER_VERSUCH));
+  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_ausfall", MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
   assert.deepEqual(await lauf.zeilen("ue_gleiche_id_ausfall"), [MENGE_VORHANDEN]);
 });
 
-test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, steht es nicht in der Datenbank und genau eine Logzeile nennt den Verlust", async (t) => {
+test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, lehnt der Speicher ab, das Ereignis steht nicht in der Datenbank, und der Speicher selbst protokolliert nichts", async (t) => {
   const lauf = await aufbau(t);
   await lauf.stoeren();
 
-  await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_neu_ausfall", MENGE_ZWEITER_VERSUCH));
+  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_neu_ausfall", MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
   assert.deepEqual(await lauf.zeilen("ue_neu_ausfall"), []);
-  assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_ZWEITER_VERSUCH)]);
+  assert.deepEqual(lauf.verloren(), [], "den Verlust protokolliert der Ausloeser, nicht der Speicher");
 });
 
 test("Gelingt das Einmal-Schreiben, steht das Ereignis genau einmal in der Datenbank", async (t) => {

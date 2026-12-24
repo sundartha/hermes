@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { widgetSeite } from "../../src/ui/registry.ts";
 import { fluegelBrowser } from "../helpers/fluegel-browser.js";
@@ -13,6 +13,7 @@ import { skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const KARTE = "my-number";
 const KARTE_MODUL = "src/ui/widgets/my-number/karte.ts";
+const RUFNUMMER_MODUL = "src/ui/widgets/gemeinsam/rufnummer.ts";
 const ALTE_DATEI = new URL("../../src/ui/widgets/my-number.html", import.meta.url);
 const FLUEGEL_PX = 48;
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
@@ -25,10 +26,11 @@ const NUMMER_OHNE_LEERZEICHEN = "+492115550142";
 const NUMMER_IN_GRUPPEN = ["+49", "211", "555", "01", "42"];
 
 const karte = await import("../../src/ui/widgets/my-number/karte.ts").catch(() => ({}));
+const rufnummer = await import("../../src/ui/widgets/gemeinsam/rufnummer.ts").catch(() => ({}));
 
-function funktion(name) {
-  assert.equal(typeof karte[name], "function", `${KARTE_MODUL} stellt ${name} bereit`);
-  return karte[name];
+function funktion(name, modul = karte, pfad = KARTE_MODUL) {
+  assert.equal(typeof modul[name], "function", `${pfad} stellt ${name} bereit`);
+  return modul[name];
 }
 
 function versuche(ablauf) {
@@ -115,8 +117,8 @@ function nummernseite(text) {
   return { quelle, ziel, anzeige: () => anzeige(ziel) };
 }
 
-test("Kriterium 6: gruppen gliedert eine Nummer nach Vorwahl, Dreier- und Zweiergruppen", () => {
-  const gruppen = funktion("gruppen");
+test("Kriterium 6: gruppen aus gemeinsam/rufnummer.ts gliedert eine Nummer nach Vorwahl, Dreier- und Zweiergruppen", () => {
+  const gruppen = funktion("gruppen", rufnummer, RUFNUMMER_MODUL);
   const tabelle = [
     ["+49 211 5550142", ["+49", "211", "5550142"]],
     ["+492115550142", ["+49", "211", "555", "01", "42"]],
@@ -125,6 +127,11 @@ test("Kriterium 6: gruppen gliedert eine Nummer nach Vorwahl, Dreier- und Zweier
     ["+352661234567", ["+352", "661", "234", "567"]],
     ["+420601234567", ["+420", "601", "234", "567"]],
     ["+79161234567", ["+7", "916", "123", "45", "67"]],
+    ["+493012345678", ["+49", "301", "234", "56", "78"]],
+    ["+4915112345678", ["+49", "151", "123", "456", "78"]],
+    ["+49711123456", ["+49", "711", "123", "456"]],
+    ["+34911234567", ["+34", "911", "234", "567"]],
+    ["+4930555", ["+4930555"]],
     ["+0123456789", ["+0123456789"]],
     ["", [OHNE_NUMMER]],
     ["   ", [OHNE_NUMMER]],
@@ -219,6 +226,8 @@ function ausgelieferteKarte(nummer) {
     platz: Object.assign(knoten(), { dataset: groesse === undefined ? {} : { wingSize: groesse } }),
     fluegel: knoten(),
     bild: Object.assign(knoten("img"), { src: "data:image/png;base64,fluegel" }),
+    hinweis: knoten("div"),
+    stand: knoten("p"),
   };
   const auswahl = {
     '[data-mcp="number"]': teile.quelle,
@@ -226,6 +235,8 @@ function ausgelieferteKarte(nummer) {
     "[data-wing-canvas]": teile.platz,
     ".wing": teile.fluegel,
     ".wing img": teile.bild,
+    ".hinweis": teile.hinweis,
+    '[data-mcp="numberStatusText"]': teile.stand,
   };
   const beschriftungen = [...new Set([...html.matchAll(/data-i18n="([^"]+)"/g)].map(([, schluessel]) => schluessel))].map(beschriftungsknoten);
   const hoerer = [];

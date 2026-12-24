@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
 
-import { starteLebenszeichen } from "../../src/lebenszeichen.js";
+import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 
 const HERZSCHLAG_TAKT_MS = 20;

@@ -42,11 +42,11 @@ after(async () => {
 
 const { config } = await import("../../src/config.ts");
 const { withConfig, withConfigOverrides } = makeConfigOverrides(config);
-const registry = await import("../../src/research/registry.ts");
+const registry = await import("../../src/elevenlabs/research/registry.ts");
 const { LOOKUP_MAX_FACTS, LOOKUP_QUERY_MAX_CHARS, lookupFactsFrom, sanitizeLookupQuery } =
-  await import("../../src/research/lookup-guard.ts");
+  await import("../../src/elevenlabs/research/lookup-guard.ts");
 const { RESEARCH_EGRESS_FIELDS, researchEgressInput } =
-  await import("../../src/research/sanitize.ts");
+  await import("../../src/elevenlabs/research/sanitize.ts");
 
 const LOOKUP_AN = { exaApiKey: EXA_KEY };
 const aktiverAusruf = (extra = {}) => ({
@@ -92,6 +92,29 @@ test("Sucheingabe: die Zielnummer wird auch als kurze Ziffernfolge und ohne Gesp
   assert.equal(sanitizeLookupQuery("Hallo Welt", { to: "" }), "Hallo Welt");
   assert.equal(sanitizeLookupQuery("Hallo Welt"), "Hallo Welt");
   assert.equal(sanitizeLookupQuery("Hallo Welt", null), "Hallo Welt");
+});
+
+const ANRUFER = "+491701111111";
+const HERMES_NUMMER = "+491700000000";
+const NUMMER_IN_STUECKEN = "Rueckruf an plus 49 dann 1701 dann 1111 dann 11";
+const NUMMER_MIT_BUCHSTABEN = "Nummer 49a1701b1111c11 suchen";
+
+test("Sucheingabe (#8549): die Nummer beider Leitungsenden geht nie hinaus, in jeder Richtung und auch zerstueckelt", () => {
+  const faelle = [
+    { lage: "eingehend, Anrufer in from, in Stuecken", call: { direction: "inbound", from: ANRUFER, to: HERMES_NUMMER }, query: NUMMER_IN_STUECKEN },
+    { lage: "eingehend, Anrufer in from, mit Buchstaben", call: { direction: "inbound", from: ANRUFER, to: HERMES_NUMMER }, query: NUMMER_MIT_BUCHSTABEN },
+    { lage: "eingehend, ohne Richtungsfeld", call: { from: ANRUFER, to: HERMES_NUMMER }, query: NUMMER_IN_STUECKEN },
+    { lage: "ausgehend, Angerufener in to, in Stuecken", call: { direction: "outbound", from: HERMES_NUMMER, to: ANRUFER }, query: NUMMER_IN_STUECKEN },
+    { lage: "ausgehend, Angerufener in to, mit Buchstaben", call: { direction: "outbound", from: HERMES_NUMMER, to: ANRUFER }, query: NUMMER_MIT_BUCHSTABEN },
+  ];
+  for (const { lage, call, query } of faelle) {
+    assert.equal(sanitizeLookupQuery(query, call), null, lage);
+  }
+  assert.equal(
+    sanitizeLookupQuery("Oeffnungszeiten Rathaus 1701", { direction: "inbound", from: ANRUFER, to: HERMES_NUMMER }),
+    "Oeffnungszeiten Rathaus 1701",
+    "eine Sachfrage ohne die Nummer geht weiter hinaus",
+  );
 });
 
 test("Sucheingabe: Leerraum wird zusammengezogen und die Laenge bleibt hoechstens 120", () => {
@@ -181,24 +204,23 @@ test("Suche im Gespraech: nur der Schluessel entscheidet, ohne Mandantenrecht", 
   });
 });
 
-test("ElevenLabs-Suche: fuer jeden aktiven ausgehenden Anruf, ohne Profil zu lesen", async () => {
+test("ElevenLabs-Suche (#8549): fuer jeden aktiven Anruf, ausgehend wie eingehend, ohne Profil zu lesen", async () => {
   await withConfigOverrides(LOOKUP_AN, async () => {
     assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf()), null);
     assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ tenantId: "t_ohne_profil" })), null);
-    assert.equal(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ direction: "inbound" })), null);
+    assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ direction: "inbound" })), null, "auch im eingehenden Anruf");
+    assert.equal(await registry.elevenLabsLookupAvailableFor(aktiverAusruf({ direction: "inbound" })), true, "auch im eingehenden Anruf");
     assert.equal(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ status: "completed" })), null);
     assert.equal(await registry.elevenLabsLookupProviderFor(undefined), null);
   });
 });
 
-test("ElevenLabs-Suche: hoechstens zwei Abfragen je Anruf", async () => {
-  assert.equal(registry.LOOKUP_MAX_PER_CALL, 2);
+test("ElevenLabs-Suche: keine Hoechstzahl je Anruf, die Zahl bisheriger Suchen aendert nichts", async () => {
   await withConfigOverrides(LOOKUP_AN, async () => {
     const mitLog = (n) => aktiverAusruf({ lookupLog: new Array(n).fill({}) });
-    assert.equal(await registry.elevenLabsLookupAvailableFor(aktiverAusruf()), true);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(1)), true);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(2)), false);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(3)), false);
+    for (const n of [0, 1, 2, 3, 4, 50]) {
+      assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(n)), true, `${n} bisherige Suchen`);
+    }
   });
 });
 
@@ -243,11 +265,34 @@ test("Exa: Fakten aus Titel und erstem Treffertext, Leeres faellt weg", async ()
   assert.deepEqual(await exaSuche("x"), {
     ok: true,
     facts: ["Titel A: Text A", "Nur Titel", "Nur Text"],
+    kostenUsd: null,
   });
   antwort = { status: HTTP_OK, body: JSON.stringify({}) };
-  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [] });
+  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [], kostenUsd: null });
   antwort = { status: HTTP_OK, body: "null" };
-  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [] });
+  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [], kostenUsd: null });
+});
+
+test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein unbrauchbarer Betrag als null", async () => {
+  const mitBetrag = (costDollars) => ({
+    status: HTTP_OK,
+    body: JSON.stringify({ results: [{ title: "Titel A", highlights: ["Text A"] }], costDollars }),
+  });
+  for (const [costDollars, kostenUsd] of [
+    [{ total: 0.008 }, 0.008],
+    [{ total: 0 }, 0],
+    [{ total: -0.01 }, null],
+    [{ total: "0.01" }, null],
+    [{ total: null }, null],
+    [{}, null],
+  ]) {
+    antwort = mitBetrag(costDollars);
+    assert.deepEqual(
+      await exaSuche("x"),
+      { ok: true, facts: ["Titel A: Text A"], kostenUsd },
+      `costDollars ${JSON.stringify(costDollars)}`,
+    );
+  }
 });
 
 test("Exa: Fehler werden als Grund gemeldet statt geworfen", async () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeTransientClassifier } from "../../src/llm/transient-errors.ts";
+import { makeTransientClassifier } from "../../src/elevenlabs/llm/transient-errors.ts";
 
 const isTransient = makeTransientClassifier();
 

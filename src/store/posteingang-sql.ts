@@ -58,6 +58,7 @@ interface Anruf {
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  schreiber: Abhaengigkeiten["runner"];
   schluesselZu: (client: Client, callId: string) => Promise<Anruf | null | undefined>;
 }
 
@@ -72,7 +73,7 @@ interface Angelegt {
 
 const aktionspunktSchluessel: (text: string) => string = ops.actionItemKey;
 
-function neuerAktionspunkt(callId: string, { text, type }: { text: string; type: string }): Aktionspunkt {
+export function neuerAktionspunkt(callId: string, { text, type }: { text: string; type: string }): Aktionspunkt {
   return { id: newId("ai"), callId, text, type, done: false, createdAt: jetztDatum().toISOString() };
 }
 
@@ -83,7 +84,7 @@ async function meldungEinfuegen(client: Client, anruf: Anruf, meldung: Meldung):
   return rows.length > 0;
 }
 
-async function einfuegen(client: Client, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
+export async function einfuegen(client: Client, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
   await client.query(SPERRE_SQL, [anruf.callId]);
   const { rows: vorhanden } = await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId]);
   const schluessel = aktionspunktSchluessel(item.text);
@@ -101,7 +102,7 @@ interface AktionspunkteSql {
   lesen: (callId: string) => Promise<Zeile[]>;
 }
 
-export function macheAktionspunkteSql({ runner, schluesselZu }: Abhaengigkeiten): AktionspunkteSql {
+export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhaengigkeiten): AktionspunkteSql {
   const amAnruf = async <T>(client: Client, callId: string, arbeit: (anruf: Anruf) => Promise<T>): Promise<T | null> => {
     const anruf = await schluesselZu(client, callId);
     return anruf ? arbeit(anruf) : null;
@@ -109,14 +110,14 @@ export function macheAktionspunkteSql({ runner, schluesselZu }: Abhaengigkeiten)
   return {
     benachrichtigen: async ({ title, body, callId, reason }: { title: string; body: string; callId: string; reason?: string | null }) => {
       const meldung = neueBenachrichtigung({ title, body, reason: reason ?? null });
-      await runner.withClient((client) =>
+      await schreiber.withClient((client) =>
         amAnruf(client, callId, (anruf) => inTransaktion(client, anruf.tenantId, () => meldungEinfuegen(client, anruf, meldung))));
     },
     umschalten: (tenantId: string, id: string) =>
-      runner.withClient((client) =>
+      schreiber.withClient((client) =>
         inTransaktion(client, tenantId, async () => (await client.query(UMSCHALTEN_SQL, [tenantId, id])).rows[0] ?? null)),
     anlegen: (callId: string, eingabe: { text: string; type: string }) =>
-      runner.withClient((client) =>
+      schreiber.withClient((client) =>
         amAnruf(client, callId, (anruf) =>
           inTransaktion(client, anruf.tenantId, async (): Promise<Angelegt | null> => {
             const neu = neuerAktionspunkt(callId, eingabe);

@@ -26,13 +26,12 @@ const config = {
 };
 
 function makeState(calls) {
-  return { calls, platformNumberUse: [] };
+  return { calls };
 }
 
 function fakeMethoden() {
   return {
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: () => {},
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

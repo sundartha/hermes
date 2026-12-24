@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,20 +14,39 @@ const EINGANG = "src/elevenlabs/registry.ts";
 const KIND_FRIST_MS = 120_000;
 const GROSSE_AUSGABE = 268_435_456;
 
-const SPRACHAUSGABE = "src/tts/directive-synth.ts";
-const NUR_FUER_DIE_SPRACHAUSGABE = [
+const FRUEHERE_SPRACHAUSGABE = "src/tts";
+const SPRACHAUSGABE = ["ablage-bis-freigabe", "directive-synth", "store", "synth"].map((name) => `src/elevenlabs/tts/${name}.ts`);
+const SPRACHDIENSTE = ["createTtsStore", "fetchPrecallBriefing", "makeAblageBisFreigabe", "makeDirectiveSynth", "summarizeCall"];
+const FRUEHERER_ORT_VON_LLM_UND_RECHERCHE = ["src/llm", "src/research", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
+const LLM_UND_RECHERCHE = [
+  "src/elevenlabs/claude.js",
+  "src/elevenlabs/llm/client.js",
+  "src/elevenlabs/llm/registry.ts",
+  "src/elevenlabs/precall-briefing.js",
+  "src/elevenlabs/research/registry.ts",
+];
+const NUR_VON_INNEN = [
   "src/elevenlabs/elevenlabs-agent-config.ts",
   "src/elevenlabs/sprechtext.ts",
   "src/elevenlabs/stimme-festlegen.ts",
+  "src/elevenlabs/sprachdienste.ts",
+  ...SPRACHAUSGABE,
 ];
+const VON_AUSSEN = ["src/anrufe/routen/voice.ts", "src/anrufe/vorspann-ablauf.ts"];
+const BELEG_SKRIPT_ZUR_SPRACHAUSGABE = "scripts/iel-geheimnisse-belege.mjs → src/elevenlabs/tts/synth.ts";
 
 const INNERE_DATEIEN = [
   "src/elevenlabs/anrufstart-auftrag.ts",
   "src/elevenlabs/anrufstart-messung.ts",
   "src/elevenlabs/call-locale.ts",
+  "src/elevenlabs/claude.js",
   "src/elevenlabs/inbound-initiation.ts",
   "src/elevenlabs/inbound-sip-uri.ts",
+  "src/elevenlabs/llm/client.js",
+  "src/elevenlabs/llm/registry.ts",
   "src/elevenlabs/nachlauf-politik.ts",
+  "src/elevenlabs/precall-briefing.js",
+  "src/elevenlabs/research/registry.ts",
   "src/elevenlabs/tenant-tool-token.ts",
   "src/elevenlabs/vorspann-erzeugen.ts",
   "src/elevenlabs/vorspann-pruefung.ts",
@@ -47,6 +66,15 @@ const keinEingangZeilen = (von, nach) =>
   );
 
 let kantenVonAussen;
+
+function kantenAus(ordner) {
+  const ausgabe = execFileSync(
+    join(WURZEL, "node_modules/.bin/depcruise"),
+    [ordner, "--config", ".dependency-cruiser.cjs", "--output-type", "json"],
+    { cwd: WURZEL, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
+  );
+  return JSON.parse(ausgabe).modules.flatMap(({ source, dependencies }) => dependencies.map(({ resolved }) => ({ von: source, nach: resolved })));
+}
 
 function importeVonAussen() {
   if (kantenVonAussen !== undefined) return kantenVonAussen;
@@ -72,12 +100,51 @@ function namenAusDemEingang(datei) {
   return listen.flat().map(importierterName);
 }
 
-test("Sprachagent-Eingang: eingaenge von elevenlabs nennt nur registry.ts und die drei Dateien, die die Sprachausgabe noch braucht", () => {
-  assert.deepEqual(
-    sprachagent.eingaenge.toSorted(),
-    [EINGANG, ...NUR_FUER_DIE_SPRACHAUSGABE].toSorted(),
-    `von außen führt nur ${EINGANG} zum Sprachagenten, dazu vorerst die drei Dateien für ${SPRACHAUSGABE}`,
-  );
+test("Sprachagent-Eingang: eingaenge von elevenlabs nennt genau registry.ts", () => {
+  assert.deepEqual(sprachagent.eingaenge, [EINGANG], `von außen führt nur ${EINGANG} zum Sprachagenten`);
+});
+
+for (const nach of NUR_VON_INNEN) {
+  test(`Sprachagent-Eingang: importiert eine Datei außerhalb des Sprachagenten ${nach}, meldet die Prüfung genau einen Befund mit registry.ts als Weg`, () => {
+    for (const von of VON_AUSSEN) {
+      const zeilen = keinEingangZeilen(von, nach);
+      assert.equal(zeilen.length, 1, `${von} → ${nach} muss genau einen Befund „ist kein Eingang von ${SPRACHAGENT}“ ergeben`);
+      assert.ok(zeilen[0].includes(`(etwa ${EINGANG};`), `der Befund nennt ${EINGANG} als einzigen Weg: ${zeilen[0]}`);
+    }
+  });
+}
+
+test("Sprachagent-Eingang: die Sprachausgabe liegt unter src/elevenlabs/tts/, src/tts/ gibt es nicht mehr", () => {
+  assert.equal(existsSync(join(WURZEL, FRUEHERE_SPRACHAUSGABE)), false, `${FRUEHERE_SPRACHAUSGABE}/ liegt noch am früheren Ort, auch keine Weiterleitung ist erlaubt`);
+  for (const pfad of SPRACHAUSGABE) {
+    assert.ok(existsSync(join(WURZEL, pfad)), `${pfad} fehlt am neuen Ort`);
+    assert.equal(bausteinVon(pfad), SPRACHAGENT, `${pfad} gehört zu ${SPRACHAGENT}`);
+  }
+});
+
+test("Sprachagent-Eingang: Sprachmodell und Recherche liegen unter src/elevenlabs/, am früheren Ort liegt nichts mehr, auch keine Weiterleitung", () => {
+  const geblieben = FRUEHERER_ORT_VON_LLM_UND_RECHERCHE.filter((pfad) => existsSync(join(WURZEL, pfad)));
+  const fehlend = LLM_UND_RECHERCHE.filter((pfad) => !existsSync(join(WURZEL, pfad)));
+  assert.deepEqual({ geblieben, fehlend }, { geblieben: [], fehlend: [] }, "Sprachmodell und Recherche gehören zum Sprachagenten und liegen nur in seinem Ordner");
+});
+
+test("Sprachagent-Eingang: zum Sprachagenten gehört in tools/bausteine.json genau der Ordner src/elevenlabs/", () => {
+  assert.deepEqual(sprachagent.quellen, ["src/elevenlabs/"], "alles vom Sprachagenten liegt in einem Ordner, die Karte braucht keine weiteren Pfade");
+});
+
+test("Sprachagent-Eingang: ladeSprachdienste() aus registry.ts liefert genau Sprachausgabe, Ablage, Zusammenfassung und Vorab-Briefing", async () => {
+  const { ladeSprachdienste } = await import("../../src/elevenlabs/registry.ts");
+  assert.equal(typeof ladeSprachdienste, "function", `${EINGANG} reicht ladeSprachdienste weiter`);
+  const dienste = await ladeSprachdienste();
+  assert.deepEqual(Object.keys(dienste).toSorted(), SPRACHDIENSTE, "die Sprachdienste sind genau diese fünf");
+  for (const name of SPRACHDIENSTE) assert.equal(typeof dienste[name], "function", name);
+});
+
+test("Sprachagent-Eingang: unter scripts/ erreicht nur das Beleg-Skript die Sprachausgabe direkt, und nur synth.ts", () => {
+  const direkt = kantenAus("scripts")
+    .filter(({ von, nach }) => von.startsWith("scripts/") && nach.startsWith("src/elevenlabs/tts/"))
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual([...new Set(direkt)], [BELEG_SKRIPT_ZUR_SPRACHAUSGABE], "Skripte importieren direkt, aber nur dieses eine erreicht die Sprachausgabe");
 });
 
 for (const nach of INNERE_DATEIEN) {
@@ -96,13 +163,13 @@ test("Sprachagent-Eingang: ein Import von registry.ts aus dem Anrufablauf ist er
   }
 });
 
-test("Sprachagent-Eingang: unter src/ importiert von außen alles nur registry.ts, auch Typen, einzige Ausnahme ist die Sprachausgabe", () => {
+test("Sprachagent-Eingang: unter src/ importiert von außen alles nur registry.ts, auch Typen, ohne Ausnahme", () => {
   const kanten = importeVonAussen();
   assert.ok(kanten.some(({ nach }) => nach === EINGANG), `niemand importiert ${EINGANG}, dann prüft dieser Test nichts`);
   const vorbei = kanten.filter(({ nach }) => nach !== EINGANG).map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(
     [...new Set(vorbei)].toSorted(),
-    NUR_FUER_DIE_SPRACHAUSGABE.map((nach) => `${SPRACHAUSGABE} → ${nach}`),
+    [],
     `wer etwas vom Sprachagenten braucht, importiert ${EINGANG}; hier stehen alle Importe daran vorbei`,
   );
 });

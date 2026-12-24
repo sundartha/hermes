@@ -167,15 +167,3 @@ test("Kriterium 18: ein Abo, das bei Stripe past_due ist (Kopie zahlung_offen), 
     "ein Mandant mit Kopie zahlung_offen zählt nicht in der Kennzahl abos",
   );
 });
-
-test("Kriterium 18: ein Abo mit Kopie aktiv zählt in abos business mit, auch wenn das alte Zahlungs-Halt-Feld gesetzt ist", async () => {
-  const vorher = wertVon(await takt(), "abos", { plan: "business" });
-  const tenantId = await kundeMitKonto("alter_halt", 5);
-  await aboAnlegen(tenantId, "sub_alter_halt", "business");
-  await laufendesHermes().db.query("UPDATE tenant SET stripe_billing_hold = $2 WHERE id = $1", [tenantId, "payment_failed"]);
-  assert.equal(
-    wertVon(await takt(), "abos", { plan: "business" }) - vorher,
-    1,
-    "ein Mandant mit Kopie aktiv zählt trotz gesetztem altem Zahlungs-Halt-Feld",
-  );
-});

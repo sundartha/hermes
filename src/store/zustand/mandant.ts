@@ -1,6 +1,6 @@
 import { normNum, E164, countryAllowed, allowedPrivateNumberCodes } from "../../begriffe/rufnummern.ts";
 import { NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
-import { TENANT_STATUS, KYC_LEVEL, KYC_ORDER } from "../../begriffe/mandant.ts";
+import { TENANT_STATUS, KYC_ORDER } from "../../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../begriffe/plans.ts";
 import { isDenied } from "../../begriffe/number-denylist.ts";
@@ -80,13 +80,6 @@ export function setKycLevel(state: MandantZustand, tenantId: string, level: KycS
   if (!tenant) throw new Error(`setKycLevel: Tenant ${tenantId} nicht gefunden`);
   tenant.kycLevel = level;
   return tenant;
-}
-
-export function seedBootstrapKyc(state: MandantZustand, tenantId: string): boolean {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant || tenant.kycLevel != null) return false;
-  setKycLevel(state, tenantId, KYC_LEVEL.ID_VERIFIED);
-  return true;
 }
 
 export function kycReached(state: MandantZustand, tenantId: string, minLevel: KycStufe): boolean {
@@ -178,7 +171,6 @@ export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Objec
   planSlug: "stripePlanSlug",
   currentPeriodEnd: "stripeCurrentPeriodEnd",
   currentPeriodStart: "stripeCurrentPeriodStart",
-  numberSetupFeeExempt: "stripeNumberSetupFeeExempt",
   cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
   zustand: "stripeAboZustand",
   endetAm: "stripeEndetAm",
@@ -189,7 +181,6 @@ const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Obj
   planSlug: null,
   currentPeriodEnd: null,
   currentPeriodStart: null,
-  numberSetupFeeExempt: false,
   cancelAtPeriodEnd: false,
   zustand: null,
   endetAm: null,
@@ -224,11 +215,6 @@ export function tenantSubscription(state: MandantZustand, tenantId: string): Abo
   return result;
 }
 
-export function findTenantBySubscription(state: MandantZustand, subscriptionId: Kennung): Mandant | null {
-  if (!subscriptionId) return null;
-  return state.tenants.find((tenant) => tenant.stripeSubscriptionId === subscriptionId) ?? null;
-}
-
 export function findTenantByCustomer(state: MandantZustand, customerId: Kennung): Mandant | null {
   if (!customerId) return null;
   return state.tenants.find((tenant) => tenant.stripeCustomerId === customerId) ?? null;
@@ -240,10 +226,6 @@ export function bestandsKundennummern(state: Pick<MandantZustand, "tenants">): s
       status === TENANT_STATUS.ACTIVE && (!stripeAboZustand || stripeAboZustand === KUNDENZUSTAND.ZAHLUNG_OFFEN),
   );
   return [...new Set(offen.flatMap(({ stripeCustomerId }) => (stripeCustomerId ? [stripeCustomerId] : [])))];
-}
-
-export function tenantExists(state: MandantZustand, tenantId: string): boolean {
-  return findTenant(state, tenantId) !== null;
 }
 
 export function normalizePrivateNumber(raw: unknown, tenantCountryIso?: string | null): string | null {

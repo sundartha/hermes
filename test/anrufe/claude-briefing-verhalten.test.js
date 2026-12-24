@@ -107,11 +107,11 @@ test("R7b-1: Anruf-Vorspann - eine Anfrage mit Deckel, erzwungenem Werkzeug und 
     assert.equal(a.tools.length, 1);
     const schema = a.tools[0].input_schema;
     assert.deepEqual(schema.required, ["summary"]);
-    const { on_out_of_scope: grenze } = schema.properties.mandate.properties;
-    assert.deepEqual(grenze.enum, [
-      "take_message",
-      "decline",
-    ]);
+    assert.deepEqual(
+      Object.keys(schema.properties.mandate.properties),
+      ["decide_freely", "fallback_order"],
+      "das Briefing-Modell bekommt nur Mandatsfelder angeboten, die am Telefon wirken",
+    );
     assert.equal(
       a.messages[0].content,
       `AUFTRAG DES NUTZERS: Tisch reservieren\nZUSATZANGABEN DES NUTZERS: zu zweit\nANGERUFENER: ${ZIEL}\nHARTE GRENZEN DES NUTZERS: nicht rauchen`,
@@ -139,33 +139,31 @@ test("R7b-2: ohne Zusatzangaben und Grenzen fehlen die Zeilen; ohne Angabe steht
   });
 });
 
-test("R7b-3: ein selbst zugesprochenes accept_best wird verworfen; ohne weiteren Spielraum bleibt kein Mandat", async () => {
-  neuerLauf([
-    hintergrund({ summary: "A.", mandate: { decide_freely: "bis 50 Euro", on_out_of_scope: "accept_best" } }),
-  ]);
-  await mitServer({ env: BRIEFING_ENV }, async (srv) => {
-    await anruf(srv, {});
-    const m = (await gespeicherterAnruf(srv)).mandate;
-    assert.equal(m.decide_freely, "bis 50 Euro");
-    assert.equal(m.on_out_of_scope, undefined);
-  });
-  neuerLauf([hintergrund({ summary: "B.", mandate: { on_out_of_scope: "accept_best" } })]);
-  await mitServer({ env: BRIEFING_ENV }, async (srv) => {
-    await anruf(srv, {});
-    assert.equal((await gespeicherterAnruf(srv)).mandate ?? null, null);
-  });
-  neuerLauf([hintergrund({ summary: "C.", mandate: { decide_freely: "x", on_out_of_scope: "decline" } })]);
-  await mitServer({ env: BRIEFING_ENV }, async (srv) => {
-    await anruf(srv, {});
-    assert.equal((await gespeicherterAnruf(srv)).mandate.on_out_of_scope, "decline");
-  });
+test("R7b-3: schickt das Briefing-Modell das entfallene Feld on_out_of_scope trotzdem, bleibt der übrige Hintergrund erhalten", async () => {
+  for (const wert of ["accept_best", "decline", "unbekannt"]) {
+    neuerLauf([
+      hintergrund({ summary: "A.", mandate: { decide_freely: "bis 50 Euro", on_out_of_scope: wert } }),
+      hintergrund({ summary: "B.", mandate: { on_out_of_scope: wert } }),
+    ]);
+    await mitServer({ env: BRIEFING_ENV }, async (srv) => {
+      await anruf(srv, {});
+      const mitSpielraum = await gespeicherterAnruf(srv);
+      assert.equal(mitSpielraum.context?.summary, "A.", `${wert}: der Hintergrund bleibt erhalten`);
+      assert.deepEqual(mitSpielraum.mandate, { decide_freely: "bis 50 Euro" }, `${wert}: nur der Spielraum bleibt`);
+    });
+    await mitServer({ env: BRIEFING_ENV }, async (srv) => {
+      await anruf(srv, {});
+      const ohneSpielraum = await gespeicherterAnruf(srv);
+      assert.equal(ohneSpielraum.context?.summary, "B.", `${wert}: der Hintergrund bleibt erhalten`);
+      assert.equal(ohneSpielraum.mandate, null, `${wert}: ohne weiteres Mandatsfeld gibt es kein Mandat`);
+    });
+  }
 });
 
 test("R7b-4: ungueltige oder fehlende Hintergrund-Antwort - der Anruf geht ohne Hintergrund raus", async () => {
   const faelle = [
     text("nur Text"),
     hintergrund({}),
-    hintergrund({ summary: "S.", mandate: { on_out_of_scope: "unbekannt" } }),
     hintergrund([1, 2]),
   ];
   for (const antwort of faelle) {
@@ -255,7 +253,10 @@ test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefra
     await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
     assert.equal(anfragen.length, 1);
     const [a] = anfragen;
-    assert.equal(a.max_tokens, 800);
+    assert.ok(
+      a.max_tokens >= 1500,
+      `die Antwort mit allen Feldern der Zusammenfassung braucht Platz; abgeschnittenes JSON gilt als gescheitert (#8555): max_tokens ${a.max_tokens}`,
+    );
     assert.equal(a.model, "claude-haiku-4-5");
     assert.equal(
       a.messages[0].content,
@@ -282,17 +283,20 @@ test("R7b-8: ohne Auftrag fehlt die Auftragszeile; ohne Angabe der Modellantwort
   });
 });
 
-test("R7b-9: keine JSON-Antwort - der Text des Modells wird nicht zur Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("R7b-9: keine JSON-Antwort - die Zusammenfassung gilt als gescheitert: der Text des Modells wird nicht zur Zusammenfassung, kein Hinweis, das Transkript bleibt fuer den Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text("Der Tisch ist reserviert.")]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(t, srv, (stand) => anrufIn(stand).objectiveAchieved === "unclear");
-    assert.ok(!String((await anrufVon(srv)).summary ?? "").includes("Der Tisch ist reserviert."));
-    for (const h of await hinweise(srv)) assert.ok(!h.body.includes("Der Tisch ist reserviert."));
+    await srv.warteBis(t, () => anfragen.length >= 1 && srv.stdout.includes("[summary]"));
+    const call = await anrufVon(srv);
+    assert.ok(!String(call.summary ?? "").includes("Der Tisch ist reserviert."), "der Modelltext wird nicht zur Zusammenfassung");
+    for (const h of (await srv.leseSpeicher()).notifications) assert.ok(!String(h.body).includes("Der Tisch ist reserviert."), "der Modelltext steht in keinem Hinweis");
+    assert.equal((await hinweise(srv)).length, 0, "ohne brauchbare Zusammenfassung kein Hinweis");
+    assert.ok(call.transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
   });
 });
 
-test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; ein Fehlversuch wird einmal wiederholt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; ein Fehlversuch wird beim Abschluss nicht wiederholt, das Transkript bleibt fuer den Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   neuerLauf([text(JSON.stringify({ summary: "x" }))]);
   await mitServer(
     { env: { ANTHROPIC_BASE_URL: attrappe.url }, settings: { allowSummaries: false }, calls: [ENDE_ZUSTAND()] },
@@ -305,8 +309,11 @@ test("R7b-10: Zusammenfassungen ausgeschaltet - keine Anfrage und kein Hinweis; 
   neuerLauf([ausfall(), text(JSON.stringify({ summary: "Nach Wiederholung." }))]);
   await mitServer({ env: { ANTHROPIC_BASE_URL: attrappe.url, LLM_BACKOFF_MS: "1" }, calls: [ENDE_ZUSTAND()] }, async (srv) => {
     await meldeEnde(srv);
-    await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
-    assert.equal(anfragen.length, 2);
-    assert.equal((await anrufVon(srv)).summary, "Nach Wiederholung.");
+    await srv.warteBis(t, () => srv.stdout.includes("[summary]"));
+    assert.equal(anfragen.length, 1, "beim Abschluss genau eine Modellanfrage, keine sofortige Wiederholung");
+    assert.equal((await hinweise(srv)).length, 0, "ohne gespeicherte Zusammenfassung kein Hinweis");
+    const call = await anrufVon(srv);
+    assert.notEqual(call.summary, "Nach Wiederholung.");
+    assert.ok(call.transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
   });
 });

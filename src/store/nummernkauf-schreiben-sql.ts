@@ -1,5 +1,4 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import type { Nummer } from "./nummern-schreiber-sql.ts";
 import { inTransaktion, type Runner } from "./nummernkauf-anspruch-sql.ts";
 
 const PREIS_SQL = `
@@ -17,6 +16,12 @@ const SCHEITERN_SQL = `
   UPDATE number SET status = '${NUMBER_STATUS.FAILED}', kauf_aufgegeben_at = $4
   WHERE tenant_id = $1 AND id = $2 AND status = '${NUMBER_STATUS.PROVISIONING}' AND kauf_lauf = $3
   RETURNING *`;
+
+interface Nummer {
+  id: string;
+  tenantId: string;
+  [feld: string]: unknown;
+}
 
 interface Ziel {
   tenantId: string;

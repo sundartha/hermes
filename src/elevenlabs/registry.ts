@@ -4,11 +4,11 @@ import {
   anrufSprechtextHatKlammer,
   endeZeitpunktFuer,
   makeElevenLabsOutbound,
-  mitAuftragsurteil,
 } from "./outbound.js";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";
+import type * as Sprachdienste from "./sprachdienste.ts";
 
 export type { ConvaiKonto } from "./convai.ts";
 export { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
@@ -38,7 +38,6 @@ interface KontoPort {
 
 interface AnrufstartPort {
   makeElevenLabsOutbound: typeof makeElevenLabsOutbound;
-  mitAuftragsurteil: typeof mitAuftragsurteil;
   makeVorspannErzeuger: typeof makeVorspannErzeuger;
   callLocaleOf: typeof callLocaleOf;
   inboundElLocaleOf: typeof inboundElLocaleOf;
@@ -50,7 +49,6 @@ interface AnrufstartPort {
 const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, fetchPhoneNumber, probeAgentMaengel });
 const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   makeElevenLabsOutbound,
-  mitAuftragsurteil,
   makeVorspannErzeuger,
   callLocaleOf,
   inboundElLocaleOf,
@@ -61,3 +59,10 @@ const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
 
 export const elevenlabsConvai = (): KontoPort => ADAPTER_CONVAI;
 export const elevenlabsOutbound = (): AnrufstartPort => ADAPTER_OUTBOUND;
+
+export const ladeSprachdienste = (): Promise<typeof Sprachdienste> => import("./sprachdienste.ts");
+
+export { createSecondaryLlmClient } from "./llm/registry.ts";
+export { forcedTool } from "./llm/tool-choice.ts";
+export { lookupFactsFrom, sanitizeLookupQuery } from "./research/lookup-guard.ts";
+export { elevenLabsLookupAvailableFor, elevenLabsLookupProviderFor } from "./research/registry.ts";

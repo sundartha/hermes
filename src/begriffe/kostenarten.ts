@@ -182,7 +182,9 @@ export const KOSTENARTEN = Object.freeze({
     preisquelle:
       "Konfigurationswert (Exa-Suchgebuehr), kein Anbieter-Beleg noetig. Faellt AUCH " +
       "auf dem EL-Weg an (anrufe/routen/webhooks-elevenlabs.ts bucht live waehrend eines " +
-      "EL-Gespraechs).",
+      "EL-Gespraechs). Je In-Call-Suche steht zusaetzlich der Exa-Ist-Betrag " +
+      "(costDollars.total) in Mikro-USD am Anruf in anruf_suche_kosten " +
+      "(src/billing/suche-kosten.ts). Kein Gate, kein Ledger.",
   },
   [KOSTENART.SMS]: {
     quelle: "eigen, nur bestehende Ereignisse (kein Versandpfad mehr)",

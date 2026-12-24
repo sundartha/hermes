@@ -9,8 +9,10 @@ export {
 } from "./cancellation-mail.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
+export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
+export { sucheKostenErfassen, sucheKostenMikroUsd } from "./suche-kosten.ts";
 export {
   bookEstimatedTokenUsage,
   bookLookupSearchFee,
@@ -49,6 +51,8 @@ export {
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 export { mountWiderruf } from "./widerruf.ts";
+export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
+export { kundenmailLauf } from "./kundenmail-lauf.ts";
 export {
   anrufFuehrtTelnyxSip,
   elBelegBetrag,

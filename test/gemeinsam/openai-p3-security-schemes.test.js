@@ -4,11 +4,8 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { applyToolSecuritySchemes } from "../../src/mcp-security-schemes.js";
-import { uiResourceUri } from "../../src/ui/contract.ts";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
   startIdp,
   seedState,
@@ -21,12 +18,14 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
 const EXPECTED_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["openid", "email", "offline_access"] }];
 const EXPECTED_NOAUTH_SECURITY_SCHEMES = [{ type: "noauth" }];
 const LIST_TOOLS_METHOD = "tools/list";
 const RAW_TOOLS_LIST_RESULT = z.object({ tools: z.array(z.any()) });
-const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
+const { resources: WIDGET_RESSOURCEN } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const RESOURCE_URI_CALL = WIDGET_RESSOURCEN.find(({ name }) => name === "call").uri;
 
 async function rawToolsList(client) {
   return client.request({ method: LIST_TOOLS_METHOD }, RAW_TOOLS_LIST_RESULT);
@@ -89,64 +88,6 @@ function assertOutputAndP1P2FeldNichtZerschossen(tools) {
     "place_call: Widget-_meta bleibt neben securitySchemes erhalten",
   );
 }
-
-test("P3 (Lerntest): registerTool() verwirft securitySchemes still, der Override braucht die private SDK-Naht", async () => {
-  const server = new McpServer({ name: "hermes-p3-lerntest", version: "0.0.0" });
-  server.registerTool(
-    "t1",
-    { description: "d", inputSchema: {}, securitySchemes: EXPECTED_SECURITY_SCHEMES },
-    async () => ({ content: [] }),
-  );
-
-  const protokoll = server.server;
-  assert.ok(protokoll._requestHandlers instanceof Map, "_requestHandlers ist eine Map");
-  assert.ok(
-    protokoll._requestHandlers.has(LIST_TOOLS_METHOD),
-    "_requestHandlers traegt tools/list nach der Registrierung",
-  );
-
-  const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "hermes-p3-lerntest-client", version: "0.0.0" });
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-  try {
-    const roh = await rawToolsList(client);
-    const t1Roh = roh.tools.find((tool) => tool.name === "t1");
-    assert.ok(t1Roh, "t1 ist in der rohen Liste");
-    assert.equal(
-      t1Roh.securitySchemes,
-      undefined,
-      "registerTool() verwirft ein unbekanntes Konfigfeld still",
-    );
-
-    applyToolSecuritySchemes(server, "oauth");
-    const getroffen = await client.listTools();
-    const t1Getroffen = getroffen.tools.find((tool) => tool.name === "t1");
-    assert.equal(
-      t1Getroffen.securitySchemes,
-      undefined,
-      "client.listTools() (typisiert) strippt securitySchemes - ToolSchema hat kein .passthrough()",
-    );
-    const rohNachOverride = await rawToolsList(client);
-    const t1RohNachOverride = rohNachOverride.tools.find((tool) => tool.name === "t1");
-    assert.deepEqual(
-      t1RohNachOverride.securitySchemes,
-      EXPECTED_SECURITY_SCHEMES,
-      "der rohe Weg traegt securitySchemes nach dem Override",
-    );
-  } finally {
-    await client.close();
-    await server.close();
-  }
-});
-
-test("P3 (Lerntest): fehlt der Original-Handler, wirft applyToolSecuritySchemes statt still zu uebergehen", () => {
-  const server = new McpServer({ name: "hermes-p3-leer", version: "0.0.0" });
-  assert.throws(
-    () => applyToolSecuritySchemes(server),
-    /MCP-SDK-Naht verloren/,
-    "kein Original-Handler -> lauter Wurf, kein stiller Uebersprung",
-  );
-});
 
 test("P3 (Schritt 5): tools/list ueber die echte /mcp-Route traegt securitySchemes an jedem Werkzeug im oauth-Modus, P1/P2-Felder unveraendert", async () => {
   const idp = await startIdp();

@@ -72,19 +72,22 @@ globalThis.fetch = async (url, optionen = {}) => {
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Uebergabe Boot", ...kontingentSaat() });
-store.load().numbers.push({
-  id: "num_uebergabe_boot",
-  tenantId: MANDANT,
-  e164: "+4915799990071",
-  provider: "telnyx",
-  status: "active",
-  providerNumberId: "pnum_uebergabe_boot",
-  country: "DE",
-  language: "de",
-  paymentIntentId: null,
-});
 store.save();
 await store.drainFlushes();
+const { legeNummernAn } = await import("../pg-helpers.js");
+await db.transaction((tx) =>
+  legeNummernAn(tx, {
+    numbers: [{
+      id: "num_uebergabe_boot",
+      tenantId: MANDANT,
+      e164: "+4915799990071",
+      provider: "telnyx",
+      status: "active",
+      providerNumberId: "pnum_uebergabe_boot",
+      country: "DE",
+    }],
+  }),
+);
 const server = await serverImportieren();
 after(() => {
   server.closeAllConnections();

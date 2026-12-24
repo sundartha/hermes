@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeDefaultState, recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
 import { emptyPlatformTtsUsage } from "../../src/store.js";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth } = await ladeSprachdienste();
 
 const CFG = { ttsCharacterQuota: 1000, ttsCharacterQuotaWarnPercent: 75, ttsQuotaCycleAnchorDay: 3 };
 const AUG_ISO = "2026-08-15T10:00:00.000Z";
@@ -17,7 +19,7 @@ const OCT_ISO = "2026-10-15T00:00:00.000Z";
 const leereAnsicht = () => ({ platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 });
 
 test("der Grundzustand traegt keinen Plattform-Zeichenzaehler mehr, er steht nur in der Datenbank", () => {
-  assert.equal(Object.keys(makeDefaultState()).includes("platformTtsUsage"), false);
+  assert.equal(Object.keys({ ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] }).includes("platformTtsUsage"), false);
 });
 
 test("(a) Zaehlung bei Erfolg: drei Aufrufe im selben Zyklus akkumulieren", () => {

@@ -21,9 +21,11 @@ const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
 
 let modellText = "{}";
+let modellAnfragen = 0;
 const stub = http.createServer((req, res) => {
   req.resume();
   req.on("end", () => {
+    modellAnfragen += 1;
     res.setHeader("content-type", "application/json");
     res.end(
       JSON.stringify({
@@ -42,8 +44,12 @@ const stub = http.createServer((req, res) => {
 await new Promise((bereit) => stub.listen(0, "127.0.0.1", bereit));
 after(() => stub.close());
 
-async function beendeElOutbound(t, modell) {
+const zusammenfassungGespeichert = ({ anruf }) => (stand) => anruf(stand).objectiveAchieved === "unclear";
+const zusammenfassungGescheitert = ({ srv }) => () => modellAnfragen >= 1 && srv.stdout.includes("[summary]");
+
+async function beendeElOutbound(t, modell, fertig = zusammenfassungGespeichert) {
   modellText = modell;
+  modellAnfragen = 0;
   const seed = seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" }],
     numbers: [
@@ -82,17 +88,19 @@ async function beendeElOutbound(t, modell) {
     });
     assert.equal(res.status, HTTP_OK);
     const anruf = (stand) => stand.calls.find((c) => c.id === "el_zus");
-    const stand = await speicherStandBis(t, srv, (s) => anruf(s).objectiveAchieved === "unclear");
-    return anruf(stand).summary;
+    const stand = await speicherStandBis(t, srv, fertig({ srv, anruf }));
+    return anruf(stand);
   } finally {
     await srv.stop();
   }
 }
 
-test("ElevenLabs-Outbound: leere Modell-Zusammenfassung laesst die bestehende Zusammenfassung stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  assert.equal(await beendeElOutbound(t, '{"summary": ""}'), BESTEHEND);
+test("ElevenLabs-Outbound: leere Modell-Zusammenfassung gilt als gescheitert, die bestehende Kurzfassung bleibt unveraendert und das Transkript fuer den Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = await beendeElOutbound(t, '{"summary": ""}', zusammenfassungGescheitert);
+  assert.equal(anruf.summary, BESTEHEND);
+  assert.ok(anruf.transcript.length > 0, "ohne eigene Zusammenfassung bleibt das Transkript fuer den naechsten Versuch");
 });
 
 test("ElevenLabs-Outbound: nichtleere Modell-Zusammenfassung ersetzt die bestehende", { timeout: ZEITGRENZE_MS }, async (t) => {
-  assert.equal(await beendeElOutbound(t, JSON.stringify({ summary: NEU })), NEU);
+  assert.equal((await beendeElOutbound(t, JSON.stringify({ summary: NEU }))).summary, NEU);
 });

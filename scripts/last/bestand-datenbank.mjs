@@ -7,10 +7,12 @@ const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
 const NICHT_ERREICHBAR_CODES = Object.freeze(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
 
-export const TESTKUNDE_EMAIL_MUSTER = "^k6-bestand-[0-9]+@last\\.invalid$";
+export const TESTKUNDE_EMAIL_MUSTER = "^k6-bestand-([0-9]+)@last\\.invalid$";
 
 const MANDANTEN_SQL = `SELECT tenant_id FROM account GROUP BY tenant_id
   HAVING count(*) > 0 AND bool_and(email ~ $1) ORDER BY tenant_id`;
+
+const NAECHSTE_NUMMER_SQL = `SELECT COALESCE(max((regexp_match(email, $1))[1]::bigint) + 1, 0)::text AS nummer FROM account WHERE email ~ $1`;
 
 export class BestandDatenbankFehler extends Error {
   constructor(grund) {
@@ -19,7 +21,7 @@ export class BestandDatenbankFehler extends Error {
   }
 }
 
-function festerGrund(fehler) {
+export function festerGrund(fehler) {
   if (fehler instanceof BestandDatenbankFehler) return fehler;
   const erreichbar = typeof fehler?.code === "string" && NICHT_ERREICHBAR_CODES.includes(fehler.code);
   return new BestandDatenbankFehler(erreichbar || /timeout|terminated|ended/i.test(String(fehler?.message)) ? GRUND_NICHT_ERREICHBAR : GRUND_FEHLER);
@@ -54,17 +56,20 @@ async function zaehleGruppe(verbindung, mandanten) {
   ]);
   const ergebnisse = [].concat(await verbindung.query(`BEGIN READ ONLY; ${anweisungen.join("; ")}; ROLLBACK`));
   const zaehlungen = ergebnisse.filter((ergebnis) => ergebnis.fields[0]?.name === "zahl");
-  return zaehlungen.reduce((summe, ergebnis) => summe + Number(ergebnis.rows[0].zahl), 0);
+  return zaehlungen.map((ergebnis) => Number(ergebnis.rows[0].zahl));
 }
 
 export function zaehleBestand(verbindung) {
   return fest(async () => {
     const mandanten = await testmandanten(verbindung);
-    let anrufe = 0;
+    const anrufeJeMandant = [];
     for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
-      anrufe += await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE));
+      anrufeJeMandant.push(...(await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE))));
     }
-    return { kunden: mandanten.length, anrufe };
+    const anrufe = anrufeJeMandant.reduce((summe, zahl) => summe + zahl, 0);
+    const ohneAnruf = anrufeJeMandant.filter((zahl) => zahl === 0).length;
+    const { rows } = await verbindung.query(NAECHSTE_NUMMER_SQL, [TESTKUNDE_EMAIL_MUSTER]);
+    return { kunden: mandanten.length, anrufe, ohneAnruf, naechsteNummer: Number(rows[0].nummer) };
   });
 }
 
@@ -97,6 +102,7 @@ export async function oeffneBestandDatenbank(adresse) {
     throw new BestandDatenbankFehler(GRUND_NICHT_ERREICHBAR);
   });
   return {
+    abfrage: (text, werte) => verbindung.query(text, werte),
     groesse: () => groesse(verbindung),
     zaehleBestand: () => zaehleBestand(verbindung),
     schliessen: () => verbindung.end().catch(() => undefined),

@@ -4,8 +4,8 @@ import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "ss-zustand-web-secret-0123456789";
@@ -17,7 +17,7 @@ const MANDANT_A = Object.freeze({ id: "t_sub-ss-a", sub: "sub-ss-a" });
 const MANDANT_B = Object.freeze({ id: "t_sub-ss-b", sub: "sub-ss-b" });
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
   to_e164, goal, started_at, max_duration_s, provider)
-  VALUES ($1, $2, $3, 'outbound', 'completed', '+4930555000401', '+4915112345678', 'Testziel', $4, 600, 'telnyx')`;
+  VALUES ($1, $2, $3, 'outbound', $5, '+4930555000401', '+4915112345678', 'Testziel', $4, 600, 'telnyx')`;
 const SEGMENT_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
 const GESPRAECH = Object.freeze([
   ["caller", "Hallo, hier ist der Anrufer."],
@@ -27,8 +27,8 @@ const GESPRAECH = Object.freeze([
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function legeAnrufAn(db, mandant, { id, zeilen = [] }) {
-  await db.query(ANRUF_SQL, [id, mandant.id, `tok_${id}`, new Date().toISOString()]);
+async function legeAnrufAn(db, mandant, { id, zeilen = [], status = "completed" }) {
+  await db.query(ANRUF_SQL, [id, mandant.id, `tok_${id}`, new Date().toISOString(), status]);
   for (const [rolle, text] of zeilen) {
     await db.query(SEGMENT_SQL, [id, mandant.id, rolle, text, new Date().toISOString()]);
   }
@@ -85,18 +85,19 @@ const mitAufbau = async (lauf) => {
 };
 const idsVon = (zustand) => zustand.body.calls.map((anruf) => anruf.id);
 
-test("SELFSERVICE-ZUSTAND-ANDERE-INSTANZ: /api/self-service/state zeigt einen Anruf, den nur die Datenbank kennt, mit Transkript, neueste zuerst", async () => {
+test("SELFSERVICE-ZUSTAND-ANDERE-INSTANZ: /api/self-service/state zeigt einen laufenden Anruf, den nur die Datenbank kennt, mit Transkript, einen beendeten ohne (#8555), neueste zuerst", async () => {
   await mitAufbau(async ({ db, leseZustand }) => {
-    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_alt" });
-    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_neu", zeilen: GESPRAECH });
+    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_alt", zeilen: GESPRAECH });
+    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_neu", zeilen: GESPRAECH, status: "active" });
     const zustand = await leseZustand(MANDANT_A);
     assert.equal(zustand.status, HTTP_OK);
     assert.deepEqual(idsVon(zustand), ["call_ss_neu", "call_ss_alt"]);
-    const [neuester] = zustand.body.calls;
+    const [neuester, beendet] = zustand.body.calls;
     assert.deepEqual(
       neuester.transcript.map((zeile) => [zeile.role, zeile.text]),
       GESPRAECH,
     );
+    assert.deepEqual(beendet.transcript, []);
   });
 });
 

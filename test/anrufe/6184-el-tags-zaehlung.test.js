@@ -88,20 +88,14 @@ const GESPRAECH_MIT_BETONUNG = [
 ];
 const ZUSAMMENFASSUNG_MIT_BETONUNG = { transcript_summary: "[warmly] Der Termin ist bestaetigt." };
 
-test("Produktions-Agent ohne Ausdrucksmodus: ein gesprochener Klammer-Ausdruck wird gezaehlt und als [el-tags]-Zeile gemeldet, gespeichert wird ohne Klammer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeilen, zaehlung, gespeicherteTexte } = await mitAgentDatei("produktion.json", () =>
-    polle(t, GESPRAECH_MIT_BETONUNG, ZUSAMMENFASSUNG_MIT_BETONUNG),
-  );
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], /treffer=1\b/);
-  assert.ok(zeilen[0].includes("marken=[warmly]"));
-  assert.equal(zaehlung.elTags, 1);
-  assert.equal(gespeicherteTexte.length, 3);
-  for (const text of gespeicherteTexte) assert.doesNotMatch(text, KLAMMER_AUSDRUCK);
-});
+const AGENTEN = [
+  ["produktion.json", "Produktions-Agent"],
+  ["staging.json", "Staging-Agent"],
+  [null, "ohne Agent-ID"],
+];
 
-for (const datei of ["staging.json", null]) {
-  test(`Staging-Agent mit Ausdrucksmodus (${datei ? "Staging-ID" : "ohne Agent-ID"}): die Betonung wird gezaehlt, aber nicht als [el-tags]-Fehler gemeldet, gespeichert wird ohne Klammer`, { timeout: ZEITGRENZE_MS }, async (t) => {
+for (const [datei, name] of AGENTEN) {
+  test(`${name}: eine gesprochene Betonung wird gezaehlt, aber nicht als [el-tags]-Fehler gemeldet, gespeichert wird ohne Klammer`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const lauf = () => polle(t, GESPRAECH_MIT_BETONUNG, ZUSAMMENFASSUNG_MIT_BETONUNG);
     const { zeilen, zaehlung, gespeicherteTexte } = datei ? await mitAgentDatei(datei, lauf) : await lauf();
     assert.deepEqual(zeilen, []);

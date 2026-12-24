@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import nodemailer from "nodemailer";
-import { buildTransporter, makeSmtpMailer } from "../../src/smtp-mail.js";
+import { buildTransporter, makeSmtpMailer } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 function smtpCommandName(line) {
@@ -79,3 +79,44 @@ test("SEC-P2: requireTLS verhindert den Klartext-Versand - kein DATA erreicht de
     server.close();
   }
 });
+
+function transportOptionenFuer(port) {
+  const calls = [];
+  const fakeNodemailer = {
+    createTransport(opts) {
+      calls.push(opts);
+      return {};
+    },
+  };
+  buildTransporter(smtpConfig(port), fakeNodemailer);
+  assert.equal(calls.length, 1, "genau ein Transporter");
+  return calls[0];
+}
+
+for (const [port, erwartet] of [
+  [465, { secure: true, requireTLS: false }],
+  [587, { secure: false, requireTLS: true }],
+  [25, { secure: false, requireTLS: true }],
+]) {
+  test(`SMTP-Port ${port}: Verbindung mit secure=${erwartet.secure}, requireTLS=${erwartet.requireTLS}`, () => {
+    const opts = transportOptionenFuer(port);
+    assert.equal(opts.port, port);
+    assert.equal(opts.secure, erwartet.secure);
+    assert.equal(opts.requireTLS, erwartet.requireTLS);
+  });
+}
+
+for (const { fall, inhalt } of [
+  { fall: "mit HTML-Fassung: Text und HTML gehen beide raus", inhalt: { text: "Hallo", html: "<p>Hallo</p>" } },
+  { fall: "ohne HTML-Fassung: das Feld für HTML fehlt ganz", inhalt: { text: "Hallo" } },
+]) {
+  test(`SMTP-Mail ${fall}`, async () => {
+    const verschickt = [];
+    const _nodemailer = { createTransport: () => ({ sendMail: async (mail) => verschickt.push(mail) }) };
+    const umschlag = { to: "empfaenger@sundartha.example", subject: "s" };
+
+    await makeSmtpMailer(smtpConfig(587), { _nodemailer }).sendMail({ ...umschlag, ...inhalt });
+
+    assert.deepEqual(verschickt, [{ from: "absender@sundartha.example", ...umschlag, ...inhalt }]);
+  });
+}

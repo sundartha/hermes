@@ -71,13 +71,11 @@ llm.briefingTimeoutMs
 llm.claudeModel
 llm.deepseekApiKey
 llm.llmBackoffMs
-llm.llmBillingLatchCooldownMs
 llm.llmBreakerCooldownMs
 llm.llmBreakerThreshold
 llm.llmBreakerWindowMs
 llm.llmMaxRetries
 llm.llmProvider
-llm.llmProviderFallback
 llm.llmRequestTimeoutMs
 llm.modelPricesUsd
 llm.summaryTimeoutMs
@@ -93,7 +91,6 @@ mail.smtpPort
 mail.smtpUser
 metrics.logRequestId
 metrics.metricsEnabled
-privacy.diagnosticRetentionDays
 privacy.evidenceRetentionDays
 privacy.retentionDays
 provisioning.bootstrapE164
@@ -182,7 +179,6 @@ voice.ownerSelfCallEnabled
 voice.ownerSelfCallTenantIds
 voice.sttProfile
 voice.sttSpeechTimeoutSec
-voice.thinkingSignalEnabled
 voice.toolFollowUpEnabled
 voice.voiceEngine
 werkzeug.renderApiKey

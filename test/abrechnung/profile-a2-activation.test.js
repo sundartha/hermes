@@ -9,7 +9,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  tenantExists,
 } from "../../src/store/state-ops.js";
 import { sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
@@ -17,6 +16,7 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
+import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
 
 const KEIN_PREIS_IM_KATALOG = "price_unbekannt";
 const PROFIL_FELDER = Object.keys(planProfileFor("starter")).length;
@@ -32,11 +32,11 @@ function profilAblage(profile) {
 
 function storeOn(s, profile = new Map()) {
   return {
+    ...kundenmailImSpeicher(),
     setKycLevel: (t, l) => setKycLevel(s, t, l),
     tenantSubscription: (t) => tenantSubscription(s, t),
     setProfile: profilAblage(profile),
     findTenantBySubscription: () => null,
-    tenantExists: (tenant) => tenantExists(s, tenant),
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
     billingHoldActive: () => null,
@@ -67,7 +67,7 @@ test("profileAuditDetail mappt ok/skip/none auf das Audit-Fragment", () => {
 });
 
 test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle Felder des Tarifs)", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "starter" });
   const profile = new Map();
@@ -94,7 +94,7 @@ test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle Fe
 });
 
 test("vorbestehendes unrestricted=true + allowedNumbers -> nach Aktivierung false/[]", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "business" });
   const profile = new Map([["t_a", { unrestricted: true, allowedNumbers: ["+491701234567"], maxCallsPerHour: 99 }]]);
@@ -111,7 +111,7 @@ test("vorbestehendes unrestricted=true + allowedNumbers -> nach Aktivierung fals
 });
 
 test("Preis ohne Tarif im Katalog -> Abgleich weiss nicht: Meldung angenommen, keine Aktivierung, kein Profil", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_a", {});
   const profile = new Map();
   const acc = fakeAccounts();

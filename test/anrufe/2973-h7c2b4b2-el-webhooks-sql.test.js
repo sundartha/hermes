@@ -235,12 +235,10 @@ test("H7c2b4b2-6: Ist die Datenbank nicht lesbar, antworten Consult, Lookup und 
   assert.deepEqual(gefragt, []);
 });
 
-test("H7c2b4b2-7: Consult findet einen laufenden Anruf, den nur der eigene Spiegel von B kennt, aber keinen beendeten eigenen", async () => {
+test("H7c2b4b2-7: Consult findet einen laufenden Anruf, den B selbst angelegt und gespeichert hat, aber keinen beendeten eigenen", async () => {
   const { b } = await zweiInstanzen();
-  const laufend = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  laufend.elevenlabsConversationId = KONVERSATION;
-  const beendet = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  Object.assign(beendet, { elevenlabsConversationId: KONVERSATION_FREMD, status: "completed" });
+  const laufend = await legeAnrufAn(b, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
+  await legeAnrufAn(b, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION_FREMD, ueber: { status: "completed" } });
   const gefragt = [];
   await mitServer(werkzeugRouter(b, gefragt), async (url) => {
     assert.equal((await werkzeugRuf(url, "consult")).status, HTTP_OK);
@@ -280,20 +278,20 @@ async function mitExaZaehler(lauf) {
   }
 }
 
-test("H7c2b4b2-9: auf Instanz B wird der dritte Lookup eines Anrufs von A abgelehnt, die Grenze von 2 gilt auch dort", async () => {
+test("H7c2b4b2-9 (#8549): auf Instanz B werden vier Lookups eines Anrufs von A alle beantwortet, es gibt keine Hoechstzahl", async () => {
   const { a, b } = await zweiInstanzen();
   await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
   await mitExaZaehler(async (anfragen) => {
     await mitServer(werkzeugRouter(b, []), async (url) => {
       const antworten = [];
-      for (let i = 0; i < 3; i++) {
-        const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abc"[i]}` });
+      for (let i = 0; i < 4; i++) {
+        const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abcd"[i]}` });
         assert.equal(antwort.status, HTTP_OK);
         antworten.push((await antwort.json()).status);
       }
-      assert.deepEqual(antworten, ["ok", "ok", "declined"]);
+      assert.deepEqual(antworten, ["ok", "ok", "ok", "ok"]);
     });
-    assert.equal(anfragen.length, 2);
+    assert.equal(anfragen.length, 4);
   });
 });
 
@@ -312,22 +310,22 @@ test("H7c2b4b2-10: Consult auf Instanz B findet den Anruf von A und läuft zu En
   assert.deepEqual(gefragt, [call.id]);
 });
 
-test("H7c2b4b2-11: wechseln die Lookups eines Anrufs zwischen Instanz B und A, wird der dritte abgelehnt und Exa genau 2-mal gerufen", async () => {
+test("H7c2b4b2-11 (#8549): wechseln die Lookups eines Anrufs zwischen Instanz B und A, werden alle vier beantwortet und Exa genau 4-mal gerufen", async () => {
   const { a, b } = await zweiInstanzen();
   await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
   await mitExaZaehler(async (anfragen) => {
     await mitServer(werkzeugRouter(b, []), async (urlB) => {
       await mitServer(werkzeugRouter(a, []), async (urlA) => {
         const antworten = [];
-        for (const [i, url] of [urlB, urlB, urlA].entries()) {
-          const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abc"[i]}` });
+        for (const [i, url] of [urlB, urlB, urlA, urlB].entries()) {
+          const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abcd"[i]}` });
           assert.equal(antwort.status, HTTP_OK);
           antworten.push((await antwort.json()).status);
         }
-        assert.deepEqual(antworten, ["ok", "ok", "declined"]);
+        assert.deepEqual(antworten, ["ok", "ok", "ok", "ok"]);
       });
     });
-    assert.equal(anfragen.length, 2);
+    assert.equal(anfragen.length, 4);
   });
 });
 
@@ -343,10 +341,11 @@ function nurImSpeicher(store, ueber) {
   return Object.assign(call, { status: "active", ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN, ...ueber });
 }
 
-test("H7c2b4b2-12: ein Anruf, der nur im eigenen Speicher steht und noch nicht in der Datenbank, wird bei Consult, Lookup und Init mit 200 beantwortet", async () => {
+test("H7c2b4b2-12: ein eigener gespeicherter Anruf wird bei Consult, Lookup und Init aus der Datenbank gelesen und mit 200 beantwortet, auch wenn attachActiveCall nichts liefert", async () => {
   const { a } = await zweiInstanzen();
   const ohneZeile = Object.assign(Object.create(a), { attachActiveCall: async () => null });
   const call = nurImSpeicher(ohneZeile, { elevenlabsConversationId: KONVERSATION });
+  await ohneZeile.persistCall(call.id);
   const gefragt = [];
   await mitServer(werkzeugRouter(ohneZeile, gefragt), async (url) => {
     const consult = await werkzeugRuf(url, "consult");
@@ -355,7 +354,8 @@ test("H7c2b4b2-12: ein Anruf, der nur im eigenen Speicher steht und noch nicht i
     assert.equal((await werkzeugRuf(url, "lookup")).status, HTTP_OK);
   });
   assert.deepEqual(gefragt, [call.id]);
-  nurImSpeicher(ohneZeile, { streamToken: FREMDER_BINDUNGS_TOKEN });
+  const wartend = nurImSpeicher(ohneZeile, { streamToken: FREMDER_BINDUNGS_TOKEN });
+  await ohneZeile.persistCall(wartend.id);
   await mitServer(initRouter(ohneZeile), async (url) => {
     const antwort = await initRuf(url, FREMDER_BINDUNGS_TOKEN);
     assert.equal(antwort.status, HTTP_OK);
@@ -476,25 +476,6 @@ test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten mit laufendem Anruf f
   assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "mandanten-abfrage-kaputt"]]);
 });
 
-test("H7c2b4b2-18: der dritte Lookup eines Anrufs wird mit genau einer Logzeile grund=kontingent und Anruf abgelehnt", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { a, b } = await zweiInstanzen();
-  const call = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  await mitExaZaehler(async () => {
-    await mitServer(werkzeugRouter(b, []), async (urlB) => {
-      await mitServer(werkzeugRouter(a, []), async (urlA) => {
-        for (const [i, url] of [urlB, urlB, urlA].entries())
-          await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abc"[i]}` });
-      });
-    });
-  });
-  assert.deepEqual(
-    protokoll.filter((zeile) => zeile.includes("grund=kontingent")),
-    [`[el-lookup] abgelehnt grund=kontingent call=${call.id}`],
-  );
-});
-
 function initRouterMitMarke(store) {
   return makeElevenLabsInitWebhookRoutes({
     store,
@@ -563,7 +544,8 @@ test("H7c2b4b2-21: wirft Init erst nach dem Senden der Antwort, bleibt die Antwo
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile.join(" ")));
   const { a } = await zweiInstanzen();
-  nurImSpeicher(a, { streamToken: BINDUNGS_TOKEN });
+  const wartend = nurImSpeicher(a, { streamToken: BINDUNGS_TOKEN });
+  await a.persistCall(wartend.id);
   const weitergereicht = [];
   const initHandler = initRouter(a);
   const router = express.Router();

@@ -12,4 +12,6 @@ export const LOGIN_URL = `${GATEWAY_URL}/auth/login`;
 
 export const COOKIE_CONSENT_URL = `${GATEWAY_URL}/api/cookie-consent`;
 
+export const WIDERRUF_URL = `${GATEWAY_URL}/api/widerruf`;
+
 export const CANCEL_URL = `${GATEWAY_URL}/app#kuendigen`;

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { legacyLocalBypassAllowed, makeMcpAuth } from "../../src/auth.js";
-import { _resetJwksCache } from "../../src/auth.js";
+import { legacyLocalBypassAllowed, makeMcpAuth } from "../../src/kundenkonto/auth.js";
+import { _resetJwksCache } from "../../src/kundenkonto/auth.js";
 import { makeConfigOverrides } from "../helpers.js";
 import { withFetch } from "../helpers.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";

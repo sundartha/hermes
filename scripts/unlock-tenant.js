@@ -38,7 +38,7 @@ const { subscriptionId, planSlug, cancelAtPeriodEnd } = await store.tenantSubscr
 console.log(`[unlock-tenant] mode=${apply ? "APPLY" : "DRY-RUN"} tenant=${tenantId}`);
 console.log(
   `  status=${tenant.status} suspendedAt=${suspendedAt ?? "-"} ` +
-    `spiegel=${store.tenantExists(tenantId) ? "ja" : "nein"}`,
+    `spiegel=${(await store.mandantenSperren()).some((mandant) => mandant.id === tenantId) ? "ja" : "nein"}`,
 );
 console.log(
   `  abo=${subscriptionId ? "gesetzt" : "KEINE"} plan=${planSlug ?? "-"} ` +
@@ -80,7 +80,6 @@ if (!updated) {
 }
 await store.ensureTenant(tenantId);
 await store.clearSuspendedAt(tenantId);
-await store.save();
 await audit.record({
   actorSub: AUDIT_ACTOR,
   tenantId,

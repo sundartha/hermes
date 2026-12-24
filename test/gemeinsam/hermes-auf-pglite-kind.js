@@ -1,16 +1,18 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import fs from "node:fs";
 import pg from "pg";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
-import { auftraegeBedienen, UHR_AUFTRAEGE } from "./auftraege-bedienen.js";
+import { auftraegeBedienen, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
+import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
+const KOPIE_FRIST_MS = 10_000;
 
 async function rolleEinrichten(db) {
   await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -38,6 +40,18 @@ async function alsEigentuemer(db, arbeit) {
   }
 }
 
+async function kopieren({ db, pool }, kopie) {
+  const frist = AbortSignal.timeout(KOPIE_FRIST_MS);
+  for (;;) {
+    try {
+      return await inEigenerSitzung(pool, () => alsEigentuemer(db, kopie));
+    } catch (fehler) {
+      const hermesArbeitetInDerGeteiltenSitzung = POOL_GETEILT && fehler.code === SITZUNG_BELEGT;
+      if (!hermesArbeitetInDerGeteiltenSitzung || frist.aborted) throw fehler;
+    }
+  }
+}
+
 function alsDienst(db, { mandant, text, werte }) {
   return db.transaction(async (transaktion) => {
     if (mandant !== undefined) await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
@@ -50,8 +64,9 @@ function alsDienst(db, { mandant, text, werte }) {
 const beobachter = new Map();
 const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
-const stoerung = { muster: null, weise: null, haengt: null, freigeben: null };
+const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
+const zugriffe = Object.assign(new EventEmitter(), { offen: 0 });
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
   if (bereitGemeldet) melden();
@@ -63,6 +78,28 @@ function zaehlen(text, werte) {
   if (treffer.length > 0) gezaehlteAnfrageMelden();
 }
 
+function zugriffBeginnen() {
+  zugriffe.offen += 1;
+  let beendet = false;
+  return () => {
+    if (beendet) return;
+    beendet = true;
+    zugriffe.offen -= 1;
+    zugriffe.emit("geaendert");
+  };
+}
+
+const naechsteRunde = () => new Promise(setImmediate);
+const testHaeltAnfragenFest = () => stoerung.gehalten > 0;
+
+async function keineLesefristDurchUhrsprungAusloesen() {
+  await naechsteRunde();
+  while (zugriffe.offen > 0 && !testHaeltAnfragenFest()) {
+    await once(zugriffe, "geaendert");
+    await naechsteRunde();
+  }
+}
+
 function anfragenBeobachten() {
   const Unbeobachtet = pg.Pool;
   pg.Pool = class BeobachteterPool extends Unbeobachtet {
@@ -71,14 +108,25 @@ function anfragenBeobachten() {
         speicherHalt.erreicht();
         await speicherHalt.tor;
       }
-      const verbindung = await super.connect();
+      const beenden = zugriffBeginnen();
+      const verbindung = await super.connect().catch((fehler) => {
+        beenden();
+        throw fehler;
+      });
       const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
       return {
         ...verbindung,
+        release: (...werte) => {
+          verbindung.release(...werte);
+          beenden();
+        },
         query: async (text, werte) => {
           zaehlen(text, werte);
           if (stoerung.muster?.test(String(text))) {
             if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
+            stoerung.gehalten += 1;
+            zugriffe.emit("geaendert");
+            gezaehlteAnfrageMelden();
             await stoerung.haengt;
           }
           return abfrage(text, werte);
@@ -96,7 +144,7 @@ const AUFTRAEGE = Object.freeze({
   async abbild({ db, pool }, { datei }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
-    const abzug = await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.dumpDataDir("none")));
+    const abzug = await kopieren({ db, pool }, () => db.dumpDataDir("none"));
     fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
     return datei;
   },
@@ -109,9 +157,9 @@ const AUFTRAEGE = Object.freeze({
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
-    return leseBestand(await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.clone())));
+    return inEigenerSitzung(pool, () => leseBestand(db));
   },
-  ...UHR_AUFTRAEGE,
+  ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
     return kennung;
@@ -126,9 +174,12 @@ const AUFTRAEGE = Object.freeze({
     Object.assign(stoerung, { muster: new RegExp(muster), weise });
     return true;
   },
+  async anfragenGehalten() {
+    return stoerung.gehalten;
+  },
   async anfragenFreigeben() {
     stoerung.freigeben?.();
-    Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null });
+    Object.assign(stoerung, { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 });
     return true;
   },
   async speichernAnhalten() {

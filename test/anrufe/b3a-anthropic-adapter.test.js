@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anthropicErrors, createAnthropicProvider } from "../../src/llm/adapters/anthropic.ts";
-import { providerTurnMessage, toolResultsMessage } from "../../src/llm/messages.ts";
-import { LLM_TOOL_CHOICE } from "../../src/llm/tool-choice.ts";
+import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { providerTurnMessage, toolResultsMessage } from "../../src/elevenlabs/llm/messages.ts";
+import { LLM_TOOL_CHOICE } from "../../src/elevenlabs/llm/tool-choice.ts";
 
 const MODEL = "claude-haiku-4-5";
 const SNAPSHOT_MODEL = "claude-haiku-4-5-20260101";
@@ -12,7 +12,7 @@ const toolUse = (id, name, input) => ({ type: "tool_use", id, name, ...(input ? 
 
 function providerReturning(resp) {
   const seen = [];
-  const provider = createAnthropicProvider({
+  const provider = createLlmProvider({
     messagesCreate: (params) => {
       seen.push(params);
       return Promise.resolve(resp);
@@ -145,17 +145,4 @@ test("B3A-9: die Schluessel-Reihenfolge der Anfrage bleibt erhalten, auch wenn m
     "tools",
     "tool_choice",
   ]);
-});
-
-test("B3A-10: isBillingError erkennt Anthropics zwei Marken - und keinen beliebigen 400er", () => {
-  assert.equal(anthropicErrors.isBillingError({ type: "billing_error" }), true);
-  assert.equal(
-    anthropicErrors.isBillingError({
-      status: 400,
-      message: "Your credit balance is too low to access the Anthropic API",
-    }),
-    true,
-  );
-  assert.equal(anthropicErrors.isBillingError({ status: 400, message: "invalid_request" }), false);
-  assert.equal(anthropicErrors.isBillingError(null), false);
 });

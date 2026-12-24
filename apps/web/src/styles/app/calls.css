@@ -433,11 +433,13 @@
 /* Eigener Scrollbereich (Karte selbst scrollt nicht mehr, s. overflow:hidden
    oben) -- padding-right schafft Luft, damit der Scrollbalken nicht auf dem
    Blasentext liegt. */
-#call-modal-transcript-body {
-  flex: 1 1 auto;
-  min-height: 0;
+#call-modal-transcript {
   overflow-y: auto;
   padding-right: 4px;
+}
+
+#call-modal-transcript[hidden] {
+  display: none;
 }
 
 .call-modal__empty {

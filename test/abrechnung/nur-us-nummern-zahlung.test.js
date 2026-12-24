@@ -91,8 +91,8 @@ async function kundeAnlegen(tenantId, land) {
   await store.drainFlushes();
 }
 
-function nummernVon(tenantId) {
-  return store.load().numbers.filter((nummer) => nummer.tenantId === tenantId);
+async function nummernVon(tenantId) {
+  return (await store.nummernbildVon(tenantId)).numbers;
 }
 
 for (const { land } of KUNDENLAENDER) {
@@ -117,7 +117,7 @@ for (const { land } of KUNDENLAENDER) {
       const antwort = await mitStripeAbo(tenantId, () => zahlungSenden(hermes, tenantId));
 
       assert.equal(antwort.status, 200);
-      const nummern = nummernVon(tenantId);
+      const nummern = await nummernVon(tenantId);
       assert.equal(nummern.length, 1, "genau ein Nummern-Datensatz");
       assert.equal(nummern[0].country, KAUFLAND);
     });

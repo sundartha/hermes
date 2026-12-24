@@ -20,7 +20,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   calleeConfirmedTimezoneAt: "2026-03-01T08:15:38.000Z", endedAt: "2026-03-01T08:19:49.000Z",
   summary: "zusammenfassung-eindeutig-26", objectiveAchieved: "unclear",
   failureReason: "grund-eindeutig-30", billedAt: "2026-03-01T08:20:03.000Z",
-  callControlId: "steuerung-eindeutig-32", assistantId: "assistent-eindeutig-33", diagnostic: true,
+  callControlId: "steuerung-eindeutig-32", assistantId: "assistent-eindeutig-33",
   calleeIsOwner: true, callerIsOwner: false, inboxEntryAt: "2026-03-01T08:20:04.000Z",
   inboxSeenAt: "2026-03-01T08:20:05.000Z", actualCostMicroCents: 4102,
   costTruedAt: "2026-03-01T08:20:06.000Z", costTruedSource: "quelle-eindeutig-43", costTruingAttempts: 4403,
@@ -34,7 +34,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   elFallbackAt: "2026-03-01T08:20:08.000Z", elNachlaufStartedAt: "2026-03-01T08:20:09.000Z",
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
-  noSpeechStreak: 6201, lookups: 6302, consultPolledAtMs: 1760000000063,
+  noSpeechStreak: 6201, consultPolledAtMs: 1760000000063,
   recipientName: "empfaenger-eindeutig-64",
 };
 
@@ -88,15 +88,14 @@ test("Anruf-Spalten: der von createCall vergebene streamToken kommt nach Speiche
   assert.strictEqual((await store.leseCall(angelegt.id)).streamToken, vergeben);
 });
 
-test("Anruf-Spalten: diagnostic, calleeIsOwner und callerIsOwner kommen mit umgekehrten Wahrheitswerten nach Speichern und Neuladen auf ihr eigenes Feld zurueck", async () => {
+test("Anruf-Spalten: calleeIsOwner und callerIsOwner kommen mit umgekehrten Wahrheitswerten nach Speichern und Neuladen auf ihr eigenes Feld zurueck", async () => {
   const { store } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(angelegt, { diagnostic: true, calleeIsOwner: false, callerIsOwner: true });
+  Object.assign(angelegt, { calleeIsOwner: false, callerIsOwner: true });
   await store.persistCall(angelegt.id);
   await store.init();
   const geladen = await store.leseCall(angelegt.id);
 
-  assert.strictEqual(geladen.diagnostic, true);
   assert.strictEqual(geladen.calleeIsOwner, false);
   assert.strictEqual(geladen.callerIsOwner, true);
 });

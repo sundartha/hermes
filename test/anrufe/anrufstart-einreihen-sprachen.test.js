@@ -62,7 +62,6 @@ async function baueStore(protokoll) {
     anrufpauseGelesen: async () => false,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: () => {},
-    save: () => {},
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
 }
@@ -104,7 +103,6 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEI
         perTargetWindowMs: 3600000,
         perTargetCallCap: 100,
         multiTenant: false,
-        diagnosticRetentionDays: 0,
         ownerSelfCallEnabled: false,
         ownerSelfCallTenantIds: [],
         ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),

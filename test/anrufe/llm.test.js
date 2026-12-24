@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Anthropic from "@anthropic-ai/sdk";
-import { isTransient, withRetry, createLlmClient, LlmUnavailableError } from "../../src/llm.js";
+import {
+  activeLlmErrors,
+  attemptReachedProvider,
+  createLlmClient,
+  LlmUnavailableError,
+} from "../../src/elevenlabs/llm/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 function prematureClose() {
@@ -42,9 +47,7 @@ function llmConfig(overrides = {}) {
   });
 }
 
-function retryOpts({ sleep, max = 2, baseMs = 1, jitter = false, random = () => 0 } = {}) {
-  return { max, baseMs, jitter, retryable: isTransient, sleep: sleep || fakeSleep(), random };
-}
+const isTransient = (err) => activeLlmErrors().isTransient(err);
 
 test("T-CP2-1: isTransient klassifiziert Premature-close-FetchError als transient", () => {
   assert.equal(isTransient(prematureClose()), true);
@@ -66,73 +69,81 @@ test("T-CP2-4: isTransient folgt verschachtelter cause (ECONNRESET) als transien
   assert.equal(isTransient(null), false);
 });
 
-test("T-CP2-5: withRetry retriet bei transient und gibt nach Erfolg zurueck", async () => {
+function clientWith({ create, config = llmConfig(), sleep = fakeSleep() } = {}) {
+  const metricCalls = [];
+  const client = createLlmClient({
+    config,
+    sleep,
+    metrics: { llmCall: (m) => metricCalls.push(m) },
+    messagesCreate: create,
+  });
+  return { client, metricCalls };
+}
+
+test("T-CP2-5: ein voruebergehender Modellfehler wird wiederholt, der Aufrufer bekommt die Antwort", async () => {
   const sleep = fakeSleep();
   let calls = 0;
-  const fn = () => {
-    calls += 1;
-    if (calls === 1) throw prematureClose();
-    return "ok";
-  };
-  const out = await withRetry(fn, retryOpts({ sleep }), null);
-  assert.equal(out, "ok");
+  const { client } = clientWith({
+    sleep,
+    create: () => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(prematureClose()) : Promise.resolve(okResponse());
+    },
+  });
+  const turn = await client.complete({});
+  assert.equal(turn.text, "ok");
   assert.equal(calls, 2);
   assert.equal(sleep.calls.length, 1);
 });
 
-test("T-CP2-6: withRetry wirft bei nicht-transient sofort, kein sleep", async () => {
+test("T-CP2-6: ein Fehler 400 des Modells wird sofort gemeldet, ohne Pause und ohne Wiederholung", async () => {
   const sleep = fakeSleep();
   let calls = 0;
-  const fn = () => {
-    calls += 1;
-    throw apiError(400);
-  };
+  const { client } = clientWith({
+    sleep,
+    create: () => {
+      calls += 1;
+      return Promise.reject(apiError(400));
+    },
+  });
   await assert.rejects(
-    () => withRetry(fn, retryOpts({ sleep }), null),
+    () => client.complete({}),
     (e) => e.status === 400,
   );
   assert.equal(calls, 1);
   assert.equal(sleep.calls.length, 0);
 });
 
-test("T-CP2-7: withRetry haelt die Obergrenze ein (1 + max Versuche)", async () => {
+test("T-CP2-7: nach zwei Wiederholungen gilt das Modell als nicht verfuegbar, die Ursache bleibt erhalten", async () => {
   const sleep = fakeSleep();
   let calls = 0;
-  const fn = () => {
-    calls += 1;
-    throw prematureClose();
-  };
+  const { client } = clientWith({
+    sleep,
+    config: llmConfig({ llmMaxRetries: 2 }),
+    create: () => {
+      calls += 1;
+      return Promise.reject(prematureClose());
+    },
+  });
   await assert.rejects(
-    () => withRetry(fn, retryOpts({ sleep, max: 2 }), null),
-    (e) => e.message === "Premature close",
+    () => client.complete({}),
+    (e) => e.reason === "retries-exhausted" && e.ursache.message === "Premature close",
   );
   assert.equal(calls, 3);
   assert.equal(sleep.calls.length, 2);
 });
 
-test("T-CP2-8: withRetry-Jitter-Backoff ist via injiziertem random deterministisch", async () => {
+test("T-CP2-8: die Pausen vor den Wiederholungen verdoppeln sich und werden mit dem Zufallswert gestreut", async (t) => {
+  t.mock.method(Math, "random", () => 0.5);
   const sleep = fakeSleep();
-  let calls = 0;
-  const fn = () => {
-    calls += 1;
-    throw prematureClose();
-  };
-  await assert.rejects(() =>
-    withRetry(fn, retryOpts({ sleep, max: 2, baseMs: 100, jitter: true, random: () => 0.5 }), null),
-  );
+  const { client } = clientWith({
+    sleep,
+    config: llmConfig({ llmMaxRetries: 2, llmBackoffMs: 100 }),
+    create: () => Promise.reject(prematureClose()),
+  });
+  await assert.rejects(() => client.complete({}));
   assert.deepEqual(sleep.calls, [50, 100]);
 });
-
-function clientWith({ create, config = llmConfig() } = {}) {
-  const metricCalls = [];
-  const client = createLlmClient({
-    config,
-    sleep: fakeSleep(),
-    metrics: { llmCall: (m) => metricCalls.push(m) },
-    messagesCreate: create,
-  });
-  return { client, metricCalls };
-}
 
 test("T-CP2-9: Breaker oeffnet nach threshold transienten Fehlern -> Folge-Call wirft circuit-open ohne weiteren SDK-Call", async () => {
   let sdkCalls = 0;
@@ -154,6 +165,33 @@ test("T-CP2-9: Breaker oeffnet nach threshold transienten Fehlern -> Folge-Call 
   assert.equal(sdkCalls, callsAfterSaturation);
 });
 
+for (const { abstandMs, grund, anfragenBeimModell, folge } of [
+  { abstandMs: 9_999, grund: "circuit-open", anfragenBeimModell: 2, folge: "sperren das Modell" },
+  { abstandMs: 10_000, grund: "retries-exhausted", anfragenBeimModell: 3, folge: "sperren das Modell nicht" },
+]) {
+  test(`Zwei Modellfehler im Abstand von ${abstandMs} ms ${folge} (Zeitfenster 10000 ms)`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
+    let angekommen = 0;
+    const { client } = clientWith({
+      config: llmConfig({
+        llmBreakerThreshold: 2,
+        llmBreakerWindowMs: 10_000,
+        llmMaxRetries: 0,
+      }),
+      create: () => {
+        angekommen += 1;
+        return Promise.reject(prematureClose());
+      },
+    });
+    await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+    t.mock.timers.tick(abstandMs);
+    await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+
+    await assert.rejects(() => client.complete({}), { reason: grund });
+    assert.equal(angekommen, anfragenBeimModell, "Anfragen, die beim Modell ankommen");
+  });
+}
+
 test("T-CP2-10: Breaker open -> nach Cooldown half-open eine Probe -> Erfolg schliesst ihn", async () => {
   let attempt = 0;
   const config = llmConfig({ llmBreakerThreshold: 1, llmMaxRetries: 0, llmBreakerCooldownMs: 0 });
@@ -170,6 +208,33 @@ test("T-CP2-10: Breaker open -> nach Cooldown half-open eine Probe -> Erfolg sch
   assert.equal(probe.text, "ok");
   const again = await client.complete({});
   assert.equal(again.text, "ok");
+});
+
+test("Scheitert die erste Anfrage nach der Abkuehlzeit, ist das Modell sofort wieder gesperrt, auch unter der Fehlerschwelle", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
+  let angekommen = 0;
+  const { client } = clientWith({
+    config: llmConfig({
+      llmBreakerThreshold: 2,
+      llmBreakerWindowMs: 10_000,
+      llmBreakerCooldownMs: 30_000,
+      llmMaxRetries: 0,
+    }),
+    create: () => {
+      angekommen += 1;
+      return Promise.reject(prematureClose());
+    },
+  });
+  await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+  await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+  t.mock.timers.tick(29_999);
+  await assert.rejects(() => client.complete({}), { reason: "circuit-open" });
+  assert.equal(angekommen, 2, "vor Ablauf der Abkuehlzeit geht keine Anfrage hinaus");
+
+  t.mock.timers.tick(1);
+  await assert.rejects(() => client.complete({}), { reason: "retries-exhausted" });
+  await assert.rejects(() => client.complete({}), { reason: "circuit-open" });
+  assert.equal(angekommen, 3, "nach der Abkuehlzeit geht genau eine Probe hinaus");
 });
 
 test("T-CP2-11: complete mappt erschoepfte transiente Fehler auf LlmUnavailableError(retries-exhausted)", async () => {
@@ -312,4 +377,17 @@ test("T-CP2-13: Metrik-Stub wird je Outcome einmal mit der fixierten Form gerufe
   await assert.rejects(() => bad.client.complete({}));
   assert.equal(bad.metricCalls.length, 1);
   assert.equal(bad.metricCalls[0].outcome, "non-transient");
+});
+
+test("AL-P7-17: attemptReachedProvider trennt 'nie rausgegangen' von 'war auf der Leitung'", () => {
+  assert.equal(
+    attemptReachedProvider(new LlmUnavailableError("retries-exhausted")),
+    true,
+  );
+  assert.equal(
+    attemptReachedProvider(new LlmUnavailableError("circuit-open")),
+    false,
+  );
+  assert.equal(attemptReachedProvider(new Error("4xx")), false);
+  assert.equal(attemptReachedProvider(null), false);
 });

@@ -90,14 +90,14 @@ export async function neueInstanzMitKennung(t, { db, sql, attrappe, env, aenderu
   return { instanz, kennung };
 }
 
-export async function anrufAnlegen(sql, { id, besitzer, maxDauerS = 3600, laeuftSeitS = 0, rueckfrage = false }) {
+export async function anrufAnlegen(sql, { id, besitzer, maxDauerS = 3600, laeuftSeitS = 0, rueckfrage = false, mandant = MANDANT }) {
   const frage = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], status: "open", askedAt: "2026-01-01T00:00:00.000Z", answeredAt: null, answeredFacts: 0 };
   await sql.query(
     `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at, provider, max_duration_s, consults, instanz)
      VALUES ($1, $2, $3, $4, 'inbound', 'active', (now() - $6 * interval '1 second')::text,
        to_char((now() - $6 * interval '1 second') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
        'telnyx', $5, $7::jsonb, $8)`,
-    [id, MANDANT, `tok_${id}`, `CA_${id}`, maxDauerS, laeuftSeitS, JSON.stringify(rueckfrage ? [frage] : []), besitzer],
+    [id, mandant, `tok_${id}`, `CA_${id}`, maxDauerS, laeuftSeitS, JSON.stringify(rueckfrage ? [frage] : []), besitzer],
   );
 }
 

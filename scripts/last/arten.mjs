@@ -1,6 +1,27 @@
 export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
+export const GRENZ_VERSUCHE = 10;
+const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
+const KURZES_GESPRAECH_MS = 10_000;
+export const GRENZEN = Object.freeze([
+  Object.freeze({ ...JE_GRENZE, name: "gleichzeitig", szenario: "grenze_gleichzeitig", exec: "grenzeGleichzeitig", grund: "gleichzeitig_limit", stoesse: 1, gespraechMs: 60_000 }),
+  Object.freeze({ ...JE_GRENZE, name: "stunde", szenario: "grenze_stunde", exec: "grenzeStunde", grund: "stundenlimit", einstellung: "MAX_CALLS_PER_HOUR", stoesse: 1, gespraechMs: KURZES_GESPRAECH_MS }),
+  Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
+]);
+export const INSTANZEN_MINDESTENS = 2;
+export const RESTMINUTEN = Object.freeze({
+  name: "minuten",
+  szenario: "grenze_minuten",
+  exec: "grenzeMinuten",
+  kunden: 3,
+  gespraeche: 4,
+  eingehende: 2,
+  vorgespraechMs: 150_000,
+  gespraechMs: 300_000,
+});
+export const GRENZ_PLATZ_BEDARF = 60;
+export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
 export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
@@ -14,6 +35,10 @@ const NEUKUNDEN_ANZAHL = 200;
 const NEUKUNDEN_START = "5m";
 const JE_MINUTE = "1m";
 const AUSLAUF = "10m";
+const ART_GRENZEN = "grenzen";
+const GRENZ_START = "5m";
+const GRENZ_HOECHSTDAUER = "25m";
+const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
 const HOECHST_FAKTOR = 8;
@@ -22,6 +47,25 @@ const KONSTANT = Object.freeze({
   kurz: { rate: 1, duration: "2m" },
   last: { rate: 4, duration: "30m" },
   dauer: { rate: 4, duration: "120m" },
+  ausfall: { rate: 4, duration: "35m" },
+  grenzen: { rate: 4, duration: "30m" },
+});
+
+const ANRUF_PROFILE = Object.freeze({
+  ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
+  grenzen: Object.freeze({ grenzen: true }),
+});
+
+const MINUTE_MS = 60_000;
+const NEUSTART_NACH_MIN = 5;
+const UMSCHALTEN_BIS_MIN = 10;
+const DEPLOY_NACH_MIN = 15;
+const DEPLOY_UMSCHALTEN_BIS_MIN = 15;
+const WECHSEL_PLAENE = Object.freeze({
+  ausfall: Object.freeze({
+    neustart: Object.freeze({ nachMs: NEUSTART_NACH_MIN * MINUTE_MS, umschaltenBisMs: UMSCHALTEN_BIS_MIN * MINUTE_MS }),
+    deploy: Object.freeze({ nachMs: DEPLOY_NACH_MIN * MINUTE_MS, umschaltenBisMs: DEPLOY_UMSCHALTEN_BIS_MIN * MINUTE_MS }),
+  }),
 });
 
 const SPITZE_NORMAL = 4;
@@ -42,6 +86,18 @@ export function waehleArt(art) {
   const bekannt = name === ART_STRESS || name === "spitze" || Object.hasOwn(KONSTANT, name);
   if (!bekannt) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
   return name;
+}
+
+export function vorabAnrufe({ einstellung }, grenzwerte) {
+  return einstellung === undefined ? 0 : grenzwerte[einstellung] - 1;
+}
+
+export function anrufProfil(art) {
+  return ANRUF_PROFILE[art] ?? {};
+}
+
+export function wechselPlan(art) {
+  return WECHSEL_PLAENE[art];
 }
 
 function profilFuer(art, rate) {
@@ -100,12 +156,13 @@ export function kundenSzenarien(art, rate) {
   const verlauf = verlaufVon(profil);
   const web = webProfil(verlauf);
   const webStart = `${WEB_START_MIN}m`;
+  const auslauf = AUSLAUF_JE_ART[name] ?? AUSLAUF;
   const szenarien = {
     [KUNDE]: {
       ...profil,
       timeUnit: JE_MINUTE,
       ...vusFuer(hoechsteRate(verlauf.startRate, verlauf.stufen)),
-      gracefulStop: AUSLAUF,
+      gracefulStop: auslauf,
       exec: KUNDE,
     },
     [WEB]: {
@@ -114,10 +171,10 @@ export function kundenSzenarien(art, rate) {
       timeUnit: `${WEB_ZEITEINHEIT_MIN}m`,
       ...web,
       ...vusFuer(hoechsteRate(web.startRate, web.stages) / WEB_ZEITEINHEIT_MIN),
-      gracefulStop: AUSLAUF,
+      gracefulStop: auslauf,
       exec: WEB,
     },
-    web_erster: { executor: "shared-iterations", vus: 1, iterations: 1, startTime: webStart, gracefulStop: AUSLAUF, exec: WEB },
+    web_erster: { executor: "shared-iterations", vus: 1, iterations: 1, startTime: webStart, gracefulStop: auslauf, exec: WEB },
   };
   if (name === "spitze") {
     szenarien[NEUKUNDEN] = {
@@ -125,9 +182,22 @@ export function kundenSzenarien(art, rate) {
       vus: NEUKUNDEN_ANZAHL,
       iterations: 1,
       startTime: NEUKUNDEN_START,
-      gracefulStop: AUSLAUF,
+      gracefulStop: auslauf,
       exec: NEUKUNDEN,
     };
+  }
+  if (name === ART_GRENZEN) {
+    for (const { szenario, kunden, exec } of [...GRENZEN, RESTMINUTEN]) {
+      szenarien[szenario] = {
+        executor: "per-vu-iterations",
+        vus: kunden,
+        iterations: 1,
+        startTime: GRENZ_START,
+        maxDuration: GRENZ_HOECHSTDAUER,
+        gracefulStop: auslauf,
+        exec,
+      };
+    }
   }
   return szenarien;
 }

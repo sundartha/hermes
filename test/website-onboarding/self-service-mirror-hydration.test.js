@@ -10,8 +10,8 @@ import {
   makeSessions,
   makeWebAuthRoutes,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+} from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -148,10 +148,8 @@ const setupCheckout = (base, cookie, plan) =>
 const billingReturn = (base, cookie, query) =>
   request("GET", `${base}/api/self-service/billing/return?${query}`, { cookie });
 const mirrorTenant = (store) => store.load().tenants.find((t) => t.id === TENANT);
-const nummernInEinrichtung = (store, tenantId) =>
-  store
-    .load()
-    .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
+const nummernInEinrichtung = async (store, tenantId) =>
+  (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
 test("(1) frischer Signup: setup-checkout -> 200 (kein 502), Spiegel-Tenant ist suspended", async () => {
   const s = await setup();
@@ -182,16 +180,16 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
     assert.equal(ret.status, 302);
     assert.equal(ret.location, RETURN_SUB_OK);
 
-    const tenant = mirrorTenant(s.store);
-    assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert am Spiegel");
-    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
+    const gelesen = await s.store.aboGelesen(TENANT);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo in der Datenbank");
+    assert.equal(gelesen.abo.planSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
     assert.equal((await s.store.tenantSubscription(TENANT)).zustand, "aktiv", "die Rueckkehr gleicht die Kopie bei Stripe ab");
-    assert.equal(tenant.stripePaymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
-    assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal(gelesen.stripe.paymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal(
-      nummernInEinrichtung(s.store, TENANT).length,
+      (await nummernInEinrichtung(s.store, TENANT)).length,
       1,
       "genau eine Dry-Run-Nummer (Provisioning ueberlebte den Mirror-Status-Sync)",
     );

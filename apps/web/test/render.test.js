@@ -320,7 +320,7 @@ function makeModalTargets() {
   };
 }
 
-test("fillCallModal: Richtung, Anrufer-Zeile (CONTACT-Label + Name + Meta + Status) und Transkript", () => {
+test("fillCallModal: Richtung, Anrufer-Zeile (CONTACT-Label + Name + Meta + Status), Transkript nur waehrend des Anrufs", () => {
   const targets = makeModalTargets();
   const call = {
     direction: "inbound",
@@ -344,6 +344,10 @@ test("fillCallModal: Richtung, Anrufer-Zeile (CONTACT-Label + Name + Meta + Stat
   assert.ok(pill);
   assert.equal(pill.textContent, "ENDED");
 
+  assert.equal(targets.transcriptEl.hidden, true, "#8555: ein beendeter Anruf hat keinen Abschnitt Gespraechsverlauf");
+  assert.equal(targets.transcriptEl.find("chat-log"), undefined);
+
+  fillCallModal(fakeDocument, targets, { ...call, status: "active", endedAt: undefined });
   const log = targets.transcriptEl.find("chat-log");
   assert.equal(log.children.length, 2);
   assert.ok(log.children[0].hasClass("chat-bubble--agent"));
@@ -368,12 +372,11 @@ test("fillCallModal: Summary-Box nur sichtbar+befuellt, wenn eine Summary existi
   assert.equal(withoutSummary.directionEl.textContent, "Outgoing");
 });
 
-test("fillCallModal: Anruf ohne Transkript zeigt eine ruhige Leerzustand-Zeile, kein leeres <ul>", () => {
+test("fillCallModal: beendeter Anruf ohne Transkript zeigt weder Leerzustand-Zeile noch leeres <ul>, der Abschnitt ist verborgen", () => {
   const targets = makeModalTargets();
   fillCallModal(fakeDocument, targets, { direction: "inbound", status: "completed" });
-  const empty = targets.transcriptEl.find("call-modal__empty");
-  assert.ok(empty, "Leerzustand-Element fehlt");
-  assert.equal(empty.textContent, "No conversation transcript is stored for this call.");
+  assert.equal(targets.transcriptEl.hidden, true);
+  assert.equal(targets.transcriptEl.find("call-modal__empty"), undefined);
   assert.ok(!targets.transcriptEl.find("chat-log"), "chat-log sollte bei leerem Transkript nicht gebaut werden");
 });
 
@@ -401,7 +404,7 @@ test('Tenant-Strings mit </>/" und <script> landen ausschliesslich als textConte
   fillCallModal(fakeDocument, targets, {
     direction: "inbound",
     from: attack,
-    status: "completed",
+    status: "active",
     summary: attack,
     transcript: [{ role: "caller", text: attack }],
   });
@@ -477,7 +480,7 @@ test("DE-Modus: callTimeLabel zeigt 'Heute' + deutsches Monatskuerzel, weiterhin
   });
 });
 
-test("DE-Modus: leere Anrufliste/Transkript und Kontakt-/Zusammenfassungs-Labels sind deutsch", () => {
+test("DE-Modus: leere Anrufliste und Kontakt-/Zusammenfassungs-Labels sind deutsch", () => {
   withLang("de", () => {
     const rows = callRows(fakeDocument, {});
     assert.equal(textOf(rows), "Noch keine Anrufe — verbinde deinen ersten Agenten!");
@@ -487,12 +490,6 @@ test("DE-Modus: leere Anrufliste/Transkript und Kontakt-/Zusammenfassungs-Labels
     assert.ok(targets.contactEl.allText().includes("KONTAKT"));
     assert.ok(targets.summaryEl.allText().includes("Zusammenfassung"));
 
-    const empty = makeModalTargets();
-    fillCallModal(fakeDocument, empty, { direction: "inbound", status: "completed" });
-    assert.equal(
-      empty.transcriptEl.find("call-modal__empty").textContent,
-      "Für diesen Anruf ist kein Gesprächsverlauf gespeichert.",
-    );
   });
 });
 

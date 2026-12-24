@@ -1,7 +1,8 @@
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
+import { fehlerText } from "../utils/fehler-text.ts";
 import * as store from "../store.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "../store.js";
+import { aiCostCents, buchungVerloren, inputTokensOf, tokenCostMicroCents } from "../store.js";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
   return store.recordUsageEventOhneVormerkung({
@@ -24,14 +25,55 @@ function billedTokens(usage) {
   };
 }
 
-export async function bookTokenUsage({ tenantId, callId, usage }) {
-  const tokens = billedTokens(usage);
-  await store.trackUsage(tenantId, tokens, konfiguration().llm);
-  await meterAiTokens({ tenantId, callId, tokens });
+async function ohneAbbruch(verlust, buchung) {
+  try {
+    return await buchung();
+  } catch (fehler) {
+    buchungVerloren(verlust, fehler);
+    return false;
+  }
 }
 
-export function bookEstimatedTokenUsage({ tenantId, usage }) {
-  return store.trackUsage(tenantId, billedTokens(usage), konfiguration().llm);
+async function ereignisBuchen({ tenantId, callId, tokens }) {
+  try {
+    await meterAiTokens({ tenantId, callId, tokens });
+  } catch (fehler) {
+    const menge = inputTokensOf(tokens) + tokens.outputTokens;
+    const cents = aiCostCents(tokens, konfiguration().llm);
+    console.error(
+      "[billing] ki-token-ereignis verloren:",
+      `mandant=${tenantId} anruf=${String(callId)} menge=${String(menge)} cost_cents=${String(cents)}`,
+      fehlerText(fehler),
+    );
+  }
+}
+
+function tokenBuchen({ tenantId, callId = null, tokens }) {
+  const cfg = konfiguration().llm;
+  return ohneAbbruch(
+    { tenantId, callId, kante: "trackUsage", betrag: tokenCostMicroCents(tokens, cfg) },
+    () => store.trackUsage(tenantId, tokens, cfg),
+  );
+}
+
+export async function bookTokenUsage({ tenantId, callId, usage }) {
+  try {
+    const tokens = billedTokens(usage);
+    await tokenBuchen({ tenantId, callId, tokens });
+    await ereignisBuchen({ tenantId, callId, tokens });
+  } catch (fehler) {
+    console.error("[nutzung] token-buchung abgebrochen", `mandant=${tenantId}`, fehlerText(fehler));
+  }
+}
+
+export async function bookEstimatedTokenUsage({ tenantId, usage }) {
+  return tokenBuchen({ tenantId, tokens: billedTokens(usage) });
+}
+
+function gebuehrBuchen({ tenantId, callId = null, cents }) {
+  return ohneAbbruch({ tenantId, callId, kante: "addResearchFeeCostCents", betrag: cents }, () =>
+    store.addResearchFeeCostCents(tenantId, cents),
+  );
 }
 
 const ESTIMATE_CHARS_PER_TOKEN = 3;
@@ -47,11 +89,11 @@ export function estimatedAbortUsage({ promptChars, maxTokens, billingModelId }) 
   };
 }
 
-export function bookResearchSearchFee({ tenantId, searches }) {
+export function bookResearchSearchFee({ tenantId, callId, searches }) {
   if (!searches) return Promise.resolve(false);
-  return store.addResearchFeeCostCents(tenantId, searches * konfiguration().research.researchSearchFeeCents);
+  return gebuehrBuchen({ tenantId, callId, cents: searches * konfiguration().research.researchSearchFeeCents });
 }
 
-export function bookLookupSearchFee({ tenantId }) {
-  return store.addResearchFeeCostCents(tenantId, konfiguration().research.lookupSearchFeeCents);
+export function bookLookupSearchFee({ tenantId, callId }) {
+  return gebuehrBuchen({ tenantId, callId, cents: konfiguration().research.lookupSearchFeeCents });
 }

@@ -1,50 +1,27 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   seedState,
   seedCall,
   postTelnyxIncoming,
 } from "../helpers.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { signValue, makeWebAuthRoutes } from "../../src/web-auth.js";
+import { signValue, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { gateRejectionTextsAufPglite, mcpErrorTexts } from "../gemeinsam/ausgelieferte-ablehnungen.js";
 
 const TENANT_EN = "t_e2e06_en";
 
-let systemPrompt, toolDefs;
-before(async () => {
-  const seed = seedState({
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
-      { id: TENANT_EN, status: "active", ownerName: "Bob Example" },
-    ],
-    numbers: [
-      { id: "num_en", e164: "+12025550188", tenantId: TENANT_EN, provider: "telnyx", status: "active", providerNumberId: null },
-    ],
-  });
-  const { speicher, db } = await oeffneFassadeAufPglite();
-  await saeeBestand(db, seed);
-  await speicher.zustandNachladen();
-  await import("../../src/config.ts");
-  ({ systemPrompt, toolDefs } = await import("../../src/claude.js"));
-});
-
 function leaksOf(label, text, leaks) {
   if (GERMAN_STOPWORDS.test(text)) leaks.push(label);
 }
 
-test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-Tenant (ex E2E-06)", async () => {
+test("Sprachreinheit: germanLeakCount ueber sechs Kanaele ist 0 fuer einen EN-Tenant (ex E2E-06)", async () => {
   const leaks = [];
-  const callEn = seedCall({ tenantId: TENANT_EN, language: "en", direction: "outbound", goal: "Termin verschieben" });
-
-  leaksOf("systemPrompt", await systemPrompt(callEn), leaks);
-  leaksOf("toolDefs", JSON.stringify(toolDefs("en")), leaks);
 
   const srv = await starteHermesAufPglite({
     seed: seedState({
@@ -70,7 +47,6 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
     store: {
       withStoreLock: (fn) => fn(),
       releaseOutboundReserve: async () => {},
-      save: () => {},
       addNotification: (title, body) => notify.push(`${title} ${body}`),
       purgeTranscript: () => {},
       tenantContext: () => ({ settings: { agentName: "Hermes" } }),
@@ -124,7 +100,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
     await new Promise((r) => server.close(r));
   }
 
-  const TOTAL_CHECKED_LABELS = 9;
+  const TOTAL_CHECKED_LABELS = 6;
   assert.deepEqual(
     leaks,
     [],

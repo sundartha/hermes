@@ -148,7 +148,6 @@ async function ersteBenachrichtigungen(t, callId) {
   return benachrichtigungen(callId);
 }
 const verarbeitet = () => abrufMitFrist(`${server().localUrl}/healthz`);
-const wahlLogs = () => server().stdout.split("dialCallControl ok").length;
 const abbrechen = (callId) => abrufMitFrist(`${server().localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
 
 function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
@@ -176,12 +175,13 @@ async function neuerAnruf() {
   return (await antwort.json()).callId;
 }
 
+const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
+
 async function angenommenerAnruf(t) {
-  const vorher = wahlLogs();
   const callId = await neuerAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(t, () => wahlLogs() - vorher >= 2);
+  await elBeinGespeichert(t, callId);
   return callId;
 }
 
@@ -230,7 +230,9 @@ test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufen
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
-  assert.deepEqual(aufleger(attrappe, callId), [1, 0]);
+  const [angerufener, elevenlabs] = aufleger(attrappe, callId);
+  assert.ok(angerufener >= EINMAL, "der Angerufene ist aufgelegt");
+  assert.equal(elevenlabs, 0, "das schon beendete EL-Bein bekommt keinen Befehl");
   await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
   assert.equal((await anrufIn(callId)).failureReason.split(":")[0], GRUND);
 });

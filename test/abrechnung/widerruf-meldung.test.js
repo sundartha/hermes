@@ -162,6 +162,17 @@ for (const { fall, email } of NICHT_EINDEUTIG) {
   });
 }
 
+test("Unsere Mail über einen Widerruf nennt als ersten Schritt, nach einer Mail „rückgängig gemacht“ zu sehen, danach die übrigen Schritte", ZEITGRENZE, async (t) => {
+  const email = "schritte@kunde.example";
+  assert.equal((await widerrufe(hermes.srv, erklaerung(email))).status, HTTP_OK);
+
+  const { text } = await meldungZu(t, email);
+  const schritte = text.slice(text.indexOf("Zu tun:")).split("\n").filter((zeile) => /^\d+\. /.test(zeile));
+  const erwartet = [/^1\. .*rückgängig gemacht/, /^2\. .*Angaben zum Konto/, /^3\. .*rechtzeitig/, /^4\. .*Abo in Stripe/, /^5\. .*erstatten/];
+  assert.equal(schritte.length, erwartet.length, `Schritte unter „Zu tun“:\n${text}`);
+  for (const [stelle, schritt] of erwartet.entries()) assert.match(schritte[stelle], schritt);
+});
+
 const FRISTEN = [
   { fall: "über den Jahreswechsel", eingang: EINGANG_ISO, erstattenBis: "06.01.2027" },
   { fall: "kurz vor Mitternacht, Beginn der Sommerzeit in der Frist", eingang: "2026-03-20T22:30:00Z", erstattenBis: "03.04.2026" },

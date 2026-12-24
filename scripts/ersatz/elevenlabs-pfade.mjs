@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, findeInRouten, jsonVon, weg } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_EINTRAEGE, HOECHSTENS_KUNDEN, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, findeInRouten, jsonVon, weg } from "./hilfe.mjs";
 
 const NUMMERN_VORLAGE = "/v1/convai/phone-numbers";
 const NUMMER_VORLAGE = "/v1/convai/phone-numbers/{phone_number_id}";
@@ -57,7 +57,7 @@ export function erzeugeConvaiPfade() {
   };
   const nummerLoeschen = ({ antwort, treffer }) => (nummern.delete(treffer[1]) ? ok(antwort, {}) : unbekannt(antwort));
   const nummerAnlegen = ({ antwort, koerper }) => {
-    if (nummern.size >= HOECHSTENS_EINTRAEGE) return voll(antwort);
+    if (nummern.size >= HOECHSTENS_KUNDEN) return voll(antwort);
     const kennung = `phnum_${randomUUID()}`;
     nummern.set(kennung, uebernehme({ ...NUMMER_STANDARD }, { ...koerper, phone_number_id: kennung }));
     return ok(antwort, { phone_number_id: kennung });

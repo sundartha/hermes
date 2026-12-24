@@ -1,0 +1,212 @@
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { Window } from "happy-dom";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { buildSite, removeBuild } from "./gebaute-seite.js";
+
+const ORIGIN = "http://sundartha.test";
+const ENDPOINT = "/api/widerruf";
+const LANG_STORAGE_NAME = "hermes.lang.v2";
+const DEADLINE_MS = 10_000;
+const POLL_MS = 10;
+const HELD_FROM_MS = 1_000;
+const HTTP_OK = 200;
+const HTTP_NO_CONTENT = 204;
+const HTTP_UNAUTHORIZED = 401;
+const TEXT_NODE = 3;
+
+export function json(status, body) {
+  return (res) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+}
+
+export function html(status, body) {
+  return (res) => {
+    res.writeHead(status, { "Content-Type": "text/html" });
+    res.end(body);
+  };
+}
+
+export function hangUp(res) {
+  res.destroy();
+}
+
+export function neverAnswer() {}
+
+export function stallInBody(res) {
+  res.writeHead(HTTP_OK, { "Content-Type": "application/json" });
+  res.write('{"receivedAt":');
+}
+
+async function bodyOf(req) {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  return body;
+}
+
+function letThroughPreflightHappyDomAlwaysSends(req, res, preflightHeaders) {
+  const asked = req.headers["access-control-request-headers"] ?? "";
+  preflightHeaders.push(...asked.split(",").filter(Boolean));
+  res.writeHead(HTTP_NO_CONTENT);
+  res.end();
+}
+
+async function startGateway() {
+  const requests = [];
+  const preflightHeaders = [];
+  const gateway = { requests, preflightHeaders, answer: neverAnswer };
+  const server = createServer(async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", ORIGIN);
+    if (req.method === "OPTIONS") {
+      letThroughPreflightHappyDomAlwaysSends(req, res, preflightHeaders);
+      return;
+    }
+    const body = await bodyOf(req);
+    requests.push({ method: req.method, path: req.url, type: req.headers["content-type"] ?? "", body });
+    if (req.method === "POST") gateway.answer(res);
+    else json(HTTP_UNAUTHORIZED, { error: "unauthorized" })(res);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  gateway.url = `http://127.0.0.1:${server.address().port}`;
+  gateway.close = () => {
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    return closed;
+  };
+  return gateway;
+}
+
+export async function startSite(prefix) {
+  const gateway = await startGateway();
+  try {
+    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: gateway.url };
+    const { workDir, distDir } = buildSite(prefix, "dist", { env });
+    const close = async () => {
+      removeBuild(workDir);
+      await gateway.close();
+    };
+    return { distDir, gateway, close };
+  } catch (error) {
+    await gateway.close();
+    throw error;
+  }
+}
+
+function holdTimersFromOneSecond(window) {
+  const realSet = window.setTimeout.bind(window);
+  const realClear = window.clearTimeout.bind(window);
+  const held = new Map();
+  let now = 0;
+  let count = 0;
+  const setTimeout = (callback, delay = 0, ...args) => {
+    if (delay < HELD_FROM_MS) return realSet(callback, delay, ...args);
+    count += 1;
+    const id = `held-${count}`;
+    held.set(id, { due: now + delay, run: () => callback(...args) });
+    return id;
+  };
+  const clearTimeout = (id) => {
+    if (!held.delete(id)) realClear(id);
+  };
+  Object.assign(window, { setTimeout, clearTimeout });
+  return (ms) => {
+    now += ms;
+    for (const [id, timer] of [...held]) {
+      if (timer.due > now) continue;
+      held.delete(id);
+      timer.run();
+    }
+  };
+}
+
+export function isShown(window, element) {
+  for (let node = element; node; node = node.parentElement) {
+    const style = window.getComputedStyle(node);
+    if (node.hidden || style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
+
+function shownText(window, node) {
+  if (node.nodeType === TEXT_NODE) return node.data;
+  if (!node.matches || node.matches("script, style, noscript, template") || !isShown(window, node)) return "";
+  return [...node.childNodes].map((child) => shownText(window, child)).join("");
+}
+
+export function textOf(window, element) {
+  return shownText(window, element).replace(/\s+/g, " ").trim();
+}
+
+export async function until(what, ready) {
+  const end = Date.now() + DEADLINE_MS;
+  while (!ready()) {
+    if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht eingetreten: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
+export async function openPage(site, path, { lang = "de", browserLanguage = "en-US", scripts = true } = {}) {
+  const file = join(site.distDir, path, "index.html");
+  if (!existsSync(file)) throw new Error(`Die Website hat keine Seite ${path}`);
+  const window = new Window({
+    url: `${ORIGIN}${path}`,
+    settings: {
+      enableJavaScriptEvaluation: scripts,
+      disableJavaScriptFileLoading: !scripts,
+      handleDisabledFileLoadingAsSuccess: true,
+      suppressInsecureJavaScriptEnvironmentWarning: true,
+      navigation: {
+        disableMainFrameNavigation: true,
+        disableChildFrameNavigation: true,
+        disableChildPageNavigation: true,
+      },
+      fetch: { virtualServers: [{ url: `${ORIGIN}/`, directory: site.distDir }] },
+    },
+  });
+  window.navigator.sendBeacon = () => true;
+  Object.defineProperty(window.navigator, "language", { value: browserLanguage });
+  if (lang) window.localStorage.setItem(LANG_STORAGE_NAME, lang);
+  const advance = holdTimersFromOneSecond(window);
+  window.document.write(readFileSync(file, "utf8"));
+  await window.happyDOM.waitUntilComplete();
+  await until("Stile der Seite geladen", () => window.document.styleSheets.length > 0);
+  return { window, document: window.document, main: window.document.querySelector("main"), advance };
+}
+
+export function visibleForm({ window, main }) {
+  const form = main.querySelector("form");
+  return form && isShown(window, form) ? form : null;
+}
+
+export function fieldsOf(page) {
+  const fields = [...page.main.querySelectorAll("input, textarea, select")];
+  return fields.filter((field) => !["hidden", "submit"].includes(field.type) && isShown(page.window, field));
+}
+
+export function valuesOf(page) {
+  return Object.fromEntries(fieldsOf(page).map((field) => [field.name, field.value]));
+}
+
+export function sendButton(page) {
+  return visibleForm(page)?.querySelector('button:not([type="button"])') ?? null;
+}
+
+export function isLocked(button) {
+  return button.disabled || button.getAttribute("aria-disabled") === "true";
+}
+
+export function fill(page, input) {
+  for (const [name, value] of Object.entries(input)) {
+    const field = fieldsOf(page).find((candidate) => candidate.name === name);
+    if (!field) throw new Error(`Feld ${name} fehlt`);
+    field.value = value;
+    field.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+  }
+}
+
+export function sentTo({ gateway }) {
+  return gateway.requests.filter(({ path }) => path === ENDPOINT);
+}

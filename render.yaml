@@ -1,11 +1,12 @@
 services:
   - type: web
-    name: vodafone-agent
+    name: Hermes
     region: frankfurt
     runtime: node
-    plan: starter
+    plan: 0.5c-512mb
     buildCommand: npm install && npm --prefix apps/web ci && PUBLIC_GATEWAY_URL=https://app.sundartha.com npm --prefix apps/web run build
-    startCommand: npm start
+    preDeployCommand: npm run elevenlabs:push
+    startCommand: npm run start
     healthCheckPath: /healthz
     autoDeploy: false
     buildFilter:
@@ -18,295 +19,175 @@ services:
         - "tools/**"
         - ".github/**"
     envVars:
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ALLOWED_COUNTRY_CODES
+        value: "*"
       - key: ANTHROPIC_API_KEY
         sync: false
-      - key: DEEPSEEK_API_KEY
-        sync: false
-      - key: TELNYX_API_KEY
-        sync: false
-      - key: TELNYX_PUBLIC_KEY
-        sync: false
-      - key: TELNYX_API_BASE
-        value: "https://api.telnyx.com"
-      - key: TELNYX_CONNECTION_ID
-        sync: false
-      - key: TELNYX_CALL_CONTROL_APP_ID
-        value: ""
-      - key: TELNYX_ACCOUNT_SID
-        sync: false
-      - key: TELNYX_PLAETZE
-        sync: false
-      - key: TELNYX_PLAETZE_RESERVE
-        sync: false
-      - key: ELEVENLABS_PLAY_TTS_ENABLED
-        value: "false"
-      - key: ELEVENLABS_API_KEY
-        sync: false
-      - key: ELEVENLABS_VOICE_ID
-        sync: false
-      - key: ELEVENLABS_MODEL
-        value: "eleven_v4_turbo"
-      - key: ELEVENLABS_API_BASE
-        value: "https://api.elevenlabs.io"
-      - key: ELEVENLABS_OUTPUT_FORMAT
-        value: "mp3_44100_128"
-      - key: ELEVENLABS_SYNTH_TIMEOUT_MS
-        value: "2000"
-      - key: ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS
-        value: "10000"
-      - key: ELEVENLABS_TTS_TOKEN_TTL_MS
-        value: "60000"
-      - key: ELEVENLABS_TENANT_TOKEN_REQUIRED
-        value: "false"
-      - key: ELEVENLABS_AGENT_ID
-        sync: false
-      - key: ELEVENLABS_AGENT_PHONE_NUMBER_ID
-        sync: false
-      - key: ELEVENLABS_RESULT_POLL_MS
-        value: "5000"
-      - key: ELEVENLABS_ENVIRONMENT
-        value: "production"
-      - key: ELEVENLABS_INBOUND_SIP_USER
-        sync: false
-      - key: ELEVENLABS_INBOUND_SIP_PASSWORD
-        sync: false
-      - key: ELEVENLABS_INIT_WEBHOOK_TOKEN
-        sync: false
-      - key: ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED
+      - key: ASSISTANT_CONTEXT_ENABLED
         value: "true"
+      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/konfiguration/betterstack-alarm.ts
+      - key: BETTERSTACK_ALERT_URL
+        sync: false
       - key: BOOTSTRAP_E164
         sync: false
       - key: BOOTSTRAP_PROVIDER
         value: "telnyx"
-      - key: OUTBOUND_FROZEN
-        value: "false"
-      - key: ALLOWED_NUMBERS
-        sync: false
-      - key: ALLOWED_COUNTRY_CODES
-        value: "+49,+33,+44"
-      - key: MAX_CALLS_PER_HOUR
-        value: "6"
-      - key: PER_TARGET_CALL_CAP
-        value: "3"
-      - key: PER_TARGET_WINDOW_MS
-        value: "86400000"
-      - key: MAX_NUMBERS
-        value: "5"
-      - key: MAX_NUMBERS_PER_TENANT
-        value: "1"
-      - key: PROVISIONING_ENABLED
-        value: "false"
-      - key: PROVISIONING_COUNTRY
-        value: "DE"
-      - key: PROVISIONING_REDRIVE_MAX_AGE_MS
-        value: "0"
-      - key: NUMMERN_OHNE_KONTO_LOESCHEN
-        value: "false"
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_API_BASE
-        value: "https://api.stripe.com"
-      - key: PAYMENT_CURRENCY
-        value: "eur"
-      - key: PROVIDER_CURRENCY
-        value: "USD"
-      - key: PROVIDER_TO_BUCKET_RATE_MICRO
-        value: "920000"
-      - key: COST_TRUING_SWEEP_INTERVAL_MS
-        value: "3600000"
-      - key: MINUTEN_STARTER
-        value: "30"
-      - key: MINUTEN_PRO
-        value: "120"
-      - key: STRIPE_STARTER_PRICE_ID
-        sync: false
-      - key: STRIPE_BUSINESS_PRICE_ID
-        sync: false
-      - key: STRIPE_NUMBER_SETUP_PRICE_ID
-        sync: false
-      - key: PRICE_DRIFT_MIN_INTERVAL_MS
-        value: "86400000"
-      - key: PRICE_DRIFT_UNKNOWN_ESCALATE_AFTER
-        value: "3"
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STRIPE_CUSTOMER_RETRY_DELAY_MS
-        value: "2000"
-      - key: DASHBOARD_PASSWORD
-        sync: false
-      - key: MCP_AUTH
-        sync: false
-      - key: MCP_AUTH_TOKEN
-        generateValue: true
-      - key: OAUTH_ISSUER_URL
-        sync: false
-      - key: OWNER_IDP_SUBJECT
-        sync: false
-      - key: OPENAI_APPS_CHALLENGE_TOKEN
+      - key: BREVO_API_KEY
         sync: false
       - key: CLAUDE_MODEL
-        value: claude-haiku-4-5
-      - key: LLM_PROVIDER
-        value: anthropic
-      - key: LLM_PROVIDER_FALLBACK
-        value: ""
-      - key: PRECALL_BRIEFING_ENABLED
-        value: "false"
-      - key: PRECALL_BRIEFING_MODEL
-        value: claude-sonnet-5
-      - key: PRECALL_BRIEFING_TIMEOUT_MS
-        value: "3000"
-      - key: CALL_SUMMARY_TIMEOUT_MS
-        value: "20000"
-      - key: RESEARCH_ENABLED
-        value: "false"
-      - key: RESEARCH_SEARCH_FEE_CENTS
-        value: "1"
-      - key: LOOKUP_SEARCH_FEE_CENTS
-        value: "1"
-      - key: EXA_API_KEY
-        sync: false
+        value: "deepseek-v4-pro"
       - key: CONSULT_ENABLED
-        value: "false"
-      - key: IN_CALL_CONSULT_ENABLED
-        value: "false"
-      - key: CONSULT_WAIT_MS
-        value: "4000"
-      - key: CONSULT_OPEN_MS
-        value: "47000"
-      - key: EL_CONSULT_DELIVERY_MS
-        value: "5000"
+        value: "true"
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: ELEVENLABS_AGENT_ID
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED
+        value: "true"
+      - key: ELEVENLABS_INBOUND_SIP_PASSWORD
+        sync: false
+      - key: ELEVENLABS_INBOUND_SIP_USER
+        sync: false
+      - key: ELEVENLABS_INIT_WEBHOOK_TOKEN
+        sync: false
+      - key: ELEVENLABS_MODEL
+        value: "eleven_v3_conversational"
+      - key: ELEVENLABS_PLAY_TTS_ENABLED
+        value: "true"
+      - key: ELEVENLABS_SYNTH_TIMEOUT_MS
+        value: "2000"
+      - key: ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS
+        value: "10000"
+      - key: ELEVENLABS_TENANT_TOKEN_REQUIRED
+        value: "true"
+      - key: ELEVENLABS_TOOL_TOKEN
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
       - key: EL_CONSULT_ACK_MS
         value: "5000"
       - key: EL_CONSULT_ANSWER_MS
         value: "30000"
-      - key: THINKING_SIGNAL_ENABLED
-        value: "false"
-      - key: OWNER_SELF_CALL_ENABLED
+      - key: EL_CONSULT_DELIVERY_MS
+        value: "5000"
+      - key: EVIDENCE_RETENTION_DAYS
+        value: "7"
+      - key: EXA_API_KEY
         sync: false
-      - key: OWNER_SELF_CALL_TENANT_IDS
+      - key: HERMES_DEPLOY_TOKEN
         sync: false
       - key: INBOUND_OWNER_GREETING_ENABLED
         sync: false
       - key: INBOUND_OWNER_GREETING_TENANT_IDS
         sync: false
-      - key: PLATFORM_ALERT_SMS_TO
+      - key: IN_CALL_CONSULT_ENABLED
+        value: "true"
+      - key: LLM_PROVIDER
+        value: "deepseek"
+      - key: MAIL_FROM
         sync: false
-      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/konfiguration/betterstack-alarm.ts
-      - key: BETTERSTACK_ALERT_URL
+      - key: MAX_NUMBERS
+        value: "999999999"
+      - key: MCP_AUTH
         sync: false
-      - key: METRIKEN_OTLP_URL
+      - key: MCP_AUTH_TOKEN
         sync: false
+      - key: MCP_UI_ENABLED
+        value: "true"
+      - key: METRICS_ENABLED
+        value: "true"
       - key: METRIKEN_OTLP_BENUTZER
         sync: false
       - key: METRIKEN_OTLP_TOKEN
         sync: false
-      - key: OUTAGE_ALERT_WINDOW_MS
-        value: "3600000"
-      - key: OUTAGE_ALERT_MIN_FAILURES
-        value: "3"
-      - key: OUTAGE_ALERT_MIN_ATTEMPTS
-        value: "20"
-      - key: OUTAGE_ALERT_FAIL_SHARE_PERCENT
-        value: "20"
-      - key: OUTAGE_ALERT_DEBOUNCE_MS
-        value: "21600000"
-      - key: OUTAGE_ALERT_RETRY_MS
-        value: "900000"
-      - key: OUTAGE_ALERT_SELF_TEST_INTERVAL_MS
-        value: "2592000000"
-      - key: INBOUND_OUTAGE_ALERT_WINDOW_MS
-        value: "21600000"
-      - key: INBOUND_OUTAGE_ALERT_MIN_FAILURES
-        value: "2"
-      - key: INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS
-        value: "20"
-      - key: INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT
-        value: "10"
-      - key: PLATFORM_HOLD_ESCALATION_MAX_AGE_MS
-        value: "86400000"
-      - key: PLATFORM_ALERT_MAIL_TO
+      - key: METRIKEN_OTLP_URL
         sync: false
-      - key: TTS_CHARACTER_QUOTA
-        value: "39981"
-      - key: TTS_CHARACTER_QUOTA_WARN_PERCENT
-        value: "75"
-      - key: TTS_QUOTA_CYCLE_ANCHOR_DAY
-        value: "3"
-      - key: PLATFORM_FIXED_COST_CENTS_PER_MONTH
-        value: "600"
-      - key: NUMBER_MONTHLY_COST_CENTS
-        value: "92"
-      - key: LLM_REQUEST_TIMEOUT_MS
-        value: "3500"
-      - key: LLM_MAX_RETRIES
-        value: "2"
-      - key: LLM_BACKOFF_MS
-        value: "250"
-      - key: LLM_BREAKER_THRESHOLD
-        value: "5"
-      - key: LLM_BREAKER_WINDOW_MS
-        value: "10000"
-      - key: LLM_BREAKER_COOLDOWN_MS
-        value: "30000"
-      - key: LLM_BILLING_LATCH_COOLDOWN_MS
-        value: "900000"
-      - key: METRICS_ENABLED
-        value: "true"
-      - key: LOG_REQUEST_ID
-        value: "true"
-      - key: SHUTDOWN_DRAIN_TIMEOUT_MS
-        value: "25000"
-      - key: FAKE_ORIGINATE
-        value: "false"
-      - key: RATE_LIMIT_PER_MIN
+      - key: MINUTEN_PRO
         value: "120"
-      - key: SERVER_INSTANCES
-        value: "1"
-      - key: CSRF_ENFORCE
-        value: "true"
-      - key: RETENTION_DAYS
+      - key: MINUTEN_STARTER
         value: "30"
-      - key: DIAGNOSTIC_RETENTION_DAYS
-        value: "0"
-      - key: EVIDENCE_RETENTION_DAYS
-        value: "0"
-      - key: DATABASE_URL
+      - key: MULTI_TENANT
+        value: "true"
+      - key: OAUTH_AUDIENCE
         sync: false
-      - key: KENNZAHLEN_DATABASE_URL
-        sync: false
-      - key: SESSION_SECRET
+      - key: OAUTH_ISSUER_URL
         sync: false
       - key: OIDC_CLIENT_ID
         sync: false
       - key: OIDC_CLIENT_SECRET
         sync: false
-      - key: WEBHOOK_ZUSTELLUNG_SECRET
+      - key: OWNER_SELF_CALL_ENABLED
         sync: false
-      - key: HERMES_DEPLOY_TOKEN
+      - key: OWNER_SELF_CALL_TENANT_IDS
         sync: false
-      - key: HERMES_STATUS_TOKEN
-        sync: false
-      - key: HERMES_PROBE_TOKEN
-        sync: false
-      - key: WORKOS_API_BASE
-        value: https://api.workos.com
-      - key: ADMIN_EMAILS
-        sync: false
-      - key: LOGIN_RATE_LIMIT_PER_MIN
+      - key: PAYMENT_CURRENCY
+        value: "eur"
+      - key: PER_TARGET_CALL_CAP
         value: "10"
-      - key: SESSION_TTL_SECONDS
-        value: "3600"
-      - key: LOGIN_COOKIE_TTL_SECONDS
-        value: "1800"
-      - key: MULTI_TENANT
+      - key: PLATFORM_ALERT_MAIL_TO
+        sync: false
+      - key: PLATFORM_ALERT_SMS_TO
+        sync: false
+      - key: PRECALL_BRIEFING_ENABLED
+        value: "true"
+      - key: PRECALL_BRIEFING_MODEL
+        value: "deepseek-v4-pro"
+      - key: PROVIDER_TO_BUCKET_RATE_MICRO
+        value: "920000"
+      - key: PROVISIONING_COUNTRY
+        value: "DE"
+      - key: PROVISIONING_ENABLED
+        value: "true"
+      - key: PUBLIC_URL
+        value: "https://app.sundartha.com"
+      - key: RESEARCH_ENABLED
         value: "false"
       - key: SELF_SERVICE_ENABLED
-        value: "false"
+        value: "true"
+      - key: SESSION_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: STRIPE_BUSINESS_PRICE_ID
+        sync: false
+      - key: STRIPE_NUMBER_SETUP_PRICE_ID
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_STARTER_PRICE_ID
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: TELNYX_ACCOUNT_SID
+        sync: false
+      - key: TELNYX_API_BASE
+        value: "https://api.telnyx.com"
+      - key: TELNYX_API_KEY
+        sync: false
+      - key: TELNYX_CALL_CONTROL_APP_ID
+        sync: false
+      - key: TELNYX_CONNECTION_ID
+        sync: false
+      - key: TELNYX_PUBLIC_KEY
+        sync: false
+      - key: TOOL_FOLLOW_UP_ENABLED
+        value: "true"
       - key: WEB_DIST_DIR
         value: "apps/web/dist"
-      - key: PUBLIC_URL
-        value: https://app.sundartha.com
+      - key: WORKOS_MANAGEMENT_API_KEY
+        sync: false
 
   - type: web
     runtime: static
@@ -343,3 +224,8 @@ services:
       - path: /assets/hermes_olymp_v2.mp4
         name: Cache-Control
         value: "public, max-age=31536000, immutable"
+
+databases:
+  - name: hermes-db
+    region: frankfurt
+    postgresMajorVersion: "16"

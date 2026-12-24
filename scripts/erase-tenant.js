@@ -12,8 +12,6 @@ if (!tenantId || !confirmed) {
 
 await store.oeffneSpeicher();
 const removed = await store.eraseTenantData(tenantId);
-await store.save();
-await store.drainFlushes();
 if ((await store.kunde(tenantId)).privateNumber !== null) {
   console.error(`[erase] Tenant ${tenantId}: eigene Nummer steht noch in der Datenbank, Loeschung unvollstaendig.`);
   process.exit(1);

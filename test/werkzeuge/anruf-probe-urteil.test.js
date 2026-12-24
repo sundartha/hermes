@@ -12,7 +12,7 @@ const GUT = {
   begruessung: OFFENLEGUNG + " Wie kann ich helfen?",
   sprache: "de",
   auftraggeber: "Probe GmbH",
-  dauerSekunden: 60,
+  dauerSekunden: 90,
   status: "completed",
 };
 
@@ -20,7 +20,7 @@ const TABELLE = [
   ["alles an der Grenze ist grün", {}, []],
   ["Annahme nach 16 s", { annahmeSekunden: 16 }, ["annahme"]],
   ["Annahme unbekannt", { annahmeSekunden: undefined }, ["annahme"]],
-  ["Dauer 61 s", { dauerSekunden: 61 }, ["dauer"]],
+  ["Dauer 91 s", { dauerSekunden: 91 }, ["dauer"]],
   ["Dauer unbekannt", { dauerSekunden: undefined }, ["dauer"]],
   ["Begrüßung fehlt", { begruessung: "" }, ["begruessung"]],
   ["Begrüßung nur Leerraum", { begruessung: "  " }, ["begruessung"]],
@@ -80,7 +80,7 @@ test("Wiederholung: Erstversuch rot, Wiederholung nach 120000 ms grün", async (
 
 test("Wiederholung: beide rot, Zeit des ersten roten Versuchs bleibt; ein Messfehler zählt als rot", async () => {
   const uhr = uhrBauen();
-  const ergebnis = await probeLaufen({ messen: messenAus([new Error("x"), { ...GUT, dauerSekunden: 70 }]), uhr });
+  const ergebnis = await probeLaufen({ messen: messenAus([new Error("x"), { ...GUT, dauerSekunden: 100 }]), uhr });
   assert.equal(ergebnis.ausgang, "rot");
   assert.equal(ergebnis.seit, "2026-11-17T10:00:00.000Z");
   assert.deepEqual(ergebnis.erst.gerissen, ["messung"]);

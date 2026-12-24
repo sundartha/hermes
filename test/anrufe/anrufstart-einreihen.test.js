@@ -108,7 +108,6 @@ function konfig() {
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),
@@ -195,7 +194,7 @@ async function postBeiVollerPlattform({
     });
     const body = await res.json();
     protokoll.angelegt.push(...(await angelegteAnrufe(store, datenbank)));
-    const ergebnis = { status: res.status, body, wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config };
+    const ergebnis = { status: res.status, body, wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config, store };
     await vorbereitung(ergebnis);
     return ergebnis;
   } finally {
@@ -400,7 +399,7 @@ test("Wartender Anruf: ein Wahlfehler beendet den Anruf als gescheitert, rechnet
   };
   const { ergebnis, verbindung, anruf } = await wartenderAuftrag({ attrappe });
   await assert.rejects(verbindung.starte(anruf), /Wahl kaputt/);
-  assert.deepEqual(ergebnis.protokoll.enden, [[anruf.id, "failed"]]);
+  assert.equal((await ergebnis.store.leseCallUngebunden(anruf.id)).status, "failed");
   assert.deepEqual(ergebnis.protokoll.abgerechnet, [anruf.id]);
   assert.equal(anruf.callControlId, null);
 });

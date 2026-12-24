@@ -22,7 +22,6 @@ const VOLLER_MANDANT = {
   stripePlanSlug: "starter",
   stripeCurrentPeriodEnd: PERIODE_ENDE,
   stripeCurrentPeriodStart: PERIODE_START,
-  stripeNumberSetupFeeExempt: true,
   country: "DE",
   timezone: "Europe/Berlin",
   privateNumber: "+4915112345678",
@@ -31,7 +30,6 @@ const VOLLER_MANDANT = {
   suspendedAt: ZEITPUNKT,
   stripeCancelAtPeriodEnd: true,
   numberReleasePending: true,
-  workosDeletePending: true,
   cancellationMailPending: true,
   cancellationMailReceivedAt: ZEITPUNKT,
 };
@@ -49,7 +47,6 @@ const SPALTE_JE_FELD = {
   stripePlanSlug: "stripe_plan_slug",
   stripeCurrentPeriodEnd: "stripe_current_period_end",
   stripeCurrentPeriodStart: "stripe_current_period_start",
-  stripeNumberSetupFeeExempt: "stripe_number_setup_fee_exempt",
   country: "country",
   timezone: "timezone",
   privateNumber: "private_number",
@@ -113,7 +110,6 @@ test("Mandant anlegen: ein neuer Mandant landet mit jedem Feld in der Datenbank"
       `Spalte ${spalte}`,
     );
   }
-  assert.equal(zeile.workos_delete_pending, null, "der alte Vermerk zur Login-Löschung wird nicht mehr geschrieben");
 });
 
 test("Mandant anlegen: ein Mandant ohne weitere Felder bekommt Status active und sonst NULL", async () => {

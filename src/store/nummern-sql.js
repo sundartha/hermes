@@ -17,9 +17,8 @@ import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
-const LOGIN_SETZEN = ", idp_subject = COALESCE(idp_subject, $4)";
-const anmeldeVermerkSql = (login) => `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3${login}
-  WHERE id = $1 RETURNING idp_subject, number_provision_skip_reason, number_provision_skip_at`;
+const LOGIN_SETZEN_SQL = `UPDATE tenant SET idp_subject = COALESCE(idp_subject, $2) WHERE id = $1`;
+const KAUFVERMERK_SQL = `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3 WHERE id = $1`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
 export const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
 export const PLATTFORM_LEBENDE_SQL = `SELECT (nummern_lebend_gesamt() - (SELECT count(*) FROM number WHERE id = $1 AND status <> ALL($2)))::int AS anzahl`;
@@ -92,11 +91,15 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
   const { tenantId, number, hoechstens, plattformHoechstens, auftrag = null, ergaenzung = null } = eingabe;
   await client.query(PLATTFORM_SPERRE_SQL);
   const { rows: plattform } = await client.query(PLATTFORM_LEBENDE_SQL, [number.id, NICHT_ZAEHLEND]);
-  if (plattform[0].anzahl >= plattformHoechstens) return { ok: false, grund: "plattform" };
+  if (plattform[0].anzahl >= plattformHoechstens) {
+    await client.query(KAUFVERMERK_SQL, [tenantId, GLOBAL_CAP_REASON, jetztDatum().toISOString()]);
+    return { ok: false, grund: "plattform", festhalten: true };
+  }
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   if (ergaenzung) await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung });
   await nummerEinfuegen(client, tenantId, number);
+  await client.query(KAUFVERMERK_SQL, [tenantId, null, null]);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
 }
@@ -112,16 +115,8 @@ async function anmelden(client, optionen, { zeile, eingabe }) {
   const gesperrt = { id: tenantId, status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
   if (!tenantMayRequestNumber({ tenants: [gesperrt] }, tenantId)) return { ok: false, grund: "inaktiv" };
   const gebucht = await nummerAnlegen(client, optionen, eingabe);
-  if (gebucht.grund === "mandant") return gebucht;
-  const vermerk = gebucht.ok ? [null, null] : [GLOBAL_CAP_REASON, jetztDatum().toISOString()];
-  const login = idpSubject ? [idpSubject] : [];
-  const { rows } = await client.query(anmeldeVermerkSql(idpSubject ? LOGIN_SETZEN : ""), [tenantId, ...vermerk, ...login]);
-  const kunde = {
-    idpSubject: rows[0].idp_subject,
-    numberProvisionSkipReason: rows[0].number_provision_skip_reason,
-    numberProvisionSkipAt: rows[0].number_provision_skip_at,
-  };
-  return { ...gebucht, kunde, festhalten: true };
+  if (idpSubject) await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
+  return gebucht;
 }
 
 async function startnummerAnlegen(client, { tenantId, number }) {
@@ -302,8 +297,25 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeileZuNummer, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
-  const schreiben = (arbeit) => einreihen((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
+const isoZeitpunktOderNull = (wert) => (wert instanceof Date ? wert.toISOString() : (wert ?? null));
+
+export function zeileZuNummer(zeile) {
+  const belegtAt = isoZeitpunktOderNull(zeile.el_inbound_trunk_belegt_at);
+  const aufgegebenAt = isoZeitpunktOderNull(zeile.kauf_aufgegeben_at);
+  return {
+    id: zeile.id, e164: zeile.e164, tenantId: zeile.tenant_id, provider: zeile.provider, status: zeile.status,
+    providerNumberId: zeile.provider_number_id,
+    country: zeile.country ?? null,
+    providerAgentPhoneNumberId: zeile.provider_agent_phone_number_id ?? null,
+    ...(belegtAt === null ? {} : { elInboundTrunkBelegtAt: belegtAt, elInboundTrunkZugangFp: zeile.el_inbound_trunk_zugang_fp ?? null }),
+    ...(aufgegebenAt === null ? {} : { kaufAufgegebenAt: aufgegebenAt }),
+    ...(zeile.monthly_cost_cents === null || zeile.monthly_cost_cents === undefined
+      ? {} : { monthlyCostCents: zeile.monthly_cost_cents }),
+  };
+}
+
+export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+  const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) => unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)));
   const nummerAendern = async (tenantId, sql, werte) => {
@@ -336,13 +348,13 @@ export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeile
         await schreiben((client) => imMandanten(client, eingabe.tenantId, () => registrierungEintragen(client, eingabe))),
       ),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
-    auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
+    auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
     offene: () => runner.withClient((client) => offeneLesen(client, zeileZuNummer)),
-    auftragUebernommen: (eingabe) => runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
+    auftragUebernommen: (eingabe) => schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
     auftragUebernehmen: async (eingabe) =>
-      (await runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
+      (await schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
     nummerFreigeben: async ({ tenantId, numberId }) => {
       const zeile = (await nummerAendern(tenantId, freigabeSql, [tenantId, numberId]));
       return zeile;

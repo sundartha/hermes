@@ -104,7 +104,6 @@ function attrappe(gegenanrufe, { richtungen = {} } = {}) {
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -143,8 +142,8 @@ test("Gegen-Anruf: ohne eingehenden Anruf fehlt die Zahl, ausgehende Anrufe zäh
 const FENSTER = [
   ["5 s vor dem Start zählt", -5000, 2],
   ["5001 ms vor dem Start zählt nicht", -5001, undefined],
-  ["60 s nach dem Start zählt", 60000, 2],
-  ["60001 ms nach dem Start zählt nicht", 60001, undefined],
+  ["90 s nach dem Start zählt", 90000, 2],
+  ["90001 ms nach dem Start zählt nicht", 90001, undefined],
 ];
 
 for (const [name, verschiebung, erwartet] of FENSTER) {

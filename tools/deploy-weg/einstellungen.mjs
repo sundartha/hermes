@@ -4,7 +4,7 @@ import { Abbruch } from "./ausgabe.mjs";
 
 const GITHUB_API_STANDARD = "https://api.github.com";
 const GITHUB_SERVER_STANDARD = "https://github.com";
-const RENDER_API_STANDARD = "https://api.render.com/v1";
+export const RENDER_API_STANDARD = "https://api.render.com/v1";
 const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[\w./-]*)?$/;
 const BETTER_STACK_HOST = /^(?:[a-z0-9-]+\.)*(?:betterstack\.com|betteruptime\.com)$/;
 const DIENST_ADRESSE = /^https:\/\/[a-z0-9.-]{1,200}(?::\d{1,5})?\/?$/;
@@ -20,6 +20,9 @@ export const STAGING_BAU_SCHWELLE = 30;
 export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/telephony/**",
   "src/routes/**",
+  "src/mcp/routen/**",
+  "src/kundenkonto/routen/**",
+  "src/kundenkonto/request-tenant.js",
   "src/elevenlabs/**",
   "src/conversation/**",
   "src/anrufe/**",
@@ -44,7 +47,7 @@ function muster(ausdruck) {
   return (wert) => ausdruck.test(wert);
 }
 
-function standardOderLoopback(standard) {
+export function standardOderLoopback(standard) {
   return (wert) => wert === standard || LOOPBACK.test(wert);
 }
 
@@ -122,7 +125,6 @@ const BEFEHLE = new Map([
       freiwillig: ["GITHUB_API_URL", "GITHUB_OUTPUT"],
     },
   ],
-  ["render-abgleich", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   ["staging-bauen", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   ["staging-autodeploy", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   [

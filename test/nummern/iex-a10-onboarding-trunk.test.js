@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchPhoneNumber } from "../../src/elevenlabs/convai.ts";
+import { elevenlabsConvai } from "../../src/elevenlabs/registry.ts";
 import {
   makeMemoryQueue,
   makeProvisioningOrchestrator,
@@ -19,7 +19,6 @@ import {
 import {
   findNumber,
   makeDefaultState,
-  markNumberElInboundTrunkBelegt,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
@@ -27,8 +26,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { speicherMitNummern } from "../pg-helpers.js";
 import { nummerZumKaufen } from "./kauf-hilfen.js";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
-import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 
+const EL_ABRUF_FRIST_MS = 120000;
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -140,7 +139,7 @@ function fakeEl({ registrierungen = {}, getStatus = {}, patchStatus = HTTP_OK, p
 }
 
 function elReadVon(fetchImpl) {
-  return { fetchPhoneNumber: (phoneNumberId) => fetchPhoneNumber({ fetchImpl, account: EL_OUTBOUND, phoneNumberId }) };
+  return { fetchPhoneNumber: (phoneNumberId) => elevenlabsConvai().fetchPhoneNumber({ fetchImpl, account: EL_OUTBOUND, phoneNumberId }) };
 }
 
 function fakeLogger() {
@@ -326,13 +325,16 @@ test("IEX-A10-8: Onboarding ohne Trunk-Schreiben - (a) ohne Registrierung, (b) l
 const DID_A = "+493000000001";
 
 function sweepStore(numbers) {
-  const state = { ...makeDefaultState(), numbers };
+  const state = { ...makeDefaultState(), numbers, numberAssignments: [], provisioningJobs: [] };
   return {
     state,
     load: () => state,
     aktiveNummern: async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE),
     trunkBelegSetzen: async ({ numberId, nowIso, zugangFp }) => {
-      markNumberElInboundTrunkBelegt(state, numberId, { nowIso, zugangFp });
+      const nummer = findNumber(state, numberId);
+      const schonBelegt = nummer?.elInboundTrunkBelegtAt && nummer.elInboundTrunkZugangFp === zugangFp;
+      if (nummer?.status === NUMBER_STATUS.ACTIVE && !schonBelegt)
+        Object.assign(nummer, { elInboundTrunkBelegtAt: nowIso, elInboundTrunkZugangFp: zugangFp });
     },
     trunkBelegLoeschen: async ({ numberId }) => {
       const nummer = findNumber(state, numberId);
@@ -480,7 +482,7 @@ test("IEX-A10-13: Zeilen-Kombinatorik - jede Kennung genau einmal, in fester Rei
 test("ElevenLabs-Nummer löschen: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", () =>
   pruefeNaht(
     () => makeElSipRegistrar({ el: EL_OUTBOUND, sipUser: "u", sipPasswort: "p" }).removeRegistration("pn_1"),
-    [REQUEST_TIMEOUT_MS],
+    [EL_ABRUF_FRIST_MS],
   ));
 
 test("ElevenLabs-Trunk schreiben: ohne eingereichtes fetch gehen beide Anfragen mit Frist hinaus", () =>
@@ -491,7 +493,7 @@ test("ElevenLabs-Trunk schreiben: ohne eingereichtes fetch gehen beide Anfragen 
         e164: "+4930123456",
         providerAgentPhoneNumberId: "pn_1",
       }),
-    [REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS],
+    [EL_ABRUF_FRIST_MS, EL_ABRUF_FRIST_MS],
   ));
 
 const ZUGANG_MINDESTLAENGE = 32;

@@ -10,7 +10,7 @@ Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller f
 npm run ersatz
 ```
 
-Als Render-Dienst: Größe Starter, Startbefehl `npm run ersatz`.
+Als Render-Dienst: Größe Standard (2 GB), Startbefehl `npm run ersatz`. Der Ersatz hält den Bestand im Arbeitsspeicher, und bei der größten Stufe (`scripts/last/bestand-stufen.mjs`) passt er nicht in Starter. Die Heap-Grenze steht im Skript `ersatz` in `package.json`, damit sie nicht von der Vorgabe von Node abhängt.
 
 ## Werte der Gruppe `staging-last`
 
@@ -67,6 +67,32 @@ Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## Art `grenzen`
+
+Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
+
+- zwei Instanzen und `SERVER_INSTANCES=2`
+- `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
+- `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, zum Beispiel 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
+- `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
+- die Secrets `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN`: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
+- `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
+- am Ersatz `ERSATZ_FEHLERQUOTE=0`
+
+## Teuerste Datenbankabfragen
+
+Jeder Staging-Lastlauf setzt vorher die Statistik von `pg_stat_statements` zurück und nennt nachher in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht auch der Lastlauf das Secret `STAGING_DATENBANK_URL` (siehe „Bestand anlegen“), mit derselben Rolle, die Hermes auf `staging-last` nutzt.
+
+Lässt sich nicht messen, startet der Lauf nicht (beim Bestand: der Teil bricht vor seinem ersten Kunden ab):
+
+| Grund | Was zu tun ist |
+|---|---|
+| `abfragen_leserecht_fehlt` | Die Rolle des Secrets sieht die Texte von Hermes nicht. Das Secret auf die Rolle umstellen, mit der Hermes verbunden ist, und prüfen, dass Hermes läuft. |
+| `abfragen_erweiterung_fehlt` | Auf der Staging-Datenbank `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` ausführen. Scheitert das, bietet die Datenbank die Erweiterung nicht an oder lädt sie nicht vor; dann an Render wenden. |
+| `abfragen_ruecksetzrecht_fehlt` | Render um `GRANT EXECUTE ON FUNCTION pg_stat_statements_reset TO <rolle>;` bitten. |
+
+Scheitert erst das Lesen nach dem Lauf, steht `Datenbankabfragen nicht gemessen: <grund>` da, und der Lauf behält seine Farbe.
+
 ## Bestand anlegen
 
 Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Datenbank mit Testkunden samt Anrufverlauf. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`). Er braucht diese Werte:
@@ -74,9 +100,14 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
 - Am Ersatz `ERSATZ_GESPRAECH_MS` höchstens `GESPRAECH_MS_HOECHSTENS` (Quelle: `scripts/last/bestand-stufen.mjs`); sonst bricht das Anlegen mit `gespraech_zu_lang` ab. Vor einem Lauf A–C wieder den Standard setzen (Quelle: `scripts/ersatz/einstellungen.mjs`, `server.mjs`).
 - In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`), `MAX_CALLS_PER_HOUR` (Quelle: `src/konfiguration/rohwerte-safety.ts`) mindestens die Anrufe je Kunde, `MINUTEN_STARTER` für diese Anrufe, und die Drosseln `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` passend zur Gleichzeitigkeit `GLEICHZEITIG` (Quelle: `scripts/last/bestand-stufen.mjs`).
+- In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt.
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 
-Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, schon Testkunden da sind (dann erst `loeschen`) oder die Datenbank die Größengrenze erreicht hat. Die Zusammenfassung nennt Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
+Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden nicht 0 ist und auch nicht zwischen der Kundenzahl der vorigen Stufe und der der Stufe liegt (`bestand_passt_nicht`) oder die Datenbank die Größengrenze erreicht hat. Auf einem vorhandenen Bestand, etwa dem der vorigen Stufe oder dem eines abgebrochenen Laufs, legt es nur die fehlenden Kunden an, unter Nummern hinter der höchsten vergebenen. Kunden ohne Anruf sperren den Start nicht; der Abschluss meldet sie. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
+
+Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein Deploy oder Lastlauf laufen darf. Der Abschluss zählt die Teile zusammen und nennt die 20 teuersten Abfragen; Teile ohne Messung stehen mit ihrer Nummer darunter. Abbruchgründe siehe „Teuerste Datenbankabfragen“.
+
+Jeder Teil belegt Staging (Gruppe `staging-belegt`), Deploys warten bis zu seinem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
 
 ## `POST /ersatz/gespraechsdauer`
 

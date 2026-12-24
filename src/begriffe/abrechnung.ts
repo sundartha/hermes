@@ -8,6 +8,7 @@ export const USAGE_EVENT_KIND = Object.freeze({
 });
 
 export const WIDERRUF_PATH = "/api/widerruf";
+export const WIDERRUF_RUECKGAENGIG_PATH = `${WIDERRUF_PATH}/rueckgaengig`;
 
 export const KUNDENZUSTAND = Object.freeze({
   OHNE_ABO: "ohne_abo",

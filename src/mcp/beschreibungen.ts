@@ -1,4 +1,4 @@
-import { CALL_PURPOSE_SHORT_RULE } from "../mcp-server-info.js";
+import { CALL_PURPOSE_SHORT_RULE } from "./mcp-server-info.js";
 
 export const CHECK_INBOX_DESCRIPTION =
   "Check the call inbox: inbound calls that finished since the last check - who called, " +
@@ -9,7 +9,7 @@ export const CHECK_INBOX_DESCRIPTION =
 const PLACE_CALL_DESCRIPTION =
   "Starts a real phone call by the AI agent to a phone number, pursuing the given objective. The call starts as soon as this tool is called - there is no confirmation step, so only call it once the user has asked for this call, and it is NOT reversible once placed; billed per minute to the caller's account. Which destinations are allowed is decided by the server through its safety gates. It returns at once with the call_id; with no free line it waits up to 2 minutes, then ends without dialling and without charge. A live card is NOT shown on every host, so ALWAYS track it via get_call_status until a final status. " +
   CALL_PURPOSE_SHORT_RULE +
-  " For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there.";
+  " For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there.";
 
 const PLACE_CALL_CONSULT_LOOP =
   'Right after this call returns, start calling await_call_event with the returned call_id and keep calling it until it returns event="done" - if the agent runs into a detail the briefing left open, its question reaches you only inside this loop, so answer it straight away. Place the call with what you have: an open detail costs nothing, a guessed one cannot be taken back.';
@@ -40,10 +40,10 @@ export const CALL_RESULT_DESCRIPTION =
   "result card: outcome, commitments, counterparty_commitments, open_points, next_step, and next_steps (a list of {type, text, at} follow-ups agreed in the call; \"at\" is an optional date or date-time; Hermes enters nothing into any calendar), " +
   "result_state (done_confirmed, not_done or unconfirmed), result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null) " +
   "and appointment ({confirmed, at, confirmed_by} for an outbound appointment request, otherwise null; the widget builds the sentence in the requested language). " +
-  "This tool NEVER returns the raw transcript - the user keeps seeing the conversation " +
-  "transcript in their own customer area for the retention period (30 days by default), " +
-  "and place_call's diagnostic field only switches off the separate diagnostic retention, " +
-  "independent of this response. Call this once get_call_status reports a final status - completed, " +
+  "This tool NEVER returns the raw transcript - Hermes deletes it as soon as the summary is stored, " +
+  "at the latest 24 hours after the call ends, and shows no conversation history for an ended call " +
+  "anywhere, not in the user's customer area either. " +
+  "Call this once get_call_status reports a final status - completed, " +
   "failed or cancelled, not only completed. result_pending=true means the result is still being " +
   "evaluated: call again in a few seconds. For a failed call failure_reason names what went wrong " +
   "and result_summary may be null.";

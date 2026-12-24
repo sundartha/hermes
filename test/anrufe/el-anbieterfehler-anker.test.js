@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../../src/billing/eingang.ts";
-import { answeredAnchorOutcome, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
@@ -13,6 +13,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { storeOpsFacade, withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const ZEITGRENZE_MS = 120_000;
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
@@ -104,18 +106,32 @@ test("Anbieterfehler bei 42 Sekunden gemeldeter Dauer: answeredAt bleibt der Zei
   assert.equal(call.answeredUnclearReason, null, "kein unklarer Grund, wenn die Dauer brauchbar war");
 });
 
-test("laufendes Gespraech mit gesetztem Anbieterfehler: keepAnchor, Grund unveraendert", () => {
+test("Abbruch eines laufenden Gespraechs mit gesetztem Anbieterfehler: answeredAt bleibt, vermerkt wird, dass das Gespraech noch lief", async () => {
   const conversation = {
     status: "in-progress",
     metadata: { call_duration_secs: 0, error: CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.metadata.error },
   };
-  const anchor = answeredAnchorOutcome(new Date().toISOString(), conversation);
-
-  assert.deepEqual(anchor, {
-    answeredAtIso: null,
-    unclearReason: "call_duration_secs_unknown_conversation_in_progress",
-    keepExistingAnchor: true,
+  const { call, store } = seedActiveCall();
+  const abgehobenUm = call.answeredAt;
+  const el = makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
+    store,
+    config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
+    beendeAnruf,
+    ergebnisSchreiben,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
+    billThunk: () => () => {},
+    finishCall: () => {},
   });
+  await store.endCallRecord(call.id, "cancelled");
+  await withFetch(
+    async (_url, init) =>
+      init.method === "GET" ? { ok: true, status: HTTP_OK, json: async () => conversation } : { ok: true, status: HTTP_OK },
+    () => el.endActiveCall(call.id),
+  );
+
+  assert.equal(call.answeredUnclearReason, "call_duration_secs_unknown_conversation_in_progress");
+  assert.equal(call.answeredAt, abgehobenUm, "der Zeitpunkt des Abhebens bleibt, sonst wuerde das Gespraech nicht gebucht");
 });
 
 test("Dauer 0 ohne Anbieterfehler: answeredAt bleibt der Zeitpunkt aus call.answered, der Fehlergrund ist no-answer", { timeout: ZEITGRENZE_MS }, async (t) => {

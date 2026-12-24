@@ -21,7 +21,7 @@ import { callFailureReason } from "../begriffe/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
-import { hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "./call-termination.ts";
+import { auflegenNachEnde, hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "./call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import { STAND, elBeinVon, makeVorspannBruecke, messeSeit, standAusObjekt, standNachObjekt } from "./vorspann-bruecke.ts";
@@ -137,14 +137,15 @@ async function legeBeideBeineAuf({ call, zustand, steuerung, now, vorspannZustan
 async function waehleElBein({ call, zustand, steuerung, zugang, store, config, vorspannZustand }: Auftrag & { steuerung: Steuerung; zugang: Zugang; store: Speicher; config: Konfiguration; vorspannZustand: ZustandsAblage }) {
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
-  const aufzeichnung = await store.leseCall(call.id);
+  const legeAuf = () => legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein: callControlId });
+  let zeile;
   try {
-    await store.recordElCallControlId(call.id, callControlId);
+    zeile = await store.recordElCallControlId(call.id, callControlId);
   } catch (fehler) {
-    await legeBeinAnspruchsvollAuf({ steuerung, vorspannZustand, call, zustand, bein: callControlId });
+    await legeAuf();
     throw fehler;
   }
-  if (aufzeichnung.status !== ANRUF_AKTIV) await legeBeinAuf(steuerung, call.id, callControlId);
+  if (zeile?.status !== ANRUF_AKTIV) await legeAuf();
 }
 
 async function vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme, rueckfall = VORSPANN_WAHL_GRUND.EL_FEHLER, grund = INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT }: Annahmefehler) {
@@ -192,7 +193,6 @@ interface Annahme {
 async function nimmAbgehobenAn({ call, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
   try {
     const abgehobenAt = abgehobenAtVon(await store.markAnswered(call.id)) ?? new Date(now()).toISOString();
-    store.save();
     const dauerS = await setzeHoechstdauerAbAbheben({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
     if (dauerS > 0) return { ...call, maxDurationS: dauerS };
     await beineAuf();
@@ -236,6 +236,13 @@ const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler }: { 
   },
 });
 
+const anderesBeinAuflegen = ({ voiceControl, call, zustand, vomElBein, aufgelegt }: { voiceControl: Abhaengigkeiten["voiceControl"]; call: Bezug; zustand: VorspannZustand; vomElBein: boolean; aufgelegt: Set<Bein> }) =>
+  auflegenNachEnde(call, (mitBeinen) => {
+    const bein = vomElBein ? zustand.calleeId : elBeinVon(mitBeinen, zustand);
+    if (!bein || aufgelegt.has(bein)) return null;
+    return () => legeBeinAuf(voiceControl(call.provider), call.id, bein);
+  });
+
 const auflegenFuer = ({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }: { warBereitsGebunden: boolean; aufzeichnung: Anruf; traegerAuflegen: HangUp; awaitAndPersistInboundElResult: Ergebnisabruf }) =>
   warBereitsGebunden ? hangUpForCall({ call: aufzeichnung, hangUp: traegerAuflegen, awaitAndPersistInboundElResult }) : traegerAuflegen;
 
@@ -271,7 +278,17 @@ const setzeKlingelfristGeschuetzt = ({ call, store, config, now, beiFehler }: { 
     await beiFehler();
   });
 
-async function waehleBein({ steuerung, call, token, vorspann, config, ttsStore, vorspannZustand }: { steuerung: Steuerung; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
+async function haltBeinAufZeileFest({ steuerung, store, call, calleeId }: { steuerung: Steuerung; store: Speicher; call: Anruf; calleeId: string }) {
+  let zeile;
+  try {
+    zeile = await store.recordCallControlId(call.id, calleeId);
+  } catch (fehler) {
+    logFehler("kennung", call.id, fehler);
+  }
+  if (zeile?.status !== ANRUF_AKTIV) legeBeinAuf(steuerung, call.id, calleeId).catch(fehlerMelder("auflegen", call.id));
+}
+
+async function waehleBein({ steuerung, store, call, token, vorspann, config, ttsStore, vorspannZustand }: { steuerung: Steuerung; store: Speicher; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
   try {
     const { vorspannKlingelFristMs, vorspannWiedergabeFristMs, bridgeStartDeadlineMs } = config.voice.elevenLabsOutbound;
     const ttlMs = vorspannZeileTtlMs({ klingelFristMs: vorspannKlingelFristMs, wiedergabeFristMs: vorspannWiedergabeFristMs, bridgeStartDeadlineMs, fristenTaktMs: fristenEinstellungen.fristenTaktMs });
@@ -281,7 +298,8 @@ async function waehleBein({ steuerung, call, token, vorspann, config, ttsStore, 
     return callControlId;
   } catch (fehler) {
     ttsStore.release(token);
-    await vorspannZustand.loesche(zustandsRef(call));
+    const zustand = zustandVon(await vorspannZustand.entnimm(zustandsRef(call)));
+    if (zustand?.calleeId) await haltBeinAufZeileFest({ steuerung, store, call, calleeId: zustand.calleeId });
     throw fehler;
   }
 }
@@ -296,7 +314,18 @@ const vermerkeNichtAbgespieltIn = (store: Speicher) => (call: Pick<Anruf, "id">)
   vermerkeNichtAbgespielt({ call, store });
 };
 
-function behandleNachArt({ args, behandle, now }: { args: Anfrage; behandle: (args: Anfrage) => Promise<void>; now: () => number }) {
+async function legeLeitungNachEndeAuf({ voiceControl, call, ereignis }: { voiceControl: Abhaengigkeiten["voiceControl"]; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
+  if (!ereignis.ereignis || ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT || !ereignis.callControlId) return;
+  await legeBeinAuf(voiceControl(call.provider), call.id, ereignis.callControlId);
+}
+
+async function merkeLeitung({ vorspannZustand, call, ereignis }: { vorspannZustand: ZustandsAblage; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
+  await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId }).catch(fehlerMelder("zustand", call.id));
+}
+
+function behandleNachArt({ args, behandle, voiceControl, vorspannZustand, now }: { args: Anfrage; behandle: (args: Anfrage) => Promise<void>; voiceControl: Abhaengigkeiten["voiceControl"]; vorspannZustand: ZustandsAblage; now: () => number }) {
+  if (args.call.status !== ANRUF_AKTIV && args.ereignis.ereignis !== CALL_CONTROL_EREIGNIS.AUFGELEGT) return legeLeitungNachEndeAuf({ ...args, voiceControl });
+  if (args.ereignis.ereignis === CALL_CONTROL_EREIGNIS.ANGELEGT) return merkeLeitung({ ...args, vorspannZustand });
   if (args.ereignis.ereignis !== CALL_CONTROL_EREIGNIS.KLINGELT) return behandle(args);
   meldeAuftragBisKlingeln({ ...args, jetzt: now() });
   return undefined;
@@ -340,7 +369,7 @@ export function makeVorspannAblauf({
   async function waehle({ call, vorspann }: Parameters<VorspannAblauf["waehle"]>[0]) {
     const steuerung = voiceControl(call.provider);
     const token = await ttsStore.put(vorspann.audio, { bisFreigabe: true, ttlMs: VORSPANN_ABLAGE_TTL_MS });
-    const callControlId = await waehleBein({ steuerung, call, token, vorspann, config, ttsStore, vorspannZustand });
+    const callControlId = await waehleBein({ steuerung, store, call, token, vorspann, config, ttsStore, vorspannZustand });
     if ((await store.leseCall(call.id)).status === ANRUF_AKTIV) {
       await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: callControlId });
       await setzeKlingelfristGeschuetzt({ call, store, config, now, beiFehler: () => beiKlingelfrist({ callId: call.id, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) });
@@ -384,10 +413,9 @@ export function makeVorspannAblauf({
     if (call.status !== ANRUF_AKTIV) return;
     const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
     if (elNichtAngenommen) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
-    const andereBeinId = vomElBein ? zustand.calleeId : elBeinVon(call, zustand);
-    const nochOffen = andereBeinId && !aufgelegt.has(andereBeinId);
     const aufzeichnung = await store.leseCall(call.id);
-    const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt), traegerAuflegen = nochOffen ? () => legeBeinAuf(voiceControl(call.provider), call.id, andereBeinId) : null;
+    const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt);
+    const traegerAuflegen = anderesBeinAuflegen({ voiceControl, call, zustand, vomElBein, aufgelegt });
     const auflegen = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
     await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler }), auflegen, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
@@ -409,7 +437,7 @@ export function makeVorspannAblauf({
     try {
       const vomElBein = ereignis.callControlId === (zustand ? elBeinVon(call, zustand) : call.elCallControlId);
       if (!zustand) {
-        await behandleOhneZustand({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, logFehler, call, ereignis, vomElBein, now });
+        await behandleOhneZustand({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ voiceControl, call, ereignis }), logFehler, call, ereignis, vomElBein, now });
         return;
       }
       zustand.calleeId ??= await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId });
@@ -421,5 +449,5 @@ export function makeVorspannAblauf({
     }
   }
 
-  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) }), behandle: (args) => behandleNachArt({ args, behandle, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, voiceControl, beiAufgelegt, vorspannZustand }) }), behandle: (args) => behandleNachArt({ args, behandle, voiceControl, vorspannZustand, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }

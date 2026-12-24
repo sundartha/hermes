@@ -2,9 +2,8 @@ import { test, mock, after } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { BASE_ENV, OWNER_TEST_NUMBER } from "../helpers.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { datenbankOhneSonderrechte, poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const EXIT_AUS = new Error("process.exit aufgerufen");
@@ -17,11 +16,7 @@ Object.assign(process.env, BASE_ENV, {
 });
 
 let store = null;
-const db = await aufraeumenVormerken(() => store)(await vorlage("leer", async () => {}, []));
-await db.exec(`CREATE ROLE zeitplan_boot_app NOSUPERUSER NOBYPASSRLS;
-  GRANT CREATE, USAGE ON SCHEMA public TO zeitplan_boot_app;
-  GRANT CREATE ON DATABASE postgres TO zeitplan_boot_app;
-  SET ROLE zeitplan_boot_app;`);
+const db = await datenbankOhneSonderrechte(() => store, { zusatzRollen: [], appRolleDatenbankAnlegen: true });
 poolAufPglite(db);
 const PgPool = pg.Pool;
 pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
@@ -37,10 +32,10 @@ pg.Pool = class ZeitplanAbgelehntPool extends PgPool {
 };
 store = await import("../../src/store.js").then(oeffneSpeicherAn);
 {
-  const zustand = store.load();
-  zustand.numbers.push({ id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: zustand.tenants[0].id, status: "active", providerNumberId: null });
-  store.save();
-  await store.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  const [ersterMandant] = store.load().tenants;
+  const nummer = { id: "num_zeitplan_boot", ...OWNER_TEST_NUMBER, tenantId: ersterMandant.id, status: "active", providerNumberId: null };
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 }
 
 const { PgBoss } = await import("pg-boss");

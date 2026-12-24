@@ -42,20 +42,20 @@ function endPremature(res) {
   res.socket.destroy();
 }
 
-function endValid(res) {
+function endValid(res, text = AGENT_SPEECH) {
   res.statusCode = 200;
   res.setHeader("content-type", "application/json");
-  res.end(JSON.stringify(anthropicMessage([{ type: "text", text: AGENT_SPEECH }])));
+  res.end(JSON.stringify(anthropicMessage([{ type: "text", text }])));
 }
 
-export async function startCountingAnthropicMock({ failFirst }) {
+export async function startCountingAnthropicMock({ failFirst, text = AGENT_SPEECH }) {
   let seen = 0;
   const server = http.createServer((req, res) => {
     req.on("data", () => {});
     req.on("end", () => {
       seen += 1;
       if (seen <= failFirst) return endPremature(res);
-      return endValid(res);
+      return endValid(res, text);
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));

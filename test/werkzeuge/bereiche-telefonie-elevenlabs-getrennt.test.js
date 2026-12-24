@@ -56,6 +56,10 @@ function importeureAusserhalb(ordnerDesZiels) {
   return QUELLDATEIEN.filter((pfad) => !pfad.startsWith(ordnerDesZiels) && bereichVon(pfad)?.baustein !== "start");
 }
 
+function importeureAusAnderenBausteinen(baustein) {
+  return QUELLDATEIEN.filter((pfad) => ![baustein, "start"].includes(bereichVon(pfad)?.baustein));
+}
+
 function ohneEingangsBefund(importeure, ziel) {
   return importeure.filter((von) => bausteinPruefung(karte, { dateien: [], importe: [{ von, nach: ziel }] }).eingaenge.length !== 1);
 }
@@ -72,9 +76,9 @@ for (const adapter of ADAPTER) {
 }
 
 for (const datei of GESPERRTE_ELEVENLABS_DATEIEN) {
-  test(`Karten-Prüfung: Import von ${datei} von außerhalb src/elevenlabs/ ist ein Befund in eingaenge`, () => {
-    const offen = ohneEingangsBefund(importeureAusserhalb("src/elevenlabs/"), datei);
-    assert.equal(offen.length, 0, `${datei} muss von außerhalb src/elevenlabs/ gesperrt sein: ${beispiele(offen)}`);
+  test(`Karten-Prüfung: Import von ${datei} aus einem anderen Baustein als elevenlabs ist ein Befund in eingaenge`, () => {
+    const offen = ohneEingangsBefund(importeureAusAnderenBausteinen("elevenlabs"), datei);
+    assert.equal(offen.length, 0, `${datei} muss für andere Bausteine als elevenlabs gesperrt sein: ${beispiele(offen)}`);
   });
 }
 

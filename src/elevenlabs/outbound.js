@@ -8,24 +8,25 @@ import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../begriffe/failure-reason.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { anfrage as anfrageNachAussen } from "../utils/anfrage.ts";
-import { REQUEST_TIMEOUT_MS, assertEroeffnungGeprueft, endConversation, fetchConversation, listConversations } from "./convai.ts";
+import { assertEroeffnungGeprueft } from "./eroeffnungs-waechter.ts";
+import { REQUEST_TIMEOUT_MS, endConversation, fetchConversation, listConversations } from "./convai.ts";
 import { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
 import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
-import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
+import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
-import { agentAusdrucksmodus, agentTtsModell } from "./agent-stimme.ts";
+import { agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
@@ -198,17 +199,10 @@ const spokenLines = ({ transcript }) => {
   return transcript.flatMap((zeile) => (zeile?.message ? [{ ...zeile, message: zeile.message }] : []));
 };
 
-function reportAudioTags(callId, lines) {
-  const marken = lines
+function audioTagMarken(lines) {
+  return lines
     .filter((zeile) => roleOf(zeile.role) === AGENT_ROLE)
     .flatMap((zeile) => zeile.message.match(AUDIO_TAG) ?? []);
-  if (marken.length < EL_TAGS_SCHWELLE || agentAusdrucksmodus()) return marken;
-  console.error(
-    `[el-tags] call=${callId} treffer=${String(marken.length)} marken=${[...new Set(marken)].join(",")} - ` +
-      "der Agent hat Klammerausdruecke GESPROCHEN. Quellen pruefen: tts.suggested_audio_tags " +
-      "und turn.soft_timeout_config am Agenten.",
-  );
-  return marken;
 }
 
 function reportDoubleAnnouncements(callId, lines) {
@@ -312,35 +306,6 @@ const GATE_UNAVAILABLE = "unavailable";
 
 const ohneRueckfrageTor = () => false;
 
-function meldeZusammenfassungsfehler(err) {
-  console.error("[summary]", Reflect.get(Object(err), "message"));
-}
-
-const BEWERTETE_ANRUFE_HOECHSTENS = 10_000;
-
-function merkeBewertet(bewertet, callId) {
-  if (bewertet.size >= BEWERTETE_ANRUFE_HOECHSTENS) {
-    for (const aeltester of bewertet) {
-      bewertet.delete(aeltester);
-      break;
-    }
-  }
-  bewertet.add(callId);
-}
-
-export function mitAuftragsurteil({ finishCall, summarizeCall, lieseKunde }) {
-  const bewertet = new Set();
-  return async (call) => {
-    let kunde;
-    if (istOutboundElProfil(call) && call.status === CALL_COMPLETED && !bewertet.has(call.id)) {
-      merkeBewertet(bewertet, call.id);
-      kunde = await lieseKunde?.(call.tenantId).catch(() => undefined);
-      await summarizeCall(call, kunde).catch(meldeZusammenfassungsfehler);
-    }
-    return finishCall(call, kunde);
-  };
-}
-
 const ohneRechercheTor = () => false;
 
 export function dynamicVariables({
@@ -440,11 +405,11 @@ async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTel
 
 async function persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
-  const audioTagMarken = reportAudioTags(callId, zeilen);
+  const marken = audioTagMarken(zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
   const stimmenAnzahl = await stimmenAnzahlFuer(callId);
   await store.recordElDetectorCounts(callId, {
-    elTags: audioTagMarken.length,
+    elTags: marken.length,
     elB1: b1Treffer.length,
     ...(stimmenAnzahl === null ? {} : { stimmenAnzahl }),
   });
@@ -592,6 +557,11 @@ const ankerFuerPolitik = (politik, anbieterAnker) => (politik.ankerNachziehen ? 
 function pollFristAbgelaufen(call, nowMs, politik) {
   if (politik.fristAnker === FRIST_ANKER.NACHLAUF_START) return nachlaufFristAbgelaufen(call, nowMs);
   return classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
+}
+
+async function fehlerserieBeendet({ store, call, permanent }) {
+  const imGespraech = call.direction === "inbound" && !call.elNachlaufStartedAt;
+  return !imGespraech && permanentErrorStreakExceeded({ store, call, permanent });
 }
 
 function nachlaufFristAbgelaufen(call, nowMs) {
@@ -852,9 +822,8 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
     } catch (fehler) {
-      console.error("[pg] Flush fehlgeschlagen:", fehler.message);
+      console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
     }
-    await store.save();
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
   }
 
@@ -943,7 +912,7 @@ export function makeElevenLabsOutbound({
     await schreibeAbfrageFrist(call, REQUEST_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS);
     const { conversation, permanent, providerStatus } = await fetchConversationSoft(conversationId, callId);
     if (politik.frischPruefenNachAbruf && !pollDarfWirken(await store.leseCall(callId))) return;
-    if (await permanentErrorStreakExceeded({ store, call, permanent }))
+    if (await fehlerserieBeendet({ store, call, permanent }))
       return finishOnPermanentError({ ...finishDeps, providerStatus });
     const fertig = fertigesAnbieterErgebnis(conversation);
     if (!fertig) {
