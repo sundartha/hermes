@@ -296,7 +296,7 @@ export function inboundSprechpfadBannerLine(voice) {
   return probeLine(
     "Inbound-Sprechpfad",
     `${armedInboundSprechpfad(voice.elevenLabsPlayTts)} (ELEVENLABS_PLAY_TTS_ENABLED=${voice.elevenLabsPlayTts.enabled})`,
-    `${SPRECHPFAD.PLAY_TTS} faellt bei erschoepftem Kontingent, Synthese-Fehler oder ` +
+    `${SPRECHPFAD.PLAY_TTS} faellt bei Synthese-Fehler oder ` +
       `Anbieter ohne Play-Audio fail-safe auf ${SPRECHPFAD.AZURE_SAY} zurueck`,
   );
 }

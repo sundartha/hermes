@@ -37,7 +37,6 @@ export async function runPlayTtsProbe(directives, { ttsStore = PROBE_TTS_STORE, 
     config: playTtsSynthConfig(),
     ttsStore,
     store,
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
   });
   const { urls, fetchImpl } = recordingStreamFetch();
   const originalFetch = globalThis.fetch;

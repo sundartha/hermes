@@ -9,7 +9,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const RUECKFALL_HINWEIS =
-  "play_tts faellt bei erschoepftem Kontingent, Synthese-Fehler oder Anbieter ohne Play-Audio" +
+  "play_tts faellt bei Synthese-Fehler oder Anbieter ohne Play-Audio" +
   " fail-safe auf azure_say zurueck";
 const SPRECHPFAD_ZEILE = "Inbound-Sprechpfad: (\\w+) \\(";
 
