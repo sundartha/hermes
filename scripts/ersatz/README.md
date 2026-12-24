@@ -109,6 +109,18 @@ Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein D
 
 Jeder Teil belegt Staging (Gruppe `staging-belegt`), Deploys warten bis zu seinem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
 
+## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
+
+Entschieden wird je Leitung (`cc_callee_…`, `cc_el_…`):
+
+| Leitung | Antwort |
+|---|---|
+| läuft | `200`, `result: "ok"`, danach `call.hangup` |
+| schon beendet | `422`, Code `90018` „Call has already ended“ |
+| unbekannt oder nie gewählt | `422`, Code `90015` „Invalid Call Control ID“ |
+
+Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telnyx.com/data/api-errors.json). `422` ist der einzige Fehlerstatus, den die feste Telnyx-Beschreibung für diesen Weg nennt. Läuft keine Leitung eines Anrufs mehr, vergisst der Ersatz ihn nach 10 Minuten, nach einem Neustart sofort alle. Danach gelten die Leitungen als unbekannt.
+
 ## `POST /ersatz/gespraechsdauer`
 
 Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/elevenlabs.mjs` und `hilfe.mjs`.

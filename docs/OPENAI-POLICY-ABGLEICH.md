@@ -271,7 +271,9 @@ nie gemessen.
     ohne Zusammenfassung beim Abschluss des Anrufs, bei jedem Endstatus (`src/store/anrufe.js#zusammenfassungAbschliessen`).
     Ein Lauf je Minute holt Fehlgeschlagenes nach (hoechstens 3 Versuche insgesamt, der erste beim Abschluss eingerechnet); spaetestens 24 Stunden nach Anrufende
     ist es geloescht (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
-    ist eine Einstellung dort (Teil B, offen). Fristen siehe Teil B.
+    steht in der Agent-Datei (`elevenlabs/agent_configs/produktion.json`, `platform_settings.privacy`);
+    in Produktion loescht Hermes das Gespraech dort zusaetzlich nach dem Lesen der Kosten
+    (`src/billing/anrufkosten-lauf.ts`, Zeile in `docs/AUFBEWAHRUNG.md`). Fristen siehe Teil B.
 - Was an OpenAI geht: `get_call_status` liefert die letzten Zeilen des Gespraechs
   (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`, hoechstens `LAST_TRANSCRIPT_LINES = 6`, `src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), also
   woertliche Aussagen des Dritten. Vor der Ausgabe werden darin Zahlungskartennummern,
@@ -660,7 +662,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
 
 ### Offen, nicht als erfuellt zu lesen
 
-- Aufbewahrung beim Sprach-Anbieter (dort eigene Einstellung, Betreiber).
+- Loeschen der Gespraeche beim Sprach-Anbieter von vor der Umstellung (#8558, Betreiber).
 - Produktionswerte aller Fristen (Hosting-Dashboard, Betreiber).
 - Inhalt von Datenschutzerklaerung und AGB (Rechtstext, Betreiber).
 

@@ -9,6 +9,7 @@ const HTTP_OK = 200;
 const HTTP_UNGUELTIG = 400;
 const HTTP_NICHT_BERECHTIGT = 401;
 const HTTP_NICHT_GEFUNDEN = 404;
+const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_NICHT_UMGESETZT = 501;
 const GEHALTENE_TELNYX_WARTEZEIT_MS = 600_000;
 const UNBEKANNTER_TELNYX_PFAD = "/v2/gibt-es-nicht";
@@ -24,6 +25,7 @@ const inhaltstyp = (art) => ({ art });
 const OHNE_KOERPER = Object.freeze({ ohneKoerper: true });
 const TELNYX_LEERE_SEITE = feld("/meta/total_results", 0);
 const TELNYX_AKTION_OK = feld("/data/result", "ok");
+const TELNYX_LEITUNG_UNBEKANNT = feld("/errors/0/code", "90015");
 const ELEVENLABS_UNBEKANNT = feld("/detail", "unbekannt");
 const STRIPE_FEHLT = feld("/error/code", "resource_missing");
 
@@ -32,7 +34,8 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["telnyx", "POST", "/ersatz/eingehend", HTTP_UNGUELTIG, feld("/errors/0/title", "from und to fehlen"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/ersatz/gespraechsdauer", HTTP_UNGUELTIG, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls", HTTP_UNGUELTIG, feld("/errors/0/title", "command_id fehlt"), HTTP_NICHT_BERECHTIGT],
-  ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_NICHT_VERARBEITBAR, TELNYX_LEITUNG_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "POST", "/v2/calls/fremd/actions/hangup", HTTP_NICHT_VERARBEITBAR, TELNYX_LEITUNG_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_el_wege/actions/playback_start", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/bridge", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/texml/Accounts/konto_wege/Calls/sid_wege", HTTP_OK, feld("/sid", "sid_wege"), HTTP_NICHT_BERECHTIGT],
@@ -87,7 +90,7 @@ const FEHLGRIFFE = Object.freeze([
   ["POST", "/v2/calls/cc_callee_wege/actions/transfer", HTTP_NICHT_UMGESETZT],
   ["POST", "/v2/calls/cc_callee_a/b/actions/transfer", HTTP_NICHT_UMGESETZT],
   ["POST", "/v2/calls/cc_callee_a/b/actions/hangup", HTTP_NICHT_UMGESETZT],
-  ["POST", "/v2/calls/fremd/actions/hangup", HTTP_NICHT_BERECHTIGT],
+  ["POST", "/v2/calls/fremd/actions/playback_start", HTTP_NICHT_BERECHTIGT],
   ["GET", "/v2/calls", HTTP_NICHT_UMGESETZT],
   ["PUT", "/v1/customers", HTTP_NICHT_UMGESETZT],
   ["POST", "/v1/convai/agents/agent_wege", HTTP_NICHT_UMGESETZT],
@@ -116,20 +119,20 @@ function pruefeMerkmal(weg, antwort, merkmal) {
     return;
   }
   if (merkmal.art) {
-    assert.equal(antwort.art, merkmal.art, `${weg} antwortet mit content-type ${merkmal.art} wie auf master`);
+    assert.equal(antwort.art, merkmal.art, `${weg} antwortet mit content-type ${merkmal.art} wie in der Liste`);
     return;
   }
   const wert = zeigerWert(antwort.koerper, merkmal.zeiger);
-  if (merkmal.wert instanceof RegExp) assert.match(String(wert), merkmal.wert, `${weg} liefert unter ${merkmal.zeiger} einen Wert der Form ${merkmal.wert} wie auf master`);
-  else assert.deepEqual(wert, merkmal.wert, `${weg} liefert unter ${merkmal.zeiger} den Wert ${JSON.stringify(merkmal.wert)} wie auf master`);
+  if (merkmal.wert instanceof RegExp) assert.match(String(wert), merkmal.wert, `${weg} liefert unter ${merkmal.zeiger} einen Wert der Form ${merkmal.wert} wie in der Liste`);
+  else assert.deepEqual(wert, merkmal.wert, `${weg} liefert unter ${merkmal.zeiger} den Wert ${JSON.stringify(merkmal.wert)} wie in der Liste`);
 }
 
-test("ERSATZ-WEGE-1: jeder Weg, den der Ersatz beantwortet, antwortet mit Zugang und Fehlerquote 0 mit dem Status und der Koerperform von master und steht nicht unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-WEGE-1: jeder Weg, den der Ersatz beantwortet, antwortet mit Zugang und Fehlerquote 0 mit dem Status und der Koerperform aus der Liste und steht nicht unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   for (const [dienst, methode, pfad, status, merkmal] of BEANTWORTETE_WEGE) {
     const weg = `${dienst} ${methode} ${pfad}`;
     const antwort = await rufe(ersatz, { methode, pfad, kopf: VOLLER_ZUGANG });
-    assert.equal(antwort.status, status, `${weg} antwortet mit Zugang ${status} wie auf master`);
+    assert.equal(antwort.status, status, `${weg} antwortet mit Zugang ${status} wie in der Liste`);
     pruefeMerkmal(weg, antwort, merkmal);
   }
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "kein beantworteter Weg erscheint unter unbekanntePfade von GET /status");
@@ -146,11 +149,11 @@ test("ERSATZ-WEGE-2: Fehlgriffe neben den Wegen der Liste (auch eine Telnyx-Akti
   assert.deepEqual((await ersatz.status()).unbekanntePfade, erwartet, "jeder Fehlgriff steht mit Methode, Pfad und Anzahl 1 unter unbekanntePfade von GET /status");
 });
 
-test("ERSATZ-WEGE-3: ohne Zugang antwortet jeder Weg mit dem Status von master, und unter unbekanntePfade steht nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-WEGE-3: ohne Zugang antwortet jeder Weg mit dem Status aus der Liste, und unter unbekanntePfade steht nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   for (const [dienst, methode, pfad, , , statusOhneZugang] of BEANTWORTETE_WEGE) {
     const antwort = await rufe(ersatz, { methode, pfad, kopf: OHNE_ZUGANG });
-    assert.equal(antwort.status, statusOhneZugang, `${dienst} ${methode} ${pfad} antwortet ohne Zugang ${statusOhneZugang} wie auf master`);
+    assert.equal(antwort.status, statusOhneZugang, `${dienst} ${methode} ${pfad} antwortet ohne Zugang ${statusOhneZugang} wie in der Liste`);
     if (statusOhneZugang === HTTP_NICHT_BERECHTIGT) assert.equal(antwort.koerper.fehler, ZUGANG_FEHLT, `${dienst} ${methode} ${pfad} nennt ohne Zugang den fehlenden Zugang`);
   }
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "Anfragen ohne Zugang auf beantwortete Wege erscheinen nicht unter unbekanntePfade");
