@@ -10,7 +10,6 @@ const ZEITGRENZE_MS = 120_000;
 const GRUNDWARTEZEIT_MS = 2746;
 const ZUFALL = 0.5;
 const WARTEZEIT_VOR_DEM_ZWEITEN_VERSUCH_MS = Math.floor(ZUFALL * GRUNDWARTEZEIT_MS);
-const ZUSAMMENFASSUNG = "Termin vereinbart.";
 
 async function starteHaltendeAttrappe() {
   const angekommen = new EventEmitter();
@@ -30,6 +29,7 @@ async function starteHaltendeAttrappe() {
   });
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    offen: () => anfragen.length,
     naechste: async (t) => {
       await warteBis(t, { quellen: [angekommen] }, () => anfragen.length > 0);
       return anfragen.shift();
@@ -40,22 +40,6 @@ async function starteHaltendeAttrappe() {
 function antworteVoruebergehendGestoert(res) {
   res.writeHead(HTTP_SERVICE_UNAVAILABLE, { "content-type": "application/json" });
   res.end(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "voruebergehend ueberlastet" } }));
-}
-
-function antworteAlsZusammenfassung(res) {
-  res.writeHead(HTTP_OK, { "content-type": "application/json" });
-  res.end(
-    JSON.stringify({
-      id: "msg_wecker_zusammenfassung",
-      type: "message",
-      role: "assistant",
-      model: "claude-sonnet-5",
-      content: [{ type: "text", text: JSON.stringify({ summary: ZUSAMMENFASSUNG, objective_achieved: "yes" }) }],
-      stop_reason: "end_turn",
-      stop_sequence: null,
-      usage: { input_tokens: 60, output_tokens: 25 },
-    }),
-  );
 }
 
 const modell = await starteHaltendeAttrappe();
@@ -99,12 +83,13 @@ async function beendeterAnruf(hermes) {
   return call.id;
 }
 
-test("sprachmodell-wartet-auf-den-wecker: nach einem voruebergehenden Fehler bei der Zusammenfassung stellt Hermes einen Wecker mit der Wartezeit 1373 ms (Zufall 0,5 mal Grundwartezeit 2746 ms) und fragt erst danach erneut", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#8555 K4.4: nach einem voruebergehenden Fehler bei der Zusammenfassung stellt Hermes beim Abschluss keinen Wecker fuer einen zweiten Versuch, sondern laesst das Nachholen dem Minutenlauf: genau eine Modellanfrage, das Transkript bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const callId = await beendeterAnruf(hermes);
   const protokoll = protokollMitschreiben(t);
   t.mock.method(Math, "random", () => ZUFALL);
   const wecker = t.mock.method(globalThis, "setTimeout");
+  let anfragen = 0;
 
   const ende = hermes.aufwaermen(`/voice/status?callId=${callId}`, {
     method: "POST",
@@ -112,21 +97,19 @@ test("sprachmodell-wartet-auf-den-wecker: nach einem voruebergehenden Fehler bei
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),
   });
   antworteVoruebergehendGestoert(await modell.naechste(t));
-  antworteAlsZusammenfassung(await modell.naechste(t));
+  anfragen += 1;
   const antwort = await ende;
   assert.equal(antwort.status, HTTP_OK);
   await antwort.arrayBuffer();
-  const erfolg = (zeile) => /\[metrics\] llm \{.*"outcome":"success"/.test(zeile);
-  await warteBis(t, { quellen: [protokoll.neu] }, () => protokoll.zeilen.some(erfolg));
+  await warteBis(t, { quellen: [protokoll.neu] }, () => protokoll.zeilen.some((zeile) => zeile.startsWith("[summary]")));
 
-  const metrik = protokoll.zeilen.find(erfolg);
-  assert.equal(JSON.parse(metrik.slice(metrik.indexOf("{"))).attempts, 2, "nach dem Wecker fragt Hermes das Sprachmodell genau einmal erneut");
+  assert.equal(anfragen + modell.offen(), 1, "beim Abschluss fragt Hermes das Sprachmodell genau einmal");
   const gestellteWecker = wecker.mock.calls.map((aufruf) => aufruf.arguments[1]);
-  const wartezeiten = gestellteWecker.filter((ms) => ms === WARTEZEIT_VOR_DEM_ZWEITEN_VERSUCH_MS);
   assert.deepEqual(
-    wartezeiten,
-    [WARTEZEIT_VOR_DEM_ZWEITEN_VERSUCH_MS],
-    "vor dem zweiten Versuch wartet Hermes auf genau einen Wecker mit der Wartezeit aus Grundwartezeit und Zufall " +
-      "(Math.floor(0.5 * 2746) = 1373, Quelle backoffDelay im Sprachmodell-Client llm.js, BACKOFF_FACTOR ** 0 = 1)",
+    gestellteWecker.filter((ms) => ms === WARTEZEIT_VOR_DEM_ZWEITEN_VERSUCH_MS),
+    [],
+    "kein Wecker fuer einen zweiten Versuch (Math.floor(0.5 * 2746) = 1373 ms); den naechsten Versuch macht der Minutenlauf",
   );
+  const zeilen = await store.leseCallUngebunden(callId);
+  assert.equal(zeilen.transcript.length, 2, "das Transkript bleibt fuer den naechsten Versuch");
 });

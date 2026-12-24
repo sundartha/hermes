@@ -91,7 +91,6 @@ const FAELLE = {
     zustand: NUR_MAILBOX,
   },
   mailboxOhneAnsage: { transcript: NUR_AGENT, modell: MAILBOX_MODELL, satz: SATZ.de.mailbox, zustand: NUR_MAILBOX },
-  ohneModellText: { transcript: NUR_AGENT, summary: null, satz: SATZ.de.menue, zustand: NUR_MENUE },
   bestaetigt: {
     transcript: ZUSAGE,
     modell: ZUSAGE_MODELL,
@@ -104,6 +103,8 @@ const FAELLE = {
 };
 
 const ABBRUCH = "abbruchImMenue";
+const OHNE_MODELL_TEXT = "ohneModellText";
+const OHNE_TEXT_FALL = { transcript: NUR_AGENT, summary: null };
 
 const modellAntwort = makeJsonMessage("msg_4059");
 
@@ -133,8 +134,8 @@ before(async (t) => {
   modell = await starteAnbieterServer(({ body, res, vermerke }) => {
     const anfrage = JSON.parse(body);
     if (!anfrage.tools) vermerke(String(anfrage.system));
-    const name = Object.keys(FAELLE).find((key) => body.includes(marke(key)));
-    const fall = FAELLE[name] ?? {};
+    const name = [...Object.keys(FAELLE), OHNE_MODELL_TEXT].find((key) => body.includes(marke(key)));
+    const fall = name === OHNE_MODELL_TEXT ? OHNE_TEXT_FALL : (FAELLE[name] ?? {});
     const summary = fall.summary === null ? {} : { summary: fall.summary ?? SUMME };
     const antwort = JSON.stringify({ ...summary, actionItems: [], ...fall.modell });
     res.setHeader("content-type", "application/json");
@@ -146,7 +147,8 @@ before(async (t) => {
     answeredAt: isoVor(ANRUF_VOR_S),
     endedAt: null,
   };
-  const calls = [...Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)), abbruch];
+  const ohneText = anrufZu(OHNE_MODELL_TEXT, OHNE_TEXT_FALL);
+  const calls = [...Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)), abbruch, ohneText];
   srv = await starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: modell.url,
@@ -166,7 +168,12 @@ before(async (t) => {
     });
     assert.equal(antwort.status, HTTP_OK);
   }
-  stand = await speicherStand(t, srv, (s) => calls.every((c) => s.notifications.some((m) => m.callId === c.id)));
+  const gemeldet = calls.filter((c) => c.id !== ohneText.id);
+  stand = await speicherStand(
+    t,
+    srv,
+    (s) => gemeldet.every((c) => s.notifications.some((m) => m.callId === c.id)) && srv.stdout.includes("[summary]"),
+  );
 }, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
@@ -193,6 +200,12 @@ for (const [name, fall] of Object.entries(FAELLE)) {
     assert.ok(!meldung.includes("undefined"), `kein undefined in der Benachrichtigung: ${meldung}`);
   });
 }
+
+test("Anrufmeldung 4059: liefert das Modell keinen Zusammenfassungstext, gilt die Zusammenfassung als gescheitert: keine Zusammenfassung, keine Meldung, das Transkript bleibt", () => {
+  assert.equal(anrufVon(OHNE_MODELL_TEXT).summary ?? null, null);
+  assert.equal(hinweisVon(OHNE_MODELL_TEXT), undefined, "ohne Zusammenfassung gibt es keine Meldung, auch keine mit undefined oder leerem Text");
+  assert.ok(anrufVon(OHNE_MODELL_TEXT).transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
+});
 
 test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt in der Benachrichtigung nur den Statustext", () => {
   assert.equal(hinweisVon(ABBRUCH).body, `${ZIEL} (Status: failed, Grund: die Verbindung kam nicht zustande)`);

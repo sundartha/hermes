@@ -5,10 +5,13 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const HTTP_OK = 200;
 const RETENTION_DAYS = 30;
 const MARKER = "KANARIENVOGEL-4284-Gespraechsinhalt";
+const EIGENE_ZUSAMMENFASSUNG = "Eigene Zusammenfassung von Hermes 4284.";
+const MODELL_UNERREICHBAR = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
@@ -81,44 +84,62 @@ async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenI
   }
 }
 
+const meldungen = (stand) => stand.notifications.filter((eintrag) => eintrag.callId === ID);
+const ZEILEN_UND_SCHLUSS_SQL = `SELECT transcript_closed_at,
+  (SELECT count(*)::int FROM transcript_segment s WHERE s.call_id = c.id) AS zeilen FROM call c WHERE c.id = $1`;
+const zeilenUndSchluss = async (srv) => (await srv.sql(ZEILEN_UND_SCHLUSS_SQL, [ID])).rows[0];
+
 const GELOESCHT_MIT_ZUSAMMENFASSUNG = [
-  ["Zusammenfassung abgeschaltet", { settings: { allowSummaries: false } }],
   ["nur ein Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
   ["RETENTION_DAYS 0", { env: { RETENTION_DAYS: "0" } }],
 ];
 
 for (const [name, fall] of GELOESCHT_MIT_ZUSAMMENFASSUNG) {
-  test(`Kriterium 2: ${name} löscht das Transkript beim Abschluss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServerAufPglite(fall, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN));
-      const stand = await speicherBis(t, srv, hatBenachrichtigung);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.deepEqual(anrufIn(stand).transcript, []);
-    });
+  test(`Kriterium 2: ${name} löscht das Transkript beim Abschluss mit der eigenen Zusammenfassung`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const modell = await starteGelingendesZusammenfassungsModell(EIGENE_ZUSAMMENFASSUNG);
+    try {
+      await mitServerAufPglite({ ...fall, env: { ...fall.env, ANTHROPIC_BASE_URL: modell.url } }, async ({ srv, el }) => {
+        el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN));
+        const stand = await speicherBis(t, srv, hatBenachrichtigung);
+        assert.equal(anrufIn(stand).status, "completed");
+        assert.deepEqual(anrufIn(stand).transcript, []);
+        assert.equal(anrufIn(stand).summary, EIGENE_ZUSAMMENFASSUNG, "fertig ist die eigene Zusammenfassung, nicht die Kurzfassung von ElevenLabs");
+        assert.ok(meldungen(stand).every((eintrag) => !String(eintrag.body).includes("Termin vereinbart.")), "keine Meldung trägt die Kurzfassung von ElevenLabs");
+      });
+    } finally {
+      await modell.close();
+    }
   });
 }
 
-test("Kriterium 2: gescheiterte Zusammenfassung löscht das Transkript beim Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServerAufPglite({ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" } }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("done", SERVER_ZEILEN, null));
-    const stand = await speicherBis(t, srv, istGeleert);
+test("Kriterium 2: Zusammenfassung abgeschaltet löscht das Transkript beim Abschluss, ohne die Kurzfassung von ElevenLabs zu melden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServerAufPglite({ settings: { allowSummaries: false } }, async ({ srv, el }) => {
+    el.setzeAntwort(gespraech("done", SERVER_ZEILEN));
+    await srv.warteBis(t, async () => (await zeilenUndSchluss(srv)).transcript_closed_at !== null);
+    const stand = await srv.leseSpeicher();
     assert.equal(anrufIn(stand).status, "completed");
-    assert.equal(anrufIn(stand).summary, null);
+    assert.deepEqual(anrufIn(stand).transcript, []);
+    assert.deepEqual(meldungen(stand), [], "ohne Zusammenfassung gibt es keine Meldung, auch nicht mit der Kurzfassung von ElevenLabs");
   });
 });
 
-const GESCHEITERT_GELOESCHT = [
-  ["nur ein Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
+const GESCHEITERT_BLEIBT = [
+  ["drei Redebeiträgen", { zeilenImStore: SERVER_ZEILEN, anbieter: SERVER_ZEILEN }],
+  ["nur einem Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
 ];
 
-for (const [name, fall] of GESCHEITERT_GELOESCHT) {
-  test(`Kriterium 2: gescheiterte Zusammenfassung bei ${name} löscht das Transkript beim Abschluss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const env = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
-    await mitServerAufPglite({ ...fall, env }, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN, null));
-      const stand = await speicherBis(t, srv, istGeleert);
+for (const [name, fall] of GESCHEITERT_BLEIBT) {
+  test(`#8555 K4.1: scheitert die Zusammenfassung bei ${name}, bleibt das Transkript für den nächsten Versuch`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    await mitServerAufPglite({ ...fall, env: MODELL_UNERREICHBAR }, async ({ srv, el }) => {
+      el.setzeAntwort(gespraech("done", fall.anbieter, null));
+      await srv.warteBis(t, () => srv.stdout.includes("[summary]"));
+      const stand = await srv.leseSpeicher();
       assert.equal(anrufIn(stand).status, "completed");
       assert.equal(anrufIn(stand).summary, null);
+      const db = await zeilenUndSchluss(srv);
+      assert.equal(db.zeilen, fall.zeilenImStore.length, "das Transkript bleibt, bis eine Zusammenfassung gespeichert ist");
+      assert.equal(db.transcript_closed_at, null, "das Transkript ist nicht geschlossen");
+      assert.deepEqual(meldungen(stand), [], "ohne gespeicherte Zusammenfassung gibt es keine Meldung");
     });
   });
 }
