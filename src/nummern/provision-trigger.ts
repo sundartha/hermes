@@ -15,7 +15,6 @@ type Zustand = Parameters<typeof requestNumber>[0] & Parameters<typeof tenantMay
 
 interface Kaufeingabe {
   tenantId: string;
-  maxNumbers: number;
   maxNumbersPerTenant: number;
   tenantCountry: string | null | undefined;
 }
@@ -34,7 +33,7 @@ interface Wiederaufnahme {
 
 export function requestNumberForPaidTenant(
   bild: Zustand,
-  { tenantId, maxNumbers, maxNumbersPerTenant, tenantCountry }: Kaufeingabe,
+  { tenantId, maxNumbersPerTenant, tenantCountry }: Kaufeingabe,
 ): Ergebnis<Neuanfrage> {
   if (tenantHasLiveNumber(bild, tenantId))
     return fehler("already_provisioned");
@@ -43,7 +42,6 @@ export function requestNumberForPaidTenant(
     tenantId,
     provider: PROVIDER.TELNYX,
     country: kauflandFuer(tenantCountry),
-    maxNumbers,
     maxNumbersPerTenant,
   });
 }
