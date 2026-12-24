@@ -718,12 +718,6 @@ const AUFRAEUMEN_SCHLUESSEL = [
   ["numberReleasePending", "numberReleasePending"],
 ];
 
-const KUENDIGUNGSMAIL_SCHLUESSEL = [
-  ["pending", "cancellationMailPending"],
-  ["receivedAt", "cancellationMailReceivedAt"],
-  ["sprache", "cancellationMailLanguage"],
-];
-
 const direktSchreiben = ({ mandant }, schluesselListe) => async (tenantId, patch) => {
   const werte = {};
   for (const [feld, key] of schluesselListe) {
@@ -736,7 +730,6 @@ function aboAbrechnungMethoden({ mandant }) {
   const schreibeStripe = direktSchreiben({ mandant }, STRIPE_SCHLUESSEL);
   const schreibeAbo = direktSchreiben({ mandant }, ABO_SCHLUESSEL);
   const schreibeAufraeumen = direktSchreiben({ mandant }, AUFRAEUMEN_SCHLUESSEL);
-  const schreibeKuendigungsmail = direktSchreiben({ mandant }, KUENDIGUNGSMAIL_SCHLUESSEL);
   return {
     setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
 
@@ -761,20 +754,6 @@ function aboAbrechnungMethoden({ mandant }) {
       return { numberReleasePending: felder.numberReleasePending ?? false };
     },
     tenantsPendingContractEndCleanup: () => mandant.mandantenMitVermerk("numberReleasePending"),
-
-    setCancellationMailPending(tenantId, patch = {}) {
-      const sprache = patch.sprache === undefined && patch.pending === false ? null : patch.sprache;
-      return schreibeKuendigungsmail(tenantId, { ...patch, sprache });
-    },
-    async cancellationMailPending(tenantId) {
-      const { felder } = await mandant.aboLesen(tenantId);
-      return {
-        pending: felder.cancellationMailPending ?? false,
-        receivedAt: felder.cancellationMailReceivedAt ?? null,
-        sprache: felder.cancellationMailLanguage ?? null,
-      };
-    },
-    tenantsPendingCancellationMail: () => mandant.mandantenMitVermerk("cancellationMailPending"),
   };
 }
 
