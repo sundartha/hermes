@@ -116,7 +116,6 @@ beforeEach(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL,
     ANTHROPIC_BASE_URL: umgebung.modell.url,
-    DIAGNOSTIC_RETENTION_DAYS: "7",
     ...MINUTENTAKT_AUF_SIGNAL,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }] });
@@ -171,7 +170,6 @@ async function gebundenerAnruf(t) {
       to: EIGENE_NUMMER,
       objective: "Termin am Donnerstag vereinbaren",
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
-      diagnostic: true,
     }),
   });
   const { callId } = await antwort.json();

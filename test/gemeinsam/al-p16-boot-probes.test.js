@@ -15,7 +15,7 @@ function probeConfig({ tenancy = {}, research = {}, privacy = {} } = {}) {
       ...tenancy,
     },
     research: { researchEnabled: false, exaApiKey: "", ...research },
-    privacy: { evidenceRetentionDays: 0, diagnosticRetentionDays: 0, ...privacy },
+    privacy: { evidenceRetentionDays: 0, ...privacy },
   };
 }
 
@@ -104,15 +104,9 @@ test("AL-P16-6: Ergebnis-Zitate tragen die Frist als Wert, nicht ein Bool", () =
   );
 });
 
-test("AL-P16-10: Diagnose-Transkripte tragen die Frist als Wert und verschwinden im Aus-Zustand nicht", () => {
-  const off = probe("Diagnose-Transkripte", probeConfig());
-  assert.equal(off, "Diagnose-Transkripte: aus (DIAGNOSTIC_RETENTION_DAYS=0) - 0 = kein Rohtranskript ueberlebt");
-
-  const on = probe("Diagnose-Transkripte", probeConfig({ privacy: { diagnosticRetentionDays: 7 } }));
-  assert.equal(
-    on,
-    "Diagnose-Transkripte: AKTIV (DIAGNOSTIC_RETENTION_DAYS=7) - Rohtranskript ueberlebt die Summary bei Anrufen an die eigene Nummer, Loeschung nach 7 Tagen",
-  );
+test("AL-P16-10 (#8555 K6.2): keine Sonde nennt Diagnose-Transkripte, auch wenn die Konfiguration noch eine Diagnose-Frist traegt", () => {
+  const zeilen = capabilityProbeLines(probeConfig({ privacy: { diagnosticRetentionDays: 7 } })).join("\n");
+  assert.doesNotMatch(zeilen, /Diagnose-Transkripte|DIAGNOSTIC_RETENTION_DAYS|Rohtranskript/);
 });
 
 test("AL-P16-7: die Sonden folgen der geparsten Konfiguration, NICHT der Rohumgebung", () => {
@@ -122,7 +116,6 @@ test("AL-P16-7: die Sonden folgen der geparsten Konfiguration, NICHT der Rohumge
     EXA_API_KEY: SENTINEL_KEY,
     CONSULT_ENABLED: "true",
     EVIDENCE_RETENTION_DAYS: "9",
-    DIAGNOSTIC_RETENTION_DAYS: "9",
   };
   const before = Object.fromEntries(Object.keys(opposite).map((k) => [k, process.env[k]]));
   Object.assign(process.env, opposite);
@@ -138,8 +131,8 @@ test("AL-P16-7: die Sonden folgen der geparsten Konfiguration, NICHT der Rohumge
   }
 });
 
-test("AL-P16-8: der echte Boot druckt jede der sechs Sonden genau einmal (Aus-Zustand)", async () => {
-  const srv = await starteHermesAufPglite({});
+test("AL-P16-8: der echte Boot druckt jede der fuenf Sonden genau einmal (Aus-Zustand) und keine Zeile zu Diagnose-Transkripten, auch mit gesetzter DIAGNOSTIC_RETENTION_DAYS", async () => {
+  const srv = await starteHermesAufPglite({ env: { DIAGNOSTIC_RETENTION_DAYS: "7" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -150,11 +143,11 @@ test("AL-P16-8: der echte Boot druckt jede der sechs Sonden genau einmal (Aus-Zu
       "In-Call-Nachschlag",
       "Consult-Kanal",
       "Ergebnis-Zitate",
-      "Diagnose-Transkripte",
     ]) {
       const hits = srv.stdout.match(new RegExp(`${label}: `, "g"));
       assert.equal(hits ? hits.length : 0, 1, `erwartet genau eine ${label}-Zeile:\n${srv.stdout}`);
     }
+    assert.doesNotMatch(srv.stdout, /Diagnose-Transkripte|DIAGNOSTIC_RETENTION_DAYS/, "die Startzeilen nennen keine Diagnose-Aufbewahrung mehr");
   } finally {
     await srv.stop();
   }

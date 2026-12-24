@@ -810,7 +810,7 @@ test(`Anrufe-Eingang: ${WAEHLENDE_ROUTE} darf Anrufe starten`, async () => {
 
 const ANRUFE_ORDNER = "src/anrufe/";
 const UEBRIGE_ANRUFDATEIEN = [
-  ...["call-duration", "callee-is-owner", "diagnostic-retention"].map((name) => ({ frueher: `src/${name}.ts`, name })),
+  ...["call-duration", "callee-is-owner"].map((name) => ({ frueher: `src/${name}.ts`, name })),
   ...[
     "inbound-bridges",
     "inbound-fristen",
@@ -859,8 +859,8 @@ const SERVER = "src/server.js";
 const PFLICHT_AUSFALL = "server-baut-ausfall-meldung";
 const TESTREGEL = "tests-nur-ueber-eingaenge";
 
-test("Anrufe-Eingang: die 37 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
-  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 37, "der Plan nennt 37 Dateien");
+test("Anrufe-Eingang: die 36 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
+  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 36, "der Plan nennt 36 Dateien");
   const fehlen = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Dateien fehlen noch unter ${ANRUFE_ORDNER}: ${fehlen.join(", ")}`);
   const frueher = UEBRIGE_ANRUFDATEIEN.map(({ frueher }) => frueher).filter(vorhanden);

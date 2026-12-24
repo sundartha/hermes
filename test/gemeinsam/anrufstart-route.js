@@ -26,7 +26,6 @@ const routenKonfiguration = (withConfigNamespaces) =>
   withConfigNamespaces({
     outboundFrozen: false,
     assistantContextEnabled: true,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     publicUrl: "http://127.0.0.1:1",

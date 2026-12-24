@@ -1,7 +1,6 @@
-import { applyStaticTranslations } from "../lib/i18n.js";
+import { applyStaticTranslations, getLang } from "../lib/i18n.js";
 import { sendWiderruf } from "../lib/widerruf.js";
-
-const LANG = "de";
+import { wireSprachwahl } from "./sprachwahl.js";
 
 const form = document.querySelector("[data-widerruf-form]");
 const intro = document.querySelector("[data-widerruf-intro]");
@@ -35,7 +34,7 @@ function linesFor(outcome, email) {
 
 function show(outcome, email) {
   result.replaceChildren(...linesFor(outcome, email));
-  applyStaticTranslations(result, LANG);
+  applyStaticTranslations(result);
   const received = outcome.kind === "received";
   form.hidden = received;
   intro.hidden = received;
@@ -46,11 +45,12 @@ function show(outcome, email) {
 async function submit(event) {
   event.preventDefault();
   if (button.disabled) return;
+  form.elements.sprache.value = getLang();
   const fields = [...new FormData(form)];
   button.disabled = true;
   result.hidden = true;
   status.replaceChildren(line("widerrufSending"));
-  applyStaticTranslations(status, LANG);
+  applyStaticTranslations(status);
   const outcome = await sendWiderruf(fields);
   status.replaceChildren();
   button.disabled = false;
@@ -58,3 +58,4 @@ async function submit(event) {
 }
 
 form.addEventListener("submit", submit);
+wireSprachwahl();

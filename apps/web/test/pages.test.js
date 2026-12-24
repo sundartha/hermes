@@ -364,7 +364,9 @@ const PUBLISHER_HOST = "sundartha.com";
 const UNBACKED_PROMISE = /24\/7|\bSLA\b|within \d+|business days|\+\d{2}[\s\d]{6,}/i;
 const INTERNAL_ID = /\b(T2-\d+|OW-[A-Z]|O-\d+|N-\d+|H-\d+)\b/;
 const TRANSCRIPT_PROMISE = /with (its|their) transcripts?|and (its|their) transcripts?/i;
-const TRANSCRIPT_DELETION_NOTE = /Otherwise the transcript is deleted when the call ends/;
+const TRANSCRIPT_DELETION_NOTE = /transcript[^.]*deleted[^.]*summary|summary[^.]*(saved|stored)[^.]*transcript[^.]*deleted/i;
+const TRANSCRIPT_DEADLINE_NOTE = /transcript[^.]*24 hours after the call|24 hours after the call[^.]*transcript/i;
+const RETIRED_TRANSCRIPT_CLAIMS = /read the word-for-word transcript|transcripts? (is|are) kept[^.]*retention period|diagnostic/i;
 const PROVIDER_RETENTION_NOTE = /voice platform provider stores conversations separately and does not currently delete them automatically/;
 const GLUED_LINK = /[A-Za-z]<a\s/;
 
@@ -398,6 +400,9 @@ test("Support-Seite: Positiv-Kontrolle - die Verbots-Regexe schlagen an", () => 
   for (const sample of ["each of your calls with its transcript", "your calls and their transcripts"]) {
     assert.match(sample, TRANSCRIPT_PROMISE, `Regex verfehlt "${sample}"`);
   }
+  for (const sample of ["you can also read the word-for-word transcript of a call there", "word-for-word transcripts are kept in our own systems only within that retention period"]) {
+    assert.match(sample, RETIRED_TRANSCRIPT_CLAIMS, `Regex verfehlt "${sample}"`);
+  }
   for (const sample of ['by email<a href="mailto:x">', 'Our<a href="/kuendigen">']) {
     assert.match(sample, GLUED_LINK, `Regex verfehlt "${sample}"`);
   }
@@ -417,7 +422,9 @@ test("Support-Seite: indexierbar, kanonisch, Kontakt aus dem Bestand, keine erfu
   assert.doesNotMatch(text, INTERNAL_ID, "Support-Seite nennt eine interne Kennung");
   assert.doesNotMatch(text, TRANSCRIPT_PROMISE, "Support-Seite verspricht Transkripte im Kundenbereich");
   const flatText = text.replace(/\s+/g, " ");
-  assert.match(flatText, TRANSCRIPT_DELETION_NOTE, "Support-Seite fehlt der Loesch-Vorbehalt zum Transkript");
+  assert.match(flatText, TRANSCRIPT_DELETION_NOTE, "#8555 K7.2: Support-Seite sagt nicht, dass das Transkript mit dem Speichern der Zusammenfassung geloescht wird");
+  assert.match(flatText, TRANSCRIPT_DEADLINE_NOTE, "#8555 K7.2: Support-Seite nennt nicht, dass das Transkript spaetestens 24 Stunden nach dem Anruf geloescht ist");
+  assert.doesNotMatch(flatText, RETIRED_TRANSCRIPT_CLAIMS, "#8555 K7.2: Support-Seite zeigt das Transkript noch im Kundenbereich, laesst es bis zur Anruf-Frist liegen oder nennt eine Diagnose-Aufbewahrung");
   assert.match(flatText, PROVIDER_RETENTION_NOTE, "Support-Seite fehlt der Vorbehalt zur Aufbewahrung beim Plattform-Anbieter");
   assert.doesNotMatch(html, GLUED_LINK, "Support-Seite klebt ein Wort an einen Link");
 });

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { entwurfsvermerkeIn } from "../helpers/entwurfsvermerke.js";
-import { bilder, liesHtml, ohneKopfdaten, sichtbareZeilen } from "../helpers/mail-html.js";
+import { bilder, liesHtml, ohneKopfdaten, sichtbareZeilen, woerter } from "../helpers/mail-html.js";
 import { aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 import { pruefeBelehrung, pruefeAgb, teileDerMail } from "../helpers/vertragsbestaetigung-teile.js";
 
@@ -33,12 +33,6 @@ const MAILS = [
     letzterAbschnitt: "Final provisions",
   },
 ];
-
-function woerter(text) {
-  const einheitlich = text.replaceAll("\u2011", "-").toUpperCase();
-  const ohneDoppelpunkt = einheitlich.split(/\s+/).map((wort) => wort.replace(/:$/, ""));
-  return ohneDoppelpunkt.filter((wort) => wort && wort !== "--");
-}
 
 async function bestaetigung(t, sprache) {
   const abo = gekauftesAbo({ sprache, tarif: "business", abgeschlossen: ABGESCHLOSSEN_S });

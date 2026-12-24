@@ -34,7 +34,6 @@ interface Anruf {
   summary?: string | null;
   objectiveAchieved?: boolean | null;
   billedAt: unknown;
-  diagnostic?: unknown;
   language?: string | undefined;
   result?: NonNullable<Parameters<typeof ergebnisZustand>[0]["result"]> | null;
   transcript: { role?: string; text?: string }[];
@@ -70,7 +69,7 @@ interface Speicher extends Ergebnisspeicher {
 }
 
 interface Konfiguration extends AlarmConfig {
-  privacy: { retentionDays?: number; diagnosticRetentionDays: number };
+  privacy: { retentionDays?: number };
 }
 
 interface Metering {

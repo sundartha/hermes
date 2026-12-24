@@ -56,14 +56,13 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
     twilioSid: `v3:${ID}`,
     maxDurationS: MAX_DAUER_S,
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-    diagnostic: true,
     answeredAt,
     startedAt: answeredAt,
     elevenlabsConversationId: CONV_ID,
     transcript: bisher.map((zeile) => ({ ...zeile, at: answeredAt })),
   });
   const srv = await starteHermesAufPglite({
-    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), DIAGNOSTIC_RETENTION_DAYS: "7" },
+    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({ settings: { allowSummaries: false }, calls: [call] }),
   });
   try {

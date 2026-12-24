@@ -117,14 +117,16 @@ test("Dialog: ein einzelner Beitrag behaelt seine Uhrzeit", () => {
   assert.deepEqual(feldJeBlase(ziele, "chat-bubble__time"), [turnTimeLabel({ at: IMPORTZEIT })]);
 });
 
-test("Dialog: laufender Anruf ohne Beitraege sagt, dass das Gespraech noch laeuft, nicht 'geloescht'", () => {
+test("Dialog: laufender Anruf ohne Beitraege sagt, dass das Gespraech noch laeuft, und verspricht keinen Verlauf nach dem Ende (#8555)", () => {
   const ziele = modalZiele();
   fillCallModal(fakeDocument, ziele, anrufMitDialog([], "active"));
-  assert.equal(leerText(ziele), "The call is still running. The conversation appears here after the call.");
+  assert.match(leerText(ziele), /still running/);
+  assert.doesNotMatch(leerText(ziele), /appears here after|after the call/, "nach dem Ende zeigt der Dialog keinen Verlauf");
   withLang("de", () => {
     const de = modalZiele();
     fillCallModal(fakeDocument, de, anrufMitDialog([], "active"));
-    assert.equal(leerText(de), "Das Gespräch läuft noch. Der Verlauf erscheint nach dem Gespräch.");
+    assert.match(leerText(de), /läuft noch/);
+    assert.doesNotMatch(leerText(de), /erscheint nach|nach dem Gespräch/, "nach dem Ende zeigt der Dialog keinen Verlauf");
   });
 });
 

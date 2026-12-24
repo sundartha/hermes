@@ -7,9 +7,8 @@
 // - Kontakt: dieselbe oeffentliche Adresse wie Fussband, Impressum und Datenschutz.
 // - Anrufe: die juengsten Anrufe und, falls vorhanden, ihre Zusammenfassung im
 //   Kundenbereich (components/app/CallsIsland.astro, lib/render.js). Das Wortprotokoll
-//   bleibt nur bei erlaubter Zusammenfassung und positiver Frist im Kundenbereich
-//   (src/anrufe/diagnostic-retention.ts keepsTranscriptForCustomer, Aufruf in
-//   src/anrufe/call-finish.ts); sonst wird es beim Abschluss geloescht. Abgeschlossene
+//   wird mit dem Speichern der Zusammenfassung geloescht, spaetestens 24 Stunden nach
+//   Anrufende (src/store/anrufe.js zusammenfassungAbschliessen). Abgeschlossene
 //   Anrufe fallen nach der Frist der Datenschutzerklaerung ("Speicherdauer") weg. Darum
 //   keine Frist-Zahl hier - die Zahl steht nur im Rechtstext.
 // - Daten: Datenschutzerklaerung ("Einen Selbstbedienungs-Weg zur Loeschung gibt es im
@@ -70,8 +69,8 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__text">
           <a href={LOGIN_URL}>Melde dich im Kundenbereich an</a>, um deine letzten Anrufe
           und, soweit vorhanden, jeweils eine Zusammenfassung zu sehen. Das Wortprotokoll
-          eines Anrufs wird in der Regel gelöscht, sobald die Zusammenfassung erstellt ist,
-          und abgeschlossene Anrufe werden nach der in unserer Datenschutzerklärung
+          eines Anrufs wird gelöscht, sobald die Zusammenfassung gespeichert ist,
+          spätestens 24 Stunden nach dem Ende des Anrufs, und abgeschlossene Anrufe werden nach der in unserer Datenschutzerklärung
           genannten Speicherdauer automatisch gelöscht. Das gilt für unsere eigenen
           Systeme. Der Anbieter unserer Gesprächs-Plattform speichert Gespräche getrennt
           davon und löscht sie derzeit nicht automatisch; sie dort zu löschen ist ein
@@ -99,8 +98,8 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__title">Auskunft oder Löschung deiner Daten</span>
         <span class="step__text">
           Im Kundenbereich siehst du deine letzten Anrufe und, soweit vorhanden, ihre
-          Zusammenfassungen; in unseren eigenen Systemen werden Wortprotokolle in der
-          Regel nicht aufbewahrt, während der Anbieter unserer Gesprächs-Plattform
+          Zusammenfassungen; in unseren eigenen Systemen wird das Wortprotokoll nach dem
+          Anruf höchstens 24 Stunden aufbewahrt, während der Anbieter unserer Gesprächs-Plattform
           Gespräche getrennt davon speichert (siehe „Deine Anrufe“ oben). Einen
           Selbstbedienungs-Weg zur Löschung deiner Daten gibt es bei Hermes nicht. Für
           Auskunft oder Löschung schreib an{" "}
@@ -164,10 +163,9 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__title">Your calls</span>
         <span class="step__text">
           <a href={LOGIN_URL}>Sign in to your customer area</a> to see your recent calls
-          and, where available, a summary of each. Where summaries are allowed and a
-          transcript is kept, you can also read the word-for-word transcript of a call
-          there; it is shown only in your own customer area. Otherwise the transcript
-          is deleted when the call ends. Completed calls are deleted automatically after
+          and, where available, a summary of each. The transcript of a call is deleted as
+          soon as its summary is saved, at the latest 24 hours after the call ends.
+          Completed calls are deleted automatically after
           the retention period stated in our privacy policy.
           This applies to our own systems. Our voice platform provider stores
           conversations separately and does not currently delete them automatically;
@@ -195,8 +193,8 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__title">Access or delete your data</span>
         <span class="step__text">
           In your customer area you can view your recent calls and, where available,
-          their summaries; word-for-word transcripts are kept in our own systems only
-          within that retention period, while our voice platform provider stores conversations separately
+          their summaries; transcripts are kept in our own systems no longer than 24 hours after the call,
+          while our voice platform provider stores conversations separately
           (see “Your calls” above). Hermes has no self-service option for deleting your
           data. For access to or deletion of your data, email{" "}
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Billing

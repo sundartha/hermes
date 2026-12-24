@@ -36,9 +36,6 @@ const ANZAHL = (cte) => `WITH weg AS (${cte}) SELECT count(*)::int AS anzahl FRO
 const MANDANT_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_id = $1 RETURNING id`);
 const ABGELAUFEN = `ended_at IS NOT NULL AND ended_at < $2 COLLATE "C"`;
 const AUFBEWAHREN_ANRUFE_SQL = `DELETE FROM call WHERE tenant_id = $1 AND status <> 'active' AND ${ABGELAUFEN} RETURNING id`;
-const AUFBEWAHREN_DIAGNOSE_SQL = `WITH weg AS (DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id IN
-  (SELECT id FROM call WHERE tenant_id = $1 AND diagnostic = true AND ${ABGELAUFEN}) RETURNING call_id)
-  SELECT count(DISTINCT call_id)::int AS anzahl FROM weg`;
 const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
   `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND ${ABGELAUFEN} AND result ? 'evidence' RETURNING id`,
 );
@@ -153,12 +150,10 @@ const NAECHSTES_AUFBEWAHREN_SQL = `SELECT min(ab) AS ab FROM (
   SELECT ${FRIST("ended_at")} AS ab FROM call WHERE status <> 'active' AND ended_at IS NOT NULL
   UNION ALL SELECT ${FRIST("created_at")} FROM action_item
   UNION ALL SELECT ${FRIST("at")} FROM notification) x`;
-const NAECHSTES_DIAGNOSE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call
-  WHERE diagnostic = true AND ended_at IS NOT NULL AND (EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id) OR ended_at >= $3 COLLATE "C")`;
 const NAECHSTES_BELEGE_SQL = `SELECT min(${FRIST("ended_at")}) AS ab FROM call WHERE ended_at IS NOT NULL AND result ? 'evidence'`;
 
-async function aufbewahrenJeMandant(runner, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
-  const summe = { calls: 0, actionItems: 0, notifications: 0, diagnosticTranscripts: 0, resultEvidence: 0, kennungen: [] };
+async function aufbewahrenJeMandant(runner, { retentionDays, evidenceRetentionDays }) {
+  const summe = { calls: 0, actionItems: 0, notifications: 0, resultEvidence: 0, kennungen: [] };
   const lauf = ({ art, grenze, naechstesSql, werte }, arbeit) =>
     jeMandantMitArbeit(runner, { art, bis: grenze, naechstesSql, werte, arbeit: (client, id) => arbeit(client, [id, grenze]) });
   const zaehle = async (client, sql, werte) => {
@@ -174,9 +169,6 @@ async function aufbewahrenJeMandant(runner, { retentionDays, diagnosticRetention
       summe.notifications += await zaehle(client, AUFBEWAHREN_MELDUNGEN_SQL, werte);
     });
   }
-  await lauf({ art: "diagnose", grenze: GRENZE(diagnosticRetentionDays), naechstesSql: NAECHSTES_DIAGNOSE_SQL, werte: [GRENZE(diagnosticRetentionDays)] }, async (client, werte) => {
-    summe.diagnosticTranscripts += await zaehle(client, AUFBEWAHREN_DIAGNOSE_SQL, werte);
-  });
   await lauf({ art: "belege", grenze: GRENZE(evidenceRetentionDays), naechstesSql: NAECHSTES_BELEGE_SQL }, async (client, werte) => {
     summe.resultEvidence += await zaehle(client, AUFBEWAHREN_BELEGE_SQL, werte);
   });

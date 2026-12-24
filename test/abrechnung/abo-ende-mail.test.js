@@ -47,9 +47,31 @@ const aboEndeZeilen = (hermes) => abfrage(hermes, ZEILEN_ABO_ENDE);
 const mandant = async (hermes) => (await abfrage(hermes, MANDANT_SQL))[0];
 const betreffe = (mails) => JSON.stringify(mails.map((mail) => mail.subject));
 
-for (const { sprache, betreff, vertrag, beendet } of [
-  { sprache: "de", betreff: BETREFF_DE, vertrag: "Vertrag: Hermes Pro", beendet: "Beendet am: 24.01.2027" },
-  { sprache: "en", betreff: BETREFF_EN, vertrag: "Contract: Hermes Pro", beendet: "Ended on: 24 Jan 2027" },
+for (const { sprache, betreff, vertrag, beendet, datum, saetze } of [
+  {
+    sprache: "de",
+    betreff: BETREFF_DE,
+    vertrag: "Vertrag: Hermes Pro",
+    beendet: "Beendet am: 24.01.2027",
+    datum: "24.01.2027",
+    saetze: [
+      "Hallo,",
+      "dein Vertrag mit Hermes ist zu Ende. Dein Assistent führt keine Anrufe mehr, und es wird nichts mehr abgebucht.",
+      "Du kannst jederzeit wieder ein Abo abschließen.",
+    ],
+  },
+  {
+    sprache: "en",
+    betreff: BETREFF_EN,
+    vertrag: "Contract: Hermes Pro",
+    beendet: "Ended on: 24 Jan 2027",
+    datum: "24 Jan 2027",
+    saetze: [
+      "Hello,",
+      "your contract with Hermes has ended. Your assistant no longer makes calls, and nothing more will be charged.",
+      "You can take out a new subscription at any time.",
+    ],
+  },
 ]) {
   test(`Abo-Ende (${sprache}): Stripe meldet das Ende eines laufenden Pro-Abos, nach dem Versandlauf hat der Kunde genau eine Mail „${betreff}“ mit Vertrag und Enddatum, Büste marcus und ohne Schild`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.method(console, "error", () => {});
@@ -66,8 +88,13 @@ for (const { sprache, betreff, vertrag, beendet } of [
       assert.deepEqual(mail.to, [KAUF.mail], "die Mail geht an die Kontoadresse");
       assert.equal(mail.subject, betreff, "der Betreff sagt, dass das Abo beendet ist");
       assert.ok(mail.text.includes(vertrag), `der Text nennt den Vertrag „${vertrag}“: ${mail.text}`);
-      assert.ok(mail.text.includes(beendet), `der Text nennt das Enddatum „${beendet}“: ${mail.text}`);
+      assert.ok(mail.text.split("\n").includes(beendet), `der Text hat die Zeile „${beendet}“, das Enddatum ohne Uhrzeit: ${mail.text}`);
       assert.ok(mail.html, "die Mail geht auch als HTML hinaus");
+      assert.ok(mail.html.includes(`>${datum}</td>`), `das HTML nennt das Enddatum „${datum}“ ohne Uhrzeit: ${mail.html}`);
+      for (const satz of saetze) {
+        assert.ok(mail.text.includes(satz), `der Text enthält „${satz}“: ${mail.text}`);
+        assert.ok(mail.html.includes(satz), `das HTML enthält „${satz}“: ${mail.html}`);
+      }
       assert.ok(mail.html.includes("bueste-marcus.png"), "das HTML zeigt die Büste marcus");
       assert.ok(!mail.html.includes('class="schild"'), "das HTML hat kein Schild");
     });

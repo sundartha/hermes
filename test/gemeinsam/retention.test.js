@@ -71,7 +71,6 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
     calls: 1,
     notifications: 1,
     actionItems: 2,
-    diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
 
@@ -103,7 +102,6 @@ test("RETENTION_DAYS=0 schaltet die Retention ab", async () => {
     calls: 0,
     notifications: 0,
     actionItems: 0,
-    diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
   assert.equal((await leseAusDatenbank()).calls.length, countsBefore);

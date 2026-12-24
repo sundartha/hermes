@@ -28,7 +28,6 @@ const EXPECTED_MARKERS = {
   "place_call.context.desired_outcome": [],
   "place_call.context.open_questions": ["BEFORE"],
   "place_call.language": ["REQUIRED", "REJECTED"],
-  "place_call.diagnostic": ["OWN", "NOT", "ONLY"],
   get_call_status: [],
   "get_call_status.call_id": [],
   "get_call_status.language": ["REQUIRED", "REJECTED"],

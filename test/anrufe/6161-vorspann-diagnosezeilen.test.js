@@ -172,7 +172,7 @@ test("6161-K1: Init nach dem Vorspann meldet first_message_ergebnis einmal mit O
 });
 
 const ausgehend = (id, extra = {}) =>
-  seedCall({ id, provider: "telnyx", twilioSid: `v3:${id}`, maxDurationS: 3600, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, diagnostic: true, ...extra });
+  seedCall({ id, provider: "telnyx", twilioSid: `v3:${id}`, maxDurationS: 3600, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, ...extra });
 const gebunden = (id) =>
   ausgehend(id, { startedAt: GESTARTET, answeredAt: ABGEHOBEN, elevenlabsConversationId: CONV_ID, elBoundAt: isoVor(5), fristAbfrageAt: isoVor(5) });
 
@@ -196,7 +196,7 @@ async function nachlaufMit(gespraechAntwort, id, { t, nachlaeufe = EINMAL, nachE
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
   const srv = await starteHermesAufPglite({
-    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: "200", FRISTEN_TAKT_MS: "40", DIAGNOSTIC_RETENTION_DAYS: "7", TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-6161", TELNYX_ACCOUNT_SID: "acct_6161" },
+    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: "200", FRISTEN_TAKT_MS: "40", TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-6161", TELNYX_ACCOUNT_SID: "acct_6161" },
     seed: seedState({ settings: { allowSummaries: false }, calls: [gebunden(id)] }),
   });
   try {
