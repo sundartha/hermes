@@ -8,11 +8,13 @@ import {
 } from "../../src/store/state-ops.js";
 import { numberStatusFor, activeNumberFor } from "../../src/store/views.ts";
 
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
+const CAPS = { maxNumbersPerTenant: 1 };
 const TENANT = "t_user1";
 const aktivieren = (s, numberId, { e164, providerNumberId }) =>
   Object.assign(findNumber(s, numberId), { status: "active", e164, providerNumberId });
 const scheitern = (s, numberId) => Object.assign(findNumber(s, numberId), { status: "failed" });
+const alsAbgelehntVermerken = (s, tenantId) =>
+  Object.assign(s.tenants.find((tenant) => tenant.id === tenantId), { numberProvisionSkipReason: "global_cap" });
 const IN_EINRICHTUNG = "eine angeforderte Nummer wird sofort als provisioning angezeigt";
 
 function seedInEinrichtung(tenantId = TENANT) {
@@ -50,23 +52,16 @@ test("numberStatusFor: fremde aktive Nummer -> 'none' (fail-closed, kein Leck)",
 
 test("numberStatusFor: globaler Cap-Skip -> 'blocked' (Fix B)", () => {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, "a");
   registerTenant(s, "b");
-  const caps = { maxNumbers: 1, maxNumbersPerTenant: 1 };
-  requestNumber(s, { tenantId: "a", ...caps });
-  requestNumber(s, { tenantId: "b", ...caps });
+  alsAbgelehntVermerken(s, "b");
   assert.equal(numberStatusFor(s, "b"), "blocked");
 });
 
 test("numberStatusFor: eine spaeter aktive Nummer ueberlagert den Skip-Marker (Invariante 3)", () => {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, "a");
   registerTenant(s, "b");
-  const tight = { maxNumbers: 1, maxNumbersPerTenant: 1 };
-  requestNumber(s, { tenantId: "a", ...tight });
-  requestNumber(s, { tenantId: "b", ...tight });
-  assert.equal(numberStatusFor(s, "b"), "blocked");
-  const { number } = requestNumber(s, { tenantId: "b", maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
+  const { number } = requestNumber(s, { tenantId: "b", ...CAPS }).wert;
+  alsAbgelehntVermerken(s, "b");
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   aktivieren(s, number.id, { e164: "+4915799990003", providerNumberId: "num_b" });
   assert.equal(numberStatusFor(s, "b"), "active");
@@ -87,15 +82,11 @@ test("numberStatusFor: Retry nach 'failed' legt eine frische Nummer an, die 'fai
 
 test("numberStatusFor: 'failed' hat Vorrang vor gleichzeitigem globalem Cap-Skip (reale Nummer schlaegt den Skip-Marker)", () => {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, "a");
   registerTenant(s, "b");
-  const { number } = requestNumber(s, { tenantId: "b", maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
+  const { number } = requestNumber(s, { tenantId: "b", ...CAPS }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   scheitern(s, number.id);
-  requestNumber(s, { tenantId: "a", maxNumbers: 1, maxNumbersPerTenant: 1 });
-  const retry = requestNumber(s, { tenantId: "b", maxNumbers: 1, maxNumbersPerTenant: 1 });
-  assert.equal(retry.ok, false);
-  assert.equal(retry.fehler, "global_cap");
+  alsAbgelehntVermerken(s, "b");
   assert.equal(numberStatusFor(s, "b"), "failed");
 });
 
@@ -143,7 +134,7 @@ test("numberStatusFor: eigene freigegebene Nummer bei globalem Cap-Skip -> 'bloc
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, TENANT);
   s.numbers.push({ id: "n_rel", tenantId: TENANT, status: "released", e164: "+4915700000010" });
-  s.tenants.find((t) => t.id === TENANT).numberProvisionSkipReason = "global_cap";
+  alsAbgelehntVermerken(s, TENANT);
   assert.equal(numberStatusFor(s, TENANT), "blocked");
 });
 

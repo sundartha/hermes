@@ -267,7 +267,7 @@ test("Kriterium 11: ohne PROVISIONING_ENABLED nur dry_run, keine Anfrage, kein D
 
 test("Kriterium 11: an der Plattformdecke MAX_NUMBERS ergebnis=plattformdecke ohne Markierung am Mandanten", async () => {
   const store = await neuerLauf();
-  const state = await mandant(TENANT_A, ALT.a);
+  await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe();
 
   const { zeilen } = await tausche(store, anbieter, {
@@ -277,8 +277,8 @@ test("Kriterium 11: an der Plattformdecke MAX_NUMBERS ergebnis=plattformdecke oh
   ohneTelnyxAnfrage(anbieter);
   assert.match(zeilen[0], /ergebnis=plattformdecke$/);
   assert.equal((await ersatzNummern(TENANT_A)).length, 0);
-  const mandantSatz = state.tenants.find((eintrag) => eintrag.id === TENANT_A);
-  assert.ok(!mandantSatz.numberProvisionSkipReason, "keine Markierung am Mandanten");
+  const { felder } = await store.aboGelesen(TENANT_A);
+  assert.ok(!felder.numberProvisionSkipReason, "keine Markierung am Mandanten");
 });
 
 const KAPUTTE_REGISTRIERUNG = {

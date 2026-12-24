@@ -17,9 +17,8 @@ import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
-const LOGIN_SETZEN = ", idp_subject = COALESCE(idp_subject, $4)";
-const anmeldeVermerkSql = (login) => `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3${login}
-  WHERE id = $1 RETURNING idp_subject, number_provision_skip_reason, number_provision_skip_at`;
+const LOGIN_SETZEN_SQL = `UPDATE tenant SET idp_subject = COALESCE(idp_subject, $2) WHERE id = $1`;
+const KAUFVERMERK_SQL = `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3 WHERE id = $1`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
 export const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
 export const PLATTFORM_LEBENDE_SQL = `SELECT (nummern_lebend_gesamt() - (SELECT count(*) FROM number WHERE id = $1 AND status <> ALL($2)))::int AS anzahl`;
@@ -92,11 +91,15 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
   const { tenantId, number, hoechstens, plattformHoechstens, auftrag = null, ergaenzung = null } = eingabe;
   await client.query(PLATTFORM_SPERRE_SQL);
   const { rows: plattform } = await client.query(PLATTFORM_LEBENDE_SQL, [number.id, NICHT_ZAEHLEND]);
-  if (plattform[0].anzahl >= plattformHoechstens) return { ok: false, grund: "plattform" };
+  if (plattform[0].anzahl >= plattformHoechstens) {
+    await client.query(KAUFVERMERK_SQL, [tenantId, GLOBAL_CAP_REASON, jetztDatum().toISOString()]);
+    return { ok: false, grund: "plattform", festhalten: true };
+  }
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   if (ergaenzung) await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung });
   await nummerEinfuegen(client, tenantId, number);
+  await client.query(KAUFVERMERK_SQL, [tenantId, null, null]);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
 }
@@ -112,16 +115,8 @@ async function anmelden(client, optionen, { zeile, eingabe }) {
   const gesperrt = { id: tenantId, status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
   if (!tenantMayRequestNumber({ tenants: [gesperrt] }, tenantId)) return { ok: false, grund: "inaktiv" };
   const gebucht = await nummerAnlegen(client, optionen, eingabe);
-  if (gebucht.grund === "mandant") return gebucht;
-  const vermerk = gebucht.ok ? [null, null] : [GLOBAL_CAP_REASON, jetztDatum().toISOString()];
-  const login = idpSubject ? [idpSubject] : [];
-  const { rows } = await client.query(anmeldeVermerkSql(idpSubject ? LOGIN_SETZEN : ""), [tenantId, ...vermerk, ...login]);
-  const kunde = {
-    idpSubject: rows[0].idp_subject,
-    numberProvisionSkipReason: rows[0].number_provision_skip_reason,
-    numberProvisionSkipAt: rows[0].number_provision_skip_at,
-  };
-  return { ...gebucht, kunde, festhalten: true };
+  if (idpSubject && gebucht.grund !== "mandant") await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
+  return gebucht;
 }
 
 async function startnummerAnlegen(client, { tenantId, number }) {
