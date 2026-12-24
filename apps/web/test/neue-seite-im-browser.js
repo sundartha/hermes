@@ -109,6 +109,32 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
+function pageTools(send, sessionId) {
+  async function evaluate(expression) {
+    const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
+    if (result.exceptionDetails) {
+      const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
+      throw new Error(`Im Browser fehlgeschlagen: ${detail}`);
+    }
+    return result.result.value;
+  }
+
+  async function until(what, expression) {
+    const end = Date.now() + DEADLINE_MS;
+    while (!(await evaluate(expression).catch(() => false))) {
+      if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht eingetreten: ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+  }
+
+  async function settle() {
+    await until("Seite geladen", `document.readyState === "complete"`);
+    await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+  }
+
+  return { evaluate, until, settle };
+}
+
 export async function startBrowser(chrome, origin) {
   const browser = launch(chrome);
   const client = connect(await browser.endpoint);
@@ -126,6 +152,7 @@ export async function startBrowser(chrome, origin) {
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     const foreign = [];
+    const requests = [];
     let loads = 0;
     const page = {
       foreign,
@@ -133,6 +160,7 @@ export async function startBrowser(chrome, origin) {
         if (message.method === "Page.loadEventFired") loads += 1;
         if (message.method !== "Fetch.requestPaused") return;
         const { requestId, request } = message.params;
+        requests.push(request.url);
         if (new URL(request.url).origin === origin) {
           send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
           return;
@@ -149,29 +177,11 @@ export async function startBrowser(chrome, origin) {
     const language = browserLanguage.split("-")[0];
     await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
     await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
-    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    const setSize = (size) =>
+      send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    await setSize({ width, height });
 
-    async function evaluate(expression) {
-      const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
-      if (result.exceptionDetails) {
-        const detail = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text;
-        throw new Error(`Im Browser fehlgeschlagen: ${detail}`);
-      }
-      return result.result.value;
-    }
-
-    async function until(what, expression) {
-      const end = Date.now() + DEADLINE_MS;
-      while (!(await evaluate(expression).catch(() => false))) {
-        if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht eingetreten: ${what}`);
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      }
-    }
-
-    async function settle() {
-      await until("Seite geladen", `document.readyState === "complete"`);
-      await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
-    }
+    const { evaluate, until, settle } = pageTools(send, sessionId);
 
     async function waitForLoad(before) {
       const end = Date.now() + DEADLINE_MS;
@@ -184,6 +194,7 @@ export async function startBrowser(chrome, origin) {
 
     return {
       foreign,
+      requests,
       evaluate,
       until,
       settle,
@@ -197,6 +208,10 @@ export async function startBrowser(chrome, origin) {
         const before = loads;
         await send("Page.reload", {}, sessionId);
         await waitForLoad(before);
+      },
+      async resize(size) {
+        await setSize(size);
+        await settle();
       },
       violations: () => evaluate(`window.${VIOLATIONS}`),
       close: async () => {
