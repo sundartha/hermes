@@ -5,14 +5,13 @@ import { test } from "node:test";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { adresseFuer, echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, TELNYX_KAUF_ECHT_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BASIS_ENV, HTTP_OK, aufbau, rufe } from "../helpers/ausgehende-sperren.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { PLAN_PRICE_BOOT_ENV, ensureOwnerNumber, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
-import { migrationenStarten, warteBis } from "../pg-helpers.js";
+import { warteBis } from "../pg-helpers.js";
+import { altbestandAnlegen } from "./altbestand-auf-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
 const MS_JE_SEKUNDE = 1_000;
@@ -100,36 +99,16 @@ const EINKAUF_UMGEBUNG = Object.freeze({
   TELNYX_CONNECTION_ID: "conn_alte_spalten",
 });
 
-const alsTestdatenbank = (verbindung) => {
-  const db = {
-    query: (text, werte) => verbindung.query(text, werte),
-    exec: (text) => verbindung.query(text),
-    close: async () => {},
-  };
-  const transaction = async (arbeit) => {
-    await db.exec("BEGIN");
-    return arbeit({ ...db, rollback: () => db.exec("ROLLBACK") });
-  };
-  return { ...db, transaction };
-};
-
-async function bestandAnlegen(db, seed, vorStart) {
-  await mitVerbindung(db.adresse, (alsHermes) => migrationenStarten(alsTestdatenbank(alsHermes)));
-  await mitVerbindung(db.verwaltung, async (verwaltung) => {
-    await saeeBestand(alsTestdatenbank(verwaltung), seed);
-    for (const { text, werte } of vorStart) await verwaltung.query(text, werte);
-  });
-}
-
 async function starten(t, { kunde, zeile, usage = {}, calls = [], vorStart = [], env = {} }) {
-  const mitRolle = await echteDatenbankMitRolle(t);
-  if (!mitRolle) return null;
-  const db = { ...mitRolle, verwaltung: adresseFuer(process.env[POSTGRES_VARIABLE], new URL(mitRolle.adresse).pathname.slice(1)) };
+  const { tenants, numbers, profiles } = aufbau([{ name: kunde.name, ...zeile }]);
+  const db = await altbestandAnlegen(t, {
+    seed: ensureOwnerNumber({ ...seedState({ tenants, numbers, profiles, calls }), usage }),
+    alsVerwaltung: [...vorStart, ...STAND_VOR_DEM_LOESCHEN],
+  });
+  if (!db) return null;
   const abos = stripeAttrappe();
   const stripe = await starteAnbieterServer(abos.antworte);
   t.after(() => stripe.close());
-  const { tenants, numbers, profiles } = aufbau([{ name: kunde.name, ...zeile }]);
-  await bestandAnlegen(db, ensureOwnerNumber({ ...seedState({ tenants, numbers, profiles, calls }), usage }), [...vorStart, ...STAND_VOR_DEM_LOESCHEN]);
   const umgebung = {
     ...BASIS_ENV,
     ...vorspannMandantenUmgebung(tenants.map(({ id }) => id)),

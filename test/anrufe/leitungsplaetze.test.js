@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -11,7 +11,6 @@ import * as speicher from "../../src/store.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -34,14 +33,11 @@ const kundeVon = (index) => `t_lp_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
 const zielVon = (nummer) => `+1202555${String(5000 + nummer).padStart(4, "0")}`;
 
-const BUDGET_CENTS = 100000;
-const BUDGET_FUER_EINEN_ANRUF_CENTS = 60;
-const KNAPPER_KUNDE = 3;
-const TARIF_ENV = Object.freeze({ VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30" });
+const WARTENDER_KUNDE = 3;
 
-function seedKunden(anzahl, { mitBudget = false } = {}) {
+function seedKunden(anzahl) {
   const indizes = Array.from({ length: anzahl }, (_, index) => index);
-  const stand = seedState({
+  return seedState({
     tenants: indizes.map((index) => ({
       id: kundeVon(index),
       status: "active",
@@ -61,16 +57,6 @@ function seedKunden(anzahl, { mitBudget = false } = {}) {
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
-  if (!mitBudget) return stand;
-  return {
-    ...stand,
-    usage: { [BOOTSTRAP_TENANT_ID]: stand.usage, ...Object.fromEntries(indizes.map((index) => [kundeVon(index), { costCents: 0 }])) },
-    tenantBudgets: indizes.map((index) => ({
-      tenantId: kundeVon(index),
-      budgetCents: index === KNAPPER_KUNDE ? BUDGET_FUER_EINEN_ANRUF_CENTS : BUDGET_CENTS,
-      hardCapCents: index === KNAPPER_KUNDE ? BUDGET_FUER_EINEN_ANRUF_CENTS : BUDGET_CENTS,
-    })),
-  };
 }
 
 async function rufeAnMit(srv, index, zusatz) {
@@ -84,17 +70,15 @@ async function rufeAnMit(srv, index, zusatz) {
 
 const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
 
-async function starteKunden({ env, anzahl, mitBudget = false }) {
-  const starte = mitBudget ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
-  return starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
+function starteKunden({ env, anzahl }) {
+  return starteHermesAufPglite({ env, seed: seedKunden(anzahl) });
 }
 
-async function mitElWeg(anzahlKunden, lauf, { mitBudget = false } = {}) {
+async function mitElWeg(anzahlKunden, lauf) {
   const indizes = Array.from({ length: anzahlKunden }, (_, index) => kundeVon(index));
   const srv = await starteKunden({
-    env: { ...EL_WEG, ...vorspannMandantenUmgebung(indizes), ...(mitBudget ? TARIF_ENV : {}) },
+    env: { ...EL_WEG, ...vorspannMandantenUmgebung(indizes) },
     anzahl: anzahlKunden,
-    mitBudget,
   });
   const anbieter = { starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD) };
   try {
@@ -131,31 +115,23 @@ test("S1: vier laufende ElevenLabs-Anrufe fuellen die Plaetze, der fuenfte Start
   });
 });
 
-const RESERVE_SQL = "SELECT cents::int AS cents FROM budget_reservierung WHERE call_id = $1";
-
-async function reserveVon(srv, callId) {
-  const { rows } = await srv.sql(RESERVE_SQL, [callId]);
-  return rows.length === 0 ? [undefined, true] : [rows[0].cents, false];
-}
-
-test("S9: der wartende Anruf haelt seinen Platz ohne zu waehlen und legt keine Budget-Reserve an", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("S9: der wartende Anruf haelt seinen Platz ohne zu waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(
     4,
     async ({ srv, anbieter }) => {
       await startePlaetze(srv, [2, 1, 1]);
-      const wartend = await rufeAn(srv, KNAPPER_KUNDE, zielVon(900));
+      const wartend = await rufeAn(srv, WARTENDER_KUNDE, zielVon(900));
       assert.equal(wartend.status, HTTP_OK);
       assert.equal(wartend.body.status, "dialing");
       const stand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 5));
-      const anrufeDesKunden = stand.calls.filter((call) => call.tenantId === kundeVon(KNAPPER_KUNDE));
+      const anrufeDesKunden = stand.calls.filter((call) => call.tenantId === kundeVon(WARTENDER_KUNDE));
       assert.deepEqual(
-        await Promise.all(anrufeDesKunden.map(async (call) => [call.status, Boolean(call.callControlId), call.failureReason, ...(await reserveVon(srv, call.id))])),
-        [["active", false, null, undefined, true]],
-        "der wartende Anruf haelt keine Budget-Reserve in budget_reservierung",
+        anrufeDesKunden.map((call) => [call.status, Boolean(call.callControlId), call.failureReason]),
+        [["active", false, null]],
+        "der wartende Anruf ist aktiv, aber nicht gewaehlt",
       );
       assert.equal(anbieter.starts().length, 4);
     },
-    { mitBudget: true },
   );
 });
 
@@ -165,7 +141,7 @@ for (const sprache of ["de", "fr"])
   test(`S6: die HTTP-Ablehnung nennt auch bei Anrufsprache ${sprache} die Kennung gleichzeitig_limit`, async () => {
     await mitElWeg(4, async ({ srv, anbieter }) => {
       await startePlaetze(srv, [0, 0, 0, 2]);
-      const abgelehnt = await rufeAnMit(srv, KNAPPER_KUNDE, { to: zielVon(900), language: sprache });
+      const abgelehnt = await rufeAnMit(srv, WARTENDER_KUNDE, { to: zielVon(900), language: sprache });
       assert.equal(abgelehnt.status, HTTP_TOO_MANY_REQUESTS);
       assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
       assert.equal(anbieter.starts().length, 2);

@@ -23,12 +23,9 @@ const BESTAND = "t_bestand";
 const NEU = "t_neu";
 const BELEGT = { error: "tenant_cap" };
 const VOLL = { error: "global_cap" };
-const DECKE_SCHREIBEN = "INSERT INTO tenant_budget";
 const NUMMER_SCHREIBEN = "INSERT INTO number";
 const NUMMERN_SQL = "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id";
 const AUFTRAEGE_SQL = "SELECT number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id";
-const DECKEN_SQL =
-  "SELECT budget_cents::int AS budget_cents, hard_cap_cents::int AS hard_cap_cents FROM tenant_budget WHERE tenant_id = $1";
 
 function stoerbar(runner, stoerung) {
   const durchlassen = (sql) => {
@@ -132,7 +129,6 @@ async function aufbau(t, optionen) {
   const bestand = async (tenantId) => ({
     nummern: await zeilen(NUMMERN_SQL, tenantId),
     auftraege: await zeilen(AUFTRAEGE_SQL, tenantId),
-    decken: await zeilen(DECKEN_SQL, tenantId),
   });
   return { runner, hermes, bestand, fehlerausgabe };
 }
@@ -141,7 +137,6 @@ async function aufbau(t, optionen) {
 const genauEine = (numberId) => ({
   nummern: [{ id: numberId, status: "provisioning" }],
   auftraege: [{ number_id: numberId, status: "queued" }],
-  decken: [],
 });
 
 const ABGEWIESEN = { status: HTTP_SERVICE_UNAVAILABLE, inhalt: { error: "persistence_failed" } };
@@ -151,30 +146,16 @@ const ABGEWIESEN = { status: HTTP_SERVICE_UNAVAILABLE, inhalt: { error: "persist
 
 
 
-test("Ein neuer Kunde wird ohne Kostendecke angelegt: 200, eine Nummer, ein Auftrag, keine Zeile in tenant_budget", async (t) => {
+test("Ein neuer Kunde wird angelegt: 200, genau eine Nummer, genau ein Auftrag", async (t) => {
   const { hermes, bestand } = await aufbau(t);
 
   const antwort = await hermes.onboard(NEU);
 
   const { numberId, provisioning } = antwort.inhalt;
   assert.deepEqual({ status: antwort.status, provisioning }, { status: HTTP_OK, provisioning: "queued" });
-  assert.deepEqual(
-    await bestand(NEU),
-    genauEine(numberId),
-    "SOLL: das Onboarding belegt keine Kostendecke vor (keine Zeile in tenant_budget)",
-  );
+  assert.deepEqual(await bestand(NEU), genauEine(numberId));
   assert.deepEqual(hermes.eingereiht, [numberId]);
   assert.equal(await hermes.imSpeicher(NEU), 1);
-});
-
-test("Ein gestörtes Schreiben in tenant_budget hält das Onboarding nicht auf", async (t) => {
-  const { hermes, bestand } = await aufbau(t);
-  hermes.stoerung.anweisungen.push(DECKE_SCHREIBEN);
-
-  const antwort = await hermes.onboard(NEU);
-
-  assert.equal(antwort.status, HTTP_OK, "SOLL: ohne Kostendecke hängt das Onboarding nicht an tenant_budget");
-  assert.deepEqual(await bestand(NEU), genauEine(antwort.inhalt.numberId));
 });
 
 test("Absicherung: eine Nummer aus einem früheren Aufruf bleibt samt Auftrag stehen, die Antwort ist 409 tenant_cap", async (t) => {
@@ -186,25 +167,17 @@ test("Absicherung: eine Nummer aus einem früheren Aufruf bleibt samt Auftrag st
 
   assert.deepEqual(antwort, { status: HTTP_CONFLICT, inhalt: BELEGT });
   assert.equal(await hermes.imSpeicher(BESTAND), 1);
-  const { nummern, auftraege } = await bestand(BESTAND);
-  assert.deepEqual({ nummern, auftraege }, {
-    nummern: [{ id: angelegt.inhalt.numberId, status: "provisioning" }],
-    auftraege: [{ number_id: angelegt.inhalt.numberId, status: "queued" }],
-  });
+  assert.deepEqual(await bestand(BESTAND), genauEine(angelegt.inhalt.numberId));
 });
 
-test("An der plattformweiten Grenze bleibt es bei 429, und für den abgewiesenen Kunden entsteht keine Kostendecke", async (t) => {
+test("An der plattformweiten Grenze bleibt es bei 429, und für den abgewiesenen Kunden entsteht weder Nummer noch Auftrag", async (t) => {
   const { hermes, bestand } = await aufbau(t, { maxNumbers: 1 });
   assert.equal((await hermes.onboard(BESTAND)).status, HTTP_OK);
 
   const antwort = await hermes.onboard(NEU);
 
   assert.deepEqual(antwort, { status: HTTP_TOO_MANY_REQUESTS, inhalt: VOLL });
-  assert.deepEqual(
-    await bestand(NEU),
-    { nummern: [], auftraege: [], decken: [] },
-    "SOLL: auch ein abgewiesener Kunde bekommt keine Kostendecke vorbelegt",
-  );
+  assert.deepEqual(await bestand(NEU), { nummern: [], auftraege: [] });
   assert.equal(await hermes.imSpeicher(BESTAND), 1);
 });
 

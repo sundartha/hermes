@@ -201,7 +201,7 @@ async function setupSignup() {
   await db.exec(
     `CREATE ROLE ${ENSURE_ROLE} NOLOGIN NOBYPASSRLS;
      GRANT SELECT ON tenant, settings, call, transcript_segment, action_item,
-       calendar_event, usage, notification, number, provisioning_job, tenant_budget,
+       calendar_event, usage, notification, number, provisioning_job,
        usage_event, call_cost_evidence TO ${ENSURE_ROLE};`,
   );
   return { db, store };
