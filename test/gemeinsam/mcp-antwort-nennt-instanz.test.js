@@ -58,3 +58,9 @@ test("MCP: auch eine wegen zu vieler Anfragen abgewiesene Anfrage (429) nennt di
   for (let nummer = 0; nummer < ANFRAGEN_JE_MINUTE; nummer += 1) assert.equal((await sende(anfrage)).status, 200);
   await pruefeInstanz(await sende(anfrage), 429);
 });
+
+test("Ausserhalb von /mcp nennt eine Antwort die Instanz nicht im Kopf", async () => {
+  const antwort = await abrufMitFrist(`${server.localUrl}/healthz`);
+  assert.equal(antwort.status, 200);
+  assert.equal(antwort.headers.get(KOPF), null, `die Antwort auf /healthz traegt keinen Kopf ${KOPF}, er gehoert nur zu /mcp`);
+});

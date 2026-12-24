@@ -372,6 +372,7 @@ export const {
   tenantSubscription,
   findTenantByCustomer,
   aboGelesen,
+  kundenmailVormerken,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
   setContractEndCleanupPending,
@@ -458,6 +459,7 @@ export {
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
+export { makeKundenmailAblage } from "./store/kundenmail-sql.ts";
 export { speicherBereiche } from "./store/bereiche.js";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
