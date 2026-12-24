@@ -21,6 +21,7 @@ import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling } from "../helpers.js";
 import { legeMandantAn, legeNummernAn, makePgTestStore, nummernIn, warteBis } from "../pg-helpers.js";
+import { tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -523,3 +524,91 @@ for (const kundenzustand of NICHT_ZAHLENDE_KUNDENZUSTAENDE) {
     });
   });
 }
+
+test("Stundenabgleich-Bestellung-6: ist das Konto geschlossen, das Abo aber noch als aktiv gefuehrt, bestellt ein Lauf von abgleich fuer die haengende Nummer nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAbgleichAttrappe(t, async (attrappe) => {
+    const hermes = await hermesMitAbgleich(t);
+    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.QUEUED });
+    await hermes.db.query("UPDATE tenant SET status = 'closed' WHERE id = $1", [ABGLEICH_MANDANT]);
+    attrappe.setzeBestellungen([{ status: BESTELLSTATUS.GESCHEITERT, e164: BEI_TELNYX_GEKAUFT }]);
+
+    await hermes.laufen();
+
+    assert.ok(attrappe.ereignisAbrufe >= 1, "der Lauf von abgleich hat stattgefunden");
+    assert.deepEqual(attrappe.bestellt, [], "fuer ein geschlossenes Konto geht bei Telnyx keine Bestellung ein");
+    assert.equal((await nummerDesMandanten(hermes.store, nummer.id)).status, NUMBER_STATUS.PROVISIONING);
+  });
+});
+
+test("Stundenabgleich-Bestellung-7: ist die einzige Nummer eines zahlenden Kunden gescheitert, kauft ein Lauf von abgleich keine neue", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAbgleichAttrappe(t, async (attrappe) => {
+    const hermes = await hermesMitAbgleich(t);
+    await legeNummernAn(hermes.db, { numbers: [{ id: "num_gescheitert", tenantId: ABGLEICH_MANDANT, status: NUMBER_STATUS.FAILED, country: "DE" }] });
+
+    await hermes.laufen();
+
+    assert.ok(attrappe.ereignisAbrufe >= 1, "der Lauf von abgleich hat stattgefunden");
+    assert.deepEqual(attrappe.bestellt, [], "bei Telnyx geht keine Bestellung ein");
+    assert.deepEqual(await nummernIn(hermes.db), [{ id: "num_gescheitert", status: NUMBER_STATUS.FAILED, e164: null }], "keine weitere Nummer angelegt");
+  });
+});
+
+async function anstossFuerKunden(t, { tenantId, bestandAnlegen }, pruefen) {
+  await mitAbgleichAttrappe(t, async (attrappe) => {
+    const { store, db } = await makePgTestStore();
+    await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', 'card')", [tenantId]);
+    await bestandAnlegen(db);
+    assert.equal(await store.ensureTenant(tenantId), true);
+    const { orchestrator, config: cfg } = buildOrchestrator(store);
+    const app = await startRetryApp({ store, orchestrator, config: cfg });
+    try {
+      const antwort = await retry(app, tenantId);
+      const inhalt = await antwort.json();
+      await fertigArbeiten(store, orchestrator);
+      await pruefen({ status: antwort.status, inhalt, bestellt: attrappe.bestellt });
+    } finally {
+      await app.close();
+    }
+  });
+}
+
+test("Anstoss bei einer gescheiterten und einer haengenden Nummer: die haengende wird mit ihrem eigenen Auftrag fortgesetzt und genau einmal bestellt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const tenantId = "t_zwei_nummern";
+  const bestandAnlegen = (db) =>
+    legeNummernAn(db, {
+      numbers: [
+        { id: "num_gescheitert", tenantId, status: NUMBER_STATUS.FAILED, country: "DE" },
+        { id: "num_haengt", tenantId, status: NUMBER_STATUS.PROVISIONING, country: "DE" },
+      ],
+      provisioningJobs: [
+        { id: "job_gescheitert", tenantId, numberId: "num_gescheitert", status: PROVISIONING_JOB_STATUS.QUEUED, createdAt: LANGE_HER },
+        { id: "job_haengt", tenantId, numberId: "num_haengt", status: PROVISIONING_JOB_STATUS.FAILED, createdAt: "2020-01-02T00:00:00.000Z" },
+      ],
+    });
+
+  await anstossFuerKunden(t, { tenantId, bestandAnlegen }, ({ status, inhalt, bestellt }) => {
+    assert.equal(status, 200);
+    assert.equal(inhalt.numberId, "num_haengt", "fortgesetzt wird die haengende Nummer");
+    assert.equal(inhalt.jobId, "job_haengt", "mit dem Auftrag der haengenden, nicht der gescheiterten Nummer");
+    assert.deepEqual(bestellt, ["hermes-num_haengt"], "genau eine Bestellung, fuer die haengende Nummer");
+  });
+});
+
+test("Anstoss waehrend eines Nummerntauschs: der Kunde hat schon eine aktive Nummer, die haengende Ersatznummer wird nicht gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const tenantId = "t_im_tausch";
+  const bestandAnlegen = async (db) => {
+    await legeNummernAn(db, {
+      numbers: [
+        { id: "num_alt", tenantId, status: NUMBER_STATUS.ACTIVE, e164: "+4915799990001", providerNumberId: "pn_alt", country: "DE" },
+        { id: "num_ersatz", tenantId, status: NUMBER_STATUS.PROVISIONING, country: "US" },
+      ],
+    });
+    await tauschspurEinfuegen(db, { tenantId, alt: "num_alt", ersatz: "num_ersatz", createdAt: LANGE_HER });
+  };
+
+  await anstossFuerKunden(t, { tenantId, bestandAnlegen }, ({ status, inhalt, bestellt }) => {
+    assert.equal(status, 409, `erwartet: abgelehnt, bekommen: ${JSON.stringify(inhalt)}`);
+    assert.equal(inhalt.error, "already_provisioned");
+    assert.deepEqual(bestellt, [], "bei Telnyx geht keine Bestellung ein");
+  });
+});
