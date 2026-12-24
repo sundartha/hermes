@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -32,7 +32,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: RENDER_ABGLEICH_SCHLUESSEL,
+  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
   RENDER_API_URL: "http://127.0.0.1:9",
 });
 const GRUEN = {

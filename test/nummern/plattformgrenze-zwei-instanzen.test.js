@@ -82,7 +82,7 @@ function stubs() {
     resolveProvisionRetry: (zustand, { tenantId }) => {
       const number = {
         id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en",
-        status: "provisioning", providerNumberId: null, paymentIntentId: null,
+        status: "provisioning", providerNumberId: null,
       };
       zustand.numbers.push(number);
       return { ok: true, wert: { number } };

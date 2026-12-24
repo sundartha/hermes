@@ -67,7 +67,6 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     country: "US",
     status: "provisioning",
     providerNumberId: null,
-    paymentIntentId: null,
   };
   zustand.numbers.push(number);
   return { ok: true, wert: { number } };

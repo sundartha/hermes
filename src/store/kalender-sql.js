@@ -14,10 +14,10 @@ const neuerTermin = ({ title, startIso, endIso }) => ({ id: newId("ev"), title, 
 const ueberschneidet = (termine, startIso, endIso) =>
   nachBeginn(termine).find((termin) => termin.start < endIso && startIso < termin.end) || null;
 
-export function macheKalenderSql({ runner, protokoll = console }) {
-  async function ausfuehren(tenantId, anweisung) {
+export function macheKalenderSql({ runner, schreiber = runner, protokoll = console }) {
+  async function ausfuehren(tenantId, anweisung, zugang = runner) {
     try {
-      return await runner.withClient((client) => imMandanten(client, tenantId, anweisung));
+      return await zugang.withClient((client) => imMandanten(client, tenantId, anweisung));
     } catch (fehler) {
       protokoll.error(FEHLER, fehler.message);
       throw fehler;
@@ -35,10 +35,8 @@ export function macheKalenderSql({ runner, protokoll = console }) {
     },
     async hinzufuegen(eingabe) {
       const termin = neuerTermin(eingabe);
-      await ausfuehren(eingabe.tenantId, [
-        EINFUEGEN_SQL,
-        [termin.id, eingabe.tenantId, termin.title, termin.start, termin.end],
-      ]);
+      const anweisung = [EINFUEGEN_SQL, [termin.id, eingabe.tenantId, termin.title, termin.start, termin.end]];
+      await ausfuehren(eingabe.tenantId, anweisung, schreiber);
       return termin;
     },
     async konflikt(tenantId, startIso, endIso) {

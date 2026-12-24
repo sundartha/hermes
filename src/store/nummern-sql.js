@@ -314,8 +314,8 @@ export function zeileZuNummer(zeile) {
   };
 }
 
-export function macheNummernSql({ freigabeSql, runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
-  const schreiben = (arbeit) => runner.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
+export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+  const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) => unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)));
   const nummerAendern = async (tenantId, sql, werte) => {
@@ -348,13 +348,13 @@ export function macheNummernSql({ freigabeSql, runner, anleger, belegSql, stammd
         await schreiben((client) => imMandanten(client, eingabe.tenantId, () => registrierungEintragen(client, eingabe))),
       ),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
-    auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
+    auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
     alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
     offene: () => runner.withClient((client) => offeneLesen(client, zeileZuNummer)),
-    auftragUebernommen: (eingabe) => runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
+    auftragUebernommen: (eingabe) => schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
     auftragUebernehmen: async (eingabe) =>
-      (await runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
+      (await schreiber.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
     nummerFreigeben: async ({ tenantId, numberId }) => {
       const zeile = (await nummerAendern(tenantId, freigabeSql, [tenantId, numberId]));
       return zeile;

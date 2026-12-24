@@ -54,7 +54,6 @@ await db.transaction((tx) =>
       status: "active",
       providerNumberId: "pnum_uebergabe_ohne_zuschlag",
       country: "DE",
-      paymentIntentId: null,
     }],
   }),
 );

@@ -133,9 +133,9 @@ const gebeFrei = async (call) => {
   store.leitungsplaetze?.freigeben(call.id);
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
 
-const callFinishOhneUrteil = makeCallFinish({
+const abschlussKern = makeCallFinish({
   store,
   config,
   metering,
@@ -152,12 +152,7 @@ const callFinishOhneUrteil = makeCallFinish({
 const abschluesse = zaehleAbschluesse();
 export const abrechnungsverfolgung = erzeugeAbrechnungsverfolgung();
 const { terminateAndBillCall } = abrechnungsverfolgung;
-const callFinish = {
-  ...callFinishOhneUrteil,
-  finishCall: abschluesse.umhuelle(
-    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall, lieseKunde: (id) => store.tenantContext(id) }),
-  ),
-};
+const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlussKern.finishCall) };
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 

@@ -72,7 +72,7 @@ export const gibLoeschenFrei = (sql) => sql("DROP TRIGGER transkript_loeschen_ge
 export const zeilenMit = (text, teil) => text.split("\n").filter((zeile) => zeile.includes(teil));
 
 const LAUF_PRAEFIX = "[transkript] ";
-const ANFAENGE_EINZELNER_MELDUNGEN = ["Lauf fuer Mandant", "loeschen ", "geschlossen:"];
+const ANFAENGE_EINZELNER_MELDUNGEN = ["Lauf fuer Mandant", "loeschen ", "geschlossen:", "Abschluss nachholen "];
 const istEinzelneMeldung = (zeile) => ANFAENGE_EINZELNER_MELDUNGEN.some((anfang) => zeile.slice(LAUF_PRAEFIX.length).startsWith(anfang));
 
 export function laufGescheitertZeile(text) {

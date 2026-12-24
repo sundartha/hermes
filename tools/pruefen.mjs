@@ -49,14 +49,44 @@ export const BESTAENDE = [
 const MIGRATIONEN = "src/db/migrations";
 const SQUAWK_AUSSCHLUSS = "squawk-ignore";
 const enthaeltAusschluss = (text) => text.toLowerCase().includes(SQUAWK_AUSSCHLUSS);
-const SPRACHSPALTEN_ENDE = "_alte_sprachspalten_loeschen.sql";
 const ZIFFERN = "0123456789";
-const SPRACHSPALTEN_AUSNAHME = "-- squawk-ignore ban-drop-column";
-const SPRACHSPALTEN_ANWEISUNGEN = new Set([
-  "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
-  "ALTER TABLE number DROP COLUMN IF EXISTS language;",
-  "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;",
-]);
+const NUMMER_STELLEN = 4;
+const ZEITPUNKT_STELLEN = 14;
+const LOESCH_AUSNAHME = "-- squawk-ignore ban-drop-column";
+const FREIGEGEBENE_LOESCHUNGEN = [
+  {
+    ende: "_alte_sprachspalten_loeschen.sql",
+    stellen: NUMMER_STELLEN,
+    anweisungen: new Set([
+      "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
+      "ALTER TABLE number DROP COLUMN IF EXISTS language;",
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;",
+    ]),
+  },
+  {
+    ende: "_alte_abrechnungsspalten_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    anweisungen: new Set([
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_activation_pending;",
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold;",
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold_due_at;",
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_period_credit_revoked;",
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS workos_delete_pending;",
+      "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_number_setup_fee_exempt;",
+      "ALTER TABLE usage DROP COLUMN IF EXISTS budget_period_key;",
+      "ALTER TABLE usage DROP COLUMN IF EXISTS budget_period_baseline_cents;",
+      "ALTER TABLE usage DROP COLUMN IF EXISTS cost_correction_micro_cents_rem;",
+      "ALTER TABLE usage_event DROP COLUMN IF EXISTS meter_schluessel;",
+      "ALTER TABLE usage_event DROP COLUMN IF EXISTS meter_vorgemerkt_am;",
+      "ALTER TABLE call DROP COLUMN IF EXISTS estimated_cost_spend_month_key;",
+      "ALTER TABLE call DROP COLUMN IF EXISTS estimated_cost_period_key;",
+      "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_at;",
+      "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_lease_bis;",
+      "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_versuche;",
+      "ALTER TABLE number DROP COLUMN IF EXISTS payment_intent_id;",
+    ]),
+  },
+];
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
 const UNSICHERES_SQL = /\$|\\|\/\*(?:(?!\*\/)[\s\S])*\/\*/;
 const ZERSTOERENDE_MUSTER = [
@@ -88,7 +118,6 @@ const EXIT_ROT = 1;
 const GROSSE_AUSGABE = 268_435_456;
 const ERSTE_DATEI = 3;
 const JSON_EINZUG = 2;
-const NUMMER_STELLEN = 4;
 const UMBENENNUNG = new Map([[".js", ".ts"], [".mjs", ".mts"], [".cjs", ".cts"]]);
 const RELATIVE_QUELLE = /^\.{1,2}\//;
 const QUELLENENDUNG = /\.[cm]?[jt]s(?=["']?$)/;
@@ -189,16 +218,18 @@ function geaenderteMigrationen(basis) {
   return liste === "" ? [] : liste.split("\0").filter((pfad) => pfad !== "");
 }
 
-function istSprachspaltenName(name) {
-  const nummer = name.slice(0, -SPRACHSPALTEN_ENDE.length);
-  return nummer.length === NUMMER_STELLEN && [...nummer].every((zeichen) => ZIFFERN.includes(zeichen));
+function istFreigegebeneDatei(pfad, { ende, stellen }) {
+  const namen = migrationsNamenImOrdner().filter((name) => name.endsWith(ende));
+  if (namen.length !== 1 || pfad !== `${MIGRATIONEN}/${namen[0]}`) return false;
+  const nummer = namen[0].slice(0, -ende.length);
+  return nummer.length === stellen && [...nummer].every((zeichen) => ZIFFERN.includes(zeichen));
 }
 
 function ausschlussFreigegeben(pfad, sql) {
-  const namen = migrationsNamenImOrdner().filter((name) => name.endsWith(SPRACHSPALTEN_ENDE));
-  if (namen.length !== 1 || pfad !== `${MIGRATIONEN}/${namen[0]}` || !istSprachspaltenName(namen[0])) return false;
+  const freigabe = FREIGEGEBENE_LOESCHUNGEN.find((eintrag) => istFreigegebeneDatei(pfad, eintrag));
+  if (freigabe === undefined) return false;
   const zeilen = sql.split("\n");
-  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === SPRACHSPALTEN_AUSNAHME && SPRACHSPALTEN_ANWEISUNGEN.has(zeilen[stelle + 1])));
+  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === LOESCH_AUSNAHME && freigabe.anweisungen.has(zeilen[stelle + 1])));
 }
 
 function unerlaubterAusschluss(pfad) {

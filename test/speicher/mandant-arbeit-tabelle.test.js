@@ -17,8 +17,8 @@ const VORSPANN_BIS = "2026-12-01T09:05:00.000Z";
 const PUNKT_ANGELEGT = "2026-11-30T08:00:00.000Z";
 const MELDUNG_UM = "2026-11-29T07:00:00.000Z";
 const ms = (iso) => Date.parse(iso);
-const TAG_MS = 24 * 60 * 60 * 1000;
-const transkriptFaellig = (iso) => ms(iso) + TAG_MS;
+const NACHHOLEN_AB_MS = 2 * 60 * 1000;
+const transkriptFaellig = (iso) => ms(iso) + NACHHOLEN_AB_MS;
 
 const db = await pgliteAlsRolleOhneSuperuser();
 await schemaMitStartdatenAnlegen(db);
@@ -75,7 +75,7 @@ test("Ein neu angelegter Anruf meldet beim Kunden sofort Arbeit für den Bericht
   assert.deepEqual(await arbeit("t_ma_neu"), { anrufe: NIE });
 });
 
-test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und das Löschen des Transkripts 24 Stunden danach", async () => {
+test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und den Abschluss des Transkripts 2 Minuten danach", async () => {
   await mandant("t_ma_ende");
   await anrufAnlegen("t_ma_ende", "c_ma_ende");
   await anrufBeenden("t_ma_ende", "c_ma_ende", E);
@@ -84,7 +84,7 @@ test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem
   });
 });
 
-test("Ein schon beendet angelegter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und das Löschen des Transkripts 24 Stunden danach", async () => {
+test("Ein schon beendet angelegter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und den Abschluss des Transkripts 2 Minuten danach", async () => {
   await mandant("t_ma_fertig");
   await anrufAnlegen("t_ma_fertig", "c_ma_fertig", { status: "completed", ended_at: E });
   assert.deepEqual(await arbeit("t_ma_fertig"), {
@@ -109,7 +109,7 @@ test("Kommt nach dem Schliessen des Transkripts noch eine Zeile an, meldet sie s
   assert.equal((await arbeit("t_ma_spaet")).transkript, NIE);
 });
 
-test("Endet ein zweiter Anruf früher, gilt für das Löschen des Transkripts seine Frist", async () => {
+test("Endet ein zweiter Anruf früher, gilt für den Abschluss des Transkripts seine Frist", async () => {
   await mandant("t_ma_zwei_transkript");
   await anrufAnlegen("t_ma_zwei_transkript", "c_ma_zt_a");
   await anrufAnlegen("t_ma_zwei_transkript", "c_ma_zt_b");

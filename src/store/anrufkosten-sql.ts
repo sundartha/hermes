@@ -161,13 +161,13 @@ const zuKiAntwort = (zeile: KiZeile): OffeneKiAntwort => ({
   erfasstAm: new Date(zeile.erfasst_am).toISOString(),
 });
 
-export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
+export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runner): Anrufkosten {
   const imKontext = (tenantId: string, abfrage: string, werte: unknown[]) =>
-    runner.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => {
+    schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => {
         await client.query(abfrage, werte);
       }));
   const inTransaktion = (tenantId: string, schritte: [string, unknown[]][]) =>
-    runner.withClient((client) =>
+    schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => {
         for (const [abfrage, werte] of schritte) await client.query(abfrage, werte);
       }),

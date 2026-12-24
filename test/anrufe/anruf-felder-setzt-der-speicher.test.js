@@ -65,7 +65,9 @@ async function zusammenfassungenNachDemAbschluss(t) {
   }
   return srv.warteBis(t, async () => {
     const stand = await srv.leseSpeicher();
-    return calls.every((c) => stand.notifications.some((m) => m.callId === c.id)) && stand;
+    const neuGemeldet = stand.notifications.some((m) => m.callId === "call_felder_neu");
+    const leerGescheitert = srv.stdout.includes("[summary]");
+    return neuGemeldet && leerGescheitert && stand;
   });
 }
 
@@ -147,6 +149,9 @@ test("anruf-felder: die Zusammenfassung des Modells steht nach dem Anrufende mit
   assert.equal(zusammenfassungVon("call_felder_neu"), "Termin [Dienstag] steht.");
 });
 
-test("anruf-felder: ohne neue und ohne vorhandene Zusammenfassung steht null am Anruf", () => {
-  assert.equal(zusammenfassungVon("call_felder_leer"), null);
+test("anruf-felder: ohne neue und ohne vorhandene Zusammenfassung steht keine am Anruf, die Zusammenfassung gilt als gescheitert und wird nicht gemeldet", () => {
+  assert.ok(!zusammenfassungVon("call_felder_leer"), `keine Zusammenfassung am Anruf: ${zusammenfassungVon("call_felder_leer")}`);
+  assert.deepEqual(nachDemAbschluss.notifications.filter((m) => m.callId === "call_felder_leer"), [], "ohne Zusammenfassung keine Meldung");
+  const anruf = nachDemAbschluss.calls.find((call) => call.id === "call_felder_leer");
+  assert.ok(anruf.transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
 });

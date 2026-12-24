@@ -405,19 +405,19 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
 
 const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
 
-test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
+test("unlesbare Modellantwort: die Zusammenfassung scheitert, call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
   mockDecision = ABGESCHNITTEN;
   const call = await store.leseCall(UNLESBAR_ANRUF);
   call.summary = null;
-  await summarizeCall(call);
+  await assert.rejects(summarizeCall(call), "eine unlesbare Antwort ist eine gescheiterte Zusammenfassung, damit der Minutenlauf sie nachholt");
   mockDecision = MOCK_DECISION_WITH_CARD;
   assert.equal((await store.leseCall(UNLESBAR_ANRUF)).summary, null);
 });
 
-test("unlesbare Modellantwort: am Anruf entsteht keine Aufgabe", async () => {
+test("unlesbare Modellantwort: die Zusammenfassung scheitert, am Anruf entsteht keine Aufgabe", async () => {
   mockDecision = ABGESCHNITTEN;
   const anfragenVorher = anfragenAnDenAnbieter;
-  await summarizeCall(await store.leseCall(UNLESBAR_ID));
+  await assert.rejects(summarizeCall(await store.leseCall(UNLESBAR_ID)));
   mockDecision = MOCK_DECISION_WITH_CARD;
   assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
   assert.deepEqual(await store.callActionItems(UNLESBAR_ID), []);
@@ -441,11 +441,11 @@ test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den
   assert.equal(anfragenAnDenAnbieter, anfragenVorher);
 });
 
-test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
+test("unlesbare Modellantwort: die Zusammenfassung scheitert, ein Anbieter-Text bleibt unveraendert stehen", async () => {
   mockDecision = ABGESCHNITTEN;
+  await store.setzeZusammenfassung(ANBIETER_TEXT_ANRUF, "Anbieter-Text");
   const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
-  call.summary = "Anbieter-Text";
-  await summarizeCall(call);
+  await assert.rejects(summarizeCall(call), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
   mockDecision = MOCK_DECISION_WITH_CARD;
   assert.equal((await store.leseCall(ANBIETER_TEXT_ANRUF)).summary, "Anbieter-Text");
 });

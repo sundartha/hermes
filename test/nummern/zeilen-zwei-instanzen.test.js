@@ -79,7 +79,7 @@ function orchestratorFuer(store) {
     }),
     handleProvisionJob,
     resolveProvisionRetry: (zustand, { tenantId }) => {
-      const nummer = { id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en", status: "provisioning", providerNumberId: null, paymentIntentId: null };
+      const nummer = { id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en", status: "provisioning", providerNumberId: null };
       zustand.numbers.push(nummer);
       return { ok: true, wert: { number: nummer } };
     },

@@ -116,7 +116,6 @@ async function mandantAnlegen(speicher) {
         status: "active",
         providerNumberId: "pnum_wache_rueckfall",
         country: "DE",
-        paymentIntentId: null,
       }],
     }),
   );

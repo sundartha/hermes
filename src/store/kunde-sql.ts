@@ -267,21 +267,23 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
 
 export function macheKundeSql({
   runner,
+  schreiber = runner,
   spalteJeFeld,
   fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   protokoll = console,
 }: {
   runner: Runner;
+  schreiber?: Runner;
   spalteJeFeld: Record<string, string>;
   fristMs?: number;
   protokoll?: Pick<Console, "error">;
 }): ReturnType<typeof macheLeser> & ReturnType<typeof macheSchreiber> & ReturnType<typeof macheEinstellungsSchreiber> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
-    runner.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
+    schreiber.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
   return {
     ...macheLeser({ runner, spalteJeFeld, fristMs, protokoll }),
     ...macheEinstellungsSchreiber(schreiben),
-    ...macheSchreiber(schreiben, (arbeit) => runner.withClient(arbeit), spalteJeFeld),
+    ...macheSchreiber(schreiben, (arbeit) => schreiber.withClient(arbeit), spalteJeFeld),
   };
 }
 
