@@ -36,8 +36,6 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
   await store.recordCostProfile(call.id, KOSTENPROFIL_OUTBOUND_EL);
   await store.markAnswered(call.id);
   await store.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
-  store.save();
-  await store.drainFlushes();
   await hermes.db.query("CREATE FUNCTION schreibfehler_4739() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4739'; END $$ LANGUAGE plpgsql");
   await hermes.db.query("CREATE TRIGGER schreibfehler_4739 BEFORE INSERT ON action_item FOR EACH ROW EXECUTE FUNCTION schreibfehler_4739()");
 

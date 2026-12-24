@@ -52,7 +52,6 @@ async function instanzMitMandant(t) {
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
   const store = await gestarteteInstanz(runner);
   await store.updateSettings(MANDANT, { allowCallMemory: true });
-  await store.save();
   const gemeldet = () => fehler.mock.calls.map((aufruf) => aufruf.arguments[0]);
   return { db, runner, store, gemeldet };
 }
@@ -63,7 +62,6 @@ const ausgehend = (store, { goal, from }) =>
 async function anrufMitZeile(store) {
   const call = ausgehend(store, { goal: "geschrieben", from: VON_GESCHRIEBEN });
   await store.persistCall(call.id);
-  await store.drainFlushes();
   return call;
 }
 
@@ -72,7 +70,7 @@ async function mitAbgelehntemAnruf(t) {
   const geschrieben = await anrufMitZeile(welt.store);
   await welt.db.exec(ABLEHNUNG_SQL);
   const abgelehnt = ausgehend(welt.store, { goal: ZIEL_ABGELEHNT, from: VON_ABGELEHNT });
-  await welt.store.save();
+  await assert.rejects(welt.store.schreibvorgaengeAbwarten(), /anruf abgelehnt/);
   return { ...welt, geschrieben, abgelehnt };
 }
 
