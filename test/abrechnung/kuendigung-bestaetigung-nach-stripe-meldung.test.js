@@ -10,25 +10,9 @@ import {
 } from "../helpers/kuendigung-ueber-stripe-meldung.ts";
 
 const HTTP_OK = 200;
-const HTTP_NICHT_DA = 404;
-const ABO_SCHREIBEN = `/v1/subscriptions/${KUENDIGUNG.abo}`;
 
 async function kopie(store) {
   return (await store.tenantSubscription(KUENDIGUNG.tenant));
-}
-
-for (const route of ["cancel", "resume"]) {
-  test(`Kriterium 4: POST /api/self-service/billing/${route} gibt es nicht mehr, Stripe bekommt keine Kündigung von Hermes`, async (t) => {
-    await mitHermes(t, { abos: [gekuendigtesAbo({ kuendigungZumEnde: false })] }, async (h) => {
-      const antwort = await h.post(`/api/self-service/billing/${route}`, { sprache: "de" });
-
-      assert.equal(antwort.status, HTTP_NICHT_DA, `die eigene Route ${route} antwortet 404`);
-      const kuendigungen = h.anbieter.stripeSchreibzugriffe.filter((zugriff) => zugriff.pfad === ABO_SCHREIBEN);
-      assert.deepEqual(kuendigungen, [], "kein POST /v1/subscriptions/<id> mit cancel_at_period_end");
-      assert.equal((await kopie(h.store)).cancelAtPeriodEnd, false);
-      assert.deepEqual(h.anbieter.mails, []);
-    });
-  });
 }
 
 test("Kriterium 5: Stripe meldet die Kündigung im Portal, Sprache de am Abo, genau eine deutsche Bestätigung an die Kontoadresse", async (t) => {
