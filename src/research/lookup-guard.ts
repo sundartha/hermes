@@ -27,7 +27,7 @@ function einzeilig(fact: string): string {
 }
 
 function mentionsNumber(text: string, number: unknown): boolean {
-  const target = digitsOf(normNum(typeof number === "string" ? number : ""));
+  const target = digitsOf(normNum(number));
   return Boolean(target) && digitsOf(text).includes(target);
 }
 
