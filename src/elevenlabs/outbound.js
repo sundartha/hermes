@@ -1,4 +1,5 @@
 import { HTTP_NOT_FOUND, HTTP_UNAUTHORIZED } from "../utils/http.ts";
+import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
 import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
 import { callLocaleOf } from "./call-locale.ts";
 import { BEGRUESSUNG_BESTAND, PLACEHOLDER_OPENER, begruessungAus, besitzerEroeffnung, sprachwahlAus, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
@@ -32,14 +33,6 @@ import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.t
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
-
-const PROVIDER_DONE = "done";
-const PROVIDER_FAILED = "failed";
-const FINISHED_PROVIDER_STATUS = Object.freeze([PROVIDER_DONE, PROVIDER_FAILED]);
-
-function fertigesAnbieterErgebnis(conversation) {
-  return conversation && FINISHED_PROVIDER_STATUS.includes(conversation.status) ? conversation : null;
-}
 
 const CALL_COMPLETED = "completed";
 const CALL_FAILED = "failed";
@@ -149,7 +142,7 @@ export function auftraggeberAusdruck(ownerName, ersatz) {
 const roleOf = (role) => (role === AGENT_ROLE ? AGENT_ROLE : CALLER_ROLE);
 
 const endStatusOf = (conversation) =>
-  conversation.status === PROVIDER_DONE ? CALL_COMPLETED : CALL_FAILED;
+  conversation.status === ANBIETER_GESPRAECH_DONE ? CALL_COMPLETED : CALL_FAILED;
 
 const objectiveAchievedOf = () => OBJECTIVE_ACHIEVED_UNKNOWN;
 
