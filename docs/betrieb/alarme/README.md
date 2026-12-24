@@ -22,3 +22,7 @@ Grafana Cloud hängt bei OTLP die Einheit an den Namen (`ms` wird `_milliseconds
 ## Anruf-Regeln
 
 `docs/betrieb/grafana/anrufregeln.json` enthält die Regeln zur Anrufqualität mit Burn-Rate-Fenstern und wird wie die anderen Regeldateien importiert. Jede Regel hat eine Seite in diesem Ordner; `npm run betrieb-pruefen` prüft Seiten und Ausdruck gegen das Feld `burnrate`. Mit `node scripts/betrieb-pruefen.mjs --probe <json>` lässt sich mit erfundenen Werten ausprobieren, welches Fensterpaar auslöst.
+
+## Datenschutz-Regel
+
+`transkript-ueberfaellig` in `docs/betrieb/grafana/alarmregeln.json` feuert, sobald der Minutenlauf ein fälliges Transkript nicht löschen konnte. Die Seite `transkript-ueberfaellig.md` sagt, was zu prüfen ist.

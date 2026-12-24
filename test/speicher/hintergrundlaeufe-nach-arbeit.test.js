@@ -934,3 +934,27 @@ test("Aufbewahrung: ein Diagnose-Transkript, das erst nach dem Ende des Anrufs u
   );
   assert.equal((await bestandVon(welt, A)).transkripte, 0, "von A ist kein Diagnose-Transkript mehr da");
 });
+
+const transkripteAufraeumen = (welt) => imDienst(welt, () => speicher.transkripteAufraeumen());
+
+async function welteMitFrischemTranskript(anzahl) {
+  const welt = await datenbankWieNachStartAufBestand(anzahl);
+  for (let nr = 0; nr < anzahl; nr += 1) {
+    const call = await laufenderAnruf(welt, kunde(nr));
+    await welt.store.addTranscript(call.id, "agent", "Guten Tag, hier spricht ein KI-Assistent.");
+    await welt.store.endCallRecord(call.id);
+  }
+  return welt;
+}
+
+test("Transkript-Lauf: bei 10 und bei 200 Kunden mit je einem frisch beendeten Anruf, dessen Transkript noch nicht fällig ist, braucht der Lauf gleich viele Abfragen und löscht nichts", async () => {
+  steuereTestUhr({ art: "anhalten" });
+  const wenigeWelt = await welteMitFrischemTranskript(WENIGE);
+  const vieleWelt = await welteMitFrischemTranskript(VIELE);
+  await transkripteAufraeumen(wenigeWelt);
+  await transkripteAufraeumen(vieleWelt);
+  const wenige = await transkripteAufraeumen(wenigeWelt);
+  const viele = await transkripteAufraeumen(vieleWelt);
+  assert.equal(viele.abfragen, wenige.abfragen, `Transkript-Lauf bei ${WENIGE} und bei ${VIELE} Kunden mit nicht fälligem Transkript`);
+  assert.equal((await bestandVon(vieleWelt, kunde(VIELE - 1))).transkripte, 1, "das noch nicht fällige Transkript bleibt");
+});
