@@ -50,7 +50,10 @@ function workosBestand() {
     return neu;
   }
 
-  function anlegenAufAnfrage(felder) {
+  function anlegenAufAnfrage(felder, kopf) {
+    if (!/^application\/json\b/i.test(kopf.get("content-type") ?? "")) {
+      return antwort(HTTP_UNGUELTIG, { code: "invalid_request_parameters", message: "Request body must be JSON." });
+    }
     const email = wieWorkos(felder.email);
     if (nutzer.some((einer) => einer.email === email)) {
       return antwort(HTTP_UNGUELTIG, { code: "user_creation_error", message: "Could not create user.", errors: [{ code: "email_not_available" }] });
@@ -137,7 +140,7 @@ function abosAuflisten(stripe, adresse) {
 }
 
 const wegeZu = ({ workos, stripe, anmeldung }) => [
-  [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json }) => workos.anlegenAufAnfrage(json())],
+  [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json, kopf }) => workos.anlegenAufAnfrage(json(), kopf)],
   [SUCHE_NACH_EMAIL, "GET", new RegExp(`^${WORKOS_NUTZER}$`), ({ adresse }) => liste(workos.mitEmail(adresse.searchParams.get("email")))],
   ["WorkOS-Nutzer nach Kauf suchen", "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
@@ -174,7 +177,7 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
     const kennung = decodeURIComponent(adresse.pathname.match(muster)[1] ?? "");
     const json = () => JSON.parse(rumpf);
     if (vorgang === ANLEGEN) angelegt.push(json());
-    const ausfuehren = () => bearbeiten({ adresse, kennung, json });
+    const ausfuehren = () => bearbeiten({ adresse, kennung, json, kopf });
     const gestoert = stoerung({ vorgang, pfad: adresse.pathname, ausfuehren });
     if (gestoert) return gestoert;
     const halt = halte.findIndex((einer) => einer.vorgang === vorgang);
