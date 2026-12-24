@@ -13,8 +13,10 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeElevenLabsInitWebhookRoutes } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readToolResult, seedCall, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { baueInitZustand, elInboundInitSpawnEnv, initBindungsKoerper, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
+import { TRAEGER_SID, baueInitZustand, elInboundInitSpawnEnv, initBindungsKoerper, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { TELNYX_FEHLERSERIE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/fehlerserie.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const SICHTBAR_FRIST_MS = 15_000;
@@ -61,14 +63,24 @@ function verzoegert(ms, fn) {
 }
 
 async function starteLangsamenAnbieter() {
-  const anbieter = { antwort: gespraech("in-progress", []), gets: 0, offen: 0, maxOffen: 0, ereignisse: new EventEmitter() };
+  const anbieter = {
+    antwort: gespraech("in-progress", []),
+    httpStatus: HTTP_OK,
+    vorab: [],
+    gets: 0,
+    offen: 0,
+    maxOffen: 0,
+    fremdeAnfragen: [],
+    ereignisse: new EventEmitter(),
+  };
   const melde = () => anbieter.ereignisse.emit(AENDERUNG);
   const server = http.createServer((req, res) => {
     req.resume();
     const istGespraech = req.method === "GET" && req.url.includes(CONV_ID);
-    const antwort = istGespraech ? anbieter.antwort : {};
+    if (!istGespraech) anbieter.fremdeAnfragen.push(`${req.method} ${req.url}`);
+    const [httpStatus, antwort] = istGespraech ? (anbieter.vorab.shift() ?? [anbieter.httpStatus, anbieter.antwort]) : [HTTP_OK, {}];
     const senden = () => {
-      res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      res.writeHead(httpStatus, { "content-type": "application/json" });
       res.end(JSON.stringify(antwort));
     };
     if (!istGespraech) return senden();
@@ -85,7 +97,12 @@ async function starteLangsamenAnbieter() {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   anbieter.url = `http://127.0.0.1:${server.address().port}`;
   anbieter.setzeAntwort = (antwort) => {
+    anbieter.httpStatus = HTTP_OK;
     anbieter.antwort = antwort;
+  };
+  anbieter.setzeFehler = (httpStatus) => {
+    anbieter.httpStatus = httpStatus;
+    anbieter.antwort = { detail: { status: "not_found", message: `erfundener Fehler ${httpStatus}` } };
   };
   anbieter.close = () => new Promise((resolve) => server.close(resolve));
   return anbieter;
@@ -94,7 +111,7 @@ async function starteLangsamenAnbieter() {
 const wartenderEingehenderAnruf = (answeredVorS) =>
   spawnSeedWartenderElCall({ callId: EINGEHEND_ID, bindungsToken: BINDUNGS_TOKEN, answeredVorS });
 
-async function mitHermes({ seed }, lauf) {
+async function mitHermes({ seed, env = () => ({}) }, lauf) {
   const el = await starteLangsamenAnbieter();
   try {
     const srv = await starteHermesAufPglite({
@@ -106,6 +123,7 @@ async function mitHermes({ seed }, lauf) {
         ELEVENLABS_API_KEY: "test-key",
         ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
         FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
+        ...env(el),
       },
       seed,
     });
@@ -337,4 +355,74 @@ test("Eingehend live K6: scheitert das Setzen der Abfrage-Frist, antwortet der I
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_NOT_FOUND = 404;
+const UEBER_DIE_GRENZE = PERMANENT_ERROR_STREAK_LIMIT + 2;
+const DAUERHAFTE_FEHLER = [
+  { fall: "Gespraech beim Anbieter noch nicht abrufbar", httpStatus: HTTP_NOT_FOUND },
+  { fall: "API-Schluessel abgelehnt", httpStatus: HTTP_UNAUTHORIZED },
+];
+const traegerEnv = (el) => ({
+  TELNYX_API_KEY: TELNYX_FEHLERSERIE_SCHLUESSEL,
+  TELNYX_CONNECTION_ID: "conn_fehlerserie",
+  TELNYX_ACCOUNT_SID: "acct_fehlerserie",
+  TELNYX_API_BASE: el.url,
+});
+const auflegeAnfragen = (el) => el.fremdeAnfragen.filter((anfrage) => anfrage.includes(TRAEGER_SID) || anfrage.includes("hangup"));
+
+async function abrufeOhneUrteil(t, el, anzahl) {
+  const ziel = el.gets + anzahl;
+  const { warteBis } = await import("../pg-helpers.js");
+  await warteBis(begrenzt(t), { quellen: [el.ereignisse] }, () => el.gets >= ziel).catch(() => {});
+  return ziel;
+}
+
+async function laeuftWeiter(srv, el, wann) {
+  const call = await anrufIn(srv);
+  assert.deepEqual(auflegeAnfragen(el), [], `${wann}: Hermes legt dem Anrufer beim Traeger nicht auf`);
+  assert.equal(call.status, "active", `${wann}: der eingehende Anruf laeuft weiter, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
+  assert.equal(call.endedAt ?? null, null, `${wann}: kein Ende`);
+  assert.equal(call.billedAt ?? null, null, `${wann}: keine Buchung`);
+  assert.equal(await buchungen(srv), 0, `${wann}: kein usage_event`);
+}
+
+for (const { fall, httpStatus } of DAUERHAFTE_FEHLER) {
+  test(`Eingehend live K7 (${httpStatus}, ${fall}): dauerhafte Abruffehler beim Anbieter legen einem laufenden eingehenden Anrufer nicht auf, spaetere Zeilen erscheinen`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const seed = wartenderEingehenderAnruf(2);
+    await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
+      el.setzeFehler(httpStatus);
+      await initPost(srv, seed.calls[0]);
+      const ziel = await abrufeOhneUrteil(t, el, UEBER_DIE_GRENZE);
+      await laeuftWeiter(srv, el, `nach ${el.gets} Abrufen mit ${httpStatus} (Grenze der Fehlerserie ${PERMANENT_ERROR_STREAK_LIMIT}), Telnyx hat kein Ende gemeldet`);
+      assert.ok(el.gets >= ziel, `Hermes fragt trotz der Fehler weiter ab (${el.gets} Abrufe, erwartet mindestens ${ziel})`);
+
+      el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
+      const status = await statusSobald(t, { srv, el }, (stand) => stand.last_transcript_lines.length >= 2);
+      assert.deepEqual(status.last_transcript_lines, SICHTBAR.slice(0, 2), "liefert der Anbieter wieder, erscheinen die Zeilen");
+      await laeuftWeiter(srv, el, "nachdem der Anbieter wieder liefert");
+    });
+  });
+}
+
+test("Eingehend live K7: Abruffehler vor der Telnyx-Endemeldung zaehlen im Nachlauf nicht mit, ein einzelner 404 danach beendet den Anruf nicht als gescheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const seed = wartenderEingehenderAnruf(2);
+  await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
+    el.setzeFehler(HTTP_NOT_FOUND);
+    await initPost(srv, seed.calls[0]);
+    await abrufeOhneUrteil(t, el, UEBER_DIE_GRENZE);
+    await laeuftWeiter(srv, el, `Vorbedingung: nach ${el.gets} Abrufen mit 404 waehrend des Gespraechs`);
+
+    const meldung = await postTelnyxEnde(srv);
+    assert.equal(meldung.status, HTTP_OK);
+    await meldung.text();
+    el.vorab.push([HTTP_NOT_FOUND, { detail: { status: "not_found", message: "noch nicht abrufbar" } }]);
+    el.setzeAntwort(gespraech("done", ZEILEN, 30));
+    await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).endedAt));
+    const call = await anrufIn(srv);
+    assert.equal(call.status, "completed", `nach dem Telnyx-Ende beginnt die Fehlerserie neu, der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
+    assert.equal(call.endedAt, call.elNachlaufStartedAt, "Ende ist die Telnyx-Endemeldung");
+    assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
+  });
 });
