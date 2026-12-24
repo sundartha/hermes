@@ -317,7 +317,7 @@ test("3365-K20: Ereignis eines fremden Beins ohne Zustand -> ignoriert", async (
 test("3365-K20: Ereignis ohne bekannten Typ ohne Zustand -> ignoriert", async () => {
   const { attrappe } = umgebung;
   const callId = VERWAISTE.unbekannt.id;
-  await sende(callId, "call.initiated");
+  await sende(callId, "call.cost");
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
   assert.equal((await anrufIn(callId)).status, "active");

@@ -46,6 +46,7 @@ test("Telefonie-Eingang: ein Import von registry.ts aus anrufe ist kein Eingangs
 test("Telefonie-Eingang: registry.ts reicht die Ereignisse der Anrufsteuerung mit unveränderten Werten weiter", async () => {
   const eingang = await import("../../src/telephony/registry.ts");
   assert.deepEqual(eingang.CALL_CONTROL_EREIGNIS, {
+    ANGELEGT: "angelegt",
     ABGEHOBEN: "abgehoben",
     KLINGELT: "klingelt",
     AUFGELEGT: "aufgelegt",
