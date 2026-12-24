@@ -70,8 +70,8 @@ async function starteExaAttrappe() {
 const laufenderAnruf = ({ id, konversation, richtung }) =>
   seedCall({ id, direction: richtung, status: "active", maxDurationS: 600, elevenlabsConversationId: konversation });
 
-const KOSTENZEILE_ANLEGEN = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, elevenlabs_geprueft_am, telnyx_minuten, telnyx_mikro_usd)
-  VALUES ($1, $2, $3, now(), 2, $4)`;
+const KOSTENZEILE_ANLEGEN = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd)
+  VALUES ($1, $2, $3, 2, $4)`;
 const KI_ANLEGEN = `INSERT INTO anruf_ki_kosten (id, tenant_id, call_id, zweck, modell,
     eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, kosten_mikro_usd)
   VALUES ($1, $2, $3, 'zusammenfassung', 'claude-sonnet-5', 1000, 0, 0, 500, $4)`;

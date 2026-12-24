@@ -477,7 +477,7 @@ const ANRUF_SCHREIBER = [
     name: "der Einkaufspreis eines Anrufs,",
     schreibt: /INSERT INTO anruf_kosten/,
     starte: ({ store, callId, tenantId }) =>
-      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, geprueft: true, telnyxMinuten: 1, telnyxMikroUsd: 1 }),
+      store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1 }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId]),
   },
   {
