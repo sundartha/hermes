@@ -14,6 +14,7 @@ export const COOKIE_CONSENT_URL = `${GATEWAY_URL}/api/cookie-consent`;
 
 export const WIDERRUF_URL = `${GATEWAY_URL}/api/widerruf`;
 
+export const WIDERRUF_PREFILL_URL = `${WIDERRUF_URL}/angaben`;
 export const WIDERRUF_UNDO_URL = `${WIDERRUF_URL}/rueckgaengig`;
 export const WIDERRUF_PAGE_PATH = "/widerruf";
 

@@ -1,6 +1,7 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router, type NextFunction, type RequestHandler, type Request, type Response } from "express";
 import { z } from "zod";
-import { WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "../begriffe/abrechnung.ts";
+import { WIDERRUF_ANGABEN_PATH, WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "../begriffe/abrechnung.ts";
+import { findPlan } from "../begriffe/plans.ts";
 import { createRateLimiter, RATE_LIMIT_BODY, respondTooManyRequests } from "../middleware.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { antworteFehler, HTTP_CONFLICT, HTTP_NOT_FOUND, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
@@ -18,10 +19,19 @@ const WEBSITE_ORIGINS: readonly string[] = Object.freeze([
   "https://hermes-web-staging.onrender.com",
 ]);
 
+const COOKIE_ORIGINS: readonly string[] = WEBSITE_ORIGINS.filter((origin) => origin.endsWith("sundartha.com"));
+const VERTRAG_OHNE_TARIF = "Hermes";
+
+export interface KundenAngaben {
+  ownerName: string | null;
+  planSlug: string | null;
+}
+
 const DROSSEL_FENSTER_MINUTEN = 15;
 const DROSSEL_FENSTER_MS = DROSSEL_FENSTER_MINUTEN * MS_PER_MINUTE;
 const NICHT_GESPEICHERT = "not_saved";
 
+const ANGEMELDET = z.object({ tenant: z.object({ tenantId: z.string(), email: z.string() }) });
 const RUECKNAHME = z.object({ schluessel: z.string().min(1) });
 
 const RUECKNAHME_MELDUNGEN = {
@@ -42,12 +52,28 @@ function erlaubeWebsite(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+function erlaubeWebsiteMitCookies(req: Request, res: Response, next: NextFunction): void {
+  const origin = req.get("origin");
+  res.vary("Origin");
+  if (origin !== undefined && COOKIE_ORIGINS.includes(origin)) {
+    res.set("Access-Control-Allow-Origin", origin);
+    res.set("Access-Control-Allow-Credentials", "true");
+  }
+  next();
+}
+
 export function makeWiderrufRoutes({
   dienste,
   versucheJeFenster,
+  angaben,
 }: {
   dienste: ZustellDienste;
   versucheJeFenster: number;
+  angaben: {
+    webAuthPendingMw: RequestHandler;
+    abrufeJeMinute: number;
+    lese: (tenantId: string) => Promise<KundenAngaben>;
+  };
 }): Router {
   const router = Router();
 
@@ -90,6 +116,25 @@ export function makeWiderrufRoutes({
       });
     });
   };
+  async function zeigeAngaben(req: Request, res: Response): Promise<void> {
+    const { tenantId, email } = ANGEMELDET.parse(req).tenant;
+    const { ownerName, planSlug } = await angaben.lese(tenantId);
+    const plan = planSlug ? findPlan(planSlug) : null;
+    res.json({ name: ownerName ?? "", vertrag: plan ? `Hermes ${plan.name}` : VERTRAG_OHNE_TARIF, email });
+  }
+
+  router.get(
+    WIDERRUF_ANGABEN_PATH,
+    erlaubeWebsiteMitCookies,
+    createRateLimiter(angaben.abrufeJeMinute),
+    angaben.webAuthPendingMw,
+    (req, res) => {
+      zeigeAngaben(req, res).catch((err: unknown) => {
+        console.error(`[widerruf] ${WIDERRUF_ANGABEN_PATH}: ${fehlerKennung(err)}`);
+        antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, NICHT_GESPEICHERT);
+      });
+    },
+  );
   nimmAn(WIDERRUF_PATH, nimmEntgegen);
   nimmAn(WIDERRUF_RUECKGAENGIG_PATH, macheRueckgaengig);
 

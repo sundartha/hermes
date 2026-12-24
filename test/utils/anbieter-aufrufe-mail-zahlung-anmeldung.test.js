@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import { config } from "../../src/config.ts";
+import { stripeBilling } from "../../src/billing/eingang.ts";
 import { selectMailer, wireWebLogin } from "../../src/wiring/web-login.js";
 import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
@@ -300,6 +301,16 @@ test("lehnt Stripe das Ungültigmachen eines abgelaufenen Bezahlfensters ab, sie
     { anbieter: "stripe", vorgang: "checkout-sitzung-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "checkout-ungueltig-machen", ergebnis: "fehler", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
+  ]);
+});
+
+test("das Festhalten der Zustimmung an der Checkout-Sitzung zaehlt stripe/checkout-sitzung-festhalten/ok", async () => {
+  attrappe.stripe = () => Response.json({ id: "cs_messung", object: "checkout.session" });
+  const { exporte } = await gemessen(() =>
+    mitStripe(globalThis.fetch, () => stripeBilling.setCheckoutSessionMetadata("cs_messung", { zustimmung: "ja" })),
+  );
+  assert.deepEqual(zaehlerPunkte(exporte), [
+    { anbieter: "stripe", vorgang: "checkout-sitzung-festhalten", ergebnis: "ok", wert: 1 },
   ]);
 });
 
