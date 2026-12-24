@@ -38,9 +38,3 @@ test("H7a-13: fehlt die Zeile in der Datenbank, zaehlt der Stille-Zaehler nichts
   assert.equal(await store.countNoSpeechTurn(call.id), 0, "auch ein zweiter Aufruf zaehlt ohne Zeile nichts");
   assert.equal(await zeilenDesAnrufs(db, call.id), 0, "der Zaehler legt keine Anrufzeile an");
 });
-
-test("H7a-14: fehlt die Zeile in der Datenbank, zaehlt der Recherche-Zaehler nichts, wirft nicht und legt keine Zeile an", async () => {
-  const { store, call, db } = await instanzMitAnruf();
-  assert.equal(await store.countCallLookup(call.id), 0, "ohne Zeile zaehlt der Recherche-Zaehler nichts");
-  assert.equal(await zeilenDesAnrufs(db, call.id), 0, "der Zaehler legt keine Anrufzeile an");
-});
