@@ -371,6 +371,7 @@ export const {
   findTenantByCustomer,
   aboGelesen,
   kundenmailVormerken,
+  kundenmailFreigeben,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
   setContractEndCleanupPending,
