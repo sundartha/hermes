@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import * as speicherHilfe from "../pg-helpers.js";
-
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = speicherHilfe;
+import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const TENANT = "t_sperre_lesen";
 const NEUER_MANDANT = "t_sperre_lesen_neu";
@@ -61,17 +59,7 @@ async function zweiInstanzen({ kyc = KYC_ZIEL, nachQuery } = {}, vorQuery) {
   return { db, a, b, tenant };
 }
 
-const sperreAusKopie = (speicher, tenantId) => ({
-  kycReached: (stufe) => speicher.kycReached(tenantId, stufe),
-  inactive: () => speicher.tenantInactive(tenantId),
-  aboZustand: () => speicher.tenantSubscription(tenantId).zustand,
-  activeSubscriber: (stufe) => speicher.tenantActiveSubscriber(tenantId, stufe),
-});
-
-const sperreVon = async (speicher, tenantId) =>
-  speicherHilfe.mandantSperreGelesenVon
-    ? speicherHilfe.mandantSperreGelesenVon(speicher.load(), tenantId)
-    : sperreAusKopie(speicher, tenantId);
+const sperreVon = (speicher, tenantId) => speicher.mandantSperreGelesen(tenantId);
 const sperreZeile = async (db, tenantId) => (await db.query(SPERRE_ZEILE_SQL, [tenantId])).rows[0];
 
 const kopieSetzen = (speicher, tenantId, zustand) => speicher.setTenantSubscription(tenantId, { zustand });

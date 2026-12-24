@@ -159,7 +159,7 @@ async function beendetVonAnderer(status) {
 }
 
 for (const status of ["completed", "failed"]) {
-  test(`Anzeige: Kopie active, Zeile ${status} -> die Route zeigt die Zeile samt Zeiten, Zusammenfassung, Grund und Transkript`, async () => {
+  test(`Anzeige: Kopie active, Zeile ${status} -> die Route zeigt die Zeile samt Zeiten, Zusammenfassung und Grund, aber keinen Gesprächsverlauf (#8555)`, async () => {
     const { a, b, id } = await beendetVonAnderer(status);
     const zeile = await b.leseCallUngebunden(id);
     const { body } = await abfrage(a, id);
@@ -169,8 +169,7 @@ for (const status of ["completed", "failed"]) {
     assert.ok(body.endedAt);
     assert.equal(body.summary, "Termin vereinbart");
     assert.equal(body.failureReason, "el_uebergabe_gescheitert");
-    assert.equal(body.transcript.length, 1);
-    assert.equal(body.transcript[0].text, "Guten Tag");
+    assert.deepEqual(body.transcript, []);
   });
 }
 
@@ -248,7 +247,7 @@ test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt
   assert.equal(zeilen, 0);
 });
 
-test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen -> die Route zeigt die Zusammenfassung der Zeile", async () => {
+test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen -> die Route zeigt die Zusammenfassung der Zeile, keinen Gesprächsverlauf (#8555)", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
@@ -262,7 +261,7 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
   assert.equal(zeilen.rows.length, 1);
   const { body } = await abfrage(a, call.id);
   assert.equal(body.status, "completed");
-  assert.equal(body.transcript.length, 1);
+  assert.deepEqual(body.transcript, []);
   assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
 });
 
@@ -299,7 +298,7 @@ test("Anzeige: Kopie schon beendet, Zeile mit gleich vielen Transkriptzeilen -> 
   assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, auch wenn die Kopie keine Zusammenfassung hat");
 });
 
-test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand, Zusammenfassung, Transkript und Grund aus der Zeile", async () => {
+test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand, Zusammenfassung und Grund aus der Zeile, kein Gesprächsverlauf (#8555)", async () => {
   const { db, a, call } = await eigenerGespeicherterAnruf();
   const b = await neueInstanz(db);
   await b.leseCall(call.id);
@@ -312,5 +311,5 @@ test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand,
   assert.equal(body.status, "completed", "die Zeile gilt, nicht der Endstand der Kopie");
   assert.equal(body.summary, "Fremde Zusammenfassung");
   assert.equal(body.failureReason, "el_uebergabe_gescheitert");
-  assert.deepEqual(body.transcript.map((zeile) => zeile.text), ["Guten Tag"]);
+  assert.deepEqual(body.transcript, []);
 });

@@ -41,7 +41,7 @@ before(async () => {
       () => import("../../src/config.ts"),
       () => import("../../src/wiring/web-login.js"),
       () => import("../../src/app.js"),
-      () => import("../../src/web-auth.js"),
+      () => import("../../src/kundenkonto/web-auth.js"),
       () => import("../pg-helpers.js"),
     );
   Object.assign(config.billing, {
@@ -195,10 +195,14 @@ async function mandantenstatus(h) {
   });
 }
 
+async function gebundeneZahlart(h) {
+  return (await h.store.aboGelesen(MANDANT)).stripe;
+}
+
 async function stand(h) {
   return {
     kopie: (await h.store.tenantSubscription(MANDANT)),
-    zahlungsart: h.store.tenantStripe(MANDANT),
+    zahlungsart: await gebundeneZahlart(h),
     status: await mandantenstatus(h),
   };
 }
@@ -270,7 +274,7 @@ test("Szenario: die Rückkehr nach einer schon abgeglichenen Rückkehr ändert d
 test("Kriterium 15: die Rückkehr bindet die Zahlungsart aus dem Abo", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] } }, async (h) => {
     assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
-    const { paymentMethodId, paymentMethodType } = h.store.tenantStripe(MANDANT);
+    const { paymentMethodId, paymentMethodType } = (await gebundeneZahlart(h));
     assert.equal(paymentMethodId, KARTE, `${KARTE} ist nach der Rückkehr am Mandanten gebunden`);
     assert.equal(paymentMethodType, "card");
   });
@@ -281,15 +285,15 @@ test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und l
     const antwort = await h.kehreZurueck();
     assert.equal(antwort.kopf.location, FEHLSCHLAG, "nur aktiv leitet auf den Erfolgsweg");
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "zahlung_offen");
-    assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
+    assert.equal((await gebundeneZahlart(h)).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
   });
 });
 
 test("Kriterium 15: eine schon gebundene Zahlungsart bleibt bei der Rückkehr, auch wenn Stripe eine andere liefert", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] }, zahlungsart: ALTE_KARTE }, async (h) => {
-    const vorher = h.store.tenantStripe(MANDANT);
+    const vorher = (await gebundeneZahlart(h));
     assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
-    assert.deepEqual(h.store.tenantStripe(MANDANT), vorher, "die gebundene Zahlungsart bleibt");
+    assert.deepEqual((await gebundeneZahlart(h)), vorher, "die gebundene Zahlungsart bleibt");
   });
 });

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { resolveOnboardCountry, timezoneForCountry } from "../../src/geo/resolve.ts";
+import { resolveOnboardCountry, timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

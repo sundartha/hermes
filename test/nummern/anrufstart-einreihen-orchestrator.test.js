@@ -19,8 +19,6 @@ function baue(queue) {
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });

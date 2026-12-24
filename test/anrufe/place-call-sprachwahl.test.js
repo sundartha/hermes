@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { test } from "node:test";
 
-import { callLocaleFor } from "../../src/elevenlabs/call-locale.ts";
-import { assertEroeffnungGeprueft } from "../../src/elevenlabs/convai.ts";
+import { assertEroeffnungGeprueft } from "../../src/elevenlabs/eroeffnungs-waechter.ts";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+
+const { callLocaleOf } = elevenlabsOutbound();
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -161,21 +163,21 @@ describe("Anrufabfrage: gewaehlte Sprache und Rueckfall sind unterscheidbar", ()
 
 const DE_NUMMER = TELNYX_TEST_PEER_NUMBER;
 
-describe("P4a-B: callLocaleFor bestimmt die Anrufsprache rein", () => {
-  it("P4a-B1: callLanguage='fr', Ziel DE -> language=fr, Stimme ist die eine", () => {
-    const ergebnis = callLocaleFor({ to: DE_NUMMER, callLanguage: "fr" });
+describe("P4a-B: der Sprachwunsch des Anrufs bestimmt Sprache und Stimme", () => {
+  it("P4a-B1: language='fr', Ziel DE -> language=fr, Stimme ist die eine", () => {
+    const ergebnis = callLocaleOf({ call: { to: DE_NUMMER, language: "fr" } });
     assert.equal(ergebnis.language, "fr");
     assert.equal(ergebnis.voiceId, "cqPdIo76zSHFDcSZpFov");
   });
 
-  it("P4a-B2: ohne callLanguage, Ziel DE -> language=en", () => {
-    const ergebnis = callLocaleFor({ to: DE_NUMMER });
-    assert.equal(ergebnis.language, "en", "ohne callLanguage spricht der Anruf Englisch");
+  it("P4a-B2: ohne language, Ziel DE -> language=en", () => {
+    const ergebnis = callLocaleOf({ call: { to: DE_NUMMER } });
+    assert.equal(ergebnis.language, "en", "ohne language spricht der Anruf Englisch");
   });
 
   it("P4a-B3: Positiv-Kontrolle - zwei Anrufe haben unterscheidbare Sprachen", () => {
-    const fall1 = callLocaleFor({ to: DE_NUMMER, callLanguage: "fr" });
-    const fall2 = callLocaleFor({ to: FR_TARGET });
+    const fall1 = callLocaleOf({ call: { to: DE_NUMMER, language: "fr" } });
+    const fall2 = callLocaleOf({ call: { to: FR_TARGET } });
 
     assert.notEqual(fall1.language, fall2.language);
   });
@@ -325,13 +327,13 @@ describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
 
   it("Anrufsprache ohne angegebene Sprache: unabhaengig vom Angerufenen Englisch", () => {
     for (const fall of FAELLE)
-      assert.equal(callLocaleFor({ to: fall.to }).language, fall.erwartet, fall.name);
+      assert.equal(callLocaleOf({ call: { to: fall.to } }).language, fall.erwartet, fall.name);
   });
 
   it("Gespraechssprache: angegebene Sprache vor Rueckfall Englisch, leere Angabe zaehlt als fehlend", () => {
-    assert.equal(callLocaleFor({ to: null, callLanguage: "fr" }).language, "fr");
-    assert.equal(callLocaleFor({ to: null, callLanguage: "" }).language, "en", "leere Sprachangabe faellt auf Englisch");
-    assert.equal(callLocaleFor({ to: null }).language, "en", "fehlende Sprachangabe faellt auf Englisch");
+    assert.equal(callLocaleOf({ call: { to: null, language: "fr" } }).language, "fr");
+    assert.equal(callLocaleOf({ call: { to: null, language: "" } }).language, "en", "leere Sprachangabe faellt auf Englisch");
+    assert.equal(callLocaleOf({ call: { to: null } }).language, "en", "fehlende Sprachangabe faellt auf Englisch");
   });
 });
 

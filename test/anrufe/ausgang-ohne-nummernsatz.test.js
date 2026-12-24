@@ -17,7 +17,6 @@ let makeCallRoutes;
 schalteNebenkanaeleAb();
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
-await speicher.zustandNachladen();
 
 before(async () => {
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
@@ -55,7 +54,6 @@ async function wahlOhneNummernsatz(schalter = { ueberTelnyx: true, vorspann: tru
         outboundFrozen: false,
         paymentEnabled: false,
         multiTenant: false,
-        diagnosticRetentionDays: 0,
         ownerSelfCallEnabled: false,
         ownerSelfCallTenantIds: [],
         publicUrl: "http://127.0.0.1:1",

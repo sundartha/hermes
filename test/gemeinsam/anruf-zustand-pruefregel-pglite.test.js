@@ -64,9 +64,10 @@ test("Migration prueft Bestandszeilen nicht nach: eine Zeile mit unbekanntem Zus
   await db.query(`ALTER TABLE call DROP CONSTRAINT ${REGEL_NAME}`);
   await anlegen("z_bestand_bogus", "bogus");
   await db.query(MIGRATION_VERGESSEN);
-  await assert.rejects(() => store.init(), /Anruf z_bestand_bogus: unbekannter Zustand "bogus"/);
+  await store.init();
   assert.deepEqual(await regel(), [{ convalidated: false }]);
   const { rows } = await db.query("SELECT status FROM call WHERE id = $1", ["z_bestand_bogus"]);
   assert.deepEqual(rows, [{ status: "bogus" }]);
+  await assert.rejects(() => store.leseCallUngebunden("z_bestand_bogus"), /Anruf z_bestand_bogus: unbekannter Zustand "bogus"/);
   await assert.rejects(() => anlegen("z_nach_migration", "bogus"), /call_status_zustand_check/);
 });

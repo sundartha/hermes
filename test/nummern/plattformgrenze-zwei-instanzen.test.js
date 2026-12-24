@@ -5,7 +5,7 @@ import test from "node:test";
 import pg from "pg";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, runNummerntausch } from "../../src/nummern/eingang.ts";
 import { speicherBereiche } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
@@ -21,6 +21,7 @@ const E164 = "+12025550188";
 const POOL_GROESSE = 4;
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, false)";
 const FREMDE_NUMMER = "INSERT INTO number (id, tenant_id, status) VALUES ($1, $2, $3)";
+const ALTE_NUMMER = "INSERT INTO number (id, tenant_id, status, e164, provider, provider_number_id, country) VALUES ('num_alt', $1, 'active', '+4915799990077', 'telnyx', 'pn_alt', 'DE')";
 const STATUS_SETZEN = "UPDATE number SET status = $2 WHERE id = $1";
 const NUMMERN_ZAEHLEN = "SELECT count(*)::int AS anzahl FROM number";
 const ZAEHLER_LESEN = "SELECT nummern_lebend_gesamt()::int AS anzahl";
@@ -75,23 +76,13 @@ const konfig = (aenderung = {}) => withConfigNamespaces({
 });
 
 function stubs() {
-  const job = (numberId, tenantId, idempotencyKey) => ({
-    id: `job_${randomUUID()}`, numberId, tenantId, kind: "provision_number", status: "queued", idempotencyKey,
-    attempts: 0, lastError: null, createdAt: "2026-11-22T10:00:00.000Z",
-  });
   return {
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id),
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    recordProvisioningJob: (zustand, { numberId, tenantId, idempotencyKey }) => {
-      const neu = job(numberId, tenantId, idempotencyKey);
-      zustand.provisioningJobs.push(neu);
-      return neu;
-    },
-    markProvisioningJob: (zustand, id, status) => Object.assign(zustand.provisioningJobs.find((eintrag) => eintrag.id === id), { status }),
     resolveProvisionRetry: (zustand, { tenantId }) => {
       const number = {
         id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en",
-        status: "provisioning", providerNumberId: null, paymentIntentId: null,
+        status: "provisioning", providerNumberId: null,
       };
       zustand.numbers.push(number);
       return { ok: true, wert: { number } };
@@ -176,23 +167,45 @@ function schrankeVorDemEinfuegen(t, beobachter, sperren) {
   return [instanzMit(0), instanzMit(1)];
 }
 
-test("Zwei Mandanten auf zwei Instanzen kaufen bei Plattformgrenze 1 genau eine Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const beobachter = new pg.Client({ connectionString: umgebung.db.adresse });
+async function schrankeFuerZweiInstanzen(t, adresse) {
+  const beobachter = new pg.Client({ connectionString: adresse });
   beobachter.on("error", () => {});
   await beobachter.connect();
   t.after(() => beobachter.end());
-  const sperren = await sperrAenderungen(t, umgebung.db.adresse);
-  const [vorA, vorB] = schrankeVorDemEinfuegen(t, beobachter, sperren);
+  return schrankeVorDemEinfuegen(t, beobachter, await sperrAenderungen(t, adresse));
+}
+
+test("Zwei Mandanten auf zwei Instanzen kaufen bei Plattformgrenze 1 genau eine Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await aufbau(t);
+  if (!umgebung) return;
+  const [vorA, vorB] = await schrankeFuerZweiInstanzen(t, umgebung.db.adresse);
   const [a, b] = [await umgebung.instanz(konfig(), vorA), await umgebung.instanz(konfig(), vorB)];
   const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a, A), ausloesenUndAbarbeiten(b, B)]);
   assert.deepEqual(ergebnisse.map((e) => e.ok).sort(), [false, true]);
   assert.deepEqual(ergebnisse.find((e) => !e.ok), ABGELEHNT);
   assert.equal(await umgebung.gesamt(), 1);
   assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
-  const imSpeicher = ({ store }) => store.load().numbers.length;
-  assert.equal(imSpeicher(a) + imSpeicher(b), 1);
+  const gelesen = async ({ store }, mandant) => (await store.nummernbildVon(mandant)).numbers.length;
+  assert.equal((await gelesen(a, A)) + (await gelesen(b, B)), 1);
+});
+
+test("Kauf und Nummerntausch gleichzeitig auf zwei Instanzen ueberschreiten die Plattformgrenze 2 nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await aufbau(t);
+  if (!umgebung) return;
+  await umgebung.sql(B, ALTE_NUMMER, [B]);
+  const konfiguration = konfig({ maxNumbers: 2 });
+  const [vorA, vorB] = await schrankeFuerZweiInstanzen(t, umgebung.db.adresse);
+  const [a, b] = [await umgebung.instanz(konfiguration, vorA), await umgebung.instanz(konfiguration, vorB)];
+  const stumm = { log: () => {}, warn: () => {}, error: () => {} };
+  await Promise.all([
+    ausloesenUndAbarbeiten(a, A),
+    runNummerntausch({
+      store: b.store, config: konfiguration, numberProvisioning: umgebung.attrappe.numberProvisioning,
+      sipRegistrar: null, inboundTrunkSchreiber: null, logger: stumm,
+    }),
+  ]);
+  assert.equal(await umgebung.gesamt(), 2, "die alte Nummer und genau eine neue");
+  assert.deepEqual(umgebung.attrappe.bestellungen, [E164], "genau eine Bestellung beim Anbieter");
 });
 
 test("Plattformgrenze 2 laesst den Kauf neben einer fremden lebenden Nummer zu", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -214,7 +227,7 @@ test("Plattformgrenze 2 lehnt den Kauf neben zwei fremden lebenden Nummern ab", 
   assert.deepEqual(await ausloesenUndAbarbeiten(a, A), ABGELEHNT);
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal(await umgebung.gesamt(), 2);
-  assert.deepEqual(a.store.load().numbers, []);
+  assert.deepEqual((await a.store.nummernbildVon(A)).numbers, []);
 });
 
 test("Freigegebene und fehlgeschlagene Nummern anderer Mandanten zaehlen nicht gegen die Plattformgrenze", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -262,7 +275,8 @@ test("Faellt die Plattformzaehlung aus, wird nichts gekauft und die Nummer im Sp
   assert.deepEqual(await ausloesenUndAbarbeiten(a, A), { ok: false, fehler: "persist_error" });
   assert.equal(await umgebung.gesamt(), 0);
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  assert.deepEqual(a.store.load().numbers, []);
+  ausfall = false;
+  assert.deepEqual((await a.store.nummernbildVon(A)).numbers, []);
 });
 
 test("Die Plattformzaehlung gibt einem Mandanten nur eine Anzahl, keine fremden Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {

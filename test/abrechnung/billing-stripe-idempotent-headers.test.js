@@ -42,10 +42,23 @@ test("Stripe-Fristen: antwortet Stripe auf createSubscriptionCheckoutSession nic
       customerId: "cus_1",
       priceId: "price_1",
       planSlug: "starter",
-      successUrl: "https://example.test/ok",
-      cancelUrl: "https://example.test/abbruch",
-      idempotencyKey: "subcs_key_1",
+      oberflaeche: { art: "seite", successUrl: "https://example.test/ok", cancelUrl: "https://example.test/abbruch" },
     }),
   );
   assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
+});
+
+test("Stripe-Fristen: antwortet Stripe auf listOpenCheckoutSessions nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
+  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.listOpenCheckoutSessions("cus_1"));
+  assert.deepEqual(fristen, [LESEN_FRIST_MS]);
+});
+
+test("Stripe-Fristen: antwortet Stripe auf expireCheckoutSession nicht, bricht der Aufruf nach 15 Sekunden ab", async () => {
+  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.expireCheckoutSession("cs_1"));
+  assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
+});
+
+test("Stripe-Fristen: antwortet Stripe auf retrieveCheckoutSession nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
+  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.retrieveCheckoutSession("cs_1"));
+  assert.deepEqual(fristen, [LESEN_FRIST_MS]);
 });

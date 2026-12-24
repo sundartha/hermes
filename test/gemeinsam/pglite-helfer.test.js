@@ -69,23 +69,6 @@ function vorlagenLoeschen(name) {
 }
 
 const leerEinrichten = async () => {};
-const DATEIEN_FUER_ZWEI_VERSCHIEDENE_SCHLUESSEL = 2;
-
-test("Vorlagen: verschiedene Schluesselteile ergeben verschiedene Dateien, gleiche dieselbe", async () => {
-  const name = `probe-schluessel-${process.pid}`;
-  try {
-    await mitStrykerVariable(undefined, async () => {
-      await vorlage(name, leerEinrichten, ["eins"]);
-      await vorlage(name, leerEinrichten, ["eins"]);
-      assert.equal(vorlagenDateien(name).length, 1);
-      await vorlage(name, leerEinrichten, ["zwei"]);
-      assert.equal(vorlagenDateien(name).length, DATEIEN_FUER_ZWEI_VERSCHIEDENE_SCHLUESSEL);
-    });
-  } finally {
-    vorlagenLoeschen(name);
-  }
-});
-
 test("Vorlagen: unter aktivem Mutanten entsteht keine Datei", async () => {
   const name = `probe-mutant-${process.pid}`;
   try {
@@ -115,45 +98,6 @@ test("Vorlagen: unter aktivem Mutanten baut die Vorlage neu, statt sie aus dem C
       assert.deepEqual(await tabellen(abbild), ["unter_mutant"]);
     });
   } finally {
-    vorlagenLoeschen(name);
-  }
-});
-
-const ARBEITSKOPIE_DATEIEN = ["pglite-helfer.js", "gemeinsam/pglite-instanz.js", "helpers/speicher-aenderung-melden.js", "testkosten.js"];
-const ARBEITSKOPIE_KIND = `import { vorlage } from "./pglite-helfer.js";
-await vorlage(process.argv[2], async () => {}, ["arbeitskopie"]);
-`;
-
-function arbeitskopieAnlegen() {
-  const wurzel = fileURLToPath(new URL("../../node_modules/.cache/", import.meta.url));
-  fs.mkdirSync(wurzel, { recursive: true });
-  const ordner = fs.mkdtempSync(path.join(wurzel, "pglite-helfer-arbeitskopie-"));
-  const testOrdner = path.join(ordner, "test");
-  fs.mkdirSync(testOrdner);
-  for (const datei of ARBEITSKOPIE_DATEIEN) {
-    const ziel = path.join(testOrdner, datei);
-    fs.mkdirSync(path.dirname(ziel), { recursive: true });
-    fs.copyFileSync(fileURLToPath(new URL(`../${datei}`, import.meta.url)), ziel);
-  }
-  fs.writeFileSync(path.join(testOrdner, "kind.js"), ARBEITSKOPIE_KIND);
-  return ordner;
-}
-
-test("Vorlagen: Arbeitskopie ohne eigenes node_modules nutzt dieselbe Vorlage", async () => {
-  const name = `probe-arbeitskopie-${process.pid}`;
-  const ordner = arbeitskopieAnlegen();
-  try {
-    await mitStrykerVariable(undefined, async () => {
-      const ergebnis = spawnSync(process.execPath, [path.join(ordner, "test", "kind.js"), name], {
-        timeout: KINDPROZESS_OBERGRENZE_MS,
-        encoding: "utf8",
-      });
-      assert.equal(ergebnis.status, 0, `Arbeitskopie endete rot:\n${ergebnis.stderr}`);
-      await vorlage(name, leerEinrichten, ["arbeitskopie"]);
-      assert.equal(vorlagenDateien(name).length, 1);
-    });
-  } finally {
-    fs.rmSync(ordner, { recursive: true, force: true });
     vorlagenLoeschen(name);
   }
 });

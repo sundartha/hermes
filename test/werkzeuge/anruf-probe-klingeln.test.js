@@ -106,7 +106,6 @@ function anruferMit(gegenanrufe) {
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -134,7 +133,7 @@ test("Anrufer: ohne eingehenden Gegenanruf fehlt der Wert", async () => {
 });
 
 test("Anrufer: ein Gegenanruf außerhalb des Zeitfensters zählt nicht, ein älterer wird übersprungen", async () => {
-  assert.equal(await geklingelt([{ id: "g1", nachMs: 300001 }]), undefined);
+  assert.equal(await geklingelt([{ id: "g1", nachMs: 450001 }]), undefined);
   assert.equal(
     await geklingelt([
       { id: "alt", nachMs: -3600000 },
@@ -151,8 +150,8 @@ test("Anrufer: Gegenanruf 90 s nach dem Start ist klingeln_zu_spaet", async () =
 });
 
 test("Anrufer: Gegenanruf genau am Rand des Klingel-Fensters zählt, danach nicht", async () => {
-  assert.equal(await geklingelt([{ id: "g1", nachMs: 300000 }]), 300);
-  assert.equal(await geklingelt([{ id: "g1", nachMs: 300001 }]), undefined);
+  assert.equal(await geklingelt([{ id: "g1", nachMs: 450000 }]), 450);
+  assert.equal(await geklingelt([{ id: "g1", nachMs: 450001 }]), undefined);
 });
 
 function anruferMitStimmen(nachMs) {
@@ -185,7 +184,6 @@ function anruferMitStimmen(nachMs) {
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -199,10 +197,10 @@ async function stimmenNach(nachMs) {
   return anrufer.stimmenAnzahl();
 }
 
-test("Anrufer: Stimmen-Zählung nimmt einen Gegenanruf nach 90 s nicht", async () => {
+test("Anrufer: Stimmen-Zählung nimmt einen Gegenanruf bis 90 s, danach nicht", async () => {
   assert.equal(await stimmenNach(4000), 7);
-  assert.equal(await stimmenNach(60000), 7);
-  assert.equal(await stimmenNach(90000), undefined);
+  assert.equal(await stimmenNach(90000), 7);
+  assert.equal(await stimmenNach(90001), undefined);
 });
 
 test("Anrufer: der Rückgabewert von anrufen bleibt ohne klingelnSekunden", async () => {

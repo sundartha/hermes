@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp-server-info.js";
+import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
 import { stdioServerTransport } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";

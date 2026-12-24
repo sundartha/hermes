@@ -30,6 +30,7 @@ const STRIPE_FEHLT = feld("/error/code", "resource_missing");
 const BEANTWORTETE_WEGE = Object.freeze([
   ["telnyx", "GET", "/ersatz/telnyx-schluessel", HTTP_OK, inhaltstyp("text/plain"), HTTP_OK],
   ["telnyx", "POST", "/ersatz/eingehend", HTTP_UNGUELTIG, feld("/errors/0/title", "from und to fehlen"), HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "POST", "/ersatz/gespraechsdauer", HTTP_UNGUELTIG, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls", HTTP_UNGUELTIG, feld("/errors/0/title", "command_id fehlt"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_el_wege/actions/playback_start", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
@@ -70,6 +71,9 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["workos", "POST", "/oauth/token", HTTP_UNGUELTIG, feld("/error", "invalid_grant"), HTTP_UNGUELTIG],
   ["stripe", "POST", "/v1/customers", HTTP_OK, feld("/object", "customer"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "POST", "/v1/checkout/sessions", HTTP_UNGUELTIG, feld("/error/message", "Kunde fehlt oder Speicher voll"), HTTP_NICHT_BERECHTIGT],
+  ["stripe", "GET", "/v1/checkout/sessions", HTTP_OK, feld("/object", "list"), HTTP_NICHT_BERECHTIGT],
+  ["stripe", "GET", "/v1/checkout/sessions/cs_wege", HTTP_NICHT_GEFUNDEN, STRIPE_FEHLT, HTTP_NICHT_BERECHTIGT],
+  ["stripe", "POST", "/v1/checkout/sessions/cs_wege/expire", HTTP_UNGUELTIG, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "POST", "/v1/billing_portal/sessions", HTTP_OK, feld("/object", "billing_portal.session"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "GET", "/v1/subscriptions", HTTP_OK, feld("/object", "list"), HTTP_NICHT_BERECHTIGT],
   ["stripe", "GET", "/v1/subscriptions/sub_wege", HTTP_NICHT_GEFUNDEN, STRIPE_FEHLT, HTTP_NICHT_BERECHTIGT],

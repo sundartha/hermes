@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -24,6 +24,8 @@ const PUBLIC_URL = "https://test.local";
 function fakeBilling() {
   return {
     createCustomer: async () => ({ customerId: FAKE_CUST }),
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async () => ({
       url: `https://stripe.test/c/${FAKE_SESSION}`,
       sessionId: FAKE_SESSION,
@@ -39,6 +41,7 @@ async function seedActiveTenant(store, accounts, { sub, tenantId }) {
   const t = s.tenants.find((x) => x.id === tenantId);
   t.status = "active";
   t.idpSubject = sub;
+  await store.save();
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
 }
@@ -341,8 +344,8 @@ test("(g2) setup-checkout liefert Stripe-URL + legt Customer im B-Bucket an", as
       `https://stripe.test/c/${FAKE_SESSION}`,
       "Stripe-URL durchgereicht",
     );
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripeCustomerId, FAKE_CUST, "Customer im B-Bucket");
+    const { stripe } = await s.store.aboGelesen(TENANT_B);
+    assert.equal(stripe.customerId, FAKE_CUST, "Customer im B-Bucket");
   } finally {
     await s.close();
   }
@@ -420,7 +423,7 @@ test("(p4-3) Identitaetsfelder bleiben ueber Self-Service nicht setzbar", async 
     assert.equal("ownerName" in bucket, false, "ownerName nie in settings");
     assert.equal("firstName" in bucket, false, "firstName nie in settings");
     assert.equal(
-      s.store.load().tenants.find((t) => t.id === TENANT_B).ownerName,
+      (await s.store.kunde(TENANT_B)).ownerName,
       "Kunde B",
       "Tenant-Identitaet (ownerName) unveraendert",
     );

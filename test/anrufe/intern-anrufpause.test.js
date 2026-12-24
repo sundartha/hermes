@@ -5,18 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH } from "../../src/begriffe/betriebswege.ts";
 import {
-  ANRUFE_LAUFEND_PATH,
   DEPLOY_TOKEN_MIN_LENGTH,
   makeInternAnrufeLaufendRoutes,
 } from "../../src/routes/intern-anrufe-laufend.js";
-import {
-  ANRUFPAUSE_PATH,
-  makeInternAnrufpauseRoutes,
-} from "../../src/routes/intern-anrufpause.js";
+import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { nummernIn, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
@@ -358,7 +355,7 @@ test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und
 const crypto = await import("node:crypto");
 const express = (await import("express")).default;
 const { postJson } = await import("./routen-server.js");
-const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { makeBillingRoutes } = await import("../../src/routes/api-billing.ts");
 const { makeInboxRoutes } = await import("../../src/routes/api-inbox.ts");
 const { makeStripeWebhookRoute } = await import("../../src/routes/stripe-webhook.ts");
@@ -555,14 +552,14 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tena
   };
   const { router } = onboardRouten({ provisioning, kaufAn: true });
   const tenantId = "t_fehlerantwort nie2";
-  const nummernVorher = speicher.load().numbers.length;
+  const nummernVorher = await nummernIn(db);
   const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
   assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID }, "Kennung statt Satz");
   assert.deepEqual(
     tenantListe().filter((tenant) => tenant.id === tenantId),
     [],
   );
-  assert.equal(speicher.load().numbers.length, nummernVorher);
+  assert.deepEqual(await nummernIn(db), nummernVorher);
   assert.deepEqual(kaeufe, []);
 });
 

@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDefaultState, findTenant } from "../../src/store/state-ops.js";
 import { hasActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { markProvisioningJob } from "../../src/store/state-ops.js";
 
 const E164 = "+15005550006";
 
@@ -16,10 +14,8 @@ async function nachBootstrap(tenantId, { laeufe = 1 } = {}) {
   for (let lauf = 0; lauf < laeufe; lauf += 1) await store.bootstrapTenant(E164, tenantId, PROVIDER.TELNYX);
   const mandanten = await db.query("SELECT status, kyc_level FROM tenant WHERE id = $1", [tenantId]);
   const nummern = await db.query("SELECT tenant_id, status, provider FROM number WHERE e164 = $1", [E164]);
-  const { tenants, numbers } = store.load();
   return {
     store,
-    kopie: { mandanten: tenants.filter(({ id }) => id === tenantId), nummern: numbers.filter(({ e164 }) => e164 === E164) },
     mandanten: mandanten.rows,
     nummern: nummern.rows,
   };
@@ -29,21 +25,18 @@ test("bootstrapTenant: legt den Bootstrap-Tenant (active) an + aktive Nummer", a
   const { store, mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(mandanten.map(({ status }) => status), ["active"]);
   assert.deepEqual(nummern, [{ tenant_id: BOOTSTRAP_TENANT_ID, status: "active", provider: PROVIDER.TELNYX }]);
-  assert.ok(hasActiveNumber(store.load()), "aktive Nummer vorhanden");
+  assert.ok(hasActiveNumber(await store.nummernbildVon(BOOTSTRAP_TENANT_ID)), "aktive Nummer vorhanden");
 });
 
 test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/Nummer", async () => {
-  const { kopie, mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID, { laeufe: 2 });
+  const { mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID, { laeufe: 2 });
   assert.equal(mandanten.length, 1);
   assert.equal(nummern.length, 1);
-  assert.equal(kopie.mandanten.length, 1);
-  assert.equal(kopie.nummern.length, 1);
 });
 
 test("bootstrapTenant: optionale tenantId -> Tenant unter diesem Key", async () => {
-  const { store, mandanten, nummern } = await nachBootstrap("custom-id");
+  const { mandanten, nummern } = await nachBootstrap("custom-id");
   assert.equal(mandanten.length, 1, "Tenant unter custom-id");
-  assert.ok(findTenant(store.load(), "custom-id"));
   assert.deepEqual(nummern, [{ tenant_id: "custom-id", status: "active", provider: PROVIDER.TELNYX }]);
 });
 
@@ -95,25 +88,4 @@ test("Boot-Gate: aktive Nummer eines BELIEBIGEN Tenants (nicht Bootstrap) -> Boo
   } finally {
     await srv.stop();
   }
-});
-
-test("Provisioning-Markierung: unbekannter Auftrag gibt null zurueck und aendert nichts", () => {
-  const state = makeDefaultState();
-  state.provisioningJobs.push({ id: "j1", status: "queued", attempts: 0, lastError: null });
-  assert.equal(markProvisioningJob(state, "nix", "failed", "x"), null);
-  assert.equal(state.provisioningJobs[0].status, "queued");
-  assert.equal(state.provisioningJobs[0].attempts, 0);
-});
-
-test("Provisioning-Markierung: Fehlertext bleibt ohne neuen Fehler erhalten und wird mit neuem ersetzt", () => {
-  const state = makeDefaultState();
-  state.provisioningJobs.push({ id: "j1", status: "queued", attempts: 0, lastError: null });
-  const first = markProvisioningJob(state, "j1", "failed", "kaputt");
-  assert.equal(first.status, "failed");
-  assert.equal(first.attempts, 1);
-  assert.equal(first.lastError, "kaputt");
-  const second = markProvisioningJob(state, "j1", "queued");
-  assert.equal(second.attempts, 2);
-  assert.equal(second.lastError, "kaputt");
-  assert.equal(markProvisioningJob(state, "j1", "failed", "neu").lastError, "neu");
 });

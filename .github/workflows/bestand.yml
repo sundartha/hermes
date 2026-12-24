@@ -29,6 +29,9 @@ jobs:
       teile: ${{ steps.vorbereiten.outputs.teile }}
       groesse_vorher: ${{ steps.vorbereiten.outputs.groesse_vorher }}
       beginn_ms: ${{ steps.vorbereiten.outputs.beginn_ms }}
+      kunden_vorher: ${{ steps.vorbereiten.outputs.kunden_vorher }}
+      nummer_ab: ${{ steps.vorbereiten.outputs.nummer_ab }}
+      anrufe_vorher: ${{ steps.vorbereiten.outputs.anrufe_vorher }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -53,10 +56,15 @@ jobs:
   anlegen:
     name: Bestand anlegen, Teil ${{ matrix.teil }}
     needs: vorbereiten
+    if: ${{ needs.vorbereiten.outputs.teile != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    concurrency:
+      group: staging-belegt
+      queue: max
+      cancel-in-progress: false
     outputs:
-      grund: ${{ steps.teil.outputs.grund }}
+      grund: ${{ steps.abfragen.outputs.grund || steps.teil.outputs.grund }}
     strategy:
       max-parallel: 1
       fail-fast: true
@@ -78,16 +86,41 @@ jobs:
         with:
           k6-version: "1.8.2"
 
+      - name: Abfragestatistik zurücksetzen
+        id: abfragen
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs zuruecksetzen
+
       - name: Teil anlegen
         id: teil
         env:
           BESTAND: ${{ inputs.bestand }}
           TEIL: ${{ matrix.teil }}
+          KUNDEN_VORHER: ${{ needs.vorbereiten.outputs.kunden_vorher }}
+          NUMMER_AB: ${{ needs.vorbereiten.outputs.nummer_ab }}
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
           STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
           STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs teil
+
+      - name: Datenbankabfragen des Teils ablegen
+        if: ${{ always() && steps.abfragen.outcome == 'success' }}
+        env:
+          TEIL: ${{ matrix.teil }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs ablegen
+
+      - name: Datenbankabfragen des Teils hochladen
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: abfragen-teil-${{ matrix.teil }}
+          path: abfragen/teil-${{ matrix.teil }}.json
+          if-no-files-found: ignore
+          overwrite: true
 
   abschliessen:
     name: Bestand zählen und melden
@@ -109,9 +142,26 @@ jobs:
       - name: Zählen, Größe messen, Ergebnis melden
         env:
           BESTAND: ${{ inputs.bestand }}
+          KUNDEN_VORHER: ${{ needs.vorbereiten.outputs.kunden_vorher }}
+          ANRUFE_VORHER: ${{ needs.vorbereiten.outputs.anrufe_vorher }}
           GROESSE_VORHER: ${{ needs.vorbereiten.outputs.groesse_vorher }}
           BEGINN_MS: ${{ needs.vorbereiten.outputs.beginn_ms }}
           ANLEGEN_ERGEBNIS: ${{ needs.anlegen.result }}
           ANLEGEN_GRUND: ${{ needs.anlegen.outputs.grund }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs abschliessen
+
+      - name: Datenbankabfragen der Teile laden
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: abfragen-teil-*
+          merge-multiple: true
+          path: abfragen
+
+      - name: Teuerste Datenbankabfragen melden
+        if: ${{ always() }}
+        env:
+          TEILE: ${{ needs.vorbereiten.outputs.teile }}
+        run: node scripts/last/abfragen.mjs zusammenfassen

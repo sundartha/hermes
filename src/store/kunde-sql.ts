@@ -1,5 +1,4 @@
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 import { einstellungenUpsert, innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { sanitizeProfile } from "../begriffe/profil.ts";
@@ -15,8 +14,6 @@ const LAND_SPERREN_SQL = "SELECT country FROM tenant WHERE id = $1 FOR UPDATE";
 const NUMMER_SETZEN_SQL = "UPDATE tenant SET private_number = $2 WHERE id = $1 RETURNING id";
 const NUMMER_LOESCHEN_SQL =
   "UPDATE tenant SET private_number = NULL WHERE id = $1 AND private_number IS NOT NULL RETURNING id";
-const ZUSTIMMUNG_SQL =
-  "UPDATE tenant SET newsletter_consent = $2, newsletter_consent_at = $3 WHERE id = $1 RETURNING id";
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
   WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
 
@@ -166,7 +163,7 @@ function macheLeser({ runner, spalteJeFeld, fristMs, protokoll }: Optionen): {
 export async function onboardingSchreiben(
   client: Client,
   { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
-): Promise<Zeile | null> {
+): Promise<void> {
   const { firstName, lastName, privateNumber, ...standort } = werte;
   const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
   applyOwnerIdentity(neu, firstName, lastName);
@@ -174,17 +171,14 @@ export async function onboardingSchreiben(
   const setzen = felder.map(
     (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
   );
-  const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1 RETURNING ${Object.values(spalteJeFeld).join(", ")}`;
+  const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`;
   const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, privateNumber, ...felder.map((feld) => standort[feld])];
-  const zeile = (await client.query(sql, parameter)).rows[0];
-  if (zeile === undefined) return null;
-  return Object.fromEntries(Object.entries(spalteJeFeld).map(([feld, spalte]) => [feld, zeile[spalte] ?? null]));
+  await client.query(sql, parameter);
 }
 
 function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
   privateNummerSetzen: (tenantId: string, roh: unknown) => Promise<string | null>;
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
-  newsletterZustimmungSetzen: (tenantId: string, consent: unknown) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
   privateNummerLoeschen: (tenantId: string) => Promise<number>;
 } {
@@ -212,18 +206,6 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
     });
   }
 
-  function newsletterZustimmungSetzen(tenantId: string, consent: unknown): Promise<Zeile> {
-    if (typeof consent !== "boolean") {
-      return Promise.reject(new PruefFehler("setNewsletterConsent: consent muss boolean sein"));
-    }
-    const zeitpunkt = jetztDatum().toISOString();
-    return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(ZUSTIMMUNG_SQL, [tenantId, consent, zeitpunkt]);
-      if (rows.length === 0) throw nichtGefunden("setNewsletterConsent", tenantId);
-      return { newsletterConsent: consent, newsletterConsentAt: zeitpunkt };
-    });
-  }
-
   function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Zeile | null> {
     const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
     applyOwnerIdentity(neu, firstName, lastName);
@@ -245,7 +227,6 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
   return {
     privateNummerSetzen,
     stammdatenSetzen,
-    newsletterZustimmungSetzen,
     identitaetSetzenFallsLeer,
     privateNummerLoeschen,
   };
@@ -286,26 +267,22 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
 
 export function macheKundeSql({
   runner,
+  schreiber = runner,
   spalteJeFeld,
   fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   protokoll = console,
 }: {
   runner: Runner;
+  schreiber?: Runner;
   spalteJeFeld: Record<string, string>;
   fristMs?: number;
   protokoll?: Pick<Console, "error">;
 }): ReturnType<typeof macheLeser> & ReturnType<typeof macheSchreiber> & ReturnType<typeof macheEinstellungsSchreiber> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
-    runner.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
+    schreiber.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
   return {
     ...macheLeser({ runner, spalteJeFeld, fristMs, protokoll }),
     ...macheEinstellungsSchreiber(schreiben),
-    ...macheSchreiber(schreiben, (arbeit) => runner.withClient(arbeit), spalteJeFeld),
+    ...macheSchreiber(schreiben, (arbeit) => schreiber.withClient(arbeit), spalteJeFeld),
   };
-}
-
-export const identitaetJeZustand = new WeakMap<object, (tenantId: string, identitaet: unknown) => Promise<unknown>>();
-
-export async function identitaetSetzenFallsLeerVon(zustand: object, tenantId: string, identitaet: unknown): Promise<void> {
-  await identitaetJeZustand.get(zustand)?.(tenantId, identitaet);
 }

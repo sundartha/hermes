@@ -19,7 +19,6 @@ import * as begriffeKontakt from "../../src/begriffe/kontakt.ts";
 import * as begriffeKostenUmrechnung from "../../src/begriffe/kosten-umrechnung.ts";
 import * as begriffeKostenarten from "../../src/begriffe/kostenarten.ts";
 import * as begriffeMandant from "../../src/begriffe/mandant.ts";
-import * as begriffeNewsletterLinks from "../../src/begriffe/newsletter-links.ts";
 import * as begriffeNummernVergabe from "../../src/begriffe/nummern-vergabe.ts";
 import * as begriffeNummern from "../../src/begriffe/nummern.ts";
 import * as begriffePeriod from "../../src/begriffe/period.ts";
@@ -42,7 +41,7 @@ const FRUEHERE_TEST_EINGAENGE = [
   "^src/billing/webhook\\.[jt]s$",
   "^src/billing/abo-abgleich\\.[jt]s$",
 ];
-const SELBSTBEDIENUNG = "src/self-service-routes.js";
+const SELBSTBEDIENUNG = "src/kundenkonto/routen/self-service-routes.js";
 const INNERE_DATEI = "src/billing/metering.ts";
 const DIESE_DATEI = "test/werkzeuge/abrechnung-nur-ueber-einen-eingang.test.js";
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
@@ -78,8 +77,7 @@ const ALTLAST_AUF_MASTER = [
 const NUTZT_AUF_MASTER = {
   mcp: ["oberflaeche"],
   nummern: ["abrechnung", "elevenlabs"],
-  anmeldung: ["telefonie", "elevenlabs"],
-  selbstbedienung: ["abrechnung", "anmeldung"],
+  kundenkonto: ["abrechnung"],
   anrufe: ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
   elevenlabs: ["anrufe", "abrechnung"],
 };
@@ -391,7 +389,6 @@ const MODULE_DER_BEGRIFFE = [
   begriffeKostenUmrechnung,
   begriffeKostenarten,
   begriffeMandant,
-  begriffeNewsletterLinks,
   begriffeNummernVergabe,
   begriffeNummern,
   begriffePeriod,
@@ -612,6 +609,7 @@ const FESTE_LISTE_REINER_NAMEN = [
   "EL_BELEG_ABLEHNUNG",
   "EL_BELEG_QUELLE",
   "buildCancellationMailText",
+  "gestalteKundenmail",
 ];
 const FESTE_BEISPIELE = "test/abrechnung/betraege-feste-beispiele.test.js";
 const RECHENFUNKTION_DER_BEISPIELE = /\brechenfunktion\(\s*["'`](\w+)["'`]/g;

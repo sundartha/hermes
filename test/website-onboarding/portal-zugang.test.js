@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startIdp } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "../../src/portal-paths.js";
+import { LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "../../src/kundenkonto/portal-paths.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;

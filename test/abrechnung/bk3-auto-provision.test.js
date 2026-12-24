@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
@@ -15,7 +15,7 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 
 test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t1", {});
   const r = requestNumberForPaidTenant(s, { tenantId: "t1", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
   assert.equal(r.ok, true);
@@ -24,7 +24,7 @@ test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
 });
 
 test("BK3 Tenant ohne Geo -> Kaufland immer US ueber kauflandFuer", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_us", {});
   const r = requestNumberForPaidTenant(s, { tenantId: "t_us", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
   assert.equal(r.ok, true);
@@ -32,7 +32,7 @@ test("BK3 Tenant ohne Geo -> Kaufland immer US ueber kauflandFuer", () => {
 });
 
 test("BK3 Webhook-/Aktivierungspfad legt die Nummer ohne Sprache an (ex DID-03)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_us_lang", {});
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_us_lang",
@@ -45,9 +45,8 @@ test("BK3 Webhook-/Aktivierungspfad legt die Nummer ohne Sprache an (ex DID-03)"
 });
 
 test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache bleibt am Herkunftsland (DE)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_force", {});
-  setTenantGeo(s, "t_force", { country: "DE" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_force",
     tenantCountry: "DE",
@@ -60,9 +59,8 @@ test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache ble
 });
 
 test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_geo_de", {});
-  setTenantGeo(s, "t_geo_de", { country: "DE" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_geo_de",
     tenantCountry: "DE",
@@ -74,7 +72,7 @@ test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
 });
 
 test("BK3-T2 zweiter Trigger -> already_provisioned", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t2", {});
   const opts = { tenantId: "t2", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH };
   const erster = requestNumberForPaidTenant(s, opts);
@@ -83,7 +81,7 @@ test("BK3-T2 zweiter Trigger -> already_provisioned", () => {
 });
 
 test("BK3-T3 Cap blockt: keine Nummer, Grund tenant_cap", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t3", {});
   const r = requestNumberForPaidTenant(s, { tenantId: "t3", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: 0 });
   assert.equal(r.ok, false);
@@ -102,7 +100,7 @@ test("BK3-T3b global cap -> global_cap mit Vermerk am Mandanten, keine Nummer", 
 });
 
 test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_ohne_abo", {}).status = "suspended";
   const r = requestNumberForPaidTenant(s, { tenantId: "t_ohne_abo", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
   assert.deepEqual(r, { ok: false, fehler: "tenant_inactive" });

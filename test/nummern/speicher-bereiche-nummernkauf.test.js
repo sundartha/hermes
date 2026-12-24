@@ -36,13 +36,6 @@ test("nummernkauf: ensureTenant reicht die Kennung weiter und liefert ein Promis
   assert.deepEqual(aufrufe, ["t_1"]);
 });
 
-test("nummernkauf: alleMandantenIds liefert die Kennungen aller Mandanten in der Reihenfolge des Zustands", async () => {
-  const speicher = { load: () => ({ tenants: [{ id: "t_b" }, { id: "t_a" }] }) };
-  const antwort = speicherBereiche(speicher).nummernkauf.alleMandantenIds();
-  assert.ok(antwort instanceof Promise);
-  assert.deepEqual(await antwort, ["t_b", "t_a"]);
-});
-
 test("ausfall: beanspruchMarker legt den Marker an, wenn faellig, und schreibt ihn in die Tabelle", async () => {
   const { db, bereiche } = await aufbau();
   const gesehen = [];
@@ -143,8 +136,6 @@ test("Aufrufer: triggerTenantProvisioning legt den Mandanten ueber den Speicher-
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false, fehler: "grund_nk" }),
     audit: (aktion, _akteur, detail) => audit.push([aktion, detail]),
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });

@@ -131,43 +131,38 @@ test("OC-P1-65: GET /api/state traegt calleeIsOwner:true, die private Nummer NIR
   }
 });
 
-async function diagnosticFor({ env, to }) {
+async function anrufAnEigeneNummer({ env }) {
   const srv = await starteHermesAufPglite({
     env: { ...BASE_CALL_ENV, DIAGNOSTIC_RETENTION_DAYS: "7", ...env },
     seed,
   });
   try {
-    const res = await postCall(srv.localUrl, { to });
+    const res = await postCall(srv.localUrl, { to: OWN, diagnostic: true });
     assert.equal(res.status, HTTP_OK);
     const json = await res.json();
     const call = (await srv.leseSpeicher()).calls.find((entry) => entry.id === json.callId);
-    return call;
+    return { json, call };
   } finally {
     await srv.stop();
   }
 }
 
-test("OC-P1-67: OWNER_SELF_CALL_ENABLED=false, Ziel eigene Nummer -> diagnostic weiterhin true", async () => {
-  const call = await diagnosticFor({
-    env: { OWNER_SELF_CALL_ENABLED: "false", OWNER_SELF_CALL_TENANT_IDS: "" },
-    to: OWN,
-  });
-  assert.strictEqual(call.diagnostic, true);
+test("OC-P1-67 (#8555 K6.1): OWNER_SELF_CALL_ENABLED=false, Ziel eigene Nummer mit diagnostic=true -> Anruf startet, weder Antwort noch Anruf tragen diagnostic", async () => {
+  const { json, call } = await anrufAnEigeneNummer({ env: { OWNER_SELF_CALL_ENABLED: "false", OWNER_SELF_CALL_TENANT_IDS: "" } });
+  assert.equal("diagnostic" in json, false, "die Antwort nennt kein diagnostic");
+  assert.equal("diagnostic" in call, false, "der Anruf traegt kein diagnostic");
 });
 
-test("OC-P1-68: OWNER_SELF_CALL_ENABLED=true + Tenant gepinnt, Ziel eigene Nummer -> diagnostic identisch true", async () => {
-  const call = await diagnosticFor({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    to: OWN,
-  });
-  assert.strictEqual(call.diagnostic, true);
+test("OC-P1-68 (#8555 K6.1): OWNER_SELF_CALL_ENABLED=true + Tenant gepinnt, Ziel eigene Nummer -> calleeIsOwner true, kein diagnostic", async () => {
+  const { json, call } = await anrufAnEigeneNummer({ env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID } });
+  assert.strictEqual(call.calleeIsOwner, true);
+  assert.equal("diagnostic" in json, false, "die Antwort nennt kein diagnostic");
+  assert.equal("diagnostic" in call, false, "der Anruf traegt kein diagnostic");
 });
 
-test("OC-P1-69: OWNER_SELF_CALL_ENABLED=true + Allowlist LEER, Ziel eigene Nummer -> diagnostic true, calleeIsOwner false (zwei Exporte, ein Vergleich)", async () => {
-  const call = await diagnosticFor({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: "" },
-    to: OWN,
-  });
-  assert.strictEqual(call.diagnostic, true, "Diagnose-Retention haengt NICHT an der Allowlist");
+test("OC-P1-69: OWNER_SELF_CALL_ENABLED=true + Allowlist LEER, Ziel eigene Nummer -> calleeIsOwner false, kein diagnostic", async () => {
+  const { json, call } = await anrufAnEigeneNummer({ env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: "" } });
   assert.strictEqual(call.calleeIsOwner, false, "die Offenlegungs-Ausnahme haengt SEHR WOHL an der Allowlist");
+  assert.equal("diagnostic" in json, false, "die Antwort nennt kein diagnostic");
+  assert.equal("diagnostic" in call, false, "der Anruf traegt kein diagnostic");
 });

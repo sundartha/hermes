@@ -1,0 +1,31 @@
+---
+import Hermes from "../../layouts/Hermes.astro";
+import { t } from "../../lib/i18n.js";
+---
+
+<Hermes
+  zweisprachig
+  noindex
+  statistik={false}
+  title={t("widerrufUndoTitle", "de")}
+  titleKey="widerrufUndoTitle"
+  description="Hier machst du den Widerruf deines Hermes-Vertrags rückgängig."
+>
+  <h1 class="doc-title" slot="head" data-i18n="widerrufUndoButton">{t("widerrufUndoButton", "de")}</h1>
+  <div data-widerruf-undo>
+    <p class="doc-lead" data-i18n="widerrufUndoIntro">{t("widerrufUndoIntro", "de")}</p>
+    <div class="doc-actions">
+      <button class="btn-solid" type="button" autocomplete="off" data-i18n="widerrufUndoButton">
+        {t("widerrufUndoButton", "de")}
+      </button>
+    </div>
+  </div>
+  <noscript>
+    <p>Dafür braucht diese Seite JavaScript. Schreib uns sonst an <a href="mailto:kontakt@sundartha.com">kontakt@sundartha.com</a>.</p>
+  </noscript>
+  <div class="form-status" role="status" data-widerruf-status></div>
+  <div class="doc-block form-result" tabindex="-1" data-widerruf-result hidden></div>
+  <script>
+    import "../../scripts/widerruf-rueckgaengig.js";
+  </script>
+</Hermes>

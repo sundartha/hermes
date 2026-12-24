@@ -22,16 +22,16 @@ const MS_PER_S = 1000;
 const ALARM_NUMMER = "+491700000099";
 const ALARM_ABSENDER = "+4930000000099";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, BOOTSTRAP_TENANT_ID, withStripeStub, sendBootstrapAlertSms;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, legeNummernAn, BOOTSTRAP_TENANT_ID, withStripeStub, sendBootstrapAlertSms;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, BOOTSTRAP_TENANT_ID }, { sendBootstrapAlertSms }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, legeNummernAn, BOOTSTRAP_TENANT_ID }, { sendBootstrapAlertSms }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
       () => import("../../src/wiring/web-login.js"),
       () => import("../../src/app.js"),
-      () => import("../../src/web-auth.js"),
+      () => import("../../src/kundenkonto/web-auth.js"),
       () => import("../pg-helpers.js"),
       () => import("../../src/anrufe/eingang.ts"),
     );
@@ -154,9 +154,8 @@ function mitHermes(liste, fn) {
     const protokoll = [];
     const sms = [];
     const messaging = () => ({ sendSms: async (nachricht) => sms.push(nachricht) });
-    store.load().numbers.push({
-      id: "num_abweichend", tenantId: BOOTSTRAP_TENANT_ID, status: "active", provider: "telnyx", e164: ALARM_ABSENDER,
-      providerNumberId: null,
+    await legeNummernAn(store, {
+      numbers: [{ id: "num_abweichend", tenantId: BOOTSTRAP_TENANT_ID, status: "active", provider: "telnyx", e164: ALARM_ABSENDER, providerNumberId: null }],
     });
     const { cookie } = await kundeOhneAbo(store, runner);
     const betterStack = await starteBetterStackAttrappe();

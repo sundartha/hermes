@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
-import { makeWorkosManagement } from "../../src/workos-management.js";
+import { makeWorkosManagement } from "../../src/kundenkonto/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
@@ -11,6 +11,7 @@ import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
 import { ABGLEICH_KONFIG, PERIODE, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
 
 const TENANT = "t_end";
 const WORKOS_SUBJECT = "user_pii_should_never_leak_01";
@@ -129,6 +130,7 @@ function fakeAbgleichStore(s) {
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
   const speicher = {
     ...inner,
+    ...kundenmailImSpeicher(),
     tenantExists: (tenantId) => Boolean(findTenant(tenantId)),
     setSuspendedAtIfAbsent: () => {},
     tenantStripe: () => ({ customerId: "cus_end", paymentMethodId: null }),
@@ -256,8 +258,14 @@ test("WorkOS: ohne eingereichtes fetch geht die Prüfung mit Frist hinaus", asyn
   await pruefeNaht(() => makeWorkosManagement(WORKOS_CFG).userExists("user_01ABC"), [NUTZER_PRUEFEN_FRIST_MS]);
 });
 
-test("WorkOS-Verwaltung bietet kein Löschen eines Logins mehr an", () => {
-  assert.equal(makeWorkosManagement(WORKOS_CFG).deleteUser, undefined, "kein Code loescht ein Login-Konto bei WorkOS");
+test("WorkOS-Fristen: antwortet WorkOS auf das Löschen eines Logins nicht, bricht deleteUser nach 10 Sekunden ab", async () => {
+  const workos = makeWorkosManagement(WORKOS_CFG, { _fetch: antwortetNie });
+
+  const fristen = await mitKurzerFrist(() =>
+    assert.rejects(workos.deleteUser("user_01ABC"), { name: "TimeoutError" }),
+  );
+
+  assert.deepEqual(fristen, [NUTZER_PRUEFEN_FRIST_MS]);
 });
 
 const H4A_TENANT = "t_h4a";

@@ -11,7 +11,7 @@ import {
   makeWebAuthRoutes,
   signValue,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
+} from "../../src/kundenkonto/web-auth.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const SECRET = "antworttexte-secret-0123456789";

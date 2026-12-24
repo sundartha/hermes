@@ -15,7 +15,7 @@ import {
   ALERT_CHANNEL_FINDING,
   BOOTSTRAP_HEAL,
 } from "../../src/boot-guard.ts";
-import { createPortalRunner } from "../../src/portal-pool.js";
+import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 
@@ -112,9 +112,9 @@ test("Alarmkanal-Wahrheitstabelle (GAP-07): leerer Kanal mit einer Warnschwelle 
 
 const FRESH_STORE = Object.freeze({
   activeNumberPresent: false,
-  numberCount: 0,
-  foreignTenantCount: 0,
-  callCount: 0,
+  numberPresent: false,
+  foreignTenantPresent: false,
+  callPresent: false,
   e164: "+15005550006",
   provider: "telnyx",
 });
@@ -131,7 +131,7 @@ test("Boot-Heilung (GAP-38): aktive Nummer vorhanden -> NOT_NEEDED (Parameter eg
 });
 
 test("Boot-Heilung (GAP-38): jede Spur eines gelebten Stores -> BLOCKED_STORE_NOT_FRESH", () => {
-  for (const spur of [{ numberCount: 1 }, { foreignTenantCount: 1 }, { callCount: 1 }]) {
+  for (const spur of [{ numberPresent: true }, { foreignTenantPresent: true }, { callPresent: true }]) {
     assert.equal(
       bootstrapHealDecision({ ...FRESH_STORE, ...spur }),
       BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH,

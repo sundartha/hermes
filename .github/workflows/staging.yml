@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       art:
-        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last, spitze, dauer, stress; Rate, Dauer und Stufen stehen in scripts/last/arten.mjs)
+        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last, spitze, dauer, stress, ausfall, grenzen; Rate, Dauer und Stufen stehen in scripts/last/arten.mjs)
         type: choice
         default: kurz
         options:
@@ -21,6 +21,8 @@ on:
           - spitze
           - dauer
           - stress
+          - ausfall
+          - grenzen
       alarmprobe:
         description: Nur eine Probemeldung nach Slack senden, ohne Staging-Deploy, Probe und Lastlauf (kein echter Fehler)
         type: boolean
@@ -71,6 +73,10 @@ jobs:
     if: needs.entscheiden.outputs.bauen == 'ja'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: staging-belegt
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: read
       issues: write
@@ -125,7 +131,7 @@ jobs:
         run: node tools/deploy-weg.mjs hoertest --anlass staginglauf --commit "$GITHUB_SHA" --teile ""
 
       - name: Anrufprobe (Kern in scripts/anruf-probe)
-        if: ${{ (success() || inputs.absichtlich_rot) && (github.event_name != 'workflow_dispatch' || !inputs.alarmprobe) }}
+        if: ${{ github.event_name != 'push' && (success() || inputs.absichtlich_rot) && (github.event_name != 'workflow_dispatch' || !inputs.alarmprobe) }}
         id: probe
         env:
           STAGING_URL: https://hermes-staging-erpv.onrender.com
@@ -160,7 +166,7 @@ jobs:
         run: node tools/deploy-weg.mjs heartbeat --name nachtlauf
 
       - name: Offene Probe-Anrufe beenden
-        if: always() && (github.event_name != 'workflow_dispatch' || !inputs.alarmprobe)
+        if: ${{ always() && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || !inputs.alarmprobe) }}
         env:
           STAGING_URL: https://hermes-staging-erpv.onrender.com
           PROBE_ANRUFER_MODUL: ${{ github.workspace }}/scripts/anruf-probe/anrufer.mjs
@@ -172,9 +178,10 @@ jobs:
     name: Lastlauf gegen Staging
     if: github.event_name == 'workflow_dispatch' && inputs.lastlauf && !inputs.alarmprobe
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.art == 'dauer' && 140 || inputs.art == 'stress' && 180 || inputs.art == 'last' && 45 || inputs.art == 'spitze' && 30 || 15 }}
+    timeout-minutes: ${{ inputs.art == 'dauer' && 140 || inputs.art == 'stress' && 180 || inputs.art == 'last' && 45 || inputs.art == 'spitze' && 30 || inputs.art == 'ausfall' && 60 || inputs.art == 'grenzen' && 45 || 15 }}
     concurrency:
-      group: staging-push
+      group: staging-belegt
+      queue: max
       cancel-in-progress: false
     steps:
       - name: Checkout
@@ -192,6 +199,12 @@ jobs:
         with:
           k6-version: "1.8.2"
 
+      - name: Abfragestatistik zurücksetzen
+        id: abfragen
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs zuruecksetzen
+
       - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
         env:
           ART: ${{ inputs.art }}
@@ -200,7 +213,14 @@ jobs:
           STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
           STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
           STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: node scripts/last/staging.mjs k6
+
+      - name: Teuerste Datenbankabfragen melden
+        if: ${{ always() && steps.abfragen.outcome == 'success' }}
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs melden
 
       - name: Kapazitätskurve ablegen
         if: ${{ always() && inputs.art == 'stress' }}

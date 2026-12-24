@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
 import * as ops from "../../src/store/state-ops.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import {
   REVIEWER_SEED_CALLS,
   applyReviewerSeedAndPersist,
@@ -27,8 +28,14 @@ const ENDED_AT = reviewerSeedEndedAtIso({
   heartbeatFensterH: HEARTBEAT_AUS_H,
 });
 
-const tenantRow = (store) =>
-  structuredClone(store.load().tenants.find((tenant) => tenant.id === REVIEWER_TENANT));
+const STAMMDATEN = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
+
+async function tenantRow(db, store) {
+  const { rows } = await db.query("SELECT status, idp_subject FROM tenant WHERE id = $1", [REVIEWER_TENANT]);
+  const kunde = await store.kunde(REVIEWER_TENANT);
+  const { felder: abo } = await store.aboGelesen(REVIEWER_TENANT);
+  return { ...rows[0], ...abo, ...Object.fromEntries(STAMMDATEN.map((feld) => [feld, kunde[feld]])) };
+}
 
 async function seededStore() {
   const { store, runner, db } = await makePgTestStore();
@@ -37,12 +44,12 @@ async function seededStore() {
     firstName: "Reviewer",
     idpSubject: "reviewer-sub-pg",
   });
-  ops.setKycLevel(state, REVIEWER_TENANT, "card");
-  ops.setTenantSubscription(state, REVIEWER_TENANT, {
+  await store.save();
+  await store.setKycLevel(REVIEWER_TENANT, "card");
+  await store.setTenantSubscription(REVIEWER_TENANT, {
     subscriptionId: "sub_reviewer_pg",
     planSlug: "starter",
   });
-  await store.save();
   return { store, runner, db };
 }
 
@@ -53,8 +60,10 @@ async function reopen(runner) {
 }
 
 test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unveraendert, idempotent", async () => {
-  const { store, runner } = await seededStore();
-  const rowBefore = tenantRow(store);
+  const { store, runner, db } = await seededStore();
+  const rowBefore = await tenantRow(db, store);
+  assert.equal(rowBefore.kycLevel, "card", "Abo/KYC steht vor dem Seed in der Zeile");
+  assert.equal(rowBefore.stripeSubscriptionId, "sub_reviewer_pg");
 
   assert.deepEqual(await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT), {
     callsCreated: SEED_CALL_COUNT,
@@ -72,7 +81,7 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
     assert.ok(SEED_SUMMARIES.has(call.summary));
   }
   assert.equal(actionItems.filter((item) => !item.done).length, SEED_ITEM_COUNT);
-  assert.deepEqual(tenantRow(fresh), rowBefore, "Mandanten-Zeile inkl. Abo/KYC unveraendert");
+  assert.deepEqual(await tenantRow(db, fresh), rowBefore, "Mandanten-Zeile inkl. Abo/KYC unveraendert");
 
   assert.deepEqual(await applyReviewerSeedAndPersist(fresh, REVIEWER_TENANT, ENDED_AT), {
     callsCreated: 0,
@@ -86,11 +95,10 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
 });
 
 test("Reviewer-Seed pg: Betreiber-, unbekannter Mandant und fehlender Ende-Zeitpunkt werden verweigert, nichts geschrieben", async () => {
-  const { store } = await seededStore();
+  const { store, db } = await seededStore();
   const anzahlAnrufe = async () => {
     await store.drainFlushes();
-    const jeMandant = await Promise.all(store.load().tenants.map((mandant) => store.anrufeDesMandanten(mandant.id)));
-    return jeMandant.flat().length;
+    return (await db.query("SELECT id FROM call")).rows.length;
   };
   const callsBefore = await anzahlAnrufe();
   await assert.rejects(applyReviewerSeedAndPersist(store, BOOTSTRAP_TENANT_ID, ENDED_AT), /Betreiber/);
@@ -139,7 +147,7 @@ const ddlStatements = (log) => [
   ...log.query.filter((text) => DDL_ANWEISUNG.test(text)),
 ];
 
-const EXPECTED_SCHEMA = await expectedSchemaColumns();
+const EXPECTED_SCHEMA = await expectedSchemaColumns(process.env[POSTGRES_VARIABLE]);
 
 const SABOTAGE_FAELLE = [
   {
@@ -218,7 +226,7 @@ async function openAsScript(db) {
 
 test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idempotent, keine DDL", async () => {
   const { db, store: bootStore } = await seededStore();
-  const rowBefore = tenantRow(bootStore);
+  const rowBefore = await tenantRow(db, bootStore);
   const schemaBefore = await snapshot(db, SCHEMA_SNAPSHOT_SQL);
   await restrictToSeedRole(db);
 
@@ -231,7 +239,7 @@ test("Reviewer-Seed pg ohne Migration: passendes Schema -> Seed ueber RLS, idemp
   const { calls } = await second.store.exportTenantDataGelesen(REVIEWER_TENANT);
   assert.equal(calls.length, SEED_CALL_COUNT, "Seed-Zeilen nach Neu-Hydrierung da");
   assert.deepEqual(
-    tenantRow(second.store),
+    await tenantRow(db, second.store),
     rowBefore,
     "Mandanten-Zeile inkl. Abo/KYC unveraendert",
   );

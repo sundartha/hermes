@@ -43,7 +43,19 @@ const expectedStatuses = (...status) => {
   return { erwarteteStatus: status };
 };
 const request = (m, u, k, o) => globalThis.__k6.antwort(m, u, k, o);
-export default { request, get: (u, o) => request("GET", u, null, o), post: (u, k, o) => request("POST", u, k, o), expectedStatuses };
+const alsAnfrage = (eintrag) => {
+  if (typeof eintrag === "string") return ["GET", eintrag, null, undefined];
+  if (Array.isArray(eintrag)) return eintrag;
+  if (typeof eintrag?.url !== "string") throw new TypeError("batch expects [method, url, body, params] or { method, url, body, params }");
+  return [eintrag.method ?? "GET", eintrag.url, eintrag.body, eintrag.params];
+};
+const batch = (eintraege) => {
+  const namen = Object.keys(eintraege);
+  const anfragen = namen.map((name) => alsAnfrage(eintraege[name]));
+  const antworten = globalThis.__k6.stapel?.(anfragen) ?? anfragen.map((anfrage) => request(...anfrage));
+  return Array.isArray(eintraege) ? antworten : Object.fromEntries(namen.map((name, stelle) => [name, antworten[stelle]]));
+};
+export default { request, batch, get: (u, o) => request("GET", u, null, o), post: (u, k, o) => request("POST", u, k, o), expectedStatuses };
 `;
 
 const MODULE = {

@@ -147,7 +147,6 @@ async function callResultReply(texte: Texterzeugung, { call_id: callId, language
     structuredContent: data,
     _meta: {
       ...(await anzeigeSpracheMeta(texte, language)),
-      transcript: maskedTranscript(callRecord.transcript),
       ...stimmenMeta(callRecord),
     },
   };

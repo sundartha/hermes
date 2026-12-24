@@ -14,14 +14,13 @@ const HTTP_OK = 200;
 const HTTP_STOERUNG = 500;
 const MINUTENTAKT_MS = 60_000;
 const KENNZAHL = "hermes.cost.collect_failed";
-const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0 });
+const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0 });
 const ALTES_DATUM = "2020-01-01T00:00:00.000Z";
 const AUFBEWAHRUNG_TAGE = 3650;
 
 const GESPRAECH_61_S = 61;
 const DREI_MINUTEN_S = 180;
 const ZWEIEINHALB_MINUTEN_S = 150;
-const SECHS_STUNDEN_S = 6 * 3600;
 const INNERHALB_DES_FENSTERS_H = 71;
 const AUSSERHALB_DES_FENSTERS_H = 73;
 const EINE_STUNDE_H = 1;
@@ -50,8 +49,6 @@ const ZEITEN_SETZEN = `WITH basis AS (SELECT now() - make_interval(secs => $2::f
     answered_at = CASE WHEN $3::float8 IS NULL THEN NULL
       ELSE to_char((basis.ende - make_interval(secs => $3::float8)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
   FROM basis WHERE call.id = $1`;
-const VORLAEUFIGE_ZEILE = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd)
-  VALUES ($1, $2, 120000, 2, 80200)`;
 const VERMERK_ANLEGEN = `INSERT INTO anruf_ki_offen (id, tenant_id, call_id, zweck, modell,
     eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, grund, erfasst_am)
   VALUES ($1, $2, $1, 'briefing', $3, 1000, 0, 0, 500, $4, now() - make_interval(hours => $5::int))`;
@@ -80,10 +77,12 @@ const modell = await starteAnbieterServer(({ body, res }) => {
   res.end(JSON.stringify(nachricht));
 });
 
-const gespraeche = { status: HTTP_OK };
-const elevenlabs = await starteAnbieterServer(({ res }) => {
-  res.writeHead(gespraeche.status, { "content-type": "application/json" });
-  res.end(JSON.stringify({ status: "done", metadata: { cost_fiat: BETRAG_USD, call_duration_secs: GESPRAECH_61_S } }));
+const GESPRAECH_IN_ARBEIT = "conv_af_in_arbeit";
+const gespraeche = { status: HTTP_OK, inArbeit: false };
+const elevenlabs = await starteAnbieterServer(({ req, res }) => {
+  const inArbeit = gespraeche.inArbeit && req.url.endsWith(`/${GESPRAECH_IN_ARBEIT}`);
+  res.writeHead(inArbeit ? HTTP_OK : gespraeche.status, { "content-type": "application/json" });
+  res.end(JSON.stringify({ status: inArbeit ? "processing" : "done", metadata: { cost_fiat: BETRAG_USD, call_duration_secs: GESPRAECH_61_S } }));
 });
 
 after(async () => {
@@ -111,7 +110,7 @@ const setzeZeiten = (srv, callId, { endeVorSekunden, gespraechSekunden = null })
   srv.sql(ZEITEN_SETZEN, [callId, endeVorSekunden, gespraechSekunden]);
 
 async function mitDienst(t, anrufe, ablauf) {
-  gespraeche.status = HTTP_OK;
+  Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
   const empfaenger = await startEmpfaenger();
   let srv;
   try {
@@ -176,26 +175,26 @@ async function einLauf(dienst) {
   await dienst.srv.warteBis(dienst.t, () => zeileSteht(dienst.srv, LAUFENDE));
 }
 
-test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf beim ersten Wert und bei der Nachprüfung, Telnyx ohne Minutenpreis ebenso, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, Telnyx ohne Minutenpreis ebenso, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anrufe = [
-    beendeterAnruf({ id: "call_af_erster_wert", gespraechId: "conv_af_erster_wert" }),
-    beendeterAnruf({ id: "call_af_nachpruefung", gespraechId: "conv_af_nachpruefung" }),
+    beendeterAnruf({ id: "call_af_gestoert", gespraechId: "conv_af_gestoert" }),
+    beendeterAnruf({ id: "call_af_in_arbeit", gespraechId: GESPRAECH_IN_ARBEIT }),
     beendeterAnruf({ id: "call_af_ohne_preis", to: NUMMER_OHNE_PREIS }),
   ];
   await mitDienst(t, anrufe, async (dienst) => {
     const { srv } = dienst;
-    gespraeche.status = HTTP_STOERUNG;
-    await srv.sql(VORLAEUFIGE_ZEILE, ["call_af_nachpruefung", BOOTSTRAP_TENANT_ID]);
-    await setzeZeiten(srv, "call_af_erster_wert", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
+    Object.assign(gespraeche, { status: HTTP_STOERUNG, inArbeit: true });
+    await setzeZeiten(srv, "call_af_gestoert", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
     await setzeZeiten(srv, "call_af_ohne_preis", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
-    await setzeZeiten(srv, "call_af_nachpruefung", { endeVorSekunden: SECHS_STUNDEN_S, gespraechSekunden: GESPRAECH_61_S });
+    await setzeZeiten(srv, "call_af_in_arbeit", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
 
     await einLauf(dienst);
+    assert.equal(await zeileSteht(srv, "call_af_in_arbeit"), false, "solange ElevenLabs das Gespräch noch verarbeitet, steht keine Kostenzeile");
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2, telnyx: 1 }, "erster Lauf: ElevenLabs fehlt bei zwei Anrufen, Telnyx bei einem");
     await einLauf(dienst);
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 2 }, "zweiter Lauf: dieselben Anrufe zählen noch einmal");
 
-    gespraeche.status = HTTP_OK;
+    Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
     await srv.sql("UPDATE call SET to_e164 = $2 WHERE id = $1", ["call_af_ohne_preis", MOBILNUMMER]);
     await einLauf(dienst);
     for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat jetzt eine Kostenzeile`);

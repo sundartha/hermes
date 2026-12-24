@@ -5,31 +5,28 @@ import { applySchema } from "../../src/db/migrate.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
-import * as ops from "../../src/store/state-ops.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { speicherBereiche } from "../../src/store.js";
+import { legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 
 const CUSTOMER_DID = "+4915112345678";
 const ANI = "+15005550006";
 const ANI_SCHLUESSEL = { e164: ANI, purpose: "outbound_ani" };
 
-function bindeAni(state) {
-  ops.bindPlatformNumber(state, { ...ANI_SCHLUESSEL, provider: PROVIDER.TELNYX, tenantId: null });
+function binde(store, { e164, purpose, tenantId = null, note = null }) {
+  return store.plattformBindungenAbgleichen([{ e164, purpose, provider: PROVIDER.TELNYX, tenantId, note }]);
 }
 
-async function speichereGebundeneAktiveNummer(store, { id, tenantId }) {
-  const state = store.load();
-  ops.registerTenant(state, tenantId);
-  state.numbers.push({
-    id,
-    tenantId,
-    e164: CUSTOMER_DID,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: `ext_${id}`,
+const bindeAni = (store) => binde(store, ANI_SCHLUESSEL);
+const loeseAni = (store) => binde(store, { ...ANI_SCHLUESSEL, e164: null });
+
+const legeKundennummerAn = (store, { id, tenantId, status = NUMBER_STATUS.ACTIVE }) =>
+  legeNummernAn(store, {
+    numbers: [{ id, tenantId, e164: CUSTOMER_DID, provider: PROVIDER.TELNYX, status, providerNumberId: `ext_${id}` }],
   });
-  ops.bindPlatformNumber(state, { e164: CUSTOMER_DID, purpose: "outbound_ani", provider: PROVIDER.TELNYX, tenantId: null });
-  await store.plattformBindungenSchreiben();
-  await store.save();
+
+async function speichereGebundeneAktiveNummer(store, { id, tenantId }) {
+  await legeKundennummerAn(store, { id, tenantId });
+  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani" });
 }
 
 async function reopen(db) {
@@ -41,23 +38,12 @@ async function reopen(db) {
   return store;
 }
 
-test("P1: NEUSTART-Round-Trip - binden, save(), Spiegel verwerfen, neu hydrieren, lesen", async () => {
+test("P1: NEUSTART-Round-Trip - binden, neu oeffnen, lesen", async () => {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, "t1");
-  ops.bindPlatformNumber(state, {
-    e164: ANI,
-    purpose: "outbound_ani",
-    provider: PROVIDER.TELNYX,
-    tenantId: null,
-    note: "test",
-  });
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await binde(store, { e164: ANI, purpose: "outbound_ani", note: "test" });
 
   const reopened = await reopen(db);
-  await reopened.plattformBindungenNachladen();
-  const [binding] = ops.platformNumberBindings(reopened.load(), ANI);
+  const [binding] = (await reopened.plattformBindungenLesen()).filter((eintrag) => eintrag.e164 === ANI);
   assert.ok(binding, "Bindung ueberlebt Neustart");
   assert.equal(binding.purpose, "outbound_ani");
   assert.equal(binding.tenantId, null);
@@ -82,98 +68,45 @@ test("P2: Ebene C wirft am Store vorbei - rohes UPDATE auf gebundene Zeile", asy
 
 test("P3 (Positiv-Kontrolle): dasselbe rohe UPDATE auf eine UNGEBUNDENE Zeile geht durch", async () => {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, "t1");
-  state.numbers.push({
-    id: "n2",
-    tenantId: "t1",
-    e164: CUSTOMER_DID,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: "ext_n2",
-  });
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await legeKundennummerAn(store, { id: "n2", tenantId: "t1" });
 
   await db.query(`UPDATE number SET status='released' WHERE id='n2'`);
   const numberRow = (await db.query(`SELECT status FROM number WHERE id='n2'`)).rows[0];
   assert.equal(numberRow.status, "released");
 });
 
-test("P4 (Flush-Regression, PM-11): gebundene, BEREITS released-e Zeile zweimal flushen -> kein Wurf", async () => {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, "t1");
-  state.numbers.push({
-    id: "n3",
-    tenantId: "t1",
-    e164: CUSTOMER_DID,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.RELEASED,
-    providerNumberId: "ext_n3",
-  });
-  ops.bindPlatformNumber(state, { e164: CUSTOMER_DID, purpose: "outbound_ani", provider: PROVIDER.TELNYX, tenantId: null });
-  const zweiFlushes = async () => {
-    await store.plattformBindungenSchreiben();
-    await store.save();
-    await store.plattformBindungenSchreiben();
-    await store.save();
-    await store.drainFlushes();
+test("P4 (PM-11): gebundene, BEREITS released-e Zeile zweimal mit unveraendertem Status schreiben -> kein Wurf", async () => {
+  const { store, db } = await makePgTestStore();
+  await legeKundennummerAn(store, { id: "n3", tenantId: "t1", status: NUMBER_STATUS.RELEASED });
+  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani" });
+  const zweimalSchreiben = async () => {
+    await db.query(`UPDATE number SET status='released' WHERE id='n3'`);
+    await db.query(`UPDATE number SET status='released' WHERE id='n3'`);
   };
-  await assert.doesNotReject(zweiFlushes);
+  await assert.doesNotReject(zweimalSchreiben);
 });
 
-test("P5 (Prune-Regression, PM-12): Flush mit leerem Nummern-Slice des gebundenen Tenants -> kein Wurf, Bindung ueberlebt", async () => {
+test("P5 (Prune-Regression, PM-12): Loeschen der Nummer des gebundenen Tenants -> kein Wurf, Bindung ueberlebt", async () => {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, "t1");
-  state.numbers.push({
-    id: "n4",
-    tenantId: "t1",
-    e164: CUSTOMER_DID,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: "ext_n4",
-  });
-  ops.bindPlatformNumber(state, { e164: CUSTOMER_DID, purpose: "outbound_ani", provider: PROVIDER.TELNYX, tenantId: null });
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await legeKundennummerAn(store, { id: "n4", tenantId: "t1" });
+  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani" });
 
-  await store.nummernSql().nummerEntfernen({ tenantId: "t1", numberId: "n4" });
+  await db.query("SELECT set_config('app.current_tenant', 't1', false)");
+  await db.query("DELETE FROM number WHERE tenant_id = 't1' AND id = 'n4'");
 
   const remaining = (await db.query(`SELECT id FROM number WHERE id='n4'`)).rows;
   assert.equal(remaining.length, 0, "die Zeile wurde geprunt (DELETE, kein Trigger-Wurf)");
-  const [binding] = ops.platformNumberBindings(store.load(), CUSTOMER_DID);
+  const [binding] = (await store.plattformBindungenLesen()).filter((eintrag) => eintrag.e164 === CUSTOMER_DID);
   assert.ok(binding, "die Bindung ueberlebt den Prune (eigene, globale Tabelle)");
 });
 
-test("P6 (Flush-Reihenfolge): Unbind + releaseNumber in EINEM save() - die legitime Kuendigung wirft NICHT", async () => {
+test("P6: Freigabe einer Nummer mit eigener Bindung schliesst die Bindung und gibt die Nummer frei, ohne Trigger-Wurf", async () => {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, "t1");
-  state.numbers.push({
-    id: "n5",
-    tenantId: "t1",
-    e164: CUSTOMER_DID,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: "ext_n5",
-  });
-  ops.bindPlatformNumber(state, {
-    e164: CUSTOMER_DID,
-    purpose: "outbound_ani",
-    provider: PROVIDER.TELNYX,
-    tenantId: "t1",
-  });
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await legeKundennummerAn(store, { id: "n5", tenantId: "t1" });
+  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani", tenantId: "t1" });
 
-  const fresh = store.load();
-  const number = ops.findNumber(fresh, "n5");
-  ops.unbindPlatformNumber(fresh, { e164: number.e164, purpose: "outbound_ani" });
-  ops.releaseNumber(fresh, "n5");
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  const nummer = (await store.nummernbildVon("t1")).numbers.find((eintrag) => eintrag.id === "n5");
+  await speicherBereiche(store).nummern.nummerFreigeben(nummer);
 
   const numberRow = (await db.query(`SELECT status, e164 FROM number WHERE id='n5'`)).rows[0];
   assert.equal(numberRow.status, "released");
@@ -186,9 +119,7 @@ test("P6 (Flush-Reihenfolge): Unbind + releaseNumber in EINEM save() - die legit
 
 test("P7: Teilindex - zweite offene Bindung fuer (e164, purpose) wird abgewiesen; nach Unbind wieder erlaubt", async () => {
   const { store, db } = await makePgTestStore();
-  bindeAni(store.load());
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await bindeAni(store);
 
   await assert.rejects(() =>
     db.query(
@@ -197,11 +128,8 @@ test("P7: Teilindex - zweite offene Bindung fuer (e164, purpose) wird abgewiesen
     ),
   );
 
-  const fresh = store.load();
-  ops.unbindPlatformNumber(fresh, ANI_SCHLUESSEL);
-  bindeAni(fresh);
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await loeseAni(store);
+  await bindeAni(store);
 
   const openRows = (
     await db.query(`SELECT id FROM platform_number_use WHERE e164=$1 AND released_at IS NULL`, [ANI])
@@ -241,15 +169,9 @@ test("P9: Bindungstabelle ist global lesbar - RLS ENABLE+FORCE, nur die globale 
 
 test("P10: Teilindex - nach Unbind und Rebind stehen die freigegebene und die neue Bindung beide in der Datenbank", async () => {
   const { store, db } = await makePgTestStore();
-  bindeAni(store.load());
-  await store.plattformBindungenSchreiben();
-  await store.save();
-  ops.unbindPlatformNumber(store.load(), ANI_SCHLUESSEL);
-  await store.plattformBindungenSchreiben();
-  await store.save();
-  bindeAni(store.load());
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await bindeAni(store);
+  await loeseAni(store);
+  await bindeAni(store);
 
   const { rows } = await db.query(`SELECT released_at IS NULL AS open FROM platform_number_use WHERE e164=$1`, [ANI]);
   assert.deepEqual(rows.map((row) => row.open).sort(), [false, true], "eine freigegebene und eine offene Bindung");
@@ -269,12 +191,9 @@ test("P11: Sperren (suspended) einer gebundenen Nummer wirft ebenfalls, die Zeil
 test("P12: Teilindex je Rolle - dieselbe Nummer als Absender-ANI und SMS-Absender ergibt zwei offene Bindungen", async () => {
   const { store, db } = await makePgTestStore();
   const purposes = Object.values(PLATFORM_NUMBER_PURPOSE);
-  const state = store.load();
-  for (const purpose of purposes) {
-    ops.bindPlatformNumber(state, { e164: ANI, purpose, provider: PROVIDER.TELNYX, tenantId: null, note: purpose });
-  }
-  await store.plattformBindungenSchreiben();
-  await store.save();
+  await store.plattformBindungenAbgleichen(
+    purposes.map((purpose) => ({ e164: ANI, purpose, provider: PROVIDER.TELNYX, tenantId: null, note: purpose })),
+  );
 
   const open = await db.query(`SELECT purpose FROM platform_number_use WHERE released_at IS NULL AND e164=$1`, [ANI]);
   assert.deepEqual(open.rows.map((row) => row.purpose).sort(), [...purposes].sort());

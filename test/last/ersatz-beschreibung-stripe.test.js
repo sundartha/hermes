@@ -76,6 +76,9 @@ const checkoutStarten = (ersatz, kunde) =>
 const aboAbfrage = (kunde) =>
   `/v1/subscriptions?customer=${encodeURIComponent(kunde)}&status=all&limit=100&expand[]=data.default_payment_method`;
 
+const offeneSitzungen = (kunde) =>
+  `/v1/checkout/sessions?customer=${encodeURIComponent(kunde)}&status=open&limit=100`;
+
 async function legeAboAn(ersatz) {
   const kunde = await (await kundeAnlegen(ersatz)).json();
   await (await checkoutStarten(ersatz, kunde.id)).arrayBuffer();
@@ -93,6 +96,22 @@ const AUFRUFE = Object.freeze({
   "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
   "POST /v1/checkout/sessions": async (ersatz) =>
     checkoutStarten(ersatz, (await (await kundeAnlegen(ersatz)).json()).id),
+  "GET /v1/checkout/sessions": (ersatz, { kunde }) =>
+    stripe(ersatz, { pfad: offeneSitzungen(kunde) }),
+  "GET /v1/checkout/sessions/{session}": async (ersatz) => {
+    const kunde = (await (await kundeAnlegen(ersatz)).json()).id;
+    const sitzung = await (await checkoutStarten(ersatz, kunde)).json();
+    return stripe(ersatz, { pfad: `/v1/checkout/sessions/${encodeURIComponent(sitzung.id)}` });
+  },
+  "POST /v1/checkout/sessions/{session}/expire": async (ersatz) => {
+    const kunde = (await (await kundeAnlegen(ersatz)).json()).id;
+    const sitzung = await (await checkoutStarten(ersatz, kunde)).json();
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/checkout/sessions/${encodeURIComponent(sitzung.id)}/expire`,
+      felder: {},
+    });
+  },
   "POST /v1/billing_portal/sessions": (ersatz, { kunde }) =>
     stripe(ersatz, {
       methode: "POST",
@@ -121,14 +140,18 @@ async function stripeWege(ersatz) {
 }
 
 test(
-  "ERSATZ-BESCHREIBUNG-STRIPE-1: jeder Stripe-Weg aus GET /ersatz/pfade hat eine Antwortprüfung und antwortet so, wie die Beschreibung von Stripe in der Fassung von Hermes es sagt",
+  "ERSATZ-BESCHREIBUNG-STRIPE-1: jeder Stripe-Weg aus GET /ersatz/pfade hat eine Antwortprüfung, jeder Weg mit Antwortprüfung steht in GET /ersatz/pfade, und jeder antwortet so, wie die Beschreibung von Stripe in der Fassung von Hermes es sagt",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const ersatz = await starteErsatz(t);
     const fassung = ladeFassung(DIENST);
     const kontext = await legeAboAn(ersatz);
-    const befunde = [];
-    for (const eintrag of await stripeWege(ersatz)) {
+    const wege = await stripeWege(ersatz);
+    const beantwortet = new Set(wege.map(schluesselVon));
+    const befunde = Object.keys(AUFRUFE)
+      .filter((schluessel) => !beantwortet.has(schluessel))
+      .map((schluessel) => `${DIENST} ${schluessel}: Weg fehlt in GET ${PFADE_PFAD} des Ersatz`);
+    for (const eintrag of wege) {
       const aufruf = AUFRUFE[schluesselVon(eintrag)];
       if (!aufruf) {
         befunde.push(`${DIENST} ${schluesselVon(eintrag)}: keine Antwortprüfung`);

@@ -55,8 +55,15 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
     vorgaenge: Object.freeze({
       createCustomer: "kunde-anlegen",
       createSubscriptionCheckoutSession: "checkout-abo-anlegen",
+      listOpenCheckoutSessions: "checkout-offene-lesen",
+      expireCheckoutSession: "checkout-ungueltig-machen",
+      retrieveCheckoutSession: "checkout-sitzung-lesen",
+      setCheckoutSessionMetadata: "checkout-sitzung-festhalten",
       createPortalSession: "kundenportal-oeffnen",
       retrieveSubscription: "abo-lesen",
+      retrieveSubscriptionDetails: "abo-stand-lesen",
+      listCustomerInvoices: "rechnungen-lesen",
+      previewNextInvoice: "rechnung-vorschau",
       retrievePaymentMethodType: "zahlart-lesen",
       retrievePriceAmount: "preis-lesen",
     }),
@@ -66,6 +73,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
     vorgaenge: Object.freeze({
       exchange: "anmeldung-tauschen",
       userExists: "nutzer-pruefen",
+      deleteUser: "nutzer-loeschen",
     }),
     istDrosselung: () => false,
   }),

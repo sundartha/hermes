@@ -11,7 +11,6 @@ import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_zeilen_zwei";
 const E164 = "+12025550178";
-const NEU = "+12025550180";
 const NUMMERN = "SELECT id, e164, status FROM number ORDER BY id";
 const AUFTRAEGE = "SELECT id, kind, idempotency_key FROM provisioning_job ORDER BY id";
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
@@ -80,17 +79,11 @@ function orchestratorFuer(store) {
     }),
     handleProvisionJob,
     resolveProvisionRetry: (zustand, { tenantId }) => {
-      const nummer = { id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en", status: "provisioning", providerNumberId: null, paymentIntentId: null };
+      const nummer = { id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en", status: "provisioning", providerNumberId: null };
       zustand.numbers.push(nummer);
       return { ok: true, wert: { number: nummer } };
     },
     audit: () => {},
-    recordProvisioningJob: (zustand, { numberId, tenantId, idempotencyKey }) => {
-      const job = { id: `job_${numberId}`, numberId, tenantId, kind: "provision_number", status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: "2026-11-21T10:00:00.000Z" };
-      zustand.provisioningJobs.push(job);
-      return job;
-    },
-    markProvisioningJob: (zustand, id, status) => Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status }),
     classifyQueuedProvisioningJobs,
     findNumber,
   });
@@ -109,7 +102,6 @@ async function kaufenAufA(db) {
 test("Eine Instanz mit veralteter Kopie loescht beim Flush weder Nummer noch Auftrag der anderen", async () => {
   const db = await aufbau();
   const b = await neueInstanz(db);
-  assert.deepEqual([b.load().numbers, b.load().provisioningJobs], [[], []]);
   await kaufenAufA(db);
   const vorher = [await lesen(db, NUMMERN), await lesen(db, AUFTRAEGE)];
   assert.equal(vorher[0].length, 1);
@@ -119,21 +111,7 @@ test("Eine Instanz mit veralteter Kopie loescht beim Flush weder Nummer noch Auf
   assert.deepEqual([await lesen(db, NUMMERN), await lesen(db, AUFTRAEGE)], vorher);
 });
 
-test("Eine Instanz schreibt eine geaenderte Nummer und einen geaenderten Auftrag weiter beim Flush", async () => {
-  const db = await aufbau();
-  const { a } = await kaufenAufA(db);
-  const nummer = a.load().numbers[0];
-  const auftrag = a.load().provisioningJobs[0];
-  nummer.status = "failed";
-  auftrag.status = "failed";
-  auftrag.attempts = 7;
-  a.save();
-  await a.drainFlushes();
-  assert.deepEqual((await lesen(db, NUMMERN)).map((zeile) => zeile.status), ["failed"]);
-  assert.deepEqual(await lesen(db, "SELECT status, attempts FROM provisioning_job"), [{ status: "failed", attempts: 7 }]);
-});
-
-test("Hat eine andere Instanz schon gekauft, bestellt diese nicht und legt weder in der Datenbank noch in ihrer Kopie eine zweite Nummer an", async () => {
+test("Hat eine andere Instanz schon gekauft, bestellt diese nicht und legt in der Datenbank keine zweite Nummer an", async () => {
   const db = await aufbau();
   const b = await neueInstanz(db);
   await kaufenAufA(db);
@@ -141,26 +119,12 @@ test("Hat eine andere Instanz schon gekauft, bestellt diese nicht und legt weder
   const abgelehnt = await orchestrator.triggerTenantProvisioning(MANDANT);
   assert.deepEqual(abgelehnt, { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(bestellungen, []);
-  assert.equal(b.load().numbers.length, 0);
   b.save();
   await b.drainFlushes();
   assert.equal((await lesen(db, NUMMERN)).length, 1);
 });
 
-test("Eine nach dem Anlegen zurueckgegebene Nummer verschwindet auch aus der Datenbank", async () => {
-  const db = await aufbau();
-  const b = await neueInstanz(db);
-  const eingang = b.nummernSql();
-  const nummer = { id: "num_zurueck", tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
-  assert.deepEqual(await eingang.nummerAnlegen({ tenantId: MANDANT, number: nummer, hoechstens: 2 }), { ok: true });
-  assert.deepEqual((await lesen(db, NUMMERN)).map((zeile) => zeile.id), ["num_zurueck"]);
-  await eingang.nummerEntfernen({ tenantId: MANDANT, numberId: "num_andere" });
-  assert.equal((await lesen(db, NUMMERN)).length, 1);
-  await eingang.nummerEntfernen({ tenantId: MANDANT, numberId: "num_zurueck" });
-  assert.deepEqual(await lesen(db, NUMMERN), []);
-});
-
-test("Scheitert das Pruefen der Nummern, steht der Grund im Log und weder Kopie noch Datenbank haben eine Nummer", async (t) => {
+test("Scheitert das Pruefen der Nummern, steht der Grund im Log und die Datenbank hat keine Nummer", async (t) => {
   const db = await aufbau();
   const b = await neueInstanz(db, (text) => {
     if (/count\(\*\)[\s\S]*FROM number/.test(text)) throw new Error("Leseausfall");
@@ -170,29 +134,6 @@ test("Scheitert das Pruefen der Nummern, steht der Grund im Log und weder Kopie 
   t.mock.method(console, "error", (...zeile) => fehlerzeilen.push(zeile.join(" ")));
   assert.deepEqual(await orchestrator.triggerTenantProvisioning(MANDANT), { ok: false, fehler: "persist_error" });
   assert.ok(fehlerzeilen.includes("[webhook-provision] Persistenz fehlgeschlagen: Leseausfall"), fehlerzeilen.join("|"));
-  assert.deepEqual(b.load().numbers, []);
   assert.deepEqual(bestellungen, []);
   assert.deepEqual(await lesen(db, NUMMERN), []);
-});
-
-test("Ein Flush ordnet neue Nummern und Auftraege zweier Mandanten jeweils ihrem eigenen Mandanten zu", async () => {
-  const db = await aufbau();
-  const zweiter = "t_zeilen_zwei_y";
-  await db.query("INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')", [zweiter]);
-  const b = await neueInstanz(db);
-  const zustand = b.load();
-  for (const [tenantId, e164] of [[MANDANT, E164], [zweiter, NEU]]) {
-    zustand.numbers.push({ id: `num_${tenantId}`, tenantId, e164, provider: "telnyx", status: "active", country: "US", language: "en" });
-    zustand.provisioningJobs.push({ id: `job_${tenantId}`, numberId: `num_${tenantId}`, tenantId, kind: "provision_number", status: "done", idempotencyKey: `key_${tenantId}`, attempts: 1, lastError: null, createdAt: "2026-11-21T10:00:00.000Z" });
-  }
-  b.save();
-  await b.drainFlushes();
-  const wert = async (mandant, text) => {
-    await db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
-    return (await db.query(text)).rows;
-  };
-  assert.deepEqual(await wert(MANDANT, "SELECT id, tenant_id FROM number"), [{ id: `num_${MANDANT}`, tenant_id: MANDANT }]);
-  assert.deepEqual(await wert(zweiter, "SELECT id, tenant_id FROM number"), [{ id: `num_${zweiter}`, tenant_id: zweiter }]);
-  assert.deepEqual(await wert(MANDANT, "SELECT id, tenant_id FROM provisioning_job"), [{ id: `job_${MANDANT}`, tenant_id: MANDANT }]);
-  assert.deepEqual(await wert(zweiter, "SELECT id, tenant_id FROM provisioning_job"), [{ id: `job_${zweiter}`, tenant_id: zweiter }]);
 });

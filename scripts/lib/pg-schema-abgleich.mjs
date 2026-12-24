@@ -1,6 +1,8 @@
 import { makePgStore } from "../../src/store/pg.js";
 import { migrate } from "../../src/db/migrate.js";
+import { createPgPoolRunner } from "../../src/store/pg-runner.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { legeDatenbankAn, lokaleDatenbank } from "../ausfallproben/datenbank.mjs";
 
 const SCHEMA_COLUMNS_SQL =
   "SELECT table_name, column_name FROM information_schema.columns " +
@@ -16,14 +18,31 @@ export async function readSchemaColumns(db) {
   return tables;
 }
 
-export async function expectedSchemaColumns() {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const scratch = new PGlite();
+async function migratedSchemaColumns(adresse) {
+  const { runner, close } = await createPgPoolRunner(adresse);
   try {
-    await migrate(scratch, BOOTSTRAP_TENANT_ID);
-    return await readSchemaColumns(scratch);
+    return await runner.withClient(async (db) => {
+      await migrate(db, BOOTSTRAP_TENANT_ID);
+      return readSchemaColumns(db);
+    });
   } finally {
-    await scratch.close();
+    await close();
+  }
+}
+
+export async function expectedSchemaColumns(localAddress) {
+  const url = lokaleDatenbank(localAddress);
+  if (!url) {
+    throw new Error(
+      "HERMES_TEST_POSTGRES_URL muss auf ein Postgres auf localhost oder 127.0.0.1 zeigen - " +
+        "dort entsteht die Vergleichsdatenbank fuer das Schema. Nichts geschrieben.",
+    );
+  }
+  const scratch = await legeDatenbankAn(url);
+  try {
+    return await migratedSchemaColumns(scratch.adresseUeber(scratch.port));
+  } finally {
+    await scratch.loesche();
   }
 }
 

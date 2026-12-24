@@ -1,0 +1,409 @@
+import pg from "pg";
+
+import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE, resteEinmalLoeschen } from "./echtes-postgres.js";
+import { datenbankLoeschenWennFrei, nameMitProzess, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
+
+const { Client } = pg;
+const PRUEFWERT_ZEICHEN = 32;
+const KENNUNG = "hermes-testdatenbank-auf-postgres:";
+const UNBENUTZT_NACH_TAGEN = 7;
+const VORLAGEN_SQL = `SELECT datname AS name, shobj_description(oid, 'pg_database') AS vermerk,
+  to_char(current_date, 'YYYY-MM-DD') AS heute, to_char(current_date - $1::int, 'YYYY-MM-DD') AS grenze
+  FROM pg_database WHERE datname ~ '^hermes_vorlage_[0-9a-f]+$'`;
+const LEER_ANLEGEN = "TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C.UTF-8' STRATEGY FILE_COPY";
+const OHNE_TRANSAKTION = "I";
+const TRANSAKTION_ABGEBROCHEN = "E";
+const OHNE_ROLLE = "none";
+const uhrErsetzen = (name, einstellung, art) => `ALTER FUNCTION pg_catalog.${name}() RENAME TO ${name}_echt;
+CREATE FUNCTION pg_catalog.${name}() RETURNS timestamptz LANGUAGE sql ${art} PARALLEL SAFE
+  AS $$ SELECT coalesce(nullif(current_setting('${einstellung}', true), '')::timestamptz, pg_catalog.${name}_echt()) $$;`;
+const UHR_SQL = [
+  uhrErsetzen("now", "hermes.uhr_beginn", "STABLE"),
+  uhrErsetzen("transaction_timestamp", "hermes.uhr_beginn", "STABLE"),
+  uhrErsetzen("statement_timestamp", "hermes.uhr_beginn", "STABLE"),
+  uhrErsetzen("clock_timestamp", "hermes.uhr", "VOLATILE"),
+].join("\n");
+const ROLLENBEFEHL = /\b(?:CREATE|ALTER|DROP)\s+(?:ROLE|USER|GROUP)\b/i;
+const TEXT_ODER_SERVERBEFEHL = new RegExp(
+  [
+    String.raw`--.*|/\*[\s\S]*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*"`,
+    String.raw`(?<rumpf>(?<marke>\$\w*\$)[\s\S]*?\k<marke>)`,
+    String.raw`\b(?<verb>CREATE|ALTER|DROP)\s+(?:ROLE|USER|GROUP)\s+(?<rolle>"[^"]+"|\w+)(?:'(?:[^']|'')*'|[^;'])*`,
+    String.raw`\b(?:GRANT|REVOKE)\b[^;']*?\bON\s+DATABASE\s+(?<datenbank>[^;]+?)\s+(?:TO|FROM)\b`,
+  ].join("|"),
+  "gi",
+);
+const LESEROLLE = "kennzahlen_leser";
+const LESEROLLE_IM_SQL = new RegExp(LESEROLLE, "gi");
+const NICHTS_TUN = "DO $hermes$ BEGIN END $hermes$";
+const ZAEHLT_ALS_AENDERUNG = new Set(["INSERT", "UPDATE", "DELETE", "COPY", "MERGE"]);
+const FELDTYPEN_DER_LISTEN = "SELECT typarray::int AS liste, oid::int AS element FROM pg_type WHERE typarray <> 0";
+
+function adresseLesen() {
+  const adresse = process.env[POSTGRES_VARIABLE];
+  if (adresse) return adresse;
+  throw new Error(`HERMES_TESTDATENBANK=postgres braucht ${POSTGRES_VARIABLE}. Starte Postgres und setze ${POSTGRES_VARIABLE} auf seine Adresse, siehe README.md, Abschnitt 3d.`);
+}
+
+async function vorlagenAuflisten(verwaltung) {
+  const { rows } = await verwaltung.query(VORLAGEN_SQL, [UNBENUTZT_NACH_TAGEN]);
+  return rows;
+}
+
+async function benutzungVermerken(verwaltung, vorlage) {
+  const { vermerk, heute } = (await vorlagenAuflisten(verwaltung)).find(({ name }) => name === vorlage);
+  if (vermerk !== heute) await verwaltung.query(`COMMENT ON DATABASE "${vorlage}" IS '${heute}'`);
+}
+
+async function alteVorlageLoeschen(verwaltung, vorlage) {
+  const stand = (await vorlagenAuflisten(verwaltung)).find(({ name }) => name === vorlage);
+  if (!stand) return;
+  if (stand.vermerk === null) await benutzungVermerken(verwaltung, vorlage);
+  else if (stand.vermerk <= stand.grenze) await datenbankLoeschenWennFrei(verwaltung, vorlage);
+}
+
+async function alteVorlagenLoeschen(verwaltung) {
+  for (const { name, vermerk, grenze } of await vorlagenAuflisten(verwaltung)) {
+    if (vermerk === null || vermerk <= grenze) await unterSperre(verwaltung, name, () => alteVorlageLoeschen(verwaltung, name));
+  }
+}
+
+function warteschlange() {
+  let letzter = Promise.resolve();
+  return (arbeit) => {
+    const lauf = letzter.then(arbeit);
+    letzter = lauf.catch(() => undefined);
+    return lauf;
+  };
+}
+
+function wieVonPglite(antwort) {
+  let affectedRows = 0;
+  return [antwort].flat().map(({ command, rowCount, rows, fields }) => {
+    if (ZAEHLT_ALS_AENDERUNG.has(command)) affectedRows += rowCount;
+    const felder = fields.map(({ name, dataTypeID }) => ({ name, dataTypeID }));
+    return { rows, fields: felder, affectedRows, ...(command === null ? {} : { command }), ...(rowCount === null ? {} : { rowCount }) };
+  });
+}
+
+function ablehnen(befehl) {
+  throw new Error(
+    `"${befehl}" gilt auf Postgres für den ganzen Server und träfe andere Testläufe. Mit HERMES_TESTDATENBANK=postgres lehnt die Testhilfe deshalb ALTER ROLE auf geteilte Rollen und Rechte an fremden Datenbanken ab (Issue #8633).`,
+  );
+}
+
+const nackterName = (name) => (name.startsWith('"') ? name.slice(1, -1) : name.toLowerCase());
+
+const rolleAnlegen = (befehl) => `DO $hermes$ BEGIN ${befehl}
+; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $hermes$`;
+
+const eigeneLeserolle = (datenbank) => datenbank.replace(/^hermes_pg_/, "hermes_test_");
+
+function werteFuerServer(wert, eigeneRolle) {
+  if (Array.isArray(wert)) return wert.map((einzelner) => werteFuerServer(einzelner, eigeneRolle));
+  return typeof wert === "string" ? wert.replaceAll(LESEROLLE, eigeneRolle) : wert;
+}
+
+const leserMitProduktionsnamen = (verbindung, eigeneRolle) => ({
+  getTypeParser(typ, format) {
+    const lesen = verbindung.getTypeParser(typ, format);
+    return (text) => lesen(text.replaceAll(eigeneRolle, LESEROLLE));
+  },
+});
+
+const ROLLENBEFEHLE = {
+  DROP: () => NICHTS_TUN,
+  CREATE: (befehl) => rolleAnlegen(befehl),
+  ALTER: (befehl, rolle, eigeneRolle) => (nackterName(rolle).startsWith(eigeneRolle) ? befehl : ablehnen(befehl)),
+};
+
+function fuerGeteiltenServer(text, eigeneDatenbank) {
+  const eigeneRolle = eigeneLeserolle(eigeneDatenbank);
+  return text.replace(LESEROLLE_IM_SQL, eigeneRolle).replace(TEXT_ODER_SERVERBEFEHL, (treffer, ...rest) => {
+    const { rumpf = "", verb, rolle, datenbank } = rest.at(-1);
+    const fremdesRecht = datenbank !== undefined && nackterName(datenbank) !== eigeneDatenbank;
+    if (fremdesRecht || ROLLENBEFEHL.test(rumpf)) ablehnen(treffer);
+    return verb === undefined ? treffer : ROLLENBEFEHLE[verb.toUpperCase()](treffer, rolle, eigeneRolle);
+  });
+}
+
+function anfrageFuerServer(anfrage, verbindung) {
+  const eigeneRolle = eigeneLeserolle(verbindung.database);
+  return {
+    ...anfrage,
+    text: fuerGeteiltenServer(anfrage.text, verbindung.database),
+    values: werteFuerServer(anfrage.values, eigeneRolle),
+    types: leserMitProduktionsnamen(verbindung, eigeneRolle),
+  };
+}
+
+const GEHALTENE_SPERREN_SQL = "SELECT FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()";
+const SITZUNG_SQL = `SELECT name, current_setting(name) AS wert FROM pg_settings WHERE source = 'session'
+  UNION ALL SELECT name, current_setting(name, true) FROM unnest(ARRAY['app.current_tenant', 'role']) AS name`;
+
+export const SITZUNG_BELEGT = "SITZUNG_BELEGT";
+const belegt = (meldung) => Object.assign(new Error(meldung), { code: SITZUNG_BELEGT });
+
+async function sitzungMerken(verbindung, funktion) {
+  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw belegt(`${funktion} geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
+  const { rowCount } = await verbindung.query(GEHALTENE_SPERREN_SQL);
+  if (rowCount > 0) throw belegt(`${funktion} geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
+  const { rows } = await verbindung.query(SITZUNG_SQL);
+  return rows.filter(({ wert }) => wert !== null);
+}
+
+async function sitzungWiederherstellen(verbindung, einstellungen) {
+  const rolleZuletzt = einstellungen.toSorted((a, b) => Number(a.name === "role") - Number(b.name === "role"));
+  for (const { name, wert } of rolleZuletzt) await verbindung.query("SELECT set_config($1, $2, false)", [name, wert]);
+}
+
+async function neueSitzung({ jetzt, adresse, verbindungOeffnen, kopierwege }) {
+  let verbindung = await verbindungOeffnen();
+  return {
+    jetzt,
+    adresse,
+    kopierwege,
+    get verbindung() {
+      return verbindung;
+    },
+    async neuVerbinden() {
+      verbindung = await verbindungOeffnen();
+    },
+  };
+}
+
+async function kopieren(sitzung, funktion) {
+  const einstellungen = await sitzungMerken(sitzung.verbindung, funktion);
+  await sitzung.verbindung.end();
+  try {
+    return await sitzung.kopierwege[funktion]();
+  } finally {
+    await sitzung.neuVerbinden();
+    await sitzungWiederherstellen(sitzung.verbindung, einstellungen);
+  }
+}
+
+async function adresseMitRolle({ verbindung, adresse }) {
+  const { rows } = await verbindung.query("SELECT current_setting('role') AS rolle");
+  const [{ rolle }] = rows;
+  if (rolle === OHNE_ROLLE) return adresse;
+  const url = new URL(adresse);
+  url.searchParams.set("options", `-c role=${rolle}`);
+  return url.href;
+}
+
+async function uhrStellen({ verbindung, jetzt }) {
+  const stand = verbindung.getTransactionStatus();
+  if (stand === TRANSAKTION_ABGEBROCHEN) return;
+  const zeit = new Date(jetzt()).toISOString();
+  const beginn = stand === OHNE_TRANSAKTION ? `; SET hermes.uhr_beginn = '${zeit}'` : "";
+  await verbindung.query(`SET hermes.uhr = '${zeit}'${beginn}`);
+}
+
+const transaktionsstandAbwarten = (verbindung) => verbindung.query("").catch(() => undefined);
+
+async function absenden(verbindung, anfrage) {
+  try {
+    return await verbindung.query(anfrage);
+  } catch (fehler) {
+    await transaktionsstandAbwarten(verbindung);
+    throw fehler;
+  }
+}
+
+function abfragenAn(sitzung, vorJeder) {
+  const nacheinander = warteschlange();
+  const senden = (anfrage) =>
+    nacheinander(async () => {
+      vorJeder();
+      const { verbindung } = sitzung;
+      const uebersetzt = anfrageFuerServer(anfrage, verbindung);
+      await uhrStellen(sitzung);
+      return wieVonPglite(await absenden(verbindung, uebersetzt));
+    });
+  const query = async (text, werte = [], { rowMode } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }))[0];
+  return {
+    query,
+    exec: (text, { rowMode } = {}) => senden({ text, rowMode }),
+    sql: (teile, ...werte) => query(teile.reduce((text, teil, stelle) => `${text}$${stelle}${teil}`), werte),
+  };
+}
+
+function transaktionAn(sitzung) {
+  let beendet = false;
+  const abfragen = abfragenAn(sitzung, () => {
+    if (beendet) throw new Error("Transaction is closed");
+  });
+  const beenden = async (befehl) => {
+    await abfragen.exec(befehl);
+    beendet = true;
+  };
+  const transaktion = {
+    ...abfragen,
+    rollback: () => beenden("ROLLBACK"),
+    get closed() {
+      return beendet;
+    },
+  };
+  return { transaktion, beenden };
+}
+
+async function inTransaktion(sitzung, rueckruf) {
+  const { transaktion, beenden } = transaktionAn(sitzung);
+  await transaktion.exec("BEGIN");
+  try {
+    const ergebnis = await rueckruf(transaktion);
+    if (!transaktion.closed) await beenden("COMMIT");
+    return ergebnis;
+  } catch (fehler) {
+    if (!transaktion.closed) await beenden("ROLLBACK");
+    throw fehler;
+  }
+}
+
+function testdatenbank(sitzung, nachDemTrennen) {
+  const nacheinander = warteschlange();
+  let geschlossen = false;
+  let schliessen = null;
+  const nurOffen = () => {
+    if (geschlossen) throw new Error("Die Testdatenbank ist geschlossen.");
+  };
+  const abfragen = abfragenAn(sitzung, nurOffen);
+  const trennen = async () => {
+    geschlossen = true;
+    await sitzung.verbindung.end();
+    await nachDemTrennen();
+  };
+  const kopie = (funktion) =>
+    nacheinander(() => {
+      nurOffen();
+      return kopieren(sitzung, funktion);
+    });
+  return {
+    query: (...argumente) => nacheinander(() => abfragen.query(...argumente)),
+    exec: (...argumente) => nacheinander(() => abfragen.exec(...argumente)),
+    sql: (...argumente) => nacheinander(() => abfragen.sql(...argumente)),
+    transaction: (rueckruf) =>
+      nacheinander(() => {
+        nurOffen();
+        return inTransaktion(sitzung, rueckruf);
+      }),
+    adresse: () =>
+      nacheinander(() => {
+        nurOffen();
+        return adresseMitRolle(sitzung);
+      }),
+    clone: () => kopie("clone"),
+    dumpDataDir: () => kopie("dumpDataDir"),
+    close() {
+      schliessen ??= nacheinander(trennen);
+      return schliessen;
+    },
+    get closed() {
+      return geschlossen;
+    },
+  };
+}
+
+function leserWieVonPglite(types) {
+  const listen = new Map();
+  const leser = (typ) => {
+    if (!listen.has(typ)) return types.parsers[typ] ?? String;
+    return (text) => types.arrayParser(text, leser(listen.get(typ)), typ);
+  };
+  return { listen, getTypeParser: leser };
+}
+
+async function verbinden(adresse, types) {
+  const leser = leserWieVonPglite(types);
+  const zeitzone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const verbindung = new Client({ connectionString: adresse, options: `-c TimeZone=${zeitzone}`, types: leser });
+  verbindung.on("error", () => undefined);
+  await verbindung.connect();
+  const { rows } = await verbindung.query(FELDTYPEN_DER_LISTEN);
+  for (const { liste, element } of rows) leser.listen.set(liste, element);
+  return verbindung;
+}
+
+const alsKopieVon = (quelle) => `TEMPLATE "${quelle}" STRATEGY FILE_COPY`;
+
+const abbildVon = (name) => new Blob([`${KENNUNG}${name}`]);
+
+async function nameAus(abbild) {
+  const inhalt = await abbild.text();
+  if (!inhalt.startsWith(KENNUNG)) throw new Error("Das Abbild stammt nicht von der Testhilfe für Postgres. Mit HERMES_TESTDATENBANK=postgres lassen sich keine Abbilder von PGlite laden.");
+  return inhalt.slice(KENNUNG.length);
+}
+
+export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
+  const adresse = adresseLesen();
+  const verwalten = (arbeit) => mitVerbindung(adresse, arbeit);
+  const loeschen = (name) =>
+    verwalten(async (verwaltung) => {
+      await verwaltung.query(`DROP DATABASE IF EXISTS "${name}"`);
+      await rolleLoeschenWennFrei(verwaltung, eigeneLeserolle(name));
+    });
+
+  async function datenbankAnlegen(angaben) {
+    const name = nameMitProzess("pg");
+    await verwalten((verwaltung) => verwaltung.query(`CREATE DATABASE "${name}" ${angaben}`));
+    return name;
+  }
+
+  async function anlegen(angaben, nachDemTrennen) {
+    const name = await datenbankAnlegen(angaben);
+    const kopierwege = { clone: () => kopieVon(name), dumpDataDir: async () => abbildVon(await datenbankAnlegen(alsKopieVon(name))) };
+    try {
+      const eigene = adresseFuer(adresse, name);
+      const sitzung = await neueSitzung({ jetzt, adresse: eigene, verbindungOeffnen: () => verbinden(eigene, types), kopierwege });
+      return { name, datenbank: testdatenbank(sitzung, () => nachDemTrennen(name)) };
+    } catch (fehler) {
+      await loeschen(name);
+      throw fehler;
+    }
+  }
+
+  async function kopieVon(quelle) {
+    const { datenbank } = await anlegen(alsKopieVon(quelle), loeschen);
+    return datenbank;
+  }
+
+  async function eingerichtet(einrichten) {
+    const { name, datenbank } = await anlegen(LEER_ANLEGEN, () => undefined);
+    try {
+      await datenbank.exec(UHR_SQL);
+      await einrichten(datenbank);
+      await datenbank.close();
+      return name;
+    } catch (fehler) {
+      await datenbank.close();
+      await loeschen(name);
+      throw fehler;
+    }
+  }
+
+  async function vorlage(name, einrichten, schluesselTeile) {
+    const ziel = `hermes_vorlage_${pruefwert([name, LEER_ANLEGEN, UHR_SQL, ...schluesselTeile]).slice(0, PRUEFWERT_ZEICHEN)}`;
+    await verwalten(async (verwaltung) => {
+      const neu = await unterSperre(verwaltung, ziel, async () => {
+        const { rowCount } = await verwaltung.query("SELECT FROM pg_database WHERE datname = $1", [ziel]);
+        if (rowCount === 0) await verwaltung.query(`ALTER DATABASE "${await eingerichtet(einrichten)}" RENAME TO "${ziel}"`);
+        await benutzungVermerken(verwaltung, ziel);
+        return rowCount === 0;
+      });
+      if (neu) await alteVorlagenLoeschen(verwaltung);
+    });
+    return abbildVon(ziel);
+  }
+
+  async function vorlageFuerDiesenProzess(einrichten) {
+    const name = await eingerichtet(einrichten);
+    process.once("beforeExit", () => loeschen(name));
+    return abbildVon(name);
+  }
+
+  const oeffnen = async (abbild) => kopieVon(await nameAus(abbild));
+
+  await resteEinmalLoeschen(adresse);
+  return { vorlage, vorlageFuerDiesenProzess, oeffnen };
+}

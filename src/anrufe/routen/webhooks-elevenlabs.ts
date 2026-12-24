@@ -3,20 +3,18 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
-import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../../consult/in-call.ts";
 import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
-import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/tenant-tool-token.ts";
-import { kundentext } from "../../i18n/kundentext.ts";
-import { bookLookupSearchFee } from "../../billing/eingang.ts";
-import { lookupFactsFrom, sanitizeLookupQuery } from "../../research/lookup-guard.ts";
 import {
-  LOOKUP_MAX_PER_CALL,
+  TENANT_TOKEN_VERDICT,
+  tenantTokenVerdict,
   elevenLabsLookupProviderFor,
-} from "../../research/registry.ts";
+  lookupFactsFrom,
+  sanitizeLookupQuery,
+} from "../../elevenlabs/registry.ts";
+import { kundentext } from "../../i18n/kundentext.ts";
+import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
 import { speicherBereiche } from "../../store.js";
 import {
-  consultQuotaUsed,
-  elevenLabsLookupCount,
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
 } from "../../store.js";
@@ -57,6 +55,7 @@ interface Sprachtexte {
     turnControl: {
       consultDeclined: string;
       consultTimeout: string;
+      openingQuestionNotice: (questions: string) => string;
       lookUpDeclinedSpoken: string;
       lookUpUnavailable: string;
       lookUpFactsFrame: string;
@@ -97,7 +96,6 @@ interface Speicher {
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => Promise<unknown>;
   recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
-  countCallLookup(callId: string): Promise<number>;
 }
 
 interface Konfiguration {
@@ -108,6 +106,7 @@ interface Konfiguration {
 interface Suchergebnis {
   ok: unknown;
   facts?: unknown;
+  kostenUsd?: unknown;
 }
 
 interface Suchanbieter {
@@ -162,11 +161,13 @@ function toolResultText(outcome: KonsultErgebnis, locale: Sprachtexte): string {
 function consultResponseBody(
   outcome: KonsultErgebnis,
   locale: Sprachtexte,
+  openingQuestions: string[] = [],
 ): { status: string; reason: string | null; answer: string } {
+  const notice = openingQuestions.length ? locale.prompt.turnControl.openingQuestionNotice(JSON.stringify(openingQuestions)) : "";
   return {
     status: outcome.kind,
     reason: outcome.reason ?? null,
-    answer: toolResultText(outcome, locale),
+    answer: `${notice}${toolResultText(outcome, locale)}`,
   };
 }
 
@@ -231,7 +232,8 @@ function denyBoundCall({
   });
 }
 
-const ABGEHOLT = z.object({ facts: z.array(z.string()) });
+const ABGEHOLT = z.object({ facts: z.array(z.string()), questions: z.array(z.string()) });
+const RUECKFRAGEN = z.array(z.object({ id: z.string(), questions: z.array(z.string()) }));
 
 async function klingelAntwortZustellbar(call: Anruf, store: Speicher): Promise<boolean> {
   const zustellbar = z.array(z.unknown()).parse(zustellbareKlingelAntwort(call));
@@ -242,18 +244,19 @@ async function klingelAntwortZustellbar(call: Anruf, store: Speicher): Promise<b
   );
 }
 
-async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<string[]> {
-  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id)).facts;
+async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<z.infer<typeof ABGEHOLT>> {
+  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id));
 }
 
 async function lieferKlingelAntwort(
   { call, res, store }: { call: Anruf; res: Response; store: Speicher },
 ): Promise<boolean> {
   if (!(await klingelAntwortZustellbar(call, store))) return false;
-  const facts = await klingelAntwortAbholen(call, store);
+  const { facts, questions } = await klingelAntwortAbholen(call, store);
   if (!facts.length) return false;
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
-  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, kundentext(call.language, (paket) => paket)));
+  const locale = kundentext(call.language, (paket) => paket);
+  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, locale, questions));
   return true;
 }
 
@@ -273,7 +276,8 @@ async function wartetAufKlingelRueckfrage(
   if (!consultId) return false;
   const outcome = await onOpeningAwaited({ callId: call.id, consultId });
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_warten_${outcome.kind}`);
-  res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));
+  const questions = RUECKFRAGEN.parse(call.consults).find((consult) => consult.id === consultId)?.questions;
+  res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket), questions));
   return true;
 }
 
@@ -344,10 +348,6 @@ function preflightLookup({
 }): { done: Response; sanitized?: undefined } | { sanitized: string; done?: undefined } {
   const declined = () =>
     lookupAnswer(res, { callId: call.id, status: "declined", answer: control.lookUpDeclinedSpoken });
-  if (elevenLabsLookupCount(call) >= LOOKUP_MAX_PER_CALL) {
-    console.log(`[${LOOKUP_LOG_TAG}] abgelehnt grund=kontingent call=${call.id}`);
-    return { done: declined() };
-  }
   const sanitized = sanitizeLookupQuery(query, call);
   if (!sanitized) {
     console.warn(`[${LOOKUP_LOG_TAG}] verworfen grund=egress call=${call.id}`);
@@ -371,16 +371,12 @@ async function executeLookup({
   control: TurnControl;
   res: Response;
 }): Promise<unknown> {
-  const gezaehlt = await store.countCallLookup(call.id);
-  if (gezaehlt > LOOKUP_MAX_PER_CALL) {
-    console.log(`[${LOOKUP_LOG_TAG}] abgelehnt grund=kontingent call=${call.id}`);
-    return lookupAnswer(res, { callId: call.id, status: "declined", answer: control.lookUpDeclinedSpoken });
-  }
   const bereiche = speicherBereiche(store);
   const seq = await store.recordCallLookup(call.id, query);
-  await bookLookupSearchFee({ tenantId: call.tenantId });
+  await bookLookupSearchFee({ tenantId: call.tenantId, callId: call.id });
   const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
+  await sucheKostenErfassen({ tenantId: call.tenantId, callId: call.id, kostenUsd: result.ok ? result.kostenUsd : null });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];
   const dauerMs = jetztMs() - startedAt;
   await bereiche.recherche.finishCallLookup(call.id, seq, {
@@ -425,7 +421,7 @@ async function handleLookup(
     });
   const call = bindung.call;
 
-  const provider = await elevenLabsLookupProviderFor(call, store.resolveProfile);
+  const provider = elevenLabsLookupProviderFor(call);
   if (!provider)
     return denyBoundCall({
       res,
@@ -491,8 +487,7 @@ export function makeElevenLabsWebhookRoutes({
     return (
       config.tenancy.inCallConsultEnabled === true &&
       consultAllowedForCall(call, await store.resolveProfile(call.tenantId)) &&
-      call.direction === "outbound" &&
-      consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
+      call.direction === "outbound"
     );
   }
 

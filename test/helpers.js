@@ -171,7 +171,6 @@ export const BASE_ENV = {
   RATE_LIMIT_PER_MIN: "1000",
   SERVER_INSTANCES: "1",
   RETENTION_DAYS: "0",
-  DIAGNOSTIC_RETENTION_DAYS: "0",
   EVIDENCE_RETENTION_DAYS: "0",
   OWNER_SELF_CALL_ENABLED: "false",
   OWNER_SELF_CALL_TENANT_IDS: "",
@@ -232,7 +231,6 @@ export const BASE_ENV = {
   CALL_SUMMARY_TIMEOUT_MS: "20000",
   RESEARCH_ENABLED: "false",
   RESEARCH_SEARCH_FEE_CENTS: "1",
-  LOOKUP_ENABLED: "false",
   LOOKUP_SEARCH_FEE_CENTS: "1",
   EXA_API_KEY: "",
   ELEVENLABS_OPENING_LINE_LLM_ENABLED: "true",
@@ -244,7 +242,6 @@ export const BASE_ENV = {
   EL_CONSULT_DELIVERY_MS: "5000",
   EL_CONSULT_ACK_MS: "5000",
   EL_CONSULT_ANSWER_MS: "30000",
-  THINKING_SIGNAL_ENABLED: "false",
   TOOL_FOLLOW_UP_ENABLED: "false",
   ...STRIPE_BOOT_ENV,
   PAYMENT_CURRENCY: "eur",
@@ -272,9 +269,6 @@ export const BASE_ENV = {
   INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS: "20",
   INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT: "10",
   PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0",
-  TTS_CHARACTER_QUOTA: "39981",
-  TTS_CHARACTER_QUOTA_WARN_PERCENT: "0",
-  TTS_QUOTA_CYCLE_ANCHOR_DAY: "3",
   PLATFORM_FIXED_COST_CENTS_PER_MONTH: "600",
   NUMBER_MONTHLY_COST_CENTS: "92",
   PER_TARGET_CALL_CAP: "1000",
@@ -443,7 +437,7 @@ export async function withFetch(fetchImpl, run) {
   }
 }
 
-const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"];
+const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
 export function kundeAusZustand(state, tenantId) {
   const tenant = stateOps.findTenant(state, tenantId) ?? {};
@@ -505,7 +499,6 @@ export function storeOpsFacade(state) {
     recordFailureReason: (id, grund) => stateOps.recordFailureReason(state, id, grund),
     setCallEndedAt: (id, status, iso) => stateOps.setCallEndedAt(state, id, status, iso),
     endCallRecord: (id, status) => stateOps.endCallRecord(state, id, status).call,
-    save: () => {},
   };
 }
 
@@ -782,7 +775,7 @@ export const MCP_AUDIENCE = "https://agent.test/mcp";
 const KID = "test-key-1";
 
 export async function startIdp({ metadataPath = "/.well-known/openid-configuration" } = {}) {
-  const { OAUTH_SCOPES } = await import("../src/auth.js");
+  const { OAUTH_SCOPES } = await import("../src/kundenkonto/auth.js");
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: KID, alg: "RS256", use: "sig" };
 
@@ -838,6 +831,7 @@ export async function startIdp({ metadataPath = "/.well-known/openid-configurati
     issuer,
     sign,
     wrongKey: wrong.privateKey,
+    lauscht: () => server.listening,
     close: () =>
       new Promise((r) => {
         server.close(r);
@@ -957,7 +951,7 @@ export async function startServer({
       () => reject(new Error(`Server-Start Timeout. Output:\n${output.text}`)),
       STARTUP_TIMEOUT_MS,
     );
-    const onData = (d) => {
+    const onData = () => {
       const m = output.text.match(/laeuft auf http:\/\/localhost:(\d+)/);
       if (m) {
         clearTimeout(timer);

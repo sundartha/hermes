@@ -31,6 +31,7 @@ const GESPRAECH_ANBIETER = Object.freeze([
   { role: "user", message: "Donnerstag um zehn Uhr passt." },
 ]);
 const GESPRAECH_TEXTE = GESPRAECH_ANBIETER.map((zeile) => zeile.message);
+const GESPRAECH_LAUFEND = Object.freeze(GESPRAECH_ANBIETER.map(({ role, message }) => [role === "user" ? "caller" : role, message]));
 const VORSPANN_ZEILEN = 1;
 const ERGEBNIS_ABFRAGE_MS = "200";
 const GESPRAECH = Object.freeze([
@@ -57,7 +58,6 @@ const textzeilenVon = (anruf) => anruf.transcript.slice(VORSPANN_ZEILEN).map((ze
 const anrufVon = (zustand, id) => zustand.calls.find((anruf) => anruf.id === id);
 const felderVon = (anruf) => Object.fromEntries(ANRUF_FELDER.map((feld) => [feld, anruf[feld]]));
 const gestartet = (anruf) => Boolean(anruf.konversation);
-const beendet = (anruf) => anruf.status !== "active";
 
 async function zeilenAnlegen(sql, callId, zeilen) {
   for (const [rolle, text] of zeilen) {
@@ -81,7 +81,6 @@ async function mitZweiProzessen(t, lauf) {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
     ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
     RETENTION_DAYS: "30",
-    DIAGNOSTIC_RETENTION_DAYS: "7",
   };
   const gestartetProzesse = [];
   const starte = async () => {
@@ -104,15 +103,14 @@ async function mitZweiProzessen(t, lauf) {
   }
 }
 
-async function legeAnrufInAAn({ t, a, sql, anbieter, aenderungen }) {
+async function legeAnrufInAAn({ t, a, sql, aenderungen }) {
   const antwort = await mandantenAbruf(a, MANDANT_A.sub).rufeAn(ZIEL);
   assert.equal(antwort.status, HTTP_OK);
   const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet, t, aenderungen });
   await transkriptSql(sql, angelegt, { anzahl: VORSPANN_ZEILEN, t, aenderungen });
-  anbieter.beendeGespraech(angelegt.konversation, GESPRAECH_ANBIETER);
-  const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet, t, aenderungen });
-  await transkriptSql(sql, fertig, { anzahl: GESPRAECH_ANBIETER.length + VORSPANN_ZEILEN, t, aenderungen });
-  return fertig.id;
+  await zeilenAnlegen(sql, angelegt.id, GESPRAECH_LAUFEND);
+  await transkriptSql(sql, angelegt, { anzahl: GESPRAECH_LAUFEND.length + VORSPANN_ZEILEN, t, aenderungen });
+  return angelegt.id;
 }
 
 async function altenAnrufAnlegen(sql, id) {

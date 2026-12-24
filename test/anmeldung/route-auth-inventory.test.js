@@ -4,17 +4,11 @@ import { once } from "node:events";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import {
-  AUTH_MIDDLEWARE_NAMES,
-  GATE_ONLY_ROUTES,
-  PUBLIC_ROUTES,
-  ROUTE_CLASS,
-  classifyRoute,
-  routeKey,
-} from "../../src/route-policy.js";
-import { ANRUFE_LAUFEND_PATH, DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
+import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
+import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
+import { ohneGrenzwerte } from "../gemeinsam/statusroute-hilfe.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
@@ -26,7 +20,13 @@ const MAX_DAUER_S = 600;
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "route-auth-inventory-"));
 
-const [{ config }, { buildApp }, { mitTexterzeugung }, { mitAbrechnungsverfolgung }] = await importNachKonfiguration(
+const [
+  { config },
+  { AUTH_MIDDLEWARE_NAMES, GATE_ONLY_ROUTES, PUBLIC_ROUTES, ROUTE_CLASS, classifyRoute, routeKey },
+  { buildApp },
+  { mitTexterzeugung },
+  { mitAbrechnungsverfolgung },
+] = await importNachKonfiguration(
   { DATA_DIR: TEMP_DATA_DIR },
   {
     auth: { sessionSecret: "route-inventory-test-secret" },
@@ -34,6 +34,7 @@ const [{ config }, { buildApp }, { mitTexterzeugung }, { mitAbrechnungsverfolgun
     server: { webDistDir: path.join(TEMP_DATA_DIR, "web-dist"), publicUrl: "https://route-inventory.test" },
   },
   () => import("../../src/config.ts"),
+  () => import("../../src/kundenkonto/eingang.ts"),
   () => import("../../src/app.js"),
   () => import("../helpers/texterzeugung.js"),
   () => import("../helpers/abrechnungsverfolgung.js"),
@@ -146,7 +147,6 @@ const WEB_LOGIN_PROOF = [
 ];
 
 const ROUTE_FINGERPRINT = [
-  "DELETE /api/self-service/newsletter-recipients",
   "DELETE /mcp",
   "GET /.well-known/oauth-protected-resource",
   "GET /.well-known/oauth-protected-resource/mcp",
@@ -164,6 +164,7 @@ const ROUTE_FINGERPRINT = [
   "GET /api/self-service/billing/portal",
   "GET /api/self-service/billing/return",
   "GET /api/self-service/billing/status",
+  "GET /api/self-service/billing/subscription",
   "GET /api/self-service/state",
   "GET /api/state",
   "GET /api/tenant-data/export",
@@ -177,8 +178,6 @@ const ROUTE_FINGERPRINT = [
   "GET /intern/status",
   "GET /login",
   "GET /mcp",
-  "GET /newsletter/confirm",
-  "GET /newsletter/unsubscribe",
   "GET /portal",
   "GET /sign-in",
   "GET /signin",
@@ -193,11 +192,13 @@ const ROUTE_FINGERPRINT = [
   "POST /api/inbox/poll",
   "POST /api/onboard",
   "POST /api/onboard/retry",
+  "POST /api/self-service/billing/checkout-bereit",
+  "POST /api/self-service/billing/checkout-session",
   "POST /api/self-service/billing/setup-checkout",
-  "POST /api/self-service/newsletter-consent",
-  "POST /api/self-service/newsletter-recipients",
   "POST /api/self-service/private-number",
   "POST /api/self-service/settings",
+  "POST /api/widerruf",
+  "POST /api/widerruf/rueckgaengig",
   "POST /auth/logout",
   "POST /intern/anrufpause",
   "POST /intern/probe/mcp",
@@ -398,9 +399,8 @@ test("Routen-Inventar: die echte App gibt /intern/status Konfiguration und Speic
   assert.equal(ohneSchluessel.status, HTTP_UNAUTHORIZED);
   assert.deepEqual(await ohneSchluessel.json(), { error: "unauthorized" });
   assert.equal(mitSchluessel.status, HTTP_OK);
-  assert.deepEqual(await mitSchluessel.json(), {
+  assert.deepEqual(ohneGrenzwerte(await mitSchluessel.json()), {
     datenbank: true,
-    flush: true,
     commit: config.server.deployedCommit,
     telnyxSignaturSchluessel: "fehlt",
     webhooksAbgewiesen: 0,

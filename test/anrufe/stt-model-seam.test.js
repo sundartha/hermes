@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { gather } from "../../src/telephony/directives.ts";
+import { gather } from "../../src/begriffe/directives.ts";
 
 const HTTP_OK = 200;
 const API_BASE = "https://telnyx.test";
@@ -11,7 +11,7 @@ process.env.TELNYX_API_BASE = API_BASE;
 process.env.TELNYX_API_KEY = API_KEY;
 
 const { renderDirectives: renderTelnyx } = await import("../../src/telephony/adapters/telnyx/render.ts");
-const { STT_PROFILE } = await import("../../src/telephony/stt-profile.ts");
+const { STT_PROFILE } = await import("../../src/begriffe/stt-profile.ts");
 
 function gatherDE(extra = {}) {
   return gather({ promptText: "", action: "/voice/turn?callId=c1", ...extra });

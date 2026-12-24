@@ -5,8 +5,8 @@ import express from "express";
 import { makeDefaultState, registerTenant, setTenantSubscription, tenantSubscription } from "../../src/store/state-ops.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const HTTP_OK = 200;
@@ -15,7 +15,7 @@ const CHECKOUT_URL = "https://stripe.test/c/cs";
 const PORTAL_URL_PRAEFIX = "https://billing.stripe.test/p/";
 
 test("Store-Roundtrip: setTenantSubscription(state, tenantId, {subscriptionId:null}) -> tenantSubscription liefert null, planSlug bleibt", () => {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(state, "t_cl1_store", {});
   setTenantSubscription(state, "t_cl1_store", { subscriptionId: "sub_x", planSlug: "starter" });
   assert.equal(tenantSubscription(state, "t_cl1_store").subscriptionId, "sub_x");
@@ -55,6 +55,8 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const billing = {
     createSetupCheckoutSession: async () => ({ url: "https://stripe.test/c/cs", sessionId: "cs_x" }),
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_URL, sessionId: "cs_x" }),
     createPortalSession: async ({ customerId }) => ({ url: `${PORTAL_URL_PRAEFIX}${customerId}` }),
   };

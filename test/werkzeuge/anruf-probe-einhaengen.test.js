@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
+import { GRUEN, ROT, laeuft, laufendeSchritte, workflow } from "../helpers/workflow-ausdruck.js";
 
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer.mjs", import.meta.url));
@@ -54,7 +55,7 @@ function aufrufen({ umgebung = {}, argumente = [], fall = {} } = {}) {
   return new Promise((fertig) => kind.on("close", (code) => fertig({ code, ausgabe })));
 }
 
-test("Zeitplan: ein Zeitplan, die Probe läuft im Staging-Job und damit bei Push, Zeitplan und Handstart ohne Lastlauf", () => {
+test("Zeitplan: ein Zeitplan, die Probe läuft im Staging-Job ohne eigenen Job und ohne Lastlauf", () => {
   const zeitplaene = [...WORKFLOW.matchAll(/^\s+- cron: "([^"]+)"/gm)].map((treffer) => treffer[1]);
   assert.deepEqual(zeitplaene, ["17 2 * * *"]);
   assert.ok(!/^ {2}probe:/m.test(WORKFLOW));
@@ -62,10 +63,48 @@ test("Zeitplan: ein Zeitplan, die Probe läuft im Staging-Job und damit bei Push
   assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
 });
 
-test("Probe-Schritt: läuft nach dem grünen Abwarten, bei absichtlich_rot trotzdem, und vor dem Heartbeat", () => {
+const STAGING_JOB = workflow("staging.yml").jobs.staging;
+
+function stagingSchritt(anfang) {
+  const gefunden = STAGING_JOB.steps.find((eintrag) => String(eintrag.name).startsWith(anfang));
+  assert.ok(gefunden, `Schritt ${anfang} fehlt im Job staging`);
+  return gefunden;
+}
+
+const VORSCHRITTE = { gruen: GRUEN, rot: ROT };
+
+const PROBE_TABELLE = [
+  { ereignis: "push", eingaben: {}, vorher: "gruen", probe: false, auflegen: false },
+  { ereignis: "push", eingaben: {}, vorher: "rot", probe: false, auflegen: false },
+  { ereignis: "push", eingaben: { absichtlich_rot: true }, vorher: "rot", probe: false, auflegen: false },
+  { ereignis: "schedule", eingaben: {}, vorher: "gruen", probe: true, auflegen: true },
+  { ereignis: "schedule", eingaben: {}, vorher: "rot", probe: false, auflegen: true },
+  { ereignis: "workflow_dispatch", eingaben: { alarmprobe: false, absichtlich_rot: false }, vorher: "gruen", probe: true, auflegen: true },
+  { ereignis: "workflow_dispatch", eingaben: { alarmprobe: false, absichtlich_rot: false }, vorher: "rot", probe: false, auflegen: true },
+  { ereignis: "workflow_dispatch", eingaben: { alarmprobe: false, absichtlich_rot: true }, vorher: "rot", probe: true, auflegen: true },
+  { ereignis: "workflow_dispatch", eingaben: { alarmprobe: true, absichtlich_rot: false }, vorher: "gruen", probe: false, auflegen: false },
+];
+
+for (const zeile of PROBE_TABELLE) {
+  test(`Probe-Schritte bei ${zeile.ereignis} mit ${JSON.stringify(zeile.eingaben)} nach ${zeile.vorher}em Vorschritt: Anrufprobe ${zeile.probe ? "läuft" : "läuft nicht"}, Auflegen ${zeile.auflegen ? "läuft" : "läuft nicht"}`, () => {
+    const kontext = { github: { event_name: zeile.ereignis }, inputs: zeile.eingaben };
+    const status = VORSCHRITTE[zeile.vorher];
+    assert.equal(laeuft(stagingSchritt("Anrufprobe").if, kontext, status), zeile.probe, "Schritt Anrufprobe");
+    assert.equal(laeuft(stagingSchritt("Offene Probe-Anrufe beenden").if, kontext, status), zeile.auflegen, "Schritt Offene Probe-Anrufe beenden");
+  });
+}
+
+test("Push-Lauf: kein Schritt des Staging-Jobs ruft probe.mjs auf, auch nicht nach einem roten Vorschritt", () => {
+  for (const status of [GRUEN, ROT]) {
+    const probeSchritte = laufendeSchritte(STAGING_JOB, { github: { event_name: "push" }, inputs: {} }, status)
+      .filter((eintrag) => String(eintrag.run ?? "").includes("scripts/anruf-probe/probe.mjs"))
+      .map((eintrag) => eintrag.name);
+    assert.deepEqual(probeSchritte, []);
+  }
+});
+
+test("Probe-Schritt: steht vor dem Heartbeat, das Auflegen danach", () => {
   const text = job("staging");
-  const probeSchritt = schritt(text, "Anrufprobe");
-  assert.match(probeSchritt, /if: \$\{\{ \(success\(\) \|\| inputs\.absichtlich_rot\) && \(github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe\) \}\}/);
   assert.ok(text.indexOf("- name: Anrufprobe") < text.indexOf("- name: Heartbeat Nachtlauf"));
   assert.ok(text.indexOf("- name: Heartbeat Nachtlauf") < text.indexOf("- name: Offene Probe-Anrufe beenden"));
 });
@@ -90,9 +129,8 @@ test("Probe-Schritt: ruft probe.mjs mit Anrufer-Modul, Token, Ziel, absichtlich_
   assert.ok(!WORKFLOW.includes("STAGING_PROBE_TELNYX_KEY"));
 });
 
-test("Auflegen-Schritt: läuft auch bei Abbruch und Fehler und beendet offene Probe-Anrufe", () => {
+test("Auflegen-Schritt: beendet offene Probe-Anrufe mit dem Probe-Token", () => {
   const auflegen = schritt(job("staging"), "Offene Probe-Anrufe beenden");
-  assert.match(auflegen, /if: always\(\)/);
   assert.match(auflegen, /run: node scripts\/anruf-probe\/probe\.mjs auflegen\s*$/m);
   assert.match(auflegen, /STAGING_PROBE_TOKEN: \$\{\{ secrets\.STAGING_PROBE_TOKEN \}\}/);
   assert.match(auflegen, /PROBE_ANRUFER_MODUL: /);
@@ -117,7 +155,7 @@ test("Anrufer: offene Probe-Anrufe an das Ziel werden abgebrochen, fremde und be
     const rpc = { jsonrpc: "2.0", id: 1, result: ergebnis };
     return { ok: true, status: 200, text: async () => JSON.stringify(rpc) };
   };
-  const anrufer = anruferBauen({ basis: BASIS, token: PROBE_STAGING_TEST_TOKEN, ziel: ZIEL, sprache: "de", abfrage });
+  const anrufer = anruferBauen({ basis: BASIS, token: PROBE_STAGING_TEST_TOKEN, ziel: ZIEL, abfrage });
   assert.equal(await anrufer.offeneBeenden(), 2);
   assert.deepEqual(abgebrochen, ["a", "e"]);
 });

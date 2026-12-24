@@ -704,7 +704,6 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     researchEnabled: false,
     researchMaxUses: 1,
     researchSearchFeeCents: 1,
-    lookupEnabled: false,
     lookupSearchFeeCents: 1,
     exaApiKey: "",
     exaApiBase: "https://api.exa.ai",
@@ -722,7 +721,7 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     webhookZustellungLoeschtaktMs: 60000,
     webhookZustellungZugriffFristMs: 1000,
   });
-  assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
+  assert.deepEqual(ist.privacy, { retentionDays: 30, evidenceRetentionDays: 0 });
   assert.deepEqual(ist.mail, {
     brevoApiKey: "",
     smtpHost: "",
@@ -755,7 +754,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
   const ist = ladeRohwerte({
     RESEARCH_ENABLED: "true",
     RESEARCH_SEARCH_FEE_CENTS: "7",
-    LOOKUP_ENABLED: "true",
     LOOKUP_SEARCH_FEE_CENTS: "9",
     EXA_API_KEY: "  exa-key  ",
     EXA_API_BASE: " https://exa.test/ ",
@@ -794,7 +792,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     researchEnabled: true,
     researchMaxUses: 1,
     researchSearchFeeCents: 7,
-    lookupEnabled: true,
     lookupSearchFeeCents: 9,
     exaApiKey: "exa-key",
     exaApiBase: "https://exa.test",
@@ -812,7 +809,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     webhookZustellungLoeschtaktMs: 500,
     webhookZustellungZugriffFristMs: 1000,
   });
-  assert.deepEqual(ist.privacy, { retentionDays: 11, diagnosticRetentionDays: 12, evidenceRetentionDays: 13 });
+  assert.deepEqual(ist.privacy, { retentionDays: 11, evidenceRetentionDays: 13 }, "DIAGNOSTIC_RETENTION_DAYS wird nicht mehr gelesen");
   assert.deepEqual(ist.mail, {
     brevoApiKey: "brevo-key",
     smtpHost: "smtp.test",
@@ -853,7 +850,6 @@ const ROHWERTE_AM_MINIMUM = {
   LOOKUP_SEARCH_FEE_CENTS: "0",
   WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "100",
   RETENTION_DAYS: "0",
-  DIAGNOSTIC_RETENTION_DAYS: "0",
   SMTP_PORT: "1",
   PORT: "0",
   SHUTDOWN_DRAIN_TIMEOUT_MS: "0",
@@ -869,7 +865,6 @@ test("Rohwerte kleine Namensraeume: genau am Minimum gilt der Wert ohne Befund",
   assert.equal(ist.research.lookupSearchFeeCents, 0);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 100);
   assert.equal(ist.privacy.retentionDays, 0);
-  assert.equal(ist.privacy.diagnosticRetentionDays, 0);
   assert.equal(ist.mail.smtpPort, 1);
   assert.equal(ist.server.port, 0);
   assert.equal(ist.server.shutdownDrainTimeoutMs, 0);
@@ -896,17 +891,18 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
   assert.equal(ist.research.researchSearchFeeCents, 1);
   assert.equal(ist.research.lookupSearchFeeCents, 1);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 60000);
-  assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
+  assert.deepEqual(ist.privacy, { retentionDays: 30, evidenceRetentionDays: 0 });
   assert.equal(ist.mail.smtpPort, 465);
   assert.equal(ist.server.port, 3000);
   assert.equal(ist.server.shutdownDrainTimeoutMs, 8000);
   assert.equal(ist.server.herzschlagTaktMs, 60000);
   assert.equal(ist.server.herzschlagVerzugGrenzeMs, 2000);
   assert.equal(ist.server.herzschlagFristMs, 5000);
-  assert.equal(ist.fehler.length, 12);
+  assert.equal(ist.fehler.length, 11);
   for (const name of Object.keys({ ...ROHWERTE_AM_MINIMUM, EVIDENCE_RETENTION_DAYS: 0 })) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
+  assert.deepEqual(ist.fehler.filter((befund) => befund.startsWith("DIAGNOSTIC_RETENTION_DAYS=")), [], "DIAGNOSTIC_RETENTION_DAYS wird nicht mehr gelesen");
 });
 
 test("Rohwerte kleine Namensraeume: ueber dem Maximum gilt das Maximum, am Maximum der Wert", () => {
@@ -938,13 +934,12 @@ test("Rohwerte kleine Namensraeume: ueber dem Maximum gilt das Maximum, am Maxim
 });
 
 test("Rohwerte kleine Namensraeume: ungueltige Schalter in Metrik und Recherche melden den Namen und gelten als aus", () => {
-  const namen = ["METRICS_ENABLED", "LOG_REQUEST_ID", "RESEARCH_ENABLED", "LOOKUP_ENABLED"];
+  const namen = ["METRICS_ENABLED", "LOG_REQUEST_ID", "RESEARCH_ENABLED"];
   const ist = ladeRohwerte(Object.fromEntries(namen.map((name) => [name, "kaputt"])));
   assert.equal(ist.metrics.metricsEnabled, false);
   assert.equal(ist.metrics.logRequestId, false);
   assert.equal(ist.research.researchEnabled, false);
-  assert.equal(ist.research.lookupEnabled, false);
-  assert.equal(ist.fehler.length, 4);
+  assert.equal(ist.fehler.length, 3);
   for (const name of namen) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}="kaputt"`)).length, 1, name);
   }
@@ -1001,6 +996,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     geoDbPath: "",
     bootstrapE164: "",
     bootstrapProvider: "",
+    nummernOhneKontoLoeschen: false,
   });
 });
 
@@ -1035,6 +1031,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
     BOOTSTRAP_E164: "+4915100000002",
     BOOTSTRAP_PROVIDER: "telnyx",
+    NUMMERN_OHNE_KONTO_LOESCHEN: "true",
   });
   assert.deepEqual(ist.fehler, []);
   assert.deepEqual(ist.telephony, {
@@ -1069,6 +1066,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     geoDbPath: "/geo.db",
     bootstrapE164: "+4915100000002",
     bootstrapProvider: "telnyx",
+    nummernOhneKontoLoeschen: true,
   });
 });
 
@@ -1157,12 +1155,13 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ungueltige Schalter melden 
     IN_CALL_CONSULT_ENABLED: false,
     PROVISIONING_ENABLED: false,
     GEO_ENABLED: false,
+    NUMMERN_OHNE_KONTO_LOESCHEN: false,
   };
   const ist = ladeGrosseRohwerte({
     ...Object.fromEntries(Object.keys(schalter).map((name) => [name, "kaputt"])),
     WORLD_DEFAULT_LANGUAGE_ENABLED: "kaputt",
   });
-  assert.equal(ist.fehler.length, 9, "WORLD_DEFAULT_LANGUAGE_ENABLED wird nicht mehr gelesen und meldet keinen Fehler");
+  assert.equal(ist.fehler.length, 10, "WORLD_DEFAULT_LANGUAGE_ENABLED wird nicht mehr gelesen und meldet keinen Fehler");
   for (const name of Object.keys(schalter)) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
@@ -1170,6 +1169,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ungueltige Schalter melden 
   assert.equal(ist.tenancy.assistantContextEnabled, true);
   assert.equal(ist.tenancy.multiTenant, false);
   assert.equal(ist.provisioning.provisioningEnabled, false);
+  assert.equal(ist.provisioning.nummernOhneKontoLoeschen, false);
 });
 
 const ROHWERT_NAMENSRAEUME_AUTH_LLM = ["auth", "llm"];
@@ -1223,8 +1223,6 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.llmBreakerThreshold, 5);
   assert.equal(ist.llm.llmBreakerWindowMs, 10000);
   assert.equal(ist.llm.llmBreakerCooldownMs, 30000);
-  assert.equal(ist.llm.llmProviderFallback, "");
-  assert.equal(ist.llm.llmBillingLatchCooldownMs, 900000);
   assert.equal(ist.llm.briefingModel, "claude-sonnet-5");
   assert.equal(ist.llm.briefingTimeoutMs, 3000);
   assert.equal(ist.llm.summaryTimeoutMs, 20000);
@@ -1255,7 +1253,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     ANTHROPIC_API_KEY: "ak",
     LLM_PROVIDER: "deepseek",
     DEEPSEEK_API_KEY: "dk",
-    LLM_PROVIDER_FALLBACK: "anthropic",
     CLAUDE_MODEL: "modell-x",
     LLM_REQUEST_TIMEOUT_MS: "11",
     LLM_MAX_RETRIES: "3",
@@ -1263,7 +1260,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     LLM_BREAKER_THRESHOLD: "7",
     LLM_BREAKER_WINDOW_MS: "13",
     LLM_BREAKER_COOLDOWN_MS: "14",
-    LLM_BILLING_LATCH_COOLDOWN_MS: "15",
     PRECALL_BRIEFING_MODEL: "modell-b",
     PRECALL_BRIEFING_TIMEOUT_MS: "16",
     CALL_SUMMARY_TIMEOUT_MS: "17",
@@ -1294,7 +1290,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
   assert.equal(ist.llm.anthropicApiKey, "ak");
   assert.equal(ist.llm.llmProvider, "deepseek");
   assert.equal(ist.llm.deepseekApiKey, "dk");
-  assert.equal(ist.llm.llmProviderFallback, "anthropic");
   assert.equal(ist.llm.claudeModel, "modell-x");
   assert.equal(ist.llm.llmRequestTimeoutMs, 11);
   assert.equal(ist.llm.llmMaxRetries, 3);
@@ -1302,7 +1297,6 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
   assert.equal(ist.llm.llmBreakerThreshold, 7);
   assert.equal(ist.llm.llmBreakerWindowMs, 13);
   assert.equal(ist.llm.llmBreakerCooldownMs, 14);
-  assert.equal(ist.llm.llmBillingLatchCooldownMs, 15);
   assert.equal(ist.llm.briefingModel, "modell-b");
   assert.equal(ist.llm.briefingTimeoutMs, 16);
   assert.equal(ist.llm.summaryTimeoutMs, 17);
@@ -1325,7 +1319,6 @@ const AUTH_LLM_AM_MINIMUM = {
   LLM_BREAKER_THRESHOLD: ["1", 5],
   LLM_BREAKER_WINDOW_MS: ["1", 10000],
   LLM_BREAKER_COOLDOWN_MS: ["1", 30000],
-  LLM_BILLING_LATCH_COOLDOWN_MS: ["1", 900000],
   PRECALL_BRIEFING_TIMEOUT_MS: ["1", 3000],
   CALL_SUMMARY_TIMEOUT_MS: ["1", 20000],
 };
@@ -1341,7 +1334,6 @@ function wert(ist, name) {
     LLM_BREAKER_THRESHOLD: ["llm", "llmBreakerThreshold"],
     LLM_BREAKER_WINDOW_MS: ["llm", "llmBreakerWindowMs"],
     LLM_BREAKER_COOLDOWN_MS: ["llm", "llmBreakerCooldownMs"],
-    LLM_BILLING_LATCH_COOLDOWN_MS: ["llm", "llmBillingLatchCooldownMs"],
     PRECALL_BRIEFING_TIMEOUT_MS: ["llm", "briefingTimeoutMs"],
     CALL_SUMMARY_TIMEOUT_MS: ["llm", "summaryTimeoutMs"],
   }[name];
@@ -1364,7 +1356,7 @@ test("Rohwerte Anmeldung und Sprachmodell: unter dem Minimum gilt der Standardwe
       Object.entries(AUTH_LLM_AM_MINIMUM).map(([name, [minimum]]) => [name, String(Number(minimum) - 1)]),
     ),
   );
-  assert.equal(ist.fehler.length, 12);
+  assert.equal(ist.fehler.length, 11);
   for (const [name, [, standard]] of Object.entries(AUTH_LLM_AM_MINIMUM)) {
     assert.equal(wert(ist, name), standard, name);
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
@@ -1374,15 +1366,13 @@ test("Rohwerte Anmeldung und Sprachmodell: unter dem Minimum gilt der Standardwe
 test("Rohwerte Anmeldung und Sprachmodell: unbekannter Anbieter und ungueltiger Schalter melden den Namen", () => {
   const ist = ladeAuthLlmRohwerte({
     LLM_PROVIDER: "unbekannt",
-    LLM_PROVIDER_FALLBACK: "unbekannt",
     DEV_LOGIN_ENABLED: "kaputt",
   });
-  assert.equal(ist.fehler.length, 3);
-  for (const name of ["LLM_PROVIDER", "LLM_PROVIDER_FALLBACK", "DEV_LOGIN_ENABLED"]) {
+  assert.equal(ist.fehler.length, 2);
+  for (const name of ["LLM_PROVIDER", "DEV_LOGIN_ENABLED"]) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
   assert.equal(ist.llm.llmProvider, "anthropic");
-  assert.equal(ist.llm.llmProviderFallback, "");
   assert.equal(ist.auth.devLoginEnabled, false);
 });
 
@@ -1446,7 +1436,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, false);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 2);
   assert.equal(ist.voice.callerSubstanceMinLen, 2);
-  assert.equal(ist.voice.thinkingSignalEnabled, false);
   assert.equal(ist.voice.toolFollowUpEnabled, false);
   assert.equal(ist.voice.ownerSelfCallEnabled, false);
   assert.deepEqual(ist.voice.ownerSelfCallTenantIds, []);
@@ -1490,7 +1479,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
   STT_SPEECH_TIMEOUT_SEC: "5",
   CALLER_SUBSTANCE_MIN_LEN: "3",
-  THINKING_SIGNAL_ENABLED: "true",
   TOOL_FOLLOW_UP_ENABLED: "true",
   OWNER_SELF_CALL_ENABLED: "true",
   OWNER_SELF_CALL_TENANT_IDS: "t1,t2",
@@ -1543,7 +1531,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
   assert.equal(ist.voice.elevenLabsTenantTokenRequired, true);
   assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
   assert.equal(ist.voice.callerSubstanceMinLen, 3);
-  assert.equal(ist.voice.thinkingSignalEnabled, true);
   assert.equal(ist.voice.toolFollowUpEnabled, true);
   assert.equal(ist.voice.ownerSelfCallEnabled, true);
   assert.deepEqual(ist.voice.ownerSelfCallTenantIds, ["t1", "t2"]);
@@ -1625,7 +1612,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "FAKE_ORIGINATE",
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
-    "THINKING_SIGNAL_ENABLED",
     "TOOL_FOLLOW_UP_ENABLED",
     "OWNER_SELF_CALL_ENABLED",
     "INBOUND_OWNER_GREETING_ENABLED",
@@ -1688,9 +1674,6 @@ const ABRECHNUNG_ZAHLEN = [
   ["INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS", "inboundOutageAlertMinAttempts", 20, 1, undefined],
   ["INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT", "inboundOutageAlertFailSharePercent", 10, 0, 100],
   ["PLATFORM_HOLD_ESCALATION_MAX_AGE_MS", "platformHoldEscalationMaxAgeMs", 86400000, 0, undefined],
-  ["TTS_CHARACTER_QUOTA", "ttsCharacterQuota", 39981, 1, undefined],
-  ["TTS_CHARACTER_QUOTA_WARN_PERCENT", "ttsCharacterQuotaWarnPercent", 75, 0, 100],
-  ["TTS_QUOTA_CYCLE_ANCHOR_DAY", "ttsQuotaCycleAnchorDay", 3, 1, 28],
   ["PLATFORM_FIXED_COST_CENTS_PER_MONTH", "platformFixedCostUsdCentsPerMonth", 600, 0, undefined],
   ["NUMBER_MONTHLY_COST_CENTS", "numberMonthlyCostCents", 92, 0, undefined],
   ["PRICE_DRIFT_MIN_INTERVAL_MS", "priceDriftMinIntervalMs", 86400000, 0, undefined],
@@ -1718,6 +1701,7 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     stripeStarterPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
+    stripePublishableKey: "",
     stripeWebhookSecret: "",
   });
   for (const [name, schluessel, standard] of ABRECHNUNG_ZAHLEN) {

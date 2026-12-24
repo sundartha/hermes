@@ -23,7 +23,7 @@ const MANDANTENBEREICHE = Object.freeze({
 
 const KALENDERTABELLE = { tabelle: "calendar_event", konflikt: "id", spalten: { start: "starts_at", end: "ends_at" } };
 
-const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "usage", "callCostEvidence", "reservations", "platformNumberUse"]);
+const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "usage", "callCostEvidence", "reservations"]);
 
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
 
@@ -53,6 +53,8 @@ async function fuegeZeileEin(db, { tabelle, konflikt, spalten = {} }, { werte, p
     gesetzt.map(({ spalte, wert }) => spaltenWert(typen.get(spalte), wert)),
   );
 }
+
+export const fuegeBestandszeileEin = (db, bereich, zeile) => fuegeZeileEin(db, ZEILENBEREICHE[bereich], zeile);
 
 async function fuegeAnrufEin(db, anruf, pfad) {
   const { transcript = [], fristAbfrageAt = null, ...ohneVerlauf } = anruf;
@@ -171,6 +173,21 @@ async function leseKalender(speicher, mandanten) {
   return Object.fromEntries(eintraege);
 }
 
+const STAMMDATEN_DER_KUNDENZEILE = Object.freeze(["ownerName", "firstName", "country", "timezone", "privateNumber"]);
+
+function stammdatenVon(kunde) {
+  return Object.fromEntries(STAMMDATEN_DER_KUNDENZEILE.filter((feld) => !fehlt(kunde[feld])).map((feld) => [feld, kunde[feld]]));
+}
+
+async function leseMandant(speicher, mandant) {
+  const { felder: aboFelder } = await speicher.aboGelesen(mandant.id);
+  return { ...mandant, ...aboFelder, ...stammdatenVon(await speicher.kunde(mandant.id)) };
+}
+
+async function leseMandanten(speicher, mandanten) {
+  return Promise.all(mandanten.map((mandant) => leseMandant(speicher, mandant)));
+}
+
 async function leseEinstellungen(speicher, mandanten) {
   const eintraege = await Promise.all(mandanten.map(async ({ id }) => [id, (await speicher.kunde(id)).settings]));
   return Object.fromEntries(eintraege);
@@ -210,28 +227,47 @@ async function leseMeldungen(abzug) {
   return rows;
 }
 
-export async function leseBestand(abzug) {
-  const runner = { withClient: (fn) => fn({ query: (text, werte) => abzug.query(text, werte), exec: (sql) => abzug.exec(sql) }) };
+const TRANSAKTIONSBEFEHL = /^\s*(BEGIN|COMMIT|ROLLBACK)\b/i;
+
+const ohneEigeneTransaktionen = (abzug) => ({
+  query: async (text, werte) => (TRANSAKTIONSBEFEHL.test(text) ? { rows: [] } : abzug.query(text, werte)),
+  exec: (sql) => abzug.exec(sql),
+});
+
+const KUNDEN_SQL = "SELECT id, status FROM tenant ORDER BY id";
+
+async function bestandAus(abzug) {
+  const runner = { withClient: (fn) => fn(ohneEigeneTransaktionen(abzug)) };
   const speicher = makePgStore(runner, { prepareSchema: async () => {} });
-  try {
-    const zustand = await speicher.init();
-    const calls = [];
-    for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
-    await speicher.drainFlushes();
-    const actionItems = await leseAufgaben(abzug);
-    const notifications = await leseMeldungen(abzug);
-    await ergaenzeFristAbfrage(abzug, calls);
-    const outageAlerts = await markenLesen(abzug);
-    const settings = await leseEinstellungen(speicher, zustand.tenants);
-    const profiles = await leseProfile(abzug);
-    const gelesen = Object.entries({ ...zustand, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
-    gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
-    gelesen.push(["usage", await leseVerbrauch(speicher, zustand.tenants)]);
-    gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);
-    return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
-  } finally {
-    await abzug.close();
-  }
+  const zustand = await speicher.init();
+  const kunden = (await abzug.query(KUNDEN_SQL)).rows;
+  const calls = [];
+  for (const mandant of kunden) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
+  await speicher.drainFlushes();
+  const actionItems = await leseAufgaben(abzug);
+  const notifications = await leseMeldungen(abzug);
+  await ergaenzeFristAbfrage(abzug, calls);
+  const outageAlerts = await markenLesen(abzug);
+  const settings = await leseEinstellungen(speicher, kunden);
+  const profiles = await leseProfile(abzug);
+  const tenants = await leseMandanten(speicher, kunden);
+  const bilder = await Promise.all(kunden.map(({ id }) => speicher.nummernbildVon(id)));
+  const numbers = bilder.flatMap((bild) => bild.numbers);
+  const provisioningJobs = bilder.flatMap((bild) => bild.provisioningJobs);
+  const gelesen = Object.entries({ ...zustand, tenants, numbers, provisioningJobs, settings, profiles, calls, actionItems, notifications, outageAlerts }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+  gelesen.push(["calendar", await leseKalender(speicher, kunden)]);
+  gelesen.push(["usage", await leseVerbrauch(speicher, kunden)]);
+  gelesen.push(["callCostEvidence", await leseKostenbelege(abzug)]);
+  return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
+}
+
+export function leseBestand(db) {
+  return db.transaction(async (abzug) => {
+    await abzug.exec("RESET ROLE");
+    const bestand = await bestandAus(abzug);
+    await abzug.rollback();
+    return bestand;
+  });
 }
 
 export async function saeeBestand(db, rohbestand) {
@@ -240,5 +276,5 @@ export async function saeeBestand(db, rohbestand) {
   await schreibeZeilen(db, bestand);
   await schreibeMandantenwerte(db, bestand);
   await schreibeKalender(db, bestand);
-  pruefeWertgleich(bestand, await leseBestand(await db.clone()));
+  pruefeWertgleich(bestand, await leseBestand(db));
 }

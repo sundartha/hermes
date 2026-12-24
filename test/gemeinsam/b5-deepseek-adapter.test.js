@@ -1,12 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDeepseekProvider, deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
-import { providerTurnMessage, toolResultsMessage } from "../../src/llm/messages.ts";
-import { LLM_TOOL_CHOICE, forcedTool } from "../../src/llm/tool-choice.ts";
+import { config } from "../../src/config.ts";
+import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
+import { activeLlmErrors, createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { providerTurnMessage, toolResultsMessage } from "../../src/elevenlabs/llm/messages.ts";
+import { LLM_TOOL_CHOICE, forcedTool } from "../../src/elevenlabs/llm/tool-choice.ts";
 
 const MODEL = "deepseek-v4-pro";
 const ANSWERED_MODEL = "deepseek-v4-pro-0807";
 const API_KEY = "sk-b5-geheim-nie-in-einer-meldung";
+
+config.llm.llmProvider = LLM_PROVIDER.DEEPSEEK;
+config.llm.deepseekApiKey = API_KEY;
 
 const TAKE_MESSAGE_TOOL = {
   name: "take_message",
@@ -26,36 +31,9 @@ function jsonResponse(payload, status = 200) {
   };
 }
 
-const STREAM_SLICE_CHARS = 7;
-
-function streamResponseOf(text) {
-  const encoder = new TextEncoder();
-  let offset = 0;
-  return {
-    ok: true,
-    status: 200,
-    body: {
-      getReader: () => ({
-        read: async () => {
-          if (offset >= text.length) return { value: undefined, done: true };
-          const slice = text.slice(offset, offset + STREAM_SLICE_CHARS);
-          offset += STREAM_SLICE_CHARS;
-          return { value: encoder.encode(slice), done: false };
-        },
-      }),
-    },
-  };
-}
-
-const sseText = (events) =>
-  events.map((e) => `data: ${typeof e === "string" ? e : JSON.stringify(e)}\n\n`).join("");
-
-const sseResponse = (events) => streamResponseOf(sseText(events));
-
 function providerReturning(response, options = {}) {
   const seen = [];
-  const provider = createDeepseekProvider({
-    apiKey: API_KEY,
+  const provider = createLlmProvider({
     ...options,
     chatCompletionsFetch: (url, init) => {
       seen.push({ url, init });
@@ -89,19 +67,6 @@ const usageOf = (hit, miss, completion, prompt = hit + miss) => ({
   prompt_cache_miss_tokens: miss,
   completion_tokens: completion,
 });
-
-function recordingSink() {
-  const pushed = [];
-  let toolStarts = 0;
-  return {
-    pushed,
-    starts: () => toolStarts,
-    pushText: (delta) => pushed.push(delta),
-    toolUseStarted: () => {
-      toolStarts += 1;
-    },
-  };
-}
 
 const completeWith = (response, request) => providerReturning(response).provider.complete(request);
 
@@ -257,7 +222,7 @@ test("B5-6: W2 - nicht-leere, unparsebare arguments werden abgelehnt; die Meldun
       );
       assert.equal(err.message.includes(secretArguments), false);
       assert.equal(err.status, undefined, "kein status -> isTransient false -> kein Retry");
-      assert.equal(deepseekErrors.isTransient(err), false);
+      assert.equal(activeLlmErrors().isTransient(err), false);
       return true;
     },
   );
@@ -326,132 +291,15 @@ test("B5-10: usage fehlt ganz -> Nullen plus estimated:true (0 heisst nie 'unbek
   });
 });
 
-const streamDelta = (delta) => ({ choices: [{ index: 0, delta }] });
-
-test("B5-11: Streaming - ueber vier Chunks fragmentierte tool_calls werden nach index zusammengesetzt; toolUseStarted genau einmal je index", async () => {
-  const events = [
-    streamDelta({ tool_calls: [{ index: 0, id: "c1", function: { name: "take_", arguments: "" } }] }),
-    streamDelta({ tool_calls: [{ index: 0, function: { name: "message", arguments: '{"ms' } }] }),
-    streamDelta({ tool_calls: [{ index: 0, function: { arguments: 'g":"Rueckruf' } }] }),
-    streamDelta({
-      tool_calls: [
-        { index: 0, function: { arguments: ' erbeten"}' } },
-        { index: 1, id: "c2", function: { name: "end_call", arguments: "{}" } },
-      ],
-    }),
-    { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
-    { choices: [], usage: usageOf(0, 30, 5) },
-    "[DONE]",
-  ];
-  const { provider } = providerReturning(sseResponse(events));
-  const sink = recordingSink();
-  const turn = await provider.completeStream({ model: MODEL, system: "S", messages: [] }, sink);
-  assert.deepEqual(turn.toolCalls, [
-    { id: "c1", name: "take_message", input: { msg: "Rueckruf erbeten" } },
-    { id: "c2", name: "end_call", input: {} },
-  ]);
-  assert.equal(sink.starts(), 2, "genau ein Signal je Werkzeug-index, nicht je Fragment");
-  assert.equal(turn.stopReason, "tool_calls");
-});
-
-test("B5-17: Streaming - rekonstruierte tool_calls tragen type:function in providerTurn und ueberleben unveraendert eine zweite Runde (W4, tasks/befund-toolwahl-1-draht.md Abschnitt 4: ohne das Feld lehnt der Anbieter Runde 2 mit HTTP 400 'missing field type' ab)", async () => {
-  const events = [
-    streamDelta({ tool_calls: [{ index: 0, id: "c1", function: { name: "take_", arguments: "" } }] }),
-    streamDelta({
-      tool_calls: [{ index: 0, function: { name: "message", arguments: '{"msg":"Rueckruf erbeten"}' } }],
-    }),
-    { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
-    { choices: [], usage: usageOf(0, 10, 5) },
-    "[DONE]",
-  ];
-  const { provider } = providerReturning(sseResponse(events));
-  const firstTurn = await provider.completeStream(
-    { model: MODEL, system: "S", messages: [] },
-    recordingSink(),
-  );
-  const expectedToolCall = {
-    id: "c1",
-    type: "function",
-    function: { name: "take_message", arguments: '{"msg":"Rueckruf erbeten"}' },
-  };
-  assert.deepEqual(
-    firstTurn.providerTurn.tool_calls,
-    [expectedToolCall],
-    "die aus SSE-Fragmenten rekonstruierte Ruecktrage muss dieselbe Form tragen wie ein Anbieter-tool_call - inkl. type",
-  );
-
-  const { provider: providerRound2, seen } = providerReturning(jsonResponse(chatResponse()));
-  await providerRound2.complete({
-    model: MODEL,
-    system: "S",
-    messages: [
-      providerTurnMessage(firstTurn.providerTurn),
-      toolResultsMessage([{ toolCallId: "c1", text: "notiert" }]),
-    ],
-  });
-  assert.deepEqual(sentBody(seen).messages[1].tool_calls, [expectedToolCall]);
-});
-
-test("B5-12: Streaming - reasoning_content erreicht weder den Sink noch turn.text; die Fragmente ergeben EXAKT turn.text", async () => {
-  const events = [
-    streamDelta({ reasoning_content: "Die Anruferin " }),
-    streamDelta({ reasoning_content: "moechte einen Termin." }),
-    streamDelta({ content: "Guten " }),
-    streamDelta({ content: "Tag, " }),
-    streamDelta({ reasoning_content: "Noch ein Gedanke." }),
-    streamDelta({ content: "Frau Berger." }),
-    { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-    { choices: [], usage: usageOf(10, 5, 9) },
-    "[DONE]",
-  ];
-  const { provider } = providerReturning(sseResponse(events));
-  const sink = recordingSink();
-  const turn = await provider.completeStream({ model: MODEL, system: "S", messages: [] }, sink);
-  assert.equal(turn.text, "Guten Tag, Frau Berger.");
-  assert.equal(
-    sink.pushed.join(""),
-    turn.text,
-    "Vertrags-Invariante: gestreamte Fragmente ergeben aneinandergereiht EXAKT turn.text",
-  );
-  for (const fragment of sink.pushed)
-    assert.equal(/Anruferin|Gedanke/.test(fragment), false, "Denk-Text darf nie gesprochen werden");
-  assert.equal(/Anruferin|Gedanke/.test(turn.text), false);
-});
-
-test("B5-13: Streaming-Draht - stream:true plus stream_options.include_usage; usage kommt aus dem letzten Chunk", async () => {
-  const events = [
-    streamDelta({ content: "Ja." }),
-    { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-    { choices: [], usage: usageOf(64, 36, 3) },
-    "[DONE]",
-  ];
-  const { provider, seen } = providerReturning(sseResponse(events));
-  const turn = await provider.completeStream({ model: MODEL, system: "S", messages: [] }, recordingSink());
-  const body = sentBody(seen);
-  assert.equal(body.stream, true);
-  assert.deepEqual(body.stream_options, { include_usage: true });
-  assert.deepEqual(body.thinking, { type: "disabled" });
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 36,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 64,
-    outputTokens: 3,
-    estimated: false,
-    billingModelId: MODEL,
-  });
-});
-
-test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig, isBillingError konstant false", () => {
+test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
   for (const status of [408, 409, 429, 500, 503])
-    assert.equal(deepseekErrors.isTransient({ status }), true, `HTTP ${status} ist retrybar`);
+    assert.equal(activeLlmErrors().isTransient({ status }), true, `HTTP ${status} ist retrybar`);
   for (const status of [400, 401, 402, 403, 404, 422])
-    assert.equal(deepseekErrors.isTransient({ status }), false, `HTTP ${status} ist endgueltig`);
-  assert.equal(deepseekErrors.isTransient({ cause: { code: "ECONNRESET" } }), true);
-  assert.equal(deepseekErrors.isTransient({ code: "UND_ERR_SOCKET" }), true);
-  assert.equal(deepseekErrors.isTransient(null), false);
-  assert.equal(deepseekErrors.isTransient({ message: "irgendwas" }), false);
-  for (const err of [{ status: 402 }, { message: "insufficient balance" }, null])
-    assert.equal(deepseekErrors.isBillingError(err), false);
+    assert.equal(activeLlmErrors().isTransient({ status }), false, `HTTP ${status} ist endgueltig`);
+  assert.equal(activeLlmErrors().isTransient({ cause: { code: "ECONNRESET" } }), true);
+  assert.equal(activeLlmErrors().isTransient({ code: "UND_ERR_SOCKET" }), true);
+  assert.equal(activeLlmErrors().isTransient(null), false);
+  assert.equal(activeLlmErrors().isTransient({ message: "irgendwas" }), false);
 });
 
 test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in KEINER Fehlermeldung", async () => {

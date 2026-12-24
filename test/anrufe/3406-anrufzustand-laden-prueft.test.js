@@ -47,13 +47,15 @@ test("Anruf mit unbekanntem Zustand wird beim Lesen abgelehnt, Fehler nennt die 
   );
 });
 
-test("Start-Laden bricht bei unbekanntem Zustand ab und nennt die Anruf-Id", async () => {
+test("Ein Anruf mit unbekanntem Zustand haelt den Start nicht auf, faellt aber beim Lesen auf", async () => {
   const { db } = await aufgesetzt();
   await legeAnruf(db, "call_3406_ok", "completed");
   await legeAnruf(db, "call_3406_bogus2", "bogus");
   const frisch = makePgStore(runnerFuer(db));
+  await frisch.init();
+  assert.equal((await frisch.leseCallUngebunden("call_3406_ok")).status, "completed");
   await assert.rejects(
-    () => frisch.init(),
+    () => frisch.leseCallUngebunden("call_3406_bogus2"),
     (err) => err.message.includes("call_3406_bogus2"),
   );
 });

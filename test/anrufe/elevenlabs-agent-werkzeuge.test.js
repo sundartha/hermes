@@ -2,15 +2,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { config } from "../../src/config.ts";
-import { consultAllowedFor } from "../../src/consult/gate.ts";
-import { makeConfigOverrides } from "../helpers.js";
 import { AGENT_DATEIEN, agentDateiPfad } from "../helpers/el-vorlage-variablen.mjs";
 
 const CONSULT_TOOL = "get_consult";
-
-const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
-const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
 
 const WERKZEUG_REL = "elevenlabs/tool_configs/";
 const WERKZEUG_ORDNER = new URL(`../../${WERKZEUG_REL}`, import.meta.url);
@@ -46,12 +40,9 @@ const PROMPT_FIELD_FINGERPRINT = [
   "tool_ids",
 ];
 
-const BUILT_IN_TOOL_FINGERPRINT = [
-  "end_call",
-  "language_detection",
-  "play_keypad_touch_tone",
-  "voicemail_detection",
-];
+const SKIP_TURN_BEGRUENDUNG =
+  "skip_turn auf beiden Agenten (Issue 8787, 8335): der Agent schweigt in Warteschleifen.";
+const BUILT_IN_TOOL_FINGERPRINT = ["end_call", "language_detection", "play_keypad_touch_tone", "skip_turn", "voicemail_detection"];
 
 const DEFERRED_BUILT_IN_TOOL = "play_keypad_touch_tone";
 
@@ -83,16 +74,11 @@ for (const datei of AGENT_DATEIEN) {
   });
 
   test(`Werkzeug-Inventar ${datei}: die eingebauten Werkzeuge sind exakt die gepinnte Menge`, () => {
-    assert.ok(
-      BUILT_IN_TOOL_FINGERPRINT.length > 0,
-      "der Fingerprint ist besetzt - sonst misst er nichts",
-    );
-
     assert.deepEqual(
       configKeysOf(builtInTools(datei)),
       BUILT_IN_TOOL_FINGERPRINT,
       `Die eingebauten Werkzeuge in ${datei} (prompt.built_in_tools) sind andere als ` +
-        `gepinnt. ${DRIFT_HINT}`,
+        `gepinnt. ${SKIP_TURN_BEGRUENDUNG} ${DRIFT_HINT}`,
     );
   });
 
@@ -237,143 +223,3 @@ for (const datei of AGENT_DATEIEN) {
     );
   });
 }
-
-const { withConfigOverrides } = makeConfigOverrides(config);
-
-const GATE_CASES = Object.freeze([
-  {
-    name: "alle drei Faktoren offen",
-    master: true,
-    channel: true,
-    allowConsult: true,
-    allowed: true,
-  },
-  {
-    name: "Tenant ohne Rueckfrage-Recht",
-    master: true,
-    channel: true,
-    allowConsult: false,
-    allowed: false,
-  },
-  { name: "Master-Schalter aus", master: false, channel: true, allowConsult: true, allowed: false },
-  { name: "Kontext-Kanal aus", master: true, channel: false, allowConsult: true, allowed: false },
-]);
-
-const gateAnswerFor = (kase) =>
-  withConfigOverrides({ consultEnabled: kase.master, assistantContextEnabled: kase.channel }, () =>
-    consultAllowedFor({ allowConsult: kase.allowConsult }),
-  );
-
-const SEAM = Object.freeze({
-  module: "../../src/elevenlabs/elevenlabs-agent-config.ts",
-  export: "outboundAgentConfigFor",
-});
-
-async function agentConfigSeam() {
-  let module;
-  try {
-    module = await import(SEAM.module);
-  } catch {
-    module = null;
-  }
-  const build = module?.[SEAM.export];
-  assert.equal(
-    typeof build,
-    "function",
-    `NOCH NICHT GEBAUT: ${SEAM.module} exportiert ${SEAM.export}({ consultAllowed }) nicht.`,
-  );
-  return build;
-}
-
-async function mitAgentId(agentId, lauf) {
-  const ausgehend = config.voice.elevenLabsOutbound;
-  const vorher = ausgehend.agentId;
-  ausgehend.agentId = agentId;
-  try {
-    return await lauf();
-  } finally {
-    ausgehend.agentId = vorher;
-  }
-}
-
-test("[abgenommen R16] der ElevenLabs-Prompt nennt get_consult nur, wenn das Rueckfrage-Gate es zulaesst", async () => {
-  for (const kase of GATE_CASES) {
-    assert.equal(gateAnswerFor(kase), kase.allowed, `Gate-Antwort im Fall "${kase.name}"`);
-  }
-
-  for (const datei of AGENT_DATEIEN) {
-    assert.ok(
-      promptText(datei).includes(CONSULT_TOOL),
-      `${datei} nennt ${CONSULT_TOOL} im Prompt - diese Kontrolle greift`,
-    );
-  }
-
-  const build = await agentConfigSeam();
-  for (const kase of GATE_CASES) {
-    const allowed = gateAnswerFor(kase);
-    const built = build({ consultAllowed: allowed });
-    assert.equal(
-      String(built?.prompt ?? "").includes(CONSULT_TOOL),
-      allowed,
-      `Fall "${kase.name}": der Prompt nennt ${CONSULT_TOOL} genau dann, wenn das Gate es ` +
-        "zulaesst - sonst verspricht der Agent eine Rueckfrage, die nie kommt.",
-    );
-    assert.equal(
-      (built?.toolNames ?? []).includes(CONSULT_TOOL),
-      allowed,
-      `Fall "${kase.name}": ${CONSULT_TOOL} haengt genau dann am Agenten, wenn das Gate es ` +
-        "zulaesst - sonst versucht er einen Aufruf, den der Webhook ablehnt.",
-    );
-  }
-});
-
-test("Agent-Konfiguration: nur bei consultAllowed === true steht get_consult im Prompt und in den Werkzeugen (#3400)", async () => {
-  const build = await agentConfigSeam();
-  const mit = build({ consultAllowed: true });
-  assert.ok(mit.prompt.includes("get_consult"));
-  assert.ok(mit.toolNames.includes("get_consult"));
-  for (const wert of [false, "true", 1, undefined, null]) {
-    const ohne = build({ consultAllowed: wert });
-    assert.ok(!ohne.prompt.includes("get_consult"), String(wert));
-    assert.ok(!ohne.toolNames.includes("get_consult"), String(wert));
-    assert.deepEqual(ohne.toolNames, mit.toolNames.filter((name) => name !== "get_consult"));
-  }
-});
-
-test("Agent-Konfiguration: Agent-Datei wird gelesen, Platzhalter bleiben, Werkzeuge ohne Dokuschluessel, alles eingefroren (#3400)", async () => {
-  const build = await agentConfigSeam();
-  const mit = build({ consultAllowed: true });
-  const ohne = build({ consultAllowed: false });
-  assert.ok(ohne.prompt.length > 0);
-  assert.ok(mit.prompt.length > ohne.prompt.length);
-  assert.ok(mit.toolNames.length > 1);
-  assert.ok(mit.toolNames.every((name) => !name.startsWith("_")));
-  const variablen = [...new Set(mit.prompt.match(/\{\{\s*[A-Za-z0-9_]+\s*\}\}/g) ?? [])];
-  assert.ok(variablen.length > 0);
-  for (const variable of variablen) assert.ok(ohne.prompt.includes(variable), variable);
-  assert.ok(Object.isFrozen(mit) && Object.isFrozen(mit.toolNames) && Object.isFrozen(ohne));
-});
-
-const EIGENE_DATEI = Object.freeze([
-  { name: "ohne eigene Agent-ID", agentId: "", datei: "staging.json" },
-  { name: "Staging-Agent", agentId: STAGING_ID, datei: "staging.json" },
-  { name: "Produktions-Agent", agentId: PRODUKTION_ID, datei: "produktion.json" },
-]);
-
-test("Agent-Konfiguration: beide Gate-Staende liefern den Prompt der eigenen Agent-Datei und die Werkzeuge aus elevenlabs/tool_configs/ (#3400)", async () => {
-  const build = await agentConfigSeam();
-  for (const { name, agentId, datei } of EIGENE_DATEI) {
-    const { mit, ohne } = await mitAgentId(agentId, () => ({
-      mit: build({ consultAllowed: true }),
-      ohne: build({ consultAllowed: false }),
-    }));
-    assert.equal(mit.prompt, promptText(datei), name);
-    assert.deepEqual([...mit.toolNames].sort(), declaredToolNames(), name);
-    const abschnitte = mit.prompt.split("\n\n");
-    assert.equal(
-      ohne.prompt,
-      abschnitte.filter((abschnitt) => !abschnitt.includes("get_consult")).join("\n\n"),
-      name,
-    );
-  }
-});

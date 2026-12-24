@@ -1,0 +1,49 @@
+---
+import Hermes from "../../layouts/Hermes.astro";
+import BiText from "../../components/site/BiText.astro";
+import { t } from "../../lib/i18n.js";
+import { WIDERRUF_URL } from "../../lib/routes.js";
+import { WIDERRUF_LABEL, WIDERRUF_SUBMIT_LABEL } from "../../lib/widerruf.js";
+
+const fields = [
+  { name: "name", key: "widerrufName", type: "text", maxlength: 120, autocomplete: "name" },
+  { name: "vertrag", key: "widerrufContract", type: "text", maxlength: 300, autocomplete: "off" },
+  { name: "email", key: "widerrufEmail", type: "email", maxlength: 254, autocomplete: "email" },
+];
+---
+
+<Hermes
+  zweisprachig
+  title={t("widerrufTitle", "de")}
+  titleKey="widerrufTitle"
+  description="Hier widerrufst du deinen Hermes-Vertrag mit der Sundartha UG (haftungsbeschränkt) online."
+>
+  <h1 class="doc-title" slot="head"><BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /></h1>
+  <p class="doc-lead" data-widerruf-intro data-i18n="widerrufIntro">{t("widerrufIntro", "de")}</p>
+  <form class="doc-block" action={WIDERRUF_URL} method="post" data-widerruf-form>
+    {fields.map((field) => (
+      <div class="field">
+        <label for={`widerruf-${field.name}`} data-i18n={field.key}>{t(field.key, "de")}</label>
+        <input
+          id={`widerruf-${field.name}`}
+          name={field.name}
+          type={field.type}
+          maxlength={field.maxlength}
+          autocomplete={field.autocomplete}
+          required
+        />
+      </div>
+    ))}
+    <input type="hidden" name="sprache" value="de" />
+    <div class="doc-actions">
+      <button class="btn-solid" type="submit" autocomplete="off">
+        <BiText en={WIDERRUF_SUBMIT_LABEL.en} de={WIDERRUF_SUBMIT_LABEL.de} />
+      </button>
+    </div>
+  </form>
+  <div class="form-status" role="status" data-widerruf-status></div>
+  <div class="doc-block form-result" tabindex="-1" data-widerruf-result hidden></div>
+  <script>
+    import "../../scripts/widerruf.js";
+  </script>
+</Hermes>

@@ -22,7 +22,6 @@ const ANRUF_SQL = `SELECT c.id, c.status, c.failure_reason, c.call_control_id, c
 const PLATZ_ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
 const WARTEFRIST_KURZ_MS = "1500";
 const WAHL_ABGELEHNT = 422;
-const RESERVE_SQL = "SELECT count(*)::int AS anzahl FROM budget_reservierung WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT coalesce(sum(cost_eur), 0)::float8 AS eur FROM usage";
 const ANRUF_REIHE_SQL = "SELECT id, call_control_id FROM call ORDER BY seq";
 const EINEN_PLATZ_FREI_SQL = "DELETE FROM leitungsplatz WHERE call_id = 'voll_0'";
@@ -79,9 +78,7 @@ const platzAnzahl = async (sql, callId) => {
   const { rows } = await sql(PLATZ_ANZAHL_SQL, [callId]);
   return rows[0].anzahl;
 };
-const reserveAnzahl = async (sql, callId) => (await sql(RESERVE_SQL, [callId])).rows[0].anzahl;
 const platzFreiBis = (bis, sql, callId) => bis(async () => (await platzAnzahl(sql, callId)) === 0);
-const reserveFreiBis = (bis, sql, callId) => bis(async () => (await reserveAnzahl(sql, callId)) === 0);
 const kostenEur = async (sql) => (await sql(KOSTEN_SQL)).rows[0].eur;
 const anrufe = async (sql) => (await sql(ANRUF_SQL)).rows;
 const anrufeBis = (bis, sql, genug) =>
@@ -142,12 +139,10 @@ test("K5b-3a: kein Platz bis zum Ende der Frist, der Anruf endet mit klarem Grun
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    assert.equal(await reserveAnzahl(sql, callId), 0, "der wartende Anruf haelt keine Budget-Reserve");
     const ende = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende[0].failure_reason, "at-capacity:queue-timeout");
     assert.equal(starts().length, 0);
     await platzFreiBis(bis, sql, callId);
-    await reserveFreiBis(bis, sql, callId);
     assert.equal(await kostenEur(sql), 0);
   });
 });
@@ -159,14 +154,12 @@ test("K5b-3a: wird waehrend des Wartens die Anrufpause aktiv, wird nie gewaehlt 
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    assert.equal(await reserveAnzahl(sql, callId), 0, "der wartende Anruf haelt keine Budget-Reserve");
     assert.equal((await pause(srv, true)).status, HTTP_OK);
     const ende = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende[0].failure_reason, "not-placed:anrufpause");
     await sql(PLAETZE_LEEREN_SQL);
     assert.equal(starts().length, 0);
     await platzFreiBis(bis, sql, callId);
-    await reserveFreiBis(bis, sql, callId);
     assert.equal(await kostenEur(sql), 0);
     const nochmal = await neueAnrufe().rufeAn(srv);
     assert.equal(nochmal.status, HTTP_FORBIDDEN);

@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import { defaultSettings, demoCalendar } from "../../src/store.js";
+import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeMandantAn, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -23,13 +23,11 @@ async function reopen(db) {
 }
 
 test("Owner-only-pg: frischer Zustand byte-identisch (Bestands-Invariante haelt)", async () => {
-  const { store } = await makePgTestStore();
-  const s = store.load();
+  const { store, db } = await makePgTestStore();
   assert.deepEqual((await store.kunde(BOOTSTRAP_TENANT_ID)).settings, defaultSettings());
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
-  assert.equal(s.tenants.length, 1);
-  assert.equal(s.tenants[0].id, BOOTSTRAP_TENANT_ID);
-  assert.ok(!s.tenants[0].ownerName, "frischer Owner-Tenant traegt keinen ownerName (P2b)");
+  assert.deepEqual((await db.query("SELECT id FROM tenant")).rows, [{ id: BOOTSTRAP_TENANT_ID }]);
+  assert.ok(!(await store.kunde(BOOTSTRAP_TENANT_ID)).ownerName, "frischer Owner-Tenant traegt keinen ownerName (P2b)");
 });
 
 test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_subject getrennt persistiert", async () => {
@@ -47,17 +45,12 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
 
   const iso1 = "2030-02-01T10:00:00.000Z";
   const iso2 = "2030-02-01T11:00:00.000Z";
-  s.numbers.push({
-    id: "num_b",
-    e164: "+49999000111",
-    tenantId: TENANT_B,
-    provider: PROVIDER.TELNYX,
-    status: NUMBER_STATUS.ACTIVE,
-    providerNumberId: null,
-  });
 
   await store.save();
   await store.drainFlushes();
+  await legeNummernAn(db, {
+    numbers: [{ id: "num_b", e164: "+49999000111", tenantId: TENANT_B, provider: PROVIDER.TELNYX, status: NUMBER_STATUS.ACTIVE, providerNumberId: null }],
+  });
   await store.trackUsage(TENANT_B, tokensOf(1_000_000, 0), PRICES);
 
   const cb = store.createCall({
@@ -82,7 +75,6 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   await store.updateSettings(TENANT_B, { agentName: "B-Agent" });
   await store.drainFlushes();
   const r = await reopen(db);
-  const rs = r.load();
 
   assert.equal((await r.kunde(TENANT_B)).settings.agentName, "B-Agent");
   assert.equal((await r.kunde(BOOTSTRAP_TENANT_ID)).settings.agentName, defaultSettings().agentName);
@@ -94,24 +86,24 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.usageOf(TENANT_B)).inputTokens, 1_000_000);
   assert.equal((await r.usageOf(BOOTSTRAP_TENANT_ID)).inputTokens, 0);
   assert.equal((await r.numberRecordByE164("+49999000111"))?.tenantId ?? null, TENANT_B);
-  assert.equal(rs.tenants.find((t) => t.id === TENANT_B).ownerName, "Maria");
-  assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
+  assert.equal((await r.kunde(TENANT_B)).ownerName, "Maria");
+  assert.equal(await r.mandantZuAnmeldung("sub-maria"), TENANT_B);
   assert.equal(
-    rs.tenants.find((t) => t.id === TENANT_B).kycLevel,
+    (await r.aboGelesen(TENANT_B)).felder.kycLevel,
     KYC_LEVEL.CARD,
     "kyc_level round-trippt",
   );
   assert.equal(
-    rs.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID).kycLevel,
+    (await r.aboGelesen(BOOTSTRAP_TENANT_ID)).felder.kycLevel,
     KYC_LEVEL.ID_VERIFIED,
     "Owner via Boot-Seed auf id_verified geheilt (round-trippt)",
   );
   assert.deepEqual(
-    r.tenantStripe(TENANT_B),
+    (await r.aboGelesen(TENANT_B)).stripe,
     { customerId: "cus_b", paymentMethodId: "pm_b", paymentMethodType: "card" },
     "stripe-Referenzen round-trippen",
   );
-  assert.equal("stripeCustomerId" in rs.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID), false);
+  assert.equal((await r.aboGelesen(BOOTSTRAP_TENANT_ID)).stripe.customerId ?? null, null);
   assert.ok(await r.leseCall(cb.id), "B-Call vorhanden");
   assert.equal((await r.leseCall(cb.id)).tenantId, TENANT_B);
   assert.ok(await r.leseCall(co.id), "Owner-Call separat vorhanden");
@@ -125,17 +117,10 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.usageOf("undefined")).inputTokens, 0, "kein Verbrauch unter dem Kunden undefined");
 });
 
-test("P2b: setTenantIdentityIfAbsent persistiert ownerName auf einem bestehenden Tenant (pg-Round-Trip)", async () => {
+test("P2b: identitaetSetzen persistiert ownerName auf einem bestehenden Kunden (pg-Round-Trip)", async () => {
   const { store, db } = await makePgTestStore();
-  ops.registerTenant(store.load(), "t_web", {});
-  await store.save();
-  const changed = ops.setTenantIdentityIfAbsent(store.load(), "t_web", {
-    firstName: "Web",
-    lastName: "User",
-  });
-  assert.equal(changed, true, "echte Mutation -> Flush");
-  store.stammdatenSchreiben("t_web", ["ownerName", "firstName"]);
-  await store.drainFlushes();
+  await legeMandantAn(store, "t_web");
+  await speicherBereiche(store).mandantProfil.identitaetSetzen("t_web", { firstName: "Web", lastName: "User" });
   const r = await reopen(db);
   assert.equal(
     (await r.tenantContext("t_web")).ownerName,
@@ -177,7 +162,6 @@ function makeNumberRow(overrides) {
     provider: PROVIDER.TELNYX,
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: null,
-    paymentIntentId: null,
     country: null,
     providerAgentPhoneNumberId: null,
     ...overrides,
@@ -185,80 +169,65 @@ function makeNumberRow(overrides) {
 }
 
 test("T-PA6-1 number: volle Lifecycle-Spalten round-trippen (Golden-Master)", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
+  const { db } = await makePgTestStore();
   const full = makeNumberRow({
     id: "num_b_full",
     e164: "+49999000222",
     provider: PROVIDER.TELNYX,
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: "prov-xyz",
-    paymentIntentId: "pi_b",
     country: "FR",
   });
-  s.numbers.push(full);
-
-  await store.save();
+  await legeNummernAn(db, { numbers: [full] });
   const r = await reopen(db);
-  const rs = r.load();
 
   assert.deepEqual(
-    rs.numbers.find((n) => n.id === "num_b_full"),
+    (await r.nummernbildVon(TENANT_B)).numbers.find((n) => n.id === "num_b_full"),
     full,
-    "volle Lifecycle-Spalten (provider_number_id/payment_intent_id/country) round-trippen",
+    "volle Lifecycle-Spalten (provider_number_id/country) round-trippen",
   );
 });
 
 test("number: monthly_cost_cents round-trippt (Provider-Preis, P4)", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.numbers.push(
-    makeNumberRow({ id: "num_b_cost", e164: "+49999000555", monthlyCostCents: 92 }),
-  );
+  const { db } = await makePgTestStore();
+  await legeNummernAn(db, { numbers: [makeNumberRow({ id: "num_b_cost", e164: "+49999000555", monthlyCostCents: 92 })] });
+  const { numbers } = await (await reopen(db)).nummernbildVon(TENANT_B);
 
-  await store.save();
-  const rs = (await reopen(db)).load();
-
-  assert.equal(rs.numbers.find((n) => n.id === "num_b_cost").monthlyCostCents, 92);
+  assert.equal(numbers.find((n) => n.id === "num_b_cost").monthlyCostCents, 92);
 });
 
 test("T-PA6-2 provisioning_job: Cross-Tenant own-Filter + volle Spalten round-trippen", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.numbers.push(makeNumberRow({ id: "num_owner", e164: "+49999000333", tenantId: BOOTSTRAP_TENANT_ID }));
-  s.numbers.push(makeNumberRow({ id: "num_b", e164: "+49999000444" }));
+  const { db } = await makePgTestStore();
+  const nummern = [makeNumberRow({ id: "num_owner", e164: "+49999000333", tenantId: BOOTSTRAP_TENANT_ID }), makeNumberRow({ id: "num_b", e164: "+49999000444" })];
 
-  const jobOwner = ops.recordProvisioningJob(s, {
-    numberId: "num_owner",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    idempotencyKey: "idem-o",
+  const auftrag = ({ id, numberId, tenantId, idempotencyKey }) => ({
+    id,
+    numberId,
+    tenantId,
+    kind: "provision_number",
+    status: PROVISIONING_JOB_STATUS.QUEUED,
+    idempotencyKey,
+    attempts: 0,
+    lastError: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
   });
-  const jobB = ops.recordProvisioningJob(s, {
-    numberId: "num_b",
-    tenantId: TENANT_B,
-    idempotencyKey: "idem-b",
-  });
-  ops.markProvisioningJob(s, jobB.id, PROVISIONING_JOB_STATUS.FAILED, "boom");
-
-  await store.save();
+  const jobOwner = auftrag({ id: "job_owner", numberId: "num_owner", tenantId: BOOTSTRAP_TENANT_ID, idempotencyKey: "idem-o" });
+  const jobB = { ...auftrag({ id: "job_b", numberId: "num_b", tenantId: TENANT_B, idempotencyKey: "idem-b" }), status: PROVISIONING_JOB_STATUS.FAILED, attempts: 1, lastError: "boom" };
+  await legeNummernAn(db, { numbers: nummern, provisioningJobs: [jobOwner, jobB] });
   const r = await reopen(db);
-  const rs = r.load();
+  const auftraegeB = (await r.nummernbildVon(TENANT_B)).provisioningJobs;
+  const auftraegeOwner = (await r.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs;
 
   assert.deepEqual(
-    rs.provisioningJobs.filter((j) => j.tenantId === TENANT_B).map((j) => j.id),
+    auftraegeB.map((j) => j.id),
     [jobB.id],
   );
   assert.ok(
-    rs.provisioningJobs
-      .filter((j) => j.tenantId === BOOTSTRAP_TENANT_ID)
-      .every((j) => j.id !== jobB.id),
+    auftraegeOwner.every((j) => j.id !== jobB.id),
     "kein B-Job unter Owner-tenantId",
   );
 
-  const rehydrated = rs.provisioningJobs.find((j) => j.id === jobB.id);
+  const rehydrated = auftraegeB.find((j) => j.id === jobB.id);
   assert.equal(rehydrated.status, PROVISIONING_JOB_STATUS.FAILED);
   assert.equal(rehydrated.attempts, 1);
   assert.equal(rehydrated.lastError, "boom");
@@ -357,23 +326,4 @@ test("T-PA6-4 usage_event Downstream: gebuchteSprachminuten liest die geschriebe
     12,
     "5 + 7 Minuten kommen auf einer neu geoeffneten Instanz an",
   );
-});
-
-test("T-PA6-5 number: leere keep-Liste (deleteMissing empty-branch) prunt genau den Tenant", async () => {
-  const { store, db } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.numbers.push(makeNumberRow({ id: "num_b", e164: "+49999000555" }));
-  s.numbers.push(makeNumberRow({ id: "num_owner", e164: "+49999000666", tenantId: BOOTSTRAP_TENANT_ID }));
-  await store.save();
-
-  await store.nummernSql().nummerEntfernen({ tenantId: TENANT_B, numberId: "num_b" });
-
-  const countB = (await db.query(`SELECT count(*)::int AS c FROM number WHERE tenant_id=$1`, [TENANT_B]))
-    .rows[0].c;
-  const countOwner = (
-    await db.query(`SELECT count(*)::int AS c FROM number WHERE tenant_id=$1`, [BOOTSTRAP_TENANT_ID])
-  ).rows[0].c;
-  assert.equal(countB, 0, "B-Nummern vollstaendig geprunt (leere keep-Liste -> Voll-Prune-Zweig)");
-  assert.ok(countOwner > 0, "Owner-Nummern unberuehrt vom B-Flush");
 });

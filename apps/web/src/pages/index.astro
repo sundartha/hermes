@@ -24,6 +24,7 @@ import "../styles/lang-only.css";
 import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
+import Sprachknoepfe from "../components/site/Sprachknoepfe.astro";
 import { CANCEL_URL, LOGIN_URL } from "../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../lib/subscribe.js";
 import { PLAN_CATALOG, formatPlanPrice } from "../lib/plans.js";
@@ -202,7 +203,7 @@ const hasVoice = (clip) => Object.hasOwn(VOICE_SCRIPT, clip);
 const sceneName = (uc) => uc.label.replace(/^[IV]+ · /, "");
 
 // Fussband: Rechtslinks EN /legal/*, in der DE-Ansicht die verbindlichen deutschen Seiten
-// (scripts/home.js tauscht href ueber data-href-de).
+// (scripts/sprachwahl.js tauscht href ueber data-href-de).
 const legalLinks = [
   { cls: "f-imp", key: "imprint", label: "Imprint", href: "/legal/imprint", hrefDe: "/impressum" },
   { cls: "f-priv", key: "privacy", label: "Privacy", href: "/legal/privacy", hrefDe: "/datenschutz" },
@@ -653,10 +654,7 @@ const sectionDots = [
               <button type="button" class="fck" data-consent-open data-i18n="cookieSettings">Cookie settings</button>
               <span class="fai" data-i18n="aiNote">Images and videos are AI-generated.</span>
             </span>
-            <div class="flang" role="group" aria-label="Language" data-i18n-attr="aria-label:language">
-              <button type="button" data-lang="en" aria-pressed="true">EN</button>
-              <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
-            </div>
+            <Sprachknoepfe lang="en" />
           </div>
         </div>
       </footer>

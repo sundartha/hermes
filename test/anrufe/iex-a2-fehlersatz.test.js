@@ -27,7 +27,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
+import { DIRECTIVE, hangup, say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { kundeAusZustand, storeOpsFacade } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
@@ -159,7 +159,7 @@ test("IEX-A2-5: uebergabeGescheitert - Marker ODER nie gebunden, sonst nicht", (
 
 test("IEX-A2-6: vermerkeUebergabeGescheitert - Marker, Grund, Fristen; set-once", () => {
   assert.deepEqual({ ...INBOUND_EL_GRUND }, { EL_UEBERGABE_GESCHEITERT: "el_uebergabe_gescheitert", EL_OHNE_REGISTRIERUNG: "ohne_el_registrierung" });
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = seedWartenderElCall(state, { answeredVorS: 1 });
   const geloescht = [];
   const deps = { store: baueRouteStore(state), inboundBridges: { clearDeadlines: (callId) => geloescht.push(callId) } };
@@ -175,7 +175,7 @@ test("IEX-A2-6: vermerkeUebergabeGescheitert - Marker, Grund, Fristen; set-once"
 });
 
 function baueRouteState() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = OWNER_NAME;
   state.numbers.push({ id: "num_iex_a2", e164: INBOUND_TO, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active", providerNumberId: null, language: "de" });
   return state;
@@ -478,7 +478,6 @@ function baueAbschluss(state) {
     ...Object.fromEntries(["addNotification", "markInboxEntry", "tenantContext", "purgeTranscript"].map((weg) => [weg, zaehle(weg)])),
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     load: () => state,
     markBilled: (id) => {
       zaehler.grundBeiBuchung.push(ops.getCall(state, id).failureReason);
@@ -504,7 +503,8 @@ function baueAbschluss(state) {
   return { finishCall, zaehler };
 }
 
-const keinNachlauf = (zaehler) => assert.deepEqual(Object.values(zaehler.wege), NACHLAUF_WEGE.map(() => 0), JSON.stringify(zaehler.wege));
+const nurTranskriptGeschlossen = (zaehler) =>
+  assert.deepEqual(zaehler.wege, Object.fromEntries(NACHLAUF_WEGE.map((weg) => [weg, weg === "purgeTranscript" ? EINMAL : 0])), JSON.stringify(zaehler.wege));
 
 function seedFehlersatzCall(state) {
   const call = seedWartend(state);
@@ -526,7 +526,7 @@ test("IEX-A2-10: finishCall mit Marker - gebucht (Grund vorher), keine Benachric
   });
   assert.deepEqual(zaehler.grundBeiBuchung, [INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT]);
   assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
-  keinNachlauf(zaehler);
+  nurTranskriptGeschlossen(zaehler);
 });
 
 test("IEX-A2-11: Positiv-Kontrolle - Budget-Call ohne Marker, failed, leer -> Notification genau einmal, keine [el-uebergabe]-Zeile", async () => {
@@ -570,7 +570,7 @@ test("IEX-A2-12: /voice/status completed/failed auf WARTET ohne Marker - keine B
       await mitKonsole(async (zeilen) => {
         const zaehler = await statusZweimal(t, { state, call, callStatus }, zeilen);
         assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
-        keinNachlauf(zaehler);
+        nurTranskriptGeschlossen(zaehler);
         assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=${grund} zustand=wartet`]);
       });
       assert.ok(call.billedAt);

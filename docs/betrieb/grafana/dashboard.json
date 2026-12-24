@@ -539,6 +539,48 @@
           "expr": "sum(increase(hermes_number_order_given_up_total[5m]))"
         }
       ]
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Transkripte nach 24 Stunden nicht gelöscht (je 15 min)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 104
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(hermes_transcript_overdue_total[15m]))"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Längste Fristen-Runde",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 104
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(hermes_deadline_round_max_milliseconds)"
+        }
+      ]
     }
   ]
 }

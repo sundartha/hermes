@@ -22,28 +22,12 @@ const OVERRIDE_NEU =
   "immediately after. Never write anything in square brackets: every character you " +
   "produce is spoken out loud exactly as it stands.";
 
-const SPEECH_B1 = Object.freeze({
-  de: "Kündige Inhalt genau einmal an und liefere ihn dann: Der Satz nach einer Ankündigung IST der Inhalt, keine zweite Ankündigung. Eine Handlung kündigst du nur an, solange wirklich gewartet wird oder ein Werkzeug läuft.",
-  en: "Announce content exactly once, then deliver it: the sentence after an announcement IS the content, never a second announcement. You announce an action only while genuinely waiting or while a tool is running.",
-  fr: "Annonce le contenu une seule fois, puis livre-le : la phrase qui suit une annonce EST le contenu, jamais une deuxième annonce. Tu n'annonces une action que pendant une vraie attente ou pendant qu'un outil tourne.",
-});
-const SPEECH_B2 = Object.freeze({
-  de: "Stimmung trägst du sonst nur über die Wortwahl.",
-  en: "Otherwise convey mood through word choice only.",
-  fr: "Sinon l'humeur passe uniquement par le choix des mots.",
-});
-
 const VOICEMAIL_PLATZHALTER = "{{voicemail_line}}";
 const VOICEMAIL_OWNER = "Pin Testowner";
 const VOICEMAIL_GRUNDZEILE = "Ich rufe wegen einer Terminfrage an.";
 
 const BASE_LANGUAGE = "en";
 
-
-const masterPromptOf = (vorlage) => {
-  const agentSection = vorlage.conversation_config?.agent ?? {};
-  return agentSection.prompt?.prompt ?? "";
-};
 const softTimeoutConfig = (vorlage) => {
   const turn = vorlage.conversation_config?.turn ?? {};
   return turn.soft_timeout_config ?? {};
@@ -52,9 +36,6 @@ const softTimeoutOverrideOf = (vorlage) =>
   softTimeoutConfig(vorlage).llm_generated_message_prompt_override ?? null;
 const overrideKarte = (vorlage) =>
   vorlage.platform_settings?.overrides?.conversation_config_override ?? {};
-
-const speechRulesOf = (lang) =>
-  LOCALES[lang].prompt.speechRules({ loc: LOCALES[lang], settings: {} });
 
 const EROEFFNUNG_PLATZHALTER = "{{eroeffnung}}";
 
@@ -116,7 +97,6 @@ const allNewRuleTexts = () => [
   B1_RULE,
   B2_RULE,
   OVERRIDE_NEU,
-  ...LANGS.flatMap((lang) => [SPEECH_B1[lang], SPEECH_B2[lang]]),
 ];
 
 test("[abgenommen AS1] ST0-Forensik im Befund-Doc - Drift-Exit-Code, Abweichungsfelder und [el-tags]-Trefferzahl stehen als Zahlen", () => {
@@ -143,18 +123,9 @@ test("[abgenommen AS1] ST0-Forensik im Befund-Doc - Drift-Exit-Code, Abweichungs
   );
 });
 
-test("[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
+test("[abgenommen AS2] jede Agent-Datei traegt den neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
   for (const datei of AGENT_DATEIEN) {
     const vorlage = ladeAgentDatei(datei);
-
-    assert.ok(
-      masterPromptOf(vorlage).includes(B1_RULE),
-      `${datei}: der Master-Prompt traegt die B1-Regel (Deliver content exactly once ...)`,
-    );
-    assert.ok(
-      masterPromptOf(vorlage).includes(B2_RULE),
-      `${datei}: der Master-Prompt traegt die B2-Ergaenzung (Convey mood through word choice ...)`,
-    );
 
     assert.equal(
       softTimeoutOverrideOf(vorlage),
@@ -163,20 +134,6 @@ test("[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen
     );
 
     assertArt50FelderUnberuehrt(vorlage);
-  }
-});
-
-test("[abgenommen AS3] alle drei i18n-speechRules (de/en/fr) tragen die B1-Zeile UND die B2-Zeile", () => {
-  for (const lang of LANGS) {
-    const regeln = speechRulesOf(lang);
-    assert.ok(
-      regeln.includes(SPEECH_B1[lang]),
-      `die speechRules (${lang}) traegt die B1-Zeile nicht - beide Wege (EL und Budget) muessen dieselbe Disziplin tragen`,
-    );
-    assert.ok(
-      regeln.includes(SPEECH_B2[lang]),
-      `die speechRules (${lang}) traegt die B2-Zeile nicht - beide Wege (EL und Budget) muessen dieselbe Disziplin tragen`,
-    );
   }
 });
 
@@ -191,15 +148,9 @@ test("[abgenommen AS4] keiner der neuen Regeltexte enthaelt ein eckiges Klammer-
   }
   assert.ok(
     texte.every(bracketFree),
-    "mindestens ein Kanon-Text (Vorlage oder speechRules) enthaelt ein eckiges Klammer-Zeichen",
+    "mindestens ein Kanon-Text der Vorlage enthaelt ein eckiges Klammer-Zeichen",
   );
 
-  for (const lang of LANGS) {
-    assert.ok(
-      bracketFree(speechRulesOf(lang)),
-      `der gerenderte speechRules-Block (${lang}) enthaelt ein eckiges Klammer-Zeichen`,
-    );
-  }
   for (const datei of AGENT_DATEIEN) {
     assert.ok(
       bracketFree(softTimeoutOverrideOf(ladeAgentDatei(datei))),

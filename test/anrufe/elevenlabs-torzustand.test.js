@@ -5,12 +5,13 @@ import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-process.env.LOOKUP_ENABLED = "true";
 process.env.EXA_API_KEY = "exa-test-key-torzustand";
-const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
+const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
-const { elevenLabsLookupAvailableFor } = await import("../../src/research/registry.ts");
+const { elevenLabsLookupAvailableFor } = await import("../../src/elevenlabs/research/registry.ts");
 const { openingLineHash } = await import("../../src/store/state-ops.js");
+const { planProfileFor } = await import("../../src/begriffe/plans.ts");
 
 const VARIABLE = "consult_available";
 const OFFEN = "available";
@@ -98,29 +99,38 @@ describe("Torzustand der Recherche: der Wert folgt der Torkette", () => {
     return variablen[LOOKUP_VARIABLE];
   };
 
-  it("Per-Tenant-Recht allowLookup gesetzt -> available", async () => {
-    assert.equal(await lookupZustandBei({ profil: { allowLookup: true } }), OFFEN);
+  for (const tarif of ["starter", "business"]) {
+    it(`Konto mit Tarif ${tarif} beginnt einen ausgehenden Anruf -> available`, async () => {
+      assert.equal(await lookupZustandBei({ profil: { ...planProfileFor(tarif) } }), OFFEN);
+    });
+  }
+
+  it("gespeichertes Profil traegt noch allowLookup: false -> trotzdem available", async () => {
+    assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter"), allowLookup: false } }), OFFEN);
   });
 
-  it("Per-Tenant-Recht NICHT gesetzt -> unavailable (Auflage B4, Default AUS)", async () => {
-    assert.equal(await lookupZustandBei({ profil: { allowConsult: true } }), ZU);
+  it("Konto ohne gespeichertes Profil -> available", async () => {
+    assert.equal(await lookupZustandBei({ profil: null }), OFFEN);
   });
 
-  it("Deckel erreicht (lookupLog voll) -> unavailable trotz Recht", async () => {
-    const call = pinCallMitZeile();
-    call.lookupLog = [
-      { seq: 0, query: "a", askedAt: "2026-08-19T00:00:00Z" },
-      { seq: 1, query: "b", askedAt: "2026-08-19T00:00:10Z" },
-    ];
-    assert.equal(await lookupZustandBei({ profil: { allowLookup: true }, call }), ZU);
-  });
+  for (const anzahl of [2, 3, 10]) {
+    it(`schon ${anzahl} Suchen im Protokoll des Anrufs -> weiterhin available, es gibt keine Hoechstzahl`, async () => {
+      const call = pinCallMitZeile();
+      call.lookupLog = Array.from({ length: anzahl }, (_, seq) => ({
+        seq,
+        query: `frage ${seq}`,
+        askedAt: "2026-08-19T00:00:00Z",
+      }));
+      assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter") }, call }), OFFEN);
+    });
+  }
 
-  it("ohne verdrahtetes Tor -> unavailable, obwohl das Profil das Recht traegt", async () => {
+  it("ohne verdrahtetes Tor -> unavailable", async () => {
     const variablen = await sendeAnrufstart({
       makeElevenLabsOutbound,
       consultAllowedForCall,
       lookupAvailableFor: undefined,
-      store: pinStore({ profil: { allowLookup: true } }),
+      store: pinStore({ profil: { ...planProfileFor("starter") } }),
     });
     assert.equal(variablen[LOOKUP_VARIABLE], ZU);
   });

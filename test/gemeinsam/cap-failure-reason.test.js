@@ -11,7 +11,7 @@ const LONG_AGO_MS = 60 * 60 * 1000;
 
 function spyStore(call, order) {
   return {
-    load: () => ({ calls: [call] }),
+    bewachteAnrufe: () => [call],
     getCall: (callId) => (callId === call.id ? call : null),
     setCallEndedAt: (callId, status, endedAtIso) => {
       order.push("setCallEndedAt");

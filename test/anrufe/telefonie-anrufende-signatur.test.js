@@ -10,6 +10,7 @@ import {
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -83,7 +84,7 @@ const hinweiseVon = async (srv) => (await srv.leseSpeicher()).notifications;
 const anrufVon = async (srv, id) => (await srv.leseSpeicher()).calls.find((c) => c.id === id);
 const hinweiseBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await hinweiseVon(srv)));
 
-async function mitAnruf({ calls, actionItems = [] }, pruefe) {
+async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
   const telnyx = await starteSmsEmpfaenger();
   const srv = await starteHermesAufPglite({
     seed: zustand(calls, actionItems),
@@ -93,6 +94,7 @@ async function mitAnruf({ calls, actionItems = [] }, pruefe) {
       TELNYX_API_KEY: "test",
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
+      ...env,
     },
   });
   try {
@@ -103,7 +105,9 @@ async function mitAnruf({ calls, actionItems = [] }, pruefe) {
 }
 
 test("3974-1: signierte Endemeldung eines gefuehrten Anrufs liefert 200, Hinweis, keine SMS und eine Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnruf({ calls: [beendeterAnruf("sig_ok", { summary: "Termin steht." })] }, async (srv, telnyx) => {
+  const modell = await starteGelingendesZusammenfassungsModell("Termin steht.");
+  t.after(() => modell.close());
+  await mitAnruf({ calls: [beendeterAnruf("sig_ok")], env: { ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_ok", "completed")).status, HTTP_OK);
     await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const hinweis = (await hinweiseVon(srv)).find((n) => n.title === "Neue Call Summary");

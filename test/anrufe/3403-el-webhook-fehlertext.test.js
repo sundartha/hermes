@@ -157,7 +157,6 @@ const LOGGED_TOKEN = "log-tool-token-testgeheim";
 async function lookupLogZeile(t, exaBase, muster) {
   const srv = await starteHermesAufPglite({
     env: {
-      LOOKUP_ENABLED: "true",
       EXA_API_KEY: "exa-test-key",
       EXA_API_BASE: exaBase,
       ELEVENLABS_TOOL_TOKEN: LOGGED_TOKEN,

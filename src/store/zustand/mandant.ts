@@ -1,6 +1,6 @@
 import { normNum, E164, countryAllowed, allowedPrivateNumberCodes } from "../../begriffe/rufnummern.ts";
 import { NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
-import { TENANT_STATUS, KYC_LEVEL, KYC_ORDER } from "../../begriffe/mandant.ts";
+import { TENANT_STATUS, KYC_ORDER } from "../../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../begriffe/plans.ts";
 import { isDenied } from "../../begriffe/number-denylist.ts";
@@ -74,30 +74,12 @@ export function applyOwnerIdentity(tenant: Mandant, firstName: unknown, lastName
   if (full) tenant.ownerName = full;
 }
 
-export function setTenantIdentityIfAbsent(
-  state: MandantZustand,
-  tenantId: string,
-  { firstName, lastName }: { firstName?: unknown; lastName?: unknown } = {},
-): boolean {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant || tenant.ownerName) return false;
-  applyOwnerIdentity(tenant, firstName, lastName);
-  return Boolean(tenant.ownerName);
-}
-
 export function setKycLevel(state: MandantZustand, tenantId: string, level: KycStufe): Mandant {
   if (!KYC_ORDER.includes(level)) throw new Error(`setKycLevel: unbekannte KYC-Stufe ${level}`);
   const tenant = findTenant(state, tenantId);
   if (!tenant) throw new Error(`setKycLevel: Tenant ${tenantId} nicht gefunden`);
   tenant.kycLevel = level;
   return tenant;
-}
-
-export function seedBootstrapKyc(state: MandantZustand, tenantId: string): boolean {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant || tenant.kycLevel != null) return false;
-  setKycLevel(state, tenantId, KYC_LEVEL.ID_VERIFIED);
-  return true;
 }
 
 export function kycReached(state: MandantZustand, tenantId: string, minLevel: KycStufe): boolean {
@@ -189,7 +171,6 @@ export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Objec
   planSlug: "stripePlanSlug",
   currentPeriodEnd: "stripeCurrentPeriodEnd",
   currentPeriodStart: "stripeCurrentPeriodStart",
-  numberSetupFeeExempt: "stripeNumberSetupFeeExempt",
   cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
   zustand: "stripeAboZustand",
   endetAm: "stripeEndetAm",
@@ -200,7 +181,6 @@ const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Obj
   planSlug: null,
   currentPeriodEnd: null,
   currentPeriodStart: null,
-  numberSetupFeeExempt: false,
   cancelAtPeriodEnd: false,
   zustand: null,
   endetAm: null,
@@ -235,18 +215,17 @@ export function tenantSubscription(state: MandantZustand, tenantId: string): Abo
   return result;
 }
 
-export function findTenantBySubscription(state: MandantZustand, subscriptionId: Kennung): Mandant | null {
-  if (!subscriptionId) return null;
-  return state.tenants.find((tenant) => tenant.stripeSubscriptionId === subscriptionId) ?? null;
-}
-
 export function findTenantByCustomer(state: MandantZustand, customerId: Kennung): Mandant | null {
   if (!customerId) return null;
   return state.tenants.find((tenant) => tenant.stripeCustomerId === customerId) ?? null;
 }
 
-export function tenantExists(state: MandantZustand, tenantId: string): boolean {
-  return findTenant(state, tenantId) !== null;
+export function bestandsKundennummern(state: Pick<MandantZustand, "tenants">): string[] {
+  const offen = state.tenants.filter(
+    ({ status, stripeAboZustand }) =>
+      status === TENANT_STATUS.ACTIVE && (!stripeAboZustand || stripeAboZustand === KUNDENZUSTAND.ZAHLUNG_OFFEN),
+  );
+  return [...new Set(offen.flatMap(({ stripeCustomerId }) => (stripeCustomerId ? [stripeCustomerId] : [])))];
 }
 
 export function normalizePrivateNumber(raw: unknown, tenantCountryIso?: string | null): string | null {
@@ -257,35 +236,6 @@ export function normalizePrivateNumber(raw: unknown, tenantCountryIso?: string |
   if (!countryAllowed(e164, allowedPrivateNumberCodes(tenantCountryIso)))
     throw new Error("private number: Laendercode nicht erlaubt");
   return e164;
-}
-
-export function setPrivateNumber(state: MandantZustand, tenantId: string, raw: unknown): Mandant {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant) throw new Error(`setPrivateNumber: Tenant ${tenantId} nicht gefunden`);
-  const e164 = normalizePrivateNumber(raw, tenant.country);
-  if (e164 === null) delete tenant.privateNumber;
-  else tenant.privateNumber = e164;
-  return tenant;
-}
-
-export function setTenantGeo(
-  state: MandantZustand,
-  tenantId: string,
-  { country, timezone }: { country?: string | null; timezone?: string | null } = {},
-): Mandant {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant) throw new Error(`setTenantGeo: Tenant ${tenantId} nicht gefunden`);
-  if (country !== undefined) tenant.country = country;
-  if (timezone !== undefined) tenant.timezone = timezone;
-  return tenant;
-}
-
-export function tenantGeo(
-  state: MandantZustand,
-  tenantId: string,
-): { country: string | null } {
-  const tenant = findTenant(state, tenantId);
-  return { country: tenant?.country ?? null };
 }
 
 export function tenantMayRequestNumber(state: MandantZustand, tenantId: string): boolean {
@@ -318,8 +268,6 @@ export function registerTenant(
   const existing = findTenant(state, id);
   if (existing) {
     if (idpSubject && !existing.idpSubject) existing.idpSubject = idpSubject;
-    if (!existing.ownerName) applyOwnerIdentity(existing, firstName, lastName);
-    if (e164 && !existing.privateNumber) existing.privateNumber = e164;
     return existing;
   }
   const tenant: Mandant = { id, status: TENANT_STATUS.ACTIVE };

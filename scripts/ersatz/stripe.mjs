@@ -1,8 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, findeInRouten, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, HOECHSTENS_KUNDEN, findeInRouten, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 
-const HOECHSTENS = 10_000;
+const EREIGNISSE_HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
 const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
@@ -29,6 +29,10 @@ const PRODUKT = "prod_ersatz";
 
 const KUNDEN = "/v1/customers";
 const CHECKOUT = "/v1/checkout/sessions";
+const SITZUNG_VORLAGE = "/v1/checkout/sessions/{session}";
+const SITZUNG_MUSTER = musterVon(SITZUNG_VORLAGE);
+const SITZUNG_ENDE_VORLAGE = "/v1/checkout/sessions/{session}/expire";
+const SITZUNG_ENDE_MUSTER = musterVon(SITZUNG_ENDE_VORLAGE);
 const ABOS = "/v1/subscriptions";
 const EREIGNISSE = "/v1/events";
 const PORTAL = "/v1/billing_portal/sessions";
@@ -41,7 +45,7 @@ const ABO_MUSTER = musterVon(ABO_VORLAGE);
 
 const kennung = (vorsatz) => `${vorsatz}_${randomBytes(KENNUNG_BYTES).toString("hex")}`;
 const jetztS = () => Math.floor(Date.now() / MS_JE_SEKUNDE);
-const aufGebaut = (map) => (map.size >= HOECHSTENS ? null : map);
+const aufGebaut = (map) => (map.size >= HOECHSTENS_KUNDEN ? null : map);
 
 const unterfelder = (roh, vorsatz) => {
   const ergebnis = {};
@@ -108,6 +112,7 @@ function sitzungNeu(kundeId, modus) {
     mode: modus ?? "subscription",
     payment_method_types: ["card"],
     payment_status: "paid",
+    status: "complete",
     shipping_options: [],
     url: `https://stripe.ersatz.invalid/pay/${id}`,
   };
@@ -147,7 +152,7 @@ export function erzeugeStripe(umgebung) {
 
   const legeEreignisAn = (sitzung) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };
-    if (ereignisse.length >= HOECHSTENS) ereignisse.shift();
+    if (ereignisse.length >= EREIGNISSE_HOECHSTENS) ereignisse.shift();
     ereignisse.push(ereignis);
     return ereignis;
   };
@@ -170,9 +175,7 @@ export function erzeugeStripe(umgebung) {
 
   const hatLaufendesAbo = (kundeId) => [...abos.values()].some((abo) => abo.customer === kundeId && abo.status === "active");
 
-  const checkout = (antwort, roh, schluessel) => {
-    const bekannt = sitzungen.get(schluessel);
-    if (bekannt) return antworteJson(antwort, HTTP_OK, bekannt);
+  const checkout = (antwort, roh) => {
     const form = new URLSearchParams(roh);
     const kundeId = form.get("customer");
     if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, sitzungNeu(kundeId, form.get("mode")));
@@ -180,9 +183,23 @@ export function erzeugeStripe(umgebung) {
     legeAboAn(kundeId, roh);
     const sitzung = sitzungNeu(kundeId, form.get("mode"));
     const ereignis = legeEreignisAn(sitzung);
-    if (schluessel) sitzungen.set(schluessel, sitzung);
+    sitzungen.set(sitzung.id, sitzung);
     antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
+  };
+
+  const listeSitzungen = (antwort, abfrage) => {
+    const kundeId = abfrage.get("customer");
+    const status = abfrage.get("status");
+    const treffer = [...sitzungen.values()].filter((sitzung) => (!kundeId || sitzung.customer === kundeId) && (!status || sitzung.status === status));
+    return antworteJson(antwort, HTTP_OK, liste(CHECKOUT, treffer));
+  };
+
+  const beendeSitzung = (antwort, id) => {
+    const sitzung = sitzungen.get(id);
+    if (!sitzung) return antworteJson(antwort, HTTP_UNGUELTIG, { error: { message: "unbekannte Sitzung" } });
+    if (sitzung.status === "open") sitzung.status = "expired";
+    return antworteJson(antwort, HTTP_OK, sitzung);
   };
 
   const listeAbos = (antwort, abfrage) => {
@@ -211,7 +228,10 @@ export function erzeugeStripe(umgebung) {
 
   const behandler = [
     [weg("POST", KUNDEN), ({ antwort, roh }) => legeKundeAn(antwort, roh)],
-    [weg("POST", CHECKOUT), ({ anfrage, antwort, roh }) => checkout(antwort, roh, anfrage.headers["idempotency-key"])],
+    [weg("POST", CHECKOUT), ({ antwort, roh }) => checkout(antwort, roh)],
+    [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
+    [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
+    [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
     [weg("POST", PORTAL), ({ antwort, roh }) => zeigePortal(antwort, roh)],
     [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
     [weg("GET", ABO_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],

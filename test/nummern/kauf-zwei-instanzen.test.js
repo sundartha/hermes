@@ -17,7 +17,6 @@ import { makePgStoreMitSperre } from "../pg-helpers.js";
 import { kaufAn } from "./kauf-hilfen.js";
 
 const { withConfig, withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
-const ANLEGEZEIT = "2026-11-21T10:00:00.000Z";
 const ZEITGRENZE_MS = 120_000;
 const MANDANT = "t_kauf_zwei";
 const E164 = "+12025550177";
@@ -52,28 +51,6 @@ const lebend = (nummer) => nummer.status !== "released" && nummer.status !== "fa
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
-function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
-  const vorhanden = zustand.provisioningJobs.find((job) => job.idempotencyKey === idempotencyKey);
-  if (vorhanden) return vorhanden;
-  const job = {
-    id: `job_${randomUUID()}`,
-    numberId,
-    tenantId,
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey,
-    attempts: 0,
-    lastError: null,
-    createdAt: ANLEGEZEIT,
-  };
-  zustand.provisioningJobs.push(job);
-  return job;
-}
-
-function markProvisioningJob(zustand, id, status) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status });
-}
-
 function resolveProvisionRetry(zustand, { tenantId }) {
   const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenantId);
   if (mandant?.status !== "active") return { ok: false, fehler: "tenant_inactive" };
@@ -90,7 +67,6 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     country: "US",
     status: "provisioning",
     providerNumberId: null,
-    paymentIntentId: null,
   };
   zustand.numbers.push(number);
   return { ok: true, wert: { number } };
@@ -164,8 +140,6 @@ async function aufbau(t, { status = "active" } = {}) {
       handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
-      recordProvisioningJob,
-      markProvisioningJob,
       classifyQueuedProvisioningJobs,
       findNumber,
     });
@@ -242,9 +216,9 @@ test("Zweites Anlegen mit demselben Schluessel auf einer anderen Instanz liefert
   ]);
   const erneut = await a.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
   assert.deepEqual(erneut, { ok: true, wert: { jobId: erster.wert.jobId } });
-  const { provisioningJobs } = a.store.load();
+  const { provisioningJobs } = await a.store.nummernbildVon(MANDANT);
   assert.deepEqual(provisioningJobs.map((job) => job.id), [erster.wert.jobId]);
-  const [uebernommen] = b.store.load().provisioningJobs;
+  const [uebernommen] = (await b.store.nummernbildVon(MANDANT)).provisioningJobs;
   assert.deepEqual({ ...uebernommen, createdAt: typeof uebernommen.createdAt }, {
     id: erster.wert.jobId,
     tenantId: MANDANT,
@@ -274,13 +248,12 @@ test("Lesefehler beim Pruefen der Nummern: kein Kauf, keine Nummer, keine Bestel
   assert.deepEqual(ergebnis, { ok: false, fehler: "persist_error" });
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  const { numbers } = a.store.load();
-  assert.deepEqual(numbers, []);
   assert.ok(
     fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")),
     `das Log nennt die Ursache: ${fehlerzeilen.join("|")}`,
   );
   ausfall = false;
+  assert.deepEqual((await a.store.nummernbildVon(MANDANT)).numbers, []);
   const danach = await a.orchestrator.triggerTenantProvisioning(MANDANT);
   assert.equal(danach.ok, true);
   await a.orchestrator.runProvisioningDrainExclusive();
@@ -504,13 +477,11 @@ test("Der Anspruch auf den Kauf laeuft 276 Sekunden nach dem Beanspruchen ab", {
   assert.ok(dauer.ab_jetzt <= ANSPRUCH_DAUER_S, `der Anspruch endet zu spaet: noch ${dauer.ab_jetzt} s`);
 });
 
-test("Steht eine Nummer nur im Speicher und nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Steht eine Nummer nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const instanz = await umgebung.instanz();
   const numberId = "num_nur_im_speicher";
-  const { numbers } = instanz.store.load();
-  numbers.push({ id: numberId, e164: null, tenantId: MANDANT, provider: "telnyx", country: "US", status: "provisioning", providerNumberId: null });
   const telnyx = verzoegerteBestellung();
   telnyx.freigeben();
   const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
@@ -558,7 +529,7 @@ test("Wiederaufnahme einer Nummer provisioning auf B, waehrend A noch kauft: B t
   const laufA = kaufLauf(a, numberId, telnyx.provisioner);
   await telnyx.ersteBestellungErreicht;
   const b = await umgebung.instanz();
-  const zustandB = b.store.load();
+  const zustandB = await b.store.nummernbildVon(MANDANT);
   assert.equal(findNumber(zustandB, numberId)?.status, "provisioning");
   const ergebnisB = await kaufLauf(b, numberId, telnyx.provisioner);
   telnyx.freigeben();

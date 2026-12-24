@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { createServer } from "node:net";
 import test from "node:test";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -14,7 +15,7 @@ import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfun
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { ersatzStartEndet, freierPort, rohAnfrage, starteErsatz, unfertigeAnfrage } from "./ersatz-starten.js";
+import { ersatzStartEndet, rohAnfrage, starteErsatz, unfertigeAnfrage } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;
@@ -153,17 +154,36 @@ function erwarteAngenommen(meldungen, pfad) {
   assert.ok(passend.every((eintrag) => eintrag.status === HTTP_OK), `Hermes hat jede Meldung an ${pfad} mit 200 angenommen: ${JSON.stringify(passend)}`);
 }
 
-test("ERSATZ-START-1: npm run ersatz lauscht auf PORT, GET /status antwortet 200 mit JSON und leerer Liste unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const port = await freierPort();
-  const ersatz = await starteErsatz(t, { PORT: String(port) });
-  const antwort = await abrufMitFrist(`http://127.0.0.1:${port}/status`);
-  assert.equal(antwort.status, HTTP_OK, "GET /status auf dem Port aus PORT antwortet 200");
+test("ERSATZ-START-1: mit PORT=0 lauscht npm run ersatz auf dem Port aus seiner Startzeile, GET /status antwortet dort 200 mit JSON und leerer Liste unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { PORT: "0" });
+  const antwort = await ersatz.hole("/status");
+  assert.equal(antwort.status, HTTP_OK, "GET /status auf dem Port aus der Startzeile antwortet 200");
   assert.match(antwort.headers.get("content-type") ?? "", /application\/json/, "GET /status antwortet mit JSON");
   const status = await antwort.json();
-  assert.ok(Array.isArray(status.unbekanntePfade), `/status enthaelt die Liste unbekanntePfade, bekam ${JSON.stringify(status)}`);
-  assert.deepEqual(status.unbekanntePfade, [], "nach dem Start ist kein unbekannter Pfad gezaehlt");
-  assert.equal(ersatz.port, port);
+  assert.deepEqual(status.unbekanntePfade, [], `/status enthaelt nach dem Start die leere Liste unbekanntePfade, bekam ${JSON.stringify(status)}`);
 });
+
+test("ERSATZ-START-4: mit festem PORT will npm run ersatz genau diesen Port; ist er belegt, endet er mit Exit-Code 1 und nennt EADDRINUSE und den Port", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const belegt = createServer();
+  t.after(() => belegt.close());
+  belegt.listen(0);
+  await once(belegt, "listening");
+  const { port } = belegt.address();
+  const { code, ausgabe } = await ersatzStartEndet(t, { PORT: String(port) });
+  assert.equal(code, 1, `auf belegtem Port endet der Start mit Exit-Code 1. Ausgabe:\n${ausgabe}`);
+  assert.match(ausgabe, new RegExp(`EADDRINUSE.*:${port}\\b`), `die Ausgabe nennt EADDRINUSE und den Port ${port}`);
+});
+
+for (const [fall, wert] of [
+  ["fehlendem", undefined],
+  ["leerem", ""],
+]) {
+  test(`ERSATZ-START-5: mit ${fall} PORT endet npm run ersatz mit Exit-Code 1 und nennt PORT`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { code, ausgabe } = await ersatzStartEndet(t, { PORT: wert });
+    assert.equal(code, 1, `mit ${fall} PORT endet der Start mit Exit-Code 1. Ausgabe:\n${ausgabe}`);
+    assert.match(ausgabe, /\bPORT\b/, "die Ausgabe nennt PORT");
+  });
+}
 
 test("ERSATZ-START-2: ein unbekannter Pfad antwortet 501 und wird je Methode und Pfad ohne Abfrage in /status gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
@@ -218,7 +238,7 @@ test("ERSATZ-TTS-1: POST /v1/text-to-speech/{voice}/stream antwortet 200 mit aud
   assert.ok(audio.length > 0, "der TTS-Pfad liefert mehr als 0 Bytes Audio");
 });
 
-test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ereignisse und die Bindung an, und der Anruf endet completed mit Transkript und Zusammenfassung", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ereignisse und die Bindung an, und der Anruf endet completed mit Zusammenfassung und ohne sichtbaren Gesprächsverlauf", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
   const elevenlabsDurchleitung = await starteDurchleitung(t);
@@ -242,7 +262,7 @@ test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ere
     assert.equal(gelesen.status, HTTP_OK);
     const anruf = await gelesen.json();
     assert.equal(anruf.status, "completed", `der Anruf endet completed (Grund: ${anruf.failureReason ?? "keiner"})`);
-    assert.ok(Array.isArray(anruf.transcript) && anruf.transcript.length >= 1, "der Anruf hat ein Transkript mit mindestens einer Zeile");
+    assert.deepEqual(anruf.transcript, [], "#8555: der beendete Anruf zeigt keinen Gesprächsverlauf");
     assert.ok(nichtLeer(anruf.summary), `der Anruf hat eine nicht leere Zusammenfassung, bekam ${JSON.stringify(anruf.summary)}`);
     const meldungen = durchleitung.meldungen();
     assert.deepEqual(meldungen.filter((eintrag) => ABGELEHNT.has(eintrag.status)), [], "Hermes lehnt kein Ereignis des Ersatzes mit 401 oder 403 ab");

@@ -5,9 +5,8 @@ import { RUECKFALL_SPRACHE } from "../../i18n/sprache.ts";
 import { normNum } from "../../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../../begriffe/anrufe.ts";
-import { say as sayD, hangup as hangupD } from "../../telephony/directives.ts";
-import type { VoiceProfile } from "../../telephony/directives.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../../begriffe/anrufe.ts";
+import { say as sayD, hangup as hangupD, type VoiceProfile } from "../../begriffe/directives.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
 import { callFailureReason } from "../../begriffe/failure-reason.ts";
@@ -21,7 +20,7 @@ import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
 import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
 import { e164Endung, inboundPfadEntscheidung } from "../../begriffe/inbound-path-decision.ts";
-import { inboundElLocaleOf } from "../../elevenlabs/call-locale.ts";
+import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
 import { EL_RUECKFALL_PFAD } from "../inbound-bridges.ts";
 import {
   AUSGEHENDE_RUECKFALL_ENTSCHEIDUNG,
@@ -35,7 +34,7 @@ import {
   rueckfallEntscheidungFuer,
   rueckfallQuelleFuerLog,
 } from "../inbound-rueckfall.ts";
-import { CALL_CONTROL_EREIGNIS } from "../../telephony/call-control-ereignis.ts";
+import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
@@ -109,7 +108,6 @@ interface Speicher extends Endespeicher {
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
-  load: () => unknown;
   createCall: (felder: object) => Anruf;
   persistCall: (callId: string) => Promise<unknown>;
   markAnswered: (callId: string) => unknown;
@@ -353,8 +351,6 @@ function sendKostendeckeAbweisung(
   res.type("text/xml").send(render([ansage, hangupD()], provider));
 }
 
-const MINUTEN_LESEN_FRIST_MS = 3000;
-
 async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): Promise<number> {
   const sperre = await store.mandantSperreGelesen(tenantId);
   if (sperre.aboZustand() !== KUNDENZUSTAND.AKTIV) return 0;
@@ -413,7 +409,7 @@ function sendAuflegen({ res, call }: { res: Antwort; call: AnrufOderLeer }, { re
 }
 
 async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps) {
-  const aufloesung = inboundElLocaleOf({ call });
+  const aufloesung = elevenlabsOutbound().inboundElLocaleOf({ call });
   const bundle = kundentext(aufloesung.language, (paket) => paket);
   return {
     text: bundle.inboundFehlersatz((await bereiche.mandant.tenantContext(call.tenantId)).ownerName),

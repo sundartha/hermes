@@ -40,6 +40,8 @@ test("Abo mit Tarif ohne hinterlegten Stripe-Preis -> 500 plan_unconfigured, kei
     config: withConfigNamespaces(CONFIG),
     billing: {
       createCustomer: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
+      listOpenCheckoutSessions: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
+      expireCheckoutSession: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
       createSubscriptionCheckoutSession: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
     },
     provision: async () => {},
@@ -51,8 +53,7 @@ test("Abo mit Tarif ohne hinterlegten Stripe-Preis -> 500 plan_unconfigured, kei
     });
     assert.equal(res.status, HTTP_SERVER_ERROR);
     assert.deepEqual(JSON.parse(res.body), { error: "plan_unconfigured" });
-    const t = store.load().tenants.find((x) => x.id === TENANT);
-    assert.equal(t.stripeSubscriptionId ?? null, null);
+    assert.equal((await store.tenantSubscription(TENANT)).subscriptionId ?? null, null);
   } finally {
     await app.close();
   }

@@ -19,8 +19,6 @@ const KOSTENBELEGE = [
   ["recordCallCostEvidence", [{ callId: ANRUF, traeger: "telnyx_sip" }], { evidence: { id: 1 } }],
 ];
 
-const TTS = [["platformTtsUsageView", ["2026-08-15T12:00:00.000Z"], { characters: 7, quota: 100 }]];
-
 function attrappe(tabelle) {
   const aufrufe = [];
   const speicher = {};
@@ -33,34 +31,29 @@ function attrappe(tabelle) {
   return { speicher, aufrufe };
 }
 
-for (const [bereich, tabelle] of [
-  ["kostenbelege", KOSTENBELEGE],
-  ["tts", TTS],
-]) {
-  test(`${bereich}: jede Bereichsfunktion liefert ein Promise mit Argumenten und Ergebnis der Speicherfunktion`, async () => {
-    const { speicher, aufrufe } = attrappe(tabelle);
-    const funktionen = speicherBereiche(speicher)[bereich];
-    assert.deepEqual(Object.keys(funktionen), tabelle.map(([name]) => name));
-    for (const [name, args, ergebnis] of tabelle) {
-      const antwort = funktionen[name](...args);
-      assert.ok(antwort instanceof Promise, name);
-      assert.deepEqual(await antwort, ergebnis, name);
-    }
-    assert.deepEqual(aufrufe, tabelle.map(([name, args]) => [name, ...args]));
-  });
+test("kostenbelege: jede Bereichsfunktion liefert ein Promise mit Argumenten und Ergebnis der Speicherfunktion", async () => {
+  const { speicher, aufrufe } = attrappe(KOSTENBELEGE);
+  const funktionen = speicherBereiche(speicher).kostenbelege;
+  assert.deepEqual(Object.keys(funktionen), KOSTENBELEGE.map(([name]) => name));
+  for (const [name, args, ergebnis] of KOSTENBELEGE) {
+    const antwort = funktionen[name](...args);
+    assert.ok(antwort instanceof Promise, name);
+    assert.deepEqual(await antwort, ergebnis, name);
+  }
+  assert.deepEqual(aufrufe, KOSTENBELEGE.map(([name, args]) => [name, ...args]));
+});
 
-  test(`${bereich}: Speicherfunktionen werden erst beim Aufruf gelesen und ein Wurf wird zur Ablehnung`, async () => {
-    const { speicher } = attrappe(tabelle);
-    const funktionen = speicherBereiche(speicher)[bereich];
-    const [[name, args]] = tabelle;
-    speicher[name] = () => "spaet";
-    assert.equal(await funktionen[name](...args), "spaet");
-    speicher[name] = () => {
-      throw new Error("kaputt");
-    };
-    await assert.rejects(funktionen[name](...args), /kaputt/);
-  });
-}
+test("kostenbelege: Speicherfunktionen werden erst beim Aufruf gelesen und ein Wurf wird zur Ablehnung", async () => {
+  const { speicher } = attrappe(KOSTENBELEGE);
+  const funktionen = speicherBereiche(speicher).kostenbelege;
+  const [[name, args]] = KOSTENBELEGE;
+  speicher[name] = () => "spaet";
+  assert.equal(await funktionen[name](...args), "spaet");
+  speicher[name] = () => {
+    throw new Error("kaputt");
+  };
+  await assert.rejects(funktionen[name](...args), /kaputt/);
+});
 
 async function starteKosten(store) {
   const app = express();
@@ -71,9 +64,6 @@ async function starteKosten(store) {
           numberMonthlyCostCents: 92,
           platformFixedCostUsdCentsPerMonth: 600,
           providerToBucketRateMicro: 920000,
-          ttsCharacterQuota: 39981,
-          ttsCharacterQuotaWarnPercent: 0,
-          ttsQuotaCycleAnchorDay: 1,
         },
       }),
       store,
@@ -89,11 +79,10 @@ async function starteKosten(store) {
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) };
 }
 
-test("Plattformkosten: ein Wurf der Kontingent-Ansicht wird zum Serverfehler statt zum haengenden Aufruf", async () => {
+test("Plattformkosten: ein Wurf beim Lesen der Nummern wird zum Serverfehler statt zum haengenden Aufruf", async () => {
   const app = await starteKosten({
-    load: () => ({ numbers: [] }),
-    platformTtsUsageView: () => {
-      throw new Error("ansicht kaputt");
+    alleNummern: () => {
+      throw new Error("nummern kaputt");
     },
   });
   try {

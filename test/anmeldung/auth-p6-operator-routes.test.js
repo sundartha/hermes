@@ -2,12 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, adminOnly, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, webAuth, adminOnly, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState, registerTenant, tenantActiveSubscriber, platformTtsUsageView } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store.js";
+import { makeDefaultState, registerTenant, tenantActiveSubscriber } from "../../src/store/state-ops.js";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -33,9 +32,6 @@ const OPERATOR_CONFIG = withConfigNamespaces({
   defaultTenantBudgetCents: 0,
   numberMonthlyCostCents: 92,
   platformFixedCostUsdCentsPerMonth: 600,
-  ttsCharacterQuota: 39981,
-  ttsCharacterQuotaWarnPercent: 0,
-  ttsQuotaCycleAnchorDay: 1,
   voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
   voiceTariffDomesticCents: 0,
   providerToBucketRateMicro: 920000,
@@ -70,7 +66,7 @@ async function setup() {
     adminMw: adminOnly({ adminEmails: ADMIN_EMAILS }),
   };
 
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(state, RETRY_TENANT_ID, { country: "DE" });
   Object.assign(state.tenants.find((t) => t.id === RETRY_TENANT_ID), { status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD });
   await db.query("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, $2, $3, 'DE')", [RETRY_TENANT_ID, TENANT_STATUS.ACTIVE, KYC_LEVEL.CARD]);
@@ -79,12 +75,9 @@ async function setup() {
   const store = {
     state,
     load: () => state,
-    save: () => {},
     withStoreLock: (fn) => Promise.resolve().then(fn),
     mandantZuAnmeldung: async () => null,
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
-    platformTtsUsageView: (nowIso) =>
-      platformTtsUsageView({ platformTtsUsage: emptyPlatformTtsUsage() }, OPERATOR_CONFIG.billing, nowIso),
     alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
   };
 

@@ -6,10 +6,10 @@ Willkommen beim **Hermes** – ein autonomer Telefon-Assistent (Telnyx + Claude)
 
 | Komponente               | Ort                                                                                      |
 | ------------------------ | ---------------------------------------------------------------------------------------- |
-| Produktion (24/7)        | https://vodafone-agent.onrender.com – deployt automatisch bei jedem Push auf `master`    |
+| Produktion (24/7)        | https://vodafone-agent.onrender.com – Deploy nur per Handstart in Render                 |
 | Dashboard                | https://vodafone-agent.onrender.com (User `admin`, Passwort bekommst du von Jonas)       |
 | MCP-Connector für Claude | `https://vodafone-agent.onrender.com/mcp` (Settings → Connectors → Add custom connector) |
-| Hosting                  | Render.com Free Tier, Region Frankfurt, Service `vodafone-agent` (Account: Jonas)        |
+| Hosting                  | Render.com, Plan `0.5c-512mb`, Region Frankfurt, Service `Hermes` (Account: Jonas)       |
 | Telefonie                | Telnyx, TeXML-Application hält die Voice-URL (Account: Jonas)                            |
 
 ## Lokal entwickeln
@@ -30,14 +30,14 @@ Für lokale Telefonie-Tests brauchst du einen eigenen Tunnel (ngrok) ODER du tes
 1. **Niemals Secrets committen.** `.env`, `data/` sind gitignored – so lassen. Keine Keys in Code, Logs oder Markdown. Vor jedem Commit: `git diff --staged` auf Keys prüfen.
 2. **Outbound-Freigabe**: per-Tenant-Verifikation (aktives Abo + KYC). Globaler Not-Aus: `OUTBOUND_FROZEN`.
 3. **Budget-Guard**: Kunden sind durch ihre Restminuten begrenzt. Modell ist Haiku – bitte nicht ohne Absprache auf teurere Modelle wechseln.
-4. Deploy = `git push` (Render baut automatisch). Auf dem Mac von Jonas gibt es dafür `DEPLOY.command`.
+4. `git push` liefert die Produktion nicht aus: Sie bekommt einen Commit nur per Handstart im Render-Dashboard (`docs/RUNBOOK-LAB-LIVE.md`, Abschnitt „Ablauf“).
 
 ## Code-Landkarte
 
 ```
 src/server.js      Gateway: Provider-Webhooks, REST-API, MCP über HTTP (/mcp), Auth, Dashboard-Hosting
-src/claude.js      Gesprächslogik (Budget-Engine): System-Prompts, Tools, Disclosure, Summary
-src/mcp-tools.js   MCP-Tool-Definitionen (place_call, get_call_status, get_call_result, ...)
+src/elevenlabs/claude.js  Zusammenfassung nach dem Anruf
+src/mcp/mcp-tools.js   MCP-Tool-Definitionen (place_call, get_call_status, get_call_result, ...)
 src/mcp-server.js  MCP stdio-Variante für Claude Desktop
 src/store.js       JSON-Persistenz (auf Render ephemer - reset bei jedem Deploy)
 src/config.ts      Konfiguration aus Env-Vars

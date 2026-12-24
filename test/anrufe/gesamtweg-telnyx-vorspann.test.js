@@ -23,6 +23,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const TENANT = "t_gw_6182";
 const SUB = "sub-gw-6182";
@@ -37,12 +39,13 @@ const ABFRAGE_TAKT_MS = "100";
 const AUDIO_BYTES = 200_000;
 const CONVERSATION_LAEUFT = Object.freeze({ conversation_id: CONV_ID, status: "in-progress", transcript: [], metadata: {} });
 const ZEILEN = ["Guten Tag, hier spricht ein KI-Assistent.", "Donnerstag um zehn passt."];
-const ZUSAMMENFASSUNG = "Termin am Donnerstag um 10 Uhr vereinbart.";
+const KURZFASSUNG_VON_ELEVENLABS = "Termin am Donnerstag um 10 Uhr vereinbart.";
+const ZUSAMMENFASSUNG = "Haarschnitt am Donnerstag um 10 Uhr gebucht.";
 const GESPRAECH_FERTIG = Object.freeze({
   conversation_id: CONV_ID,
   status: "done",
   transcript: [{ role: "agent", message: ZEILEN[0] }, { role: "user", message: ZEILEN[1] }],
-  analysis: { call_successful: "success", transcript_summary: ZUSAMMENFASSUNG },
+  analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_VON_ELEVENLABS },
   metadata: { call_duration_secs: 60, cost_fiat: 0.12, phone_call: { direction: "outbound", call_id: "sip_6182" } },
 });
 
@@ -80,6 +83,7 @@ async function mitGesamtweg(lauf) {
   const idp = await startIdp();
   const telnyx = await starteAttrappe();
   const el = await starteElAttrappe();
+  const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
   const signer = makeTelnyxSigner();
   let srv;
   try {
@@ -87,6 +91,7 @@ async function mitGesamtweg(lauf) {
     env: {
       ...vorspannUmgebung({ attrappe: telnyx, signer, publicUrl: "https://agent.test", kennung: KENNUNG }),
       ELEVENLABS_API_BASE: el.url,
+      ANTHROPIC_BASE_URL: modell.url,
       ELEVENLABS_RESULT_POLL_MS: ABFRAGE_TAKT_MS,
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -97,10 +102,12 @@ async function mitGesamtweg(lauf) {
     },
     seed: seed(),
   });
+    await protokolliereTranskript(srv.sql);
     await lauf({ srv, idp, telnyx, el, signer });
   } finally {
     await srv?.stop();
     await el.close();
+    await modell.close();
     await telnyx.close();
     await idp.close();
   }
@@ -143,7 +150,7 @@ async function initAnfrage(srv, call) {
   return { status: antwort.status, json: await antwort.json() };
 }
 
-test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech und Abschluss ergeben einen abgeschlossenen Anruf mit Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech und Abschluss ergeben einen abgeschlossenen Anruf, dessen Gespraechszeilen geschrieben und danach geloescht sind", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGesamtweg(async ({ srv, idp, telnyx, el, signer }) => {
     const callId = await platziere({ srv, idp });
     const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === callId);
@@ -176,7 +183,9 @@ test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech un
       const stand = await anruf();
       return stand.status === "completed" && stand.billedAt;
     });
-    assert.equal((await anruf()).summary, ZUSAMMENFASSUNG);
-    assert.deepEqual((await anruf()).transcript.map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
+    assert.deepEqual((await geschriebeneZeilen(srv.sql, callId)).map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
+    await warteAuf(() => transkriptGeschlossen(srv.sql, callId));
+    assert.deepEqual((await anruf()).transcript, []);
+    assert.equal((await anruf()).summary, ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
   });
 });

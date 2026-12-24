@@ -188,7 +188,7 @@ test("Aufbewahrung auf A zaehlt die geloeschten Aufgaben aus der Datenbank, auch
     );
   await einfuegen("ai_alt_erledigt", true);
   await einfuegen("ai_alt_offen", false);
-  const removed = await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
-  assert.equal(removed.actionItems, 1);
-  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, [{ id: "ai_alt_offen" }]);
+  const removed = await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
+  assert.equal(removed.actionItems, 2);
+  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });

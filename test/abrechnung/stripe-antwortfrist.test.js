@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { config } from "../../src/config.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -44,6 +44,16 @@ const KONFIGURATION = {
   provisioning: { provisioningCountry: "DE" },
 };
 
+const KEINE_OFFENEN_SITZUNGEN = { object: "list", data: [], has_more: false };
+
+function offeneSitzungenKlappen(stoerung) {
+  return async (url, init = {}) => {
+    if ((init.method ?? "GET") === "GET" && new URL(url).pathname === "/v1/checkout/sessions")
+      return Response.json(KEINE_OFFENEN_SITZUNGEN);
+    return stoerung(url, init);
+  };
+}
+
 const ABO_POSITIONEN = { data: [{ current_period_start: PERIODE_START, current_period_end: PERIODE_ENDE }] };
 const ABO_BEI_STRIPE = stripeAboFuer({
   config: KONFIGURATION,
@@ -56,6 +66,7 @@ const ABO_BEI_STRIPE = stripeAboFuer({
 const STRIPE_GUTFALL_ANTWORTEN = {
   "GET /v1/subscriptions": { object: "list", data: [ABO_BEI_STRIPE], has_more: false },
   [`GET /v1/subscriptions/${ABO}`]: { id: ABO, status: "active" },
+  "GET /v1/checkout/sessions": KEINE_OFFENEN_SITZUNGEN,
   "POST /v1/checkout/sessions": { id: SITZUNG, url: CHECKOUT_URL },
   [`GET /v1/checkout/sessions/${SITZUNG}`]: {
     customer: KUNDE,
@@ -73,15 +84,15 @@ function stripeGutfall(url, init) {
   return antwort ? Response.json(antwort) : Response.json({}, { status: 404 });
 }
 
-const koerperBleibtAus = async (url, init) => ({ ok: true, status: 200, json: () => antwortetNie(url, init) });
+const koerperBleibtAus = offeneSitzungenKlappen(async (url, init) => ({ ok: true, status: 200, json: () => antwortetNie(url, init) }));
 
-const verbindungReisstAb = async () => ({
+const verbindungReisstAb = offeneSitzungenKlappen(async () => ({
   ok: true,
   status: 200,
   json: () => Promise.reject(new TypeError("terminated")),
-});
+}));
 
-const keinGueltigesJson = async () => new Response("<html>kein json</html>", { status: 200 });
+const keinGueltigesJson = offeneSitzungenKlappen(async () => new Response("<html>kein json</html>", { status: 200 }));
 
 async function starteServer() {
   const { store, runner } = await makePgTestStore();

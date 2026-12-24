@@ -8,7 +8,7 @@ import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_LESEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 
 const KUNDE = "cus_abo_sprache";
@@ -38,8 +38,9 @@ function zustimmungBeginntMit(body, wortlaut, fall) {
   assert.ok(text.startsWith(wortlaut), `${fall}: der Text am Pflicht-Häkchen steht in der Sprache der Seite, ist aber ${JSON.stringify(text)}`);
 }
 
-function stripeAntwort(url) {
+function stripeAntwort(url, opts) {
   if (url.endsWith("/v1/customers")) return Response.json({ id: KUNDE });
+  if (new URL(url).pathname === "/v1/checkout/sessions" && (opts.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
   return Response.json({ id: "cs_sprache", url: "https://stripe.test/c/cs_sprache" });
 }
 
@@ -81,7 +82,7 @@ async function stripeAufrufe(body) {
     await withStripeStub(
       async (url, opts) => {
         aufrufe.push({ url: String(url), body: new URLSearchParams(opts.body) });
-        return stripeAntwort(String(url));
+        return stripeAntwort(String(url), opts);
       },
       async () => {
         const cookie = await anmelden(server.base);

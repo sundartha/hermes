@@ -13,7 +13,7 @@ aus (Standard: automatisch, rollierend). Render ist nur Hosting und bekommt kein
 
 - [ ] Stripe-Account ist LIVE-aktiviert (Geschaeftsdaten verifiziert, Bankkonto hinterlegt) — laut Owner: ja.
 - [ ] Du bist im Stripe-Dashboard und **oben rechts steht NICHT "Testmodus"** (Toggle aus). Alle folgenden Stripe-Schritte passieren im Live-Modus.
-- [ ] Render-Zugriff auf den Service `vodafone-agent` (Env-Vars aendern + Deploy ansehen).
+- [ ] Render-Zugriff auf den Service `Hermes` (Env-Vars aendern + Deploy ansehen).
 
 ## 1. ENTSCHEIDUNGEN (getroffen 2026-07-03)
 
@@ -75,12 +75,13 @@ Dashboard -> Entwickler -> API-Schluessel (Live-Modus) -> `sk_live_...` kopieren
 
 ## 6. Render: Env umstellen
 
-Render-Dashboard -> Service `vodafone-agent` -> Environment. ALLE Werte in einem
+Render-Dashboard -> Service `Hermes` -> Environment. ALLE Werte in einem
 Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 
 | Env-Var | Wert |
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
@@ -187,6 +188,12 @@ Hermes legt das Portal nicht per API an.
    fehl): Das Abo zeigt bei Stripe weiter den alten Preis und `pending_update`;
    in Hermes bleibt der alte Tarif. Mit einer funktionierenden Karte gilt der neue
    Tarif mit der nächsten Meldung sofort.
+   Prüfschritt: In der App öffnet „Auf Pro wechseln“
+   (`/api/self-service/billing/portal?ziel=pro`) bei laufendem Starter-Abo direkt die
+   Bestätigungsseite mit anteiligem Betrag und führt danach zu `/app#abrechnung`.
+   Nach der fehlgeschlagenen Nachzahlung oben den Link noch einmal öffnen: Lehnt
+   Stripe die Sitzung ab, antwortet die App mit `502`, und „Abo verwalten“ bleibt
+   der Weg.
 4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
    „Invoice history“) einschalten.
    Prüfschritt: Karte wechseln, alte Rechnung öffnen.
@@ -201,7 +208,10 @@ Hermes legt das Portal nicht per API an.
 **Live-Bedingung:** Der Kündigungslink der App darf erst live gehen, wenn die
 Live-Konfiguration gespeichert ist. Prüfschritt: Im Live-Konto zeigt
 Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
-„Cancel subscriptions“ an. Die Live-Einstellungen setzt Antonio selbst.
+„Cancel subscriptions“ an. Dasselbe gilt für „Auf Pro wechseln“: Die
+Live-Konfiguration muss den Tarifwechsel eingeschaltet haben und den Pro-Preis zur
+Auswahl anbieten, sonst antwortet die App mit `502`. Die Live-Einstellungen setzt
+Antonio selbst.
 
 ## 12. Stripe Tax
 

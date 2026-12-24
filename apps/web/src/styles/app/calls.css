@@ -200,10 +200,8 @@
 .call-modal__contact .status-badge {
   padding: 5px 11px;
   border: 1px solid;
-  /* Owner-Vorgabe 16.09.2026 (am Newsletter gestellt, s. panels.css
-     .billing-status-badge): Status-Pillen sind abgerundete Vierecke, keine
-     Kapseln. Dieselbe Pille in einer zweiten Karte -- gleiche Rundung, sonst
-     haette das Dashboard zwei Pillenformen. */
+  /* Owner-Vorgabe 16.09.2026: Status-Pillen sind abgerundete Vierecke, keine
+     Kapseln. */
   border-radius: 6px;
   font-family: var(--app-mono);
   font-size: 10px;
@@ -435,11 +433,13 @@
 /* Eigener Scrollbereich (Karte selbst scrollt nicht mehr, s. overflow:hidden
    oben) -- padding-right schafft Luft, damit der Scrollbalken nicht auf dem
    Blasentext liegt. */
-#call-modal-transcript-body {
-  flex: 1 1 auto;
-  min-height: 0;
+#call-modal-transcript {
   overflow-y: auto;
   padding-right: 4px;
+}
+
+#call-modal-transcript[hidden] {
+  display: none;
 }
 
 .call-modal__empty {

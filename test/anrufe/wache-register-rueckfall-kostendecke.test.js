@@ -56,19 +56,22 @@ async function datenbankAnlegen(storeHolen) {
 
 async function mandantAnlegen(speicher, { id, nummer }) {
   speicher.load().tenants.push({ id, status: "active", kycLevel: "card", ownerName: "Rückfall Kostendecke" });
-  speicher.load().numbers.push({
-    id: `num_${id}`,
-    tenantId: id,
-    e164: nummer,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: `pnum_${id}`,
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
   speicher.save();
   await speicher.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((tx) =>
+    legeNummernAn(tx, {
+      numbers: [{
+        id: `num_${id}`,
+        tenantId: id,
+        e164: nummer,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: `pnum_${id}`,
+        country: "DE",
+      }],
+    }),
+  );
 }
 
 const MANDANTEN = {

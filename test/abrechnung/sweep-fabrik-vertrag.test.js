@@ -8,8 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 function fakeDeps() {
   return {
     store: {
-      load: () => ({ calls: [], platformNumberUse: [] }),
-      save: () => {},
+      load: () => ({ calls: [] }),
       withStoreLock: (fn) => fn(),
     },
     config: withConfigNamespaces({

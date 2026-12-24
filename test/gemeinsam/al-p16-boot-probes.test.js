@@ -14,8 +14,8 @@ function probeConfig({ tenancy = {}, research = {}, privacy = {} } = {}) {
       assistantContextEnabled: false,
       ...tenancy,
     },
-    research: { researchEnabled: false, lookupEnabled: false, exaApiKey: "", ...research },
-    privacy: { evidenceRetentionDays: 0, diagnosticRetentionDays: 0, ...privacy },
+    research: { researchEnabled: false, exaApiKey: "", ...research },
+    privacy: { evidenceRetentionDays: 0, ...privacy },
   };
 }
 
@@ -56,33 +56,19 @@ test("AL-P16-2: Vorab-Recherche meldet beide Richtungen und nennt immer das Tena
   );
 });
 
-test("AL-P16-3: In-Call-Nachschlag ist zweiteilig - Flag UND Anbieter-Schluessel", () => {
-  const bothOff = probe("In-Call-Nachschlag", probeConfig());
+test("AL-P16-3 (#8549): In-Call-Nachschlag haengt nur am Anbieter-Schluessel - genau zwei Zustaende", () => {
   assert.equal(
-    bothOff,
-    "In-Call-Nachschlag: aus (LOOKUP_ENABLED=false) - EXA_API_KEY fehlt, wirkt nur mit allowLookup am Tenant",
-  );
-
-  const flagOnKeyMissing = probe("In-Call-Nachschlag", probeConfig({ research: { lookupEnabled: true } }));
-  assert.equal(
-    flagOnKeyMissing,
-    "In-Call-Nachschlag: AKTIV (LOOKUP_ENABLED=true) - EXA_API_KEY fehlt, wirkt nur mit allowLookup am Tenant",
-  );
-
-  const flagOnKeySet = probe(
-    "In-Call-Nachschlag",
-    probeConfig({ research: { lookupEnabled: true, exaApiKey: "exa-irgendwas" } }),
+    probe("In-Call-Nachschlag", probeConfig()),
+    "In-Call-Nachschlag: aus (EXA_API_KEY fehlt)",
   );
   assert.equal(
-    flagOnKeySet,
-    "In-Call-Nachschlag: AKTIV (LOOKUP_ENABLED=true) - EXA_API_KEY gesetzt, wirkt nur mit allowLookup am Tenant",
+    probe("In-Call-Nachschlag", probeConfig({ research: { exaApiKey: "exa-irgendwas" } })),
+    "In-Call-Nachschlag: AKTIV (EXA_API_KEY gesetzt)",
   );
 });
 
 test("AL-P16-4: der Anbieter-Schluessel erscheint in KEINER Sonden-Zeile (Regel 4)", () => {
-  const lines = capabilityProbeLines(
-    probeConfig({ research: { lookupEnabled: true, exaApiKey: SENTINEL_KEY } }),
-  );
+  const lines = capabilityProbeLines(probeConfig({ research: { exaApiKey: SENTINEL_KEY } }));
   assert.doesNotMatch(
     lines.join("\n"),
     new RegExp(SENTINEL_KEY),
@@ -118,25 +104,18 @@ test("AL-P16-6: Ergebnis-Zitate tragen die Frist als Wert, nicht ein Bool", () =
   );
 });
 
-test("AL-P16-10: Diagnose-Transkripte tragen die Frist als Wert und verschwinden im Aus-Zustand nicht", () => {
-  const off = probe("Diagnose-Transkripte", probeConfig());
-  assert.equal(off, "Diagnose-Transkripte: aus (DIAGNOSTIC_RETENTION_DAYS=0) - 0 = kein Rohtranskript ueberlebt");
-
-  const on = probe("Diagnose-Transkripte", probeConfig({ privacy: { diagnosticRetentionDays: 7 } }));
-  assert.equal(
-    on,
-    "Diagnose-Transkripte: AKTIV (DIAGNOSTIC_RETENTION_DAYS=7) - Rohtranskript ueberlebt die Summary bei Anrufen an die eigene Nummer, Loeschung nach 7 Tagen",
-  );
+test("AL-P16-10 (#8555 K6.2): keine Sonde nennt Diagnose-Transkripte, auch wenn die Konfiguration noch eine Diagnose-Frist traegt", () => {
+  const zeilen = capabilityProbeLines(probeConfig({ privacy: { diagnosticRetentionDays: 7 } })).join("\n");
+  assert.doesNotMatch(zeilen, /Diagnose-Transkripte|DIAGNOSTIC_RETENTION_DAYS|Rohtranskript/);
 });
 
 test("AL-P16-7: die Sonden folgen der geparsten Konfiguration, NICHT der Rohumgebung", () => {
   const opposite = {
     PRECALL_BRIEFING_ENABLED: "true",
     RESEARCH_ENABLED: "true",
-    LOOKUP_ENABLED: "true",
+    EXA_API_KEY: SENTINEL_KEY,
     CONSULT_ENABLED: "true",
     EVIDENCE_RETENTION_DAYS: "9",
-    DIAGNOSTIC_RETENTION_DAYS: "9",
   };
   const before = Object.fromEntries(Object.keys(opposite).map((k) => [k, process.env[k]]));
   Object.assign(process.env, opposite);
@@ -152,8 +131,8 @@ test("AL-P16-7: die Sonden folgen der geparsten Konfiguration, NICHT der Rohumge
   }
 });
 
-test("AL-P16-8: der echte Boot druckt jede der sechs Sonden genau einmal (Aus-Zustand)", async () => {
-  const srv = await starteHermesAufPglite({});
+test("AL-P16-8: der echte Boot druckt jede der fuenf Sonden genau einmal (Aus-Zustand) und keine Zeile zu Diagnose-Transkripten, auch mit gesetzter DIAGNOSTIC_RETENTION_DAYS", async () => {
+  const srv = await starteHermesAufPglite({ env: { DIAGNOSTIC_RETENTION_DAYS: "7" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -164,24 +143,24 @@ test("AL-P16-8: der echte Boot druckt jede der sechs Sonden genau einmal (Aus-Zu
       "In-Call-Nachschlag",
       "Consult-Kanal",
       "Ergebnis-Zitate",
-      "Diagnose-Transkripte",
     ]) {
       const hits = srv.stdout.match(new RegExp(`${label}: `, "g"));
       assert.equal(hits ? hits.length : 0, 1, `erwartet genau eine ${label}-Zeile:\n${srv.stdout}`);
     }
+    assert.doesNotMatch(srv.stdout, /Diagnose-Transkripte|DIAGNOSTIC_RETENTION_DAYS/, "die Startzeilen nennen keine Diagnose-Aufbewahrung mehr");
   } finally {
     await srv.stop();
   }
 });
 
-test("AL-P16-9: Nachschlag an -> Boot-Log meldet den Schluessel als gesetzt, nie seinen Wert", async () => {
-  const srv = await starteHermesAufPglite({ env: { LOOKUP_ENABLED: "true", EXA_API_KEY: SENTINEL_KEY } });
+test("AL-P16-9 (#8549): Exa-Schluessel gesetzt -> Boot-Log meldet das Nachschlagen als aktiv, nie den Schluessel", async () => {
+  const srv = await starteHermesAufPglite({ env: { EXA_API_KEY: SENTINEL_KEY } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
     assert.match(
       srv.stdout,
-      /In-Call-Nachschlag: AKTIV \(LOOKUP_ENABLED=true\) - EXA_API_KEY gesetzt/,
+      /^\s*In-Call-Nachschlag: AKTIV \(EXA_API_KEY gesetzt\)$/m,
     );
     assert.doesNotMatch(
       srv.stdout,

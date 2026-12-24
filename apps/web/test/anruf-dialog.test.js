@@ -57,7 +57,7 @@ function beitrag(at, index) {
   return { role: ROLLEN_IM_WECHSEL[index % ROLLEN_IM_WECHSEL.length], text: `Beitrag ${index + 1}`, at };
 }
 
-function anrufMitDialog(zeiten, status = "completed") {
+function anrufMitDialog(zeiten, status = "active") {
   return { direction: "outbound", to: "+491", status, summary: "Termin bestaetigt", transcript: zeiten.map(beitrag) };
 }
 
@@ -117,37 +117,36 @@ test("Dialog: ein einzelner Beitrag behaelt seine Uhrzeit", () => {
   assert.deepEqual(feldJeBlase(ziele, "chat-bubble__time"), [turnTimeLabel({ at: IMPORTZEIT })]);
 });
 
-test("Dialog: laufender Anruf ohne Beitraege sagt, dass das Gespraech noch laeuft, nicht 'geloescht'", () => {
+test("Dialog: laufender Anruf ohne Beitraege sagt, dass das Gespraech noch laeuft, und verspricht keinen Verlauf nach dem Ende (#8555)", () => {
   const ziele = modalZiele();
   fillCallModal(fakeDocument, ziele, anrufMitDialog([], "active"));
-  assert.equal(leerText(ziele), "The call is still running. The conversation appears here after the call.");
+  assert.match(leerText(ziele), /still running/);
+  assert.doesNotMatch(leerText(ziele), /appears here after|after the call/, "nach dem Ende zeigt der Dialog keinen Verlauf");
   withLang("de", () => {
     const de = modalZiele();
     fillCallModal(fakeDocument, de, anrufMitDialog([], "active"));
-    assert.equal(leerText(de), "Das Gespräch läuft noch. Der Verlauf erscheint nach dem Gespräch.");
+    assert.match(leerText(de), /läuft noch/);
+    assert.doesNotMatch(leerText(de), /erscheint nach|nach dem Gespräch/, "nach dem Ende zeigt der Dialog keinen Verlauf");
   });
 });
 
-test("Dialog: beendeter Anruf ohne Verlauf nennt die 30-Tage-Loeschung (EN/DE)", () => {
-  const ziele = modalZiele();
-  fillCallModal(fakeDocument, ziele, anrufMitDialog([]));
-  assert.equal(leerText(ziele), "No conversation transcript is stored for this call.");
-  withLang("de", () => {
-    const de = modalZiele();
-    fillCallModal(fakeDocument, de, anrufMitDialog([]));
-    assert.equal(leerText(de), "Für diesen Anruf ist kein Gesprächsverlauf gespeichert.");
-  });
-});
+const BEENDETE_STATUS = ["completed", "failed", "cancelled", "unbekannt"];
 
-test("Dialog: fehlgeschlagener oder abgebrochener Anruf sagt, dass kein Gespraech zustande kam, nicht 'geloescht'", () => {
-  for (const status of ["failed", "cancelled", "unbekannt"]) {
+test("#8555 K5.3: beendeter Anruf hat keinen Abschnitt Gespraechsverlauf, auch wenn die Daten noch Beitraege tragen; die Zusammenfassung bleibt", () => {
+  for (const status of BEENDETE_STATUS) {
     const ziele = modalZiele();
-    fillCallModal(fakeDocument, ziele, anrufMitDialog([], status));
-    assert.equal(leerText(ziele), "No conversation took place.");
-    withLang("de", () => {
-      const de = modalZiele();
-      fillCallModal(fakeDocument, de, anrufMitDialog([], status));
-      assert.equal(leerText(de), "Es kam kein Gespräch zustande.");
-    });
+    fillCallModal(fakeDocument, ziele, anrufMitDialog([ZEIT_A, ZEIT_B], status));
+    assert.equal(ziele.transcriptEl.hidden, true, `${status}: der Abschnitt ist verborgen`);
+    assert.equal(ziele.transcriptEl.find("chat-log"), undefined, `${status}: keine Beitraege`);
+    assert.equal(ziele.transcriptEl.find("call-modal__empty"), undefined, `${status}: kein Leertext`);
+    assert.ok(ziele.summaryEl.allText().includes("Termin bestaetigt"), `${status}: die Zusammenfassung bleibt`);
   }
+});
+
+test("#8555 K5.2: derselbe Dialog zeigt den Abschnitt fuer einen laufenden Anruf wieder, nachdem er einen beendeten zeigte", () => {
+  const ziele = modalZiele();
+  fillCallModal(fakeDocument, ziele, anrufMitDialog([ZEIT_A], "completed"));
+  fillCallModal(fakeDocument, ziele, anrufMitDialog([ZEIT_A, ZEIT_B]));
+  assert.equal(ziele.transcriptEl.hidden, false);
+  assert.deepEqual(feldJeBlase(ziele, "chat-bubble__text"), ["Beitrag 1", "Beitrag 2"]);
 });

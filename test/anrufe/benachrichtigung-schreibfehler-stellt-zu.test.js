@@ -12,7 +12,6 @@ async function build({ failWrite }) {
   const { store: pgStore } = await makePgTestStore();
   const store = {
     ...pgStore,
-    tenantNewsletterConsent: () => ({ consent: true }),
     addNotification: async (title, body, callId) => {
       if (failWrite) throw new Error(WRITE_ERROR);
       log.notes.push({ title, body, callId });

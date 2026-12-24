@@ -63,7 +63,6 @@ async function baueStore() {
       maxCallsPerHour: null,
       allowedNumbers: [],
       allowConsult: false,
-      allowLookup: false,
     }),
     tenantInactive: () => false,
     billingHoldActive: () => null,
@@ -82,7 +81,6 @@ async function baueStore() {
     anrufpauseAktiv: () => false,
     recordFailureReason: () => {},
     endCallRecord: () => {},
-    save: () => {},
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), runner, db };
 }
@@ -98,7 +96,6 @@ function konfig() {
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig(["T"], EL_OUTBOUND_CONFIG),

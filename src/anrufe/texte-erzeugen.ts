@@ -2,12 +2,11 @@ import { createHash } from "node:crypto";
 
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
-import { createSecondaryLlmClient } from "../llm.js";
+import { createSecondaryLlmClient, forcedTool } from "../elevenlabs/registry.ts";
 import { metrics } from "../metrics.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { spracheVon } from "../i18n/sprache.ts";
-import { forcedTool } from "../llm/tool-choice.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 

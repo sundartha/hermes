@@ -11,6 +11,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const TENANT_ID = seedCall().tenantId;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
 const NUMMER_PRAEFIX = "+4915112380";
 const EINMAL = 1;
@@ -41,6 +42,10 @@ function beantworte({ req, res }, anfrage, steuerung) {
   if ((steuerung.bridgeFehler && req.url.endsWith("/actions/bridge")) || (steuerung.wiedergabeFehler && req.url.endsWith("/actions/playback_start"))) {
     res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
     return res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
+  }
+  if (steuerung.leitungBeendetBei && req.url.endsWith(`/actions/${steuerung.leitungBeendetBei}`)) {
+    res.writeHead(HTTP_NICHT_VERARBEITBAR, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ errors: [{ code: "90018", title: "Call has already ended" }] }));
   }
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
   if (req.url === "/v2/calls") {
@@ -132,8 +137,9 @@ function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
 const wiedergabeEnde = (callId, status, bein) => sende(callId, "call.playback.ended", { bein, status });
 const elAngenommen = (callId) => sende(callId, "call.answered", { bein: elVon(callId) });
 
+const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
+
 async function angenommenerAnruf(t) {
-  const vorher = wahlLogs();
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -142,7 +148,7 @@ async function angenommenerAnruf(t) {
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(t, () => wahlLogs() - vorher >= 2);
+  await elBeinGespeichert(t, callId);
   return callId;
 }
 
@@ -248,13 +254,36 @@ test("3365-K14: Bruecke scheitert -> beide Beine aufgelegt, kein bridgedAt", { t
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
 });
 
-test("3365-K13: nach cancel_call wird nicht mehr gebrueckt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("8783: lehnt Telnyx das Verbinden ab, weil die Leitung schon beendet ist (90018) -> der Fehler steht im Log, beide Beine aufgelegt, kein bridgedAt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
+  umgebung.attrappe.steuerung.leitungBeendetBei = "bridge";
+  await wiedergabeEnde(callId, FERTIG);
+  await elAngenommen(callId);
+  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
+  assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
+});
+
+test("8783: lehnt Telnyx die Wiedergabe ab, weil die Leitung schon beendet ist (90018) -> die Offenlegung gilt als nicht abgespielt, beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  umgebung.attrappe.steuerung.leitungBeendetBei = "playback_start";
+  const callId = await angenommenerAnruf(t);
+  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), "der abgelehnte Start der Wiedergabe steht im Log");
+  assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] rueckfall grund=vorspann_nicht_abgespielt call=${callId}`));
+  assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
+});
+
+const EREIGNISSE_BIS_NACH_ABBRUCH = 3;
+
+test("3365-K13: nach cancel_call wird nicht mehr gebrueckt, und jede Leitung, die sich noch meldet, wird aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
   assert.equal((await abbrechen(callId)).status, HTTP_OK);
   await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   await wiedergabeEnde(callId, FERTIG);
   await elAngenommen(callId);
-  await verarbeitet();
+  const { srv } = umgebung;
+  await warteAuf(t, () => srv.stdout.split(`[vorspann] verarbeitet {"callId":"${callId}"`).length - 1 === EREIGNISSE_BIS_NACH_ABBRUCH);
+  assert.deepEqual(aufleger(umgebung.attrappe, callId), [2, 2]);
   assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
 });
 

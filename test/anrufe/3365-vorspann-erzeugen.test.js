@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import http from "node:http";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { CONFIG_NAMESPACES } from "../../src/config.ts";
-import { VORSPANN_RUECKFALL } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
@@ -19,7 +17,6 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -39,6 +36,7 @@ const TELNYX_KEY = "KEYtest-3365";
 const EL_KEY = "test-key-3365";
 const AUDIO_BYTES_PLAUSIBEL = 200_000;
 const AUDIO_BYTES_ZU_KURZ = 10;
+const SCHON_GEBUCHTE_ZEICHEN = 500;
 const UEBER_TELNYX = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const EN_STIMME = "cqPdIo76zSHFDcSZpFov";
 const OWNER_NAME_IM_STORE = "Jonas Beispiel";
@@ -53,21 +51,15 @@ const TTS_MODUS = Object.freeze({
   ZU_KURZ: "zu_kurz",
 });
 
-async function starteAttrappe({ ttsModus = TTS_MODUS.OK, ersteTtsAntwortNach = Promise.resolve() } = {}) {
+async function starteAttrappe({ ttsModus = TTS_MODUS.OK } = {}) {
   const anfragen = [];
-  const ereignisse = new EventEmitter();
   const zustand = { ttsModus };
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
-    req.on("end", async () => {
+    req.on("end", () => {
       anfragen.push({ method: req.method, path: req.url, roh });
-      ereignisse.emit("aenderung", "attrappe");
-      if (req.url.startsWith(TTS_PFAD)) {
-        const warteAufFreigabe = nach({ anfragen }, TTS_PFAD).length === EINMAL ? ersteTtsAntwortNach : undefined;
-        await warteAufFreigabe;
-        return antworteTts(res, zustand.ttsModus);
-      }
+      if (req.url.startsWith(TTS_PFAD)) return antworteTts(res, zustand.ttsModus);
       res.writeHead(HTTP_OK, { "content-type": "application/json" });
       if (req.url === CALL_CONTROL_PFAD) return res.end(JSON.stringify({ data: { call_control_id: CALL_CONTROL_ID } }));
       res.end(JSON.stringify({ data: { sid: TRAEGER_SID } }));
@@ -76,7 +68,6 @@ async function starteAttrappe({ ttsModus = TTS_MODUS.OK, ersteTtsAntwortNach = P
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     anfragen,
-    ereignisse,
     setzeTtsModus: (modus) => {
       zustand.ttsModus = modus;
     },
@@ -105,8 +96,8 @@ const nach = (attrappe, pfad) =>
 const SCHALTER_AN = { ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true" };
 const VORSPANN_AN = { ELEVENLABS_OUTBOUND_VORSPANN: "true", TELNYX_CALL_CONTROL_APP_ID: CALL_CONTROL_APP_ID };
 
-async function mitServer({ env = {}, seed, ttsModus, ersteTtsAntwortNach }, run) {
-  const attrappe = await starteAttrappe({ ttsModus, ersteTtsAntwortNach });
+async function mitServer({ env = {}, seed, ttsModus }, run) {
+  const attrappe = await starteAttrappe({ ttsModus });
   const serverEnv = {
     ...elInboundInitSpawnEnv(AGENT_ID),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -132,17 +123,14 @@ async function mitServer({ env = {}, seed, ttsModus, ersteTtsAntwortNach }, run)
   }
 }
 
-const ANDERE_NUMMER = "+4915112345679";
-
-const anrufStarten = (srv, wartezeitMs = 0, to = TELNYX_TEST_PEER_NUMBER) =>
+const anrufStarten = (srv) =>
   abrufMitFrist(
     `${srv.localUrl}/api/calls`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, "en"), language: "en" }),
+      body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, "en"), language: "en" }),
     },
-    { wartezeitMs },
   );
 const anrufIn = async (srv, id) => (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
 
@@ -158,8 +146,6 @@ const angenommen = (srv, callId) =>
     body: JSON.stringify({ data: { id: `evt-3365-${callId}`, event_type: "call.answered", payload: { call_control_id: CALL_CONTROL_ID } } }),
   });
 
-const rueckfallZeile = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
-
 function mitEigentuemer({ ownerName = OWNER_NAME_IM_STORE, privateNumber } = {}) {
   return seedState({
     tenants: [
@@ -174,10 +160,6 @@ function mitEigentuemer({ ownerName = OWNER_NAME_IM_STORE, privateNumber } = {})
   });
 }
 
-const TTS_QUOTE = 39981;
-const ALARM_NUMMER = "+4915100000099";
-const ZYKLUS_ANKER_TAG = "1";
-
 function mitTtsVerbrauch(zeichen) {
   const jetzt = new Date();
   const zyklus = `${jetzt.getUTCFullYear()}-${String(jetzt.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -188,11 +170,11 @@ function mitTtsVerbrauch(zeichen) {
 }
 
 async function zeichenGebucht(srv) {
-  const { rows } = await srv.sql("SELECT characters FROM platform_tts_usage WHERE id = 1");
-  return Number(rows[0]?.characters ?? 0);
+  const { rows } = await srv.sql("SELECT kostenstelle_zeichen FROM platform_tts_usage WHERE id = 1");
+  return Number(rows[0]?.kostenstelle_zeichen ?? 0);
 }
 
-test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1x, danach TeXML, Logzeile bereit, Zeichen gebucht, keine Geheimnisse im Log", async () => {
+test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1x, danach TeXML, Logzeile bereit, Zeichen gebucht, keine Geheimnisse im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const env = { ...VORSPANN_AN, ELEVENLABS_TOOL_TOKEN: "el-tool-token-3365" };
   await mitServer({ env, seed: mitEigentuemer() }, async ({ srv, attrappe }) => {
     const antwort = await anrufStarten(srv);
@@ -211,9 +193,10 @@ test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1
     assert.ok(srv.stdout.includes(`[el-vorspann] bereit call=${callId}`), srv.stdout);
     assert.ok(srv.stdout.includes(`[el-outbound-weg] weg=telnyx_vorspann call=${callId}`), srv.stdout);
     assert.equal(call.costProfile, UEBER_TELNYX);
-    assert.equal(await zeichenGebucht(srv), text.length, "K4: die Vorspann-Zeichen stehen auf der Plattform-TTS-Quote");
+    assert.equal(await zeichenGebucht(srv), text.length, "die Kostenstelle steigt genau um die Laenge des an ElevenLabs gesendeten Textes");
     keineGeheimnisseIm(srv.stdout, call);
     assert.equal((await angenommen(srv, callId)).status, HTTP_OK);
+    await srv.warteBis(t, () => srv.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}"`));
     const init = await initAntwort(srv, call);
     assert.equal(init.conversation_config_override.agent.first_message, "", "der Anbieter spricht die Eroeffnung nicht noch einmal");
     assert.equal(init.dynamic_variables.eroeffnung_gesagt, text, "wortgleich der gesprochene Vorspann");
@@ -276,44 +259,26 @@ function keineGeheimnisseIm(log, call) {
     assert.doesNotMatch(zeile, /key|token|passwor/i, zeile);
 }
 
-test("3365-K4: Quote erst zwischen Pruefung und Buchung erschoepft -> grund=tts_quote fuer den spaeteren Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  let freigeben;
-  const ersteTtsAntwortNach = new Promise((resolve) => (freigeben = resolve));
-  const env = { ...VORSPANN_AN, TTS_QUOTA_CYCLE_ANCHOR_DAY: ZYKLUS_ANKER_TAG, ELEVENLABS_SYNTH_TIMEOUT_MS: "10000" };
-  await mitServer({ env, seed: mitTtsVerbrauch(TTS_QUOTE - 1), ersteTtsAntwortNach }, async ({ srv, attrappe }) => {
-    const ersterAnruf = anrufStarten(srv);
-    await srv.warteBis(t, () => nach(attrappe, TTS_PFAD).length === EINMAL, [attrappe.ereignisse]);
-    const zweiterAnruf = await (await anrufStarten(srv, 0, ANDERE_NUMMER)).json();
-    freigeben();
-    const { callId } = await (await ersterAnruf).json();
-    assert.ok(srv.stdout.includes(`[el-vorspann] bereit call=${zweiterAnruf.callId}`), srv.stdout);
-    assert.ok(srv.stdout.includes(rueckfallZeile(VORSPANN_RUECKFALL.TTS_QUOTE, callId)), srv.stdout);
+test("3365-K4: haben alle Kunden zusammen im laufenden Zyklus schon 100.000 Zeichen verbraucht, wird trotzdem mit der ElevenLabs-Stimme erzeugt und gewaehlt", { timeout: ZEITGRENZE_MS }, async () => {
+  await mitServer({ env: VORSPANN_AN, seed: mitTtsVerbrauch(100_000) }, async ({ srv, attrappe }) => {
+    const antwort = await anrufStarten(srv);
+    const koerper = await antwort.json();
+    assert.equal(antwort.status, HTTP_OK, `der Verbrauch anderer Kunden darf keinen Anruf verhindern: ${JSON.stringify(koerper)}`);
+    assert.equal(nach(attrappe, TTS_PFAD).length, EINMAL, "der erste Satz wird bei ElevenLabs erzeugt");
+    assert.equal(nach(attrappe, CALL_CONTROL_PFAD).length, EINMAL, "bei Telnyx wird genau einmal gewaehlt");
+    assert.ok(srv.stdout.includes(`[el-vorspann] bereit call=${koerper.callId}`), srv.stdout);
   });
 });
 
-test("3365-K4: Vorspann-Zeichen ueber der Warnschwelle loesen die Alarm-SMS aus", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const warnschwelleProzent = 50;
-  const betterStack = await starteBetterStackAttrappe();
-  const env = {
-    ...VORSPANN_AN,
-    TTS_QUOTA_CYCLE_ANCHOR_DAY: ZYKLUS_ANKER_TAG,
-    TTS_CHARACTER_QUOTA_WARN_PERCENT: String(warnschwelleProzent),
-    PLATFORM_ALERT_SMS_TO: ALARM_NUMMER,
-    BETTERSTACK_ALERT_URL: betterStack.url,
-  };
-  const knappUnterDerSchwelle = Math.floor((TTS_QUOTE * warnschwelleProzent) / 100) - 100;
-  try {
-    await mitServer({ env, seed: mitTtsVerbrauch(knappUnterDerSchwelle) }, async ({ srv, attrappe }) => {
-      await anrufStarten(srv);
-      const meldungen = await srv.warteBis(t, () => betterStack.meldungen.length >= EINMAL && betterStack.meldungen, [betterStack.ereignisse]);
-      assert.equal(meldungen[0].status, "alert");
-      assert.match(meldungen[0].id, /^tts_quota_warning:/);
-      assert.match(meldungen[0].text, /Kontingent-Warnschwelle/);
-      assert.equal(nach(attrappe, "/v2/messages").length, 0, "keine SMS");
-    });
-  } finally {
-    await betterStack.close();
-  }
+test("3365-K4: scheitert die Sprachanfrage bei ElevenLabs, bleibt die Kostenstelle der Zeichen unveraendert", { timeout: ZEITGRENZE_MS }, async () => {
+  await mitServer({ env: VORSPANN_AN, seed: mitEigentuemer(), ttsModus: TTS_MODUS.FEHLER }, async ({ srv, attrappe }) => {
+    await srv.sql("INSERT INTO platform_tts_usage (id, kostenstelle_zeichen) VALUES (1, $1)", [SCHON_GEBUCHTE_ZEICHEN]);
+    const antwort = await anrufStarten(srv);
+    await antwort.text();
+    assert.ok(nach(attrappe, TTS_PFAD).length > 0, "der erste Satz wurde bei ElevenLabs angefragt");
+    assert.equal(nach(attrappe, CALL_CONTROL_PFAD).length, 0, "ohne ersten Satz wird nicht gewaehlt");
+    assert.equal(await zeichenGebucht(srv), SCHON_GEBUCHTE_ZEICHEN, "eine gescheiterte Synthese kostet keine Zeichen");
+  });
 });
 
 const FELDER = ["telephony.telnyxCallControlAppId"];

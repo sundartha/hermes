@@ -3,15 +3,13 @@ import { test } from "node:test";
 import express from "express";
 
 import { speicherBereiche } from "../../src/store.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { kundeAusZustand } from "../helpers.js";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
-const NOW_MS = Date.parse("2026-11-14T08:00:00.000Z");
-const OFFEN_MS = 60_000;
 const EINRICHTUNG_RUFNUMMER_CENT = 200;
 
 function zustand() {
@@ -27,18 +25,11 @@ function zustand() {
 }
 
 function speicherMit(state) {
-  const speicherungen = [];
-  const speicher = {
-    load: () => state,
-    save: () => speicherungen.push("save"),
-    kunde: async (tenantId) => kundeAusZustand(state, tenantId),
-  };
-  return { speicher, speicherungen };
+  return { kunde: async (tenantId) => kundeAusZustand(state, tenantId) };
 }
 
 test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", async () => {
-  const { speicher } = speicherMit(zustand());
-  const bereiche = speicherBereiche(speicher);
+  const bereiche = speicherBereiche(speicherMit(zustand()));
   const antwort = bereiche.mandantProfil.tenantGeo("t_a");
   assert.ok(antwort instanceof Promise);
   assert.deepEqual(await antwort, { country: "FR" });
@@ -72,48 +63,6 @@ test("mandant: identitaetSetzen traegt den Namen nur bei leerem Namen in die Kun
   await bereiche.mandantProfil.identitaetSetzen("t_b", { firstName: "Neu", lastName: "Name" });
   assert.equal((await nameVon(db, "t_a")).owner_name, "Ada Lovelace");
   assert.equal((await nameVon(db, "t_b")).owner_name, "Vorhanden Schon");
-  assert.deepEqual(speicherungen, []);
-});
-
-function anrufMit(consults) {
-  return { id: "c_1", status: "active", answeredAt: "2026-11-14T07:00:00.000Z", consults };
-}
-
-test("rueckfrage: verwaisteSchliessen laesst offene Rueckfragen verfallen und speichert genau einmal", async () => {
-  const state = zustand();
-  state.calls.push(
-    anrufMit([
-      { id: "q_1", status: "open", askedAt: "2026-11-14T07:30:00.000Z" },
-      { id: "q_2", status: "answered", askedAt: "2026-11-14T07:31:00.000Z" },
-      { id: "q_3", status: "open", askedAt: "2026-11-14T07:59:50.000Z" },
-    ]),
-  );
-  const { speicher, speicherungen } = speicherMit(state);
-  const antwort = speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen("c_1", {
-    nowMs: NOW_MS,
-    openMs: OFFEN_MS,
-  });
-  assert.ok(antwort instanceof Promise);
-  await antwort;
-  const [anruf] = state.calls;
-  assert.deepEqual(
-    anruf.consults.map((consult) => consult.status),
-    ["expired", "answered", "expired"],
-  );
-  assert.deepEqual(
-    anruf.consults.map((consult) => consult.orphanedAt !== undefined),
-    [false, false, true],
-  );
-  assert.deepEqual(speicherungen, ["save"]);
-});
-
-test("rueckfrage: verwaisteSchliessen speichert nicht, wenn nichts offen ist oder der Anruf fehlt", async () => {
-  const state = zustand();
-  state.calls.push(anrufMit([{ id: "q_2", status: "answered", askedAt: "2026-11-14T07:31:00.000Z" }]));
-  const { speicher, speicherungen } = speicherMit(state);
-  const bereiche = speicherBereiche(speicher);
-  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_1", { nowMs: NOW_MS, openMs: OFFEN_MS });
-  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_fehlt", { nowMs: NOW_MS, openMs: OFFEN_MS });
   assert.deepEqual(speicherungen, []);
 });
 
@@ -168,45 +117,4 @@ test("billing/status: der Preis Einrichtung Rufnummer kommt aus dem Katalog, auc
   };
   assert.equal(await gebuehr(true), EINRICHTUNG_RUFNUMMER_CENT, "der Zahlungsstatus nennt den Preis Einrichtung Rufnummer aus dem Katalog");
   assert.equal(await gebuehr(false), EINRICHTUNG_RUFNUMMER_CENT, "der Preis Einrichtung Rufnummer steht auch mit ausgeschaltetem Zahlungsschalter im Zahlungsstatus");
-});
-
-test("newsletter/confirm und unsubscribe: die Seite folgt der Sprachangabe, nicht dem Land des Mandanten", async () => {
-  const state = zustand();
-  state.tenants[0].country = "US";
-  state.numbers = [];
-  const store = routenSpeicher(state, {
-    confirmNewsletterRecipientByToken: () => ({ tenantId: "t_a", email: "a@example.com" }),
-    unsubscribeNewsletterRecipientByToken: () => ({ tenantId: "t_a", email: "a@example.com" }),
-  });
-  await mitSelbstbedienung({ store, zahlung: false }, async (basis) => {
-    for (const pfad of ["/newsletter/confirm?token=abc&sprache=de", "/newsletter/unsubscribe?token=abc&sprache=de"]) {
-      const antwort = await abrufMitFrist(`${basis}${pfad}`);
-      assert.equal(antwort.status, 200, pfad);
-      assert.match(await antwort.text(), /<html lang="de">/, pfad);
-    }
-  });
-});
-
-test("newsletter/confirm: ein werfender Speicher liefert eine 500-Antwort statt die Anfrage haengen zu lassen", async () => {
-  const store = routenSpeicher(zustand(), {
-    confirmNewsletterRecipientByToken: () => {
-      throw new Error("speicher_ausgefallen");
-    },
-  });
-  await mitSelbstbedienung({ store, zahlung: false }, async (basis) => {
-    const antwort = await abrufMitFrist(`${basis}/newsletter/confirm?token=abc`);
-    assert.equal(antwort.status, 500);
-  });
-});
-
-test("newsletter/unsubscribe: ein werfender Speicher liefert eine 500-Antwort statt die Anfrage haengen zu lassen", async () => {
-  const store = routenSpeicher(zustand(), {
-    unsubscribeNewsletterRecipientByToken: () => {
-      throw new Error("speicher_ausgefallen");
-    },
-  });
-  await mitSelbstbedienung({ store, zahlung: false }, async (basis) => {
-    const antwort = await abrufMitFrist(`${basis}/newsletter/unsubscribe?token=abc`);
-    assert.equal(antwort.status, 500);
-  });
 });

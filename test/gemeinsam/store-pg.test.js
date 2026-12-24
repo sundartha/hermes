@@ -4,19 +4,12 @@ import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
-import { defaultSettings, demoCalendar } from "../../src/store.js";
-import { PROVIDER, GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
+import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store.js";
+import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import {
-  transitionNumber,
-  recordProvisioningJob,
-  markProvisioningJob,
-  registerTenant,
-  requestNumber,
-} from "../../src/store/state-ops.js";
-import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 async function profilMandanten(db) {
@@ -47,12 +40,10 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
     outputTokens: 0,
     costCents: 0,
     costMicroCentsRem: 0,
-    costCorrectionMicroCentsRem: 0,
     ttsCharacters: 0,
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodBaselineCents: 0,
   });
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
 });
@@ -185,7 +176,6 @@ test("trackUsage Kostenformel", async () => {
   const { store } = await makePgTestStore();
   await store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 1_000_000), PRICES);
   const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
-  const expectedUsd = 1.0 + 5.0;
   assert.equal(usage.inputTokens, 1_000_000);
   assert.equal(usage.outputTokens, 1_000_000);
   assert.equal(usage.costCents, 558);
@@ -264,7 +254,7 @@ test("Profile: resolveProfile Owner/Default + setProfile/deleteProfile, Profilze
   assert.deepEqual(await profilMandanten(db), []);
 });
 
-test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", async () => {
+test("pruneOldData: Keep-Praedikate (aktiver Anruf und frisches Item bleiben, Altes und Beendetes weg)", async () => {
   const { store, db } = await makePgTestStore();
   const old = new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString();
   const active = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
@@ -285,7 +275,6 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
     calls: 1,
     notifications: 1,
     actionItems: 1,
-    diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
   assert.ok(await store.leseCall(active.id), "aktiver Call bleibt");
@@ -293,7 +282,7 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   assert.deepEqual(
     (await db.query("SELECT id FROM action_item ORDER BY seq")).rows.map((a) => a.id),
     [openItem.id],
-    "offenes Item bleibt",
+    "frisches Item bleibt",
   );
   await store.save();
   const reopened = await reopen(db);
@@ -360,45 +349,29 @@ test("numberRecordByE164: number ueberlebt Re-Hydrierung, unbekannte To -> null"
   );
 });
 
-test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-Hydrierung; nur active routet", async () => {
+test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Re-Hydrierung; nur active routet", async () => {
   {
     const { store, db } = await makePgTestStore();
-    const s = store.load();
-    s.numbers.push({
-      id: "num_req",
-      e164: null,
-      tenantId: BOOTSTRAP_TENANT_ID,
-      provider: PROVIDER.TELNYX,
-      status: "provisioning",
-      providerNumberId: null,
+    await legeNummernAn(db, {
+      numbers: [
+        { id: "num_req", e164: null, tenantId: BOOTSTRAP_TENANT_ID, provider: PROVIDER.TELNYX, status: "provisioning", providerNumberId: null },
+        { id: "num_act", e164: "+4915700000001", tenantId: BOOTSTRAP_TENANT_ID, provider: PROVIDER.TELNYX, status: "active", providerNumberId: "ext_1" },
+      ],
     });
-    s.numbers.push({
-      id: "num_act",
-      e164: "+4915700000001",
-      tenantId: BOOTSTRAP_TENANT_ID,
-      provider: PROVIDER.TELNYX,
-      status: "active",
-      providerNumberId: "ext_1",
-      paymentIntentId: "pi_test_1",
-    });
-    await store.save();
 
     const r1 = await reopen(db);
-    const nums = r1.load().numbers;
+    const nums = (await r1.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers;
     const req = nums.find((n) => n.id === "num_req");
     const act = nums.find((n) => n.id === "num_act");
     assert.equal(req.status, "provisioning");
     assert.equal(req.e164, null, "provisioning: e164 bleibt null (kein Kauf)");
-    assert.equal(req.paymentIntentId, null, "provisioning ohne PI -> null (kein undefined-Drift)");
     assert.equal(act.status, "active");
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
-    assert.equal(act.paymentIntentId, "pi_test_1", "payment_intent_id ueberlebt Flush+Hydrate");
     assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
-    transitionNumber(r1.load(), "num_act", NUMBER_STATUS.RELEASED);
-    await r1.save();
+    await speicherBereiche(store).nummern.nummerFreigeben(act);
     const r2 = await reopen(db);
-    assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");
+    assert.equal((await r2.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers.find((n) => n.id === "num_act").status, NUMBER_STATUS.RELEASED);
     assert.equal(
       (await r2.numberRecordByE164("+4915700000001"))?.tenantId ?? null,
       null,
@@ -407,49 +380,26 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
   }
 });
 
-test("numberProvisionSkipReason/-At ueberleben store.save() + Re-Hydrierung (Fix B, pg)", async () => {
-  const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  registerTenant(s, "t_cap_skip", {});
-  const r = requestNumber(s, {
-    tenantId: "t_cap_skip",
-    maxNumbers: 0,
-    maxNumbersPerTenant: 1,
-  });
-  assert.equal(r.fehler, GLOBAL_CAP_REASON);
-  await store.save();
-
-  const store2 = makePgStore(runner);
-  await store2.init();
-  const tenant = store2.load().tenants.find((t) => t.id === "t_cap_skip");
-  assert.equal(
-    tenant.numberProvisionSkipReason,
-    GLOBAL_CAP_REASON,
-    "Skip-Grund persistiert (flushTenants + rowToTenant)",
-  );
-  assert.ok(tenant.numberProvisionSkipAt, "Zeitstempel persistiert");
-});
-
-test("provisioning_job ueberlebt Flush+Re-Hydrierung; markProvisioningJob -> done persistiert (P6b2)", async () => {
+test("provisioning_job ueberlebt Re-Hydrierung; ein erledigter Auftrag persistiert (P6b2)", async () => {
   const { store, db } = await makePgTestStore();
-  const s = store.load();
-  s.numbers.push({
-    id: "num_job1",
-    e164: null,
-    tenantId: BOOTSTRAP_TENANT_ID,
-    provider: PROVIDER.TELNYX,
-    status: "provisioning",
-    providerNumberId: null,
-  });
-  const job = recordProvisioningJob(s, {
+  const job = {
+    id: "job_p6b2",
     numberId: "num_job1",
     tenantId: BOOTSTRAP_TENANT_ID,
+    kind: "provision_number",
+    status: PROVISIONING_JOB_STATUS.QUEUED,
     idempotencyKey: "provision_num_job1",
+    attempts: 0,
+    lastError: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  await legeNummernAn(db, {
+    numbers: [{ id: "num_job1", e164: null, tenantId: BOOTSTRAP_TENANT_ID, provider: PROVIDER.TELNYX, status: "provisioning", providerNumberId: null }],
+    provisioningJobs: [job],
   });
-  await store.save();
 
   const r1 = await reopen(db);
-  const persisted = r1.load().provisioningJobs.find((j) => j.id === job.id);
+  const persisted = (await r1.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs.find((j) => j.id === job.id);
   assert.ok(persisted, "Job ueberlebt Re-Hydrierung");
   assert.equal(persisted.status, PROVISIONING_JOB_STATUS.QUEUED);
   assert.equal(persisted.idempotencyKey, "provision_num_job1");
@@ -458,10 +408,9 @@ test("provisioning_job ueberlebt Flush+Re-Hydrierung; markProvisioningJob -> don
   assert.equal(persisted.attempts, 0);
   assert.equal(persisted.lastError, null, "ohne Fehler -> null (kein undefined-Drift)");
 
-  markProvisioningJob(r1.load(), job.id, PROVISIONING_JOB_STATUS.DONE);
-  await r1.save();
+  await speicherBereiche(store).nummernkauf.auftragMarkieren({ tenantId: BOOTSTRAP_TENANT_ID, jobId: job.id, status: PROVISIONING_JOB_STATUS.DONE });
   const r2 = await reopen(db);
-  const after = r2.load().provisioningJobs.find((j) => j.id === job.id);
+  const after = (await r2.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs.find((j) => j.id === job.id);
   assert.equal(after.status, PROVISIONING_JOB_STATUS.DONE, "Endstatus persistiert");
   assert.equal(after.attempts, 1, "attempts hochgezaehlt + persistiert");
 });
@@ -578,56 +527,38 @@ test("KV-P6-5 (pg): cost_micro_cents steht in der Tabelle; NULL bei fehlendem We
   assert.equal(persistedOhne.cost_micro_cents, null, "fehlender Wert bleibt NULL, nie 0 (additiv-nullable)");
 });
 
-test("ensureTenant: abwesender DB-Tenant wird mit REALEM (suspended) Status nachgezogen", async () => {
+test("ensureTenant: findet einen Kunden, den eine andere Instanz nach dem Start angelegt hat, und aendert seine Zeile nicht", async () => {
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'suspended', $2)`, [
     "t_signup",
     "sub-signup",
   ]);
-  assert.equal(
-    store.load().tenants.find((t) => t.id === "t_signup"),
-    undefined,
-    "vor dem Nachzug nicht im Spiegel",
-  );
-  const ok = await store.ensureTenant("t_signup");
-  assert.equal(ok, true);
-  const tenant = store.load().tenants.find((t) => t.id === "t_signup");
-  assert.ok(tenant, "jetzt im Spiegel");
-  assert.equal(
-    tenant.status,
-    TENANT_STATUS.SUSPENDED,
-    "REALER DB-Status hydriert, NICHT hardcodiert active (Regel 1)",
-  );
-  assert.equal(tenant.idpSubject, "sub-signup", "voller Row hydriert (rowToTenant)");
-});
-
-test("ensureTenant: vorhandener Spiegel-Tenant -> NUR status-Refresh (suspended -> active), Felder bleiben", async () => {
-  const { store, db } = await makePgTestStore();
-  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'suspended')`, ["t_refresh"]);
-  await store.ensureTenant("t_refresh");
-  await store.setTenantStripe("t_refresh", { customerId: "cus_keep" });
-  assert.equal(
-    store.load().tenants.find((t) => t.id === "t_refresh").status,
-    TENANT_STATUS.SUSPENDED,
-  );
-  await db.query(`UPDATE tenant SET status = 'active' WHERE id = $1`, ["t_refresh"]);
-  const ok = await store.ensureTenant("t_refresh");
-  assert.equal(ok, true);
-  const t = store.load().tenants.find((x) => x.id === "t_refresh");
-  assert.equal(t.status, TENANT_STATUS.ACTIVE, "status auf den DB-Wert nachgezogen");
-  assert.equal(
-    t.stripeCustomerId,
-    "cus_keep",
-    "Spiegel-eigenes Feld nicht geclobbert (refresh ONLY status)",
-  );
+  assert.equal(await store.ensureTenant("t_signup"), true);
+  const { rows } = await db.query("SELECT status, idp_subject FROM tenant WHERE id = $1", ["t_signup"]);
+  assert.deepEqual(rows, [{ status: TENANT_STATUS.SUSPENDED, idp_subject: "sub-signup" }]);
 });
 
 test("ensureTenant: unbekannte Id -> false, fabriziert keinen Tenant", async () => {
-  const { store } = await makePgTestStore();
-  const before = store.load().tenants.length;
-  const ok = await store.ensureTenant("t_nonexistent");
-  assert.equal(ok, false);
-  assert.equal(store.load().tenants.length, before, "kein Tenant aus dem Nichts");
+  const { store, db } = await makePgTestStore();
+  assert.equal(await store.ensureTenant("t_nonexistent"), false);
+  await store.save();
+  assert.deepEqual((await db.query("SELECT id FROM tenant WHERE id = $1", ["t_nonexistent"])).rows, [], "kein Tenant aus dem Nichts");
+});
+
+test("ensureTenant: ist die Datenbank nicht lesbar, lautet die Antwort nein, auch fuer einen vorhandenen Kunden", async (t) => {
+  const { db, runner } = await makePgTestStore();
+  let ausfall = false;
+  const store = makePgStore({
+    withClient: (fn) => (ausfall ? Promise.reject(new Error("Datenbank weg")) : runner.withClient(fn)),
+  });
+  await store.init();
+  await db.query("INSERT INTO tenant (id, status) VALUES ('t_ausfall', 'active')");
+  assert.equal(await store.ensureTenant("t_ausfall"), true);
+  const meldungen = [];
+  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  ausfall = true;
+  assert.equal(await store.ensureTenant("t_ausfall"), false);
+  assert.ok(meldungen.some((zeile) => zeile.includes("Datenbank weg")), "der Fehler steht im Log");
 });
 
 test("S1-12: zweiter Tenant-Seed kollidiert nicht am globalen calendar_event-PK (ON CONFLICT DO NOTHING)", async () => {

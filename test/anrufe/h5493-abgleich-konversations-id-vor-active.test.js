@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
@@ -7,6 +6,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_h5493_kunde";
@@ -20,7 +20,6 @@ const MS_JE_SEKUNDE = 1000;
 const VERSUCHT_MS = Date.parse("2026-11-17T10:00:00.000Z");
 const BREMS_SCHRITTE = 200;
 const SPEICHERN_FEHLER = "Speichern der Konversations-ID abgelehnt";
-const FLUSH_MELDUNG = "[pg] Flush fehlgeschlagen:";
 const ID_SCHREIBEN = /elevenlabs_conversation_id\s*=\s*(\$3|EXCLUDED|COALESCE\(call\.elevenlabs_conversation_id,\s*EXCLUDED)/;
 const istAbfrageFristSetzen = (text, params) =>
   text.includes("INSERT INTO anruf_frist") && `${text} ${JSON.stringify(params ?? [])}`.includes("abfrage");
@@ -30,6 +29,12 @@ const ZEILE_SQL = `SELECT c.status, c.answered_at, c.elevenlabs_conversation_id 
 async function zeileLesen(db, sql, callId) {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   return (await db.query(sql, [callId])).rows;
+}
+
+function nenntDieNichtGespeicherteKennung(meldungen, { callId, fehlertext }) {
+  const passend = meldungen.filter((meldung) => [callId, KONVERSATION, fehlertext].every((teil) => meldung.includes(teil)));
+  assert.equal(passend.length, 1, `genau eine Zeile nennt Anruf, Gespraechskennung und Fehler:\n${meldungen.join("\n")}`);
+  assert.doesNotMatch(meldungen.join("\n"), /Flush/, "gescheitert ist das Speichern der Kennung, kein gemeinsames Schreiben");
 }
 
 const naechsterDurchlauf = () => new Promise((fertig) => setImmediate(fertig));
@@ -115,7 +120,7 @@ const anbieter = (anfragen) => async (url, init) => {
 
 const gespraech = () => ({
   conversation_initiation_client_data: {
-    dynamic_variables: { callee: ZIEL, tenant_token: createHmac("sha256", GEHEIMNIS).update(`v1:${MANDANT}`).digest("hex") },
+    dynamic_variables: { callee: ZIEL, tenant_token: mandantenTokenFuer({ geheimnis: GEHEIMNIS, mandant: MANDANT }) },
   },
 });
 
@@ -145,14 +150,14 @@ test("h5493 K1: bei verzoegertem Speichern steht die Konversations-ID schon in d
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
 });
 
-test("h5493 K2: scheitert das Speichern der ID, steht das im Protokoll, der Anruf bleibt aktiv ohne answeredAt und die Abfrage-Frist ist gesetzt", async (t) => {
+test("h5493 K2: scheitert das Speichern der ID, nennt das Protokoll Anruf, Gespraechskennung und Fehler, der Anruf bleibt aktiv ohne answeredAt und die Abfrage-Frist ist gesetzt", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, store, call, beobachtung } = await neuerAufbau({ bremsSchritte: 0, ablehnen: true });
   const { ausgang } = await gleicheAb({ store, call });
   assert.equal(ausgang, "abgeglichen");
   assert.equal(beobachtung.abgelehnt, 1);
-  assert.ok(meldungen.some((meldung) => meldung.includes(FLUSH_MELDUNG) && meldung.includes(SPEICHERN_FEHLER)), meldungen.join("\n"));
+  nenntDieNichtGespeicherteKennung(meldungen, { callId: call.id, fehlertext: SPEICHERN_FEHLER });
   const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
@@ -184,7 +189,7 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
   assert.notEqual(zeile.status, "active");
 });
 
-test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Fehlertext hinter der Flush-Meldung im Protokoll und der Anruf bleibt aktiv ohne answeredAt", async (t) => {
+test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, nennt das Protokoll Anruf, Gespraechskennung und Fehlertext und der Anruf bleibt aktiv ohne answeredAt", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, store, call } = await neuerAufbau({ bremsSchritte: 0 });
@@ -196,7 +201,7 @@ test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Feh
   };
   const { ausgang } = await gleicheAb({ store: abgelehnt, call });
   assert.equal(ausgang, "abgeglichen");
-  assert.ok(meldungen.includes(`${FLUSH_MELDUNG} Zeile lehnt die ID ab`), meldungen.join("\n"));
+  nenntDieNichtGespeicherteKennung(meldungen, { callId: call.id, fehlertext: "Zeile lehnt die ID ab" });
   const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");

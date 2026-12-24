@@ -10,8 +10,7 @@ before(async () => {
 });
 
 const NUMMERN = [
-  ["ersatzNummerAnfordern", [{ oldNumberId: "num_1", maxNumbers: 3 }], { ok: true, purchase: false }],
-  ["registrierungAnhaengen", ["num_1", "phn_1"], { id: "num_1" }],
+  ["ersatzAnfordern", [{ tenantId: "t_1", oldNumberId: "num_1", maxNumbers: 3, lauf: "lauf_1" }], { ok: true, purchase: false }],
   ["aktiveNummerVon", ["t_1"], { id: "num_1", e164: "+4930111", provider: "telnyx" }],
 ];
 
@@ -78,7 +77,7 @@ for (const { fall, numbers, provisioningJobs = [], mandant = {}, erwartet } of S
         gelesen.push(tenantId);
         return { numbers, provisioningJobs };
       },
-      load: () => ({ tenants: [{ id: SICHT_MANDANT, ...mandant }], numbers: [], provisioningJobs: [] }),
+      aboGelesen: async (tenantId) => ({ felder: tenantId === SICHT_MANDANT ? mandant : {} }),
     };
     assert.deepEqual(await speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), erwartet);
     assert.deepEqual(gelesen, [SICHT_MANDANT], "das Nummernbild wird genau einmal je Sicht gelesen");
@@ -90,23 +89,34 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
     nummernbildVon: async () => {
       throw new Error("nummern nicht lesbar");
     },
+    aboGelesen: async () => ({ felder: {} }),
     load: () => ({ tenants: [{ id: SICHT_MANDANT }], numbers: [{ id: "n_kopie", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000009" }], provisioningJobs: [] }),
   };
   await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
 });
 
+test("nummern: ist der Mandant nicht lesbar, lehnt nummernsicht ab statt eine Ablehnung zu verschweigen", async () => {
+  const speicher = {
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    aboGelesen: async () => {
+      throw new Error("mandant nicht lesbar");
+    },
+  };
+  await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /mandant nicht lesbar/);
+});
+
 test("nummern: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
   const { speicher } = attrappe(NUMMERN);
   const funktionen = speicherBereiche(speicher).nummern;
-  speicher.registrierungAnhaengen = () => "spaet";
-  assert.equal(await funktionen.registrierungAnhaengen("num_1", "phn_1"), "spaet");
+  speicher.aktiveNummerVon = () => "spaet";
+  assert.equal(await funktionen.aktiveNummerVon("t_1"), "spaet");
 });
 
 test("nummern: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {
   const { speicher } = attrappe(NUMMERN);
   const funktionen = speicherBereiche(speicher).nummern;
-  speicher.ersatzNummerAnfordern = () => {
+  speicher.ersatzAnfordern = () => {
     throw new Error("kaputt");
   };
-  await assert.rejects(funktionen.ersatzNummerAnfordern({ oldNumberId: "x", maxNumbers: 1 }), /kaputt/);
+  await assert.rejects(funktionen.ersatzAnfordern({ tenantId: "t_x", oldNumberId: "x", maxNumbers: 1, lauf: "lauf_x" }), /kaputt/);
 });

@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from ".././pglite-helfer.js";
 import { makePgStore } from "../../src/store/pg.js";
-import { makeAccounts } from "../../src/web-auth.js";
+import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
-import { checkSubAlreadyMerged } from "../../src/onboard-guard.js";
+import { checkSubAlreadyMerged } from "../../src/kundenkonto/onboard-guard.js";
 
 const runnerFor = (db) => ({
   withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -113,7 +113,7 @@ test("checkSubAlreadyMerged: isoliert ohne Store - unbekannter sub -> null, sub-
   assert.equal(noSub, null, "Operator-Pfad ohne idpSubject bleibt byte-identisch (kein Guard)");
 });
 
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from ".././pg-helpers.js";
 import { operatorAuthPassThrough, startRouterApp } from ".././operator-route-app.js";
@@ -183,18 +183,22 @@ async function storeMitGemergtemZweitSub() {
 async function frischGeladen(store) {
   await store.drainFlushes();
   await store.init();
-  return store.load();
+  return bestandVon(store);
+}
+
+async function bestandVon(store) {
+  return { tenants: await store.mandantenSperren(), numbers: await store.alleNummern() };
 }
 
 test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_already_merged, kein Tenant, keine Nummer, kein Nummernkauf", async () => {
   const store = await storeMitGemergtemZweitSub();
-  const nummernVorher = store.load().numbers.length;
+  const nummernVorher = (await store.alleNummern()).length;
   const onboarding = await onboardingStarten({ store });
   try {
     const antwort = await onboarding.senden("/api/onboard", { idpSubject: SUB_2 });
     assert.deepEqual(antwort, { status: HTTP_CONFLICT, body: { error: SUB_GEMERGT_KENNUNG } }, "Kennung statt Satz");
-    assert.equal(store.load().tenants.some((t) => t.id === TENANT_2), false, "kein Zweit-Tenant im Speicher");
-    assert.equal(store.load().numbers.length, nummernVorher, "keine Nummer angefragt");
+    assert.equal(await store.ensureTenant(TENANT_2), false, "kein Zweit-Tenant angelegt");
+    assert.equal((await store.alleNummern()).length, nummernVorher, "keine Nummer angefragt");
     assert.deepEqual(onboarding.provisioning.aufrufe.queueProvisioning, [], "kein Nummernkauf angestossen");
     const geladen = await frischGeladen(store);
     assert.equal(geladen.tenants.some((t) => t.id === TENANT_2), false, "kein Zweit-Tenant nach Neuladen");
@@ -286,7 +290,7 @@ function bestandAus(zustand) {
 
 test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit-sub -> 409 mit der Kennung sub_already_merged, Tenants, Nummern und Nummernkauf bleiben unberuehrt", async () => {
   const store = await storeMitGemergtemZweitSub();
-  const bestandVorher = bestandAus(store.load());
+  const bestandVorher = bestandAus(await bestandVon(store));
   const onboarding = await onboardingStarten({ store });
   try {
     const antwort = await onboarding.senden("/api/onboard", {

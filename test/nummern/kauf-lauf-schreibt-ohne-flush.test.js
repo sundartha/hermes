@@ -6,7 +6,6 @@ const MANDANT_OHNE = "t_k9_ohne";
 const MANDANT_SPERRE = "t_k9_sperre";
 const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
 const MANDANT_ABGLEICH = "t_k9_abgleich";
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const SETUP_GEBUEHR_CENT = 500;
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
@@ -16,13 +15,10 @@ const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
+const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
-
-
-const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
 
 async function imMandanten(tenantId, sql) {
   return laufendesHermes().db.transaction(async (transaktion) => {
@@ -32,21 +28,11 @@ async function imMandanten(tenantId, sql) {
 }
 
 const nummerZeilen = (tenantId) =>
-  imMandanten(tenantId, "SELECT id, status, e164, provider_number_id, payment_intent_id FROM number WHERE tenant_id = $1 ORDER BY id");
+  imMandanten(tenantId, "SELECT id, status, e164, provider_number_id FROM number WHERE tenant_id = $1 ORDER BY id");
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
-
-function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
-  const job = { id: `job_${numberId}`, numberId, tenantId, kind: PROVISION_NUMBER_JOB, status: "queued", idempotencyKey, attempts: 0, lastError: null, createdAt: ANGELEGT_AM };
-  zustand.provisioningJobs.push(job);
-  return job;
-}
-
-function markProvisioningJob(zustand, id, status) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status });
-}
 
 const classifyQueuedProvisioningJobs = (zustand) => ({
   close: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status !== "provisioning"),
@@ -54,25 +40,10 @@ const classifyQueuedProvisioningJobs = (zustand) => ({
   redrive: [],
 });
 
-const auftragImSpeicher = (id) => speicher.load().provisioningJobs.find((job) => job.id === id);
-
-const auftragMitNummer = (tenantId, nummernId, status) => ({
-  id: `job_${tenantId}`,
-  tenantId,
-  numberId: nummernId,
-  kind: PROVISION_NUMBER_JOB,
-  status,
-  idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummernId}`,
-  createdAt: ANGELEGT_AM,
-  attempts: 0,
-});
-
 before(async () => {
   await laufendesHermes().anmelden();
   await speicher.drainFlushes();
-  speicher
-    .load()
-    .provisioningJobs.push(auftragMitNummer(BOOTSTRAP_TENANT_ID, "num_gibt_es_nicht", "queued"));
+  hindernisFuerDenFlush(speicher);
 });
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
@@ -85,7 +56,8 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
   await speicher.ensureTenant(tenantId);
   if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
-  return { nummer: findNumber(speicher.load(), nummernId), auftrag: auftragImSpeicher(`job_${nummernId}`) };
+  const bild = await speicher.nummernbildVon(tenantId);
+  return { nummer: findNumber(bild, nummernId), auftrag: bild.provisioningJobs.find((job) => job.id === `job_${nummernId}`) };
 }
 
 const anbieter = (e164, providerNumberId, ueberschreibungen = {}) => {
@@ -133,8 +105,6 @@ function orchestrator({ fassade = speicher, bezahlt = false, provisioner, billin
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "nicht_gebraucht" }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   });
@@ -173,7 +143,7 @@ test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, de
 
   assert.deepEqual(gesehen, [[["provisioning", null]]]);
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE), [
-    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne", payment_intent_id: null },
+    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne" },
   ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
   assert.deepEqual(await auftragZeilen(MANDANT_OHNE), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
@@ -197,7 +167,7 @@ test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach activ
   assert.deepEqual(vorBestellung, [["provisioning"]]);
   assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
   assert.deepEqual(await nummerZeilen(MANDANT_BEZAHLT), [
-    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt", payment_intent_id: null },
+    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt" },
   ]);
   assert.deepEqual(belege, [nummer.id]);
 });
@@ -262,28 +232,17 @@ test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die D
   assert.deepEqual(await auftragZeilen(MANDANT_ABGLEICH), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
 
-test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt nichts und wirft nicht", async () => {
-  const unbekannt = "t_k9_unbekannt";
-  speicher.load().numbers.push({ id: "num_k9_unbekannt", tenantId: unbekannt, status: "provisioning", e164: null, country: "US" });
-
-  await speicher.nummernSichern(unbekannt);
-
-  assert.deepEqual(await abfrage("SELECT id FROM tenant WHERE id = $1", [unbekannt]), []);
-});
-
 const MANDANT_OHNE_EINTRAG = "t_k9_ohne_eintrag";
 
 test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und schreibt sie", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE_EINTRAG);
   await imMandanten(MANDANT_OHNE_EINTRAG, "DELETE FROM provisioning_job WHERE tenant_id = $1");
-  const zustand = speicher.load();
-  zustand.provisioningJobs = zustand.provisioningJobs.filter((job) => job.id !== auftrag.id);
 
   await orchestrator({ provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
   await speicher.drainFlushes().catch(() => {});
 
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
-    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag", payment_intent_id: null },
+    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag" },
   ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
   assert.deepEqual(await auftragZeilen(MANDANT_OHNE_EINTRAG), []);
 });

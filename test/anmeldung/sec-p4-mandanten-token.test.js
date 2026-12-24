@@ -7,10 +7,12 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   TENANT_TOKEN_VERDICT,
-  tenantToolToken,
+  elevenlabsOutbound,
   tenantTokenVerdict,
-} from "../../src/elevenlabs/tenant-tool-token.ts";
+} from "../../src/elevenlabs/registry.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
+import { pinCallMitZeile, pinConfig, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -37,13 +39,12 @@ const QUERY = "opening hours of the town hall in Bremen";
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
 
-const OWN_TENANT_TOKEN = tenantToolToken({
-  secret: TOOL_TOKEN,
-  tenantId: BOOTSTRAP_TENANT_ID,
+const OWN_TENANT_TOKEN = mandantenTokenFuer({
+  geheimnis: TOOL_TOKEN,
+  mandant: BOOTSTRAP_TENANT_ID,
 });
 
 const P4_ENV = Object.freeze({
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   MULTI_TENANT: "true",
@@ -83,8 +84,8 @@ function p4Seed() {
       }),
     ],
     profiles: {
-      [BOOTSTRAP_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null },
-      [FOREIGN_TENANT_ID]: { allowLookup: true, allowConsult: true, maxCallsPerHour: null },
+      [BOOTSTRAP_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null },
+      [FOREIGN_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null },
     },
   });
 }
@@ -153,8 +154,10 @@ async function logSchranke(t, srv) {
   await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("SEC-P4-1: erfundene Kennung und GEBUNDENER fremder Anruf sind in Status UND Rumpf ununterscheidbar", async () => {
-  await withP4Server({}, async ({ srv, exa }) => {
+const OHNE_SUCHSCHLUESSEL = Object.freeze({ EXA_API_KEY: "" });
+
+test("SEC-P4-1: erfundene Kennung und GEBUNDENER Anruf ohne freigegebenes Nachschlagen sind in Status UND Rumpf ununterscheidbar", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await withP4Server({ env: OHNE_SUCHSCHLUESSEL }, async ({ srv, exa }) => {
     const erfunden = await antwortVon(
       await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(INVENTED_CONVERSATION_ID)),
     );
@@ -165,6 +168,9 @@ test("SEC-P4-1: erfundene Kennung und GEBUNDENER fremder Anruf sind in Status UN
     assert.deepEqual(gebunden, erfunden);
     assert.equal(erfunden.status, HTTP_NOT_FOUND);
     assert.equal(exa.requests.length, 0, "keiner der beiden Aufrufe erreicht den Suchdienst");
+    await srv.warteBis(t, () =>
+      new RegExp(`\\[el-lookup\\] abgelehnt grund=kanal_nicht_freigegeben[^\\n]*${LOCKED_CALL_ID}`).test(srv.stdout),
+    );
   });
 });
 
@@ -288,29 +294,40 @@ const PIN_TENANT = "t";
 const PIN_ANDERER_TENANT = "t2";
 const PIN_TOKEN = "86e46dc5249308799605ff9fbb05ed0060d1832bdcbbc1080e61015e7361629a";
 
-test("SEC-P4-8: die Ableitung ist gepinnt, mandanten-trennend und fail-closed", async (ctx) => {
-  await ctx.test("Algorithmus-Pin", () => {
-    assert.equal(tenantToolToken({ secret: PIN_SECRET, tenantId: PIN_TENANT }), PIN_TOKEN);
-  });
+async function nachweisAmAnrufstart({ geheimnis, mandant }) {
+  const config = pinConfig();
+  config.voice.elevenLabsToolToken = geheimnis;
+  const { makeElevenLabsOutbound } = elevenlabsOutbound();
+  const variablen = await sendeAnrufstart({ makeElevenLabsOutbound, config, call: { ...pinCallMitZeile(), tenantId: mandant } });
+  return variablen.tenant_token;
+}
 
-  await ctx.test("verschiedene Mandanten ergeben verschiedene Werte", () => {
-    assert.notEqual(
-      tenantToolToken({ secret: PIN_SECRET, tenantId: PIN_ANDERER_TENANT }),
-      PIN_TOKEN,
-    );
-  });
-
-  await ctx.test("nicht ableitbar ergibt die EINE Leerform", () => {
-    assert.equal(tenantToolToken({ secret: "", tenantId: PIN_TENANT }), "");
-    assert.equal(tenantToolToken({ secret: PIN_SECRET, tenantId: "" }), "");
-    assert.equal(tenantToolToken({ secret: PIN_SECRET, tenantId: null }), "");
-  });
-
-  await ctx.test("das Urteil ist fail-closed: ohne ableitbaren Sollwert nie PASSEND", () => {
+test("SEC-P4-8: der Mandanten-Nachweis ist gepinnt, mandanten-trennend und fail-closed", async (ctx) => {
+  await ctx.test("der ausgehende Anruf bekommt den gepinnten Nachweis seines Mandanten mit", async () => {
+    assert.equal(await nachweisAmAnrufstart({ geheimnis: PIN_SECRET, mandant: PIN_TENANT }), PIN_TOKEN);
     assert.equal(
-      tenantTokenVerdict({ secret: "", tenantId: PIN_TENANT, presented: PIN_TOKEN }),
-      TENANT_TOKEN_VERDICT.FREMD,
+      await nachweisAmAnrufstart({ geheimnis: PIN_SECRET, mandant: PIN_ANDERER_TENANT }),
+      mandantenTokenFuer({ geheimnis: PIN_SECRET, mandant: PIN_ANDERER_TENANT }),
     );
+  });
+
+  await ctx.test("ohne Werkzeug-Geheimnis bekommt der ausgehende Anruf einen leeren Nachweis", async () => {
+    for (const geheimnis of ["", undefined]) assert.equal(await nachweisAmAnrufstart({ geheimnis, mandant: PIN_TENANT }), "");
+  });
+
+  await ctx.test("ohne Geheimnis oder Mandant passt auch der Wert nicht, den ein Angreifer dafuer selbst ausrechnet", () => {
+    const faelle = [
+      { secret: "", tenantId: PIN_TENANT },
+      { secret: PIN_SECRET, tenantId: "" },
+      { secret: PIN_SECRET, tenantId: null },
+    ];
+    for (const { secret, tenantId } of faelle) {
+      const presented = mandantenTokenFuer({ geheimnis: secret, mandant: tenantId });
+      assert.equal(tenantTokenVerdict({ secret, tenantId, presented }), TENANT_TOKEN_VERDICT.FREMD, JSON.stringify({ secret, tenantId }));
+    }
+  });
+
+  await ctx.test("ohne vorgelegten Wert lautet das Urteil fehlt, auch ohne Mandant", () => {
     assert.equal(
       tenantTokenVerdict({ secret: PIN_SECRET, tenantId: "", presented: "" }),
       TENANT_TOKEN_VERDICT.FEHLT,

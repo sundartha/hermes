@@ -1,17 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/eingang.ts";
-import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
+import { neueCheckoutSitzung, stripeBilling } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { nummerZumKaufen } from "../nummern/kauf-hilfen.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
-import {
-  registerTenant,
-  setTenantStripe,
-} from "../../src/store/state-ops.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { mitStripeKundeFallsLeer } from "../helpers/abo-gelesen-attrappe.js";
@@ -109,7 +104,7 @@ async function abgleichMitKarte({ stripeOnFile, retrieve }) {
       },
     },
   });
-  return { calls, gebunden: store.tenantStripe("t_r") };
+  return { calls, gebunden: (await store.aboGelesen("t_r")).stripe };
 }
 
 test("GP-P2: Abgleich-Bindung schlaegt den Typ genau einmal nach und schreibt ihn mit", async () => {
@@ -146,10 +141,14 @@ test("GP-P2: Mandant MIT Karte -> weder Nachschlag noch Schreibung (der Aufruf h
 test("GP-P2: der Stale-Customer-Heal loescht auch den Typ (sonst bescheinigt er der naechsten Methode Eignung)", async () => {
   const store = fakeStore({ paymentMethodId: "pm_stale", paymentMethodType: "card" });
   store.state.stripe.customerId = "cus_stale";
-  await startCheckoutWithStaleCustomerHeal(
+  await neueCheckoutSitzung(
     {
       store,
-      billing: { createCustomer: async () => ({ customerId: "cus_fresh" }) },
+      billing: {
+        createCustomer: async () => ({ customerId: "cus_fresh" }),
+        listOpenCheckoutSessions: async () => [],
+        expireCheckoutSession: async () => assert.fail("ohne offene Sitzung wird nichts ungueltig gemacht"),
+      },
       tenant: TENANT,
       retryDelayMs: 0,
     },
@@ -162,16 +161,14 @@ test("GP-P2: der Stale-Customer-Heal loescht auch den Typ (sonst bescheinigt er 
   assert.equal(store.state.stripe.paymentMethodType, null);
 });
 
-test("GP-P2: der Typ ueberlebt Flush und frische Hydrierung (Schema + flushTenants + rowToTenant)", async () => {
+test("GP-P2: der Typ ueberlebt einen Neustart des Speichers", async () => {
   const { store, db } = await makePgTestStore();
-  const zustand = store.load();
-  registerTenant(zustand, TENANT);
-  setTenantStripe(zustand, TENANT, {
+  await store.bootstrapTenant("+493055500978", TENANT);
+  await store.setTenantStripe(TENANT, {
     customerId: "cus_rt",
     paymentMethodId: "pm_rt",
     paymentMethodType: "card",
   });
-  await store.save();
 
   const runner = {
     withClient: (fn) =>
@@ -179,7 +176,7 @@ test("GP-P2: der Typ ueberlebt Flush und frische Hydrierung (Schema + flushTenan
   };
   const frisch = makePgStore(runner);
   await frisch.init();
-  assert.deepEqual(frisch.tenantStripe(TENANT), {
+  assert.deepEqual((await frisch.aboGelesen(TENANT)).stripe, {
     customerId: "cus_rt",
     paymentMethodId: "pm_rt",
     paymentMethodType: "card",

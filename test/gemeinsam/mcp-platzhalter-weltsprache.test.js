@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.WORLD_DEFAULT_LANGUAGE_ENABLED = "true";
-const { pickTranscript } = await import("../../src/mcp-tools.js");
+const { pickTranscript } = await import("../../src/mcp/mcp-tools.js");
 
 test("WSP-17 (Rueckfall-Platzhalter) - auch mit englischer Weltsprache liefert ein wartendes Ergebnis keinen Platzhaltertext, sondern result_pending", () => {
   const fertig = { status: "completed", summary: null, failureReason: null };

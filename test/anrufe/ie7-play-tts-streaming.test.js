@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
-import { say } from "../../src/telephony/directives.ts";
+import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import {
   FAKE_FIRST_CHUNK,
@@ -12,7 +11,10 @@ import {
 import {
   turnBudgetMs,
   turnBudgetOverrun,
-} from "../../src/anrufe/turn-budget.ts";
+} from "../../src/begriffe/turn-budget.ts";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth } = await ladeSprachdienste();
 
 const PUBLIC_URL = "https://agent.test";
 const TOKEN = "ie7-token";
@@ -50,8 +52,8 @@ function zaehlenderStore() {
   const calls = [];
   return {
     calls,
-    recordTtsCharacters(chars, nowIso) {
-      calls.push({ chars, nowIso });
+    recordTtsCharacters(chars) {
+      calls.push({ chars });
       return null;
     },
   };
@@ -64,7 +66,6 @@ async function laufMitGehaltenemStrom({ store, chunks }) {
     config: fakeConfig(),
     ttsStore,
     store,
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
   });
   const { fetchImpl } = recordingStreamFetch({ restGate: restGate.promise, chunks });
   const originalFetch = globalThis.fetch;
@@ -106,7 +107,6 @@ test("Kein erstes Paket -> gar kein <Play>: Direktiven unveraendert, kein put", 
     config: fakeConfig(),
     ttsStore,
     store: zaehlenderStore(),
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
   });
   const directives = [say(SPOKEN_TEXT)];
   const { fetchImpl } = recordingStreamFetch({ chunks: [] });

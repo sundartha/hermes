@@ -22,6 +22,11 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_BLOCKED = 599;
 const OK_CLASS = "billing-msg--ok";
 const ERR_CLASS = "billing-msg--err";
+const DEFAULT_OPTIONS = Object.freeze({ lang: LANG, width: 1024, extraState: {} });
+const WORDING_ATTRIBUTES = ["aria-label", "placeholder", "title", "alt"];
+const CARD_CONTROLS = ".card button, .card a, .card input";
+const FOCUS_END = /:focus(-visible)?$/;
+const TEXT_NODE = 3;
 const HIDDEN_VISIBILITY = new Set(["hidden", "collapse"]);
 
 const TENANT_STATE = Object.freeze({
@@ -38,7 +43,7 @@ function jsonResponse(window, status, body) {
   });
 }
 
-function interceptor(requests, scriptsRan) {
+function interceptor(requests, scriptsRan, extraState) {
   return {
     async beforeAsyncRequest({ request, window }) {
       const url = new URL(request.url);
@@ -46,7 +51,7 @@ function interceptor(requests, scriptsRan) {
       if (url.origin !== ORIGIN) return jsonResponse(window, HTTP_BLOCKED, { error: "extern" });
       if (url.pathname === STATE_PATH) {
         await scriptsRan;
-        return jsonResponse(window, HTTP_OK, TENANT_STATE);
+        return jsonResponse(window, HTTP_OK, { ...TENANT_STATE, ...extraState });
       }
       if (!url.pathname.startsWith(ASSET_PREFIX)) return jsonResponse(window, HTTP_NOT_FOUND, { error: "not_found" });
       return undefined;
@@ -122,6 +127,38 @@ function lookOf(window, element) {
   };
 }
 
+function drawsMark({ style }) {
+  return [style?.outline, style?.boxShadow].some((mark) => mark && mark !== "none");
+}
+
+function focusMarkSelectors(document) {
+  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  const marking = rules.filter(drawsMark);
+  const selectors = marking.flatMap((rule) => rule.selectorText.split(",")).map((selector) => selector.trim());
+  const onFocus = selectors.filter((selector) => FOCUS_END.test(selector));
+  return onFocus.map((selector) => selector.replace(FOCUS_END, ""));
+}
+
+function nameOf(element) {
+  return element.id || element.className || element.tagName.toLowerCase();
+}
+
+function controlsOf(window) {
+  const focusSelectors = focusMarkSelectors(window.document);
+  return [...window.document.querySelectorAll(CARD_CONTROLS)].map((element) => ({
+    name: nameOf(element),
+    minHeight: window.getComputedStyle(element).minHeight,
+    focusMarked: focusSelectors.some((selector) => element.matches(selector)),
+  }));
+}
+
+function cardTextsOf(window) {
+  const hasOwnText = (element) => [...element.childNodes].some((node) => node.nodeType === TEXT_NODE && node.data.trim());
+  const elements = [...window.document.querySelectorAll(".card *")];
+  const withText = elements.filter((element) => element.matches("input") || hasOwnText(element));
+  return withText.map((element) => ({ name: nameOf(element), look: lookOf(window, element) }));
+}
+
 async function settle(window, ready) {
   const end = Date.now() + DEADLINE_MS;
   for (;;) {
@@ -133,7 +170,31 @@ async function settle(window, ready) {
   await window.happyDOM.waitUntilComplete();
 }
 
-async function openShell(dir, target) {
+function oneLine(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function menuOf(window) {
+  return [...window.document.querySelectorAll(".dash-nav a")].map((link) => {
+    const section = window.document.querySelector(link.getAttribute("href"));
+    return {
+      text: oneLine([...link.children].map((part) => part.textContent).join(" ")),
+      href: link.getAttribute("href"),
+      sectionShown: section !== null && isShown(window, section),
+    };
+  });
+}
+
+function wordingOf(document) {
+  const body = document.body.cloneNode(true);
+  for (const code of body.querySelectorAll("script, style")) code.remove();
+  const elements = [...body.querySelectorAll("*")];
+  const labels = elements.flatMap((element) => WORDING_ATTRIBUTES.map((name) => element.getAttribute(name) ?? ""));
+  return oneLine([body.textContent, ...labels].join(" "));
+}
+
+async function openShell(dir, target, options) {
+  const { lang, width, extraState } = { ...DEFAULT_OPTIONS, ...options };
   const requests = [];
   let releaseState;
   const scriptsRan = new Promise((resolve) => {
@@ -141,6 +202,7 @@ async function openShell(dir, target) {
   });
   const window = new Window({
     url: `${ORIGIN}${target}`,
+    width,
     settings: {
       enableJavaScriptEvaluation: true,
       suppressInsecureJavaScriptEnvironmentWarning: true,
@@ -150,7 +212,7 @@ async function openShell(dir, target) {
         disableChildPageNavigation: true,
       },
       fetch: {
-        interceptor: interceptor(requests, scriptsRan),
+        interceptor: interceptor(requests, scriptsRan, extraState),
         virtualServers: [{ url: `${ORIGIN}/`, directory: dir }],
       },
     },
@@ -163,7 +225,7 @@ async function openShell(dir, target) {
     }
     return errors.length > 0;
   };
-  window.localStorage.setItem(LANG_KEY, LANG);
+  window.localStorage.setItem(LANG_KEY, lang);
   try {
     window.document.write(readFileSync(join(dir, SHELL_HTML), "utf8"));
     const document = window.document;
@@ -182,6 +244,11 @@ async function openShell(dir, target) {
       cardShown: card() ? isShown(window, card()) : false,
       cardStatus: document.getElementById("billing-card-status")?.textContent ?? null,
       search: window.location.search,
+      menu: menuOf(window),
+      menuColumns: window.getComputedStyle(document.querySelector(".dash-nav")).gridTemplateColumns,
+      wording: wordingOf(document),
+      controls: controlsOf(window),
+      cardTexts: cardTextsOf(window),
       errors,
       external: requests.filter((href) => new URL(href).origin !== ORIGIN),
     };
@@ -191,6 +258,6 @@ async function openShell(dir, target) {
 }
 
 if (import.meta.url === pathToFileURL(argv[1]).href) {
-  const [dir, target] = argv.slice(FIRST_ARGUMENT);
-  stdout.write(JSON.stringify(await openShell(dir, target)));
+  const [dir, target, options = "{}"] = argv.slice(FIRST_ARGUMENT);
+  stdout.write(JSON.stringify(await openShell(dir, target, JSON.parse(options))));
 }

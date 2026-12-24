@@ -3,8 +3,6 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import {
-  recordProvisioningJob,
-  markProvisioningJob,
   findNumber,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
@@ -117,8 +115,6 @@ function makeOrchestrator(
     handleProvisionJob: kaufen,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close, hold: [], redrive }),
     findNumber,
   });
@@ -351,7 +347,7 @@ test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und
   const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
 
   orchestrator.reconcileOrphanedProvisioning();
-  await warteBis(t, { quellen: [aenderungen] }, () => findNumber(store.load(), "num1")?.status === NUMBER_STATUS.ACTIVE);
+  await warteBis(t, { quellen: [aenderungen] }, async () => findNumber(await store.nummernbildVon("t1"), "num1")?.status === NUMBER_STATUS.ACTIVE);
   await orchestrator.runProvisioningDrainExclusive();
   await store.drainFlushes();
 
@@ -440,8 +436,6 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
     handleProvisionJob: kaufeUndMelde,
     resolveProvisionRetry,
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });

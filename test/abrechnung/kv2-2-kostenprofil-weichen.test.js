@@ -105,7 +105,7 @@ test("KV2-2-c7: der Inbound-Zweig liefert ein Profil aus der Registry", async ()
 });
 
 function seedCallState() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = ops.createCall(state, {
     direction: "outbound",
     from: "+49",

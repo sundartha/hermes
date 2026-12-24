@@ -145,7 +145,7 @@ async function platziereOhneZustand({ a, sql }) {
   return callId;
 }
 
-test("Ohne Zustandszeile beendet ein unbekanntes, kennungsloses oder fremdes Ereignis den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ohne Zustandszeile beendet ein unbekanntes, kennungsloses oder fremdes Ereignis oder die Meldung angelegt den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
     const { b, sql, signer, aufrufe, sobald } = lauf;
@@ -155,7 +155,8 @@ test("Ohne Zustandszeile beendet ein unbekanntes, kennungsloses oder fremdes Ere
       await sobald(() => verarbeitet(b, callId, name) === mal);
       assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }], art);
     };
-    await pruefe({ art: "call.initiated", payload: { call_control_id: CALLEE_BEIN }, name: null, mal: 1 });
+    await pruefe({ art: "call.cost", payload: { call_control_id: CALLEE_BEIN }, name: null, mal: 1 });
+    await pruefe({ art: "call.initiated", payload: { call_control_id: CALLEE_BEIN }, name: "angelegt", mal: 1 });
     await pruefe({ art: "call.answered", payload: { call_control_id: "cc_fremd" }, name: "abgehoben", mal: 1 });
     await sql("UPDATE call SET call_control_id = NULL, el_call_control_id = NULL WHERE id = $1", [callId]);
     await pruefe({ art: "call.answered", payload: {}, name: "abgehoben", mal: 2 });

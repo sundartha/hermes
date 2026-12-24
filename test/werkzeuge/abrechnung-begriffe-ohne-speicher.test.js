@@ -56,17 +56,16 @@ const NUTZT_MASTER = {
   posteingang: [],
   abrechnung: [],
   nummern: ["abrechnung", "elevenlabs"],
-  anmeldung: ["telefonie", "elevenlabs"],
-  selbstbedienung: ["abrechnung", "anmeldung"],
+  kundenkonto: ["abrechnung"],
   anrufe: ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
   telefonie: [],
   elevenlabs: ["anrufe", "abrechnung"],
 };
 const BEGRIFFE_MASTER = {
-  quellen: ["src/begriffe/", "src/telephony/stt-profile.ts"],
+  quellen: ["src/begriffe/"],
   eingaenge: "alle",
   nutzt: [],
-  fachlogik: ["^src/begriffe/", "^src/telephony/stt-profile\\.[jt]s$"],
+  fachlogik: ["^src/begriffe/"],
 };
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
 

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -81,7 +81,10 @@ async function setup() {
     audit,
     cookieB: cookieFor(sessionId),
     cookieSuspended: cookieFor(suspSessionId),
-    recordOf: (tenantId) => store.load().tenants.find((x) => x.id === tenantId),
+    recordOf: async (tenantId) => {
+      const { privateNumber } = await store.kunde(tenantId);
+      return privateNumber == null ? {} : { privateNumber };
+    },
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -96,7 +99,7 @@ test("(a) gueltige Nummer -> 200, normalisierte E.164 am Record, NICHT in settin
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), { ok: true, hasPrivateNumber: true });
     assert.equal(
-      s.recordOf(TENANT_B).privateNumber,
+      (await s.recordOf(TENANT_B)).privateNumber,
       "+491701234567",
       "normalisiert am Record (M3)",
     );
@@ -113,7 +116,7 @@ test("(b) ungueltiges Format -> 400, alter Wert bleibt (fail-closed, H2)", async
     await setNumber(s, { privateNumber: "+491701234567" });
     const res = await setNumber(s, { privateNumber: "abc" });
     assert.equal(res.status, 400);
-    assert.equal(s.recordOf(TENANT_B).privateNumber, "+491701234567", "alter Wert unveraendert");
+    assert.equal((await s.recordOf(TENANT_B)).privateNumber, "+491701234567", "alter Wert unveraendert");
   } finally {
     await s.close();
   }
@@ -125,7 +128,7 @@ test("(c) gesperrter Laendercode (+1) -> 400 (Toll-Fraud-Gate, H1)", async () =>
     const res = await setNumber(s, { privateNumber: "+12025550123" });
     assert.equal(res.status, 400);
     assert.equal(
-      s.recordOf(TENANT_B).privateNumber ?? null,
+      (await s.recordOf(TENANT_B)).privateNumber ?? null,
       null,
       "kein gesperrtes Land gespeichert",
     );
@@ -141,7 +144,7 @@ test("(d) leer '' -> loescht das Feld (impliziter Opt-Out)", async () => {
     const res = await setNumber(s, { privateNumber: "" });
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), { ok: true, hasPrivateNumber: false });
-    assert.equal("privateNumber" in s.recordOf(TENANT_B), false, "Feld entfernt");
+    assert.equal("privateNumber" in (await s.recordOf(TENANT_B)), false, "Feld entfernt");
   } finally {
     await s.close();
   }
@@ -153,7 +156,7 @@ test("(e) fehlender Body / null -> 200, kein Feld (kein Muell at rest)", async (
     const res = await setNumber(s, {});
     assert.equal(res.status, 200);
     assert.equal(JSON.parse(res.body).hasPrivateNumber, false);
-    assert.equal("privateNumber" in s.recordOf(TENANT_B), false);
+    assert.equal("privateNumber" in (await s.recordOf(TENANT_B)), false);
   } finally {
     await s.close();
   }
@@ -166,7 +169,7 @@ test("(f) kein Session-Cookie -> 401, kein Write", async () => {
       body: { privateNumber: "+491701234567" },
     });
     assert.equal(res.status, 401);
-    assert.equal(s.recordOf(TENANT_B).privateNumber ?? null, null, "kein Write ohne Session");
+    assert.equal((await s.recordOf(TENANT_B)).privateNumber ?? null, null, "kein Write ohne Session");
   } finally {
     await s.close();
   }
@@ -178,9 +181,9 @@ test("(g) suspendierter Tenant -> 403, kein Write", async () => {
     const res = await setNumber(s, { privateNumber: "+491701234567" }, s.cookieSuspended);
     assert.equal(res.status, 403);
     assert.equal(
-      s.recordOf(TENANT_SUSPENDED) ?? null,
+      (await s.recordOf(TENANT_SUSPENDED)).privateNumber ?? null,
       null,
-      "suspendierter Tenant nicht im Mirror -> kein Write",
+      "suspendierter Tenant -> keine Nummer geschrieben",
     );
   } finally {
     await s.close();
@@ -220,7 +223,7 @@ test("(i) Body als Array oder privateNumber als Zahl/Array/Objekt -> Array wie l
       assert.equal(res.status, 400);
       assert.deepEqual(JSON.parse(res.body), { error: "invalid_private_number" });
     }
-    assert.equal("privateNumber" in s.recordOf(TENANT_B), false);
+    assert.equal("privateNumber" in (await s.recordOf(TENANT_B)), false);
   } finally {
     await s.close();
   }

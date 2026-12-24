@@ -68,9 +68,9 @@ function agentPlaceholderNames(datei) {
   ];
 }
 
-export function templatePlaceholderNames() {
+export function templatePlaceholderNames(dateien = AGENT_DATEIEN) {
   return new Set([
-    ...AGENT_DATEIEN.flatMap(agentPlaceholderNames),
+    ...dateien.flatMap(agentPlaceholderNames),
     ...WERKZEUG_NAMEN.flatMap((name) => [...toolVariableNamesIn(ladeWerkzeug(name))]),
   ]);
 }

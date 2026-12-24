@@ -10,7 +10,7 @@ const NUMMER = "num_vergabe";
 const SETZEN = "UPDATE tenant SET number_provision_skip_reason = $2 WHERE id = $1";
 const LESEN = "SELECT number_provision_skip_reason AS grund FROM tenant WHERE id = $1";
 
-const neueNummer = () => ({ id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" });
+const neueNummer = () => ({ id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US" });
 const vergibt = (zustand) => {
   const number = neueNummer();
   zustand.numbers.push(number);
@@ -18,13 +18,13 @@ const vergibt = (zustand) => {
 };
 const ablehnung = (grund) => () => ({ ok: false, fehler: grund });
 
-async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provisioningEnabled = false, maxNumbers = 5 } = {}) {
+async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = false, maxNumbers = 5 } = {}) {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await db.query(SETZEN, [MANDANT, inDatenbank]);
   const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active", numberProvisionSkipReason: imSpeicher });
-  const spur = { zustand, audit: [], eingereiht: [] };
+  zustand.tenants.push({ id: MANDANT, status: "active" });
+  const spur = { audit: [], eingereiht: [] };
   const orchestrator = makeProvisioningOrchestrator({
     store,
     config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: false, provisioningEnabled, maxNumbers, maxNumbersPerTenant: 1 }),
@@ -35,13 +35,12 @@ async function ausloesen(vergabe, { imSpeicher = null, inDatenbank = null, provi
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: vergabe,
     audit: (aktion, _kennung, detail) => spur.audit.push([aktion, detail]),
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: () => null,
   });
   spur.ergebnis = await orchestrator.triggerTenantProvisioning(MANDANT);
   await store.drainFlushes();
+  spur.nummern = (await store.nummernbildVon(MANDANT)).numbers;
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   const { rows } = await db.query(LESEN, [MANDANT]);
   spur.vermerk = rows[0].grund;
@@ -57,11 +56,11 @@ test("Ist die Plattformgrenze erreicht, nennt die Antwort den Grund und der Verm
 });
 
 test("Lehnt die Vergabe einen Mandanten ohne Abo ab, wird nichts gespeichert und nichts gekauft", async () => {
-  const spur = await ausloesen(ablehnung("tenant_inactive"), { imSpeicher: "tenant_inactive", inDatenbank: null });
+  const spur = await ausloesen(ablehnung("tenant_inactive"));
 
   assert.deepEqual(spur.ergebnis, { ok: false, fehler: "tenant_inactive" });
   assert.equal(spur.vermerk, null);
-  assert.deepEqual(spur.zustand.numbers, []);
+  assert.deepEqual(spur.nummern, []);
   assert.deepEqual(spur.eingereiht, []);
 });
 
@@ -83,9 +82,9 @@ test("Ein haengender Auftrag wird mit seiner Nummer erneut eingereiht", async ()
 });
 
 test("Eine neue Anfrage ohne Kauffreigabe speichert den geraeumten Vermerk und wird als Probelauf gemeldet", async () => {
-  const spur = await ausloesen(vergibt, { imSpeicher: null, inDatenbank: "global_cap" });
+  const spur = await ausloesen(vergibt, { inDatenbank: "global_cap" });
 
   assert.deepEqual(spur.ergebnis, { ok: true, wert: { reason: "dry_run", numberId: NUMMER } });
   assert.equal(spur.vermerk, null);
-  assert.deepEqual(spur.zustand.numbers.map((nummer) => nummer.id), [NUMMER]);
+  assert.deepEqual(spur.nummern.map((nummer) => nummer.id), [NUMMER]);
 });

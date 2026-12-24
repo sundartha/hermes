@@ -20,6 +20,7 @@ const STARTER_PREIS = "price_starter_tausch_wege";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 async function mandantMitDeutscherNummer() {
@@ -27,19 +28,8 @@ async function mandantMitDeutscherNummer() {
   store.save();
   await store.drainFlushes();
   await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
-  store.load().numbers.push({
-    id: "num_tausch_wege",
-    tenantId: TENANT,
-    e164: ALTE_NUMMER,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_alt_wege",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
-  store.save();
-  await store.drainFlushes();
+  const nummer = { id: "num_tausch_wege", tenantId: TENANT, e164: ALTE_NUMMER, provider: "telnyx", status: "active", providerNumberId: "pnum_alt_wege", country: "DE" };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   Object.assign(config.provisioning, {
     provisioningEnabled: true,
     maxNumbers: NUMMERN_OBERGRENZE,
@@ -111,8 +101,8 @@ async function zahlungSenden() {
   );
 }
 
-function nummernDesMandanten() {
-  return store.load().numbers.filter((nummer) => nummer.tenantId === TENANT);
+async function nummernDesMandanten() {
+  return (await store.nummernbildVon(TENANT)).numbers;
 }
 
 async function pruefeAlleWegeGesperrt() {
@@ -129,7 +119,7 @@ test("Kriterium 12: Mandant mit +49-Nummer bleibt fuer Onboarding, Wiederholung 
   await mandantMitDeutscherNummer();
 
   await pruefeAlleWegeGesperrt();
-  assert.equal(nummernDesMandanten().length, 1, "die normalen Wege legen keine zweite Nummer an");
+  assert.equal((await nummernDesMandanten()).length, 1, "die normalen Wege legen keine zweite Nummer an");
 
   const anbieter = {
     searchNumbers: async () => [{ e164: ERSATZ_NUMMER }],
@@ -145,7 +135,7 @@ test("Kriterium 12: Mandant mit +49-Nummer bleibt fuer Onboarding, Wiederholung 
     logger: { log() {}, warn() {}, error() {} },
   });
 
-  assert.equal(nummernDesMandanten().filter((nummer) => nummer.status === "active").length, 2);
+  assert.equal((await nummernDesMandanten()).filter((nummer) => nummer.status === "active").length, 2);
   await pruefeAlleWegeGesperrt();
-  assert.equal(nummernDesMandanten().length, 2, "auch nach dem Tausch entsteht ueber die Wege keine weitere Nummer");
+  assert.equal((await nummernDesMandanten()).length, 2, "auch nach dem Tausch entsteht ueber die Wege keine weitere Nummer");
 });

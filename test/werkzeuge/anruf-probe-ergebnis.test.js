@@ -94,7 +94,6 @@ function attrappe(ergebnisse) {
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -130,14 +129,15 @@ for (const [name, ergebnisse, erwartet] of ANRUFER_FAELLE) {
   });
 }
 
-test("Anrufer Ergebnis: Abfrage im Takt von 2 s, höchstens 60 s lang", async () => {
+test("Anrufer Ergebnis: Abfrage im Takt von 2 s, höchstens 90 s lang, danach fehlt das Ergebnis", async () => {
   const { anrufer, aufrufe } = attrappe(["fehler"]);
   await anrufer.anrufen({ ziel: ZIEL });
-  await anrufer.ergebnisVorgetragen();
+  const vorgetragen = await anrufer.ergebnisVorgetragen();
+  assert.ok(urteilen({ ergebnisVorgetragen: vorgetragen }).gerissen.includes("ergebnis_fehlt"));
   const zeiten = aufrufe.filter((x) => x.name === "get_call_result").map((x) => (x.zeit - JETZT) / 1000);
   assert.deepEqual(zeiten.slice(0, 3), [0, 2, 4]);
-  assert.equal(zeiten.at(-1), 60);
-  assert.equal(zeiten.length, 31);
+  assert.equal(zeiten.at(-1), 90);
+  assert.equal(zeiten.length, 46);
   assert.equal(aufrufe.find((x) => x.name === "get_call_result").argumente.call_id, "c1");
 });
 

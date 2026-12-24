@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import pg from "pg";
 import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { neuePglite } from "../pglite-helfer.js";
-import { assertNoBypassRls, createPortalRunner } from "../../src/portal-pool.js";
+import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { portalPoolOptionen } from "../../src/utils/pg-pool.ts";
 import { config } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";
@@ -12,47 +12,34 @@ import { makeConfigOverrides } from "../helpers.js";
 const PORTAL_PLATZHALTER_ADRESSE = "postgres://portal-attrappe.invalid/hermes";
 const { withConfig } = makeConfigOverrides(config);
 
-function stubClient(rows) {
-  return { query: async () => ({ rows }) };
+function poolMitAbfrage(query) {
+  return { connect: async () => ({ query, release: () => {} }), end: async () => {} };
 }
 
-test("assertNoBypassRls: Superuser -> Error mit [F5] + Superuser", async () => {
-  const client = stubClient([{ is_su: "on", rolbypassrls: false }]);
-  await assert.rejects(
-    () => assertNoBypassRls(client),
-    (e) => {
-      assert.match(e.message, /\[F5\]/);
-      assert.match(e.message, /superuser/i);
-      return true;
-    },
-  );
-});
+const poolMitRolle = (rows) => poolMitAbfrage(async () => ({ rows }));
 
-test("assertNoBypassRls: BYPASSRLS -> Error mit [F5] + bypassrls", async () => {
-  const client = stubClient([{ is_su: "off", rolbypassrls: true }]);
-  await assert.rejects(
-    () => assertNoBypassRls(client),
-    (e) => {
-      assert.match(e.message, /\[F5\]/);
-      assert.match(e.message, /bypassrls/i);
-      return true;
-    },
-  );
-});
+const ABGELEHNTE_ROLLEN = [
+  { fall: "Superuser", rows: [{ is_su: "on", rolbypassrls: false }], grund: /superuser/i },
+  { fall: "Rolle mit BYPASSRLS", rows: [{ is_su: "off", rolbypassrls: true }], grund: /bypassrls/i },
+  { fall: "Superuser mit BYPASSRLS", rows: [{ is_su: "on", rolbypassrls: true }], grund: /superuser/i },
+  { fall: "nicht auffindbare Rolle", rows: [], grund: /pg_roles/ },
+];
 
-test("assertNoBypassRls: non-superuser + NOBYPASSRLS -> kein Fehler", async () => {
-  const client = stubClient([{ is_su: "off", rolbypassrls: false }]);
-  await assert.doesNotReject(() => assertNoBypassRls(client));
-});
+for (const { fall, rows, grund } of ABGELEHNTE_ROLLEN) {
+  test(`Portal-Pool: ${fall} -> der Start wird mit [F5] abgelehnt, sonst saehe ein Kunde fremde Daten`, async () => {
+    await assert.rejects(
+      () => createPortalRunner({ pool: poolMitRolle(rows) }),
+      (fehler) => {
+        assert.match(fehler.message, /\[F5\]/);
+        assert.match(fehler.message, grund);
+        return true;
+      },
+    );
+  });
+}
 
-test("assertNoBypassRls: Superuser + BYPASSRLS -> Superuser-Fehler zuerst", async () => {
-  const client = stubClient([{ is_su: "on", rolbypassrls: true }]);
-  await assert.rejects(() => assertNoBypassRls(client), /superuser/i);
-});
-
-test("assertNoBypassRls: leeres rows -> Error (fail-closed)", async () => {
-  const client = stubClient([]);
-  await assert.rejects(() => assertNoBypassRls(client));
+test("Portal-Pool: Rolle ohne Superuser und ohne BYPASSRLS -> kein Fehler", async () => {
+  await assert.doesNotReject(() => createPortalRunner({ pool: poolMitRolle([{ is_su: "off", rolbypassrls: false }]) }));
 });
 
 test("T-P0-04: createPortalRunner connect-Fehler -> pool.end + throw (kein Pool-Leak)", async () => {
@@ -159,13 +146,12 @@ test("B8-Portal: der Pool der Anmeldung loggt verlorene Leerlauf-Verbindungen st
   assert.deepEqual(zeilen, ["[pool:portal] Verbindung im Leerlauf verloren: terminating connection"]);
 });
 
-test("assertNoBypassRls: PGlite NOLOGIN NOBYPASSRLS app_user -> kein Fehler", async () => {
+test("Portal-Pool: echte Datenbankrolle app_user mit NOBYPASSRLS -> kein Fehler", async () => {
   const db = await neuePglite();
   await db.exec(`CREATE ROLE app_user NOLOGIN NOBYPASSRLS;`);
   await db.query(`SET ROLE app_user`);
   try {
-    const client = { query: (t, p) => db.query(t, p) };
-    await assert.doesNotReject(() => assertNoBypassRls(client));
+    await assert.doesNotReject(() => createPortalRunner({ pool: poolMitAbfrage((t, p) => db.query(t, p)) }));
   } finally {
     await db.query(`RESET ROLE`);
   }

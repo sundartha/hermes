@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makePgTestStore, legeMandantAn } = await import("../pg-helpers.js");
+const { makePgStoreMitSperre } = await import("../pg-helpers.js");
+const { nummerAendern, speicherMitNummern } = await import("../helpers/nummern-in-datenbank.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 const TENANT = "t_tausch_manuell";
@@ -42,47 +43,47 @@ async function lauf(store, telnyx) {
   return zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")).map((zeile) => zeile.match(LOGZEILE)[1]);
 }
 
-async function nachErstemFehlschlag() {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: TENANT, status: "active" });
-  await legeMandantAn(store, TENANT);
-  state.numbers.push({
-    id: ALT,
-    tenantId: TENANT,
-    e164: "+4915799990088",
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_alt",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
-  const telnyx = anbieter();
-  await lauf(store, telnyx);
-  const ersatz = state.numbers.find((nummer) => nummer.id !== ALT);
-  return { store, state, telnyx, ersatz };
+const ALTE_NUMMER = {
+  id: ALT,
+  tenantId: TENANT,
+  e164: "+4915799990088",
+  provider: "telnyx",
+  status: "active",
+  providerNumberId: "pnum_alt",
+  country: "DE",
+};
+const ERSATZ_LESEN = "SELECT id, status FROM number WHERE tenant_id = $1 AND id <> $2";
+
+async function mitAlterNummer() {
+  const { store, db, runner } = await speicherMitNummern({ nummern: [ALTE_NUMMER] });
+  async function ersatz() {
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [TENANT]);
+    const [zeile] = (await db.query(ERSATZ_LESEN, [TENANT, ALT])).rows;
+    return zeile ? { ...zeile } : null;
+  }
+  async function ersatzSetzen(status) {
+    await nummerAendern(db, { id: (await ersatz()).id, tenantId: TENANT, status });
+    await store.init();
+  }
+  return { store, runner, ersatz, ersatzSetzen };
 }
 
-test("Ersatznummer ist im Zustand released -> manuell, kein neuer Kauf, bleibt released", async () => {
-  const { store, telnyx, ersatz } = await nachErstemFehlschlag();
-  ersatz.status = "released";
+async function nachErstemFehlschlag() {
+  const bestand = await mitAlterNummer();
+  const telnyx = anbieter();
+  await lauf(bestand.store, telnyx);
+  return { ...bestand, telnyx };
+}
+
+test("Ersatznummer ist in der Datenbank released -> manuell, kein neuer Kauf, bleibt released", async () => {
+  const { store, telnyx, ersatz, ersatzSetzen } = await nachErstemFehlschlag();
+  await ersatzSetzen("released");
 
   const ergebnisse = await lauf(store, telnyx);
 
   assert.deepEqual(ergebnisse, ["manuell"]);
   assert.equal(telnyx.spur.bestellungen, 1);
-  assert.equal(ersatz.status, "released");
-});
-
-test("Spur ohne Ersatznummer im Bestand -> manuell statt Absturz", async () => {
-  const { speicherBereiche } = await import("../../src/store.js");
-  const { store, state, ersatz } = await nachErstemFehlschlag();
-  state.numbers.splice(state.numbers.indexOf(ersatz), 1);
-
-  const anspruch = await speicherBereiche(store).nummern.ersatzNummerAnfordern({ oldNumberId: ALT, maxNumbers: 50 });
-
-  assert.deepEqual(anspruch, { ok: false, fehler: "manuell" });
+  assert.equal((await ersatz()).status, "released");
 });
 
 test("Ersatznummer provisioning und nicht released -> wird erneut gekauft", async () => {
@@ -114,21 +115,7 @@ async function protokollierterLauf({ store, telnyx, sipRegistrar, config = konfi
 }
 
 test("Scheitert der Kauf, steht der Grund des Anbieters im Fehlerprotokoll und die Kandidatenzahl im Bestandsprotokoll", async () => {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: TENANT, status: "active" });
-  await legeMandantAn(store, TENANT);
-  state.numbers.push({
-    id: ALT,
-    tenantId: TENANT,
-    e164: "+4915799990088",
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_alt",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
+  const { store } = await mitAlterNummer();
 
   const { log, fehler } = await protokollierterLauf({ store, telnyx: anbieter() });
 
@@ -138,10 +125,8 @@ test("Scheitert der Kauf, steht der Grund des Anbieters im Fehlerprotokoll und d
 });
 
 test("Scheitert die Registrierung der Ersatznummer, steht der Grund im Fehlerprotokoll", async () => {
-  const { store, state, telnyx } = await nachErstemFehlschlag();
-  state.numbers.find((nummer) => nummer.id !== ALT).status = "released";
-  const ersatz = state.numbers.find((nummer) => nummer.id !== ALT);
-  ersatz.status = "provisioning";
+  const { store, telnyx, ersatzSetzen } = await nachErstemFehlschlag();
+  await ersatzSetzen("provisioning");
   const bestellt = { e164: NEU, providerNumberId: "pnum_neu" };
   telnyx.orderNumber = async () => bestellt;
   const sipRegistrar = {
@@ -171,11 +156,26 @@ test("Bricht der Tausch einer Nummer ab, steht der Grund mit der Mandanten-Kennu
   assert.deepEqual(fehler, [`[nummerntausch] Fehler tenant=${TENANT}: Sperre kaputt`]);
 });
 
-test("Bricht der Gesamtlauf ab, steht der Grund im Fehlerprotokoll", async () => {
-  const { store } = await nachErstemFehlschlag();
+async function speicherFaelltAus(runner) {
+  const ausgefallen = { ja: false };
+  const kaputt = () => new Error("Speicher kaputt");
+  const store = makePgStoreMitSperre({
+    withClient: (arbeit) =>
+      runner.withClient((client) =>
+        arbeit({ ...client, query: (text, werte) => (ausgefallen.ja ? Promise.reject(kaputt()) : client.query(text, werte)) }),
+      ),
+  });
+  await store.init();
+  ausgefallen.ja = true;
   store.load = () => {
-    throw new Error("Speicher kaputt");
+    throw kaputt();
   };
+  return store;
+}
+
+test("Bricht der Gesamtlauf ab, steht der Grund im Fehlerprotokoll", async () => {
+  const { runner } = await nachErstemFehlschlag();
+  const store = await speicherFaelltAus(runner);
   const fehler = [];
 
   await starteNummerntausch({
@@ -191,9 +191,8 @@ test("Bricht der Gesamtlauf ab, steht der Grund im Fehlerprotokoll", async () =>
 });
 
 test("Fehlt der Registrierer, bleibt die Registrierung der Ersatznummer ohne Fehlerprotokoll offen", async () => {
-  const { store, state, telnyx } = await nachErstemFehlschlag();
-  const ersatz = state.numbers.find((nummer) => nummer.id !== ALT);
-  ersatz.status = "provisioning";
+  const { store, telnyx, ersatzSetzen } = await nachErstemFehlschlag();
+  await ersatzSetzen("provisioning");
   telnyx.orderNumber = async () => ({ e164: NEU, providerNumberId: "pnum_neu" });
 
   const { log, fehler } = await protokollierterLauf({ store, telnyx, sipRegistrar: null });

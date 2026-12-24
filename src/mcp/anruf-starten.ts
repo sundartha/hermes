@@ -51,7 +51,6 @@ interface PlaceCallKontext {
     handler: (args: PlaceCallArgumente) => Promise<unknown>,
   ) => unknown;
   callWidgetUi: Record<string, unknown>;
-  begriffe: Parameters<typeof placeCallRequestSchema>[0];
 }
 
 interface CancelCallKontext {
@@ -85,14 +84,13 @@ export function registerPlaceCall({
   placeCallHopCall,
   uiTool,
   callWidgetUi,
-  begriffe,
 }: PlaceCallKontext): void {
   uiTool(
     "place_call",
     {
       description: placeCallDescription(consultAllowed),
       annotations: TOOL_ANNOTATIONS.place_call,
-      inputSchema: placeCallRequestSchema(begriffe),
+      inputSchema: placeCallRequestSchema(),
       outputSchema: CALL_OUTPUT,
       ...callWidgetUi,
     },

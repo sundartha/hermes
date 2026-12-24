@@ -48,7 +48,6 @@ await saeeBestand(
     ],
   }),
 );
-await store.zustandNachladen();
 for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND, AKTIV_ABBRUCH]) await store.attachActiveCall(callId);
 
 before(async () => {

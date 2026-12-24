@@ -135,7 +135,6 @@ test("A4: ein beendeter (nicht mehr aktiver) Anruf sperrt das Ziel NICHT - Posit
 
 const { speicher: speicherTeilB, db: datenbankTeilB } = await oeffneFassadeAufPglite();
 await saeeBestand(datenbankTeilB, seedState({ tenants: MANDANTEN_TEIL_B.map((id) => ({ id, status: "active" })) }));
-await speicherTeilB.zustandNachladen();
 
 function kettenStoreTeilB(speicher, tenant, overrides = {}) {
   return mitSperreGelesen({
@@ -146,7 +145,7 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
       firstName: "Alice",
       country: "DE",
       privateNumber: null,
-      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false },
+      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false },
       settings: { allowResearch: false },
     }),
     tenantPrivateNumber: () => null,
@@ -165,7 +164,6 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
       maxCallsPerHour: null,
       allowedNumbers: [],
       allowConsult: false,
-      allowLookup: false,
     }),
     tenantInactive: () => false,
     billingHoldActive: () => null,
@@ -209,7 +207,6 @@ function testConfig(overrides = {}) {
     perTargetCallCap: 100,
     minutenJeTarif: KONTINGENT_JE_TARIF,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig(MANDANTEN_TEIL_B, EL_OUTBOUND_CONFIG),

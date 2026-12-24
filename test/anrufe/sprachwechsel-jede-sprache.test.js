@@ -55,12 +55,4 @@ for (const datei of AGENT_DATEIEN) {
     const override = inhalt.platform_settings.overrides.conversation_config_override;
     assert.equal(override.agent.language, true);
   });
-
-  test(`${datei}: sprachwechsel-jede-sprache: der Prompt behauptet keine begrenzte Sprachmenge und sagt, dass jede Sprache geht`, () => {
-    const { prompt } = teile();
-    assert.match(prompt, /You can hold the conversation in any language the other party speaks/);
-    assert.match(prompt, /never tell anyone that you cannot speak their language or that your languages are limited/);
-    assert.ok(!/\b(only|just|exclusively|solely)\b[^.]*\b(German|English|French|Spanish)\b[^.]*\b(German|English|French|Spanish)\b/i.test(prompt));
-    assert.ok(!/cannot speak[^.]*language/i.test(prompt.replace(/never tell anyone that you cannot speak their language/, "")));
-  });
 }

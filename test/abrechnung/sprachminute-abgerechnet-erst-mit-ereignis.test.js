@@ -14,7 +14,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
@@ -59,8 +59,8 @@ const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc
   VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card')`;
 
 async function anrufAnlegen({ speicher, db }, { angenommen, beendet }) {
-  speicher.load().numbers.push({ id: "num_sprachminute", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
-  speicher.save();
+  const nummer = { id: "num_sprachminute", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   const call = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT, provider: "telnyx" });
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
@@ -179,6 +179,11 @@ const minutenZeile = ({ callId }) => ({
 
 const abgerechnet = (wert) => ({ beendet: true, abgerechnet: wert, kosten: null });
 
+const nachgeholt = (lauf) => async () => {
+  const ereignisDa = (await zeilen(lauf)).some((zeile) => zeile.id === `ue_voice_${lauf.callId}`);
+  return ereignisDa && (await anrufZeile(lauf)).abgerechnet;
+};
+
 async function ersterAbschluss(t, { stoerung, zahlung, angenommen } = {}) {
   const lauf = await abzugMitAnruf({ angenommen });
   const hermes = await instanz(t, lauf, { zahlung });
@@ -192,8 +197,11 @@ async function zweiterAbschluss(t, lauf, stoerung) {
   await lauf.hermes.hartBeenden();
   const neu = await instanz(t, lauf);
   await neu.auftrag({ art: "fuehreAus", text: stoerung.aus });
-  const antwort = await abschliessen(t, neu, lauf.callId);
-  return { ...lauf, hermes: neu, antwort };
+  const antwort = await statusCompleted(neu, lauf.callId);
+  const gelesen = { status: antwort.status, text: await antwort.text() };
+  const danach = { ...lauf, hermes: neu, antwort: gelesen };
+  await neu.warteBis(t, nachgeholt(danach));
+  return danach;
 }
 
 test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der Anruf ist abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {

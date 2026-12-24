@@ -19,7 +19,6 @@ const GESPERRTE_ELEVENLABS_DATEIEN = [
   "src/elevenlabs/convai.ts",
   "src/elevenlabs/outbound.js",
   "src/elevenlabs/outbound-vorspann.ts",
-  "src/elevenlabs/nummern-registrierung.ts",
 ];
 const ALTLAST_HOECHSTENS = [
   "abrechnung→anmeldung", "abrechnung→anrufe", "abrechnung→nummern", "abrechnung→selbstbedienung", "abrechnung→start",
@@ -57,6 +56,10 @@ function importeureAusserhalb(ordnerDesZiels) {
   return QUELLDATEIEN.filter((pfad) => !pfad.startsWith(ordnerDesZiels) && bereichVon(pfad)?.baustein !== "start");
 }
 
+function importeureAusAnderenBausteinen(baustein) {
+  return QUELLDATEIEN.filter((pfad) => ![baustein, "start"].includes(bereichVon(pfad)?.baustein));
+}
+
 function ohneEingangsBefund(importeure, ziel) {
   return importeure.filter((von) => bausteinPruefung(karte, { dateien: [], importe: [{ von, nach: ziel }] }).eingaenge.length !== 1);
 }
@@ -73,23 +76,23 @@ for (const adapter of ADAPTER) {
 }
 
 for (const datei of GESPERRTE_ELEVENLABS_DATEIEN) {
-  test(`Karten-Prüfung: Import von ${datei} von außerhalb src/elevenlabs/ ist ein Befund in eingaenge`, () => {
-    const offen = ohneEingangsBefund(importeureAusserhalb("src/elevenlabs/"), datei);
-    assert.equal(offen.length, 0, `${datei} muss von außerhalb src/elevenlabs/ gesperrt sein: ${beispiele(offen)}`);
+  test(`Karten-Prüfung: Import von ${datei} aus einem anderen Baustein als elevenlabs ist ein Befund in eingaenge`, () => {
+    const offen = ohneEingangsBefund(importeureAusAnderenBausteinen("elevenlabs"), datei);
+    assert.equal(offen.length, 0, `${datei} muss für andere Bausteine als elevenlabs gesperrt sein: ${beispiele(offen)}`);
   });
 }
 
-test("Karten-Prüfung: src/anrufe/routen/voice.ts → convai.ts und der Nummern-Arbeiter → nummern-registrierung.ts sind rot", () => {
+test("Karten-Prüfung: src/anrufe/routen/voice.ts → convai.ts und der Nummern-Arbeiter → convai.ts sind rot", () => {
   const importe = [
     { von: "src/anrufe/routen/voice.ts", nach: "src/elevenlabs/convai.ts" },
-    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-registrierung.ts" },
+    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/convai.ts" },
   ];
   assert.equal(bausteinPruefung(karte, { dateien: [], importe }).eingaenge.length, 2, "beide Importe müssen einen Befund in eingaenge ergeben");
 });
 
-test("Karten-Prüfung: der Nummern-Arbeiter über nummern-port.ts und voice.ts über die Telefonie-Registry sind grün", () => {
+test("Karten-Prüfung: der Nummern-Arbeiter über die ElevenLabs-Registry und voice.ts über die Telefonie-Registry sind grün", () => {
   const importe = [
-    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" },
+    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/registry.ts" },
     { von: "src/anrufe/routen/voice.ts", nach: "src/telephony/registry.ts" },
   ];
   const befunde = bausteinPruefung(karte, { dateien: [], importe });
@@ -113,10 +116,22 @@ test("Karte: src/telephony/registry.ts ist Eingang von telefonie", () => {
   assert.ok(eingaengeVon("telefonie").includes("src/telephony/registry.ts"), "telefonie muss registry.ts als Eingang führen");
 });
 
-test("Karte: src/elevenlabs/registry.ts und nummern-port.ts sind Eingänge von elevenlabs", () => {
+test("Karte: src/elevenlabs/registry.ts ist Eingang von elevenlabs, die Nummerndateien sind es nicht mehr", () => {
   const eingaenge = eingaengeVon("elevenlabs");
   assert.ok(eingaenge.includes("src/elevenlabs/registry.ts"), "elevenlabs muss registry.ts als Eingang führen");
-  assert.ok(eingaenge.includes("src/elevenlabs/nummern-port.ts"), "elevenlabs muss nummern-port.ts als Eingang führen");
+  const nummerndateien = ["src/elevenlabs/nummern-port.ts", "src/elevenlabs/inbound-trunk-beleg.ts", "src/elevenlabs/nummern-registrierung.ts"];
+  assert.deepEqual(eingaenge.filter((datei) => nummerndateien.includes(datei)), [], "Nummernregistrierung und Trunk-Beleg gehören zu nummern");
+});
+
+test("Karten-Prüfung: importiert eine Datei von kundenkonto einen Eingang von elevenlabs, ist das ein Befund in richtung", () => {
+  const kundenkonto = QUELLDATEIEN.filter((pfad) => bereichVon(pfad)?.baustein === "kundenkonto");
+  const eingaenge = eingaengeVon("elevenlabs");
+  assert.ok(kundenkonto.length > 0 && eingaenge.length > 0, "ohne Dateien oder Eingänge prüft dieser Test nichts");
+  const erlaubt = kundenkonto
+    .flatMap((von) => eingaenge.map((nach) => ({ von, nach })))
+    .filter((kante) => bausteinPruefung(karte, { dateien: [], importe: [kante] }).richtung.length !== 1)
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.equal(erlaubt.length, 0, `kundenkonto darf elevenlabs nicht nutzen, die Dienste kommen aus start: ${beispiele(erlaubt)}`);
 });
 
 test("Karte: keine Adapter-Datei gehört zu einem Bereich mit eingaenge alle", () => {
@@ -124,7 +139,7 @@ test("Karte: keine Adapter-Datei gehört zu einem Bereich mit eingaenge alle", (
   assert.deepEqual(offen, []);
 });
 
-test("Karte: keine Adapter-Datei und keine der vier ElevenLabs-Dateien ist Eingang eines Bereichs", () => {
+test("Karte: keine Adapter-Datei und keine der drei ElevenLabs-Dateien ist Eingang eines Bereichs", () => {
   const gesperrt = new Set([...ADAPTER, ...GESPERRTE_ELEVENLABS_DATEIEN]);
   const offen = roh.bausteine.flatMap((eintrag) => eingaengeVon(eintrag.baustein).filter((datei) => gesperrt.has(datei)).map((datei) => `${eintrag.baustein}: ${datei}`));
   assert.deepEqual(offen, []);
@@ -174,7 +189,7 @@ function fachlogikVerstoesse(von) {
   return verstoesseAus(JSON.parse(lauf.stdout)).filter((eintrag) => eintrag.startsWith(`${FACHLOGIK_REGEL}: `));
 }
 
-for (const von of ["src/telephony/directives.ts", "src/telephony/stt-profile.ts", "src/elevenlabs/medienweg.ts", "src/anrufe/call-dedup.ts"]) {
+for (const von of ["src/begriffe/directives.ts", "src/begriffe/stt-profile.ts", "src/elevenlabs/medienweg.ts", "src/anrufe/call-dedup.ts"]) {
   test(`Regel ${FACHLOGIK_REGEL} mit der echten Karte: ${von} → ${SPEICHER} ist ein Verstoß`, () => {
     assert.deepEqual(fachlogikVerstoesse(von), [`${FACHLOGIK_REGEL}: ${von} → ${SPEICHER}`]);
   });

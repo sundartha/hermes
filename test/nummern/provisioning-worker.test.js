@@ -77,7 +77,6 @@ test("payment-off byte-identisch: ohne billing -> active, kein Hold/Capture", as
 
   const num = await nummer();
   assert.equal(num.status, NUMBER_STATUS.ACTIVE);
-  assert.equal(num.paymentIntentId, null, "kein PI ohne billing");
   assert.deepEqual(prov.log, ["search:US", `order:+12025550101:hermes-${numberId}`]);
 });
 

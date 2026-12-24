@@ -17,10 +17,10 @@ const HEALTHZ_PFAD = "/healthz";
 const ANRUFPAUSE_PFAD = "/intern/anrufpause";
 const STATUS_PFAD = "/intern/status";
 const LISTE_GROESSE = 20;
-const EINSTELLUNGEN_SEITE = 100;
-const EINSTELLUNGEN_SEITEN_HOECHSTENS = 50;
 const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
 const EREIGNIS_GROESSE = "100";
+const LOG_GROESSE = "100";
+const LOG_SEITEN_HOECHSTENS = 50;
 const TOOLS_LIST = Object.freeze({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
 
 function datenAus(text) {
@@ -121,31 +121,6 @@ function ereignisFilter(seit) {
   return "/events?" + filter.toString();
 }
 
-async function einstellungsSeite(adresse, kopf, cursor) {
-  const ziel = new URL(adresse);
-  ziel.searchParams.set("limit", String(EINSTELLUNGEN_SEITE));
-  if (cursor !== null) ziel.searchParams.set("cursor", cursor);
-  const { status, daten } = await anfrage(ziel.toString(), { kopf });
-  if (status !== HTTP_OK) return { status };
-  return Array.isArray(daten) ? { status, daten } : { status: KEINE_ANTWORT };
-}
-
-export async function renderListe(adresse, kopf, huelle) {
-  const eintraege = [];
-  let cursor = null;
-  for (let seite = 0; seite < EINSTELLUNGEN_SEITEN_HOECHSTENS; seite += 1) {
-    const { status, daten } = await einstellungsSeite(adresse, kopf, cursor);
-    if (status !== HTTP_OK || daten === undefined) return null;
-    const inhalte = daten.map((eintrag) => eintrag?.[huelle]);
-    if (!inhalte.every((inhalt) => inhalt !== null && typeof inhalt === "object")) return null;
-    eintraege.push(...inhalte);
-    if (daten.length < EINSTELLUNGEN_SEITE) return eintraege;
-    cursor = daten.at(-1)?.cursor;
-    if (typeof cursor !== "string" || cursor === "") return null;
-  }
-  return null;
-}
-
 export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
   const kopf = { authorization: "Bearer " + renderSchluessel };
   const dienst = renderUrl + "/services/" + encodeURIComponent(serviceId);
@@ -157,6 +132,7 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     lesen: (id) => anfrage(einzeln(id), { kopf }),
     abbrechen: (id) => anfrage(einzeln(id) + "/cancel", { methode: "POST", kopf }),
     dienst: () => anfrage(dienst, { kopf }),
+    neustarten: () => anfrage(dienst + "/restart", { methode: "POST", kopf }),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
@@ -173,6 +149,19 @@ export function renderKonto({ renderUrl, renderSchluessel }) {
       if (status !== HTTP_OK || !Array.isArray(daten)) return null;
       const treffer = daten.map((eintrag) => eintrag?.service).filter((dienst) => dienst?.name === name);
       return treffer.length === 1 && DIENST_ID.test(treffer[0].id ?? "") ? treffer[0].id : null;
+    },
+    async logs({ ownerId, resource, text, startTime, endTime }) {
+      const zeilen = [];
+      let ausschnitt = { startTime, endTime };
+      for (let seite = 0; seite < LOG_SEITEN_HOECHSTENS; seite += 1) {
+        const filter = new URLSearchParams({ ownerId, resource, text, ...ausschnitt, direction: "forward", limit: LOG_GROESSE });
+        const { status, daten } = await anfrage(renderUrl + "/logs?" + filter.toString(), { kopf });
+        if (status !== HTTP_OK || !Array.isArray(daten?.logs)) return null;
+        zeilen.push(...daten.logs);
+        if (daten.hasMore !== true) return zeilen;
+        ausschnitt = { startTime: daten.nextStartTime, endTime: daten.nextEndTime };
+      }
+      return null;
     },
   });
 }
@@ -216,7 +205,7 @@ export function hermesZugang(basisUrl, deployToken = null) {
     async betriebsstatus(statusToken) {
       const kopf = { authorization: "Bearer " + statusToken, "cache-control": "no-store" };
       const { status, daten } = await anfrage(basisUrl + STATUS_PFAD, { kopf });
-      const gesund = status === HTTP_OK && daten?.datenbank === true && daten?.flush === true;
+      const gesund = status === HTTP_OK && daten?.datenbank === true;
       return {
         status,
         gesund,

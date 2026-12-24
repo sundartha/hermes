@@ -1,11 +1,12 @@
   .w{max-height:760px}
   .liste{box-sizing:border-box;flex:0 1 auto;min-height:0;max-height:480px;overflow-y:auto;margin-top:20px;padding:4px 12px 8px;display:flex;flex-direction:column}
   .liste:empty{display:none}
-  .liste .row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"kreis name zeit" "kreis text zeit";column-gap:14px;align-items:start;padding:14px 0}
+  .liste .row{display:grid;grid-template-columns:36px minmax(0,1fr);grid-template-areas:"kreis name" "kreis zeit" "kreis text";column-gap:14px;align-items:start;padding:14px 0}
   .liste .row+.row{border-top:1px solid var(--hair)}
   .liste .cell[data-field="direction"],.liste .cell[data-field="status"]{display:none}
-  .liste .cell[data-field="counterparty"]{grid-area:name;font-size:16px;line-height:22px;font-weight:500;overflow-wrap:anywhere}
-  .liste .cell[data-field="summary"]{grid-area:text;font-size:14px;line-height:20px;color:var(--fg2);overflow-wrap:anywhere}
+  .liste .cell[data-field="counterparty"][data-rufnummer]{white-space:nowrap}
+  .liste .cell[data-field="counterparty"]{grid-area:name;font-size:16px;line-height:22px;font-weight:500;overflow-wrap:break-word}
+  .liste .cell[data-field="summary"]{grid-area:text;font-size:14px;line-height:20px;color:var(--fg2);overflow-wrap:break-word}
   .liste .cell[data-field="summary"]:empty{display:none}
   .liste .cell[data-field="startedAt"]{grid-area:zeit;font-size:13px;line-height:22px;color:var(--fg2);font-variant-numeric:tabular-nums}
   .kreis{grid-area:kreis;box-sizing:border-box;width:36px;height:36px;margin-top:3px;border-radius:50%;display:flex;align-items:center;justify-content:center}

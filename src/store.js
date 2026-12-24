@@ -1,11 +1,11 @@
 import { macheSpeicherSperre } from "./store/sperre.js";
-import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
 import { starteLauf } from "./store/kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
 import { macheFristenSql } from "./store/fristen-sql.js";
 import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
 import { macheWacheRegister } from "./store/wache-register.ts";
+import { macheSchreibvorgaenge } from "./store/schreibvorgaenge.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
 import { macheZusammenfassungFassade, makePostgresZusammenfassungUebersetzt } from "./store/zusammenfassung-uebersetzt.ts";
@@ -14,11 +14,29 @@ import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeu
 import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
 
-async function oeffnePgSpeicher(makePgStore, runner) {
+async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
-  const store = makePgStore(runner, { wache });
+  const store = makePgStore(runner, { wache, schreibvorgaenge });
   await store.init();
-  return { store, beanspruecheInboundElNachlauf: macheNachlaufAnspruch({ runner, store, wache }) };
+  const anspruch = macheNachlaufAnspruch({ runner: schreibvorgaenge.laeufer(runner), store, wache });
+  return { store, beanspruecheInboundElNachlauf: (callId, nowIso) => schreibvorgaenge.merke(anspruch(callId, nowIso)) };
+}
+
+function fristenSchreiber({ runner, store, schreibvorgaenge }) {
+  const fristen = () => makePostgresFristen(runner);
+  const gemerkt = (schreiben) => (anfrage) => schreibvorgaenge.merke(schreiben(anfrage));
+  const nachAnlegen = (art) =>
+    gemerkt(async (anfrage) => {
+      await store.anlegenAbwarten(anfrage.callId);
+      return fristen()[art](anfrage);
+    });
+  return {
+    setzeHoechstdauerFrist: nachAnlegen("setzeHoechstdauer"),
+    setzeGeldFrist: nachAnlegen("setzeGeld"),
+    setzeAbfrageFrist: nachAnlegen("setzeAbfrage"),
+    fortschreibeFehlerserie: gemerkt((anfrage) => fristen().fortschreibeFehlerserie(anfrage)),
+    setzeUebergabeFrist: nachAnlegen("setzeUebergabe"),
+  };
 }
 
 async function createPgBackend() {
@@ -26,7 +44,6 @@ async function createPgBackend() {
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
   const {
     makePgStore,
-    mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./store/webhook-zustellung.js");
@@ -36,10 +53,12 @@ async function createPgBackend() {
   const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
-  const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner);
+  const schreibvorgaenge = macheSchreibvorgaenge();
+  const schreiber = schreibvorgaenge.laeufer(runner);
+  const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge);
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
-    ? makeWebhookZustellung({ runner, schluessel: zustellungsSchluessel })
+    ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
     : null;
   const starteZustellungsLoeschtakt = (zeitplan) =>
     planeLoeschtakt({
@@ -50,11 +69,12 @@ async function createPgBackend() {
     });
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, { ...anfrage, kennung });
+  const startBestand = () => startSperre.startBestand(runner);
+  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(schreiber, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, { ...optionen, kennung, nachschreiben: () => store.nummernWiederholen() });
+    const takt = makeInstanzTakt(runner, { ...optionen, kennung });
     await takt.starten();
-    return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
+    return { stoppen: takt.stoppen, abmelden: takt.abmelden };
   };
   const rolleVorhanden = (rolle) => runner.withClient((client) => rolleImKatalog(client, rolle));
   return {
@@ -63,47 +83,26 @@ async function createPgBackend() {
     pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     webhookZustellung,
     beanspruecheInboundElNachlauf,
-    stripeEreignisRegister: makeStripeEreignisRegister(runner),
-    leitungsplaetze: makePostgresLeitungsplaetze(runner),
-    anrufstartMarker: makePostgresAnrufstartMarker(runner),
+    stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
+    leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
+    anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-    zusammenfassungUebersetzt: makePostgresZusammenfassungUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner),
+    zusammenfassungUebersetzt: makePostgresZusammenfassungUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
-    konsultPlaetze: makePostgresKonsultPlaetze(runner),
-    vorspannZustand: makePostgresVorspannZustand(runner),
-    ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner }), uebrige: makePostgresFristen(runner).faellige }),
-    setzeHoechstdauerFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeHoechstdauer(anfrage);
-    },
-    setzeGeldFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeGeld(anfrage);
-    },
-    setzeAbfrageFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeAbfrage(anfrage);
-    },
-    fortschreibeFehlerserie: (anfrage) => makePostgresFristen(runner).fortschreibeFehlerserie(anfrage),
-    setzeUebergabeFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeUebergabe(anfrage);
-    },
+    konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
+    vorspannZustand: makePostgresVorspannZustand(schreiber),
+    ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
+    ...fristenSchreiber({ runner, store, schreibvorgaenge }),
     starteZustellungsLoeschtakt,
     mitStartSperre,
     nummernVorhanden,
+    startBestand,
     besitzLage: () => besitzLageVon(runner, kennung),
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
-    zustandNachladen: () => store.init(),
-    mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
-    ...rueckfrageLeser(macheRueckfrageSql({ runner })),
+    ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
-}
-
-function mitZustandsFunktionen(speicher) {
-  return { ...speicher, ...zustandsFunktionen(speicher) };
 }
 
 let offenesBackend = null;
@@ -178,7 +177,7 @@ function setzeBackend(neu) {
 async function pgOeffnen() {
   let ursache = null;
   try {
-    setzeBackend(mitZustandsFunktionen(await createPgBackend()));
+    setzeBackend(await createPgBackend());
   } catch (err) {
     ursache = err && err.message ? err.message : String(err);
   }
@@ -214,11 +213,6 @@ export const zustellungSchreiben = async (...argumente) =>
 
 export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
 
-export const callActionItemsGespiegelt = (callId) => geoeffnetesBackend().callActionItemsGespiegelt?.(callId);
-
-export const nummernSichern = async (...argumente) =>
-  geoeffnetesBackend().nummernSichern(...argumente);
-
 export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
@@ -239,29 +233,27 @@ export const {
   leereVorspannFrist,
   mitStartSperre,
   nummernVorhanden,
+  startBestand,
   besitzLage,
   uebernimmAnruf,
   starteInstanzTakt,
   rolleVorhanden,
-  zustandNachladen,
   anrufpauseGelesen,
   mandantSperreGelesen,
-  stammdatenSchreiben,
-  kundeAlsGeschrieben,
+  identitaetSetzenFallsLeer,
   rueckfrageGelesen,
   zustellzeitGelesen,
   ausfallSql,
   nummernSql,
   nummernkaufSql,
-  nummerAlsGelesen,
-  auftragAlsGelesen,
-  newsletterAbgleichen,
-  plattformBindungenNachladen,
-  plattformBindungenSchreiben,
-  mitPlattformBindungen,
+  plattformBindungenLesen,
+  plattformBindungenAbgleichen,
+  eigenePlattformBindungenSchliessen,
+  plattformBindungenWiederOeffnen,
   load,
   save,
   drainFlushes,
+  schreibvorgaengeAbwarten,
   newId,
   createCall,
   persistCall,
@@ -315,8 +307,6 @@ export const {
   pendingConsult,
   advanceInCallConsult,
   noteConsultPoll,
-  addLookupFacts,
-  countCallLookup,
   recordCallLookup,
   finishCallLookup,
   countNoSpeechTurn,
@@ -327,6 +317,7 @@ export const {
   aktiveNummerVon,
   nummernbildVon,
   alleNummern,
+  aktiveNummerVorhanden,
   addActionItem,
   callActionItems,
   toggleActionItem,
@@ -344,11 +335,14 @@ export const {
   numberHasActiveCall,
   addResearchFeeCostCents,
   recordTtsCharacters,
-  platformTtsUsageView,
   usageOf,
   addNotification,
   pruneOldData,
+  transkripteAufraeumen,
   eraseTenantData,
+  kontoLoeschKandidaten,
+  kontoLoeschStand,
+  kontoLoeschen,
   exportTenantData,
   exportTenantDataGelesen,
   zaehleAnrufeSeit,
@@ -372,15 +366,14 @@ export const {
   clearSuspendedAt,
   tenantSuspendedAt,
   setTenantStripe,
-  tenantStripe,
   setTenantSubscription,
   tenantSubscription,
-  findTenantBySubscription,
   findTenantByCustomer,
   aboGelesen,
+  kundenmailVormerken,
+  kundenmailFreigeben,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
-  tenantExists,
   setContractEndCleanupPending,
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
@@ -391,32 +384,12 @@ export const {
   setPrivateNumber,
   tenantPrivateNumber,
   setTenantGeo,
-  tenantGeo,
   tenantTimezone,
   seedBootstrapNumber,
   bootstrapTenant,
-  setNewsletterConsent,
-  tenantNewsletterConsent,
-  tenantNewsletterRecipients,
-  confirmedNewsletterRecipients,
-  dailyNewsletterConfirmMailCount,
-  addNewsletterRecipient,
-  removeNewsletterRecipient,
-  confirmNewsletterRecipientByToken,
-  unsubscribeNewsletterRecipientByToken,
   anrufpauseSetzen,
-  registrierungAnhaengen,
-  ersatzNummerAnfordern,
+  ersatzAnfordern,
 } = backend;
-
-export async function letzterFlushGelungen() {
-  try {
-    await backend.drainFlushes();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function starteKennzahlenLauf() {
   return starteLauf(rolleVorhanden);
@@ -428,6 +401,22 @@ export function setzeAnrufpause(an) {
   return anrufpauseSetzen(an);
 }
 
+export function transkriptGeschlossen(callId) {
+  return backend.transkriptGeschlossen(callId);
+}
+
+export function zusammenfassungBelegen(callId) {
+  return backend.zusammenfassungBelegen(callId);
+}
+
+export function zusammenfassungVerbraucht(callId) {
+  return backend.zusammenfassungVerbraucht(callId);
+}
+
+export function zusammenfassungAbschliessen(callId, ergebnis) {
+  return backend.zusammenfassungAbschliessen(callId, ergebnis);
+}
+
 export function setzeZusammenfassung(callId, summary) {
   return backend.setzeZusammenfassung(callId, summary);
 }
@@ -435,57 +424,39 @@ export function setzeZusammenfassung(callId, summary) {
 export {
   classifyCallTime,
   SUBSCRIPTION_PATCH_FIELDS,
-  activateNumber,
   aiCostCents,
-  attachNumberRegistration,
-  callLookups,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
-  consultQuotaUsed,
   convertProviderMicroToBucketCents,
-  elevenLabsLookupCount,
-  failNumber,
-  kaufAufgeben,
-  setzeMonatspreis,
   kaufAufgegebenFuer,
   findNumber,
   hasPrunedSomething,
   inputTokensOf,
   isConsultEventId,
   klingelRueckfrageWartbar,
-  markProvisioningJob,
   normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
   openPlatformBindingByPurpose,
-  recordProvisioningJob,
   registerTenant,
-  releaseNumber,
   requestNumber,
   kaufNummer,
   tenantMayRequestNumber,
-  syncPlatformBindings,
   tenantHasLiveNumber,
   tenantNumbersForErase,
   tenantsOf,
   tokenCostMicroCents,
-  ttsQuotaExhausted,
-  unbindOwnPlatformBindings,
   zustellbareKlingelAntwort,
-  markNumberElInboundTrunkBelegt as markNumberElInboundTrunkBelegtImZustand,
   newId as newIdImZustand,
   pendingConsult as pendingConsultImZustand,
-  setTenantGeo as setTenantGeoImZustand,
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
-  tenantGeo as tenantGeoImZustand,
   tenantInactive as tenantInactiveImZustand,
-  tenantStripe as tenantStripeImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./store/state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
-export { zustandsFunktionen };
+export { makeKundenmailAblage } from "./store/kundenmail-sql.ts";
 export { speicherBereiche } from "./store/bereiche.js";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
@@ -493,6 +464,7 @@ export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
 export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";
 export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./store/views.ts";
 export { makePortalStore, makeLoginBremse } from "./store/portal.js";
-export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyPlatformTtsUsage, emptyUsage } from "./store/leerzustaende.js";
+export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyUsage } from "./store/leerzustaende.js";
 
 export const withStoreLock = macheSpeicherSperre();
+export { buchungVerloren } from "./store/nutzung-pg.js";

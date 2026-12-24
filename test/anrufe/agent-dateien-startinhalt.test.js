@@ -17,21 +17,6 @@ const ERWARTETE_ZUORDNUNG = {
 const ERWARTETE_NAMEN = { "staging.json": "Hermes Staging", "produktion.json": "Hermes" };
 const OBERSTE_SCHLUESSEL = ["conversation_config", "name", "platform_settings"];
 
-const ERSTE_REGEL = [
-  "FIRST RULE - YOUR FIRST SENTENCE (this rule applies only when the quoted greeting below is not empty):",
-  'You join a call that is already running. Before you joined the line, the other party already heard this greeting spoken for you: "{{eroeffnung_gesagt}}". So you have ALREADY greeted them and ALREADY said who you are, and the reason for the call has already been said.',
-  'Your first sentence must NOT contain any greeting or introduction: no "Hey", "Hi", "Hello", "Hallo", "Servus", no name of the person you are calling, no "this is Hermes", "Hermes here", "hier Hermes", "hier ist Hermes", "da bin ich". Do not repeat or rephrase the reason for the call either. Start directly with the substance of your task.',
-  'Wrong first sentence: "Hey Antonio, hier Hermes. Zwei kurze Meldungen für dich: ..."',
-  'Wrong first sentence: "Hallo Antonio, da bin ich schon. Ich hab zwei Nachrichten für dich ..."',
-  'Right first sentence: "Zwei kurze Meldungen: Erstens, ..."',
-  "If the quoted greeting above is empty, ignore this rule and greet normally as described further below.",
-].join("\n");
-const WERKZEUGE_STILL =
-  "TOOLS ARE SILENT: Everything you write is spoken out loud to the other party. Use your tools (get_consult, look_up, language_detection, end_call, voicemail_detection, play_keypad_touch_tone) ONLY through the tool-calling interface - never write a tool call as text, never write angle brackets or XML such as <invoke ...> or <parameter ...>, and never say a tool name or the reason for a tool call out loud.";
-const PROMPT_ANFANG = `${ERSTE_REGEL}\n\n${WERKZEUGE_STILL}\n\nPERSONA:`;
-const SPRACHWECHSEL_NEU =
-  "When the other party asks you to speak another language, switch to it right away. Do not switch only because a short reply seems to be in another language.";
-const SPRACHWECHSEL_ALT = "ask once, briefly and in both languages";
 const SPRACHERKENNUNG_BESCHREIBUNG =
   "Switches the spoken language. Call it right away when the other party asks you to speak another language. Do not call it only because a short reply seems to be in another language. It runs silently in the background.";
 const SPRACHEN = "af ar as ast az be bg bn bs ca cs da de el es et fi fil fr ga gl gu ha he hi hr hu hy id is it ja jv ka kk kn ko ky lb lt lv mi mk ml ms mt nl no pl pt ro ru sk sv ta tr uk vi yue zh".split(" ");
@@ -76,17 +61,6 @@ for (const datei of AGENT_DATEIEN) {
     assert.deepEqual(Object.keys(inhalt).sort(), OBERSTE_SCHLUESSEL);
     assert.deepEqual(schluesselMitUnterstrich(inhalt), []);
     assert.equal(inhalt.name, ERWARTETE_NAMEN[datei]);
-  });
-
-  test(`${datei}: der Prompt beginnt mit der Regel zum ersten Satz und der Regel zu stillen Werkzeugen`, () => {
-    const prompt = agentKonfig(datei).agent.prompt.prompt;
-    assert.ok(prompt.startsWith(PROMPT_ANFANG), prompt.slice(0, PROMPT_ANFANG.length));
-  });
-
-  test(`${datei}: der Agent wechselt die Sprache erst auf Bitte`, () => {
-    const prompt = agentKonfig(datei).agent.prompt.prompt;
-    assert.ok(prompt.includes(SPRACHWECHSEL_NEU));
-    assert.equal(prompt.includes(SPRACHWECHSEL_ALT), false);
   });
 
   test(`${datei}: eingebaute Werkzeuge ohne tool_config und ohne leeren Werkzeugton, Spracherkennung mit neuer Beschreibung`, () => {
@@ -193,3 +167,28 @@ for (const name of WERKZEUG_NAMEN) {
     assert.deepEqual(schluesselMitUnterstrich(werkzeug), []);
   });
 }
+
+const ABSCHNITTS_VERWEIS = /\bprompt section ([A-Z][A-Z ()_-]*[A-Z)])/g;
+const ohneMarkdownKopf = (zeile) => zeile.replace(/^#+\s*/, "").trim();
+const hatAbschnitt = (prompt, abschnitt) =>
+  prompt.split("\n").map(ohneMarkdownKopf).some((zeile) => zeile.toUpperCase() === abschnitt || zeile.startsWith(`${abschnitt}:`));
+
+for (const name of WERKZEUG_NAMEN) {
+  for (const datei of AGENT_DATEIEN) {
+    test(`tool_configs/${name}.json: die Werkzeugbeschreibung verweist auf keinen Abschnitt, den der Prompt in ${datei} nicht hat`, () => {
+      const verweise = [...ladeWerkzeug(name).description.matchAll(ABSCHNITTS_VERWEIS)].map((treffer) => treffer[1]);
+      const prompt = agentKonfig(datei).agent.prompt.prompt;
+      assert.deepEqual(
+        verweise.filter((abschnitt) => !hatAbschnitt(prompt, abschnitt)),
+        [],
+        `der Agent aus ${datei} sucht den genannten Abschnitt vergeblich und weiss nicht, ob ${name} in diesem Anruf erlaubt ist`,
+      );
+    });
+  }
+}
+
+test("tool_configs/look_up.json: die Beschreibung erlaubt das Nachschlagen nur, solange die Anweisungen look_up als verfuegbar nennen", () => {
+  const { description } = ladeWerkzeug("look_up");
+  assert.ok(description.includes('ONLY usable while your instructions say that look_up is "available"'), description);
+  assert.ok(description.includes('if it says "unavailable", this tool is disabled for this call'), description);
+});

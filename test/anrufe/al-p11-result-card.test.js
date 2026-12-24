@@ -62,6 +62,11 @@ test("AL-P11-5: evidenceRetentionEnabled(privacy) spiegelt evidenceRetentionDays
 
 const CALL_ID = "call_al_p11";
 const INBOUND_ID = "call_al_p11_inbound";
+const ZITAT_ANRUF = "call_al_p11_zitat";
+const UNLESBAR_ANRUF = "call_al_p11_unlesbar";
+const UNLESBAR_ID = "call_al_p11_unlesbar_aufgabe";
+const ANBIETER_TEXT_ANRUF = "call_al_p11_anbieter_text";
+const UMHUELLT_ID = "call_al_p11_umhuellt";
 const OWNER = "Jonas Beispiel";
 const GOAL = "Termin fuer eine Beratung vereinbaren";
 const TRANSCRIPT = [
@@ -87,7 +92,7 @@ function anthropicMessage(decision) {
     type: "message",
     role: "assistant",
     model: "claude-haiku-4-5",
-    content: [{ type: "text", text: JSON.stringify(decision) }],
+    content: [{ type: "text", text: typeof decision === "string" ? decision : JSON.stringify(decision) }],
     stop_reason: "end_turn",
     stop_sequence: null,
     usage: { input_tokens: 20, output_tokens: 30 },
@@ -96,6 +101,7 @@ function anthropicMessage(decision) {
 
 let server;
 let lastRequest = null;
+let anfragenAnDenAnbieter = 0;
 let mockDecision = MOCK_DECISION_WITH_CARD;
 let summarizeCall, store, configModule;
 
@@ -104,6 +110,7 @@ server = http.createServer((req, res) => {
   req.on("data", (d) => (body += d));
   req.on("end", () => {
     lastRequest = JSON.parse(body);
+    anfragenAnDenAnbieter += 1;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(anthropicMessage(mockDecision)));
   });
@@ -120,17 +127,18 @@ await saeeBestand(
   seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     calls: [
-      seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, UNLESBAR_ID, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
+        seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      ),
       seedCall({ id: "call_json_migration" }),
       seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
     ],
   }),
 );
-await speicher.zustandNachladen();
-for (const callId of [CALL_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
+for (const callId of [CALL_ID, UMHUELLT_ID, UNLESBAR_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
 configModule = await import("../../src/config.ts");
 store = speicher;
-({ summarizeCall } = await import("../../src/claude.js"));
+({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -148,7 +156,7 @@ test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiv
 });
 
 test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten Prompt", async () => {
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(ZITAT_ANRUF);
   const originalDays = configModule.config.privacy.evidenceRetentionDays;
 
   configModule.config.privacy.evidenceRetentionDays = 0;
@@ -230,7 +238,6 @@ test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Cal
         status: "completed",
         endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
         result: { outcome: "x" },
-        diagnostic: false,
         transcript: [],
       },
     ],
@@ -239,7 +246,6 @@ test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Cal
   };
   const removed = pruneOldData(s, {
     retentionDays: ANRUFE_AUFBEWAHRUNG_TAGE,
-    diagnosticRetentionDays: AUFBEWAHRUNG_TAGE,
     evidenceRetentionDays: AUFBEWAHRUNG_TAGE,
   });
   assert.equal(removed.calls, 0, "ein Call innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
@@ -250,7 +256,7 @@ test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Cal
   );
 });
 
-test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
+test("AL-P11-9: pruneOldData komponiert die Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
   const s = {
     calls: [
       {
@@ -258,14 +264,13 @@ test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler
         status: "completed",
         endedAt: daysAgo(10),
         result: { outcome: "x", evidence: ["z"] },
-        diagnostic: false,
         transcript: [],
       },
     ],
     notifications: [],
     actionItems: [],
   };
-  const removed = pruneOldData(s, { retentionDays: 0, diagnosticRetentionDays: 0, evidenceRetentionDays: 7 });
+  const removed = pruneOldData(s, { retentionDays: 0, evidenceRetentionDays: 7 });
   assert.equal(removed.resultEvidence, 1, "die kuerzeste Frist wirkt unabhaengig von retentionDays=0");
   assert.equal(s.calls.length, 1, "der Call-Record selbst bleibt (retentionDays=0 = Retention aus)");
 });
@@ -289,7 +294,7 @@ test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenba
   migrated.result = result;
   await store.drainFlushes();
 
-  const onDisk = await leseBestand(await datenbank.clone());
+  const onDisk = await leseBestand(datenbank);
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
   assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
 });
@@ -324,7 +329,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
 });
 
 test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felder, NICHT facts/evidence", async () => {
-  const { registerTools } = await import("../../src/mcp-tools.js");
+  const { registerTools } = await import("../../src/mcp/mcp-tools.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const RICH_TRANSCRIPT = {
     status: "completed",
@@ -396,27 +401,54 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
 
 const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
 
-test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
+test("unlesbare Modellantwort: die Zusammenfassung scheitert, call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(UNLESBAR_ANRUF);
+  call.summary = null;
+  await assert.rejects(summarizeCall(call), "eine unlesbare Antwort ist eine gescheiterte Zusammenfassung, damit der Minutenlauf sie nachholt");
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.equal((await store.leseCall(UNLESBAR_ANRUF)).summary, null);
+});
+
+test("unlesbare Modellantwort: die Zusammenfassung scheitert, am Anruf entsteht keine Aufgabe", async () => {
+  mockDecision = ABGESCHNITTEN;
+  const anfragenVorher = anfragenAnDenAnbieter;
+  await assert.rejects(summarizeCall(await store.leseCall(UNLESBAR_ID)));
+  mockDecision = MOCK_DECISION_WITH_CARD;
+  assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
+  assert.deepEqual(await store.callActionItems(UNLESBAR_ID), []);
+});
+
+test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufgabe werden trotzdem gespeichert", async () => {
+  const antwort = JSON.stringify({ summary: "Umhuellt.", actionItems: ["Unterlagen mitbringen"] });
+  mockDecision = `Hier ist die Auswertung:\n\`\`\`json\n${antwort}\n\`\`\`\nIch hoffe, das hilft.`;
+  const call = await store.leseCall(UMHUELLT_ID);
   call.summary = null;
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal((await store.leseCall(CALL_ID)).summary, null);
+  assert.equal((await store.leseCall(UMHUELLT_ID)).summary, "Umhuellt.");
+  assert.deepEqual((await store.callActionItems(UMHUELLT_ID)).map((aufgabe) => aufgabe.text), ["Unterlagen mitbringen"]);
 });
 
-test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
-  mockDecision = ABGESCHNITTEN;
+test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den Anbieter", async () => {
   const call = await store.leseCall(CALL_ID);
-  call.summary = "Anbieter-Text";
-  await summarizeCall(call);
+  const anfragenVorher = anfragenAnDenAnbieter;
+  assert.equal(await summarizeCall({ ...call, transcript: [] }), null);
+  assert.equal(anfragenAnDenAnbieter, anfragenVorher);
+});
+
+test("unlesbare Modellantwort: die Zusammenfassung scheitert, ein Anbieter-Text bleibt unveraendert stehen", async () => {
+  mockDecision = ABGESCHNITTEN;
+  await store.setzeZusammenfassung(ANBIETER_TEXT_ANRUF, "Anbieter-Text");
+  const call = await store.leseCall(ANBIETER_TEXT_ANRUF);
+  await assert.rejects(summarizeCall(call), "die Kurzfassung des Anbieters macht eine unlesbare Antwort nicht zu einer fertigen Zusammenfassung");
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal((await store.leseCall(CALL_ID)).summary, "Anbieter-Text");
+  assert.equal((await store.leseCall(ANBIETER_TEXT_ANRUF)).summary, "Anbieter-Text");
 });
 
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
   const { makeCallFinish } = await import("../../src/anrufe/eingang.ts");
-  const { registerTools } = await import("../../src/mcp-tools.js");
+  const { registerTools } = await import("../../src/mcp/mcp-tools.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   mockDecision = ABGESCHNITTEN;
   const gemeldet = [];

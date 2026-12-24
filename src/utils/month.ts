@@ -27,3 +27,11 @@ export function oneMonthBack(at: Date): Date {
   back.setUTCFullYear(previous.getUTCFullYear(), previous.getUTCMonth(), day);
   return back;
 }
+
+export function monthsForward(at: Date, months: number): Date {
+  const target = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months, FIRST_DAY));
+  const day = Math.min(at.getUTCDate(), lastDayOfMonth(target).getUTCDate());
+  const forward = new Date(at.getTime());
+  forward.setUTCFullYear(target.getUTCFullYear(), target.getUTCMonth(), day);
+  return forward;
+}

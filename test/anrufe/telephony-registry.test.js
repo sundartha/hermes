@@ -19,7 +19,7 @@ import {
   makeDefaultState,
   createCall,
 } from "../../src/store/state-ops.js";
-import { DIRECTIVE, VOICE_PROFILE } from "../../src/telephony/directives.ts";
+import { DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 
 const FULL_COVERAGE = [
   ["voiceControl", voiceControl],
@@ -108,7 +108,7 @@ test("jeder PROVIDER-Wert ist in jedem Full-Coverage-Port registriert", () => {
 
 test("call.provider-Eintrittspfade produzieren nur Enum-Werte", () => {
   assert.equal(providerFromHeaders({ "x-random": "1" }), null);
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const c = createCall(s, {
     direction: "outbound",
     from: "+491",

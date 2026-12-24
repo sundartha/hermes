@@ -6,12 +6,14 @@ import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/e
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
-import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/billing/eingang.ts";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 import { pgSpeicherMitAbfrageFristen } from "../gemeinsam/pg-speicher-mit-fristen.js";
 import { withFetch } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, warteBis } from "../pg-helpers.js";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const HTTP_OK = 200;
 const POLL_MS = 5;

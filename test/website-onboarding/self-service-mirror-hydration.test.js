@@ -10,8 +10,8 @@ import {
   makeSessions,
   makeWebAuthRoutes,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+} from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -45,6 +45,8 @@ function fakeBilling() {
       url: "https://stripe.test/c/cs_mirror",
       sessionId: SESSION,
     }),
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async () => ({
       url: "https://stripe.test/c/cs_mirror",
       sessionId: SESSION,
@@ -118,8 +120,8 @@ async function setup() {
   const server = await new Promise((r) => {
     const sv = app.listen(0, "127.0.0.1", () => r(sv));
   });
-  void db;
   return {
+    db,
     base: `http://127.0.0.1:${server.address().port}`,
     store,
     accounts,
@@ -145,24 +147,20 @@ const setupCheckout = (base, cookie, plan) =>
   request("POST", `${base}/api/self-service/billing/setup-checkout`, { cookie, body: { plan } });
 const billingReturn = (base, cookie, query) =>
   request("GET", `${base}/api/self-service/billing/return?${query}`, { cookie });
-const mirrorTenant = (store) => store.load().tenants.find((t) => t.id === TENANT);
-const nummernInEinrichtung = (store, tenantId) =>
-  store
-    .load()
-    .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
+const kunden = async (db) => (await db.query("SELECT id, status FROM tenant ORDER BY id")).rows;
+const nummernInEinrichtung = async (store, tenantId) =>
+  (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
-test("(1) frischer Signup: setup-checkout -> 200 (kein 502), Spiegel-Tenant ist suspended", async () => {
+test("(1) frischer Signup: setup-checkout -> 200 (kein 502), der Kunde bleibt suspended", async () => {
   const s = await setup();
   try {
     const cookie = await devLogin(s);
     const res = await setupCheckout(s.base, cookie, PLAN);
-    assert.equal(res.status, 200, "setup-checkout darf nicht mehr 502en (Spiegel hydratisiert)");
-    const tenant = mirrorTenant(s.store);
-    assert.ok(tenant, "Tenant ist jetzt im Store-Spiegel");
-    assert.equal(
-      tenant.status,
-      TENANT_STATUS.SUSPENDED,
-      "REALER DB-Status hydriert, NICHT hardcodiert active (Regel 1)",
+    assert.equal(res.status, 200, "setup-checkout darf nicht mehr 502en (Kunde in der Datenbank)");
+    assert.deepEqual(
+      (await kunden(s.db)).filter(({ id }) => id === TENANT),
+      [{ id: TENANT, status: TENANT_STATUS.SUSPENDED }],
+      "erst die Zahlung schaltet den Kunden frei",
     );
   } finally {
     await s.close();
@@ -180,16 +178,16 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
     assert.equal(ret.status, 302);
     assert.equal(ret.location, RETURN_SUB_OK);
 
-    const tenant = mirrorTenant(s.store);
-    assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert am Spiegel");
-    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
+    const gelesen = await s.store.aboGelesen(TENANT);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo in der Datenbank");
+    assert.equal(gelesen.abo.planSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
     assert.equal((await s.store.tenantSubscription(TENANT)).zustand, "aktiv", "die Rueckkehr gleicht die Kopie bei Stripe ab");
-    assert.equal(tenant.stripePaymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
-    assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal(gelesen.stripe.paymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal(
-      nummernInEinrichtung(s.store, TENANT).length,
+      (await nummernInEinrichtung(s.store, TENANT)).length,
       1,
       "genau eine Dry-Run-Nummer (Provisioning ueberlebte den Mirror-Status-Sync)",
     );
@@ -202,14 +200,13 @@ test("(3) zweiter Login dedupt; ensureTenant(unbekannt) -> false, fabriziert nic
   const s = await setup();
   try {
     await devLogin(s);
-    const afterFirst = s.store.load().tenants.length;
+    const nachErstem = await kunden(s.db);
     await devLogin(s);
-    assert.equal(s.store.load().tenants.length, afterFirst, "kein doppelter Spiegel-Eintrag");
+    assert.deepEqual(await kunden(s.db), nachErstem, "kein zweiter Kunde");
 
-    const before = s.store.load().tenants.length;
     const r = await s.store.ensureTenant("t_does-not-exist");
     assert.equal(r, false, "unbekannte Id -> false");
-    assert.equal(s.store.load().tenants.length, before, "kein Tenant aus dem Nichts erfunden");
+    assert.deepEqual(await kunden(s.db), nachErstem, "kein Tenant aus dem Nichts erfunden");
   } finally {
     await s.close();
   }

@@ -4,7 +4,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EMERGENCY_SHORT_CODES, deniedPrefix, isDenied } from "../../src/begriffe/number-denylist.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
 import { SPRECHPFAD, armedInboundSprechpfad, classifySprechpfad } from "../../src/anrufe/sprechpfad.ts";
-import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/telephony/stt-profile.ts";
+import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/begriffe/stt-profile.ts";
 import { sttLocaleForVoiceProfile } from "../../src/telephony/voice-locale.ts";
 import {
   OUTAGE_VERDICT,
@@ -133,11 +133,13 @@ test("Ausfallfenster zaehlt Versuche, Erfolge, Fehler und betroffene Tenants", (
 
 test("Ausfallfenster: Grenzen des Zeitfensters und ausgeschlossene Anrufe", () => {
   const fehler = { failureReason: "failed" };
-  const drin = [anruf({ ...fehler, endedAt: vor(FENSTER) }), anruf({ ...fehler, endedAt: vor(0) })];
-  assert.equal(fensterVon(drin).versuche, 2);
+  for (const abstand of [FENSTER, 0, -1, -FENSTER]) {
+    const drin = [anruf({ ...fehler, endedAt: vor(abstand) })];
+    assert.deepEqual(fensterVon(drin), { fehler: 1, versuche: 1, erfolge: 0, tenants: 1 }, `Ende ${abstand} ms vor dem eigenen zaehlt mit`);
+  }
   const draussen = [
     anruf({ ...fehler, endedAt: vor(FENSTER + 1) }),
-    anruf({ ...fehler, endedAt: vor(-1) }),
+    anruf({ ...fehler, endedAt: vor(-(FENSTER + 1)) }),
     anruf({ ...fehler, endedAt: undefined }),
     anruf({ ...fehler, endedAt: "kein-datum" }),
     anruf({ ...fehler, direction: "inbound" }),

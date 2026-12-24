@@ -53,19 +53,22 @@ function aussenweltAbfangen() {
 
 async function mandantAnlegen(store) {
   store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Frist Boot", ...kontingentSaat() });
-  store.load().numbers.push({
-    id: "num_frist_boot",
-    tenantId: MANDANT,
-    e164: "+4915799990041",
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_frist_boot",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
   store.save();
   await store.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((tx) =>
+    legeNummernAn(tx, {
+      numbers: [{
+        id: "num_frist_boot",
+        tenantId: MANDANT,
+        e164: "+4915799990041",
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: "pnum_frist_boot",
+        country: "DE",
+      }],
+    }),
+  );
 }
 
 async function fremderAnruf(db, { id = ANRUF, carrierId = CARRIER_ID, fristIn }) {

@@ -94,10 +94,10 @@ const VERMERKE = `SELECT call_id, tenant_id, zweck, modell, grund,
     cache_lese_tokens::float8 AS cache_lese, ausgabe_tokens::float8 AS ausgabe
   FROM anruf_ki_offen WHERE call_id = $1 ORDER BY zweck`;
 const SICHT = `SELECT call_id, tenant_id, elevenlabs_mikro_usd::float8 AS elevenlabs, telnyx_mikro_usd::float8 AS telnyx,
-    ki_mikro_usd::float8 AS ki, gesamt_mikro_usd::float8 AS gesamt, elevenlabs_geprueft_am IS NOT NULL AS geprueft
+    ki_mikro_usd::float8 AS ki, gesamt_mikro_usd::float8 AS gesamt
   FROM anruf_kosten_gesamt ORDER BY call_id`;
-const KOSTENZEILE_ANLEGEN = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, elevenlabs_geprueft_am, telnyx_minuten, telnyx_mikro_usd)
-  VALUES ($1, $2, $3, now(), 2, $4)`;
+const KOSTENZEILE_ANLEGEN = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd)
+  VALUES ($1, $2, $3, 2, $4)`;
 const BRIEFING_ANLEGEN = `INSERT INTO anruf_ki_kosten (id, tenant_id, call_id, zweck, modell,
     eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, kosten_mikro_usd)
   VALUES ($1, $2, $3, 'briefing', $4, 1000, 2000, 4000, 500, $5)`;
@@ -110,7 +110,6 @@ const stoerungAus = (tabelle) => `DROP TRIGGER test_stoerung_${tabelle} ON ${tab
 
 const KUNDENSTAND = [
   ["SELECT row_to_json(u)::text AS z FROM usage u WHERE tenant_id = $1", "usage"],
-  ["SELECT row_to_json(b)::text AS z FROM tenant_budget b WHERE tenant_id = $1", "tenant_budget"],
   ["SELECT count(*)::int::text AS z FROM usage_event WHERE tenant_id = $1", "usage_event"],
   ["SELECT id || ':' || coalesce(estimated_cost_cents::text, '-') || ':' || coalesce(actual_cost_micro_cents::text, '-') AS z FROM call WHERE tenant_id = $1 ORDER BY id", "call"],
 ];
@@ -213,7 +212,6 @@ const sichtZeile = (ki) => ({
   telnyx: TELNYX_ZWEI_MINUTEN_MIKRO_USD,
   ki,
   gesamt: OHNE_KI_GESAMT_MIKRO_USD + ki,
-  geprueft: true,
 });
 
 const legeKostenzeileAn = (srv, callId) => srv.sql(KOSTENZEILE_ANLEGEN, [callId, BOOTSTRAP_TENANT_ID, ELEVENLABS_MIKRO_USD, TELNYX_ZWEI_MINUTEN_MIKRO_USD]);

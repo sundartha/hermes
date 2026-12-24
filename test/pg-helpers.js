@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter, on, once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
+import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
 const AUSGABE_LETZTE_ZEILEN = 30;
@@ -116,31 +117,27 @@ export async function makePgTestStore() {
   store = makePgStore(runner);
   store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
   store.withStoreLock = macheSpeicherSperre();
-  const { zustandsFunktionen } = await import("../src/store.js");
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   datenbankJeSpeicher.set(store, db);
   return { store, db, runner };
 }
 
-async function legeAuftraegeAn(db, provisioningJobs) {
-  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}`, instanz = null } of provisioningJobs) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query(
-      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz) VALUES ($1, $2, $3, 'provision_number', $4, $5, $6)",
-      [id, tenantId, numberId, status, idempotencyKey, instanz],
-    );
-  }
-}
+const NUMMER_VORGABE = Object.freeze({ provider: "telnyx" });
+const auftragVorgabe = ({ numberId }) => ({ kind: "provision_number", status: "queued", idempotencyKey: `provision_${numberId}` });
 
-export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
+export async function legeNummernAn(speicherOderDb, { numbers = [], provisioningJobs = [] }) {
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
+  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
-  for (const { id, tenantId, status, country = null, e164 = null } of numbers) {
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
-    await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
+  const zeilen = [
+    ...numbers.map((nummer, index) => ["numbers", index, { ...NUMMER_VORGABE, ...nummer }]),
+    ...provisioningJobs.map((auftrag, index) => ["provisioningJobs", index, { ...auftragVorgabe(auftrag), ...auftrag }]),
+  ];
+  for (const [bereich, index, werte] of zeilen) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [werte.tenantId]);
+    await fuegeBestandszeileEin(db, bereich, { werte, pfad: `${bereich}.${index}` });
   }
-  await legeAuftraegeAn(db, provisioningJobs);
 }
 
 export const auftraegeIn = async (db) =>
@@ -164,9 +161,6 @@ export async function pgliteAlsRolleOhneSuperuser() {
   );
   return { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };
 }
-
-export const mandantSperreGelesenVon = (zustand, tenantId) =>
-  pgSpeicher.mandantSperreGelesenVon(zustand, tenantId);
 
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
@@ -263,7 +257,7 @@ async function kindHochfahren(child, bestand, vorStart = []) {
       meldung = await naechsteMeldung(child, signal);
     }
     if (meldung.art !== "bereit") throw new Error(meldung.meldung);
-    return meldung.port;
+    return { port: meldung.port, startabfragen: meldung.startabfragen };
   } finally {
     abbruch.abort();
   }
@@ -272,17 +266,6 @@ async function kindHochfahren(child, bestand, vorStart = []) {
 async function startzeileAbwarten(ausgabe, ereignisse) {
   const signal = AbortSignal.timeout(KIND_FRIST_MS);
   while (!STARTZEILE.test(ausgabe.text)) await once(ereignisse, "aenderung", { signal });
-}
-
-async function frageKind(child, auftrag) {
-  const id = randomUUID();
-  const antworten = on(child, "message", { signal: AbortSignal.timeout(KIND_FRIST_MS) });
-  child.send({ id, ...auftrag });
-  for await (const [antwort] of antworten) {
-    if (antwort.id !== id) continue;
-    if (antwort.fehler) throw new Error(antwort.fehler);
-    return antwort.ergebnis;
-  }
 }
 
 function ausgabeSammeln(child) {
@@ -308,10 +291,11 @@ async function kindBeenden(child, fahrzeug) {
   await beendet;
 }
 
-function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
+function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereignisse }) {
   const { dataDir, fahrzeug, externeAdresse } = vorbereitet;
   return {
     port,
+    startabfragen,
     dataDir,
     child,
     localUrl: `http://localhost:${port}`,
@@ -329,10 +313,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     },
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
-    uhr: Object.freeze({
-      anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
-      vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
-    }),
+    uhr: uhrDesKindes(child),
     anfragen: Object.freeze({
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
       gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),
@@ -340,6 +321,7 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     stoeren: Object.freeze({
       mitFehler: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "fehler" }),
       haengend: (muster) => frageKind(child, { art: "anfragenStoeren", muster: muster.source, weise: "haengen" }),
+      gehalten: () => frageKind(child, { art: "anfragenGehalten" }),
       aufheben: () => frageKind(child, { art: "anfragenFreigeben" }),
     }),
     speichern: Object.freeze({
@@ -353,7 +335,12 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
 
 async function kindNeuStarten({ child, vorbereitet }) {
   const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
-  await frageKind(child, { art: "abbild", datei: abbild });
+  try {
+    await frageKind(child, { art: "abbild", datei: abbild });
+  } catch (fehler) {
+    await kindBeenden(child, vorbereitet.fahrzeug);
+    throw fehler;
+  }
   if (child.exitCode === null && child.signalCode === null) {
     const beendet = once(child, "exit");
     child.kill("SIGTERM");
@@ -367,9 +354,9 @@ async function kindNeuStarten({ child, vorbereitet }) {
   laufendeAusgaben.add(ausgabe);
   kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
-    const port = await kindHochfahren(kind, naechste.bestand);
+    const start = await kindHochfahren(kind, naechste.bestand);
     await startzeileAbwarten(ausgabe, ereignisse);
-    return laufendesKind({ child: kind, port, vorbereitet: naechste, ausgabe, ereignisse });
+    return laufendesKind({ child: kind, ...start, vorbereitet: naechste, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(kind, vorbereitet.fahrzeug);
     throw new Error(`Hermes auf pglite nicht neu gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
@@ -384,9 +371,9 @@ export async function starteHermesAufPglite(optionen = {}) {
   laufendeAusgaben.add(ausgabe);
   child.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
-    const port = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
+    const start = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
     await startzeileAbwarten(ausgabe, ereignisse);
-    return laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse });
+    return laufendesKind({ child, ...start, vorbereitet, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(child, vorbereitet.fahrzeug);
     throw new Error(`Hermes auf pglite nicht gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });

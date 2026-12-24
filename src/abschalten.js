@@ -64,29 +64,13 @@ async function stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError
   try {
     const ergebnis = await Promise.race([stopQueue(), frist]);
     if (ergebnis === FRIST_ABGELAUFEN)
-      log("[shutdown] Warteschlange nicht rechtzeitig gestoppt - weiter mit Flush");
+      log("[shutdown] Warteschlange nicht rechtzeitig gestoppt - weiter mit den Schreibvorgängen");
     else if (ergebnis) log("[shutdown] Warteschlange gestoppt");
   } catch (err) {
     logError(`[shutdown] Warteschlange-Stopp fehlgeschlagen: ${err.message}`);
   } finally {
     loescheWecker(uhr);
   }
-}
-
-async function schreibeAbschliessend(store, instanzTakt) {
-  let fehler = null;
-  try {
-    await store.save();
-    await store.drainFlushes();
-  } catch (err) {
-    fehler = err;
-  }
-  try {
-    await instanzTakt.nachschreiben?.();
-  } catch (err) {
-    fehler ??= err;
-  }
-  return fehler;
 }
 
 export function makeGracefulShutdown({
@@ -104,15 +88,7 @@ export function makeGracefulShutdown({
 }) {
   let shuttingDown = false;
   const zaehler = zaehleOffeneAnfragen(httpServer);
-  return async function gracefulShutdown(signal) {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    log(`[shutdown] Signal ${signal} - draine in-flight Requests, dann finaler Store-Flush`);
-    stelleWecker(() => {
-      log("[shutdown] Gesamtfrist abgelaufen - Exit 1");
-      exit(1);
-    }, config.server.shutdownDrainTimeoutMs).unref();
-    const teilfristMs = Math.floor(config.server.shutdownDrainTimeoutMs * TEILFRIST_ANTEIL);
+  async function stoppeZulauf(teilfristMs) {
     const queueGestoppt = stoppeQueueInnerhalbFrist({ stopQueue, teilfristMs, log, logError });
     abschaltweiche.einschalten();
     releaseLongPolls();
@@ -129,15 +105,31 @@ export function makeGracefulShutdown({
     if (teilfristAbgelaufen) httpServer.closeAllConnections();
     await queueGestoppt;
     await instanzTakt.stoppen();
-    const flushError = await schreibeAbschliessend(store, instanzTakt);
-    if (flushError) {
+  }
+  return async function gracefulShutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log(`[shutdown] Signal ${signal} - draine in-flight Requests, dann laufende Schreibvorgänge`);
+    stelleWecker(() => {
+      log("[shutdown] Gesamtfrist abgelaufen - Exit 1");
+      exit(1);
+    }, config.server.shutdownDrainTimeoutMs).unref();
+    const teilfristMs = Math.floor(config.server.shutdownDrainTimeoutMs * TEILFRIST_ANTEIL);
+    const ablauf = stoppeZulauf(teilfristMs);
+    const geschrieben = store.schreibvorgaengeAbwarten(ablauf).then(
+      () => null,
+      (err) => err,
+    );
+    await ablauf;
+    const schreibFehler = await geschrieben;
+    if (schreibFehler) {
       logError(
-        `[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlust moeglich: ${flushError.message}`,
+        `[shutdown] Schreibvorgang FEHLGESCHLAGEN - Datenverlust moeglich: ${schreibFehler.message}`,
       );
       exit(1);
       return;
     }
-    log("[shutdown] Finaler Store-Flush abgeschlossen");
+    log("[shutdown] Alle Schreibvorgänge abgeschlossen");
     await instanzTakt.abmelden();
     exit(0);
   };

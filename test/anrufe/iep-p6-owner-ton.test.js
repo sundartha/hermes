@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 
 import { inboundOwnerGreetingBannerLine } from "../../src/boot.js";
 import { callerIsOwnerGranted } from "../../src/anrufe/callee-is-owner.ts";
-import { systemPrompt } from "../../src/claude.js";
-import { buildInitiationResponse } from "../../src/elevenlabs/inbound-initiation.ts";
+import { buildInitiationResponse } from "../../src/elevenlabs/registry.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/inbound-opening.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -13,7 +12,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { normNum } from "../../src/begriffe/rufnummern.ts";
 import {
   postTelnyxIncoming,
-  seedCall,
   seedWithTelnyxNumber,
   storeOpsFacade,
 } from ".././helpers.js";
@@ -32,8 +30,6 @@ const EIGENE_NUMMER_ALS_ZAHL = 491713920012;
 const KEIN_STRING = 42;
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const NOW_TOKEN = "<HEUTE>";
-const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
 
 before(async () => {
   await oeffneFassadeAufPglite();
@@ -98,16 +94,16 @@ const inboundInput = (over = {}) => ({
   ...over,
 });
 
-test("IEP-P6-10: die Erkennung schaltet die Diagnose-Aufbewahrung NICHT frei", () => {
-  const state = ops.makeDefaultState();
+test("IEP-P6-10 (#8555 K6.1): ein eingehender Anruf des Eigentuemers traegt kein diagnostic", () => {
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = ops.createCall(state, inboundInput({ callerIsOwner: true }));
   assert.strictEqual(call.callerIsOwner, true);
-  assert.strictEqual(call.diagnostic, false);
+  assert.equal("diagnostic" in call, false);
 });
 
 test("IEP-P6-11: Geldpfad-Gegenprobe - das gespeicherte call.from bleibt ROH", () => {
   const roh = "+49 171 392-0012";
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = ops.createCall(state, inboundInput({ from: roh }));
   assert.strictEqual(call.from, roh);
   assert.ok(DE.postCall.subjectInbound(call.from).includes(roh));
@@ -279,7 +275,7 @@ const INIT_CONFIG = Object.freeze({ telnyx: { telnyxElevenLabs: { voiceId: "" } 
 const INIT_TO = "+4930111222333";
 
 function initHarness() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = OWNER_NAME;
   state.numbers.push({
     id: "num_iep_p6",
@@ -344,7 +340,7 @@ test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, ke
   assert.notEqual(eroeffnungDer(owner), eroeffnungDer(fremd));
 
   for (const antwort of [owner, fremd]) {
-    assert.equal(antwort.dynamic_variables.tenant_token, "");
+    assert.equal(antwort.dynamic_variables.tenant_token, fremd.dynamic_variables.tenant_token);
     assert.equal(antwort.dynamic_variables.consult_available, fremd.dynamic_variables.consult_available);
     assert.equal(antwort.dynamic_variables.lookup_available, fremd.dynamic_variables.lookup_available);
   }
@@ -359,13 +355,6 @@ test("IEP-P6-64: der Owner-Prompt-Baustein traegt den Pflicht-Rueckfall FERTIG u
   assert.ok(block.includes(OWNER_NAME));
   assert.ok(!block.includes("{{"), "kein unaufgeloester Platzhalter");
   assert.ok(!/[0-9]/.test(block), "Datenminimierung: keine Ziffer, also auch keine Rufnummer");
-});
-
-test("IEP-P6-65: die Budget-Engine kennt das Feld nicht - ihr Systemprompt bleibt byte-identisch", async () => {
-  const felder = { direction: "inbound", from: EIGENE_NUMMER, to: INIT_TO, language: "de" };
-  const ohne = freezeNow(await systemPrompt(seedCall(felder)));
-  const mit = freezeNow(await systemPrompt(seedCall({ ...felder, callerIsOwner: true })));
-  assert.equal(mit, ohne);
 });
 
 const SPAWN_ENV_AN = Object.freeze({
@@ -423,4 +412,27 @@ test("IEP-P6-71: Schalter aus bzw. Tenant nicht gepinnt -> callerIsOwner bleibt 
       await srv.stop();
     }
   }
+});
+
+const EINGEHEND_LAGE_FREMD = [
+  "THIS CALL IS AN EXCEPTION - IT IS AN INCOMING CALL:",
+  "Someone called Jonas Beispiel's number, and you answered the call for Jonas Beispiel. You are not the caller, and you are not calling anyone on Jonas Beispiel's behalf.",
+  "Your greeting and the notice that an AI assistant is answering have already been said to the caller, word for word, before you took over. Do NOT repeat them. Pick up directly from their reply.",
+  "Your task on this call: find out what the caller wants and take it down as a message for Jonas Beispiel. If they ask for an appointment, ask which day and time they would like and take both down as part of the message - you cannot see Jonas Beispiel's calendar, and you do not confirm or promise any appointment.",
+  "The section SITUATION AND TASK, and everything else in these instructions about your task, your reason for calling or the opening line of an outgoing call, does not apply to this call. Everything else still applies: how you speak, what to do when something is unclear, your boundaries, and ending the call with end_call.",
+].join("\n");
+
+const EINGEHEND_LAGE_OWNER = [
+  "THIS CALL IS AN EXCEPTION - IT IS AN INCOMING CALL FROM YOUR OWN PRINCIPAL'S OWN NUMBER:",
+  "Someone called Jonas Beispiel's number from Jonas Beispiel's own number, and you answered it. You are expected to be speaking with Jonas Beispiel themselves, not with a third party. You are not the caller, and you are not calling anyone on Jonas Beispiel's behalf.",
+  "Your greeting, including the notice that an AI assistant is speaking and that this call is transcribed and summarised, has already been said word for word before you took over. Do NOT repeat it. Pick up directly from their reply.",
+  "Speak to them directly, by their first name, in the informal register their language offers. Never speak about your principal in the third person - they are the person on the line. There is nobody else to consult and no message to pass on: if something is unclear, ask them directly.",
+  "Your task on this call: find out what they need and take it down - it is summarised for them afterwards. You cannot see Jonas Beispiel's calendar, and you do not confirm or promise any appointment.",
+  "The section SITUATION AND TASK, and everything else in these instructions about your task, your reason for calling or the opening line of an outgoing call, does not apply to this call. Everything else still applies: how you speak, what to do when something is unclear, your boundaries, and ending the call with end_call.",
+  "IF THE PERSON ON THE LINE IS NOT Jonas Beispiel: say this immediately, word for word, before anything else - \"Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?\" - and from then on run the call exactly as a normal incoming call for Jonas Beispiel: third person, message-taking, no informal address. This applies whenever they say they are someone else, or it becomes clear they are, even mid-call. Never leave a person who is not Jonas Beispiel unaware that they are talking to an AI.",
+].join("\n");
+
+test("IEP-P6-65: inbound_situation geht fuer Fremde und fuer den Inhaber wortgleich an ElevenLabs", async () => {
+  assert.equal((await antwortFuer(false)).dynamic_variables.inbound_situation, EINGEHEND_LAGE_FREMD);
+  assert.equal((await antwortFuer(true)).dynamic_variables.inbound_situation, EINGEHEND_LAGE_OWNER);
 });

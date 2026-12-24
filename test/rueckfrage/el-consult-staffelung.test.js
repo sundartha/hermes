@@ -60,8 +60,7 @@ function storeDouble({ zustellenNachMs = null, quittierenNachMs = null, antwortN
     );
 
   const store = {
-    load: () => state,
-    save: () => {},
+    expireOpenConsults: async (callId) => ops.expireOpenConsults(state, callId).call,
     getCall: (callId) => ops.getCall(state, callId),
     emitConsult: (callId, questions) => ops.emitConsult(state, callId, questions).call,
     advanceInCallConsult: (callId, input) => ops.advanceInCallConsult(state, callId, input).wait,
@@ -345,16 +344,6 @@ test("P2-11: Drain laesst jede offene Rueckfrage des Anrufs verfallen, auch eine
     consults.map((eintrag) => eintrag.status),
     [CONSULT_STATUS.EXPIRED, CONSULT_STATUS.EXPIRED, CONSULT_STATUS.EXPIRED],
   );
-});
-
-test("P2-12: Drain markiert nur die Rueckfrage innerhalb der Antwortfrist als verwaist", async () => {
-  const consults = await drainMitAlterRueckfrage();
-  const alt = consults.find((eintrag) => eintrag.id === "alt");
-  const mittel = consults.find((eintrag) => eintrag.id === "mittel");
-  const neu = consults.find((eintrag) => eintrag.id !== "alt" && eintrag.id !== "mittel");
-  assert.ok(neu.orphanedAt, "junge Rueckfrage traegt orphanedAt");
-  assert.ok(mittel.orphanedAt, "Rueckfrage innerhalb der Antwortfrist traegt orphanedAt");
-  assert.equal(alt.orphanedAt, undefined);
 });
 
 test("P2-13: die Betreiberzeile der gestellten Rueckfrage nennt Anruf, Rueckfrage und die drei Fristen", async (t) => {

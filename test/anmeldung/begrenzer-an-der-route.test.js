@@ -12,8 +12,8 @@ const SECRET = "test-session-secret-0123456789";
 process.env.RATE_LIMIT_PER_MIN = String(LIMIT);
 process.env.SERVER_INSTANCES = "1";
 
-const { makeWebAuthRoutes } = await import("../../src/web-auth.js");
-const { mountSelfServiceRoutes } = await import("../../src/self-service-routes.js");
+const { makeWebAuthRoutes } = await import("../../src/kundenkonto/web-auth.js");
+const { mountSelfServiceRoutes } = await import("../../src/kundenkonto/routen/self-service-routes.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 
 async function mount(router) {
@@ -94,7 +94,7 @@ test("Begrenzer: POST /api/self-service/* antwortet bis zum Limit unverändert u
   const s = await mount(router);
   try {
     const antworten = await wiederholt(LIMIT + 1, () =>
-      abrufMitFrist(`${s.base}/api/self-service/newsletter-consent`, {
+      abrufMitFrist(`${s.base}/api/self-service/private-number`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",

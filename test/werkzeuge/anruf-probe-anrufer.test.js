@@ -9,14 +9,13 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 import { urteilen } from "../../scripts/anruf-probe/urteil.mjs";
+import { GRUSS_EN as GRUSS } from "../helpers/anruf-probe-staging-gespraech.mjs";
 
 const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const AUFTRAGGEBER = "Probe GmbH";
 const VORNAME = "Anna";
 const JETZT = Date.parse("2026-11-17T10:00:00.000Z");
-const GRUSS =
-  "Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
 
 const gegenseitenZeile = (text) => ({ role: "counterparty", text });
 const agentenZeile = (text) => ({ role: "agent", text });
@@ -62,7 +61,6 @@ function attrappe(werkzeuge) {
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: AUFTRAGGEBER,
     vorname: VORNAME,
     abfrage,
@@ -86,7 +84,7 @@ test("Eigene Nummer: tools/call get_agent_number als POST mit Bearer an /intern/
   assert.equal(aufruf.optionen.headers.accept, "application/json, text/event-stream");
   assert.equal(aufruf.nachricht.jsonrpc, "2.0");
   assert.equal(aufruf.nachricht.method, "tools/call");
-  assert.deepEqual(aufruf.argumente, { language: "de" });
+  assert.deepEqual(aufruf.argumente, { language: "en" });
 });
 
 test("Eigene Nummer: HTTP-Fehler, Werkzeugfehler und leere Antwort werden zum Fehler", async () => {
@@ -102,37 +100,59 @@ test("Eigene Nummer: HTTP-Fehler, Werkzeugfehler und leere Antwort werden zum Fe
   }
 });
 
-function gruenerAblauf(zusatz = {}) {
+const GEGEN_START = new Date(JETZT + 2000).toISOString();
+
+function gegenEintrag(status = "in_progress") {
+  return { id: "g1", direction: "inbound", counterparty: "+12544670400", status, startedAt: GEGEN_START };
+}
+
+function gegenAblauf(fensterJeLesung) {
   return {
-    place_call: PLATZIERT,
-    get_call_status: (argumente, nummer) => {
-      if (nummer === 0) return antwort(stand({ last_transcript_lines: [] }));
-      if (nummer === 1) {
-        return antwort(stand({ last_transcript_lines: [gegenseitenZeile(GRUSS), agentenZeile("Hallo")] }));
-      }
-      return antwort(stand({ status: "completed", duration_s: 31 }));
-    },
-    cancel_call: () => antwort({}),
-    ...zusatz,
+    list_calls: () => antwort({ calls: [gegenEintrag()] }),
+    gegen: (nummer) => antwort(stand({ call_id: "g1", started_at: GEGEN_START, last_transcript_lines: fensterJeLesung(nummer) })),
   };
 }
 
-test("Anruf: place_call mit Ziel, 60 s und Deutsch, Messung aus Status und erster Gegenseitenzeile, kein Auflegen nötig", async () => {
+function gruenerAblauf(zusatz = {}) {
+  const { gegen, ...rest } = {
+    ...gegenAblauf((nummer) => (nummer === 0 ? [] : [agentenZeile(GRUSS), gegenseitenZeile("Hello")])),
+    ...zusatz,
+  };
+  let eigene = 0;
+  let gegenLesungen = 0;
+  return {
+    place_call: PLATZIERT,
+    get_call_status: (argumente) => {
+      if (argumente.call_id === "g1") return gegen(gegenLesungen++);
+      const nummer = eigene++;
+      if (nummer < 2) return antwort(stand());
+      return antwort(stand({ status: "completed", duration_s: 31 }));
+    },
+    cancel_call: () => antwort({}),
+    ...rest,
+  };
+}
+
+test("Anruf: place_call mit Ziel und Englisch, Messung aus Status und erster Agent-Zeile des Gegenanrufs, kein Auflegen nötig", async () => {
   const { anrufer, von, uhr } = attrappe(gruenerAblauf());
   const messung = await anrufer.anrufen({ ziel: ZIEL });
   const [platziert] = von("place_call");
   assert.equal(platziert.argumente.to, ZIEL);
-  assert.equal(platziert.argumente.language, "de");
+  assert.equal(platziert.argumente.language, "en");
   assert.equal(typeof platziert.argumente.objective, "string");
   assert.ok(platziert.argumente.objective.length > 0);
+  const eigene = von("get_call_status").filter((x) => x.argumente.call_id === "c1");
   assert.deepEqual(
-    von("get_call_status").map((x) => x.argumente),
+    eigene.map((x) => x.argumente),
     [
-      { call_id: "c1", language: "de" },
-      { call_id: "c1", language: "de" },
-      { call_id: "c1", language: "de" },
+      { call_id: "c1", language: "en" },
+      { call_id: "c1", language: "en" },
+      { call_id: "c1", language: "en" },
     ],
   );
+  const gegen = von("get_call_status").filter((x) => x.argumente.call_id === "g1");
+  assert.ok(gegen.length >= 2, "der Gegenanruf wird während des Gesprächs gelesen");
+  for (const lesung of gegen) assert.deepEqual(lesung.argumente, { call_id: "g1", language: "en" });
   assert.equal(von("cancel_call").length, 0);
   assert.deepEqual(messung, {
     annahmeSekunden: 4,
@@ -140,7 +160,7 @@ test("Anruf: place_call mit Ziel, 60 s und Deutsch, Messung aus Status und erste
     begruessungAntwort: false,
     gegenseite: [GRUSS],
     stillstandSekunden: 0,
-    sprache: "de",
+    sprache: "en",
     auftraggeber: AUFTRAGGEBER,
     vorname: VORNAME,
     richtung: "eingehend",
@@ -151,34 +171,49 @@ test("Anruf: place_call mit Ziel, 60 s und Deutsch, Messung aus Status und erste
   assert.deepEqual(urteilen(messung), { gruen: false, gerissen: ["keine_antwort"] });
 });
 
-test("Anruf: Gegenseitenzeile über die Rolle counterparty, Agentenzeilen zählen nicht, die erste gewinnt", async () => {
-  const { anrufer } = attrappe(
-    gruenerAblauf({
-      get_call_status: (argumente, nummer) => {
-        if (nummer === 0) return antwort(stand({ last_transcript_lines: [agentenZeile("Zuerst der Agent")] }));
-        if (nummer === 1) {
-          return antwort(stand({ last_transcript_lines: [agentenZeile("Zuerst der Agent"), gegenseitenZeile("erste")] }));
-        }
-        if (nummer === 2) {
-          return antwort(stand({ last_transcript_lines: [gegenseitenZeile("erste"), gegenseitenZeile("zweite")] }));
-        }
-        return antwort(stand({ status: "completed", duration_s: 5 }));
-      },
-    }),
-  );
-  assert.equal((await anrufer.anrufen({ ziel: ZIEL })).begruessung, "erste");
+test("Anruf: im Gegenanruf zählt die Rolle agent, Zeilen der Gegenseite nicht, die erste Agent-Zeile gewinnt", async () => {
+  const fenster = [
+    [gegenseitenZeile("Zuerst die Gegenseite")],
+    [gegenseitenZeile("Zuerst die Gegenseite"), agentenZeile("erste")],
+    [agentenZeile("erste"), agentenZeile("zweite")],
+  ];
+  const { anrufer } = attrappe(gruenerAblauf(gegenAblauf((nummer) => fenster[Math.min(nummer, 2)])));
+  const messung = await anrufer.anrufen({ ziel: ZIEL });
+  assert.equal(messung.begruessung, "erste");
 });
 
-test("Anruf: keine Gegenseitenzeile ergibt keine Begrüßung und rotes Urteil begruessung", async () => {
+test("Anruf: die Begrüßung im eigenen Anruf zählt nicht, ohne Agent-Zeile im Gegenanruf ist das Urteil rot mit begruessung", async () => {
   const { anrufer } = attrappe(
     gruenerAblauf({
-      get_call_status: (argumente, nummer) =>
-        antwort(nummer === 0 ? stand({ last_transcript_lines: [agentenZeile("x"), agentenZeile("y")] }) : stand({ status: "completed", duration_s: 5 })),
+      ...gegenAblauf(() => [gegenseitenZeile("x"), gegenseitenZeile("y")]),
+      get_call_status: (argumente, nummer) => {
+        if (argumente.call_id === "g1") return antwort(stand({ call_id: "g1", started_at: GEGEN_START, last_transcript_lines: [gegenseitenZeile("x")] }));
+        if (nummer === 0) return antwort(stand({ last_transcript_lines: [gegenseitenZeile(GRUSS), agentenZeile("y")] }));
+        return antwort(stand({ status: "completed", duration_s: 5 }));
+      },
     }),
   );
   const messung = await anrufer.anrufen({ ziel: ZIEL });
   assert.equal(messung.begruessung, undefined);
   assert.deepEqual(urteilen(messung).gerissen, ["begruessung", "zu_kurz", "keine_antwort"]);
+});
+
+test("Anruf: fällt das Lesen des Gegenanrufs aus, wird aufgelegt und der Fehler bleibt", async () => {
+  const { anrufer, von } = attrappe(
+    gruenerAblauf({ gegen: () => ({ ok: false, status: 500, text: async () => "" }) }),
+  );
+  await assert.rejects(anrufer.anrufen({ ziel: ZIEL }), /mcp_http_500/);
+  assert.equal(von("cancel_call").length, 1);
+  assert.deepEqual(von("cancel_call")[0].argumente, { call_id: "c1" });
+});
+
+test("Anruf: fällt die Suche nach dem Gegenanruf aus, wird aufgelegt und der Fehler bleibt", async () => {
+  const { anrufer, von } = attrappe(
+    gruenerAblauf({ list_calls: () => ({ ok: false, status: 503, text: async () => "" }) }),
+  );
+  await assert.rejects(anrufer.anrufen({ ziel: ZIEL }), /mcp_http_503/);
+  assert.equal(von("cancel_call").length, 1);
+  assert.deepEqual(von("cancel_call")[0].argumente, { call_id: "c1" });
 });
 
 test("Anruf: nie angenommen ergibt Status des Anbieters und Annahme ohne Zahl, Urteil rot annahme und status", async () => {
@@ -203,21 +238,21 @@ test("Anruf: jeder Endstatus beendet die Abfrage ohne Auflegen", async () => {
   }
 });
 
-test("Anruf: läuft er nach genau 60000 ms noch, wird hart aufgelegt, danach einmal der Endstand gelesen", async () => {
+test("Anruf: läuft er nach genau 90000 ms noch, wird hart aufgelegt, danach einmal der Endstand gelesen", async () => {
   const { anrufer, von, uhr } = attrappe(
     gruenerAblauf({
       get_call_status: (argumente, nummer) => {
         const aufgelegt = von("cancel_call").length > 0;
-        return antwort(stand(aufgelegt ? { status: "cancelled", duration_s: 60 } : { status: "in_progress", duration_s: nummer }));
+        return antwort(stand(aufgelegt ? { status: "cancelled", duration_s: 90 } : { status: "in_progress", duration_s: nummer }));
       },
     }),
   );
   const messung = await anrufer.anrufen({ ziel: ZIEL });
   assert.equal(von("cancel_call").length, 1);
-  assert.equal(von("cancel_call")[0].zeit, JETZT + 60000);
+  assert.equal(von("cancel_call")[0].zeit, JETZT + 90000);
   assert.deepEqual(von("cancel_call")[0].argumente, { call_id: "c1" });
-  assert.equal(von("get_call_status").length, 32);
-  assert.equal(uhr.zeit, JETZT + 60000);
+  assert.equal(von("get_call_status").filter((x) => x.argumente.call_id === "c1").length, 47);
+  assert.equal(uhr.zeit, JETZT + 90000);
   assert.equal(messung.status, "cancelled");
   assert.deepEqual(urteilen(messung).gerissen.includes("status"), true);
 });
@@ -262,9 +297,9 @@ const TAGESSTAND = [
   ["kein Anruf heute", [], { erstversuche: 0, anrufe: 0 }],
   ["zwei Erstversuche weit auseinander", ["2026-11-17T01:00:00.000Z", "2026-11-17T07:00:00.000Z"], { erstversuche: 2, anrufe: 2 }],
   ["Wiederholung genau 120 s danach", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:02:00.000Z"], { erstversuche: 1, anrufe: 2 }],
-  ["Wiederholung genau 240 s danach", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:04:00.000Z"], { erstversuche: 1, anrufe: 2 }],
+  ["Wiederholung genau 300 s danach", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:05:00.000Z"], { erstversuche: 1, anrufe: 2 }],
   ["119 s danach ist keine Wiederholung", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:01:59.000Z"], { erstversuche: 2, anrufe: 2 }],
-  ["241 s danach ist keine Wiederholung", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:04:01.000Z"], { erstversuche: 2, anrufe: 2 }],
+  ["301 s danach ist keine Wiederholung", ["2026-11-17T01:00:00.000Z", "2026-11-17T01:05:01.000Z"], { erstversuche: 2, anrufe: 2 }],
   ["Reihenfolge der Liste egal", ["2026-11-17T01:02:00.000Z", "2026-11-17T01:00:00.000Z"], { erstversuche: 1, anrufe: 2 }],
   ["gestern 23:59:59 zählt nicht, heute 00:00:00 schon", ["2026-11-16T23:59:59.000Z", "2026-11-17T00:00:00.000Z"], { erstversuche: 1, anrufe: 1 }],
   ["morgen zählt nicht", ["2026-11-18T00:00:00.000Z", "2026-11-17T23:59:59.000Z"], { erstversuche: 1, anrufe: 1 }],

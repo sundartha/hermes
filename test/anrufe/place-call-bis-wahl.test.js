@@ -2,6 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
+import pg from "pg";
 
 import { schalteNebenkanaeleAb } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -97,13 +98,17 @@ function dauerDerAbfrage(text, werte) {
   if (/INSERT INTO call\s*\(/.test(sql)) return DAUER.speichern;
   return 0;
 }
-for (const weg of ["query", "exec"]) {
-  const echt = Object.getPrototypeOf(db)[weg];
-  db[weg] = function gemesseneAbfrage(text, werte) {
-    vor(dauerDerAbfrage(text, werte));
-    return echt.call(this, text, werte);
+const { connect: verbinden } = pg.Pool.prototype;
+pg.Pool.prototype.connect = async function gemesseneVerbindung() {
+  const verbindung = await verbinden.call(this);
+  return {
+    ...verbindung,
+    query(text, werte) {
+      vor(dauerDerAbfrage(text, werte));
+      return verbindung.query(text, werte);
+    },
   };
-}
+};
 
 after(() => {
   llm.closeAllConnections();
@@ -114,7 +119,6 @@ const config = () =>
   withConfigNamespaces({
     outboundFrozen: false,
     assistantContextEnabled: true,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     publicUrl: "http://127.0.0.1:1",

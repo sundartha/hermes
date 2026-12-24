@@ -11,7 +11,32 @@ export { runNummerntausch, starteNummerntausch } from "./nummerntausch.ts";
 export { makeProvisioningOrchestrator } from "./provisioning-orchestrator.ts";
 export { handleProvisionJob } from "./provisioning.ts";
 
-export { runNummernAbgleich } from "./nummern-abgleich.ts";
+export { nummernOhneKonto, runNummernAbgleich } from "./nummern-abgleich.ts";
+
+export { elevenlabsNummern } from "./nummern-port.ts";
+export {
+  belegAusAbruffehler,
+  belegeInboundTrunk,
+  makeTrunkSweep,
+  SONDE_MAX_ENDUNGEN,
+  SWEEP_PARALLEL,
+  TRUNK_BELEG,
+  trunkSweepHindernis,
+} from "./inbound-trunk-beleg.ts";
+export {
+  fehlendeZugangsdaten,
+  inboundTrunkKoerper,
+  inboundTrunkSchreibenErlaubt,
+  inboundTrunkSchreiberWennErlaubt,
+  inventarSchnappschuss,
+  makeElSipRegistrar,
+  makeInboundTrunkSchreiber,
+  REGISTRIERUNG_KLASSE,
+  registrierungenMitNummer,
+  registrierungsKlasse,
+  registrierungsKoerper,
+  sipRegistrarWennAktiv,
+} from "./nummern-registrierung.ts";
 
 export { releaseTenantNumbersOnErase };
 

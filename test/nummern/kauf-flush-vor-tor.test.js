@@ -13,7 +13,6 @@ import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
-const ANLEGEZEIT = "2026-11-25T10:00:00.000Z";
 const ZEITGRENZE_MS = 120_000;
 const MANDANT = "t_flush_vor_tor";
 const E164 = "+12025550178";
@@ -49,28 +48,6 @@ const lebend = (nummer) => nummer.status !== "released" && nummer.status !== "fa
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
-function recordProvisioningJob(zustand, { numberId, tenantId, idempotencyKey }) {
-  const vorhanden = zustand.provisioningJobs.find((job) => job.idempotencyKey === idempotencyKey);
-  if (vorhanden) return vorhanden;
-  const job = {
-    id: `job_${randomUUID()}`,
-    numberId,
-    tenantId,
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey,
-    attempts: 0,
-    lastError: null,
-    createdAt: ANLEGEZEIT,
-  };
-  zustand.provisioningJobs.push(job);
-  return job;
-}
-
-function markProvisioningJob(zustand, id, status) {
-  Object.assign(zustand.provisioningJobs.find((job) => job.id === id), { status });
-}
-
 function resolveProvisionRetry(zustand, { tenantId }) {
   const eigene = zustand.numbers.filter((nummer) => nummer.tenantId === tenantId && lebend(nummer));
   if (eigene.length > 0) return { ok: false, fehler: "already_provisioned" };
@@ -83,7 +60,6 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     language: "en",
     status: "provisioning",
     providerNumberId: null,
-    paymentIntentId: null,
   };
   zustand.numbers.push(number);
   return { ok: true, wert: { number } };
@@ -188,8 +164,6 @@ async function aufbau(t) {
         return ergebnis;
       },
       audit: () => {},
-      recordProvisioningJob,
-      markProvisioningJob,
       classifyQueuedProvisioningJobs,
       findNumber,
     });

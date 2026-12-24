@@ -71,7 +71,14 @@ export function schemaDdl() {
   return migrationenLesen(MIGRATIONSORDNER).map((entry) => entry.read()).join("\n");
 }
 
+const ABGELEITETE_SICHTEN = Object.freeze(["anruf_kosten_gesamt"]);
+
+async function sichtenVorWiederholungEntfernen(db) {
+  for (const sicht of ABGELEITETE_SICHTEN) await db.query(`DROP VIEW IF EXISTS ${sicht}`);
+}
+
 export async function applySchema(db) {
+  await sichtenVorWiederholungEntfernen(db);
   for (const entry of migrationenLesen(MIGRATIONSORDNER)) {
     if (ohneTransaktion(entry)) await runWithoutTransaction(db, entry);
     else await db.exec(entry.read());
@@ -148,6 +155,7 @@ async function applyPendingMigrations(db, eintraege) {
   const { rows } = await db.query("SELECT version, name, checksum FROM schema_migrations");
   assertRecordedMatchFiles(rows, eintraege);
   const done = new Set(rows.map((row) => Number(row.version)));
+  if (done.size === 0) await sichtenVorWiederholungEntfernen(db);
   for (const entry of eintraege) {
     if (!done.has(entry.version)) await applyOne(db, entry);
   }
@@ -159,6 +167,7 @@ async function applyFirstRun(db, entries) {
   await db.query("BEGIN");
   try {
     await db.query("SELECT set_config('lock_timeout', $1, true)", [TAKEOVER_LOCK_TIMEOUT]);
+    await sichtenVorWiederholungEntfernen(db);
     for (const entry of entries) await execInPlatformScope(db, entry);
     for (const entry of entries) await recordMigration(db, entry);
     await db.query("COMMIT");
@@ -232,24 +241,15 @@ async function setCurrentTenant(db, tenantId) {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 }
 
-async function healNumberGeoForTenant(db, tenantId) {
-  const { rows } = await db.query(`SELECT id, e164 FROM number WHERE tenant_id = $1 AND country IS NULL`, [tenantId]);
+async function backfillNumberGeo(db) {
+  const { rows } = await db.query(`SELECT id, tenant_id, e164 FROM nummern_aller_mandanten() WHERE country IS NULL`);
   let written = 0;
   for (const row of rows) {
     const country = countryForE164(row.e164);
     if (!country) continue;
-    await db.query(`UPDATE number SET country = $1 WHERE id = $2 AND tenant_id = $3`, [country, row.id, tenantId]);
+    await setCurrentTenant(db, row.tenant_id);
+    await db.query(`UPDATE number SET country = $1 WHERE id = $2 AND tenant_id = $3`, [country, row.id, row.tenant_id]);
     written++;
-  }
-  return written;
-}
-
-async function backfillNumberGeo(db) {
-  const { rows } = await db.query(`SELECT id FROM tenant`);
-  let written = 0;
-  for (const { id } of rows) {
-    await setCurrentTenant(db, id);
-    written += await healNumberGeoForTenant(db, id);
   }
   if (written) console.log(`[migrate] number geo backfill: ${written} Zeile(n) geheilt`);
 }

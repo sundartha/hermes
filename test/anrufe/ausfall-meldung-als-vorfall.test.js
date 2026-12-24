@@ -124,7 +124,7 @@ function haltStand() {
 async function plattformBindungEintragen(srv) {
   const eingetragen = await srv.sql(PLATTFORMBINDUNG_SQL, [HALT_NUMMER, new Date().toISOString()]);
   assert.deepEqual(eingetragen.rows, [{ id: "pnu_halt" }], "die Halt-Nummer ist als Plattform-Absender gebunden");
-  return srv.neustart();
+  return srv;
 }
 
 const abgelehnt = { CallStatus: "failed", SipHangupCause: "403" };

@@ -14,11 +14,11 @@ const GROSS = "über 200 Zeilen: eigenes Häppchen, nicht im Häppchen 2 von #34
 const FOLGE = "Umstellung folgt als eigenes TS-Paket, Häppchen 2 von #3412 bleibt unter 200 Zeilen";
 
 const WARTELISTE = {
-  "src/claude.js": GROSS,
+  "src/elevenlabs/claude.js": GROSS,
+  "src/elevenlabs/llm/client.js": GROSS,
   "src/elevenlabs/outbound.js": GROSS,
-  "src/llm.js": GROSS,
-  "src/precall-briefing.js": GROSS,
-  "src/research/adapters/exa-search.js": FOLGE,
+  "src/elevenlabs/precall-briefing.js": GROSS,
+  "src/elevenlabs/research/adapters/exa-search.js": FOLGE,
   "src/telephony/adapters/telnyx/config-read.js": FOLGE,
   "src/telephony/adapters/telnyx/messaging.js": FOLGE,
   "src/telephony/adapters/telnyx/numbers.js": FOLGE,

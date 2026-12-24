@@ -1,7 +1,6 @@
 import { E164, normNum } from "./begriffe/rufnummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "./begriffe/nummern-vergabe.ts";
-import { STT_PROFILE, isSttProfile } from "./telephony/stt-profile.ts";
-import { usableFallbackProvider } from "./begriffe/llm-provider.ts";
+import { STT_PROFILE, isSttProfile } from "./begriffe/stt-profile.ts";
 import { inboundElAccessDefects } from "./begriffe/inbound-path-decision.ts";
 import { normalisierterOrigin } from "./middleware.ts";
 import { MS_PER_DAY } from "./utils/timer.ts";
@@ -35,23 +34,23 @@ export const BOOTSTRAP_HEAL = Object.freeze({
 
 interface BootstrapHealFall {
   activeNumberPresent: boolean;
-  numberCount: number;
-  foreignTenantCount: number;
-  callCount: number;
+  numberPresent: boolean;
+  foreignTenantPresent: boolean;
+  callPresent: boolean;
   e164: string;
   provider: string;
 }
 
 export function bootstrapHealDecision({
   activeNumberPresent,
-  numberCount,
-  foreignTenantCount,
-  callCount,
+  numberPresent,
+  foreignTenantPresent,
+  callPresent,
   e164,
   provider,
 }: BootstrapHealFall): string {
   if (activeNumberPresent) return BOOTSTRAP_HEAL.NOT_NEEDED;
-  if (numberCount > 0 || foreignTenantCount > 0 || callCount > 0)
+  if (numberPresent || foreignTenantPresent || callPresent)
     return BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH;
   if (!E164.test(normNum(e164 || "")) || !Object.values<string>(PROVIDER).includes(provider))
     return BOOTSTRAP_HEAL.BLOCKED_PARAMS;
@@ -110,29 +109,6 @@ export function stripeSchluesselModusFindings({
       },
     ];
   return [];
-}
-
-export const LLM_FALLBACK_FINDING = Object.freeze({ SAME_AS_PRIMARY: "llm_fallback_same_as_primary" });
-
-export function llmFallbackFindings({
-  provider,
-  fallback,
-}: {
-  provider?: string | undefined;
-  fallback?: string | null | undefined;
-} = {}): Befund[] {
-  if (!fallback) return [];
-  if (usableFallbackProvider({ provider, fallback })) return [];
-  return [
-    {
-      code: LLM_FALLBACK_FINDING.SAME_AS_PRIMARY,
-      fatal: false,
-      message:
-        `LLM_PROVIDER_FALLBACK=${fallback} ist identisch mit LLM_PROVIDER - es gibt keinen Anbieter, ` +
-        "auf den ausgewichen werden koennte; der Guthaben-Latch bleibt wirkungslos. Wert im " +
-        "Render-Dashboard auf einen ANDEREN gueltigen Anbieter setzen oder leeren.",
-    },
-  ];
 }
 
 export function unpricedModels(modelIds: string[], modelPricesUsd: object): string[] {
@@ -335,8 +311,9 @@ export function latentCostPathFindings({
         "ELEVENLABS_PLAY_TTS_ENABLED=true - die von diesem Pfad selbst synthetisierten " +
         "Zeichen erzeugen KEINEN Telnyx-Beleg und erreichen deshalb weder den Stripe-Ledger " +
         "noch die Gate-Achse (der Ist-Abgleich sieht nur, was der Provider abrechnet). " +
-        "Gedeckt sind nur die ElevenLabs-Monatsgebuehr als Fixkosten-ANZEIGE " +
-        "(PLATFORM_FIXED_COST_CENTS_PER_MONTH) und der Zeichenzaehler TTS_CHARACTER_QUOTA. " +
+        "Gedeckt ist nur die ElevenLabs-Monatsgebuehr als Fixkosten-ANZEIGE " +
+        "(PLATFORM_FIXED_COST_CENTS_PER_MONTH); die Zeichen werden in " +
+        "platform_tts_usage.kostenstelle_zeichen gezaehlt. " +
         "Handlung: ELEVENLABS_PLAY_TTS_ENABLED=false lassen, bis entschieden ist, wie diese " +
         "Monatsgebuehr auf Anrufe umgelegt wird (Preisfrage, tasks/kv-p7-tts-klaerung.md).",
     });

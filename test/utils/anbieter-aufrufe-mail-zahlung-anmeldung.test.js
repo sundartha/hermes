@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import { config } from "../../src/config.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { runCancellationMailSweep } from "../../src/billing/eingang.ts";
+import { selectMailer, wireWebLogin } from "../../src/wiring/web-login.js";
+import { SESSION_COOKIE_NAME, makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
@@ -20,6 +21,7 @@ import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_ABGELEHNT = 400;
 const HTTP_ZU_VIELE = 429;
 const HTTP_FEHLER = 500;
 const WORKOS = "https://api.workos.test";
@@ -28,6 +30,8 @@ const STRIPE_BASIS = "https://api.stripe.test";
 const EMPFAENGER_MAIL = "empfaenger@example.test";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer empfaenger@example.test";
 const TENANT = "t_dev-user";
+const KUENDIGUNG_EINGEGANGEN = "2026-08-12T10:15:00.000Z";
+const GEKUENDIGTES_ABO = { subscriptionId: "sub_messung", planSlug: "starter", currentPeriodEnd: 1896134400, cancelAtPeriodEnd: true };
 const WORKOS_NUTZER = "user_messung";
 const KUNDE = "cus_messung";
 
@@ -76,9 +80,10 @@ const KONFIGURATION = {
 const brevoOk = () => Response.json({}, { status: HTTP_CREATED });
 const brevoFrist = () => Promise.reject(new DOMException("Frist", "TimeoutError"));
 
-const stripeMit = (checkout) => (ziel) => {
+const stripeMit = (checkout) => (ziel, init) => {
   const pfad = new URL(ziel).pathname;
   if (pfad === "/v1/customers") return Response.json({ id: KUNDE });
+  if (pfad === "/v1/checkout/sessions" && (init.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
   if (pfad === "/v1/checkout/sessions") return checkout();
   return Response.json({}, { status: 404 });
 };
@@ -129,6 +134,8 @@ async function meldeAn(s, runner, { aktiv = false } = {}) {
   const login = await abrufMitFrist(`http://127.0.0.1:${s.port}/auth/dev-login`, {
     method: "POST",
     redirect: "manual",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: EMPFAENGER_MAIL }),
   });
   const [cookie] = cookiePaare(login);
   assert.ok(cookie.startsWith(`${SESSION_COOKIE_NAME}=`));
@@ -140,28 +147,53 @@ async function mitServer(lauf, optionen = {}) {
   const { store, runner } = await makePgTestStore();
   const s = await starteServer({ store, runner, ...optionen });
   try {
-    return await lauf(s, runner);
+    return await lauf(s, runner, store);
   } finally {
     await s.close();
   }
 }
 
-const empfaengerEintragen = (s, cookie) =>
-  request("POST", `http://127.0.0.1:${s.port}/api/self-service/newsletter-recipients`, {
-    cookie,
-    body: { email: EMPFAENGER_MAIL },
-  });
-
 const karteEinrichten = (s, cookie) =>
   request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/setup-checkout`, { cookie, body: { plan: "starter" } });
 
-async function newsletterEintrag(brevo) {
+async function kuendigungsmail(brevo) {
   attrappe.brevo = brevo;
-  return mitServer(async (s, runner) => empfaengerEintragen(s, await meldeAn(s, runner, { aktiv: true })));
+  anfragenAn.brevo = 0;
+  return mitServer(async (s, runner, store) => {
+    await meldeAn(s, runner, { aktiv: true });
+    await store.setTenantSubscription(TENANT, GEKUENDIGTES_ABO);
+    await store.setCancellationMailPending(TENANT, { pending: true, receivedAt: KUENDIGUNG_EINGEGANGEN });
+    await runCancellationMailSweep({
+      store,
+      mailer: selectMailer(KONFIGURATION),
+      accounts: makeAccounts(runner),
+      config: KONFIGURATION,
+      auditStore: { record: async () => {} },
+    });
+    await store.drainFlushes();
+    const { rows } = await runner.withClient((c) =>
+      c.query("SELECT cancellation_mail_pending AS offen FROM tenant WHERE id = $1", [TENANT]),
+    );
+    return { versuche: anfragenAn.brevo, offen: rows[0].offen };
+  });
 }
 
-async function karteMitStripe(checkout) {
-  attrappe.stripe = stripeMit(checkout);
+const ALTE_SITZUNG = { id: "cs_alt", object: "checkout.session", customer: KUNDE };
+
+function stripeMitAbgelaufenerSitzung(ziel, init) {
+  const weg = `${init.method ?? "GET"} ${new URL(ziel).pathname}`;
+  if (weg === "GET /v1/checkout/sessions") {
+    return Response.json({ object: "list", data: [{ ...ALTE_SITZUNG, status: "open" }], has_more: false });
+  }
+  if (weg === `POST /v1/checkout/sessions/${ALTE_SITZUNG.id}/expire`) return stripeFehler(HTTP_ABGELEHNT, "nicht mehr offen")();
+  if (weg === `GET /v1/checkout/sessions/${ALTE_SITZUNG.id}`) return Response.json({ ...ALTE_SITZUNG, status: "expired" });
+  return stripeMit(checkoutOk)(ziel, init);
+}
+
+const karteMitStripe = (checkout) => karteMitAttrappe(stripeMit(checkout));
+
+async function karteMitAttrappe(stripe) {
+  attrappe.stripe = stripe;
   return mitServer((s, runner) =>
     meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => karteEinrichten(s, cookie))),
   );
@@ -177,15 +209,15 @@ async function gemessen(lauf) {
 
 const antwortVon = ({ status, body }) => ({ status, body });
 
-test("S3: ein Zeitueberschreitungs-Fehler beim Bestaetigungs-Mail zaehlt brevo/mail-senden/zeitueberschreitung", async () => {
-  const { exporte } = await gemessen(() => newsletterEintrag(brevoFrist));
+test("S3: ein Zeitueberschreitungs-Fehler bei der Kuendigungsmail zaehlt brevo/mail-senden/zeitueberschreitung", async () => {
+  const { exporte } = await gemessen(() => kuendigungsmail(brevoFrist));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "brevo", vorgang: "mail-senden", ergebnis: "zeitueberschreitung", wert: 1 },
   ]);
 });
 
 test("Brevo-Erfolg zaehlt ok, die Dauer steht nur unter anbieter und vorgang, ohne Adresse im Export", async () => {
-  const { exporte } = await gemessen(() => newsletterEintrag(brevoOk));
+  const { exporte } = await gemessen(() => kuendigungsmail(brevoOk));
   assert.deepEqual(zaehlerPunkte(exporte), [{ anbieter: "brevo", vorgang: "mail-senden", ergebnis: "ok", wert: 1 }]);
   assert.deepEqual(dauerPunkte(exporte), [{ attribute: { anbieter: "brevo", vorgang: "mail-senden" }, anzahl: 1 }]);
   assert.ok(!JSON.stringify(exporte).includes(EMPFAENGER_MAIL));
@@ -193,37 +225,33 @@ test("Brevo-Erfolg zaehlt ok, die Dauer steht nur unter anbieter und vorgang, oh
 
 test("Brevo 429 zaehlt 429, Brevo 500 mit 429 im Text zaehlt fehler", async () => {
   const mitStatus = (status) => () => Response.json({ message: FEHLERTEXT_MIT_429 }, { status });
-  const drossel = await gemessen(() => newsletterEintrag(mitStatus(HTTP_ZU_VIELE)));
+  const drossel = await gemessen(() => kuendigungsmail(mitStatus(HTTP_ZU_VIELE)));
   assert.deepEqual(zaehlerPunkte(drossel.exporte), [
     { anbieter: "brevo", vorgang: "mail-senden", ergebnis: "429", wert: 1 },
   ]);
-  const fehler = await gemessen(() => newsletterEintrag(mitStatus(HTTP_FEHLER)));
+  const fehler = await gemessen(() => kuendigungsmail(mitStatus(HTTP_FEHLER)));
   assert.deepEqual(zaehlerPunkte(fehler.exporte), [
     { anbieter: "brevo", vorgang: "mail-senden", ergebnis: "fehler", wert: 1 },
   ]);
   assert.ok(!JSON.stringify(fehler.exporte).includes(EMPFAENGER_MAIL));
 });
 
-test("B3: ohne Messung antwortet der Eintrag mit Brevo-201 unveraendert und Brevo wird einmal gerufen", async () => {
-  anfragenAn.brevo = 0;
-  const res = await newsletterEintrag(brevoOk);
-  assert.deepEqual(antwortVon(res), { status: HTTP_OK, body: JSON.stringify({ ok: true, status: "pending" }) });
-  assert.equal(anfragenAn.brevo, 1);
+test("B3: ohne Messung geht die Kuendigungsmail genau einmal an Brevo und der Vermerk ist erledigt", async () => {
+  assert.deepEqual(await kuendigungsmail(brevoOk), { versuche: 1, offen: false });
 });
 
-test("B2: wirft das Erfassen, bleibt die Antwort gleich und die Logzeile nennt nur anbieter und vorgang", async () => {
-  const ohne = await newsletterEintrag(brevoOk);
+test("B2: wirft das Erfassen, geht die Kuendigungsmail trotzdem genau einmal hinaus und die Logzeile nennt nur anbieter und vorgang", async () => {
   const { ergebnis } = await gemessen(async (telemetrie) => {
     mock.method(telemetrie, "messeAnbieter", () => {
       throw new Error(`Erfassen kaputt ${EMPFAENGER_MAIL}`);
     });
     const warnung = mock.method(console, "warn", () => {});
-    const res = await newsletterEintrag(brevoOk);
+    const mail = await kuendigungsmail(brevoOk);
     const zeilen = warnung.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
     warnung.mock.restore();
-    return { res, zeilen, versuche: telemetrie.messeAnbieter.mock.callCount() };
+    return { mail, zeilen, versuche: telemetrie.messeAnbieter.mock.callCount() };
   });
-  assert.deepEqual(antwortVon(ergebnis.res), antwortVon(ohne));
+  assert.deepEqual(ergebnis.mail, { versuche: 1, offen: false });
   assert.equal(ergebnis.versuche, 1);
   assert.deepEqual(ergebnis.zeilen, ["[anbieter-messung] Erfassen fehlgeschlagen anbieter=brevo vorgang=mail-senden"]);
 });
@@ -232,6 +260,7 @@ test("S4: scheitert das Anlegen der Abo-Sitzung mit 500, zaehlt stripe/checkout-
   const { exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_FEHLER, "kaputt")));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "fehler", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
 });
@@ -242,6 +271,7 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
   assert.deepEqual(antwortVon(ergebnis), antwortVon(ohne));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "429", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
   attrappe.stripe = (ziel) =>
@@ -267,12 +297,26 @@ test("Stripe-Erfolg zaehlt ok fuer beide Vorgaenge, je genau ein Dauer-Eintrag m
   const { exporte } = await gemessen(() => karteMitStripe(checkoutOk));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
   const dauer = dauerPunkte(exporte).sort((a, b) => a.attribute.vorgang.localeCompare(b.attribute.vorgang));
   assert.deepEqual(dauer, [
     { attribute: { anbieter: "stripe", vorgang: "checkout-abo-anlegen" }, anzahl: 1 },
+    { attribute: { anbieter: "stripe", vorgang: "checkout-offene-lesen" }, anzahl: 1 },
     { attribute: { anbieter: "stripe", vorgang: "kunde-anlegen" }, anzahl: 1 },
+  ]);
+});
+
+test("lehnt Stripe das Ungültigmachen eines abgelaufenen Bezahlfensters ab, sieht der Betreiber die Ablehnung und das Nachlesen der Sitzung einzeln in der Messung, und der Kunde bekommt sein neues Fenster", async () => {
+  const { ergebnis, exporte } = await gemessen(() => karteMitAttrappe(stripeMitAbgelaufenerSitzung));
+  assert.equal(ergebnis.status, HTTP_OK, ergebnis.body);
+  assert.deepEqual(zaehlerPunkte(exporte), [
+    { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-sitzung-lesen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-ungueltig-machen", ergebnis: "fehler", wert: 1 },
+    { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
 });
 

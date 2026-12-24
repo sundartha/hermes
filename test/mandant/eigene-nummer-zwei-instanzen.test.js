@@ -29,7 +29,6 @@ async function mitInstanzB({ privateNumber, country, erlaubt = TENANT, env = {},
   const srv = await starteHermesAufPglite({
     env: {
       ALLOWED_COUNTRY_CODES: "+49",
-      DIAGNOSTIC_RETENTION_DAYS: "7",
       OWNER_SELF_CALL_ENABLED: "true",
       OWNER_SELF_CALL_TENANT_IDS: erlaubt,
       ...vorspannMandantenUmgebung([TENANT]),
@@ -58,7 +57,7 @@ async function rufeAn(srv, to) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: `Auftrag ${auftragNr}`, opening_sentence: `Es geht um Folgendes: Auftrag ${auftragNr}.`, diagnostic: true }),
+    body: JSON.stringify({ to, objective: `Auftrag ${auftragNr}`, opening_sentence: `Es geht um Folgendes: Auftrag ${auftragNr}.` }),
   });
   const body = await antwort.json();
   const call = body.callId ? (await srv.leseSpeicher()).calls.find((c) => c.id === body.callId) : null;
@@ -78,7 +77,6 @@ test("eine Nummer, die A speichert, erkennt B als eigene, ohne die Kopie nachzul
 
     assert.equal(ergebnis.status, HTTP_OK, JSON.stringify(ergebnis.body));
     assert.equal(ergebnis.call.calleeIsOwner, true);
-    assert.equal(ergebnis.call.diagnostic, true);
   });
 });
 
@@ -91,7 +89,6 @@ test("aendert A die eigene Nummer, beginnt ein Anruf auf B an die alte Nummer mi
 
     assert.equal(alt.status, HTTP_OK, JSON.stringify(alt.body));
     assert.equal(alt.call.calleeIsOwner, false, "an die alte Nummer gilt der volle Offenlegungssatz");
-    assert.equal(alt.call.diagnostic, false);
     assert.equal(neu.status, HTTP_OK, JSON.stringify(neu.body));
     assert.equal(neu.call.calleeIsOwner, true, "an die neue Nummer spricht der Agent den Kunden direkt an");
   });
@@ -185,8 +182,6 @@ test("ein Mandant ausserhalb der Allowlist bleibt kein Eigentuemer, auch mit gle
 async function speicherInstanz(db) {
   const runner = { withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) };
   const store = makePgStoreMitSperre(runner);
-  const { zustandsFunktionen } = await import("../../src/store.js");
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }

@@ -4,6 +4,7 @@ import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -32,7 +33,6 @@ const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
 const EXA_DELAY_BEYOND_TIMEOUT_MS = 6500;
 
 const LOOKUP_ON_ENV = Object.freeze({
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
@@ -198,37 +198,73 @@ test("EL-LOOKUP L2: erfundene Kennung und beendeter Anruf -> 404, kein Suchdiens
   });
 });
 
-test("EL-LOOKUP L3: Tenant ohne allowLookup -> 404 mit einheitlichem Ablehnungsgrund (B1/B4, SEC-P4), Suchdienst NIE gerufen", async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: FOREIGN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0);
+const TARIF_TENANT_ID = "tenant_tarif";
+const TARIF_CALL_ID = "call_el_lookup_tarif";
+const TARIF_CONVERSATION_ID = "conv_el_lookup_tarif_1";
+const GEBUEHR_JE_SUCHE_CENTS = 1;
 
-    await ctx.test("Positiv-Kontrolle: derselbe Request am BERECHTIGTEN Anruf laeuft durch", async () => {
-      const ok = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-      assert.equal(ok.status, HTTP_OK);
-      assert.equal(exa.requests.length, 1);
+function seedMitTarif(tarif) {
+  const basis = seedOwnAndForeign();
+  return {
+    ...basis,
+    tenants: [...basis.tenants, { id: TARIF_TENANT_ID, status: "active" }],
+    calls: [
+      ...basis.calls,
+      activeCall({ id: TARIF_CALL_ID, tenantId: TARIF_TENANT_ID, elevenlabsConversationId: TARIF_CONVERSATION_ID }),
+    ],
+    profiles: { ...basis.profiles, [TARIF_TENANT_ID]: planProfileFor(tarif) },
+  };
+}
+
+async function sucheLiefertTreffer(srv, exa, { conversationId, tenantId }) {
+  const res = await withToken(srv, { conversation_id: conversationId, query: QUERY });
+  assert.equal(res.status, HTTP_OK, `Kunde ohne Sonderrecht muss nachschlagen koennen: ${await res.clone().text()}`);
+  const antwort = await res.json();
+  assert.equal(antwort.status, "ok");
+  assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Treffer: ${antwort.answer}`);
+  assert.equal(exa.requests.length, 1, "genau eine Anfrage beim Suchdienst");
+  assert.equal(await usageCostOf(srv, tenantId), GEBUEHR_JE_SUCHE_CENTS, "genau 1 Cent beim Mandanten gebucht");
+}
+
+for (const tarif of ["starter", "business"]) {
+  test(`EL-LOOKUP L3 (#8549): Konto mit Tarif ${tarif} schlaegt im ausgehenden Anruf nach -> 200 ok mit Treffer, eine Suchanfrage, 1 Cent`, async () => {
+    await withLookupServer({ seed: seedMitTarif(tarif) }, async ({ srv, exa }) => {
+      await sucheLiefertTreffer(srv, exa, { conversationId: TARIF_CONVERSATION_ID, tenantId: TARIF_TENANT_ID });
     });
   });
-});
+}
 
-test("EL-LOOKUP L3c (B2-ROTPROBE, Sicherheitskern): INBOUND-Anruf -> 404 (einheitlicher Grund seit SEC-P4), die Rede eines fremden Anrufers erreicht NIE den Suchdienst", async () => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: INBOUND_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0);
-    const ok = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(ok.status, HTTP_OK);
+test("EL-LOOKUP L3a (#8549): gespeichertes Profil traegt noch allowLookup: false -> die Suche laeuft trotzdem", async () => {
+  await withLookupServer({ seed: seedMitTarif("starter") }, async ({ srv, exa }) => {
+    await srv.sql("UPDATE profile SET data = data || $2::jsonb WHERE tenant_id = $1", [
+      TARIF_TENANT_ID,
+      JSON.stringify({ allowLookup: false }),
+    ]);
+    const [{ data }] = (await srv.sql("SELECT data FROM profile WHERE tenant_id = $1", [TARIF_TENANT_ID])).rows;
+    assert.equal(data.allowLookup, false, "Vorbedingung: der alte Wert steht in der Tabelle profile");
+    await sucheLiefertTreffer(srv, exa, { conversationId: TARIF_CONVERSATION_ID, tenantId: TARIF_TENANT_ID });
   });
 });
 
-test("EL-LOOKUP L3b: globaler Master-Schalter aus -> 404, auch fuer den Owner (fail-closed)", async () => {
-  await withLookupServer({ env: { LOOKUP_ENABLED: "false" } }, async ({ srv, exa }) => {
+test("EL-LOOKUP L3d (#8549): Konto ganz ohne gespeichertes Profil schlaegt ebenfalls nach", async () => {
+  await withLookupServer({}, async ({ srv, exa }) => {
+    await sucheLiefertTreffer(srv, exa, { conversationId: FOREIGN_CONVERSATION_ID, tenantId: FOREIGN_TENANT_ID });
+  });
+});
+
+test("EL-LOOKUP L3c (#8549): auch im laufenden eingehenden Anruf schlaegt der Agent nach -> 200 ok mit Treffer, eine Suchanfrage, 1 Cent", async () => {
+  await withLookupServer({}, async ({ srv, exa }) => {
+    await sucheLiefertTreffer(srv, exa, { conversationId: INBOUND_CONVERSATION_ID, tenantId: BOOTSTRAP_TENANT_ID });
+  });
+});
+
+test("EL-LOOKUP L3b (#8549): ohne EXA_API_KEY -> 404, auch fuer den Owner (fail-closed), nichts beim Suchdienst, nichts gebucht", async () => {
+  await withLookupServer({ env: { EXA_API_KEY: "" } }, async ({ srv, exa }) => {
     const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
     assert.equal(res.status, HTTP_NOT_FOUND);
+    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     assert.equal(exa.requests.length, 0);
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
   });
 });
 

@@ -9,7 +9,6 @@ import {
   type Bereitstellung,
   type Besitzlage,
   type Einteilbar,
-  type Zustand,
 } from "./provisioning-abgleich.ts";
 import {
   makeProvisioningAusloeser,
@@ -38,9 +37,6 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
 };
 
 interface Speicher {
-  withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
-  load: () => Zustand;
-  save: () => void;
   besitzLage?: () => Promise<Besitzlage>;
 }
 
@@ -77,8 +73,8 @@ interface Warteschlange extends TaktWarteschlange {
   ueberfaellige: () => Promise<string[]>;
 }
 
-function enqueueProvisioningJob(einreihen: (auftrag: Auftrag) => unknown, job: Bereitstellung) {
-  return einreihen({
+function enqueueProvisioningJob(stelleEin: (auftrag: Auftrag) => unknown, job: Bereitstellung) {
+  return stelleEin({
     kind: PROVISION_NUMBER_JOB,
     payload: { numberId: job.numberId, tenantId: job.tenantId },
     idempotencyKey: job.idempotencyKey,
@@ -100,7 +96,7 @@ export function makeProvisioningOrchestrator({
   const bereiche = speicherBereiche(store);
   let gestoppt = false;
 
-  function einreihen(auftrag: Auftrag) {
+  function stelleEin(auftrag: Auftrag) {
     if (gestoppt) return Promise.resolve(null);
     return queue.enqueue(auftrag);
   }
@@ -108,7 +104,7 @@ export function makeProvisioningOrchestrator({
   const { queueProvisioning, settleDueNumberMonthMeters } = makeProvisioningVergabe({
     bereiche,
     metering,
-    einreihen,
+    stelleEin,
     jetzt: jetztMs,
   });
 
@@ -127,7 +123,7 @@ export function makeProvisioningOrchestrator({
 
   function redriveProvisioningJobs(jobs: Bereitstellung[]) {
     if (!jobs.length) return;
-    Promise.all(jobs.map((job) => enqueueProvisioningJob(einreihen, job)))
+    Promise.all(jobs.map((job) => enqueueProvisioningJob(stelleEin, job)))
       .then(() => runProvisioningDrainExclusive())
       .catch((fehler: unknown) => {
         console.error("[provision-redrive]", Reflect.get(Object(fehler), "message"));
@@ -140,7 +136,7 @@ export function makeProvisioningOrchestrator({
     resolveProvisionRetry,
     audit,
     settleDueNumberMonthMeters,
-    reiheKaufEin: (job) => enqueueProvisioningJob(einreihen, job),
+    reiheKaufEin: (job) => enqueueProvisioningJob(stelleEin, job),
     redriveProvisioningJobs,
     runProvisioningDrainExclusive,
     jetzt: jetztMs,
@@ -159,7 +155,7 @@ export function makeProvisioningOrchestrator({
   const ueberfaelligeZeitplaene = () => queue.ueberfaellige();
 
   const reiheAnrufstartEin = (callId: string) =>
-    einreihen({ kind: ANRUFSTART_JOB, payload: { callId }, idempotencyKey: `${ANRUFSTART_JOB}_${callId}` });
+    stelleEin({ kind: ANRUFSTART_JOB, payload: { callId }, idempotencyKey: `${ANRUFSTART_JOB}_${callId}` });
 
   return {
     ...makeProvisioningTakt({

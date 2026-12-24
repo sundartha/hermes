@@ -1,6 +1,5 @@
 import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
-import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "./diagnostic-retention.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
@@ -35,7 +34,6 @@ interface Anruf {
   summary?: string | null;
   objectiveAchieved?: boolean | null;
   billedAt: unknown;
-  diagnostic?: unknown;
   language?: string | undefined;
   result?: NonNullable<Parameters<typeof ergebnisZustand>[0]["result"]> | null;
   transcript: { role?: string; text?: string }[];
@@ -57,8 +55,10 @@ interface Kundenkontext {
 }
 
 interface Speicher extends Ergebnisspeicher {
-  callActionItems: (callId: string) => Promise<{ text: string }[]>;
   purgeTranscript: (callId: string) => Promise<unknown>;
+  transkriptGeschlossen?: (callId: string) => Promise<boolean>;
+  zusammenfassungBelegen?: (callId: string) => Promise<boolean>;
+  zusammenfassungVerbraucht?: (callId: string) => Promise<boolean>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => Kundenkontext | Promise<Kundenkontext>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
@@ -66,11 +66,10 @@ interface Speicher extends Ergebnisspeicher {
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
   getCall?: (callId: string) => Anruf | null | undefined;
   leseCallUngebunden?: (callId: string) => Promise<Anruf | null | undefined>;
-  save: () => unknown;
 }
 
 interface Konfiguration extends AlarmConfig {
-  privacy: { retentionDays?: number; diagnosticRetentionDays: number };
+  privacy: { retentionDays?: number };
 }
 
 interface Metering {
@@ -88,6 +87,7 @@ interface Leitungsplaetze {
 interface Abschluss {
   finishCall: (call: Anruf | null | undefined, kunde?: Kundenkontext) => Promise<void>;
   settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
+  abschlussNachholen: (callId: string) => Promise<void>;
 }
 
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
@@ -178,10 +178,6 @@ function logGescheiterteUebergabe(call: Anruf): void {
   console.log(`${EL_UEBERGABE_LOG_PREFIX} gescheitert call=${call.id} grund=${call.failureReason ?? GRUND_KEINER} zustand=${String(zustand)}`);
 }
 
-async function storedActionItemTexts(store: Speicher, callId: string): Promise<string[]> {
-  return (await store.callActionItems(callId)).map((item) => item.text);
-}
-
 interface Abschlusskontext {
   store: Speicher;
   config: Konfiguration;
@@ -196,20 +192,6 @@ async function reportFailedCall({ store, config, call, mailer, audit, messaging,
   const detail = capacityDetail(call.failureReason);
   if (detail) metrics.logCallCapacity({ detail });
   await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
-}
-
-function keepsForCustomer({ settings, config, call, summaryCreated }: {
-  settings: Einstellungen;
-  config: Konfiguration;
-  call: Anruf;
-  summaryCreated: boolean;
-}): boolean {
-  return keepsTranscriptForCustomer({
-    call,
-    settings,
-    privacy: config.privacy,
-    summaryCreated,
-  });
 }
 
 async function gespeicherteSummary(store: Speicher, callId: string): Promise<string | null | undefined> {
@@ -227,22 +209,29 @@ async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
   }
 }
 
-async function summaryOf({ store, config, summarizeCall, call, kunde }: {
+const VERSUCH_BELEGT = Symbol("versuch-belegt");
+const SCHON_GEMELDET = Symbol("schon-gemeldet");
+
+async function versuchGescheitert(store: Speicher, callId: string): Promise<void> {
+  if (await store.zusammenfassungVerbraucht?.(callId)) {
+    console.log(`[summary] Versuche erschoepft, dieser Anruf bekommt keine Zusammenfassung call=${callId}`);
+  }
+}
+
+async function summaryOf({ store, summarizeCall, call, kunde, belegt }: {
   store: Speicher;
-  config: Konfiguration;
   summarizeCall: (call: Anruf, kunde: Kundenkontext) => Promise<Zusammenfassung | null>;
   call: Anruf;
   kunde: Kundenkontext;
-}): Promise<Zusammenfassung | null> {
+  belegt: boolean;
+}): Promise<Zusammenfassung | null | typeof VERSUCH_BELEGT | typeof SCHON_GEMELDET> {
+  const summary = await gespeicherteSummary(store, call.id);
+  if (summary && (await store.transkriptGeschlossen?.(call.id))) return SCHON_GEMELDET;
+  if (!belegt && store.zusammenfassungBelegen && !(await store.zusammenfassungBelegen(call.id))) return VERSUCH_BELEGT;
   try {
-    const summary = call.summary ?? (await gespeicherteSummary(store, call.id));
-    return summary
-      ? { summary, actionItems: await storedActionItemTexts(store, call.id) }
-      : await summarizeCall(call, kunde);
+    return await summarizeCall(call, kunde);
   } catch (err) {
-    if (!keepsTranscriptForDiagnosis(call, config.privacy)) {
-      await store.purgeTranscript(call.id);
-    }
+    await versuchGescheitert(store, call.id);
     throw err;
   }
 }
@@ -284,15 +273,14 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   texts: Texte;
 }): Promise<void> {
   await abbruchErgebnisSichern({ store, call });
-  if (call.transcript.length && !keepsTranscriptForDiagnosis(call, config.privacy)) {
-    await store.purgeTranscript(call.id);
-  }
+  await store.purgeTranscript(call.id);
+  const aktuell = await neuGelesen(store, call);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
     title: call.status === "cancelled" ? texts.cancelledTitle : texts.failedTitle,
     body: texts.statusBody(target, call.status, call.failureReason),
     callId: call.id,
-    reason: grundZu(call),
+    reason: grundZu(aktuell),
   });
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
@@ -332,22 +320,38 @@ export function makeCallFinish({
     await store.markBilled(call.id);
   }
 
-  async function deliverSummary(call: Anruf, texts: Texte, kunde: Kundenkontext): Promise<void> {
-    const result = await summaryOf({ store, config, summarizeCall, call, kunde });
+  async function deliverSummary(call: Anruf, { texts, kunde, belegt = false }: { texts: Texte; kunde: Kundenkontext; belegt?: boolean }): Promise<void> {
+    const result = await summaryOf({ store, summarizeCall, call, kunde, belegt });
+    if (result === VERSUCH_BELEGT || result === SCHON_GEMELDET) return;
     const aktuell = await neuGelesen(store, call);
-    const kept =
-      keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ settings: kunde.settings, config, call: aktuell, summaryCreated: Boolean(result) });
-    if (!kept) await store.purgeTranscript(call.id);
+    await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
     await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id, reason: grundZu(aktuell) });
+  }
+
+  async function abschlussNachholen(callId: string): Promise<void> {
+    try {
+      const call = store.leseCallUngebunden ? await store.leseCallUngebunden(callId) : store.getCall?.(callId);
+      if (!call) return;
+      if (call.status !== "completed" || !call.transcript.length) {
+        await store.purgeTranscript(callId);
+        return;
+      }
+      if (store.zusammenfassungBelegen && !(await store.zusammenfassungBelegen(callId))) return;
+      const texts = kundentext(call.language, (paket) => paket.postCall);
+      await deliverSummary(call, { texts, kunde: await store.tenantContext(call.tenantId), belegt: true });
+    } catch (err) {
+      await versuchGescheitert(store, callId);
+      throw err;
+    }
   }
 
   async function finishCompletedCall(call: Anruf, texts: Texte, gelesen?: Kundenkontext): Promise<void> {
     const kunde = gelesen ?? (await store.tenantContext(call.tenantId));
     const inboxWorthy = qualifiesAsInboxEntry(call, kunde.settings);
     try {
-      await deliverSummary(call, texts, kunde);
+      await deliverSummary(call, { texts, kunde });
     } catch (err) {
       console.error("[summary]", fehlerText(err));
     } finally {
@@ -369,15 +373,16 @@ export function makeCallFinish({
   }
 
   async function schliesseAb(call: Anruf, texts: Texte, kunde?: Kundenkontext): Promise<void> {
-    await store.save();
-
     if (uebergabeGescheitert(call)) {
       logGescheiterteUebergabe(call);
       if (!istOutboundElProfil(call)) {
         await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
+        await store.purgeTranscript(call.id);
         return;
       }
     }
+
+    if (call.status === "completed" && !call.transcript.length && (await store.transkriptGeschlossen?.(call.id))) return;
 
     if (call.status !== "completed" || !call.transcript.length) {
       await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics });
@@ -387,5 +392,5 @@ export function makeCallFinish({
     await finishCompletedCall(call, texts, kunde);
   }
 
-  return { finishCall, settleBilling };
+  return { finishCall, settleBilling, abschlussNachholen };
 }

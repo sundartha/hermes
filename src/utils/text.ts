@@ -47,3 +47,15 @@ export function containsVerbatimQuote(
   }
   return false;
 }
+
+const XML_ENTITY_BY_CHAR: Readonly<Record<string, string>> = Object.freeze({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&apos;",
+});
+
+export function escapeXml(value: unknown): string {
+  return String(value).replace(/[&<>"']/g, (char) => XML_ENTITY_BY_CHAR[char] ?? char);
+}

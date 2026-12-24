@@ -41,7 +41,7 @@ const { withFetch } = await import("../helpers.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore, starteHermesAufPglite } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, messaging, numberProvisioning, providerConfigRead } = await import(
   "../../src/telephony/registry.ts"
@@ -110,8 +110,7 @@ function einrichtungOhneHold(store) {
   const provisioning = {
     queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_messung" } }),
     runProvisioningDrainExclusive: async () => {
-      const state = store.load();
-      const nummer = state.numbers.find((n) => n.tenantId === "t_messung");
+      const nummer = (await store.nummernbildVon("t_messung")).numbers.find((n) => n.tenantId === "t_messung");
       const zustandVorDemKauf = nummer?.status;
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
       await kaufAn(store)({ numberId: nummer?.id, tenantId: nummer?.tenantId }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});

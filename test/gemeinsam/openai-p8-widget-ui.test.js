@@ -12,17 +12,17 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { uiResourceUri } from "../../src/ui/contract.ts";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
 
 const WIDGET_TOOL_COUNT = 4;
 const WIDGET_RESOURCE_COUNT = 4;
-const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
+const { resources: WIDGET_RESSOURCEN } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const RESOURCE_URI_CALL = WIDGET_RESSOURCEN.find(({ name }) => name === "call").uri;
 const CHATGPT_UI_MIME = "text/html+skybridge";
 const HTTP_OK = 200;
 const EXPECTED_WIDGET_DOMAIN = "https://agent.test";
@@ -314,7 +314,7 @@ const WIDGET_LOCALE_TENANT_DE = { id: "t_p8k_de", sub: "sub-p8k-de", country: "D
 const WIDGET_LOCALE_TENANT_EN = { id: "t_p8k_en", sub: "sub-p8k-en", country: "US", e164: "+12025550301" };
 
 function widgetLocaleTenantSeed() {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.numbers.push({
     id: "num_owner_p8k",
     e164: "+4915199999801",
@@ -324,8 +324,7 @@ function widgetLocaleTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [WIDGET_LOCALE_TENANT_DE, WIDGET_LOCALE_TENANT_EN]) {
-    registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { country: tenant.country });
+    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

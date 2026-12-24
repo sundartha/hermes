@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { nummerAendern, nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -59,21 +60,17 @@ const logSenke = () => {
 
 async function mandantMitAlterNummer() {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: TENANT, status: "active" });
   await legeMandantAn(store, TENANT);
-  state.numbers.push({
+  await nummerEinfuegen(db, {
     id: ALT_ID,
     tenantId: TENANT,
     e164: ALT_E164,
-    provider: "telnyx",
     status: NUMMER_AKTIV,
     providerNumberId: ALT_ANBIETER_ID,
     country: "DE",
-    language: "de",
-    paymentIntentId: null,
   });
-  return { store, state, db };
+  await store.init();
+  return { store, db };
 }
 
 function schreibenDerFreigabeScheitert({ db }, meldung) {
@@ -99,7 +96,7 @@ async function tausche({ store }, beiFreigabe) {
   return { ergebnis: eintrag.ergebnis, audit, protokoll };
 }
 
-const alteNummer = (state) => state.numbers.find((nummer) => nummer.id === ALT_ID);
+const alteNummer = async ({ store }) => (await store.nummernbildVon(TENANT)).numbers.find((nummer) => nummer.id === ALT_ID);
 
 test("Provider wirft einen String: freigabe_fehlgeschlagen, Audit provider_error, der Log nennt den String", async () => {
   const welt = await mandantMitAlterNummer();
@@ -109,7 +106,7 @@ test("Provider wirft einen String: freigabe_fehlgeschlagen, Audit provider_error
   assert.equal(ergebnis, "freigabe_fehlgeschlagen");
   assert.deepEqual(audit.eintraege.map((e) => e.detail), [`number=${ALT_ID} grund=provider_error`]);
   assert.ok(protokoll.warns.some((w) => w.includes(`number=${ALT_ID}`) && w.includes("netzwerk-weg")));
-  assert.equal(alteNummer(welt.state).status, NUMMER_AKTIV);
+  assert.equal((await alteNummer(welt)).status, NUMMER_AKTIV);
 });
 
 test("Provider wirft null: freigabe_fehlgeschlagen ohne Absturz, Audit provider_error", async () => {
@@ -119,7 +116,7 @@ test("Provider wirft null: freigabe_fehlgeschlagen ohne Absturz, Audit provider_
   });
   assert.equal(ergebnis, "freigabe_fehlgeschlagen");
   assert.deepEqual(audit.eintraege.map((e) => e.detail), [`number=${ALT_ID} grund=provider_error`]);
-  assert.equal(alteNummer(welt.state).status, NUMMER_AKTIV);
+  assert.equal((await alteNummer(welt)).status, NUMMER_AKTIV);
 });
 
 test("Provider wirft ein Error mit Status 500: freigabe_fehlgeschlagen, der Log nennt die Meldung", async () => {
@@ -137,7 +134,7 @@ test("Provider wirft ein Nicht-Error-Objekt mit providerStatus 404: bereits weg,
     throw { providerStatus: NOT_FOUND };
   });
   assert.equal(ergebnis, "getauscht");
-  assert.equal(alteNummer(welt.state).status, "released");
+  assert.equal((await alteNummer(welt)).status, "released");
   assert.ok(protokoll.warns.some((w) => w.includes("bereits weg") && w.includes(`number=${ALT_ID}`)));
   assert.deepEqual(audit.eintraege.map((e) => e.action), ["did_released"]);
 });
@@ -169,7 +166,7 @@ test("Scheitert das Schreiben der Freigabe in die Datenbank, nennt der Log desse
 test("Nummer verschwindet zwischen Provider-Delete und Store-Mutation: getauscht ohne Warnung", async () => {
   const welt = await mandantMitAlterNummer();
   const { ergebnis, audit, protokoll } = await tausche(welt, async () => {
-    welt.state.numbers.splice(welt.state.numbers.findIndex((nummer) => nummer.id === ALT_ID), 1);
+    await welt.db.query("DELETE FROM number WHERE id = $1", [ALT_ID]);
   });
   assert.equal(ergebnis, "getauscht");
   assert.deepEqual(audit.eintraege.map((e) => e.action), ["did_released"]);
@@ -179,10 +176,10 @@ test("Nummer verschwindet zwischen Provider-Delete und Store-Mutation: getauscht
 test("Nummer ist zwischen Provider-Delete und Store-Mutation nicht mehr aktiv: Status bleibt, getauscht", async () => {
   const welt = await mandantMitAlterNummer();
   const { ergebnis, audit } = await tausche(welt, async () => {
-    alteNummer(welt.state).status = "failed";
+    await nummerAendern(welt.db, { id: ALT_ID, tenantId: TENANT, status: "provisioning" });
   });
   assert.equal(ergebnis, "getauscht");
-  assert.equal(alteNummer(welt.state).status, "failed");
+  assert.equal((await alteNummer(welt)).status, "provisioning");
   assert.deepEqual(audit.eintraege.map((e) => e.action), ["did_released"]);
 });
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche, zustandsFunktionen } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store.js";
 import { runNummernAbgleich, starteNummerntausch } from "../../src/nummern/eingang.ts";
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
@@ -47,7 +47,6 @@ async function datenbank() {
 async function instanzA(db) {
   const stand = { tenantKaputt: false, zaehlen: false, tenantAbfragen: 0 };
   const store = makePgStoreMitSperre(runnerFuer(db, stand), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return { store, stand, bereiche: speicherBereiche(store) };
 }
@@ -204,7 +203,7 @@ async function gehalteneNummerAnlegen(db) {
   await plattformBindung(db, DEUTSCHE_NUMMER);
 }
 
-const bindungenAusFrueheremLaufBekannt = (a) => a.store.plattformBindungenNachladen();
+const bindungenAusFrueheremLaufBekannt = (a) => a.store.plattformBindungenLesen();
 
 test("7e: die HOLD-Eskalation sieht eine Nummer, deren Rueckgabe eine andere Instanz nach dem Start vorgemerkt hat", async () => {
   const db = await datenbank();

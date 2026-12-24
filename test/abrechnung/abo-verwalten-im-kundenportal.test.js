@@ -6,7 +6,7 @@ import express from "express";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -22,6 +22,10 @@ const PUBLIC_URL = "https://test.local";
 const RUECKWEG = `${PUBLIC_URL}/app#abrechnung`;
 const PORTAL_URL = "https://billing.stripe.test/p/session/test_portal";
 const PORTAL_PFAD = "/v1/billing_portal/sessions";
+const ABO_PFAD = "/v1/subscriptions";
+const POSTEN = "si_kundenportal";
+const STARTER_PREIS = "price_starter_kundenportal";
+const PRO_PREIS = "price_pro_kundenportal";
 const PERIODENENDE = 1893456000;
 const SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
 const KONTO_STATUS = Object.freeze({ aktiv: "active", zahlung_offen: "active", beendet: "suspended", ohne_abo: "active" });
@@ -55,7 +59,7 @@ function konfiguration(publicUrl) {
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
     auth: { ...config.auth, ...basis.auth, workosManagementApiKey: "" },
     server: { ...config.server, publicUrl, webDistDir: "" },
-    billing: { ...config.billing, paymentEnabled: true },
+    billing: { ...config.billing, paymentEnabled: true, stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: PRO_PREIS },
     safety: { ...config.safety, ...basis.safety },
   };
 }
@@ -205,6 +209,20 @@ test("Kundenportal ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", 
   });
 });
 
+test("Tarif wählen mit laufendem Abo, aber ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", async () => {
+  const stripe = stripeAttrappe();
+  await mitApp({ customerId: null }, stripe, async (app) => {
+    const res = await request("POST", `${app.base}/api/self-service/billing/setup-checkout`, {
+      cookie: app.cookie,
+      origin: app.base,
+      body: { plan: "starter" },
+    });
+    assert.equal(res.status, 409, "ohne Stripe-Kunde antwortet die Checkout-Route 409");
+    assert.deepEqual(JSON.parse(res.body), { error: "no_customer" });
+    assert.equal(stripe.aufrufe.length, 0);
+  });
+});
+
 test("Kundenportal: Stripe antwortet mit Fehler -> 502 billing_unavailable ohne Rohantwort", async () => {
   const stripe = stripeAttrappe(() => fehlerJson(500, { error: { message: `kaputt ${CUSTOMER}` } }));
   await mitApp({}, stripe, async (app) => {
@@ -241,7 +259,157 @@ test("Kundenportal: unbekanntes ziel wird abgelehnt, kein Stripe-Aufruf", async 
   const stripe = stripeAttrappe();
   await mitApp({}, stripe, async (app) => {
     const res = await portal(app, "?ziel=fremd");
-    assert.equal(res.status, 400, "nur ziel=kuendigen ist erlaubt");
+    assert.equal(res.status, 400, "nur ziel=kuendigen und ziel=pro sind erlaubt");
+    assert.equal(stripe.aufrufe.length, 0);
+  });
+});
+
+test("Kündigungs-Direktlink: genau ein Stripe-Aufruf und kein Rückweg nach Abschluss", async () => {
+  const stripe = stripeAttrappe();
+  await mitApp({}, stripe, async (app) => {
+    const res = await portal(app, "?ziel=kuendigen");
+    assert.equal(res.status, 303);
+    assert.equal(stripe.aufrufe.length, 1, "die Kündigung liest vorher nichts bei Stripe");
+    const { felder } = stripe.aufrufe[0];
+    const feldnamen = [...felder.keys()].sort();
+    assert.deepEqual(feldnamen, ["customer", "flow_data[subscription_cancel][subscription]", "flow_data[type]", "return_url"]);
+  });
+});
+
+const posten = (preis, id = POSTEN) => ({ id, object: "subscription_item", quantity: 1, price: { id: preis } });
+
+const stripeAbo = ({ preise = [posten(STARTER_PREIS)], ...felder } = {}) => ({
+  id: ABO,
+  object: "subscription",
+  customer: CUSTOMER,
+  status: "active",
+  cancel_at_period_end: false,
+  cancel_at: null,
+  items: { object: "list", data: preise },
+  ...felder,
+});
+
+const aboListe = (abos) => okJson({ object: "list", data: abos, has_more: false });
+const portalSitzung = () => okJson({ id: "bps_1", url: PORTAL_URL, customer: CUSTOMER });
+
+function stripeMitAbos(abos, { lesen = () => aboListe(abos), anlegen = portalSitzung } = {}) {
+  return stripeAttrappe((url) => (new URL(String(url)).pathname === ABO_PFAD ? lesen() : anlegen()));
+}
+
+function nurPortalSitzungAngelegt(stripe) {
+  const schreibend = stripe.aufrufe.filter((aufruf) => aufruf.methode !== "GET").map((aufruf) => aufruf.pfad);
+  assert.deepEqual(schreibend, [PORTAL_PFAD], "Stripe legt nur eine Portal-Sitzung an, nie ein zweites Abo");
+}
+
+function pruefeBestaetigungsseite(res, stripe) {
+  assert.equal(res.status, 303, "der Klick auf „Auf Pro wechseln“ leitet mit 303 zu Stripe weiter");
+  assert.equal(res.location, PORTAL_URL);
+  nurPortalSitzungAngelegt(stripe);
+  const { felder } = portalAufrufe(stripe)[0];
+  const wechsel = "flow_data[subscription_update_confirm]";
+  const erwartet = {
+    customer: CUSTOMER,
+    return_url: RUECKWEG,
+    "flow_data[type]": "subscription_update_confirm",
+    [`${wechsel}[subscription]`]: ABO,
+    [`${wechsel}[items][0][id]`]: POSTEN,
+    [`${wechsel}[items][0][quantity]`]: "1",
+    [`${wechsel}[items][0][price]`]: PRO_PREIS,
+    "flow_data[after_completion][type]": "redirect",
+    "flow_data[after_completion][redirect][return_url]": RUECKWEG,
+  };
+  for (const [feld, wert] of Object.entries(erwartet)) assert.equal(felder.get(feld), wert, `Stripe-Feld ${feld}`);
+}
+
+const DIREKT_ZU_PRO = [
+  { fall: "laufendes Starter-Abo", abos: [stripeAbo()] },
+  {
+    fall: "laufendes Starter-Abo neben einem früher beendeten Abo",
+    abos: [stripeAbo({ id: "sub_frueher", status: "canceled", preise: [posten(STARTER_PREIS, "si_frueher")] }), stripeAbo()],
+  },
+  {
+    fall: "Kündigung bei Stripe zurückgenommen, Kopie kennt sie noch",
+    abos: [stripeAbo()],
+    optionen: { cancelAtPeriodEnd: true },
+  },
+];
+
+for (const { fall, abos, optionen = {} } of DIREKT_ZU_PRO) {
+  test(`Auf Pro wechseln, ${fall}: Stripe-Bestätigungsseite für genau dieses Abo, kein zweites Abo`, async () => {
+    const stripe = stripeMitAbos(abos);
+    await mitApp(optionen, stripe, async (app) => {
+      pruefeBestaetigungsseite(await portal(app, "?ziel=pro"), stripe);
+    });
+  });
+}
+
+const KEIN_DIREKTER_WECHSEL = [
+  { fall: "Stripe meldet schon Pro, Kopie sagt noch Starter", abos: [stripeAbo({ preise: [posten(PRO_PREIS)] })] },
+  { fall: "Zahlung offen", abos: [stripeAbo({ status: "past_due" })] },
+  { fall: "Kündigung zum Periodenende vorgemerkt", abos: [stripeAbo({ cancel_at_period_end: true })] },
+  { fall: "Kündigung zu festem Datum vorgemerkt", abos: [stripeAbo({ cancel_at: PERIODENENDE })] },
+  { fall: "Abo beendet", abos: [stripeAbo({ status: "canceled" })] },
+  { fall: "kein Abo bei Stripe", abos: [] },
+  {
+    fall: "zwei laufende Abos",
+    abos: [stripeAbo(), stripeAbo({ id: "sub_zweites", preise: [posten(STARTER_PREIS, "si_zweites")] })],
+  },
+  {
+    fall: "Abo mit zwei Posten",
+    abos: [stripeAbo({ preise: [posten(STARTER_PREIS), posten("price_zusatz", "si_zusatz")] })],
+  },
+];
+
+for (const { fall, abos } of KEIN_DIREKTER_WECHSEL) {
+  test(`Auf Pro wechseln, ${fall}: normales Portal ohne flow_data, kein zweites Abo`, async () => {
+    const stripe = stripeMitAbos(abos);
+    await mitApp({}, stripe, async (app) => {
+      const res = await portal(app, "?ziel=pro");
+      assert.equal(res.status, 303, `${fall}: der Link führt ins normale Portal`);
+      assert.equal(res.location, PORTAL_URL);
+      nurPortalSitzungAngelegt(stripe);
+      const { felder } = portalAufrufe(stripe)[0];
+      assert.equal(felder.get("customer"), CUSTOMER);
+      assert.equal(felder.get("return_url"), RUECKWEG);
+      assert.deepEqual([...felder.keys()].filter((name) => name.startsWith("flow_data")), []);
+    });
+  });
+}
+
+test("Auf Pro wechseln ohne Stripe-Kunden: 409 no_customer und kein Stripe-Aufruf", async () => {
+  const stripe = stripeMitAbos([]);
+  await mitApp({ customerId: null }, stripe, async (app) => {
+    const res = await portal(app, "?ziel=pro");
+    assert.equal(res.status, 409, "ohne Stripe-Kunde antwortet die Portal-Route 409");
+    assert.deepEqual(JSON.parse(res.body), { error: "no_customer" });
+    assert.equal(stripe.aufrufe.length, 0);
+  });
+});
+
+const stripeKaputt = () => fehlerJson(500, { error: { message: `kaputt ${CUSTOMER}` } });
+
+const STRIPE_FEHLER_BEIM_WECHSEL = [
+  { fall: "Lesen der Abos scheitert", stoerung: { lesen: stripeKaputt }, portalSitzungen: 0 },
+  { fall: "Anlegen der Sitzung scheitert", stoerung: { anlegen: stripeKaputt }, portalSitzungen: 1 },
+];
+
+for (const { fall, stoerung, portalSitzungen } of STRIPE_FEHLER_BEIM_WECHSEL) {
+  test(`Auf Pro wechseln, ${fall}: 502 billing_unavailable ohne Rohantwort`, async () => {
+    const stripe = stripeMitAbos([stripeAbo()], stoerung);
+    await mitApp({}, stripe, async (app) => {
+      const res = await portal(app, "?ziel=pro");
+      assert.equal(res.status, 502, `${fall}: wird zu 502`);
+      assert.deepEqual(JSON.parse(res.body), { error: "billing_unavailable" });
+      assert.equal(portalAufrufe(stripe).length, portalSitzungen, "Versuche, eine Portal-Sitzung anzulegen");
+    });
+  });
+}
+
+test("Auf Pro wechseln ohne Sitzung: 401 und kein Stripe-Aufruf", async () => {
+  const stripe = stripeMitAbos([stripeAbo()]);
+  await mitApp({}, stripe, async (app) => {
+    const res = await portal(app, "?ziel=pro", OHNE_COOKIE);
+    assert.equal(res.status, 401, "ohne Sitzung ist die Portal-Route gesperrt");
     assert.equal(stripe.aufrufe.length, 0);
   });
 });

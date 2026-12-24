@@ -6,6 +6,7 @@ import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
@@ -55,17 +56,17 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
     twilioSid: `v3:${ID}`,
     maxDurationS: MAX_DAUER_S,
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-    diagnostic: true,
     answeredAt,
     startedAt: answeredAt,
     elevenlabsConversationId: CONV_ID,
     transcript: bisher.map((zeile) => ({ ...zeile, at: answeredAt })),
   });
   const srv = await starteHermesAufPglite({
-    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), DIAGNOSTIC_RETENTION_DAYS: "7" },
+    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({ settings: { allowSummaries: false }, calls: [call] }),
   });
   try {
+    await protokolliereTranskript(srv.sql);
     await bindungSetzen(srv, ID, FRISCH_S);
     await lauf({ srv, el });
   } finally {
@@ -74,7 +75,7 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
   }
 }
 
-test("4396: laufender Anruf zeigt die Zeilen des Anbieters, neue Zeilen kommen dazu, nichts doppelt, Ende ohne Duplikate", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("4396: laufender Anruf zeigt die Zeilen des Anbieters, neue Zeilen kommen dazu, nichts doppelt, bis zum Ende ohne Duplikate geschrieben, danach geloescht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitLaufendemAnruf(async ({ srv, el }) => {
     el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
     await srv.warteBis(t, async () => (await zeilenVon(srv)).length >= 3);
@@ -91,7 +92,9 @@ test("4396: laufender Anruf zeigt die Zeilen des Anbieters, neue Zeilen kommen d
 
     el.setzeAntwort(gespraech("done", ZEILEN));
     await srv.warteBis(t, async () => Boolean(anrufIn(await srv.leseSpeicher()).billedAt));
-    assert.deepEqual(await texte(srv), [VORSPANN, ...SPRECHBAR]);
+    await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, ID));
+    assert.deepEqual((await geschriebeneZeilen(srv.sql, ID)).map((zeile) => zeile.text), SPRECHBAR, "jede Anbieterzeile genau einmal geschrieben");
+    assert.deepEqual(await texte(srv), [], "nach dem Abschluss ist das Transkript geloescht");
   });
 });
 

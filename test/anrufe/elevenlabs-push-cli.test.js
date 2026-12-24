@@ -10,6 +10,7 @@ import { SCHLUESSELBUND_HINWEIS } from "../../scripts/lib/schluesselbund.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { ELEVENLABS_PUSH_SCHLUESSEL as SCHLUESSEL, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteErsatz } from "../last/ersatz-starten.js";
+import { agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -88,9 +89,11 @@ function push({ agentId, schluessel, basis, argumente = [], temp }) {
 const anAgent = (anfragen, agentId) => anfragen.filter((anfrage) => anfrage.pfad === `${AGENT_PFAD}${agentId}`);
 
 const UEBERTRAGUNGEN = [
-  { agentId: STAGING_ID, name: "Hermes Staging", fremd: PRODUKTION_ID },
-  { agentId: PRODUKTION_ID, name: "Hermes", fremd: STAGING_ID },
+  { agentId: STAGING_ID, name: "Hermes Staging", fremd: PRODUKTION_ID, datei: "staging.json" },
+  { agentId: PRODUKTION_ID, name: "Hermes", fremd: STAGING_ID, datei: "produktion.json" },
 ];
+
+const promptDerDatei = (datei) => agentKonfig(datei).agent.prompt.prompt;
 
 for (const { agentId, name, fremd } of UEBERTRAGUNGEN) {
   test(`elevenlabs:push mit ELEVENLABS_AGENT_ID=${agentId} sendet genau ein PATCH an diesen Agenten mit name "${name}" und dem Schluessel, nichts an ${fremd}, und endet mit Exit 0`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -109,20 +112,64 @@ for (const { agentId, name, fremd } of UEBERTRAGUNGEN) {
   });
 }
 
-const EINGEBAUTE_WERKZEUGE = ["end_call", "language_detection", "play_keypad_touch_tone", "voicemail_detection"];
+const EINGEBAUTE_WERKZEUGE = ["end_call", "language_detection", "play_keypad_touch_tone", "voicemail_detection", "skip_turn"];
+const STILLE_ENDE_S = 300;
+const WARTESCHLEIFE = [
+  { agentId: STAGING_ID, name: "Hermes Staging" },
+  { agentId: PRODUKTION_ID, name: "Hermes" },
+];
+const TURN_TIMEOUT_S = 5;
+const werkzeugeVon = (konfiguration) => konfiguration?.agent?.prompt?.built_in_tools ?? {};
+const promptVon = (konfiguration) => konfiguration?.agent?.prompt?.prompt ?? "";
+const saetzeMit = (text, wort) => text.split(/(?<=[.!?])\s+/).filter((satz) => satz.includes(wort));
 
-for (const { agentId, name } of UEBERTRAGUNGEN) {
+
+async function agentAusPatch(t, agentId) {
+  const attrappe = await elevenLabsAttrappe(t);
+  const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
+  const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
+  assert.ok(patch, `ein PATCH erwartet, Ausgabe:\n${lauf.ausgabe}`);
+  return patch.koerper?.conversation_config;
+}
+
+for (const { agentId, name } of WARTESCHLEIFE) {
   test(`elevenlabs:push fuer "${name}" nennt ElevenLabs bei jedem eingebauten Werkzeug params.system_tool_type, sonst lehnt ElevenLabs die Uebertragung mit HTTP 400 ab, und behaelt den Mailbox-Text`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const attrappe = await elevenLabsAttrappe(t);
-    const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
-    const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
-    assert.ok(patch, `ein PATCH erwartet, Ausgabe:\n${lauf.ausgabe}`);
-    const agent = patch.koerper?.conversation_config?.agent;
-    const werkzeuge = agent?.prompt?.built_in_tools ?? {};
+    const werkzeuge = werkzeugeVon(await agentAusPatch(t, agentId));
     assert.equal(werkzeuge.voicemail_detection?.params?.voicemail_message, "{{voicemail_line}}", "auf der Mailbox spricht der Agent weiter den Text, den der Server je Anruf setzt");
     const typen = Object.fromEntries(Object.entries(werkzeuge).map(([schluessel, werkzeug]) => [schluessel, werkzeug?.params?.system_tool_type]));
     const erwartet = Object.fromEntries(EINGEBAUTE_WERKZEUGE.map((werkzeug) => [werkzeug, werkzeug]));
-    assert.deepEqual(typen, erwartet, "params.system_tool_type ist bei jedem eingebauten Werkzeug gleich seinem Schluessel");
+    assert.deepEqual(typen, erwartet, `"${name}" traegt genau diese eingebauten Werkzeuge, params.system_tool_type ist bei jedem gleich seinem Schluessel`);
+  });
+}
+
+for (const { agentId, name } of WARTESCHLEIFE) {
+  test(`elevenlabs:push fuer "${name}": Stille beendet den Anruf nach ${STILLE_ENDE_S} s, turn_timeout bleibt ${TURN_TIMEOUT_S} s (Issue 8787)`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const konfiguration = await agentAusPatch(t, agentId);
+    assert.equal(konfiguration?.turn?.silence_end_call_timeout, STILLE_ENDE_S, `"${name}": nach so vielen Sekunden Stille legt der Agent auf`);
+    assert.equal(konfiguration?.turn?.turn_timeout, TURN_TIMEOUT_S, `"${name}": turn_timeout bleibt ${TURN_TIMEOUT_S} s`);
+  });
+}
+
+for (const { agentId, name } of WARTESCHLEIFE) {
+  test(`elevenlabs:push fuer "${name}": der Agent darf in der Warteschleife per skip_turn schweigen, und der Prompt sagt es fuer Wartemusik und Warteansage (Issue 8787)`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const konfiguration = await agentAusPatch(t, agentId);
+    assert.equal(werkzeugeVon(konfiguration).skip_turn?.params?.system_tool_type, "skip_turn", `skip_turn ist bei "${name}" eingeschaltet`);
+    const saetze = saetzeMit(promptVon(konfiguration), "skip_turn");
+    assert.ok(saetze.some((satz) => /hold music/i.test(satz)), `der Prompt sagt, dass der Agent bei Wartemusik skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
+    assert.ok(saetze.some((satz) => /announcement/i.test(satz)), `der Prompt sagt, dass der Agent bei einer Warteansage skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
+  });
+}
+
+for (const { agentId, name, datei } of UEBERTRAGUNGEN) {
+  test(`elevenlabs:push fuer "${name}" uebertraegt den Prompt aus ${datei}, spricht mit Betonungsangaben und schweigt nach einem Tastendruck`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const konfiguration = await agentAusPatch(t, agentId);
+    assert.equal(promptVon(konfiguration), promptDerDatei(datei), `das PATCH an "${name}" traegt genau den Prompt aus ${datei}`);
+    assert.equal(konfiguration?.tts?.expressive_mode, true, `"${name}" spricht Angaben wie [warmly] als Betonung, nicht als Text`);
+    assert.equal(
+      werkzeugeVon(konfiguration).play_keypad_touch_tone?.params?.suppress_turn_after_dtmf,
+      true,
+      `"${name}" spricht nach einem Tastendruck nicht in das Menue hinein`,
+    );
   });
 }
 

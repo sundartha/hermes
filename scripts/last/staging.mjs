@@ -2,11 +2,15 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { ANTEILE, ART_STRESS, waehleArt } from "./arten.mjs";
+import { anrufProfil, ANTEILE, ART_STRESS, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
+import { bewerteAusfall } from "./ausfall.mjs";
+import { bewerteGrenzen, leseFristenMesswerte, pruefeGrenzwerte } from "./grenzen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
-import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
-import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
+import { fensterSeit } from "./metrik.mjs";
+import { fasseZusammen, laufeStufen } from "./stress.mjs";
+import { leseRenderZugang, mitInstanzwechseln, pruefeRenderDienst } from "./wechsel.mjs";
+import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
 const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -19,20 +23,24 @@ const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
 const LOGIN_PFAD = "/auth/login";
 const ERSATZ_STATUS_PFAD = "/status";
+const ERSATZ_PFADE_PFAD = "/ersatz/pfade";
+const DAUER_WEG = Object.freeze({ methode: "POST", vorlage: "/ersatz/gespraechsdauer" });
 const KURZLAUF_STUFE = 0;
 const CPU_TAKT_MS = 10_000;
 const CPU_FRIST_MS = 5000;
+const INSTANZ_ABFRAGEN = 20;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
   ersatzZugang: "STAGING_ERSATZ_ZUGANG",
   ersatzAdresse: "STAGING_ERSATZ_ADRESSE",
   commit: "GITHUB_SHA",
 });
-const GEHEIMNISSE_STRESS = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
+const GEHEIMNISSE_METRIK = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
 const KURVE_STANDARD = "kapazitaetskurve.json";
 
 function leseGeheimnisse(umgebung, art) {
-  const benoetigt = art === ART_STRESS ? { ...GEHEIMNISSE, ...GEHEIMNISSE_STRESS } : GEHEIMNISSE;
+  const mitMetrik = art === ART_STRESS || anrufProfil(art).grenzen;
+  const benoetigt = mitMetrik ? { ...GEHEIMNISSE, ...GEHEIMNISSE_METRIK } : GEHEIMNISSE;
   return Object.fromEntries(
     Object.entries(benoetigt).map(([schluessel, name]) => {
       const wert = (umgebung[name] ?? "").trim();
@@ -65,6 +73,33 @@ export async function pruefeStand({ abfrage, basis, commit }) {
 export async function pruefeTelefonie({ abfrage, basis, statusToken }) {
   const antwort = await hole(abfrage, `${basis}/intern/status`, { kopf: { authorization: `Bearer ${statusToken}` } });
   if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) abbruch("anrufe_nicht_belegt_ohne_echte_telefonie");
+  return antwort;
+}
+
+async function leseStatus(statusAntwort, { grenzen }) {
+  if (!grenzen) return undefined;
+  try {
+    return await statusAntwort.json();
+  } catch {
+    return abbruch("statusroute_nicht_lesbar");
+  }
+}
+
+async function pruefeZweiInstanzen({ abfrage, basis }) {
+  const gesehen = new Set();
+  for (let nummer = 0; nummer < INSTANZ_ABFRAGEN && gesehen.size < INSTANZEN_MINDESTENS; nummer += 1) {
+    const antwort = await hole(abfrage, `${basis}/healthz`);
+    const instanz = antwort.status === HTTP_OK ? (await antwort.json().catch(() => undefined))?.instanz : undefined;
+    if (instanz) gesehen.add(instanz);
+  }
+  if (gesehen.size < INSTANZEN_MINDESTENS) abbruch("zweite_instanz_fehlt");
+}
+
+async function pruefeGrenzVoraussetzungen({ abfrage, basis, status, ersatzStatus }) {
+  pruefeErsatzOhneFehler(ersatzStatus);
+  const grenzwerte = pruefeGrenzwerte(status?.grenzen);
+  await pruefeZweiInstanzen({ abfrage, basis });
+  return grenzwerte;
 }
 
 export async function pruefeErsatzStatus({ abfrage, ersatz }) {
@@ -73,6 +108,17 @@ export async function pruefeErsatzStatus({ abfrage, ersatz }) {
   if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
   if (koerper.rueckfrageAnteil !== ANTEILE.rueckfrageProzent) abbruch("rueckfrage_anteil_abweichend");
   return koerper;
+}
+
+function pruefeErsatzOhneFehler({ fehlerquote }) {
+  if (fehlerquote !== 0) abbruch("ersatz_fehlerquote");
+}
+
+export async function pruefeErsatzDauerWeg({ abfrage, ersatz }) {
+  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_PFADE_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
+  const wege = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
+  const bekannt = Array.isArray(wege) && wege.some((weg) => weg?.methode === DAUER_WEG.methode && weg?.vorlage === DAUER_WEG.vorlage);
+  if (!bekannt) abbruch("ersatz_veraltet");
 }
 
 async function leseErsatzCpu({ abfrage, ersatz }) {
@@ -116,7 +162,7 @@ export async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
 }
 
 function baueKonfiguration({ basis, werte, art, ersatz }) {
-  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang };
+  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
 }
 
 export async function fuehreStagingLastlaufAus({
@@ -126,31 +172,59 @@ export async function fuehreStagingLastlaufAus({
   fuehreAus = laufeMitDateien,
   jetztMs = Date.now,
   adresse = STAGING_ADRESSE,
+  uhr,
 } = {}) {
   const art = waehleArt(umgebung.ART);
   const werte = leseGeheimnisse(umgebung, art);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
+  const plan = wechselPlan(art);
+  const zugangRender = plan === undefined ? undefined : leseRenderZugang(umgebung);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
-    await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
-    await pruefeErsatzStatus({ abfrage, ersatz });
+    const statusAntwort = await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
+    const status = await leseStatus(statusAntwort, anrufProfil(art));
+    const ersatzStatus = await pruefeErsatzStatus({ abfrage, ersatz });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
+    const grenzwerte = konfiguration.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status, ersatzStatus }) : undefined;
+    if (konfiguration.gespraechMs !== undefined || konfiguration.grenzen) await pruefeErsatzDauerWeg({ abfrage, ersatz });
+    const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
+    const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
     if (art === ART_STRESS) {
-      const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
-    const ergebnis = await messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
+    const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
+    if (plan !== undefined) {
+      const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
+      return bewerteAusfall(ergebnis, konfiguration, wechsel);
+    }
+    const beginn = jetztMs();
+    const ergebnis = await lastlauf();
+    if (konfiguration.grenzen) {
+      const messwerte = await leseFristenMesswerte(zugang, fensterSeit(beginn, jetztMs()));
+      return bewerteGrenzen(ergebnis, grenzwerte, messwerte);
+    }
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }
 
-export function meldeLauf({ ergebnis, urteil, kurve, engpass }, umgebung, { schreibe, haengeAn, ausgabe }) {
+function zeilenJeFrage({ q9, q10 }, fragen) {
+  const farbe = (gruen) => (gruen ? "grün" : "rot");
+  const abschaltzeit = q10.abschaltMs === null ? "keine Abschaltzeit belegt" : `alte Instanz nach ${q10.abschaltMs} ms beendet`;
+  return [
+    `Q9 (Neustart unter Last): ${farbe(fragen.q9)}, ${q9.ueberstanden} Anrufe überstanden`,
+    `Q10 (Deploy unter Last): ${farbe(fragen.q10)}, ${abschaltzeit}, ${q10.ueberstanden} Anrufe überstanden`,
+  ].join("\n");
+}
+
+export function meldeLauf({ ergebnis, urteil, fragen, kurve, engpass, grenzBericht }, umgebung, { schreibe, haengeAn, ausgabe }) {
   if (kurve !== undefined) {
     schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
     if (umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `## Kapazitätskurve\n\n${fasseZusammen(kurve, engpass)}\n`);
   }
+  if (fragen !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${zeilenJeFrage(ergebnis, fragen)}\n`);
+  if (grenzBericht !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${grenzBericht}\n`);
   ausgabe(JSON.stringify({ ergebnis, urteil, engpass }));
   return urteil.gruen ? 0 : EXIT_ROT;
 }

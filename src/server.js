@@ -3,17 +3,12 @@ import { config } from "./config.ts";
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
-import { summarizeCall } from "./claude.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
-import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
-import { createTtsStore } from "./tts/store.ts";
-import { makeDirectiveSynth } from "./tts/directive-synth.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
-import { sendBootstrapAlertSms } from "./anrufe/alert-sms.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
@@ -32,20 +27,30 @@ import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { classifyQueuedProvisioningJobs } from "./store.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
-import { handleProvisionJob, makeProvisioningOrchestrator, createQueue, resolveProvisionRetry } from "./nummern/eingang.ts";
+import {
+  createQueue,
+  elevenlabsNummern,
+  handleProvisionJob,
+  makeProvisioningOrchestrator,
+  makeTrunkSweep,
+  resolveProvisionRetry,
+} from "./nummern/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { elevenlabsConvai, elevenlabsEingehend, elevenlabsOutbound } from "./elevenlabs/registry.ts";
-import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
+import {
+  elevenLabsLookupAvailableFor,
+  elevenlabsConvai,
+  elevenlabsOutbound,
+  ladeSprachdienste,
+} from "./elevenlabs/registry.ts";
 import {
   makeRequestTenant,
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-} from "./request-tenant.js";
+} from "./kundenkonto/request-tenant.js";
 import { makeConsultDelivery } from "./consult/delivery.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
-import { elevenLabsLookupAvailableFor } from "./research/registry.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
@@ -56,6 +61,8 @@ import { starteTelemetrie } from "./utils/telemetrie.ts";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 await store.oeffneSpeicher();
+
+const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 
 const provisioningQueue = createQueue();
 
@@ -100,7 +107,7 @@ const anrufkostenLauf = macheAnrufkostenLauf({
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
 const elRead = makeElConfigRead(config);
-const inboundTrunkSweep = elevenlabsEingehend().makeTrunkSweep({
+const inboundTrunkSweep = makeTrunkSweep({
   store: store.speicherBereiche(store).nummern,
   config,
   elRead,
@@ -125,9 +132,9 @@ const gebeFrei = async (call) => {
   store.leitungsplaetze?.freigeben(call.id);
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
 
-const callFinishOhneUrteil = makeCallFinish({
+const abschlussKern = makeCallFinish({
   store,
   config,
   metering,
@@ -144,12 +151,7 @@ const callFinishOhneUrteil = makeCallFinish({
 const abschluesse = zaehleAbschluesse();
 export const abrechnungsverfolgung = erzeugeAbrechnungsverfolgung();
 const { terminateAndBillCall } = abrechnungsverfolgung;
-const callFinish = {
-  ...callFinishOhneUrteil,
-  finishCall: abschluesse.umhuelle(
-    elevenlabsOutbound().mitAuftragsurteil({ finishCall: callFinishOhneUrteil.finishCall, summarizeCall, lieseKunde: (id) => store.tenantContext(id) }),
-  ),
-};
+const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlussKern.finishCall) };
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
@@ -220,15 +222,7 @@ const ttsStore = createTtsStore({
   bisFreigabeAblage: makeAblageBisFreigabe(store.ttsAblage),
 });
 
-const TTS_QUOTA_WARN_EVENT = "tts_quota_warning";
-const TTS_QUOTA_SMS_PREFIX = "[Hermes] ElevenLabs-Kontingent-Warnschwelle erreicht: ";
-function onTtsQuotaWarning(warning) {
-  const detail = `zeichen=${warning.characters}/${warning.quota} zyklus=${warning.cycleKey}`;
-  audit(TTS_QUOTA_WARN_EVENT, null, detail);
-  sendBootstrapAlertSms({ messaging, config, store, prefix: TTS_QUOTA_SMS_PREFIX, detail, logTag: TTS_QUOTA_WARN_EVENT, jetzt: jetztDatum });
-}
-
-const directiveSynth = makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning: onTtsQuotaWarning });
+const directiveSynth = makeDirectiveSynth({ config, ttsStore, store });
 
 const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
 

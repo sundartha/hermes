@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startIdp, mcpPost as post, readToolResult, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
-import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/auth.js";
-import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
+import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -92,7 +91,7 @@ test("OpenAI-T2-23-A5: securitySchemes traegt S auf jedem Werkzeug (HTTP, echter
     const result = await readToolResult(res);
     assert.ok(result.tools.length > 0);
     for (const tool of result.tools) {
-      assert.deepEqual(tool.securitySchemes, [...TOOL_SECURITY_SCHEMES], tool.name);
+      assert.deepEqual(tool.securitySchemes, [{ type: "oauth2", scopes: [...OAUTH_SCOPES] }], tool.name);
     }
   } finally {
     await srv.stop();

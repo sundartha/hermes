@@ -30,18 +30,27 @@ export function kundenJeTeil(stufe) {
   return GLEICHZEITIG * Math.floor(LAUFZEIT_TEIL_S / dauerJeKunde(stufe));
 }
 
-export function teileVon(stufe) {
+export function vorigeStufe(stufe) {
+  const namen = Object.keys(STUFEN);
+  return namen[namen.indexOf(stufe) - 1];
+}
+
+export function sollAnrufe(stufe, kundenVorher, anrufeVorher) {
+  const { kunden, anrufe } = STUFEN[stufe];
+  return anrufeVorher + (kunden - kundenVorher) * anrufe;
+}
+
+export function teileVon(stufe, kundenVorher = 0, nummerAb = kundenVorher) {
   const { kunden } = STUFEN[stufe];
   const jeTeil = kundenJeTeil(stufe);
   const teile = [];
-  for (let kundenAb = 0; kundenAb < kunden; kundenAb += jeTeil) {
-    teile.push({ teil: teile.length, kundenAb, kunden: Math.min(jeTeil, kunden - kundenAb) });
+  for (let angelegt = kundenVorher; angelegt < kunden; angelegt += jeTeil) {
+    teile.push({ teil: teile.length, kundenAb: nummerAb + angelegt - kundenVorher, kunden: Math.min(jeTeil, kunden - angelegt) });
   }
   return teile;
 }
 
-export function szenarioFuer({ stufe, teil }) {
-  const { kunden } = teileVon(stufe)[teil];
+export function szenarioFuer({ kunden }) {
   return {
     executor: "shared-iterations",
     iterations: kunden,
@@ -52,6 +61,8 @@ export function szenarioFuer({ stufe, teil }) {
 }
 
 const GIGABYTE_BYTES = 1_000_000_000;
+const STAGING_SPEICHER_GB = 5;
+export const STAGING_SPEICHER_BYTES = STAGING_SPEICHER_GB * GIGABYTE_BYTES;
 const GROESSE_GRENZE_PROZENT = 80;
 const PROZENT = 100;
-export const GROESSE_GRENZE_BYTES = (GIGABYTE_BYTES / PROZENT) * GROESSE_GRENZE_PROZENT;
+export const GROESSE_GRENZE_BYTES = (STAGING_SPEICHER_BYTES / PROZENT) * GROESSE_GRENZE_PROZENT;

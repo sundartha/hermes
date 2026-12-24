@@ -28,7 +28,6 @@ export interface Ziel {
   aktualisierungGestoppt(): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
-  transkript(meta: unknown): void;
 }
 
 interface Offen {
@@ -132,7 +131,6 @@ export class Abfrage {
     }
     this.fehlerInFolge = 0;
     const istErgebnis = anfrage.werkzeug === TOOL_GET_CALL_RESULT;
-    if (istErgebnis && ergebnis) this.ziel.transkript(feld(ergebnis, "_meta"));
     this.beantwortet = true;
     const daten = feld(ergebnis, "structuredContent");
     if (istErgebnis) this.ziel.anrufErgebnis(daten);

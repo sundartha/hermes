@@ -65,7 +65,7 @@ test("deploy-bei-anruf: die Postgres-Adresse der aufrufenden Umgebung erreicht d
 });
 
 test("deploy-bei-anruf: ohne Postgres-Adresse ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["deploy-bei-anruf"]);
+  const lauf = await fuehreAus(["deploy-bei-anruf"], { [POSTGRES_VARIABLE]: undefined });
   assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
   assert.equal(lauf.zeile.probe, "deploy-bei-anruf");
   assert.equal(lauf.zeile.ergebnis, "rot");

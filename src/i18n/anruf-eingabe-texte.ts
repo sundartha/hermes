@@ -1,4 +1,4 @@
-import { KEY_FACTS_LIMITS, MANDATE_OUT_OF_SCOPE_VALUES } from "../begriffe/anrufe.ts";
+import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { TEXT_LIMITS, type TextName } from "../begriffe/anruf-pruefung.ts";
 
 interface Grenzen {
@@ -10,7 +10,6 @@ export interface Eingabefehler {
   code: string;
   field: string;
   max?: number;
-  allowed?: readonly string[];
 }
 type Teilobjekt = { value: Felder | null; error?: undefined } | { error: Eingabefehler; value?: undefined };
 
@@ -35,13 +34,6 @@ export function invalidStringArray(name: string, value: unknown, { maxItems, max
     if (typeof entry !== "string") return { code: "list_entry_not_a_string", field: name };
     if (entry.length > maxLen) return { code: "list_entry_too_long", field: name, max: maxLen };
   }
-  return null;
-}
-
-export function invalidEnum(name: string, value: unknown, allowed: readonly string[]): Eingabefehler | null {
-  if (value == null) return null;
-  if (typeof value !== "string") return { code: "not_a_string", field: name };
-  if (!allowed.includes(value)) return { code: "not_allowed_value", field: name, allowed };
   return null;
 }
 
@@ -77,7 +69,7 @@ const CONTEXT_FIELDS = [
   "key_facts",
   "open_questions",
 ];
-const MANDATE_FIELDS = ["decide_freely", "fallback_order", "on_out_of_scope"];
+const MANDATE_FIELDS = ["decide_freely", "fallback_order"];
 
 export function validateAssistantContext(raw: unknown): Teilobjekt {
   return validateSubObject({
@@ -100,7 +92,6 @@ export function validateMandate(raw: unknown): Teilobjekt {
     fields: MANDATE_FIELDS,
     checkFields: (felder) =>
       invalidText("mandate.decide_freely", felder["decide_freely"]) ??
-      invalidText("mandate.fallback_order", felder["fallback_order"]) ??
-      invalidEnum("mandate.on_out_of_scope", felder["on_out_of_scope"], MANDATE_OUT_OF_SCOPE_VALUES),
+      invalidText("mandate.fallback_order", felder["fallback_order"]),
   });
 }

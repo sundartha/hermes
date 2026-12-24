@@ -4,7 +4,7 @@ import type { Endespeicher } from "./anruf-abschluss.ts";
 import type { hangUpForCall } from "./call-termination.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import type { Bein, VorspannZustand, makeVorspannBruecke } from "./vorspann-bruecke.ts";
-import type { Vorspann, setzeInstanzKennung } from "../elevenlabs/vorspann-erzeugen.ts";
+import type { Vorspann, setzeInstanzKennung } from "../elevenlabs/registry.ts";
 import type { beiVorspannFrist, setzeKlingelfrist } from "./vorspann-fristen.ts";
 import type { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 
@@ -68,10 +68,10 @@ export type Speicher = Behandlung["store"] &
   Endespeicher &
   Parameters<typeof makeVorspannBruecke>[0]["store"] &
   Parameters<typeof setzeKlingelfrist>[0]["store"] & {
-    save: () => void;
     leseCall: (callId: string) => Promise<Anruf>;
     markAnswered: (callId: string) => Promise<unknown>;
-    recordElCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
+    recordCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
+    recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
     markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   } & Parameters<typeof setzeHoechstdauerAbAbheben>[0]["store"];
 

@@ -1,0 +1,22 @@
+export function kundenmailImSpeicher() {
+  const zeilen = [];
+  const vertragWartet = (aboKennung) =>
+    zeilen.some((zeile) => zeile.anlass === "vertrag" && zeile.aboKennung === aboKennung && !zeile.freigegeben);
+  return {
+    kundenmailVormerken: async (auftrag) => {
+      const thema = auftrag.thema ?? auftrag.anlass;
+      const stand = auftrag.stand ?? "";
+      const desThemas = zeilen.filter((zeile) => zeile.thema === thema && zeile.aboKennung === auftrag.aboKennung);
+      const neueste = desThemas.at(-1);
+      const unveraendert = neueste && neueste.anlass === auftrag.anlass && neueste.stand === stand;
+      if (unveraendert || vertragWartet(auftrag.aboKennung)) return;
+      zeilen.push({ daten: {}, ...auftrag, thema, stand, folge: Math.max(-1, ...desThemas.map((zeile) => zeile.folge)) + 1, freigegeben: auftrag.freigeben === true });
+    },
+    kundenmailFreigeben: async (freigabe) => {
+      const auftrag = zeilen.find(
+        (zeile) => zeile.anlass === freigabe?.anlass && zeile.aboKennung === freigabe?.aboKennung && !zeile.freigegeben,
+      );
+      if (auftrag) Object.assign(auftrag, { freigegeben: true, planSlug: freigabe.planSlug ?? auftrag.planSlug });
+    },
+  };
+}

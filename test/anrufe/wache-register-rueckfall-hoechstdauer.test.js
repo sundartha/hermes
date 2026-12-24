@@ -103,19 +103,22 @@ function aussenweltAbfangen() {
 
 async function mandantAnlegen(speicher) {
   speicher.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Rückfall", ...kontingentSaat() });
-  speicher.load().numbers.push({
-    id: "num_wache_rueckfall",
-    tenantId: MANDANT,
-    e164: MANDANTEN_NUMMER,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_wache_rueckfall",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
   speicher.save();
   await speicher.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  await db.transaction((tx) =>
+    legeNummernAn(tx, {
+      numbers: [{
+        id: "num_wache_rueckfall",
+        tenantId: MANDANT,
+        e164: MANDANTEN_NUMMER,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: "pnum_wache_rueckfall",
+        country: "DE",
+      }],
+    }),
+  );
 }
 
 async function fremderAbgelaufenerAnruf(db, { id, carrierId }) {
@@ -365,7 +368,7 @@ test("Wache-Register (9): beendet diese Instanz einen Anruf über endCallRecord,
   const einmal = await bestaetigterEigenerAnruf();
   const mitEnde = await bestaetigterEigenerAnruf();
   await store.endCallRecord(ohneStatus.id);
-  assert.equal(await store.beendeAnrufEinmal(einmal.id, "failed", "busy"), true);
+  assert.equal((await store.beendeAnrufEinmal(einmal.id, "failed", "busy"))?.id, einmal.id);
   await store.setCallEndedAt(mitEnde.id, "completed", BEENDET_AM);
   for (const call of [ohneStatus, einmal, mitEnde]) assert.equal(store.anrufHierBewacht(call.id), false);
   assert.deepEqual(await zeile(db, ohneStatus.id), { status: "completed", failure_reason: null }, "endCallRecord ohne Status beendet mit completed");
@@ -419,14 +422,6 @@ test("Wache-Register (13): der Posteingang des Speichers liefert einen hier best
   const zweiter = await store.takeInboxEntries(MANDANT, { limit: 10, includeSeen: false });
   assert.equal(zweiter.entries.some((eintrag) => eintrag.call_id === call.id), false, "ein gesehener Eintrag kommt nicht noch einmal");
   await store.endCallRecord(call.id);
-});
-
-test("Wache-Register (14): lädt der Speicher seinen Zustand neu (init), ist kein zuvor bewachter eigener Anruf mehr bewacht", async () => {
-  const call = await bestaetigterEigenerAnruf();
-  assert.equal(store.anrufHierBewacht(call.id), true);
-  await store.zustandNachladen();
-  assert.equal(store.anrufHierBewacht(call.id), false, "init leert das Wache-Register");
-  assert.equal(bewachteKennungen().includes(call.id), false);
 });
 
 test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht zu den bewachten Anrufen; ein laufender eigener Anruf schon", async () => {

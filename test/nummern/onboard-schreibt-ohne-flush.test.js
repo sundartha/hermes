@@ -6,28 +6,17 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const FEHLERTEXT = { error: "persistence_failed" };
 const PRIVATE_NUMMER = "+4917312345690";
 const FREMDER_MANDANT = "t_fremd_nur_im_speicher";
-const FREMDE_ANBIETERKENNUNG = "pnum_nur_im_speicher";
-const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 
 process.env.MAX_NUMBERS = "20";
 
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store.js");
-const { BOOTSTRAP_TENANT_ID, tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
-
-const auftrag = (id, tenantId, numberId) => ({
-  id,
-  tenantId,
-  numberId,
-  kind: "provision_number",
-  status: "queued",
-  idempotencyKey: id,
-  createdAt: ANGELEGT_AM,
-  attempts: 0,
-});
+const { FLUSH_HINDERNIS, hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
+const { tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
 
 let sitzung = "";
+let hindernisEntfernen = () => {};
 
 before(async () => {
   sitzung = (await laufendesHermes().anmelden()).sessionCookie;
@@ -36,7 +25,7 @@ before(async () => {
     [LOGIN_SUB],
   );
   await speicher.drainFlushes();
-  speicher.load().provisioningJobs.push(auftrag("job_fremd_ohne_nummer", BOOTSTRAP_TENANT_ID, "num_gibt_es_nicht"));
+  hindernisEntfernen = hindernisFuerDenFlush(speicher);
 });
 
 const onboard = (koerper) =>
@@ -48,10 +37,20 @@ const onboard = (koerper) =>
 
 const flushScheitert = () => {
   speicher.save();
-  return assert.rejects(speicher.drainFlushes(), /provisioning_job/);
+  return assert.rejects(speicher.drainFlushes(), FLUSH_HINDERNIS);
 };
 
 const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
+
+async function speichernOhneHindernis() {
+  hindernisEntfernen();
+  try {
+    speicher.save();
+    await speicher.drainFlushes();
+  } finally {
+    hindernisEntfernen = hindernisFuerDenFlush(speicher);
+  }
+}
 
 const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
 
@@ -71,9 +70,6 @@ const mandantZeilen = (tenantId) =>
 const nummerZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, status, country, provider_number_id FROM number WHERE tenant_id = $1 ORDER BY id");
 
-const auftragZeilen = (tenantId) =>
-  imMandanten(tenantId, "SELECT id, number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
-
 async function nummerSchreibenSperren(tenantId) {
   await laufendesHermes().db.exec(`
     CREATE OR REPLACE FUNCTION test_nummer_gesperrt() RETURNS trigger LANGUAGE plpgsql
@@ -85,9 +81,7 @@ async function nummerSchreibenSperren(tenantId) {
 
 test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Datenbank, obwohl der Flush scheitert, fremde Zeilen bleiben unberuehrt", async () => {
   const tenantId = tenantIdForSubject("k1-neu");
-  const zustand = speicher.load();
-  zustand.tenants.push({ id: FREMDER_MANDANT, status: "active" });
-  zustand.numbers.find((nummer) => nummer.id === "num_kv2").providerNumberId = FREMDE_ANBIETERKENNUNG;
+  speicher.load().tenants.push({ id: FREMDER_MANDANT, status: "active" });
 
   const antwort = await onboard({ idpSubject: "k1-neu", firstName: "Erika", lastName: "Muster", privateNumber: PRIVATE_NUMMER });
   assert.equal(antwort.status, HTTP_OK);
@@ -107,28 +101,28 @@ test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Daten
   ]);
   assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "provisioning", country: "US", provider_number_id: null }]);
   assert.deepEqual(await mandantZeilen(FREMDER_MANDANT), []);
-  assert.deepEqual(
-    (await nummerZeilen(BOOTSTRAP_TENANT_ID)).map((zeile) => [zeile.id, zeile.provider_number_id]),
-    [["num_kv2", null]],
-  );
-  assert.deepEqual(await auftragZeilen(BOOTSTRAP_TENANT_ID), []);
 });
 
-test("K1: ein von einer anderen Instanz geloeschter bekannter Mandant entsteht durch das Onboarding nicht neu", async () => {
+test("K1: meldet sich ein von einer anderen Instanz geloeschter Mandant neu an, entsteht ein leerer Kunde ohne die alten Daten", async () => {
   const tenantId = "t_k1_geloescht";
-  await abfrage("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
+  await abfrage("INSERT INTO tenant (id, status, owner_name, first_name, private_number, idp_subject) VALUES ($1, 'active', 'Alte Person', 'Alte', $2, 'k1-alt')", [tenantId, PRIVATE_NUMMER]);
   assert.equal(await speicher.ensureTenant(tenantId), true);
   await abfrage("DELETE FROM tenant WHERE id = $1", [tenantId]);
+  await speichernOhneHindernis();
+  assert.deepEqual(await mandantZeilen(tenantId), [], "das Speichern allein legt ihn nicht wieder an");
 
   const antwort = await onboard({ tenantId });
   await flushAbwarten();
 
-  assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(await mandantZeilen(tenantId), []);
-  assert.deepEqual(await nummerZeilen(tenantId), []);
+  assert.equal(antwort.status, HTTP_OK);
+  const { numberId } = await antwort.json();
+  const [{ owner_name, first_name, private_number, idp_subject }, ...weitere] = await mandantZeilen(tenantId);
+  assert.deepEqual({ owner_name, first_name, private_number, idp_subject }, { owner_name: null, first_name: null, private_number: null, idp_subject: null });
+  assert.deepEqual(weitere, []);
+  assert.deepEqual((await nummerZeilen(tenantId)).map(({ id }) => id), [numberId]);
 });
 
-test("K1: ein beim Onboarding angelegter Mandant gilt als bekannt und seine geschriebene Nummer wird nicht erneut ueberschrieben", async () => {
+test("K1: spaeteres Speichern ueberschreibt weder die Nummer eines beim Onboarding angelegten Mandanten noch legt es ihn nach dem Loeschen wieder an", async () => {
   const tenantId = tenantIdForSubject("k1-bekannt");
   const antwort = await onboard({ idpSubject: "k1-bekannt" });
   await flushAbwarten();
@@ -136,29 +130,12 @@ test("K1: ein beim Onboarding angelegter Mandant gilt als bekannt und seine gesc
   const { numberId } = await antwort.json();
 
   await imMandanten(tenantId, "UPDATE number SET status = 'active' WHERE tenant_id = $1");
-  await speicher.nummernSichern(tenantId);
+  await speichernOhneHindernis();
   assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "active", country: "US", provider_number_id: null }]);
 
   await abfrage("DELETE FROM tenant WHERE id = $1", [tenantId]);
-  await speicher.nummernSichern(tenantId);
+  await speichernOhneHindernis();
   assert.deepEqual(await mandantZeilen(tenantId), []);
-});
-
-test("K1: das gezielte Schreiben legt die Nummer vor ihrem Auftrag an und setzt einen geschriebenen Auftrag nicht zurueck", async () => {
-  const tenantId = tenantIdForSubject("k1-auftrag");
-  await onboard({ idpSubject: "k1-auftrag" });
-  await flushAbwarten();
-  assert.equal((await nummerZeilen(tenantId)).length, 1);
-  const zustand = speicher.load();
-  zustand.numbers.push({ id: "num_k1_zweite", tenantId, provider: "telnyx", status: "provisioning", country: "US" });
-  zustand.provisioningJobs.push(auftrag("job_k1", tenantId, "num_k1_zweite"));
-
-  await speicher.nummernSichern(tenantId);
-  assert.deepEqual(await auftragZeilen(tenantId), [{ id: "job_k1", number_id: "num_k1_zweite", status: "queued" }]);
-
-  await imMandanten(tenantId, "UPDATE provisioning_job SET status = 'done' WHERE tenant_id = $1");
-  await speicher.nummernSichern(tenantId);
-  assert.deepEqual(await auftragZeilen(tenantId), [{ id: "job_k1", number_id: "num_k1_zweite", status: "done" }]);
 });
 
 test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschaltetem Provisioning 503, es bleibt weder Kunde noch Nummer zurueck, auch spaeteres Speichern holt sie nicht nach, und der zweite Versuch gelingt", async () => {
@@ -171,7 +148,7 @@ test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschalt
 
   assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(await antwort.json(), FEHLERTEXT);
-  await speicher.nummernSichern(tenantId);
+  await speichernOhneHindernis();
   assert.deepEqual(await mandantZeilen(tenantId), []);
   assert.deepEqual(await nummerZeilen(tenantId), []);
 
@@ -185,7 +162,7 @@ test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschalt
 
 async function mitEingeschaltetemProvisioning(provisioning, aktion) {
   const { default: express } = await import("express");
-  const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+  const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
   const { operatorAuthPassThrough } = await import("../operator-route-app.js");
   const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
   const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
@@ -255,10 +232,7 @@ test("K5: nach einem gescheiterten Onboarding blockiert kein Rest den Mandanten,
   await entsperren();
 
   assert.equal(gescheitert.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(
-    speicher.load().numbers.filter((nummer) => nummer.tenantId === tenantId),
-    [],
-  );
+  assert.deepEqual(await nummerZeilen(tenantId), []);
 
   const zweiter = await onboard({ idpSubject: "k5-zweiter" });
   assert.equal(zweiter.status, HTTP_OK);

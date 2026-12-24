@@ -23,6 +23,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const ABSENDER = "+4915110007873";
 const ZIEL = "+43 1 5557873";
@@ -37,6 +38,7 @@ const ABFRAGE_TAKT_MS = "100";
 const AUDIO_BYTES = 200_000;
 const CONVERSATION_LAEUFT = Object.freeze({ conversation_id: CONV_ID, status: "in-progress", transcript: [], metadata: {} });
 const ZUSAMMENFASSUNG = "Tisch am Freitag um 19 Uhr reserviert.";
+const EIGENE_ZUSAMMENFASSUNG = "Hermes: Tisch für Freitag 19 Uhr ist reserviert.";
 const GESPRAECH_FERTIG = Object.freeze({
   conversation_id: CONV_ID,
   status: "done",
@@ -82,12 +84,14 @@ async function starteElAttrappe() {
 async function mitGesamtweg(lauf) {
   const telnyx = await starteAttrappe();
   const el = await starteElAttrappe();
+  const modell = await starteGelingendesZusammenfassungsModell(EIGENE_ZUSAMMENFASSUNG);
   const signer = makeTelnyxSigner();
   let srv;
   try {
     srv = await starteHermesAufPglite({
       env: {
         ...vorspannUmgebung({ attrappe: telnyx, signer, publicUrl: "https://agent.test", kennung: KENNUNG }),
+        ANTHROPIC_BASE_URL: modell.url,
         ELEVENLABS_API_BASE: el.url,
         ELEVENLABS_RESULT_POLL_MS: ABFRAGE_TAKT_MS,
         ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
@@ -98,6 +102,7 @@ async function mitGesamtweg(lauf) {
   } finally {
     await srv?.stop();
     await el.close();
+    await modell.close();
     await telnyx.close();
   }
 }
@@ -168,7 +173,7 @@ test("place_call mit language de-AT: nach dem Gespraech traegt die Benachrichtig
     el.setzeAntwort(GESPRAECH_FERTIG);
     await telnyxEreignis({ srv, signer, callId }, "call.hangup");
     await warteAuf(async () => (await srv.leseSpeicher()).notifications.some((eintrag) => eintrag.callId === callId));
-    assert.equal((await anruf()).summary, ZUSAMMENFASSUNG);
+    assert.equal((await anruf()).summary, EIGENE_ZUSAMMENFASSUNG, "fertig ist die eigene Zusammenfassung, nicht die Kurzfassung von ElevenLabs");
     assert.deepEqual(
       await benachrichtigungstitel(srv, callId),
       [LOCALES.de.postCall.summaryTitle],

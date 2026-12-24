@@ -6,6 +6,7 @@ import { kundenreferenz } from "../begriffe/nummern-vergabe.ts";
 const MINDESTALTER_MS = MS_PER_DAY;
 const HOECHSTENS_LOESCHEN_JE_LAUF = 3;
 const AUDIT_OHNE_KONTO = "nummer_ohne_konto_geloescht";
+const BEFEHL_FUER_DIE_LISTE = "npm run nummern:ohne-konto";
 
 interface TelnyxNummer {
   id: string;
@@ -42,6 +43,7 @@ interface Abhaengigkeiten {
   } | null;
   auditStore: { record: (eintrag: { action: string; detail: string }) => Promise<unknown> };
   eigeneVerbindung: () => string | null | undefined;
+  loeschenFreigegeben: () => boolean;
   logger?: Logger;
 }
 
@@ -60,18 +62,6 @@ const istAlt = (gekauftAm: string | null): boolean => {
   return Number.isFinite(zeit) && jetztMs() - zeit > MINDESTALTER_MS;
 };
 
-function ohneKonto(telnyx: TelnyxNummer[], bekannte: BekannteNummer[], eigeneVerbindung: string): TelnyxNummer[] {
-  const ids = new Set(bekannte.map((nummer) => nummer.anbieterId).filter(Boolean));
-  const rufnummern = new Set(bekannte.map((nummer) => nummer.e164).filter(Boolean));
-  return telnyx.filter(
-    (nummer) =>
-      nummer.connectionId === eigeneVerbindung &&
-      istAlt(nummer.gekauftAm) &&
-      !ids.has(nummer.id) &&
-      !(nummer.e164 && rufnummern.has(nummer.e164)),
-  );
-}
-
 async function bestellteNummern(
   numberProvisioner: NonNullable<Abhaengigkeiten["numberProvisioner"]>,
   bekannte: HermesNummer[],
@@ -85,20 +75,36 @@ async function bestellteNummern(
   return bestellt;
 }
 
-async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigeneVerbindung, logger }: Required<Abhaengigkeiten>): Promise<void> {
+export async function nummernOhneKonto({
+  bekannteNummern,
+  numberProvisioner,
+}: {
+  bekannteNummern: () => Promise<HermesNummer[] | null>;
+  numberProvisioner: NonNullable<Abhaengigkeiten["numberProvisioner"]>;
+}): Promise<TelnyxNummer[]> {
+  const telnyx = await numberProvisioner.alleNummern();
+  const bekannte = await bekannteNummern();
+  if (!bekannte) throw new Error("Nummern von Hermes nicht lesbar");
+  if (bekannte.length === 0) throw new Error("Hermes kennt 0 Nummern, ohne Vergleich gilt keine Nummer als kontolos");
+  const alle = [...bekannte, ...(await bestellteNummern(numberProvisioner, bekannte))];
+  const ids = new Set(alle.map((nummer) => nummer.anbieterId));
+  const rufnummern = new Set(alle.map((nummer) => nummer.e164));
+  return telnyx.filter((nummer) => !ids.has(nummer.id) && !(nummer.e164 && rufnummern.has(nummer.e164)));
+}
+
+async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigeneVerbindung, loeschenFreigegeben, logger }: Required<Abhaengigkeiten>): Promise<void> {
   const verbindung = eigeneVerbindung();
   if (!verbindung || !numberProvisioner) return;
-  const telnyx = await numberProvisioner.alleNummern();
-  const bekannte = await bereiche.nummernkauf.bekannteNummern();
-  if (!bekannte) throw new Error("Nummern von Hermes nicht lesbar");
-  if (bekannte.length === 0) {
-    logger.warn("[abgleich-nummern] Hermes kennt 0 Nummern, es wird nichts geloescht");
+  const alle = await nummernOhneKonto({ bekannteNummern: bereiche.nummernkauf.bekannteNummern, numberProvisioner });
+  const zuLoeschen = alle.filter((nummer) => nummer.connectionId === verbindung && istAlt(nummer.gekauftAm));
+  if (zuLoeschen.length === 0) return;
+  const anzahl = `[abgleich-nummern] ${String(zuLoeschen.length)} Nummern ohne Konto`;
+  if (!loeschenFreigegeben()) {
+    logger.warn(`${anzahl}, Loeschen nicht freigegeben. Liste: ${BEFEHL_FUER_DIE_LISTE}`);
     return;
   }
-  const bestellt = await bestellteNummern(numberProvisioner, bekannte);
-  const zuLoeschen = ohneKonto(telnyx, [...bekannte, ...bestellt], verbindung);
   if (zuLoeschen.length > HOECHSTENS_LOESCHEN_JE_LAUF) {
-    logger.warn(`[abgleich-nummern] ${String(zuLoeschen.length)} Nummern ohne Konto, mehr als ${String(HOECHSTENS_LOESCHEN_JE_LAUF)}: es wird nichts geloescht`);
+    logger.warn(`${anzahl}, mehr als ${String(HOECHSTENS_LOESCHEN_JE_LAUF)}: es wird nichts geloescht. Liste: ${BEFEHL_FUER_DIE_LISTE}`);
     return;
   }
   for (const nummer of zuLoeschen) {

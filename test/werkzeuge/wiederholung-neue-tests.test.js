@@ -116,7 +116,7 @@ test("Die CI hat keinen Job rotprobe mehr, sondern zehn gleichzeitige Jobs Wiede
   assert.equal(Object.hasOwn(CI.jobs, "rotprobe"), false, "Der Job rotprobe entfällt");
   const job = wiederholungsJob();
   assert.equal(job.strategy?.["fail-fast"], false, "Ein roter Durchgang bricht die anderen nicht ab");
-  assert.equal(job.needs, undefined, "Die Wiederholung wartet auf keinen anderen Job");
+  assert.equal(job.needs, "widget-auswahl", "Die Wiederholung wartet nur auf die Widget-Auswahl, die ihr sagt, ob sie Chromium braucht");
   const schluessel = Object.keys(job.strategy?.matrix ?? {});
   assert.equal(schluessel.length, 1, "Die Matrix hat genau eine Achse");
   const werte = job.strategy.matrix[schluessel[0]];

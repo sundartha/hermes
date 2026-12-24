@@ -3,87 +3,47 @@ import { test } from "node:test";
 
 import express from "express";
 
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { speicherBereiche } from "../../src/store.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { makePgTestStore, nummernIn, legeMandantAn } from "../pg-helpers.js";
+import { nummerAendern, speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
+import { makePgTestStore, nummernIn } from "../pg-helpers.js";
 
 const MANDANT = "t_nummernbestand";
 const ALT = "num_bestand_alt";
 const NEU = "+12025550188";
 const WEIT = 50;
 
+const ERSATZ_LESEN = `SELECT n.id, n.status, j.attempts FROM number n
+  JOIN provisioning_job j ON j.number_id = n.id AND j.kind = 'number_swap'
+  WHERE n.tenant_id = $1 AND n.id <> $2`;
+const NUMMERN_ZAEHLEN = "SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1";
+const ERSATZ_AKTIVIEREN = "UPDATE number SET status = 'active', e164 = $2, provider_agent_phone_number_id = 'phnum_ersatz' WHERE id = $1";
+
 async function tauschbestand() {
-  const { store } = await makePgTestStore();
-  const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active" });
-  await legeMandantAn(store, MANDANT);
-  zustand.numbers.push({
-    id: ALT,
-    tenantId: MANDANT,
-    e164: "+4915799990088",
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "pnum_alt",
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
+  const { store, db } = await speicherMitNummern({
+    nummern: [{ id: ALT, tenantId: MANDANT, e164: "+4915799990088", provider: "telnyx", status: "active", providerNumberId: "pnum_alt", country: "DE" }],
   });
-  const anspruch = (maxNumbers = WEIT) =>
-    speicherBereiche(store).nummern.ersatzNummerAnfordern({ oldNumberId: ALT, maxNumbers });
-  const ersatz = () => zustand.numbers.find((nummer) => nummer.id !== ALT);
-  return { store, anspruch, ersatz };
+  const alsMandant = async (sql, werte) => {
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
+    return (await db.query(sql, werte)).rows.map((zeile) => ({ ...zeile }));
+  };
+  const ersatzInDatenbank = () => alsMandant(ERSATZ_LESEN, [MANDANT, ALT]);
+  const nummernzahl = async () => (await alsMandant(NUMMERN_ZAEHLEN, [MANDANT]))[0].anzahl;
+  async function ersatzAktivieren() {
+    const [{ id }] = await ersatzInDatenbank();
+    await alsMandant(ERSATZ_AKTIVIEREN, [id, NEU]);
+    await store.init();
+  }
+  async function ersatzFreigeben() {
+    const [{ id }] = await ersatzInDatenbank();
+    await nummerAendern(db, { id, tenantId: MANDANT, status: "released" });
+    await store.init();
+  }
+  return { store, ersatzInDatenbank, nummernzahl, ersatzAktivieren, ersatzFreigeben };
 }
-
-test("ersatzanspruch: ein neuer und ein offener Ersatz liefern ok mit Kaufauftrag", async () => {
-  const { anspruch, ersatz } = await tauschbestand();
-
-  const neu = await anspruch();
-  const offen = await anspruch();
-
-  assert.deepEqual(neu, { ok: true, wert: { number: ersatz(), purchase: true } });
-  assert.deepEqual(offen, { ok: true, wert: { number: ersatz(), purchase: true } });
-});
-
-test("ersatzanspruch: ein aktiver Ersatz liefert ok ohne Kaufauftrag", async () => {
-  const { anspruch, ersatz } = await tauschbestand();
-  await anspruch();
-  ersatz().status = "active";
-
-  assert.deepEqual(await anspruch(), { ok: true, wert: { number: ersatz(), purchase: false } });
-});
-
-test("ersatzanspruch: gespeichert wird nur ein Anspruch mit Kaufauftrag", async (t) => {
-  const { store, anspruch, ersatz } = await tauschbestand();
-  const gespeichert = t.mock.method(store, "save");
-
-  await anspruch();
-  assert.equal(gespeichert.mock.callCount(), 1);
-  await anspruch();
-  assert.equal(gespeichert.mock.callCount(), 2);
-  ersatz().status = "active";
-  await anspruch();
-  assert.equal(gespeichert.mock.callCount(), 2);
-});
-
-test("ersatzanspruch: eine volle Plattform liefert beim ersten und beim wiederholten Anspruch plattformdecke", async () => {
-  const { anspruch } = await tauschbestand();
-
-  assert.deepEqual(await anspruch(1), { ok: false, fehler: "plattformdecke" });
-  await anspruch();
-  assert.deepEqual(await anspruch(1), { ok: false, fehler: "plattformdecke" });
-});
-
-test("ersatzanspruch: ein freigegebener Ersatz liefert den Fehler manuell", async () => {
-  const { anspruch, ersatz } = await tauschbestand();
-  await anspruch();
-  ersatz().status = "released";
-
-  assert.deepEqual(await anspruch(), { ok: false, fehler: "manuell" });
-});
 
 async function tauschlauf(store, maxNumbers) {
   const zeilen = [];
@@ -107,24 +67,55 @@ async function tauschlauf(store, maxNumbers) {
   return { bestellungen, zeile: zeilen.find((eintrag) => eintrag.startsWith("[nummerntausch]")) };
 }
 
-test("nummerntausch: an der Plattformdecke steht plattformdecke im Protokoll und nichts wird bestellt", async () => {
-  const { store } = await tauschbestand();
+const protokoll = (neu, ergebnis) => `[nummerntausch] tenant=${MANDANT} alt=…0088 neu=${neu} ergebnis=${ergebnis}`;
 
-  assert.deepEqual(await tauschlauf(store, 1), {
-    bestellungen: 0,
-    zeile: `[nummerntausch] tenant=${MANDANT} alt=…0088 neu=- ergebnis=plattformdecke`,
-  });
+test("ersatzanspruch: ein neuer und ein offener Ersatz werden bestellt, es bleibt bei einer Ersatznummer", async () => {
+  const { store, ersatzInDatenbank } = await tauschbestand();
+
+  const neu = await tauschlauf(store, WEIT);
+  const offen = await tauschlauf(store, WEIT);
+
+  assert.deepEqual([neu.bestellungen, offen.bestellungen], [1, 1]);
+  assert.equal((await ersatzInDatenbank()).length, 1);
+});
+
+test("ersatzanspruch: in der Datenbank steht nur nach einem Kaufauftrag ein neuer Versuch, ein aktiver Ersatz aendert nichts", async () => {
+  const { store, ersatzInDatenbank, ersatzAktivieren } = await tauschbestand();
+
+  assert.equal((await tauschlauf(store, WEIT)).bestellungen, 1);
+  const [erster] = await ersatzInDatenbank();
+  assert.equal(erster.attempts, 1);
+  assert.equal((await tauschlauf(store, WEIT)).bestellungen, 1);
+  assert.deepEqual((await ersatzInDatenbank()).map(({ id, attempts }) => [id, attempts]), [[erster.id, 2]]);
+  await ersatzAktivieren();
+  const ohneKauf = await tauschlauf(store, WEIT);
+  assert.equal(ohneKauf.bestellungen, 0);
+  assert.deepEqual(await ersatzInDatenbank(), [{ id: erster.id, status: "active", attempts: 2 }]);
+});
+
+test("ersatzanspruch: eine volle Plattform liefert beim ersten und beim wiederholten Anspruch plattformdecke", async () => {
+  const { store, nummernzahl } = await tauschbestand();
+
+  assert.deepEqual(await tauschlauf(store, 1), { bestellungen: 0, zeile: protokoll("-", "plattformdecke") });
+  assert.equal(await nummernzahl(), 1, "an der Decke wird keine Ersatznummer angelegt");
+  await tauschlauf(store, WEIT);
+  assert.deepEqual(await tauschlauf(store, 1), { bestellungen: 0, zeile: protokoll("-", "plattformdecke") });
+});
+
+test("ersatzanspruch: ein freigegebener Ersatz liefert manuell und wird nicht bestellt", async () => {
+  const { store, ersatzFreigeben } = await tauschbestand();
+  await tauschlauf(store, WEIT);
+  await ersatzFreigeben();
+
+  assert.deepEqual(await tauschlauf(store, WEIT), { bestellungen: 0, zeile: protokoll("-", "manuell") });
 });
 
 test("nummerntausch: ein bereits aktiver Ersatz wird nicht erneut bestellt", async () => {
-  const { store, anspruch, ersatz } = await tauschbestand();
-  await anspruch();
-  Object.assign(ersatz(), { status: "active", e164: NEU, providerAgentPhoneNumberId: "phnum_ersatz" });
+  const { store, ersatzAktivieren } = await tauschbestand();
+  await tauschlauf(store, WEIT);
+  await ersatzAktivieren();
 
-  assert.deepEqual(await tauschlauf(store, WEIT), {
-    bestellungen: 0,
-    zeile: `[nummerntausch] tenant=${MANDANT} alt=…0088 neu=…0188 ergebnis=ersatz_aktiv`,
-  });
+  assert.deepEqual(await tauschlauf(store, WEIT), { bestellungen: 0, zeile: protokoll("…0188", "ersatz_aktiv") });
 });
 
 async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, sperre } = {}) {

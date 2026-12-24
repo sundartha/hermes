@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
+import type { ProWechsel } from "./pro-wechsel.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
@@ -13,7 +14,12 @@ const anfrage: (
   optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
-const ABO_LISTE = z.array(z.unknown()).catch([]);
+const ABO_LISTE = z.array(z.unknown());
+const OFFENE_SITZUNGEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
+const SITZUNG = z.object({
+  status: z.enum(["open", "complete", "expired"]),
+  customer: z.string().nullish().catch(null),
+});
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
@@ -39,6 +45,7 @@ interface StripeAntwort extends FehlerKoerper {
   data?: unknown;
   has_more?: unknown;
   url?: string;
+  client_secret?: string;
   unit_amount?: unknown;
   currency?: unknown;
   metadata?: { plan_slug?: string } | null;
@@ -63,11 +70,13 @@ const EREIGNISSE_JE_SEITE = "100";
 const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
+const INVOICES_PATH = "/v1/invoices";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
 const AUTOMATIC_TAX_ENABLED = "true";
 const BILLING_ADDRESS_REQUIRED = "required";
+const BILLING_ADDRESS_AUTO = "auto";
 const CUSTOMER_UPDATE_AUTO = "auto";
 
 const RESOURCE_MISSING_CODE = "resource_missing";
@@ -78,7 +87,7 @@ const AUTHENTICATION_REQUIRED_CODE = "authentication_required";
 export const STRIPE_API_VERSION = "2026-05-27.dahlia";
 
 const STRIPE_LESEN_FRIST_MS = 10_000;
-const STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
+const STRIPE_SCHREIBEN_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
 
 function stripeKonfig(): z.infer<typeof STRIPE_KONFIG>["billing"] {
@@ -94,10 +103,6 @@ function authHeaders(extra: Kopfzeilen = {}): Kopfzeilen {
     "Stripe-Version": STRIPE_API_VERSION,
     ...extra,
   };
-}
-
-function idempotentHeaders(idempotencyKey: string | undefined): Kopfzeilen {
-  return authHeaders(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {});
 }
 
 function failureMessage(op: string, status: number, detail = ""): string {
@@ -181,6 +186,42 @@ async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
   return { ereignisse: EREIGNIS_SEITE.parse(json.data), weitere: json.has_more === true };
 }
 
+async function stripeJson(
+  op: string,
+  pfad: string,
+  { method = "GET", body }: { method?: string; body?: URLSearchParams } = {},
+): Promise<StripeAntwort> {
+  const res = await anfrage(url(pfad), {
+    method,
+    headers: authHeaders(),
+    ...(body ? { body } : {}),
+    fristMs: STRIPE_LESEN_FRIST_MS,
+  });
+  await assertOkWithDetail(res, op);
+  return res.json();
+}
+
+type PortalAblauf = { abo: string } | ProWechsel;
+
+function setzeAblauf(body: URLSearchParams, ablauf: PortalAblauf, returnUrl: string): void {
+  if (!("posten" in ablauf)) {
+    body.set("flow_data[type]", "subscription_cancel");
+    body.set("flow_data[subscription_cancel][subscription]", ablauf.abo);
+    return;
+  }
+  body.set("flow_data[type]", "subscription_update_confirm");
+  body.set("flow_data[subscription_update_confirm][subscription]", ablauf.abo);
+  body.set("flow_data[subscription_update_confirm][items][0][id]", ablauf.posten);
+  body.set("flow_data[subscription_update_confirm][items][0][quantity]", "1");
+  body.set("flow_data[subscription_update_confirm][items][0][price]", ablauf.preis);
+  body.set("flow_data[after_completion][type]", "redirect");
+  body.set("flow_data[after_completion][redirect][return_url]", returnUrl);
+}
+
+export type CheckoutOberflaeche =
+  | { art: "seite"; successUrl: string; cancelUrl: string }
+  | { art: "elements"; returnUrl: string };
+
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
@@ -201,9 +242,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId,
     priceId,
     planSlug,
-    successUrl,
-    cancelUrl,
-    idempotencyKey,
+    oberflaeche,
     einrichtungPriceId,
     locale,
   }: {
@@ -211,29 +250,31 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId: string;
     priceId: string;
     planSlug: string;
-    successUrl: string;
-    cancelUrl: string;
-    idempotencyKey?: string | undefined;
+    oberflaeche: CheckoutOberflaeche;
     einrichtungPriceId?: string | undefined;
     locale?: "de" | "en" | undefined;
   }) {
-    const headers = idempotentHeaders(idempotencyKey);
     const body = new URLSearchParams({
       mode: CHECKOUT_SUBSCRIPTION_MODE,
       customer: customerId,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
       "line_items[0][price]": priceId,
       "line_items[0][quantity]": "1",
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
-      "consent_collection[terms_of_service]": CONSENT_REQUIRED,
-      "custom_text[terms_of_service_acceptance][message]": bezahlseiteZustimmungText(locale ?? "en"),
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
-      billing_address_collection: BILLING_ADDRESS_REQUIRED,
+      billing_address_collection: oberflaeche.art === "elements" ? BILLING_ADDRESS_AUTO : BILLING_ADDRESS_REQUIRED,
       "customer_update[address]": CUSTOMER_UPDATE_AUTO,
       "customer_update[name]": CUSTOMER_UPDATE_AUTO,
     });
+    if (oberflaeche.art === "seite") {
+      body.set("success_url", oberflaeche.successUrl);
+      body.set("cancel_url", oberflaeche.cancelUrl);
+      body.set("consent_collection[terms_of_service]", CONSENT_REQUIRED);
+      body.set("custom_text[terms_of_service_acceptance][message]", bezahlseiteZustimmungText(locale ?? "en"));
+    } else {
+      body.set("ui_mode", "elements");
+      body.set("return_url", oberflaeche.returnUrl);
+    }
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");
@@ -247,13 +288,55 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
-      headers,
+      headers: authHeaders(),
       body,
-      fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
     await assertOkWithDetail(res, "createSubscriptionCheckoutSession");
     const json = await leseJsonKoerper(res);
+    if (oberflaeche.art === "elements") return { url: json.url, sessionId: json.id, clientSecret: json.client_secret };
     return { url: json.url, sessionId: json.id };
+  },
+
+  async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
+    const abfrage = `customer=${encodeURIComponent(customerId)}&status=open&limit=100`;
+    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}?${abfrage}`, {
+      method: "GET",
+      headers: authHeaders(),
+      fristMs: STRIPE_LESEN_FRIST_MS,
+    });
+    await assertOkWithDetail(res, "listOpenCheckoutSessions");
+    const json: StripeAntwort = await res.json();
+    if (json.has_more === true) throw new Error("listOpenCheckoutSessions: mehr als eine Seite offener Sitzungen");
+    return OFFENE_SITZUNGEN.parse(json.data);
+  },
+
+  async expireCheckoutSession(sessionId: string): Promise<void> {
+    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${encodeURIComponent(sessionId)}/expire`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: new URLSearchParams(),
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
+    });
+    await assertOkWithDetail(res, "expireCheckoutSession");
+  },
+
+  async retrieveCheckoutSession(sessionId: string) {
+    const json = await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`);
+    const { status, customer } = SITZUNG.parse(json);
+    return { status, customerId: customer ?? null };
+  },
+
+  async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>): Promise<void> {
+    const body = new URLSearchParams();
+    for (const [name, wert] of Object.entries(metadata)) body.set(`metadata[${name}]`, wert);
+    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${encodeURIComponent(sessionId)}`, {
+      method: "POST",
+      headers: authHeaders(),
+      body,
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
+    });
+    await assertOkWithDetail(res, "setCheckoutSessionMetadata");
   },
 
   async retrievePaymentMethodType(paymentMethodId: string) {
@@ -283,22 +366,19 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   async createPortalSession({
     customerId,
     returnUrl,
-    kuendigenAbo,
+    ablauf,
   }: {
     customerId: string;
     returnUrl: string;
-    kuendigenAbo?: string | null | undefined;
+    ablauf?: PortalAblauf | null | undefined;
   }) {
     const body = new URLSearchParams({ customer: customerId, return_url: returnUrl });
-    if (kuendigenAbo) {
-      body.set("flow_data[type]", "subscription_cancel");
-      body.set("flow_data[subscription_cancel][subscription]", kuendigenAbo);
-    }
+    if (ablauf) setzeAblauf(body, ablauf, returnUrl);
     const res = await anfrage(url(PORTAL_SESSIONS_PATH), {
       method: "POST",
       headers: authHeaders(),
       body,
-      fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
+      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
     });
     assertOk(res, "createPortalSession");
     return PORTAL_SITZUNG.parse(await res.json());
@@ -306,13 +386,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
     const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method`;
-    const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}?${abfrage}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    assertOk(res, "listCustomerSubscriptions");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
+    const json = await stripeJson("listCustomerSubscriptions", `${SUBSCRIPTIONS_PATH}?${abfrage}`);
     if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);
   },
@@ -327,6 +401,29 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       if (!seite.weitere || !letztes) return alle;
       nach = letztes.id;
     }
+  },
+
+  async retrieveSubscriptionDetails(subscriptionId: string): Promise<unknown> {
+    const abfrage = new URLSearchParams([
+      ["expand[]", "schedule"],
+      ["expand[]", "default_payment_method"],
+      ["expand[]", "customer.invoice_settings.default_payment_method"],
+    ]);
+    const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}?${abfrage.toString()}`;
+    return stripeJson("retrieveSubscriptionDetails", pfad);
+  },
+
+  async listCustomerInvoices(customerId: string): Promise<unknown> {
+    const abfrage = new URLSearchParams({ customer: customerId, limit: "100" });
+    const json = await stripeJson("listCustomerInvoices", `${INVOICES_PATH}?${abfrage.toString()}`);
+    return json.data;
+  },
+
+  async previewNextInvoice(quelle: { subscription: string } | { schedule: string }): Promise<unknown> {
+    return stripeJson("previewNextInvoice", `${INVOICES_PATH}/create_preview`, {
+      method: "POST",
+      body: new URLSearchParams(quelle),
+    });
   },
 
   async retrieveSubscription(subscriptionId: string) {

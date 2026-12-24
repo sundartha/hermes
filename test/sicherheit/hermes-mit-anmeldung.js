@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { makeAccounts, SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { makeAccounts, SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

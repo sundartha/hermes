@@ -5,7 +5,7 @@ import { bausteinPruefung, karteAus } from "../../tools/bausteine.mjs";
 import { echteKarte } from "../helpers/bausteinkarte.js";
 
 const TELNYX_HILFSDATEIEN = ["src/telephony/adapters/telnyx/errors.ts", "src/telephony/adapters/telnyx/http.ts"];
-const FREMDER_IMPORTEUR = "src/mcp-tools.js";
+const FREMDER_IMPORTEUR = "src/mcp/mcp-tools.js";
 const IMPORTEUR_IM_SELBEN_BAUSTEIN = "src/telephony/adapters/telnyx/numbers.js";
 
 function pruefeImport(von, nach) {
@@ -20,7 +20,7 @@ test("Kein Baustein der Karte führt die Telnyx-Hilfsdateien errors.ts und http.
 });
 
 for (const datei of TELNYX_HILFSDATEIEN) {
-  test(`Import von ${datei} aus src/mcp-tools.js im Baustein mcp ergibt genau einen Eingangs-Befund und keinen Richtungsbefund`, () => {
+  test(`Import von ${datei} aus src/mcp/mcp-tools.js im Baustein mcp ergibt genau einen Eingangs-Befund und keinen Richtungsbefund`, () => {
     const ergebnis = pruefeImport(FREMDER_IMPORTEUR, datei);
     assert.deepEqual(ergebnis.richtung, []);
     assert.equal(ergebnis.eingaenge.length, 1, `Import von ${datei} aus dem Baustein mcp muss als fehlender Eingang gemeldet werden`);

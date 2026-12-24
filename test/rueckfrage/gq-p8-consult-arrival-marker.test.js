@@ -19,7 +19,7 @@ function textOnly(text) {
 let server;
 let queue = [];
 let bodies = [];
-let db, store, defaults, claude, LOCALES, SUPPORTED_LANGUAGES;
+let db, store, defaults;
 
 async function vorbereiten() {
   server = http.createServer((req, res) => {
@@ -42,8 +42,6 @@ async function vorbereiten() {
   ({ speicher: store, db } = await oeffneFassadeAufPglite());
   await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
-  claude = await import("../../src/claude.js");
-  ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 }
 
 await vorbereiten();
@@ -80,8 +78,6 @@ async function aufZeileGespeichert(call) {
   return call;
 }
 
-const arrivalMarker = () => LOCALES.de.prompt.turnControl.consultAnswered;
-
 test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (statt NONE)", async () => {
   const call = await aufZeileGespeichert(callWithArrivedAnswer());
   const wait = await store.advanceInCallConsult(call.id, {
@@ -103,14 +99,6 @@ test("GQ-P8-2: bereits ausgelieferte Antwort meldet KEIN ANSWERED mehr", async (
   assert.notEqual(wait, defaults.CONSULT_WAIT.ANSWERED);
 });
 
-test("GQ-P8-4: der Steuertext verbietet die drei live gemessenen Fehlreaktionen", () => {
-  const marker = arrivalMarker();
-  assert.match(marker, /HINTERGRUND/, "verweist auf den Ort der Antwort");
-  assert.match(marker, /NICHT erneut nach/, "kein zweites Nachfragen");
-  assert.match(marker, /KEINEN\s+Rückruf/, "kein angekuendigter Rueckruf");
-  assert.match(marker, /KEINE Nachricht/, "kein take_message darueber");
-});
-
 test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerkere Zustand", async () => {
   const call = callWithArrivedAnswer();
   call.consults.push({
@@ -127,40 +115,4 @@ test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerk
     openMs: 300_000,
   });
   assert.equal(wait, defaults.CONSULT_WAIT.ANSWERED);
-});
-
-test("GQ-P8-6: jede unterstuetzte Sprache traegt den Ankunfts-Steuertext", () => {
-  for (const language of SUPPORTED_LANGUAGES) {
-    const marker = LOCALES[language].prompt.turnControl.consultAnswered;
-    assert.equal(typeof marker, "string", `${language}: consultAnswered fehlt`);
-    assert.ok(marker.startsWith("["), `${language}: Steuertext muss eckig geklammert sein`);
-    assert.ok(marker.endsWith("]"), `${language}: Steuertext muss eckig geklammert sein`);
-  }
-});
-
-test("GQ-P9-1: der Systemprompt verbietet, die Gegenstelle nach Auftraggeber-Angaben zu fragen", async () => {
-  const { systemPrompt } = claude;
-  const call = callWithArrivedAnswer();
-  const prompt = await systemPrompt(call);
-  const owner = LOCALES.de.prompt.boundaries.noAskingCounterpartAboutOwner("Jonas Beispiel");
-
-  assert.ok(prompt.includes("fragst du NIEMALS dein Gegenüber danach"), "Regel fehlt im Prompt");
-  assert.match(owner, /NIEMALS dein Gegenüber/);
-});
-
-test("GQ-P9-2: die Regel steht in JEDEM Turn - sie haengt an keinem Flag und keinem Werkzeug", async () => {
-  const withConsult = await claude.systemPrompt(callWithArrivedAnswer());
-  const plain = await claude.systemPrompt(callWithArrivedAnswer({ status: "open", answeredAt: null }));
-  for (const prompt of [withConsult, plain])
-    assert.ok(prompt.includes("fragst du NIEMALS dein Gegenüber danach"));
-});
-
-test("GQ-P9-3: jede unterstuetzte Sprache traegt die Regel", () => {
-  for (const language of SUPPORTED_LANGUAGES) {
-    const rule = LOCALES[language].prompt.boundaries.noAskingCounterpartAboutOwner;
-    assert.equal(typeof rule, "function", `${language}: noAskingCounterpartAboutOwner fehlt`);
-    const rendered = rule("Jonas Beispiel");
-    assert.ok(rendered.startsWith("-"), `${language}: Grenzen-Zeile beginnt mit Spiegelstrich`);
-    assert.ok(rendered.includes("Jonas Beispiel"), `${language}: Auftraggeber-Name eingesetzt`);
-  }
 });

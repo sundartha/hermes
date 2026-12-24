@@ -206,7 +206,6 @@ function testConfig(overrides = {}) {
     perTargetCallCap: 100,
     minutenJeTarif: KONTINGENT_JE_TARIF,
     multiTenant: false,
-    diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     ...vorspannKonfig([DEFAULT_TENANT, ...MANDANTEN_T3_BIS_T6], EL_OUTBOUND_CONFIG),
@@ -220,7 +219,6 @@ function testConfig(overrides = {}) {
 
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: MANDANTEN_T3_BIS_T6.map((id) => ({ id, status: "active" })) }));
-await speicher.zustandNachladen();
 
 function speicherMitGates({ numbers }) {
   const nummer = (eintrag) => ({ ...eintrag, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" });
@@ -231,7 +229,7 @@ function speicherMitGates({ numbers }) {
       firstName: OWNER_NAME,
       country: "DE",
       privateNumber: null,
-      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false },
+      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false },
       settings: { allowResearch: false },
     }),
     tenantPrivateNumber: () => null,
@@ -253,7 +251,6 @@ function speicherMitGates({ numbers }) {
       maxCallsPerHour: null,
       allowedNumbers: [],
       allowConsult: false,
-      allowLookup: false,
     }),
     tenantInactive: () => false,
     billingHoldActive: () => null,

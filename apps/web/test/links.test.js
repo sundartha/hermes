@@ -26,6 +26,8 @@ const PAGES = [
   "datenschutz/index.html",
   "agb/index.html",
   "kuendigen/index.html",
+  "widerruf/index.html",
+  "widerruf/rueckgaengig/index.html",
 ];
 
 function routeExists(href) {

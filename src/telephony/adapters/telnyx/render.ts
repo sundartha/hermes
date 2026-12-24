@@ -1,4 +1,5 @@
-import { DIRECTIVE, VOICE_PROFILE } from "../../directives.ts";
+import { DIRECTIVE, VOICE_PROFILE } from "../../../begriffe/directives.ts";
+import { escapeXml } from "../../../utils/text.ts";
 import { sttLocaleForVoiceProfile } from "../../voice-locale.ts";
 import { sttAttrs } from "./stt-model.ts";
 
@@ -51,18 +52,6 @@ const TELNYX_VOICE_NAME: Readonly<Record<string, string>> = Object.freeze({
   [VOICE_PROFILE.FR_FEMALE_NEURAL]: "Azure.fr-FR-DeniseNeural",
   [VOICE_PROFILE.EN_FEMALE_NEURAL]: "Azure.en-GB-SoniaNeural",
 });
-
-const XML_ENTITY_BY_CHAR: Readonly<Record<string, string>> = Object.freeze({
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&apos;",
-});
-
-export function escapeXml(value: unknown): string {
-  return String(value).replace(/[&<>"']/g, (char) => XML_ENTITY_BY_CHAR[char] ?? char);
-}
 
 export function voiceAttrs(profile: string): { voice: string; language: string } {
   const voice = TELNYX_VOICE_NAME[profile];

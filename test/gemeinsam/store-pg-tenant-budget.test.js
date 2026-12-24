@@ -22,12 +22,10 @@ test("P4 Test 2: trackUsage(A) beeinflusst B nicht (frischer Null-Bucket)", asyn
     outputTokens: 0,
     costCents: 0,
     costMicroCentsRem: 0,
-    costCorrectionMicroCentsRem: 0,
     ttsCharacters: 0,
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodBaselineCents: 0,
   });
 });
 
@@ -175,10 +173,6 @@ async function setupMeterRls() {
     await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
     await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
     await db.query(
-      `INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, 400, 500)`,
-      [tenantId],
-    );
-    await db.query(
       `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
        VALUES ($1, $2, NULL, 'number_month', 1, 500, '2026-01-01T00:00:00.000Z')`,
       [`ue_${tenantId}`, tenantId],
@@ -188,28 +182,11 @@ async function setupMeterRls() {
 
   await db.exec(
     `CREATE ROLE ${APP_ROLE} NOLOGIN;
-     GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_budget TO ${APP_ROLE};
      GRANT SELECT, INSERT, UPDATE, DELETE ON usage_event TO ${APP_ROLE};
      GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${APP_ROLE};`,
   );
   return db;
 }
-
-test("P6b3 Test 6: tenant_budget ist tenant-isoliert (Cross-Tenant-Read = leer, RLS)", async () => {
-  const db = await setupMeterRls();
-  await db.query(`SET ROLE ${APP_ROLE}`);
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT_A]);
-  try {
-    const tenantIds = (
-      await db.query(`SELECT tenant_id FROM tenant_budget ORDER BY tenant_id`)
-    ).rows.map((r) => r.tenant_id);
-    assert.deepEqual(tenantIds, [TENANT_A], "nur die eigene tenant_budget-Zeile sichtbar");
-    assert.ok(!tenantIds.includes(TENANT_B), "fremde tenant_budget-Zeile B unsichtbar");
-    assert.ok(!tenantIds.includes(BOOTSTRAP_TENANT_ID), "Owner-Zeile (falls vorhanden) unsichtbar");
-  } finally {
-    await db.query(`RESET ROLE`);
-  }
-});
 
 test("P6b3 Test 7: usage_event ist tenant-isoliert (Cross-Tenant-Read = leer, RLS)", async () => {
   const db = await setupMeterRls();

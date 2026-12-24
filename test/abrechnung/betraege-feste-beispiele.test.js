@@ -345,6 +345,28 @@ test("feste Beispiele: für ein Modell ohne Preis gibt es keine KI-Kosten", asyn
   assert.equal(kiKostenMikroUsd(antwort), null);
 });
 
+const SUCHE_KOSTEN_FAELLE = [
+  [0.01, 10_000],
+  [0.007, 7000],
+  [0.008, 8000],
+  [5, 5_000_000],
+  [0, 0],
+  [0.0000004, 0],
+  [-0.01, null],
+  ["0.01", null],
+  [Number.NaN, null],
+  [Number.POSITIVE_INFINITY, null],
+  [null, null],
+  [undefined, null],
+];
+
+test("feste Beispiele: der Exa-Betrag einer Suche in USD wird auf ganze Mikro-USD gerundet, ein unbrauchbarer Betrag ergibt keinen Wert", async () => {
+  const sucheKostenMikroUsd = await rechenfunktion("sucheKostenMikroUsd");
+  for (const [kostenUsd, erwartet] of SUCHE_KOSTEN_FAELLE) {
+    assert.equal(sucheKostenMikroUsd(kostenUsd), erwartet, `${String(kostenUsd)} USD`);
+  }
+});
+
 test("feste Beispiele: ein abgebrochener KI-Aufruf mit 10 Zeichen Prompt und 256 Höchst-Tokens wird mit 4 Eingabe- und 256 Ausgabe-Tokens geschätzt", async () => {
   const estimatedAbortUsage = await rechenfunktion("estimatedAbortUsage");
   assert.deepEqual(
@@ -449,5 +471,32 @@ for (const { name, messung, urteil, detail } of PREISURTEIL_FAELLE) {
   test(`feste Beispiele: der Preis-Wächter urteilt bei ${name} „${urteil}“`, async () => {
     const beurteilePreis = await rechenfunktion("beurteilePreis");
     assert.deepEqual(beurteilePreis(STARTER_IM_KATALOG, messung), { urteil, detail });
+  });
+}
+
+const LOESCHFRIST_JETZT_BELIEBIG = "2030-01-01T00:00:00.000Z";
+const LOESCHFRIST_FAELLE = [
+  { gesperrtSeit: "2025-12-24T10:00:00.000Z", jetzt: "2026-12-24T10:00:00.000Z", abgelaufen: true, warum: "genau 12 Kalendermonate" },
+  { gesperrtSeit: "2025-12-24T10:00:00.000Z", jetzt: "2026-12-24T09:59:59.999Z", abgelaufen: false, warum: "eine Millisekunde vor 12 Kalendermonaten" },
+  { gesperrtSeit: "2025-12-24T10:00:00.000Z", jetzt: "2026-12-23T10:00:00.000Z", abgelaufen: false, warum: "einen Tag vor 12 Kalendermonaten" },
+  { gesperrtSeit: "2025-12-24T10:00:00.000Z", jetzt: "2026-11-24T10:00:00.000Z", abgelaufen: false, warum: "erst 11 Kalendermonate" },
+  { gesperrtSeit: "2025-02-28T00:00:00.000Z", jetzt: "2026-02-28T00:00:00.000Z", abgelaufen: true, warum: "Monatsende ohne Schaltjahr" },
+  { gesperrtSeit: "2024-02-29T00:00:00.000Z", jetzt: "2025-02-28T00:00:00.000Z", abgelaufen: true, warum: "29. Februar wird auf das Monatsende gekappt" },
+  { gesperrtSeit: "2024-02-29T00:00:00.000Z", jetzt: "2025-02-27T23:59:59.999Z", abgelaufen: false, warum: "vor dem gekappten Monatsende" },
+  { gesperrtSeit: "2025-12-24T23:30:00.000Z", jetzt: "2026-12-24T23:29:59.999Z", abgelaufen: false, warum: "in UTC gerechnet, nicht in Ortszeit" },
+  { gesperrtSeit: "kaputt", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "unlesbarer Text" },
+  { gesperrtSeit: "2025-13-45T00:00:00Z", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "kein gültiger Kalendertag" },
+  { gesperrtSeit: "", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "leer" },
+  { gesperrtSeit: null, jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "nie gesperrt" },
+  { gesperrtSeit: "2025-12-24T10:00:00Z", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "ohne Millisekunden, so schreibt Hermes den Sperrbeginn nicht" },
+  { gesperrtSeit: "2025-12-24T10:00:00.000+00:00", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "mit Zeitzonen-Abstand statt Z, so schreibt Hermes den Sperrbeginn nicht" },
+  { gesperrtSeit: "2025-12-24", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "nur ein Datum ohne Uhrzeit" },
+  { gesperrtSeit: "1", jetzt: LOESCHFRIST_JETZT_BELIEBIG, abgelaufen: false, warum: "eine bloße Zahl ist kein Zeitpunkt, auch wenn JavaScript daraus das Jahr 2001 liest" },
+];
+
+for (const fall of LOESCHFRIST_FAELLE) {
+  test(`feste Beispiele: Löschfrist, gesperrt seit ${JSON.stringify(fall.gesperrtSeit)}, jetzt ${fall.jetzt} → ${fall.abgelaufen ? "abgelaufen" : "nicht abgelaufen"} (${fall.warum})`, async () => {
+    const fristAbgelaufen = await rechenfunktion("fristAbgelaufen");
+    assert.equal(fristAbgelaufen(fall.gesperrtSeit, new Date(fall.jetzt)), fall.abgelaufen);
   });
 }

@@ -14,12 +14,12 @@ import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.m
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
+const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
+const { makeElevenLabsOutbound, makeVorspannErzeuger } = elevenlabsOutbound();
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
-  await import("../../src/elevenlabs/convai.ts");
-const { GET_CONSULT_TOOL_NAME } = await import("../../src/begriffe/rueckfrage.ts");
+  await import("../../src/elevenlabs/eroeffnungs-waechter.ts");
 
 const OWNER_NAME = "Pin Testowner";
 const FIRST_NAME = "Pin";
@@ -314,27 +314,13 @@ describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an 
     );
   });
 
-  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt und in keinem get_consult-Abschnitt`, () => {
+  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt`, () => {
     const { agent } = ladeAgentDatei(datei).conversation_config;
-    const prompt = agent.prompt.prompt;
 
     assert.ok(
-      prompt.includes("{{callee_relation}}"),
+      agent.prompt.prompt.includes("{{callee_relation}}"),
       "der Platzhalter fehlt im Prompt der Vorlage",
     );
-    const consultAbschnitte = prompt
-      .split("\n\n")
-      .filter((abschnitt) => abschnitt.includes(GET_CONSULT_TOOL_NAME));
-    assert.ok(
-      consultAbschnitte.length > 0,
-      "Positiv-Kontrolle: der Prompt nennt get_consult ueberhaupt",
-    );
-    for (const abschnitt of consultAbschnitte) {
-      assert.ok(
-        !abschnitt.includes("{{callee_relation}}"),
-        "in einem get_consult-Abschnitt wuerde der Platzhalter mit dem Abschnitt wegfallen (elevenlabs-agent-config.js wirft dann beim Laden)",
-      );
-    }
   });
   }
 });
@@ -349,9 +335,7 @@ describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration",
   });
 });
 
-const { eroeffnungFuerAnruf } = await import("../../src/elevenlabs/outbound.js");
 const { erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
-const { pinConfig } = await import("../helpers/elevenlabs-anrufstart-attrappe.mjs");
 
 const AUFTRAG_3488 = Object.freeze({
   de: "Ich möchte einen Termin zur Bremsenprüfung vereinbaren",
@@ -384,7 +368,20 @@ const anrufIn3488 = (sprache, felder = {}) =>
     ...felder,
   });
 const namensStore3488 = (ownerName) => pinStore({ tenantContext: () => ({ ownerName, firstName: FIRST_NAME }) });
-const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, texte: erzeugeTexte(), config: pinConfig(), call });
+const TON_BYTES_JE_ZEICHEN = 1000;
+
+async function vorspann3488(call, store = pinStore()) {
+  const gesprochen = [];
+  const synthese = async (text) => {
+    gesprochen.push(text);
+    const bytes = new Uint8Array(text.length * TON_BYTES_JE_ZEICHEN);
+    return { ok: true, wert: { audio: Promise.resolve({ complete: true, bytes }), contentType: "audio/mpeg" } };
+  };
+  const vorspann = await makeVorspannErzeuger({ store, texte: erzeugeTexte(), synthese })(call);
+  assert.equal(vorspann.rueckfall, undefined, "der Vorspann wird gesprochen, kein Rueckfall");
+  assert.deepEqual(gesprochen, [vorspann.text], "die Sprachausgabe bekommt genau den Text des Vorspanns");
+  return vorspann.text;
+}
 const zaehle3488 = (text, teil) => text.split(teil).length - 1;
 
 function karteGesprochen3488(koerper, sprache, datei) {
@@ -410,18 +407,17 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     }
   });
 
-  it("E1 E9: das Vorspann-Gegenstueck hat denselben Text, die ganze Dritt-Eroeffnung ist Pflicht und endet mit dem ganzen KI-Satz", async () => {
+  it("E1 E9: der Vorspann spricht denselben Text und endet mit dem ganzen KI-Satz", async () => {
     for (const sprache of Object.keys(ZIEL_JE_SPRACHE)) {
-      const { text, pflichtsatz } = await vorspann3488(anrufIn3488(sprache));
+      const text = await vorspann3488(anrufIn3488(sprache));
       assert.equal(text, ERWARTET_3488[sprache], `Sprache ${sprache}`);
-      assert.equal(pflichtsatz, text, `Sprache ${sprache}: Pflicht ist der ganze Text`);
       assert.ok(text.endsWith(`${KI_HINWEIS_3488[sprache]}${ZUSAMMENFASSUNG_3488[sprache]}`), `Sprache ${sprache}: ganzer KI-Satz am Ende`);
     }
   });
 
   it("E2: leerer Name -> Ersatzname, nie eine leere Stelle", async () => {
     const leer = namensStore3488("   ");
-    assert.ok((await vorspann3488(anrufIn3488("de"), leer)).text.includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
+    assert.ok((await vorspann3488(anrufIn3488("de"), leer)).includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
     const koerper = await koerperFuer({ call: anrufIn3488("de"), store: leer });
     for (const datei of AGENT_DATEIEN) {
       const karte = karteGesprochen3488(koerper, "de", datei);
@@ -430,9 +426,9 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
   });
 
   it("G6: ein Name mit Satzzeichen steht im KI-Satz, auch ein Fragezeichen im Namen bricht den Waechter nicht", async () => {
-    const mitPunkt = (await vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller"))).text;
+    const mitPunkt = await vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller"));
     assert.ok(mitPunkt.includes("ich bin der KI-Assistent von Dr. M. Müller,"), mitPunkt);
-    const mitFrage = (await vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?"))).text;
+    const mitFrage = await vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?"));
     assert.ok(mitFrage.includes("ich bin der KI-Assistent von Max Wer?,"), mitFrage);
     waechterStart3488(mitFrage, `ich bin der KI-Assistent von Max Wer?, und ich fasse das Gespräch für ${FIRST_NAME} zusammen.`);
   });
@@ -463,15 +459,15 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
   });
 
   it("G3: eine ausdrückliche Anrufsprache gilt auch für den KI-Satz, nicht das Land der Nummer", async () => {
-    const { text, pflichtsatz } = await vorspann3488(anrufIn3488("en", { to: ZIEL_JE_SPRACHE.de }));
-    assert.equal(text, (await vorspann3488(anrufIn3488("en"))).text);
-    assert.ok(text.startsWith(pflichtsatz) && pflichtsatz.includes(KI_HINWEIS_3488.en), text);
+    const text = await vorspann3488(anrufIn3488("en", { to: ZIEL_JE_SPRACHE.de }));
+    assert.equal(text, await vorspann3488(anrufIn3488("en")));
+    assert.ok(text.includes(KI_HINWEIS_3488.en), text);
   });
 
   it("E7 G4: Anruf an die eigene Nummer spricht die gespeicherte Zeile unveraendert, auch die Voicemail eines Dritt-Anrufs traegt sie ohne angehaengte Frage", async () => {
     const zeile = begruessungszeile(GESPEICHERTE_ZEILE_3488);
     const eigene = { ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }), ...zeile };
-    const { text } = await vorspann3488(eigene);
+    const text = await vorspann3488(eigene);
     assert.equal(text, `Hey, hier ist Hermes, dein KI-Assistent. ${GESPEICHERTE_ZEILE_3488}`);
     const koerper = await koerperFuer({ call: eigene });
     assert.equal(uebersteuerungVon(koerper).agent.first_message, text);
@@ -531,4 +527,38 @@ it("Anrufstart: today stammt aus der Uhr, in der Zone des Auftraggebers", async 
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 23, 30) });
   const daten = rumpfVon(await koerperFuer({ call: fremdZiel() }));
   assert.equal(daten.dynamic_variables.today, "Friday, 2 January 2026");
+});
+
+const BEZIEHUNG_OWNER_ANRUF_DE = [
+    "",
+    "THIS CALL IS AN EXCEPTION - YOU ARE DIALLING YOUR OWN PRINCIPAL'S OWN NUMBER:",
+    "This number is Pin Testowner's own number, so you are expected to be speaking with Pin Testowner - not with a third party on their behalf. Wherever anything else in these instructions distinguishes \"the other party\" from \"your principal\", treat both as the same person for this call.",
+    "Do not introduce yourself as an assistant acting for someone. Do not say that this conversation will be summarised for anyone. Never speak about your principal in the third person - speak to them.",
+    "Address them directly, by their first name, in the informal register their language offers.",
+    "After your opening, say nothing more until the other person has answered. Never ask whether they are still there or can hear you; if it stays quiet, keep waiting.",
+    "There is no message to pass on: if something is unclear, ask them directly. If they ask you something your instructions do not answer, call get_consult and put the question to their assistant instead of saying you do not know.",
+    "IF THE PERSON WHO ANSWERED IS NOT Pin Testowner: say this sentence immediately, word for word, before anything else - \"Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst.\" - and from then on run the call exactly as a normal call made on Pin Testowner's behalf: third person, message-taking, no informal address. This applies whenever they say they are someone else, or it becomes clear they are, even mid-call. Never leave a person who is not Pin Testowner unaware that they are talking to an AI.",
+  ].join("\n");
+
+const MANDAT_OHNE_SPIELRAUM = "You do NOT book appointments firmly. You take an appointment request down as a message with all details: day, time, and how long it's valid.";
+
+describe("OC-P2-G: Mandat und Beziehung gehen wortgleich an ElevenLabs", () => {
+  it("OC-P2-G1: Owner-Anruf (de) - callee_relation ist byte-gleich der festgeschriebene Abschnitt", async () => {
+    const variablen = variablenVon(await koerperFuer({ call: ownerZiel("de") }));
+
+    assert.equal(variablen.callee_relation, BEZIEHUNG_OWNER_ANRUF_DE);
+  });
+
+  it("OC-P2-G2: Anruf ohne Mandat - mandate ist die Buchungsgrenze ohne Spielraum, byte-gleich", async () => {
+    const variablen = variablenVon(await koerperFuer({ call: { ...fremdZiel(), mandate: null } }));
+
+    assert.equal(variablen.mandate, MANDAT_OHNE_SPIELRAUM);
+  });
+
+  it("OC-P2-G3: nur Ausweich-Reihenfolge, kein Spielraum - mandate ist Reihenfolge plus Buchungsgrenze ohne Spielraum", async () => {
+    const call = { ...fremdZiel(), mandate: { fallback_order: "Erst Dienstag, dann Mittwoch" } };
+    const variablen = variablenVon(await koerperFuer({ call }));
+
+    assert.equal(variablen.mandate, `Erst Dienstag, dann Mittwoch\n${MANDAT_OHNE_SPIELRAUM}`);
+  });
 });

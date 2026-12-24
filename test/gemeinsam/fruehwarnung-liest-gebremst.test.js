@@ -7,7 +7,7 @@ import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
-import { abrufMitFrist } from "./antwortfrist.mjs";
+import { abrufOhnePool } from "./abruf-ohne-pool.mjs";
 import { pgliteAenderungen } from "./pglite-instanz.js";
 import { abrufen, bearer, mitStatusroute, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 
@@ -50,11 +50,17 @@ await db.exec(`CREATE ROLE fruehwarnung_gebremst_app NOSUPERUSER NOBYPASSRLS;
 poolAufPglite(db, { exklusiv: false });
 
 const lesung = { begonnen: 0, verhalten: null };
+const laufendeAbfragen = new Set();
 const echteAbfrage = (text, werte) => db.query(text, werte);
 const echteVerbindung = pg.Pool.prototype.connect;
 pg.Pool.prototype.connect = async function verbindungMitLeseschalter() {
   const verbindung = await echteVerbindung.call(this);
-  const abfrage = verbindung.query;
+  const echteVerbindungsabfrage = verbindung.query;
+  const abfrage = (text, werte) => {
+    const laufend = echteVerbindungsabfrage(text, werte).finally(() => laufendeAbfragen.delete(laufend));
+    laufendeAbfragen.add(laufend);
+    return laufend;
+  };
   verbindung.query = (text, werte) => {
     if (!String(text).includes(AKTIVE_ANRUFE_SQL)) return abfrage(text, werte);
     lesung.begonnen += 1;
@@ -82,12 +88,12 @@ globalThis.fetch = ((echtesFetch) => async (url, optionen) => {
 })(globalThis.fetch);
 
 store = await import("../../src/store.js");
-const { warteBis } = await import("../pg-helpers.js");
+const { legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Fruehwarnung Gebremst" });
-store.load().numbers.push({ id: "num_fruehwarnung_gebremst", tenantId: MANDANT, e164: "+4915799990061", provider: "telnyx", status: "active" });
 store.save();
 await store.drainFlushes();
+await db.transaction((tx) => legeNummernAn(tx, { numbers: [{ id: "num_fruehwarnung_gebremst", tenantId: MANDANT, e164: "+4915799990061", provider: "telnyx", status: "active" }] }));
 const uhr = { jetztMs: START.getTime() };
 mock.timers.enable({ apis: ["Date", "setInterval"], now: START });
 const server = await serverImportieren();
@@ -115,8 +121,10 @@ function vorMinuten(minuten) {
   return new Date(uhr.jetztMs - minuten * MS_PER_MINUTE).toISOString();
 }
 
+const mandantSetzen = () => echteAbfrage("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
+
 async function alsMandant(text, werte) {
-  await echteAbfrage("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
+  await mandantSetzen();
   return echteAbfrage(text, werte);
 }
 
@@ -131,13 +139,13 @@ async function neuerStand() {
 }
 
 async function status() {
-  const antwort = await abrufMitFrist(`${basis}${STATUS_PATH}`, { headers: { authorization: bearer(SCHLUESSEL) } });
+  const antwort = await abrufOhnePool(`${basis}${STATUS_PATH}`, { headers: { authorization: bearer(SCHLUESSEL) } });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).anrufeUeberHoechstdauer;
 }
 
 async function healthz() {
-  const antwort = await abrufMitFrist(`${basis}/healthz`);
+  const antwort = await abrufOhnePool(`${basis}/healthz`);
   assert.equal(antwort.status, HTTP_OK, "Healthz bleibt grün");
   const koerper = await antwort.json();
   assert.equal(koerper.ok, true);
@@ -188,6 +196,7 @@ function eigenerAnruf(id, alterMinuten) {
 }
 
 async function eigeneAnrufeImSpiegel(t, eigene) {
+  await mandantSetzen();
   for (const { id, alterMinuten } of eigene) {
     mock.timers.setTime(uhr.jetztMs - alterMinuten * MS_PER_MINUTE);
     store.createCall({ id, tenantId: MANDANT, direction: "outbound", from: EIGENE_NUMMER, to: ZIEL_NUMMER, maxDurationS: LAUFZEIT_S, provider: "telnyx" });
@@ -210,7 +219,7 @@ async function abrufWaehrendLesungHaengt(abruf) {
   });
   while (!zustand.fertig) {
     await new Promise((weiter) => setImmediate(weiter));
-    vorspulen(LESE_FRIST_MS);
+    if (laufendeAbfragen.size === 0) vorspulen(LESE_FRIST_MS);
   }
   return antwort;
 }

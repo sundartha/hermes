@@ -149,8 +149,6 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/anrufe/webhook-idempotenz.ts",
 ];
 
-const REST_DES_SPRACHAGENTEN = ["src/llm/", "src/tts/", "src/research/", "src/llm.js", "src/claude.js", "src/precall-briefing.js"];
-
 const ANBIETER_AUSGEHEND = "src/elevenlabs/outbound.js";
 const ANRUFABSCHLUSS = "src/anrufe/anruf-abschluss.ts";
 
@@ -185,8 +183,7 @@ const altlastSchluessel = ({ von, nach }) => `${von} → ${nach}`;
 const NUTZT_AUF_MASTER = {
   mcp: ["oberflaeche"],
   nummern: ["abrechnung", "elevenlabs"],
-  anmeldung: ["telefonie", "elevenlabs"],
-  selbstbedienung: ["abrechnung", "anmeldung"],
+  kundenkonto: ["abrechnung"],
   anrufe: ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
   elevenlabs: ["anrufe", "abrechnung"],
 };
@@ -194,7 +191,6 @@ const NUTZT_AUF_MASTER = {
 const START = "start";
 const ELEVENLABS = "elevenlabs";
 const DARF_HINEIN = new Set([ANRUFE, START]);
-const AUSNAHME_BELEG_SKRIPT = "scripts/iel-geheimnisse-belege.mjs → src/tts/synth.ts";
 const AGENT_STIMME = "src/elevenlabs/agent-stimme.ts";
 const AGENT_KONFIGURATION = "src/elevenlabs/elevenlabs-agent-config.ts";
 const AGENT_VORLAGE_UMZUG = [
@@ -304,10 +300,9 @@ test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfu
   assert.deepEqual(vorbei, [], `Tests holen diese Namen aus ${EINGANG}; daran vorbei: ${vorbei.join(", ")}`);
 });
 
-test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe ohne den Rest des Sprachagenten nur Test-Zugänge und Fachlogik aus tools/bausteine.json", () => {
+test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe nur Test-Zugänge und Fachlogik aus tools/bausteine.json", () => {
   const erlaubt = [...testZugangsMuster(roh), ...fachlogikMuster(roh, ANRUFE)];
-  const zumRest = (pfad) => REST_DES_SPRACHAGENTEN.some((quelle) => pfad.startsWith(quelle));
-  const kanten = importZiele(["test/"]).filter(({ nach }) => bausteinVon(nach) === ANRUFE && !zumRest(nach));
+  const kanten = importZiele(["test/"]).filter(({ nach }) => bausteinVon(nach) === ANRUFE);
   assert.ok(kanten.some(({ nach }) => nach === EINGANG), `kein Test importiert ${EINGANG}, dann prüft dieser Test nichts`);
   const vorbei = kanten
     .filter(({ nach }) => !erlaubt.some((muster) => muster.test(nach)))
@@ -342,13 +337,13 @@ test("Anrufe-Eingang: der ausgehende ElevenLabs-Weg bekommt den Anrufabschluss �
   assert.deepEqual(kanten, [], `beendeAnruf und ergebnisSchreiben kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`);
 });
 
-test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, einzige Ausnahme ist das Beleg-Skript mit der Sprachausgabe", () => {
+test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, ohne Ausnahme", () => {
   const vorbei = importZiele(["src/", "scripts/"])
     .filter(({ von, nach }) => bausteinVon(nach) === ANRUFE && nach !== EINGANG && !DARF_HINEIN.has(bausteinVon(von)))
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(
     vorbei,
-    [AUSNAHME_BELEG_SKRIPT],
+    [],
     `wer etwas aus dem Bereich Anrufe braucht, importiert ${EINGANG}; hier stehen alle Importe daran vorbei`,
   );
 });
@@ -373,9 +368,9 @@ test("Anrufe-Eingang: die Agent-Vorlage liegt bei elevenlabs, und src/conversati
   assert.equal(anrufe.quellen.includes("src/conversation/"), false, "quellen von anrufe nennt src/conversation/ nicht mehr");
 });
 
-test("Anrufe-Eingang: von der Agent-Vorlage ist nur elevenlabs-agent-config.ts ein Eingang von elevenlabs, agent-stimme.ts ist dort Fachlogik", () => {
+test("Anrufe-Eingang: keine Datei der Agent-Vorlage ist ein Eingang von elevenlabs, agent-stimme.ts ist dort Fachlogik", () => {
   const alsEingang = AGENT_VORLAGE_UMZUG.map(({ jetzt }) => jetzt).filter((pfad) => elevenlabs.eingaenge.includes(pfad));
-  assert.deepEqual(alsEingang, [AGENT_KONFIGURATION], "die Sprachausgabe holt die Stimme über diesen einen Eingang");
+  assert.deepEqual(alsEingang, [], `die Sprachausgabe liegt bei elevenlabs und holt ${AGENT_KONFIGURATION} von innen, von außen ist die Agent-Vorlage nicht erreichbar`);
   assert.ok(
     fachlogikMuster(roh, ELEVENLABS).some((muster) => muster.test(AGENT_STIMME)),
     `fachlogik von elevenlabs nennt ${AGENT_STIMME}`,
@@ -633,9 +628,6 @@ test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOK
 
 const QUELLDATEIEN = ["src/**/*.js", "src/**/*.ts"];
 const BEGRIFFE_ANRUFE_ALS_QUELLE = "/begriffe\\/anrufe(\\.ts|\\.js)?$/";
-const BEGRIFFE_RUECKFRAGE = "src/begriffe/rueckfrage.ts";
-const BEGRIFFE_RUECKFRAGE_ALS_QUELLE = "/begriffe\\/rueckfrage(\\.ts|\\.js)?$/";
-const WERKZEUGNAME_DER_RUECKFRAGE = "/^GET_CONSULT_TOOL_NAME$/";
 
 async function zweiteStellen({ ort, alsQuelle, namen }) {
   const eslint = new ESLint({
@@ -682,13 +674,6 @@ test("Anrufe-Eingang: keine Datei unter src/ außer src/begriffe/anrufe.ts defin
     [],
     `die Konstanten stehen nur in ${BEGRIFFE_ANRUFE} und werden nirgends sonst exportiert; gefunden: ${funde.join(", ")}`,
   );
-});
-
-test("Anrufe-Eingang: der Werkzeugname der Rückfrage steht nur in src/begriffe/rueckfrage.ts und heißt für den Sprachagenten weiter get_consult", async () => {
-  const { GET_CONSULT_TOOL_NAME } = await import("../../src/begriffe/rueckfrage.ts");
-  assert.equal(GET_CONSULT_TOOL_NAME, "get_consult", `${BEGRIFFE_RUECKFRAGE} exportiert GET_CONSULT_TOOL_NAME mit dem Namen, den der Sprachagent aufruft`);
-  const funde = await zweiteStellen({ ort: BEGRIFFE_RUECKFRAGE, alsQuelle: BEGRIFFE_RUECKFRAGE_ALS_QUELLE, namen: WERKZEUGNAME_DER_RUECKFRAGE });
-  assert.deepEqual(funde, [], `GET_CONSULT_TOOL_NAME wird nur in ${BEGRIFFE_RUECKFRAGE} definiert und nirgends weitergereicht; gefunden: ${funde.join(", ")}`);
 });
 
 test("Anrufe-Eingang: eingaenge von anrufe nennt keine der verschobenen Dateien mehr", () => {
@@ -825,7 +810,7 @@ test(`Anrufe-Eingang: ${WAEHLENDE_ROUTE} darf Anrufe starten`, async () => {
 
 const ANRUFE_ORDNER = "src/anrufe/";
 const UEBRIGE_ANRUFDATEIEN = [
-  ...["call-duration", "callee-is-owner", "diagnostic-retention", "turn-budget"].map((name) => ({ frueher: `src/${name}.ts`, name })),
+  ...["call-duration", "callee-is-owner"].map((name) => ({ frueher: `src/${name}.ts`, name })),
   ...[
     "inbound-bridges",
     "inbound-fristen",
@@ -874,12 +859,21 @@ const SERVER = "src/server.js";
 const PFLICHT_AUSFALL = "server-baut-ausfall-meldung";
 const TESTREGEL = "tests-nur-ueber-eingaenge";
 
-test("Anrufe-Eingang: die 38 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
-  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 38, "der Plan nennt 38 Dateien");
+test("Anrufe-Eingang: die 36 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
+  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 36, "der Plan nennt 36 Dateien");
   const fehlen = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Dateien fehlen noch unter ${ANRUFE_ORDNER}: ${fehlen.join(", ")}`);
   const frueher = UEBRIGE_ANRUFDATEIEN.map(({ frueher }) => frueher).filter(vorhanden);
   assert.deepEqual(frueher, [], `diese Dateien liegen noch am früheren Ort: ${frueher.join(", ")}`);
+});
+
+const ZUGBUDGET_FRUEHER = `${ANRUFE_ORDNER}turn-budget.ts`;
+const ZUGBUDGET = "src/begriffe/turn-budget.ts";
+
+test("Anrufe-Eingang: das Zugbudget liegt als reines Wissen bei den Begriffen, unter src/anrufe/ liegt keine Weiterleitung", () => {
+  assert.equal(vorhanden(ZUGBUDGET_FRUEHER), false, `${ZUGBUDGET_FRUEHER} liegt noch am früheren Ort`);
+  assert.ok(vorhanden(ZUGBUDGET), `${ZUGBUDGET} fehlt`);
+  assert.equal(bausteinVon(ZUGBUDGET), "begriffe");
 });
 
 test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und leitet nicht mehr nach src/telephony/ weiter", () => {
@@ -890,11 +884,11 @@ test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und lei
   assert.deepEqual(weiter, [], `${VORFALL_KOERPER} baut den Vorfall selbst; gefunden: ${weiter.join(", ")}`);
 });
 
-test("Anrufe-Eingang: quellen von anrufe nennt nur noch src/anrufe/ und den Rest des Sprachagenten", () => {
+test("Anrufe-Eingang: quellen von anrufe nennt nur src/anrufe/", () => {
   assert.deepEqual(
-    anrufe.quellen.toSorted(),
-    [ANRUFE_ORDNER, ...REST_DES_SPRACHAGENTEN].toSorted(),
-    "alle übrigen Anrufdateien gehören über den Ordner src/anrufe/ zu anrufe",
+    anrufe.quellen,
+    [ANRUFE_ORDNER],
+    "alle Anrufdateien gehören über den Ordner src/anrufe/ zu anrufe, Sprachmodell und Recherche gehören zu elevenlabs",
   );
   const falsch = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => bausteinVon(pfad) !== ANRUFE);
   assert.deepEqual(falsch, [], `diese Dateien gehören nicht zu anrufe: ${falsch.join(", ")}`);

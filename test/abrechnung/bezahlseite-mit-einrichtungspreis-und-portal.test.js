@@ -6,7 +6,7 @@ import express from "express";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -40,6 +40,7 @@ function stripeAttrappe() {
     const pfad = new URL(String(url)).pathname;
     aufrufe.push({ pfad, methode: opts.method, felder: new URLSearchParams(String(opts.body ?? "")) });
     if (pfad === PORTAL_PFAD) return Response.json({ id: "bps_bezahlseite", url: PORTAL_URL, customer: CUSTOMER });
+    if (pfad === CHECKOUT_PFAD && (opts.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
     if (pfad === CHECKOUT_PFAD) return Response.json({ id: "cs_bezahlseite", url: CHECKOUT_URL });
     return Response.json({ id: CUSTOMER });
   };
@@ -127,9 +128,10 @@ const bezahlen = (app, body) =>
   request("POST", `${app.base}/api/self-service/billing/setup-checkout`, { cookie: app.cookie, body });
 
 const aufrufeAn = (stripe, pfad) => stripe.aufrufe.filter((aufruf) => aufruf.pfad === pfad);
+const angelegteSessions = (stripe) => aufrufeAn(stripe, CHECKOUT_PFAD).filter((aufruf) => aufruf.methode === "POST");
 
 function einzigeSession(stripe) {
-  const sessions = aufrufeAn(stripe, CHECKOUT_PFAD);
+  const sessions = angelegteSessions(stripe);
   assert.equal(sessions.length, 1, "genau eine Checkout-Session bei Stripe");
   return sessions[0].felder;
 }
@@ -231,7 +233,7 @@ for (const zustand of ["aktiv", "zahlung_offen"]) {
       const res = await bezahlen(app, { plan: "starter", widerrufBeginn: true, sprache: "de" });
       assert.equal(res.status, 200, `Zustand ${zustand}: die Antwort führt ins Kundenportal statt 409, ist aber ${res.status} ${res.body}`);
       assert.deepEqual(JSON.parse(res.body), { url: PORTAL_URL });
-      assert.equal(aufrufeAn(stripe, CHECKOUT_PFAD).length, 0, "bei laufendem Abo entsteht keine Checkout-Session");
+      assert.equal(angelegteSessions(stripe).length, 0, "bei laufendem Abo entsteht keine Checkout-Session");
       const portal = aufrufeAn(stripe, PORTAL_PFAD);
       assert.equal(portal.length, 1, "genau eine Kundenportal-Sitzung");
       assert.equal(portal[0].methode, "POST");

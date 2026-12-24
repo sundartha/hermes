@@ -4,9 +4,8 @@ import { beendeAnruf, billThunk, ergebnisSchreiben, erzeugeTexte, makeCallFinish
 import { voiceMinutesOf } from "../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
-import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../src/elevenlabs/registry.ts";
 import * as ops from "../src/store/state-ops.js";
-import { defaultSettings } from "../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
@@ -14,6 +13,8 @@ import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
 import { kundenkontextAusZustand } from "./gemeinsam/kundenkontext-aus-zustand.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, storeOpsFacade, withFetch } from "./helpers.js";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 export const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 export const CONV_ID = "conv_iel_b4";
@@ -174,7 +175,7 @@ export function baueHarness(state) {
   const store = baueStore(state, beobachtung);
   const callFinish = makeCallFinish({
     store,
-    config: { billing: { paymentEnabled: false }, privacy: { diagnosticRetentionDays: 0 } },
+    config: { billing: { paymentEnabled: false }, privacy: {} },
     metering: {
       recordVoiceMinuteMeter: (call) => {
         beobachtung.gebucht.push(voiceMinutesOf(call));
@@ -265,7 +266,7 @@ export async function starteAnbieterAttrappe() {
 }
 
 export function baueInitZustand() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = "Jonas Beispiel";
   state.numbers.push({
     id: "num_init_schema",
@@ -302,7 +303,7 @@ export function baueElMitStore(store) {
   });
 }
 
-export const leererZustand = () => ops.makeDefaultState();
+export const leererZustand = () => ({ ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] });
 
 export function seedAusgehenderElCall(state, { answeredVorS, mitGespraech }) {
   const call = ops.createCall(state, {

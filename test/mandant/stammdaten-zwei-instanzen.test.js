@@ -58,6 +58,7 @@ const speicherTransaktionen = (abfragen) =>
   transaktionen(abfragen).filter((inhalt) => !inhalt.some((text) => LOESCHUNG_DER_ANRUFE.test(text))).length;
 
 const zeile = async (tenantId) => (await gemeinsam.query(STAMMDATEN_SQL, [tenantId])).rows[0];
+const zeilenfassung = async (tenantId) => (await gemeinsam.query("SELECT xmin::text AS fassung, tenant.* FROM tenant WHERE id = $1", [tenantId])).rows[0];
 const nameSetzen = (speicher, tenantId) =>
   speicherBereiche(speicher).mandantProfil.identitaetSetzen(tenantId, { firstName: "Ada", lastName: "Lovelace" });
 
@@ -172,17 +173,17 @@ test("Kriterium 2: ein leerer Geodaten-Patch schreibt nichts und meldet keinen F
   assert.equal((await zeile(tenant)).country, "DE");
 });
 
-test("Kriterium 2: ohne Namensänderung (Name schon gesetzt) schreibt die Identität nichts", async (t) => {
+test("Kriterium 2: ein schon gesetzter Name bleibt bei der nächsten Anmeldung mit anderem Namen stehen", async (t) => {
   const { a, tenant } = await zweiInstanzen();
   await nameSetzen(a, tenant);
   await a.drainFlushes();
   const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const anfragen = t.mock.method(a, "stammdatenSchreiben");
+  const vorher = await zeilenfassung(tenant);
 
   await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Neu", lastName: "Name" });
   await a.drainFlushes();
 
-  assert.equal(anfragen.mock.calls.length, 0);
+  assert.deepEqual(await zeilenfassung(tenant), vorher, "die Kundenzeile wird nicht neu geschrieben");
   assert.equal(fehlerausgabe.mock.calls.length, 0);
   assert.equal((await zeile(tenant)).owner_name, "Ada Lovelace");
 });

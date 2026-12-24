@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { createLlmProvider } from "../../src/llm/registry.ts";
-import { inCallSearchProvider } from "../../src/research/registry.ts";
+import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
+import { inCallSearchProvider } from "../../src/elevenlabs/research/registry.ts";
 import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { makeConfigOverrides, withFetch } from "../helpers.js";
 import { mitKurzerFrist } from "./kurze-antwortfrist.mjs";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 const DEEPSEEK = { llmProvider: LLM_PROVIDER.DEEPSEEK, deepseekApiKey: "sk-test" };
-const EXA = { lookupEnabled: true, exaApiKey: "exa-test" };
+const EXA = { exaApiKey: "exa-test" };
 const ANFRAGE = { model: "deepseek-v4-pro", system: "S", messages: [] };
 const EXA_FRIST_MS = 4321;
 const DEEPSEEK_FRIST_MS = 120_000;
@@ -38,7 +38,7 @@ test("DeepSeek: bricht der Aufrufer die Anfrage ab, kommt sein Abbruchgrund an u
     mitKurzerFrist(async () => {
       const provider = createLlmProvider();
       fehler = await withFetch(wartetBisAbbruch, () =>
-        fehlerVon(() => provider.completeStream({ ...ANFRAGE, signal: aufrufer.signal }, {})),
+        fehlerVon(() => provider.complete({ ...ANFRAGE, signal: aufrufer.signal })),
       );
     }),
   );
@@ -56,7 +56,7 @@ test("DeepSeek: ohne Antwort bricht die Anfrage an der Frist ab und die Frist er
           gesehen.push(init);
           return wartetBisAbbruch(url, init);
         },
-        () => fehlerVon(() => provider.completeStream(ANFRAGE, {})),
+        () => fehlerVon(() => provider.complete(ANFRAGE)),
       );
     }),
   );
@@ -82,7 +82,7 @@ async function deepseekMitAufrufer({ aufrufer, beiFetch }) {
           beiFetch?.();
           return wartetBisAbbruch(url, init);
         },
-        () => fehlerVon(() => provider.completeStream({ ...ANFRAGE, signal: aufrufer.signal }, {})),
+        () => fehlerVon(() => provider.complete({ ...ANFRAGE, signal: aufrufer.signal })),
       );
     }),
   );
@@ -127,7 +127,7 @@ async function exaSuche(fetchImpl) {
   const fristen = await withConfigOverrides(EXA, () =>
     mitKurzerFrist(async () => {
       ergebnis = await withFetch(fetchImpl, () =>
-        inCallSearchProvider({ tenantAllows: true }).searchFacts({ query: "x", timeoutMs: EXA_FRIST_MS }),
+        inCallSearchProvider().searchFacts({ query: "x", timeoutMs: EXA_FRIST_MS }),
       );
     }),
   );

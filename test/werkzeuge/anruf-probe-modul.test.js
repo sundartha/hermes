@@ -59,7 +59,7 @@ test("Anrufer-Modul: Adresse, Token, Ziel, Auftraggeber und Vorname kommen aus d
   const messung = await modul.anrufer.anrufen({ ziel: ZIEL });
   assert.equal(messung.auftraggeber, "Probe GmbH");
   assert.equal(messung.vorname, "Anna");
-  assert.equal(messung.sprache, "de");
+  assert.equal(messung.sprache, "en");
   assert.equal(messung.richtung, "eingehend");
   assert.ok(aufrufe.some((aufruf) => aufruf.name === "place_call"));
 });

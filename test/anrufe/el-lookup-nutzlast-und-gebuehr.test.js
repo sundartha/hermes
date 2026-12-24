@@ -30,11 +30,16 @@ const FOREIGN_CONVERSATION_ID = "conv_el_lookup_fremd_1";
 const QUERY = "opening hours Grove Street Auto Repair Portland";
 const FACT_TITLE = "Grove Street Auto Repair";
 const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
-const DECKEL_VERBRAUCHT = 2;
+const VORBELEGT = 2;
+const VIER_SACHFRAGEN = Object.freeze([
+  "opening hours Grove Street Auto Repair Portland",
+  "address Grove Street Auto Repair Portland",
+  "does Grove Street Auto Repair service Toyota hybrids",
+  "Grove Street Auto Repair Saturday appointments",
+]);
 const ANTWORT_VORSCHAU_ZEICHEN = 120;
 
 const LOOKUP_ON_ENV = Object.freeze({
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
@@ -160,7 +165,7 @@ test("EL-LOOKUP L5: Nutzlast ohne brauchbare query -> 400 keine_anfrage", async 
   });
 });
 
-test("EL-LOOKUP L6 (B3-ROTPROBE): Deckel erreicht -> declined mit sprechbarem Text, Anruf laeuft weiter, Suchdienst NICHT gerufen", async (ctx) => {
+test("EL-LOOKUP L6 (#8549): stehen schon zwei Suchen im Protokoll, geht die naechste trotzdem hinaus und wird beantwortet", async () => {
   const seed = seedOwnAndForeign();
   const eigener = seed.calls.find((call) => call.id === OWN_CALL_ID);
   eigener.lookupLog = [
@@ -169,16 +174,40 @@ test("EL-LOOKUP L6 (B3-ROTPROBE): Deckel erreicht -> declined mit sprechbarem Te
   ];
   await withLookupServer({ seed }, async ({ srv, exa }) => {
     const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_OK, "der Deckel ist KEIN Werkzeug-Fehler - der Agent redet weiter");
+    assert.equal(res.status, HTTP_OK);
     const antwort = await res.json();
-    assert.equal(antwort.status, "declined");
-    assert.ok(antwort.answer.length > 0, "sprechbarer Ablehnungstext");
-    await ctx.test("kein Suchdienst-Aufruf, kein dritter Protokoll-Eintrag, Anruf weiter aktiv", async () => {
-      assert.equal(exa.requests.length, 0);
-      const call = await callOf(srv, OWN_CALL_ID);
-      assert.equal(lookupLogOf(call).length, DECKEL_VERBRAUCHT);
-      assert.equal(call.status, "active");
-    });
+    assert.equal(antwort.status, "ok", "es gibt keine Hoechstzahl je Anruf, die dritte Suche wird beantwortet");
+    assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Fakt: ${antwort.answer}`);
+    assert.equal(exa.requests.length, 1, "die dritte Suche erreicht den Suchdienst");
+    assert.equal(lookupLogOf(await callOf(srv, OWN_CALL_ID)).length, VORBELEGT + 1, "die dritte Suche steht im Protokoll");
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 1, "die dritte Suche kostet wie jede andere 1 Cent");
+  });
+});
+
+test("EL-LOOKUP L6b (#8549): vier Sachfragen in einem Anruf werden alle beantwortet, gesucht, gebucht und protokolliert; der Filter gilt danach weiter", { timeout: ZEITGRENZE_MS }, async () => {
+  await withLookupServer({}, async ({ srv, exa }) => {
+    const status = [];
+    for (const query of VIER_SACHFRAGEN) {
+      const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query });
+      assert.equal(res.status, HTTP_OK, query);
+      status.push((await res.json()).status);
+    }
+    assert.deepEqual(status, ["ok", "ok", "ok", "ok"], "keine Suche wird wegen einer Hoechstzahl abgelehnt");
+    assert.deepEqual(
+      exa.requests.map((anfrage) => anfrage.body.query),
+      VIER_SACHFRAGEN,
+      "beim Suchdienst kommen genau die vier Anfragen an",
+    );
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), VIER_SACHFRAGEN.length, "4 Cent, je Suche einer");
+    assert.equal(lookupLogOf(await callOf(srv, OWN_CALL_ID)).length, VIER_SACHFRAGEN.length);
+
+    const call = await callOf(srv, OWN_CALL_ID);
+    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: `call back number ${call.to}` });
+    assert.equal(res.status, HTTP_OK);
+    assert.equal((await res.json()).status, "declined", "die Nummer der Gegenstelle geht auch nach vier Suchen nie hinaus");
+    assert.equal(exa.requests.length, VIER_SACHFRAGEN.length, "keine fuenfte Anfrage beim Suchdienst");
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), VIER_SACHFRAGEN.length, "keine Gebuehr fuer die verworfene Suche");
+    assert.equal(lookupLogOf(await callOf(srv, OWN_CALL_ID)).length, VIER_SACHFRAGEN.length, "kein Eintrag fuer die verworfene Suche");
   });
 });
 
@@ -329,5 +358,47 @@ test("EL-LOOKUP 3479-5d: laufender Anruf mit leerer Gespraechs-ID wird ohne conv
       assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     }
     assert.equal(exa.requests.length, 0);
+  });
+});
+
+const SCHREIBEN_IN_VERBRAUCH = /^\s*INSERT\s+INTO\s+usage\b/i;
+const BUCHUNG_VERLOREN = "[nutzung] buchung verloren";
+const NICHT_BEHANDELT = "unhandledRejection";
+const verlustZeilen = (srv) => srv.stdout.split("\n").filter((zeile) => zeile.includes(BUCHUNG_VERLOREN));
+
+test("EL-LOOKUP 8827-1: scheitert die Gebuehrenbuchung im Gespraech, antwortet der Look-up trotzdem mit den Fakten, und genau eine Zeile nennt den Verlust mit Anruf und Mandant, ohne die Suchanfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await withLookupServer({}, async ({ srv, exa }) => {
+    await srv.stoeren.mitFehler(SCHREIBEN_IN_VERBRAUCH);
+
+    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
+
+    assert.equal(res.status, HTTP_OK, "der Angerufene bekommt seine Antwort, auch wenn die Buchung scheitert");
+    const antwort = await res.json();
+    assert.equal(antwort.status, "ok");
+    assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Fakt: ${antwort.answer}`);
+    assert.equal(exa.requests.length, 1);
+    await srv.stoeren.aufheben();
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0, "die gescheiterte Gebuehr steht nicht in der Datenbank");
+
+    await logBarrier(t, srv);
+    const zeilen = verlustZeilen(srv);
+    assert.equal(zeilen.length, 1, `genau eine Verlustzeile, war:\n${zeilen.join("\n")}`);
+    assert.ok(zeilen[0].trimStart().startsWith(BUCHUNG_VERLOREN), zeilen[0]);
+    for (const teil of [`mandant=${BOOTSTRAP_TENANT_ID}`, `anruf=${OWN_CALL_ID}`, "kante=addResearchFeeCostCents"])
+      assert.ok(zeilen[0].includes(teil), `Verlustzeile nennt ${teil}: ${zeilen[0]}`);
+    assert.ok(!srv.stdout.includes(QUERY), `kein Gespraechsinhalt im Protokoll:\n${srv.stdout}`);
+    assert.ok(!srv.stdout.includes(NICHT_BEHANDELT), `keine unbehandelte Ablehnung:\n${srv.stdout}`);
+  });
+});
+
+test("EL-LOOKUP 8827-4: gelingt die Gebuehrenbuchung, steht sie genau einmal in der Datenbank und keine Zeile meldet einen Verlust", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await withLookupServer({}, async ({ srv }) => {
+    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
+    assert.equal(res.status, HTTP_OK);
+    assert.equal((await res.json()).status, "ok");
+
+    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 1, "genau die eine Suchgebuehr, kein zweiter Versuch");
+    await logBarrier(t, srv);
+    assert.deepEqual(verlustZeilen(srv), []);
   });
 });

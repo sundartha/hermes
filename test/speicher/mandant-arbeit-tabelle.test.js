@@ -17,6 +17,8 @@ const VORSPANN_BIS = "2026-12-01T09:05:00.000Z";
 const PUNKT_ANGELEGT = "2026-11-30T08:00:00.000Z";
 const MELDUNG_UM = "2026-11-29T07:00:00.000Z";
 const ms = (iso) => Date.parse(iso);
+const NACHHOLEN_AB_MS = 2 * 60 * 1000;
+const transkriptFaellig = (iso) => ms(iso) + NACHHOLEN_AB_MS;
 
 const db = await pgliteAlsRolleOhneSuperuser();
 await schemaMitStartdatenAnlegen(db);
@@ -48,6 +50,9 @@ async function anrufAnlegen(tenantId, id, spalten = {}) {
   );
 }
 
+const zeileAnlegen = (tenantId, callId) =>
+  imKontext(tenantId, "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'caller', 'Hallo?', $3)", [callId, tenantId, SPAETER]);
+
 const anrufBeenden = (tenantId, id, endeAt) =>
   imKontext(tenantId, "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1", [id, endeAt]);
 
@@ -70,17 +75,47 @@ test("Ein neu angelegter Anruf meldet beim Kunden sofort Arbeit für den Bericht
   assert.deepEqual(await arbeit("t_ma_neu"), { anrufe: NIE });
 });
 
-test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende", async () => {
+test("Ein beendeter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und den Abschluss des Transkripts 2 Minuten danach", async () => {
   await mandant("t_ma_ende");
   await anrufAnlegen("t_ma_ende", "c_ma_ende");
   await anrufBeenden("t_ma_ende", "c_ma_ende", E);
-  assert.deepEqual(await arbeit("t_ma_ende"), { anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E) });
+  assert.deepEqual(await arbeit("t_ma_ende"), {
+    anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E), transkript: transkriptFaellig(E),
+  });
 });
 
-test("Ein schon beendet angelegter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende", async () => {
+test("Ein schon beendet angelegter Anruf meldet Kosten, Sprachminute und Aufbewahrung ab seinem Ende und den Abschluss des Transkripts 2 Minuten danach", async () => {
   await mandant("t_ma_fertig");
   await anrufAnlegen("t_ma_fertig", "c_ma_fertig", { status: "completed", ended_at: E });
-  assert.deepEqual(await arbeit("t_ma_fertig"), { anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E) });
+  assert.deepEqual(await arbeit("t_ma_fertig"), {
+    anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E), transkript: transkriptFaellig(E),
+  });
+});
+
+test("Ein laufender Anruf meldet kein Löschen seines Transkripts, auch wenn schon Zeilen da sind", async () => {
+  await mandant("t_ma_laeuft");
+  await anrufAnlegen("t_ma_laeuft", "c_ma_laeuft");
+  await zeileAnlegen("t_ma_laeuft", "c_ma_laeuft");
+  assert.equal((await arbeit("t_ma_laeuft")).transkript, undefined);
+});
+
+test("Kommt nach dem Schliessen des Transkripts noch eine Zeile an, meldet sie sofort fällige Arbeit für das Löschen", async () => {
+  await mandant("t_ma_spaet");
+  await anrufAnlegen("t_ma_spaet", "c_ma_spaet");
+  await anrufBeenden("t_ma_spaet", "c_ma_spaet", E);
+  await imKontext("t_ma_spaet", "UPDATE call SET transcript_closed_at = $2 WHERE id = $1", ["c_ma_spaet", SPAETER]);
+  await vergessen("t_ma_spaet");
+  await zeileAnlegen("t_ma_spaet", "c_ma_spaet");
+  assert.equal((await arbeit("t_ma_spaet")).transkript, NIE);
+});
+
+test("Endet ein zweiter Anruf früher, gilt für den Abschluss des Transkripts seine Frist", async () => {
+  await mandant("t_ma_zwei_transkript");
+  await anrufAnlegen("t_ma_zwei_transkript", "c_ma_zt_a");
+  await anrufAnlegen("t_ma_zwei_transkript", "c_ma_zt_b");
+  await anrufBeenden("t_ma_zwei_transkript", "c_ma_zt_a", E);
+  await anrufBeenden("t_ma_zwei_transkript", "c_ma_zt_b", E0);
+  assert.equal((await arbeit("t_ma_zwei_transkript")).transkript, transkriptFaellig(E0));
 });
 
 test("Endet ein zweiter Anruf früher, gilt sein Ende, endet er später, bleibt das frühere", async () => {
@@ -98,19 +133,13 @@ test("Endet ein zweiter Anruf früher, gilt sein Ende, endet er später, bleibt 
   for (const art of ["kosten", "sprachminute", "aufbewahren"]) assert.equal(spaeter[art], ms(E0), `${art} nach dem späteren Ende`);
 });
 
-test("Ein beendeter Diagnoseanruf meldet Arbeit für das Löschen der Diagnose ab seinem Ende", async () => {
+test("#8555 K6.3: Ein beendeter Anruf mit gesetzter Spalte diagnostic meldet keine Arbeit für ein Löschen der Diagnose", async () => {
   await mandant("t_ma_diag");
   await anrufAnlegen("t_ma_diag", "c_ma_diag", { diagnostic: true });
-  assert.equal((await arbeit("t_ma_diag")).diagnose, undefined, "solange er läuft, gibt es nichts zu löschen");
   await anrufBeenden("t_ma_diag", "c_ma_diag", E);
-  assert.equal((await arbeit("t_ma_diag")).diagnose, ms(E));
-});
-
-test("Ein beendeter Anruf ohne Diagnose meldet keine Arbeit für das Löschen der Diagnose", async () => {
-  await mandant("t_ma_keine_diag");
-  await anrufAnlegen("t_ma_keine_diag", "c_ma_keine_diag");
-  await anrufBeenden("t_ma_keine_diag", "c_ma_keine_diag", E);
-  assert.equal((await arbeit("t_ma_keine_diag")).diagnose, undefined);
+  assert.deepEqual(await arbeit("t_ma_diag"), {
+    anrufe: NIE, aufbewahren: ms(E), kosten: ms(E), sprachminute: ms(E), transkript: transkriptFaellig(E),
+  }, "wie jeder andere beendete Anruf, ohne Art diagnose");
 });
 
 test("Kommen nach dem Ende Belege ins Ergebnis, meldet der Anruf Arbeit für die Belege ab seinem Ende", async () => {
@@ -189,14 +218,14 @@ test("Eine neue Nummer meldet sofort Arbeit für die Startprüfung", async () =>
   assert.deepEqual(await arbeit("t_ma_nummer"), { nummer: NIE });
 });
 
-test("Ein erledigter Aktionspunkt meldet Aufbewahrung ab seiner Anlage, ein offener nicht", async () => {
+test("Ein offener Aktionspunkt meldet Aufbewahrung ab seiner Anlage, und Abhaken ändert daran nichts", async () => {
   await mandant("t_ma_punkt");
   await imKontext(
     "t_ma_punkt",
     "INSERT INTO action_item (id, tenant_id, text, type, done, created_at) VALUES ('ai_ma_1', $1, 'Rückruf', 'todo', false, $2)",
     ["t_ma_punkt", PUNKT_ANGELEGT],
   );
-  assert.deepEqual(await arbeit("t_ma_punkt"), {}, "ein offener Punkt wird nicht gelöscht");
+  assert.deepEqual(await arbeit("t_ma_punkt"), { aufbewahren: ms(PUNKT_ANGELEGT) }, "auch ein offener Punkt läuft ab");
   await imKontext("t_ma_punkt", "UPDATE action_item SET done = true WHERE id = 'ai_ma_1'");
   assert.deepEqual(await arbeit("t_ma_punkt"), { aufbewahren: ms(PUNKT_ANGELEGT) });
 });
@@ -226,7 +255,8 @@ test("Ein Ende mit unlesbarer Zeit meldet sofort fällige Arbeit, damit sie nich
   await anrufAnlegen("t_ma_kaputt", "c_ma_kaputt", { diagnostic: true });
   await anrufBeenden("t_ma_kaputt", "c_ma_kaputt", "kaputt");
   const gemeldet = await arbeit("t_ma_kaputt");
-  for (const art of ["kosten", "sprachminute", "aufbewahren", "diagnose"]) assert.equal(gemeldet[art], NIE, art);
+  for (const art of ["kosten", "sprachminute", "aufbewahren", "transkript"]) assert.equal(gemeldet[art], NIE, art);
+  assert.equal(gemeldet.diagnose, undefined, "eine Art diagnose gibt es nicht mehr");
 });
 
 test("Ohne Kundenkontext sieht man die Arbeit aller Kunden, aber weiter keine Anrufe", async () => {
@@ -255,4 +285,23 @@ test("Läuft die Migration auf einem Bestand, hat jeder Kunde für jede Art sofo
 
   const alleSofort = Object.fromEntries(ARTEN.map((art) => [art, NIE]));
   for (const id of bestand) assert.deepEqual(await arbeit(id), alleSofort, id);
+});
+
+const DIAGNOSE_STREICHEN = "_diagnose_streichen";
+
+test("#8555 K6.3: Die Migration <zeitpunkt>_diagnose_streichen löscht vorgemerkte Arbeit der Art diagnose bei jedem Kunden und lässt die übrige stehen", async () => {
+  await mandant("t_ma_diag_rest_a");
+  await mandant("t_ma_diag_rest_b");
+  for (const id of ["t_ma_diag_rest_a", "t_ma_diag_rest_b"]) {
+    await db.query("INSERT INTO mandant_arbeit (art, tenant_id, ab) VALUES ('diagnose', $1, $2), ('belege', $1, $2) ON CONFLICT (art, tenant_id) DO UPDATE SET ab = EXCLUDED.ab", [id, E]);
+  }
+
+  const { rows: eigene } = await db.query("SELECT name FROM schema_migrations WHERE right(name, length($1)) = $1", [DIAGNOSE_STREICHEN]);
+  assert.equal(eigene.length, 1, `erwartet: genau eine Migration mit dem Namen <zeitpunkt>${DIAGNOSE_STREICHEN}`);
+  await db.query("DELETE FROM schema_migrations WHERE name = $1", [eigene[0].name]);
+  await schemaMitStartdatenAnlegen(db);
+
+  const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM mandant_arbeit WHERE art = 'diagnose'");
+  assert.equal(rows[0].anzahl, 0, "keine Arbeit der Art diagnose bleibt stehen");
+  for (const id of ["t_ma_diag_rest_a", "t_ma_diag_rest_b"]) assert.equal((await arbeit(id)).belege, ms(E), `${id}: die übrige Arbeit bleibt`);
 });

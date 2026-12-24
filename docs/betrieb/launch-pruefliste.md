@@ -18,8 +18,8 @@ Quellen der Schwellen: Q1 bis Q3 #2935, Q4 #2637 und #2935, Q5 #2934 und #3377, 
 | Q6 | ElevenLabs aus, /healthz in Millisekunden | ≤ 2000 | | | | — |
 | Q7 | ElevenLabs fünffach langsam, /healthz in Millisekunden | ≤ 2000 | | | | — |
 | Q8 | Postgres-Neustart, wieder 200 nach Sekunden | ≤ 30 | | | | — |
-| Q9 | Instanz-Tod, Probe grün | ≥ 1 | | | | — |
-| Q10 | Deploy bei Anruf, beendet nach Millisekunden | ≤ 8000 | | | | — |
+| Q9 | Neustart unter Last: Anrufe laufen mit richtigem Ergebnis weiter, danach Anrufprobe grün (überstandene Anrufe) | ≥ 1 | | | | — |
+| Q10 | Deploy unter Last: Anrufe laufen mit richtigem Ergebnis weiter, alte Instanz endet innerhalb der Abschaltfrist `SHUTDOWN_DRAIN_TIMEOUT_MS`, Standard in `src/konfiguration/rohwerte-server.ts` (vom Abschaltsignal bis zum Ende in Millisekunden) | ≤ 8000 | | | | — |
 | Q11 | /healthz antwortet 503 bei kaputter Instanz, Probe grün | ≥ 1 | | | | — |
 | N1 | Notruf: Kill-Switch OUTBOUND_FROZEN setzen und lösen | — | | | | docs/betrieb/notruf-n1.md |
 | N2 | Notruf: Ausfall eines Anbieters | — | | | | docs/betrieb/notruf-n2.md |

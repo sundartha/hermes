@@ -11,8 +11,8 @@ import {
   makeSessions,
   signValue,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+} from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { PLAN_CATALOG } from "../../src/begriffe/plans.ts";
@@ -57,9 +57,11 @@ function fakeBilling(spy = {}) {
       spy.successUrl = p.successUrl;
       return { url: "https://stripe.test/c/cs_bk5", sessionId: SESSION };
     },
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async (p) => {
       spy.subCheckoutParams = p;
-      spy.successUrl = p.successUrl;
+      spy.successUrl = p.oberflaeche?.successUrl;
       return { url: "https://stripe.test/c/cs_bk5", sessionId: SESSION };
     },
     getCheckoutSessionResult: async () => ({
@@ -172,10 +174,8 @@ async function subscribeViaReturn(s) {
   assert.equal(ret.location, RETURN_SUB_OK, "Build: Abo-Aktivierung via Rueckkehr erwartet");
 }
 
-const nummernInEinrichtung = (store, tenantId) =>
-  store
-    .load()
-    .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
+const nummernInEinrichtung = async (store, tenantId) =>
+  (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
 async function seedVoiceMinute(store, tenantId, quantity) {
   await store.recordUsageEventBestaetigt({
@@ -244,14 +244,14 @@ test("(4) Rueckkehr bucht+aktiviert+provisioniert genau eine Dry-Run-Nummer", as
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=${PLAN}`);
     assert.equal(ret.status, 302);
     assert.equal(ret.location, RETURN_SUB_OK);
-    const tenant = s.store.load().tenants.find((x) => x.id === TENANT);
-    assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert");
-    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
-    assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
+    const gelesen = await s.store.aboGelesen(TENANT);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo persistiert");
+    assert.equal(gelesen.abo.planSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal("subParams" in s.billingSpy, false, "kein zweiter Geld-Call (createSubscription)");
-    assert.equal(nummernInEinrichtung(s.store, TENANT).length, 1, "genau eine Dry-Run-Nummer");
+    assert.equal((await nummernInEinrichtung(s.store, TENANT)).length, 1, "genau eine Dry-Run-Nummer");
   } finally {
     await s.close();
   }
@@ -269,7 +269,7 @@ test("(5) active-Abgleich ist idempotent (weiterhin eine Nummer)", async () => {
       sessions: s.sessions,
       provision: anstossImProbelauf(s.store),
     });
-    assert.equal(nummernInEinrichtung(s.store, TENANT).length, 1, "Abgleich kauft nicht doppelt");
+    assert.equal((await nummernInEinrichtung(s.store, TENANT)).length, 1, "Abgleich kauft nicht doppelt");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Status durch idempotenten Abgleich unveraendert");
   } finally {

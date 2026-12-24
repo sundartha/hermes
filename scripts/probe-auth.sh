@@ -46,9 +46,9 @@ oeffentlich|GET|/portal|302|keine|AUTH-P7-Umleitung auf /app
 oeffentlich|GET|/admin|302|keine|AUTH-P7-Umleitung auf /app (beschattet /api/admin/* NICHT)
 oeffentlich|GET|/app/*|200|keine|SPA-Fallback auf die App-Shell
 oeffentlich|GET|/voice/tts/:token|404|keine|Einmal-Token ungueltig; Route existiert
-oeffentlich|GET|/newsletter/confirm|400|keine|Kein/ungueltiger Bestaetigungs-Token; neutrale Fehlseite
-oeffentlich|GET|/newsletter/unsubscribe|400|keine|Kein/ungueltiger Abmelde-Token; neutrale Fehlseite
 oeffentlich|POST|/api/cookie-consent|400|keine|Kein Origin/kein gueltiger Einwilligungs-Datensatz; schreibt nichts
+oeffentlich|POST|/api/widerruf|400|keine|Leere Widerrufserklaerung; speichert nichts, verschickt nichts
+oeffentlich|POST|/api/widerruf/rueckgaengig|400|keine|Rueckgaengigmachen ohne Schluessel; liest und schreibt nichts
 oeffentlich|POST|/voice/incoming|403|keine|Provider-Signatur fail-closed
 oeffentlich|POST|/voice/status|403|keine|Provider-Signatur fail-closed
 oeffentlich|POST|/voice/el-rueckfall|403|keine|Provider-Signatur fail-closed

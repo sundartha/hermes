@@ -1,13 +1,12 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
-import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
-import { hangUpAction } from "./call-termination.ts";
+import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
+import { auflegenNachEnde, hangUpAction } from "./call-termination.ts";
 import type { Anspruchsspeicher, Endefehler } from "./ende-anspruch.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
-import { meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
-import { VORSPANN_WAHL_GRUND } from "../elevenlabs/vorspann-pruefung.ts";
+import { meldeVorspannRueckfall, VORSPANN_WAHL_GRUND } from "../elevenlabs/registry.ts";
 
 interface Anruf {
   id: string;
@@ -57,7 +56,7 @@ function beendeAufbau({ voiceControl, store, terminateAndBillCall, billThunk, fi
           logFehler("ende", call.id, fehler);
         },
       },
-      auflegen: hangUpAction(voiceControl, call, null),
+      auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(voiceControl, mitBeinen, null)),
       beiAuflegefehler: (fehler) => {
         logFehler("nachlauf", call.id, fehler);
       },
@@ -84,20 +83,22 @@ function nachBruecke({
   return beiAufgelegt({ call, zustand, vomElBein, abgehoben: true });
 }
 
-async function nochAktiv({ store, call, logFehler }: { store: Speicher; call: Anruf; logFehler: LogFehler }): Promise<boolean> {
+async function lesbarerStatus({ store, call, logFehler }: { store: Speicher; call: Anruf; logFehler: LogFehler }): Promise<string | undefined> {
   try {
-    return (await store.leseCallAusDatenbank(call.id))?.status === ANRUF_AKTIV;
+    return (await store.leseCallAusDatenbank(call.id))?.status;
   } catch (fehler) {
     logFehler("lesen", call.id, fehler);
-    return false;
+    return undefined;
   }
 }
 
-export async function behandleOhneZustand(args: Aufbau & Parameters<typeof nachBruecke>[0] & { ereignis: Ereignis }): Promise<void> {
+export async function behandleOhneZustand(args: Aufbau & Parameters<typeof nachBruecke>[0] & { ereignis: Ereignis; legeNachEndeAuf: () => Promise<void> }): Promise<void> {
   const { call, ereignis, vomElBein } = args;
-  const bekannt = vomElBein || ereignis.callControlId === call.callControlId;
-  if (!ereignis.ereignis || !ereignis.callControlId || !bekannt || call.status !== ANRUF_AKTIV) return;
-  if (!(await nochAktiv(args))) return;
+  if (!ereignis.ereignis || !ereignis.callControlId || call.status !== ANRUF_AKTIV) return;
+  const status = await lesbarerStatus(args);
+  if (!status) return;
+  if (status !== ANRUF_AKTIV) return args.legeNachEndeAuf();
+  if (!vomElBein && ereignis.callControlId !== call.callControlId) return;
   if (call.bridgedAt) return nachBruecke(args);
   return beendeAufbau(args);
 }

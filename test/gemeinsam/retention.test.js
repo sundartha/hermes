@@ -17,7 +17,7 @@ const { store, db } = await makePgTestStore();
 
 async function leseAusDatenbank() {
   await store.drainFlushes();
-  return leseBestand(await db.clone());
+  return leseBestand(db);
 }
 
 before(async () => {
@@ -70,8 +70,7 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
   assert.deepEqual(removed, {
     calls: 1,
     notifications: 1,
-    actionItems: 1,
-    diagnosticTranscripts: 0,
+    actionItems: 2,
     resultEvidence: 0,
   });
 
@@ -88,7 +87,7 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
 
   const itemIds = s.actionItems.map((a) => a.id);
   assert.ok(!itemIds.includes("ai_old_done"), "erledigtes altes Item ist weg");
-  assert.ok(itemIds.includes("ai_old_open"), "offenes Item bleibt trotz Alter");
+  assert.ok(!itemIds.includes("ai_old_open"), "offenes altes Item ist auch weg");
 });
 
 test("Loeschung ist persistiert (in der Datenbank)", async () => {
@@ -103,7 +102,6 @@ test("RETENTION_DAYS=0 schaltet die Retention ab", async () => {
     calls: 0,
     notifications: 0,
     actionItems: 0,
-    diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
   assert.equal((await leseAusDatenbank()).calls.length, countsBefore);
@@ -130,7 +128,7 @@ test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne End
   assert.deepEqual(geblieben, ["call_grenze_laufend", "call_grenze_ohne_ende", "call_grenze_genau"]);
 });
 
-test("8455: RETENTION_DAYS=0 behaelt auch einen alten erledigten Aktionspunkt", async () => {
+test("8455: RETENTION_DAYS=0 behaelt auch alte Aktionspunkte, ob offen oder erledigt", async () => {
   await saeeBestand(db, {
     calls: [seedCall({ id: "call_fresh_bei_null", status: "completed", startedAt: FRESH, endedAt: FRESH })],
     actionItems: [
@@ -142,10 +140,19 @@ test("8455: RETENTION_DAYS=0 behaelt auch einen alten erledigten Aktionspunkt", 
         done: true,
         createdAt: OLD,
       },
+      {
+        id: "ai_old_open_bei_null",
+        callId: "call_fresh_bei_null",
+        text: "offen, aber Aufbewahrung ist aus",
+        type: "todo",
+        done: false,
+        createdAt: OLD,
+      },
     ],
   });
   const entfernt = await store.pruneOldData(0);
   assert.equal(entfernt.actionItems, 0, "bei abgeschalteter Aufbewahrung darf kein Aktionspunkt geloescht werden");
   const itemIds = (await leseAusDatenbank()).actionItems.map((a) => a.id);
   assert.ok(itemIds.includes("ai_old_done_bei_null"), "der alte erledigte Aktionspunkt steht weiter in der Datenbank");
+  assert.ok(itemIds.includes("ai_old_open_bei_null"), "der alte offene Aktionspunkt steht weiter in der Datenbank");
 });

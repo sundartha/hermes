@@ -17,6 +17,7 @@ import { CANCEL_URL, LOGIN_URL } from "../src/lib/routes.js";
 import { homeHref } from "../src/lib/home-anchors.js";
 import { HOME_GERMAN } from "../src/lib/home-german.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
+import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST_DIR = join(WEB_ROOT, "dist-test");
@@ -30,6 +31,8 @@ const MARKETING_PAGES = [
   "registrieren/index.html",
   "404.html",
   "kuendigen/index.html",
+  "widerruf/index.html",
+  "widerruf/rueckgaengig/index.html",
   "support/index.html",
 ];
 const LEGAL_PAGES = [
@@ -38,7 +41,7 @@ const LEGAL_PAGES = [
   "agb/index.html",
 ];
 
-const DE_PAGES = ["kuendigen/index.html", ...LEGAL_PAGES];
+const DE_PAGES = ["kuendigen/index.html", "widerruf/index.html", "widerruf/rueckgaengig/index.html", ...LEGAL_PAGES];
 const EN_PAGES = ["registrieren/index.html", "404.html", "support/index.html"];
 
 function readDist(relativePath) {
@@ -242,8 +245,6 @@ test("Startseite: Rechtslinks im Fuss je Sprache (EN /legal/*, DE die verbindlic
       assert.ok(existsSync(join(DIST_DIR, href.slice(1), "index.html")), `${href} wird nicht gebaut`);
     }
   }
-  const script = readFileSync(join(WEB_ROOT, "src/scripts/home.js"), "utf8");
-  assert.ok(script.includes("[data-href-de]"), "home.js tauscht die Rechtslinks in der DE-Ansicht nicht");
 });
 
 test("EN-Rechtsseiten: gebaute Menge entspricht genau den gelieferten *.en.json", () => {
@@ -279,6 +280,38 @@ test("EN-Rechtsseiten tragen noindex + Vorrangklausel, DE-Rechtsseiten kein noin
     const html = readDist(page);
     assert.ok(!html.includes('content="noindex"'), `${page} darf kein noindex tragen`);
   }
+});
+
+const EN_LEGAL_PAGES = ["legal/terms/index.html", "legal/privacy/index.html", "legal/imprint/index.html"];
+
+for (const page of [...LEGAL_PAGES, ...EN_LEGAL_PAGES]) {
+  test(`Rechtstexte: /${page.replace("/index.html", "")} zeigt keinen Entwurfsvermerk ([OFFEN], [OPEN], "Dieser Entwurf") und nennt die Gesellschaft nicht "in Gründung"`, () => {
+    const text = pageDocument(page).body.textContent.replace(/\s+/g, " ");
+    assert.ok(text.includes("Sundartha UG (haftungsbeschränkt)"), "Testaufbau: der Rechtstext steht auf der Seite");
+    assert.deepEqual(entwurfsvermerkeIn(text), []);
+  });
+}
+
+for (const { page, heading, court } of [
+  { page: "impressum/index.html", heading: "Handelsregister", court: /Amtsgericht Neuss/ },
+  { page: "legal/imprint/index.html", heading: "Commercial register", court: /Amtsgericht\)? of Neuss/ },
+]) {
+  test(`Impressum: /${page.replace("/index.html", "")} nennt unter "${heading}" das Amtsgericht Neuss und HRB 25796`, () => {
+    const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+    assert.ok(title, `Abschnitt "${heading}" fehlt`);
+    const text = title.parentElement.textContent;
+    assert.match(text, court);
+    assert.match(text, /HRB 25796\b/);
+  });
+}
+
+test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
+  const blocks = [...pageDocument("agb/index.html").querySelectorAll("main h2, main p")];
+  const last = blocks.findLastIndex((node) => node.tagName === "H2");
+  assert.equal(blocks[last]?.textContent.trim(), "Schlussbestimmungen");
+  const after = blocks.slice(last + 1).map((node) => node.textContent.trim());
+  assert.equal(after.length, 1, `nach der Überschrift steht nur ihr eigener Text, gefunden: ${JSON.stringify(after)}`);
+  assert.ok(after[0], "der Abschnitt hat einen Text");
 });
 
 const PUBLIC_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES];
@@ -332,7 +365,9 @@ const PUBLISHER_HOST = "sundartha.com";
 const UNBACKED_PROMISE = /24\/7|\bSLA\b|within \d+|business days|\+\d{2}[\s\d]{6,}/i;
 const INTERNAL_ID = /\b(T2-\d+|OW-[A-Z]|O-\d+|N-\d+|H-\d+)\b/;
 const TRANSCRIPT_PROMISE = /with (its|their) transcripts?|and (its|their) transcripts?/i;
-const TRANSCRIPT_DELETION_NOTE = /Otherwise the transcript is deleted when the call ends/;
+const TRANSCRIPT_DELETION_NOTE = /transcript[^.]*deleted[^.]*summary|summary[^.]*(saved|stored)[^.]*transcript[^.]*deleted/i;
+const TRANSCRIPT_DEADLINE_NOTE = /transcript[^.]*24 hours after the call|24 hours after the call[^.]*transcript/i;
+const RETIRED_TRANSCRIPT_CLAIMS = /read the word-for-word transcript|transcripts? (is|are) kept[^.]*retention period|diagnostic/i;
 const PROVIDER_RETENTION_NOTE = /voice platform provider stores conversations separately and does not currently delete them automatically/;
 const GLUED_LINK = /[A-Za-z]<a\s/;
 
@@ -366,6 +401,9 @@ test("Support-Seite: Positiv-Kontrolle - die Verbots-Regexe schlagen an", () => 
   for (const sample of ["each of your calls with its transcript", "your calls and their transcripts"]) {
     assert.match(sample, TRANSCRIPT_PROMISE, `Regex verfehlt "${sample}"`);
   }
+  for (const sample of ["you can also read the word-for-word transcript of a call there", "word-for-word transcripts are kept in our own systems only within that retention period"]) {
+    assert.match(sample, RETIRED_TRANSCRIPT_CLAIMS, `Regex verfehlt "${sample}"`);
+  }
   for (const sample of ['by email<a href="mailto:x">', 'Our<a href="/kuendigen">']) {
     assert.match(sample, GLUED_LINK, `Regex verfehlt "${sample}"`);
   }
@@ -385,7 +423,9 @@ test("Support-Seite: indexierbar, kanonisch, Kontakt aus dem Bestand, keine erfu
   assert.doesNotMatch(text, INTERNAL_ID, "Support-Seite nennt eine interne Kennung");
   assert.doesNotMatch(text, TRANSCRIPT_PROMISE, "Support-Seite verspricht Transkripte im Kundenbereich");
   const flatText = text.replace(/\s+/g, " ");
-  assert.match(flatText, TRANSCRIPT_DELETION_NOTE, "Support-Seite fehlt der Loesch-Vorbehalt zum Transkript");
+  assert.match(flatText, TRANSCRIPT_DELETION_NOTE, "#8555 K7.2: Support-Seite sagt nicht, dass das Transkript mit dem Speichern der Zusammenfassung geloescht wird");
+  assert.match(flatText, TRANSCRIPT_DEADLINE_NOTE, "#8555 K7.2: Support-Seite nennt nicht, dass das Transkript spaetestens 24 Stunden nach dem Anruf geloescht ist");
+  assert.doesNotMatch(flatText, RETIRED_TRANSCRIPT_CLAIMS, "#8555 K7.2: Support-Seite zeigt das Transkript noch im Kundenbereich, laesst es bis zur Anruf-Frist liegen oder nennt eine Diagnose-Aufbewahrung");
   assert.match(flatText, PROVIDER_RETENTION_NOTE, "Support-Seite fehlt der Vorbehalt zur Aufbewahrung beim Plattform-Anbieter");
   assert.doesNotMatch(html, GLUED_LINK, "Support-Seite klebt ein Wort an einen Link");
 });
@@ -439,7 +479,7 @@ const CLAUDE_USER_BUTTONS = {
   Abschluss: ".close .cbtns",
 };
 
-function homeDocument() {
+function pageDocument(page) {
   const window = new Window({
     settings: {
       disableJavaScriptEvaluation: true,
@@ -447,8 +487,10 @@ function homeDocument() {
       disableCSSFileLoading: true,
     },
   });
-  return new window.DOMParser().parseFromString(readDist("index.html"), "text/html");
+  return new window.DOMParser().parseFromString(readDist(page), "text/html");
 }
+
+const homeDocument = () => pageDocument("index.html");
 
 function assertExternalClaudeLink(link, href, where) {
   assert.ok(link, `${where}: Link fehlt`);

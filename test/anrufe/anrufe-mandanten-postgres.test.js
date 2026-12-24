@@ -28,7 +28,6 @@ const ERGEBNIS_ABFRAGE_MS = "200";
 const KONSULT_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" };
 
 const EIGENE_NUMMER_A = "+4915112340999";
-const BEHALTEN_ENV = { DIAGNOSTIC_RETENTION_DAYS: "7" };
 
 const MANDANT_A = Object.freeze({
   id: "tenant_mand_a",
@@ -40,12 +39,14 @@ const MANDANT_A = Object.freeze({
 const MANDANT_B = Object.freeze({ id: "tenant_mand_b", sub: "sub-mand-b", e164: "+4930555000102", ...kontingentSaat() });
 
 const GESPRAECH = Object.freeze([
-  { role: "agent", message: "Guten Tag, hier ist die KI-Assistentin von Mandant Test." },
-  { role: "user", message: "Ja, bitte sehr, worum geht es?" },
-  { role: "agent", message: "Ich moechte einen Termin am Donnerstag vereinbaren." },
-  { role: "user", message: "Donnerstag um zehn Uhr passt." },
+  ["agent", "Guten Tag, hier ist die KI-Assistentin von Mandant Test."],
+  ["caller", "Ja, bitte sehr, worum geht es?"],
+  ["agent", "Ich moechte einen Termin am Donnerstag vereinbaren."],
+  ["caller", "Donnerstag um zehn Uhr passt."],
 ]);
-const GESPRAECH_TEXTE = GESPRAECH.map((zeile) => zeile.message);
+const GESPRAECH_TEXTE = GESPRAECH.map(([, text]) => text);
+const SEGMENT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)";
+const SEGMENT_ZEIT = "2026-01-01T10:00:00.000Z";
 const VORSPANN_ZEILEN = 1;
 const texteVon = (zeilen) => zeilen.slice(VORSPANN_ZEILEN).map((zeile) => zeile.text);
 
@@ -53,7 +54,6 @@ const ANRUFE_JE_MANDANT_SQL =
   "SELECT tenant_id, count(*)::int AS anzahl FROM call GROUP BY tenant_id ORDER BY tenant_id";
 
 const gestartet = (anruf) => Boolean(anruf.konversation);
-const beendet = (anruf) => anruf.status !== "active";
 
 function mitMandanten(t, env, lauf) {
   const optionen = {
@@ -93,14 +93,16 @@ async function eigenerAnrufIstSichtbar(mandant, anruf) {
   assert.equal((await antwort.json()).id, anruf.id);
 }
 
-async function beendeGespraechVonA(hermes) {
-  const { anbieter, sql, a, kontext } = hermes;
+async function laufenderAnrufVonAMitGespraech(hermes) {
+  const { sql, a, kontext } = hermes;
   const anruf = await startet(hermes, a, EIGENE_NUMMER_A);
   await transkriptSql(sql, anruf, { anzahl: VORSPANN_ZEILEN, ...kontext });
-  anbieter.beendeGespraech(anruf.konversation, GESPRAECH);
-  const fertig = await anrufAnBis(sql, { ziel: EIGENE_NUMMER_A, genug: beendet, ...kontext });
-  assert.equal(fertig.status, "completed");
-  return fertig;
+  for (const [rolle, text] of GESPRAECH) {
+    await sql(SEGMENT_SQL, [anruf.id, MANDANT_A.id, rolle, text, SEGMENT_ZEIT]);
+  }
+  const zeilen = await transkriptSql(sql, anruf, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, ...kontext });
+  assert.deepEqual(texteVon(zeilen), GESPRAECH_TEXTE);
+  return anruf;
 }
 
 test("PG-MANDANT-LIMIT: das Stundenlimit zaehlt je Mandant, der Anruf von A verbraucht das Kontingent von B nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -165,10 +167,8 @@ test("PG-MANDANT-STEUERN: den Anruf von A beendet und befragt B nicht, der Anruf
 
 test("PG-MANDANT-EXPORT: der Export liefert B keinen Anruf und A genau seinen Anruf mit den Transkriptzeilen in der gesprochenen Reihenfolge", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, BEHALTEN_ENV, async (hermes) => {
-    const anruf = await beendeGespraechVonA(hermes);
-    const zeilen = await transkriptSql(hermes.sql, anruf, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, ...hermes.kontext });
-    assert.deepEqual(texteVon(zeilen), GESPRAECH_TEXTE);
+  await mitMandanten(t, {}, async (hermes) => {
+    const anruf = await laufenderAnrufVonAMitGespraech(hermes);
     const exportB = await (await hermes.b.hole("/api/tenant-data/export")).json();
     assert.equal(exportB.calls.length, 0);
     const exportA = await (await hermes.a.hole("/api/tenant-data/export")).json();
@@ -181,9 +181,8 @@ test("PG-MANDANT-EXPORT: der Export liefert B keinen Anruf und A genau seinen An
 
 test("PG-MANDANT-NEUSTART: nach hartem Neustart liefert Hermes A dieselben Transkriptzeilen in derselben Reihenfolge und B weiter 404", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, BEHALTEN_ENV, async (hermes) => {
-    const anruf = await beendeGespraechVonA(hermes);
-    await transkriptSql(hermes.sql, anruf, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, ...hermes.kontext });
+  await mitMandanten(t, {}, async (hermes) => {
+    const anruf = await laufenderAnrufVonAMitGespraech(hermes);
     const { srv } = await hermes.neustartHart();
     const nachA = await mandantenAbruf(srv, MANDANT_A.sub).hole(`/api/calls/${anruf.id}`);
     assert.equal(nachA.status, HTTP_OK);

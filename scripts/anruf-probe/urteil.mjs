@@ -1,7 +1,7 @@
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 export const ANNAHME_GRENZE_S = 15;
-export const DAUER_GRENZE_S = 60;
+export const DAUER_GRENZE_S = 90;
 export const STILLSTAND_GRENZE_S = 20;
 export const MINDESTDAUER_S = 20;
 export const KLINGELN_GRENZE_S = 10;

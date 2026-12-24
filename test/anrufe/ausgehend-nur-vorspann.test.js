@@ -17,23 +17,6 @@ const ZIEL = "+4915112484799";
 const AGENT_ID = "agent_4847_h2";
 const ZEITGRENZE_MS = 120_000;
 const TARIF_CENTS = "20";
-const RESERVE_VERLAUF_ANLEGEN = [
-  "CREATE TABLE reserve_verlauf (nr SERIAL PRIMARY KEY, call_id TEXT NOT NULL, vorgang TEXT NOT NULL)",
-  `CREATE FUNCTION reserve_verlauf_merken() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
-  BEGIN
-    INSERT INTO reserve_verlauf (call_id, vorgang) VALUES (COALESCE(NEW.call_id, OLD.call_id), TG_OP);
-    RETURN NULL;
-  END $$`,
-  "CREATE TRIGGER reserve_verlauf_merken AFTER INSERT OR DELETE ON budget_reservierung FOR EACH ROW EXECUTE FUNCTION reserve_verlauf_merken()",
-];
-const RESERVE_VERLAUF_SQL = "SELECT vorgang FROM reserve_verlauf WHERE call_id = $1 ORDER BY nr";
-const RESERVE_OFFEN_SQL = "SELECT count(*)::int AS offen FROM budget_reservierung WHERE call_id = $1";
-
-async function keineReserve(srv, callId) {
-  const verlauf = (await srv.sql(RESERVE_VERLAUF_SQL, [callId])).rows.map((zeile) => zeile.vorgang);
-  const [{ offen }] = (await srv.sql(RESERVE_OFFEN_SQL, [callId])).rows;
-  return offen === 0 && verlauf.length === 0;
-}
 
 async function starteAttrappe({ ttsFehler = false } = {}) {
   const anfragen = [];
@@ -100,7 +83,6 @@ async function anrufMitServer(t, { umgebung = {}, numbers, ttsFehler = false, zu
     }),
   });
   try {
-    for (const anweisung of RESERVE_VERLAUF_ANLEGEN) await srv.sql(anweisung);
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -111,8 +93,7 @@ async function anrufMitServer(t, { umgebung = {}, numbers, ttsFehler = false, zu
       const stand = await srv.leseSpeicher();
       return stand.calls.some((eintrag) => eintrag.to === ZIEL) && stand;
     });
-    const gespeichert = zustand.calls.find((eintrag) => eintrag.to === ZIEL);
-    const anruf = { ...gespeichert, ohneReserve: await keineReserve(srv, gespeichert.id) };
+    const anruf = zustand.calls.find((eintrag) => eintrag.to === ZIEL);
     return { status: antwort.status, koerper, anruf, anfragen: attrappe.anfragen, stdout: srv.stdout };
   } finally {
     await srv.stop();
@@ -153,7 +134,6 @@ test("ausgehend-nur-vorspann: ohne TELNYX_CALL_CONTROL_APP_ID bricht der Anruf m
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:keine_call_control_app");
-  assert.equal(ergebnis.anruf.ohneReserve, true, "der abgebrochene Anruf hat nie eine Budget-Reserve angelegt");
   assert.match(ergebnis.stdout, /^\[el-outbound-weg\] weg=abbruch grund=keine_call_control_app call=/m);
 });
 
@@ -164,7 +144,6 @@ test("ausgehend-nur-vorspann: Mandantennummer ohne Registrierung bricht ab, die 
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:keine_eigene_registrierung");
-  assert.equal(ergebnis.anruf.ohneReserve, true, "der abgebrochene Anruf hat nie eine Budget-Reserve angelegt");
 });
 
 test("ausgehend-nur-vorspann: ist der Vorspann nicht erzeugbar (tts_fehler), bricht der Anruf mit Grund ab und waehlt nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -174,7 +153,6 @@ test("ausgehend-nur-vorspann: ist der Vorspann nicht erzeugbar (tts_fehler), bri
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:tts_fehler");
-  assert.equal(ergebnis.anruf.ohneReserve, true, "der abgebrochene Anruf hat nie eine Budget-Reserve angelegt");
   assert.match(ergebnis.stdout, /^\[el-vorspann\] rueckfall grund=tts_fehler call=/m);
   assert.doesNotMatch(ergebnis.stdout, /^\[el-vorspann\] bereit /m);
 });

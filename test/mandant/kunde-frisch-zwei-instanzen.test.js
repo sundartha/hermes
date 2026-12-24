@@ -17,7 +17,7 @@ const NUMMER_NEU = "+4915100000002";
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const KUNDENZEILE_SCHREIBEN = /^\s*UPDATE\s+tenant\b/i;
-const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, timezone, private_number, newsletter_consent FROM tenant WHERE id = $1`;
+const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
@@ -59,8 +59,8 @@ async function zweiInstanzen(vorQueryB) {
   const sub = SUB;
   const tenant = TENANT;
   await gemeinsam.query(
-    `INSERT INTO tenant (id, status, idp_subject, country, timezone, private_number, newsletter_consent)
-     VALUES ($1, 'active', $2, 'DE', 'Europe/Berlin', $3, true)`,
+    `INSERT INTO tenant (id, status, idp_subject, country, timezone, private_number)
+     VALUES ($1, 'active', $2, 'DE', 'Europe/Berlin', $3)`,
     [tenant, sub, NUMMER_ALT],
   );
   await einstellungSetzen(tenant, "Hermes");
@@ -113,13 +113,12 @@ function fehlerSammeln(t) {
 const zeilenText = (aufruf) => aufruf.arguments.map(String).join(" ");
 const geloggt = (fehlerausgabe, text) => fehlerausgabe.mock.calls.some((aufruf) => zeilenText(aufruf).includes(text));
 
-test("Kriterium 1: ändert A im Portal eigene Nummer, Newsletter-Zustimmung und Einstellungen, zeigt das Portal auf B ohne Neustart die neuen Werte", async () => {
+test("Kriterium 1: ändert A im Portal eigene Nummer und Einstellungen, zeigt das Portal auf B ohne Neustart die neuen Werte", async () => {
   const mandant = await zweiInstanzen();
   const { a, b } = mandant;
 
   await mitPortal(a, mandant, async (app) => {
     assert.equal((await senden(app, "/api/self-service/private-number", { privateNumber: NUMMER_NEU })).status, HTTP_OK);
-    assert.equal((await senden(app, "/api/self-service/newsletter-consent", { consent: false })).status, HTTP_OK);
     assert.equal((await senden(app, "/api/self-service/settings", { agentName: "Iris" })).status, HTTP_OK);
   });
 
@@ -128,7 +127,6 @@ test("Kriterium 1: ändert A im Portal eigene Nummer, Newsletter-Zustimmung und 
     assert.equal(res.status, HTTP_OK);
     const antwort = await res.json();
     assert.equal(antwort.privateNumber, "+49…0002");
-    assert.equal(antwort.newsletter.consent, false);
     assert.equal(antwort.settings.agentName, "Iris");
   });
 });
@@ -157,7 +155,6 @@ test("Kriterium 1: eine Änderung von A ist bestätigt, sobald der Aufruf zurüc
 
   await a.setPrivateNumber(tenant, NUMMER_NEU);
   await a.setTenantGeo(tenant, { timezone: "Europe/Vienna" });
-  await a.setNewsletterConsent(tenant, false);
   await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Ada", lastName: "Lovelace" });
 
   assert.deepEqual(await zeile(tenant), {
@@ -166,7 +163,6 @@ test("Kriterium 1: eine Änderung von A ist bestätigt, sobald der Aufruf zurüc
     country: "DE",
     timezone: "Europe/Vienna",
     private_number: NUMMER_NEU,
-    newsletter_consent: false,
   });
 });
 
@@ -178,7 +174,7 @@ test("Kriterium 5b: ändert jemand die Kundenzeile und die Einstellungen direkt 
 
   await gemeinsam.query(
     `UPDATE tenant SET owner_name = 'Grace Hopper', first_name = 'Grace', country = 'AT', timezone = 'Europe/Vienna',
-       private_number = $2, newsletter_consent = false WHERE id = $1`,
+       private_number = $2 WHERE id = $1`,
     [tenant, NUMMER_NEU],
   );
   await einstellungSetzen(tenant, "Iris");
@@ -191,11 +187,9 @@ test("Kriterium 5b: ändert jemand die Kundenzeile und die Einstellungen direkt 
   assert.deepEqual(await bereiche.mandantProfil.tenantGeo(tenant), { country: "AT" });
   assert.equal((await bereiche.mandant.kunde(tenant)).timezone, "Europe/Vienna");
   assert.equal(await bereiche.konto.tenantPrivateNumber(tenant), NUMMER_NEU);
-  assert.equal((await bereiche.newsletter.tenantNewsletterConsent(tenant)).consent, false);
   await mitPortal(a, mandant, async (app) => {
     const antwort = await (await zustandAbrufen(app)).json();
     assert.equal(antwort.privateNumber, "+49…0002");
-    assert.equal(antwort.newsletter.consent, false);
     assert.equal(antwort.settings.agentName, "Iris");
   });
 });
@@ -259,25 +253,6 @@ test("Kriterium 8d: eine ungültige eigene Nummer bleibt 400 invalid_private_num
     assert.deepEqual(await res.json(), { error: "invalid_private_number" });
   });
   assert.equal((await zeile(mandant.tenant)).private_number, NUMMER_ALT);
-});
-
-test("Kriterium 8d: scheitert das Speichern der Newsletter-Zustimmung an der Datenbank, antwortet das Portal 503", async (t) => {
-  const kaputt = { an: false };
-  const mandant = await zweiInstanzen((text) => {
-    if (kaputt.an && KUNDENZEILE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-  });
-  fehlerSammeln(t);
-
-  await mitPortal(mandant.b, mandant, async (app) => {
-    kaputt.an = true;
-    const res = await senden(app, "/api/self-service/newsletter-consent", { consent: false });
-    kaputt.an = false;
-
-    assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.deepEqual(await res.json(), { error: "newsletter_consent_not_saved" });
-  });
-  await mandant.b.drainFlushes();
-  assert.equal((await zeile(mandant.tenant)).newsletter_consent, true);
 });
 
 test("Kriterium 8: ist die Kundenzeile nicht lesbar, liefert der Kundenkontext den Rückfall ohne Namen und mit abgeschalteten Rechten und meldet es im Log", async (t) => {

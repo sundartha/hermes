@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -25,7 +25,6 @@ const CONSTRAINTS_HOECHSTLAENGE = 2000;
 const KEY_FACTS_HOECHSTZAHL = 10;
 const KEY_FACTS_EINTRAG_HOECHSTLAENGE = 200;
 const OPEN_QUESTIONS_EINTRAG_HOECHSTLAENGE = 300;
-const ERLAUBT_AUSSERHALB_DES_AUFTRAGS = ["take_message", "decline", "accept_best"];
 const AUFTRAG = "Termin vereinbaren";
 const GUELTIGER_ANRUF = {
   to: ZIEL,
@@ -97,12 +96,6 @@ const ANRUFSTART_FAELLE = [
     koerper: { context: { open_questions: [lang(OPEN_QUESTIONS_EINTRAG_HOECHSTLAENGE + 1)] } },
     antwort: { error: "list_entry_too_long", field: "context.open_questions", max: OPEN_QUESTIONS_EINTRAG_HOECHSTLAENGE },
     mcpText: `context.open_questions: entry too long (max. ${String(OPEN_QUESTIONS_EINTRAG_HOECHSTLAENGE)} characters)`,
-  },
-  {
-    ausloeser: "mandate.on_out_of_scope mit unbekanntem Wert",
-    koerper: { mandate: { on_out_of_scope: "nope" } },
-    antwort: { error: "not_allowed_value", field: "mandate.on_out_of_scope", allowed: ERLAUBT_AUSSERHALB_DES_AUFTRAGS },
-    mcpText: `mandate.on_out_of_scope must be one of ${ERLAUBT_AUSSERHALB_DES_AUFTRAGS.join(", ")}`,
   },
   {
     ausloeser: "mandate.decide_freely ist eine Zahl",

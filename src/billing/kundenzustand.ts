@@ -29,7 +29,7 @@ const TEXTFASSUNG = z.object({ sprache: TEXT_ODER_LEER, widerruf_beginn_text: TE
 const METADATEN = TEXTFASSUNG.nullish().catch(null);
 const PREIS = z.object({ id: z.string() });
 const PREIS_ODER_LEER = PREIS.nullish().catch(null);
-const POSTEN = z.object({ price: PREIS_ODER_LEER }).passthrough();
+const POSTEN = z.object({ id: TEXT_ODER_LEER, price: PREIS_ODER_LEER }).passthrough();
 const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
 const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
 const STRIPE_ABO = z
@@ -41,6 +41,7 @@ const STRIPE_ABO = z
     ended_at: ZEITPUNKT,
     canceled_at: ZEITPUNKT,
     created: ZEITPUNKT,
+    start_date: ZEITPUNKT,
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
   })
@@ -51,11 +52,14 @@ type StripeAbo = z.infer<typeof STRIPE_ABO>;
 export interface Kundenzustand {
   ergebnis: Zustand | (typeof ABGLEICH_ERGEBNIS)[keyof typeof ABGLEICH_ERGEBNIS];
   aboKennung: string | null;
+  postenKennung: string | null;
   planSlug: string | null;
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
   endetAm: number | null;
+  beendetAm: number | null;
   kuendigungVorgemerkt: boolean;
+  abgeschlossenAm: number | null;
   sprache: "de" | "en";
   paymentMethodId: string | null;
   paymentMethodType: string | null;
@@ -70,11 +74,14 @@ interface Optionen {
 const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = []): Kundenzustand => ({
   ergebnis,
   aboKennung: null,
+  postenKennung: null,
   planSlug: null,
   currentPeriodStart: null,
   currentPeriodEnd: null,
   endetAm: null,
+  beendetAm: null,
   kuendigungVorgemerkt: false,
+  abgeschlossenAm: null,
   sprache: "en",
   paymentMethodId: null,
   paymentMethodType: null,
@@ -82,6 +89,10 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
 });
 
 const laeuft = (abo: StripeAbo): boolean => ZUSTAND_JE_STATUS[abo.status] !== KUNDENZUSTAND.BEENDET;
+
+export function laeuftEinAbo(abos: readonly unknown[]): boolean {
+  return abos.map((abo) => STRIPE_ABO.parse(abo)).some(laeuft);
+}
 
 function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
   const posten = abo.items?.data[0];
@@ -101,17 +112,25 @@ const spracheDesAbos = (abo: StripeAbo): Kundenzustand["sprache"] => {
   return abo.metadata?.widerruf_beginn_text?.endsWith("-de") ? "de" : "en";
 };
 
+function einzigerPosten(abo: StripeAbo): string | null {
+  const kennungen = abo.items?.data.map((posten) => posten.id);
+  return kennungen?.length === 1 ? (kennungen[0] ?? null) : null;
+}
+
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
   const periodenende = periode.currentPeriodEnd ?? null;
   return {
     ergebnis: ZUSTAND_JE_STATUS[abo.status] ?? ABGLEICH_ERGEBNIS.WEISS_NICHT,
     aboKennung: abo.id,
+    postenKennung: einzigerPosten(abo),
     planSlug,
     currentPeriodStart: periode.currentPeriodStart ?? null,
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),
+    beendetAm: abo.ended_at ?? abo.canceled_at ?? null,
     kuendigungVorgemerkt: abo.cancel_at_period_end === true || typeof abo.cancel_at === "number",
+    abgeschlossenAm: abo.start_date ?? abo.created ?? null,
     sprache: spracheDesAbos(abo),
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),

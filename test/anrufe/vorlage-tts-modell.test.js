@@ -5,11 +5,10 @@ import { afterEach, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { checkElevenlabsTests } from "../../scripts/check-elevenlabs-tests.js";
-import { say } from "../../src/telephony/directives.ts";
+import { say } from "../../src/begriffe/directives.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   AUSTAUSCH_DATEI_VARIABLE,
-  PROMPT_AUSTAUSCH_VARIABLE,
   TTS_AUSTAUSCH_VARIABLE,
   mitAusgetauschtemTts,
 } from "../gemeinsam/vorlage-tts-austausch.mjs";
@@ -45,12 +44,6 @@ const umgebungMitTts = (tts, datei = "staging.json") => ({
   NODE_OPTIONS: `--import ${AUSTAUSCH_HOOK}`,
   [AUSTAUSCH_DATEI_VARIABLE]: datei,
   [TTS_AUSTAUSCH_VARIABLE]: JSON.stringify(tts),
-});
-
-const umgebungMitPrompt = (prompt, datei) => ({
-  NODE_OPTIONS: `--import ${AUSTAUSCH_HOOK}`,
-  [AUSTAUSCH_DATEI_VARIABLE]: datei,
-  [PROMPT_AUSTAUSCH_VARIABLE]: prompt,
 });
 
 async function startBricht(env, erwartet) {
@@ -102,13 +95,6 @@ test("Start: ein unbekanntes TTS-Modell in produktion.json beendet den Dienst au
     { model_id: UNBEKANNT },
     /produktion\.json: unbekanntes_tts_modell: tts\.model_id "eleven_unbekannt"/,
     "produktion.json",
-  );
-});
-
-test("Start: ein Prompt in produktion.json, der get_consult in keinem Abschnitt nennt, beendet den Dienst und nennt die Datei", async () => {
-  await startBricht(
-    umgebungMitPrompt("Ein Auftrag ohne Rueckfrage-Abschnitt.", "produktion.json"),
-    /produktion\.json: der Prompt nennt get_consult in keinem Abschnitt/,
   );
 });
 

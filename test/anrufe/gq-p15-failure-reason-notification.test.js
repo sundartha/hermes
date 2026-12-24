@@ -109,9 +109,9 @@ function makeHarness(notifyCapture) {
   const store = {
     withStoreLock: (fn) => fn(),
     releaseOutboundReserve: async () => {},
-    save: () => {},
     addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
     markBilled: () => {},
+    purgeTranscript: async () => {},
   };
   const metering = { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} };
   return makeCallFinish({

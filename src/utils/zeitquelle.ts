@@ -21,36 +21,31 @@ export function schlafe(ms: number): Promise<void> {
 interface WarteWecker {
   faelligMs: number;
   rueckruf: () => void;
-  nummer: number;
 }
 
 const HOECHSTE_VERZOEGERUNG_MS = 2_147_483_647;
-const warteliste = new Map<NodeJS.Timeout, WarteWecker>();
-let weckerNummer = 0;
-
-function nichtsTun(): void {
-  return undefined;
-}
+const warteliste = new Map<NodeJS.Timeout | undefined, WarteWecker>();
 
 export function stelleWecker(rueckruf: () => void, ms: number): NodeJS.Timeout {
   if (angehalten === null || !(ms > 0)) return setTimeout(rueckruf, ms);
-  const platzhalter = setTimeout(nichtsTun, HOECHSTE_VERZOEGERUNG_MS);
-  warteliste.set(platzhalter, { faelligMs: angehalten + ms, rueckruf, nummer: weckerNummer++ });
+  const platzhalter = setTimeout(() => undefined, HOECHSTE_VERZOEGERUNG_MS);
+  warteliste.set(platzhalter, { faelligMs: angehalten + ms, rueckruf });
   return platzhalter;
+}
+
+export function stelleEchtenWecker(rueckruf: () => void, ms: number): NodeJS.Timeout {
+  return setTimeout(rueckruf, ms);
 }
 
 export function loescheWecker(wecker: NodeJS.Timeout | undefined): void {
   clearTimeout(wecker);
-  if (wecker) warteliste.delete(wecker);
+  warteliste.delete(wecker);
 }
 
 function loeseFaelligeWeckerAus(): void {
   const faellig = [...warteliste.entries()]
     .filter(([, wecker]) => wecker.faelligMs <= jetztMs())
-    .sort(
-      ([, erster], [, zweiter]) =>
-        erster.faelligMs - zweiter.faelligMs || erster.nummer - zweiter.nummer,
-    );
+    .sort(([, erster], [, zweiter]) => erster.faelligMs - zweiter.faelligMs);
   for (const [platzhalter] of faellig) loescheWecker(platzhalter);
   for (const [, wecker] of faellig) wecker.rueckruf();
 }
@@ -65,7 +60,7 @@ export function loescheTakt(takt: NodeJS.Timeout | undefined): void {
 
 export function steuereTestUhr(auftrag: TestUhrAuftrag): void {
   angehalten = auftrag.art === "anhalten" ? jetztMs() : jetztMs() + auftrag.ms;
-  if (auftrag.art === "vorstellen") loeseFaelligeWeckerAus();
+  loeseFaelligeWeckerAus();
 }
 
 export function fristSignal(ms: number): AbortSignal {

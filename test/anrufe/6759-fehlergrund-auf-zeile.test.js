@@ -182,10 +182,12 @@ function halteGrundSchreiben(t) {
     oeffnen = offen;
   });
   const gehalten = [];
+  const quelle = new EventEmitter();
   t.mock.method(pg.Pool.prototype, "connect", async () => ({
     query: async (text, params) => {
       if (String(text).includes("SET failure_reason")) {
         gehalten.push(params);
+        quelle.emit("aenderung", "gehalten");
         await tor;
       }
       if (params !== undefined) return db.query(text, params);
@@ -194,7 +196,7 @@ function halteGrundSchreiben(t) {
     release() {},
   }));
   t.after(() => oeffnen());
-  return { gehalten };
+  return { gehalten, quelle };
 }
 
 function fehlerzeilen(t) {
@@ -221,7 +223,7 @@ async function betreiberBereit() {
   await laufendesHermes().betreiberDarfAnrufen();
 }
 
-test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet und mit freier Reserve", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab, endet der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await betreiberBereit();
   await sperreGrund(t);
   const { zeilen } = fehlerzeilen(t);
@@ -233,7 +235,6 @@ test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab,
   });
   assert.equal(ende.status, "failed");
   assert.equal(ende.failure_reason, "not-placed:start-403");
-  assert.deepEqual(await serverZeile("SELECT call_id FROM budget_reservierung WHERE call_id = $1", [ende.id]), []);
   assert.ok(zeilen.includes(`${GRUND_LOG}${ende.id}: grund gesperrt`), zeilen.join("\n"));
 });
 
@@ -272,11 +273,12 @@ test("6759 K10: lehnt die Datenbank den Grund ab, antwortet der Fehlersatz mit 2
   await warteBis(t, { quellen: [quelle] }, () => zeilen.includes(`${GRUND_LOG}${eingang.callId}: grund gesperrt`));
 });
 
-test("6759 K10: ist das Schreiben des Grunds noch offen, antwortet der Fehlersatz trotzdem mit 200 und demselben XML", async (t) => {
+test("6759 K10: ist das Schreiben des Grunds noch offen, antwortet der Fehlersatz trotzdem mit 200 und demselben XML", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ueblich = (await rueckfall(await wartenderEingang("v3:6759-vergleich"))).xml;
   const eingang = await wartenderEingang("v3:6759-offen");
   const sperre = halteGrundSchreiben(t);
   assert.deepEqual(await rueckfall(eingang), { status: HTTP_OK, xml: ueblich });
+  await warteBis(t, { quellen: [sperre.quelle] }, () => sperre.gehalten.length > 0);
   assert.equal(sperre.gehalten.length, 1);
 });
 

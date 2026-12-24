@@ -1,0 +1,28 @@
+export function auftraegeBedienen(auftraege, umfeld) {
+  process.on("message", ({ id, art, ...auftrag }) => {
+    auftraege[art](umfeld, auftrag).then(
+      (ergebnis) => process.send({ id, ergebnis }),
+      (fehler) => process.send({ id, fehler: fehler.message }),
+    );
+  });
+}
+
+async function uhrSteuern(...schritte) {
+  const { jetztMs, steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+  for (const schritt of schritte) steuereTestUhr(schritt(jetztMs()));
+}
+
+const anhalten = () => ({ art: "anhalten" });
+
+export const uhrAuftraege = ({ vorDemSprung = async () => {} } = {}) =>
+  Object.freeze({
+    uhrAnhalten: () => uhrSteuern(anhalten),
+    async uhrVorstellen(_umfeld, { ms }) {
+      await vorDemSprung();
+      await uhrSteuern(() => ({ art: "vorstellen", ms }));
+    },
+    async uhrStellen(_umfeld, { zeitpunkt }) {
+      await vorDemSprung();
+      await uhrSteuern(anhalten, (jetzt) => ({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetzt }));
+    },
+  });

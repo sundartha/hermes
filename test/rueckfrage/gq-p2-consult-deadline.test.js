@@ -20,7 +20,7 @@ const textOnly = (text) => message([{ type: "text", text }], "end_turn");
 let server;
 let queue = [];
 let bodies = [];
-let db, store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
+let db, store, defaults, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
 
 async function vorbereiten() {
   server = http.createServer((req, res) => {
@@ -43,7 +43,6 @@ async function vorbereiten() {
   ({ speicher: store, db } = await oeffneFassadeAufPglite());
   await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
-  claude = await import("../../src/claude.js");
   inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
@@ -82,7 +81,7 @@ function endCall(call) {
   return call;
 }
 
-test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND", async () => {
+test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet in den Fakten des Anrufs", async () => {
   const call = inCallReadyCall();
   const stored = await rueckfrageGestellt(call, new Date(Date.now() - 10_000).toISOString());
   const eventId = stored.consults[0].id;
@@ -92,7 +91,7 @@ test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND
   });
   assert.equal(outcome, defaults.CONSULT_ANSWER.ACCEPTED);
   assert.ok(mergedFacts >= 1);
-  assert.match(await claude.systemPrompt(await store.leseCall(call.id)), /Freitag passt auch/);
+  assert.deepEqual((await store.leseCall(call.id)).context.key_facts, ["Freitag passt auch"]);
 
   const call2 = inCallReadyCall();
   const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
@@ -148,11 +147,6 @@ test("GQ-P2-4: kein Ueberbrueckungstext behauptet eine fehlende Faehigkeit", () 
   for (const lang of SUPPORTED_LANGUAGES) {
     const tc = LOCALES[lang].prompt.turnControl;
     assert.doesNotMatch(
-      tc.consultPending,
-      FALSE_CAPABILITY_DENYLIST,
-      `${lang}: consultPending behauptet eine fehlende Faehigkeit`,
-    );
-    assert.doesNotMatch(
       tc.consultTimeout,
       FALSE_CAPABILITY_DENYLIST,
       `${lang}: consultTimeout behauptet eine fehlende Faehigkeit`,
@@ -176,15 +170,11 @@ test("GQ-P2-5: die Offen-Frist traegt zwei volle Poll-Zyklen", () => {
   assert.ok(!(inCall.CONSULT_WAIT_MS >= config.tenancy.consultOpenMs));
 });
 
-test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Angebot noch Wartezustand", async () => {
+test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es keinen Wartezustand", async () => {
   const call = inCallReadyCall();
-  call.consultPolledAtMs = Date.now();
   const vorher = config.tenancy.inCallConsultEnabled;
   try {
-    config.tenancy.inCallConsultEnabled = false;
-    assert.equal(await inCall.consultAvailableFor(call), false);
     config.tenancy.inCallConsultEnabled = true;
-    assert.equal(await inCall.consultAvailableFor(call), true);
     await rueckfrageGestellt(call);
     assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
     config.tenancy.inCallConsultEnabled = false;
@@ -193,20 +183,4 @@ test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Ang
     config.tenancy.inCallConsultEnabled = vorher;
     endCall(call);
   }
-});
-
-test("GQ-P2-8: ein Client, der nie gefragt hat, gilt nicht als pollend", () => {
-  const call = inCallReadyCall();
-  assert.equal(inCall.consultClientIsPolling(call), false);
-  call.consultPolledAtMs = Date.now();
-  assert.equal(inCall.consultClientIsPolling(call), true);
-  endCall(call);
-});
-
-test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angeboten", async () => {
-  const call = inCallReadyCall();
-  call.consultPolledAtMs = Date.now();
-  assert.equal(await inCall.consultAvailableFor(call), true);
-  call.status = "completed";
-  assert.equal(await inCall.consultAvailableFor(call), false);
 });

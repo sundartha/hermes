@@ -1,9 +1,8 @@
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
 import { ELEVENLABS_INIT_PATH } from "./begriffe/anrufe.ts";
-import { ANRUFE_LAUFEND_PATH } from "./routes/intern-anrufe-laufend.js";
-import { ANRUFPAUSE_PATH } from "./routes/intern-anrufpause.js";
-import { STATUS_PATH } from "./routes/intern-status.js";
-import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
+import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH, STATUS_PATH } from "./begriffe/betriebswege.ts";
+import { COOKIE_CONSENT_PATH } from "./kundenkonto/cookie-consent-log.js";
+import { WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "./begriffe/abrechnung.ts";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
   "webAuthGateMiddleware",
@@ -30,6 +29,22 @@ const ALIAS_REASON =
   "Eingabe. Die Sicherung liegt am ZIEL, nicht hier.";
 
 export const PUBLIC_ROUTES = Object.freeze([
+  {
+    method: "POST",
+    path: WIDERRUF_PATH,
+    reason:
+      "Widerrufsfunktion nach § 356a BGB, muss ohne Anmeldung erreichbar sein. Speichert nur die Erklaerung " +
+      "und verschickt Mails. Beendet kein Abo und erstattet nichts. Die Antwort verraet nie, ob es zu " +
+      "einer E-Mail-Adresse ein Konto gibt. Drossel je IP und Obergrenze je Adresse und Tag.",
+  },
+  {
+    method: "POST",
+    path: WIDERRUF_RUECKGAENGIG_PATH,
+    reason:
+      "Rueckgaengigmachen aus der Eingangsbestaetigung, ohne Anmeldung: Ausweis ist der nicht erratbare " +
+      "Schluessel aus der Mail, gueltig fuer genau einen Widerruf. Wer ihn hat, erfaehrt hoechstens, dass " +
+      "das Abo beendet ist. Beendet kein Abo und erstattet nichts. Drossel je IP, gemeinsam mit dem Widerruf.",
+  },
   {
     method: "GET",
     path: "/healthz",
@@ -120,9 +135,9 @@ export const PUBLIC_ROUTES = Object.freeze([
       "laufenden Anruf UND an dessen Mandanten (SEC-P4: der Anrufstart gibt dem Agenten " +
       "einen aus dem Mandanten abgeleiteten Wert mit, den die Werkzeug-Definition " +
       "zurueckschickt; ein Aufruf fuer Mandant A passt an keinem Anruf von Mandant B), " +
-      "danach das Recherche-Gate (LOOKUP_ENABLED + EXA_API_KEY + per-Tenant allowLookup + " +
-      "Richtung outbound, research/registry.ts), die pro-Tenant-Kostendecke und der " +
-      "Deckel LOOKUP_MAX_PER_CALL. Jede dieser drei Ablehnungen antwortet mit demselben " +
+      "danach das Recherche-Gate (EXA_API_KEY + " +
+      "Status aktiv, elevenlabs/research/registry.ts); nur die Gespraechsdauer begrenzt die Zahl der Suchen. " +
+      "Jede dieser Ablehnungen antwortet mit demselben " +
       "Grund (404), nur das Log unterscheidet sie. Egress-Filter sanitizeLookupQuery vor " +
       "jedem Versand.",
   },
@@ -191,24 +206,6 @@ export const PUBLIC_ROUTES = Object.freeze([
       "HANDLER-INTERNE AUTH (Runbook-Fall 1): Einmal-Token mit TTL, im Handler per takeOnce " +
       "verbraucht. Liegt bewusst VOR der Signatur-Middleware, weil der Provider das Audio " +
       "ohne Signatur abholt.",
-  },
-  {
-    method: "GET",
-    path: "/newsletter/confirm",
-    reason:
-      "HANDLER-INTERNE AUTH (F2-Newsletter-Recipients): der Empfaenger hat kein Dashboard/keine " +
-      "Session - Sicherung ist der kryptografisch unratbare Bestaetigungs-Token (32 Byte, nur " +
-      "als SHA256-Hash gespeichert, 48h Ablauf, Einmalverwendung), timing-sicher verglichen " +
-      "(safeEqual, state-ops.js confirmNewsletterRecipientByToken). Idempotenter GET ohne " +
-      "Zustandsaenderung am Aufrufer, kein CSRF-Risiko.",
-  },
-  {
-    method: "GET",
-    path: "/newsletter/unsubscribe",
-    reason:
-      "HANDLER-INTERNE AUTH (F2-Newsletter-Recipients): Muster /newsletter/confirm oben, " +
-      "permanenter Abmelde-Token (kein Ablauf, das Opt-out muss jederzeit moeglich sein), " +
-      "timing-sicher verglichen (safeEqual, state-ops.js unsubscribeNewsletterRecipientByToken).",
   },
   {
     method: "POST",

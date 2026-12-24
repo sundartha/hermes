@@ -1,107 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
-const OWNER = "Jonas Beispiel";
-const T_WARM = "warm";
-const T_FORMELL = "formell";
-
-const WARM = {
-  de: "Triff einen warmen, persönlichen Ton und duze den Anrufer.",
-  fr: "Adopte un ton chaleureux et personnel et tutoie ton interlocuteur.",
-  en: "Use a warm, personal tone and address the other person informally.",
-};
-const FORMELL = {
-  de: "Triff einen formellen, sachlichen Ton und sieze den Anrufer.",
-  fr: "Adopte un ton formel et neutre et vouvoie ton interlocuteur.",
-  en: "Use a formal, neutral tone and address the other person politely.",
-};
-const NEUTRAL = "Sieze fremde Anrufer.";
-const NEUTRAL_FOR = {
-  de: NEUTRAL,
-  fr: "Vouvoie les interlocuteurs que tu ne connais pas.",
-  en: "Address unfamiliar callers politely.",
-};
-
-const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
-
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufPglite();
 await saeeBestand(
   db,
   seedState({
     calls: [],
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER },
-      { id: T_WARM, status: "active", ownerName: OWNER },
-      { id: T_FORMELL, status: "active", ownerName: OWNER },
-    ],
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
   }),
 );
-await speicher.zustandNachladen();
 const store = await import("../../src/store.js");
-const { systemPrompt, disclosureSentence } = await import("../../src/claude.js");
 const { defaultSettings } = store;
-await store.updateSettings(T_WARM, { agentStyle: "warm-persoenlich" });
-await store.updateSettings(T_FORMELL, { agentStyle: "formell-professionell" });
 
 test("PS1 defaultSettings().agentStyle === null", () => {
   assert.equal(defaultSettings().agentStyle, null);
 });
-
-test("PS2 agentStyle=null: Siez-Zeile byte-identisch im fixen Kontext, kein Stilsatz", async () => {
-  const p = await systemPrompt(call({ direction: "outbound", language: "de" }));
-  assert.ok(
-    p.includes(`- ${NEUTRAL} Freundlich, konkret, ohne Floskelketten.`),
-    "Bestands-Siez-Zeile unveraendert, direkt gefolgt von der fixen Kontext-Klausel",
-  );
-  assert.ok(!p.includes("duze") && !p.includes("tutoie"), "kein Stilsatz bei null");
-});
-
-const SPEECH_SECTION_INDEX = 2;
-for (const lang of ["de", "fr", "en"]) {
-  test(`PS3 ${lang}: warm/formell ersetzen die Anrede-Klausel, fixe Zeilen bleiben unveraendert`, async () => {
-    const neutralSections = (await systemPrompt(
-      call({ direction: "inbound", language: lang }),
-    )).split("\n\n");
-    const neutralSpeech = neutralSections[SPEECH_SECTION_INDEX];
-    const lastIdx = neutralSections.length - 1;
-
-    const warmPrompt = await systemPrompt(call({ tenantId: T_WARM, direction: "inbound", language: lang }));
-    const formellPrompt = await systemPrompt(
-      call({ tenantId: T_FORMELL, direction: "inbound", language: lang }),
-    );
-    const warmSections = warmPrompt.split("\n\n");
-    const formellSections = formellPrompt.split("\n\n");
-
-    assert.ok(warmSections[SPEECH_SECTION_INDEX].includes(WARM[lang]), `warm-Klausel eingewoben (${lang})`);
-    assert.ok(
-      formellSections[SPEECH_SECTION_INDEX].includes(FORMELL[lang]),
-      `formell-Klausel eingewoben (${lang})`,
-    );
-
-    const stripClause = (text, clause) => text.split(clause).join("<STYLE>");
-    assert.equal(
-      stripClause(warmSections[SPEECH_SECTION_INDEX], WARM[lang]),
-      stripClause(neutralSpeech, NEUTRAL_FOR[lang]),
-      `fixe Zeilen unveraendert, warm (${lang})`,
-    );
-    assert.equal(
-      stripClause(formellSections[SPEECH_SECTION_INDEX], FORMELL[lang]),
-      stripClause(neutralSpeech, NEUTRAL_FOR[lang]),
-      `fixe Zeilen unveraendert, formell (${lang})`,
-    );
-
-    assert.equal(warmSections[lastIdx], neutralSections[lastIdx], `end_call-Abschluss fix, warm (${lang})`);
-    assert.equal(
-      formellSections[lastIdx],
-      neutralSections[lastIdx],
-      `end_call-Abschluss fix, formell (${lang})`,
-    );
-  });
-}
 
 test("PS4 Freitext/Impersonation wird verworfen (changed ohne agentStyle, Wert bleibt null)", async () => {
   const { settings, changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
@@ -109,17 +26,4 @@ test("PS4 Freitext/Impersonation wird verworfen (changed ohne agentStyle, Wert b
   });
   assert.ok(!changed.includes("agentStyle"), "ungueltiger Wert nicht in changed");
   assert.equal(settings.agentStyle, null, "agentStyle bleibt null (kein Schreiben)");
-  const p = await systemPrompt(call({ direction: "outbound", language: "de" }));
-  assert.ok(!p.includes("DR. X"), "Freitext erreicht den Prompt nicht");
-  assert.ok(p.includes(NEUTRAL), "neutral/Siezen bleibt");
-});
-
-test("PS5 disclosureSentence byte-identisch null vs. gesetzt", async () => {
-  for (const lang of ["de", "fr", "en"]) {
-    assert.equal(
-      await disclosureSentence(call({ tenantId: T_WARM, language: lang })),
-      await disclosureSentence(call({ tenantId: BOOTSTRAP_TENANT_ID, language: lang })),
-      `disclosure ${lang} unabhaengig vom Stil`,
-    );
-  }
 });

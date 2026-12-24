@@ -11,7 +11,7 @@ import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration
 import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, stripeAbo } from "./abo-abgleich-mit-liste.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { installGlobalMiddleware } from "../../src/app.js";
 
@@ -78,6 +78,7 @@ function stripeAntwort(zustand, ziel, optionen) {
   if (methode === "GET" && ziel.pathname === "/v1/subscriptions") {
     return Response.json({ object: "list", data: zustand.abos, has_more: false });
   }
+  if (methode === "GET" && ziel.pathname === "/v1/checkout/sessions") return Response.json({ object: "list", data: [], has_more: false });
   if (methode === "POST" && ziel.pathname === "/v1/checkout/sessions") {
     zustand.checkouts.push(new URLSearchParams(String(optionen.body)));
     return Response.json({ id: "cs_kuendigung_sprache", url: "https://stripe.test/c/cs_kuendigung_sprache" });
@@ -176,6 +177,7 @@ export async function mitHermes(t, lauf) {
     const { store, db, runner } = await makePgTestStore();
     const aenderungen = new EventEmitter();
     const { base, accounts, zeitplaeneAnmelden } = await starte(t, { store, runner, aenderungen });
+    await makeAccounts(runner).upsertOnFirstLogin({ sub: SUB, email: ACCOUNT_EMAIL });
     const cookie = await anmelden(base, accounts);
     await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
     const kopieMitAbo = () =>
@@ -204,8 +206,6 @@ export async function mitHermes(t, lauf) {
       neustart: async () => {
         await store.drainFlushes();
         const neu = makePgStoreMitSperre(runner);
-        const { zustandsFunktionen } = await import("../../src/store.js");
-        Object.assign(neu, zustandsFunktionen(neu));
         await neu.init();
         t.after(() => neu.drainFlushes());
         const neuVerdrahtet = await starte(t, { store: neu, runner, aenderungen });

@@ -21,7 +21,6 @@ const PAUSE_BEI_PLATZVERGABE_SQL = `
   FOR EACH ROW WHEN (NEW.call_id NOT LIKE 'voll_%' AND NEW.anbieter = 'elevenlabs') EXECUTE FUNCTION pause_bei_platzvergabe()`;
 const ANRUF_SQL = "SELECT status, failure_reason, call_control_id FROM call";
 const PLATZ_ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
-const RESERVE_SQL = "SELECT count(*)::int AS anzahl FROM budget_reservierung WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT coalesce(sum(cost_eur), 0)::float8 AS eur FROM usage";
 const BUDGET_UMGEBUNG = { MAX_BUDGET_EUR: "10", VOICE_TARIFF_DOMESTIC_CENTS: "20", ALLOWED_COUNTRY_CODES: "*" };
 
@@ -48,7 +47,6 @@ test("K5b-3a: wird die Anrufpause genau zwischen Platzvergabe und Wahl aktiv, en
     assert.equal(ende.call_control_id, null);
     assert.equal(starts().length, 0);
     await warteBis(t, async () => (await sql(PLATZ_ANZAHL_SQL, [callId])).rows[0].anzahl === 0);
-    await warteBis(t, async () => (await sql(RESERVE_SQL, [callId])).rows[0].anzahl === 0);
     assert.equal((await sql(KOSTEN_SQL)).rows[0].eur, 0);
   });
 });

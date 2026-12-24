@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, musterVon, weg } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
 const CONVAI_VORSATZ = "/v1/convai/";
@@ -16,6 +16,8 @@ const STANDARD_GESPRAECH_MS = 50_000;
 const MS_JE_SEKUNDE = 1000;
 const STREUUNG_UNTEN = 0.5;
 const STREUUNG_SPANNE = 1;
+const DAUER_PFAD = "/ersatz/gespraechsdauer";
+const GEMELDET_HOECHSTENS_MS = 7_200_000;
 const ZEILEN = Object.freeze([
   { role: "agent", message: "Guten Tag, hier spricht eine KI im Auftrag. Passt Donnerstag?", time_in_call_secs: 0 },
   { role: "user", message: "Ja, Donnerstag passt.", time_in_call_secs: 1 },
@@ -60,10 +62,40 @@ function lesbar(gespraech, { kennung, agentId, mitVariablen }) {
   return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata, ...variablenSicht(gespraech, mitVariablen) };
 }
 
+function erzeugeDauern(standardMs) {
+  const gemeldet = new Map();
+  const gilt = (eintrag) => eintrag !== undefined && Date.now() < eintrag.bis;
+  const raeume = () => {
+    for (const [nummer, eintrag] of gemeldet) if (!gilt(eintrag)) gemeldet.delete(nummer);
+  };
+  return {
+    merke(nummer, dauerMs) {
+      if (!gemeldet.has(nummer) && gemeldet.size >= HOECHSTENS_EINTRAEGE) raeume();
+      if (!gemeldet.has(nummer) && gemeldet.size >= HOECHSTENS_EINTRAEGE) return false;
+      gemeldet.set(nummer, { dauerMs, bis: Date.now() + BEHALTEN_MS });
+      return true;
+    },
+    verbrauche(nummer) {
+      const eintrag = gemeldet.get(nummer);
+      gemeldet.delete(nummer);
+      return gilt(eintrag) ? eintrag.dauerMs : Math.round(standardMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE));
+    },
+  };
+}
+
+function meldeDauer(dauern, roh, antwort) {
+  const { nummer, dauerMs } = jsonVon(roh);
+  const gueltig = typeof nummer === "string" && nummer !== "" && Number.isInteger(dauerMs) && dauerMs >= 1 && dauerMs <= GEMELDET_HOECHSTENS_MS;
+  if (!gueltig) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler: "nummer oder dauerMs ungueltig" });
+  if (!dauern.merke(nummer, dauerMs)) return antworteJson(antwort, HTTP_ZU_VIELE, { fehler: "Ersatz: zu viele Gespraechsdauern" });
+  return antworteJson(antwort, HTTP_OK, {});
+}
+
 export function erzeugeElevenlabs(umgebung) {
   const gespraeche = new Map();
   const agentId = umgebung.ELEVENLABS_AGENT_ID || STANDARD_AGENT;
   const dauerMs = Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS);
+  const dauern = erzeugeDauern(dauerMs);
   const starteGespraech = (kennung) => {
     if (gespraeche.get(kennung)?.status === "done") return;
     gespraeche.set(kennung, { status: "in-progress", beginn: Date.now() });
@@ -125,7 +157,7 @@ export function erzeugeElevenlabs(umgebung) {
   return {
     name: "elevenlabs",
     dauerMs,
-    dauerFuerGespraech: () => Math.round(dauerMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE)),
+    dauerFuerGespraech: dauern.verbrauche,
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { detail: { status: "ersatz_fehler", message: "Ersatz: erfundener Fehler" } }),
     starteGespraech,
     warteAufLesung,
@@ -133,10 +165,14 @@ export function erzeugeElevenlabs(umgebung) {
     beende,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
-    zugang: (methode, pfad) => (methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null),
-    wege: [weg("POST", TTS_VORLAGE), weg("GET", KONVERSATION_VORLAGE), weg("DELETE", KONVERSATION_VORLAGE), weg("GET", KONVERSATIONEN_PFAD), ...convai.wege],
+    zugang: (methode, pfad) => {
+      if (pfad === DAUER_PFAD) return "bearer";
+      return methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null;
+    },
+    wege: [weg("POST", DAUER_PFAD), weg("POST", TTS_VORLAGE), weg("GET", KONVERSATION_VORLAGE), weg("DELETE", KONVERSATION_VORLAGE), weg("GET", KONVERSATIONEN_PFAD), ...convai.wege],
     behandle(aufruf) {
       const { methode, pfad, abfrage, antwort } = aufruf;
+      if (pfad === DAUER_PFAD) return meldeDauer(dauern, aufruf.roh, antwort);
       if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort);
       if (pfad === KONVERSATIONEN_PFAD) return liste(abfrage, antwort);
       if (!gespraechsPfad(methode, pfad)) return convai.behandle(aufruf);

@@ -3,15 +3,15 @@ import { test } from "node:test";
 
 import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
-const TAGFAEHIGE_MODELLE = ["eleven_v3", "eleven_v3_conversational"];
 const KLAMMER = /[[\]]/;
 
 for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: ohne tagfähiges Modell ist der Ausdrucksmodus aus und kein Soft-Timeout-Text trägt eine Klammer`, () => {
+  test(`${datei}: der Ausdrucksmodus ist an`, () => {
+    assert.equal(agentKonfig(datei).tts.expressive_mode, true);
+  });
+
+  test(`${datei}: keine vorgeschlagenen Audio-Tags und kein Soft-Timeout-Text trägt eine Klammer`, () => {
     const { tts, turn } = agentKonfig(datei);
-    if (!TAGFAEHIGE_MODELLE.includes(tts.model_id)) {
-      assert.equal(tts.expressive_mode, false);
-    }
     assert.deepEqual(tts.suggested_audio_tags, []);
     const weich = turn.soft_timeout_config;
     const texte = [

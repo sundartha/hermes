@@ -21,9 +21,8 @@ const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id,
 let makeCallRoutes;
 
 schalteNebenkanaeleAb();
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({}));
-await speicher.zustandNachladen();
 
 before(async () => {
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
@@ -33,7 +32,7 @@ async function baueStore(protokoll) {
   const { store: echt, db: datenbank } = await makePgTestStore();
   await legeMandantAn(echt, TENANT);
   const nummer = (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" });
-  const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false };
+  const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false };
   const basis = {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
@@ -62,7 +61,6 @@ async function baueStore(protokoll) {
     anrufpauseGelesen: async () => false,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: () => {},
-    save: () => {},
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
 }
@@ -104,7 +102,6 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEI
         perTargetWindowMs: 3600000,
         perTargetCallCap: 100,
         multiTenant: false,
-        diagnosticRetentionDays: 0,
         ownerSelfCallEnabled: false,
         ownerSelfCallTenantIds: [],
         ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),

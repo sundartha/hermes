@@ -13,9 +13,8 @@ import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import { zustandsFunktionen } from "../../src/store.js";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/kundenkonto/web-auth.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
 const ZEITGRENZE_MS = 20_000;
@@ -53,7 +52,6 @@ let laufendeNummer = 0;
 
 async function oeffneSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }

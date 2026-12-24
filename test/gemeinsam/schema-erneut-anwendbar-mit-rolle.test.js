@@ -38,10 +38,10 @@ test("Testhilfe-Rolle: Hermes startet mit vorhandener Rolle, das Schema ist erne
   const vorhanden = await client.query("SELECT rolname FROM pg_roles WHERE rolname = $1", [ROLLE]);
   assert.deepEqual(vorhanden.rows, [{ rolname: ROLLE }], "der Lauf-Client erreicht dieselbe Testdatenbank und sieht die Rolle");
 
-  const rechte = await client.query(`SELECT has_database_privilege('kv2_app', current_database(), 'CREATE') AS datenbank_anlegen,
+  const rechte = await client.query(`SELECT has_database_privilege($2, current_database(), 'CREATE') AS datenbank_anlegen,
       (SELECT m.admin_option FROM pg_auth_members m
          JOIN pg_roles r ON r.oid = m.roleid AND r.rolname = $1
-         JOIN pg_roles g ON g.oid = m.member AND g.rolname = 'kv2_app') AS rollen_admin`, [ROLLE]);
+         JOIN pg_roles g ON g.oid = m.member AND g.rolname = $2) AS rollen_admin`, [ROLLE, hermes.appRolle]);
   assert.deepEqual(rechte.rows, [{ datenbank_anlegen: true, rollen_admin: true }], "die App-Rolle darf in der Datenbank anlegen und verwaltet die Rolle");
 
   await hermes.db.exec(`DROP TRIGGER ${TRIGGER} ON number`);

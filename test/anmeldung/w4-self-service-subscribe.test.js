@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import request from ".././gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { makePgTestStore } from ".././pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -112,14 +112,14 @@ test("(a) Happy: Rueckkehr von der Bezahlseite mit Abo bei Stripe -> Abo persist
     const res = await bezahltUndZurueck(s, "starter");
     assert.equal(res.status, 302);
     assert.equal(res.location, "/app?sub=ok");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripeSubscriptionId, "sub_new");
-    assert.equal(t.stripePlanSlug, "starter");
+    const gelesen = await s.store.aboGelesen(TENANT_B);
+    assert.equal(gelesen.abo.subscriptionId, "sub_new");
+    assert.equal(gelesen.abo.planSlug, "starter");
     assert.equal((await s.store.tenantSubscription(TENANT_B)).zustand, "aktiv", "die Kopie kommt aus dem Abgleich bei Stripe");
     const acct = await s.accounts.resolve(SUB_B);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal((await s.store.tenantSubscription(TENANT_B)).currentPeriodEnd, 1893456000);
-    assert.equal(t.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal(gelesen.felder.kycLevel, "card", "KYC auf CARD gehoben");
     assert.deepEqual(s.provisionSpy, [TENANT_B], "Provisioning genau 1x mit dem eigenen Tenant");
   } finally {
     await s.close();
@@ -145,6 +145,8 @@ function throwingBilling() {
   };
   return {
     createCustomer: boom("createCustomer"),
+    listOpenCheckoutSessions: boom("listOpenCheckoutSessions"),
+    expireCheckoutSession: boom("expireCheckoutSession"),
     createSubscriptionCheckoutSession: boom("createSubscriptionCheckoutSession"),
     listCustomerSubscriptions: boom("listCustomerSubscriptions"),
   };

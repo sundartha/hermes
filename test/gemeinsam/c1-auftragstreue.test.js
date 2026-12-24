@@ -6,6 +6,15 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
 const CALL_ID = "call_c1";
+const ANRUF = {
+  ziel: "call_c1_ziel",
+  prompt: "call_c1_prompt",
+  de: "call_c1_de",
+  en: "call_c1_en",
+  fr: "call_c1_fr",
+  schritte: "call_c1_schritte",
+  ohneSchritte: "call_c1_ohne_schritte",
+};
 
 const GOAL = "Paket-Lieferung auf Freitag verschieben";
 const TRANSCRIPT = [
@@ -32,7 +41,7 @@ function anthropicMessage() {
 
 let server;
 let lastRequest = null;
-let systemPrompt, summarizeCall, store, LOCALES;
+let summarizeCall, store, LOCALES;
 
 async function umgebungAufbauen() {
   server = http.createServer((req, res) => {
@@ -55,13 +64,14 @@ async function umgebungAufbauen() {
     db,
     seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls: [seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT })],
+      calls: [CALL_ID, ...Object.values(ANRUF)].map((id) =>
+        seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      ),
     }),
   );
-  await speicher.zustandNachladen();
   await speicher.leseCall(CALL_ID);
   store = speicher;
-  ({ systemPrompt, summarizeCall } = await import("../../src/claude.js"));
+  ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
   ({ LOCALES } = await import("../../src/i18n/locales.ts"));
 }
 await umgebungAufbauen();
@@ -70,36 +80,14 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test("systemPrompt outbound de fuehrt Auftrag-zuerst + hoeflichen Abschluss", async () => {
-  const prompt = await systemPrompt(await store.leseCall(CALL_ID));
-  assert.ok(prompt.includes("Erledige zuerst den AUFTRAG"), "Auftrag-zuerst fehlt");
-  assert.ok(prompt.includes("schließe höflich ab"), "hoeflicher Abschluss fehlt");
-  assert.ok(
-    prompt.includes("Lass den Anruf nie an einem Nebenthema hängen, das du selbst eröffnet hast."),
-    "Nebenthema-Fuehrung fehlt",
-  );
-});
-
-test("systemPrompt outbound de lockert den Scope-Guard, behaelt aber die Wait-Sicherung", async () => {
-  const prompt = await systemPrompt(await store.leseCall(CALL_ID));
-  assert.ok(
-    !prompt.includes("Sage nichts zu, was ausserhalb deines Auftrags liegt"),
-    "harter Scope-Guard darf nicht mehr im Prompt stehen",
-  );
-  assert.ok(
-    prompt.includes("Warte nach deinem Anliegen IMMER auf die Antwort des Angerufenen"),
-    "Wait-for-answer-Sicherung muss erhalten bleiben",
-  );
-});
-
 test("summarizeCall mappt objective_achieved trotz abgebrochenem Folge-Subdialog auf true", async () => {
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(ANRUF.ziel);
   await summarizeCall(call);
-  assert.equal((await store.leseCall(CALL_ID)).objectiveAchieved, true);
+  assert.equal((await store.leseCall(ANRUF.ziel)).objectiveAchieved, true);
 });
 
 test("summarizeCall sendet den auftrags-gebundenen Summary-Prompt ans Modell", async () => {
-  await summarizeCall(await store.leseCall(CALL_ID));
+  await summarizeCall(await store.leseCall(ANRUF.prompt));
   assert.ok(lastRequest.system.includes("AUSSCHLIESSLICH"), "Auftrags-Bindung fehlt im Prompt");
   assert.ok(lastRequest.system.includes("IRRELEVANT"), "Nebenthema-Regel fehlt im Prompt");
 });
@@ -150,13 +138,9 @@ const NAECHSTE_SCHRITTE_PHRASEN = {
 
 for (const lang of ["de", "en", "fr"]) {
   test(`summarizeCall (${lang}) verlangt next_steps nur mit Beleg und ohne Kalendereintrag`, async () => {
-    const call = await store.leseCall(CALL_ID);
+    const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
-    try {
-      await summarizeCall(call);
-    } finally {
-      call.language = "de";
-    }
+    await summarizeCall(call);
     for (const phrase of NAECHSTE_SCHRITTE_PHRASEN[lang]) {
       assert.ok(lastRequest.system.includes(phrase), `${lang}: "${phrase}" fehlt im Prompt`);
     }
@@ -173,23 +157,23 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
     at: "2026-11-20T10:00",
   };
   Object.assign(MOCK_DECISION, { outcome: "Termin am 20.11. 10:00.", next_steps: [schritt] });
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(ANRUF.schritte);
   try {
     await summarizeCall(call);
   } finally {
     delete MOCK_DECISION.outcome;
     delete MOCK_DECISION.next_steps;
   }
-  assert.deepEqual((await store.leseCall(CALL_ID)).result.nextSteps, [schritt]);
+  assert.deepEqual((await store.leseCall(ANRUF.schritte)).result.nextSteps, [schritt]);
 });
 
 test("summarizeCall ohne next_steps in der Modell-Antwort ergibt eine leere Liste", async () => {
   Object.assign(MOCK_DECISION, { outcome: "Auskunft erhalten." });
-  const call = await store.leseCall(CALL_ID);
+  const call = await store.leseCall(ANRUF.ohneSchritte);
   try {
     await summarizeCall(call);
   } finally {
     delete MOCK_DECISION.outcome;
   }
-  assert.deepEqual((await store.leseCall(CALL_ID)).result.nextSteps, []);
+  assert.deepEqual((await store.leseCall(ANRUF.ohneSchritte)).result.nextSteps, []);
 });

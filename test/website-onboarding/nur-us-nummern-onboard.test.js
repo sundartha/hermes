@@ -16,7 +16,6 @@ const SCHALTER_WERTE = ["", "US"];
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
 
 let betreiberSitzung = null;
 
@@ -29,6 +28,14 @@ function betreiberAnmelden(hermes) {
     return sessionCookie;
   });
   return betreiberSitzung;
+}
+
+function landDerNummer(db, tenantId, numberId) {
+  return db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    const { rows } = await tx.query("SELECT country FROM number WHERE id = $1", [numberId]);
+    return rows.map(({ country }) => country);
+  });
 }
 
 for (const { gesendet, herkunft } of ANMELDUNGEN) {
@@ -55,8 +62,7 @@ for (const { gesendet, herkunft } of ANMELDUNGEN) {
       const koerper = await antwort.json();
       assert.equal(koerper.country, herkunft);
       assert.equal("language" in koerper, false);
-      const nummer = store.load().numbers.find((eintrag) => eintrag.id === koerper.numberId);
-      assert.equal(nummer.country, KAUFLAND);
+      assert.deepEqual(await landDerNummer(hermes.db, tenantId, koerper.numberId), [KAUFLAND]);
     });
   }
 }

@@ -242,6 +242,7 @@ test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> eroeffnung_gesagt ist
 });
 
 const ereignisse = ["call.answered", "call.playback.ended"];
+const EREIGNISSE_IM_AUFBAU = 3;
 
 test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgelegt, Logzeile zustand_fehlt, keine Wiedergabe, keine Bruecke, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
@@ -255,8 +256,8 @@ test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgele
   assert.equal(bruecken(attrappe, callId).length, 0);
   await sende(callId, ereignisse[1], { status: FERTIG });
   await sende(callId, "call.answered", { bein: elVon(callId) });
-  await verarbeitet();
-  assert.deepEqual(aufleger(attrappe, callId), [1, 1]);
+  await srv.warteBis(t, () => srv.stdout.split(`[vorspann] verarbeitet {"callId":"${callId}"`).length - 1 === EREIGNISSE_IM_AUFBAU);
+  assert.deepEqual(aufleger(attrappe, callId), [2, 2], "jede Leitung, die sich nach dem Ende noch meldet, wird aufgelegt");
   assert.equal(bruecken(attrappe, callId).length, 0);
 });
 
@@ -316,7 +317,7 @@ test("3365-K20: Ereignis eines fremden Beins ohne Zustand -> ignoriert", async (
 test("3365-K20: Ereignis ohne bekannten Typ ohne Zustand -> ignoriert", async () => {
   const { attrappe } = umgebung;
   const callId = VERWAISTE.unbekannt.id;
-  await sende(callId, "call.initiated");
+  await sende(callId, "call.cost");
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
   assert.equal((await anrufIn(callId)).status, "active");

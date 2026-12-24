@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from ".././pglite-helfer.js";
 import { applySchema, backfillAccountEmailCase } from "../../src/db/migrate.js";
-import { makeAccounts, makeSessions, newestAccountIfUnanimousEmail } from "../../src/web-auth.js";
+import { makeAccounts, makeSessions, newestAccountIfUnanimousEmail } from "../../src/kundenkonto/web-auth.js";
 
 async function setup() {
   const db = await neuePglite();

@@ -65,10 +65,7 @@ export const HUD_CARD_CSS = `
     justify-content:space-between;margin-top:14px;padding-top:12px;
     border-top:1px solid rgba(var(--color-line-rgb),.12);font-size:11px;color:var(--color-on-night-4)}
 
-  .w{--bg:#15130f;--fg:#f2ece3;--fg2:#b9af9f;--line2:#746b5e;--accent:#c8a673;--hair:rgba(242,236,227,.13);--glass:rgba(21,19,15,.46);--glass2:rgba(242,236,227,.10);--rim:rgba(255,255,255,.26);--rim2:rgba(255,255,255,.07);--shade:rgba(0,0,0,.45);--ga:rgba(200,166,115,.55);--gb:rgba(168,96,88,.42);--gc:rgba(70,92,104,.40);--wingf:none}
-  @media (prefers-color-scheme:light){
-    .w{--bg:#e8e0d4;--fg:#1e1b17;--fg2:#4a433b;--line2:#8c8273;--accent:#76592f;--hair:rgba(30,27,23,.12);--glass:rgba(255,255,255,.44);--glass2:rgba(255,255,255,.5);--rim:rgba(255,255,255,.95);--rim2:rgba(255,255,255,.35);--shade:rgba(74,60,40,.22);--ga:rgba(200,166,115,.6);--gb:rgba(196,140,128,.4);--gc:rgba(255,255,255,.9);--wingf:brightness(.25)}
-  }
+  .w{color-scheme:var(--farbschema,light dark);--bg:light-dark(#e8e0d4,#15130f);--fg:light-dark(#1e1b17,#f2ece3);--fg2:light-dark(#4a433b,#b9af9f);--line2:light-dark(#8c8273,#746b5e);--accent:light-dark(#76592f,#c8a673);--hair:light-dark(rgba(30,27,23,.12),rgba(242,236,227,.13));--glass:light-dark(rgba(255,255,255,.44),rgba(21,19,15,.46));--glass2:light-dark(rgba(255,255,255,.5),rgba(242,236,227,.10));--rim:light-dark(rgba(255,255,255,.95),rgba(255,255,255,.26));--rim2:light-dark(rgba(255,255,255,.35),rgba(255,255,255,.07));--shade:light-dark(rgba(74,60,40,.22),rgba(0,0,0,.45));--ga:light-dark(rgba(200,166,115,.6),rgba(200,166,115,.55));--gb:light-dark(rgba(196,140,128,.4),rgba(168,96,88,.42));--gc:light-dark(rgba(255,255,255,.9),rgba(70,92,104,.40))}
   .w{position:relative;isolation:isolate;overflow:hidden;width:100%;box-sizing:border-box;padding:24px 24px 12px;border-radius:36px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:var(--font-sans)}
   .w>*{position:relative;z-index:1}
   .w h1{margin:0;font-family:var(--font-serif);font-weight:400;font-size:44px;line-height:46px;letter-spacing:-0.01em;text-wrap:balance;overflow-wrap:anywhere}
@@ -85,7 +82,6 @@ export const HUD_CARD_CSS = `
   .lens{background:var(--glass2);-webkit-backdrop-filter:blur(14px) saturate(1.7);backdrop-filter:blur(14px) saturate(1.7);box-shadow:inset 0 1px 0 var(--rim),inset 0 -1px 0 var(--rim2),inset 0 0 0 1px var(--rim2)}
   .marke{display:flex;align-items:center;gap:8px}
   .marke b{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
-  .w .wing-wrap{filter:var(--wingf)}
   .klein .wing-wrap{--wing-size:48px;margin-left:-6px}
   .klein h1{margin-top:20px}
   @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}

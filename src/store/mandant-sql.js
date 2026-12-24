@@ -1,7 +1,5 @@
-import { listenLesen } from "./newsletter-liste-sql.ts";
 import { inTransaktion } from "./kunde-sql.ts";
 import {
-  findTenant,
   tenantSubscription,
   tenantStripe,
   tenantAboZustand,
@@ -22,7 +20,6 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripePlanSlug: "stripe_plan_slug",
   stripeCurrentPeriodEnd: "stripe_current_period_end",
   stripeCurrentPeriodStart: "stripe_current_period_start",
-  stripeNumberSetupFeeExempt: "stripe_number_setup_fee_exempt",
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
   stripeAboZustand: "abo_zustand",
   stripeEndetAm: "stripe_endet_am",
@@ -34,12 +31,9 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   cancellationMailLanguage: "cancellation_mail_language",
 });
 
-const SPERRE_SPALTEN = ["status", ...Object.values(SPALTE_JE_SCHLUESSEL), "stand"].join(", ");
+const SPERRE_SPALTEN = ["status", ...Object.values(SPALTE_JE_SCHLUESSEL)].join(", ");
 const LESEN_SQL = `SELECT ${SPERRE_SPALTEN} FROM tenant WHERE id = $1`;
 const ERSTER_WERT_PLATZHALTER = 2;
-const KEIN_STAND = -1;
-const SCHREIBFEHLER = "[pg] mandant-sperre schreiben fehlgeschlagen:";
-const NICHT_GESCHRIEBEN = "Mandanten-Sperre nicht in die Datenbank geschrieben";
 
 function zeileZuSperre(zeile) {
   return {
@@ -71,8 +65,6 @@ export function aboAusZeile(zeile) {
   return felder;
 }
 
-const jsonWert = (wert) => (Array.isArray(wert) ? JSON.stringify(wert) : wert);
-
 const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   const schluessel = Object.keys(werte);
   const setzen = schluessel.map(
@@ -80,24 +72,18 @@ const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   );
   const { rows } = await client.query(
     `UPDATE tenant SET ${setzen.join(", ")} WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`,
-    [tenantId, ...schluessel.map((key) => jsonWert(werte[key]))],
+    [tenantId, ...schluessel.map((key) => werte[key])],
   );
   if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
   return rows[0];
 };
 
-export const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
-
-async function listeSchreiben(client, tenantId, { sql, werte }) {
-  const { rows } = await client.query(sql, [tenantId, ...werte]);
-  if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
-  return rows[0];
-}
+const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
 
-function macheAboSql({ runner, schreibenMitSpalten }) {
+function macheAboSql({ runner, schreiber }) {
   async function aboLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = Object.fromEntries(
@@ -145,13 +131,13 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
 
   async function direktSchreiben(tenantId, werte) {
     if (Object.keys(werte).length === 0) return null;
-    return runner.withClient((client) =>
-      inTransaktion(client, tenantId, () => schreibenMitSpalten(client, tenantId, werte)),
+    return schreiber.withClient((client) =>
+      inTransaktion(client, tenantId, () => sperreSchreiben(client, tenantId, werte)),
     );
   }
 
   async function stripeKundeSetzenFallsLeer(tenantId, customerId) {
-    return runner.withClient((client) =>
+    return schreiber.withClient((client) =>
       inTransaktion(client, tenantId, async () => {
         const gesetzt = await client.query(
           `UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1 AND stripe_customer_id IS NULL RETURNING ${SPERRE_SPALTEN}`,
@@ -165,7 +151,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
   }
 
   async function sperreSetzen(tenantId, sql, werte) {
-    return runner.withClient((client) =>
+    return schreiber.withClient((client) =>
       inTransaktion(client, tenantId, async () => {
         const { rows } = await client.query(sql, [tenantId, ...werte]);
         return rows[0] ?? null;
@@ -196,96 +182,15 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
   };
 }
 
-export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpalten,protokoll = console }) {
-  const schreibenMitSpalten = schreiberFuer({ ...SPALTE_JE_SCHLUESSEL, ...stammdatenSpalten });
-  const staende = new Map();
-  const offen = new Map();
-  const letzte = new Map();
-
-  function listenUebernehmen(tenantId, zeile) {
-    const tenant = findTenant(requireState(), tenantId);
-    if (!tenant || offen.has(tenantId)) return;
-    tenant.newsletterRecipients = zeile.newsletter_recipients;
-    tenant.newsletterConfirmMailLog = zeile.newsletter_confirm_mail_log;
-  }
-
-  function uebernehmen(tenantId, zeile) {
-    const tenant = findTenant(requireState(), tenantId);
-    if (!tenant || offen.has(tenantId)) return;
-    const stand = Number(zeile.stand);
-    if (stand <= (staende.get(tenantId) ?? KEIN_STAND)) return;
-    staende.set(tenantId, stand);
-    Object.assign(tenant, zeileZuSperre(zeile));
-  }
-
+export function macheMandantSql({ runner, schreiber = runner }) {
   async function sperreLesen(tenantId) {
-    await letzte.get(tenantId);
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
-    if (zeile) uebernehmen(tenantId, zeile);
     const felder = zeileZuSperre(zeile ?? {});
     return { ...sperreAusZustand({ tenants: [{ id: tenantId, ...felder }] }, tenantId), felder: zeile ? felder : null };
   }
 
-  function zurueckzaehlen(tenantId) {
-    const uebrig = offen.get(tenantId) - 1;
-    if (uebrig > 0) offen.set(tenantId, uebrig);
-    else offen.delete(tenantId);
-  }
-
-  async function ablauf(tenantId, { aktion, uebernahme }) {
-    let zeile;
-    try {
-      zeile = await einreihen(aktion);
-    } catch (err) {
-      protokoll.error(SCHREIBFEHLER, err.message);
-      return false;
-    } finally {
-      zurueckzaehlen(tenantId);
-    }
-    uebernahme(tenantId, zeile);
-    return true;
-  }
-
-  function schreiben(tenantId, schluessel) {
-    const tenant = findTenant(requireState(), tenantId);
-    if (!tenant) return Promise.resolve(true);
-    const werte = Object.fromEntries(schluessel.map((key) => [key, tenant[key] ?? null]));
-    offen.set(tenantId, (offen.get(tenantId) ?? 0) + 1);
-    const vorgang = ablauf(tenantId, {
-      aktion: (client) => schreibenMitSpalten(client, tenantId, werte),
-      uebernahme: uebernehmen,
-    });
-    letzte.set(tenantId, vorgang);
-    return vorgang;
-  }
-
-  function listeAendern(tenantId, aenderung) {
-    offen.set(tenantId, (offen.get(tenantId) ?? 0) + 1);
-    const vorgang = ablauf(tenantId, {
-      aktion: (client) => listeSchreiben(client, tenantId, aenderung),
-      uebernahme: listenUebernehmen,
-    });
-    letzte.set(tenantId, vorgang);
-    return vorgang;
-  }
-
-  async function listenAbgleichen(filter) {
-    await Promise.all([...letzte.values()]);
-    const { sql, werte } = listenLesen(filter);
-    const { rows } = await runner.withClient((client) => client.query(sql, werte));
-    rows.forEach((zeile) => listenUebernehmen(zeile.id, zeile));
-  }
-
-  async function schreibenPflicht(tenantId, schluessel) {
-    if (!(await schreiben(tenantId, schluessel))) throw new Error(NICHT_GESCHRIEBEN);
-  }
-
   return {
-    schreiben,
-    schreibenPflicht,
-    listeAendern,
-    listenAbgleichen,
     sperreLesen,
-    ...macheAboSql({ runner, schreibenMitSpalten }),
+    ...macheAboSql({ runner, schreiber }),
   };
 }

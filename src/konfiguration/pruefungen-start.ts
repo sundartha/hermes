@@ -12,7 +12,6 @@ export type StartKonfiguration = PruefungenKonfiguration & {
   llm: {
     anthropicApiKey: string | undefined;
     llmProvider: string;
-    llmProviderFallback: string | undefined;
     deepseekApiKey: string | undefined;
   };
   server: { webDistDir: string; publicDir: string };
@@ -86,10 +85,8 @@ const REQUIRED_CONFIG = (
 ): Voraussetzung[] => [
   {
     fehlt: () =>
-      (config.llm.llmProvider === llmProvider.DEEPSEEK ||
-        config.llm.llmProviderFallback === llmProvider.DEEPSEEK) &&
-      !config.llm.deepseekApiKey,
-    name: "DEEPSEEK_API_KEY (weil LLM_PROVIDER/LLM_PROVIDER_FALLBACK=deepseek)",
+      config.llm.llmProvider === llmProvider.DEEPSEEK && !config.llm.deepseekApiKey,
+    name: "DEEPSEEK_API_KEY (weil LLM_PROVIDER=deepseek)",
   },
   {
     fehlt: () => !config.server.publicUrl || config.server.publicUrl.includes("CHANGE-ME"),

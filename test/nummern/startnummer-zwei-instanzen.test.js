@@ -3,7 +3,6 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
-import { speicherBereiche } from "../../src/store.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -14,9 +13,7 @@ const KUNDE = "t_start_kunde";
 const ANDERER_KUNDE = "t_start_anderer";
 const E164 = "+15005550006";
 const NUMMER = "num_start_bestand";
-const AUFTRAG = "job_start_bestand";
 const SCHREIBFEHLER = "Testaufbau: gesperrt";
-const FRUEHER = "2026-12-01T08:00:00.123Z";
 const ALLE_ZEILEN = "SELECT * FROM nummern_aller_mandanten() WHERE e164 = $1";
 const MANDANT = "SELECT id, status, kyc_level FROM tenant WHERE id = $1";
 
@@ -86,8 +83,6 @@ async function echteDatenbank(t) {
   await zugang.instanz();
   return { ...zugang, adresse: db.adresse, runner, neuerRunner };
 }
-
-const nummernInKopie = (store) => store.load().numbers.filter(({ e164 }) => e164 === E164);
 
 async function speichernGelingt(store) {
   store.save();
@@ -179,7 +174,6 @@ test("Eine angelegte Startnummer sieht eine schon laufende zweite Instanz beim n
 
   assert.equal((await b.numberRecordByE164(E164))?.tenantId, KUNDE);
   assert.equal(await a.ensureTenant(KUNDE), true);
-  assert.equal(nummernInKopie(a).length, 1, "A fuehrt die Nummer genau einmal");
   const [zeile] = await db.zeilen();
   assert.deepEqual(
     { status: zeile.status, provider: zeile.provider, country: zeile.country },
@@ -225,67 +219,27 @@ test("Scheitert das Schreiben der Startnummer, bleibt weder Kunde noch Nummer zu
   assert.deepEqual((await db.zeilen()).map((zeile) => zeile.tenant_id), [KUNDE]);
 });
 
-test("Hat eine andere Instanz den Kunden geloescht, legt A ihn mit der Startnummer nicht neu an, sondern meldet einen Fehler", async () => {
+test("Hat eine andere Instanz den Kunden geloescht, legt erst die neue Startnummer ihn auf A wieder an, und zwar leer", async () => {
   const db = await datenbank();
   await db.kundeAnlegen(KUNDE);
+  await db.alsMandant(KUNDE, "UPDATE tenant SET kyc_level = 'card' WHERE id = $1", [KUNDE]);
   const a = await db.instanz();
   await db.alsMandant(KUNDE, "DELETE FROM tenant WHERE id = $1", [KUNDE]);
+  await speichernGelingt(a);
+  assert.deepEqual(await db.mandant(KUNDE), [], "das Speichern allein legt ihn nicht wieder an");
 
-  await assert.rejects(a.bootstrapTenant(E164, KUNDE, "telnyx"));
+  await a.bootstrapTenant(E164, KUNDE, "telnyx");
+
+  assert.deepEqual(await db.mandant(KUNDE), [{ id: KUNDE, status: "active", kyc_level: null }]);
+  assert.deepEqual((await db.zeilen()).map((zeile) => zeile.tenant_id), [KUNDE]);
+});
+
+test("Eine Startnummer fuer einen Kunden, den es nicht gibt, wird abgelehnt und legt ihn nicht an", async () => {
+  const db = await datenbank();
+  const a = await db.instanz();
+
+  await assert.rejects(a.seedBootstrapNumber(E164, KUNDE, "telnyx"));
 
   assert.deepEqual(await db.mandant(KUNDE), []);
   assert.deepEqual(await db.zeilen(), []);
 });
-
-for (const { was, liste, kennung, beimLesen, schreiben } of [
-  {
-    was: "Nummern",
-    liste: "numbers",
-    kennung: NUMMER,
-    beimLesen: /\bFROM number\b/,
-    schreiben: (store) =>
-      speicherBereiche(store).nummern.trunkBelegSetzen({ tenantId: KUNDE, numberId: NUMMER, nowIso: FRUEHER, zugangFp: "fp_start" }),
-  },
-  {
-    was: "Auftraege",
-    liste: "provisioningJobs",
-    kennung: AUFTRAG,
-    beimLesen: /\bFROM provisioning_job\b/,
-    schreiben: (store) => speicherBereiche(store).nummernkauf.auftragMarkieren({ tenantId: KUNDE, jobId: AUFTRAG, status: "failed" }),
-  },
-]) {
-  test(`Aendert A eine Zeile eines Kunden, waehrend A dessen ${was} gerade laedt, steht sie danach genau einmal in der Kopie`, async () => {
-    const db = await datenbank();
-    let store = null;
-    let geschrieben = false;
-    const a = await db.instanz({
-      withClient: (arbeit) =>
-        db.runner.withClient((client) =>
-          arbeit({
-            ...client,
-            query: async (text, werte) => {
-              if (store && !geschrieben && beimLesen.test(text)) {
-                geschrieben = true;
-                await schreiben(store);
-              }
-              return client.query(text, werte);
-            },
-          }),
-        ),
-    });
-    await db.kundeAnlegen(KUNDE);
-    await db.nummerAnlegen({ tenantId: KUNDE });
-    await db.alsMandant(
-      KUNDE,
-      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key) VALUES ($1, $2, $3, 'provision_number', 'queued', $1)",
-      [AUFTRAG, KUNDE, NUMMER],
-    );
-    store = a;
-
-    assert.equal(await a.ensureTenant(KUNDE), true);
-
-    assert.equal(geschrieben, true, "die Aenderung faellt in das Laden");
-    const { [liste]: zeilen } = a.load();
-    assert.equal(zeilen.filter(({ id }) => id === kennung).length, 1);
-  });
-}

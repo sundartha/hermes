@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SELF_SERVICE_FREE_FIELDS, SELF_SERVICE_RESTRICT_ONLY_FIELDS } from "../../src/self-service.js";
+import { SELF_SERVICE_FREE_FIELDS, SELF_SERVICE_RESTRICT_ONLY_FIELDS } from "../../src/kundenkonto/self-service.js";
 import {
   SETTINGS_FREE_FIELDS,
   SETTINGS_RESTRICT_ONLY_FIELDS,

@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
@@ -16,20 +15,17 @@ import {
 
 const TENANT = "t_im_gespraech";
 const ZEITGRENZE_MS = 120_000;
-const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const MS_JE_S = 1000;
 const KUNDE_LESEN = /FROM tenant t\s/;
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
-const LOOKUP_PATH = "/webhooks/elevenlabs/lookup";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const TOOL_TOKEN = "im-gespraech-werkzeug-geheimnis";
 const CALL_ID = "call_im_gespraech";
 const GESPRAECH = "conv_im_gespraech";
 const FRAGE = "Darf ich den Termin am Donnerstag zusagen?";
-const SUCHE = "Oeffnungszeiten Werkstatt Musterstrasse";
 const KEIN_ANRUF = { error: "kein_laufender_anruf" };
 
 const RECHTE_ENV = Object.freeze({
@@ -37,8 +33,6 @@ const RECHTE_ENV = Object.freeze({
   CONSULT_ENABLED: "true",
   ASSISTANT_CONTEXT_ENABLED: "true",
   IN_CALL_CONSULT_ENABLED: "true",
-  LOOKUP_ENABLED: "true",
-  EXA_API_KEY: "exa-im-gespraech-schluessel",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   CONSULT_WAIT_MS: "200",
   CONSULT_OPEN_MS: "1500",
@@ -65,35 +59,14 @@ function seed(rechte) {
   });
 }
 
-async function starteSuchdienst() {
-  const anfragen = [];
-  const server = http.createServer((req, res) => {
-    let roh = "";
-    req.on("data", (stueck) => (roh += stueck));
-    req.on("end", () => {
-      anfragen.push(roh);
-      res.writeHead(HTTP_OK, { "content-type": "application/json" });
-      res.end(JSON.stringify({ results: [{ title: "Werkstatt", url: "https://x.invalid", highlights: ["Mo bis Fr 8 bis 18 Uhr"] }] }));
-    });
-  });
-  await new Promise((weiter) => server.listen(0, "127.0.0.1", weiter));
-  return {
-    url: `http://127.0.0.1:${server.address().port}`,
-    anfragen,
-    close: () => new Promise((weiter) => server.close(weiter)),
-  };
-}
-
 async function mitInstanzB(rechte, lauf) {
-  const suchdienst = await starteSuchdienst();
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({ env: { ...RECHTE_ENV, EXA_API_BASE: suchdienst.url }, seed: seed(rechte) });
+    srv = await starteHermesAufPglite({ env: RECHTE_ENV, seed: seed(rechte) });
     await srv.leseSpeicher();
-    return await lauf({ srv, suchdienst });
+    return await lauf({ srv });
   } finally {
     await srv?.stop();
-    await suchdienst.close();
   }
 }
 
@@ -108,7 +81,6 @@ const werkzeug = (srv, pfad, koerper) =>
   });
 
 const rueckfrage = (srv) => werkzeug(srv, CONSULT_PATH, { question: FRAGE });
-const recherche = (srv) => werkzeug(srv, LOOKUP_PATH, { query: SUCHE });
 
 const rueckfragenAmAnruf = async (srv) => {
   const anruf = (await srv.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
@@ -143,32 +115,11 @@ test("schaltet A die Rueckfrage ein, nimmt B die Rueckfrage im laufenden Gesprae
   });
 });
 
-test("schaltet A die Recherche ab, lehnt B die Suche im laufenden Gespraech ab, und der Suchdienst wird nicht gefragt", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitInstanzB({ allowLookup: true }, async ({ srv, suchdienst }) => {
-    await rechteAufA(srv, { allowLookup: false });
-
-    await abgelehnt(await recherche(srv), "die Suche nach dem Abschalten auf A");
-    assert.equal(suchdienst.anfragen.length, 0, "B hat die Suche trotz abgeschaltetem Recht an den Suchdienst geschickt");
-  });
-});
-
-test("schaltet A die Recherche ein, sucht B im laufenden Gespraech", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitInstanzB({ allowLookup: false }, async ({ srv, suchdienst }) => {
-    await rechteAufA(srv, { allowLookup: true });
-
-    const antwort = await recherche(srv);
-    assert.equal(antwort.status, HTTP_OK, `die Suche nach dem Einschalten auf A muss laufen: ${await antwort.clone().text()}`);
-    assert.equal(suchdienst.anfragen.length, 1);
-  });
-});
-
-test("ist der Kunde nicht lesbar, lehnt B Rueckfrage und Suche im laufenden Gespraech ab, obwohl seine Kopie sie erlaubt, und meldet den Lesefehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitInstanzB({ allowConsult: true, allowLookup: true }, async ({ srv, suchdienst }) => {
+test("ist der Kunde nicht lesbar, lehnt B die Rueckfrage im laufenden Gespraech ab, obwohl seine Kopie sie erlaubt, und meldet den Lesefehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzB({ allowConsult: true }, async ({ srv }) => {
     await srv.stoeren.mitFehler(KUNDE_LESEN);
 
     await abgelehnt(await rueckfrage(srv), "die Rueckfrage bei nicht lesbarem Kunden");
-    await abgelehnt(await recherche(srv), "die Suche bei nicht lesbarem Kunden");
-    assert.equal(suchdienst.anfragen.length, 0, "der Suchdienst darf bei nicht lesbarem Kunden nicht gefragt werden");
     await srv.warteBis(t, () => srv.stdout.includes(KUNDE_LESEN_LOG));
 
     await srv.stoeren.aufheben();

@@ -7,7 +7,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -32,6 +32,7 @@ function stripeAttrappe() {
   const fetchAttrappe = async (url, opts = {}) => {
     const pfad = new URL(String(url)).pathname;
     aufrufe.push({ pfad, methode: opts.method });
+    if (pfad === "/v1/checkout/sessions" && (opts.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
     if (pfad === "/v1/checkout/sessions") return Response.json({ id: "cs_nur_bezahlseite", url: "https://checkout.stripe.test/c/x" });
     if (pfad === "/v1/subscriptions") return Response.json({ id: "sub_nur_bezahlseite", status: "active" });
     return Response.json({ id: CUSTOMER });

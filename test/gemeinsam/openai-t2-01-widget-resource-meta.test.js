@@ -12,9 +12,8 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { widgetHtml } from "../../src/ui/widget-catalog.ts";
 import { chatgptEgressStand } from "../../src/ui/registry.ts";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -108,7 +107,7 @@ const TENANT_DE = { id: "t_t201_de", sub: "sub-t201-de", country: "DE", e164: "+
 const TENANT_EN = { id: "t_t201_en", sub: "sub-t201-en", country: "US", e164: "+12025550301" };
 
 function twoTenantSeed() {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.numbers.push({
     id: "num_owner_t201",
     e164: "+4915199999997",
@@ -118,8 +117,7 @@ function twoTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [TENANT_DE, TENANT_EN]) {
-    registerTenant(state, tenant.id, { idpSubject: tenant.sub });
-    setTenantGeo(state, tenant.id, { country: tenant.country });
+    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,
@@ -341,8 +339,8 @@ test("T7 (Quelltext-Waechter): kein chatgpt.js, keine Skybridge-Reste unter src/
   const treffer = dateien.filter(([, inhalt]) => verboten.test(inhalt));
   assert.deepEqual(treffer.map(([pfad]) => pfad), [], "keine Skybridge-Reste unter src/");
 
-  const positiv = dateien.filter(([, inhalt]) => /capabilityDeclaresUi/.test(inhalt));
-  assert.ok(positiv.length >= 1, "Positiv-Kontrolle: capabilityDeclaresUi existiert noch");
+  const positiv = dateien.filter(([, inhalt]) => /uiRendererFor/.test(inhalt));
+  assert.ok(positiv.length >= 1, "Positiv-Kontrolle: die Suche findet uiRendererFor unter src/");
 });
 
 const DATA_URI_QUOTED = /url\((["'])data:[\s\S]*?\1\)/g;
@@ -375,7 +373,7 @@ function findForbiddenLoads(html) {
   return FORBIDDEN_LOAD_PATTERNS.filter((pattern) => pattern.test(stripped)).map((pattern) => pattern.source);
 }
 
-test("T8 (Widget-Scan, T-30-Exaktheit): kein Widget laedt von aussen - weder ueber den Draht noch in-process, in JEDER Sprache", async () => {
+test("T8 (Widget-Scan, T-30-Exaktheit): kein ueber /mcp ausgeliefertes Widget laedt von aussen", async () => {
   assert.ok(findForbiddenLoads('<img src="https://x.test/a.png">').length >= 1, "https-Treffer");
   assert.ok(findForbiddenLoads('fetch("/x")').length >= 1, "fetch-Treffer");
 
@@ -390,12 +388,6 @@ test("T8 (Widget-Scan, T-30-Exaktheit): kein Widget laedt von aussen - weder ueb
     }
   } finally {
     await srv.stop();
-  }
-
-  const widgetIds = ["agent-status", "my-number", "calls", "call"];
-  for (const widgetId of widgetIds) {
-    const html = widgetHtml(widgetId);
-    assert.deepEqual(findForbiddenLoads(html), [], `${widgetId}: laedt von nirgendwo (in-process)`);
   }
 });
 

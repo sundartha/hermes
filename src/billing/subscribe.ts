@@ -30,24 +30,19 @@ export function priceIdForPlan(slug: string, config: Config): string | null {
   return config.billing[key] || null;
 }
 
+export function tarifZuPreis(config: Config): Record<string, string> {
+  const tarife: Record<string, string> = {};
+  for (const slug of PLAN_SLUGS) {
+    const preis = priceIdForPlan(slug, config);
+    if (preis) tarife[slug] = preis;
+  }
+  return tarife;
+}
+
 export type Seitensprache = "de" | "en";
 
 export function seitenSprache(angabe: unknown): Seitensprache {
   return spracheVon(angabe) === "de" ? "de" : "en";
-}
-
-export function checkoutSessionIdempotencyKey({
-  tenant,
-  planSlug,
-  priceId,
-  customerId,
-}: {
-  tenant: string;
-  planSlug: string;
-  priceId: string;
-  customerId: string;
-}): string {
-  return `subcs_${tenant}_${planSlug}_${priceId}_${customerId}`;
 }
 
 export async function hasActiveSubscription(store: SubscriptionReader, tenant: string): Promise<boolean> {

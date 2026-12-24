@@ -29,7 +29,6 @@ function anruferMit(anzahl) {
     basis: "https://hermes-staging-erpv.onrender.com",
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,

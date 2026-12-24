@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
-import { say } from "../../src/telephony/directives.ts";
+import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { recordingStreamFetch } from "./fake-tts-stream.mjs";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { makeDirectiveSynth } = await ladeSprachdienste();
 
 export const PROBE_PLATTFORM_STIMME = "voice123";
 
@@ -35,7 +37,6 @@ export async function runPlayTtsProbe(directives, { ttsStore = PROBE_TTS_STORE, 
     config: playTtsSynthConfig(),
     ttsStore,
     store,
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
   });
   const { urls, fetchImpl } = recordingStreamFetch();
   const originalFetch = globalThis.fetch;

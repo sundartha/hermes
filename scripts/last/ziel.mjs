@@ -1,9 +1,14 @@
 export const STAGING_ADRESSE = "https://hermes-staging-erpv.onrender.com";
+export const STAGING_DIENST = "srv-db1322psrm7s739r1ed0";
 
 const UMGEBUNG_CI = "ci";
 const UMGEBUNG_STAGING = "staging";
 const LOKALE_NAMEN = Object.freeze(["127.0.0.1", "localhost"]);
 const KEIN_PORT = "";
+
+export function abbruch(grund) {
+  throw new Error(`Staging-Lastlauf abgebrochen: ${grund}`);
+}
 
 function zerlege(adresse) {
   if (typeof adresse !== "string" || adresse.length === 0) return undefined;

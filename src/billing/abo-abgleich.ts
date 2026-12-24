@@ -1,14 +1,13 @@
-import { z } from "zod";
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
-import { bindPaymentMethodOnTenant } from "./card-setup.ts";
+import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptCancellationMailConfirm } from "./cancellation-mail.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
-import { priceIdForPlan } from "./subscribe.ts";
-import { hasCardOnFile } from "../self-service.js";
-import { makeKeyedChainMutex } from "../chain-mutex.ts";
-import { CATALOG_SLUGS } from "../begriffe/plans.ts";
+import { tarifZuPreis } from "./subscribe.ts";
+import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
+import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
+import { MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
@@ -17,10 +16,6 @@ type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
 type MailStore = Parameters<typeof attemptCancellationMailConfirm>[0]["store"];
 type CardStore = Parameters<typeof bindPaymentMethodOnTenant>[0];
 type Aktivierung = Awaited<ReturnType<typeof activatePaidTenant>>;
-
-interface Register {
-  mitSchluessel: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
-}
 
 interface AboPatch {
   zustand: string;
@@ -36,6 +31,7 @@ interface Gelesen {
   abo: {
     subscriptionId?: string | null | undefined;
     zustand?: string | null | undefined;
+    planSlug?: string | null | undefined;
     endetAm?: number | null | undefined;
     cancelAtPeriodEnd?: boolean | undefined;
   };
@@ -47,8 +43,14 @@ type Store = {
   ensureTenant: (tenant: string) => Promise<boolean>;
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
-  drainFlushes?: (() => Promise<unknown>) | undefined;
-  stripeEreignisRegister?: Register | null | undefined;
+  kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
+  kundenmailFreigeben: (freigabe: {
+    anlass: string;
+    aboKennung: string;
+    planSlug: string | null;
+    jetzt: Date;
+  }) => Promise<unknown>;
+  stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
   CardStore &
   MailStore &
@@ -84,18 +86,6 @@ export interface AbgleichErgebnis {
   ergebnis: Kundenzustand["ergebnis"] | null;
   stripeFehler: boolean;
   aktivierung: Pick<Aktivierung, "activated" | "provisioned" | "profile"> | null;
-}
-
-const FUNKTION = z.instanceof(Function);
-const imProzess: <T>(key: string, fn: () => Promise<T>) => Promise<T> = makeKeyedChainMutex();
-
-function tarifZuPreis(config: AbgleichAbhaengigkeiten["deps"]["config"]): Record<string, string> {
-  const tarife: Record<string, string> = {};
-  for (const slug of CATALOG_SLUGS) {
-    const preis = priceIdForPlan(slug, config);
-    if (preis) tarife[slug] = preis;
-  }
-  return tarife;
 }
 
 async function typDerZahlungsart(billing: NonNullable<Billing>, zustand: Kundenzustand, id: string): Promise<string | null> {
@@ -165,17 +155,40 @@ async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Ak
   return aktivierung;
 }
 
+async function aboEndeVormerken(
+  { tenant, deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  planSlugDerKopie: string | null,
+): Promise<void> {
+  if (!zustand.aboKennung) return;
+  const jetzt = jetztDatum();
+  const beendetAm = zustand.beendetAm == null ? jetzt : new Date(zustand.beendetAm * MS_PER_SECOND);
+  await deps.store.kundenmailVormerken({
+    anlass: "abo_ende",
+    tenantId: tenant,
+    aboKennung: zustand.aboKennung,
+    sprache: zustand.sprache,
+    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    vertragsschlussAt: beendetAm,
+    daten: { beendetAm: beendetAm.toISOString() },
+    freigeben: true,
+    jetzt,
+  });
+}
+
 async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
-  const { tenant, deps } = auftrag;
+  const { tenant } = auftrag;
   const vorher = gelesen.abo;
   if (zustand.aboKennung !== vorher.subscriptionId) {
     console.error(`[abo-abgleich] ${ABGLEICH_ERGEBNIS.WEISS_NICHT} tenant=${tenant} abos=${zustand.kennungen.join(",")}`);
     return { ergebnis: ABGLEICH_ERGEBNIS.WEISS_NICHT, stripeFehler: false, aktivierung: null };
   }
   if (vorher.zustand !== KUNDENZUSTAND.BEENDET) await sperren(auftrag);
+  if (vorher.zustand === KUNDENZUSTAND.AKTIV || vorher.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) {
+    await aboEndeVormerken(auftrag, zustand, vorher.planSlug ?? null);
+  }
   await kopieSchreiben(auftrag, zustand);
   await nummerFreigeben(auftrag);
-  await deps.store.drainFlushes?.();
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
@@ -193,19 +206,78 @@ async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten):
   }
 }
 
+async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+  if (!zustand.aboKennung) return;
+  const jetzt = jetztDatum();
+  await deps.store.kundenmailVormerken({
+    anlass: "vertrag",
+    tenantId: tenant,
+    aboKennung: zustand.aboKennung,
+    sprache: zustand.sprache,
+    planSlug: zustand.planSlug,
+    vertragsschlussAt: zustand.abgeschlossenAm == null ? jetzt : new Date(zustand.abgeschlossenAm * MS_PER_SECOND),
+    daten: {},
+    freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
+    jetzt,
+  });
+}
+
+async function vertragFreigeben({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+  if (zustand.ergebnis !== KUNDENZUSTAND.AKTIV || !zustand.aboKennung) return;
+  await deps.store.kundenmailFreigeben({
+    anlass: "vertrag",
+    aboKennung: zustand.aboKennung,
+    planSlug: zustand.planSlug,
+    jetzt: jetztDatum(),
+  });
+}
+
+async function tarifwechselVormerken(
+  { tenant, deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  davor: Gelesen["abo"],
+): Promise<void> {
+  const { aboKennung, planSlug } = zustand;
+  const alterTarif = davor.planSlug;
+  const gewechselt =
+    davor.zustand === KUNDENZUSTAND.AKTIV &&
+    zustand.ergebnis === KUNDENZUSTAND.AKTIV &&
+    aboKennung != null &&
+    aboKennung === davor.subscriptionId &&
+    planSlug != null &&
+    alterTarif != null &&
+    alterTarif !== planSlug;
+  if (!gewechselt) return;
+  const jetzt = jetztDatum();
+  await deps.store.kundenmailVormerken({
+    anlass: "tarifwechsel",
+    thema: "tarif",
+    stand: planSlug,
+    tenantId: tenant,
+    aboKennung,
+    sprache: zustand.sprache,
+    planSlug,
+    vertragsschlussAt: jetzt,
+    daten: { alterTarif },
+    freigeben: true,
+    jetzt,
+  });
+}
+
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
-  const { deps } = auftrag;
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
   const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
   const neuVorgemerkt = zustand.kuendigungVorgemerkt && !warVorgemerkt;
   if (neuVorgemerkt) await kuendigungVormerken(auftrag, zustand.sprache);
+  if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
+  await vertragFreigeben(auftrag, zustand);
+  await tarifwechselVormerken(auftrag, zustand, davor);
   await kopieSchreiben(auftrag, zustand);
   if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
-  await deps.store.drainFlushes?.();
   return {
     ergebnis: zustand.ergebnis,
     stripeFehler: false,
@@ -247,10 +319,5 @@ async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErg
 }
 
 export function aboAbgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {
-  const schluessel = `abgleich:${auftrag.tenant}`;
-  const register = auftrag.deps.store.stripeEreignisRegister;
-  return imProzess(schluessel, async () => {
-    if (!register || !FUNKTION.safeParse(register.mitSchluessel).success) return abgleichen(auftrag);
-    return register.mitSchluessel(schluessel, () => abgleichen(auftrag));
-  });
+  return nacheinanderJeSchluessel(auftrag.deps.store, `abgleich:${auftrag.tenant}`, () => abgleichen(auftrag));
 }

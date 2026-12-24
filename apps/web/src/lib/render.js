@@ -136,15 +136,6 @@ function chatBubble(doc, turn, showTime) {
   return bubble;
 }
 
-const EMPTY_TRANSCRIPT_KEYS = Object.freeze({
-  active: "dashLiveTranscript",
-  completed: "dashEmptyTranscript",
-});
-
-function emptyTranscriptText(call) {
-  return t(EMPTY_TRANSCRIPT_KEYS[callStatusKind(call)] ?? "dashNoConversation");
-}
-
 const SINGLE_TURN = 1;
 const IMPORT_WINDOW_MS = 2000;
 
@@ -157,7 +148,7 @@ function turnTimesDiffer(turns) {
 
 function chatLog(doc, call) {
   const turns = transcriptFrom(call);
-  if (!turns.length) return el(doc, "p", "call-modal__empty muted", emptyTranscriptText(call));
+  if (!turns.length) return el(doc, "p", "call-modal__empty muted", t("dashLiveTranscript"));
   const showTimes = turnTimesDiffer(turns);
   const list = el(doc, "ul", "chat-log");
   list.append(...turns.map((t) => chatBubble(doc, t, showTimes)));
@@ -196,7 +187,11 @@ export function fillCallModal(doc, targets, call) {
   directionEl.textContent = callDirectionLabel(call);
   contactEl.replaceChildren(...contactRowNodes(doc, call));
   fillSummaryBlock(doc, summaryEl, call);
-  transcriptEl.replaceChildren(chatLog(doc, call));
+  const live = callStatusKind(call) === "active";
+  transcriptEl.hidden = !live;
+  transcriptEl.replaceChildren(
+    ...(live ? [el(doc, "span", "call-modal__transcript-label", t("transcript")), chatLog(doc, call)] : []),
+  );
 }
 
 export function bindList(doc, listId, rowsFn) {

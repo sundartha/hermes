@@ -523,6 +523,44 @@ body.sub {
   text-wrap: pretty;
 }
 
+.sub .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.sub .field label {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sub .field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--muted);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: 16px/1.4 var(--sans);
+}
+
+.sub .btn-solid:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.sub .form-status p {
+  margin: 20px 0 0;
+}
+
+.sub .form-result {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 .foot {
   background: var(--stone);
   color: var(--text);
@@ -542,7 +580,7 @@ body.sub {
 }
 
 .fbase {
-  justify-content: flex-start;
+  justify-content: space-between;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
@@ -878,6 +916,11 @@ body.sub {
 
   .foot .fck {
     color: var(--muted);
+  }
+
+  .foot .flang {
+    order: 21;
+    margin-left: 18px;
   }
 }
 

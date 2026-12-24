@@ -10,8 +10,8 @@ import {
   makeSessions,
   signValue,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+} from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -39,6 +39,8 @@ function fakeBilling(checkoutSessions) {
     angelegt,
     listCustomerSubscriptions: async () => angelegt,
     retrievePaymentMethodType: async () => "card",
+    listOpenCheckoutSessions: async () => [],
+    expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async (params) => {
       checkoutSessions.push(params);
       return { url: "https://stripe.test/checkout", sessionId: "cs_p5" };
@@ -114,11 +116,10 @@ test("(1) suspended + Karte -> Rueckkehr von der Bezahlseite aktiviert voll: act
     assert.equal(res.location, "/app?sub=ok");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "PG-Account ueber accounts.setStatus aktiviert");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT);
-    assert.equal(t.kycLevel, "card", "KYC auf CARD gehoben");
+    assert.equal((await s.store.aboGelesen(TENANT)).felder.kycLevel, "card", "KYC auf CARD gehoben");
     assert.deepEqual(s.provisionSpy, [TENANT], "Provisioning genau 1x");
     assert.equal(
-      ops.tenantActiveSubscriber(s.store.load(), TENANT, KYC_OUTBOUND_MIN),
+      await s.store.tenantActiveSubscriber(TENANT, KYC_OUTBOUND_MIN),
       true,
       "aktiver, KYC-verifizierter Subscriber",
     );
@@ -219,8 +220,7 @@ test("(8) numberSetupFeeCents/currency drift-frei zwischen /state und /billing/s
 test("(9) numberSetupFeeCents ist auch mit tenant.country FR der Preis Einrichtung Rufnummer aus dem Katalog", async () => {
   const s = await setup({ card: false });
   try {
-    const state = s.store.load();
-    ops.setTenantGeo(state, TENANT, { country: "FR" });
+    await s.store.setTenantGeo(TENANT, { country: "FR" });
     const res = await request("GET", `${s.base}/api/self-service/billing/status`, { cookie: s.cookie });
     assert.equal(JSON.parse(res.body).numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Preis Einrichtung Rufnummer hängt nicht vom Land ab");
   } finally {

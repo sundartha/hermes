@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
-import { createTtsStore } from "../../src/tts/store.ts";
-import { say, gather, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/telephony/directives.ts";
+import { say, gather, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
-import { runPlayTtsProbe, playTtsSynthConfig } from "../helpers/play-tts-stimm-probe.mjs";
+import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
+
+const { createTtsStore } = await ladeSprachdienste();
 
 const AGENT_STIMME = "v_agent";
 const AGENT_STIMME_B = "v_agent_b";
@@ -12,8 +13,6 @@ const AGENT_SATZ = "Pflichtsatz-Testtext";
 const TURN_ACTION = "https://agent.test/voice/turn?callId=c1";
 const TTS_TOKEN_TTL_MS = 60000;
 const EINE_STIMME = "cqPdIo76zSHFDcSZpFov";
-const QUOTA = 10;
-const CYCLE_KEY = "2026-09";
 const DREI_VERSCHIEDENE_STIMMEN = 3;
 
 test("IEL-B7a-1: gesetzte voiceId an say gewinnt gegen die Profil-Stimme", async () => {
@@ -62,27 +61,6 @@ test('IEL-B7a-6: voiceId "" an der Direktive -> heutige Aufloesung in der Synthe
   const directive = { ...say(AGENT_SATZ, VOICE_PROFILE.DE_FEMALE_NEURAL), voiceId: "" };
   const { voiceIds } = await runPlayTtsProbe([directive]);
   assert.deepEqual(voiceIds, [EINE_STIMME]);
-});
-
-test("IEL-B7a-7: Kontingent erschoepft -> kein Anbieter-Aufruf, Azure-<Say> wie heute", async () => {
-  const { synthesizeDirectiveAudio } = makeDirectiveSynth({
-    config: playTtsSynthConfig(),
-    ttsStore: { put: () => assert.fail("kein Provider-Aufruf erwartet") },
-    store: {
-      platformTtsUsageView: () => ({ characters: QUOTA, quota: QUOTA, cycleKey: CYCLE_KEY }),
-      recordTtsCharacters: () => assert.fail("kein Provider-Aufruf erwartet"),
-    },
-    onQuotaWarning: () => assert.fail("onQuotaWarning gehoert nicht zu dieser Messung"),
-  });
-  const directive = sayWithVoiceId({ text: AGENT_SATZ, voiceProfile: VOICE_PROFILE.DE_FEMALE_NEURAL, voiceId: AGENT_STIMME });
-  const out = await synthesizeDirectiveAudio({ provider: "telnyx" }, [directive]);
-  assert.equal(out.length, 1);
-  assert.equal(out[0], directive, "referenz-identisch zur Eingabe - unveraendert durchgereicht");
-  assert.equal(
-    renderDirectives(out),
-    renderDirectives([say(AGENT_SATZ, VOICE_PROFILE.DE_FEMALE_NEURAL)]),
-    "TeXML byte-identisch: Azure-<Say>",
-  );
 });
 
 test("IEL-B7a-8: gleicher Text, verschiedene Stimmen -> zwei Synthesen, zwei Audio-URLs", async () => {

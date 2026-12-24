@@ -6,7 +6,7 @@ import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeNummernAn, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
@@ -243,7 +243,6 @@ test("Wachtakt ohne Eingang: der Alarm gilt nicht als zugestellt und wird weder 
 const GELD_WARNUNG = "[stripe-money-event] Alarm-SMS fehlgeschlagen: sms kaputt";
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "t_waechter", stripeCustomerId: "cus_waechter", status: "active" }] }));
-await speicher.zustandNachladen();
 const STARTER_PREIS = "price_starter_waechter";
 const STRIPE_KONFIG = { stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
 const aktivesAbo = () => ({
@@ -302,7 +301,7 @@ test("Alarm-SMS an den Betreiber: ohne Bootstrap-Nummer nur die Warnung, mit Num
       await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 1);
       assert.deepEqual(versendet, []);
       await warteBis(t, { quellen: [ereignisse] }, () => zeilen.some((zeile) => /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: HTTP 500$/.test(zeile)));
-      speicher.load().numbers.push({ id: "num_boot", e164: SENDER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active" });
+      await legeNummernAn(db, { numbers: [{ id: "num_boot", e164: SENDER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active" }] });
       await sendeAktivierungOhneNummer(() => ({ sendSms: async () => Promise.reject(new Error("sms kaputt")) }), betterStack.url);
       await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 2);
       assert.ok(!zeilen.includes(WARNUNG_OHNE_BOOTSTRAP), "kein SMS-Weg mehr");
