@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import fs from "node:fs";
 import pg from "pg";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
-import { auftraegeBedienen, UHR_AUFTRAEGE } from "./auftraege-bedienen.js";
+import { auftraegeBedienen, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
@@ -66,6 +66,7 @@ const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
 const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
+const zugriffe = Object.assign(new EventEmitter(), { offen: 0 });
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
   if (bereitGemeldet) melden();
@@ -77,6 +78,28 @@ function zaehlen(text, werte) {
   if (treffer.length > 0) gezaehlteAnfrageMelden();
 }
 
+function zugriffBeginnen() {
+  zugriffe.offen += 1;
+  let beendet = false;
+  return () => {
+    if (beendet) return;
+    beendet = true;
+    zugriffe.offen -= 1;
+    zugriffe.emit("geaendert");
+  };
+}
+
+const naechsteRunde = () => new Promise(setImmediate);
+const testHaeltAnfragenFest = () => stoerung.gehalten > 0;
+
+async function keineLesefristDurchUhrsprungAusloesen() {
+  await naechsteRunde();
+  while (zugriffe.offen > 0 && !testHaeltAnfragenFest()) {
+    await once(zugriffe, "geaendert");
+    await naechsteRunde();
+  }
+}
+
 function anfragenBeobachten() {
   const Unbeobachtet = pg.Pool;
   pg.Pool = class BeobachteterPool extends Unbeobachtet {
@@ -85,15 +108,24 @@ function anfragenBeobachten() {
         speicherHalt.erreicht();
         await speicherHalt.tor;
       }
-      const verbindung = await super.connect();
+      const beenden = zugriffBeginnen();
+      const verbindung = await super.connect().catch((fehler) => {
+        beenden();
+        throw fehler;
+      });
       const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
       return {
         ...verbindung,
+        release: (...werte) => {
+          verbindung.release(...werte);
+          beenden();
+        },
         query: async (text, werte) => {
           zaehlen(text, werte);
           if (stoerung.muster?.test(String(text))) {
             if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
             stoerung.gehalten += 1;
+            zugriffe.emit("geaendert");
             gezaehlteAnfrageMelden();
             await stoerung.haengt;
           }
@@ -127,7 +159,7 @@ const AUFTRAEGE = Object.freeze({
     await drainFlushes();
     return leseBestand(await kopieren({ db, pool }, () => db.clone()));
   },
-  ...UHR_AUFTRAEGE,
+  ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
     return kennung;
