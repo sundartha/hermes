@@ -4,13 +4,12 @@ import test from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { anthropicAttrappe, seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
@@ -25,16 +24,14 @@ const EL_WEG = Object.freeze({
   ASSISTANT_CONTEXT_ENABLED: "true",
 });
 const WAHL_PFAD = "/v2/calls";
-const TARIF_ENV = Object.freeze({ VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30" });
-const BUDGET_FUER_DREI_ANRUFE_CENTS = 180;
 
 const kundeVon = (index) => `t_lk_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
 const zielVon = (nummer) => `+1202555${String(5000 + nummer).padStart(4, "0")}`;
 
-function seedKunden(anzahl, { mitBudget = false } = {}) {
+function seedKunden(anzahl) {
   const indizes = Array.from({ length: anzahl }, (_, index) => index);
-  const stand = seedState({
+  return seedState({
     tenants: indizes.map((index) => ({
       id: kundeVon(index),
       status: "active",
@@ -54,21 +51,10 @@ function seedKunden(anzahl, { mitBudget = false } = {}) {
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
-  if (!mitBudget) return stand;
-  return {
-    ...stand,
-    usage: { [BOOTSTRAP_TENANT_ID]: stand.usage, ...Object.fromEntries(indizes.map((index) => [kundeVon(index), { costCents: 0 }])) },
-    tenantBudgets: indizes.map((index) => ({
-      tenantId: kundeVon(index),
-      budgetCents: BUDGET_FUER_DREI_ANRUFE_CENTS,
-      hardCapCents: BUDGET_FUER_DREI_ANRUFE_CENTS,
-    })),
-  };
 }
 
-async function starteKunden({ env, anzahl, mitBudget = false }) {
-  const starte = mitBudget ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
-  return starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
+function starteKunden({ env, anzahl }) {
+  return starteHermesAufPglite({ env, seed: seedKunden(anzahl) });
 }
 
 async function rufeAnMit(srv, index, zusatz) {
@@ -84,11 +70,10 @@ const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
 
 const alleKunden = (anzahl) => vorspannMandantenUmgebung(Array.from({ length: anzahl }, (_, index) => kundeVon(index)));
 
-async function mitKunden(lauf, optionen = {}) {
+async function mitKunden(lauf) {
   const srv = await starteKunden({
-    env: { ...alleKunden(2), ...(optionen.mitBudget ? TARIF_ENV : {}) },
+    env: alleKunden(2),
     anzahl: 2,
-    ...optionen,
   });
   try {
     return await lauf(srv);
@@ -162,14 +147,14 @@ for (const sprache of ["de", "en", "fr"])
     assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), GATEWAY_ABLEHNUNG, `${sprache}: der Sperrtext an die KI ist englisch`);
   });
 
-test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz und gibt die Budget-Reserve zurueck", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz, auch der zweite Versuch nennt gleichzeitig_limit", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitKunden(
     async (srv) => {
       await startePlaetze(srv, 0, 2);
       for (const versuch of [3, 4]) {
         const abgelehnt = await rufeAn(srv, 0, zielVon(versuch));
         assert.equal(abgelehnt.status, HTTP_TOO_MANY);
-        assert.equal(abgelehnt.body.reason, "gleichzeitig_limit", "die Reserve ist zurueck: kein Budget-Grund beim zweiten Versuch");
+        assert.equal(abgelehnt.body.reason, "gleichzeitig_limit", `Versuch ${versuch}`);
       }
       const stand = await srv.warteBis(t, async () => {
         const gelesen = await srv.leseSpeicher();
@@ -177,7 +162,6 @@ test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz un
       });
       assert.equal(stand.calls.length, 2);
     },
-    { mitBudget: true },
   );
 });
 

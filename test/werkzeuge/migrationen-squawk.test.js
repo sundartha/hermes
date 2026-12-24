@@ -308,3 +308,36 @@ test("Das Löschen der Abrechnungsspalten in einer anderen Datei braucht die Fre
   const basisDateien = { ...BASIS_DATEIEN, ...migration(ABRECHNUNG_NAME, ABRECHNUNG_FREIGEGEBEN) };
   brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
 });
+
+const TABELLEN_ENDE = "_alte_abrechnungstabellen_loeschen.sql";
+const TABELLEN_NAME = `20261224170000${TABELLEN_ENDE}`;
+const tabelleLoeschen = (tabelle) => `-- squawk-ignore ban-drop-table\nDROP TABLE IF EXISTS ${tabelle};\n`;
+const TABELLEN_FREIGEGEBEN = `${KOPF}\n${["tenant_budget", "budget_reservierung", "cost_cross_check"].map(tabelleLoeschen).join("")}`;
+
+test("Das freigegebene Löschen der drei alten Abrechnungstabellen ist grün, gleich mit welchem Zeitpunkt", (context) => {
+  for (const name of [TABELLEN_NAME, `${ANDERER_ZEITPUNKT}${TABELLEN_ENDE}`]) {
+    const ergebnis = mitNeuen(context, migration(name, TABELLEN_FREIGEGEBEN));
+    assert.equal(ergebnis.status, 0, `${name} löscht nur die drei freigegebenen Tabellen und muss grün sein: ${ergebnis.ausgabe}`);
+  }
+});
+
+const NICHT_FREIGEGEBENE_TABELLEN = [
+  ["andere Tabelle", tabelleLoeschen("usage_event")],
+  ["abhängige Objekte mitlöschen", tabelleLoeschen("tenant_budget CASCADE")],
+  ["zweite Tabelle in derselben Anweisung", tabelleLoeschen("tenant_budget, usage_event")],
+  ["zweite Anweisung auf derselben Zeile", `${tabelleLoeschen("tenant_budget").trimEnd()} DROP TABLE IF EXISTS usage_event;\n`],
+  ["Spalte aus der anderen Freigabe", spalteLoeschen("number.payment_intent_id")],
+  ["Regel für Spalten über einer Tabelle", `${ERLAUBTE_ZEILE}DROP TABLE IF EXISTS tenant_budget;\n`],
+  ["ganze Datei", "-- squawk-ignore-file\nDROP TABLE IF EXISTS usage_event;\n"],
+];
+
+test("Jede weitere Löschung in der Migration der Abrechnungstabellen braucht die Freigabe", (context) => {
+  for (const [fall, zusatz] of NICHT_FREIGEGEBENE_TABELLEN) {
+    brauchtFreigabe(mitNeuen(context, migration(TABELLEN_NAME, `${TABELLEN_FREIGEGEBEN}${zusatz}`)), fall);
+  }
+});
+
+test("Das Löschen der Abrechnungstabellen in einer anderen Datei braucht die Freigabe", (context) => {
+  const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${TABELLEN_ENDE}`, ABRECHNUNG_NAME, `alt/${TABELLEN_NAME}`];
+  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, TABELLEN_FREIGEGEBEN)), name);
+});
