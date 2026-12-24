@@ -391,15 +391,6 @@ export const {
   ersatzAnfordern,
 } = backend;
 
-export async function letzterFlushGelungen() {
-  try {
-    await backend.drainFlushes();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function starteKennzahlenLauf() {
   return starteLauf(rolleVorhanden);
 }

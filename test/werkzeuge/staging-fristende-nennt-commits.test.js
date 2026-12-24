@@ -24,7 +24,7 @@ async function laufen({ statusCommit = COMMIT, authPin = false, pinTakte = { tak
     let koerper = {};
     if (anfrage.url === "/healthz") [code, koerper] = [200, { ok: true, commit: COMMIT }];
     else if (anfrage.url === "/intern/status")
-      [code, koerper] = [200, { datenbank: true, flush: true, commit: statusCommit, telnyxSignaturSchluessel: "ok" }];
+      [code, koerper] = [200, { datenbank: true, commit: statusCommit, telnyxSignaturSchluessel: "ok" }];
     else if (anfrage.url === "/mcp") code = 401;
     else if (anfrage.url.startsWith("/voice/")) code = 403;
     rueckgabe.writeHead(code, { "content-type": "application/json" });

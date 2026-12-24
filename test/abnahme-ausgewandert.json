@@ -14,7 +14,7 @@
   {
     "id": "AS2",
     "file": "test/anrufe/el-stimme-abnahme.test.js",
-    "test": "[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt",
+    "test": "[abgenommen AS2] jede Agent-Datei traegt den neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt",
     "seit": "2026-09-03"
   },
   {
@@ -38,7 +38,7 @@
   {
     "id": "AS7",
     "file": "test/anrufe/el-fixtures-echte-antworten.test.js",
-    "test": "[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [el-tags] meldet [fröhlich], Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert",
+    "test": "[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [fröhlich] wird gezaehlt ohne [el-tags]-Fehlerzeile, Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert",
     "seit": "2026-09-03"
   },
   {

@@ -14,7 +14,6 @@ const NUMMER = "+4915112345678";
 
 const GRUNDZUSTAND = {
   datenbank: true,
-  flush: true,
   commit: "aaaaaaa",
   telnyxSignaturSchluessel: "ok",
   webhooksAbgewiesen: 0,

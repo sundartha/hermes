@@ -57,7 +57,7 @@ async function starten(optionen) {
 }
 
 function gesundeAntwort(abweichung = {}) {
-  const status = { datenbank: true, flush: true, commit: COMMIT, telnyxSignaturSchluessel: "ok", ...abweichung.status };
+  const status = { datenbank: true, commit: COMMIT, telnyxSignaturSchluessel: "ok", ...abweichung.status };
   return (methode, pfad, echt) => {
     const wie = abweichung.webhook?.(pfad, echt);
     if (wie) return wie;
@@ -95,7 +95,7 @@ test("Alles in Ordnung: signierte Test-Webhooks, Status und Commit stimmen, Schr
   assert.equal(ergebnis, true);
   assert.ok(zeilen.includes("Mit fremdem Schlüssel signierter Test-Webhook voice/outbound: HTTP 403, erwartet 403"));
   assert.ok(zeilen.includes("Mit fremdem Schlüssel signierter Test-Webhook voice/status: HTTP 403, erwartet 403"));
-  assert.ok(zeilen.includes("Staging-Status: HTTP 200, Datenbank, Flush und Commit stimmen: ja"));
+  assert.ok(zeilen.includes("Staging-Status: HTTP 200, Datenbank und Commit stimmen: ja"));
 });
 
 test("Die Probe stellt nur Test-Webhooks für eine unbekannte Anruf-ID und ruft place_call nie auf", async () => {
@@ -129,11 +129,17 @@ test("Betriebsart echt oder gesperrt lässt die Probe nicht scheitern", async ()
   }
 });
 
+for (const flush of [true, false]) {
+  test(`Meldet eine alte Fassung noch das Feld flush (${flush}), zählt für die Deploy-Prüfung nur die Datenbank: grün`, async () => {
+    const { ergebnis } = await laufen({ status: { flush } });
+    assert.equal(ergebnis, true);
+  });
+}
+
 const ROT = [
   ["fremde Signatur an outbound wird angenommen", { webhook: (pfad) => (pfad === "/voice/outbound" ? [200, "<Response/>", { "content-type": "text/xml" }] : null) }],
   ["fremde Signatur an status wird angenommen", { webhook: (pfad) => (pfad === "/voice/status" ? [200, {}] : null) }],
   ["Datenbank nicht ok", { status: { datenbank: false } }],
-  ["Flush nicht ok", { status: { flush: false } }],
   ["Commit weicht ab", { status: { commit: "d".repeat(40) } }],
   ["Status antwortet 503", { statusCode: 503 }],
 ];

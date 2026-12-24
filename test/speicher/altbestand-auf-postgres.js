@@ -9,7 +9,11 @@ const alsTestdatenbank = (verbindung) => {
     exec: (text) => verbindung.query(text),
     close: async () => {},
   };
-  return { ...db, clone: async () => db };
+  const transaction = async (arbeit) => {
+    await db.exec("BEGIN");
+    return arbeit({ ...db, rollback: () => db.exec("ROLLBACK") });
+  };
+  return { ...db, transaction };
 };
 
 export async function altbestandAnlegen(t, { seed, alsHermes = [], alsVerwaltung = [] }) {
