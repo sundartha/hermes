@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -17,11 +16,7 @@ async function setup({ paymentEnabled = false, publicUrl = "https://agent.test" 
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
 
-  const s = store.load();
-  ops.registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Neun" });
-  const tenant = s.tenants.find((t) => t.id === TENANT_ID);
-  tenant.status = "active";
-  tenant.idpSubject = SUB;
+  await legeMandantAn(store, TENANT_ID, { status: "active", idpSubject: SUB, firstName: "Web", ownerName: "Web Neun" });
 
   await accounts.upsertOnFirstLogin({ sub: SUB, email: `${SUB}@kunde.de` });
   await accounts.setStatus(TENANT_ID, "active");
