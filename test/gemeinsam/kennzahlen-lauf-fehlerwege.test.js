@@ -1,5 +1,6 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import pg from "pg";
 import { laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const ROLLE = "kennzahlen_leser";
@@ -89,19 +90,24 @@ test("Der Fehler einer ersetzten Verbindung verwirft die neue Verbindung nicht, 
 });
 
 test("Scheitert die Prüfung der Leserolle, meldet der Lauf den Grund, öffnet keine Verbindung und hält keine Zahlen", async () => {
-  const hermes = laufendesHermes();
+  laufendesHermes();
   const store = await speicher();
   await store.kennzahlenTakt();
   assert.notEqual(store.kennzahlenMomentaufnahme(), null);
   const verbindungen = laufClients.length;
-  const echteAbfrage = hermes.db.query;
-  hermes.db.query = (text, parameter) =>
-    String(text).includes("pg_roles") ? Promise.reject(Object.assign(new Error("z"), { code: "ROLLE_KAPUTT" })) : echteAbfrage.call(hermes.db, text, parameter);
+  const echteAusleihe = pg.Pool.prototype.connect;
+  mock.method(pg.Pool.prototype, "connect", async function rolleKaputt() {
+    const verbindung = await echteAusleihe.call(this);
+    return {
+      ...verbindung,
+      query: (text, parameter) =>
+        String(text).includes("pg_roles") ? Promise.reject(Object.assign(new Error("z"), { code: "ROLLE_KAPUTT" })) : verbindung.query(text, parameter),
+    };
+  });
   const zeilen = fehlerZeilen();
   try {
     await store.starteKennzahlenLauf();
   } finally {
-    hermes.db.query = echteAbfrage;
     mock.restoreAll();
   }
   assert.deepEqual(zeilen, [`${PRAEFIX}ROLLE_KAPUTT`]);
