@@ -74,8 +74,7 @@ test("B2 (pg Alt-Shape): ein Call, dessen Kosten-Felder in der Datenbank leer si
   await store.save();
   await db.query(
     `UPDATE call SET estimated_cost_cents = NULL, actual_cost_micro_cents = NULL, cost_trued_at = NULL,
-       cost_trued_source = NULL, cost_truing_attempts = 0, estimated_cost_spend_month_key = NULL,
-       estimated_cost_period_key = NULL WHERE id = $1`,
+       cost_trued_source = NULL, cost_truing_attempts = 0 WHERE id = $1`,
     [created.id],
   );
   const reopened = makePgStore(runner);

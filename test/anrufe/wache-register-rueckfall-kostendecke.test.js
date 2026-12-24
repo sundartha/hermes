@@ -69,7 +69,6 @@ async function mandantAnlegen(speicher, { id, nummer }) {
         status: "active",
         providerNumberId: `pnum_${id}`,
         country: "DE",
-        paymentIntentId: null,
       }],
     }),
   );

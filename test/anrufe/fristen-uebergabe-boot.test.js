@@ -85,7 +85,6 @@ await db.transaction((tx) =>
       status: "active",
       providerNumberId: "pnum_uebergabe_boot",
       country: "DE",
-      paymentIntentId: null,
     }],
   }),
 );

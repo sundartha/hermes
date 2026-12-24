@@ -66,7 +66,6 @@ async function mandantAnlegen(store) {
         status: "active",
         providerNumberId: "pnum_frist_boot",
         country: "DE",
-        paymentIntentId: null,
       }],
     }),
   );

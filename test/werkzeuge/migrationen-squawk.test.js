@@ -241,3 +241,70 @@ test("Zwei Migrationen mit dem freigegebenen Namensende brauchen die Freigabe, a
   const basisDateien = { ...BASIS_DATEIEN, ...migration(FREIGEGEBENER_NAME, FREIGEGEBEN) };
   brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "eine schon in der Basis");
 });
+
+const ABRECHNUNG_ENDE = "_alte_abrechnungsspalten_loeschen.sql";
+const ABRECHNUNG_NAME = `20261224150000${ABRECHNUNG_ENDE}`;
+const ANDERER_ZEITPUNKT = "20270101000000";
+const ABRECHNUNGSSPALTEN = [
+  "tenant.stripe_activation_pending",
+  "tenant.stripe_billing_hold",
+  "tenant.stripe_billing_hold_due_at",
+  "tenant.stripe_period_credit_revoked",
+  "tenant.workos_delete_pending",
+  "tenant.stripe_number_setup_fee_exempt",
+  "usage.budget_period_key",
+  "usage.budget_period_baseline_cents",
+  "usage.cost_correction_micro_cents_rem",
+  "usage_event.meter_schluessel",
+  "usage_event.meter_vorgemerkt_am",
+  "call.estimated_cost_spend_month_key",
+  "call.estimated_cost_period_key",
+  "call.frist_reserve_at",
+  "call.frist_reserve_lease_bis",
+  "call.frist_reserve_versuche",
+  "number.payment_intent_id",
+];
+
+function spalteLoeschen(name) {
+  const [tabelle, spalte] = name.split(".");
+  return `${ERLAUBTE_ZEILE}ALTER TABLE ${tabelle} DROP COLUMN IF EXISTS ${spalte};\n`;
+}
+
+const ABRECHNUNG_FREIGEGEBEN = `${KOPF}\n${ABRECHNUNGSSPALTEN.map(spalteLoeschen).join("")}`;
+
+test("Das freigegebene Löschen der alten Abrechnungsspalten ist grün, gleich mit welchem Zeitpunkt", (context) => {
+  for (const name of [ABRECHNUNG_NAME, `${ANDERER_ZEITPUNKT}${ABRECHNUNG_ENDE}`]) {
+    const ergebnis = mitNeuen(context, migration(name, ABRECHNUNG_FREIGEGEBEN));
+    assert.equal(ergebnis.status, 0, `${name} löscht nur die freigegebenen Abrechnungsspalten und muss grün sein: ${ergebnis.ausgabe}`);
+  }
+});
+
+const NICHT_FREIGEGEBEN = [
+  ["Abo-Zustand", spalteLoeschen("tenant.abo_zustand")],
+  ["Nachweis zum Widerruf", spalteLoeschen("tenant.widerruf_beginn_at")],
+  ["Frist, die ein Trigger liest", spalteLoeschen("call.frist_geld_at")],
+  ["freigegebene Spalte in einer anderen Tabelle", spalteLoeschen("call.payment_intent_id")],
+  ["Sprachspalte aus der anderen Freigabe", `${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN}`],
+  ["Tabelle", "-- squawk-ignore ban-drop-table\nDROP TABLE IF EXISTS tenant;\n"],
+  ["zweite Anweisung auf derselben Zeile", `${spalteLoeschen("number.payment_intent_id").trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
+  ["ganze Datei", `-- squawk-ignore-file\n${FREMDE_SPALTE_LOESCHEN}`],
+];
+
+test("Jede weitere Löschung in der Migration der Abrechnungsspalten braucht die Freigabe", (context) => {
+  for (const [fall, zusatz] of NICHT_FREIGEGEBEN) {
+    brauchtFreigabe(mitNeuen(context, migration(ABRECHNUNG_NAME, `${ABRECHNUNG_FREIGEGEBEN}${zusatz}`)), fall);
+  }
+});
+
+test("Das Löschen der Abrechnungsspalten in einer anderen Datei braucht die Freigabe", (context) => {
+  const namen = [
+    `${ANDERER_ZEITPUNKT}_x.sql`,
+    `${ANDERER_ZEITPUNKT}_x${ABRECHNUNG_ENDE}`,
+    FREIGEGEBENER_NAME,
+    `alt/${ABRECHNUNG_NAME}`,
+  ];
+  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, ABRECHNUNG_FREIGEGEBEN)), name);
+  const zweite = migration(`${ANDERER_ZEITPUNKT}${ABRECHNUNG_ENDE}`, ABRECHNUNG_FREIGEGEBEN);
+  const basisDateien = { ...BASIS_DATEIEN, ...migration(ABRECHNUNG_NAME, ABRECHNUNG_FREIGEGEBEN) };
+  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
+});
