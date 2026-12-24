@@ -10,6 +10,7 @@ const PAGES = [
   ["registrieren", "/registrieren"],
   ["kuendigen", "/kuendigen"],
   ["widerruf", "/widerruf"],
+  ["rueckgaengig", "/widerruf/rueckgaengig"],
   ["privacy", "/legal/privacy"],
   ["imprint", "/legal/imprint"],
   ["terms", "/legal/terms"],
@@ -69,7 +70,7 @@ for (const [path, lang, ziel] of LANG_PAIRS) {
 }
 
 test("Seiten ohne Gegenversion haben keinen Sprachlink", () => {
-  for (const path of ["/support", "/registrieren", "/kuendigen", "/widerruf"]) {
+  for (const path of ["/support", "/registrieren", "/kuendigen", "/widerruf", "/widerruf/rueckgaengig"]) {
     assert.equal(seite(path).querySelector("a[hreflang]"), null, path);
   }
 });

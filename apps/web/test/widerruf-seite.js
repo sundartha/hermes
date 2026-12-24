@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ const LANG_STORAGE_NAME = "hermes.lang.v2";
 const DEADLINE_MS = 10_000;
 const POLL_MS = 10;
 const HELD_FROM_MS = 1_000;
+const AFTER_HASHCHANGE_MS = 50;
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
 const HTTP_UNAUTHORIZED = 401;
@@ -79,10 +81,10 @@ async function startGateway() {
   return gateway;
 }
 
-export async function startSite(prefix) {
+export async function startSite(prefix, extraEnv = {}) {
   const gateway = await startGateway();
   try {
-    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: gateway.url };
+    const env = { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: gateway.url, ...extraEnv };
     const { workDir, distDir } = buildSite(prefix, "dist", { env });
     const close = async () => {
       removeBuild(workDir);
@@ -148,11 +150,42 @@ export async function until(what, ready) {
   }
 }
 
-export async function openPage(site, path, { lang = "de", browserLanguage = "en-US", scripts = true } = {}) {
+function recordRequests(site, outgoing) {
+  const own = [`${ORIGIN}/`, `${site.gateway.url}/`];
+  return {
+    async beforeAsyncRequest({ request, window }) {
+      outgoing.push({ url: request.url, content: JSON.stringify([...request.headers]) });
+      return own.some((prefix) => request.url.startsWith(prefix)) ? undefined : new window.Response("");
+    },
+  };
+}
+
+function silenceHashchangeBrowsersDoNotSendForHistoryCalls(window) {
+  const { history, location } = window;
+  const silenced = [];
+  window.addEventListener("hashchange", (event) => {
+    const index = silenced.findIndex(({ oldURL, newURL }) => oldURL === event.oldURL && newURL === event.newURL);
+    if (index < 0) return;
+    silenced.splice(index, 1);
+    event.stopImmediatePropagation();
+  });
+  for (const method of ["pushState", "replaceState"]) {
+    const change = history[method].bind(history);
+    history[method] = (...args) => {
+      const oldURL = location.href;
+      const oldHash = location.hash;
+      change(...args);
+      if (location.hash !== oldHash) silenced.push({ oldURL, newURL: location.href });
+    };
+  }
+}
+
+export async function openPage(site, path, { lang = "de", browserLanguage = "en-US", scripts = true, hash = "" } = {}) {
   const file = join(site.distDir, path, "index.html");
   if (!existsSync(file)) throw new Error(`Die Website hat keine Seite ${path}`);
+  const outgoing = [];
   const window = new Window({
-    url: `${ORIGIN}${path}`,
+    url: `${ORIGIN}${path}${hash}`,
     settings: {
       enableJavaScriptEvaluation: scripts,
       disableJavaScriptFileLoading: !scripts,
@@ -163,17 +196,60 @@ export async function openPage(site, path, { lang = "de", browserLanguage = "en-
         disableChildFrameNavigation: true,
         disableChildPageNavigation: true,
       },
-      fetch: { virtualServers: [{ url: `${ORIGIN}/`, directory: site.distDir }] },
+      fetch: {
+        virtualServers: [{ url: `${ORIGIN}/`, directory: site.distDir }],
+        interceptor: recordRequests(site, outgoing),
+      },
     },
   });
-  window.navigator.sendBeacon = () => true;
+  window.navigator.sendBeacon = (url, content) => {
+    outgoing.push({ url: String(url), content });
+    return true;
+  };
   Object.defineProperty(window.navigator, "language", { value: browserLanguage });
   if (lang) window.localStorage.setItem(LANG_STORAGE_NAME, lang);
   const advance = holdTimersFromOneSecond(window);
+  let reloadAsked = false;
+  window.location.reload = () => {
+    reloadAsked = true;
+  };
+  silenceHashchangeBrowsersDoNotSendForHistoryCalls(window);
   window.document.write(readFileSync(file, "utf8"));
   await window.happyDOM.waitUntilComplete();
   await until("Stile der Seite geladen", () => window.document.styleSheets.length > 0);
-  return { window, document: window.document, main: window.document.querySelector("main"), advance };
+  return {
+    window,
+    document: window.document,
+    main: window.document.querySelector("main"),
+    advance,
+    outgoing,
+    wantsReload: () => reloadAsked,
+  };
+}
+
+export async function reloadPage(site, page) {
+  const { window } = page;
+  const { pathname, hash } = window.location;
+  const lang = window.localStorage.getItem(LANG_STORAGE_NAME);
+  await window.happyDOM.close();
+  Object.assign(page, await openPage(site, pathname, { lang, hash }));
+}
+
+export async function openOtherLinkInSameTab(site, page, hash) {
+  const { window } = page;
+  const changed = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+  window.location.hash = hash;
+  await changed;
+  if (page.wantsReload()) await reloadPage(site, page);
+}
+
+export async function skipToContent(site, page) {
+  const { window, document, main } = page;
+  const link = document.querySelector(`a[href="#${main.id}"]`);
+  assert.ok(link, "der Link „Zum Inhalt springen“ fehlt");
+  link.click();
+  await new Promise((resolve) => window.setTimeout(resolve, AFTER_HASHCHANGE_MS));
+  if (page.wantsReload()) await reloadPage(site, page);
 }
 
 export function visibleForm({ window, main }) {
@@ -207,6 +283,42 @@ export function fill(page, input) {
   }
 }
 
-export function sentTo({ gateway }) {
-  return gateway.requests.filter(({ path }) => path === ENDPOINT);
+export function sentTo({ gateway }, endpoint = ENDPOINT) {
+  return gateway.requests.filter(({ path }) => path === endpoint);
+}
+
+export function assertResultFocused({ window, document, main }) {
+  const focused = document.activeElement;
+  assert.ok(main !== focused && main.contains(focused) && isShown(window, focused), "der Fokus steht nicht auf dem Ergebnis");
+  assert.ok(!focused.matches("input, textarea, button"), "der Fokus steht noch im Formular statt auf dem Ergebnis");
+  assert.notEqual(textOf(window, focused), "", "das Element mit dem Fokus hat keinen Text zum Vorlesen");
+}
+
+export function isReadAloud({ window, main }, pattern) {
+  const live = [...main.querySelectorAll('[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"]')];
+  return live.some((region) => pattern.test(textOf(window, region)));
+}
+
+export function languageButtons({ window, document }) {
+  return [...document.querySelectorAll("footer button")].filter(
+    (button) => isShown(window, button) && /^(DE|EN)$/.test(button.textContent.trim()),
+  );
+}
+
+function forgetStylesHappyDomCachedForOldLanguage(document) {
+  for (const element of document.querySelectorAll("body *")) {
+    element.setAttribute("data-touched", "");
+    element.removeAttribute("data-touched");
+  }
+}
+
+export function chooseLanguage(page, lang) {
+  const button = languageButtons(page).find((candidate) => candidate.textContent.trim() === lang.toUpperCase());
+  assert.ok(button, `Im Fuß fehlt der Knopf ${lang.toUpperCase()}`);
+  button.click();
+  forgetStylesHappyDomCachedForOldLanguage(page.document);
+}
+
+export function chooseLanguageInOtherTab({ window }, lang) {
+  window.localStorage.setItem(LANG_STORAGE_NAME, lang);
 }

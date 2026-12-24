@@ -1,22 +1,11 @@
-import { applyStaticTranslations, getLang } from "../lib/i18n.js";
+import { getLang } from "../lib/i18n.js";
 import { sendWiderruf } from "../lib/widerruf.js";
 import { wireSprachwahl } from "./sprachwahl.js";
+import { line, sendWithNotice, showResult, value } from "./widerruf-anzeige.js";
 
 const form = document.querySelector("[data-widerruf-form]");
 const intro = document.querySelector("[data-widerruf-intro]");
-const status = document.querySelector("[data-widerruf-status]");
-const result = document.querySelector("[data-widerruf-result]");
 const button = form.querySelector("button");
-
-function element(tag, { key, text }) {
-  const node = document.createElement(tag);
-  if (key) node.dataset.i18n = key;
-  if (text) node.textContent = text;
-  return node;
-}
-
-const line = (key) => element("p", { key });
-const value = (text) => element("p", { text });
 
 function linesFor(outcome, email) {
   if (outcome.kind === "received") {
@@ -33,13 +22,10 @@ function linesFor(outcome, email) {
 }
 
 function show(outcome, email) {
-  result.replaceChildren(...linesFor(outcome, email));
-  applyStaticTranslations(result);
   const received = outcome.kind === "received";
   form.hidden = received;
   intro.hidden = received;
-  result.hidden = false;
-  result.focus();
+  showResult(linesFor(outcome, email));
 }
 
 async function submit(event) {
@@ -47,13 +33,7 @@ async function submit(event) {
   if (button.disabled) return;
   form.elements.sprache.value = getLang();
   const fields = [...new FormData(form)];
-  button.disabled = true;
-  result.hidden = true;
-  status.replaceChildren(line("widerrufSending"));
-  applyStaticTranslations(status);
-  const outcome = await sendWiderruf(fields);
-  status.replaceChildren();
-  button.disabled = false;
+  const outcome = await sendWithNotice(button, "widerrufSending", () => sendWiderruf(fields));
   show(outcome, new URLSearchParams(fields).get("email"));
 }
 
