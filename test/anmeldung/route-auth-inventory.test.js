@@ -165,6 +165,7 @@ const ROUTE_FINGERPRINT = [
   "GET /api/self-service/billing/return",
   "GET /api/self-service/billing/status",
   "GET /api/self-service/billing/subscription",
+  "GET /api/self-service/billing/subscription/upgrade-preview",
   "GET /api/self-service/state",
   "GET /api/state",
   "GET /api/tenant-data/export",
