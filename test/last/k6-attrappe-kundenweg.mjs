@@ -14,6 +14,7 @@ const AUSGEHEND_JE_KUNDE = 2;
 const K6_GLEICHZEITIG_JE_HOST = 6;
 const ERSTE_GRENZ_VU = 101;
 const HALB = 2;
+const DUBLETTE_FENSTER_MS = 180_000;
 const MS_JE_MINUTE = 60_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -137,23 +138,39 @@ function sonderantwort() {
   const versuch = fall().versuche?.[messwerte.versuche];
   messwerte.versuche += 1;
   if (versuch?.stoerung) return STOERUNGEN[versuch.stoerung]();
+  if (versuch?.dublette) return dublette(versuch.dublette);
   const text = versuch?.text ?? fall().abweisung;
   return text ? werkzeugFehler(text) : undefined;
 }
 
-function ueberDerGrenze() {
-  const laufende = eigeneAnrufe().filter((anruf) => anruf.richtung === "ausgehend" && !beendet(anruf));
-  return laufende.length >= (fall().grenze ?? AUSGEHEND_JE_KUNDE);
+const dublette = (id) => werkzeugAntwort({ call_id: id, status: "dialing", deduplicated: true });
+
+function abweisungNachReihenfolgeVonHermes(ausgehende, to) {
+  const platzBelegt = (anruf) => anruf.ende === null || uhr.ms < anruf.ende + (anruf.fall.platzFreiNachMs ?? 0);
+  if (ausgehende.filter(platzBelegt).length >= (fall().grenze ?? AUSGEHEND_JE_KUNDE)) return welt.texte.gleichzeitig_limit;
+  if (ausgehende.length >= (fall().stundenGrenze ?? welt.grenzen.stunde)) return welt.texte.stundenlimit;
+  if (ausgehende.filter(({ nummer }) => nummer === to).length >= (fall().zielGrenze ?? welt.grenzen.ziel)) return welt.texte.ziel_limit;
+  return undefined;
+}
+
+function grenzAntwort(to) {
+  if (!welt.grenzen) return undefined;
+  const ausgehende = eigeneAnrufe().filter(({ richtung }) => richtung === "ausgehend");
+  const laufender = ausgehende.find((anruf) => anruf.nummer === to && !beendet(anruf) && uhr.ms - anruf.ausgeloest <= DUBLETTE_FENSTER_MS);
+  if (laufender) return dublette(laufender.id);
+  const text = abweisungNachReihenfolgeVonHermes(ausgehende, to);
+  return text && werkzeugFehler(text);
 }
 
 function waehle({ to }) {
   const besondere = sonderantwort();
   if (besondere) return besondere;
-  if (ueberDerGrenze()) return werkzeugFehler(welt.gleichzeitigText);
+  const begrenzt = grenzAntwort(to);
+  if (begrenzt) return begrenzt;
   if (fall().ausgelastet) return auslastung();
   if (fall().abgelehnt) return werkzeugFehler("This number cannot be called.");
   const { id } = beginneAnruf("ausgehend", to);
-  return STOERUNGEN[fall().startAntwort]?.() ?? werkzeugAntwort({ call_id: id, status: "dialing" });
+  return STOERUNGEN[fall().startAntwort]?.() ?? werkzeugAntwort({ call_id: id, status: "dialing", deduplicated: false });
 }
 
 const mitAnruf = (arbeit) => ({ call_id: id }) => {
@@ -177,7 +194,9 @@ const WERKZEUGE = {
 function mitInstanz(name, ergebnis) {
   const reihum = INSTANZEN[messwerte.mcpAnfragen % INSTANZEN.length];
   messwerte.mcpAnfragen += 1;
-  const feste = name === "place_call" ? fall().versuchsInstanz : undefined;
+  const { versuchsInstanz, stapelInstanz = versuchsInstanz } = fall();
+  const fuerVersuch = messwerte.stapel === undefined ? versuchsInstanz : stapelInstanz;
+  const feste = name === "place_call" ? fuerVersuch : undefined;
   const instanz = feste === undefined ? reihum : feste;
   if (ergebnis.status === 0 || instanz === null) return ergebnis;
   return { ...ergebnis, headers: { ...ergebnis.headers, "X-Hermes-Instanz": instanz } };
@@ -230,10 +249,12 @@ const k6 = {
   stapel: (eintraege) => {
     const jeHost = treiber.options.batchPerHost ?? K6_GLEICHZEITIG_JE_HOST;
     messwerte.stapelZahl += 1;
-    const antworten = eintraege.map((eintrag, stelle) => {
+    const antworten = [];
+    const stellen = [...eintraege.keys()];
+    for (const stelle of fall().letzterZuerst ? stellen.toReversed() : stellen) {
       messwerte.stapel = `${messwerte.stapelZahl}-${Math.floor(stelle / jeHost)}`;
-      return k6.antwort(...eintrag);
-    });
+      antworten[stelle] = k6.antwort(...eintraege[stelle]);
+    }
     messwerte.stapel = undefined;
     return antworten;
   },

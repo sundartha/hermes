@@ -7,14 +7,14 @@ function fakeHttpServer() {
 }
 const FAKE_CONFIG = { server: { shutdownDrainTimeoutMs: 10000 } };
 
-test("S1-2: gracefulShutdown -> rejectender finaler Flush = genau ein exit(1) + lauter Alarm", async () => {
+test("S1-2: gracefulShutdown -> scheiternder Schreibvorgang = genau ein exit(1) + lauter Alarm", async () => {
   const exits = [];
   const errors = [];
   const shutdown = makeGracefulShutdown({
     httpServer: fakeHttpServer(),
     store: {
-      save: async () => {},
-      drainFlushes: async () => {
+      schreibvorgaengeAbwarten: async (bis) => {
+        await bis;
         throw new Error("DB weg (Test)");
       },
     },
@@ -24,22 +24,22 @@ test("S1-2: gracefulShutdown -> rejectender finaler Flush = genau ein exit(1) + 
     logError: (m) => errors.push(m),
   });
   await shutdown("SIGTERM");
-  assert.deepEqual(exits, [1], "fehlgeschlagener finaler Flush -> genau ein exit(1), kein Fall-through");
-  assert.ok(errors.some((m) => /FEHLGESCHLAGEN/.test(m)), "lauter Datenverlust-Alarm");
+  assert.deepEqual(exits, [1], "fehlgeschlagener Schreibvorgang -> genau ein exit(1), kein Fall-through");
+  assert.ok(errors.some((m) => /FEHLGESCHLAGEN.*DB weg/.test(m)), "lauter Datenverlust-Alarm");
 });
 
-test("S1-2: gracefulShutdown -> erfolgreicher finaler Flush = genau ein exit(0)", async () => {
+test("S1-2: gracefulShutdown -> alles geschrieben = genau ein exit(0)", async () => {
   const exits = [];
   const shutdown = makeGracefulShutdown({
     httpServer: fakeHttpServer(),
-    store: { save: async () => {}, drainFlushes: async () => {} },
+    store: { schreibvorgaengeAbwarten: (bis) => bis },
     config: FAKE_CONFIG,
     exit: (c) => exits.push(c),
     log: () => {},
     logError: () => {},
   });
   await shutdown("SIGTERM");
-  assert.deepEqual(exits, [0], "sauberer Flush -> genau ein exit(0)");
+  assert.deepEqual(exits, [0], "alles geschrieben -> genau ein exit(0)");
 });
 
 const TEILFRIST_VON_FAKE_CONFIG_MS = 8000;
@@ -55,7 +55,7 @@ function stoppMitEinerAnfrage(antwort) {
       closeIdleConnections: () => {},
       closeAllConnections: () => schritte.push("closeAll"),
     },
-    store: { save: async () => {}, drainFlushes: async () => {} },
+    store: { schreibvorgaengeAbwarten: (bis) => bis },
     config: FAKE_CONFIG,
     exit: (code) => beendet.push(code),
     log: () => {},

@@ -1,6 +1,6 @@
 import { telnyxVoice, ASSIGNABLE_COST_RECORD_TYPES } from "./adapters/telnyx/voice.js";
 import { telnyxMessaging } from "./adapters/telnyx/messaging.js";
-import { renderDirectives as telnyxRenderDirectives, escapeXml } from "./adapters/telnyx/render.ts";
+import { renderDirectives as telnyxRenderDirectives } from "./adapters/telnyx/render.ts";
 import { verifyInboundSignature as telnyxVerify, TS_HEADER } from "./adapters/telnyx/signature.ts";
 import { telnyxSchluesselGueltig } from "./adapters/telnyx/schluessel.ts";
 import { telnyxNumberProvisioning } from "./adapters/telnyx/numbers.js";
@@ -10,6 +10,7 @@ import { SPEAK_OUTCOME } from "./adapters/telnyx/speak-events.ts";
 import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { config } from "../config.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
+import { escapeXml } from "../utils/text.ts";
 import crypto from "node:crypto";
 
 export { CALL_CONTROL_EREIGNIS } from "./call-control-ereignis.ts";

@@ -5,6 +5,7 @@ import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as ueberni
 import { macheFristenSql } from "./store/fristen-sql.js";
 import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
 import { macheWacheRegister } from "./store/wache-register.ts";
+import { macheSchreibvorgaenge } from "./store/schreibvorgaenge.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
 import { macheZusammenfassungFassade, makePostgresZusammenfassungUebersetzt } from "./store/zusammenfassung-uebersetzt.ts";
@@ -13,11 +14,28 @@ import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeu
 import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
 
-async function oeffnePgSpeicher(makePgStore, runner) {
+async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
-  const store = makePgStore(runner, { wache });
+  const store = makePgStore(runner, { wache, schreibvorgaenge });
   await store.init();
   return { store, beanspruecheInboundElNachlauf: macheNachlaufAnspruch({ runner, store, wache }) };
+}
+
+function fristenSchreiber({ runner, store, schreibvorgaenge }) {
+  const fristen = () => makePostgresFristen(runner);
+  const gemerkt = (schreiben) => (anfrage) => schreibvorgaenge.merke(schreiben(anfrage));
+  const nachAnlegen = (art) =>
+    gemerkt(async (anfrage) => {
+      await store.drainFlushes();
+      return fristen()[art](anfrage);
+    });
+  return {
+    setzeHoechstdauerFrist: nachAnlegen("setzeHoechstdauer"),
+    setzeGeldFrist: nachAnlegen("setzeGeld"),
+    setzeAbfrageFrist: nachAnlegen("setzeAbfrage"),
+    fortschreibeFehlerserie: gemerkt((anfrage) => fristen().fortschreibeFehlerserie(anfrage)),
+    setzeUebergabeFrist: nachAnlegen("setzeUebergabe"),
+  };
 }
 
 async function createPgBackend() {
@@ -34,7 +52,8 @@ async function createPgBackend() {
   const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
-  const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner);
+  const schreibvorgaenge = macheSchreibvorgaenge();
+  const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge);
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner, schluessel: zustellungsSchluessel })
@@ -70,23 +89,7 @@ async function createPgBackend() {
     konsultPlaetze: makePostgresKonsultPlaetze(runner),
     vorspannZustand: makePostgresVorspannZustand(runner),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner }), uebrige: makePostgresFristen(runner).faellige }),
-    setzeHoechstdauerFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeHoechstdauer(anfrage);
-    },
-    setzeGeldFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeGeld(anfrage);
-    },
-    setzeAbfrageFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeAbfrage(anfrage);
-    },
-    fortschreibeFehlerserie: (anfrage) => makePostgresFristen(runner).fortschreibeFehlerserie(anfrage),
-    setzeUebergabeFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeUebergabe(anfrage);
-    },
+    ...fristenSchreiber({ runner, store, schreibvorgaenge }),
     starteZustellungsLoeschtakt,
     mitStartSperre,
     nummernVorhanden,
@@ -248,6 +251,7 @@ export const {
   load,
   save,
   drainFlushes,
+  schreibvorgaengeAbwarten,
   newId,
   createCall,
   persistCall,
@@ -364,6 +368,7 @@ export const {
   tenantSubscription,
   findTenantByCustomer,
   aboGelesen,
+  kundenmailVormerken,
   mandantenSperren,
   stripeKundeSetzenFallsLeer,
   setContractEndCleanupPending,
@@ -450,6 +455,7 @@ export {
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
+export { makeKundenmailAblage } from "./store/kundenmail-sql.ts";
 export { speicherBereiche } from "./store/bereiche.js";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";

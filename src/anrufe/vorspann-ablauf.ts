@@ -21,7 +21,7 @@ import { callFailureReason } from "../begriffe/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
-import { hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "./call-termination.ts";
+import { auflegenNachEnde, hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "./call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import { STAND, elBeinVon, makeVorspannBruecke, messeSeit, standAusObjekt, standNachObjekt } from "./vorspann-bruecke.ts";
@@ -237,6 +237,13 @@ const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler }: { 
   },
 });
 
+const anderesBeinAuflegen = ({ voiceControl, call, zustand, vomElBein, aufgelegt }: { voiceControl: Abhaengigkeiten["voiceControl"]; call: Bezug; zustand: VorspannZustand; vomElBein: boolean; aufgelegt: Set<Bein> }) =>
+  auflegenNachEnde(call, (mitBeinen) => {
+    const bein = vomElBein ? zustand.calleeId : elBeinVon(mitBeinen, zustand);
+    if (!bein || aufgelegt.has(bein)) return null;
+    return () => legeBeinAuf(voiceControl(call.provider), call.id, bein);
+  });
+
 const auflegenFuer = ({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }: { warBereitsGebunden: boolean; aufzeichnung: Anruf; traegerAuflegen: HangUp; awaitAndPersistInboundElResult: Ergebnisabruf }) =>
   warBereitsGebunden ? hangUpForCall({ call: aufzeichnung, hangUp: traegerAuflegen, awaitAndPersistInboundElResult }) : traegerAuflegen;
 
@@ -397,10 +404,9 @@ export function makeVorspannAblauf({
     if (call.status !== ANRUF_AKTIV) return;
     const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
     if (elNichtAngenommen) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
-    const andereBeinId = vomElBein ? zustand.calleeId : elBeinVon(call, zustand);
-    const nochOffen = andereBeinId && !aufgelegt.has(andereBeinId);
     const aufzeichnung = await store.leseCall(call.id);
-    const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt), traegerAuflegen = nochOffen ? () => legeBeinAuf(voiceControl(call.provider), call.id, andereBeinId) : null;
+    const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt);
+    const traegerAuflegen = anderesBeinAuflegen({ voiceControl, call, zustand, vomElBein, aufgelegt });
     const auflegen = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
     await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler }), auflegen, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
