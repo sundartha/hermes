@@ -176,3 +176,6 @@ export const SCHLUESSELSUCHE_WERKZEUG_TOKEN = "schluesselsuche-werkzeug-token-te
 export const SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN = "schluesselsuche-bindungs-token-das-keiner-hat";
 
 export const ELEVENLABS_PUSH_SCHLUESSEL = "sk_push_cli_erfunden_0001";
+
+export const TELNYX_AUFLEGEN_SCHLUESSEL = "KEYtest-auflegen-wiederholt";
+export const ELEVENLABS_AUFLEGEN_SCHLUESSEL = "sk_auflegen_wiederholt_erfunden_0001";

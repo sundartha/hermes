@@ -27,9 +27,15 @@ const AUFLEGE_ANTWORTEN = [
     ergebnis: "ok",
   },
   {
+    kennung: "unbekannt",
+    fall: "422 mit Code 90015, Telnyx kennt die Leitung nicht",
+    antwort: { status: HTTP_NICHT_VERARBEITBAR, koerper: { errors: [{ code: "90015", title: "Invalid Call Control ID" }] } },
+    ergebnis: "ok",
+  },
+  {
     kennung: "andere_ablehnung",
     fall: "422 mit einem anderen Code",
-    antwort: { status: HTTP_NICHT_VERARBEITBAR, koerper: { errors: [{ code: "90015", title: "Invalid Call Control ID" }] } },
+    antwort: { status: HTTP_NICHT_VERARBEITBAR, koerper: { errors: [{ code: "90014", title: "Call is not in a valid state" }] } },
     ergebnis: "fehler",
   },
   {

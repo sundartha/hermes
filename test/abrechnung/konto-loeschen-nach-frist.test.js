@@ -559,6 +559,36 @@ for (const fall of NUMMERN_FAELLE) {
   });
 }
 
+const OFFENES_AUFLEGEN_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um) VALUES ($1, 'callControl', 'telnyx', $2, $3, now())`;
+const AUFLEGEN_DES_MANDANTEN_SQL = "SELECT leitung FROM leitung_auflegen WHERE tenant_id = $1";
+const AUFLEGEN_BESTAETIGT_SQL = "DELETE FROM leitung_auflegen WHERE leitung = $1";
+const OFFENE_LEITUNG = `cc_offen_${FALL}`;
+
+test("9010 K9: ist für den Mandanten noch das Auflegen einer Leitung offen, wird sein Konto in diesem Lauf nicht gelöscht und das Auflegen bleibt offen; ein Mandant ohne offenes Auflegen wird gelöscht; nach der Bestätigung löscht der nächste Lauf", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+      await mandantAnlegen(db, KONTROLLE);
+      await db.query(OFFENES_AUFLEGEN_SQL, [OFFENE_LEITUNG, `call_${FALL}`, FALL]);
+    },
+    async (h) => {
+      const vorher = await h.bestand(FALL);
+
+      await h.lauf(STICHTAG);
+
+      await bleibtUnveraendert(h, { tenant: FALL, vorher, subs: [FALL_SUB] });
+      assert.deepEqual((await h.db.query(AUFLEGEN_DES_MANDANTEN_SQL, [FALL])).rows, [{ leitung: OFFENE_LEITUNG }], "das offene Auflegen bleibt, bis Telnyx das Ende bestätigt");
+      await h.geloescht(KONTROLLE);
+
+      await h.db.query(AUFLEGEN_BESTAETIGT_SQL, [OFFENE_LEITUNG]);
+      await h.lauf(STICHTAG);
+
+      await h.geloescht(FALL);
+      assert.deepEqual((await h.db.query(AUFLEGEN_DES_MANDANTEN_SQL, [FALL])).rows, []);
+    },
+  );
+});
+
 test("K6: antwortet WorkOS auf das DELETE mit 500, bleiben alle Zeilen des Mandanten; der nächste Lauf mit funktionierendem WorkOS löscht", async () => {
   await mitHermes(
     async (db) => {
