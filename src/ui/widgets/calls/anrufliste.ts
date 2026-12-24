@@ -1,5 +1,6 @@
 import { feld } from "../gemeinsam/ist-objekt.ts";
 import { METHOD_TOOL_RESULT } from "../gemeinsam/nachrichten.ts";
+import { rufnummerGliedern } from "../gemeinsam/rufnummer.ts";
 import { primaryLanguage } from "../gemeinsam/uebersetzung.ts";
 
 const STEP_MS = 90;
@@ -73,7 +74,8 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   function zelle(zeile: Knoten, name: string): Knoten | null {
     return zeile.querySelector(`[data-field="${name}"]`);
   }
-  function zeitSetzen(knoten: Knoten): void {
+  function zeitSetzen(knoten: Knoten | null): void {
+    if (!knoten) return;
     const gemerkt = knoten.getAttribute("data-iso");
     const iso = gemerkt ?? knoten.textContent ?? "";
     if (gemerkt === null) knoten.setAttribute("data-iso", iso);
@@ -84,10 +86,7 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     ziel.textContent = moment.toLocaleString(sprache, ZEIT_FORMAT);
   }
   function zeiten(): void {
-    for (const zeile of liste?.children ?? []) {
-      const zeit = zelle(zeile, "startedAt");
-      if (zeit) zeitSetzen(zeit);
-    }
+    for (const zeile of liste?.children ?? []) zeitSetzen(zelle(zeile, "startedAt"));
   }
   function kreisBauen(richtung: Knoten, status: Knoten): Knoten {
     const art = richtung.getAttribute("data-i18n") === "Inbound" ? "ein" : "aus";
@@ -101,10 +100,10 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   function nameSetzen(gegenueber: Knoten): void {
     const name = gegenueber;
     if ((name.textContent ?? "") === "") name.textContent = uebersetzt("Unknown number");
+    rufnummerGliedern(name);
   }
   function markiere(zeile: Knoten, index: number): void {
-    const zeit = zelle(zeile, "startedAt");
-    if (zeit) zeitSetzen(zeit);
+    zeitSetzen(zelle(zeile, "startedAt"));
     if (zeile.querySelector(".kreis")) return;
     const richtung = zelle(zeile, "direction");
     const status = zelle(zeile, "status");
