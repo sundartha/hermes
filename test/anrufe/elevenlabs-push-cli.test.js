@@ -109,22 +109,56 @@ for (const { agentId, name, fremd } of UEBERTRAGUNGEN) {
   });
 }
 
-const EINGEBAUTE_WERKZEUGE = ["end_call", "language_detection", "play_keypad_touch_tone", "voicemail_detection"];
+const WERKZEUGE_PRODUKTION = ["end_call", "language_detection", "play_keypad_touch_tone", "voicemail_detection"];
+const WARTESCHLEIFE = [
+  { agentId: STAGING_ID, name: "Hermes Staging", werkzeuge: [...WERKZEUGE_PRODUKTION, "skip_turn"], stilleEndeS: 300 },
+  { agentId: PRODUKTION_ID, name: "Hermes", werkzeuge: WERKZEUGE_PRODUKTION, stilleEndeS: 30 },
+];
+const TURN_TIMEOUT_S = 5;
+const werkzeugeVon = (konfiguration) => konfiguration?.agent?.prompt?.built_in_tools ?? {};
+const promptVon = (konfiguration) => konfiguration?.agent?.prompt?.prompt ?? "";
+const saetzeMit = (text, wort) => text.split(/(?<=[.!?])\s+/).filter((satz) => satz.includes(wort));
 
-for (const { agentId, name } of UEBERTRAGUNGEN) {
+
+async function agentAusPatch(t, agentId) {
+  const attrappe = await elevenLabsAttrappe(t);
+  const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
+  const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
+  assert.ok(patch, `ein PATCH erwartet, Ausgabe:\n${lauf.ausgabe}`);
+  return patch.koerper?.conversation_config;
+}
+
+for (const { agentId, name, werkzeuge: erwarteteWerkzeuge } of WARTESCHLEIFE) {
   test(`elevenlabs:push fuer "${name}" nennt ElevenLabs bei jedem eingebauten Werkzeug params.system_tool_type, sonst lehnt ElevenLabs die Uebertragung mit HTTP 400 ab, und behaelt den Mailbox-Text`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const attrappe = await elevenLabsAttrappe(t);
-    const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
-    const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
-    assert.ok(patch, `ein PATCH erwartet, Ausgabe:\n${lauf.ausgabe}`);
-    const agent = patch.koerper?.conversation_config?.agent;
-    const werkzeuge = agent?.prompt?.built_in_tools ?? {};
+    const werkzeuge = werkzeugeVon(await agentAusPatch(t, agentId));
     assert.equal(werkzeuge.voicemail_detection?.params?.voicemail_message, "{{voicemail_line}}", "auf der Mailbox spricht der Agent weiter den Text, den der Server je Anruf setzt");
     const typen = Object.fromEntries(Object.entries(werkzeuge).map(([schluessel, werkzeug]) => [schluessel, werkzeug?.params?.system_tool_type]));
-    const erwartet = Object.fromEntries(EINGEBAUTE_WERKZEUGE.map((werkzeug) => [werkzeug, werkzeug]));
-    assert.deepEqual(typen, erwartet, "params.system_tool_type ist bei jedem eingebauten Werkzeug gleich seinem Schluessel");
+    const erwartet = Object.fromEntries(erwarteteWerkzeuge.map((werkzeug) => [werkzeug, werkzeug]));
+    assert.deepEqual(typen, erwartet, `"${name}" traegt genau diese eingebauten Werkzeuge, params.system_tool_type ist bei jedem gleich seinem Schluessel`);
   });
 }
+
+for (const { agentId, name, stilleEndeS } of WARTESCHLEIFE) {
+  test(`elevenlabs:push fuer "${name}": Stille beendet den Anruf nach ${stilleEndeS} s, turn_timeout bleibt ${TURN_TIMEOUT_S} s (Issue 8787)`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const konfiguration = await agentAusPatch(t, agentId);
+    assert.equal(konfiguration?.turn?.silence_end_call_timeout, stilleEndeS, `"${name}": nach so vielen Sekunden Stille legt der Agent auf`);
+    assert.equal(konfiguration?.turn?.turn_timeout, TURN_TIMEOUT_S, `"${name}": turn_timeout bleibt ${TURN_TIMEOUT_S} s`);
+  });
+}
+
+test("elevenlabs:push fuer \"Hermes Staging\": der Agent darf in der Warteschleife per skip_turn schweigen, und der Prompt sagt es fuer Wartemusik und Warteansage (Issue 8787)", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const konfiguration = await agentAusPatch(t, STAGING_ID);
+  assert.equal(werkzeugeVon(konfiguration).skip_turn?.params?.system_tool_type, "skip_turn", "skip_turn ist auf Staging eingeschaltet");
+  const saetze = saetzeMit(promptVon(konfiguration), "skip_turn");
+  assert.ok(saetze.some((satz) => /hold music/i.test(satz)), `der Prompt sagt, dass der Agent bei Wartemusik skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
+  assert.ok(saetze.some((satz) => /announcement/i.test(satz)), `der Prompt sagt, dass der Agent bei einer Warteansage skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
+});
+
+test("elevenlabs:push fuer \"Hermes\" (Produktion): kein skip_turn, und der Prompt nennt es nicht, bis der Testanruf auf Staging entschieden ist (Issue 8787)", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const konfiguration = await agentAusPatch(t, PRODUKTION_ID);
+  assert.equal("skip_turn" in werkzeugeVon(konfiguration), false, "Produktion hat kein skip_turn");
+  assert.equal(promptVon(konfiguration).includes("skip_turn"), false, "der Produktions-Prompt nennt kein Werkzeug, das der Agent nicht hat");
+});
 
 test("elevenlabs:push wertet Argumente auf der Befehlszeile nicht aus: mit --pruefen uebertraegt er trotzdem genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const attrappe = await elevenLabsAttrappe(t);

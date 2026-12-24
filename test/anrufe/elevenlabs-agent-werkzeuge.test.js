@@ -40,12 +40,12 @@ const PROMPT_FIELD_FINGERPRINT = [
   "tool_ids",
 ];
 
-const BUILT_IN_TOOL_FINGERPRINT = [
-  "end_call",
-  "language_detection",
-  "play_keypad_touch_tone",
-  "voicemail_detection",
-];
+const NUR_STAGING_BEGRUENDUNG =
+  "skip_turn nur auf Staging (Issue 8787): der Agent schweigt in Warteschleifen; Produktion erst nach dem Testanruf (Issue 8781).";
+const BUILT_IN_TOOL_FINGERPRINT = {
+  "produktion.json": ["end_call", "language_detection", "play_keypad_touch_tone", "voicemail_detection"],
+  "staging.json": ["end_call", "language_detection", "play_keypad_touch_tone", "skip_turn", "voicemail_detection"],
+};
 
 const DEFERRED_BUILT_IN_TOOL = "play_keypad_touch_tone";
 
@@ -78,15 +78,15 @@ for (const datei of AGENT_DATEIEN) {
 
   test(`Werkzeug-Inventar ${datei}: die eingebauten Werkzeuge sind exakt die gepinnte Menge`, () => {
     assert.ok(
-      BUILT_IN_TOOL_FINGERPRINT.length > 0,
-      "der Fingerprint ist besetzt - sonst misst er nichts",
+      BUILT_IN_TOOL_FINGERPRINT[datei]?.length > 0,
+      `der Fingerprint fuer ${datei} ist besetzt - sonst misst er nichts`,
     );
 
     assert.deepEqual(
       configKeysOf(builtInTools(datei)),
-      BUILT_IN_TOOL_FINGERPRINT,
+      BUILT_IN_TOOL_FINGERPRINT[datei],
       `Die eingebauten Werkzeuge in ${datei} (prompt.built_in_tools) sind andere als ` +
-        `gepinnt. ${DRIFT_HINT}`,
+        `gepinnt. ${NUR_STAGING_BEGRUENDUNG} ${DRIFT_HINT}`,
     );
   });
 
@@ -108,7 +108,7 @@ for (const datei of AGENT_DATEIEN) {
     );
 
     assert.ok(
-      BUILT_IN_TOOL_FINGERPRINT.includes(DEFERRED_BUILT_IN_TOOL),
+      BUILT_IN_TOOL_FINGERPRINT[datei].includes(DEFERRED_BUILT_IN_TOOL),
       `Der Pin traegt ${DEFERRED_BUILT_IN_TOOL} nicht mehr. ${DRIFT_HINT}`,
     );
   });
