@@ -2,6 +2,7 @@ import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import type { hangUpForCall } from "./call-termination.ts";
+import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import type { Bein, VorspannZustand, makeVorspannBruecke } from "./vorspann-bruecke.ts";
 import type { Vorspann, setzeInstanzKennung } from "../elevenlabs/registry.ts";
@@ -105,7 +106,6 @@ export interface ZustandsAblage {
   setzeCallee: (ref: ZustandsRef & { calleeId: string }) => Promise<string | undefined>;
   speichere: (zeile: ZustandsRef & { stand: Record<string, number> }) => Promise<unknown>;
   legeAufgelegtAn: (ref: BeinRef) => Promise<boolean>;
-  nimmAufgelegtWeg: (ref: BeinRef) => Promise<unknown>;
   beanspruecheAbgehoben: (ref: ZustandsRef) => Promise<boolean>;
   beanspruecheMarke: Parameters<typeof makeVorspannBruecke>[0]["vorspannZustand"]["beanspruecheMarke"];
 }
@@ -121,6 +121,7 @@ export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFe
   ttsStore: TtsAblage;
   vorspannZustand: ZustandsAblage;
   inboundBridges: Uebergabe;
+  auflegen: LeitungAuflegen;
   ausgehendGesperrt: () => boolean | Promise<boolean>;
   awaitAndPersistInboundElResult: Ergebnisabruf;
   now: () => number;
@@ -147,7 +148,6 @@ export interface Auftrag {
 export interface Beine {
   call: Bezug;
   zustand: VorspannZustand;
-  steuerung: Pick<Steuerung, "endCallViaCallControl">;
 }
 
 export interface EreignisAuftrag extends Auftrag {

@@ -18,7 +18,7 @@ const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
 const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) });
 const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) });
 const PREIS = z.object({ unit_amount: z.number().int(), currency: z.string() });
-const POSTEN = z.object({ price: PREIS });
+const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
   items: z.object({ data: z.tuple([POSTEN]).rest(POSTEN) }),
   schedule: ZEITPLAN.nullable(),

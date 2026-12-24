@@ -14,6 +14,7 @@ const HANGUP_ACTION = "hangup";
 const PLAYBACK_START_ACTION = "playback_start";
 const BRIDGE_ACTION = "bridge";
 const CALL_ALREADY_ENDED_CODE = "90018";
+const CALL_UNKNOWN_CODE = "90015";
 
 const TEXML_STATUS_COMPLETED = "completed";
 const REDIRECT_URL_METHOD = "POST";
@@ -356,8 +357,11 @@ export const telnyxVoice = {
         body: {},
         op: "endCallViaCallControl",
       });
+      return "angenommen";
     } catch (err) {
-      if (err.providerCode !== CALL_ALREADY_ENDED_CODE) throw err;
+      if (err.providerCode === CALL_ALREADY_ENDED_CODE) return "beendet";
+      if (err.providerCode === CALL_UNKNOWN_CODE) return "unbekannt";
+      throw err;
     }
   },
 

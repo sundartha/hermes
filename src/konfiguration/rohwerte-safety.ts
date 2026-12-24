@@ -1,13 +1,17 @@
-import { MS_PER_DAY } from "../utils/timer.ts";
+import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
+
+const AUFLEGEN_ERNEUT_STANDARD_S = 10;
+const AUFLEGEN_ERNEUT_STANDARD_MS = AUFLEGEN_ERNEUT_STANDARD_S * MS_PER_SECOND;
 
 export function rohwerteFristen(
   env: {
     FRISTEN_TAKT_MS?: string | undefined;
     FRISTEN_LIMIT_JE_MANDANT?: string | undefined;
+    AUFLEGEN_ERNEUT_MS?: string | undefined;
   },
   { numEnv }: Pick<ReturnType<typeof umgebungMit>, "numEnv">,
-): { fristenTaktMs: number; fristenLimitJeMandant: number } {
+): { fristenTaktMs: number; fristenLimitJeMandant: number; auflegenErneutMs: number } {
   const takt = numEnv("FRISTEN_TAKT_MS", env.FRISTEN_TAKT_MS, {
     fallback: 15000,
     min: 1,
@@ -19,6 +23,11 @@ export function rohwerteFristen(
       fallback: 20,
       min: 1,
       max: 1000,
+    }),
+    auflegenErneutMs: numEnv("AUFLEGEN_ERNEUT_MS", env.AUFLEGEN_ERNEUT_MS, {
+      fallback: AUFLEGEN_ERNEUT_STANDARD_MS,
+      min: 1,
+      max: MS_PER_MINUTE,
     }),
   };
 }

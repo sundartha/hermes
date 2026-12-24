@@ -18,7 +18,7 @@ import {
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE, ZWEITER_KUNDE } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, ZWEITER_KUNDE, betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFTRAG, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 
 const KUENDIGEN = "/api/self-service/billing/subscription/cancel";
@@ -33,16 +33,6 @@ const OFFENER_WECHSEL_ZU_PRO = Object.freeze({
 const offeneWechselrechnung = () =>
   rechnung({ id: WECHSELRECHNUNG, status: "open", total: PRO_MIT_STEUER, amount_due: PRO_MIT_STEUER });
 const meldetFehler = async () => Response.json({ error: { message: "kaputt" } }, { status: 500 });
-
-function betreiberLog(t) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  return { zeilenMit: (...teile) => zeilen.filter((zeile) => teile.every((teil) => zeile.includes(teil))), zeilen };
-}
-
-function pruefeEineZeile({ zeilenMit, zeilen }, teile, wozu) {
-  assert.equal(zeilenMit(...teile).length, 1, `${wozu}: genau eine Zeile mit ${teile.join(", ")}, im Log steht: ${JSON.stringify(zeilen)}`);
-}
 
 test("Stripe löst den vorgemerkten Wechsel beim Kündigen nicht (HTTP 500): 502, Hermes versucht keine Änderung am Abo, das Log nennt den gescheiterten Vorgang", async (t) => {
   const log = betreiberLog(t);
