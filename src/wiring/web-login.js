@@ -40,6 +40,7 @@ import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
 import { makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
+import { sendeVorfall } from "../anrufe/eingang.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
@@ -162,7 +163,9 @@ function verdrahteKauf({ store, accounts, config }) {
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const applyTenantIdentity = makeApplyTenantIdentity(store);
   const abrechnung = { kundenzustandAus, nacheinanderJeSchluessel, tarifZuPreis };
-  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity });
+  const alarm = ({ schluessel, meldezeile }) =>
+    sendeVorfall({ adresse: config.billing.betterstackAlertUrl, anlass: "kauf-konto", schluessel, status: "alert", meldezeile });
+  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity, alarm });
   return { workos, applyTenantIdentity, mandantFuerStripeKunde };
 }
 
