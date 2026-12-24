@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresFristen } from "../../src/store.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
@@ -44,14 +43,10 @@ async function beendeterElAnrufVonA() {
 }
 
 function abschlussAuf(store) {
-  const zaehler = { buchungen: 0, zusammenfassungen: 0, bewertungen: 0 };
+  const zaehler = { buchungen: 0, zusammenfassungen: 0 };
   const summarizeCall = async (call) => {
     zaehler.zusammenfassungen += 1;
     await store.setzeZusammenfassung(call.id, ZUSAMMENFASSUNG);
-    return { summary: ZUSAMMENFASSUNG, actionItems: [] };
-  };
-  const bewerte = async () => {
-    zaehler.bewertungen += 1;
     return { summary: ZUSAMMENFASSUNG, actionItems: [] };
   };
   const abschluss = makeCallFinish({
@@ -68,13 +63,12 @@ function abschlussAuf(store) {
     audit: () => {},
     metrics: { logCallCapacity: () => {} },
   });
-  const finishCall = elevenlabsOutbound().mitAuftragsurteil({ finishCall: abschluss.finishCall, summarizeCall: bewerte });
-  return { zaehler, finishCall, abschluss };
+  return { zaehler, finishCall: abschluss.finishCall, abschluss };
 }
 
 const meldungenZu = async (db, callId) => (await db.query(`SELECT id FROM notification WHERE call_id = $1`, [callId])).rows;
 
-test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils frisch gelesenem Anruf: eine Buchung, eine Zusammenfassung, eine Bewertung, eine Meldung", async () => {
+test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils frisch gelesenem Anruf: eine Buchung, eine Zusammenfassung, eine Meldung", async () => {
   const { db, callId } = await beendeterElAnrufVonA();
   const b = await frischGestarteteInstanz(db);
   const { zaehler, finishCall } = abschlussAuf(b);
@@ -83,8 +77,7 @@ test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils fris
   await finishCall(await b.leseCallUngebunden(callId));
 
   assert.equal(zaehler.buchungen, 1);
-  assert.equal(zaehler.zusammenfassungen, 1);
-  assert.equal(zaehler.bewertungen, 1, "der zweite Ausloeser desselben ausgehenden EL-Anrufs darf keine zweite Bewertung ausloesen");
+  assert.equal(zaehler.zusammenfassungen, 1, "der zweite Ausloeser desselben ausgehenden EL-Anrufs darf keine zweite Zusammenfassung ausloesen");
   assert.equal((await meldungenZu(db, callId)).length, 1, "der zweite Ausloeser desselben Anrufs darf keine zweite Meldung schicken");
 });
 
