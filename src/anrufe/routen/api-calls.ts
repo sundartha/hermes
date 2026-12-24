@@ -32,7 +32,6 @@ import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../../begri
 import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../../begriffe/speicher.ts";
 import { findDuplicateOutboundCall } from "../call-dedup.ts";
 import { mapStatus } from "../../begriffe/call-result.ts";
-import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
@@ -103,7 +102,6 @@ interface Anruf {
   callControlId: string;
   elCallControlId: string;
   provider?: string;
-  diagnostic?: boolean;
   elevenlabsConversationId?: string | null;
   maxDurationS?: number;
 }
@@ -165,7 +163,6 @@ interface Koerper {
   language?: unknown;
   briefing?: unknown;
   constraints?: unknown;
-  diagnostic?: unknown;
   opening_sentence?: unknown;
   recipient_name?: string | null | undefined;
 }
@@ -173,7 +170,6 @@ interface Koerper {
 interface Konfiguration {
   tenancy: { assistantContextEnabled: boolean };
   server: { publicUrl: string };
-  privacy: { diagnosticRetentionDays: number };
   voice: {
     ownerSelfCallEnabled: unknown;
     ownerSelfCallTenantIds: unknown;
@@ -421,22 +417,14 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
   return res.json({ accepted: true, merged_facts: mergedFacts });
 }
 
-function resolveCallPrivacyFlags({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
-  const ownNumber = ctx.kunde?.privateNumber ?? null;
-  const diagnostic = diagnosticRetentionGranted({
-    requested: ctx.koerper.diagnostic,
+function resolveCalleeIsOwner({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
+  return ownerSelfCallGranted({
     to: ctx.to,
-    ownNumber,
-    privacy: config.privacy,
-  });
-  const calleeIsOwnerOfThisCall = ownerSelfCallGranted({
-    to: ctx.to,
-    ownNumber,
+    ownNumber: ctx.kunde?.privateNumber ?? null,
     tenantId: ctx.tenantId,
     enabled: config.voice.ownerSelfCallEnabled,
     allowedTenantIds: config.voice.ownerSelfCallTenantIds,
   });
-  return { diagnostic, calleeIsOwnerOfThisCall };
 }
 
 function denialDimensions({ grund, country, language }: { grund: string; country: string | null; language: string | undefined }) {
@@ -534,7 +522,6 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
     objective: call.goal,
     deduplicated,
     context_received: contextReceivedMeta(ctx.context, config),
-    diagnostic: call.diagnostic,
   };
 }
 
@@ -891,7 +878,7 @@ async function ergaenzeBriefing({ ctx, eingabe, vorlauf }: Anlage) {
 
 function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
   const { koerper, openingLine, requestedLanguage } = eingabe;
-  const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
+  const calleeIsOwnerOfThisCall = resolveCalleeIsOwner({ config, ctx });
   return {
     id: ctx.callId,
     direction: "outbound",
@@ -909,7 +896,6 @@ function anrufFelder(config: Konfiguration, { ctx, eingabe }: Anlage) {
     requestedBy: ctx.requestedBy,
     tenantId: ctx.tenantId,
     provider: ctx.outboundProvider,
-    diagnostic,
     calleeIsOwner: calleeIsOwnerOfThisCall,
   };
 }

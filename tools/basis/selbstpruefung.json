@@ -87,7 +87,6 @@
     "test/anrufe/betriebsmeldungen-gehen-als-vorfall-an-better-stack.test.js",
     "test/anrufe/call-lifecycle-logzeilen.test.js",
     "test/anrufe/call-termination-order.test.js",
-    "test/anrufe/diagnostic-retention.test.js",
     "test/anrufe/directive-synth.test.js",
     "test/anrufe/eigene-nummer-ohne-plattform-gate.test.js",
     "test/anrufe/eigene-zeitzone-ohne-angabe.test.js",

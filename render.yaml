@@ -46,8 +46,6 @@ services:
         sync: false
       - key: DEEPSEEK_API_KEY
         sync: false
-      - key: DIAGNOSTIC_RETENTION_DAYS
-        value: "7"
       - key: ELEVENLABS_AGENT_ID
         sync: false
       - key: ELEVENLABS_API_KEY
