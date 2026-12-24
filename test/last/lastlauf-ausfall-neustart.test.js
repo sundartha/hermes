@@ -184,7 +184,7 @@ const FEHLGESCHLAGENE_NEUSTARTS = [
   ["nie eine neue Instanz antwortet", "umschalten_fehlt", { umschaltenNachMs: NIE_MS }],
   ["die neue Instanz erst nach 11 Minuten antwortet", "umschalten_fehlt", { umschaltenNachMs: UMSCHALTEN_NACH_GRENZE_MS }],
   ["die SIGTERM-Zeile der alten Instanz fehlt", "abschaltsignal_fehlt", nurZeilen(({ instanz, text }) => instanz !== ALTE_INSTANZ || !text.includes("Signal SIGTERM"))],
-  ["die Abschlusszeile der alten Instanz fehlt", "abschluss_fehlt", nurZeilen(({ instanz, text }) => instanz !== ALTE_INSTANZ || !text.startsWith("[shutdown] Finaler"))],
+  ["die Abschlusszeile der alten Instanz fehlt", "abschluss_fehlt", nurZeilen(({ instanz, text }) => instanz !== ALTE_INSTANZ || !text.startsWith("[shutdown] Alle Schreibvorgänge"))],
   ["die Logzeilen nur unter einer anderen Instanz stehen", "abschaltsignal_fehlt", { logs: (zeilen) => zeilen.map((zeile) => ({ ...zeile, instanz: FREMDE_INSTANZ })) }],
   ["die Logzeilen erst nach der Grenze von 5 Minuten ankommen", "abschaltsignal_fehlt", { logVerzugMs: LOG_NACH_GRENZE_MS }],
   ["Render die Logs nie liefert", "abschaltsignal_fehlt", { logStoerung: () => json({}, HTTP_SERVERFEHLER) }],
@@ -364,7 +364,7 @@ for (const [ersteMs, zweiteMs, gruende] of [
   });
 }
 
-const istAbschluss = ({ text }) => text.startsWith("[shutdown] Finaler Store-Flush");
+const istAbschluss = ({ text }) => text.startsWith("[shutdown] Alle Schreibvorgänge abgeschlossen");
 const istSigterm = ({ text }) => text.includes("Signal SIGTERM");
 const ohneZeile = (welche, betroffen = NEUE_INSTANZ) => (zeilen) => zeilen.filter((zeile) => zeile.instanz !== betroffen || !welche(zeile));
 const stattAbschluss = (text) => (zeilen) => zeilen.map((zeile) => (zeile.instanz === NEUE_INSTANZ && istAbschluss(zeile) ? { ...zeile, text } : zeile));
@@ -382,7 +382,7 @@ const FEHLGESCHLAGENE_DEPLOYS = [
   ["Render nach dem Deploy keine Logs mehr liefert", "deploy_abschaltsignal_fehlt", { logStoerung: (nummer, { deploy }) => (deploy === undefined ? undefined : json({}, HTTP_SERVERFEHLER)) }],
   ["die Abschlusszeile der alten Instanz fehlt", "deploy_abschluss_fehlt", { logs: ohneZeile(istAbschluss) }],
   ["die alte Instanz erst mit Ablauf der Gesamtfrist endet", "deploy_abschluss_fehlt", { logs: stattAbschluss(GESAMTFRIST) }],
-  ["der letzte Flush der alten Instanz scheitert", "deploy_abschluss_fehlt", { logs: stattAbschluss("[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlust moeglich: Verbindung weg") }],
+  ["ein letzter Schreibvorgang der alten Instanz scheitert", "deploy_abschluss_fehlt", { logs: stattAbschluss("[shutdown] Schreibvorgang FEHLGESCHLAGEN - Datenverlust moeglich: Verbindung weg") }],
   ["von zwei alten Instanzen eine keine Abschlusszeile hat", "deploy_abschluss_fehlt", { zweiteFlushMs: ABSCHALT_MS, logs: ohneZeile(istAbschluss, ZWEITE_NEUE_INSTANZ) }],
   ["von zwei alten Instanzen eine kein SIGTERM meldet", "deploy_abschaltsignal_fehlt", { zweiteFlushMs: ABSCHALT_MS, logs: ohneZeile(istSigterm, ZWEITE_NEUE_INSTANZ) }],
 ];
