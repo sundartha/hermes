@@ -3,13 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { beendeAnruf, billThunk, elevenLabsHangUpAction, ergebnisSchreiben, erzeugeTexte, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
-import { endConversation, REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
-import {
-  makeElevenLabsOutbound,
-  answeredAnchorOutcome,
-  EL_ABORT_PROVIDER_TIMEOUT_MS,
-  PERMANENT_ERROR_STREAK_LIMIT,
-} from "../../src/elevenlabs/outbound.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
@@ -21,8 +15,11 @@ import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const CONV_ID = "conv_1";
@@ -30,41 +27,16 @@ const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_ERROR = 500;
 const ONE_HOUR_MS = 3600000;
+const ABBRUCH_FRIST_MS = 10_000;
+const DAUERHAFTE_FEHLER_BIS_ENDE = 3;
 const elConfig = () => withConfigNamespaces({ elevenLabsOutbound: ACCOUNT });
-
-test("endConversation: Anbieter nimmt den Loeschversuch an (200) -> accepted true", async () => {
-  const result = await endConversation({
-    fetchImpl: async () => ({ ok: true, status: HTTP_OK }),
-    account: ACCOUNT,
-    conversationId: CONV_ID,
-  });
-  assert.deepEqual(result, { accepted: true, status: HTTP_OK });
-});
-
-test("endConversation: Anbieter lehnt ab (422) -> wirft NICHT, meldet nur accepted:false", async () => {
-  const result = await endConversation({
-    fetchImpl: async () => ({ ok: false, status: HTTP_UNPROCESSABLE }),
-    account: ACCOUNT,
-    conversationId: CONV_ID,
-  });
-  assert.deepEqual(result, { accepted: false, status: HTTP_UNPROCESSABLE });
-});
-
-test("endConversation: Netzfehler/Timeout -> wirft NICHT (fail-soft), status null", async () => {
-  const result = await endConversation({
-    fetchImpl: async () => {
-      throw new Error("ECONNRESET");
-    },
-    account: ACCOUNT,
-    conversationId: CONV_ID,
-  });
-  assert.deepEqual(result, { accepted: false, status: null });
-});
 
 function spyStore(call) {
   const order = [];
+  const unklarGruende = [];
   return {
     order,
+    unklarGruende,
     getCall: () => call,
     leseCall: async () => call,
     addTranscript: () => order.push("addTranscript"),
@@ -76,7 +48,10 @@ function spyStore(call) {
     recordFromRegistrationSource: () => {},
     recordActualSender: () => {},
     trueUpAnsweredAt: () => order.push("trueUpAnsweredAt"),
-    recordAnsweredUnclearReason: () => order.push("recordAnsweredUnclearReason"),
+    recordAnsweredUnclearReason: (_id, grund) => {
+      order.push("recordAnsweredUnclearReason");
+      unklarGruende.push(grund);
+    },
     recordFailureReason: () => {},
   };
 }
@@ -141,7 +116,7 @@ async function statusWarnungenBeimLoeschen(kontext, call, loeschAntwort) {
   const warnungen = kontext.mock.method(console, "warn", () => {});
   await withFetch(async (_url, init) => {
     if (init.method === "GET") throw new Error("provider timeout");
-    return loeschAntwort;
+    return loeschAntwort();
   }, () => el.endActiveCall(call.id));
   const zeilen = warnungen.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
   return zeilen.filter((zeile) => zeile.includes("status="));
@@ -149,7 +124,7 @@ async function statusWarnungenBeimLoeschen(kontext, call, loeschAntwort) {
 
 test("endActiveCall: Anbieter lehnt den Loeschversuch ab -> eine Warnung nennt Anruf und Status", async (kontext) => {
   const call = { id: "call_4", elevenlabsConversationId: CONV_ID, endedAt: null };
-  const mitStatus = await statusWarnungenBeimLoeschen(kontext, call, { ok: false, status: HTTP_SERVER_ERROR });
+  const mitStatus = await statusWarnungenBeimLoeschen(kontext, call, () => ({ ok: false, status: HTTP_SERVER_ERROR }));
   assert.equal(mitStatus.length, 1, "genau eine Warnung zum abgelehnten Loeschversuch");
   assert.ok(mitStatus[0].includes(`call=${call.id}`), mitStatus[0]);
   assert.ok(mitStatus[0].includes(`status=${HTTP_SERVER_ERROR}`), mitStatus[0]);
@@ -157,9 +132,30 @@ test("endActiveCall: Anbieter lehnt den Loeschversuch ab -> eine Warnung nennt A
 
 test("endActiveCall: Anbieter nimmt den Loeschversuch an -> keine Warnung mit Status", async (kontext) => {
   const call = { id: "call_5", elevenlabsConversationId: CONV_ID, endedAt: null };
-  const mitStatus = await statusWarnungenBeimLoeschen(kontext, call, { ok: true, status: HTTP_OK });
+  const mitStatus = await statusWarnungenBeimLoeschen(kontext, call, () => ({ ok: true, status: HTTP_OK }));
   assert.deepEqual(mitStatus, []);
 });
+
+const GESCHEITERTE_LOESCHVERSUCHE = [
+  { fall: "Anbieter lehnt mit 422 ab", loeschAntwort: () => ({ ok: false, status: HTTP_UNPROCESSABLE }), status: HTTP_UNPROCESSABLE },
+  {
+    fall: "Netzfehler",
+    loeschAntwort: () => {
+      throw new Error("ECONNRESET");
+    },
+    status: null,
+  },
+];
+
+for (const { fall, loeschAntwort, status } of GESCHEITERTE_LOESCHVERSUCHE) {
+  test(`endActiveCall: ${fall} beim Loeschversuch -> der Abbruch wirft nicht, eine Warnung nennt status=${status}`, async (kontext) => {
+    const call = { id: "call_6", elevenlabsConversationId: CONV_ID, endedAt: null };
+    const mitStatus = await statusWarnungenBeimLoeschen(kontext, call, loeschAntwort);
+    assert.equal(mitStatus.length, 1, "genau eine Warnung zum gescheiterten Loeschversuch");
+    assert.ok(mitStatus[0].includes(`call=${call.id}`), mitStatus[0]);
+    assert.ok(mitStatus[0].endsWith(`status=${status}`), mitStatus[0]);
+  });
+}
 
 test("endActiveCall: unbekannter Anruf -> kein Fehler und kein Netzzugriff", async () => {
   const store = { ...spyStore(null), getCall: () => undefined, leseCall: async () => undefined };
@@ -196,14 +192,7 @@ async function withAbortSignalTimeoutSpy(run) {
   return calls;
 }
 
-test("S1-3: EL_ABORT_PROVIDER_TIMEOUT_MS ist deutlich kuerzer als das Bestands-Zeitlimit", () => {
-  assert.ok(
-    EL_ABORT_PROVIDER_TIMEOUT_MS < REQUEST_TIMEOUT_MS,
-    "die Abbruch-Pfad-Frist muss kuerzer sein als convai.js REQUEST_TIMEOUT_MS (120000ms)",
-  );
-});
-
-test("S1-3: endActiveCall nutzt fuer BEIDE Anbieter-Aufrufe EL_ABORT_PROVIDER_TIMEOUT_MS statt der 120s-Bestandsfrist", async () => {
+test("S1-3: endActiveCall gibt BEIDEN Anbieter-Aufrufen 10 s Frist statt der 120s-Bestandsfrist", async () => {
   const call = { id: "call_timeout", elevenlabsConversationId: CONV_ID, endedAt: "2026-08-15T10:00:00.000Z" };
   const store = spyStore(call);
   const el = makeOutbound(store);
@@ -228,7 +217,7 @@ test("S1-3: endActiveCall nutzt fuer BEIDE Anbieter-Aufrufe EL_ABORT_PROVIDER_TI
   );
   assert.deepEqual(
     timeoutCalls,
-    [EL_ABORT_PROVIDER_TIMEOUT_MS, EL_ABORT_PROVIDER_TIMEOUT_MS],
+    [ABBRUCH_FRIST_MS, ABBRUCH_FRIST_MS],
     "BEIDE Anbieter-Aufrufe des Abbruch-Pfades (GET Ergebnisabruf, DELETE Loeschversuch) nutzen die kurze Abbruch-Frist",
   );
 });
@@ -500,25 +489,30 @@ test("totaler Anbieter-Ausfall (GET und DELETE scheitern) -> Datensatz wird TROT
   assert.deepEqual(order, ["persistEnd", "bill"], "Storno+Buchung laufen trotz totalem Anbieter-Ausfall");
 });
 
-const CONVERSATION_WITH_POSITIVE_DURATION = { metadata: { call_duration_secs: 30 }, analysis: {} };
+const GESPRAECH_MIT_30_SEKUNDEN = { status: "done", transcript: [], metadata: { call_duration_secs: 30 }, analysis: {} };
 
-test("S2: answeredAnchorOutcome(undefined, ...) wirft NICHT, sondern faellt auf 'unklar' zurueck", () => {
-  assert.doesNotThrow(() => answeredAnchorOutcome(undefined, CONVERSATION_WITH_POSITIVE_DURATION));
-  const anchor = answeredAnchorOutcome(undefined, CONVERSATION_WITH_POSITIVE_DURATION);
-  assert.equal(anchor.answeredAtIso, null, "ohne brauchbaren endedAtIso gibt es keinen Anker");
-  assert.equal(anchor.unclearReason, "call_duration_secs_unusable");
-});
-
-test("S2: answeredAnchorOutcome('kaputt', ...) wirft NICHT bei einem nicht-parsebaren endedAtIso", () => {
-  assert.doesNotThrow(() => answeredAnchorOutcome("kein-iso-datum", CONVERSATION_WITH_POSITIVE_DURATION));
-  assert.equal(answeredAnchorOutcome("kein-iso-datum", CONVERSATION_WITH_POSITIVE_DURATION).answeredAtIso, null);
-});
-
-test("S2: gueltiger endedAtIso + positive Dauer liefert weiterhin den echten Anker (Regression)", () => {
-  const anchor = answeredAnchorOutcome("2026-08-15T10:01:00.000Z", CONVERSATION_WITH_POSITIVE_DURATION);
-  assert.equal(anchor.answeredAtIso, "2026-08-15T10:00:30.000Z");
-  assert.equal(anchor.unclearReason, null);
-});
+for (const { fall, endedAt } of [
+  { fall: "ohne endedAt", endedAt: undefined },
+  { fall: "mit unlesbarem endedAt", endedAt: "kein-iso-datum" },
+]) {
+  test(`S2: Abbruch eines Anrufs ${fall}, ElevenLabs meldet 30 s -> wirft nicht, vermerkt call_duration_secs_unusable und loescht trotzdem`, async () => {
+    const call = { id: "call_ende_unbrauchbar", elevenlabsConversationId: CONV_ID, endedAt };
+    const store = spyStore(call);
+    const methoden = [];
+    const fehlerzeilen = await fehlerausgabeVonAsync(() =>
+      withFetch(async (_url, init) => {
+        methoden.push(init.method);
+        return { ok: true, status: HTTP_OK, json: async () => GESPRAECH_MIT_30_SEKUNDEN };
+      }, () => makeOutbound(store).endActiveCall(call.id)),
+    );
+    assert.deepEqual(store.unklarGruende, ["call_duration_secs_unusable"]);
+    assert.ok(
+      fehlerzeilen.some((zeile) => zeile.includes(call.id) && zeile.includes("call_duration_secs_unusable")),
+      "der unklare Fall steht mit Anruf und Grund im Fehler-Log",
+    );
+    assert.deepEqual(methoden, ["GET", "DELETE"]);
+  });
+}
 
 for (const datei of AGENT_DATEIEN) {
   test(`EL-Hoechstwert ${datei}: die Obergrenze fuer cancel_call ist an die Hoechstdauer des Agenten gebunden`, () => {
@@ -597,7 +591,7 @@ const PERMANENT_ERROR_FAELLE = [
 ];
 
 for (const fall of PERMANENT_ERROR_FAELLE) {
-  test(`F2 (${fall.id}): DAUERHAFTER Fehler stoppt den Poll erst NACH PERMANENT_ERROR_STREAK_LIMIT Versuchen IN FOLGE, nicht beim ersten`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`F2 (${fall.id}): DAUERHAFTER Fehler stoppt den Poll erst NACH ${DAUERHAFTE_FEHLER_BIS_ENDE} Versuchen IN FOLGE, nicht beim ersten`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const geradeErst = new Date().toISOString();
     const call = {
       id: `call_permanent_${fall.envelope.httpStatus}`,
@@ -652,8 +646,8 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
     assert.equal(call.status, "failed", "DAUERHAFT stoppt den Poll, statt endlos weiterzupollen");
     assert.equal(
       pollAttempts,
-      PERMANENT_ERROR_STREAK_LIMIT,
-      `${pollAttempts} statt ${PERMANENT_ERROR_STREAK_LIMIT} Poll-Versuche - VOR der Schwelle muss ` +
+      DAUERHAFTE_FEHLER_BIS_ENDE,
+      `${pollAttempts} statt ${DAUERHAFTE_FEHLER_BIS_ENDE} Poll-Versuche - VOR der Schwelle muss ` +
         "weiterversucht werden (ein einzelner Fehler darf nicht sofort aufgeben) UND NACH der Schwelle " +
         "ist Schluss (kein weiterer Poll-Versuch mehr)",
     );

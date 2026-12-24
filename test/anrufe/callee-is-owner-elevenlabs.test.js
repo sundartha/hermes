@@ -14,7 +14,8 @@ import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.m
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-const { makeElevenLabsOutbound } = await import("../../src/elevenlabs/outbound.js");
+const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
+const { makeElevenLabsOutbound, makeVorspannErzeuger } = elevenlabsOutbound();
 const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
@@ -334,9 +335,7 @@ describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration",
   });
 });
 
-const { eroeffnungFuerAnruf } = await import("../../src/elevenlabs/outbound.js");
 const { erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
-const { pinConfig } = await import("../helpers/elevenlabs-anrufstart-attrappe.mjs");
 
 const AUFTRAG_3488 = Object.freeze({
   de: "Ich möchte einen Termin zur Bremsenprüfung vereinbaren",
@@ -369,7 +368,20 @@ const anrufIn3488 = (sprache, felder = {}) =>
     ...felder,
   });
 const namensStore3488 = (ownerName) => pinStore({ tenantContext: () => ({ ownerName, firstName: FIRST_NAME }) });
-const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, texte: erzeugeTexte(), config: pinConfig(), call });
+const TON_BYTES_JE_ZEICHEN = 1000;
+
+async function vorspann3488(call, store = pinStore()) {
+  const gesprochen = [];
+  const synthese = async (text) => {
+    gesprochen.push(text);
+    const bytes = new Uint8Array(text.length * TON_BYTES_JE_ZEICHEN);
+    return { ok: true, wert: { audio: Promise.resolve({ complete: true, bytes }), contentType: "audio/mpeg" } };
+  };
+  const vorspann = await makeVorspannErzeuger({ store, texte: erzeugeTexte(), synthese })(call);
+  assert.equal(vorspann.rueckfall, undefined, "der Vorspann wird gesprochen, kein Rueckfall");
+  assert.deepEqual(gesprochen, [vorspann.text], "die Sprachausgabe bekommt genau den Text des Vorspanns");
+  return vorspann.text;
+}
 const zaehle3488 = (text, teil) => text.split(teil).length - 1;
 
 function karteGesprochen3488(koerper, sprache, datei) {
@@ -395,18 +407,17 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     }
   });
 
-  it("E1 E9: das Vorspann-Gegenstueck hat denselben Text, die ganze Dritt-Eroeffnung ist Pflicht und endet mit dem ganzen KI-Satz", async () => {
+  it("E1 E9: der Vorspann spricht denselben Text und endet mit dem ganzen KI-Satz", async () => {
     for (const sprache of Object.keys(ZIEL_JE_SPRACHE)) {
-      const { text, pflichtsatz } = await vorspann3488(anrufIn3488(sprache));
+      const text = await vorspann3488(anrufIn3488(sprache));
       assert.equal(text, ERWARTET_3488[sprache], `Sprache ${sprache}`);
-      assert.equal(pflichtsatz, text, `Sprache ${sprache}: Pflicht ist der ganze Text`);
       assert.ok(text.endsWith(`${KI_HINWEIS_3488[sprache]}${ZUSAMMENFASSUNG_3488[sprache]}`), `Sprache ${sprache}: ganzer KI-Satz am Ende`);
     }
   });
 
   it("E2: leerer Name -> Ersatzname, nie eine leere Stelle", async () => {
     const leer = namensStore3488("   ");
-    assert.ok((await vorspann3488(anrufIn3488("de"), leer)).text.includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
+    assert.ok((await vorspann3488(anrufIn3488("de"), leer)).includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
     const koerper = await koerperFuer({ call: anrufIn3488("de"), store: leer });
     for (const datei of AGENT_DATEIEN) {
       const karte = karteGesprochen3488(koerper, "de", datei);
@@ -415,9 +426,9 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
   });
 
   it("G6: ein Name mit Satzzeichen steht im KI-Satz, auch ein Fragezeichen im Namen bricht den Waechter nicht", async () => {
-    const mitPunkt = (await vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller"))).text;
+    const mitPunkt = await vorspann3488(anrufIn3488("de"), namensStore3488("Dr. M. Müller"));
     assert.ok(mitPunkt.includes("ich bin der KI-Assistent von Dr. M. Müller,"), mitPunkt);
-    const mitFrage = (await vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?"))).text;
+    const mitFrage = await vorspann3488(anrufIn3488("de"), namensStore3488("Max Wer?"));
     assert.ok(mitFrage.includes("ich bin der KI-Assistent von Max Wer?,"), mitFrage);
     waechterStart3488(mitFrage, `ich bin der KI-Assistent von Max Wer?, und ich fasse das Gespräch für ${FIRST_NAME} zusammen.`);
   });
@@ -448,15 +459,15 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
   });
 
   it("G3: eine ausdrückliche Anrufsprache gilt auch für den KI-Satz, nicht das Land der Nummer", async () => {
-    const { text, pflichtsatz } = await vorspann3488(anrufIn3488("en", { to: ZIEL_JE_SPRACHE.de }));
-    assert.equal(text, (await vorspann3488(anrufIn3488("en"))).text);
-    assert.ok(text.startsWith(pflichtsatz) && pflichtsatz.includes(KI_HINWEIS_3488.en), text);
+    const text = await vorspann3488(anrufIn3488("en", { to: ZIEL_JE_SPRACHE.de }));
+    assert.equal(text, await vorspann3488(anrufIn3488("en")));
+    assert.ok(text.includes(KI_HINWEIS_3488.en), text);
   });
 
   it("E7 G4: Anruf an die eigene Nummer spricht die gespeicherte Zeile unveraendert, auch die Voicemail eines Dritt-Anrufs traegt sie ohne angehaengte Frage", async () => {
     const zeile = begruessungszeile(GESPEICHERTE_ZEILE_3488);
     const eigene = { ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }), ...zeile };
-    const { text } = await vorspann3488(eigene);
+    const text = await vorspann3488(eigene);
     assert.equal(text, `Hey, hier ist Hermes, dein KI-Assistent. ${GESPEICHERTE_ZEILE_3488}`);
     const koerper = await koerperFuer({ call: eigene });
     assert.equal(uebersteuerungVon(koerper).agent.first_message, text);
