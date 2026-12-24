@@ -33,13 +33,13 @@ interface Wiederaufnahme {
 }
 
 export function requestNumberForPaidTenant(
-  state: Zustand,
+  bild: Zustand,
   { tenantId, maxNumbers, maxNumbersPerTenant, tenantCountry }: Kaufeingabe,
 ): Ergebnis<Neuanfrage> {
-  if (tenantHasLiveNumber(state, tenantId))
+  if (tenantHasLiveNumber(bild, tenantId))
     return fehler("already_provisioned");
-  if (kaufAufgegebenFuer(state, tenantId)) return fehler(NUMMERNKAUF_AUFGEGEBEN_REASON);
-  return requestNumber(state, {
+  if (kaufAufgegebenFuer(bild, tenantId)) return fehler(NUMMERNKAUF_AUFGEGEBEN_REASON);
+  return requestNumber(bild, {
     tenantId,
     provider: PROVIDER.TELNYX,
     country: kauflandFuer(tenantCountry),
@@ -49,22 +49,22 @@ export function requestNumberForPaidTenant(
 }
 
 export function resolveProvisionRetry(
-  state: Zustand,
+  bild: Zustand,
   opts: Kaufeingabe,
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
-  const stuck = findStuckProvision(state, opts.tenantId);
-  if (!stuck) return requestNumberForPaidTenant(state, opts);
-  if (!tenantMayRequestNumber(state, opts.tenantId)) return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
+  const stuck = findStuckProvision(bild, opts.tenantId);
+  if (!stuck) return requestNumberForPaidTenant(bild, opts);
+  if (!tenantMayRequestNumber(bild, opts.tenantId)) return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
   return ok({ reason: "redrive", numberId: stuck.number.id, jobId: stuck.job.id, job: stuck.job });
 }
 
 function findStuckProvision(
-  state: Zustand,
+  bild: Zustand,
   tenantId: string,
 ): { number: Zustand["numbers"][number]; job: Zustand["provisioningJobs"][number] } | null {
-  for (const number of state.numbers) {
+  for (const number of bild.numbers) {
     if (number.tenantId !== tenantId || number.status !== NUMBER_STATUS.PROVISIONING) continue;
-    const jobs = state.provisioningJobs.filter((j) => j.numberId === number.id && j.kind === PROVISION_NUMBER_JOB);
+    const jobs = bild.provisioningJobs.filter((j) => j.numberId === number.id && j.kind === PROVISION_NUMBER_JOB);
     const job = jobs.find((j) => j.status === PROVISIONING_JOB_STATUS.QUEUED) ?? jobs.at(-1);
     if (job) return { number, job };
   }

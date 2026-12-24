@@ -20,7 +20,6 @@ import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 export { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 import { spendMonthKeyOf } from "./nutzung.js";
 import {
-  canTransitionNumber,
   findNumber,
   findTenant,
   tenantActiveSubscriber,
@@ -55,14 +54,6 @@ interface Bereitstellung {
   createdAt?: string | null;
 }
 
-interface Zuweisung {
-  id: string;
-  numberId: string;
-  tenantId: string;
-  assignedAt: string;
-  releasedAt: string | null;
-}
-
 interface PlattformBindung {
   id: string;
   e164: string;
@@ -90,14 +81,11 @@ interface MitNummern { numbers: Nummernsatz[] }
 interface MitJobs { provisioningJobs: Bereitstellung[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
-interface MitZuweisungen { numberAssignments: Zuweisung[] }
 type MandantUndNummern = Omit<MandantZustand, "numbers"> & MitNummern;
-type Uebergang = MitNummern & MitBindungen & MitAnrufen;
 export type NummernZustand = MandantUndNummern &
   MitJobs &
   MitBindungen &
-  MitAnrufen &
-  MitZuweisungen;
+  MitAnrufen;
 
 type Kennung = string | null | undefined;
 
@@ -105,12 +93,12 @@ function occupiesCapacity(number: Nummernsatz): boolean {
   return number.status !== NUMBER_STATUS.RELEASED && number.status !== NUMBER_STATUS.FAILED;
 }
 
-function liveNumbers(state: MitNummern, tenantId: string | null = null): Nummernsatz[] {
-  return state.numbers.filter((number) => occupiesCapacity(number) && (tenantId == null || number.tenantId === tenantId));
+function liveNumbers(bild: MitNummern, tenantId: string | null = null): Nummernsatz[] {
+  return bild.numbers.filter((number) => occupiesCapacity(number) && (tenantId == null || number.tenantId === tenantId));
 }
 
-export function tenantHasLiveNumber(state: MitNummern, tenantId: string): boolean {
-  return liveNumbers(state, tenantId).length > 0;
+export function tenantHasLiveNumber(bild: MitNummern, tenantId: string): boolean {
+  return liveNumbers(bild, tenantId).length > 0;
 }
 
 function markNumberProvisionSkipped(tenant: Mandant, reason: string): void {
@@ -123,8 +111,8 @@ function clearNumberProvisionSkip(tenant: Mandant): void {
   tenant.numberProvisionSkipAt = null;
 }
 
-export function kaufVermerkSetzen(state: MandantZustand, tenantId: string, grund: string | null): void {
-  const tenant = findTenant(state, tenantId);
+export function kaufVermerkSetzen(stand: MandantZustand, tenantId: string, grund: string | null): void {
+  const tenant = findTenant(stand, tenantId);
   if (!tenant) return;
   if (grund) markNumberProvisionSkipped(tenant, grund);
   else clearNumberProvisionSkip(tenant);
@@ -143,7 +131,7 @@ export function kaufNummer({ tenantId, provider, country }: { tenantId: string; 
 }
 
 export function requestNumber(
-  state: MandantUndNummern,
+  bild: MandantUndNummern,
   {
     tenantId,
     provider = DEFAULT_PROVIDER,
@@ -158,34 +146,34 @@ export function requestNumber(
     maxNumbersPerTenant: number;
   },
 ): Ergebnis<{ number: Nummernsatz }> {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant || !tenantMayRequestNumber(state, tenantId))
+  const tenant = findTenant(bild, tenantId);
+  if (!tenant || !tenantMayRequestNumber(bild, tenantId))
     return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
-  if (liveNumbers(state).length >= maxNumbers) {
+  if (liveNumbers(bild).length >= maxNumbers) {
     markNumberProvisionSkipped(tenant, GLOBAL_CAP_REASON);
     return fehler(GLOBAL_CAP_REASON);
   }
-  if (liveNumbers(state, tenantId).length >= maxNumbersPerTenant)
+  if (liveNumbers(bild, tenantId).length >= maxNumbersPerTenant)
     return fehler(REQUEST_NUMBER_REASON.TENANT_CAP);
   const number = kaufNummer({ tenantId, provider, country });
-  state.numbers.push(number);
+  bild.numbers.push(number);
   clearNumberProvisionSkip(tenant);
   return ok({ number });
 }
 
-function findSwapTrace(state: MitJobs, oldNumberId: string): Bereitstellung | undefined {
-  return state.provisioningJobs.find(
+function findSwapTrace(bild: MitJobs, oldNumberId: string): Bereitstellung | undefined {
+  return bild.provisioningJobs.find(
     (job) => job.kind === NUMBER_SWAP_JOB && job.idempotencyKey === swapKey(oldNumberId),
   );
 }
 
-function replacementNumberFor(state: MitJobs & MitNummern, oldNumberId: string): Nummernsatz | null {
-  const trace = findSwapTrace(state, oldNumberId);
-  return trace ? findNumber(state, trace.numberId) : null;
+function replacementNumberFor(bild: MitJobs & MitNummern, oldNumberId: string): Nummernsatz | null {
+  const trace = findSwapTrace(bild, oldNumberId);
+  return trace ? findNumber(bild, trace.numberId) : null;
 }
 
-function hasActiveBuyableNumber(state: MitNummern, tenantId: string): boolean {
-  return state.numbers.some(
+function hasActiveBuyableNumber(bild: MitNummern, tenantId: string): boolean {
+  return bild.numbers.some(
     (number) =>
       number.tenantId === tenantId &&
       number.status === NUMBER_STATUS.ACTIVE &&
@@ -193,20 +181,20 @@ function hasActiveBuyableNumber(state: MitNummern, tenantId: string): boolean {
   );
 }
 
-function isPlatformNumber(state: MitNummern & MitBindungen, number: Nummernsatz): boolean {
+function isPlatformNumber(bild: MitNummern & MitBindungen, number: Nummernsatz): boolean {
   if (number.tenantId === BOOTSTRAP_TENANT_ID) return true;
-  return platformNumberBindings(state, number.e164).length > 0;
+  return platformNumberBindings(bild, number.e164).length > 0;
 }
 
-function isSwapCandidate(state: MandantUndNummern & MitJobs & MitBindungen, number: Nummernsatz): boolean {
+function isSwapCandidate(bild: MandantUndNummern & MitJobs & MitBindungen, number: Nummernsatz): boolean {
   if (number.status !== NUMBER_STATUS.ACTIVE || !number.e164 || !number.providerNumberId) return false;
-  if (hatKaufbareVorwahl(number.e164) || isPlatformNumber(state, number)) return false;
-  if (!tenantMayRequestNumber(state, number.tenantId)) return false;
-  return replacementNumberFor(state, number.id) !== null || !hasActiveBuyableNumber(state, number.tenantId);
+  if (hatKaufbareVorwahl(number.e164) || isPlatformNumber(bild, number)) return false;
+  if (!tenantMayRequestNumber(bild, number.tenantId)) return false;
+  return replacementNumberFor(bild, number.id) !== null || !hasActiveBuyableNumber(bild, number.tenantId);
 }
 
-export function nummerntauschKandidaten(state: MandantUndNummern & MitJobs & MitBindungen): Nummernsatz[] {
-  return state.numbers.filter((number) => isSwapCandidate(state, number));
+export function nummerntauschKandidaten(bild: MandantUndNummern & MitJobs & MitBindungen): Nummernsatz[] {
+  return bild.numbers.filter((number) => isSwapCandidate(bild, number));
 }
 
 export interface ErsatzLage {
@@ -244,115 +232,65 @@ function isOpenBinding(binding: PlattformBindung): boolean {
   return binding.releasedAt === null;
 }
 
-export function platformNumberBindings(state: MitBindungen, e164: Kennung): PlattformBindung[] {
+export function platformNumberBindings(bild: MitBindungen, e164: Kennung): PlattformBindung[] {
   if (!e164) return [];
-  return state.platformNumberUse.filter((binding) => binding.e164 === e164 && isOpenBinding(binding));
+  return bild.platformNumberUse.filter((binding) => binding.e164 === e164 && isOpenBinding(binding));
 }
 
-export function openPlatformBindingByPurpose(state: MitBindungen, purpose: string): PlattformBindung | undefined {
-  return state.platformNumberUse.find((binding) => binding.purpose === purpose && isOpenBinding(binding));
+export function openPlatformBindingByPurpose(bild: MitBindungen, purpose: string): PlattformBindung | undefined {
+  return bild.platformNumberUse.find((binding) => binding.purpose === purpose && isOpenBinding(binding));
 }
 
 function bindingBelongsTo(binding: PlattformBindung, tenantId: string): boolean {
   return binding.tenantId === tenantId;
 }
 
-export function activeCallOnNumber(state: MitAnrufen, e164: Kennung): boolean {
+export function activeCallOnNumber(bild: MitAnrufen, e164: Kennung): boolean {
   return (
     Boolean(e164) &&
-    state.calls.some((call) => call.status === ANRUF_AKTIV && (call.from === e164 || call.to === e164))
+    bild.calls.some((call) => call.status === ANRUF_AKTIV && (call.from === e164 || call.to === e164))
   );
 }
 
 export function numberBusyReason(
-  state: MitBindungen & MitAnrufen,
+  bild: MitBindungen & MitAnrufen,
   number: Nummernsatz,
   { forTenantId = null }: { forTenantId?: string | null } = {},
 ): string | null {
-  const bindings = platformNumberBindings(state, number.e164);
+  const bindings = platformNumberBindings(bild, number.e164);
   const blockedByForeignBinding = bindings.some(
     (binding) => forTenantId === null || !bindingBelongsTo(binding, forTenantId),
   );
   if (blockedByForeignBinding) return NUMBER_HOLD_REASON.PLATFORM_IN_USE;
-  if (activeCallOnNumber(state, number.e164)) return NUMBER_HOLD_REASON.ACTIVE_CALL;
+  if (activeCallOnNumber(bild, number.e164)) return NUMBER_HOLD_REASON.ACTIVE_CALL;
   return null;
 }
 
-export function transitionNumber(state: Uebergang, numberId: string, toStatus: string): Nummernsatz {
-  const number = findNumber(state, numberId);
-  if (!number) throw new Error(`transitionNumber: Nummer ${numberId} nicht gefunden`);
-  if (!canTransitionNumber(number.status, toStatus))
-    throw new Error(`transitionNumber: illegaler Uebergang ${number.status} -> ${toStatus}`);
-  if (toStatus === NUMBER_STATUS.RELEASED) {
-    const busy = numberBusyReason(state, number);
-    if (busy)
-      throw new Error(
-        `transitionNumber: Nummer ${numberId} ist gesperrt (${busy}) - Uebergang nach ${toStatus} abgelehnt`,
-      );
-  }
-  number.status = toStatus;
-  return number;
-}
-
-export function markNumberElInboundTrunkBelegt(
-  state: MitNummern,
-  numberId: string,
-  { nowIso, zugangFp }: { nowIso: string; zugangFp: string | null },
-): { number: Nummernsatz | null; changed: boolean } {
-  if (!nowIso || !zugangFp) throw new Error("markNumberElInboundTrunkBelegt: nowIso und zugangFp sind Pflicht");
-  const number = findNumber(state, numberId);
-  if (number?.status !== NUMBER_STATUS.ACTIVE) return { number, changed: false };
-  if (number.elInboundTrunkZugangFp === zugangFp && number.elInboundTrunkBelegtAt) return { number, changed: false };
-  number.elInboundTrunkBelegtAt = nowIso;
-  number.elInboundTrunkZugangFp = zugangFp;
-  return { number, changed: true };
-}
-
-export function setzeMonatspreis(state: MitNummern, numberId: string, cents: number | null): void {
-  const number = findNumber(state, numberId);
-  if (!number) throw new Error(`setzeMonatspreis: Nummer ${numberId} nicht gefunden`);
-  if (cents === null) delete number.monthlyCostCents;
-  else number.monthlyCostCents = cents;
-}
-
-export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean {
-  return state.numbers.some(
+export function kaufAufgegebenFuer(bild: MitNummern, tenantId: string): boolean {
+  return bild.numbers.some(
     (number) => number.tenantId === tenantId && Boolean(number.kaufAufgegebenAt) && number.status !== NUMBER_STATUS.RELEASED,
   );
 }
 
-export function mandantIstAktiverKunde(state: MandantZustand, tenantId: string): boolean {
-  return findTenant(state, tenantId)?.stripeAboZustand === KUNDENZUSTAND.AKTIV;
+export function mandantIstAktiverKunde(bild: MandantZustand, tenantId: string): boolean {
+  return findTenant(bild, tenantId)?.stripeAboZustand === KUNDENZUSTAND.AKTIV;
 }
 
-export function mandantenMitHaengenderNummer(state: MandantUndNummern): string[] {
-  const haengende = state.numbers.filter((number) => number.status === NUMBER_STATUS.PROVISIONING);
-  const aktive = haengende.filter((number) => mandantIstAktiverKunde(state, number.tenantId));
+export function mandantenMitHaengenderNummer(bild: MandantUndNummern): string[] {
+  const haengende = bild.numbers.filter((number) => number.status === NUMBER_STATUS.PROVISIONING);
+  const aktive = haengende.filter((number) => mandantIstAktiverKunde(bild, number.tenantId));
   return [...new Set(aktive.map((number) => number.tenantId))];
 }
 
-export function aktiveKundenOhneNummer(state: MandantUndNummern): string[] {
-  return tenantsOf(state)
+export function aktiveKundenOhneNummer(bild: MandantUndNummern): string[] {
+  return tenantsOf(bild)
     .map((tenant) => tenant.id)
     .filter(
       (tenantId) =>
-        mandantIstAktiverKunde(state, tenantId) &&
-        !tenantHasLiveNumber(state, tenantId) &&
-        !kaufAufgegebenFuer(state, tenantId),
+        mandantIstAktiverKunde(bild, tenantId) &&
+        !tenantHasLiveNumber(bild, tenantId) &&
+        !kaufAufgegebenFuer(bild, tenantId),
     );
-}
-
-export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {
-  const number = transitionNumber(state, numberId, NUMBER_STATUS.RELEASED);
-  number.e164 = null;
-  number.providerAgentPhoneNumberId = null;
-  delete number.elInboundTrunkBelegtAt;
-  delete number.elInboundTrunkZugangFp;
-  const asg = state.numberAssignments.find(
-    (assignment) => assignment.numberId === numberId && !assignment.releasedAt,
-  );
-  if (asg) asg.releasedAt = jetztDatum().toISOString();
-  return number;
 }
 
 const PROVISION_CLOSE_NUMBER_STATUS = new Set<string>([
@@ -373,7 +311,7 @@ export function redriveAgeHoldReason(
 }
 
 export function classifyQueuedProvisioningJobs(
-  state: MandantUndNummern & MitJobs,
+  bild: MandantUndNummern & MitJobs,
   { nowMs, maxAgeMs, kycMinLevel }: { nowMs: number; maxAgeMs: number; kycMinLevel: KycStufe },
 ): { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] } {
   const buckets: {
@@ -381,14 +319,14 @@ export function classifyQueuedProvisioningJobs(
     hold: { job: Bereitstellung; reason: string }[];
     redrive: Bereitstellung[];
   } = { close: [], hold: [], redrive: [] };
-  for (const job of state.provisioningJobs) {
+  for (const job of bild.provisioningJobs) {
     if (job.status !== PROVISIONING_JOB_STATUS.QUEUED) continue;
-    const number = findNumber(state, job.numberId);
+    const number = findNumber(bild, job.numberId);
     if (!number || PROVISION_CLOSE_NUMBER_STATUS.has(number.status)) {
       buckets.close.push(job);
       continue;
     }
-    if (!tenantActiveSubscriber(state, job.tenantId, kycMinLevel)) {
+    if (!tenantActiveSubscriber(bild, job.tenantId, kycMinLevel)) {
       buckets.hold.push({ job, reason: "no_active_subscriber" });
       continue;
     }
@@ -403,18 +341,18 @@ export function classifyQueuedProvisioningJobs(
 }
 
 export function tenantNumbersForErase(
-  state: MandantUndNummern & MitBindungen & MitAnrufen,
+  bild: MandantUndNummern & MitBindungen & MitAnrufen,
   tenantId: string,
 ): { release: Nummernsatz[]; hold: { number: Nummernsatz; reason: string }[] } {
   const buckets: { release: Nummernsatz[]; hold: { number: Nummernsatz; reason: string }[] } = {
     release: [],
     hold: [],
   };
-  for (const number of state.numbers) {
+  for (const number of bild.numbers) {
     if (number.tenantId !== tenantId) continue;
     if (number.status !== NUMBER_STATUS.ACTIVE) continue;
     if (number.provider !== PROVIDER.TELNYX) continue;
-    const busy = numberBusyReason(state, number, { forTenantId: tenantId });
+    const busy = numberBusyReason(bild, number, { forTenantId: tenantId });
     if (busy) buckets.hold.push({ number: number, reason: busy });
     else buckets.release.push(number);
   }
@@ -422,39 +360,39 @@ export function tenantNumbersForErase(
 }
 
 export function setContractEndCleanupPending(
-  state: MandantZustand,
+  stand: MandantZustand,
   tenantId: string,
   { numberReleasePending }: { numberReleasePending?: boolean } = {},
 ): Mandant | null {
-  const tenant = findTenant(state, tenantId);
+  const tenant = findTenant(stand, tenantId);
   if (!tenant) return null;
   if (numberReleasePending !== undefined) tenant.numberReleasePending = numberReleasePending;
   return tenant;
 }
 
 export function contractEndCleanupPending(
-  state: MandantZustand,
+  stand: MandantZustand,
   tenantId: string,
 ): { numberReleasePending: boolean } {
-  const tenant = findTenant(state, tenantId);
+  const tenant = findTenant(stand, tenantId);
   return { numberReleasePending: tenant?.numberReleasePending ?? false };
 }
 
-export function tenantsPendingContractEndCleanup(state: MandantZustand): Mandant[] {
-  return tenantsOf(state).filter((tenant) => Boolean(tenant.numberReleasePending));
+export function tenantsPendingContractEndCleanup(stand: MandantZustand): Mandant[] {
+  return tenantsOf(stand).filter((tenant) => Boolean(tenant.numberReleasePending));
 }
 
 export function platformHoldEscalationCandidates(
-  state: MandantUndNummern & MitBindungen & MitAnrufen,
+  bild: MandantUndNummern & MitBindungen & MitAnrufen,
   { nowMs, maxAgeMs }: { nowMs: number; maxAgeMs: number },
 ): Nummernsatz[] {
   const candidates: Nummernsatz[] = [];
-  for (const tenant of tenantsPendingContractEndCleanup(state)) {
+  for (const tenant of tenantsPendingContractEndCleanup(bild)) {
     if (!tenant.numberReleasePending) continue;
     const suspendedMs = Date.parse(tenant.suspendedAt ?? "");
     if (Number.isNaN(suspendedMs)) continue;
     if (nowMs - suspendedMs <= maxAgeMs) continue;
-    const { hold } = tenantNumbersForErase(state, tenant.id);
+    const { hold } = tenantNumbersForErase(bild, tenant.id);
     for (const { number, reason } of hold)
       if (reason === NUMBER_HOLD_REASON.PLATFORM_IN_USE) candidates.push(number);
   }
@@ -483,19 +421,19 @@ export function startnummer(
 }
 
 export function numbersDueForMonthMeter(
-  state: MitNummern & MitJobs,
+  bild: MitNummern & MitJobs,
   { nowIso, tenantId = null, belege }: { nowIso: string; tenantId?: string | null; belege: readonly GebuchterMonat[] },
 ): Nummernsatz[] {
   const monthKey = spendMonthKeyOf(nowIso);
   if (!monthKey) return [];
-  const ersatzZuAlt = ersatzZuAlterNummer(state);
+  const ersatzZuAlt = ersatzZuAlterNummer(bild);
   const platzOf = (numberId: string): string => ersatzZuAlt.get(numberId) ?? numberId;
   const gebucht = new Set<string>();
   for (const beleg of belege) {
     if (spendMonthKeyOf(beleg.occurredAt) !== monthKey) continue;
     gebucht.add(platzOf(beleg.numberId));
   }
-  const aktiv = state.numbers.filter((number) => number.status === NUMBER_STATUS.ACTIVE);
+  const aktiv = bild.numbers.filter((number) => number.status === NUMBER_STATUS.ACTIVE);
   const ersetzteMitAktivemErsatz = new Set(
     aktiv.filter((number) => ersatzZuAlt.has(number.id)).map((number) => ersatzZuAlt.get(number.id)),
   );
