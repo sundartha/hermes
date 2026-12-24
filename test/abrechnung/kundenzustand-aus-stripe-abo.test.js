@@ -115,3 +115,19 @@ test("Abo-Ende: der Zeitpunkt des Endes kommt aus ended_at, sonst aus canceled_a
     assert.equal(zustand.beendetAm, beendetAm, `${fall}: beendetAm ist ${beendetAm}`);
   }
 });
+
+const RECHNUNG = [
+  { fall: "latest_invoice als Kennung", felder: { latest_invoice: "in_1" }, rechnungKennung: "in_1" },
+  { fall: "latest_invoice als Objekt mit id", felder: { latest_invoice: { id: "in_2", total: 999 } }, rechnungKennung: "in_2" },
+  { fall: "latest_invoice als Objekt ohne id", felder: { latest_invoice: { total: 0 } }, rechnungKennung: null },
+  { fall: "latest_invoice null", felder: { latest_invoice: null }, rechnungKennung: null },
+  { fall: "ohne latest_invoice", felder: {}, rechnungKennung: null },
+];
+
+test("Zahlungsproblem: die Kennung der letzten Rechnung kommt aus latest_invoice, als Text oder als Objekt mit id, sonst ist sie unbekannt", async () => {
+  for (const { fall, felder, rechnungKennung } of RECHNUNG) {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "past_due"), ...felder }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: "sub_1" });
+    assert.equal(zustand.ergebnis, "zahlung_offen", `${fall}: Testaufbau, die Zahlung ist offen`);
+    assert.equal(zustand.rechnungKennung, rechnungKennung, `${fall}: rechnungKennung ist ${rechnungKennung}`);
+  }
+});

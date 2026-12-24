@@ -32,6 +32,9 @@ const PREIS_ODER_LEER = PREIS.nullish().catch(null);
 const POSTEN = z.object({ id: TEXT_ODER_LEER, price: PREIS_ODER_LEER }).passthrough();
 const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
 const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
+const RECHNUNG_ALS_OBJEKT = z.object({ id: z.string().min(1) }).transform((rechnung) => rechnung.id);
+const RECHNUNG_ODER_LEER = z.union([z.string().min(1), RECHNUNG_ALS_OBJEKT]).nullish();
+const RECHNUNG = RECHNUNG_ODER_LEER.catch(null);
 const STRIPE_ABO = z
   .object({
     id: z.string().min(1),
@@ -44,6 +47,7 @@ const STRIPE_ABO = z
     start_date: ZEITPUNKT,
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
+    latest_invoice: RECHNUNG,
   })
   .passthrough();
 
@@ -63,6 +67,7 @@ export interface Kundenzustand {
   sprache: "de" | "en";
   paymentMethodId: string | null;
   paymentMethodType: string | null;
+  rechnungKennung: string | null;
   kennungen: string[];
 }
 
@@ -85,6 +90,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   sprache: "en",
   paymentMethodId: null,
   paymentMethodType: null,
+  rechnungKennung: null,
   kennungen,
 });
 
@@ -134,6 +140,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     sprache: spracheDesAbos(abo),
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
+    rechnungKennung: abo.latest_invoice ?? null,
     kennungen: [abo.id],
   };
 }
