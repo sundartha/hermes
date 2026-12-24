@@ -160,7 +160,7 @@ test("Hörprobe Anrufer: Ende ohne weitere Zeile innerhalb der Grenze ist grün,
 });
 
 test("Hörprobe Anrufer: läuft der Anruf stumm bis zum harten Auflegen, ist der Stillstand bis dahin gemessen", async () => {
-  const { messung, aufgelegt } = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n <= 30 ? [G] : "ende"));
+  const { messung, aufgelegt } = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n <= 45 ? [G] : "ende"));
   assert.equal(aufgelegt.length, 1);
   assert.equal(messung.stillstandSekunden, aufgelegt[0] / 1000 - JETZT / 1000 - 2);
   assert.ok(urteilen(messung).gerissen.includes("stillstand"));
