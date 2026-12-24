@@ -45,7 +45,6 @@ test("LOESCHEN-RLS-1: unter einer Rolle ohne RLS-Umgehung und fremdem Kontext za
   await kontext(db, BOOTSTRAP_TENANT_ID);
 
   const removed = await store.eraseTenantData(KUNDE);
-  await store.drainFlushes();
 
   assert.equal(removed.calls, 2);
   assert.equal(removed.transcriptSegments, 3);

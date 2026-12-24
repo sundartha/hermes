@@ -18,7 +18,6 @@ async function bewachterAnruf(id) {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
-  await store.drainFlushes();
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   const call = store.createCall({
     id,
@@ -31,7 +30,6 @@ async function bewachterAnruf(id) {
   });
   call.answeredAt = ANGENOMMEN;
   await store.persistCall(id);
-  await store.drainFlushes();
   return { store, db };
 }
 
@@ -52,7 +50,7 @@ describe("Verschwindet die Zeile eines laufenden Anrufs beim Schreiben, verläss
       for (const anweisung of zeileVerschwindetBeimSchreiben(id)) await db.exec(anweisung);
 
       await assert.doesNotReject(
-        Promise.resolve(schreibe(store, id)).then(() => store.drainFlushes()),
+        Promise.resolve(schreibe(store, id)).then(() => store.schreibvorgaengeAbwarten()),
         "ein Schreiben auf eine verschwundene Zeile fällt nicht mit Fehler aus",
       );
 

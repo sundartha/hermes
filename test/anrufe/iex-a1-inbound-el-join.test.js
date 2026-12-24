@@ -85,7 +85,7 @@ async function seedInboundEl() {
     stand: await pgStore.leseCall(call.id),
   });
   pgStore.markInboundElNachlaufStarted(call.id, new Date().toISOString());
-  await pgStore.save();
+  await pgStore.schreibvorgaengeAbwarten();
   return call.id;
 }
 
@@ -180,7 +180,7 @@ test("IEX-A1-5: anrufFuehrtTelnyxSip je Kostenprofil", () => {
 test("IEX-A1-6: recordElevenLabsKostenBelege mit erwarteTelnyxSip false schreibt nur die EL-Zeile", async () => {
   const callId = seedOutboundEl({ costProfile: null, conversationId: "conv_iex_a1_6" });
   await pgStore.persistCall(callId);
-  await pgStore.drainFlushes();
+  await pgStore.schreibvorgaengeAbwarten();
   await recordElevenLabsKostenBelege({
     store: pgStore,
     callId,

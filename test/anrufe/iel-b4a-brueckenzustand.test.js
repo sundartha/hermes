@@ -295,7 +295,7 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
   await store.recordCostProfile(rueckfallCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
   store.markInboundElFallback(rueckfallCall.id, T0_ISO);
 
-  await store.save();
+  await store.schreibvorgaengeAbwarten();
   const reopened = makePgStore(runner);
   await reopened.init();
 
@@ -309,7 +309,7 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
   assert.equal(bridgeStateOf(await reopened.leseCall(rueckfallCall.id)), BRIDGE_STATE.RUECKFALL);
 });
 
-test("IEL-B4a-21: pg - ein Folge-Flush setzt gebundene Marker nicht auf NULL zurueck", async () => {
+test("IEL-B4a-21: pg - das naechste Schreiben am selben Anruf setzt gebundene Marker nicht auf NULL zurueck", async () => {
   const { store, runner } = await makePgTestStore();
   const call = store.createCall({
     direction: "inbound",
@@ -319,10 +319,10 @@ test("IEL-B4a-21: pg - ein Folge-Flush setzt gebundene Marker nicht auf NULL zur
   });
   await store.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
   store.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await store.leseCall(call.id) });
-  await store.save();
+  await store.schreibvorgaengeAbwarten();
 
   store.markAnswered(call.id);
-  await store.save();
+  await store.schreibvorgaengeAbwarten();
 
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -348,7 +348,7 @@ test("IEL-B4a-22: pg - eine Bestandstabelle ohne die drei Spalten bekommt sie pe
   await nachgezogen.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
   const ergebnis = nachgezogen.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await nachgezogen.leseCall(call.id) });
   assert.equal(ergebnis.bound, true);
-  await nachgezogen.save();
+  await nachgezogen.schreibvorgaengeAbwarten();
 
   const reopened = makePgStore(runner);
   await reopened.init();

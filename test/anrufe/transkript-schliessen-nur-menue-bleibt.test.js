@@ -13,16 +13,12 @@ async function angenommenerAnruf(store, zeilen) {
   await store.persistCall(call.id);
   await store.markAnswered(call.id);
   for (const [role, text] of zeilen) await store.addTranscript(call.id, role, text);
-  store.endCallRecord(call.id, "completed");
-  await store.save();
-  await store.drainFlushes();
+  await store.endCallRecord(call.id, "completed");
   return call.id;
 }
 
 async function schliessen(store, callId) {
   await store.purgeTranscript(callId);
-  await store.save();
-  await store.drainFlushes();
 }
 
 async function nachNeustart(store, callId) {
@@ -55,8 +51,6 @@ test("Transkript geschlossen, danach wird der Anruf erneut gespeichert: 'nur Tel
   const callId = await angenommenerAnruf(store, [AGENT, MENUE]);
   await schliessen(store, callId);
   await store.markBilled(callId);
-  await store.save();
-  await store.drainFlushes();
 
   const call = await nachNeustart(store, callId);
   const { result_state, result_reason } = ergebnisZustand(call);

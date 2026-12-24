@@ -55,7 +55,6 @@ async function oeffneSpeicher(pool) {
     },
   });
   await speicher.init();
-  await speicher.drainFlushes();
   return speicher;
 }
 
@@ -63,8 +62,7 @@ async function beendeterAnruf(speicher) {
   const anruf = speicher.createCall({ direction: "outbound", from: MANDANT.e164, to: ZIEL, tenantId: MANDANT.id });
   for (const [rolle, text] of GESPRAECH) await speicher.addTranscript(anruf.id, rolle, text);
   await speicher.endCallRecord(anruf.id, "completed");
-  await speicher.save();
-  await speicher.drainFlushes();
+  await speicher.schreibvorgaengeAbwarten();
   return anruf.id;
 }
 
@@ -124,8 +122,6 @@ async function loescheWaehrendDesSchreibens(t, { schreiber, loescher, callId, sq
   await gibFrei();
   const entfernt = await loeschung.ergebnis;
   await schreiben.ergebnis;
-  await schreiber.drainFlushes();
-  await loescher.drainFlushes();
   return entfernt;
 }
 
@@ -138,7 +134,6 @@ test(
       await loescheWaehrendDesSchreibens(t, lage);
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
       await trageZusammenfassungNach(schreiber, callId, "Noch spaeter");
-      await schreiber.drainFlushes();
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
       assert.equal(await schreiber.leseCallAusDatenbank(callId), null);
     });
@@ -170,8 +165,6 @@ test(
       await gibFrei();
       await loeschung.ergebnis;
       await schreiblauf.ergebnis;
-      await schreiber.drainFlushes();
-      await loescher.drainFlushes();
       assert.deepEqual(await bestand(sql, callId), ALLES_GELOESCHT);
       assert.equal(await schreiber.leseCallAusDatenbank(callId), null);
     });

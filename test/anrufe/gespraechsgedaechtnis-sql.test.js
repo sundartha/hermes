@@ -34,7 +34,6 @@ async function mitKunden(db, runner) {
   }
   const a = await neueInstanz(runner);
   await a.updateSettings(KUNDE, { allowCallMemory: true });
-  await a.save();
   return a;
 }
 
@@ -76,15 +75,13 @@ test("Gespraechsgedaechtnis: zeigt nichts von einem anderen Mandanten, auch wenn
 });
 
 test("Gespraechsgedaechtnis: filtert ausdruecklich nach dem Mandanten, auch wenn die Datenbankrolle die Mandantentrennung umgeht", async () => {
-  const { db, runner, store: boot } = await makePgTestStore();
-  await boot.save();
+  const { db, runner } = await makePgTestStore();
   for (const id of [KUNDE, FREMD]) {
     await setzeKontext(db, id);
     await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [id]);
   }
   const a = await neueInstanz(runner);
   await a.updateSettings(KUNDE, { allowCallMemory: true });
-  await a.save();
   const b = await neueInstanz(runner);
   await legeBeendetenAnrufAn(a, KUNDE, { outcome: SELBST_GELESEN, minute: 1 });
   await legeBeendetenAnrufAn(a, FREMD, { outcome: GEHEIMNIS, minute: 2 });
@@ -97,7 +94,6 @@ test("Gespraechsgedaechtnis: ohne Freigabe des Mandanten bleibt es leer, auch we
   const a = await mitKunden(db, runner);
   await legeBeendetenAnrufAn(a, KUNDE, { outcome: SELBST_GELESEN });
   await a.updateSettings(KUNDE, { allowCallMemory: false });
-  await a.save();
   const b = await neueInstanz(runner);
   assert.deepEqual(await b.counterpartyMemoryGelesen(KUNDE, ZIEL), []);
   assert.deepEqual(await a.counterpartyMemoryGelesen(KUNDE, null), []);

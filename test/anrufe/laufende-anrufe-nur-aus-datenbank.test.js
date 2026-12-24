@@ -35,7 +35,7 @@ async function mitNieGeschriebenemAnruf(t) {
   await a.persistCall(geschrieben.id);
   await db.exec(SPERRE_SQL);
   anlegen(a, { goal: NIE_GESCHRIEBEN, from: ABSENDER_NIE });
-  await a.save();
+  await assert.rejects(a.schreibvorgaengeAbwarten(), /anruf gesperrt/);
   return { a, geschrieben };
 }
 
