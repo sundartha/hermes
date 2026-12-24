@@ -829,9 +829,8 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
     try {
       await store.recordElevenlabsConversationId(call.id, conversationId);
     } catch (fehler) {
-      console.error("[pg] Flush fehlgeschlagen:", fehler.message);
+      console.error(`[pg] Gespraechskennung nicht gespeichert call=${call.id} conversation=${conversationId}: ${fehler.message}`);
     }
-    await store.save();
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
   }
 
