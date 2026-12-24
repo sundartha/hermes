@@ -221,7 +221,7 @@ const AUFTRAEGE = {
     offene.push(db);
     return benannt(db);
   },
-  abfragen: async ({ text }) => (await offene.at(-1).query(text)).rows,
+  abfragen: async ({ text, werte }) => (await offene.at(-1).query(text, werte)).rows,
   vergleichswerte: () => vergleichswerte(offene.at(-1)),
   transaktionen: () => transaktionen(offene.at(-1)),
   async schliessen() {
