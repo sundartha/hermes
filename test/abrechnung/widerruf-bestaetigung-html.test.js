@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { gehtEin, liesHtml, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, starteHermesMitMail, warteAufMail } from "./widerruf-hilfen.js";
+import { LINK_ZEILE, gehtEin, liesHtml, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, starteHermesMitMail, warteAufMail } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE = { timeout: 30_000 };
 const HTTP_OK = 200;
@@ -39,6 +39,11 @@ const SPRACHEN = [
   },
 ];
 
+const eigenschaftAus = (angabe) => {
+  const [name] = angabe.split(":", 1);
+  return name.trim().toLowerCase();
+};
+
 for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRACHEN) {
   test(`Die HTML-Fassung der Eingangsbestätigung (${sprache}) zeigt unter dem Satz „nicht abgeschickt?“ den Knopf „${knopf}“`, ZEITGRENZE, async (t) => {
     const { bestaetigung } = await bestaetigungFuer(t, { email: `knopf-${sprache}@html.example`, sprache });
@@ -65,6 +70,30 @@ for (const { sprache, satz, knopf, eingang, erklaerung, frist, zuViel } of SPRAC
     assert.match(gelesen, frist, "die Rückzahlungsfrist von 14 Tagen fehlt");
     assert.ok(bestaetigung.html.includes(`${OEFFENTLICHE_ADRESSE}/impressum`), `die Anbieterangaben fehlen:\n${bestaetigung.html}`);
     assert.doesNotMatch(gelesen, zuViel, "die Mail bestätigt nur den Eingang");
+  });
+
+  test(`Die HTML-Fassung der Eingangsbestätigung (${sprache}) nennt ihre Sprache, damit Mailprogramme sie richtig vorlesen und übersetzen`, ZEITGRENZE, async (t) => {
+    const { bestaetigung } = await bestaetigungFuer(t, { email: `sprache-${sprache}@html.example`, sprache });
+
+    assert.equal(liesHtml(bestaetigung).sprache, sprache, `das <html>-Element trägt nicht lang="${sprache}":\n${bestaetigung.html}`);
+  });
+
+  test(`Der Knopf „${knopf}“ in der HTML-Fassung (${sprache}) sieht wie ein Knopf aus, auch wenn das Mailprogramm <style> entfernt`, ZEITGRENZE, async (t) => {
+    const { bestaetigung } = await bestaetigungFuer(t, { email: `knopfstil-${sprache}@html.example`, sprache });
+
+    const [{ stil }] = liesHtml(bestaetigung).links.filter((link) => link.beschriftung === knopf);
+    const eigenschaften = stil.split(";").map(eigenschaftAus);
+    for (const noetig of ["background", "padding"]) {
+      assert.ok(eigenschaften.some((name) => name === noetig || name.startsWith(`${noetig}-`)), `der Knopf hat kein Inline-${noetig}, er ist nur ein nackter Link: style="${stil}"`);
+    }
+  });
+
+  test(`Die HTML-Fassung (${sprache}) zeigt genau die Zeilen der Textfassung, nur mit dem Knopf statt der Adresse, und nichts dazu`, ZEITGRENZE, async (t) => {
+    const { bestaetigung } = await bestaetigungFuer(t, { email: `zeilen-${sprache}@html.example`, sprache });
+
+    const textZeilen = bestaetigung.text.split("\n").map((zeile) => zeile.trim());
+    const ausText = textZeilen.filter(Boolean).map((zeile) => (LINK_ZEILE.test(zeile) ? knopf : zeile));
+    assert.deepEqual(liesHtml(bestaetigung).zeilen, ausText, "HTML- und Textfassung zeigen verschiedene Zeilen");
   });
 
   test(`HTML in Name und Vertrag erscheint in der Eingangsbestätigung (${sprache}) als Text, damit niemand fremde Links oder Bilder in unsere Mail setzt`, ZEITGRENZE, async (t) => {
