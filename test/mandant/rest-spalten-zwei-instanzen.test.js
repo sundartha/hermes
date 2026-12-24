@@ -13,6 +13,7 @@ import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers
 const SPALTEN_SQL = `SELECT number_provision_skip_reason, number_provision_skip_at, number_release_pending,
   workos_delete_pending, cancellation_mail_pending, cancellation_mail_received_at FROM tenant WHERE id = $1`;
 const GLOBALE_DECKE = "global_cap";
+const NICHT_GESPEICHERT = { ok: false, fehler: "persist_error" };
 const EINGANG = "2026-11-18T10:00:00.000Z";
 
 function runnerFuer(db, vorQuery = () => {}) {
@@ -89,7 +90,7 @@ const gespeichert = async (tenantId) => (await gemeinsam.query(SPALTEN_SQL, [ten
 async function mitScheiterndemKaufvermerk(t) {
   const datenbank = { kaputt: false };
   const { b, tenant } = await zweiInstanzen((text) => {
-    if (datenbank.kaputt && /^UPDATE tenant SET number_provision_skip_reason/.test(text)) throw new Error("Datenbank weg");
+    if (datenbank.kaputt && /^\s*UPDATE tenant SET[^;]*\bnumber_provision_skip_reason = /.test(text)) throw new Error("Datenbank weg");
   });
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const unbehandelt = [];
@@ -281,11 +282,11 @@ test("Kriterium 1+2: lehnt der Webhook-Nummernkauf aus einem anderen Grund ab, b
   assert.equal(zeile.number_provision_skip_at, null);
 });
 
-test("lehnt der Nummernkauf wegen der Plattformgrenze ab und scheitert das Schreiben des Grundes, bleibt die Antwort gleich, der Fehler wird gemeldet und der naechste Anstoss holt den Grund nach", async (t) => {
+test("lehnt der Nummernkauf wegen der Plattformgrenze ab und scheitert das Schreiben des Grundes, meldet der Anstoss persist_error und der naechste holt den Grund nach", async (t) => {
   const { datenbank, speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
   const kaufAnstossen = anstossImProbelauf(speicher, { maxNumbers: 0 });
 
-  assert.deepEqual(await kaufAnstossen(tenant), { ok: false, fehler: GLOBALE_DECKE });
+  assert.deepEqual(await kaufAnstossen(tenant), NICHT_GESPEICHERT);
   await nurGemeldet();
   assert.equal((await gespeichert(tenant)).number_provision_skip_reason, null);
 
@@ -295,11 +296,17 @@ test("lehnt der Nummernkauf wegen der Plattformgrenze ab und scheitert das Schre
   assert.equal((await gespeichert(tenant)).number_provision_skip_reason, GLOBALE_DECKE);
 });
 
-test("scheitert nach dem Nummernkauf nur das Loeschen des Ueberspringgrundes, bekommt der Kunde trotzdem genau eine Nummer und der Fehler wird gemeldet", async (t) => {
-  const { speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
+test("scheitert beim Nummernkauf das Loeschen des Ueberspringgrundes, entsteht keine Nummer und der naechste Anstoss legt genau eine an", async (t) => {
+  const { datenbank, speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
+  await gemeinsam.query("UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = now() WHERE id = $1", [tenant, GLOBALE_DECKE]);
+  const kaufAnstossen = anstossImProbelauf(speicher);
 
-  assert.equal((await anstossImProbelauf(speicher, { maxNumbers: 10 })(tenant)).ok, true);
+  assert.deepEqual(await kaufAnstossen(tenant), NICHT_GESPEICHERT);
   await nurGemeldet();
+  assert.deepEqual((await speicher.nummernbildVon(tenant)).numbers, []);
 
+  datenbank.kaputt = false;
+  assert.equal((await kaufAnstossen(tenant)).ok, true);
   assert.equal((await speicher.nummernbildVon(tenant)).numbers.length, 1);
+  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, null);
 });

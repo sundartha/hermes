@@ -30,18 +30,21 @@ const WEBHOOK_PFAD = "/webhooks/stripe";
 const STRIPE_BASIS = "https://api.stripe.test";
 const BREVO_BASIS = "https://api.brevo.com";
 const ABO_LISTE = "/v1/subscriptions";
+const EREIGNIS_LISTE = "/v1/events";
+const RUECKKEHR_PFAD = "/api/self-service/billing/return";
+const SITZUNG_DAUER_S = 3600;
 const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
 const ZEILEN_SQL =
-  "SELECT anlass, abo_kennung, tenant_id, empfaenger, versendet_at, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
+  "SELECT anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, warteBis, withStripeStub;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, makePgStoreMitSperre, warteBis, withStripeStub;
 
 async function laden() {
   if (config) return;
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, warteBis }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, makePgStoreMitSperre, warteBis }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -62,8 +65,8 @@ async function laden() {
   withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
 }
 
-export function gekauftesAbo({ sprache = "de", tarif = "starter", abgeschlossen, status = "active", ...weiteres } = {}) {
-  const abo = stripeAbo({ id: KAUF.abo, tarif, status });
+export function gekauftesAbo({ id = KAUF.abo, sprache = "de", tarif = "starter", abgeschlossen, status = "active", ...weiteres } = {}) {
+  const abo = stripeAbo({ id, tarif, status });
   return {
     ...abo,
     customer: KAUF.stripeKunde,
@@ -78,8 +81,22 @@ export function aboAngelegt(abo, id = `evt_vertrag_${crypto.randomUUID()}`) {
   return { id, type: "customer.subscription.created", created: abo.created, data: { object: abo } };
 }
 
+export function aboGeaendert(abo, id = `evt_vertrag_${crypto.randomUUID()}`) {
+  return { id, type: "customer.subscription.updated", created: abo.created, data: { object: abo } };
+}
+
+export function aboBeendet(abo, id = `evt_vertrag_${crypto.randomUUID()}`) {
+  return { id, type: "customer.subscription.deleted", created: abo.created, data: { object: abo } };
+}
+
+function stripeListe(stand, ziel) {
+  if (ziel.pathname === EREIGNIS_LISTE) return stand.ereignisse;
+  if (ziel.pathname !== ABO_LISTE) return null;
+  return ziel.searchParams.get("customer") === KAUF.stripeKunde ? stand.abos : [];
+}
+
 function anbieterAttrappe(abos, aenderungen) {
-  const stand = { abos, mails: [] };
+  const stand = { abos, mails: [], ereignisse: [] };
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
@@ -89,11 +106,8 @@ function anbieterAttrappe(abos, aenderungen) {
       aenderungen.emit("aenderung", "mail");
       return Response.json({}, { status: HTTP_CREATED });
     }
-    if (ziel.origin === STRIPE_BASIS && methode === "GET" && ziel.pathname === ABO_LISTE) {
-      const passt = ziel.searchParams.get("customer") === KAUF.stripeKunde;
-      return Response.json({ object: "list", data: passt ? stand.abos : [], has_more: false });
-    }
-    return Response.json({}, { status: HTTP_NICHT_DA });
+    const liste = ziel.origin === STRIPE_BASIS && methode === "GET" ? stripeListe(stand, ziel) : null;
+    return liste ? Response.json({ object: "list", data: liste, has_more: false }) : Response.json({}, { status: HTTP_NICHT_DA });
   };
   return stand;
 }
@@ -111,7 +125,7 @@ function beobachteterRunner(runner, aenderungen) {
   };
 }
 
-async function kundeOhneAboAnlegen({ store, db, runner }) {
+async function kundeOhneAboAnlegen({ store, db, runner }, laufendesAbo) {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KAUF.tenant]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'suspended', $2)`, [KAUF.tenant, KAUF.sub]);
   await store.init();
@@ -119,7 +133,16 @@ async function kundeOhneAboAnlegen({ store, db, runner }) {
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KAUF.sub, email: KAUF.mail });
   if (tenantId !== KAUF.tenant) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KAUF.tenant}`);
+  if (laufendesAbo) {
+    await store.setTenantSubscription(KAUF.tenant, { zustand: "aktiv", subscriptionId: laufendesAbo.id, planSlug: "starter" });
+    await accounts.setStatus(KAUF.tenant, "active");
+  }
   return accounts;
+}
+
+async function sitzungsCookie(runner) {
+  const sitzung = await webAuth.makeSessions(runner).create({ sub: KAUF.sub, tenantId: KAUF.tenant, ttlSeconds: SITZUNG_DAUER_S });
+  return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(sitzung.id, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
 function speicherMitAbsturz(store) {
@@ -185,35 +208,70 @@ async function signiertSenden(basis, ereignis) {
   });
 }
 
-export async function mitHermes(t, { abos }, ablauf) {
+function instanzSteuerung(t, hermes, zeitplan) {
+  let angemeldet = null;
+  const lauf = async (name) => {
+    angemeldet ??= hermes.zeitplaeneAnmelden();
+    await angemeldet;
+    const plan = zeitplan.plaene.get(name);
+    assert.ok(plan, `der Zeitplan ${name} ist angemeldet; angemeldet sind: ${[...zeitplan.plaene.keys()].join(", ")}`);
+    await plan.lauf();
+  };
+  return { basis: hermes.basis, lauf, sende: (ereignis) => signiertSenden(hermes.basis, ereignis) };
+}
+
+async function zweiteInstanzStarten(t, pg, { aenderungen, provisioniert }) {
+  const store = makePgStoreMitSperre(pg.runner);
+  await store.init();
+  const zeitplan = aufzeichnenderZeitplan();
+  const hermes = await hermesStarten(t, { store, runner: pg.runner }, { aenderungen, zeitplan, provisioniert });
+  return instanzSteuerung(t, hermes, zeitplan);
+}
+
+function stripeMeldet(anbieter, neueAbos) {
+  anbieter.abos.splice(0, anbieter.abos.length, ...neueAbos);
+  for (const abo of neueAbos) anbieter.ereignisse.push(aboGeaendert(abo));
+}
+
+async function kehreZurueck(basis, cookie, plan = "starter") {
+  const antwort = await request("GET", `${basis}${RUECKKEHR_PFAD}?session_id=cs_vertrag_kauf&plan=${plan}`, { cookie });
+  return { status: antwort.status, ziel: antwort.location };
+}
+
+export async function mitHermes(t, { abos, laufendesAbo = null, zweiteInstanz = false }, ablauf) {
   await laden();
   const aenderungen = new EventEmitter();
   const anbieter = anbieterAttrappe(abos, aenderungen);
   await withStripeStub(anbieter.fetch, async () => {
     const pg = await makePgTestStore();
-    const accounts = await kundeOhneAboAnlegen(pg);
+    const accounts = await kundeOhneAboAnlegen(pg, laufendesAbo);
     const { speicher, zustand: absturz } = speicherMitAbsturz(pg.store);
     const zeitplan = aufzeichnenderZeitplan();
     const provisioniert = [];
-    const hermes = await hermesStarten(t, { store: speicher, runner: pg.runner }, { aenderungen, zeitplan, provisioniert });
+    const erste = instanzSteuerung(t, await hermesStarten(t, { store: speicher, runner: pg.runner }, { aenderungen, zeitplan, provisioniert }), zeitplan);
+    const zweite = zweiteInstanz ? await zweiteInstanzStarten(t, pg, { aenderungen, provisioniert }) : null;
     const zeilen = async () => (await pg.db.query(ZEILEN_SQL, [KAUF.tenant])).rows;
-    let angemeldet = false;
-    const kundenmailLauf = async () => {
-      if (!angemeldet) {
-        await hermes.zeitplaeneAnmelden();
-        angemeldet = true;
-      }
-      const plan = zeitplan.plaene.get("kundenmail");
-      assert.ok(plan, `der Zeitplan kundenmail ist angemeldet; angemeldet sind: ${[...zeitplan.plaene.keys()].join(", ")}`);
-      await plan.lauf();
-      await warteBis(t, { quellen: [aenderungen] }, async () => (await zeilen()).every((zeile) => zeile.versendet_at !== null));
+    const freigegebeneVersendet = () =>
+      warteBis(t, { quellen: [aenderungen] }, async () =>
+        (await zeilen()).every((zeile) => zeile.freigegeben_at === null || zeile.versendet_at !== null),
+      );
+    const kundenmailLauf = async (instanz = erste) => {
+      await instanz.lauf("kundenmail");
+      await freigegebeneVersendet();
     };
+    const cookie = await sitzungsCookie(pg.runner);
     await ablauf({
       ...pg,
       anbieter,
       provisioniert,
-      sende: (ereignis) => signiertSenden(hermes.basis, ereignis),
+      erste,
+      zweite,
+      sende: erste.sende,
       kundenmailLauf,
+      freigegebeneVersendet,
+      stuendlicherAbgleich: (instanz = erste) => instanz.lauf("abgleich"),
+      stripeMeldet: (neueAbos) => stripeMeldet(anbieter, neueAbos),
+      kehreZurueck: (plan) => kehreZurueck(erste.basis, cookie, plan),
       zeilen,
       kontoStatus: async () => (await accounts.resolve(KAUF.sub))?.status,
       kopieStuerztAb: () => {

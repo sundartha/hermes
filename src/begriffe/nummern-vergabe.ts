@@ -19,7 +19,6 @@ export const GLOBAL_CAP_REASON = "global_cap";
 
 export const NUMMERNKAUF_AUFGEGEBEN_REASON = "nummernkauf_aufgegeben";
 
-
 export const REQUEST_NUMBER_REASON = Object.freeze({
   TENANT_INACTIVE: "tenant_inactive",
   TENANT_CAP: "tenant_cap",
@@ -27,13 +26,6 @@ export const REQUEST_NUMBER_REASON = Object.freeze({
 });
 
 export const kaufSchluessel = (numberId: string): string => `provision_${numberId}`;
-
-export function shouldPersistProvisionResult(provisionResult: {
-  ok: boolean;
-  reason?: string | undefined;
-}): boolean {
-  return provisionResult.ok || provisionResult.reason === GLOBAL_CAP_REASON;
-}
 
 export const PROVISION_NUMBER_JOB = "provision_number";
 

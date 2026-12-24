@@ -95,6 +95,16 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
   await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
 });
 
+test("nummern: ist der Mandant nicht lesbar, lehnt nummernsicht ab statt eine Ablehnung zu verschweigen", async () => {
+  const speicher = {
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    aboGelesen: async () => {
+      throw new Error("mandant nicht lesbar");
+    },
+  };
+  await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /mandant nicht lesbar/);
+});
+
 test("nummern: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
   const { speicher } = attrappe(NUMMERN);
   const funktionen = speicherBereiche(speicher).nummern;

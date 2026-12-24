@@ -233,6 +233,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden(kontext),
     kundenmailVormerken: makeKundenmailAblage(runner).vormerken,
+    kundenmailFreigeben: makeKundenmailAblage(runner).freigeben,
     ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
@@ -845,13 +846,8 @@ async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant
 }
 
 function mandantEinstellungenMethoden(kontext) {
-  const { requireState, posteingang, mandant, kunde } = kontext;
+  const { requireState, posteingang, kunde } = kontext;
   return {
-    kaufVermerkSchreiben: (tenantId, grund) =>
-      mandant.direktSchreiben(tenantId, {
-        numberProvisionSkipReason: grund,
-        numberProvisionSkipAt: grund ? jetztDatum().toISOString() : null,
-      }),
     identitaetSetzenFallsLeer: (tenantId, identitaet) => kunde.identitaetSetzenFallsLeer(tenantId, identitaet),
 
     kunde: (tenantId) => kunde.lesen(tenantId),

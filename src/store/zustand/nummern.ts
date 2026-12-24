@@ -4,7 +4,6 @@ import {
   NUMBER_SWAP_JOB,
   SWAP_ATTEMPTS_MAX,
   TAUSCH_ERGEBNIS,
-  GLOBAL_CAP_REASON,
   REQUEST_NUMBER_REASON,
   NUMBER_HOLD_REASON,
 } from "../../begriffe/nummern-vergabe.ts";
@@ -29,7 +28,6 @@ import {
   type MandantZustand,
   type Nummer,
 } from "./mandant.ts";
-import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 interface Nummernsatz extends Nummer {
   provider?: string;
@@ -101,16 +99,6 @@ export function tenantHasLiveNumber(bild: MitNummern, tenantId: string): boolean
   return liveNumbers(bild, tenantId).length > 0;
 }
 
-function markNumberProvisionSkipped(tenant: Mandant, reason: string): void {
-  tenant.numberProvisionSkipReason = reason;
-  tenant.numberProvisionSkipAt = jetztDatum().toISOString();
-}
-
-function clearNumberProvisionSkip(tenant: Mandant): void {
-  tenant.numberProvisionSkipReason = null;
-  tenant.numberProvisionSkipAt = null;
-}
-
 export function kaufNummer({ tenantId, provider, country }: { tenantId: string; provider: string; country: string }): Nummernsatz {
   return {
     id: newId("num"),
@@ -129,28 +117,20 @@ export function requestNumber(
     tenantId,
     provider = DEFAULT_PROVIDER,
     country = DEFAULT_COUNTRY,
-    maxNumbers,
     maxNumbersPerTenant,
   }: {
     tenantId: string;
     provider?: string;
     country?: string | undefined;
-    maxNumbers: number;
     maxNumbersPerTenant: number;
   },
 ): Ergebnis<{ number: Nummernsatz }> {
-  const tenant = findTenant(bild, tenantId);
-  if (!tenant || !tenantMayRequestNumber(bild, tenantId))
+  if (!findTenant(bild, tenantId) || !tenantMayRequestNumber(bild, tenantId))
     return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
-  if (liveNumbers(bild).length >= maxNumbers) {
-    markNumberProvisionSkipped(tenant, GLOBAL_CAP_REASON);
-    return fehler(GLOBAL_CAP_REASON);
-  }
   if (liveNumbers(bild, tenantId).length >= maxNumbersPerTenant)
     return fehler(REQUEST_NUMBER_REASON.TENANT_CAP);
   const number = kaufNummer({ tenantId, provider, country });
   bild.numbers.push(number);
-  clearNumberProvisionSkip(tenant);
   return ok({ number });
 }
 

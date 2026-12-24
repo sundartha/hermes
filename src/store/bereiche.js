@@ -12,7 +12,6 @@ import {
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
 } from "./zustand/nummern.ts";
-import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
@@ -172,26 +171,10 @@ async function kaufbild(speicher, tenantId) {
   return { ...bild, tenants: [{ id: tenantId, ...felder }] };
 }
 
-async function legeNummerAn(speicher, eingabe) {
-  const gebucht = await speicher.nummernSql().nummerAnlegen(eingabe);
-  if (gebucht.grund === "plattform") await vermerkeKauf(speicher, eingabe.tenantId, GLOBAL_CAP_REASON);
-  if (!gebucht.ok) return gebucht;
-  await vermerkeKauf(speicher, eingabe.tenantId, null);
-  return gebucht;
-}
-
 async function legeAuftragAn(speicher, eingabe) {
   if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(eingabe.tenantId)))
     throw new Error(`Auftrag nicht anlegbar: tenant=${eingabe.tenantId}`);
   return speicher.nummernSql().auftragAnlegen(eingabe);
-}
-
-async function vermerkeKauf(speicher, tenantId, grund) {
-  try {
-    await speicher.kaufVermerkSchreiben(tenantId, grund);
-  } catch (fehler) {
-    console.error(`[kaufvermerk] schreiben fehlgeschlagen tenant=${tenantId}: ${fehler?.message ?? fehler}`);
-  }
 }
 
 async function auftragMarkieren(speicher, eingabe) {
@@ -228,10 +211,11 @@ function nummernBereich(speicher) {
     registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
     freigabeBild: async (tenantId) => {
       const platformNumberUse = await speicher.plattformBindungenLesen();
+      const zustand = speicher.load();
       return {
         ...(await speicher.nummernbildVon(tenantId)),
         platformNumberUse,
-        calls: speicher.bewachteAnrufe?.() ?? speicher.load().calls,
+        calls: speicher.bewachteAnrufe?.() ?? zustand.calls,
       };
     },
     nummerBelegt: async (e164) => {
@@ -271,9 +255,8 @@ function nummernkaufBereich(speicher) {
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     nummernbild: async (tenantId) => speicher.nummernbildVon(tenantId),
-    legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
+    legeNummerAn: async (eingabe) => speicher.nummernSql().nummerAnlegen(eingabe),
     meldeKundenAn: async (eingabe) => speicher.nummernSql().anmeldungEintragen(eingabe),
-    vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
     legeAuftragAn: async (eingabe) => legeAuftragAn(speicher, eingabe),
     ladeFremdeOffeneAuftraege: async (eigene) => ladeFremdeOffeneAuftraege(speicher, speicher.nummernSql(), eigene),
     uebernimmAuftrag: async (eingabe) => uebernimmAuftrag(speicher, speicher.nummernSql(), eingabe),

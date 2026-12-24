@@ -183,7 +183,6 @@ function macheAboSql({ runner }) {
 }
 
 export function macheMandantSql({ runner }) {
-
   async function sperreLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = zeileZuSperre(zeile ?? {});
