@@ -1,4 +1,4 @@
-import { fetchConversation, fetchPhoneNumber } from "./convai.ts";
+import { endConversation, fetchConversation, fetchPhoneNumber } from "./convai.ts";
 import {
   ANSWERED_REASON_NOT_ANSWERED,
   anrufSprechtextHatKlammer,
@@ -32,6 +32,7 @@ export { VORSPANN_ABLAGE_TTL_MS, VORSPANN_TTS_FRIST_MS, VORSPANN_WAHL_GRUND, vor
 
 interface KontoPort {
   fetchConversation: typeof fetchConversation;
+  endConversation: typeof endConversation;
   fetchPhoneNumber: typeof fetchPhoneNumber;
   probeAgentMaengel: typeof probeAgentMaengel;
 }
@@ -46,7 +47,7 @@ interface AnrufstartPort {
   ANSWERED_REASON_NOT_ANSWERED: typeof ANSWERED_REASON_NOT_ANSWERED;
 }
 
-const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, fetchPhoneNumber, probeAgentMaengel });
+const ADAPTER_CONVAI: KontoPort = Object.freeze({ fetchConversation, endConversation, fetchPhoneNumber, probeAgentMaengel });
 const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   makeElevenLabsOutbound,
   makeVorspannErzeuger,
