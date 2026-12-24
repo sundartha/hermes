@@ -245,6 +245,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden(kontext),
     kundenmailVormerken: makeKundenmailAblage(runner).vormerken,
+    kundenmailFreigeben: makeKundenmailAblage(runner).freigeben,
     ...nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
