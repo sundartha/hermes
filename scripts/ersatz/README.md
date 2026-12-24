@@ -10,7 +10,7 @@ Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller f
 npm run ersatz
 ```
 
-Als Render-Dienst: Größe Starter, Startbefehl `npm run ersatz`.
+Als Render-Dienst: Größe Standard (2 GB), Startbefehl `npm run ersatz`. Der Ersatz hält den Bestand im Arbeitsspeicher, und bei der größten Stufe (`scripts/last/bestand-stufen.mjs`) passt er nicht in Starter. Die Heap-Grenze steht im Skript `ersatz` in `package.json`, damit sie nicht von der Vorgabe von Node abhängt.
 
 ## Werte der Gruppe `staging-last`
 
