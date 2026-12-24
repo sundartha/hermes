@@ -219,6 +219,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     save,
     drainFlushes,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
+    anlegenAbwarten: anrufAnlegen.abwarten,
     anrufpauseGelesen: anrufpause.lesen,
     anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,

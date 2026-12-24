@@ -59,7 +59,6 @@ async function mitApp(app, lauf) {
 const statusStore = (call) => ({
   getCall: (id) => (id === call.id ? call : null),
   anrufHierBewacht: () => false,
-  save: () => {},
   markAnswered: async () => {},
   recordWebhookAnchors: () => {},
 });

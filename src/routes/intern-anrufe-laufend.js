@@ -39,14 +39,10 @@ function zaehle(calls, nowMs, store) {
   return calls.filter((call) => ueberHoechstdauer(call, nowMs, store)).length;
 }
 
-function bewachteOderAlle(store) {
-  return store.bewachteAnrufe?.() ?? store.load().calls;
-}
-
 export function fruehwarnung(store, nowMs) {
   return {
     webhooksAbgewiesen: abgewieseneWebhooks(),
-    anrufeUeberHoechstdauer: zaehle(bewachteOderAlle(store), nowMs, store),
+    anrufeUeberHoechstdauer: zaehle(store.bewachteAnrufe(), nowMs, store),
   };
 }
 
@@ -83,7 +79,7 @@ function makeLeser(store) {
 function zaehleStand({ store, stand, nowMs, frisch }) {
   const ausStand = stand.anrufe ? zaehle(stand.anrufe, nowMs, store) : 0;
   if (frisch) return ausStand;
-  return Math.max(ausStand, zaehle(bewachteOderAlle(store), nowMs, store));
+  return Math.max(ausStand, zaehle(store.bewachteAnrufe(), nowMs, store));
 }
 
 export function macheFruehwarnung({ store, jetzt = jetztMs, maxAlterMs = STAND_MAX_ALTER_MS, fristMs = LESE_FRIST_MS }) {

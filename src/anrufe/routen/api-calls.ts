@@ -185,7 +185,6 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
-  save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];

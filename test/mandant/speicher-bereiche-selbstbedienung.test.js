@@ -25,18 +25,11 @@ function zustand() {
 }
 
 function speicherMit(state) {
-  const speicherungen = [];
-  const speicher = {
-    load: () => state,
-    save: () => speicherungen.push("save"),
-    kunde: async (tenantId) => kundeAusZustand(state, tenantId),
-  };
-  return { speicher, speicherungen };
+  return { kunde: async (tenantId) => kundeAusZustand(state, tenantId) };
 }
 
 test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", async () => {
-  const { speicher } = speicherMit(zustand());
-  const bereiche = speicherBereiche(speicher);
+  const bereiche = speicherBereiche(speicherMit(zustand()));
   const antwort = bereiche.mandantProfil.tenantGeo("t_a");
   assert.ok(antwort instanceof Promise);
   assert.deepEqual(await antwort, { country: "FR" });
@@ -70,41 +63,6 @@ test("mandant: identitaetSetzen traegt den Namen nur bei leerem Namen in die Kun
   await bereiche.mandantProfil.identitaetSetzen("t_b", { firstName: "Neu", lastName: "Name" });
   assert.equal((await nameVon(db, "t_a")).owner_name, "Ada Lovelace");
   assert.equal((await nameVon(db, "t_b")).owner_name, "Vorhanden Schon");
-  assert.deepEqual(speicherungen, []);
-});
-
-function anrufMit(consults) {
-  return { id: "c_1", status: "active", answeredAt: "2026-11-14T07:00:00.000Z", consults };
-}
-
-test("rueckfrage: verwaisteSchliessen laesst offene Rueckfragen verfallen und speichert genau einmal", async () => {
-  const state = zustand();
-  state.calls.push(
-    anrufMit([
-      { id: "q_1", status: "open", askedAt: "2026-11-14T07:30:00.000Z" },
-      { id: "q_2", status: "answered", askedAt: "2026-11-14T07:31:00.000Z" },
-      { id: "q_3", status: "open", askedAt: "2026-11-14T07:59:50.000Z" },
-    ]),
-  );
-  const { speicher, speicherungen } = speicherMit(state);
-  const antwort = speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen("c_1");
-  assert.ok(antwort instanceof Promise);
-  await antwort;
-  const [anruf] = state.calls;
-  assert.deepEqual(
-    anruf.consults.map((consult) => consult.status),
-    ["expired", "answered", "expired"],
-  );
-  assert.deepEqual(speicherungen, ["save"]);
-});
-
-test("rueckfrage: verwaisteSchliessen speichert nicht, wenn nichts offen ist oder der Anruf fehlt", async () => {
-  const state = zustand();
-  state.calls.push(anrufMit([{ id: "q_2", status: "answered", askedAt: "2026-11-14T07:31:00.000Z" }]));
-  const { speicher, speicherungen } = speicherMit(state);
-  const bereiche = speicherBereiche(speicher);
-  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_1");
-  await bereiche.rueckfrageAbschluss.verwaisteSchliessen("c_fehlt");
   assert.deepEqual(speicherungen, []);
 });
 

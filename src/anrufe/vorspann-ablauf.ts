@@ -193,7 +193,6 @@ interface Annahme {
 async function nimmAbgehobenAn({ call, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
   try {
     const abgehobenAt = abgehobenAtVon(await store.markAnswered(call.id)) ?? new Date(now()).toISOString();
-    store.save();
     const dauerS = await setzeHoechstdauerAbAbheben({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
     if (dauerS > 0) return { ...call, maxDurationS: dauerS };
     await beineAuf();

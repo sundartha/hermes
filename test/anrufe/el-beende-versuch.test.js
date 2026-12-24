@@ -286,7 +286,7 @@ test("Max-Dauer-Cap: ein EL-Call loest jetzt den EL-Beende-Versuch aus (vorher: 
   const call = elShapedCall("call_cap_el");
   const endCalls = [];
   const store = {
-    load: () => ({ calls: [call] }),
+    bewachteAnrufe: () => [call],
     getCall: (id) => (id === call.id ? call : null),
     setCallEndedAt: (id, status, endedAtIso) => {
       call.status = status;

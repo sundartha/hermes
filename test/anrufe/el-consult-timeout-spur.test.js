@@ -91,7 +91,6 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
     aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
       store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
-    save: () => {},
     getCall: (id) => ops.getCall(state, id),
     emitConsult: (id, questions) => {
       const call = ops.emitConsult(state, id, questions).call;

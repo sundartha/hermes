@@ -32,7 +32,6 @@ function kettenStore() {
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
     persistCall: async () => {},
-    save: () => {},
   });
 }
 

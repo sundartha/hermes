@@ -57,6 +57,7 @@ export interface Kundenzustand {
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
   endetAm: number | null;
+  beendetAm: number | null;
   kuendigungVorgemerkt: boolean;
   abgeschlossenAm: number | null;
   sprache: "de" | "en";
@@ -78,6 +79,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   currentPeriodStart: null,
   currentPeriodEnd: null,
   endetAm: null,
+  beendetAm: null,
   kuendigungVorgemerkt: false,
   abgeschlossenAm: null,
   sprache: "en",
@@ -122,6 +124,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     currentPeriodStart: periode.currentPeriodStart ?? null,
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),
+    beendetAm: abo.ended_at ?? abo.canceled_at ?? null,
     kuendigungVorgemerkt: abo.cancel_at_period_end === true || typeof abo.cancel_at === "number",
     abgeschlossenAm: abo.start_date ?? abo.created ?? null,
     sprache: spracheDesAbos(abo),

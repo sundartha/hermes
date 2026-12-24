@@ -81,7 +81,6 @@ async function baueStore() {
     anrufpauseAktiv: () => false,
     recordFailureReason: () => {},
     endCallRecord: () => {},
-    save: () => {},
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), runner, db };
 }

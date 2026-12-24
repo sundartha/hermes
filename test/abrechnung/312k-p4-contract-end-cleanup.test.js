@@ -11,6 +11,7 @@ import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
 import { ABGLEICH_KONFIG, PERIODE, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
 
 const TENANT = "t_end";
 const WORKOS_SUBJECT = "user_pii_should_never_leak_01";
@@ -129,6 +130,7 @@ function fakeAbgleichStore(s) {
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
   const speicher = {
     ...inner,
+    ...kundenmailImSpeicher(),
     tenantExists: (tenantId) => Boolean(findTenant(tenantId)),
     setSuspendedAtIfAbsent: () => {},
     tenantStripe: () => ({ customerId: "cus_end", paymentMethodId: null }),
