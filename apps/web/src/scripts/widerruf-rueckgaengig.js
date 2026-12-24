@@ -17,6 +17,10 @@ function schluesselFromAddress() {
   return new URLSearchParams(hash.slice(1)).get("schluessel") ?? "";
 }
 
+function startOverForOtherLink() {
+  window.location.reload();
+}
+
 async function undo() {
   const schluessel = schluesselFromAddress();
   const outcome = await sendWithNotice(button, "widerrufUndoSending", () => sendWiderrufUndo(schluessel));
@@ -25,4 +29,5 @@ async function undo() {
 }
 
 button.addEventListener("click", undo);
+window.addEventListener("hashchange", startOverForOtherLink);
 wireSprachwahl();
