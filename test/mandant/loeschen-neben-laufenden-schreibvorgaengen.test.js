@@ -16,6 +16,8 @@ const FRIST_FAELLIG = "2099-01-01T00:00:00.000Z";
 const GESPERRT_SEIT = "2026-12-01T08:00:00.000Z";
 const TABELLEN = ["call", "transcript_segment", "anruf_frist", "action_item", "notification"];
 
+const PRIVATE_NUMMER_SPEICHERN = /SELECT country FROM tenant WHERE id = \$1 FOR UPDATE/;
+
 let kundenZaehler = 0;
 
 async function neuerKunde({ sql }) {
@@ -100,6 +102,20 @@ test("Löschen eines Kunden neben laufenden Schreibvorgängen", ZEITGRENZE, asyn
   const lage = await oeffneSpeicherMitHaltestellen(t);
   if (!lage) return;
   t.beforeEach(vergissHaltestellen);
+
+  await t.test("Speichert ein Kunde gerade seine private Nummer, während er seine Daten löschen lässt, ist die Nummer danach gelöscht", FALL_GRENZE, async () => {
+    const tenantId = await neuerKunde(lage);
+    const halt = halteAn(PRIVATE_NUMMER_SPEICHERN, { betrifft: tenantId });
+    const speichern = lage.store.setPrivateNumber(tenantId, "+4915112349999");
+    await bisAngehalten(halt, speichern);
+    const geloescht = lage.store.eraseTenantData(tenantId);
+    await datenbankAntwortetWeiter(lage);
+    halt.weiter();
+    await Promise.allSettled([speichern]);
+    await geloescht;
+    const { rows } = await lage.sql("SELECT private_number FROM tenant WHERE id = $1", [tenantId]);
+    assert.deepEqual(rows, [{ private_number: null }]);
+  });
 
   for (const weg of LOESCHWEGE) {
     for (const fall of LAUFENDE) {

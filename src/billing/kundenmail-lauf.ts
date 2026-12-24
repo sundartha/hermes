@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import { fehlerKennung } from "./cancellation-mail.ts";
+import { fehlerKennung } from "./mail-hilfen.ts";
 import { VORLAGEN } from "./kundenmail-vorlagen.ts";
 
 export interface KundenmailAuftrag {
