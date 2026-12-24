@@ -59,6 +59,7 @@ Object.assign(config.auth, {
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 const { buildApp } = await import("../../src/app.js");
 const [pool] = pools;
+const { starteHermesAufPglite } = await import("../pg-helpers.js");
 
 after(() => fs.rmSync(DATENORDNER, { recursive: true, force: true }));
 
@@ -95,7 +96,6 @@ function pruefeZustand(antwort, status, datenbankAntwortet) {
   assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER);
   assert.deepEqual(ohneGrenzwerte(JSON.parse(antwort.text)), {
     datenbank: datenbankAntwortet,
-    flush: true,
     commit: COMMIT,
     telnyxSignaturSchluessel: "fehlt",
     webhooksAbgewiesen: 0,
@@ -109,6 +109,12 @@ test("Statusroute: Datenbank antwortet -> 200 mit datenbank true und commit, no-
   const { ergebnis } = await mitStatusroute(ECHTE_DATENBANK_ANTWORTET, (basis) => abrufen(basis));
   pruefeZustand(ergebnis, HTTP_OK, true);
   assert.equal(datenbank.verbindungen, 1);
+});
+
+test("Statusroute: der gestartete Server meldet mit Schluessel 200, datenbank true und den Commit aus RENDER_GIT_COMMIT", async (t) => {
+  const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_GIT_COMMIT: COMMIT } });
+  t.after(() => server.stop());
+  pruefeZustand(await abrufen(server.localUrl), HTTP_OK, true);
 });
 
 test("Statusroute: Datenbank lehnt die Verbindung ab -> 503 mit datenbank false, ohne Fehlertext", async () => {

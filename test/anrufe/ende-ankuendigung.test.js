@@ -6,7 +6,7 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
 const NUMMER = "+491713920012";
@@ -58,24 +58,12 @@ test("AK4-1: der Anrufstart nennt dem Agenten die Grenze des Anrufs in Sekunden,
   assert.equal(daten.dynamic_variables.call_limit_s, String(BETREIBER_GRENZE_S));
 });
 
-const ABSCHNITT_ZEITLIMIT = "CALL TIME LIMIT:";
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: der Prompt enthaelt keinen Wert, der sich im Gespraech aendert, und keine Ende-Ansage, damit der Prompt-Cache greift`, () => {
+    const prompt = agentPrompt(datei);
 
-test("produktion.json: AK4-2: der Prompt kuendigt das Ende vor der Grenze an und liest dafuer call_limit_s gegen die Gespraechsdauer des Anbieters", () => {
-  const prompt = agentPrompt("produktion.json");
-  const abschnitt = prompt.split("\n\n").find((teil) => teil.startsWith(ABSCHNITT_ZEITLIMIT));
-
-  assert.ok(abschnitt, "Abschnitt CALL TIME LIMIT fehlt");
-  assert.ok(abschnitt.includes("{{call_limit_s}}"));
-  assert.ok(abschnitt.includes("{{system__call_duration_secs}}"));
-  assert.match(abschnitt, /about 60 seconds/);
-  assert.match(abschnitt, /follow CLOSING at once/);
-  assert.ok(prompt.indexOf(ABSCHNITT_ZEITLIMIT) < prompt.indexOf("HOW YOU GET TO A RESULT:"));
-});
-
-test("staging.json: der Prompt enthaelt keinen Wert, der sich im Gespraech aendert, und keine Ende-Ansage, damit der Prompt-Cache greift", () => {
-  const prompt = agentPrompt("staging.json");
-
-  assert.equal(prompt.includes("CALL TIME LIMIT"), false, "Abschnitt CALL TIME LIMIT steht noch im Staging-Prompt");
-  assert.equal(prompt.includes("{{call_limit_s}}"), false);
-  assert.deepEqual(prompt.match(/\{\{system__[a-z_]+\}\}/g) ?? [], [], "veraenderlicher system__-Platzhalter im Staging-Prompt");
-});
+    assert.equal(prompt.includes("CALL TIME LIMIT"), false, `Abschnitt CALL TIME LIMIT steht noch im Prompt von ${datei}`);
+    assert.equal(prompt.includes("{{call_limit_s}}"), false);
+    assert.deepEqual(prompt.match(/\{\{system__[a-z_]+\}\}/g) ?? [], [], `veraenderlicher system__-Platzhalter im Prompt von ${datei}`);
+  });
+}

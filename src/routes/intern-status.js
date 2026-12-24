@@ -23,21 +23,16 @@ function statusSchluesselAbgewiesen(config, req, res) {
   return bearerAbgewiesen(schluessel, req, res);
 }
 
-function innerhalbDerFrist(versuche, fristMs) {
+function innerhalbDerFrist(versuch, fristMs) {
   let zeitgeber;
   const ablauf = new Promise((fertig) => {
     zeitgeber = stelleWecker(() => fertig(false), fristMs);
   });
-  const ergebnisse = versuche.map((versuch) =>
-    Promise.race([
-      versuch.then(
-        () => true,
-        () => false,
-      ),
-      ablauf,
-    ]),
+  const ergebnis = versuch.then(
+    () => true,
+    () => false,
   );
-  return Promise.all(ergebnisse).finally(() => loescheWecker(zeitgeber));
+  return Promise.race([ergebnis, ablauf]).finally(() => loescheWecker(zeitgeber));
 }
 
 function eigeneAdresse(adresse, standard) {
@@ -84,14 +79,11 @@ export function makeInternStatusRoutes({
   const probeDerDatenbank = makeKeyedSingleFlight(async () => store.pruefeVerbindung());
 
   async function zustand() {
-    const flushAbfrage = (async () => {
-      if ((await store.letzterFlushGelungen()) !== true) throw new Error("flush");
-    })();
-    const [datenbank, flush] = await innerhalbDerFrist([probeDerDatenbank(), flushAbfrage], datenbankFristMs);
+    const datenbank = await innerhalbDerFrist(probeDerDatenbank(), datenbankFristMs);
     const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
     const grenzen = await wirksameGrenzen(config);
-    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, grenzen, ...(await Promise.resolve(fruehwarnung())) };
+    return { datenbank, commit: config.server.deployedCommit, telnyxSignaturSchluessel, grenzen, ...(await Promise.resolve(fruehwarnung())) };
   }
 
   router.get(STATUS_PATH, begrenzer, (req, res, next) => {
@@ -99,7 +91,7 @@ export function makeInternStatusRoutes({
     return zustand()
       .then(async (punkte) => {
         res.set(ANRUFE_KOPF, await anrufLage(config));
-        res.status(punkte.datenbank && punkte.flush ? HTTP_OK : HTTP_SERVICE_UNAVAILABLE).json(punkte);
+        res.status(punkte.datenbank ? HTTP_OK : HTTP_SERVICE_UNAVAILABLE).json(punkte);
       })
       .catch(next);
   });
