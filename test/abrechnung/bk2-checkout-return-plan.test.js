@@ -67,7 +67,7 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
     createSubscriptionCheckoutSession: async (p) => {
       subCheckoutCallCount += 1;
       spy.subCheckoutParams = p;
-      spy.successUrl = p.successUrl;
+      spy.successUrl = p.oberflaeche?.successUrl;
       if (staleCustomerHeal && subCheckoutCallCount === 1) {
         throw new CustomerMissingError(
           "Stripe createSubscriptionCheckoutSession fehlgeschlagen: HTTP 400 resource_missing",
