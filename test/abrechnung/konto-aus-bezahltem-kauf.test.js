@@ -3,23 +3,28 @@ import { test } from "node:test";
 
 import { WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
-import { aboBeiStripe, aboGemeldet, ANLEGEN, HTTP_STOERUNG, kaufGemeldet, ZUSTIMMUNG } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import { aboGemeldet, ANLEGEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import {
+  bestehendesKonto,
+  EMAIL,
+  FREMDE_KONTEN,
+  kaufe,
+  KEIN_KAUF_OHNE_ANMELDUNG,
+  KONTEN_FREIGEBEN,
+  KONTEN_SPERREN,
+  KUNDE,
+  UNKLARE_ABOS,
+  verlorenGegangen,
+  WORKOS_AUSFAELLE,
+} from "../helpers/kauf-ohne-anmeldung-faelle.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_NICHT_VERFUEGBAR = 503;
 const ZAHLUNGSSTATUS = "/api/self-service/billing/status?sprache=de";
-const KUNDE = "cus_kauf_ohne_konto";
-const ANDERER_KUNDE = "cus_anderer_kauf";
-const EMAIL_WIE_EINGETIPPT = "Max.Muster@Kunde.DE";
-const EMAIL = "max.muster@kunde.de";
-
-const kaufe = ({ anbieter }, angaben = {}) =>
-  anbieter.stripe.kaufAnlegen({ kunde: KUNDE, preis: PREIS.starter, email: EMAIL_WIE_EINGETIPPT, ...angaben });
-
-const verlorenGegangen = ({ anbieter }, meldung) => anbieter.stripe.ereignisse.push(meldung);
-
 const workosNutzer = ({ anbieter }) => anbieter.workos.nutzer;
+
+const ANDERER_KUNDE = "cus_anderer_kauf";
 
 const mandantZu = ({ mandanten }, kunde = KUNDE) => mandanten.filter((mandant) => mandant.stripe_customer_id === kunde);
 
@@ -111,16 +116,6 @@ test("Kommt die Meldung zum Abo vor dem Abschluss der Bezahlung an, entsteht ers
   });
 });
 
-const WORKOS_AUSFAELLE = [
-  ["antwortet mit 500", () => ({ status: HTTP_STOERUNG, koerper: { message: "Internal Server Error" } })],
-  [
-    "antwortet gar nicht",
-    () => {
-      throw new TypeError("fetch failed");
-    },
-  ],
-];
-
 for (const [ausfall, stoerung] of WORKOS_AUSFAELLE) {
   test(`WorkOS ${ausfall}: Stripe soll die Meldung wiederholen, es entsteht kein halbes Konto, und nach der Störung holt der stündliche Abgleich das Konto nach`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
@@ -159,11 +154,6 @@ test("Geht die Antwort von WorkOS auf das Anlegen verloren, nutzt die nächste M
   });
 });
 
-const KONTEN_SPERREN = `
-  CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
-  CREATE TRIGGER test_sperre BEFORE INSERT ON account FOR EACH ROW EXECUTE FUNCTION test_sperre();`;
-const KONTEN_FREIGEBEN = "DROP TRIGGER test_sperre ON account";
-
 async function abbruchNachWorkos(hermes, kauf) {
   await hermes.db.exec(KONTEN_SPERREN);
   assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_NICHT_VERFUEGBAR, "scheitert das Speichern, wiederholt Stripe die Meldung");
@@ -199,30 +189,6 @@ test("Meldet sich der Käufer nach einem abgebrochenen Lauf selbst an, landet se
   });
 });
 
-const EIGENER_MANDANT = "SELECT tenant_id FROM account WHERE sub = $1";
-
-async function bestehendesKonto(hermes, { stripeKunde = null, kennung = null } = {}) {
-  const nutzer = hermes.anbieter.workos.anlegen({ email: EMAIL, vorname: "Maxi", nachname: "Bestand", kennung });
-  await hermes.anmelden(nutzer);
-  const { rows } = await hermes.db.query(EIGENER_MANDANT, [nutzer.id]);
-  if (stripeKunde) await hermes.store.setTenantStripe(rows[0].tenant_id, { customerId: stripeKunde });
-  return { nutzer, mandant: rows[0].tenant_id };
-}
-
-const FREMDE_KONTEN = [
-  ["einem Nutzer, den es nur bei WorkOS gibt", async ({ anbieter }) => void anbieter.workos.anlegen({ email: EMAIL })],
-  ["einem Konto ohne Abo", (hermes) => bestehendesKonto(hermes)],
-  ["einem Konto mit eigenem Stripe-Kunden", (hermes) => bestehendesKonto(hermes, { stripeKunde: "cus_schon_da" })],
-  [
-    "einem Konto, dessen Nutzer bei WorkOS fehlt",
-    async (hermes) => {
-      const { nutzer } = await bestehendesKonto(hermes);
-      hermes.anbieter.workos.vergessen(nutzer.id);
-    },
-  ],
-  ["dem Käufer selbst, dessen Mandant aber schon einen anderen Stripe-Kunden hat", (hermes) => bestehendesKonto(hermes, { stripeKunde: "cus_schon_da", kennung: KUNDE })],
-];
-
 for (const [wem, vorbereiten] of FREMDE_KONTEN) {
   test(`Gehört die bezahlte E-Mail ${wem}, bleibt alles Bestehende unverändert und es entsteht kein neues Konto`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
@@ -254,13 +220,6 @@ test("Gehört die bezahlte E-Mail nur zu einem geschlossenen Konto, bekommt der 
   });
 });
 
-const KEIN_KAUF_OHNE_ANMELDUNG = [
-  ["die Sitzung stammt von einem angemeldeten Käufer", { metadata: ZUSTIMMUNG }],
-  ["die Bezahlung ist noch offen", { sitzung: "open" }],
-  ["die Sitzung ist abgelaufen", { sitzung: "expired" }],
-  ["das Abo ist schon beendet", { aboStatus: "canceled" }],
-];
-
 for (const [grund, angaben] of KEIN_KAUF_OHNE_ANMELDUNG) {
   test(`Meldung zu einem unbekannten Stripe-Kunden, ${grund}: es entsteht nichts`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
@@ -274,12 +233,6 @@ for (const [grund, angaben] of KEIN_KAUF_OHNE_ANMELDUNG) {
     });
   });
 }
-
-const UNKLARE_ABOS = [
-  ["der Preis gehört zu keinem Tarif", (abo) => [{ ...abo, items: aboBeiStripe({ id: abo.id, kunde: KUNDE, preis: "price_unbekannt" }).items }]],
-  ["zwei Abos laufen", (abo) => [abo, aboBeiStripe({ id: "sub_zweites", kunde: KUNDE, preis: PREIS.business })]],
-  ["Stripe zeigt noch kein Abo", () => []],
-];
 
 for (const [grund, abosBeiStripe] of UNKLARE_ABOS) {
   test(`Bezahlt, aber ${grund}: kein Konto, Stripe wiederholt die Meldung, und sobald das Abo eindeutig ist, entsteht das Konto`, ZEITGRENZE, async (t) => {
