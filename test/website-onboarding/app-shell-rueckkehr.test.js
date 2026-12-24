@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "../helpers.js";
-import { APP_PATH, CHECKOUT_RETURN } from "../../src/portal-paths.js";
+import { APP_PATH, CHECKOUT_RETURN } from "../../src/kundenkonto/portal-paths.js";
 
 function returnTarget(pathWithQuery) {
   const [pathname, search] = pathWithQuery.split("?");

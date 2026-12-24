@@ -56,18 +56,18 @@ MFA and email verification belong to the external authorization server (identity
 to Hermes; Hermes itself has no password login and no MFA step for this path.
 
 1. Add the connector with `<MCP_SERVER_URL>`. A request without a token is answered with HTTP 401
-   and a `WWW-Authenticate` challenge (src/auth.js#verifyOauth, src/auth.js#sendBearerChallenge).
+   and a `WWW-Authenticate` challenge (src/kundenkonto/auth.js#verifyOauth, src/kundenkonto/auth.js#sendBearerChallenge).
 2. The client reads the protected resource metadata at `/.well-known/oauth-protected-resource`
-   (src/auth.js#app.get("/.well-known/oauth-protected-resource")). It names the authorization server in `authorization_servers`
-   (src/auth.js#doc.authorization_servers) and the scopes `openid email offline_access` (src/auth.js#OAUTH_SCOPES).
+   (src/kundenkonto/auth.js#app.get("/.well-known/oauth-protected-resource")). It names the authorization server in `authorization_servers`
+   (src/kundenkonto/auth.js#doc.authorization_servers) and the scopes `openid email offline_access` (src/kundenkonto/auth.js#OAUTH_SCOPES).
 3. Sign in at that authorization server with `<REVIEWER_EMAIL>` and `<REVIEWER_PASSWORD>`.
    Operator commitment, not a code fact: the operator has set up this account at the provider
    with a verified email address and without MFA, and has tested the sign-in from outside any
    company network.
 4. The client sends the issued access token. Hermes checks signature, issuer, audience, the
-   required expiry claim and the required scopes (src/auth.js#verifyOauth), then takes the account
-   identity from the `sub` claim (src/auth.js#verifyOauth).
-5. Hermes looks up the existing Hermes account for that identity (src/routes/_tenant.js#requestTenant,
+   required expiry claim and the required scopes (src/kundenkonto/auth.js#verifyOauth), then takes the account
+   identity from the `sub` claim (src/kundenkonto/auth.js#verifyOauth).
+5. Hermes looks up the existing Hermes account for that identity (src/kundenkonto/request-tenant.js#requestTenant,
    src/store/state-ops.js#resolveTenant). The account is connected; no further step follows. Operator
    commitment, not a code fact: the identity in the access token is the same as for the web
    sign-up of the reviewer account; the operator checks this with exactly these credentials
@@ -78,12 +78,12 @@ to Hermes; Hermes itself has no password login and no MFA step for this path.
 - Operator commitment: the reviewer account already exists and is active with a paid
   subscription and payment-card verification. The operator created it once, with an email address
   not linked to any other Hermes account, through the regular Hermes web sign-up (the web
-  login creates an account only for a verified email address, src/web-auth.js#claimsFromPayload,
-  src/web-auth.js#makeAccounts.upsertOnFirstLogin; a new account starts suspended, src/web-auth.js#resolveOrCreateTenant) and then took out a
+  login creates an account only for a verified email address, src/kundenkonto/web-auth.js#claimsFromPayload,
+  src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin; a new account starts suspended, src/kundenkonto/web-auth.js#resolveOrCreateTenant) and then took out a
   regular subscription. Only the paid activation sets the verification level and requests a
   phone number (src/billing/activation.ts#activatePaidTenant).
 - Connecting through ChatGPT only reads: the lookup in step 5 never creates an account and never
-  requests a phone number (src/routes/_tenant.js#requestTenant, src/store/state-ops.js#resolveTenant).
+  requests a phone number (src/kundenkonto/request-tenant.js#requestTenant, src/store/state-ops.js#resolveTenant).
 - If no Hermes account matched the identity, every tool call would return the error "No Hermes
   account is linked to this login" with a sign-in challenge (src/mcp/routen/mcp.js#router.post("/mcp"),
   src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). This is not expected for the reviewer account, because the operator
@@ -203,18 +203,18 @@ Passwortpruefung, MFA und E-Mail-Bestaetigung gehoeren zum externen Autorisierun
 und keinen MFA-Schritt.
 
 1. Den Connector mit `<MCP_SERVER_URL>` hinzufuegen. Eine Anfrage ohne Token beantwortet Hermes
-   mit HTTP 401 und einer `WWW-Authenticate`-Challenge (src/auth.js#verifyOauth, src/auth.js#sendBearerChallenge).
+   mit HTTP 401 und einer `WWW-Authenticate`-Challenge (src/kundenkonto/auth.js#verifyOauth, src/kundenkonto/auth.js#sendBearerChallenge).
 2. Der Client liest die Protected Resource Metadata unter `/.well-known/oauth-protected-resource`
-   (src/auth.js#app.get("/.well-known/oauth-protected-resource")). Sie nennen den Autorisierungsserver in `authorization_servers`
-   (src/auth.js#doc.authorization_servers) und die Scopes `openid email offline_access` (src/auth.js#OAUTH_SCOPES).
+   (src/kundenkonto/auth.js#app.get("/.well-known/oauth-protected-resource")). Sie nennen den Autorisierungsserver in `authorization_servers`
+   (src/kundenkonto/auth.js#doc.authorization_servers) und die Scopes `openid email offline_access` (src/kundenkonto/auth.js#OAUTH_SCOPES).
 3. Beim Autorisierungsserver mit `<REVIEWER_EMAIL>` und `<REVIEWER_PASSWORD>` anmelden.
    Zusage des Betreibers, keine Code-Tatsache: der Betreiber hat dieses Konto beim Anbieter mit
    verifizierter E-Mail-Adresse und ohne MFA eingerichtet und die Anmeldung von ausserhalb jedes
    Firmennetzes geprueft.
 4. Der Client sendet das ausgestellte Access-Token. Hermes prueft Signatur, Aussteller,
-   Zielgruppe, den Pflicht-Ablaufclaim und die Pflicht-Scopes (src/auth.js#verifyOauth) und entnimmt die
-   Kontoidentitaet dem `sub`-Claim (src/auth.js#verifyOauth).
-5. Hermes sucht das bestehende Hermes-Konto zu dieser Identitaet (src/routes/_tenant.js#requestTenant,
+   Zielgruppe, den Pflicht-Ablaufclaim und die Pflicht-Scopes (src/kundenkonto/auth.js#verifyOauth) und entnimmt die
+   Kontoidentitaet dem `sub`-Claim (src/kundenkonto/auth.js#verifyOauth).
+5. Hermes sucht das bestehende Hermes-Konto zu dieser Identitaet (src/kundenkonto/request-tenant.js#requestTenant,
    src/store/state-ops.js#resolveTenant). Das Konto ist verbunden; es folgt kein weiterer Schritt. Zusage
    des Betreibers, keine Code-Tatsache: die Identitaet im Access-Token ist dieselbe wie bei der
    Web-Anmeldung des Reviewer-Kontos; der Betreiber prueft das vor der Einreichung mit genau
@@ -225,12 +225,12 @@ und keinen MFA-Schritt.
 - Zusage des Betreibers: das Reviewer-Konto existiert bereits und ist mit bezahltem Abo und
   Kartenverifikation aktiv. Der Betreiber hat es einmal, mit einer E-Mail-Adresse, die keinem
   anderen Hermes-Konto zugeordnet ist, ueber die regulaere Hermes-Web-Anmeldung angelegt (der Web-Login
-  legt ein Konto nur fuer eine verifizierte E-Mail-Adresse an, src/web-auth.js#claimsFromPayload,
-  src/web-auth.js#makeAccounts.upsertOnFirstLogin; ein neues Konto startet gesperrt, src/web-auth.js#resolveOrCreateTenant) und danach ein
+  legt ein Konto nur fuer eine verifizierte E-Mail-Adresse an, src/kundenkonto/web-auth.js#claimsFromPayload,
+  src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin; ein neues Konto startet gesperrt, src/kundenkonto/web-auth.js#resolveOrCreateTenant) und danach ein
   regulaeres Abo abgeschlossen. Erst die bezahlte Aktivierung setzt die Verifikationsstufe und
   fordert eine Telefonnummer an (src/billing/activation.ts#activatePaidTenant).
 - Die Verbindung ueber ChatGPT liest nur: die Suche aus Schritt 5 legt nie ein Konto an und
-  fordert nie eine Telefonnummer an (src/routes/_tenant.js#requestTenant, src/store/state-ops.js#resolveTenant).
+  fordert nie eine Telefonnummer an (src/kundenkonto/request-tenant.js#requestTenant, src/store/state-ops.js#resolveTenant).
 - Passte kein Hermes-Konto zur Identitaet, lieferte jeder Werkzeugaufruf den Fehler "No Hermes
   account is linked to this login" mit einer Anmelde-Challenge (src/mcp/routen/mcp.js#router.post("/mcp"),
   src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). Beim Reviewer-Konto ist das nicht zu erwarten, weil der Betreiber
@@ -304,18 +304,18 @@ Der Betreiber haelt das Abo des Reviewer-Kontos aktiv, damit die Zugangsdaten ni
 ## Anker (maschinenlesbar)
 
 <!-- ANKER-BEGIN
-src/auth.js#OAUTH_SCOPES | export const OAUTH_SCOPES = Object.freeze(["openid", "email", "offline_access"]);
-src/auth.js#sendBearerChallenge | res.set("WWW-Authenticate", challenge);
-src/auth.js#verifyOauth | () => deny401(res, "invalid_token", "Kein Token"),
-src/auth.js#verifyOauth | requiredClaims: ["exp"],
-src/auth.js#verifyOauth | req.auth = { sub: payload.sub, email: payload.email || null, claims: payload };
-src/auth.js#doc.authorization_servers | authorization_servers: authorizationServers,
-src/auth.js#app.get("/.well-known/oauth-protected-resource") | app.get("/.well-known/oauth-protected-resource", (_q, res) => res.json(doc()));
-src/routes/_tenant.js#requestTenant | const tenantId = store.resolveTenant(sub || internal);
+src/kundenkonto/auth.js#OAUTH_SCOPES | export const OAUTH_SCOPES = Object.freeze(["openid", "email", "offline_access"]);
+src/kundenkonto/auth.js#sendBearerChallenge | res.set("WWW-Authenticate", challenge);
+src/kundenkonto/auth.js#verifyOauth | () => deny401(res, "invalid_token", "Kein Token"),
+src/kundenkonto/auth.js#verifyOauth | requiredClaims: ["exp"],
+src/kundenkonto/auth.js#verifyOauth | req.auth = { sub: payload.sub, email: payload.email || null, claims: payload };
+src/kundenkonto/auth.js#doc.authorization_servers | authorization_servers: authorizationServers,
+src/kundenkonto/auth.js#app.get("/.well-known/oauth-protected-resource") | app.get("/.well-known/oauth-protected-resource", (_q, res) => res.json(doc()));
+src/kundenkonto/request-tenant.js#requestTenant | const tenantId = store.resolveTenant(sub || internal);
 src/store/state-ops.js#resolveTenant | export function resolveTenant(s, idpSubject) {
-src/web-auth.js#claimsFromPayload | const email = payload.email_verified === true ? (payload.email ?? null) : null;
-src/web-auth.js#makeAccounts.upsertOnFirstLogin | throw new Error("login rejected: verified email required");
-src/web-auth.js#resolveOrCreateTenant | VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4, $5)
+src/kundenkonto/web-auth.js#claimsFromPayload | const email = payload.email_verified === true ? (payload.email ?? null) : null;
+src/kundenkonto/web-auth.js#makeAccounts.upsertOnFirstLogin | throw new Error("login rejected: verified email required");
+src/kundenkonto/web-auth.js#resolveOrCreateTenant | VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4, $5)
 src/billing/activation.ts#activatePaidTenant | store.setKycLevel(tenant, KYC_LEVEL.CARD);
 src/billing/activation.ts#activatePaidTenant | const provisioned = await provisionAfterSetupFeeExemptionSync({ store, billing, provision, tenant });
 src/mcp/routen/mcp.js#router.post("/mcp") | const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;

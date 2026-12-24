@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 

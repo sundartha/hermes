@@ -9,7 +9,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { signValue, makeWebAuthRoutes } from "../../src/web-auth.js";
+import { signValue, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { gateRejectionTextsAufPglite, mcpErrorTexts } from "../gemeinsam/ausgelieferte-ablehnungen.js";

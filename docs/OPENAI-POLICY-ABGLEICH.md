@@ -209,9 +209,9 @@ nie gemessen.
   per Code-Default aus ist (`src/config.ts#rawConfig.ownerSelfCallEnabled`). Die Eroeffnung dafuer baut `ownerFirstMessage` (`src/elevenlabs/outbound.js#ownerFirstMessage`).
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
-  (`src/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
-  (`src/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
-  (`src/routes/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
+  (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
+  (`src/kundenkonto/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
+  (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
   (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`), keine Identitaetspruefung; die hoehere Stufe "Identitaet
   geprueft" vergibt der Code nur beim Start an den Mandanten des Betreibers, ohne
@@ -579,7 +579,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 
 | Kategorie | Quelle im Code | Zweck | Aufbewahrung (Code-Default) | Empfaenger |
 |---|---|---|---|---|
-| Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/web-auth.js#makeAccounts.dropAccount`) | Login-Anbieter |
+| Konto: Login-Kennung, E-Mail, Rolle | Tabelle `account` (`src/db/migrations/0001_ausgang.sql#account`) | Anmeldung, Zuordnung zum Mandanten | keine Frist im Code; Einzelzeilen fallen nur beim Abgleich verwaister Identitaeten (`src/kundenkonto/web-auth.js#makeAccounts.dropAccount`) | Login-Anbieter |
 | Sitzung | Tabelle `session` (`src/db/migrations/0001_ausgang.sql#session`) | Browser-Sitzung | Ablaufzeitpunkt je Sitzung; kein Loeschlauf im Code gefunden | - |
 | Mandant: Name des Auftraggebers, eigene Nummer, Abrechnungs-Kennungen | Tabelle `tenant` (`src/db/migrations/0001_ausgang.sql#tenant`), Spalten `owner_name` (`src/db/migrations/0001_ausgang.sql#tenant`), `private_number` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_customer_id` (`src/db/migrations/0001_ausgang.sql#tenant`), `stripe_subscription_id` (`src/db/migrations/0001_ausgang.sql#tenant`) | Offenlegungssatz, Eigen-Anruf, Abrechnung | keine Frist im Code | Name des Auftraggebers: OpenAI/ChatGPT ueber `get_agent_status` (Feld `owner`, `src/mcp/mcp-tools.js#pickAgentStatus.owner`); Sprach-Anbieter als Variable `owner_name` des Sprach-Agenten (`src/elevenlabs/outbound.js#dynamicVariables.owner_name`); Sprachmodell-Anbieter im System-Prompt der Zusammenfassung (`src/claude.js#summarizeCall`); jeder Angerufene hoert ihn im Offenlegungssatz (`src/i18n/locales.ts#LOCALES.en.disclosure`). Vorname (Spalte `first_name`, `src/db/migrations/0001_ausgang.sql#tenant`): Sprach-Anbieter in der Eroeffnung eines Anrufs an die eigene hinterlegte Nummer (`src/elevenlabs/outbound.js#ownerFirstMessage`). Eigene Nummer: kein Werkzeugfeld gibt sie als solche zurueck; ist sie Ziel eines Anrufs, steht sie im Anruf-Datensatz und geht als Nummer der Gegenseite an OpenAI/ChatGPT (`list_calls`, Feld `counterparty`, `src/mcp/mcp-tools.js#pickCall`). Abrechnungs-Kennungen: Zahlungsanbieter |
 | Rufnummer des Assistenten (dem Mandanten zugeordnete, beim Telefonie-Anbieter gemietete Nummer) | Tabelle `number` (`src/db/migrations/0001_ausgang.sql#number`), Spalte `provider` (`src/db/migrations/0001_ausgang.sql#number`); Anzeige-Nummer des Mandanten (`src/anrufe/routen/api-read.ts#router.get("/api/state")`) | Anrufe annehmen und fuehren | der periodische Loeschlauf hat keinen Durchgang fuer diese Tabelle (`src/store/state-ops.js#pruneOldData`); was mit der Zeile nach einer Kuendigung und der Freigabe der Nummer geschieht, ist hier nicht untersucht | Telefonie-Anbieter; OpenAI/ChatGPT ueber `get_agent_number` (`src/mcp/mcp-tools.js#pickMyNumber.number`) und `get_agent_status` (Feld `number`, `src/mcp/mcp-tools.js#pickAgentStatus.number`) |
@@ -616,7 +616,7 @@ Reproduzierbar mit
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
 `src/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
-`src/geo` gibt es keinen Netzaufruf (`grep -rnE "fetch\(|https?\.request|http\.get" src/geo`
+`src/kundenkonto/geo` gibt es keinen Netzaufruf (`grep -rnE "fetch\(|https?\.request|http\.get" src/kundenkonto/geo`
 liefert 0). Der Hosting-Dienstleister selbst ist kein Code-Befund und muss im Rechtstext
 ergaenzt werden.
 
@@ -679,18 +679,18 @@ Einwilligungsformel sind Sache des Rechtstextes.
 - Eingangs-Eintraege erneut lesen, ohne Markierungen zu aendern: `check_inbox` mit
   `include_seen` (`src/mcp/mcp-tools.js#uiTool("check_inbox")`).
   Werkzeugtext (check_inbox): "Re-read entries that were already marked as seen. Changes NO marker."
-- Einstellungen im Self-Service (`src/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
-  Sprache und Stil des Assistenten (`src/self-service.js#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
-  persoenliche und Bankdaten, und diese nur restriktiver (`src/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
-  Nummer hat eine eigene Route (`src/self-service-routes.js#router.post("/api/self-service/private-number")`).
+- Einstellungen im Self-Service (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
+  Sprache und Stil des Assistenten (`src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
+  persoenliche und Bankdaten, und diese nur restriktiver (`src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
+  Nummer hat eine eigene Route (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number")`).
 
 ### Kontrollen, die fehlen
 
 - Zusammenfassungen abschalten: die Einstellung `allowSummaries` existiert (Default an,
   `src/db/migrate.js#defaultSettings.allowSummaries`), der Nutzer kann sie aber nicht setzen. Die Self-Service-Route
-  (`src/self-service-routes.js#router.post("/api/self-service/settings")`) weist das Feld ab (`src/self-service.js#selfServicePatch`); die Route
-  antwortet trotzdem mit den gespeicherten Einstellungen (`src/self-service-routes.js#router.post("/api/self-service/settings")`) und
-  nennt die Ablehnung nur im Audit-Log (`src/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
+  (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) weist das Feld ab (`src/kundenkonto/self-service.js#selfServicePatch`); die Route
+  antwortet trotzdem mit den gespeicherten Einstellungen (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`) und
+  nennt die Ablehnung nur im Audit-Log (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
   nur der Betreiber durch einen Eingriff im Datenbestand.
 - Konto loeschen: keine Route. Im Self-Service gibt es keine DELETE-Route. Der Code sagt selbst, dass die
   Loeschung keinen Endpunkt hat (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`); es gibt dafuer nur ein
@@ -791,8 +791,8 @@ bestehende Durchsetzung.
    eine Aenderung dort veraendert das Verhalten in echten Anrufen und wird nur mit eigener
    Messung an Anrufen umgesetzt, nicht zusammen mit der Werkzeugschnittstelle.
 10. **Auftraggeber-Name nicht identitaetsgeprueft**: der Name im Offenlegungssatz stammt aus
-    dem Profil des Login-Anbieters (`src/web-auth.js#makeOidc.exchange.claims`) bzw. aus Freitext im
-    Betreiber-Onboarding (`src/routes/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
+    dem Profil des Login-Anbieters (`src/kundenkonto/web-auth.js#makeOidc.exchange.claims`) bzw. aus Freitext im
+    Betreiber-Onboarding (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
     Anrufe ist die Karte (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`). Klauseln: "impersonation",
     "Identity theft, impersonation".
     Ziel: Entscheidung des Betreibers: ob der Auftraggeber-Name vor ausgehenden Anrufen
@@ -877,12 +877,12 @@ src/anrufe/diagnostic-retention.ts#keepsTranscriptForDiagnosis | export function
 src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted | ein OPT-OUT: nur ein ausdruecklicher
 src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted | if (callerDeclined(requested)) return false;
 src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted | ausdruecklich NICHT, dass dem Tenant
-src/self-service.js#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
-src/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
-src/self-service.js#selfServicePatch | alles andere (allowSummaries
-src/self-service-routes.js#router.post("/api/self-service/settings") | store.updateSettings(tenant, clean)
-src/self-service-routes.js#router.post("/api/self-service/settings") | res.json(settings);
-src/self-service-routes.js#router.post("/api/self-service/settings") | rejected=
+src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS | SELF_SERVICE_FREE_FIELDS = ["agentName", "language", "agentStyle"]
+src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS | SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBankData"]
+src/kundenkonto/self-service.js#selfServicePatch | alles andere (allowSummaries
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | store.updateSettings(tenant, clean)
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | res.json(settings);
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | rejected=
 src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
 src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
@@ -903,7 +903,7 @@ src/store/pg.js#makePgStore.pruneOldData | pruneOldData(
 src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 src/boot.js#bootServer | runRetention(store, config)
 src/db/migrations/0001_ausgang.sql#account | CREATE TABLE IF NOT EXISTS account
-src/web-auth.js#makeAccounts.dropAccount | async dropAccount(sub)
+src/kundenkonto/web-auth.js#makeAccounts.dropAccount | async dropAccount(sub)
 src/db/migrations/0001_ausgang.sql#session | CREATE TABLE IF NOT EXISTS session
 src/db/migrations/0001_ausgang.sql#tenant | CREATE TABLE IF NOT EXISTS tenant
 src/db/migrations/0001_ausgang.sql#tenant | owner_name
@@ -946,8 +946,8 @@ src/betrieb/smtp-mail.js#buildTransporter | import nodemailer from "nodemailer";
 src/render-api.ts | der Server spricht nie mit Render
 src/mcp/mcp-tools.js#uiTool("cancel_call") | "cancel_call"
 src/mcp/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
-src/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
-src/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
@@ -974,9 +974,9 @@ src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 1
 src/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
-src/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name
-src/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
-src/routes/api-onboard.js#operator.post("/api/onboard") | Freitext
+src/kundenkonto/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name
+src/kundenkonto/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
+src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard") | Freitext
 src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
 src/mcp/mcp-tools.js#pickAgentStatus | function pickAgentStatus(s, texts)
 src/mcp/mcp-tools.js#pickAgentStatus.number | number: s.agent.number ?? null

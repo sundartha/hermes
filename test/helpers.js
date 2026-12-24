@@ -780,7 +780,7 @@ export const MCP_AUDIENCE = "https://agent.test/mcp";
 const KID = "test-key-1";
 
 export async function startIdp({ metadataPath = "/.well-known/openid-configuration" } = {}) {
-  const { OAUTH_SCOPES } = await import("../src/auth.js");
+  const { OAUTH_SCOPES } = await import("../src/kundenkonto/auth.js");
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: KID, alg: "RS256", use: "sig" };
 

@@ -5,7 +5,7 @@ import express from "express";
 import { config } from "../../src/config.ts";
 import { runCancellationMailSweep } from "../../src/billing/eingang.ts";
 import { selectMailer, wireWebLogin } from "../../src/wiring/web-login.js";
-import { SESSION_COOKIE_NAME, makeAccounts } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME, makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";

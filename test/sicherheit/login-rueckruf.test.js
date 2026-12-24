@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import express from "express";
 
-import { LOGIN_ROUTE, SESSION_COOKIE_NAME, makeWebAuthRoutes } from "../../src/web-auth.js";
+import { LOGIN_ROUTE, SESSION_COOKIE_NAME, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_FOUND = 302;

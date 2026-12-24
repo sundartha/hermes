@@ -8,7 +8,7 @@ import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_LESEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { config } from "../../src/config.ts";
-import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 
 const KUNDE = "cus_abo_sprache";

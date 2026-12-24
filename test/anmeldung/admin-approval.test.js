@@ -10,7 +10,7 @@ import {
   makeAdminRoutes,
   signValue,
   SESSION_COOKIE_NAME,
-} from "../../src/web-auth.js";
+} from "../../src/kundenkonto/web-auth.js";
 import { makeAuditStore } from "../../src/audit-store.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 

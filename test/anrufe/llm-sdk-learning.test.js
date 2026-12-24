@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
-import { isTransient } from "../../src/llm.js";
+import { activeLlmErrors } from "../../src/llm/registry.ts";
 
 function anthropicMessage(text) {
   return {
@@ -86,7 +86,7 @@ test("L-CP7-4: isTransient(echter neuer Premature-close-Error) === true", async 
   } finally {
     await mock.close();
   }
-  assert.equal(isTransient(captured), true);
+  assert.equal(activeLlmErrors().isTransient(captured), true);
 });
 
 test("L-CP7-5: messages.create liefert {usage:{input_tokens,output_tokens}, content:[...]}", async () => {

@@ -45,7 +45,7 @@ import {
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-} from "./request-tenant.js";
+} from "./kundenkonto/request-tenant.js";
 import { makeConsultDelivery } from "./consult/delivery.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
 import { elevenLabsLookupAvailableFor } from "./research/registry.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { createRateLimiter } from "../../src/middleware.ts";
 import { config } from "../../src/config.ts";
-import { makeMcpAuth } from "../../src/auth.js";
+import { makeMcpAuth } from "../../src/kundenkonto/auth.js";
 import { startIdp, mcpPost, MCP_AUDIENCE } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 

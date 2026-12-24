@@ -1,4 +1,4 @@
-import { attemptReachedProvider, createSecondaryLlmClient, isFristAblauf } from "./llm.js";
+import { attemptReachedProvider, createSecondaryLlmClient, isFristAblauf } from "./llm/registry.ts";
 import {
   kiAntwortErfassen,
   estimatedAbortUsage,

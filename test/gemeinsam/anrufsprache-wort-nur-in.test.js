@@ -49,7 +49,7 @@ const MANDANTENSPRACHE = [
   "src/mcp/mcp-no-tenant.js",
   "src/mcp/anruf-ergebnis.ts",
   "src/mcp/kontext.ts",
-  "src/self-service-routes.js",
+  "src/kundenkonto/routen/self-service-routes.js",
   "src/anrufe/outbound-gates.ts",
 ];
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeAccounts } from "../../src/web-auth.js";
+import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeAuditStore } from "../../src/audit-store.js";
 import { runCancellationMailSweep, buildCancellationMailText } from "../../src/billing/eingang.ts";

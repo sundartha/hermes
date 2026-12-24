@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { seedState, startIdp } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeDefaultState, tenantActiveSubscriber } from "../../src/store/state-ops.js";

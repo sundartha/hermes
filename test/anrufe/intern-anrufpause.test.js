@@ -355,7 +355,7 @@ test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und
 const crypto = await import("node:crypto");
 const express = (await import("express")).default;
 const { postJson } = await import("./routen-server.js");
-const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
+const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { makeBillingRoutes } = await import("../../src/routes/api-billing.ts");
 const { makeInboxRoutes } = await import("../../src/routes/api-inbox.ts");
 const { makeStripeWebhookRoute } = await import("../../src/routes/stripe-webhook.ts");

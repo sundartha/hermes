@@ -1,4 +1,4 @@
-import { APP_PATH } from "./begriffe/app-pfad.ts";
+import { APP_PATH } from "../begriffe/app-pfad.ts";
 
 export { APP_PATH };
 

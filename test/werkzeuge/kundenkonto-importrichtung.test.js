@@ -8,12 +8,12 @@ const karte = karteAus(echteKarte());
 
 const VERBOTENE_IMPORTE = [
   ["die Abrechnung aus der Anmeldung", "src/routes/api-billing.ts", "src/route-policy.js"],
-  ["die Abrechnung aus der Selbstbedienung", "src/billing/abo-abgleich.ts", "src/self-service.js"],
+  ["die Abrechnung aus der Selbstbedienung", "src/billing/abo-abgleich.ts", "src/kundenkonto/self-service.js"],
   ["der Posteingang aus der Anmeldung", "src/routes/api-inbox.ts", "src/route-policy.js"],
   ["die Anmeldung aus dem Betrieb", "src/route-policy.js", "src/routes/intern-status.js"],
-  ["die Anmeldung aus der Telefonie", "src/auth.js", "src/telephony/registry.ts"],
-  ["die Anmeldung aus dem Zusammenbau", "src/auth.js", "src/app.js"],
-  ["die Selbstbedienung aus dem Betrieb", "src/self-service-routes.js", "src/routes/intern-status.js"],
+  ["die Anmeldung aus der Telefonie", "src/kundenkonto/auth.js", "src/telephony/registry.ts"],
+  ["die Anmeldung aus dem Zusammenbau", "src/kundenkonto/auth.js", "src/app.js"],
+  ["die Selbstbedienung aus dem Betrieb", "src/kundenkonto/routen/self-service-routes.js", "src/routes/intern-status.js"],
   ["die Konfiguration aus dem Zusammenbau", "src/config.ts", "src/boot.js"],
 ];
 

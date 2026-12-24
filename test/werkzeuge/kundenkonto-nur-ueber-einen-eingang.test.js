@@ -15,29 +15,28 @@ const ABRECHNUNG = "abrechnung";
 const START = "start";
 const EINGANG = "src/kundenkonto/eingang.ts";
 const MCP_ROUTE = "src/mcp/routen/mcp.js";
-const ANMELDUNG = "src/auth.js";
+const ANMELDUNG = "src/kundenkonto/auth.js";
 const FRUEHERE_BAUSTEINE = ["anmeldung", "selbstbedienung"];
 const ALTLAST = ["basis → konfiguration", "basis → sperrdaten", "posteingang → anrufe"];
 const BEREICH = [
   ANMELDUNG,
-  "src/web-auth.js",
+  "src/kundenkonto/web-auth.js",
   "src/route-policy.js",
-  "src/request-tenant.js",
-  "src/workos-management.js",
-  "src/orphan-account-reconcile.js",
-  "src/portal-pool.js",
-  "src/wiring/session-aufbewahrung.ts",
-  "src/routes/_tenant.js",
-  "src/self-service-routes.js",
-  "src/self-service.js",
-  "src/portal-paths.js",
-  "src/cookie-consent-log.js",
-  "src/onboard-guard.js",
-  "src/geo/resolve.ts",
-  "src/routes/api-onboard.js",
+  "src/kundenkonto/request-tenant.js",
+  "src/kundenkonto/workos-management.js",
+  "src/kundenkonto/orphan-account-reconcile.js",
+  "src/kundenkonto/portal-pool.js",
+  "src/kundenkonto/session-aufbewahrung.ts",
+  "src/kundenkonto/routen/self-service-routes.js",
+  "src/kundenkonto/self-service.js",
+  "src/kundenkonto/portal-paths.js",
+  "src/kundenkonto/cookie-consent-log.js",
+  "src/kundenkonto/onboard-guard.js",
+  "src/kundenkonto/geo/resolve.ts",
+  "src/kundenkonto/routen/api-onboard.js",
   "src/routes/_validation.ts",
 ];
-const ROUTEN = ["src/self-service-routes.js", "src/routes/api-onboard.js"];
+const ROUTEN = ["src/kundenkonto/routen/self-service-routes.js", "src/kundenkonto/routen/api-onboard.js"];
 const TESTORDNER = ["anmeldung", "website-onboarding"];
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'`](\.[^"'`?]+)/g;
@@ -98,6 +97,10 @@ test("Kundenkonto-Eingang: der Baustein kundenkonto hat in der echten Karte gena
   assert.deepEqual(kundenkonto.nutzt, [ABRECHNUNG]);
 });
 
+test("Kundenkonto-Eingang: die Dateien des Kundenkontos liegen beieinander, die Karte nennt als Quellen nur src/kundenkonto/ und die zwei Dateien, die liegen bleiben", () => {
+  assert.deepEqual(kundenkonto.quellen, ["src/kundenkonto/", "src/route-policy.js", "src/routes/_validation.ts"]);
+});
+
 test("Kundenkonto-Eingang: Anmeldung und Selbstbedienung sind keine eigenen Bausteine mehr, ihre Dateien gehören zu kundenkonto", () => {
   const namen = [...roh.bausteine.map(({ baustein }) => baustein), ...roh.schichten.flat()];
   assert.deepEqual(namen.filter((name) => FRUEHERE_BAUSTEINE.includes(name)), [], `${KARTE} nennt noch einen früheren Baustein`);
@@ -110,7 +113,7 @@ test("Kundenkonto-Eingang: die Altlast der Karte enthält kein Paar über basis 
   assert.deepEqual(neu, []);
 });
 
-test("Kundenkonto-Eingang: importiert die MCP-Route src/auth.js direkt, meldet die Prüfung genau einen Befund „ist kein Eingang von kundenkonto“", () => {
+test("Kundenkonto-Eingang: importiert die MCP-Route src/kundenkonto/auth.js direkt, meldet die Prüfung genau einen Befund „ist kein Eingang von kundenkonto“", () => {
   const zeilen = importBefunde(MCP_ROUTE, ANMELDUNG);
   assert.equal(zeilen.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(zeilen)}`);
   assert.match(zeilen[0], /ist kein Eingang von kundenkonto/);
