@@ -67,9 +67,6 @@ const WING_REDUCED_MOTION_CSS = `
 const WING_DARK_OVERRIDE_CSS = `
   .wing--dark{background:none}`;
 
-export const WING_CSS_STATIC = WING_BASE_CSS + WING_IDLE_KEYFRAMES + WING_REDUCED_MOTION_CSS;
-export const WING_CSS_LIVE =
-  WING_BASE_CSS + WING_STATE_CSS + WING_IDLE_KEYFRAMES + WING_STATE_KEYFRAMES + WING_REDUCED_MOTION_CSS;
 export const WING_CSS_DARK_STATIC =
   WING_BASE_CSS + WING_DARK_OVERRIDE_CSS + WING_IDLE_KEYFRAMES + WING_REDUCED_MOTION_CSS;
 export const WING_CSS_DARK_LIVE =
@@ -84,7 +81,5 @@ function wingSpan({ dark = false, live = false } = {}): string {
     `<span class="wing-inner"><img src="${WING_PNG}" alt="" /></span></span>`
   );
 }
-export const WING_MARKUP_STATIC = wingSpan();
-export const WING_MARKUP_LIVE = wingSpan({ live: true });
 export const WING_MARKUP_DARK_STATIC = wingSpan({ dark: true });
 export const WING_MARKUP_DARK_LIVE = wingSpan({ dark: true, live: true });

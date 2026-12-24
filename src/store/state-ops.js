@@ -588,17 +588,6 @@ export function answerConsult(state, callId, { eventId, facts, nowMs, openMs }) 
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED, mergedFacts };
 }
 
-export function countCallLookup(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return 0;
-  call.lookups = (call.lookups || 0) + 1;
-  return call.lookups;
-}
-
-export function callLookups(call) {
-  return call?.lookups || 0;
-}
-
 export function recordCallLookup(state, callId, query) {
   const call = getCall(state, callId);
   if (!call || typeof query !== "string" || !query) {
@@ -626,10 +615,6 @@ export function finishCallLookup(state, callId, { seq, ok, factCount, dauerMs })
   eintrag.factCount = Number.isFinite(factCount) ? factCount : 0;
   eintrag.dauerMs = Number.isFinite(dauerMs) ? dauerMs : null;
   return { call, changed: true };
-}
-
-export function elevenLabsLookupCount(call) {
-  return Array.isArray(call?.lookupLog) ? call.lookupLog.length : 0;
 }
 
 export function expireOpenConsults(state, callId) {

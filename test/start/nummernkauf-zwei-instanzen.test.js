@@ -45,8 +45,8 @@ async function lesen(db, text, werte = []) {
   return (await db.query(text, werte)).rows;
 }
 
-function auftragId({ store }) {
-  const [auftrag] = store.load().provisioningJobs;
+async function auftragId({ store }) {
+  const [auftrag] = (await store.nummernbildVon(MANDANT)).provisioningJobs;
   return auftrag.id;
 }
 async function besitzerDesAuftrags(db) {
@@ -150,7 +150,7 @@ test("Nummernkauf: B stoesst den Auftrag der lebenden A nicht an, weder beim Sta
   await abgleichenUndAbarbeiten(fruehB, spaetB);
   assert.deepEqual(umgebung.bestellungen, []);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const jobId = auftragId(a);
+  const jobId = await auftragId(a);
   assert.equal(logs.filter((zeile) => zeile === `[provision-reconcile] fremd job=${jobId}`).length, 2, logs.join("|"));
 });
 
@@ -195,7 +195,7 @@ test("Nummernkauf: ist das Lebenszeichen nicht lesbar, haelt B den fremden Auftr
   await abgleichenUndAbarbeiten(b);
   assert.deepEqual(umgebung.bestellungen, []);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const jobId = auftragId(a);
+  const jobId = await auftragId(a);
   const halt = logs.filter((zeile) => zeile.startsWith(`[provision-reconcile] hold job=${jobId} `) && zeile.endsWith(" grund=lebenszeichen_unlesbar"));
   assert.equal(halt.length, EINMAL, logs.join("|"));
 });
@@ -214,7 +214,7 @@ test("Nummernkauf: der Auftrag wechselt nur aus dem erwarteten Zustand und nur e
   const umgebung = await aufbau();
   const a = await auftragVonA(umgebung);
   const b = await instanz(umgebung, KENNUNG_B);
-  const jobId = auftragId(a);
+  const jobId = await auftragId(a);
   const uebernehmen = (eingabe) => b.store.nummernSql().auftragUebernehmen({ tenantId: MANDANT, jobId, neu: KENNUNG_B, ...eingabe });
   assert.equal(await uebernehmen({ alt: KENNUNG_C }), false);
   assert.equal(await uebernehmen({ alt: null }), false);
@@ -349,6 +349,6 @@ test("Nummernkauf: ein neuer Auftrag traegt als Anlagezeit die Uhr des Dienstes"
   const umgebung = await aufbau();
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(anlagezeit) });
   const a = await auftragVonA(umgebung);
-  const [auftrag] = a.store.load().provisioningJobs;
+  const [auftrag] = (await a.store.nummernbildVon(MANDANT)).provisioningJobs;
   assert.equal(auftrag.createdAt, anlagezeit);
 });

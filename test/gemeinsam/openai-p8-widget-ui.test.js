@@ -12,8 +12,7 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { uiResourceUri } from "../../src/ui/contract.ts";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -22,7 +21,8 @@ const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
 
 const WIDGET_TOOL_COUNT = 4;
 const WIDGET_RESOURCE_COUNT = 4;
-const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
+const { resources: WIDGET_RESSOURCEN } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const RESOURCE_URI_CALL = WIDGET_RESSOURCEN.find(({ name }) => name === "call").uri;
 const CHATGPT_UI_MIME = "text/html+skybridge";
 const HTTP_OK = 200;
 const EXPECTED_WIDGET_DOMAIN = "https://agent.test";

@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
 import { KARTE, echteKarte, fachlogikMuster, testZugangsMuster } from "../helpers/bausteinkarte.js";
 
 const BETRIEB = "betrieb";
 const EINGANG = "src/betrieb/eingang.ts";
-const BREVO_MAIL = "src/brevo-mail.js";
-const LEBENSZEICHEN_REGELN = "src/lebenszeichen-regeln.js";
-const MAIL_UND_LEBENSZEICHEN = [BREVO_MAIL, "src/smtp-mail.js", "src/mail-boot-probe.js", "src/lebenszeichen.js", LEBENSZEICHEN_REGELN];
+const BREVO_MAIL = "src/betrieb/brevo-mail.js";
+const LEBENSZEICHEN_REGELN = "src/betrieb/lebenszeichen-regeln.js";
+const MAIL_UND_LEBENSZEICHEN = [BREVO_MAIL, "src/betrieb/smtp-mail.js", "src/betrieb/mail-boot-probe.js", "src/betrieb/lebenszeichen.js", LEBENSZEICHEN_REGELN];
+const ANRUFPAUSE_FUER_ZURUECKROLLEN = "src/routes/intern-anrufpause.js";
+const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const MCP_DATEI = "src/mcp-tools.js";
 const FRUEHERER_BAUSTEIN = "mail";
 
@@ -49,4 +54,18 @@ test("Betrieb-Eingang: Tests dürfen den Eingang importieren, aber keine der Mai
 
 test("Betrieb-Eingang: die Lebenszeichen-Regeln bleiben als Fachlogik von betrieb direkt testbar", () => {
   assert.ok(fachlogikMuster(roh, BETRIEB).some((regel) => regel.test(LEBENSZEICHEN_REGELN)), `${LEBENSZEICHEN_REGELN} ist keine fachlogik von ${BETRIEB}`);
+});
+
+test("Betrieb-Eingang: Mail- und Lebenszeichen-Dateien liegen nur unter src/betrieb/, am alten Ort liegt nichts mehr, auch keine Weiterleitung", () => {
+  const fehlen = MAIL_UND_LEBENSZEICHEN.filter((pfad) => !existsSync(join(WURZEL, pfad)));
+  assert.deepEqual(fehlen, [], "diese Dateien fehlen unter src/betrieb/");
+  const alteOrte = MAIL_UND_LEBENSZEICHEN.flatMap((pfad) => {
+    const name = basename(pfad, ".js");
+    return [`src/${name}.js`, `src/${name}.ts`];
+  });
+  assert.deepEqual(alteOrte.filter((pfad) => existsSync(join(WURZEL, pfad))), [], "am alten Ort liegt noch eine Datei");
+});
+
+test("Betrieb-Eingang: die Anrufpause-Route bleibt unter src/routes/, weil das Zurückrollen sie an diesem festen Pfad erkennt", () => {
+  assert.ok(existsSync(join(WURZEL, ANRUFPAUSE_FUER_ZURUECKROLLEN)), `${ANRUFPAUSE_FUER_ZURUECKROLLEN} fehlt, das Zurückrollen erkennt die Anrufpause dann nicht`);
 });

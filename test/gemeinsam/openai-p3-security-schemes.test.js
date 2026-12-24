@@ -6,8 +6,6 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { uiResourceUri } from "../../src/ui/contract.ts";
-import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
   startIdp,
   seedState,
@@ -20,12 +18,14 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
 const EXPECTED_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["openid", "email", "offline_access"] }];
 const EXPECTED_NOAUTH_SECURITY_SCHEMES = [{ type: "noauth" }];
 const LIST_TOOLS_METHOD = "tools/list";
 const RAW_TOOLS_LIST_RESULT = z.object({ tools: z.array(z.any()) });
-const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
+const { resources: WIDGET_RESSOURCEN } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+const RESOURCE_URI_CALL = WIDGET_RESSOURCEN.find(({ name }) => name === "call").uri;
 
 async function rawToolsList(client) {
   return client.request({ method: LIST_TOOLS_METHOD }, RAW_TOOLS_LIST_RESULT);

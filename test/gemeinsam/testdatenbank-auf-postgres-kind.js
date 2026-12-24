@@ -138,33 +138,64 @@ async function hermesImKind() {
   }
 }
 
+async function speicherDesKindesLesen() {
+  const { starteHermesAufPglite } = await import("../pg-helpers.js");
+  const hermes = await starteHermesAufPglite();
+  try {
+    await hermes.leseSpeicher();
+    const { rows } = await hermes.sql(
+      `SELECT datname AS datenbank, (SELECT count(*)::int FROM pg_stat_activity WHERE datid = pg_database.oid AND backend_type = 'client backend') AS verbindungen
+       FROM pg_database WHERE datname LIKE $1`,
+      [`hermes_pg_${process.pid}_%`],
+    );
+    const [{ datenbank }] = (await hermes.sql("SELECT current_database() AS datenbank")).rows;
+    return { datenbank, vorhanden: rows };
+  } finally {
+    await hermes.stop();
+  }
+}
+
 const SITZUNG_SQL = "SELECT current_user::text AS rolle, current_setting('app.current_tenant') AS mandant, current_setting('statement_timeout') AS abfragefrist, current_setting('lock_timeout') AS sperrfrist";
 
-async function kopieren(db, { rolle }) {
+async function ausAbbild(abbild) {
+  const db = await aufraeumenVormerken()(abbild);
+  offene.push(db);
+  return db;
+}
+
+const KOPIERWEGE = {
+  clone: (db) => db.clone(),
+  dumpDataDir: async (db) => ausAbbild(await db.dumpDataDir("none")),
+};
+
+async function kopieren(db, { rolle, weg }) {
   await db.exec(`CREATE TABLE probe (wert int); INSERT INTO probe VALUES (1); CREATE ROLE ${rolle} NOLOGIN; GRANT ALL ON probe TO ${rolle};
     SET ROLE ${rolle}; SET app.current_tenant = 'mandant-a'; SET statement_timeout = '61s'; SET lock_timeout = '7s'`);
-  const kopierend = db.clone();
+  const kopierend = KOPIERWEGE[weg](db);
   const waehrenddessen = db.query("INSERT INTO probe VALUES (2)");
   const kopie = await kopierend;
-  offene.push(kopie);
+  if (!offene.includes(kopie)) offene.push(kopie);
   await waehrenddessen;
   await kopie.exec("INSERT INTO probe VALUES (3), (4)");
   return { original: await zeilen(db), kopie: await zeilen(kopie), sitzung: (await db.query(SITZUNG_SQL)).rows[0] };
 }
 
-async function kopierenVerweigert(db) {
+async function kopierenVerweigert(db, { weg }) {
   await db.exec("CREATE TABLE probe (wert int); BEGIN; INSERT INTO probe VALUES (1)");
-  const transaktion = await meldungVon(() => db.clone());
+  const transaktion = await meldungVon(() => KOPIERWEGE[weg](db));
   await db.exec("COMMIT");
   await db.query("SELECT pg_advisory_lock(8634)");
-  const sperre = await meldungVon(() => db.clone());
+  const sperre = await meldungVon(() => KOPIERWEGE[weg](db));
   const { rows } = await db.query("SELECT pg_advisory_unlock(8634) AS gehalten");
   return { transaktion, geschrieben: await zeilen(db), sperre, nochGehalten: rows[0].gehalten };
 }
 
 const AUFTRAEGE = {
   kopieren: (angaben) => kopieren(offene.at(-1), angaben),
-  kopierenVerweigert: () => kopierenVerweigert(offene.at(-1)),
+  kopierenVerweigert: (angaben) => kopierenVerweigert(offene.at(-1), angaben),
+  abbild: async () => new Uint8Array(await (await offene.at(-1).dumpDataDir("none")).arrayBuffer()),
+  abbildOeffnen: async ({ inhalt }) => benannt(await ausAbbild(new Blob([inhalt]))),
+  speicherDesKindesLesen,
   hermesImKind,
   verstellteUhr: (angaben) => verstellteUhr(offene.at(-1), angaben),
   uhrInTransaktion: (angaben) => uhrInTransaktion(offene.at(-1), angaben),
@@ -190,7 +221,7 @@ const AUFTRAEGE = {
   },
   async ohnePostgres() {
     const db = offene.at(-1);
-    return [await meldungVon(() => db.dumpDataDir("none")), await meldungVon(() => pgliteSocketServer(db))];
+    return meldungVon(() => pgliteSocketServer(db));
   },
   async beenden() {
     await Promise.all(offene.map((db) => db.close()));
