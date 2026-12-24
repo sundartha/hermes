@@ -26,6 +26,12 @@ export interface KundenmailFreigabe {
   jetzt: Date;
 }
 
+export interface KundenmailVerwurf {
+  thema: string;
+  aboKennung: string;
+  jetzt: Date;
+}
+
 export interface OffeneKundenmail {
   id: string;
   anlass: string;
@@ -83,10 +89,13 @@ const VORMERKEN_SQL = `INSERT INTO kundenmail
 const FREIGEBEN_SQL = `UPDATE kundenmail
   SET freigegeben_at = $3, plan_slug = COALESCE($4, plan_slug)
   WHERE anlass = $1 AND abo_kennung = $2 AND freigegeben_at IS NULL`;
+const VERWERFEN_SQL = `UPDATE kundenmail SET entfallen_at = $3
+  WHERE thema = $1 AND abo_kennung = $2 AND versendet_at IS NULL AND entfallen_at IS NULL`;
+const ENTFALLEN_SQL = "SELECT 1 FROM kundenmail WHERE id = $1 AND entfallen_at IS NOT NULL";
 const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
   WHERE id = (
     SELECT id FROM kundenmail
-    WHERE versendet_at IS NULL AND freigegeben_at IS NOT NULL AND zustellung_ab <= $1
+    WHERE versendet_at IS NULL AND freigegeben_at IS NOT NULL AND entfallen_at IS NULL AND zustellung_ab <= $1
     ORDER BY zustellung_ab, id FOR UPDATE SKIP LOCKED LIMIT 1
   ) RETURNING *`;
 const FESTSCHREIBEN_SQL =
@@ -95,7 +104,7 @@ const VERSENDET_SQL = "UPDATE kundenmail SET versendet_at = $2, anbieter_kennung
 const ALARMIEREN_SQL = `UPDATE kundenmail SET alarmiert_at = $1
   WHERE id IN (
     SELECT id FROM kundenmail
-    WHERE versendet_at IS NULL AND alarmiert_at IS NULL AND freigegeben_at IS NOT NULL
+    WHERE versendet_at IS NULL AND alarmiert_at IS NULL AND freigegeben_at IS NOT NULL AND entfallen_at IS NULL
       AND freigegeben_at <= $2
     FOR UPDATE SKIP LOCKED
   ) RETURNING id, tenant_id, anlass`;
@@ -112,6 +121,8 @@ export interface Festgeschrieben {
 export interface KundenmailAblage {
   vormerken: (auftrag: KundenmailAuftrag) => Promise<void>;
   freigeben: (freigabe: KundenmailFreigabe) => Promise<void>;
+  verwerfen: (verwurf: KundenmailVerwurf) => Promise<void>;
+  istEntfallen: (id: string) => Promise<boolean>;
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Festgeschrieben) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
@@ -162,6 +173,13 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
     },
     async freigeben({ anlass, aboKennung, planSlug, jetzt }) {
       await runner.withClient((client) => client.query(FREIGEBEN_SQL, [anlass, aboKennung, jetzt, planSlug]));
+    },
+    async verwerfen({ thema, aboKennung, jetzt }) {
+      await runner.withClient((client) => client.query(VERWERFEN_SQL, [thema, aboKennung, jetzt]));
+    },
+    async istEntfallen(id) {
+      const { rows } = await runner.withClient((client) => client.query(ENTFALLEN_SQL, [id]));
+      return rows.length > 0;
     },
     async naechsteOffene(jetzt) {
       const bis = new Date(jetzt.getTime() + RESERVIERUNG_MS);
