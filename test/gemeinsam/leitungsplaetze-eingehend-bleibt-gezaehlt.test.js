@@ -41,6 +41,7 @@ async function spaeterCommit(t, aktion) {
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
   t.mock.method(console, "error", () => {});
   const antwort = await lauf;
+  t.mock.timers.reset();
   zustand.commitFertig({ rows: [] });
   if (aktion === "belegenAusgehend") {
     await warteBis(t, { quellen: [zustand.ereignisse] }, () => aufrufe.some((a) => a.text === FREIGEBEN));
