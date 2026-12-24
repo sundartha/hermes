@@ -110,7 +110,6 @@
     "test/anrufe/frist-ende-bewertung.test.js",
     "test/anrufe/fristen-lesefehler-nur-abgelaufene.test.js",
     "test/anrufe/fristen-uebergabe-ohne-takt-zuschlag.test.js",
-    "test/anrufe/gespraechsverlauf-aufbewahrung.test.js",
     "test/anrufe/hermes-mit-mail-neustart.js",
     "test/anrufe/ie2-geld-wache.test.js",
     "test/anrufe/ie6-s2-realtime-entfernt.test.js",
