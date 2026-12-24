@@ -392,16 +392,9 @@ async function kundeVorhanden(runner, tenantId) {
   }
 }
 
-async function ersatzAngefordert({ runner, nummernkaufSql }, eingabe) {
-  if (!(await kundeVorhanden(runner, eingabe.tenantId)))
-    throw new Error(`Ersatz nicht anforderbar: tenant=${eingabe.tenantId}`);
-  const { ergebnis } = await nummernkaufSql.ersatzAnfordern(eingabe);
-  return ergebnis;
-}
-
 function nummerMethoden({ runner, nummernSql, nummernkaufSql, schreibvorgaenge }) {
   return {
-    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(ersatzAngefordert({ runner, nummernkaufSql }, eingabe)),
+    ersatzAnfordern: (eingabe) => schreibvorgaenge.merke(nummernkaufSql.ersatzAnfordern(eingabe).then(({ ergebnis }) => ergebnis)),
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
