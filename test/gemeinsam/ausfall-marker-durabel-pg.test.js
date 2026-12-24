@@ -28,7 +28,7 @@ async function reopen(db) {
   return store;
 }
 
-test("N1: NEUSTART-ROUND-TRIP - claimen, speichern, Spiegel verwerfen, neu hydrieren, lesen", async () => {
+test("N1: NEUSTART-ROUND-TRIP - Alarm vermerken, neu starten, Vermerk lesen", async () => {
   const { store, db } = await makePgTestStore();
   await speicherBereiche(store).ausfall.alarmVersendet({ code: BUCKET, nowMs: T0_MS, channels: ["mail"] });
 
@@ -61,17 +61,4 @@ test("N3: ohne gespeicherten Marker loest eine erreichte Schwelle sofort Alarm a
   const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
   const urteil = beurteileAusfall({ fenster, marker, schwellen: SCHWELLEN, nowMs: EINE_MINUTE_SPAETER_MS });
   assert.equal(urteil.urteil, OUTAGE_VERDICT.ALERT, "die Schwelle entscheidet, nicht der Marker");
-});
-
-test("N4: Flush ohne Marker in der Kopie loescht die offene Zeile nicht", async () => {
-  const { store, db } = await makePgTestStore();
-  await speicherBereiche(store).ausfall.notizClaimen({ code: BUCKET, nowMs: T0_MS });
-
-  const vorher = (await db.query(`SELECT id FROM outage_alert`)).rows;
-  assert.equal(vorher.length, 1);
-
-  store.load().outageAlerts = [];
-  await store.save();
-  const nachher = (await db.query(`SELECT id FROM outage_alert`)).rows;
-  assert.equal(nachher.length, 1, "der Flush der Kopie raeumt die Tabelle nicht");
 });

@@ -54,11 +54,10 @@ test("AK4: Loesch-Zaehler ist PII-frei (Zahl, nicht der Nummern-Wert)", async ()
   );
 });
 
-test("Erase persistiert ueber Restart, auch ohne Calls (pglite, save-Gate)", async () => {
+test("Erase persistiert ueber Restart, auch ohne Calls", async () => {
   const db = await neuePglite();
   const store = await reopen(db);
   await store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
-  await store.save();
 
   assert.equal(
     await (await reopen(db)).tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
@@ -67,9 +66,8 @@ test("Erase persistiert ueber Restart, auch ohne Calls (pglite, save-Gate)", asy
   );
 
   const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  assert.equal(removed.calls, 0, "Owner ohne Calls -> der alte save-Gate haette NICHT gespeichert");
+  assert.equal(removed.calls, 0, "Vorbedingung: der Kunde hat keine Anrufe");
   assert.equal(removed.privateNumber, 1, "privateNumber entfernt");
-  await store.save();
 
   const reopened = await reopen(db);
   assert.equal(
