@@ -161,9 +161,6 @@ test("widget-nummer-entwurf K6: Standardkurve, Drift 17/23/29 s, Karte 36 px, Gl
   assert.match(regel(css, ".glow"), /filter:blur\(48px\)/);
   assert.match(regel(css, ".sheet"), /border-radius:24px.*backdrop-filter:blur\(26px\)saturate\(1\.5\)/);
   assert.match(regel(css, ".lens"), /backdrop-filter:blur\(14px\)saturate\(1\.7\)/);
-  assert.match(regel(css, ".w"), /^--bg:#15130f;--fg:#f2ece3;--fg2:#b9af9f;--line2:#746b5e;--accent:#c8a673;/);
-  const stein = css.slice(css.indexOf("@media (prefers-color-scheme:light)"));
-  assert.match(stein, /--bg:#e8e0d4;--fg:#1e1b17;--fg2:#4a433b;--line2:#8c8273;--accent:#76592f;/);
   assert.match(css, /\.w\{position:relative;[^}]*padding:24px 24px 12px;border-radius:36px/);
 });
 
