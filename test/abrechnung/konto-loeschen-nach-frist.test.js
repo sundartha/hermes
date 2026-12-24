@@ -610,15 +610,22 @@ test("Neue Sperre während des Laufs: wird ein Kandidat, bevor er dran ist, wied
       await mandantAnlegen(db, NEU_GESPERRT);
     },
     async (h) => {
-      h.anbieter.beimAboLesen.set(ZUERST, () => h.db.query(`UPDATE tenant SET suspended_at = $2 WHERE id = $1`, [NEU_GESPERRT, STICHTAG]));
       const vorher = await h.bestand(NEU_GESPERRT);
-      const erwartet = structuredClone(vorher);
-      erwartet.tenant[0].suspended_at = STICHTAG;
+      let nachNeuerSperre;
+      h.anbieter.beimAboLesen.set(ZUERST, async () => {
+        await h.db.query(`UPDATE tenant SET suspended_at = $2 WHERE id = $1`, [NEU_GESPERRT, STICHTAG]);
+        nachNeuerSperre = await h.bestand(NEU_GESPERRT);
+      });
 
       await h.lauf(STICHTAG);
 
       await h.geloescht(ZUERST);
-      await bleibtUnveraendert(h, { tenant: NEU_GESPERRT, vorher: erwartet, subs: [NEU_GESPERRT_SUB] });
+      assert.ok(nachNeuerSperre, "die neue Sperre wurde während des Laufs gesetzt");
+      assert.equal(nachNeuerSperre.tenant[0].suspended_at, STICHTAG, "die neue Sperre beginnt am Stichtag");
+      for (const tabelle of MANDANTEN_TABELLEN) {
+        assert.deepEqual(nachNeuerSperre[tabelle], vorher[tabelle], `${tabelle}: die neue Sperre ändert nur die Zeile tenant`);
+      }
+      await bleibtUnveraendert(h, { tenant: NEU_GESPERRT, vorher: nachNeuerSperre, subs: [NEU_GESPERRT_SUB] });
     },
   );
 });
