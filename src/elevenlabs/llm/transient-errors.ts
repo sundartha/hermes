@@ -3,7 +3,7 @@ import {
   HTTP_REQUEST_TIMEOUT,
   HTTP_SERVER_ERROR,
   HTTP_TOO_MANY_REQUESTS,
-} from "../utils/http.ts";
+} from "../../utils/http.ts";
 
 const RETRYABLE_STATUS: readonly number[] = Object.freeze([
   HTTP_REQUEST_TIMEOUT,
