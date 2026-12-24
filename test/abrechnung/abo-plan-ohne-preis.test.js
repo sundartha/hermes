@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 
@@ -18,15 +18,7 @@ const CONFIG = {
 
 test("Abo mit Tarif ohne hinterlegten Stripe-Preis -> 500 plan_unconfigured, kein Abo", async () => {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({
-    id: TENANT,
-    status: "active",
-    firstName: "Kunde",
-    ownerName: "Kunde Ohne",
-    idpSubject: SUB,
-  });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, TENANT, { firstName: "Kunde", ownerName: "Kunde Ohne", idpSubject: SUB });
   await store.setTenantStripe(TENANT, { customerId: "cus_x", paymentMethodId: "pm_x" });
   const app = await starteSelfServiceApp({
     store,

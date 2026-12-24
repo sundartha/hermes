@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -26,8 +26,6 @@ const KONFIG = {
 };
 const WIDERRUF_SQL =
   "SELECT widerruf_beginn_at, widerruf_beginn_version, widerruf_bestaetigt_abo FROM tenant WHERE id = $1";
-const ALTE_ZUSTIMMUNG_SQL =
-  "UPDATE tenant SET widerruf_beginn_at = $2, widerruf_beginn_version = $3 WHERE id = $1";
 
 function stripeAbo() {
   return {
@@ -69,15 +67,11 @@ function stripe() {
 
 async function bestandskundeMitAlterZustimmung() {
   const { store, db, runner } = await makePgTestStore();
-  store.load().tenants.push({
-    id: MANDANT,
-    status: "active",
+  await legeMandantAn(store, MANDANT, {
     idpSubject: SUB,
     widerrufBeginnAt: ALTE_ZUSTIMMUNG.at,
     widerrufBeginnVersion: ALTE_ZUSTIMMUNG.version,
   });
-  store.save();
-  await store.drainFlushes();
   await store.setTenantStripe(MANDANT, { customerId: KUNDE });
   const mails = [];
   const nachweise = [];
@@ -95,7 +89,6 @@ async function bestandskundeMitAlterZustimmung() {
     auditStore: { record: async (eintrag) => void nachweise.push(eintrag.action) },
     mailer: { sendMail: async (mail) => void mails.push(mail.subject) },
   });
-  await db.query(ALTE_ZUSTIMMUNG_SQL, [MANDANT, ALTE_ZUSTIMMUNG.at, ALTE_ZUSTIMMUNG.version]);
   return { ...app, db, mails, nachweise };
 }
 

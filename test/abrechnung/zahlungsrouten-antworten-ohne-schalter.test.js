@@ -10,7 +10,7 @@ import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNI
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
@@ -35,9 +35,7 @@ const stripeAttrappe = (config) => ({
 
 async function starteSelbstbedienung() {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: MANDANT, status: "active", firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, MANDANT, { firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
   await store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
   const config = withConfigNamespaces({
     paymentEnabled: false,

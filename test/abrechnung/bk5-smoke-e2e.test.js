@@ -13,7 +13,6 @@ import {
   SESSION_COOKIE_NAME,
 } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -102,10 +101,6 @@ async function loginTenantSpiegelnUndStripeKundeHinterlegen({ accounts, store })
   const login = await accounts.upsertOnFirstLogin({ sub: SUB, email: "bk5@kunde.de" });
   assert.equal(login.tenantId, TENANT, "Build: Login legt den erwarteten Tenant an");
   assert.equal(await store.ensureTenant(login.tenantId), true, "Build: Store spiegelt den Tenant aus der DB");
-  const s = store.load();
-  ops.registerTenant(s, login.tenantId, { firstName: "Kunde", lastName: "BK5", idpSubject: SUB });
-  store.save();
-  await store.drainFlushes();
   await store.setTenantStripe(login.tenantId, { customerId: CUSTOMER });
 }
 

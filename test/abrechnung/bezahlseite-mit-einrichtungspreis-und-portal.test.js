@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -84,9 +84,7 @@ async function anmelden(runner) {
 
 async function setup(zustand, abrechnungAenderung) {
   const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, TENANT, { idpSubject: SUB });
   await store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
   await store.setTenantSubscription(TENANT, abo(zustand));
   const app = express();

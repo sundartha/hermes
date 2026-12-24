@@ -77,13 +77,6 @@ function stripeMitAbgerissenerAntwort() {
 }
 
 async function kundeOhneAbo(store, runner) {
-  store.load().tenants.push({
-    id: KUNDE_TENANT,
-    status: "suspended",
-    firstName: "Kunde",
-    ownerName: "Kunde Abo",
-    idpSubject: KUNDE_SUB,
-  });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== KUNDE_TENANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${KUNDE_TENANT}`);

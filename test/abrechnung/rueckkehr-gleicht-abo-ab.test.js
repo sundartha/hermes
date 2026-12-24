@@ -127,13 +127,6 @@ const zurueckkehren = (basis, cookie, plan) =>
   senden(basis, { methode: "GET", pfad: `${RUECKKEHR_PFAD}?session_id=${BEZAHLSEITE}&plan=${plan}`, kopf: { Cookie: cookie } });
 
 async function kundeAnlegen(store, runner, { status, zahlungsart, kopie }) {
-  store.load().tenants.push({
-    id: MANDANT,
-    status: "suspended",
-    firstName: "Kunde",
-    ownerName: "Kunde Rueckkehr",
-    idpSubject: KUNDE_SUB,
-  });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== MANDANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${MANDANT}`);

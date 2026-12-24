@@ -225,13 +225,6 @@ function bezahlseiteOeffnen(basis, cookie, plan) {
 }
 
 async function kundeAnlegen(store, runner, { status, zahlungsart, kopie }) {
-  store.load().tenants.push({
-    id: MANDANT,
-    status: "suspended",
-    firstName: "Kunde",
-    ownerName: "Kunde Abgleich",
-    idpSubject: KUNDE_SUB,
-  });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== MANDANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${MANDANT}`);

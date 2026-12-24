@@ -5,7 +5,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const HTTP_OK = 200;
@@ -20,17 +20,12 @@ const KARTE = "pm_portal_ohne_schalter";
 
 async function startePortal({ aktiv }) {
   const { store, runner } = await makePgTestStore();
-  store
-    .load()
-    .tenants.push({
-      id: MANDANT,
-      status: aktiv ? "active" : "suspended",
-      firstName: "Kunde",
-      ownerName: "Kunde",
-      idpSubject: IDENTITAET,
-    });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, MANDANT, {
+    status: aktiv ? "active" : "suspended",
+    firstName: "Kunde",
+    ownerName: "Kunde",
+    idpSubject: IDENTITAET,
+  });
   await store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
   await store.setTenantSubscription(MANDANT, {
     subscriptionId: "sub_portal_ohne_schalter",

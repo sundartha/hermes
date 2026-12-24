@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
-import * as ops from "../../src/store/state-ops.js";
-import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import {
   REVIEWER_SEED_CALLS,
@@ -39,12 +38,12 @@ async function tenantRow(db, store) {
 
 async function seededStore() {
   const { store, runner, db } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, REVIEWER_TENANT, {
+  await legeMandantAn(store, REVIEWER_TENANT, {
     firstName: "Reviewer",
+    ownerName: "Reviewer",
     idpSubject: "reviewer-sub-pg",
   });
-  await store.save();
+  await db.query("SELECT set_config('app.current_tenant', '', false)");
   await store.setKycLevel(REVIEWER_TENANT, "card");
   await store.setTenantSubscription(REVIEWER_TENANT, {
     subscriptionId: "sub_reviewer_pg",
@@ -97,7 +96,7 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
 test("Reviewer-Seed pg: Betreiber-, unbekannter Mandant und fehlender Ende-Zeitpunkt werden verweigert, nichts geschrieben", async () => {
   const { store, db } = await seededStore();
   const anzahlAnrufe = async () => {
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
     return (await db.query("SELECT id FROM call")).rows.length;
   };
   const callsBefore = await anzahlAnrufe();

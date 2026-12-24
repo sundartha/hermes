@@ -23,6 +23,7 @@ const STARTER_PREIS = "price_starter_nur_us";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeMandantAn } = await import("../pg-helpers.js");
 
 const stripeKunde = (tenantId) => `cus_${tenantId}`;
 
@@ -82,13 +83,12 @@ async function zahlungSenden(hermes, tenantId) {
 }
 
 async function kundeAnlegen(tenantId, land) {
-  store.load().tenants.push({ id: tenantId, status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
-  store.save();
-  await store.drainFlushes();
+  await laufendesHermes().db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, { status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
   if (land) await store.setTenantGeo(tenantId, { country: land });
   await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
-  store.save();
-  await store.drainFlushes();
 }
 
 async function nummernVon(tenantId) {
