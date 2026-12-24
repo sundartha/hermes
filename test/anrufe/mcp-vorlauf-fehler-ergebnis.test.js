@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { toolErrorText, pickTranscript } from "../../src/mcp-tools.js";
+import { toolErrorText, pickTranscript } from "../../src/mcp/mcp-tools.js";
 const CODE = {
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",

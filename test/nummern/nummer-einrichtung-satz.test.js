@@ -10,7 +10,7 @@ import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
-import { registerTools } from "../../src/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { registerTenant } from "../../src/store.js";
 
 const SECRET = "nummer-satz-web-secret-0123456789";

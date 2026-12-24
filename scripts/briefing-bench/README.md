@@ -75,11 +75,11 @@ muss anschlagen und den Vergleich durchfallen lassen (Exit 2). Das haelt
 Die Textaenderung ist nicht in einem einzelnen Commit revertierbar: Draht-Scan-Test, Pins und
 Doku-Zitate haengen am neuen Wortlaut. Zurueckzunehmen sind gemeinsam:
 
-- Texte: `src/mcp-tools.js` (Beschreibungen von `place_call`, `prepare_call`, `briefing`,
-  `context` samt Unterfeldern, `on_out_of_scope`) und `src/mcp-server-info.js`
+- Texte: `src/mcp/mcp-tools.js` (Beschreibungen von `place_call`, `prepare_call`, `briefing`,
+  `context` samt Unterfeldern, `on_out_of_scope`) und `src/mcp/mcp-server-info.js`
   (`CALL_PURPOSE_RULE`, Reihenfolge in `MCP_BASE_INSTRUCTIONS`).
 - Kern-Vorspann (Wichtigstes in den ersten 512 Zeichen): die Kern-Konstanten und der Bauer
-  `instructionsCore()` in `src/mcp-server-info.js`, sowie die Komposition von
+  `instructionsCore()` in `src/mcp/mcp-server-info.js`, sowie die Komposition von
   `MCP_BASE_INSTRUCTIONS`/`MCP_CONSULT_INSTRUCTIONS` aus Kern + `BASE_DETAILS` (+
   `CONSULT_BLOCK`); dazu `test/openai-t2-17-instructions-kern.test.js` und die exportierten
   Snapshot-Bausteine (`legacySnapshot`/`oauthSnapshot`/`stdioSnapshot` und der

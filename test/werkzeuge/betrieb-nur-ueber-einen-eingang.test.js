@@ -14,7 +14,7 @@ const LEBENSZEICHEN_REGELN = "src/betrieb/lebenszeichen-regeln.js";
 const MAIL_UND_LEBENSZEICHEN = [BREVO_MAIL, "src/betrieb/smtp-mail.js", "src/betrieb/mail-boot-probe.js", "src/betrieb/lebenszeichen.js", LEBENSZEICHEN_REGELN];
 const ANRUFPAUSE_FUER_ZURUECKROLLEN = "src/routes/intern-anrufpause.js";
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
-const MCP_DATEI = "src/mcp-tools.js";
+const MCP_DATEI = "src/mcp/mcp-tools.js";
 const FRUEHERER_BAUSTEIN = "mail";
 
 const roh = echteKarte();
