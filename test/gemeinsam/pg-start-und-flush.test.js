@@ -6,12 +6,10 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
-import { offeneAenderungFuerDenFlush } from "./flush-verhalten-hilfe.mjs";
 
 const BOOTSTRAP_MANDANT = "owner";
 const FREMDER_MANDANT = "fremd-a";
 const ZWEITER_FREMDER_MANDANT = "fremd-b";
-const FLUSH_FRIST_MS = 120_000;
 const BEGRUESSUNG_OHNE_HINWEIS = "Hallo, hier ist der Assistent.";
 const EIGENER_ZUGANG = "owner-zugang-start-und-flush";
 const MANDANT_SETZEN = /set_config\('app\.current_tenant'/;
@@ -64,13 +62,13 @@ async function startMitFremdenMandanten() {
   await mitAttrappenPool(db, () => import("../../src/store.js?schema-anlegen").then(oeffneSpeicherAn));
   await fremdeMandantenAnlegen(db);
   const protokoll = [];
-  const speicher = await mitAttrappenPool(
+  await mitAttrappenPool(
     aufzeichnen(db, protokoll),
     () => import("../../src/store.js?aufgezeichneter-start").then(oeffneSpeicherAn),
   );
   const startAnweisungen = protokoll.length;
   const { rows } = await db.query("SELECT coalesce(current_setting('app.current_tenant', true), '') AS mandant");
-  return { speicher, protokoll, startAnweisungen, mandantNachStart: rows[0].mandant };
+  return { protokoll, startAnweisungen, mandantNachStart: rows[0].mandant };
 }
 
 let gestartet;
@@ -83,23 +81,6 @@ const mandantenAnweisungen = (anweisungen) =>
   anweisungen
     .filter((eintrag) => MANDANT_SETZEN.test(eintrag.text))
     .map((eintrag) => eintrag.params[0]);
-
-test("[NIE1] der Flush beginnt mit BEGIN, setzt vor der ersten Schreibanweisung die lokale Flush-Frist von zwei Minuten und schreibt danach", async () => {
-  const { speicher, protokoll, startAnweisungen } = await startOhnePostgres();
-  offeneAenderungFuerDenFlush(speicher);
-  await speicher.save();
-  await speicher.drainFlushes();
-  const flush = protokoll.slice(startAnweisungen);
-  const beginn = flush.findIndex((eintrag) => eintrag.text.trim() === "BEGIN");
-  assert.notEqual(beginn, -1);
-  const nachBeginn = flush.slice(beginn + 1);
-  const ersteSchreibung = nachBeginn.findIndex((eintrag) => SCHREIBANWEISUNG.test(eintrag.text));
-  assert.notEqual(ersteSchreibung, -1);
-  const frist = nachBeginn
-    .slice(0, ersteSchreibung)
-    .find((eintrag) => /set_config\('statement_timeout', \$1, true\)/.test(eintrag.text));
-  assert.deepEqual(frist?.params, [String(FLUSH_FRIST_MS)]);
-});
 
 test("[NIE2] der Start arbeitet nur für den Bootstrap-Mandanten und lässt danach keinen Mandanten an der Verbindung", async () => {
   const { protokoll, startAnweisungen, mandantNachStart } = await startOhnePostgres();

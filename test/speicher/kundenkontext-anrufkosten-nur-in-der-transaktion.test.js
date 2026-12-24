@@ -66,11 +66,16 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
 
   await t.test("nach dem Ablegen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
     const abgelegt = await danach(w, () =>
-      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, telnyxMinuten: 1, telnyxMikroUsd: 100 }),
+      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, telnyxMinuten: 1, telnyxMikroUsd: 100, elevenlabsLoeschenOffen: true }),
     );
     assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
+  });
+
+  await t.test("nach dem Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist, hängt kein Kundenkontext an der Verbindung", async () => {
+    const vermerkt = await danach(w, () => w.anrufkosten.gespraechGeloescht({ tenantId: KUNDE_A, callId: w.anrufA.id }));
+    assert.equal(vermerkt.sichtbar, 0, KEIN_KONTEXT);
     const offen = await w.anrufkosten.offeneAnrufe(ALLE_OFFENEN);
-    assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der abgelegte Anruf von A ist nicht mehr offen");
+    assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der abgelegte Anruf von A mit gelöschtem Gespräch ist nicht mehr offen");
   });
 
   await t.test("nach Vormerken, Lesen und Ablegen einer KI-Antwort hängt kein Kundenkontext an der Verbindung", async () => {

@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import pg from "pg";
+
+import { echteDatenbank } from "./echtes-postgres.js";
+import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
+import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
+import { importNachKonfiguration } from "./umgebung-import.js";
+
+export const DATENBANKFEHLER = "Platte voll (Test)";
+export const LESEFRIST_MS = 20_000;
+const RUNDEN_DER_DATENBANK = 40;
+
+const haltestellen = [];
+
+export function halteAn(muster, { betrifft } = {}) {
+  const angekommen = Promise.withResolvers();
+  const entscheidung = Promise.withResolvers();
+  const trifft = (text, werte) => muster.test(text) && (betrifft === undefined || Boolean(werte?.includes(betrifft)));
+  haltestellen.push({ trifft, angekommen: angekommen.resolve, entschieden: entscheidung.promise });
+  return {
+    angekommen: angekommen.promise,
+    weiter: () => entscheidung.resolve(null),
+    scheitern: () => entscheidung.resolve(new Error(DATENBANKFEHLER)),
+  };
+}
+
+export const vergissHaltestellen = () => haltestellen.splice(0);
+
+async function anHaltestelle(text, werte) {
+  const stelle = haltestellen.findIndex(({ trifft }) => trifft(text, werte));
+  if (stelle < 0) return;
+  const [halt] = haltestellen.splice(stelle, 1);
+  halt.angekommen();
+  const fehler = await halt.entschieden;
+  if (fehler) throw fehler;
+}
+
+function poolMitHaltestellen(t) {
+  const Unveraendert = pg.Pool;
+  t.after(() => {
+    pg.Pool = Unveraendert;
+  });
+  pg.Pool = class PoolMitHaltestellen extends Unveraendert {
+    async connect() {
+      const verbindung = await super.connect();
+      return {
+        query: async (text, werte) => {
+          await anHaltestelle(text, werte);
+          return verbindung.query(text, werte);
+        },
+        release: (fehler) => verbindung.release(fehler),
+      };
+    }
+  };
+}
+
+export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
+  const db = await echteDatenbank(t);
+  if (!db) return null;
+  poolMitHaltestellen(t);
+  const [store] = await importNachKonfiguration(
+    {},
+    {
+      store: { ...pgSpeicherKonfiguration(db.adresse), webhookZustellungZugriffFristMs: LESEFRIST_MS },
+      auth: { webhookZustellungSecret: WEB_SITZUNGS_GEHEIMNIS },
+      ...konfiguration,
+    },
+    () => import("../../src/store.js"),
+  );
+  await store.oeffneSpeicher();
+  const verwaltung = await db.verbinden();
+  verwaltung.on("error", () => {});
+  return { store, sql: (text, werte) => verwaltung.query(text, werte) };
+}
+
+export async function datenbankAntwortetWeiter({ sql }) {
+  for (let runde = 0; runde < RUNDEN_DER_DATENBANK; runde += 1) await sql("SELECT 1");
+}
+
+export async function bisAngehalten(halt, vorgang) {
+  const vorzeitig = vorgang.then(
+    () => "fertig",
+    (fehler) => fehler.message,
+  );
+  const zuerst = await Promise.race([halt.angekommen.then(() => null), vorzeitig]);
+  assert.equal(zuerst, null, `Testaufbau: der Schreibvorgang endete vor der Haltestelle: ${zuerst}`);
+}
+
+const GEDULD_MS = 10_000;
+
+export function ohneZuWarten(vorgang, meldung) {
+  const signal = AbortSignal.timeout(GEDULD_MS);
+  const zuLange = new Promise((_erfuellen, ablehnen) => {
+    signal.addEventListener("abort", () => ablehnen(new assert.AssertionError({ message: meldung })), { once: true });
+  });
+  return Promise.race([vorgang, zuLange]);
+}
