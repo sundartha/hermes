@@ -12,6 +12,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
+import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -112,6 +113,7 @@ beforeEach(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL,
     DIAGNOSTIC_RETENTION_DAYS: "7",
+    ...MINUTENTAKT_AUF_SIGNAL,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
@@ -234,13 +236,16 @@ test("3603-K5: Angerufener legt waehrend des Vorspanns auf -> trotzdem abgerechn
   assert.equal((await aktuellerAnruf(callId)).status, "completed");
 });
 
-test("5137: Ende vor Bruecke mit ID speichert die Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("5137: Ende vor Bruecke mit ID speichert die Zusammenfassung, die nachgetragenen Zeilen loescht der naechste Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebundenerAnruf(t);
   assert.equal((await aktuellerAnruf(callId)).bridgedAt ?? null, null);
   await sende(callId, "call.hangup");
   await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
-  await warteAufAnruf(t, callId, (anruf) => anruf.transcript?.length === GESPRAECHSZEILEN && anruf.summary);
-  assert.equal((await aktuellerAnruf(callId)).transcript.length, GESPRAECHSZEILEN);
+  await warteAufAnruf(t, callId, (anruf) => anruf.summary);
+  await warteAuf(t, async () => (await geschriebeneZeilenZahl(callId)) >= GESPRAECHSZEILEN);
+  starteMinutenlauf(umgebung.srv);
+  await warteAuf(t, () => transkriptGeschlossen(umgebung.srv.sql, callId));
+  assert.deepEqual((await aktuellerAnruf(callId)).transcript, [], "nach dem Minutenlauf hat der Anruf keine Zeile mehr");
   assert.equal((await aktuellerAnruf(callId)).summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
 });
 
