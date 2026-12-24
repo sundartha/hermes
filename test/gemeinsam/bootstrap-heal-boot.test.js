@@ -93,6 +93,7 @@ function speicherNachHeilungDerAnderen(ergebnis) {
   const store = {
     load: () => ({ numbers: [], tenants: [], calls: [] }),
     alleNummern: async () => [],
+    exportTenantDataGelesen: async () => ({ calls: [] }),
     mitStartSperre: async () => ({ uebersprungen: false, ergebnis }),
     nummernVorhanden: async () => true,
     zustandNachladen: async () => {
@@ -121,6 +122,7 @@ function wartespeicher({ uebersprungen, nummernAbAufruf }) {
   const store = {
     load: () => ({ numbers: [], tenants: [], calls: [] }),
     alleNummern: async () => [],
+    exportTenantDataGelesen: async () => ({ calls: [] }),
     mitStartSperre: async () => ({ uebersprungen, ergebnis: false }),
     nummernVorhanden: async () => {
       stand.abfragen += 1;

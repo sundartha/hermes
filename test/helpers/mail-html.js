@@ -15,7 +15,7 @@ const entmaskiert = (text) =>
 
 const sichtbar = (html) => entmaskiert(html.replaceAll(ELEMENT, "")).replaceAll(/\s+/g, " ").trim();
 
-const stilVon = (element) => entmaskiert(STIL.exec(element)?.[2] ?? "");
+const stilAus = (element) => entmaskiert(STIL.exec(element)?.[2] ?? "");
 
 export function liesHtml({ html }) {
   assert.equal(typeof html, "string", "die Mail hat keine HTML-Fassung");
@@ -27,8 +27,8 @@ export function liesHtml({ html }) {
     links: [...html.matchAll(LINK)].map(({ 0: ganz, 1: ziel, 2: beschriftung, index }) => ({
       ziel: entmaskiert(ziel),
       beschriftung: sichtbar(beschriftung),
-      stil: stilVon(ganz.slice(0, ganz.indexOf(">") + 1)),
-      zellenStil: stilVon(ZELLE_DAVOR.exec(html.slice(0, index))?.[0] ?? ""),
+      stil: stilAus(ganz.slice(0, ganz.indexOf(">") + 1)),
+      zellenStil: stilAus(ZELLE_DAVOR.exec(html.slice(0, index))?.[0] ?? ""),
     })),
     elemente: (html.match(ELEMENT) ?? []).map((element) => element.split(/[\s>]/, 1)[0].toLowerCase()),
   };
@@ -56,7 +56,7 @@ export function woerter(text) {
 }
 
 export const zellen = ({ html }) =>
-  [...html.matchAll(ZELLE_MIT_TEXT)].map(([, element, inhalt]) => ({ text: sichtbar(inhalt), stil: stilVon(element) }));
+  [...html.matchAll(ZELLE_MIT_TEXT)].map(([, element, inhalt]) => ({ text: sichtbar(inhalt), stil: stilAus(element) }));
 
 export const stilAngaben = (stil) =>
   stil
@@ -69,3 +69,25 @@ export const bilder = ({ html }) =>
     adresse: /\bsrc=["']([^"']*)["']/i.exec(bild)?.[1],
     alt: /\balt=["']([^"']*)["']/i.exec(bild)?.[1],
   }));
+
+const ELEMENT_MIT_TEXT = /(<[a-z][^>]*>)([^<]*)/gi;
+const SCHRIFTREGEL = /@font-face\s*\{([^}]*)\}/gi;
+
+export const ohneAnfuehrung = (text) => text.trim().replaceAll(/^["']|["']$/g, "");
+
+const eigenschaften = (stil) =>
+  Object.fromEntries(
+    stil.split(";").filter((angabe) => angabe.trim()).map((angabe) => {
+      const [name, ...wert] = angabe.split(":");
+      return [name.trim(), wert.join(":").trim()];
+    }),
+  );
+
+export const elementeMitStil = ({ html }) =>
+  [...html.matchAll(ELEMENT_MIT_TEXT)].map(([, element, text]) => ({ element, text: sichtbar(text), stil: eigenschaften(stilAus(element)) }));
+
+export const eingebundeneSchriften = ({ html }) =>
+  [...html.matchAll(SCHRIFTREGEL)].map(([, regel]) => {
+    const { "font-family": familie = "", src = "" } = eigenschaften(regel);
+    return { familie: ohneAnfuehrung(familie), adresse: ohneAnfuehrung(/url\(([^)]*)\)/i.exec(src)?.[1] ?? "") };
+  });

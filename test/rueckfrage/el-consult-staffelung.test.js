@@ -60,8 +60,7 @@ function storeDouble({ zustellenNachMs = null, quittierenNachMs = null, antwortN
     );
 
   const store = {
-    load: () => state,
-    save: () => {},
+    expireOpenConsults: async (callId) => ops.expireOpenConsults(state, callId).call,
     getCall: (callId) => ops.getCall(state, callId),
     emitConsult: (callId, questions) => ops.emitConsult(state, callId, questions).call,
     advanceInCallConsult: (callId, input) => ops.advanceInCallConsult(state, callId, input).wait,

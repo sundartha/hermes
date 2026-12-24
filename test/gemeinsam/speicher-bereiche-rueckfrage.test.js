@@ -69,29 +69,6 @@ for (const [bereich, tabelle] of [
   });
 }
 
-function zustandMitRueckfrage(status) {
-  return {
-    calls: [
-      {
-        id: ANRUF,
-        status: "active",
-        answeredAt: "2026-12-08T09:40:00.000Z",
-        consults: [{ id: "c0", seq: 0, questions: ["Passt Freitag?"], status, askedAt: "2026-12-08T09:50:00.000Z", answeredAt: null, answeredFacts: 0 }],
-      },
-    ],
-  };
-}
-
-function speicherOhneVerfallen(zustand) {
-  const aufrufe = [];
-  const speicher = {
-    load: () => zustand,
-    save: () => aufrufe.push(["save"]),
-    leseCall: async (callId) => aufrufe.push(["leseCall", callId]),
-  };
-  return { speicher, aufrufe };
-}
-
 test("rueckfrageAbschluss: verwaisteSchliessen schliesst ueber expireOpenConsults des Speichers mit dem Anruf, ohne den Zustand zu laden oder zu speichern", async () => {
   const aufrufe = [];
   const speicher = {
@@ -106,24 +83,4 @@ test("rueckfrageAbschluss: verwaisteSchliessen schliesst ueber expireOpenConsult
   await speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen(ANRUF);
 
   assert.deepEqual(aufrufe, [["expireOpenConsults", ANRUF]], "verwaisteSchliessen geht nur ueber expireOpenConsults des Speichers");
-});
-
-test("rueckfrageAbschluss: ohne expireOpenConsults liest verwaisteSchliessen den Anruf, laesst die offene Rueckfrage verfallen und speichert genau einmal", async () => {
-  const zustand = zustandMitRueckfrage("open");
-  const { speicher, aufrufe } = speicherOhneVerfallen(zustand);
-
-  await speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen(ANRUF);
-
-  assert.deepEqual(aufrufe, [["leseCall", ANRUF], ["save"]]);
-  const [rueckfrage] = zustand.calls[0].consults;
-  assert.equal(rueckfrage.status, "expired");
-});
-
-test("rueckfrageAbschluss: ohne expireOpenConsults und ohne offene Rueckfrage speichert verwaisteSchliessen nicht", async () => {
-  const { speicher, aufrufe } = speicherOhneVerfallen(zustandMitRueckfrage("answered"));
-  delete speicher.leseCall;
-
-  await speicherBereiche(speicher).rueckfrageAbschluss.verwaisteSchliessen(ANRUF);
-
-  assert.deepEqual(aufrufe, [], "ohne Aenderung wird nichts gespeichert");
 });

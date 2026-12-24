@@ -10,10 +10,7 @@ interface Abrechnung {
   platformFixedCostUsdCentsPerMonth: number;
   numberMonthlyCostCents: number;
 }
-interface Speicher {
-  load: () => unknown;
-  save: () => unknown;
-}
+type Speicher = object;
 
 type Weiter = (fehler?: unknown) => void;
 

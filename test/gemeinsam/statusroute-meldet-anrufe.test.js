@@ -11,7 +11,7 @@ const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 
 function speicher() {
-  return { pruefeVerbindung: async () => undefined, load: () => ({ calls: [] }) };
+  return { pruefeVerbindung: async () => undefined, bewachteAnrufe: () => [] };
 }
 
 function einstellung({ eingefroren, attrappe, elevenLabs, telnyx } = {}) {

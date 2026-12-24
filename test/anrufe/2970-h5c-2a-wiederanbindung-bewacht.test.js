@@ -23,7 +23,6 @@ function routenMitMenge(bewachte, protokoll, anbinden = async () => ({ call: nul
   const store = {
     getCall: (id) => anrufe.get(id) || [...anrufe.values()].find((anruf) => anruf.twilioSid === id) || null,
     anrufHierBewacht: (id) => bewachte.has(id),
-    save: () => {},
     addTranscript: async () => {},
     markAnswered: async (id) => protokoll.angenommen.push(id),
     recordWebhookAnchors: () => {},

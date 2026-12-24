@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
+import { entwurfsvermerkeIn } from "../helpers/entwurfsvermerke.js";
 import { bilder, liesHtml, ohneKopfdaten, sichtbareZeilen, woerter } from "../helpers/mail-html.js";
 import { aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 import { pruefeBelehrung, pruefeAgb, teileDerMail } from "../helpers/vertragsbestaetigung-teile.js";
@@ -11,6 +12,7 @@ const HTTP_OK = 200;
 const ABGESCHLOSSEN_S = Date.UTC(2026, 11, 24, 12, 0) / 1000;
 const GMAIL_SCHNEIDET_AB_BYTES = 100_000;
 const BILDER_ADRESSE = "https://sundartha.com/mail/";
+const FIRMA = "Sundartha UG (haftungsbeschränkt)";
 const BILDER_ORDNER = new URL("../../apps/web/public/mail/", import.meta.url);
 
 const MAILS = [
@@ -20,6 +22,7 @@ const MAILS = [
     schild: ["SOKRATES", "Wusste, dass er nichts weiß. Las deshalb auch die AGB."],
     vorschau: "Dein Abo läuft. Hier ist alles, was wir vereinbart haben.",
     knopf: "Zum Kundenbereich",
+    letzterAbschnitt: "Schlussbestimmungen",
   },
   {
     sprache: "en",
@@ -27,6 +30,7 @@ const MAILS = [
     schild: ["SOCRATES", "Knew that he knew nothing. So he read the terms."],
     vorschau: "Your subscription is running. Here is everything we agreed.",
     knopf: "Go to your account",
+    letzterAbschnitt: "Final provisions",
   },
 ];
 
@@ -42,7 +46,7 @@ async function bestaetigung(t, sprache) {
   return mails[0];
 }
 
-for (const { sprache, titel, schild, vorschau, knopf } of MAILS) {
+for (const { sprache, titel, schild, vorschau, knopf, letzterAbschnitt } of MAILS) {
   test(`Vertragsbestätigung als HTML (${sprache}): sie zeigt dieselben Angaben wie die Textfassung, bleibt ohne Bilder vollständig und wird von Gmail nicht abgeschnitten`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const mail = await bestaetigung(t, sprache);
     assert.equal(typeof mail.html, "string", "die Vertragsbestätigung geht nur als Text hinaus, die HTML-Fassung fehlt");
@@ -54,6 +58,21 @@ for (const { sprache, titel, schild, vorschau, knopf } of MAILS) {
       assert.ok(mail.text.startsWith(`${titel}\n`), "Testaufbau: die Textfassung beginnt mit der Überschrift");
       const angaben = woerter(mail.text.slice(titel.length));
       assert.deepEqual(woerter(sichtbareZeilen(mail).join("\n")).slice(-angaben.length), angaben);
+    });
+
+    await t.test("weder Text noch HTML enthält einen Entwurfsvermerk oder nennt die Gesellschaft „in Gründung“", () => {
+      const vermerke = { text: entwurfsvermerkeIn(mail.text), html: entwurfsvermerkeIn(sichtbareZeilen(mail).join("\n")) };
+      assert.deepEqual(vermerke, { text: [], html: [] });
+    });
+
+    await t.test(`die AGB enden in Text und HTML mit „${letzterAbschnitt}“, danach kommt die Fußzeile`, () => {
+      const { agb } = teileDerMail(mail.text, sprache);
+      const letzterAbsatz = agb.split(/\n{2,}/).at(-1);
+      assert.equal(letzterAbsatz.split("\n")[0], letzterAbschnitt, "Textfassung");
+      const zeilen = sichtbareZeilen(mail);
+      const ab = zeilen.lastIndexOf(letzterAbschnitt);
+      assert.notEqual(ab, -1, `„${letzterAbschnitt}“ steht im HTML`);
+      assert.ok(zeilen[ab + 2]?.startsWith(FIRMA), `im HTML folgt auf den Abschnitt die Fußzeile, nicht „${zeilen[ab + 2]}“`);
     });
 
     await t.test("im Kopf stehen Überschrift und Schild als Text", () => {

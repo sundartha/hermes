@@ -8,7 +8,6 @@ function baue() {
   const sms = [];
   const abgerechnet = [];
   const store = {
-    save: () => {},
     addNotification: (title, body, callId) => benachrichtigungen.push({ title, body, callId }),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),

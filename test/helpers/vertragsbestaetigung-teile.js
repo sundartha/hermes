@@ -66,13 +66,13 @@ export function pruefeBelehrung(belehrung, sprache) {
 }
 
 export function pruefeAgb(agb, sprache) {
-  const { sections, note } = rechtstext(`terms.${sprache}.json`);
+  const { sections } = rechtstext(`terms.${sprache}.json`);
   const uebrige = sections.filter(({ heading }) => heading !== BELEHRUNG[sprache].abschnitt);
   assert.equal(uebrige.length, sections.length - 1, "Testaufbau: genau ein Abschnitt ist die Belehrung");
   assert.deepEqual(
     agb.split(/\n{2,}/),
-    [...uebrige.map(({ heading, text }) => `${heading}\n${text}`), ...(note ? [note] : [])],
-    "alle übrigen AGB-Abschnitte stehen wörtlich mit Überschrift in der Reihenfolge der Website, danach der Hinweis",
+    uebrige.map(({ heading, text }) => `${heading}\n${text}`),
+    "alle übrigen AGB-Abschnitte stehen wörtlich mit Überschrift in der Reihenfolge der Website, danach kommt nichts mehr",
   );
 }
 
