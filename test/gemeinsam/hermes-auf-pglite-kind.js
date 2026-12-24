@@ -7,10 +7,12 @@ import { neueHermesDatenbank } from "../pg-helpers.js";
 import { auftraegeBedienen, UHR_AUFTRAEGE } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
+import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
+const KOPIE_FRIST_MS = 10_000;
 
 async function rolleEinrichten(db) {
   await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -35,6 +37,18 @@ async function alsEigentuemer(db, arbeit) {
     return await arbeit();
   } finally {
     await db.exec(`SET ROLE ${ROLLE}`);
+  }
+}
+
+async function kopieren({ db, pool }, kopie) {
+  const frist = AbortSignal.timeout(KOPIE_FRIST_MS);
+  for (;;) {
+    try {
+      return await inEigenerSitzung(pool, () => alsEigentuemer(db, kopie));
+    } catch (fehler) {
+      const hermesArbeitetInDerGeteiltenSitzung = POOL_GETEILT && fehler.code === SITZUNG_BELEGT;
+      if (!hermesArbeitetInDerGeteiltenSitzung || frist.aborted) throw fehler;
+    }
   }
 }
 
@@ -98,7 +112,7 @@ const AUFTRAEGE = Object.freeze({
   async abbild({ db, pool }, { datei }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
-    const abzug = await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.dumpDataDir("none")));
+    const abzug = await kopieren({ db, pool }, () => db.dumpDataDir("none"));
     fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
     return datei;
   },
@@ -111,7 +125,7 @@ const AUFTRAEGE = Object.freeze({
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
-    return leseBestand(await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.clone())));
+    return leseBestand(await kopieren({ db, pool }, () => db.clone()));
   },
   ...UHR_AUFTRAEGE,
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {

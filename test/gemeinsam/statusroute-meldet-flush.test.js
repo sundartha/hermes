@@ -13,6 +13,7 @@ import {
   FALSCHER_SCHLUESSEL,
   COMMIT,
   KEIN_ZWISCHENSPEICHER,
+  STANDARD_FRIST_MS,
   FEHLERDETAIL,
   bearer,
   abrufen,
@@ -58,7 +59,7 @@ async function mitStatusroute(speicherFuerRoute, aufruf = (basis) => abrufen(bas
   const { makeInternStatusRoutes } = await import("../../src/routes/intern-status.js");
   const { ergebnis } = await mitStatusrouteMit(
     { speicher: speicherFuerRoute, makeInternStatusRoutes },
-    {},
+    { routenOptionen: { datenbankFristMs: STANDARD_FRIST_MS } },
     aufruf,
   );
   return ergebnis;
