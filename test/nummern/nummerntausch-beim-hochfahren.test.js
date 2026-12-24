@@ -104,11 +104,9 @@ function protokollMitschreiben() {
   return { zeilen, ereignisse };
 }
 
-async function mandantMitDeutscherNummer(store) {
-  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Tausch Boot" });
-  store.save();
-  await store.drainFlushes();
-  const { legeNummernAn } = await import("../pg-helpers.js");
+async function mandantMitDeutscherNummer() {
+  const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+  await legeMandantAn(db, MANDANT, { status: "active", kycLevel: "card", ownerName: "Tausch Boot" });
   const nummer = { id: ALTE_ID, tenantId: MANDANT, e164: ALTE_NUMMER, provider: "telnyx", status: "active", providerNumberId: ALTE_ANBIETER_ID, country: "DE" };
   await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 }
@@ -120,7 +118,7 @@ const freigaben = aussenweltAbfangen();
 const protokoll = protokollMitschreiben();
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-await mandantMitDeutscherNummer(store);
+await mandantMitDeutscherNummer();
 const server = await serverImportieren();
 after(() => {
   server.closeAllConnections();

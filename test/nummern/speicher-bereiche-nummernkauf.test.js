@@ -13,7 +13,7 @@ const TENANT = "t_nk";
 
 async function aufbau() {
   const { store, db } = await makePgTestStore();
-  store.load().tenants.push({ id: TENANT, status: "active", firstName: "Kunde", ownerName: "Kunde Nk" });
+  await legeMandantAn(store, TENANT, { status: "active", firstName: "Kunde", ownerName: "Kunde Nk" });
   return { store, db, bereiche: speicherBereiche(store) };
 }
 
@@ -110,7 +110,6 @@ test("ausfall: ein Wurf in der Pruefung wird zur Ablehnung, ohne eine Zeile zu s
 
 test("Aufrufer: lehnt die Kaufentscheidung ab, meldet triggerTenantProvisioning den Grund und schreibt ihn ins Pruefprotokoll", async () => {
   const { store } = await aufbau();
-  await legeMandantAn(store, TENANT);
   const audit = [];
   const orchestrator = makeProvisioningOrchestrator({
     store,

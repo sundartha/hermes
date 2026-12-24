@@ -10,7 +10,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeNummernAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, legeNummernAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
@@ -134,8 +134,6 @@ test("K1: Start mit leerem Speicher meldet die Heilung genau einmal an Better St
 
 test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile kein Provider-DELETE fuer die Bootstrap-Nummer aus", async () => {
   const { store, db } = await makePgTestStore();
-  const zustand = store.load();
-  zustand.tenants.push({ id: BOOTSTRAP_MANDANT, status: "active", firstName: "Betreiber", ownerName: "Betreiber Halt" });
   const numbers = [{
     id: "num_halt",
     e164: BOOTSTRAP_NUMMER,
@@ -182,8 +180,6 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
 });
 
 async function inDieDatenbank(store, numbers) {
-  store.save();
-  await store.drainFlushes();
   await legeNummernAn(store, { numbers });
 }
 
@@ -266,8 +262,8 @@ function offeneZeilen(zustand, zweck) {
 
 async function kuendigeMitStartzeilen(gestartet) {
   const { store, db } = await makePgTestStore();
-  const zustand = store.load();
-  zustand.tenants.push(...structuredClone(gestartet.tenants));
+  for (const kunde of gestartet.tenants.filter(({ id }) => id !== BOOTSTRAP_MANDANT))
+    await legeMandantAn(store, kunde.id, { status: kunde.status, ownerName: kunde.ownerName });
   for (const zeile of gestartet.platformNumberUse) {
     const releasedAt = zeile.purpose === ALERT_ZWECK ? ZEITPUNKT : zeile.releasedAt;
     await bindungSaeen(db, { ...zeile, releasedAt });
