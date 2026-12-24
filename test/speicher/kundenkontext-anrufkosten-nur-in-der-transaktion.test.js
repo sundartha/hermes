@@ -14,7 +14,7 @@ const ZIEL = "+4915112348323";
 const LANGE_HER = "2000-01-01T00:00:00.000Z";
 const WEIT_VORAUS = "2999-01-01T00:00:00.000Z";
 const EINE_MINUTE_MS = 60_000;
-const ALLE_OFFENEN = { seitIso: LANGE_HER, bisIso: WEIT_VORAUS, reifBisIso: WEIT_VORAUS };
+const ALLE_OFFENEN = { seitIso: LANGE_HER, bisIso: WEIT_VORAUS };
 const KEIN_KONTEXT = "ohne Kontext darf nach dem Weg keine Anrufzeile sichtbar sein";
 
 async function kundeAnlegen(db, id) {
@@ -64,15 +64,13 @@ test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der
     assert.equal(sichtbar, 0, KEIN_KONTEXT);
   });
 
-  await t.test("nach dem Ablegen und Prüfen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
+  await t.test("nach dem Ablegen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
     const abgelegt = await danach(w, () =>
-      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, geprueft: false, telnyxMinuten: 1, telnyxMikroUsd: 100 }),
+      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, telnyxMinuten: 1, telnyxMikroUsd: 100 }),
     );
     assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
-    const geprueft = await danach(w, () => w.anrufkosten.elevenlabsGeprueft({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 5 }));
-    assert.equal(geprueft.sichtbar, 0, KEIN_KONTEXT);
     const offen = await w.anrufkosten.offeneAnrufe(ALLE_OFFENEN);
-    assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der geprüfte Anruf von A ist nicht mehr offen");
+    assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der abgelegte Anruf von A ist nicht mehr offen");
   });
 
   await t.test("nach Vormerken, Lesen und Ablegen einer KI-Antwort hängt kein Kundenkontext an der Verbindung", async () => {

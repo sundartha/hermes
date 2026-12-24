@@ -1,141 +1,84 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import pg from "pg";
 import { makePgTestStore, makePgStore } from "../pg-helpers.js";
-import { config } from "../../src/config.ts";
+import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 
-const OKTOBER = "2026-10-15T10:00:00.000Z";
-const NOVEMBER = "2026-11-15T10:00:00.000Z";
-const KEIN_DATUM = "kein-datum";
-const KONTINGENT = 1000;
-const WARNSCHWELLE_PROZENT = 75;
-const ZEILE_SQL = "SELECT cycle_key, characters, warned_cycle, kostenstelle_zeichen FROM platform_tts_usage";
+const ZEITGRENZE_MS = 120_000;
+const SUMME_SQL = "SELECT kostenstelle_zeichen FROM platform_tts_usage";
+const BUCHUNGEN_JE_INSTANZ = 20;
+const ZEICHEN_JE_BUCHUNG = 10;
+const ZEICHEN_BEIDER_INSTANZEN = 400;
+
+const summen = async (db) => (await db.query(SUMME_SQL)).rows.map((zeile) => Number(zeile.kostenstelle_zeichen));
 
 async function zweiInstanzen() {
-  config.billing.ttsCharacterQuota = KONTINGENT;
-  config.billing.ttsCharacterQuotaWarnPercent = WARNSCHWELLE_PROZENT;
-  config.billing.ttsQuotaCycleAnchorDay = 1;
   const { store: a, runner, db } = await makePgTestStore();
   const b = makePgStore(runner);
   await b.init();
-  const zeilen = async () =>
-    (await db.query(ZEILE_SQL)).rows.map((zeile) => ({
-      cycleKey: zeile.cycle_key,
-      characters: Number(zeile.characters),
-      warnedCycle: zeile.warned_cycle,
-      kostenstelle: Number(zeile.kostenstelle_zeichen),
-    }));
-  return { a, b, zeilen, db, runner };
+  return { a, b, db, runner };
 }
 
-test("Instanz B liest die Zeichen von Instanz A ohne Neustart", async () => {
-  const { a, b } = await zweiInstanzen();
-  await a.recordTtsCharacters(238, OKTOBER);
-  assert.deepEqual(await b.platformTtsUsageView(OKTOBER), {
-    characters: 238,
-    quota: KONTINGENT,
-    warnPercent: WARNSCHWELLE_PROZENT,
-    cycleKey: "2026-10",
-  });
-});
-
-test("Zeichen von Instanz A und Instanz B addieren sich und die Kostenstelle zaehlt mit", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  await a.recordTtsCharacters(100, OKTOBER);
-  await b.recordTtsCharacters(50, OKTOBER);
-  await a.recordTtsCharacters(25, OKTOBER);
-  assert.deepEqual(await zeilen(), [
-    { cycleKey: "2026-10", characters: 175, warnedCycle: null, kostenstelle: 175 },
-  ]);
-});
-
-test("Gleichzeitig gebuchte Zeichen einer Instanz gehen nicht verloren", async () => {
-  const { a, zeilen } = await zweiInstanzen();
-  const buchungen = [];
-  for (let i = 0; i < 20; i += 1) buchungen.push(a.recordTtsCharacters(10, OKTOBER));
-  await Promise.all(buchungen);
-  assert.equal((await zeilen())[0].characters, 200);
+test("Zeichen von Instanz A und Instanz B addieren sich in der Kostenstelle", async () => {
+  const { a, b, db } = await zweiInstanzen();
+  await a.recordTtsCharacters(100);
+  await b.recordTtsCharacters(50);
+  await a.recordTtsCharacters(25);
+  assert.deepEqual(await summen(db), [175]);
 });
 
 test("Das Speichern anderer Daten durch Instanz A setzt die Zeichen von Instanz B nicht zurueck", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  await b.recordTtsCharacters(77, OKTOBER);
+  const { a, b, db } = await zweiInstanzen();
+  await b.recordTtsCharacters(77);
   await a.save();
   await a.drainFlushes();
-  assert.deepEqual(await zeilen(), [
-    { cycleKey: "2026-10", characters: 77, warnedCycle: null, kostenstelle: 77 },
-  ]);
+  assert.deepEqual(await summen(db), [77]);
 });
 
-test("Die Warnung beim Ueberschreiten der Schwelle kommt genau einmal ueber beide Instanzen", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  assert.equal(await a.recordTtsCharacters(700, OKTOBER), null);
-  assert.deepEqual(await b.recordTtsCharacters(100, OKTOBER), {
-    characters: 800,
-    quota: KONTINGENT,
-    cycleKey: "2026-10",
+async function instanzMitEigenemPool(t, adresse) {
+  const pool = new pg.Pool({ connectionString: adresse });
+  pool.on("error", () => {});
+  t.after(() => pool.end());
+  const store = makePgStore({
+    withClient: async (arbeit) => {
+      const client = await pool.connect();
+      try {
+        return await arbeit({ query: (text, werte) => client.query(text, werte), exec: (text) => client.query(text) });
+      } finally {
+        client.release();
+      }
+    },
   });
-  assert.equal(await a.recordTtsCharacters(50, OKTOBER), null);
-  assert.equal((await zeilen())[0].warnedCycle, "2026-10");
-});
+  await store.init();
+  await store.drainFlushes();
+  return store;
+}
 
-test("Ist das Kontingent bei Instanz A erschoepft, meldet Instanz B beim naechsten Buchen erschoepft", async () => {
-  const { a, b } = await zweiInstanzen();
-  await a.recordTtsCharacters(KONTINGENT, OKTOBER);
-  assert.deepEqual(await b.recordTtsCharacters(10, OKTOBER), {
-    characters: KONTINGENT + 10,
-    quota: KONTINGENT,
-    cycleKey: "2026-10",
-    exhausted: true,
+const vielfachBuchen = (store) =>
+  Array.from({ length: BUCHUNGEN_JE_INSTANZ }, () => store.recordTtsCharacters(ZEICHEN_JE_BUCHUNG));
+
+for (const { lage, vorher } of [
+  { lage: "ohne vorhandene Zeile", vorher: 0 },
+  { lage: "auf einem Bestand von 1.000 Zeichen", vorher: 1_000 },
+]) {
+  test(`Buchen zwei Instanzen gleichzeitig je 20-mal 10 Zeichen ${lage}, steigt die Kostenstelle um genau 400`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const datenbank = await echteDatenbank(t);
+    if (!datenbank) return;
+    const a = await instanzMitEigenemPool(t, datenbank.adresse);
+    const b = await instanzMitEigenemPool(t, datenbank.adresse);
+    const db = await datenbank.verbinden();
+    db.on("error", () => {});
+    if (vorher) await db.query("INSERT INTO platform_tts_usage (id, kostenstelle_zeichen) VALUES (1, $1)", [vorher]);
+
+    await Promise.all([...vielfachBuchen(a), ...vielfachBuchen(b)]);
+
+    assert.deepEqual(await summen(db), [vorher + ZEICHEN_BEIDER_INSTANZEN], "kein gesprochenes Zeichen geht verloren oder zaehlt doppelt");
   });
-});
+}
 
-test("Ein neuer Zyklus von Instanz B beginnt bei null und Instanz A liest ihn", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  await a.recordTtsCharacters(100, OKTOBER);
-  await b.recordTtsCharacters(7, NOVEMBER);
-  assert.deepEqual(await zeilen(), [
-    { cycleKey: "2026-11", characters: 7, warnedCycle: null, kostenstelle: 107 },
-  ]);
-  assert.equal((await a.platformTtsUsageView(NOVEMBER)).characters, 7);
-});
-
-test("Ein spaeterer Zeitpunkt auf Instanz A setzt den Zyklus von Instanz B nicht zurueck", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  await b.recordTtsCharacters(7, NOVEMBER);
-  await a.recordTtsCharacters(3, OKTOBER);
-  assert.deepEqual(await zeilen(), [
-    { cycleKey: "2026-11", characters: 10, warnedCycle: null, kostenstelle: 10 },
-  ]);
-});
-
-test("Ein ungueltiger Zeitpunkt bucht nichts und legt keine Zeile an", async () => {
-  const { a, zeilen } = await zweiInstanzen();
-  assert.equal(await a.recordTtsCharacters(5, KEIN_DATUM), null);
-  assert.deepEqual(await zeilen(), []);
-});
-
-test("Ohne Zeile zeigt die Ansicht null Zeichen und das Lesen legt keine Zeile an", async () => {
-  const { a, zeilen } = await zweiInstanzen();
-  assert.deepEqual(await a.platformTtsUsageView(OKTOBER), {
-    characters: 0,
-    quota: KONTINGENT,
-    warnPercent: WARNSCHWELLE_PROZENT,
-    cycleKey: "2026-10",
-  });
-  assert.deepEqual(await zeilen(), []);
-});
-
-test("Ein Neustart liest die gebuchten Zeichen aus der Datenbank", async () => {
-  const { a, runner } = await zweiInstanzen();
-  await a.recordTtsCharacters(238, OKTOBER);
-  const neu = makePgStore(runner);
-  await neu.init();
-  assert.equal((await neu.platformTtsUsageView(OKTOBER)).characters, 238);
-});
-
-async function mitDefekterTabelle() {
+test("Ein Fehler beim Buchen wird gemeldet und an den Aufrufer weitergegeben", async () => {
   const { runner } = await zweiInstanzen();
-  const defekt = {
+  const store = makePgStore({
     withClient: (arbeit) =>
       runner.withClient((client) =>
         arbeit({
@@ -146,66 +89,10 @@ async function mitDefekterTabelle() {
               : client.query(text, parameter),
         }),
       ),
-  };
-  const store = makePgStore(defekt);
+  });
   await store.init();
   const meldungen = [];
   mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  return { store, meldungen };
-}
-
-test("Ein Fehler beim Buchen wird gemeldet und an den Aufrufer weitergegeben", async () => {
-  const { store, meldungen } = await mitDefekterTabelle();
-  await assert.rejects(store.recordTtsCharacters(10, OKTOBER), /Tabelle weg/);
+  await assert.rejects(store.recordTtsCharacters(10), /Tabelle weg/);
   assert.ok(meldungen.includes("[pg] tts-zaehler fehlgeschlagen: Tabelle weg"));
-});
-
-test("Ein Fehler beim Lesen wird gemeldet und an den Aufrufer weitergegeben", async () => {
-  const { store, meldungen } = await mitDefekterTabelle();
-  await assert.rejects(store.platformTtsUsageView(OKTOBER), /Tabelle weg/);
-  assert.ok(meldungen.includes("[pg] tts-zaehler fehlgeschlagen: Tabelle weg"));
-});
-
-function mitProtokoll(runner, ablehnen) {
-  const texte = [];
-  const store = makePgStore({
-    withClient: (arbeit) =>
-      runner.withClient((client) =>
-        arbeit({
-          ...client,
-          query: (text, parameter) => {
-            if (text.includes("platform_tts_usage") || text === "COMMIT" || text === "ROLLBACK" || text === "BEGIN")
-              texte.push(text);
-            return ablehnen?.test(text)
-              ? Promise.reject(new Error("Schreiben abgelehnt"))
-              : client.query(text, parameter);
-          },
-        }),
-      ),
-  });
-  return { store, texte };
-}
-
-test("Das Buchen laeuft in einer Transaktion mit gesperrter Zeile", async () => {
-  const { runner } = await zweiInstanzen();
-  const { store, texte } = mitProtokoll(runner);
-  await store.init();
-  texte.length = 0;
-  await store.recordTtsCharacters(10, OKTOBER);
-  assert.equal(texte[0], "BEGIN");
-  assert.ok(texte[2].endsWith("FOR UPDATE"));
-  assert.ok(texte[3].startsWith("UPDATE platform_tts_usage"));
-  assert.equal(texte.at(-1), "COMMIT");
-  assert.equal(texte.length, 5);
-});
-
-test("Schlaegt das Schreiben fehl, bleibt keine Zeile zurueck", async () => {
-  const { runner, zeilen } = await zweiInstanzen();
-  const { store, texte } = mitProtokoll(runner, /^UPDATE platform_tts_usage/);
-  await store.init();
-  texte.length = 0;
-  mock.method(console, "error", () => {});
-  await assert.rejects(store.recordTtsCharacters(10, OKTOBER), /Schreiben abgelehnt/);
-  assert.equal(texte.at(-1), "ROLLBACK");
-  assert.deepEqual(await zeilen(), []);
 });

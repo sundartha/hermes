@@ -166,7 +166,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const bindungSchreiben = (call) => schreibeMitVerbindung(call.id, (client) => konversationsIdSchreiben(client, call));
 
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
-  const ttsZaehler = macheTtsZaehlerSql({ runner });
+  const ttsZaehler = macheTtsZaehlerSql({ schreiber });
 
   const andereAnrufeGeschrieben = (callId) =>
     mitLeseFristWarten(
@@ -185,7 +185,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     nummernSql: () => nummernSql, nummernkaufSql: () => nummernkaufSql,
     load: () => requireState(),
     save,
-    drainFlushes: () => schreibvorgaenge.abwarten(),
+    drainFlushes: () => schreibvorgaenge.abwarten().catch(() => {}),
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
     schreibeJeAnruf,
     anrufpauseGelesen: anrufpause.lesen,
@@ -658,7 +658,7 @@ function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
   };
 }
 
-function kostenBudgetMethoden({ runner, schreiber, schreibvorgaenge, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ runner, schreiber, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage: (tenantId, tokens, cfg) =>
@@ -676,8 +676,7 @@ function kostenBudgetMethoden({ runner, schreiber, schreibvorgaenge, wache, ttsZ
       gebuehrBuchen(schreiber, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
     usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
 
-    recordTtsCharacters: (chars, nowIso) => schreibvorgaenge.merke(ttsZaehler.buchenPlattform(chars, config.billing, nowIso)),
-    platformTtsUsageView: (nowIso) => ttsZaehler.ansicht(config.billing, nowIso),
+    recordTtsCharacters: (chars) => ttsZaehler.buchen(chars),
   };
 }
 

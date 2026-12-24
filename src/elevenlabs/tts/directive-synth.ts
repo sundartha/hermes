@@ -15,7 +15,7 @@ import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprec
 import { entferneKlammern } from "../../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../../begriffe/turn-budget.ts";
-import { jetztDatum, jetztMs } from "../../utils/zeitquelle.ts";
+import { jetztMs } from "../../utils/zeitquelle.ts";
 
 type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {
   text?: undefined;
@@ -55,7 +55,7 @@ interface DirektivenSynthAbhaengigkeiten {
     put: (audio: { contentType: string; bytes: Promise<Uint8Array> }) => string | Promise<string>;
   };
   store: {
-    recordTtsCharacters: (chars: number, nowIso: string) => Promise<unknown>;
+    recordTtsCharacters: (chars: number) => Promise<unknown>;
   };
 }
 
@@ -130,7 +130,7 @@ export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthA
       console.warn(`[play-tts] Synth fehlgeschlagen (${reason}${zusatz}) -> Azure-Fallback`);
       return null;
     }
-    await store.recordTtsCharacters(text.length, jetztDatum().toISOString());
+    await store.recordTtsCharacters(text.length);
     return ablage(result.wert);
   }
 
@@ -142,7 +142,7 @@ export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthA
     };
     const result = await synthesizeSpeechStream(sprechtext(text, stimme.model), synthOptionen(stimme));
     if (!result.ok) return result;
-    await store.recordTtsCharacters(text.length, jetztDatum().toISOString());
+    await store.recordTtsCharacters(text.length);
     return result;
   }
 

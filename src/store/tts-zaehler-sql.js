@@ -1,84 +1,16 @@
-import { makeChainMutex } from "../chain-mutex.ts";
-import { platformTtsUsageView } from "./zustand/nutzung.js";
-import { recordTtsCharacters } from "./state-ops.js";
-import { emptyPlatformTtsUsage } from "./leerzustaende.js";
-
 const FEHLER = "[pg] tts-zaehler fehlgeschlagen:";
-const SPALTEN = "cycle_key, characters, warned_cycle, kostenstelle_zeichen";
-const LESEN_SQL = `SELECT ${SPALTEN} FROM platform_tts_usage WHERE id = 1`;
-const ANLEGEN_SQL = `INSERT INTO platform_tts_usage (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
-const SPERREN_SQL = `${LESEN_SQL} FOR UPDATE`;
-const SCHREIBEN_SQL = `UPDATE platform_tts_usage SET cycle_key = $1, characters = $2, warned_cycle = $3, kostenstelle_zeichen = $4 WHERE id = 1`;
+const BUCHEN_SQL = `INSERT INTO platform_tts_usage (id, kostenstelle_zeichen) VALUES (1, $1)
+  ON CONFLICT (id) DO UPDATE SET kostenstelle_zeichen = platform_tts_usage.kostenstelle_zeichen + EXCLUDED.kostenstelle_zeichen`;
 
-function zeileZuAnsicht(zeile) {
-  if (!zeile) return { platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 };
+export function macheTtsZaehlerSql({ schreiber, protokoll = console }) {
   return {
-    platformTtsUsage: {
-      cycleKey: zeile.cycle_key,
-      characters: Number(zeile.characters),
-      warnedCycle: zeile.warned_cycle,
+    async buchen(zeichen) {
+      try {
+        await schreiber.withClient((client) => client.query(BUCHEN_SQL, [zeichen]));
+      } catch (fehler) {
+        protokoll.error(FEHLER, fehler.message);
+        throw fehler;
+      }
     },
-    kostenstelleZeichen: Number(zeile.kostenstelle_zeichen),
-  };
-}
-
-const ohneZyklus = (cfg, nowIso) =>
-  platformTtsUsageView(zeileZuAnsicht(null), cfg, nowIso).cycleKey === null;
-
-async function imZaehler(client, arbeit) {
-  await client.query("BEGIN");
-  try {
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK");
-    throw fehler;
-  }
-}
-
-export function macheTtsZaehlerSql({ runner, protokoll = console }) {
-  const nacheinander = makeChainMutex();
-
-  async function ausfuehren(arbeit) {
-    try {
-      return await arbeit();
-    } catch (fehler) {
-      protokoll.error(FEHLER, fehler.message);
-      throw fehler;
-    }
-  }
-
-  function buchen({ zeichen, cfg, nowIso }) {
-    if (ohneZyklus(cfg, nowIso)) return Promise.resolve(null);
-    return ausfuehren(() =>
-      nacheinander(() =>
-        runner.withClient((client) =>
-          imZaehler(client, async () => {
-            await client.query(ANLEGEN_SQL);
-            const { rows } = await client.query(SPERREN_SQL);
-            const ansicht = zeileZuAnsicht(rows[0]);
-            const ergebnis = recordTtsCharacters(ansicht, zeichen, cfg, nowIso);
-            const { platformTtsUsage: zaehler } = ansicht;
-            await client.query(SCHREIBEN_SQL, [
-              zaehler.cycleKey,
-              zaehler.characters,
-              zaehler.warnedCycle,
-              ansicht.kostenstelleZeichen,
-            ]);
-            return ergebnis.warning;
-          }),
-        ),
-      ),
-    );
-  }
-
-  return {
-    ansicht: (cfg, nowIso) =>
-      ausfuehren(async () => {
-        const { rows } = await runner.withClient((client) => client.query(LESEN_SQL));
-        return platformTtsUsageView(zeileZuAnsicht(rows[0]), cfg, nowIso);
-      }),
-    buchenPlattform: (zeichen, cfg, nowIso) => buchen({ zeichen, cfg, nowIso }),
   };
 }

@@ -8,7 +8,7 @@ import {
   isBookableCents,
   PROVIDER_RATE_SCALE,
 } from "../../begriffe/abrechnung.ts";
-import { yearMonthKey, oneMonthBack } from "../../utils/month.ts";
+import { yearMonthKey } from "../../utils/month.ts";
 import { newId } from "./grundlagen.js";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
 
@@ -47,10 +47,6 @@ export function baueUsageEvent(
 }
 
 export const PLATFORM_TTS_COST_CENTER_ID = "platform:play-tts";
-
-export function ttsQuotaExhausted({ characters, quota }) {
-  return quota > 0 && characters >= quota;
-}
 
 function worstCasePrice(prices) {
   const rates = Object.values(prices);
@@ -114,7 +110,7 @@ export function spendMonthKeyOf(nowIso) {
   return at ? yearMonthKey(at) : null;
 }
 
-export function laterMonotonicKey(storedKey, nowKey) {
+function laterMonotonicKey(storedKey, nowKey) {
   if (!nowKey) return storedKey ?? null;
   if (!storedKey) return nowKey;
   return storedKey > nowKey ? storedKey : nowKey;
@@ -153,47 +149,4 @@ export function convertProviderMicroToBucketCents({ remMicro, actualCostMicroCen
     CORRECTION_DIVISOR,
   );
   return { bucketCents: carryCents, remMicro: carriedRem };
-}
-
-const PERCENT_SCALE = 100;
-
-export function scaledThresholdCrossed(value, base, percent) {
-  if (!(percent > 0)) return false;
-  return value * PERCENT_SCALE >= base * percent;
-}
-
-function ttsCycleKeyOf(nowIso, anchorDay) {
-  const at = parseValidDate(nowIso);
-  if (at === null) return null;
-  return yearMonthKey(at.getUTCDate() < anchorDay ? oneMonthBack(at) : at);
-}
-
-function ttsCycleWindowKey(row, cfg, nowIso) {
-  return laterMonotonicKey(row.cycleKey, ttsCycleKeyOf(nowIso, cfg.ttsQuotaCycleAnchorDay));
-}
-
-export function bumpPlatformTtsQuota(state, { chars, cfg, nowIso }) {
-  const row = state.platformTtsUsage;
-  const key = ttsCycleWindowKey(row, cfg, nowIso);
-  if (key === null) return { changed: false, warning: null };
-  const charactersBefore = key === row.cycleKey ? row.characters : 0;
-  row.characters = charactersBefore + chars;
-  row.cycleKey = key;
-  state.kostenstelleZeichen += chars;
-  const notice = { characters: row.characters, quota: cfg.ttsCharacterQuota, cycleKey: key };
-  if (ttsQuotaExhausted({ characters: charactersBefore, quota: cfg.ttsCharacterQuota }))
-    return { changed: true, warning: { ...notice, exhausted: true } };
-  const crossed = scaledThresholdCrossed(row.characters, cfg.ttsCharacterQuota, cfg.ttsCharacterQuotaWarnPercent);
-  if (crossed && row.warnedCycle !== key) {
-    row.warnedCycle = key;
-    return { changed: true, warning: notice };
-  }
-  return { changed: true, warning: null };
-}
-
-export function platformTtsUsageView(state, cfg, nowIso) {
-  const row = state.platformTtsUsage;
-  const key = ttsCycleWindowKey(row, cfg, nowIso);
-  const characters = key === row.cycleKey ? row.characters : 0;
-  return { characters, quota: cfg.ttsCharacterQuota, warnPercent: cfg.ttsCharacterQuotaWarnPercent, cycleKey: key };
 }
