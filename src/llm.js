@@ -1,12 +1,11 @@
 import { activeLlmErrors, createLlmProvider } from "./llm/registry.ts";
-import { fristSignal, jetztMs, stelleWecker } from "./utils/zeitquelle.ts";
+import { jetztMs, stelleWecker } from "./utils/zeitquelle.ts";
 
 const BACKOFF_FACTOR = 2;
 
 export const LLM_UNAVAILABLE_REASON = Object.freeze({
   CIRCUIT_OPEN: "circuit-open",
   RETRIES_EXHAUSTED: "retries-exhausted",
-  STREAM_ABORTED: "stream-aborted",
 });
 
 export class LlmUnavailableError extends Error {
@@ -112,16 +111,14 @@ export function createLlmClient({
   sleep = defaultSleep,
   metrics = noopMetrics,
   messagesCreate,
-  messagesStream,
 } = {}) {
   const provider = createLlmProvider({
     requestTimeoutMs: config.llm.llmRequestTimeoutMs,
     messagesCreate,
-    messagesStream,
   });
   const providerIsTransient = (err) => provider.errors.isTransient(err);
   const breaker = makeClientBreaker(config.llm);
-  async function runResilient({ callId, attempt, retryable }) {
+  async function complete({ callId, ...params } = {}) {
     if (breaker.isOpen()) {
       metrics.llmCall({
         outcome: "breaker-open",
@@ -137,13 +134,13 @@ export function createLlmClient({
       const turn = await withRetry(
         () => {
           attempts += 1;
-          return attempt();
+          return provider.complete(params);
         },
         {
           max: config.llm.llmMaxRetries,
           baseMs: config.llm.llmBackoffMs,
           jitter: true,
-          retryable,
+          retryable: providerIsTransient,
           sleep,
           random: Math.random,
         },
@@ -171,40 +168,7 @@ export function createLlmClient({
     }
   }
 
-  async function complete({ callId, ...params } = {}) {
-    return runResilient({
-      callId,
-      attempt: () => provider.complete(params),
-      retryable: providerIsTransient,
-    });
-  }
-
-  async function completeStream({ callId, sink, streamBudgetMs, ...params } = {}) {
-    let forwardedText = false;
-    const guardedSink = {
-      pushText: (delta) => {
-        forwardedText = true;
-        sink.pushText(delta);
-      },
-      toolUseStarted: () => sink.toolUseStarted(),
-    };
-    const attempt = async () => {
-      const deadline = fristSignal(streamBudgetMs);
-      try {
-        return await provider.completeStream({ ...params, signal: deadline }, guardedSink);
-      } catch (err) {
-        if (deadline.aborted) throw new LlmUnavailableError(LLM_UNAVAILABLE_REASON.STREAM_ABORTED);
-        throw err;
-      }
-    };
-    return runResilient({
-      callId,
-      attempt,
-      retryable: (err) => !forwardedText && providerIsTransient(err),
-    });
-  }
-
-  return { complete, completeStream };
+  return { complete };
 }
 
 export function createSecondaryLlmClient({ config, requestTimeoutMs, maxRetries, metrics }) {

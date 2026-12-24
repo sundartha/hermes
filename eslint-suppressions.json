@@ -531,11 +531,6 @@
       "count": 1
     }
   },
-  "test/gemeinsam/al-p7-llm-stream.test.js": {
-    "no-restricted-syntax": {
-      "count": 5
-    }
-  },
   "test/gemeinsam/b4a-model-prices.test.js": {
     "no-restricted-syntax": {
       "count": 2
