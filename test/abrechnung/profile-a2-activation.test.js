@@ -65,7 +65,7 @@ test("profileAuditDetail mappt ok/skip/none auf das Audit-Fragment", () => {
 });
 
 test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle Felder des Tarifs)", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "starter" });
   const profile = new Map();
@@ -92,7 +92,7 @@ test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle Fe
 });
 
 test("vorbestehendes unrestricted=true + allowedNumbers -> nach Aktivierung false/[]", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "business" });
   const profile = new Map([["t_a", { unrestricted: true, allowedNumbers: ["+491701234567"], maxCallsPerHour: 99 }]]);
@@ -109,7 +109,7 @@ test("vorbestehendes unrestricted=true + allowedNumbers -> nach Aktivierung fals
 });
 
 test("Preis ohne Tarif im Katalog -> Abgleich weiss nicht: Meldung angenommen, keine Aktivierung, kein Profil", async (t) => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(s, "t_a", {});
   const profile = new Map();
   const acc = fakeAccounts();

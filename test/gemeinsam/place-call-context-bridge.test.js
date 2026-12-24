@@ -46,7 +46,7 @@ test("P1-01: place_call-briefing-Beschreibung verlangt zusammengefassten Kontext
   assert.doesNotMatch(
     briefing,
     /agent is not allowed to say that/i,
-    "behauptet kein Verbot, das mandate.on_out_of_scope widerspricht",
+    "behauptet kein Verbot, das dem Mandat widerspricht",
   );
 });
 
@@ -86,7 +86,7 @@ test("P3-01: place_call-context ist optional + Beschreibung haelt Hintergrund-/S
   assert.match(desc, /assistant/i, "haelt die Assistenten-Rolle (kein Claude/Gemini)");
 });
 
-test("P6-01: place_call-mandate ist optional + Beschreibungen halten E1-/Vorrang-/Enum-Vertrag", () => {
+test("P6-01: place_call-mandate ist optional + Beschreibungen halten E1-/Vorrang-Vertrag", () => {
   const schema = captureSchemas().get("place_call");
   assert.ok(schema.mandate, "mandate ist registriert");
   assert.equal(schema.mandate.isOptional(), true, "mandate ist optional (advisory)");
@@ -102,10 +102,6 @@ test("P6-01: place_call-mandate ist optional + Beschreibungen halten E1-/Vorrang
   const decideFreely = inner.shape.decide_freely.description || "";
   assert.match(decideFreely, /concretely/i, "decide_freely verlangt Konkretheit");
   assert.match(decideFreely, /constraints/i, "decide_freely verweist auf constraints");
-  const onOutOfScope = inner.shape.on_out_of_scope.description || "";
-  assert.match(onOutOfScope, /take_message/, "on_out_of_scope dokumentiert take_message");
-  assert.match(onOutOfScope, /decline/, "on_out_of_scope dokumentiert decline");
-  assert.match(onOutOfScope, /accept_best/, "on_out_of_scope dokumentiert accept_best");
 });
 
 const PLACE_CALL_INPUT = Object.freeze({

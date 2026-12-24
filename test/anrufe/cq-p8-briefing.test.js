@@ -4,7 +4,6 @@ import http from "node:http";
 import { seedState, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
-import { MANDATE_OUT_OF_SCOPE } from "../../src/begriffe/anrufe.ts";
 
 const OWNER = "Jonas Beispiel";
 const PEER_NUMBER = "+4915112345678";
@@ -25,7 +24,6 @@ const FULL_BRIEFING_INPUT = Object.freeze({
   mandate: Object.freeze({
     decide_freely: "Termin an einem Werktag, bis 60 Euro",
     fallback_order: "zuerst Freitag, sonst Montag",
-    on_out_of_scope: "take_message",
   }),
 });
 
@@ -167,7 +165,7 @@ test("B5 Injection/DoS: ueberlanges Feld (summary > Cap) -> null (Fail-Soft stat
   assert.equal(result, null);
 });
 
-test("B6 D8: accept_best wird abgestreift; ein NUR-accept_best-Mandat wird null", async () => {
+test("B6 D8: das entfallene Feld on_out_of_scope fällt aus dem Mandat; war es das einzige, ist das Mandat null", async () => {
   nextToolInput = {
     ...FULL_BRIEFING_INPUT,
     mandate: { decide_freely: "X", fallback_order: "Y", on_out_of_scope: "accept_best" },
@@ -326,14 +324,4 @@ test("AL-P9-7 das Werkzeug bietet open_questions ueberhaupt an", async () => {
   assert.ok(prop, "open_questions muss im Tool-Schema stehen");
   assert.equal(prop.type, "array");
   assert.equal(prop.items.type, "string");
-});
-
-test("AL-P9-8 das Werkzeug bietet dem Briefing-Modell nur Nachricht aufnehmen oder Ablehnen an, nie accept_best", async () => {
-  await fetchPrecallBriefing(briefingArgs());
-  assert.ok(lastRequest, "das Briefing muss bei Anthropic angefragt werden");
-  const [hintergrundWerkzeug] = lastRequest.tools;
-  const mandat = hintergrundWerkzeug.input_schema.properties.mandate;
-  const enumWerte = mandat.properties.on_out_of_scope.enum;
-  assert.deepEqual(enumWerte, [MANDATE_OUT_OF_SCOPE.TAKE_MESSAGE, MANDATE_OUT_OF_SCOPE.DECLINE]);
-  assert.equal(enumWerte.includes(MANDATE_OUT_OF_SCOPE.ACCEPT_BEST), false);
 });

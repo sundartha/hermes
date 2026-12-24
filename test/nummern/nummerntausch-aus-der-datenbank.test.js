@@ -132,7 +132,6 @@ async function serverStarten(runner) {
   return {
     stoerung,
     tausche: (provisioner, maxNumbers) => runNummerntausch(optionen(provisioner, maxNumbers)),
-    speichern: () => store.nummernSichern(KUNDE),
     starte: (provisioner, maxNumbers) => starteNummerntausch(optionen(provisioner, maxNumbers)),
     ergebnisse: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch] tenant=")).map((zeile) => zeile.split("ergebnis=")[1]),
   };
@@ -392,7 +391,6 @@ test("Lehnt der Anbieter jede Bestellung ab, bleibt es über zwei Server bei dre
   await serverA.tausche(provisioner);
   await serverB.tausche(provisioner);
   await serverB.tausche(provisioner);
-  await serverA.speichern();
   await serverA.tausche(provisioner);
 
   assert.equal(bestellungen, 3, "nach drei abgelehnten Bestellungen wird nicht weiter bestellt");

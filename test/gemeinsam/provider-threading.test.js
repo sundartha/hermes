@@ -39,7 +39,7 @@ test("C-P1 A: DEFAULT_PROVIDER ist Telnyx (Rueckfall bewusst gesetzt)", () => {
 });
 
 test("createCall: Inbound mit provider=telnyx -> call.provider=telnyx", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = createCall(s, {
     direction: "inbound",
     from: "+49150",
@@ -51,7 +51,7 @@ test("createCall: Inbound mit provider=telnyx -> call.provider=telnyx", () => {
 });
 
 test("createCall: ohne provider (Outbound) -> DEFAULT_PROVIDER (Telnyx)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = createCall(s, {
     direction: "outbound",
     from: "+15005550006",
@@ -62,7 +62,7 @@ test("createCall: ohne provider (Outbound) -> DEFAULT_PROVIDER (Telnyx)", () => 
 });
 
 test("createCall ohne tenantId -> Throw, kein Default-Bucket (P3 fail-closed)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   assert.throws(
     () => createCall(s, { direction: "outbound", from: "+491", to: "+490" }),
     /tenantId ist Pflicht/,
@@ -71,7 +71,7 @@ test("createCall ohne tenantId -> Throw, kein Default-Bucket (P3 fail-closed)", 
 });
 
 test("createCall mit explizitem tenantId -> Call dem Tenant zugeordnet (P3)", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const call = createCall(s, { direction: "inbound", from: "+491", to: "+490", tenantId: "B" });
   assert.equal(call.tenantId, "B");
 });

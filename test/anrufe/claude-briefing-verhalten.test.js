@@ -107,11 +107,11 @@ test("R7b-1: Anruf-Vorspann - eine Anfrage mit Deckel, erzwungenem Werkzeug und 
     assert.equal(a.tools.length, 1);
     const schema = a.tools[0].input_schema;
     assert.deepEqual(schema.required, ["summary"]);
-    const { on_out_of_scope: grenze } = schema.properties.mandate.properties;
-    assert.deepEqual(grenze.enum, [
-      "take_message",
-      "decline",
-    ]);
+    assert.deepEqual(
+      Object.keys(schema.properties.mandate.properties),
+      ["decide_freely", "fallback_order"],
+      "das Briefing-Modell bekommt nur Mandatsfelder angeboten, die am Telefon wirken",
+    );
     assert.equal(
       a.messages[0].content,
       `AUFTRAG DES NUTZERS: Tisch reservieren\nZUSATZANGABEN DES NUTZERS: zu zweit\nANGERUFENER: ${ZIEL}\nHARTE GRENZEN DES NUTZERS: nicht rauchen`,
@@ -139,33 +139,31 @@ test("R7b-2: ohne Zusatzangaben und Grenzen fehlen die Zeilen; ohne Angabe steht
   });
 });
 
-test("R7b-3: ein selbst zugesprochenes accept_best wird verworfen; ohne weiteren Spielraum bleibt kein Mandat", async () => {
-  neuerLauf([
-    hintergrund({ summary: "A.", mandate: { decide_freely: "bis 50 Euro", on_out_of_scope: "accept_best" } }),
-  ]);
-  await mitServer({ env: BRIEFING_ENV }, async (srv) => {
-    await anruf(srv, {});
-    const m = (await gespeicherterAnruf(srv)).mandate;
-    assert.equal(m.decide_freely, "bis 50 Euro");
-    assert.equal(m.on_out_of_scope, undefined);
-  });
-  neuerLauf([hintergrund({ summary: "B.", mandate: { on_out_of_scope: "accept_best" } })]);
-  await mitServer({ env: BRIEFING_ENV }, async (srv) => {
-    await anruf(srv, {});
-    assert.equal((await gespeicherterAnruf(srv)).mandate ?? null, null);
-  });
-  neuerLauf([hintergrund({ summary: "C.", mandate: { decide_freely: "x", on_out_of_scope: "decline" } })]);
-  await mitServer({ env: BRIEFING_ENV }, async (srv) => {
-    await anruf(srv, {});
-    assert.equal((await gespeicherterAnruf(srv)).mandate.on_out_of_scope, "decline");
-  });
+test("R7b-3: schickt das Briefing-Modell das entfallene Feld on_out_of_scope trotzdem, bleibt der übrige Hintergrund erhalten", async () => {
+  for (const wert of ["accept_best", "decline", "unbekannt"]) {
+    neuerLauf([
+      hintergrund({ summary: "A.", mandate: { decide_freely: "bis 50 Euro", on_out_of_scope: wert } }),
+      hintergrund({ summary: "B.", mandate: { on_out_of_scope: wert } }),
+    ]);
+    await mitServer({ env: BRIEFING_ENV }, async (srv) => {
+      await anruf(srv, {});
+      const mitSpielraum = await gespeicherterAnruf(srv);
+      assert.equal(mitSpielraum.context?.summary, "A.", `${wert}: der Hintergrund bleibt erhalten`);
+      assert.deepEqual(mitSpielraum.mandate, { decide_freely: "bis 50 Euro" }, `${wert}: nur der Spielraum bleibt`);
+    });
+    await mitServer({ env: BRIEFING_ENV }, async (srv) => {
+      await anruf(srv, {});
+      const ohneSpielraum = await gespeicherterAnruf(srv);
+      assert.equal(ohneSpielraum.context?.summary, "B.", `${wert}: der Hintergrund bleibt erhalten`);
+      assert.equal(ohneSpielraum.mandate, null, `${wert}: ohne weiteres Mandatsfeld gibt es kein Mandat`);
+    });
+  }
 });
 
 test("R7b-4: ungueltige oder fehlende Hintergrund-Antwort - der Anruf geht ohne Hintergrund raus", async () => {
   const faelle = [
     text("nur Text"),
     hintergrund({}),
-    hintergrund({ summary: "S.", mandate: { on_out_of_scope: "unbekannt" } }),
     hintergrund([1, 2]),
   ];
   for (const antwort of faelle) {

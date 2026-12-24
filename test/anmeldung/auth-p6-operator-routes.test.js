@@ -70,7 +70,7 @@ async function setup() {
     adminMw: adminOnly({ adminEmails: ADMIN_EMAILS }),
   };
 
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(state, RETRY_TENANT_ID, { country: "DE" });
   Object.assign(state.tenants.find((t) => t.id === RETRY_TENANT_ID), { status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD });
   await db.query("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, $2, $3, 'DE')", [RETRY_TENANT_ID, TENANT_STATUS.ACTIVE, KYC_LEVEL.CARD]);

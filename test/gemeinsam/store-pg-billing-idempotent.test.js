@@ -21,7 +21,7 @@ const outboundCall = () => ({
 });
 
 test("markBilled ist idempotent: gesetzter Marker gewinnt, kein zweites Schreiben", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const c = createCall(s, outboundCall());
   assert.equal(c.billedAt, null, "frischer Call ist ungebucht");
 
@@ -39,7 +39,7 @@ test("markBilled ist idempotent: gesetzter Marker gewinnt, kein zweites Schreibe
 });
 
 test("markBilled fuer unbekannten Call: changed=false, kein Throw", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const res = markBilled(s, "call_does_not_exist");
   assert.equal(res.changed, false);
   assert.equal(res.call, null);

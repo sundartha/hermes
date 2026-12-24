@@ -181,8 +181,7 @@ function einrichtungOhneHold(speicher) {
   const provisioning = {
     queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_steuerung" } }),
     runProvisioningDrainExclusive: async () => {
-      const state = speicher.load();
-      const nummer = state.numbers.find((n) => n.tenantId === "t_steuerung");
+      const nummer = (await speicher.nummernbildVon("t_steuerung")).numbers.find((n) => n.tenantId === "t_steuerung");
       const zustandVorDemKauf = nummer?.status;
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
       await kaufAn(speicher)({ numberId: nummer?.id, tenantId: nummer?.tenantId }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});

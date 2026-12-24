@@ -69,6 +69,7 @@ async function startOnboardApp({ bestand = {}, config = onboardConfig(), provisi
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     state: store.load(),
+    nummern: async (tenantId) => (await store.nummernbildVon(tenantId)).numbers,
     kunde: (tenantId) => store.kunde(tenantId),
     provisioning,
     close: () => new Promise((r) => server.close(r)),
@@ -90,7 +91,7 @@ test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'provisio
       app.state.tenants.find((t) => t.id === "t_user1"),
       "Tenant registriert",
     );
-    const num = app.state.numbers.find((n) => n.id === json.numberId);
+    const num = (await app.nummern("t_user1")).find((n) => n.id === json.numberId);
     assert.equal(num.status, "provisioning");
     assert.equal(num.e164, null, "Nummer in Einrichtung hat keine e164 (kein Kauf)");
     assert.equal(num.tenantId, "t_user1");

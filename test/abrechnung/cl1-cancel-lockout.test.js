@@ -15,7 +15,7 @@ const CHECKOUT_URL = "https://stripe.test/c/cs";
 const PORTAL_URL_PRAEFIX = "https://billing.stripe.test/p/";
 
 test("Store-Roundtrip: setTenantSubscription(state, tenantId, {subscriptionId:null}) -> tenantSubscription liefert null, planSlug bleibt", () => {
-  const state = makeDefaultState();
+  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   registerTenant(state, "t_cl1_store", {});
   setTenantSubscription(state, "t_cl1_store", { subscriptionId: "sub_x", planSlug: "starter" });
   assert.equal(tenantSubscription(state, "t_cl1_store").subscriptionId, "sub_x");

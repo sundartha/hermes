@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CONSULT_ON, legacySnapshotPglite, stdioSnapshot } from "../mcp-draht-pfade.js";
 
 const HINWEIS =
-  "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there.";
+  "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there.";
 const PLACE_CALL = "place_call";
 const EINMAL = 1;
 

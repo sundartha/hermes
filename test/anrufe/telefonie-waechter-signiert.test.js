@@ -77,6 +77,7 @@ test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt sig
     assert.deepEqual(alarmTexte(eingang), [], "der Erstbefund meldet nichts");
     assert.equal((await melde(sitz, "call_sig_2")).status, HTTP_OK);
     await srv.warteBis(t, () => alarmTexte(eingang).length === 1, [eingang.ereignisse]);
+    await srv.warteBis(t, async () => (await marker(srv)).reportedAt);
     assert.equal((await melde(sitz, "call_sig_3")).status, HTTP_OK);
     await srv.warteBis(t, () => srv.stdout.includes("outage_detected"), [eingang.ereignisse]);
     await srv.warteBis(t, async () => (await anruf(srv, "call_sig_3")).endedAt);

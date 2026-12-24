@@ -227,7 +227,7 @@ function seedBeinCalls(state) {
 }
 
 test("IEL-B8-11: /voice/el-bein - nur answered/in-progress eines aktiven WARTENDEN Beins armiert die innere Frist, genau einmal", async () => {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const calls = seedBeinCalls(state);
   const zeilen = await captureConsole(() =>
     mitBeinRoute(state, async ({ postBein, armiert }) => {

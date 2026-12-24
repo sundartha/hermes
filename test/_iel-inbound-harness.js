@@ -266,7 +266,7 @@ export async function starteAnbieterAttrappe() {
 }
 
 export function baueInitZustand() {
-  const state = ops.makeDefaultState();
+  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   state.tenants[0].ownerName = "Jonas Beispiel";
   state.numbers.push({
     id: "num_init_schema",
@@ -303,7 +303,7 @@ export function baueElMitStore(store) {
   });
 }
 
-export const leererZustand = () => ops.makeDefaultState();
+export const leererZustand = () => ({ ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] });
 
 export function seedAusgehenderElCall(state, { answeredVorS, mitGespraech }) {
   const call = ops.createCall(state, {

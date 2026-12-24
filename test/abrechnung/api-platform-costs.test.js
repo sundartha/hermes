@@ -203,11 +203,11 @@ test("GET /api/billing/platform-costs: nennt die eingestellte Monatsmiete je Num
 });
 
 test("countActiveNumbers: leerer Nummernbestand -> 0", () => {
-  assert.equal(countActiveNumbers(makeDefaultState()), 0);
+  assert.equal(countActiveNumbers({ ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] }), 0);
 });
 
 test("countActiveNumbers: alle aktiv -> volle Zahl", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   s.numbers = [
     number("a", "+491", BOOTSTRAP_TENANT_ID, NUMBER_STATUS.ACTIVE),
     number("b", "+492", "kunde-1", NUMBER_STATUS.ACTIVE),
@@ -216,7 +216,7 @@ test("countActiveNumbers: alle aktiv -> volle Zahl", () => {
 });
 
 test("countActiveNumbers: gemischt -> nur ACTIVE zaehlt", () => {
-  const s = makeDefaultState();
+  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   s.numbers = [
     number("a", "+491", BOOTSTRAP_TENANT_ID, NUMBER_STATUS.ACTIVE),
     number("b", "+492", "kunde-1", NUMBER_STATUS.PROVISIONING),

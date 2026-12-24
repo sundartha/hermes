@@ -269,7 +269,7 @@
   },
   "src/store/pg.js": {
     "id-length": {
-      "count": 5
+      "count": 4
     }
   },
   "src/store/portal.js": {

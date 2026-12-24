@@ -8,6 +8,7 @@ import { ANTEILE } from "../../scripts/last/arten.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -738,7 +739,12 @@ test("Bestand H2 Workflow: der Grund eines abgebrochenen Teils und das Ergebnis 
   const anlegen = job("anlegen");
   const teilSchritt = (anlegen.steps ?? []).find((schritt) => /node scripts\/last\/bestand\.mjs teil/.test(String(schritt.run)));
   assert.ok(teilSchritt?.id, "der Schritt mit bestand.mjs teil hat eine id, damit seine Ausgabe grund lesbar ist");
-  assert.equal(anlegen.outputs?.grund, `\${{ steps.${teilSchritt.id}.outputs.grund }}`, "anlegen gibt die Ausgabe grund des Teils als Job-Ausgabe weiter");
+  const messSchritt = (anlegen.steps ?? []).find((schritt) => /node scripts\/last\/abfragen\.mjs zuruecksetzen/.test(String(schritt.run)));
+  assert.ok(messSchritt?.id, "der Schritt mit abfragen.mjs zuruecksetzen hat eine id, damit seine Ausgabe grund lesbar ist");
+  const grundBei = (steps) => textMitAusdruecken(anlegen.outputs?.grund, { steps });
+  assert.equal(grundBei({ [messSchritt.id]: { outputs: {} }, [teilSchritt.id]: { outputs: { grund: "groessengrenze" } } }), "groessengrenze", "anlegen gibt den Grund des Teils weiter");
+  assert.equal(grundBei({ [messSchritt.id]: { outputs: { grund: "abfragen_leserecht_fehlt" } }, [teilSchritt.id]: { outputs: {} } }), "abfragen_leserecht_fehlt", "anlegen gibt den Grund weiter, aus dem nicht gemessen werden kann");
+  assert.equal(grundBei({ [messSchritt.id]: { outputs: {} }, [teilSchritt.id]: { outputs: {} } }), "", "ohne Abbruch gibt es keinen Grund");
   const abschlussSchritt = (job("abschliessen").steps ?? []).find((schritt) => /node scripts\/last\/bestand\.mjs abschliessen/.test(String(schritt.run)));
   assert.equal(abschlussSchritt?.env?.ANLEGEN_GRUND, "${{ needs.anlegen.outputs.grund }}", "der Abschluss bekommt den Grund des abgebrochenen Teils");
   assert.equal(abschlussSchritt?.env?.ANLEGEN_ERGEBNIS, "${{ needs.anlegen.result }}", "der Abschluss bekommt das Ergebnis des Anlegens");
