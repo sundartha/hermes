@@ -120,6 +120,7 @@ export const ELEVENLABS_TOOL_TOKEN_ERSTE_RUECKFRAGE = "el-tool-token-erste-rueck
 export const ELEVENLABS_TOOL_TOKEN_TEST_UHR = "el-tool-token-test-uhr-testgeheim";
 export const TELNYX_KAUF_ECHT_SCHLUESSEL = "KEYtest-kauf-echt-schluessel";
 export const OIDC_KAUF_ECHT_GEHEIMNIS = "kauf-echt-oidc-geheimnis-erfunden";
+export const WORKOS_VERWALTUNG_SCHLUESSEL = "workos-verwaltung-erfunden";
 export const EL_LISTE_SCHLUESSEL = "xi_liste_key";
 export const VORSPANN_RUECKFALL_SCHLUESSEL = "vorspann-rueckfall-erfunden";
 export const VORSPANN_RUECKFALL_TELNYX_SCHLUESSEL = "KEYtest-vorspann-rueckfall-erfunden";

@@ -240,6 +240,7 @@ async function webhookAntwort(speicher, ereignis, dienste = {}) {
     },
   };
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     sendeAlarm: () => {},
     config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG } },
     store: speicher,

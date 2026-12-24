@@ -52,6 +52,7 @@ async function melde(mandant) {
   const zeit = Math.floor(FESTE_ZEIT_MS / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({
       paymentEnabled: true,

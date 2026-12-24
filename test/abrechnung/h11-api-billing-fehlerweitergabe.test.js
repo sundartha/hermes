@@ -13,6 +13,9 @@ function signiert(koerper) {
 
 function webhookMitWurf(wurf) {
   return makeStripeWebhookRoute({
+    mandantFuerStripeKunde: () => {
+      throw wurf;
+    },
     sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS }),
     store: new Proxy(
