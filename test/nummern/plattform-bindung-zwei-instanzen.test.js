@@ -146,14 +146,11 @@ test("Eine Bindung, die Instanz A in der Tabelle setzt, haelt die Freigabe beim 
 test("Eine Bindung, die Instanz A geloest hat, haelt die Freigabe beim Vertragsende auf Instanz B nicht mehr auf", async (t) => {
   const { b, db } = await zweiInstanzen({ vorherBindungen: [{ id: "pnu_alt", e164: KUNDEN_NUMMER }] });
   await nummerAnlegen(b);
-  await b.plattformBindungenNachladen();
-  const [geladen] = b.load().platformNumberUse;
-  assert.equal(geladen.releasedAt, null);
+  assert.deepEqual((await b.plattformBindungenLesen()).map((bindung) => bindung.id), ["pnu_alt"]);
   await schliessen(db, "pnu_alt");
   const { freigaben, mandant } = await kuendigen(t, b);
   assert.deepEqual(freigaben, [`release:ext_${KUNDEN_NUMMER}`]);
   assert.equal(mandant.numberReleasePending, false);
-  assert.equal(geladen.releasedAt, GESCHLOSSEN_ZEIT);
 });
 
 test("Die Freigabe beim Vertragsende schliesst nur die eigene Bindung der Nummer in der Tabelle, eine fremde bleibt offen", async (t) => {
@@ -235,11 +232,10 @@ test("Ohne Bindung in der Tabelle gibt der Tausch die alte Nummer frei", async (
   assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.GETAUSCHT}`), ergebnis());
 });
 
-test("Nachladen uebernimmt die Bindung einer anderen Instanz mit allen Feldern in den Spiegel", async () => {
+test("Lesen liefert die Bindung einer anderen Instanz mit allen Feldern", async () => {
   const { b, db } = await zweiInstanzen();
   await bindungAnlegen(db, { id: "pnu_von_a", e164: KUNDEN_NUMMER });
-  await b.plattformBindungenNachladen();
-  const [gelesen] = b.load().platformNumberUse;
+  const [gelesen] = await b.plattformBindungenLesen();
   assert.deepEqual({ ...gelesen, boundAt: typeof gelesen.boundAt }, {
     id: "pnu_von_a", e164: KUNDEN_NUMMER, purpose: ZWECK_ANI, provider: "telnyx", tenantId: null,
     providerNumberId: null, boundAt: "string", releasedAt: null, note: null,
@@ -248,55 +244,47 @@ test("Nachladen uebernimmt die Bindung einer anderen Instanz mit allen Feldern i
 
 test("Speichern auf Instanz B oeffnet eine Bindung nicht wieder, die Instanz A geschlossen hat", async () => {
   const { b, db } = await zweiInstanzen({ vorherBindungen: [{ id: "pnu_alt", e164: KUNDEN_NUMMER }] });
-  await b.plattformBindungenNachladen();
+  await b.plattformBindungenLesen();
   await schliessen(db, "pnu_alt");
-  await b.plattformBindungenSchreiben();
+  await b.plattformBindungenAbgleichen([{ purpose: ALARM_ZWECK, e164: NEUE_NUMMER, provider: "telnyx" }]);
   b.save();
   await b.drainFlushes();
-  assert.deepEqual((await db.query(BINDUNG_ABFRAGE)).rows, [{ id: "pnu_alt", purpose: ZWECK_ANI, offen: false }]);
+  assert.deepEqual(await b.plattformBindungenLesen().then((offene) => offene.filter((bindung) => bindung.id === "pnu_alt")), []);
+  const zeilen = (await db.query(BINDUNG_ABFRAGE)).rows.filter((zeile) => zeile.id === "pnu_alt");
+  assert.deepEqual(zeilen, [{ id: "pnu_alt", purpose: ZWECK_ANI, offen: false }]);
 });
 
-const neueBindung = (id, e164) => ({
-  id, e164, purpose: ALARM_ZWECK, provider: "telnyx", tenantId: null, providerNumberId: null,
-  boundAt: GESCHLOSSEN_ZEIT, releasedAt: null, note: null,
-});
-const offeneBindungen = (store) => store.load().platformNumberUse.filter((bindung) => bindung.releasedAt === null);
+const alarm = (e164) => ({ purpose: ALARM_ZWECK, e164, provider: "telnyx", note: "Alarm-Absender" });
 
-test("Ableiten legt die Bindung in der Tabelle an und gibt die offenen Bindungen zurueck", async () => {
+test("Abgleichen legt die Bindung in der Tabelle an und gibt die offenen Bindungen zurueck", async () => {
   const { b, db } = await zweiInstanzen();
-  const offene = await b.mitPlattformBindungen(() => {
-    b.load().platformNumberUse.push(neueBindung("pnu_neu", KUNDEN_NUMMER));
-    return offeneBindungen(b);
-  });
-  assert.deepEqual(offene.map((bindung) => bindung.id), ["pnu_neu"]);
+  const offene = await b.plattformBindungenAbgleichen([alarm(KUNDEN_NUMMER)]);
+  assert.deepEqual(offene.map((bindung) => [bindung.purpose, bindung.e164]), [[ALARM_ZWECK, KUNDEN_NUMMER]]);
   const zeilen = (await db.query(BINDUNG_ABFRAGE)).rows;
   assert.deepEqual(zeilen.map((zeile) => [zeile.purpose, zeile.offen]), [[ALARM_ZWECK, true]]);
 });
 
-test("Ableiten uebernimmt die offene Bindung einer anderen Instanz statt eine zweite anzulegen", async () => {
+test("Abgleichen uebernimmt die offene Bindung einer anderen Instanz statt eine zweite anzulegen", async () => {
   const { b, db } = await zweiInstanzen();
   await bindungAnlegen(db, { id: "pnu_alarm_a", e164: KUNDEN_NUMMER, purpose: ALARM_ZWECK });
-  const offene = await b.mitPlattformBindungen(() => offeneBindungen(b));
+  const offene = await b.plattformBindungenAbgleichen([alarm(KUNDEN_NUMMER)]);
   assert.deepEqual(offene.map((bindung) => bindung.id), ["pnu_alarm_a"]);
   assert.deepEqual((await db.query(BINDUNG_ABFRAGE)).rows, [{ id: "pnu_alarm_a", purpose: ALARM_ZWECK, offen: true }]);
 });
 
-test("Wechselt die Nummer, schliesst das Ableiten die alte Bindung in der Tabelle und legt die neue an", async () => {
+test("Wechselt die Nummer, schliesst das Abgleichen die alte Bindung in der Tabelle und legt die neue an", async () => {
   const { b, db } = await zweiInstanzen({
     vorherBindungen: [{ id: "pnu_alarm_alt", e164: KUNDEN_NUMMER, purpose: ALARM_ZWECK }],
   });
-  await b.mitPlattformBindungen(() => {
-    for (const bindung of offeneBindungen(b)) bindung.releasedAt = GESCHLOSSEN_ZEIT;
-    b.load().platformNumberUse.push(neueBindung("pnu_alarm_neu", NEUE_NUMMER));
-  });
-  const alarm = (
-    await db.query(`SELECT id, e164, released_at IS NULL AS offen FROM platform_number_use ORDER BY e164`)
+  await b.plattformBindungenAbgleichen([alarm(NEUE_NUMMER)]);
+  const zeilen = (
+    await db.query(`SELECT e164, released_at IS NULL AS offen FROM platform_number_use ORDER BY e164`)
   ).rows;
   assert.deepEqual(
-    alarm.map((zeile) => [zeile.id, zeile.e164, zeile.offen]),
+    zeilen.map((zeile) => [zeile.e164, zeile.offen]),
     [
-      ["pnu_alarm_alt", KUNDEN_NUMMER, false],
-      ["pnu_alarm_neu", NEUE_NUMMER, true],
+      [KUNDEN_NUMMER, false],
+      [NEUE_NUMMER, true],
     ],
   );
 });
@@ -361,8 +349,7 @@ test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Insta
   mandant.status = "suspended";
   const zustand = b.load();
   zustand.numberAssignments.push({ id: "a_abgleich", numberId: nummer.id, tenantId: KUNDE, assignedAt: "x", releasedAt: null });
-  await b.plattformBindungenNachladen();
-  assert.equal(zustand.platformNumberUse[0].releasedAt, null);
+  assert.deepEqual((await b.plattformBindungenLesen()).map((bindung) => bindung.id), ["pnu_abgleich"]);
   await schliessen(db, "pnu_abgleich");
   const freigaben = anbieterFreigabenAbfangen(t, nummer.providerNumberId);
   const warnungen = await vertragsendeWarnungen(b, runner, async () => {

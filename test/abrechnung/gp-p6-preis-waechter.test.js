@@ -52,7 +52,7 @@ async function fakeStore(alerts = []) {
     outageAlerts: alerts,
     zustand: {
       platformNumberUse: [
-        { e164: ALERT_SENDER, provider: "telnyx", purpose: "alert_sms_sender", releasedAt: null },
+        { id: "pnu_alarm", e164: ALERT_SENDER, provider: "telnyx", purpose: "alert_sms_sender", releasedAt: null },
       ],
     },
   });

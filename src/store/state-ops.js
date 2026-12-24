@@ -74,10 +74,6 @@ export {
   openPlatformBindingByPurpose,
   numberBusyReason,
   activeCallOnNumber,
-  bindPlatformNumber,
-  unbindPlatformNumber,
-  unbindOwnPlatformBindings,
-  syncPlatformBindings,
   transitionNumber,
   markNumberElInboundTrunkBelegt,
   setzeMonatspreis,
@@ -104,7 +100,6 @@ export function makeDefaultState() {
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
     numbers: [],
     numberAssignments: [],
-    platformNumberUse: [],
     provisioningJobs: [],
     reservations: {},
   };
