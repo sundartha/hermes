@@ -33,7 +33,6 @@ async function markierterAnruf({ tenantId = BOOTSTRAP_TENANT_ID, vorQuery } = {}
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId });
   await a.persistCall(call.id);
   await a.markInboxEntry(call.id, true);
-  await a.drainFlushes();
   return { a, b, db, callId: call.id };
 }
 
@@ -56,7 +55,6 @@ test("Ein zweiter Abruf liefert den Anruf nicht mehr, die Marke steht in der Dat
   const zweiter = await a.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(zweiter.entries, []);
   assert.equal(zweiter.marked, 0);
-  await a.drainFlushes();
   assert.equal(await markeVon(db, callId), marke);
 });
 
@@ -78,7 +76,6 @@ test("Das Limit schneidet nach Anrufbeginn, remaining zaehlt den Rest", async ()
   const zweiter = a.createCall({ direction: "inbound", from: "+4915199999999", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(zweiter.id);
   await a.markInboxEntry(zweiter.id, true);
-  await a.drainFlushes();
   await db.query(`UPDATE call SET started_at = '2020-01-01T00:00:00.000Z' WHERE id = $1`, [zweiter.id]);
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 1, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [zweiter.id]);
@@ -146,7 +143,6 @@ test("Mandant X sieht keinen Eintrag von Mandant Y", async () => {
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: "mandant-y" });
   await a.persistCall(call.id);
   await a.markInboxEntry(call.id, true);
-  await a.drainFlushes();
   const fuerX = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: true });
   assert.deepEqual(fuerX.entries, []);
   const fuerY = await b.takeInboxEntries("mandant-y", { limit: 5, includeSeen: true });
@@ -164,7 +160,6 @@ test("Ohne Superuser-Rechte bleibt die Trennung der Mandanten bestehen", async (
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: "mandant-y" });
   await a.persistCall(call.id);
   await a.markInboxEntry(call.id, true);
-  await a.drainFlushes();
   const fuerX = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: true });
   assert.deepEqual(fuerX.entries, []);
   const fuerY = await b.takeInboxEntries("mandant-y", { limit: 5, includeSeen: true });
@@ -203,7 +198,6 @@ test("Gleicher Anrufbeginn: die Anrufe kommen in der Reihenfolge ihrer Anlage", 
   const zweiter = a.createCall({ direction: "inbound", from: "+4915199999999", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(zweiter.id);
   await a.markInboxEntry(zweiter.id, true);
-  await a.drainFlushes();
   await db.query(`UPDATE call SET started_at = '2021-05-05T10:00:00.000Z'`);
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [callId, zweiter.id]);
@@ -220,7 +214,6 @@ async function eigenerAnruf(store, startedAt, { marke = true } = {}) {
 test("Ein eigener markierter Anruf mit frueherem Beginn kommt vor dem Anruf der anderen Instanz, der spaetere zaehlt in remaining", async () => {
   const { b, callId } = await markierterAnruf();
   const frueh = await eigenerAnruf(b, "2001-01-01T00:00:00.000Z");
-  await b.drainFlushes();
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 1, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [frueh.id]);
   assert.equal(seite.remaining, 1);
@@ -232,12 +225,10 @@ test("Ein eigener markierter Anruf mit spaeterem Beginn kommt nach zwei Anrufen 
   const zweiter = a.createCall({ direction: "inbound", from: "+4915199999999", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(zweiter.id);
   await a.markInboxEntry(zweiter.id, true);
-  await a.drainFlushes();
   await db.query(`UPDATE call SET started_at = '2001-01-01T00:00:00.000Z' WHERE id = $1`, [zweiter.id]);
   await db.query(`UPDATE call SET started_at = '2002-01-01T00:00:00.000Z' WHERE id = $1`, [callId]);
   await b.init();
   const spaet = await eigenerAnruf(b, "2099-01-01T00:00:00.000Z");
-  await b.drainFlushes();
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 2, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [zweiter.id, callId]);
   assert.equal(seite.remaining, 1);
@@ -249,12 +240,10 @@ test("Schon aufsteigend vorliegende Anrufe bleiben nach Anrufbeginn geordnet, de
   const zweiter = a.createCall({ direction: "inbound", from: "+4915199999999", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(zweiter.id);
   await a.markInboxEntry(zweiter.id, true);
-  await a.drainFlushes();
   await db.query(`UPDATE call SET started_at = '2003-01-01T00:00:00.000Z' WHERE id = $1`, [zweiter.id]);
   await db.query(`UPDATE call SET started_at = '2002-01-01T00:00:00.000Z' WHERE id = $1`, [callId]);
   await b.init();
   const spaet = await eigenerAnruf(b, "2099-01-01T00:00:00.000Z");
-  await b.drainFlushes();
   const alle = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: true });
   assert.deepEqual(alle.entries.map((e) => e.call_id), [callId, zweiter.id, spaet.id]);
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 2, includeSeen: false });
@@ -277,7 +266,6 @@ test("Ein eigener Anruf ohne Posteingangs-Marke taucht in keinem Abruf auf", asy
 test("Ein eigener markierter und in der Datenbank gesehener Anruf wird ohne includeSeen weder geliefert noch gezaehlt", async () => {
   const { b, db, callId } = await markierterAnruf();
   const gesehen = await eigenerAnruf(b, "2001-01-01T00:00:00.000Z");
-  await b.drainFlushes();
   await db.query(`UPDATE call SET inbox_seen_at = '2001-01-02T00:00:00.000Z' WHERE id = $1`, [gesehen.id]);
   const seite = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 1, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [callId]);
@@ -303,7 +291,6 @@ test("Setzt eine andere Stelle die Marke waehrend des Markierens, bleibt ihr Zei
   const call = eigener.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await eigener.persistCall(call.id);
   await eigener.markInboxEntry(call.id, true);
-  await eigener.drainFlushes();
   eingriff = () => {
     eingriff = null;
     return db.query(`UPDATE call SET inbox_seen_at = $2 WHERE id = $1`, [call.id, GESETZTE_MARKE]);
@@ -343,6 +330,5 @@ test("Ein in der Datenbank markierter Anruf ist vor dem Abruf ungesehen, danach 
   const seite = await store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
   assert.deepEqual(seite.entries.map((e) => e.call_id), [call.id]);
   assert.equal(seite.marked, 1);
-  await store.save();
   assert.match(await markeVon(db, call.id), /^\d{4}-\d\d-\d\dT/);
 });
