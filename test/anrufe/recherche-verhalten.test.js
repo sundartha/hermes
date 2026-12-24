@@ -265,11 +265,34 @@ test("Exa: Fakten aus Titel und erstem Treffertext, Leeres faellt weg", async ()
   assert.deepEqual(await exaSuche("x"), {
     ok: true,
     facts: ["Titel A: Text A", "Nur Titel", "Nur Text"],
+    kostenUsd: null,
   });
   antwort = { status: HTTP_OK, body: JSON.stringify({}) };
-  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [] });
+  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [], kostenUsd: null });
   antwort = { status: HTTP_OK, body: "null" };
-  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [] });
+  assert.deepEqual(await exaSuche("x"), { ok: true, facts: [], kostenUsd: null });
+});
+
+test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein unbrauchbarer Betrag als null", async () => {
+  const mitBetrag = (costDollars) => ({
+    status: HTTP_OK,
+    body: JSON.stringify({ results: [{ title: "Titel A", highlights: ["Text A"] }], costDollars }),
+  });
+  for (const [costDollars, kostenUsd] of [
+    [{ total: 0.008 }, 0.008],
+    [{ total: 0 }, 0],
+    [{ total: -0.01 }, null],
+    [{ total: "0.01" }, null],
+    [{ total: null }, null],
+    [{}, null],
+  ]) {
+    antwort = mitBetrag(costDollars);
+    assert.deepEqual(
+      await exaSuche("x"),
+      { ok: true, facts: ["Titel A: Text A"], kostenUsd },
+      `costDollars ${JSON.stringify(costDollars)}`,
+    );
+  }
 });
 
 test("Exa: Fehler werden als Grund gemeldet statt geworfen", async () => {

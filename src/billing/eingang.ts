@@ -9,6 +9,7 @@ export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
+export { sucheKostenErfassen, sucheKostenMikroUsd } from "./suche-kosten.ts";
 export {
   bookEstimatedTokenUsage,
   bookLookupSearchFee,
