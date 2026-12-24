@@ -12,7 +12,7 @@ const NACH_DER_RESERVIERUNG_MS = 5 * MINUTE_MS + SEKUNDE_MS;
 const BREVO_DOPPELSCHUTZ_MS = 15 * MINUTE_MS;
 const KURZ_VOR_DEM_ALARM_MS = 59 * MINUTE_MS;
 const UEBER_DIE_STUNDE_MS = 2 * MINUTE_MS;
-const ALARM_PREFIX = "[Hermes] Vertragsbestätigung nicht zugestellt: ";
+const ALARM_PREFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 const KAUF_S = Date.UTC(2026, 11, 24, 23, 30) / 1000;
 const VERMERKEN_DES_VERSANDS = /UPDATE\s+kundenmail\b[\s\S]*\bversendet_at\s*=/i;
 const LAUF_AM = Date.UTC(2026, 0, 1, 11, 0);
@@ -140,8 +140,9 @@ test("Alarm: ist eine freigegebene Bestätigung 60 Minuten nach der Freigabe nic
     const alarme = vertragsAlarme(hermes);
     assert.equal(alarme.length, 1, `nach mehr als 60 Minuten kommt genau ein Alarm; alle Alarme: ${JSON.stringify(hermes.alarme.map((a) => a.prefix))}`);
     const [{ prefix, detail }] = alarme;
-    assert.equal(prefix, ALARM_PREFIX, "der Alarm hat den Betreff der Vertragsbestätigung");
+    assert.equal(prefix, ALARM_PREFIX, "der Alarm hat den Betreff für nicht zugestellte Kundenmails");
     assert.ok(String(detail).includes(`id=${id}`), `der Alarm nennt die Zeile: ${detail}`);
+    assert.ok(String(detail).includes("anlass=vertrag"), `der Alarm nennt den Anlass vertrag: ${detail}`);
     assert.ok(String(detail).includes(`tenant=${KAUF.tenant}`), `der Alarm nennt den Mandanten: ${detail}`);
     assert.ok(!String(detail).includes(KAUF.mail), "der Alarm nennt die Empfängeradresse nicht");
     assert.ok(!`${prefix}${detail}`.includes("Muster-Widerrufsformular"), "der Alarm enthält keinen Mailtext");
@@ -176,7 +177,7 @@ test("Better Stack: der Alarm zur nicht zugestellten Vertragsbestätigung kommt 
     assert.equal(koerper.incident.status, "alert", "der Vorfall wird als Alarm gemeldet");
     const kennung = new RegExp(`^kundenmail:${alarmZeit.replaceAll(".", "\\.")}:[0-9a-f]{8}$`);
     assert.match(String(koerper.incident.id), kennung, "die Kennung beginnt mit kundenmail: und trägt die Zeit des Alarms und einen Hash");
-    assert.ok(String(koerper.text).startsWith(ALARM_PREFIX), `der Text beginnt mit dem Betreff der Vertragsbestätigung: ${koerper.text}`);
+    assert.ok(String(koerper.text).startsWith(ALARM_PREFIX), `der Text beginnt mit dem Betreff für nicht zugestellte Kundenmails: ${koerper.text}`);
     assert.ok(String(koerper.text).includes(`id=${id}`), `der Text nennt die Zeile: ${koerper.text}`);
     assert.ok(String(koerper.text).includes(`tenant=${KAUF.tenant}`), `der Text nennt den Mandanten: ${koerper.text}`);
     assert.ok(!String(koerper.text).includes(KAUF.mail), "der Vorfall nennt die Empfängeradresse nicht");
