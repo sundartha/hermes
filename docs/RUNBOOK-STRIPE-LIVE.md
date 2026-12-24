@@ -165,7 +165,9 @@ Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
 Tarifwechsel, Kartenwechsel und Rechnungen laufen in der App über das
 Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
-`src/billing/abo-auftrag.ts`). Den Stand liest Hermes aus Stripe ab
+`src/billing/abo-auftrag.ts`) und den Betrag für den Wechsel zu Pro anzeigen
+(`GET /api/self-service/billing/subscription/upgrade-preview`,
+`src/billing/pro-wechsel.ts`). Den Stand liest Hermes aus Stripe ab
 (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
@@ -176,6 +178,10 @@ Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.
 Vor dem Live-Gang im Testmodus prüfen, am echten Stripe ist das noch nicht belegt:
 Kündigen und Zurücknehmen bei angehängtem Zeitplan, Kündigen bei offener
 Wechselzahlung samt Storno der Wechselrechnung.
+
+Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
+Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
+Vorschau `502`, nicht live gehen.
 
 1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
    Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
