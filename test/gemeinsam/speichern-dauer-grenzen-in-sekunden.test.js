@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { makePgTestStore, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 
@@ -25,8 +25,10 @@ async function messe(t, dauernMs) {
   let versatz = 0;
   const basis = performance.now();
   const uhr = mock.method(performance, "now", () => basis + versatz);
-  const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: TOKEN, intervallMs: EXPORT_INTERVALL_MS });
   const { store, runner } = await makePgTestStore();
+  const { id: callId } = store.createCall({ direction: "outbound", from: "+4930555000442", to: "+4915112340042", goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await store.persistCall(callId);
+  const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: TOKEN, intervallMs: EXPORT_INTERVALL_MS });
   const echterLauf = runner.withClient;
   try {
     for (const dauer of dauernMs) {
@@ -34,7 +36,7 @@ async function messe(t, dauernMs) {
         versatz += dauer;
         return echterLauf(fn);
       };
-      await store.save();
+      await store.recordFailureReason(callId, "kein-anschluss");
     }
     return await warteBis(t, { quellen: [empfaenger.ereignisse] }, () =>
       empfaenger.exporte.flatMap(histogrammPunkte).findLast((p) => Number(p.count) >= dauernMs.length),

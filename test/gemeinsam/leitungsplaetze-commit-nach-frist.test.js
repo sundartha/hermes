@@ -49,6 +49,7 @@ for (const [name, aktion] of [["belegenAusgehend", "belegenAusgehend"], ["belege
     await bisCommitOffen(t, zustand);
     t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
     const antwort = await lauf;
+    t.mock.timers.reset();
     if (aktion === "belegenAusgehend") assert.deepEqual(antwort, { entscheidung: "anbieter_voll" });
     assert.equal(freigaben(aufrufe).length, 0);
     zustand.commitFertig({ rows: [] });
@@ -86,6 +87,7 @@ test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehl
   await bisCommitOffen(t, zustand);
   t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
   assert.deepEqual(await lauf, { entscheidung: "anbieter_voll" });
+  t.mock.timers.reset();
   zustand.commitFertig({ rows: [] });
   await warteBis(t, { quellen: [zustand.ereignisse, meldungGeschrieben] }, () => freigaben(aufrufe).length > 0 && meldungenGeschrieben > 0);
   assert.equal(freigaben(aufrufe).length, 1);

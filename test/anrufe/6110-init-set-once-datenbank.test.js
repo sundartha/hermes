@@ -92,17 +92,19 @@ test("Ein beendeter Anruf ohne andere Konversation lehnt die Bindung nicht ab", 
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
 });
 
-test("Ein Flush der abgelehnten Instanz vor dem bedingten UPDATE schreibt die fremde Konversation nicht in die Datenbank", async () => {
+test("Ein Speichern der abgelehnten Instanz vor dem bedingten UPDATE schreibt die fremde Konversation nicht in die Datenbank", async () => {
   const { a, runner, callId, standA } = await zweiInstanzen();
   let halten = false;
   let freigeben;
   const tor = new Promise((fertig) => {
     freigeben = fertig;
   });
+  const angehalten = Promise.withResolvers();
   const gebremst = {
     withClient: (arbeit) => {
       if (!halten) return runner.withClient(arbeit);
       halten = false;
+      angehalten.resolve();
       return tor.then(() => runner.withClient(arbeit));
     },
   };
@@ -113,9 +115,11 @@ test("Ein Flush der abgelehnten Instanz vor dem bedingten UPDATE schreibt die fr
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
   halten = true;
   const zweite = b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: SPAETER_ISO, stand: standB });
-  await b.drainFlushes();
+  await angehalten.promise;
+  const gespeichert = b.save();
   freigeben();
   assert.equal(await zweite.dauerhaft, false);
+  await gespeichert;
   await b.drainFlushes();
   assert.deepEqual(
     { id: (await zeileLesen(runner, callId)).elevenlabs_conversation_id, gebunden: (await zeileLesen(runner, callId)).el_bound_at.toISOString() },

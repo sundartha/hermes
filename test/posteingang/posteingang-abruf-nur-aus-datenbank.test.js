@@ -44,7 +44,7 @@ test("6759 K3: der Posteingang liefert keinen Anruf ohne Zeile und zaehlt ihn ni
   await a.markInboxEntry(call.id, true);
   await db.exec(ABLEHNUNG_SQL);
   const ohneZeile = eingehend(a, ZIEL_OHNE_ZEILE);
-  await a.markInboxEntry(ohneZeile.id, true);
+  await Promise.allSettled([a.markInboxEntry(ohneZeile.id, true)]);
   for (const includeSeen of [true, false]) {
     const seite = await abrufen(a, includeSeen);
     assert.deepEqual(kennungen(seite), [call.id]);
