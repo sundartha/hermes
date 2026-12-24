@@ -21,7 +21,7 @@ const MANDANT_A = Object.freeze({ id: "tenant_zst_a", sub: "sub-zst-a", e164: "+
 const MANDANT_B = Object.freeze({ id: "tenant_zst_b", sub: "sub-zst-b", e164: "+4930555000302" });
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
   to_e164, goal, started_at, max_duration_s, provider)
-  VALUES ($1, $2, $3, 'outbound', 'completed', $4, $5, 'Testziel', $6, 600, 'telnyx')`;
+  VALUES ($1, $2, $3, 'outbound', $7, $4, $5, 'Testziel', $6, 600, 'telnyx')`;
 const SEGMENT_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
 const PUNKT_SQL = `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at)
   VALUES ($1, $2, $3, $4, 'todo', false, $5)`;
@@ -32,8 +32,8 @@ const GESPRAECH = Object.freeze([
 ]);
 
 async function legeAnrufAn(sql, mandant, anruf) {
-  const { id, zeilen } = anruf;
-  await sql(ANRUF_SQL, [id, mandant.id, `tok_${id}`, mandant.e164, "+4915112345678", new Date().toISOString()]);
+  const { id, zeilen, status = "completed" } = anruf;
+  await sql(ANRUF_SQL, [id, mandant.id, `tok_${id}`, mandant.e164, "+4915112345678", new Date().toISOString(), status]);
   for (const [rolle, text] of zeilen) {
     await sql(SEGMENT_SQL, [id, mandant.id, rolle, text, new Date().toISOString()]);
   }
@@ -48,11 +48,11 @@ const mitMandanten = (t, lauf) =>
     lauf({ ...hermes, a: mandantenAbruf(hermes.srv, MANDANT_A.sub), b: mandantenAbruf(hermes.srv, MANDANT_B.sub) }),
   );
 
-test("ZUSTAND-SQL-ANDERE-INSTANZ: /api/state zeigt einen Anruf, den nur die Datenbank kennt, mit 3 Zeilen in gesprochener Reihenfolge und Aktionspunkt-IDs, neueste zuerst", async (t) => {
+test("ZUSTAND-SQL-ANDERE-INSTANZ: /api/state zeigt einen laufenden Anruf, den nur die Datenbank kennt, mit 3 Zeilen in gesprochener Reihenfolge und Aktionspunkt-IDs, einen beendeten ohne Zeilen (#8555), neueste zuerst", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitMandanten(t, async ({ sql, a }) => {
-    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_alt", zeilen: [] });
-    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_neu", zeilen: GESPRAECH });
+    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_alt", zeilen: GESPRAECH });
+    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_neu", zeilen: GESPRAECH, status: "active" });
     await sql(PUNKT_SQL, ["punkt_zst_1", MANDANT_A.id, "call_zst_neu", "Rueckruf", new Date().toISOString()]);
     const antwort = await a.hole("/api/state");
     assert.equal(antwort.status, HTTP_OK);
@@ -82,8 +82,8 @@ test("ZUSTAND-SQL-30-NEUESTE: /api/state zeigt von 31 Anrufen die 30 neuesten, d
 test("ZUSTAND-SQL-MANDANT: /api/state von B enthaelt weder Anruf noch Transkriptzeile von A", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitMandanten(t, async ({ sql, a, b }) => {
-    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_von_a", zeilen: GESPRAECH });
-    await legeAnrufAn(sql, MANDANT_B, { id: "call_zst_von_b", zeilen: GESPRAECH.slice(0, 1) });
+    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_von_a", zeilen: GESPRAECH, status: "active" });
+    await legeAnrufAn(sql, MANDANT_B, { id: "call_zst_von_b", zeilen: GESPRAECH.slice(0, 1), status: "active" });
     const zustandB = await holeZustand(b);
     assert.deepEqual(idsVon(zustandB), ["call_zst_von_b"]);
     assert.equal(textzeilenVon(zustandB.calls[0]).length, 1);
