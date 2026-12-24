@@ -254,7 +254,6 @@ test("pg: updateSettings nimmt language nicht an", async () => {
   const { store, db } = await makePgTestStore();
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: "fr" });
   assert.deepEqual(changed, []);
-  await store.save();
   const reopened = await reopen(db);
   assert.equal("language" in (await einstellungenVon(reopened)), false);
 });

@@ -145,6 +145,5 @@ test("Uebergabe-Frist schreiben: ein Anruf, dessen Zeile noch im ausstehenden Sc
   call.status = "active";
   const faelligAt = "2032-01-02T03:04:05.000Z";
   await speicher.setzeUebergabeFrist({ callId: call.id, tenantId: A, faelligAt });
-  await speicher.drainFlushes();
   assert.equal((await zeile(A, call.id)).uebergabe.toISOString(), faelligAt);
 });

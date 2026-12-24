@@ -597,7 +597,6 @@ const NAMEN_MIT_WIRKUNG_NUR_IM_BEREICH = [
   "attemptContractEndCleanup",
   "activatePaidTenant",
   "verifyStripeSignature",
-  "attemptCancellationMailConfirm",
   "ensureCustomer",
   "customerMatches",
   "runPriceDriftSweep",
@@ -608,7 +607,6 @@ const FESTE_LISTE_REINER_NAMEN = [
   "priceDriftBucket",
   "EL_BELEG_ABLEHNUNG",
   "EL_BELEG_QUELLE",
-  "buildCancellationMailText",
   "gestalteKundenmail",
 ];
 const FESTE_BEISPIELE = "test/abrechnung/betraege-feste-beispiele.test.js";
@@ -648,7 +646,7 @@ function genutzteNamen() {
   return new Set([...ausDemDienst, ...ausDenBeispielen, ...FESTE_LISTE_REINER_NAMEN]);
 }
 
-test("Abrechnung-Eingang: die Fassade reicht die sieben Namen mit Wirkung, die nur Tests an Innenteile binden, nicht weiter", async () => {
+test("Abrechnung-Eingang: die Fassade reicht die sechs Namen mit Wirkung, die nur Tests an Innenteile binden, nicht weiter", async () => {
   const eingang = await import("../../src/billing/eingang.ts");
   const nochDa = NAMEN_MIT_WIRKUNG_NUR_IM_BEREICH.filter((name) => name in eingang);
   assert.deepEqual(

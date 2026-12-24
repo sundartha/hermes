@@ -182,6 +182,12 @@ const DATENSCHUTZ = [
     verhalten: "die Gespraeche bleiben fuer unsere Tests bei ElevenLabs nachlesbar",
     privacy: { retention_days: -1, delete_transcript_and_pii: false, delete_audio: false, record_voice: false, apply_to_existing_conversations: false },
   },
+  {
+    agentId: PRODUKTION_ID,
+    name: "Hermes",
+    verhalten: "nach dem Kostenlauf wird das Gespraech bei ElevenLabs geloescht, spaetestens die Aufbewahrung von einem Tag raeumt es weg",
+    privacy: { retention_days: 1, delete_transcript_and_pii: true, delete_audio: true, record_voice: false, apply_to_existing_conversations: false },
+  },
 ];
 
 for (const { agentId, name, verhalten, privacy } of DATENSCHUTZ) {

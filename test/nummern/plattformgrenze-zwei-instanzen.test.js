@@ -105,7 +105,7 @@ async function aufbau(t) {
   await makePgStoreMitSperre(runnerFuer(start)).init();
   const speicher = [];
   const sql = async (mandant, text, werte = []) => {
-    await Promise.all(speicher.map((store) => store.drainFlushes()));
+    await Promise.all(speicher.map((store) => store.schreibvorgaengeAbwarten()));
     const abfrage = await start.connect();
     try {
       await abfrage.query(KONTEXT, [mandant]);

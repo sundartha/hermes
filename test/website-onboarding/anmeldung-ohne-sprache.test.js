@@ -56,7 +56,7 @@ async function onboarden({ provisioningEnabled, tenantId }) {
     });
     assert.equal(antwort.status, HTTP_OK);
     const body = await antwort.json();
-    await store.save();
+    await store.schreibvorgaengeAbwarten();
     return { db, body };
   } finally {
     await app.close();

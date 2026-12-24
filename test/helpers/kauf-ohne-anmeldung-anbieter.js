@@ -18,6 +18,10 @@ const EINZELNE_SITZUNG = /^\/v1\/checkout\/sessions\/([^/]+)$/;
 const STRIPE_ABOS = "/v1/subscriptions";
 const STRIPE_EREIGNISSE = "/v1/events";
 
+export const ALARM_PFAD = "/alarm-eingang";
+
+export const ALARM_SENDEN = "Alarm senden";
+export const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
 export const ANLEGEN = "WorkOS-Nutzer anlegen";
 export const SUCHE_NACH_EMAIL = "WorkOS-Nutzer nach E-Mail suchen";
 
@@ -50,7 +54,10 @@ function workosBestand() {
     return neu;
   }
 
-  function anlegenAufAnfrage(felder) {
+  function anlegenAufAnfrage(felder, kopf) {
+    if (!/^application\/json\b/i.test(kopf.get("content-type") ?? "")) {
+      return antwort(HTTP_UNGUELTIG, { code: "invalid_request_parameters", message: "Request body must be JSON." });
+    }
     const email = wieWorkos(felder.email);
     if (nutzer.some((einer) => einer.email === email)) {
       return antwort(HTTP_UNGUELTIG, { code: "user_creation_error", message: "Could not create user.", errors: [{ code: "email_not_available" }] });
@@ -136,8 +143,27 @@ function abosAuflisten(stripe, adresse) {
   return liste(desKunden(stripe.abos, adresse).filter(({ status }) => auchBeendete || status !== "canceled"));
 }
 
-const wegeZu = ({ workos, stripe, anmeldung }) => [
-  [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json }) => workos.anlegenAufAnfrage(json())],
+const METADATUM = /^metadata\[(.+)\]$/;
+
+function metadatenSchreiben(sitzung, rumpf) {
+  if (!sitzung) return nichtDa();
+  const { metadata } = sitzung;
+  for (const [feld, wert] of new URLSearchParams(rumpf)) {
+    const name = METADATUM.exec(feld)?.[1];
+    if (name && wert === "") delete metadata[name];
+    else if (name) metadata[name] = wert;
+  }
+  return antwort(HTTP_OK, sitzung);
+}
+
+function alarmAnnehmen(alarme, { incident, text }) {
+  alarme.push({ ...incident, text });
+  return antwort(HTTP_OK, {});
+}
+
+const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
+  [ALARM_SENDEN, "POST", new RegExp(`^${ALARM_PFAD}$`), ({ json }) => alarmAnnehmen(alarme, json())],
+  [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json, kopf }) => workos.anlegenAufAnfrage(json(), kopf)],
   [SUCHE_NACH_EMAIL, "GET", new RegExp(`^${WORKOS_NUTZER}$`), ({ adresse }) => liste(workos.mitEmail(adresse.searchParams.get("email")))],
   ["WorkOS-Nutzer nach Kauf suchen", "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
@@ -149,6 +175,7 @@ const wegeZu = ({ workos, stripe, anmeldung }) => [
   ],
   ["Checkout-Sitzungen", "GET", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ adresse }) => sitzungenAuflisten(stripe, adresse)],
   ["Checkout-Sitzung", "GET", EINZELNE_SITZUNG, ({ kennung }) => einesOder404(stripe.sitzungen.find(({ id }) => id === kennung))],
+  [SITZUNG_VERMERKEN, "POST", EINZELNE_SITZUNG, ({ kennung, rumpf }) => metadatenSchreiben(stripe.sitzungen.find(({ id }) => id === kennung), rumpf)],
   ["Abos", "GET", new RegExp(`^${STRIPE_ABOS}$`), ({ adresse }) => abosAuflisten(stripe, adresse)],
   ["Ereignisse", "GET", new RegExp(`^${STRIPE_EREIGNISSE}$`), () => liste(stripe.ereignisse)],
 ];
@@ -161,7 +188,8 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
   const workos = workosBestand();
   const stripe = stripeBestand();
   const anmeldung = { nutzer: null };
-  const wege = wegeZu({ workos, stripe, anmeldung });
+  const alarme = [];
+  const wege = wegeZu({ workos, stripe, anmeldung, alarme });
   const angelegt = [];
   const halte = [];
   let stoerung = () => null;
@@ -174,7 +202,7 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
     const kennung = decodeURIComponent(adresse.pathname.match(muster)[1] ?? "");
     const json = () => JSON.parse(rumpf);
     if (vorgang === ANLEGEN) angelegt.push(json());
-    const ausfuehren = () => bearbeiten({ adresse, kennung, json });
+    const ausfuehren = () => bearbeiten({ adresse, kennung, json, kopf, rumpf });
     const gestoert = stoerung({ vorgang, pfad: adresse.pathname, ausfuehren });
     if (gestoert) return gestoert;
     const halt = halte.findIndex((einer) => einer.vorgang === vorgang);
@@ -182,8 +210,8 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
     const [{ nachAusfuehrung, erreicht, frei }] = halte.splice(halt, 1);
     const vorab = nachAusfuehrung ? ausfuehren() : null;
     erreicht();
-    await frei;
-    return vorab ?? ausfuehren();
+    const ersatz = await frei;
+    return ersatz ?? vorab ?? ausfuehren();
   }
 
   function anhalten(vorgang, { nachAusfuehrung = false } = {}) {
@@ -197,6 +225,7 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
     workos,
     stripe,
     angelegt,
+    alarme,
     anhalten,
     meldetSichAn: (nutzer) => {
       anmeldung.nutzer = nutzer;
@@ -244,3 +273,5 @@ export const aboGemeldet = ({ kunde, abo }) => ({
   created: PERIODENBEGINN,
   data: { object: { object: "subscription", id: abo.id, customer: kunde } },
 });
+
+export const aboVerlaengert = ({ kunde, abo }) => ({ ...aboGemeldet({ kunde, abo }), type: "customer.subscription.updated" });

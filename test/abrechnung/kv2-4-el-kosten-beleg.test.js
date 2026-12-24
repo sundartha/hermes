@@ -28,7 +28,6 @@ const { store: speicher } = await makePgTestStore();
 async function seedCall() {
   const call = neuerAnruf();
   await speicher.persistCall(call.id);
-  await speicher.drainFlushes();
   return { store: speicher, callId: call.id };
 }
 
@@ -525,7 +524,6 @@ test("6759 K9 (9b): der EL-Nachlauf einer Instanz, die den Anruf einer anderen n
   await a.ensureTenant(mandant);
   const call = a.createCall({ direction: "outbound", from: "+4930555016759", to: "+4915112356762", goal: "Termin", tenantId: mandant, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   const b = makePgStore(runner);
   await b.init();
   await b.leseCall(call.id);

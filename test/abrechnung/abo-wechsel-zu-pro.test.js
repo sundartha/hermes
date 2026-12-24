@@ -4,7 +4,6 @@ import { format } from "node:util";
 
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import {
-  FOLGEPERIODE,
   FREMD,
   LAUFENDE_KOPIE,
   PERIODE,
@@ -42,8 +41,6 @@ const MINUTE = 60;
 const VIERTELSTUNDE = 15 * MINUTE;
 const ZAHLUNGSFRIST_MS = 30_000;
 const PRO_KOPIE = Object.freeze({ ...LAUFENDE_KOPIE, planSlug: "business" });
-const GEKUENDIGT = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende });
-const GEKUENDIGTE_KOPIE = Object.freeze({ ...LAUFENDE_KOPIE, cancelAtPeriodEnd: true, endetAm: PERIODE.ende });
 
 const betragJeSekunde = (zeitpunkt) => ({ total: zeitpunkt - JETZT + 2000, amount_due: zeitpunkt - JETZT + 1900 });
 const stripeMitStarter = ({ felder, ...rest } = {}) => stripeMit({ abos: [abo(felder)], wechselBetrag: betragJeSekunde, ...rest });
@@ -363,20 +360,7 @@ const KEIN_WECHSEL = [
   { fall: "zwei laufende Abos", abos: [abo(), abo({ id: "sub_zweites", preis: PRO })], antwort: konflikt("subscription_unclear") },
 ];
 
-const MIT_VORMERKUNG = [
-  { fall: "Starter mit Kündigung zum Ende des bezahlten Monats", abos: [abo(GEKUENDIGT)], kunde: { kopie: GEKUENDIGTE_KOPIE }, antwort: NICHT_MOEGLICH },
-  { fall: "Starter mit Kündigung zu festem Datum", abos: [abo({ cancel_at: FOLGEPERIODE.ende })], kunde: { kopie: { ...GEKUENDIGTE_KOPIE, endetAm: FOLGEPERIODE.ende } }, antwort: NICHT_MOEGLICH },
-  { fall: "Pro mit vorgemerkter Kündigung", abos: [abo({ preis: PRO, ...GEKUENDIGT })], kunde: { kopie: { ...GEKUENDIGTE_KOPIE, planSlug: "business" } }, antwort: NICHT_MOEGLICH },
-  {
-    fall: "Pro mit vorgemerktem Wechsel zu Starter",
-    abos: [abo({ preis: PRO, schedule: ZEITPLAN })],
-    objekte: [zeitplan([phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)])],
-    kunde: { kopie: PRO_KOPIE },
-    antwort: NICHT_MOEGLICH,
-  },
-];
-
-for (const { fall, kunde, antwort, ...bestand } of [...KEIN_WECHSEL, ...MIT_VORMERKUNG]) {
+for (const { fall, kunde, antwort, ...bestand } of KEIN_WECHSEL) {
   test(`Wechsel zu Pro, ${fall}: 409 ${antwort.body.error}, bei Stripe ändert sich nichts`, async (t) => {
     haltUhrAn(t);
     const stripe = stripeMitStarter(bestand);
@@ -536,7 +520,7 @@ const ERGEBNISSE = [
   { ergebnis: "requires_action", aufbau: { zahlungen: [ZAHLUNG.FREIGABE] } },
   { ergebnis: "processing", aufbau: { zahlungen: [ZAHLUNG.LAEUFT] } },
   { ergebnis: "payment_failed", aufbau: { zahlungen: [ZAHLUNG.ABGELEHNT] } },
-  { ergebnis: "upgrade_not_possible", aufbau: { felder: GEKUENDIGT } },
+  { ergebnis: "upgrade_not_possible", aufbau: { felder: { status: "past_due" } } },
   { ergebnis: "billing_unavailable", aufbau: { stoerung: { [STRIPE_AUFTRAG.TARIF_WECHSELN]: meldetFehler } } },
 ];
 

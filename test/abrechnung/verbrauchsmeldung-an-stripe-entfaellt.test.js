@@ -50,7 +50,6 @@ async function betreiberMitOffenemVerbrauch() {
   const { sessionCookie } = await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   await store.recordUsageEventBestaetigt({ id: "ue_verbrauchsmeldung", tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
-  await store.drainFlushes();
   return { hermes, sessionCookie };
 }
 
@@ -65,7 +64,7 @@ test("Betreiber ruft POST /api/billing/flush-meters auf: 404 wie eine unbekannte
 
   const antwort = await alsBetreiber(hermes, sessionCookie, MELDE_PFAD);
   await antwort.arrayBuffer();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   assert.equal(antwort.status, HTTP_NOT_FOUND, "die Verbrauchsmeldung an Stripe gibt es nicht mehr, die Route antwortet 404");
   assert.equal(antwort.status, unbekannt.status, "die Route antwortet wie eine unbekannte Route");

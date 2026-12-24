@@ -20,7 +20,6 @@ async function speicher() {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, TENANT_A);
   await store.ensureTenant(TENANT_A);
-  await store.drainFlushes();
   const zeilen = async () => (await db.query("SELECT * FROM usage_event ORDER BY id")).rows;
   const bekannt = new Set();
   async function buchen(eingabe) {
@@ -55,7 +54,7 @@ test("INV(6b): Buchen mit unbekanntem kind scheitert und schreibt nichts (fail-c
     async () => store.recordUsageEventBestaetigt({ tenantId: TENANT_A, kind: "fantasie", quantity: 1, costCents: 0 }),
     /unbekanntes kind/,
   );
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeilen(), [], "kein Event bei ungueltigem kind");
 });
 

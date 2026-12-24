@@ -76,5 +76,5 @@ test("Zeitplan-App-1: ein Zeitplan in provisioning bekommt die Web-Login-Sweeps 
   });
   assert.deepEqual(plaene, []);
   await zeitplaeneAnmelden();
-  assert.deepEqual(plaene.sort(), ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"]);
+  assert.deepEqual(plaene.sort(), ["abgleich", "abgleich-nummern", "contract-end", "konto-loeschen", "kundenmail", "session-aufbewahrung", "widerruf"]);
 });

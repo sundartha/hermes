@@ -48,8 +48,7 @@ const anzahl = async (db, tabelle, tenantId) => {
 test("Mandant loeschen: Anrufe nur einer anderen Instanz verschwinden aus der Datenbank und stehen in der Zaehlung", async () => {
   const { store, db } = await aufbau();
   const eigener = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.addTranscript(eigener.id, "caller", "lokal");
-  await store.save();
+  await store.addTranscript(eigener.id, "caller", "lokal");
   await anrufEinfuegen(db, { tenantId: BOOTSTRAP_TENANT_ID, id: "call_andere_instanz", texte: ["eins", "zwei", "drei"] });
   await anrufEinfuegen(db, { tenantId: OTHER, id: "call_fremd", texte: ["bleibt"] });
 
@@ -69,7 +68,7 @@ test("Mandant loeschen: ein Datenbankfehler wirft und laesst Zustand und Anrufe 
     if (kaputt && text.includes("DELETE FROM call")) throw new Error("Datenbank weg");
   });
   const eigener = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.save();
+  await store.persistCall(eigener.id);
 
   kaputt = true;
   await assert.rejects(() => store.eraseTenantData(BOOTSTRAP_TENANT_ID), /Datenbank weg/);

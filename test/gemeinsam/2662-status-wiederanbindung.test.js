@@ -81,9 +81,8 @@ await andereInstanz.init();
 
 async function aktiverAnrufDerAnderenInstanz() {
   const anruf = andereInstanz.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, maxDurationS: KURZE_HOECHSTDAUER_S });
-  andereInstanz.markAnswered(anruf.id);
-  await andereInstanz.save();
-  await andereInstanz.drainFlushes();
+  await andereInstanz.persistCall(anruf.id);
+  await andereInstanz.markAnswered(anruf.id);
   return anruf.id;
 }
 
@@ -156,7 +155,8 @@ test("2662 Kriterium 3: Pool weist immer ab -> 200, genau 3 Versuche, genau eine
 
 test("2662 Kriterium 4: unbekannte callId bei gesundem Pool -> genau 1 Versuch, keine Wiederholung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zeilen = neueZeilen();
-  const mandanten = store.load().tenants.length;
+  const { rows } = await pglite.query("SELECT count(*)::int AS anzahl FROM tenant");
+  const mandanten = rows[0].anzahl;
   const antwort = await postStatus(UNBEKANNTE_CALL_ID, "completed");
   assert.equal(antwort.status, HTTP_OK);
   await warteBisZustand(t, () => abfragenNachId.get(UNBEKANNTE_CALL_ID) >= mandanten + EINMAL);

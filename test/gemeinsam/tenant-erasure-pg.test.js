@@ -55,8 +55,7 @@ test("F8-Interaktion: eraseTenantData loescht auch den EIGENEN, noch aktiven Cal
     to: "+49",
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-  store.addTranscript(active.id, "caller", "Owner-Geheim-noch-aktiv");
-  await store.save();
+  await store.addTranscript(active.id, "caller", "Owner-Geheim-noch-aktiv");
   assert.equal(
     (await db.query(`SELECT status FROM call WHERE id=$1`, [active.id])).rows[0].status,
     "active",
@@ -64,7 +63,6 @@ test("F8-Interaktion: eraseTenantData loescht auch den EIGENEN, noch aktiven Cal
   );
 
   await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  await store.save();
 
   assert.equal(await countWhereTenant(db, "call", BOOTSTRAP_TENANT_ID), 0, "aktiver Call weg");
   assert.equal(
@@ -77,14 +75,12 @@ test("F8-Interaktion: eraseTenantData loescht auch den EIGENEN, noch aktiven Cal
 test("R3-Kern: eraseTenantData(owner) loescht alle Owner-Zeilen; fremder Tenant bleibt unberuehrt", async () => {
   const { store, db } = await setup();
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", goal: "Owner", tenantId: BOOTSTRAP_TENANT_ID });
-  store.addTranscript(c.id, "agent", "Hallo Owner");
-  store.addTranscript(c.id, "caller", "Owner-Geheim");
-  await store.save();
+  await store.addTranscript(c.id, "agent", "Hallo Owner");
+  await store.addTranscript(c.id, "caller", "Owner-Geheim");
   await store.addActionItem(c.id, "Owner-Rueckruf");
   await store.addNotification("Owner-Notif", "", c.id);
 
   await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  await store.save();
 
   assert.equal(await countWhereTenant(db, "call", BOOTSTRAP_TENANT_ID), 0, "Owner-Calls weg");
   assert.equal(
@@ -116,65 +112,14 @@ test("R3-Kern: eraseTenantData(owner) loescht alle Owner-Zeilen; fremder Tenant 
   assert.equal(text, "GEHEIM fremder Tenant", "fremder Transkript-Text intakt");
 });
 
-test("Atomaritaet (P16/G26): Flush-Fehler nach dem Hard-Delete rollt auch den Hard-Delete zurueck", async () => {
-  const db = await neuePglite();
-  let failNextTenantInsert = false;
-  const runner = {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          if (failNextTenantInsert && text.startsWith("INSERT INTO tenant")) {
-            throw new Error("simulierter Flush-Fehler (Test)");
-          }
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-  const store = makePgStore(runner);
-  await store.init();
-
-  const c = store.createCall({
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  store.addTranscript(c.id, "agent", "bleibt-bei-rollback");
-  await store.save();
-
-  failNextTenantInsert = true;
-  await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  await store.save();
-  failNextTenantInsert = false;
-
-  const callCount = await db.query(`SELECT count(*) AS n FROM call WHERE id=$1`, [c.id]);
-  assert.equal(
-    Number(callCount.rows[0].n),
-    0,
-    "Call ist weg: das Loeschen laeuft vor dem Flush und rollt nicht mit zurueck",
-  );
-  const segmentCount = await db.query(
-    `SELECT count(*) AS n FROM transcript_segment WHERE call_id=$1`,
-    [c.id],
-  );
-  assert.equal(
-    Number(segmentCount.rows[0].n),
-    0,
-    "Transkript-Segment ist ebenfalls weg (keine Teil-Loeschung)",
-  );
-});
-
 test("Re-Hydrierung nach Erase: Owner-Calls leer, settings/usage/calendar ueberleben", async () => {
   const { store, db } = await setup();
   await store.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Owner-Service" });
   await store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 0), PRICES);
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  store.addTranscript(c.id, "agent", "weg");
-  await store.save();
+  await store.addTranscript(c.id, "agent", "weg");
 
   await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  await store.save();
 
   const reopened = await reopen(db);
   const ownerCalls = await db.query(`SELECT count(*) AS n FROM call WHERE tenant_id = $1`, [BOOTSTRAP_TENANT_ID]);
