@@ -67,13 +67,14 @@ const UMZUEGE = [
   ["src/conversation/agent-stimme.ts", "src/elevenlabs/agent-stimme.ts"],
   ["src/conversation/elevenlabs-agent-config.ts", "src/elevenlabs/elevenlabs-agent-config.ts"],
   ...NACH_NUMMERN.map((alt) => [alt, `src/nummern/${dateiname(alt)}`]),
+  ["src/anrufe/ergebnis-zustand.ts", "src/llm/gegenseiten-urteil.ts"],
   ["src/anrufe/turn-budget.ts", "src/begriffe/turn-budget.ts"],
   ["src/telephony/directives.ts", "src/begriffe/directives.ts"],
   ["src/telephony/registry.ts", "src/begriffe/anbieter-faehigkeiten.ts"],
   ...["ablage-bis-freigabe", "directive-synth", "store", "synth"].map((name) => [`src/tts/${name}.ts`, `src/elevenlabs/tts/${name}.ts`]),
   ...["mcp", "intern-probe-mcp"].map((name) => [`src/routes/${name}.js`, `src/mcp/routen/${name}.js`]),
 ];
-const GEPLANTE_UMZUEGE = 67;
+const GEPLANTE_UMZUEGE = 68;
 
 function eingeschaltet(einstellung) {
   const stufe = Array.isArray(einstellung) ? einstellung[0] : einstellung;
@@ -112,7 +113,7 @@ async function verloreneRegeln(alt, neu) {
   return verloren;
 }
 
-test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 67 geplanten Umzüge, jeden alten Pfad einmal", () => {
+test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 68 geplanten Umzüge, jeden alten Pfad einmal", () => {
   assert.equal(UMZUEGE.length, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([alt]) => alt)).size, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([, neu]) => neu)).size, GEPLANTE_UMZUEGE);
