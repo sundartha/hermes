@@ -1,8 +1,9 @@
 import { UI_READY_EVENT, UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
+import { gruppen } from "../gemeinsam/rufnummer.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
-import { Anzeige, groupNumber } from "./anzeige.ts";
+import { Anzeige } from "./anzeige.ts";
 import { failureReasonKey, isAwaitPlaceholder, resultLine, stateLabelKey, type Texte } from "./ergebnis.ts";
 import type { ErgebnisSaetze, KartenFenster, Uebersetzen } from "./fenster.ts";
 import { Fluegel } from "./fluegel.ts";
@@ -125,7 +126,7 @@ export class Karte implements Ziel {
       this.anzeige.setRowVisible("assignment", true);
     }
     const nummer = feld(daten, "to");
-    if (typeof nummer === "string" && nummer.length > 0) this.anzeige.setDisplayText("[data-number-display]", groupNumber(nummer));
+    if (typeof nummer === "string" && nummer.length > 0) this.anzeige.setDisplayText("[data-number-display]", gruppen(nummer).join(" "));
     const empfaenger = feld(daten, "recipient_name");
     const name = typeof empfaenger === "string" ? empfaenger.trim() : "";
     if (name.length > 0) this.name = name;

@@ -192,7 +192,7 @@ async function zeichenGebucht(srv) {
   return Number(rows[0]?.characters ?? 0);
 }
 
-test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1x, danach TeXML, Logzeile bereit, Zeichen gebucht, keine Geheimnisse im Log", async () => {
+test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1x, danach TeXML, Logzeile bereit, Zeichen gebucht, keine Geheimnisse im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const env = { ...VORSPANN_AN, ELEVENLABS_TOOL_TOKEN: "el-tool-token-3365" };
   await mitServer({ env, seed: mitEigentuemer() }, async ({ srv, attrappe }) => {
     const antwort = await anrufStarten(srv);
@@ -214,6 +214,7 @@ test("3365-K3: Vorspann-Text und Stimme stammen aus der Init-Eroeffnung -> TTS 1
     assert.equal(await zeichenGebucht(srv), text.length, "K4: die Vorspann-Zeichen stehen auf der Plattform-TTS-Quote");
     keineGeheimnisseIm(srv.stdout, call);
     assert.equal((await angenommen(srv, callId)).status, HTTP_OK);
+    await srv.warteBis(t, () => srv.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}"`));
     const init = await initAntwort(srv, call);
     assert.equal(init.conversation_config_override.agent.first_message, "", "der Anbieter spricht die Eroeffnung nicht noch einmal");
     assert.equal(init.dynamic_variables.eroeffnung_gesagt, text, "wortgleich der gesprochene Vorspann");
