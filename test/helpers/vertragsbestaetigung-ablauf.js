@@ -521,7 +521,7 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
       },
       mailsAnKunden: () => anbieter.mails.filter((mail) => mail.to.includes(KAUF.mail)),
     });
-    await pg.store.drainFlushes();
+    await Promise.allSettled([pg.store.schreibvorgaengeAbwarten()]);
   });
 }
 
