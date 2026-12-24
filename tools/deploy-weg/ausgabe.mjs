@@ -140,7 +140,7 @@ const KATALOG = new Map([
   ["telnyx_schluessel", "Telnyx-Signaturschlüssel laut /intern/status: HTTP {http}, ok: {ok}"],
   ["mcp_ohne_anmeldung", "POST /mcp tools/list ohne Anmeldung: HTTP {http}, erwartet 401"],
   ["probe_webhook_fremd", "Mit fremdem Schlüssel signierter Test-Webhook {teil}: HTTP {http}, erwartet 403"],
-  ["probe_stand", "Staging-Status: HTTP {http}, Datenbank, Flush und Commit stimmen: {ok}"],
+  ["probe_stand", "Staging-Status: HTTP {http}, Datenbank und Commit stimmen: {ok}"],
   ["fruehwarnung", "Rot: Frühwarnung, {abgewiesen} abgewiesene Webhooks über die eigenen Proben, {anrufe} Anrufe über der Höchstdauer"],
   ["absichtlich_rot", "Absichtlich rot: dieser Probe-Lauf scheitert wie bestellt"],
   ["ereignis", "Ereignis: {ereignis}"],
