@@ -6,7 +6,7 @@ import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
-import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import {
   bisAngehalten,
   DATENBANKFEHLER,
@@ -31,6 +31,9 @@ const VIELE_ANRUFE = 20;
 const WARTENDE_ZEILEN = 12;
 const RUNDEN_BIS_ZUR_FRIST = 400;
 const WARTET_NOCH = "wartet noch";
+const HAENGT_MS = 6_000;
+const KNAPP_EINE_MINUTE_MS = 57_000;
+const KNAPP_UEBER_EINE_MINUTE_MS = 63_000;
 
 const IRGENDEINE_ABFRAGE = /./s;
 const ANRUF_ANLEGEN = /^\s*INSERT INTO call\b/;
@@ -63,6 +66,11 @@ const statusVon = (lage, callId) => spalte(lage, "SELECT status AS wert FROM cal
 const reihenfolgeVon = (lage, callId) => spalte(lage, "SELECT schritt AS wert FROM test_reihenfolge WHERE call_id = $1 ORDER BY nr", callId);
 const fristenVon = (lage, callId) => spalte(lage, "SELECT art AS wert FROM anruf_frist WHERE call_id = $1 ORDER BY art", callId);
 const fehlergrundVon = (lage, callId) => spalte(lage, "SELECT failure_reason AS wert FROM call WHERE id = $1", callId);
+
+const abgehobenVon = (lage, callId) => spalte(lage, "SELECT answered_at AS wert FROM call WHERE id = $1", callId);
+const beendetVon = (lage, callId) => spalte(lage, "SELECT ended_at AS wert FROM call WHERE id = $1", callId);
+const minutenVon = (lage, callId) => spalte(lage, "SELECT quantity::int AS wert FROM usage_event WHERE call_id = $1", callId);
+const zeilenzeitenVon = (lage, callId) => spalte(lage, "SELECT at AS wert FROM transcript_segment WHERE call_id = $1 ORDER BY id", callId);
 
 const setzeHoechstdauer = ({ store }, callId) => store.setzeHoechstdauerFrist({ callId, tenantId: MANDANT, faelligAt: FRIST_FAELLIG, maxDurationS: 600 });
 
@@ -381,6 +389,56 @@ async function gespraechskennungHaengtUeberDieFrist(t, lage) {
   }
 }
 
+const ENDE_OHNE_ZEITPUNKT = [
+  { name: "endCallRecord", beende: ({ store }, callId) => store.endCallRecord(callId, "completed") },
+  { name: "beendeAnrufEinmal", beende: ({ store }, callId) => store.beendeAnrufEinmal(callId, "completed", null) },
+];
+
+async function hinterHaengenderZeile(lage, callId, melde) {
+  const halt = halteAn(TRANSKRIPT_ANHAENGEN, { betrifft: callId });
+  const haengende = lage.store.addTranscript(callId, "caller", "hängt");
+  await bisAngehalten(halt, haengende);
+  const gemeldetUm = angehalteneZeit();
+  const gemeldet = melde();
+  try {
+    await datenbankAntwortetWeiter(lage);
+    steuereTestUhr({ art: "vorstellen", ms: HAENGT_MS });
+  } finally {
+    halt.weiter();
+    await Promise.all([haengende, gemeldet]);
+  }
+  return gemeldetUm;
+}
+
+async function wartenVerschiebtKeinenZeitpunkt(t, lage) {
+  const { store } = lage;
+  steuereTestUhr({ art: "anhalten" });
+
+  for (const { name, beende } of ENDE_OHNE_ZEITPUNKT) {
+    await t.test(`Endet ein Gespräch von 57 s über ${name}, während eine Transkriptzeile hängt, zahlt der Kunde das Warten nicht mit`, FALL_GRENZE, async () => {
+      const callId = await gespeicherterAnruf(lage);
+      await store.markAnswered(callId);
+      steuereTestUhr({ art: "vorstellen", ms: KNAPP_EINE_MINUTE_MS });
+      const beendetUm = await hinterHaengenderZeile(lage, callId, () => beende(lage, callId));
+      assert.deepEqual({ beendet: await beendetVon(lage, callId), minuten: await minutenVon(lage, callId) }, { beendet: [beendetUm], minuten: [1] });
+    });
+  }
+
+  await t.test("Wird abgehoben, während eine Transkriptzeile hängt, zählt das Gespräch ab dem Abheben und nicht erst ab dem Speichern", FALL_GRENZE, async () => {
+    const callId = await gespeicherterAnruf(lage);
+    const abgehobenUm = await hinterHaengenderZeile(lage, callId, () => store.markAnswered(callId));
+    steuereTestUhr({ art: "vorstellen", ms: KNAPP_UEBER_EINE_MINUTE_MS - HAENGT_MS });
+    await store.endCallRecord(callId, "completed");
+    assert.deepEqual({ abgehoben: await abgehobenVon(lage, callId), minuten: await minutenVon(lage, callId) }, { abgehoben: [abgehobenUm], minuten: [2] });
+  });
+
+  await t.test("Wartet eine Transkriptzeile hinter einer hängenden, trägt sie die Zeit, zu der sie gesprochen wurde", FALL_GRENZE, async () => {
+    const callId = await gespeicherterAnruf(lage);
+    const gesprochenUm = await hinterHaengenderZeile(lage, callId, () => store.addTranscript(callId, "caller", "wartet"));
+    assert.equal((await zeilenzeitenVon(lage, callId)).at(1), gesprochenUm);
+  });
+}
+
 test("Schreiben je Anruf", ZEITGRENZE, async (t) => {
   const lage = await oeffneSpeicherMitHaltestellen(t);
   if (!lage) return;
@@ -392,5 +450,6 @@ test("Schreiben je Anruf", ZEITGRENZE, async (t) => {
   await fehlerTrifftNurDenAusloeser(t, lage);
   await vieleAnrufeZugleich(t, lage);
   await vergebeneGespraechskennung(t, lage);
+  await wartenVerschiebtKeinenZeitpunkt(t, lage);
   await gespraechskennungHaengtUeberDieFrist(t, lage);
 });
