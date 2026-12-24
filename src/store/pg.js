@@ -111,7 +111,6 @@ const nummernSchreiber = macheNummernSchreiber({
   provider: "provider",
   status: "status",
   providerNumberId: "provider_number_id",
-  paymentIntentId: "payment_intent_id",
   country: "country",
   monthlyCostCents: "monthly_cost_cents",
   providerAgentPhoneNumberId: "provider_agent_phone_number_id",
@@ -238,7 +237,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -489,17 +488,12 @@ function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anle
   };
 }
 
-function plattformBindungMethoden({ requireState, plattformNutzung }) {
+function plattformBindungMethoden({ plattformNutzung }) {
   return {
-    plattformBindungenNachladen: () => plattformNutzung.nachladen(requireState().platformNumberUse),
-    plattformBindungenSchreiben: () => plattformNutzung.schreiben(requireState().platformNumberUse),
-    async mitPlattformBindungen(arbeit) {
-      const spiegel = requireState().platformNumberUse;
-      await plattformNutzung.nachladen(spiegel);
-      const ergebnis = arbeit();
-      await plattformNutzung.schreiben(spiegel);
-      return ergebnis;
-    },
+    plattformBindungenLesen: () => plattformNutzung.lesen(),
+    plattformBindungenAbgleichen: (gewuenscht) => plattformNutzung.abgleichen(gewuenscht),
+    eigenePlattformBindungenSchliessen: (nummer) => plattformNutzung.eigeneSchliessen(nummer),
+    plattformBindungenWiederOeffnen: (ids) => plattformNutzung.wiederOeffnen(ids),
   };
 }
 
@@ -1042,7 +1036,7 @@ async function hydrate(client) {
 const TENANT_COLUMNS =
   "id, status, idp_subject, kyc_level, stripe_customer_id, " +
   "stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, " +
-  "stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, " +
+  "stripe_current_period_end, stripe_current_period_start, " +
   "number_provision_skip_reason, number_provision_skip_at, " +
   "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
   "number_release_pending, " +
@@ -1062,8 +1056,6 @@ function rowToTenant(r) {
     tenant.stripeCurrentPeriodEnd = Number(r.stripe_current_period_end);
   if (r.stripe_current_period_start != null)
     tenant.stripeCurrentPeriodStart = Number(r.stripe_current_period_start);
-  if (r.stripe_number_setup_fee_exempt != null)
-    tenant.stripeNumberSetupFeeExempt = r.stripe_number_setup_fee_exempt;
   if (r.number_provision_skip_reason != null)
     tenant.numberProvisionSkipReason = r.number_provision_skip_reason;
   if (r.number_provision_skip_at != null) tenant.numberProvisionSkipAt = r.number_provision_skip_at;
@@ -1088,7 +1080,7 @@ async function hydrateTenants(client) {
 async function loadTenantRows(client, tenantId) {
   const numberRows = (
     await client.query(
-      `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
+      `SELECT id, e164, tenant_id, provider, status, provider_number_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
       [tenantId],
     )
   ).rows;
@@ -1576,7 +1568,6 @@ function rowToNumber(r) {
   return nummernSchreiber.alsGelesen({
     id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
     providerNumberId: r.provider_number_id,
-    paymentIntentId: r.payment_intent_id ?? null,
     country: r.country ?? null,
     providerAgentPhoneNumberId: r.provider_agent_phone_number_id ?? null,
     ...inboundTrunkBelegFelder(r),

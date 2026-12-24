@@ -36,7 +36,6 @@ interface Nummernsatz extends Nummer {
   provider?: string;
   country?: string | undefined;
   providerNumberId?: string | null;
-  paymentIntentId?: string | null;
   providerAgentPhoneNumberId?: string | null;
   monthlyCostCents?: number;
   elInboundTrunkBelegtAt?: string | null;
@@ -140,7 +139,6 @@ export function kaufNummer({ tenantId, provider, country }: { tenantId: string; 
     country,
     status: NUMBER_STATUS.PROVISIONING,
     providerNumberId: null,
-    paymentIntentId: null,
   };
 }
 
@@ -246,16 +244,6 @@ function isOpenBinding(binding: PlattformBindung): boolean {
   return binding.releasedAt === null;
 }
 
-function findOpenBinding(state: MitBindungen, e164: string, purpose: string): PlattformBindung | undefined {
-  return state.platformNumberUse.find(
-    (binding) => binding.e164 === e164 && binding.purpose === purpose && isOpenBinding(binding),
-  );
-}
-
-function closingTimestamp(): string {
-  return jetztDatum().toISOString();
-}
-
 export function platformNumberBindings(state: MitBindungen, e164: Kennung): PlattformBindung[] {
   if (!e164) return [];
   return state.platformNumberUse.filter((binding) => binding.e164 === e164 && isOpenBinding(binding));
@@ -288,74 +276,6 @@ export function numberBusyReason(
   if (blockedByForeignBinding) return NUMBER_HOLD_REASON.PLATFORM_IN_USE;
   if (activeCallOnNumber(state, number.e164)) return NUMBER_HOLD_REASON.ACTIVE_CALL;
   return null;
-}
-
-export function bindPlatformNumber(
-  state: MitBindungen,
-  {
-    e164,
-    purpose,
-    provider,
-    tenantId = null,
-    providerNumberId = null,
-    note = null,
-  }: {
-    e164: string;
-    purpose: string;
-    provider: string;
-    tenantId?: string | null;
-    providerNumberId?: string | null;
-    note?: string | null;
-  },
-): PlattformBindung {
-  const open = findOpenBinding(state, e164, purpose);
-  if (open) return open;
-  const binding = {
-    id: newId("pnu"), e164, purpose, provider, tenantId, providerNumberId,
-    boundAt: jetztDatum().toISOString(), releasedAt: null, note,
-  };
-  state.platformNumberUse.push(binding);
-  return binding;
-}
-
-export function unbindPlatformNumber(
-  state: MitBindungen,
-  { e164, purpose }: { e164: string; purpose: string },
-): PlattformBindung | null {
-  const open = findOpenBinding(state, e164, purpose);
-  if (!open) return null;
-  open.releasedAt = closingTimestamp();
-  return open;
-}
-
-export function unbindOwnPlatformBindings(state: MitBindungen, number: Nummernsatz): PlattformBindung[] {
-  if (!number.e164) return [];
-  const closed: PlattformBindung[] = [];
-  for (const binding of platformNumberBindings(state, number.e164)) {
-    if (!bindingBelongsTo(binding, number.tenantId)) continue;
-    binding.releasedAt = closingTimestamp();
-    closed.push(binding);
-  }
-  return closed;
-}
-
-export function syncPlatformBindings(
-  state: MitBindungen,
-  desired: {
-    purpose: string;
-    e164: string | null;
-    provider: string;
-    tenantId?: string | null;
-    note?: string | null;
-  }[],
-): PlattformBindung[] {
-  for (const { purpose, e164, provider, tenantId = null, note = null } of desired) {
-    for (const binding of state.platformNumberUse)
-      if (binding.purpose === purpose && isOpenBinding(binding) && binding.e164 !== e164)
-        binding.releasedAt = closingTimestamp();
-    if (e164) bindPlatformNumber(state, { e164, purpose, provider, tenantId, note });
-  }
-  return state.platformNumberUse.filter(isOpenBinding);
 }
 
 export function transitionNumber(state: Uebergang, numberId: string, toStatus: string): Nummernsatz {

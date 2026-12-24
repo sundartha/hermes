@@ -14,6 +14,11 @@ import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { GLOBAL_CAP_REASON, shouldPersistProvisionResult } from "../../src/begriffe/nummern-vergabe.ts";
 
+const bildOhneBindungen = () => ({ ...makeDefaultState(), platformNumberUse: [] });
+const fremdeBindung = (e164, purpose) => ({
+  id: `pnu_${purpose}_${e164}`, e164, purpose, provider: "telnyx", tenantId: null,
+  providerNumberId: null, boundAt: "2026-01-01T00:00:00.000Z", releasedAt: null, note: null,
+});
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const IN_EINRICHTUNG = "die angeforderte Nummer ist sofort im Zustand provisioning";
 const seedTenant = (s, id = "t_user1") => registerTenant(s, id);
@@ -38,7 +43,7 @@ test("canTransitionNumber: legale Kette erlaubt, Spruenge verboten", () => {
 });
 
 test("transitionNumber: illegaler Uebergang wirft, der Zustand bleibt", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
   assert.throws(() => transitionNumber(s, number.id, NUMBER_STATUS.RELEASED), /illegaler Uebergang/);
@@ -46,7 +51,7 @@ test("transitionNumber: illegaler Uebergang wirft, der Zustand bleibt", () => {
 });
 
 test("registerTenant: idempotent, Owner existiert immer", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   assert.equal(s.tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID).status, TENANT_STATUS.ACTIVE);
   const a = registerTenant(s, "t_x");
   const b = registerTenant(s, "t_x");
@@ -55,7 +60,7 @@ test("registerTenant: idempotent, Owner existiert immer", () => {
 });
 
 test("registerTenant: Identitaet set-on-create (G1: firstName/lastName komponieren ownerName, leer weg, Re-Register unveraendert)", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   const named = registerTenant(s, "t_named", { firstName: "Maria", lastName: "Mueller" });
   assert.equal(named.firstName, "Maria");
   assert.equal(named.ownerName, "Maria Mueller");
@@ -66,7 +71,7 @@ test("registerTenant: Identitaet set-on-create (G1: firstName/lastName komponier
 });
 
 test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   seedTenant(s);
   const res = requestNumber(s, { tenantId: "t_user1", ...CAPS });
   assert.equal(res.ok, true);
@@ -75,7 +80,7 @@ test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => 
 });
 
 test("requestNumber: globaler Cap blockt (Kosten-Notbremse)", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   registerTenant(s, "a");
   registerTenant(s, "b");
   registerTenant(s, "c");
@@ -88,7 +93,7 @@ test("requestNumber: globaler Cap blockt (Kosten-Notbremse)", () => {
 });
 
 test("requestNumber: per-Tenant-Cap blockt", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   seedTenant(s);
   assert.equal(requestNumber(s, { tenantId: "t_user1", ...CAPS }).ok, true);
   const second = requestNumber(s, { tenantId: "t_user1", ...CAPS });
@@ -97,7 +102,7 @@ test("requestNumber: per-Tenant-Cap blockt", () => {
 });
 
 test("requestNumber: unbekannter/inaktiver Tenant blockt (fail-closed)", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   assert.equal(requestNumber(s, { tenantId: "nope", ...CAPS }).fehler, "tenant_inactive");
   const t = registerTenant(s, "susp");
   t.status = TENANT_STATUS.SUSPENDED;
@@ -105,7 +110,7 @@ test("requestNumber: unbekannter/inaktiver Tenant blockt (fail-closed)", () => {
 });
 
 test("liveNumbers/requestNumber: RELEASED/FAILED belegen keine Kapazitaet - Cap greift erst bei echter Auslastung", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   registerTenant(s, "dead1");
   registerTenant(s, "dead2");
   registerTenant(s, "live1");
@@ -121,7 +126,7 @@ test("liveNumbers/requestNumber: RELEASED/FAILED belegen keine Kapazitaet - Cap 
 });
 
 test("requestNumber: global_cap hinterlaesst Skip-Marker am Tenant (reine Observability)", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   registerTenant(s, "a");
   registerTenant(s, "b");
   const caps = { maxNumbers: 1, maxNumbersPerTenant: 1 };
@@ -134,7 +139,7 @@ test("requestNumber: global_cap hinterlaesst Skip-Marker am Tenant (reine Observ
 });
 
 test("requestNumber: Skip-Marker verschwindet bei erfolgreichem Folge-Request (Invariante 3)", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   registerTenant(s, "a");
   registerTenant(s, "b");
   const tight = { maxNumbers: 1, maxNumbersPerTenant: 1 };
@@ -158,7 +163,7 @@ test("shouldPersistProvisionResult: Erfolg UND global_cap persistieren, jeder an
 });
 
 test("release schliesst die assignment (released_at) und gibt den Platz frei", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
@@ -212,7 +217,7 @@ test("[NIE1] Uebergangstabelle erlaubt genau die vorgesehenen Zielstatus, aus re
 });
 
 test("[NIE2] Nummernstatus traegt beim Anfordern bis Freigeben die vorgesehenen Werte", () => {
-  const s = makeDefaultState();
+  const s = bildOhneBindungen();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
   assert.equal(findNumber(s, number.id).status, "provisioning", IN_EINRICHTUNG);
@@ -252,7 +257,7 @@ test("[NIE4] Uebergang in unbekannten Status wird aus keinem Status angenommen",
     released: ["active", "released"],
   };
   for (const [status, weg] of Object.entries(wege)) {
-    const s = makeDefaultState();
+    const s = bildOhneBindungen();
     const id = nummerAufWeg(s, weg);
     assert.equal(findNumber(s, id).status, status, `Weg nach ${status}`);
     assert.throws(() => transitionNumber(s, id, unbekannterStatus), /illegaler Uebergang/);
@@ -267,10 +272,8 @@ import {
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
   platformHoldEscalationCandidates,
-  bindPlatformNumber,
   setSuspendedAtIfAbsent,
 } from "../../src/store/state-ops.js";
-import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
 const MAX_AGE_MS = 120_000;
 const BEZUGSZEIT_ISO = "2026-01-01T00:00:00.000Z";
@@ -285,7 +288,7 @@ const aktiveNummer = (zustand, tenantId, e164) => {
 };
 
 test("transitionNumber: unbekannte Nummer wirft 'nicht gefunden'", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   assert.throws(
     () => transitionNumber(zustand, "num_gibt_es_nicht", NUMBER_STATUS.ACTIVE),
     /nicht gefunden/,
@@ -293,14 +296,9 @@ test("transitionNumber: unbekannte Nummer wirft 'nicht gefunden'", () => {
 });
 
 test("transitionNumber: Sperre durch Fremd-Bindung blockt die Freigabe, die Nummer bleibt active", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   const number = aktiveNummer(zustand, "t_busy", "+4915755500101");
-  bindPlatformNumber(zustand, {
-    e164: number.e164,
-    purpose: "fremdnutzung",
-    provider: PROVIDER.TELNYX,
-    tenantId: null,
-  });
+  zustand.platformNumberUse.push(fremdeBindung(number.e164, "fremdnutzung"));
   assert.throws(
     () => transitionNumber(zustand, number.id, NUMBER_STATUS.RELEASED),
     /gesperrt .*abgelehnt/,
@@ -309,7 +307,7 @@ test("transitionNumber: Sperre durch Fremd-Bindung blockt die Freigabe, die Numm
 });
 
 test("markNumberElInboundTrunkBelegt: ein Fingerabdruck ohne Zeitpunkt zaehlt nicht als Beleg", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   const number = aktiveNummer(zustand, "t_beleg", "+4915755500103");
   number.elInboundTrunkBelegtAt = null;
   number.elInboundTrunkZugangFp = "fp_eins";
@@ -319,7 +317,7 @@ test("markNumberElInboundTrunkBelegt: ein Fingerabdruck ohne Zeitpunkt zaehlt ni
 });
 
 test("releaseNumber: schliesst nur die offene Zuordnung der eigenen Nummer", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   const erste = aktiveNummer(zustand, "t_erste", "+4915755500105");
   const zweite = aktiveNummer(zustand, "t_zweite", "+4915755500106");
   releaseNumber(zustand, zweite.id);
@@ -339,7 +337,7 @@ test("redriveAgeHoldReason: fehlender oder unlesbarer Zeitstempel, zu alt, Grenz
 });
 
 test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard false", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   assert.equal(
     setContractEndCleanupPending(zustand, "t_unbekannt", { numberReleasePending: true }),
     null,
@@ -356,7 +354,7 @@ test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard fal
 });
 
 test("tenantsPendingContractEndCleanup: genau die Mandanten mit offener Nummern-Freigabe, ein alter Vermerk zur Login-Löschung zählt nicht", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   registerTenant(zustand, "t_nummer");
   registerTenant(zustand, "t_workos");
   registerTenant(zustand, "t_nichts");
@@ -370,18 +368,17 @@ test("tenantsPendingContractEndCleanup: genau die Mandanten mit offener Nummern-
 });
 
 test("platformHoldEscalationCandidates: nur Nummer-Freigabe, alt genug, Halt durch Plattform-Nutzung", () => {
-  const zustand = makeDefaultState();
+  const zustand = bildOhneBindungen();
   const nowMs = BEZUGSZEIT_MS + MAX_AGE_MS;
-  const fremd = { provider: PROVIDER.TELNYX, tenantId: null };
   const festgehalten = aktiveNummer(zustand, "t_halt", "+4915755500108");
   setSuspendedAtIfAbsent(zustand, "t_halt", BEZUGSZEIT_ISO);
   setContractEndCleanupPending(zustand, "t_halt", { numberReleasePending: true });
-  bindPlatformNumber(zustand, { e164: festgehalten.e164, purpose: "p", ...fremd });
+  zustand.platformNumberUse.push(fremdeBindung(festgehalten.e164, "p"));
 
   const nurWorkos = aktiveNummer(zustand, "t_workos", "+4915755500109");
   setSuspendedAtIfAbsent(zustand, "t_workos", BEZUGSZEIT_ISO);
   setContractEndCleanupPending(zustand, "t_workos", { workosDeletePending: true });
-  bindPlatformNumber(zustand, { e164: nurWorkos.e164, purpose: "p", ...fremd });
+  zustand.platformNumberUse.push(fremdeBindung(nurWorkos.e164, "p"));
 
   const imGespraech = aktiveNummer(zustand, "t_call", "+4915755500110");
   setSuspendedAtIfAbsent(zustand, "t_call", BEZUGSZEIT_ISO);
@@ -395,7 +392,7 @@ test("platformHoldEscalationCandidates: nur Nummer-Freigabe, alt genug, Halt dur
 });
 
 test("requestNumber vergibt eine Kennung mit Praefix num_", () => {
-  const state = makeDefaultState();
+  const state = bildOhneBindungen();
   seedTenant(state);
   const result = requestNumber(state, { tenantId: "t_user1", ...CAPS });
   assert.equal(result.ok, true);

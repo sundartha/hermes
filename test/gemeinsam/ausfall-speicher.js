@@ -7,6 +7,10 @@ const MARKE_SAEEN_SQL = `INSERT INTO outage_alert
 const ALLE_MARKEN_SQL = `SELECT id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at
   FROM outage_alert ORDER BY first_seen_at, id`;
 
+const BINDUNG_SAEEN_SQL = `INSERT INTO platform_number_use
+    (id, e164, purpose, provider, tenant_id, provider_number_id, bound_at, released_at, note)
+  VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), $8, $9)`;
+
 let laufend = 0;
 
 const iso = (wert) => (wert instanceof Date ? wert.toISOString() : (wert ?? null));
@@ -42,6 +46,11 @@ export async function markeSaeen(db, marke) {
   if (rows.length !== 1) throw new Error(`Ausfallmarke ${code} nicht gesät`);
 }
 
+export async function bindungSaeen(db, bindung) {
+  const { id, e164, purpose, provider = "telnyx", tenantId = null, providerNumberId = null, boundAt = null, releasedAt = null, note = null } = bindung;
+  await db.query(BINDUNG_SAEEN_SQL, [id, e164, purpose, provider, tenantId, providerNumberId, boundAt, releasedAt, note]);
+}
+
 export async function markenLesen(db) {
   const { rows } = await db.query(ALLE_MARKEN_SQL);
   return rows.map(alsMarke);
@@ -61,10 +70,12 @@ export function eineVerbindungNacheinander(db) {
 
 export async function ausfallSpeicher({ calls = [], outageAlerts = [], zustand = {}, db: vorhandeneDb } = {}) {
   const db = vorhandeneDb ?? (await makePgTestStore()).db;
+  const { platformNumberUse = [], ...ohneBindungen } = zustand;
   for (const marke of outageAlerts) await markeSaeen(db, marke);
+  for (const bindung of platformNumberUse) await bindungSaeen(db, bindung);
   const echt = makePgStoreMitSperre(eineVerbindungNacheinander(db));
   await echt.init();
-  const kopie = { calls, numbers: [], platformNumberUse: [], ...zustand };
+  const kopie = { calls, numbers: [], ...ohneBindungen };
   const eigene = new Map();
   const store = new Proxy(echt, {
     set: (_ziel, name, wert) => {

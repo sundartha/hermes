@@ -65,18 +65,18 @@ const OVERRIDE_GESCHRIEBEN = [
   "export const a = (conversation_config_override) => ({ conversation_config_override });\n",
 ];
 
-test("hermes-tts-aufruf: Import, Weitergabe und Aufruf außerhalb von src/tts sind rot", async () => {
+test("hermes-tts-aufruf: Import, Weitergabe und Aufruf außerhalb von src/elevenlabs/tts sind rot", async () => {
   await erwarteRot(TTS_AUFRUF, FREMDE_DATEI, AUFRUFE);
 });
 
-test("hermes-tts-aufruf: eine Nachbardatei in src/tts oder src/elevenlabs ist rot", async () => {
-  await erwarteRot(TTS_AUFRUF, "src/tts/probe-sprechtext.js", AUFRUFE);
+test("hermes-tts-aufruf: eine Nachbardatei in src/elevenlabs/tts oder src/elevenlabs ist rot", async () => {
+  await erwarteRot(TTS_AUFRUF, "src/elevenlabs/tts/probe-sprechtext.js", AUFRUFE);
   await erwarteRot(TTS_AUFRUF, "src/elevenlabs/outbound.js", AUFRUFE);
 });
 
 test("hermes-tts-aufruf: in synth.ts und directive-synth.ts grün", async () => {
-  await erwarteGruen("src/tts/synth.ts", AUFRUFE);
-  await erwarteGruen("src/tts/directive-synth.ts", AUFRUFE);
+  await erwarteGruen("src/elevenlabs/tts/synth.ts", AUFRUFE);
+  await erwarteGruen("src/elevenlabs/tts/directive-synth.ts", AUFRUFE);
 });
 
 test("hermes-tts-aufruf: andere Namen und Fließtext bleiben grün", async () => {
@@ -92,11 +92,11 @@ test("tts-anbieterpfad: Anbieterpfad als Text oder Template-Teil ist rot", async
 });
 
 test("tts-anbieterpfad: auch directive-synth.ts darf den Pfad nicht nennen", async () => {
-  await erwarteRot(ANBIETERPFAD, "src/tts/directive-synth.ts", PFADE);
+  await erwarteRot(ANBIETERPFAD, "src/elevenlabs/tts/directive-synth.ts", PFADE);
 });
 
 test("tts-anbieterpfad: in synth.ts grün", async () => {
-  await erwarteGruen("src/tts/synth.ts", PFADE);
+  await erwarteGruen("src/elevenlabs/tts/synth.ts", PFADE);
 });
 
 test("tts-anbieterpfad: der Belegtyp ohne v1 und andere Pfade bleiben grün", async () => {
@@ -133,8 +133,8 @@ test("el-override-schreiben: Lesen und ähnliche Namen bleiben überall grün", 
 
 test("der Bestand unter src meldet in den erlaubten und den lesenden Dateien keinen der drei Namen", async () => {
   const dateien = [
-    "src/tts/synth.ts",
-    "src/tts/directive-synth.ts",
+    "src/elevenlabs/tts/synth.ts",
+    "src/elevenlabs/tts/directive-synth.ts",
     "src/elevenlabs/outbound.js",
     "src/elevenlabs/inbound-initiation.ts",
     "src/elevenlabs/wirksame-stimme.ts",

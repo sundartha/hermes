@@ -203,7 +203,7 @@ async function gehalteneNummerAnlegen(db) {
   await plattformBindung(db, DEUTSCHE_NUMMER);
 }
 
-const bindungenAusFrueheremLaufBekannt = (a) => a.store.plattformBindungenNachladen();
+const bindungenAusFrueheremLaufBekannt = (a) => a.store.plattformBindungenLesen();
 
 test("7e: die HOLD-Eskalation sieht eine Nummer, deren Rueckgabe eine andere Instanz nach dem Start vorgemerkt hat", async () => {
   const db = await datenbank();
