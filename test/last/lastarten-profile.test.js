@@ -204,7 +204,7 @@ test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgeb
   const text = job("lastlauf");
   assert.match(text, /^ {10}ART: \$\{\{ inputs\.art \}\}$/m);
   assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
-  assert.equal([...text.matchAll(/secrets\.(\w+)/g)].length, 5, "Status-Token, Ersatz-Zugang, Metrik-Zugang und Render-Schluessel");
+  assert.equal(new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1])).size, 6, "Status-Token, Ersatz-Zugang, Metrik-Zugang, Render-Schluessel und Datenbankadresse");
   assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
 });
 

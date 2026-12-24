@@ -198,6 +198,12 @@ jobs:
         with:
           k6-version: "1.8.2"
 
+      - name: Abfragestatistik zurücksetzen
+        id: abfragen
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs zuruecksetzen
+
       - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
         env:
           ART: ${{ inputs.art }}
@@ -208,6 +214,12 @@ jobs:
           STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: node scripts/last/staging.mjs k6
+
+      - name: Teuerste Datenbankabfragen melden
+        if: ${{ always() && steps.abfragen.outcome == 'success' }}
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs melden
 
       - name: Kapazitätskurve ablegen
         if: ${{ always() && inputs.art == 'stress' }}
