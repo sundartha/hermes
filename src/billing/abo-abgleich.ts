@@ -43,6 +43,12 @@ type Store = {
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
+  kundenmailFreigeben: (freigabe: {
+    anlass: string;
+    aboKennung: string;
+    planSlug: string | null;
+    jetzt: Date;
+  }) => Promise<unknown>;
   drainFlushes?: (() => Promise<unknown>) | undefined;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
 } & ActivationArgs["store"] &
@@ -192,6 +198,16 @@ async function vertragVormerken({ tenant, deps }: AbgleichAbhaengigkeiten, zusta
   });
 }
 
+async function vertragFreigeben({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
+  if (zustand.ergebnis !== KUNDENZUSTAND.AKTIV || !zustand.aboKennung) return;
+  await deps.store.kundenmailFreigeben({
+    anlass: "vertrag",
+    aboKennung: zustand.aboKennung,
+    planSlug: zustand.planSlug,
+    jetzt: jetztDatum(),
+  });
+}
+
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { deps } = auftrag;
   const davor = gelesen.abo;
@@ -200,6 +216,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   const neuVorgemerkt = zustand.kuendigungVorgemerkt && !warVorgemerkt;
   if (neuVorgemerkt) await kuendigungVormerken(auftrag, zustand.sprache);
   if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
+  await vertragFreigeben(auftrag, zustand);
   await kopieSchreiben(auftrag, zustand);
   if (neuVorgemerkt) await kuendigungBestaetigen(auftrag);
   if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
