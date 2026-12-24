@@ -215,3 +215,53 @@ test("Die Kopie kennt ein altes, gekündigtes Abo, Stripe meldet ein anderes, un
     assert.equal(ruecknahmen(hermes).length, 0, `ein neues Abo nimmt keine Kündigung zurück; gekommen: ${betreffe(hermes.mailsAnKunden())}`);
   });
 });
+
+test("Rücknahme, bei der das Schreiben der Abo-Kopie einmal scheitert: Stripe stellt die Meldung erneut zu, der Kunde bekommt trotzdem genau eine Rücknahme-Mail", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    await stripeMeldet(hermes, gekuendigt());
+    await hermes.kundenmailLauf();
+    assert.equal(kuendigungen(hermes).length, 1, "Testaufbau: die Kündigung wurde bestätigt");
+
+    const ruecknahme = zurueckgenommen();
+    const meldung = aboGeaendert(ruecknahme);
+    hermes.stripeMeldet([ruecknahme]);
+    const heilen = hermes.kopieStuerztAb();
+    const erste = await hermes.sende(meldung);
+    assert.ok(heilen() > 0, "Testaufbau: das Schreiben der Abo-Kopie wurde versucht und ist gescheitert");
+    assert.notEqual(erste.status, HTTP_OK, "Testaufbau: ohne geschriebene Kopie meldet der Webhook nicht 200, damit Stripe wiederholt");
+
+    angenommen(await hermes.sende(meldung), "die erneute Zustellung wird angenommen");
+    await hermes.kundenmailLauf();
+    await hermes.kundenmailLauf();
+
+    const mails = hermes.mailsAnKunden().slice(2);
+    assert.deepEqual(mails.map((mail) => mail.subject), [BETREFF_DE], `nach der wiederholten Rücknahme kommt genau eine Rücknahme-Mail; gekommen: ${betreffe(mails)}`);
+  });
+});
+
+test("Rücknahme, bei der das Schreiben der Abo-Kopie einmal scheitert, bevor die Kündigungsbestätigung hinaus ist: die Kündigungsbestätigung entfällt weiter, es kommt nur die Rücknahme", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    await stripeMeldet(hermes, gekuendigt());
+
+    const ruecknahme = zurueckgenommen();
+    const meldung = aboGeaendert(ruecknahme);
+    hermes.stripeMeldet([ruecknahme]);
+    const heilen = hermes.kopieStuerztAb();
+    const erste = await hermes.sende(meldung);
+    assert.ok(heilen() > 0, "Testaufbau: das Schreiben der Abo-Kopie wurde versucht und ist gescheitert");
+    assert.notEqual(erste.status, HTTP_OK, "Testaufbau: ohne geschriebene Kopie meldet der Webhook nicht 200");
+
+    angenommen(await hermes.sende(meldung), "die erneute Zustellung wird angenommen");
+    await hermes.kundenmailLauf();
+    await hermes.kundenmailLauf();
+
+    const mails = hermes.mailsAnKunden().slice(1);
+    assert.deepEqual(mails.map((mail) => mail.subject), [BETREFF_DE], `es kommt nur die Rücknahme; gekommen: ${betreffe(mails)}`);
+  });
+});
