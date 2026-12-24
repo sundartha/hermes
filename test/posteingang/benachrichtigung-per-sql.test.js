@@ -82,6 +82,7 @@ test("Ein Schreibfehler wirft und rollt zurueck", async () => {
   const protokoll = [];
   const kaputt = makePgStore(runnerFuer(db, protokoll, (text) => text.includes("INSERT INTO notification")));
   await kaputt.init();
+  protokoll.length = 0;
   await assert.rejects(() => kaputt.addNotification("Geht nicht", "b", callId), /Schreibfehler/);
   assert.equal(protokoll.includes("ROLLBACK"), true);
   assert.equal(protokoll.includes("COMMIT"), false);
@@ -93,6 +94,7 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
   const protokoll = [];
   const store = makePgStore(runnerFuer(db, protokoll));
   await store.init();
+  protokoll.length = 0;
   await store.addNotification("Gut", "b", callId);
   assert.equal(protokoll.includes("COMMIT"), true);
   assert.equal(protokoll.includes("ROLLBACK"), false);

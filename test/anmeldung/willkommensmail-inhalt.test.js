@@ -5,7 +5,7 @@ import { bilder, liesHtml, ohneKopfdaten, sichtbareZeilen } from "../helpers/mai
 import { starteHermes } from "../helpers/willkommensmail-ablauf.js";
 
 const ZEITGRENZE_MS = 120_000;
-const TARIFWAHL = "https://sundartha.com/app";
+const TARIFWAHL = "https://app.sundartha.com/app";
 const KONTAKT = "kontakt@sundartha.com";
 const FIRMA = "Sundartha UG (haftungsbeschränkt)";
 

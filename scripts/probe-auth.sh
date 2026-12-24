@@ -67,6 +67,7 @@ sitzung|GET|/api/tenant-data/export|403|internal|internalOnly - Transkripte
 sitzung|POST|/api/inbox/poll|403|internal|internalOnly - Gespraechsergebnisse
 fehlt|POST|/api/billing/setup-checkout|404|keine|in #7976 geloescht (Karten-Einrichtung)
 fehlt|GET|/api/billing/checkout-return|404|keine|in #7976 geloescht (Karten-Einrichtung)
+sitzung|GET|/api/widerruf/angaben|401|webauth|Angaben zum Vorausfuellen nur mit Sitzung; keine Kundendaten ohne
 sitzung|GET|/api/billing/platform-costs|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|POST|/api/onboard|401|webauth|webAuth vor adminOnly - kauft Nummern
 sitzung|POST|/api/onboard/retry|401|webauth|webAuth vor adminOnly - kauft Nummern

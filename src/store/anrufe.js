@@ -2,9 +2,9 @@ import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 import { nurTelefonmenue } from "../begriffe/call-result.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
@@ -182,10 +182,10 @@ function grundSetzen(ergebnis, grund) {
   if (changed && grund && !call.failureReason) call.failureReason = grund;
 }
 
-async function rechne({ callId, lese, art, args }) {
+async function rechne({ callId, lese, art, args, zeitpunkt }) {
   const gelesen = await lese(callId);
   if (!gelesen) return null;
-  const bestand = { calls: [structuredClone(gelesen)] };
+  const bestand = { calls: [structuredClone(gelesen)], zeitpunkt };
   const ergebnis = art.aendern(bestand, callId, ...(art.argumente ? art.argumente(args) : args));
   if (art.mitGrund) grundSetzen(ergebnis, grundDerOptionen(args));
   return ergebnis;
@@ -283,45 +283,46 @@ async function transkriptStand(client, call) {
   return Boolean(rows[0]?.closed);
 }
 
-function zusammenfassungVersuch({ einreihen, schreibvorgaenge, anhaengen }) {
+function zusammenfassungVersuch({ schreibeMitVerbindung, anhaengen }) {
   return {
     zusammenfassungBelegen: (_state, callId) =>
-      schreibvorgaenge.merke(einreihen(async (client) => {
+      schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
         const { rows } = await imMandantenArbeit(client, { tenantId: call.tenantId }, () =>
           client.query(VERSUCH_BELEGEN_SQL, [call.tenantId, callId, new Date(jetztMs()).toISOString()]),
         );
         return rows.length > 0;
-      })),
+      }),
     zusammenfassungVerbraucht: (_state, callId) =>
-      schreibvorgaenge.merke(einreihen(async (client) => {
+      schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
         const { rows } = await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(VERSUCH_VERBRAUCHT_SQL, [call.tenantId, callId]));
         return rows[0]?.verbraucht === true;
-      })),
+      }),
   };
 }
 
-export function macheAnrufeSql({ runner, einreihen, schreibvorgaenge, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
-  const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
+export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
+  const schreibeOhneMerken = (tabelle, art, zeitpunkt) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
-    const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
+    const ergebnis = await rechne({ callId, lese, art: tabelle[art], args, zeitpunkt });
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
     if (!changed) return { call, geschrieben: false };
     const auftrag = { sql, werte: werte(call, kontext), bucht: tabelle[art].bucht, call, callId };
-    const { vorhanden, ...ergebnisDerZeile } = await einreihen((client) =>
+    const { vorhanden, ...ergebnisDerZeile } = await runner.withClient((client) =>
       imMandantenArbeit(client, { tenantId: call.tenantId }, (verbindung) => zeileSchreiben(verbindung, auftrag)),
     );
     if (!vorhanden) zeileFehlt(callId);
     return ergebnisDerZeile;
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
-    const lauf = schreibeOhneMerken(tabelle, art)(kontext, callId, ...args);
+    const zeitpunkt = jetztDatum().toISOString();
+    const lauf = schreibeJeAnruf(callId, () => schreibeOhneMerken(tabelle, art, zeitpunkt)(kontext, callId, ...args));
     merke(callId, lauf);
-    return schreibvorgaenge.merke(lauf);
+    return lauf;
   };
   const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
@@ -333,36 +334,39 @@ export function macheAnrufeSql({ runner, einreihen, schreibvorgaenge, lese, anha
     recordWebhookAnchors: feld("webhookAnker"),
     recordElDetectorCounts: feld("detektorZaehlung"),
     recordBridgedAt: feld("bruecke"),
-    ...macheZaehlerSql({ einreihen, lese, schreibvorgaenge }),
+    ...macheZaehlerSql({ runner, schreibeJeAnruf, lese }),
     markAnswered: lebenslauf("answered"),
     recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
     beendeAnrufEinmal: async (...args) => gewonnenesEnde(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
     setCallEndedAt: lebenslauf("ende"),
     beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
-    transkriptAnhaengen: async (state, callId, { role, text }) => {
-      const call = await lese(callId);
-      if (!call) return undefined;
-      const zeile = { id: callId, transcript: [] };
-      ops.addTranscript({ calls: [zeile] }, callId, role, text);
-      const [segment] = zeile.transcript;
-      await einreihen((client) =>
-        imMandantenArbeit(client, { tenantId: call.tenantId }, () =>
-          client.query(TRANSKRIPT_ANHAENGEN_SQL, [callId, call.tenantId, segment.role, segment.text, segment.at]),
-        ),
-      );
-      return segment;
+    transkriptAnhaengen: (_state, callId, { role, text }) => {
+      const zeitpunkt = jetztDatum().toISOString();
+      return schreibeJeAnruf(callId, async () => {
+        const call = await lese(callId);
+        if (!call) return undefined;
+        const zeile = { id: callId, transcript: [] };
+        ops.addTranscript({ calls: [zeile], zeitpunkt }, callId, role, text);
+        const [segment] = zeile.transcript;
+        await runner.withClient((client) =>
+          imMandantenArbeit(client, { tenantId: call.tenantId }, () =>
+            client.query(TRANSKRIPT_ANHAENGEN_SQL, [callId, call.tenantId, segment.role, segment.text, segment.at]),
+          ),
+        );
+        return segment;
+      });
     },
     transkriptSchliessen: (_state, callId) =>
-      einreihen(async (client) => {
+      schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
         await imMandantenArbeit(client, { tenantId: call.tenantId }, () => transkriptSchliessenIn(client, call));
       }),
     transkriptGeschlossen: (_state, callId) =>
-      einreihen(async (client) => Boolean(await anhaengen(callId, client).then((call) => call && transkriptStand(client, call)))),
+      schreibeMitVerbindung(callId, async (client) => Boolean(await anhaengen(callId, client).then((call) => call && transkriptStand(client, call)))),
     zusammenfassungAbschliessen: (_state, callId, { summary, objectiveAchieved, result, actionItems }) =>
-      einreihen(async (client) => {
+      schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
         await imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
@@ -371,17 +375,17 @@ export function macheAnrufeSql({ runner, einreihen, schreibvorgaenge, lese, anha
           await transkriptSchliessenIn(client, call);
         });
       }),
-    ...zusammenfassungVersuch({ einreihen, schreibvorgaenge, anhaengen }),
+    ...zusammenfassungVersuch({ schreibeMitVerbindung, anhaengen }),
     mandantLoeschen: (tenantId) =>
-      einreihen((client, verwerfen) =>
+      runner.withClient((client, verwerfen) =>
         imMandantenArbeit(client, { tenantId, verwerfen }, async (verbindung) => {
           const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
           Object.assign(zaehlung, await mandantPostfachLoeschen(verbindung, tenantId));
           return zaehlung;
         }),
       ),
-    transkripteAufraeumen: () => einreihen((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
-    aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
+    transkripteAufraeumen: () => schreiber.withClient((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
+    aufbewahren: (fristen) => schreiber.withClient((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
     gedaechtnis: async (tenantId, e164) => {
       const { settings } = await kundeOderRueckfall(tenantId);
       if (!ops.callMemoryAllowed(settings, e164)) return [];
@@ -401,16 +405,14 @@ export function macheAnrufeSql({ runner, einreihen, schreibvorgaenge, lese, anha
   };
 }
 
-function macheZaehlerSql({ einreihen, lese, schreibvorgaenge }) {
+function macheZaehlerSql({ runner, schreibeJeAnruf, lese }) {
   const zeileAendern = (tenantId, sql, werte) =>
-    einreihen((client) => imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte)));
-  const amAnruf = (callId, arbeit) => {
-    const lauf = async () => {
+    runner.withClient((client) => imMandantenArbeit(client, { tenantId }, () => client.query(sql, werte)));
+  const amAnruf = (callId, arbeit) =>
+    schreibeJeAnruf(callId, async () => {
       const call = await lese(callId);
       return call ? arbeit(call) : null;
-    };
-    return schreibvorgaenge.merke(lauf());
-  };
+    });
   const zaehler = (art) => async (state, callId) => {
     const { sql } = ZAEHLER[art];
     const zeilen = await amAnruf(callId, async (call) => (await zeileAendern(call.tenantId, sql, [call.tenantId, callId])).rows);

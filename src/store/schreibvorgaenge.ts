@@ -6,18 +6,18 @@ export interface Runner<Argumente extends unknown[]> {
 }
 
 export interface Schreibvorgaenge {
-  merke: <T>(vorgang: Promise<T>) => Promise<T>;
+  merke: <T>(vorgang: Promise<T>, callId?: string) => Promise<T>;
   laeufer: <Argumente extends unknown[]>(runner: Runner<Argumente>) => Runner<Argumente>;
-  momentaufnahme: () => Promise<void>;
+  momentaufnahme: (betrifft?: (callId: string | undefined) => boolean) => Promise<void>;
   abwarten: (bis?: Promise<unknown>) => Promise<void>;
 }
 
 export function macheSchreibvorgaenge(): Schreibvorgaenge {
-  const laufende = new Set<Promise<unknown>>();
+  const laufende = new Map<Promise<unknown>, string | undefined>();
   const beobachter = new Set<(fehler: unknown) => void>();
 
-  function merke<T>(vorgang: Promise<T>): Promise<T> {
-    laufende.add(vorgang);
+  function merke<T>(vorgang: Promise<T>, callId?: string): Promise<T> {
+    laufende.set(vorgang, callId);
     vorgang.then(
       () => laufende.delete(vorgang),
       (fehler: unknown) => {
@@ -32,8 +32,8 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
   return {
     merke,
     laeufer: (runner) => ({ withClient: (arbeit) => merke(runner.withClient(arbeit)) }),
-    async momentaufnahme() {
-      await Promise.allSettled([...laufende]);
+    async momentaufnahme(betrifft = () => true) {
+      await Promise.allSettled([...laufende].filter(([, callId]) => betrifft(callId)).map(([vorgang]) => vorgang));
     },
     async abwarten(bis) {
       const gescheitert: unknown[] = [];
@@ -44,7 +44,7 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
       try {
         await bis;
         do {
-          await Promise.allSettled([...laufende]);
+          await Promise.allSettled([...laufende.keys()]);
           await schlafe(0);
         } while (laufende.size > 0);
       } finally {

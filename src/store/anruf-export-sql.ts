@@ -1,5 +1,5 @@
 import { fehlerText } from "../utils/fehler-text.ts";
-import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const ANRUFE_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM call) THEN '-infinity'::timestamptz END AS ab`;

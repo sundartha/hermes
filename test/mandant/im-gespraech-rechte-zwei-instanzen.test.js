@@ -152,12 +152,10 @@ async function gedaechtnisAufbauen({ erlaubt, vorQuery }) {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await instanz(runnerFuer(db));
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: erlaubt });
-  await a.drainFlushes();
   const b = await instanz(runnerFuer(db, vorQuery));
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: GEGENUEBER, tenantId: BOOTSTRAP_TENANT_ID });
   await b.persistCall(frueher.id);
   await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
-  await b.save();
   return { a, b };
 }
 
@@ -168,7 +166,6 @@ test("schaltet A das Gespraechsgedaechtnis ab, erinnert sich B beim naechsten Ge
   assert.equal((await gedaechtnis(b)).length, 1, "Ausgangslage: B erinnert sich an das fruehere Gespraech");
 
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
-  await a.drainFlushes();
 
   assert.deepEqual(await gedaechtnis(b), [], "B gibt das Gedaechtnis trotz abgeschaltetem Recht in das Gespraech");
 });
@@ -178,7 +175,6 @@ test("schaltet A das Gespraechsgedaechtnis ein, erinnert sich B beim naechsten G
   assert.deepEqual(await gedaechtnis(b), [], "Ausgangslage: ohne Recht kein Gedaechtnis");
 
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
-  await a.drainFlushes();
 
   const eintraege = await gedaechtnis(b);
   assert.equal(eintraege.length, 1, "B folgt dem eingeschalteten Recht von A nicht");

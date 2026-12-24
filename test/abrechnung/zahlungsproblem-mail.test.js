@@ -92,9 +92,12 @@ for (const { sprache, betreff, saetze, keineAnrufe, tarif, knopf } of [
       for (const satz of saetze) assert.ok(mail.text.includes(satz), `der Text enthält „${satz}“: ${mail.text}`);
       assert.ok(mail.html.includes(keineAnrufe), `das HTML sagt „${keineAnrufe}“`);
       assert.ok(mail.text.includes(tarif), `der Text nennt „${tarif}“: ${mail.text}`);
-      assert.ok(mail.text.includes(`${knopf}:\nhttps://sundartha.com/app`), `der Text führt mit „${knopf}“ zum Kundenbereich: ${mail.text}`);
+      assert.ok(mail.text.includes(`${knopf}:\nhttps://app.sundartha.com/app`), `der Text führt mit „${knopf}“ zum Kundenbereich: ${mail.text}`);
       assert.ok(mail.html.includes(knopf), `das HTML hat den Knopf „${knopf}“`);
-      assert.ok(mail.html.includes('href="https://sundartha.com/app"'), "der Knopf im HTML führt zum Kundenbereich");
+      assert.ok(mail.html.includes('href="https://app.sundartha.com/app"'), "der Knopf im HTML führt zum Kundenbereich");
+      for (const fassung of [mail.text, mail.html]) {
+        assert.ok(!fassung.includes("https://sundartha.com/app"), "kein Link führt mehr auf die Fehlerseite https://sundartha.com/app");
+      }
       assert.ok(mail.html.includes("bueste-marcus.png"), "das HTML zeigt die Büste marcus");
       assert.ok(!mail.html.includes('class="schild"'), "das HTML hat kein Schild");
     });

@@ -101,6 +101,13 @@ const anrufkostenLauf = macheAnrufkostenLauf({
       conversationId,
       timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
     }),
+  loescheGespraech: (conversationId) =>
+    elevenlabsConvai().endConversation({
+      fetchImpl: anfrage,
+      account: config.voice.elevenLabsOutbound,
+      conversationId,
+      timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
+    }),
   jetzt: jetztMs,
 });
 

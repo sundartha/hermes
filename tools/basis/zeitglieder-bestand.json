@@ -30,6 +30,5 @@
   "test/anrufe/reattach-active-call.test.js": 2,
   "test/rueckfrage/al-p13-consult-channel.test.js": 1,
   "test/gemeinsam/store-lock-reentrancy.test.js": 1,
-  "test/gemeinsam/store-pg-drain-flushes.test.js": 2,
   "test/anmeldung/web-auth.test.js": 1
 }
