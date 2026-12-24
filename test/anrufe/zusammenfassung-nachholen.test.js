@@ -160,10 +160,15 @@ const STAND_SQL = `SELECT summary, transcript_closed_at,
   (SELECT count(*)::int FROM action_item a WHERE a.call_id = c.id) AS aufgaben
   FROM call c WHERE c.id = $1`;
 const ENDE_ZURUECKDATIEREN_SQL = "UPDATE call SET ended_at = $2 WHERE id = $1";
+const LETZTEN_VERSUCH_ZURUECKDATIEREN_SQL = "UPDATE call SET ended_at = $2, summary_attempt_at = $3 WHERE id = $1";
+const ERSTER_ABSTAND_VORBEI_MS = 6 * MINUTE_MS;
+const ZWEITER_ABSTAND_VORBEI_MS = 31 * MINUTE_MS;
 const BEENDEN_MIT_STATUS_SQL = "UPDATE call SET status = $2, ended_at = $3 WHERE id = $1";
 
 const standVon = async (srv, name) => (await srv.sql(STAND_SQL, [callId(name)])).rows[0];
 const endeVorMehrAlsZweiMinuten = (srv, name) => srv.sql(ENDE_ZURUECKDATIEREN_SQL, [callId(name), vorMs(LAENGER_ALS_ZWEI_MINUTEN_MS)]);
+const letzterVersuchVor = (srv, name, seitMs) =>
+  srv.sql(LETZTEN_VERSUCH_ZURUECKDATIEREN_SQL, [callId(name), vorMs(seitMs + LAENGER_ALS_ZWEI_MINUTEN_MS), vorMs(seitMs)]);
 
 async function beendetOhneAbschluss(srv, name, { status = "completed", endeVorMs = LAENGER_ALS_ZWEI_MINUTEN_MS } = {}) {
   const beginn = vorMs(endeVorMs + 5 * MINUTE_MS);
@@ -211,7 +216,7 @@ async function erwarteNachgeholt(srv, name) {
   assert.equal(stand.aufgaben, 1, "die Aufgabe aus der Zusammenfassung steht genau einmal im Posteingang");
 }
 
-test("#8555 K4.1: scheitert die Zusammenfassung beim Abschluss, bleibt das Transkript, und ein Minutenlauf nach mehr als 2 min holt sie genau einmal nach", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#8555 K4.1: scheitert die Zusammenfassung beim Abschluss, bleibt das Transkript, und ein Minutenlauf nach dem Abstand zum nächsten Versuch holt sie genau einmal nach", { timeout: ZEITGRENZE_MS }, async (t) => {
   modell.art = "fehler";
   const srv = await starte({ anrufe: [laufenderAnruf("k41")] });
   try {
@@ -220,7 +225,7 @@ test("#8555 K4.1: scheitert die Zusammenfassung beim Abschluss, bleibt das Trans
     await erwarteTranskriptBleibt(srv, "k41");
 
     modell.art = "ok";
-    await endeVorMehrAlsZweiMinuten(srv, "k41");
+    await letzterVersuchVor(srv, "k41", ERSTER_ABSTAND_VORBEI_MS);
     await geschlossenNachLauf(t, srv, "k41");
     await erwarteNachgeholt(srv, "k41");
 
@@ -244,7 +249,7 @@ test("#8555 K4.2: scheitert die Zusammenfassung und endet danach der Prozess, ho
     await erwarteTranskriptBleibt(neu, "k42");
 
     modell.art = "ok";
-    await endeVorMehrAlsZweiMinuten(neu, "k42");
+    await letzterVersuchVor(neu, "k42", ERSTER_ABSTAND_VORBEI_MS);
     await geschlossenNachLauf(t, neu, "k42");
     await erwarteNachgeholt(neu, "k42");
     await einLaufIstDurch(t, neu);
@@ -266,7 +271,7 @@ test("#8555 K4.3: ausgehender ElevenLabs-Anruf mit gespeicherter Kurzfassung, di
     assert.deepEqual(await meldungenMit(srv, "k43", KURZFASSUNG), [], "keine Benachrichtigung trägt die Kurzfassung als Zusammenfassung");
 
     modell.art = "ok";
-    await endeVorMehrAlsZweiMinuten(srv, "k43");
+    await letzterVersuchVor(srv, "k43", ERSTER_ABSTAND_VORBEI_MS);
     await geschlossenNachLauf(t, srv, "k43");
     await erwarteNachgeholt(srv, "k43");
     assert.equal((await standVon(srv, "k43")).summary, ZUSAMMENFASSUNG, "die eigene Zusammenfassung ersetzt die Kurzfassung");
@@ -383,7 +388,7 @@ for (const { fall, name, antwort } of UNBRAUCHBARE_ANTWORTEN) {
       assert.deepEqual(await meldungenZu(srv, name), [], "ohne brauchbare Zusammenfassung gibt es keine Meldung, auch keine leere");
 
       modell.antwortFuer.delete(name);
-      await endeVorMehrAlsZweiMinuten(srv, name);
+      await letzterVersuchVor(srv, name, ERSTER_ABSTAND_VORBEI_MS);
       await geschlossenNachLauf(t, srv, name);
       await erwarteNachgeholt(srv, name);
       assert.equal((await standVon(srv, name)).summary, ZUSAMMENFASSUNG, "die eigene Zusammenfassung ersetzt die Kurzfassung");
@@ -397,21 +402,28 @@ for (const { fall, name, antwort } of UNBRAUCHBARE_ANTWORTEN) {
   });
 }
 
-test(`#8555 Kosten: scheitert die Zusammenfassung jedes Mal, fragt Hermes das Modell für einen Anruf über ${LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL} Minutenläufe höchstens ${HOECHSTENS_MODELLAUFRUFE_JE_ANRUF}-mal; das Transkript bleibt bis zur 24-Stunden-Frist`, { timeout: ZEITGRENZE_MS }, async (t) => {
+test(`#8555 Kosten: scheitert die Zusammenfassung jedes Mal, fragt Hermes das Modell für einen Anruf über ${LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL} Minutenläufe höchstens ${HOECHSTENS_MODELLAUFRUFE_JE_ANRUF}-mal, auch wenn jeder Abstand abgelaufen ist, und meldet die verbrauchten Versuche im Log; das Transkript bleibt bis zur 24-Stunden-Frist`, { timeout: ZEITGRENZE_MS }, async (t) => {
   modell.antwortFuer.set("immer_fehler", antworteFehler);
   const srv = await starte({ anrufe: [laufenderAnruf("immer_fehler")] });
   try {
     await beende(srv, "immer_fehler");
     await warteAufGescheiterteZusammenfassung(t, srv, "immer_fehler");
-    await endeVorMehrAlsZweiMinuten(srv, "immer_fehler");
-    for (let lauf = 0; lauf < LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL; lauf += 1) await einLaufIstDurch(t, srv);
+    for (let lauf = 0; lauf < LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL; lauf += 1) {
+      await letzterVersuchVor(srv, "immer_fehler", ZWEITER_ABSTAND_VORBEI_MS);
+      await einLaufIstDurch(t, srv);
+    }
 
     assert.ok(
       modellAnfragenFuer("immer_fehler") <= HOECHSTENS_MODELLAUFRUFE_JE_ANRUF,
-      `ein Fehler, der jedes Mal wieder auftritt, darf nicht jede Minute einen bezahlten Modellaufruf auslösen: ${modellAnfragenFuer("immer_fehler")} Aufrufe`,
+      `ein Fehler, der jedes Mal wieder auftritt, darf nicht beliebig viele bezahlte Modellaufrufe auslösen: ${modellAnfragenFuer("immer_fehler")} Aufrufe`,
     );
     await erwarteTranskriptBleibt(srv, "immer_fehler");
     assert.deepEqual(await meldungenZu(srv, "immer_fehler"), []);
+    assert.match(
+      srv.stdout,
+      new RegExp(`\\[summary\\][^\\n]*erschoepft[^\\n]*call=${callId("immer_fehler")}`),
+      "sind alle Versuche verbraucht, sagt eine eigene Logzeile, dass dieser Anruf keine Zusammenfassung bekommt",
+    );
   } finally {
     gibGehalteneFrei();
     await srv.stop();
@@ -471,6 +483,44 @@ test("#8555 K4.4: hängt ein Minutenlauf an einem Anruf, bis die Belegung des n�
     assert.equal((await meldungenMit(srv, "dop_b", ZUSAMMENFASSUNG)).length, 1, "die Benachrichtigung mit der Zusammenfassung erscheint genau einmal");
     assert.equal((await meldungenMit(srv, "dop_a", ZUSAMMENFASSUNG)).length, 1);
     assert.equal(modellAnfragenFuer("dop_a"), 1);
+  } finally {
+    gibGehalteneFrei();
+    await srv.stop();
+  }
+});
+
+test("#8555 Kriterium 2: fällt das Modell eine halbe Stunde aus, holt Hermes die Zusammenfassung mit wachsendem Abstand nach: kein Versuch je Minute, am Ende genau eine Meldung und kein Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+  let antworten = 0;
+  modell.antwortFuer.set("ausfall", (antwort) => {
+    antworten += 1;
+    return antworten <= 2 ? antworteFehler(antwort) : antworteOk(antwort);
+  });
+  const srv = await starte({ anrufe: [laufenderAnruf("ausfall")] });
+  try {
+    await beende(srv, "ausfall");
+    await warteAufGescheiterteZusammenfassung(t, srv, "ausfall");
+
+    await endeVorMehrAlsZweiMinuten(srv, "ausfall");
+    await einLaufIstDurch(t, srv);
+    assert.equal(modellAnfragenFuer("ausfall"), 1, "direkt nach einem Fehlschlag fragt der Minutenlauf das Modell nicht gleich wieder");
+    await erwarteTranskriptBleibt(srv, "ausfall");
+
+    await letzterVersuchVor(srv, "ausfall", ERSTER_ABSTAND_VORBEI_MS);
+    await einLaufIstDurch(t, srv);
+    assert.equal(modellAnfragenFuer("ausfall"), 2, "nach dem ersten Abstand versucht der Lauf es erneut");
+    await erwarteTranskriptBleibt(srv, "ausfall");
+
+    await letzterVersuchVor(srv, "ausfall", ERSTER_ABSTAND_VORBEI_MS);
+    await einLaufIstDurch(t, srv);
+    assert.equal(modellAnfragenFuer("ausfall"), 2, "nach dem zweiten Fehlschlag wartet Hermes länger als nach dem ersten, damit der letzte Versuch nicht in denselben Ausfall fällt");
+
+    await letzterVersuchVor(srv, "ausfall", ZWEITER_ABSTAND_VORBEI_MS);
+    await geschlossenNachLauf(t, srv, "ausfall");
+    assert.equal(modellAnfragenFuer("ausfall"), 3, "der dritte Versuch nach dem längeren Abstand gelingt");
+    await erwarteNachgeholt(srv, "ausfall");
+    await einLaufIstDurch(t, srv);
+    assert.equal((await meldungenMit(srv, "ausfall", ZUSAMMENFASSUNG)).length, 1, "die Benachrichtigung mit der Zusammenfassung erscheint genau einmal");
+    assert.equal(modellAnfragenFuer("ausfall"), 3, "nach dem Erfolg fragt kein Lauf das Modell noch einmal");
   } finally {
     gibGehalteneFrei();
     await srv.stop();

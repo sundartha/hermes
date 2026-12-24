@@ -66,13 +66,16 @@ test("Wird der Anruf waehrend der Zusammenfassung ersetzt, gibt es einen Modella
   assert.equal((await meldungen(store, call.id)).length, 1);
 });
 
-test("Ist die Zusammenfassung schon endgueltig gespeichert (Transkript geschlossen), ruft der Abschluss das Modell nicht auf und liefert sie samt Aufgaben", async () => {
+test("#8555: Ist die Zusammenfassung schon endgueltig gespeichert (Transkript geschlossen), ruft der Abschluss das Modell nicht auf und meldet sie nicht ein zweites Mal; die Aufgaben bleiben", async () => {
   const { store, modell, finishCall, call } = await aufbau();
   await store.zusammenfassungAbschliessen(call.id, { summary: "Schon im Speicher", objectiveAchieved: true, result: null, actionItems: AUFGABEN });
   await finishCall(call);
   assert.equal(modell.aufrufe, 0, "ist die Zusammenfassung endgueltig gespeichert, ruft der Abschluss das Modell nicht");
-  const [meldung] = await meldungen(store, call.id);
-  assert.match(meldung.body, /Schon im Speicher/);
+  assert.deepEqual(
+    await meldungen(store, call.id),
+    [],
+    "wer die Zusammenfassung endgueltig gespeichert hat (etwa der Minutenlauf), hat sie schon gemeldet; der spaete Abschluss meldet sie nicht noch einmal",
+  );
   assert.deepEqual((await aufgabenTexte(store, call.id)).sort(), [...AUFGABEN].sort());
 });
 

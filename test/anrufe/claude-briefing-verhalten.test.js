@@ -253,7 +253,10 @@ test("R7b-7: Anrufende - Zusammenfassung wird mit Auftrag und Transkript angefra
     await speicherBis(t, srv, (stand) => hinweiseIn(stand).length === 1);
     assert.equal(anfragen.length, 1);
     const [a] = anfragen;
-    assert.equal(a.max_tokens, 800);
+    assert.ok(
+      a.max_tokens >= 1500,
+      `die Antwort mit allen Feldern der Zusammenfassung braucht Platz; abgeschnittenes JSON gilt als gescheitert (#8555): max_tokens ${a.max_tokens}`,
+    );
     assert.equal(a.model, "claude-haiku-4-5");
     assert.equal(
       a.messages[0].content,
