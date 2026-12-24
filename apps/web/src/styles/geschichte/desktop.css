@@ -1,0 +1,33 @@
+/* Desktop-Fassung der Geschichte: das Gespräch steht oben im Bild, die Schrift ist größer. */
+[data-fassung="desktop"] .fahrt {
+  --voll: 100vh;
+}
+
+[data-fassung="desktop"] .fa-titel {
+  top: calc(var(--voll) * 0.22);
+}
+
+[data-fassung="desktop"] .fa-titel p {
+  font-size: clamp(0.9rem, 1.4vw, 1.4rem);
+}
+
+[data-fassung="desktop"] .fa-titel h2 {
+  font-size: clamp(3rem, 8vw, 8rem);
+}
+
+[data-fassung="desktop"] .fa-uhr {
+  top: 1.6rem;
+}
+
+[data-fassung="desktop"] .fa-chat {
+  top: 18%;
+  width: min(36rem, 60%);
+}
+
+[data-fassung="desktop"] .fa-bl {
+  font-size: 1.15rem;
+}
+
+[data-fassung="desktop"] .fa-schluss {
+  font-size: clamp(2rem, 4.4vw, 4.6rem);
+}

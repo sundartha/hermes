@@ -1,0 +1,187 @@
+/* Die Geschichte "Ein Tag im Leben von Julius Caesar": was in beiden Fassungen gleich ist. */
+.seite > [data-fassung] {
+  max-width: none;
+  margin: -3rem calc(-1 * max(1.5rem, env(safe-area-inset-right))) -4rem calc(-1 * max(1.5rem, env(safe-area-inset-left)));
+}
+
+.fahrt {
+  position: relative;
+  z-index: 1;
+  height: calc(var(--voll) * (1 + var(--lang)));
+  background: #f3e3d3;
+  color: #1e1b17;
+  font-family: var(--handy);
+}
+
+.lies {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  list-style: none;
+}
+
+.fa-stage {
+  position: sticky;
+  top: 0;
+  height: var(--voll);
+  overflow: hidden;
+  background: linear-gradient(180deg, #f3e3d3 0, #f8dcb9 55%, #f3b27f 100%);
+}
+
+.fa-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--korn);
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+.fa-vorn {
+  position: absolute;
+  inset: 0;
+}
+
+.fa-titel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15%;
+  text-align: center;
+  font-family: Cinzel, var(--serif);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.fa-titel p {
+  margin: 0;
+  letter-spacing: 0.2em;
+  margin-right: -0.2em;
+}
+
+.fa-titel h2 {
+  margin: 0.16em 0 0;
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: 0.02em;
+}
+
+.fa-uhr {
+  position: absolute;
+  top: 1rem;
+  left: 0;
+  right: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.fa-uhr b {
+  font: 700 1.6rem/1 Cinzel, var(--serif);
+}
+
+.fa-uhr span {
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+.fa-chat {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.fa-bl {
+  display: flex;
+  flex-direction: column;
+  max-width: 88%;
+  padding: 0.7rem 1rem 0.85rem;
+  border-radius: 1rem;
+  background: #fffaf0;
+  box-shadow: 0.25rem 0.3rem 0 rgba(30, 12, 6, 0.22);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.fa-bl[hidden],
+.fa-bl p[hidden] {
+  display: none;
+}
+
+.fa-bl[data-seite="l"] {
+  align-self: flex-start;
+}
+
+.fa-bl[data-seite="r"] {
+  align-self: flex-end;
+  background: #f4e7c8;
+}
+
+.fa-wer {
+  margin-bottom: 0.2rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--messing-tief);
+}
+
+.fa-bl p {
+  margin: 0;
+}
+
+.fa-schluss {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  text-wrap: balance;
+  font-family: Cinzel, var(--serif);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.fa-schluss > span {
+  display: block;
+}
+
+.fa-skip-halter {
+  position: sticky;
+  top: calc(var(--voll) - 3.6rem);
+  height: 0;
+  z-index: 3;
+}
+
+.fa-skip {
+  position: absolute;
+  right: 1rem;
+  top: 0;
+  min-height: 2.5rem;
+  padding: 0.4rem 1rem;
+  border: 0.0625rem solid #1e1b17;
+  border-radius: 1.25rem;
+  background: #fffaf0;
+  color: #1e1b17;
+  font: 600 0.85rem/1 var(--handy);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.fa-skip.da {
+  visibility: visible;
+}

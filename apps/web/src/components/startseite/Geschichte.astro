@@ -1,7 +1,59 @@
 ---
-// Gemeinsamer Inhalt der Startseite für beide Fassungen. Die Fassung steht im Prop, damit spätere
-// ids je Fassung verschieden sind (sonst doppelte ids im DOM). Hier noch leer.
+// Die Geschichte "Ein Tag im Leben von Julius Caesar" für eine Fassung. Die Fassung steht im Prop, damit
+// ids und Skripte je Fassung getrennt bleiben. Was die Geschichte tut, steht in scripts/geschichte/ablauf.js,
+// ihre Zahlen in lib/geschichte/ablauf.json.
+import Blase from "../geschichte/Blase.astro";
+import Text from "../geschichte/Text.astro";
+import ablauf from "../../lib/geschichte/ablauf.json";
+import "../../styles/geschichte/gemeinsam.css";
+import "../../styles/geschichte/handy.css";
+import "../../styles/geschichte/desktop.css";
+
 const { fassung } = Astro.props;
 ---
 
-<div class="geschichte" data-geschichte={fassung}></div>
+<section
+  class="fahrt"
+  data-geschichte={fassung}
+  aria-label="A day in the life of Julius Caesar"
+  data-i18n-attr="aria-label:tag.titelAria"
+  style={`--lang:${ablauf.lang}`}
+>
+  <ol class="lies">
+    <li><Text schluessel="tag.titelOben" /> Julius Caesar</li>
+    <li><Text schluessel="tag.ortZimmer" /> <Text schluessel="tag.satz1" /></li>
+    <li><Text schluessel="tag.assistent" />: <Text schluessel="tag.a1" /> Caesar: <Text schluessel="tag.a2" /> <Text schluessel="tag.assistent" />: <Text schluessel="tag.a3" /></li>
+    <li><Text schluessel="tag.taverne" /> <Text schluessel="tag.satz2" /></li>
+    <li>Hermes: <Text schluessel="tag.b1" /> <Text schluessel="tag.derKoch" />: <Text schluessel="tag.b2" /> <Text schluessel="tag.derKoch" />: <Text schluessel="tag.b3" /></li>
+    <li><Text schluessel="tag.satz3" /> <Text schluessel="tag.ortSenat" /></li>
+    <li>Caesar: <Text schluessel="tag.c1" /> <Text schluessel="tag.c2" /> <Text schluessel="tag.c3" /></li>
+    <li><Text schluessel="tag.satz4" /> <Text schluessel="tag.kleopatra" />: <Text schluessel="tag.c4" /> Hermes: <Text schluessel="tag.c5" /></li>
+    <li><Text schluessel="tag.ortGarten" /> <Text schluessel="tag.kleopatra" />: <Text schluessel="tag.d1" /> Caesar: <Text schluessel="tag.d2" /> <Text schluessel="tag.kleopatra" />: <Text schluessel="tag.d3" /> Caesar: <Text schluessel="tag.d4" /></li>
+    <li><Text schluessel="tag.schluss1" /> <Text schluessel="tag.schluss2" /> <Text schluessel="tag.schluss3" /> <Text schluessel="tag.schluss4" /></li>
+  </ol>
+  <div class="fa-skip-halter">
+    <button class="fa-skip" type="button" data-teil="skip" data-i18n="tag.skip" data-i18n-attr="aria-label:tag.skipAria" aria-label="Skip this section">Skip</button>
+  </div>
+  <div class="fa-stage" data-teil="buehne" aria-hidden="true">
+    <div class="fa-vorn" data-teil="vorn">
+      <div class="fa-titel" data-teil="titel">
+        <p><Text schluessel="tag.titelOben" /></p>
+        <h2>Julius Caesar</h2>
+      </div>
+      <p class="fa-uhr" data-teil="uhr"><b data-teil="uhrzeit">06:30</b><Text schluessel={ablauf.orte[0][1]} data-teil="ort" /></p>
+      <div class="fa-chat">
+        {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
+      </div>
+      <p class="fa-schluss" data-teil="schluss">
+        <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text schluessel="tag.schluss3" /><Text schluessel="tag.schluss4" />
+      </p>
+    </div>
+  </div>
+  <noscript>
+    <style is:inline>
+      .fahrt { height: auto; }
+      .fa-stage, .fa-skip-halter { display: none; }
+      .lies { position: static; width: auto; height: auto; margin: 0; padding: 2rem 1.5rem; overflow: visible; clip-path: none; white-space: normal; }
+    </style>
+  </noscript>
+</section>

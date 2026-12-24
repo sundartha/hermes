@@ -1,0 +1,26 @@
+/* Handy-Fassung der Geschichte: der Chat steht unten, Maße hängen an der Breite des Fensters. */
+[data-fassung="handy"] .fahrt {
+  --bw: 1vw;
+  --voll: 100lvh;
+}
+
+[data-fassung="handy"] .fa-titel {
+  top: calc(var(--voll) * 0.15);
+}
+
+[data-fassung="handy"] .fa-titel p {
+  font-size: calc(var(--bw) * 3.7);
+}
+
+[data-fassung="handy"] .fa-titel h2 {
+  font-size: min(calc(var(--bw) * 18.6), 4.5rem);
+}
+
+[data-fassung="handy"] .fa-chat {
+  bottom: 4.6rem;
+  width: min(30rem, calc(100% - 2rem));
+}
+
+[data-fassung="handy"] .fa-schluss {
+  font-size: min(calc(var(--bw) * 8), 2.6rem);
+}
