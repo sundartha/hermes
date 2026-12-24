@@ -38,7 +38,7 @@ test("DeepSeek: bricht der Aufrufer die Anfrage ab, kommt sein Abbruchgrund an u
     mitKurzerFrist(async () => {
       const provider = createLlmProvider();
       fehler = await withFetch(wartetBisAbbruch, () =>
-        fehlerVon(() => provider.completeStream({ ...ANFRAGE, signal: aufrufer.signal }, {})),
+        fehlerVon(() => provider.complete({ ...ANFRAGE, signal: aufrufer.signal })),
       );
     }),
   );
@@ -56,7 +56,7 @@ test("DeepSeek: ohne Antwort bricht die Anfrage an der Frist ab und die Frist er
           gesehen.push(init);
           return wartetBisAbbruch(url, init);
         },
-        () => fehlerVon(() => provider.completeStream(ANFRAGE, {})),
+        () => fehlerVon(() => provider.complete(ANFRAGE)),
       );
     }),
   );
@@ -82,7 +82,7 @@ async function deepseekMitAufrufer({ aufrufer, beiFetch }) {
           beiFetch?.();
           return wartetBisAbbruch(url, init);
         },
-        () => fehlerVon(() => provider.completeStream({ ...ANFRAGE, signal: aufrufer.signal }, {})),
+        () => fehlerVon(() => provider.complete({ ...ANFRAGE, signal: aufrufer.signal })),
       );
     }),
   );
