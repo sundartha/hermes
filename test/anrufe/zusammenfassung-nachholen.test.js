@@ -33,16 +33,16 @@ const MODELL_URTEIL = {
   facts: [],
 };
 
-const modell = { art: "ok", anfragen: [], gehalten: [], ereignisse: new EventEmitter() };
+const modell = { art: "ok", antwortFuer: new Map(), anfragen: [], gehalten: [], ereignisse: new EventEmitter() };
 
-function antworteOk(antwort) {
+function antworteOk(antwort, text = JSON.stringify(MODELL_URTEIL)) {
   antwort.setHeader("content-type", "application/json");
   antwort.end(JSON.stringify({
     id: "msg_8555_nachholen",
     type: "message",
     role: "assistant",
     model: "claude-haiku-4-5",
-    content: [{ type: "text", text: JSON.stringify(MODELL_URTEIL) }],
+    content: [{ type: "text", text }],
     stop_reason: "end_turn",
     stop_sequence: null,
     usage: { input_tokens: 20, output_tokens: 30 },
@@ -62,6 +62,8 @@ const modellServer = http.createServer((anfrage, antwort) => {
   anfrage.on("end", () => {
     modell.anfragen.push(koerper);
     modell.ereignisse.emit("aenderung");
+    const eigene = [...modell.antwortFuer].find(([name]) => koerper.includes(kennung(name)));
+    if (eigene) return eigene[1](antwort);
     if (modell.art === "fehler") return antworteFehler(antwort);
     if (modell.art === "haengt") return modell.gehalten.push(() => antworteOk(antwort));
     return antworteOk(antwort);
@@ -75,6 +77,7 @@ after(() => new Promise((zu) => {
 
 function gibGehalteneFrei() {
   modell.art = "ok";
+  modell.antwortFuer.clear();
   for (const loese of modell.gehalten.splice(0)) loese();
 }
 
@@ -342,6 +345,134 @@ test("#8555 K4.6: ein gescheiterter Anruf, dessen Abschluss nie lief, wird vom M
     assert.equal(stand.summary, null, "ein nicht abgeschlossener Anruf wird nicht zusammengefasst");
     assert.equal(modellAnfragenFuer("k46_failed"), 0);
   } finally {
+    await srv.stop();
+  }
+});
+
+const HOECHSTENS_MODELLAUFRUFE_JE_ANRUF = 3;
+const LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL = 6;
+const AUFGABEN_SQL = "SELECT text FROM action_item WHERE call_id = $1 ORDER BY text";
+const ZEILE_NACHTRAGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at)
+  VALUES ($1, $2, 'caller', 'Verspaetet nachgetragene Zeile 8555', $3)`;
+const BELEGUNG_VERFALLEN_SQL = "UPDATE call SET summary_attempt_at = $2 WHERE id = $1 AND summary_attempt_at IS NOT NULL";
+const NUR_LAUF_EINS_SIEHT_DEN_ZEUGEN_SQL = "UPDATE call SET ended_at = $2 WHERE id = $1";
+
+const antworteMitText = (text) => (antwort) => antworteOk(antwort, text);
+const antworteMitUrteil = (felder) => antworteMitText(JSON.stringify({ ...MODELL_URTEIL, ...felder }));
+
+const UNBRAUCHBARE_ANTWORTEN = [
+  { fall: "Text ohne JSON", name: "unlesbar_text", antwort: antworteMitText("Leider kann ich dieses Gespraech nicht zusammenfassen.") },
+  { fall: "abgeschnittenes JSON", name: "unlesbar_abgeschnitten", antwort: antworteMitText(JSON.stringify(MODELL_URTEIL).slice(0, 40)) },
+  { fall: "JSON mit leerer summary", name: "unlesbar_leer", antwort: antworteMitUrteil({ summary: "" }) },
+];
+
+async function meldungenZu(srv, name) {
+  const { notifications } = await srv.leseSpeicher();
+  return notifications.filter((eintrag) => eintrag.callId === callId(name));
+}
+
+for (const { fall, name, antwort } of UNBRAUCHBARE_ANTWORTEN) {
+  test(`#8555 K4.3: liefert das Modell bei einem ausgehenden ElevenLabs-Anruf ${fall}, gilt die Zusammenfassung als gescheitert: Transkript bleibt, keine leere Meldung, die Kurzfassung wird nicht gespeichert, der Lauf holt nach`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    modell.antwortFuer.set(name, antwort);
+    const srv = await starte({ anrufe: [laufenderElAnruf(name)], numbers: [EL_NUMMER] });
+    try {
+      await beende(srv, name);
+      await srv.warteBis(t, async () => modellAnfragenFuer(name) >= 1 && (srv.stdout.includes("[summary]") || (await transkriptGeschlossen(srv.sql, callId(name)))), [modell.ereignisse]);
+      await erwarteTranskriptBleibt(srv, name);
+      assert.equal((await ergebnisVon(srv, name)).result_pending, true, "eine unbrauchbare Modellantwort ist kein fertiges Ergebnis, auch nicht zusammen mit der Kurzfassung");
+      assert.deepEqual(await meldungenZu(srv, name), [], "ohne brauchbare Zusammenfassung gibt es keine Meldung, auch keine leere");
+
+      modell.antwortFuer.delete(name);
+      await endeVorMehrAlsZweiMinuten(srv, name);
+      await geschlossenNachLauf(t, srv, name);
+      await erwarteNachgeholt(srv, name);
+      assert.equal((await standVon(srv, name)).summary, ZUSAMMENFASSUNG, "die eigene Zusammenfassung ersetzt die Kurzfassung");
+      const meldungen = await meldungenZu(srv, name);
+      assert.equal(meldungen.length, 1, "genau eine Meldung für den Anruf");
+      assert.ok(String(meldungen[0].body).includes(ZUSAMMENFASSUNG), "die einzige Meldung trägt die nachgeholte Zusammenfassung");
+    } finally {
+      gibGehalteneFrei();
+      await srv.stop();
+    }
+  });
+}
+
+test(`#8555 Kosten: scheitert die Zusammenfassung jedes Mal, fragt Hermes das Modell für einen Anruf über ${LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL} Minutenläufe höchstens ${HOECHSTENS_MODELLAUFRUFE_JE_ANRUF}-mal; das Transkript bleibt bis zur 24-Stunden-Frist`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  modell.antwortFuer.set("immer_fehler", antworteFehler);
+  const srv = await starte({ anrufe: [laufenderAnruf("immer_fehler")] });
+  try {
+    await beende(srv, "immer_fehler");
+    await warteAufGescheiterteZusammenfassung(t, srv, "immer_fehler");
+    await endeVorMehrAlsZweiMinuten(srv, "immer_fehler");
+    for (let lauf = 0; lauf < LAEUFE_MIT_IMMER_SCHEITERNDEM_MODELL; lauf += 1) await einLaufIstDurch(t, srv);
+
+    assert.ok(
+      modellAnfragenFuer("immer_fehler") <= HOECHSTENS_MODELLAUFRUFE_JE_ANRUF,
+      `ein Fehler, der jedes Mal wieder auftritt, darf nicht jede Minute einen bezahlten Modellaufruf auslösen: ${modellAnfragenFuer("immer_fehler")} Aufrufe`,
+    );
+    await erwarteTranskriptBleibt(srv, "immer_fehler");
+    assert.deepEqual(await meldungenZu(srv, "immer_fehler"), []);
+  } finally {
+    gibGehalteneFrei();
+    await srv.stop();
+  }
+});
+
+const UNGUELTIGE_AUFGABEN = [
+  { fall: "ein Objekt statt einer Liste", name: "aufgaben_objekt", actionItems: { a: 1 }, erwartet: [] },
+  { fall: "eine Liste mit null", name: "aufgaben_null", actionItems: [null, AUFGABE], erwartet: [AUFGABE] },
+  { fall: "eine Liste mit leerem Text", name: "aufgaben_leer", actionItems: ["", AUFGABE], erwartet: [AUFGABE] },
+];
+
+for (const { fall, name, actionItems, erwartet } of UNGUELTIGE_AUFGABEN) {
+  test(`#8555 Kosten: liefert das Modell als Aufgaben ${fall}, wird die Zusammenfassung mit den gültigen Aufgaben gespeichert und nicht nachgeholt`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    modell.antwortFuer.set(name, antworteMitUrteil({ actionItems }));
+    const srv = await starte({ anrufe: [laufenderAnruf(name)] });
+    try {
+      await beende(srv, name);
+      await srv.warteBis(t, async () => modellAnfragenFuer(name) >= 1 && (srv.stdout.includes("[summary]") || (await transkriptGeschlossen(srv.sql, callId(name)))), [modell.ereignisse]);
+      const stand = await standVon(srv, name);
+      assert.equal(stand.zeilen, 0, "die Zusammenfassung ist gespeichert und das Transkript gelöscht");
+      assert.equal(stand.summary, ZUSAMMENFASSUNG);
+      assert.deepEqual((await srv.sql(AUFGABEN_SQL, [callId(name)])).rows.map((zeile) => zeile.text), erwartet, "nur Aufgaben mit Text landen im Posteingang");
+      assert.equal((await meldungenMit(srv, name, ZUSAMMENFASSUNG)).length, 1);
+
+      await endeVorMehrAlsZweiMinuten(srv, name);
+      await einLaufIstDurch(t, srv);
+      assert.equal(modellAnfragenFuer(name), 1, "eine gespeicherte Zusammenfassung wird nicht noch einmal bezahlt");
+    } finally {
+      gibGehalteneFrei();
+      await srv.stop();
+    }
+  });
+}
+
+test("#8555 K4.4: hängt ein Minutenlauf an einem Anruf, bis die Belegung des nächsten verfallen ist, und erledigt ein zweiter Lauf diesen, meldet der erste ihn nicht noch einmal und fragt das Modell nicht noch einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  modell.antwortFuer.set("dop_a", (antwort) => modell.gehalten.push(() => antworteOk(antwort)));
+  const srv = await starte();
+  try {
+    await beendetOhneAbschluss(srv, "dop_a");
+    await beendetOhneAbschluss(srv, "dop_b");
+    await beendetOhneAbschluss(srv, "dop_z", { status: "failed" });
+
+    starteMinutenlauf(srv);
+    await srv.warteBis(t, () => modellAnfragenFuer("dop_a") === 1, [modell.ereignisse]);
+    await srv.sql(BELEGUNG_VERFALLEN_SQL, [callId("dop_b"), vorMs(6 * MINUTE_MS)]);
+    await srv.sql(NUR_LAUF_EINS_SIEHT_DEN_ZEUGEN_SQL, [callId("dop_z"), vorMs(0)]);
+
+    await einLaufIstDurch(t, srv);
+    assert.ok(await transkriptGeschlossen(srv.sql, callId("dop_b")), "der zweite Lauf hat den freien Anruf erledigt");
+    assert.equal(modellAnfragenFuer("dop_a"), 1, "den Anruf, an dem der erste Lauf gerade arbeitet, fasst der zweite nicht an");
+    await srv.sql(ZEILE_NACHTRAGEN_SQL, [callId("dop_b"), BOOTSTRAP_TENANT_ID, vorMs(0)]);
+
+    gibGehalteneFrei();
+    await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, callId("dop_z")));
+    assert.equal(modellAnfragenFuer("dop_b"), 1, "für den vom zweiten Lauf erledigten Anruf gibt es genau einen Modellaufruf");
+    assert.equal((await meldungenMit(srv, "dop_b", ZUSAMMENFASSUNG)).length, 1, "die Benachrichtigung mit der Zusammenfassung erscheint genau einmal");
+    assert.equal((await meldungenMit(srv, "dop_a", ZUSAMMENFASSUNG)).length, 1);
+    assert.equal(modellAnfragenFuer("dop_a"), 1);
+  } finally {
+    gibGehalteneFrei();
     await srv.stop();
   }
 });
