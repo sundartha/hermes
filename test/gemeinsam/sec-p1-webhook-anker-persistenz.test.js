@@ -31,12 +31,11 @@ const newCall = (over = {}) => ({
   ...over,
 });
 
-test("SEC-P1-9: webhookAnchors round-trippt ueber Re-Hydrierung (Spalte + flush + rowToCall)", async () => {
+test("SEC-P1-9: webhookAnchors round-trippt ueber Re-Hydrierung (Spalte + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   await store.recordWebhookAnchors(created.id, ["t:aaaa", "e:bbbb"]);
   assert.deepEqual((await store.leseCall(created.id)).webhookAnchors, ["t:aaaa", "e:bbbb"]);
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.deepEqual(
@@ -55,7 +54,6 @@ test("SEC-P1-10: der Ringpuffer deckelt bei WEBHOOK_ANCHOR_HISTORY, aelteste fal
   assert.equal(kept.length, WEBHOOK_ANCHOR_HISTORY, "der Deckel haelt");
   assert.equal(kept[0], `t:${UEBERLAUF}`, "die aeltesten Anker sind herausgefallen");
   assert.equal(kept.at(-1), `t:${total - 1}`, "der juengste Anker steht am Ende");
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.deepEqual(

@@ -45,14 +45,13 @@ test("markBilled fuer unbekannten Call: changed=false, kein Throw", () => {
   assert.equal(res.call, null);
 });
 
-test("billedAt round-trippt durch flush/hydrate (pg): ueberlebt den Restart", async () => {
+test("billedAt round-trippt (pg): ueberlebt den Restart", async () => {
   const db = await neuePglite();
   const store = await reopen(db);
   const c = store.createCall(outboundCall());
   assert.equal((await store.leseCall(c.id)).billedAt, null, "frischer Call ist ungebucht");
 
-  store.markBilled(c.id);
-  await store.save();
+  await store.markBilled(c.id);
 
   const reopened = await reopen(db);
   const billedAt = (await reopened.leseCall(c.id)).billedAt;

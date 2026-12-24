@@ -7,7 +7,6 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { mountSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { crossOriginRequest } from "../../src/middleware.ts";
 import { TEXT_LIMITS } from "../../src/begriffe/anruf-pruefung.ts";
-import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
@@ -53,20 +52,11 @@ function makeBillingSpy() {
   };
 }
 
-function activateTenant(store) {
-  const rawState = store.load();
-  ops.registerTenant(rawState, TENANT, { firstName: "Kunde", lastName: "P3" });
-  const tenant = rawState.tenants.find((candidate) => candidate.id === TENANT);
-  tenant.status = "active";
-  tenant.idpSubject = SUB;
-}
-
 async function setup({ csrfEnforce = true } = {}) {
   const { store, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
 
-  activateTenant(store);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "p3@kunde.de" });
   await accounts.setStatus(TENANT, "active");
   await store.setTenantSubscription(TENANT, {

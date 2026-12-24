@@ -36,23 +36,10 @@ test("Instanz B liest den Termin von Instanz A ohne Neustart", async () => {
   assert.deepEqual(gelesen, [{ id: angelegt.id, title: "T-A", start: MORGEN, end: MORGEN_ENDE }]);
 });
 
-test("Instanz A loescht beim Speichern den Termin von Instanz B nicht", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  await b.addCalendarEvent(termin(EIGENTUEMER, "T-B", FRUEH));
-  await a.save();
-  await a.drainFlushes();
-  assert.deepEqual(
-    (await zeilen()).map((zeile) => zeile.title),
-    ["T-B"],
-  );
-});
-
-test("Instanz A ueberschreibt beim Speichern den Termin von Instanz B nicht", async () => {
+test("Instanz A ueberschreibt den Termin von Instanz B nicht", async () => {
   const { a, b, zeilen } = await zweiInstanzen();
   await a.addCalendarEvent(termin(EIGENTUEMER, "T-A", FRUEH));
   await b.addCalendarEvent(termin(EIGENTUEMER, "T-B", SPAET));
-  await b.save();
-  await b.drainFlushes();
   assert.deepEqual(
     (await zeilen()).map((zeile) => [zeile.title, zeile.starts_at, zeile.ends_at]),
     [

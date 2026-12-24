@@ -5,7 +5,6 @@ import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "p8-locked-web-secret-0123456789";
@@ -16,12 +15,6 @@ async function setup({ audit = () => {} } = {}) {
   const { store, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-
-  const s = store.load();
-  ops.registerTenant(s, TENANT_ID, { firstName: "P8", lastName: "Locked" });
-  const tenant = s.tenants.find((t) => t.id === TENANT_ID);
-  tenant.status = "active";
-  tenant.idpSubject = SUB;
 
   await accounts.upsertOnFirstLogin({ sub: SUB, email: `${SUB}@kunde.de` });
   await accounts.setStatus(TENANT_ID, "active");

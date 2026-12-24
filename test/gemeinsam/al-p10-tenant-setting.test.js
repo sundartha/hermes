@@ -33,7 +33,7 @@ test("AL-P10-15 selfServicePatch: allowResearch landet in rejected, nie in clean
   assert.ok(rejected.includes("allowResearch"));
 });
 
-test("AL-P10-16 pg: allowResearch ueberlebt Flush + Hydrierung (Reopen)", async () => {
+test("AL-P10-16 pg: allowResearch ueberlebt den Neustart (Reopen)", async () => {
   const { store, runner } = await makePgTestStore();
   assert.equal(
     (await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowResearch,
@@ -42,13 +42,12 @@ test("AL-P10-16 pg: allowResearch ueberlebt Flush + Hydrierung (Reopen)", async 
   );
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
   assert.ok(changed.includes("allowResearch"));
-  await store.save();
 
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
     (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.allowResearch,
     true,
-    "true ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
+    "true ueberlebt den Reopen (Spalte beim Schreiben und Lesen gemappt)",
   );
 });

@@ -12,7 +12,6 @@ import {
   SESSION_COOKIE_NAME,
 } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -58,9 +57,6 @@ async function setup({ card = true, configOverride = {} } = {}) {
   };
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-
-  const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "P5", idpSubject: SUB });
 
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "p5@kunde.de" });
   if (card) await store.setTenantStripe(TENANT, { customerId: "cus_p5", paymentMethodId: "pm_p5" });
