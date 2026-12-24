@@ -15,7 +15,7 @@ const anfrage: (
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown());
-const OFFENE_SITZUNGEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
+const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
   customer: z.string().nullish().catch(null),
@@ -203,6 +203,13 @@ async function stripeJson(
   return res.json();
 }
 
+async function leseSitzungen(op: string, customerId: string, status: "open" | "complete") {
+  const abfrage = `customer=${encodeURIComponent(customerId)}&status=${status}&limit=100`;
+  const json = await stripeJson(op, `${CHECKOUT_SESSIONS_PATH}?${abfrage}`);
+  if (json.has_more === true) throw new Error(`${op}: mehr als eine Seite Sitzungen`);
+  return SITZUNGEN_EINES_KUNDEN.parse(json.data);
+}
+
 function stripeSchreiben(op: string, pfad: string, felder: Record<string, string> = {}): Promise<StripeAntwort> {
   return stripeJson(op, pfad, { method: "POST", body: new URLSearchParams(felder), fristMs: STRIPE_SCHREIBEN_FRIST_MS });
 }
@@ -306,16 +313,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
-    const abfrage = `customer=${encodeURIComponent(customerId)}&status=open&limit=100`;
-    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}?${abfrage}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    await assertOkWithDetail(res, "listOpenCheckoutSessions");
-    const json: StripeAntwort = await res.json();
-    if (json.has_more === true) throw new Error("listOpenCheckoutSessions: mehr als eine Seite offener Sitzungen");
-    return OFFENE_SITZUNGEN.parse(json.data);
+    return leseSitzungen("listOpenCheckoutSessions", customerId, "open");
+  },
+
+  async listCompletedCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
+    return leseSitzungen("listCompletedCheckoutSessions", customerId, "complete");
   },
 
   async expireCheckoutSession(sessionId: string): Promise<void> {
