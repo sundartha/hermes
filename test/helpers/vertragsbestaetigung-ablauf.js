@@ -30,12 +30,14 @@ export const rechtstext = (datei) => JSON.parse(readFileSync(new URL(datei, RECH
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const STRIPE_BASIS = "https://api.stripe.test";
 const BREVO_BASIS = "https://api.brevo.com";
+export const VORFALL_ADRESSE = "https://vorfall.kundenmail.invalid/meldung";
 const ABO_LISTE = "/v1/subscriptions";
 const EREIGNIS_LISTE = "/v1/events";
 const RUECKKEHR_PFAD = "/api/self-service/billing/return";
 const SITZUNG_DAUER_S = 3600;
 const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
+const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NICHT_DA = 404;
 const HTTP_SERVERFEHLER = 500;
@@ -43,23 +45,25 @@ const BREVO_DOPPELSCHUTZ_MS = 15 * 60 * 1000;
 const ZEILEN_SQL =
   "SELECT id, anlass, abo_kennung, tenant_id, empfaenger, freigegeben_at, versendet_at, anbieter_kennung, text FROM kundenmail WHERE tenant_id = $1 ORDER BY id";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, makePgStoreMitSperre, warteBis, withStripeStub;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, makePgStoreMitSperre, warteBis, withStripeStub, sendBootstrapAlertSms;
 
 async function laden() {
   if (config) return;
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, makePgStoreMitSperre, warteBis }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, makePgStoreMitSperre, warteBis }, { sendBootstrapAlertSms }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../../src/app.js"),
     () => import("../../src/kundenkonto/web-auth.js"),
     () => import("../pg-helpers.js"),
+    () => import("../../src/anrufe/alert-sms.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeStarterPriceId: PREIS_JE_TARIF.starter,
     stripeBusinessPriceId: PREIS_JE_TARIF.business,
+    betterstackAlertUrl: VORFALL_ADRESSE,
   });
   Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });
   Object.assign(config.auth, { sessionSecret: WEB_SITZUNGS_GEHEIMNIS, workosManagementApiKey: "" });
@@ -122,7 +126,7 @@ function brevoAntwort(stand, koerper, aenderungen) {
 }
 
 function anbieterAttrappe(abos, aenderungen) {
-  const stand = { abos, mails: [], ereignisse: [], brevoAnfragen: [], brevoStoerungen: [], brevoAngenommen: new Map() };
+  const stand = { abos, mails: [], ereignisse: [], brevoAnfragen: [], brevoStoerungen: [], brevoAngenommen: new Map(), vorfaelle: [] };
   stand.brevoScheitert = (...arten) => {
     for (const art of arten) assert.ok(BREVO_STOERUNGEN[art], `Testaufbau: unbekannte Störung ${art}`);
     stand.brevoStoerungen.push(...arten);
@@ -131,6 +135,11 @@ function anbieterAttrappe(abos, aenderungen) {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
     if (ziel.origin === BREVO_BASIS) return brevoAntwort(stand, JSON.parse(optionen.body), aenderungen);
+    if (ziel.origin === new URL(VORFALL_ADRESSE).origin && methode === "POST") {
+      stand.vorfaelle.push({ adresse: ziel.href, koerper: JSON.parse(optionen.body) });
+      aenderungen.emit("aenderung", "vorfall");
+      return Response.json({}, { status: HTTP_OK });
+    }
     const liste = ziel.origin === STRIPE_BASIS && methode === "GET" ? stripeListe(stand, ziel) : null;
     return liste ? Response.json({ object: "list", data: liste, has_more: false }) : Response.json({}, { status: HTTP_NICHT_DA });
   };
@@ -213,8 +222,9 @@ async function hermesStarten(t, { store, runner }, { aenderungen, zeitplan, prov
   const app = express();
   installGlobalMiddleware({ app, config });
   const { zeitplaeneAnmelden } = await wireWebLogin({
-    sendeAlarm: async (alarm) => {
+    sendeAlarm: (alarm) => {
       alarme.push(alarm);
+      return sendBootstrapAlertSms(alarm);
     },
     app,
     config,
