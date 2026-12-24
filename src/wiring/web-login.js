@@ -27,7 +27,6 @@ import {
   runContractEndCleanupSweep,
   runKontoLoeschLauf,
   runStuendlicherAbgleich,
-  runCancellationMailSweep,
   mountWiderruf,
   kundenmailLauf,
   seitenSprache,
@@ -72,12 +71,6 @@ async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbw
 
 function scheduleContractEndCleanup(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "contract-end", logTag: "[contract-end]", intervalMs: CONTRACT_END_CLEANUP_INTERVAL_MS }, () => runContractEndCleanupSweep(deps));
-}
-
-const CANCELLATION_MAIL_SWEEP_INTERVAL_MS = 6 * MS_PER_HOUR;
-
-function scheduleCancellationMailSweep(zeitplan, deps) {
-  return scheduleSweep(zeitplan, { name: "cancellation-mail", logTag: "[cancellation-mail]", intervalMs: CANCELLATION_MAIL_SWEEP_INTERVAL_MS }, () => runCancellationMailSweep(deps));
 }
 
 const ABGLEICH_INTERVAL_MS = MS_PER_HOUR;
@@ -158,11 +151,13 @@ function makeApplyTenantIdentity(store) {
   };
 }
 
-function verdrahteKauf({ store, accounts, config }) {
+function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   const workos = umhuelleAnbieter("workos", makeWorkosManagement(config));
   const applyTenantIdentity = makeApplyTenantIdentity(store);
   const abrechnung = { kundenzustandAus, nacheinanderJeSchluessel, tarifZuPreis };
-  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity });
+  const alarm = ({ schluessel, meldezeile }) =>
+    sendeVorfall({ adresse: config.billing.betterstackAlertUrl, anlass: "kauf-konto", schluessel, status: "alert", meldezeile });
+  const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity, alarm });
   return { workos, applyTenantIdentity, mandantFuerStripeKunde };
 }
 
@@ -181,7 +176,6 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
     nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: nummern?.sipRegistrar,
   });
-  await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
   await scheduleKontoLoeschen(zeitplan, { store, billing: stripeBilling, config, workos, auditStore });
   await scheduleNummernAbgleich(zeitplan, {
@@ -192,6 +186,18 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
     eigeneVerbindung: () => globaleConfig.telephony.telnyxConnectionId,
     loeschenFreigegeben: () => globaleConfig.provisioning.nummernOhneKontoLoeschen,
   }, nummern);
+}
+
+function mountPortalState({ app, webAuthMw, portalStore }) {
+  app.get("/api/portal/state", webAuthMw, async (req, res) => {
+    try {
+      const calls = await portalStore.listCalls(req.tenant.tenantId);
+      res.json({ tenantId: req.tenant.tenantId, calls });
+    } catch (e) {
+      console.error("[portal] state", e.message);
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
+    }
+  });
 }
 
 export async function wireWebLogin({
@@ -206,6 +212,7 @@ export async function wireWebLogin({
   appPath,
   messaging,
   sendeAlarm,
+  sendeVorfall,
   anrufAbschluss,
   nummern,
 }) {
@@ -216,7 +223,7 @@ export async function wireWebLogin({
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
-  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config });
+  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config, sendeVorfall });
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -241,15 +248,7 @@ export async function wireWebLogin({
     }),
   );
 
-  app.get("/api/portal/state", webAuthMw, async (req, res) => {
-    try {
-      const calls = await portalStore.listCalls(req.tenant.tenantId);
-      res.json({ tenantId: req.tenant.tenantId, calls });
-    } catch (e) {
-      console.error("[portal] state", e.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
-    }
-  });
+  mountPortalState({ app, webAuthMw, portalStore });
 
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 

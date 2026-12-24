@@ -5,10 +5,6 @@ export type { AboAuftrag, AboSchreiber } from "./abo-auftrag.ts";
 export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
-export {
-  buildCancellationMailText,
-  runCancellationMailSweep,
-} from "./cancellation-mail.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
 export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";

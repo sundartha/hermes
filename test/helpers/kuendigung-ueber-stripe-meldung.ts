@@ -14,9 +14,15 @@ export interface Mail {
   text: string;
 }
 
+export interface Schreibzugriff {
+  pfad: string;
+  koerper: string;
+}
+
 export interface Anbieter {
   abos: StripeAbo[];
   mails: Mail[];
+  stripeSchreibzugriffe: Schreibzugriff[];
   brevoErreichbar: boolean;
 }
 
@@ -27,13 +33,22 @@ export interface StripeEreignis {
   data: { object: StripeAbo };
 }
 
+export interface HttpAntwort {
+  status: number;
+  body: string;
+}
+
 export interface HermesUmgebung extends PgTest {
   anbieter: Anbieter;
+  cookie: string;
+  basis: string;
   sende: (ereignis: StripeEreignis) => Promise<{ status: number }>;
   setzeAbos: (liste: StripeAbo[]) => void;
   brevoFaelltAus: () => void;
   brevoIstZurueck: () => void;
-  nachversand: () => Promise<void>;
+  post: (pfad: string, body: unknown) => Promise<HttpAntwort>;
+  kundenmailVersuch: () => Promise<void>;
+  kundenmailLauf: () => Promise<void>;
 }
 
 export interface HermesAufbau {

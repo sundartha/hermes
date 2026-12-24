@@ -177,13 +177,14 @@ async function storeMitGemergtemZweitSub() {
   await accounts.upsertOnFirstLogin({ sub: SUB_1, email: SHARED_EMAIL });
   await accounts.upsertOnFirstLogin({ sub: SUB_2, email: SHARED_EMAIL });
   await store.init();
-  return store;
+  return { store, runner };
 }
 
-async function frischGeladen(store) {
-  await store.drainFlushes();
-  await store.init();
-  return bestandVon(store);
+async function frischGeladen(store, runner) {
+  await store.schreibvorgaengeAbwarten();
+  const zweite = makePgStore(runner);
+  await zweite.init();
+  return bestandVon(zweite);
 }
 
 async function bestandVon(store) {
@@ -191,7 +192,7 @@ async function bestandVon(store) {
 }
 
 test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_already_merged, kein Tenant, keine Nummer, kein Nummernkauf", async () => {
-  const store = await storeMitGemergtemZweitSub();
+  const { store, runner } = await storeMitGemergtemZweitSub();
   const nummernVorher = (await store.alleNummern()).length;
   const onboarding = await onboardingStarten({ store });
   try {
@@ -200,7 +201,7 @@ test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_alrea
     assert.equal(await store.ensureTenant(TENANT_2), false, "kein Zweit-Tenant angelegt");
     assert.equal((await store.alleNummern()).length, nummernVorher, "keine Nummer angefragt");
     assert.deepEqual(onboarding.provisioning.aufrufe.queueProvisioning, [], "kein Nummernkauf angestossen");
-    const geladen = await frischGeladen(store);
+    const geladen = await frischGeladen(store, runner);
     assert.equal(geladen.tenants.some((t) => t.id === TENANT_2), false, "kein Zweit-Tenant nach Neuladen");
     assert.equal(geladen.numbers.length, nummernVorher, "keine Nummer nach Neuladen");
   } finally {
@@ -209,7 +210,7 @@ test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_alrea
 });
 
 test("tenant-prolif-b: abgewiesener gemergter Zweit-sub wird als onboard_denied mit Grund sub_already_merged protokolliert", async () => {
-  const store = await storeMitGemergtemZweitSub();
+  const { store } = await storeMitGemergtemZweitSub();
   const onboarding = await onboardingStarten({ store });
   try {
     await onboarding.senden("/api/onboard", { idpSubject: SUB_2 });
@@ -222,7 +223,7 @@ test("tenant-prolif-b: abgewiesener gemergter Zweit-sub wird als onboard_denied 
 });
 
 test("tenant-prolif-b: Nummer-Anfrage ueber der Tenant-Grenze -> 409, Protokoll mit Grund, keine Nummer und kein Nummernkauf", async () => {
-  const { store } = await makePgTestStore();
+  const { store, runner } = await makePgTestStore();
   const onboarding = await onboardingStarten({
     store,
     konfiguration: onboardKonfiguration({ maxNumbersPerTenant: 0 }),
@@ -235,7 +236,7 @@ test("tenant-prolif-b: Nummer-Anfrage ueber der Tenant-Grenze -> 409, Protokoll 
     }, "error ist der Grund der Ablehnung");
     assert.deepEqual(onboarding.protokoll, [["onboard_denied", "tenant=t_grenze grund=tenant_cap"]]);
     assert.deepEqual(onboarding.provisioning.aufrufe.queueProvisioning, [], "kein Nummernkauf angestossen");
-    const { numbers } = await frischGeladen(store);
+    const { numbers } = await frischGeladen(store, runner);
     assert.equal(numbers.some(({ tenantId }) => tenantId === "t_grenze"), false, "keine Nummer nach Neuladen");
   } finally {
     await onboarding.close();
@@ -289,7 +290,7 @@ function bestandAus(zustand) {
 }
 
 test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit-sub -> 409 mit der Kennung sub_already_merged, Tenants, Nummern und Nummernkauf bleiben unberuehrt", async () => {
-  const store = await storeMitGemergtemZweitSub();
+  const { store, runner } = await storeMitGemergtemZweitSub();
   const bestandVorher = bestandAus(await bestandVon(store));
   const onboarding = await onboardingStarten({ store });
   try {
@@ -302,7 +303,7 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
     assert.equal(antwort.status, HTTP_CONFLICT);
     assert.deepEqual(antwort.body, { error: SUB_GEMERGT_KENNUNG }, "Kennung statt Satz");
     assert.deepEqual(
-      bestandAus(await frischGeladen(store)),
+      bestandAus(await frischGeladen(store, runner)),
       bestandVorher,
       "Tenants und Nummern unveraendert",
     );
@@ -408,7 +409,7 @@ test("Fehlertabelle POST /api/onboard: je Fall Status wie heute und eine Kennung
 });
 
 test("Fehlertabelle POST /api/onboard: gemergter Zweit-sub gibt 409 mit der Kennung sub_already_merged", async () => {
-  const store = await storeMitGemergtemZweitSub();
+  const { store } = await storeMitGemergtemZweitSub();
   const app = await onboardTabellenApp({ store });
   try {
     const antwort = await app.senden("/api/onboard", { idpSubject: SUB_2 });

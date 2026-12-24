@@ -73,7 +73,6 @@ const ANNAHME_UND_RUECKFRAGEN_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2,
 
 async function aufZeileGespeichert(call) {
   await store.persistCall(call.id);
-  await store.drainFlushes();
   await db.query(ANNAHME_UND_RUECKFRAGEN_AUF_ZEILE_SQL, [call.id, call.answeredAt, JSON.stringify(call.consults)]);
   return call;
 }

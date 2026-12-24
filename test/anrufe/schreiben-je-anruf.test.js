@@ -374,6 +374,42 @@ async function vergebeneGespraechskennung(t, lage) {
   }
 }
 
+const PRIVATE_NUMMER = "+4915112349999";
+const PRIVATE_NUMMER_SPEICHERN = /SELECT country FROM tenant WHERE id = \$1 FOR UPDATE/;
+
+const NEBENHER_HAENGEND = [
+  {
+    name: "eine Transkriptzeile desselben Anrufs",
+    starte: ({ store }, callId) => ({ halt: halteAn(TRANSKRIPT_ANHAENGEN, { betrifft: callId }), vorgang: store.addTranscript(callId, "caller", "hängt") }),
+  },
+  {
+    name: "die private Nummer des Kunden",
+    starte: ({ store }) => ({ halt: halteAn(PRIVATE_NUMMER_SPEICHERN, { betrifft: MANDANT }), vorgang: store.setPrivateNumber(MANDANT, PRIVATE_NUMMER) }),
+  },
+];
+
+async function freiesGespraechTrotzHaengendemSchreiben(t, lage) {
+  for (const weg of NEBENHER_HAENGEND) {
+    await t.test(`Hängt beim Anrufstart-Abgleich ${weg.name}, bekommt der Anruf sein freies Gespräch sofort`, FALL_GRENZE, async () => {
+      const callId = await gespeicherterAnruf(lage);
+      const conversationId = `conv_frei_${callId}`;
+      await lage.store.anrufstartMarker.setze({ callId, tenantId: MANDANT, jetztIso: ZEITPUNKT });
+      const { halt, vorgang } = weg.starte(lage, callId);
+      await bisAngehalten(halt, vorgang);
+      const abgleich = abgleichMitAnbieter(lage, conversationId);
+      const ergebnis = abgleich.starte(callId);
+      try {
+        const ausgangDesAbgleichs = await ohneZuWarten(ergebnis, `Der Abgleich wartet auf ${weg.name}, die mit fremden Gesprächen nichts zu tun hat`);
+        assert.notEqual(ausgangDesAbgleichs, ANRUFSTART_AUSGANG.OFFEN);
+        assert.deepEqual(abgleich.gebunden, [conversationId], "das Gespräch gehört keinem anderen Anruf und wird diesem zugeordnet");
+      } finally {
+        halt.weiter();
+        await Promise.allSettled([vorgang, ergebnis]);
+      }
+    });
+  }
+}
+
 async function gespraechskennungHaengtUeberDieFrist(t, lage) {
   for (const weg of KENNUNG_SPEICHERN) {
     await t.test(`Hängt das Speichern einer Gesprächskennung ${weg.name} über die Lesefrist, gilt sie als vergeben, statt den anderen Anruf aufzuhalten`, FALL_GRENZE, async () => {
@@ -450,6 +486,7 @@ test("Schreiben je Anruf", ZEITGRENZE, async (t) => {
   await fehlerTrifftNurDenAusloeser(t, lage);
   await vieleAnrufeZugleich(t, lage);
   await vergebeneGespraechskennung(t, lage);
+  await freiesGespraechTrotzHaengendemSchreiben(t, lage);
   await wartenVerschiebtKeinenZeitpunkt(t, lage);
   await gespraechskennungHaengtUeberDieFrist(t, lage);
 });
