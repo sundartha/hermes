@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/boot-guard.ts";
-import { ttsQuotaCoverageBannerLine } from "../../src/boot.js";
-import { recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const CFG = { ttsCharacterQuota: 1000, ttsCharacterQuotaWarnPercent: 75, ttsQuotaCycleAnchorDay: 3 };
-const NOW_ISO = "2026-08-15T10:00:00.000Z";
+const ENTFALLENE_EINSTELLUNGEN = Object.freeze({
+  TTS_CHARACTER_QUOTA: "0",
+  TTS_CHARACTER_QUOTA_WARN_PERCENT: "unsinn",
+  TTS_QUOTA_CYCLE_ANCHOR_DAY: "99",
+});
 
 test("KV-P7-1: ELEVENLABS_PLAY_TTS_ENABLED=true -> genau ein Befund PLAY_TTS_UNPRICED mit Handlung", () => {
   const findings = latentCostPathFindings({
@@ -30,30 +30,24 @@ test("KV-P7-2 (Gegenbeispiel): ELEVENLABS_PLAY_TTS_ENABLED=false, Budget-Engine 
   assert.deepEqual(findings, []);
 });
 
-test("KV-P7-10 (Regression): recordTtsCharacters bucht unveraendert global UND auf den Kostentraeger", () => {
-  const ansicht = { platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 };
-  const result = recordTtsCharacters(ansicht, 238, CFG, NOW_ISO);
-  assert.equal(result.changed, true);
-  assert.equal(platformTtsUsageView(ansicht, CFG, NOW_ISO).characters, 238);
-  assert.equal(ansicht.kostenstelleZeichen, 238, "Aufteilung ist verhaltensgleich zum Bestand");
-});
-
-test("KV-P7-14: ttsQuotaCoverageBannerLine nennt die Quote und den UNTERGRENZE-Vorbehalt", () => {
-  const line = ttsQuotaCoverageBannerLine({ ttsCharacterQuota: 39981 });
-  assert.match(line, /39981/);
-  assert.match(line, /UNTERGRENZE/);
-});
-
-test("KV-P7-15: Standardkonfiguration (alle Flags aus) -> kein neuer Befund, /healthz 200, Kontingent-Zeile im Banner", async () => {
+test("KV-P7-15: Standardkonfiguration (alle Flags aus) -> kein neuer Befund, /healthz 200", async () => {
   const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
     assert.doesNotMatch(srv.stdout, /die von diesem Pfad selbst synthetisierten Zeichen/);
-    assert.match(
-      srv.stdout,
-      /ElevenLabs-Kontingent: TTS_CHARACTER_QUOTA=\d+ Zeichen\/Zyklus \| Relay-Verbrauch: nachtraeglich ueber den Ist-Abgleich gezaehlt \(UNTERGRENZE - nur belegte Anrufe\)/,
-    );
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("Stehen die entfallenen Einstellungen der Zeichengrenze noch mit unsinnigen Werten in der Umgebung, startet Hermes normal und erwaehnt sie nicht", async () => {
+  const srv = await starteHermesAufPglite({ env: ENTFALLENE_EINSTELLUNGEN });
+  try {
+    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
+    assert.equal(res.status, 200);
+    const erwaehnt = Object.keys(ENTFALLENE_EINSTELLUNGEN).filter((name) => srv.stdout.includes(name));
+    assert.deepEqual(erwaehnt, [], "das Log nennt Einstellungen, die Hermes nicht mehr beachtet");
   } finally {
     await srv.stop();
   }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { findPlan } from "../begriffe/plans.ts";
 import { datumFormat } from "./cancellation-mail.ts";
-import { absatz, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 const ENDE_DATEN = z.object({ beendetAm: z.coerce.date() });
@@ -50,6 +50,72 @@ export function aboEnde({ sprache, planSlug, daten }: OffeneKundenmail): Mailtex
         ],
       },
       absatz(worte.schluss),
+    ],
+  });
+}
+
+const TARIF_DATEN = z.object({ alterTarif: z.string() });
+
+const TARIF_WORTE = {
+  de: {
+    betreff: (name: string) => `Du hast jetzt Hermes ${name}`,
+    vorschau: "Dein Tarif ist gewechselt.",
+    titel: (name: string) => `Du hast jetzt\u00a0${name}.`,
+    schild: ["ALEXANDER DER GROSSE", "War mit Starter auch nicht lange zufrieden."],
+    anrede: "Hallo,",
+    einleitung: "dein Tarif ist gewechselt.",
+    bisher: "Bisher",
+    jetzt: "Jetzt",
+    preis: (preis: string) => ["Preis", `${preis} im Monat`] as const,
+    enthalten: (minuten: number) => ["Enthalten", `${String(minuten)} Gesprächsminuten im Monat`] as const,
+    schluss: "Alles andere in deinem Vertrag bleibt gleich. Die Rechnung kommt getrennt.",
+    knopf: "Zum Kundenbereich",
+  },
+  en: {
+    betreff: (name: string) => `You're now on Hermes ${name}`,
+    vorschau: "Your plan has changed.",
+    titel: (name: string) => `You're on\u00a0${name} now.`,
+    schild: ["ALEXANDER THE GREAT", "Wasn't happy with Starter for long either."],
+    anrede: "Hello,",
+    einleitung: "your plan has changed.",
+    bisher: "Previous",
+    jetzt: "Now",
+    preis: (preis: string) => ["Price", `${preis} per month`] as const,
+    enthalten: (minuten: number) => ["Included", `${String(minuten)} call minutes per month`] as const,
+    schluss: "Everything else in your contract stays the same. The invoice comes separately.",
+    knopf: "Go to your account",
+  },
+} as const;
+
+const PRO = "business";
+
+export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Mailtext {
+  const { alterTarif } = TARIF_DATEN.parse(daten);
+  const neu = planSlug ? findPlan(planSlug) : null;
+  if (!neu) throw new Error(`Tarif ${String(planSlug)} unbekannt`);
+  const alt = findPlan(alterTarif);
+  const worte = TARIF_WORTE[sprache];
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff(neu.name),
+    vorschau: worte.vorschau,
+    titel: worte.titel(neu.name),
+    bueste: "alexander",
+    ...(neu.slug === PRO ? { schild: worte.schild } : {}),
+    inhalt: [
+      { art: "absatz", text: worte.anrede },
+      { art: "absatz", text: worte.einleitung },
+      {
+        art: "daten",
+        zeilen: [
+          [worte.bisher, alt ? `Hermes ${alt.name}` : "Hermes"],
+          [worte.jetzt, `Hermes ${neu.name}`],
+          worte.preis(betrag(neu.amountCents, sprache)),
+          worte.enthalten(neu.includedMinutes),
+        ],
+      },
+      { art: "absatz", text: worte.schluss },
+      { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
     ],
   });
 }

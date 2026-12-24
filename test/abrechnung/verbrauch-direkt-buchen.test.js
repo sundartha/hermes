@@ -5,7 +5,6 @@ import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { bisDatenbankRuhig, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { config } from "../../src/config.ts";
 import { MICRO_CENTS_PER_CENT, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { jetztDatum } from "../../src/utils/zeitquelle.ts";
@@ -49,7 +48,7 @@ const ZEILEN_SQL = `SELECT tenant_id, input_tokens::int AS input_tokens, output_
   cost_eur::text AS cost_eur, cost_micro_cents_rem::int AS cost_micro_cents_rem,
   spend_month_key, spend_month_cost_cents::int AS spend_month_cost_cents
   FROM usage WHERE tenant_id = $1`;
-const TTS_ZEILE_SQL = "SELECT characters::int AS characters, kostenstelle_zeichen::int AS kostenstelle FROM platform_tts_usage";
+const TTS_ZEILE_SQL = "SELECT kostenstelle_zeichen::int AS kostenstelle FROM platform_tts_usage";
 
 function protokollierenderLaeufer(runner, { stoerung = null } = {}) {
   const protokoll = [];
@@ -244,18 +243,13 @@ test("Haengt das Speichern, sind KI-Turn, Suchgebuehr und Lesen des Verbrauchs t
   assert.equal(sichtA.inputTokens, 5_000, "A liest frisch aus der Datenbank, auch die Buchung von B");
 });
 
-test("Haengt das Speichern, zaehlen Plattform-Zeichen der Sprachausgabe trotzdem, und die Kostenstelle zaehlt dieselbe Zahl", GRENZE, async (t) => {
-  const vorher = { ...config.billing };
-  t.after(() => Object.assign(config.billing, vorher));
-  config.billing.ttsCharacterQuota = 1_000;
-  config.billing.ttsCharacterQuotaWarnPercent = 75;
-  config.billing.ttsQuotaCycleAnchorDay = 1;
+test("Haengt das Speichern, zaehlt die Kostenstelle die Zeichen der Sprachausgabe trotzdem", GRENZE, async (t) => {
   const { db, a } = await zweiInstanzen();
   await speichernHaengt(t, a);
 
-  await vorDerFreigabe(t, a.store.recordTtsCharacters(238, jetztDatum().toISOString()), "recordTtsCharacters");
+  await vorDerFreigabe(t, a.store.recordTtsCharacters(238), "recordTtsCharacters");
 
-  assert.deepEqual((await db.query(TTS_ZEILE_SQL)).rows, [{ characters: 238, kostenstelle: 238 }]);
+  assert.deepEqual((await db.query(TTS_ZEILE_SQL)).rows, [{ kostenstelle: 238 }]);
 });
 
 async function anzeigeServer(t, store) {
@@ -503,29 +497,4 @@ test("Ein KI-Turn mit negativen Eingabe-Tokens wird verworfen: Kosten und Tokens
     meldungen.some((meldung) => meldung.includes("grund=usage_korrupt")),
     `Protokoll nennt den verworfenen Turn, war: ${JSON.stringify(meldungen)}`,
   );
-});
-
-test("Beim Herunterfahren wartet drainFlushes, bis die Plattform-Zeichen der Sprachausgabe in der Datenbank stehen", GRENZE, async (t) => {
-  const vorher = { ...config.billing };
-  t.after(() => Object.assign(config.billing, vorher));
-  config.billing.ttsCharacterQuota = 1_000;
-  config.billing.ttsCharacterQuotaWarnPercent = 75;
-  config.billing.ttsQuotaCycleAnchorDay = 1;
-  const { db, a } = await zweiInstanzen();
-
-  const halt = a.halteNaechsteVerbindung();
-  const gezaehlt = a.store.recordTtsCharacters(238, jetztDatum().toISOString());
-  await halt.erreichtVersprechen;
-
-  let abgearbeitet = false;
-  const geleert = a.store.drainFlushes().then(() => {
-    abgearbeitet = true;
-  });
-  for (let runde = 0; runde < 10; runde += 1) await new Promise((weiter) => setImmediate(weiter));
-  assert.equal(abgearbeitet, false, "drainFlushes kehrt nicht zurueck, solange die Zeichen noch nicht geschrieben sind");
-
-  halt.freigeben();
-  await geleert;
-  assert.deepEqual((await db.query(TTS_ZEILE_SQL)).rows, [{ characters: 238, kostenstelle: 238 }]);
-  await gezaehlt;
 });
