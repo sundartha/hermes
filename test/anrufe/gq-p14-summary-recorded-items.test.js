@@ -54,6 +54,9 @@ const calls = [
   seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
   seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
   seedCall({ id: "call_gqp14_format", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_byte_de", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_byte_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
+  seedCall({ id: "call_gqp14_byte_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
 ];
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
@@ -121,7 +124,7 @@ for (const lang of ["de", "en", "fr"]) {
   });
 }
 
-test("GQ-P14-4: die Zusammenfassung traegt den Nachbereitungs-Hinweis, nicht die Gespraechs-Guardrail", async () => {
+test("GQ-P14-4: die Zusammenfassung traegt den Nachbereitungs-Hinweis", async () => {
   const call = await store.leseCall("call_gqp14_split");
   await store.addActionItem(call.id, FIRST, "todo");
 
@@ -131,10 +134,6 @@ test("GQ-P14-4: die Zusammenfassung traegt den Nachbereitungs-Hinweis, nicht die
     userContent().includes(rec().summaryGuardrail),
     "summaryGuardrail fehlt im Zusammenfassungs-Prompt",
   );
-  assert.ok(
-    !userContent().includes(rec().guardrail),
-    "Gespraechs-Guardrail darf NICHT im Zusammenfassungs-Prompt stehen",
-  );
 });
 
 test("GQ-P14-5: jede Sprache traegt einen eigenen Nachbereitungs-Hinweis", () => {
@@ -142,11 +141,6 @@ test("GQ-P14-5: jede Sprache traegt einen eigenen Nachbereitungs-Hinweis", () =>
     const r = LOCALES[language].prompt.recorded;
     assert.equal(typeof r.summaryGuardrail, "string", `${language}: summaryGuardrail fehlt`);
     assert.ok(r.summaryGuardrail.length > 0, `${language}: summaryGuardrail ist leer`);
-    assert.notEqual(
-      r.summaryGuardrail,
-      r.guardrail,
-      `${language}: summaryGuardrail darf nicht mit guardrail identisch sein`,
-    );
     assert.match(r.summaryGuardrail, /actionItems/, `${language}: JSON-Key actionItems fehlt`);
   }
 });
@@ -221,3 +215,94 @@ test("6028-3: das Datum wird in der Zeitzone des Mandanten berechnet", async () 
     await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });
   }
 });
+
+const ZUSAMMENFASSUNGS_EINGABE = {
+  de: {
+    ohne: [
+      "Richtung: outbound",
+      "Auftrag: Inspektionstermin fuer das Fahrzeug vereinbaren",
+      "Anrufdatum: 2026-03-10 (Europe/Berlin)",
+      "",
+      "TRANSKRIPT:",
+      "AGENT: Welches Fahrzeugmodell ist es denn?",
+      "ANRUFER: Das muessten Sie mir sagen.",
+    ].join("\n"),
+    mit: [
+      "Richtung: outbound",
+      "Auftrag: Inspektionstermin fuer das Fahrzeug vereinbaren",
+      "Anrufdatum: 2026-03-10 (Europe/Berlin)",
+      "",
+      "TRANSKRIPT:",
+      "AGENT: Welches Fahrzeugmodell ist es denn?",
+      "ANRUFER: Das muessten Sie mir sagen.",
+      "",
+      "SCHON NOTIERT (in diesem Gespräch, geht automatisch an deinen Auftraggeber):",
+      "- Fahrzeugmodell an die Werkstatt mitteilen.",
+      "- Werkstatt erneut kontaktieren, um den Inspektionstermin zu vereinbaren.",
+      "Diese Einträge sind bereits gespeichert und erreichen deinen Auftraggeber. Nimm sie NICHT erneut in actionItems auf, auch nicht anders formuliert, zusammengefasst oder ergänzt. In actionItems gehört NUR ein WIRKLICH neuer Sachverhalt, der oben nicht steht; gibt es keinen, bleibt die Liste leer.",
+    ].join("\n"),
+  },
+  en: {
+    ohne: [
+      "Direction: outbound",
+      "Task: Inspektionstermin fuer das Fahrzeug vereinbaren",
+      "Call date: 2026-03-10 (Europe/Berlin)",
+      "",
+      "TRANSCRIPT:",
+      "AGENT: Welches Fahrzeugmodell ist es denn?",
+      "CALLER: Das muessten Sie mir sagen.",
+    ].join("\n"),
+    mit: [
+      "Direction: outbound",
+      "Task: Inspektionstermin fuer das Fahrzeug vereinbaren",
+      "Call date: 2026-03-10 (Europe/Berlin)",
+      "",
+      "TRANSCRIPT:",
+      "AGENT: Welches Fahrzeugmodell ist es denn?",
+      "CALLER: Das muessten Sie mir sagen.",
+      "",
+      "ALREADY RECORDED (in this call, goes to your principal automatically):",
+      "- Fahrzeugmodell an die Werkstatt mitteilen.",
+      "- Werkstatt erneut kontaktieren, um den Inspektionstermin zu vereinbaren.",
+      "These entries are already recorded and reach your principal. Do NOT put them into actionItems again, not even reworded, condensed or expanded. Only a GENUINELY new matter that is not listed above belongs in actionItems; if there is none, leave the list empty.",
+    ].join("\n"),
+  },
+  fr: {
+    ohne: [
+      "Sens : outbound",
+      "Mission : Inspektionstermin fuer das Fahrzeug vereinbaren",
+      "Date de l'appel : 2026-03-10 (Europe/Berlin)",
+      "",
+      "TRANSCRIPTION :",
+      "ASSISTANT: Welches Fahrzeugmodell ist es denn?",
+      "APPELANT: Das muessten Sie mir sagen.",
+    ].join("\n"),
+    mit: [
+      "Sens : outbound",
+      "Mission : Inspektionstermin fuer das Fahrzeug vereinbaren",
+      "Date de l'appel : 2026-03-10 (Europe/Berlin)",
+      "",
+      "TRANSCRIPTION :",
+      "ASSISTANT: Welches Fahrzeugmodell ist es denn?",
+      "APPELANT: Das muessten Sie mir sagen.",
+      "",
+      "DÉJÀ CONSIGNÉ (dans cet appel, transmis automatiquement à ton donneur d'ordre) :",
+      "- Fahrzeugmodell an die Werkstatt mitteilen.",
+      "- Werkstatt erneut kontaktieren, um den Inspektionstermin zu vereinbaren.",
+      "Ces entrées sont déjà consignées et parviennent à ton donneur d'ordre. Ne les reprends PAS dans actionItems, même reformulées, résumées ou complétées. Seule une demande VRAIMENT nouvelle qui ne figure pas ci-dessus a sa place dans actionItems ; s'il n'y en a aucune, laisse la liste vide.",
+    ].join("\n"),
+  },
+};
+
+for (const [lang, erwartet] of Object.entries(ZUSAMMENFASSUNGS_EINGABE)) {
+  test(`GQ-P14-8 ${lang}: der Text an das Sprachmodell ist byte-gleich, ohne und mit notierten Nachrichten`, async () => {
+    const ohne = await eingabeFuer(await store.leseCall(`call_gqp14_${lang}`), "2026-03-10T08:30:00Z", undefined);
+    assert.equal(ohne, erwartet.ohne);
+
+    const call = await store.leseCall(`call_gqp14_byte_${lang}`);
+    await store.addActionItem(call.id, FIRST, "todo");
+    await store.addActionItem(call.id, REPHRASED, "todo");
+    await claude.summarizeCall({ ...call, startedAt: "2026-03-10T08:30:00Z" });
+    assert.equal(userContent(), erwartet.mit);
+  });
+}
