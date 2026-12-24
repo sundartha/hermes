@@ -3,7 +3,6 @@ import { seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { starteHermesAufPgliteMitBudgets } from "../anrufe/hilfe-7257-budget-saat.js";
 
 export const HTTP_OK = 200;
 export const HTTP_BAD_REQUEST = 400;
@@ -57,7 +56,7 @@ const nummer = (name, e164) => ({
 const ERSTE_EIGENE_ENDZIFFERN = 10;
 const eigeneNummerMitGleicherVorwahl = (e164, platz) => `${e164.slice(0, -2)}${ERSTE_EIGENE_ENDZIFFERN + platz}`;
 
-export function aufbau(zeilen, { calls = [], budgets = [], profile = {} } = {}) {
+export function aufbau(zeilen, { calls = [], profile = {} } = {}) {
   const tenants = [{ id: BOOTSTRAP_TENANT_ID, status: "active" }];
   const numbers = [];
   const profiles = {};
@@ -66,14 +65,12 @@ export function aufbau(zeilen, { calls = [], budgets = [], profile = {} } = {}) 
     if (nr) numbers.push(nummer(name, eigeneNummerMitGleicherVorwahl(nr, platz)));
     profiles[`t-${name}`] = { maxCallsPerHour: null, ...profile[name] };
   }
-  const seed = seedState({ tenants, numbers, profiles, calls });
-  return { ...seed, tenantBudgets: budgets };
+  return seedState({ tenants, numbers, profiles, calls });
 }
 
 export async function mitServer({ env = {}, seed }, lauf) {
   const mandanten = vorspannMandantenUmgebung(seed.tenants.map((eintrag) => eintrag.id));
-  const starte = seed.tenantBudgets.length > 0 ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
-  const srv = await starte({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
+  const srv = await starteHermesAufPglite({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
   try {
     return await lauf(srv);
   } finally {
@@ -94,12 +91,6 @@ export async function rufe(srv, name, koerper = {}) {
 }
 
 export const anrufeVon = async (srv, name) => (await srv.leseSpeicher()).calls.filter((call) => call.tenantId === `t-${name}`);
-
-const RESERVE_DES_ANRUFS_SQL = "SELECT cents::int AS cents FROM budget_reservierung WHERE call_id = $1";
-export async function reserveVon(srv, anruf) {
-  const { rows } = await srv.sql(RESERVE_DES_ANRUFS_SQL, [anruf.id]);
-  return rows[0]?.cents;
-}
 
 export function abgelehnt(antwort, [status, grund], text) {
   assert.equal(antwort.status, status, JSON.stringify(antwort.body));

@@ -15,12 +15,11 @@ import {
   mitServer,
   rufe,
   anrufeVon,
-  reserveVon,
 } from "../helpers/ausgehende-sperren.js";
 
 const ELEVENLABS_ANRUFE_JE_SERVER = 4;
 
-test("3395-R4: Tarif und Reserve - kein Anruf legt eine Budget-Reserve an, gleich welches Ziel und welche Absendernummer", async () => {
+test("3395-R4: Tarif - ein Kunde mit Restminuten ruft an, gleich welches Ziel und welche Absendernummer", async () => {
   const faelle = [
     { name: "inland", nr: "+4930111222333", to: ZIEL, tenant: kontingentSaat() },
     { name: "ausland", nr: "+4930111222333", to: AT_ZIEL, tenant: kontingentSaat() },
@@ -31,16 +30,12 @@ test("3395-R4: Tarif und Reserve - kein Anruf legt eine Budget-Reserve an, gleic
   ];
   for (let von = 0; von < faelle.length; von += ELEVENLABS_ANRUFE_JE_SERVER) {
     const gruppe = faelle.slice(von, von + ELEVENLABS_ANRUFE_JE_SERVER);
-    const budgets = gruppe.map(({ name }) => ({ tenantId: `t-${name}`, budgetCents: 100, hardCapCents: 100 }));
-    await mitServer({ seed: aufbau(gruppe, { budgets }), env: { ...TARIFE, DEFAULT_TENANT_BUDGET_CENTS: "100" } }, async (srv) => {
+    await mitServer({ seed: aufbau(gruppe), env: TARIFE }, async (srv) => {
       for (const { name, to } of gruppe) {
         const antwort = await rufe(srv, name, { to });
         assert.equal(antwort.status, HTTP_OK, `${name}: ${JSON.stringify(antwort.body)}`);
       }
-      for (const { name } of gruppe) {
-        const [anruf] = await anrufeVon(srv, name);
-        assert.equal(await reserveVon(srv, anruf), undefined, `${name}: der Anrufstart legt keine Reserve in budget_reservierung an`);
-      }
+      for (const { name } of gruppe) assert.equal((await anrufeVon(srv, name)).length, 1, `${name}: genau ein Anruf entsteht`);
     });
   }
 });

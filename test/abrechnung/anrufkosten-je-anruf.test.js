@@ -187,7 +187,6 @@ const zeile = (tenantId, { el, geprueft, minuten, telnyx }) => ({
 
 const KUNDENSTAND = [
   ["SELECT row_to_json(u)::text AS z FROM usage u WHERE tenant_id = $1", "usage"],
-  ["SELECT row_to_json(b)::text AS z FROM tenant_budget b WHERE tenant_id = $1", "tenant_budget"],
   ["SELECT count(*)::int::text AS z FROM usage_event WHERE tenant_id = $1", "usage_event"],
   ["SELECT id || ':' || coalesce(estimated_cost_cents::text, '-') || ':' || coalesce(actual_cost_micro_cents::text, '-') AS z FROM call WHERE tenant_id = $1 ORDER BY id", "call"],
 ];
