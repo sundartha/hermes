@@ -1,6 +1,16 @@
-const RETRYABLE_STATUS = new Set<unknown>([408, 409, 429]);
-const SERVER_ERROR_MIN = 500;
-const TRANSIENT_CODES = new Set<unknown>([
+import {
+  HTTP_CONFLICT,
+  HTTP_REQUEST_TIMEOUT,
+  HTTP_SERVER_ERROR,
+  HTTP_TOO_MANY_REQUESTS,
+} from "../utils/http.ts";
+
+const RETRYABLE_STATUS: readonly number[] = Object.freeze([
+  HTTP_REQUEST_TIMEOUT,
+  HTTP_CONFLICT,
+  HTTP_TOO_MANY_REQUESTS,
+]);
+const TRANSIENT_CODES: readonly unknown[] = Object.freeze([
   "ERR_STREAM_PREMATURE_CLOSE",
   "UND_ERR_SOCKET",
   "ECONNRESET",
@@ -20,9 +30,9 @@ export function makeTransientClassifier(isProviderConnectionError: (err: unknown
     if (!err) return false;
     if (isProviderConnectionError(err)) return true;
     const status: unknown = lies(err, "status");
-    if (typeof status === "number") return RETRYABLE_STATUS.has(status) || status >= SERVER_ERROR_MIN;
+    if (typeof status === "number") return RETRYABLE_STATUS.includes(status) || status >= HTTP_SERVER_ERROR;
     const code: unknown = lies(err, "code");
-    if (code && TRANSIENT_CODES.has(code)) return true;
+    if (code && TRANSIENT_CODES.includes(code)) return true;
     if (lies(err, "message") === PREMATURE_CLOSE_MESSAGE) return true;
     const cause: unknown = lies(err, "cause");
     if (cause && cause !== err) return isTransient(cause);
