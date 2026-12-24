@@ -1,27 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerTenant, makeDefaultState } from "../../src/store/state-ops.js";
 import { speicherBereiche } from "../../src/store.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
-import { kundenkontextAusZustand } from "./kundenkontext-aus-zustand.js";
-
-test("registerTenant komponiert ownerName aus firstName + mehrteiligem lastName", () => {
-  const s = makeDefaultState();
-  const t = registerTenant(s, "t_a", {
-    firstName: "Antonio",
-    lastName: "Fotiadis dos Santos Francisco",
-  });
-  assert.equal(t.firstName, "Antonio");
-  assert.equal(t.ownerName, "Antonio Fotiadis dos Santos Francisco");
-});
-
-test("Anrede-Vorname kommt aus dem beim Anlegen gesetzten Inhabernamen (eine Quelle)", async () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_max", { firstName: "Max", lastName: "Mustermann" });
-  const ctx = await kundenkontextAusZustand(s, "t_max");
-  assert.equal(ctx.ownerName, "Max Mustermann");
-  assert.equal(ctx.firstName, "Max");
-});
 
 async function speicherMitKunde(tenantId, identitaet) {
   const { store, db } = await makePgTestStore();

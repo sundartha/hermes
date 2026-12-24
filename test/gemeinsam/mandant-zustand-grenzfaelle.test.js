@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
+import { KYC_LEVEL, KYC_OUTBOUND_MIN, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MIT_NAMEN = "t_mit_namen";
@@ -57,6 +57,40 @@ test("kycReached und tenantActiveSubscriber: Stufe, Status und fehlender Mandant
   assert.equal(await store.tenantActiveSubscriber(MIT_NAMEN, KYC_LEVEL.CARD), false);
   assert.equal(await store.tenantActiveSubscriber(UNBEKANNT, KYC_LEVEL.CARD), false);
   assert.equal(await store.tenantInactive(UNBEKANNT), true, "ein Mandant, den die Datenbank nicht kennt, ist nicht aktiv");
+});
+
+for (const [stufe, reicht] of [
+  [KYC_LEVEL.NONE, false],
+  [KYC_LEVEL.OTP, false],
+  [KYC_LEVEL.CARD, true],
+  [KYC_LEVEL.ID_VERIFIED, true],
+]) {
+  test(`KYC-Stufe ${stufe} ${reicht ? "reicht" : "reicht nicht"} fuer ausgehende Anrufe eines aktiven Kunden`, async () => {
+    const store = await speicherMitMandanten();
+    await store.setKycLevel(OHNE_NAMEN, stufe);
+    assert.equal(await store.kycReached(OHNE_NAMEN, KYC_OUTBOUND_MIN), reicht);
+    assert.equal(await store.tenantActiveSubscriber(OHNE_NAMEN, KYC_OUTBOUND_MIN), reicht);
+  });
+}
+
+test("setKycLevel: die zuletzt gesetzte Stufe gilt, unbekannte Stufe und unbekannter Mandant werfen", async () => {
+  const store = await speicherMitMandanten();
+  await store.setKycLevel(OHNE_NAMEN, KYC_LEVEL.OTP);
+  await store.setKycLevel(OHNE_NAMEN, KYC_LEVEL.CARD);
+  await assert.rejects(store.setKycLevel(OHNE_NAMEN, "platinum"), /unbekannte KYC-Stufe/);
+  assert.equal(await store.kycReached(OHNE_NAMEN, KYC_LEVEL.CARD), true, "die abgelehnte Stufe aendert nichts");
+  await assert.rejects(store.setKycLevel(UNBEKANNT, KYC_LEVEL.CARD), /Mandant nicht in der Datenbank/);
+});
+
+test("Ein gesperrter oder geschlossener Kunde ist nicht aktiv und trotz ausreichender KYC-Stufe kein Abonnent", async () => {
+  const { store } = await makePgTestStore();
+  for (const status of [TENANT_STATUS.SUSPENDED, TENANT_STATUS.CLOSED]) {
+    await legeMandantAn(store, `t_${status}`, { status, kycLevel: KYC_LEVEL.CARD });
+    assert.equal(await store.tenantInactive(`t_${status}`), true, status);
+    assert.equal(await store.tenantActiveSubscriber(`t_${status}`, KYC_OUTBOUND_MIN), false, status);
+  }
+  await legeMandantAn(store, "t_aktiv");
+  assert.equal(await store.tenantInactive("t_aktiv"), false);
 });
 
 test("numberRecordByE164: aktive Nummer wird gefunden, unbekannte und leere nicht", async () => {

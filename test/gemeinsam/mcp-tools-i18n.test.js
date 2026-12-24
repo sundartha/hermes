@@ -5,7 +5,6 @@ import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HTTP_OK = 200;
@@ -115,7 +114,14 @@ const MCP_TENANT_DE = { id: "t_mcp_de", sub: "sub-mcp-de", country: "DE", e164: 
 const MCP_TENANT_EN = { id: "t_mcp_en", sub: "sub-mcp-en", country: "US", e164: "+12025550201" };
 
 function twoLanguageTenantSeed() {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
+  const state = {
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      { id: MCP_TENANT_DE.id, status: "active", idpSubject: MCP_TENANT_DE.sub, country: MCP_TENANT_DE.country },
+      { id: MCP_TENANT_EN.id, status: "active", idpSubject: MCP_TENANT_EN.sub, country: MCP_TENANT_EN.country },
+    ],
+    numbers: [],
+  };
   state.numbers.push({
     id: "num_owner_mcp16",
     e164: "+4915199999998",
@@ -125,7 +131,6 @@ function twoLanguageTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [MCP_TENANT_DE, MCP_TENANT_EN]) {
-    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

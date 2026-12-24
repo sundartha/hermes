@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { postTelnyxIncoming, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -11,10 +10,17 @@ const HIGH = 100;
 const TENANT_ID = "t_e2e04";
 const AT = "2026-01-01T00:00:00Z";
 
+const bestandMitWebLoginKunde = () => ({
+  tenants: [
+    { id: BOOTSTRAP_TENANT_ID, status: "active" },
+    { id: TENANT_ID, status: "active", firstName: "Web", ownerName: "Web Login" },
+  ],
+  numbers: [],
+  provisioningJobs: [],
+});
 
 test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-04, Teil 1)", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
+  const s = bestandMitWebLoginKunde();
   const r = requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
     tenantCountry: null,
@@ -28,7 +34,7 @@ test("Web-Login-Tenant ohne Geo bekommt eine US-DID ohne Nummernsprache (ex E2E-
 });
 
 test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", async () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
+  const s = bestandMitWebLoginKunde();
   s.numbers.push({
     id: "num_owner",
     e164: "+4915199999998",
@@ -37,7 +43,6 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
     status: "active",
     providerNumberId: null,
   });
-  registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
   const r = requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
     tenantCountry: null,
@@ -63,8 +68,7 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
 });
 
 test("Zusammenfassung fuer den US-DID-Tenant enthaelt kein 'Anruf' (ex E2E-04)", async () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, TENANT_ID, { firstName: "Web", lastName: "Login" });
+  const s = bestandMitWebLoginKunde();
   requestNumberForPaidTenant(s, {
     tenantId: TENANT_ID,
     tenantCountry: null,
