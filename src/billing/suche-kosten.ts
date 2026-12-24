@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { FX_MICRO_PER_UNIT } from "../konfiguration/preise.ts";
 import { anrufkosten } from "../store.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
+
+const MIKRO_USD_JE_USD = 1_000_000;
 
 interface Erfassung {
   tenantId: string;
@@ -13,7 +14,7 @@ interface Erfassung {
 
 export function sucheKostenMikroUsd(kostenUsd: unknown): number | null {
   if (typeof kostenUsd !== "number" || !Number.isFinite(kostenUsd) || kostenUsd < 0) return null;
-  return Math.round(kostenUsd * FX_MICRO_PER_UNIT);
+  return Math.round(kostenUsd * MIKRO_USD_JE_USD);
 }
 
 export async function sucheKostenErfassen({ tenantId, callId, kostenUsd }: Erfassung): Promise<void> {

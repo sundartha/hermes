@@ -167,6 +167,7 @@ async function applyFirstRun(db, entries) {
   await db.query("BEGIN");
   try {
     await db.query("SELECT set_config('lock_timeout', $1, true)", [TAKEOVER_LOCK_TIMEOUT]);
+    await sichtenVorWiederholungEntfernen(db);
     for (const entry of entries) await execInPlatformScope(db, entry);
     for (const entry of entries) await recordMigration(db, entry);
     await db.query("COMMIT");
