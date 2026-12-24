@@ -142,7 +142,7 @@ test("Start mit Eingang: keine Warnzeile, URL nicht im Log", { timeout: ZEITGREN
 test("Produktiv ohne Eingang: Meldung nennt 'ist leer' und alle Anlaesse, nicht 'keine https-Adresse'", () => {
   const { ausgabe } = pruefe({ betterstackAlertUrl: "" });
   assert.match(ausgabe, /BETTERSTACK_ALERT_URL ist leer/);
-  assert.match(ausgabe, /Ausfall, Ausgabenwarnung, Kostenabgleich, TTS-Kontingent, Stripe, Start/);
+  assert.match(ausgabe, /Ausfall, Ausgabenwarnung, Kostenabgleich, Stripe, Start/);
   assert.doesNotMatch(ausgabe, /keine https-Adresse/);
 });
 

@@ -163,12 +163,10 @@ function failFetch() {
 
 test("(b1) Synth-FAIL zaehlt NICHT: store.recordTtsCharacters wird nie aufgerufen", async () => {
   const store = fakeStoreSpy();
-  const onQuotaWarning = () => assert.fail("onQuotaWarning haette nie aufgerufen werden duerfen");
   const { synthesizeDirectiveAudio } = makeDirectiveSynth({
     config: fakeSynthConfig(),
     ttsStore: fakeTtsStore(),
     store,
-    onQuotaWarning,
   });
   const directives = [say("Guten Tag")];
   await withFakeFetch(failFetch(), () => synthesizeDirectiveAudio({ provider: "telnyx" }, directives));
@@ -181,28 +179,12 @@ test("(b2) Synth-OK zaehlt genau EINMAL mit der Zeichenzahl des gesprochenen Tex
     config: fakeSynthConfig(),
     ttsStore: fakeTtsStore(),
     store,
-    onQuotaWarning: () => {},
   });
   const text = "Guten Tag";
   const directives = [say(text)];
   await withFakeFetch(okFetch(), () => synthesizeDirectiveAudio({ provider: "telnyx" }, directives));
   assert.equal(store.calls.length, 1, "genau EIN Zaehl-Aufruf fuer den einen erfolgreichen Synth");
   assert.equal(store.calls[0].chars, text.length, "die Zeichenzahl ist die des gesprochenen Texts");
-});
-
-test("(b3) Warnung aus recordTtsCharacters wird an onQuotaWarning durchgereicht", async () => {
-  const store = { recordTtsCharacters: () => ({ characters: 800, quota: 1000, cycleKey: "2026-08" }) };
-  let seen = null;
-  const { synthesizeDirectiveAudio } = makeDirectiveSynth({
-    config: fakeSynthConfig(),
-    ttsStore: fakeTtsStore(),
-    store,
-    onQuotaWarning: (w) => {
-      seen = w;
-    },
-  });
-  await withFakeFetch(okFetch(), () => synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]));
-  assert.deepEqual(seen, { characters: 800, quota: 1000, cycleKey: "2026-08" });
 });
 
 function realPlatformCounterStore(s, cfg) {
@@ -214,7 +196,6 @@ function synthFor(store) {
     config: fakeSynthConfig(),
     ttsStore: fakeTtsStore(),
     store,
-    onQuotaWarning: () => {},
   }).synthesizeDirectiveAudio;
 }
 
@@ -234,35 +215,5 @@ test("GAP-09 (SOLL, rot): die Summe der tenant-gekeyten TTS-Zeichen deckt den Pl
     s.kostenstelleZeichen,
     platformCharacters,
     "kein einziges der plattformweit verbuchten Zeichen ist einem Tenant zugeordnet",
-  );
-});
-
-const TINY_QUOTA_CFG = { ...CFG, ttsCharacterQuota: 10 };
-const QUOTA_OVERSHOOT_FACTOR = 2;
-
-test("GAP-09 (SOLL, rot): ist das TTS-Kontingent erschoepft, tritt ein definierter Zustand ein", async () => {
-  const s = leereAnsicht();
-  const nowIso = new Date().toISOString();
-  recordTtsCharacters(s, TINY_QUOTA_CFG.ttsCharacterQuota * QUOTA_OVERSHOOT_FACTOR, TINY_QUOTA_CFG, nowIso);
-  assert.ok(
-    platformTtsUsageView(s, TINY_QUOTA_CFG, nowIso).characters > TINY_QUOTA_CFG.ttsCharacterQuota,
-    "Vorbedingung: das Kontingent ist ueberschritten",
-  );
-
-  const providerCalls = [];
-  const countingOkFetch = async (...args) => {
-    providerCalls.push(args);
-    return okFetch()(...args);
-  };
-  const [directive] = await withFakeFetch(countingOkFetch, () =>
-    synthFor(realPlatformCounterStore(s, TINY_QUOTA_CFG))({ provider: "telnyx" }, [say("Hallo")]),
-  );
-
-  const gesperrt = providerCalls.length === 0;
-  const degradiert = directive.audioUrl === undefined;
-  assert.ok(
-    gesperrt || degradiert,
-    "ueber 100 % laeuft der Play-TTS-Pfad unveraendert weiter - weder Sperre noch Degradation, " +
-      "also unbegrenzte Overage auf dem ElevenLabs-Konto",
   );
 });

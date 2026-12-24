@@ -16,7 +16,6 @@ const SECRET_KEY = "sk_test_secret_should_never_leak";
 const SHORT_FIRST_CHUNK_TIMEOUT_MS = 10;
 const PUBLIC_URL = "https://agent.test";
 const TOKEN = "tok-synth";
-const GENUG_KONTINGENT = Object.freeze({ characters: 0, quota: 1_000_000 });
 
 function baseOpts(overrides = {}) {
   return {
@@ -48,8 +47,7 @@ function synth(overrides = {}, ttsStore = { put: () => TOKEN }) {
   return makeDirectiveSynth({
     config: withConfigNamespaces({ publicUrl: PUBLIC_URL, elevenLabsPlayTts: baseOpts(overrides) }),
     ttsStore,
-    store: { platformTtsUsageView: () => GENUG_KONTINGENT, recordTtsCharacters: () => null },
-    onQuotaWarning: () => {},
+    store: { recordTtsCharacters: () => null },
   });
 }
 
