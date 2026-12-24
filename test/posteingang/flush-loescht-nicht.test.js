@@ -42,7 +42,7 @@ test("Ein von der Aufbewahrung geloeschter erledigter Aktionspunkt kommt beim Sp
     [BOOTSTRAP_TENANT_ID, call.id, alt],
   );
   const b = await zweiteInstanz(db);
-  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
+  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
   assert.deepEqual(await punkte(db), []);
   await b.save();
   assert.deepEqual(await punkte(db), []);

@@ -48,7 +48,6 @@ import { priceIdForPlan } from "./billing/subscribe.ts";
 import { audit } from "./util.ts";
 import { turnBudgetOverrun } from "./begriffe/turn-budget.ts";
 import { evidenceRetentionEnabled } from "./begriffe/call-result.ts";
-import { diagnosticRetentionEnabled } from "./anrufe/diagnostic-retention.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
@@ -72,7 +71,6 @@ async function runRetention(store, config) {
   console.log(
     `[retention] geloescht: ${removed.calls} Calls, ${removed.notifications} Notifications, ` +
       `${removed.actionItems} Action Items (aelter als ${config.privacy.retentionDays} Tage), ` +
-      `${removed.diagnosticTranscripts} Diagnose-Transkripte (aelter als ${config.privacy.diagnosticRetentionDays} Tage), ` +
       `${removed.resultEvidence} Ergebnis-Zitate (aelter als ${config.privacy.evidenceRetentionDays} Tage)`,
   );
 }
@@ -362,18 +360,6 @@ function evidenceProbeLine(privacy) {
   );
 }
 
-function diagnosticRetentionProbeLine(privacy) {
-  const days = privacy.diagnosticRetentionDays;
-  const keeping = diagnosticRetentionEnabled(privacy);
-  return probeLine(
-    "Diagnose-Transkripte",
-    envState("DIAGNOSTIC_RETENTION_DAYS", days, keeping),
-    keeping
-      ? `Rohtranskript ueberlebt die Summary bei Anrufen an die eigene Nummer, Loeschung nach ${days} Tagen`
-      : "0 = kein Rohtranskript ueberlebt",
-  );
-}
-
 export function capabilityProbeLines({ tenancy, research, privacy }) {
   return [
     precallBriefingProbeLine(tenancy),
@@ -381,7 +367,6 @@ export function capabilityProbeLines({ tenancy, research, privacy }) {
     lookupProbeLine(research),
     consultProbeLine(tenancy),
     evidenceProbeLine(privacy),
-    diagnosticRetentionProbeLine(privacy),
   ];
 }
 

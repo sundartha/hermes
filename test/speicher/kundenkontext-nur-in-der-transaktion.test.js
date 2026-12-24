@@ -165,7 +165,7 @@ test("kundenkontext: nach dem Lesen offener Sprachminuten hängt kein Kundenkont
 
 test("kundenkontext: nach der Aufbewahrung hängt kein Kundenkontext an der Verbindung", async () => {
   const w = await welt();
-  const { ergebnis, sichtbar } = await danach(w, () => w.store.pruneOldData(ZEHN_JAHRE, ZEHN_JAHRE, ZEHN_JAHRE));
+  const { ergebnis, sichtbar } = await danach(w, () => w.store.pruneOldData(ZEHN_JAHRE, ZEHN_JAHRE));
   assert.equal(ergebnis.calls, 0);
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
 });

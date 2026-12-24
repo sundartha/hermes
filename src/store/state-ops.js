@@ -124,7 +124,6 @@ export function neuerAnruf(
     tenantId,
     provider,
     reserveCents,
-    diagnostic,
     calleeIsOwner,
     callerIsOwner, instanz, id,
   },
@@ -170,7 +169,6 @@ export function neuerAnruf(
     costTruingAttempts: 0,
     callControlId: null,
     assistantId: null,
-    diagnostic: diagnostic === true,
     ...ownerMarkierungen({ calleeIsOwner, callerIsOwner }),
     reserveCents: reserveCents || 0,
     reserveReleased: false,
@@ -838,16 +836,6 @@ function pruneExpiredRecords(s, days) {
   return removed;
 }
 
-export function purgeExpiredDiagnosticTranscripts(state, days) {
-  const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
-  let purged = 0;
-  for (const call of state.calls) {
-    if (call.diagnostic !== true || !call.endedAt || call.endedAt >= cutoff) continue;
-    if (purgeTranscript(state, call.id)) purged++;
-  }
-  return purged;
-}
-
 export function purgeExpiredResultEvidence(state, days) {
   const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
   let purged = 0;
@@ -861,9 +849,8 @@ export function purgeExpiredResultEvidence(state, days) {
   return purged;
 }
 
-export function pruneOldData(state, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
+export function pruneOldData(state, { retentionDays, evidenceRetentionDays }) {
   const removed = pruneExpiredRecords(state, retentionDays);
-  removed.diagnosticTranscripts = purgeExpiredDiagnosticTranscripts(state, diagnosticRetentionDays);
   removed.resultEvidence = purgeExpiredResultEvidence(state, evidenceRetentionDays);
   return removed;
 }

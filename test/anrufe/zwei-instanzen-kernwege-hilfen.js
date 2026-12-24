@@ -79,7 +79,6 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
     RETENTION_DAYS: "30",
-    DIAGNOSTIC_RETENTION_DAYS: "7",
   };
   const gestartet = [];
   const starte = async () => {

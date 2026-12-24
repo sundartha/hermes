@@ -63,7 +63,6 @@ test("Fahrzeug Routen: makeCallRoutes mit der Vorspann-Attrappe waehlt nur ueber
         assistantContextEnabled: false,
         paymentEnabled: false,
         multiTenant: false,
-        diagnosticRetentionDays: 0,
         ownerSelfCallEnabled: false,
         ownerSelfCallTenantIds: [],
         elevenLabsOutbound: { enabled: true, ueberTelnyx: true, vorspann: true },

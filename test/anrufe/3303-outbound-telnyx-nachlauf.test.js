@@ -52,7 +52,7 @@ test("3303-K3: Nachlauf-Politik ausgehend = Inbound-EL (Carrier-Ende, kein Anker
 });
 
 const ausgehend = (id, extra = {}) =>
-  seedCall({ id, provider: "telnyx", twilioSid: `v3:${id}`, maxDurationS: MAX_DAUER_S, costProfile: OUTBOUND_EL, diagnostic: true, ...extra });
+  seedCall({ id, provider: "telnyx", twilioSid: `v3:${id}`, maxDurationS: MAX_DAUER_S, costProfile: OUTBOUND_EL, ...extra });
 const abgehoben = (id, extra = {}) => {
   const answeredAt = isoVor(FRISCH_S);
   return ausgehend(id, { answeredAt, startedAt: answeredAt, ...extra });
@@ -73,7 +73,7 @@ async function mitServer({ calls, pollMs = POLL_TAKT_MS }, run) {
   const telnyx = await startTelnyxProvisioningMock();
   const telnyxEnv = { TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-3303", TELNYX_ACCOUNT_SID: "acct_3303" };
   const srv = await starteHermesAufPglite({
-    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(pollMs), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), DIAGNOSTIC_RETENTION_DAYS: "7", ...telnyxEnv },
+    env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(pollMs), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), ...telnyxEnv },
     seed: seedState({ settings: { allowSummaries: false }, calls }),
   });
   try {

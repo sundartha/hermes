@@ -14,7 +14,6 @@ const EINTRAGS_REGELN = ["no-restricted-globals", "no-restricted-imports", "no-r
 const NACH_ANRUFE = [
   "src/call-duration.ts",
   "src/callee-is-owner.ts",
-  "src/diagnostic-retention.ts",
   ...["inbound-bridges", "inbound-fristen", "inbound-rueckfall", "inbound-uebergabe-gescheitert", "outbound-weg", "vorspann-ablauf-typen", "vorspann-ablauf", "vorspann-bruecke", "vorspann-fristen", "vorspann-ohne-zustand"].map((name) => `src/elevenlabs/${name}.ts`),
   ...[
     "alert-sms",
@@ -83,7 +82,7 @@ const UMZUEGE = [
   ...ZUM_SPRACHAGENTEN.map((name) => [`src/${name}`, `src/elevenlabs/${name}`]),
   ["src/llm.js", "src/elevenlabs/llm/client.js"],
 ];
-const GEPLANTE_UMZUEGE = 84;
+const GEPLANTE_UMZUEGE = 83;
 
 function eingeschaltet(einstellung) {
   const stufe = Array.isArray(einstellung) ? einstellung[0] : einstellung;
@@ -122,7 +121,7 @@ async function verloreneRegeln(alt, neu) {
   return verloren;
 }
 
-test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 84 geplanten Umzüge, jeden alten Pfad einmal", () => {
+test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 83 geplanten Umzüge, jeden alten Pfad einmal", () => {
   assert.equal(UMZUEGE.length, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([alt]) => alt)).size, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([, neu]) => neu)).size, GEPLANTE_UMZUEGE);

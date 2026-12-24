@@ -250,12 +250,6 @@ export function placeCallRequestSchema(): z.ZodRawShape {
           "error. The chosen language also sets the language of the mandatory AI disclosure; " +
           "if it has no disclosure text of its own, the disclosure is spoken in English.",
       ),
-    diagnostic: z
-      .boolean()
-      .optional()
-      .describe(
-        "Leave this unset in normal use. The server keeps the raw transcript of a call to the user's OWN verified number for a limited period on its own, so the conversation can be analysed afterwards - you do NOT have to ask for it. Set it to false ONLY when the user explicitly does not want that diagnostic retention; false leaves the conversation transcript in place, visible to the user in their own customer area for the retention period (30 days by default). For any other destination the field has no effect.",
-      ),
   };
 }
 
