@@ -141,10 +141,13 @@ const GEHALTENE_SPERREN_SQL = "SELECT FROM pg_locks WHERE locktype = 'advisory' 
 const SITZUNG_SQL = `SELECT name, current_setting(name) AS wert FROM pg_settings WHERE source = 'session'
   UNION ALL SELECT name, current_setting(name, true) FROM unnest(ARRAY['app.current_tenant', 'role']) AS name`;
 
+export const SITZUNG_BELEGT = "SITZUNG_BELEGT";
+const belegt = (meldung) => Object.assign(new Error(meldung), { code: SITZUNG_BELEGT });
+
 async function sitzungMerken(verbindung, funktion) {
-  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw new Error(`${funktion} geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
+  if (verbindung.getTransactionStatus() !== OHNE_TRANSAKTION) throw belegt(`${funktion} geht nicht: In der Testdatenbank ist eine Transaktion offen, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
   const { rowCount } = await verbindung.query(GEHALTENE_SPERREN_SQL);
-  if (rowCount > 0) throw new Error(`${funktion} geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
+  if (rowCount > 0) throw belegt(`${funktion} geht nicht: Die Sitzung hält eine Advisory-Sperre, und zum Kopieren muss die Testhilfe die Verbindung trennen.`);
   const { rows } = await verbindung.query(SITZUNG_SQL);
   return rows.filter(({ wert }) => wert !== null);
 }

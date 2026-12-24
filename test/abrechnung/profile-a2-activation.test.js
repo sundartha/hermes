@@ -16,6 +16,7 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
+import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
 
 const KEIN_PREIS_IM_KATALOG = "price_unbekannt";
 const PROFIL_FELDER = Object.keys(planProfileFor("starter")).length;
@@ -31,6 +32,7 @@ function profilAblage(profile) {
 
 function storeOn(s, profile = new Map()) {
   return {
+    ...kundenmailImSpeicher(),
     setKycLevel: (t, l) => setKycLevel(s, t, l),
     tenantSubscription: (t) => tenantSubscription(s, t),
     setProfile: profilAblage(profile),

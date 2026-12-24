@@ -1,7 +1,10 @@
+import { rufnummerBeobachten } from "../gemeinsam/rufnummer.ts";
+
 interface Knoten {
   textContent: string | null;
   readonly style: { setProperty(name: string, wert: string): void };
   readonly classList: { toggle(name: string, an: boolean): unknown };
+  setAttribute(name: string, wert: string): void;
 }
 
 type Beobachter = new (rueckruf: () => void) => { observe(ziel: object, angaben: object): void };
@@ -61,4 +64,9 @@ export function anrufeZeigen(dokument: Dokument, Beobachtung: Beobachter, fenste
   }
   new Beobachtung(lies).observe(anrufe, TEXTAENDERUNG);
   new Beobachtung(zeige).observe(dokument.documentElement, { attributes: true, attributeFilter: ["lang"] });
+}
+
+export function nummerGliedern(dokument: Dokument, Beobachtung: Beobachter): void {
+  const feld = dokument.querySelector('[data-mcp="number"]');
+  if (feld) rufnummerBeobachten(feld, Beobachtung);
 }

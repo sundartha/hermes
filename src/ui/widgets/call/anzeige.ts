@@ -1,13 +1,6 @@
 import type { Dokument, Knoten, Uebersetzen } from "./fenster.ts";
 import { Textfeld, dashIfEmpty } from "./textfeld.ts";
 
-export function groupNumber(roh: string): string {
-  const treffer = /^\+49(30|40|69|89|1[567]\d)(\d{4,})$/.exec(roh);
-  if (!treffer) return roh;
-  const [, vorwahl = "", rest = ""] = treffer;
-  return `+49 ${vorwahl} ${rest}`;
-}
-
 export class Anzeige {
   readonly doc: Dokument;
   readonly uebersetze: Uebersetzen;
