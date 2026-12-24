@@ -17,6 +17,9 @@ const MS_JE_SEKUNDE = 1_000;
 const SEKUNDEN_JE_TAG = 86_400;
 const MINUTEN_WACHE_TAKT_S = 15;
 const LAST_ZUSCHLAG_S = 5;
+const LESEFRIST_MS = 3_000;
+const GEBUCHTE_MINUTEN_LESEN = /AS offen\) AS summe/;
+const KURZER_ANRUF_LAEUFT_SEIT_S = 1;
 const ENDGRUND_MINUTEN_ERSCHOEPFT = "budget-exhausted";
 
 const KUNDE = "t_minuten_wache_7975";
@@ -207,4 +210,46 @@ test("Minuten-Wache: einen Anruf des Betreiber-Mandanten beendet sie nie, auch o
   const zeile = await anrufzeile(betreiber);
   assert.equal(zeile.status, "active", "der Betreiber-Mandant ist von Restminuten ausgenommen, die Minuten-Wache beendet seinen Anruf nicht");
   assert.equal(zeile.failure_reason, null);
+});
+
+async function anrufMitVerzoegertemLesen(t, verzoegerungMs) {
+  await umgebung.srv.uhr.anhalten();
+  await umgebung.srv.stoeren.haengend(GEBUCHTE_MINUTEN_LESEN);
+  const anruf = await anrufLaeuftInAnderemProzess({ id: "call_lesen_haengt_7975_h4", tenantId: KUNDE, seitSekunden: KURZER_ANRUF_LAEUFT_SEIT_S });
+  await umgebung.srv.warteBis(t, async () => (await umgebung.srv.stoeren.gehalten()) > 0);
+  await umgebung.srv.uhr.vorstellen(verzoegerungMs);
+  await umgebung.srv.stoeren.aufheben();
+  return wacheHatGeprueft(t, anruf);
+}
+
+test("Minuten-Wache: kommen die gebuchten Minuten kurz vor Ablauf von 3 s aus der Datenbank, laeuft der Anruf mit Restminuten weiter", GRENZE, async (t) => {
+  const zeile = await anrufMitVerzoegertemLesen(t, LESEFRIST_MS - 1);
+  assert.equal(zeile.status, "active", "die Antwort kam vor Ablauf der Lesefrist, und der Kunde hat noch Restminuten");
+});
+
+test("Minuten-Wache: kommen die gebuchten Minuten nicht binnen 3 s aus der Datenbank, beendet sie den Anruf", GRENZE, async (t) => {
+  const zeile = await anrufMitVerzoegertemLesen(t, LESEFRIST_MS);
+  vonDerWacheBeendet(zeile, "die Datenbank nannte die Restminuten nicht binnen 3 s");
+});
+
+async function texmlMitVerzoegertemLesen(t, verzoegerungMs) {
+  await umgebung.srv.uhr.anhalten();
+  await umgebung.srv.stoeren.haengend(GEBUCHTE_MINUTEN_LESEN);
+  const gerufen = ruftAn(KUNDENNUMMER);
+  await umgebung.srv.warteBis(t, async () => (await umgebung.srv.stoeren.gehalten()) > 0);
+  await umgebung.srv.uhr.vorstellen(verzoegerungMs);
+  await umgebung.srv.stoeren.aufheben();
+  const antwort = await gerufen;
+  assert.equal(antwort.status, HTTP_OK);
+  return antwort.text();
+}
+
+test("Eingehender Anruf: kommen die gebuchten Minuten kurz vor Ablauf von 3 s aus der Datenbank, nimmt Hermes ihn an", GRENZE, async (t) => {
+  assert.match(await texmlMitVerzoegertemLesen(t, LESEFRIST_MS - 1), /<Dial\b/, "der Kunde hat 2 Restminuten");
+});
+
+test("Eingehender Anruf: kommen die gebuchten Minuten nicht binnen 3 s aus der Datenbank, legt Hermes auf", GRENZE, async (t) => {
+  const texml = await texmlMitVerzoegertemLesen(t, LESEFRIST_MS);
+  assert.match(texml, /<Hangup\b/, "ohne bekannte Restminuten legt Hermes auf");
+  assert.doesNotMatch(texml, /<Dial\b/, "ohne bekannte Restminuten verbindet Hermes nicht");
 });

@@ -3,6 +3,8 @@ export const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
 export const MINUTEN_WACHE_TAKT_MS = 15_000;
 
+export const MINUTEN_LESEN_FRIST_MS = 3000;
+
 export const KEY_FACTS_LIMITS = Object.freeze({ maxItems: 10, maxLen: 200 });
 
 export const ANRUFSTART_JOB = "anrufstart";
