@@ -54,6 +54,25 @@ test("Pflichttest 1: sendMail ruft POST /v3/smtp/email mit Empfaenger/Absender/B
   assert.equal(body.textContent, "Hallo,\n\ninhalt");
 });
 
+test("Brevo-Mail mit HTML-Fassung: Text und HTML kommen beide bei Brevo an", async () => {
+  const _fetch = fakeFetch([okResponse()]);
+  await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "Hallo", html: "<p>Hallo</p>" });
+
+  const [{ opts }] = _fetch.calls;
+  const { textContent, htmlContent } = JSON.parse(opts.body);
+  assert.deepEqual({ textContent, htmlContent }, { textContent: "Hallo", htmlContent: "<p>Hallo</p>" });
+});
+
+test("Brevo-Mail ohne HTML-Fassung: das Feld für HTML fehlt ganz", async () => {
+  const _fetch = fakeFetch([okResponse()]);
+  await makeBrevoMailer(mailConfig(), { _fetch }).sendMail({ to: TO, subject: "s", text: "Hallo" });
+
+  const [{ opts }] = _fetch.calls;
+  const body = JSON.parse(opts.body);
+  assert.equal(body.textContent, "Hallo");
+  assert.ok(!("htmlContent" in body), `htmlContent: ${body.htmlContent}`);
+});
+
 test("Pflichttest 2: Provider-Fehler -> sendMail wirft, Fehlermeldung ohne Key/Empfaengeradresse", async () => {
   const _fetch = fakeFetch([errorResponse(401)]);
   const mailer = makeBrevoMailer(mailConfig(), { _fetch });
