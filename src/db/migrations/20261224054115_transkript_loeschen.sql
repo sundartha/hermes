@@ -8,7 +8,7 @@ ALTER TABLE call ADD COLUMN IF NOT EXISTS transcript_delete_by timestamptz;
 -- Eigene Funktion, damit ein Neulauf der Migration mandant_arbeit sie nicht ueberschreibt.
 CREATE OR REPLACE FUNCTION mandant_arbeit_transkript_frist() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-  v_ende TIMESTAMPTZ := anruf_frist_lesbar(NEW.ended_at, NULL);
+  v_ende TIMESTAMPTZ := anruf_frist_lesbar(NEW.ended_at, '-infinity');
 BEGIN
   IF NEW.status <> 'active' AND NEW.ended_at IS NOT NULL
       AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM NEW.status OR OLD.ended_at IS DISTINCT FROM NEW.ended_at) THEN

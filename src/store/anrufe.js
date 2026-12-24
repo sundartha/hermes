@@ -239,6 +239,11 @@ async function transkripteAufraeumenJeMandant(runner) {
     art: "transkript",
     bis: jetzt,
     naechstesSql: NAECHSTES_TRANSKRIPT_SQL,
+    beiFehler: async (client, tenantId, fehler) => {
+      console.error(`[transkript] Lauf fuer Mandant ${tenantId} fehlgeschlagen:`, fehler.message);
+      const { rows } = await imMandantenArbeit(client, { tenantId }, () => client.query(TRANSKRIPT_FAELLIG_SQL, [tenantId, jetzt])).catch(() => ({ rows: [null] }));
+      summe.ueberfaellig += rows.length;
+    },
     arbeit: async (client, tenantId) => {
       const { rows } = await client.query(TRANSKRIPT_FAELLIG_SQL, [tenantId, jetzt]);
       for (const { id } of rows) {
