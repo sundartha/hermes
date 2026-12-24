@@ -1,0 +1,28 @@
+/* Bezahlen (/neu/app/bezahlen): schlichte Fassung im Rahmen der neuen Seiten. */
+.bestellung {
+  margin-block: 0 2rem;
+}
+
+.bestellung > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+
+.bestellung dd {
+  margin: 0;
+  color: var(--tinte);
+  font-variant-numeric: tabular-nums;
+}
+
+.bestellung-heute {
+  font-weight: 600;
+  color: var(--tinte);
+}
+
+#zahlungsfeld iframe {
+  max-width: 100%;
+}

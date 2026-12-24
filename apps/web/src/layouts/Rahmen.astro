@@ -2,6 +2,7 @@
 // Rahmen der neuen Seiten (/neu/): Kopf, Inhalt, Fuß in der neuen Gestaltung. Das Layout ist englisch
 // ausgeliefert; scripts/gestaltung/rahmen.js schaltet über den vorhandenen Sprachweg (lib/i18n.js,
 // scripts/sprachwahl.js) auf Deutsch. Kündigen (§ 312k BGB) und Widerruf kommen aus den benannten Konstanten.
+// `schmal` (Bezahlen): ohne Kopf, Sprachschalter, Cookie-Karte und Analyse, damit nichts vom Bezahlen ablenkt.
 // Kein Inline-Style, kein Inline-Script: die CSP der Website lässt Skripte nur vom eigenen Server zu.
 import "../styles/gestaltung/schriften.css";
 import "../styles/gestaltung/grundlage.css";
@@ -17,7 +18,7 @@ import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
 
 // noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
-const { title, titleKey, description, descriptionKey, noindex = true } = Astro.props;
+const { title, titleKey, description, descriptionKey, noindex = true, schmal = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const CONTACT = "kontakt@sundartha.com";
 const legalHrefs = (language) =>
@@ -46,16 +47,18 @@ const legal = [
     {noindex && <meta name="robots" content="noindex" />}
   </head>
   <body class="neu">
-    <header class="kopf">
-      <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
-        <picture>
-          <source srcset="/assets/home/wing-128.webp" type="image/webp" />
-          <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
-        </picture>
-        <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
-      </a>
-      <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
-    </header>
+    {!schmal && (
+      <header class="kopf">
+        <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
+          <picture>
+            <source srcset="/assets/home/wing-128.webp" type="image/webp" />
+            <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
+          </picture>
+          <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
+        </a>
+        <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
+      </header>
+    )}
 
     <main id="main" class="seite" tabindex="-1">
       <slot />
@@ -64,9 +67,9 @@ const legal = [
     <div class="borte" aria-hidden="true"></div>
     <footer class="fu">
       <nav aria-label="Pages" data-i18n-attr="aria-label:fuss.navAria">
-        <a href="/#preise" data-i18n="fuss.preise">Pricing</a>
-        <a class="nur-handy" href="/#fragen" data-i18n="fuss.fragen">Questions</a>
-        <a class="nur-desktop" href="/#loslegen" data-i18n="fuss.einrichten">Setup</a>
+        {!schmal && <a href="/#preise" data-i18n="fuss.preise">Pricing</a>}
+        {!schmal && <a class="nur-handy" href="/#fragen" data-i18n="fuss.fragen">Questions</a>}
+        {!schmal && <a class="nur-desktop" href="/#loslegen" data-i18n="fuss.einrichten">Setup</a>}
         <a href={`mailto:${CONTACT}`} data-i18n="fuss.kontakt">Contact</a>
         {legal.map((item) => (
           <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
@@ -78,18 +81,20 @@ const legal = [
       </p>
       <div class="fu-unten">
         <p class="fu-marke" data-i18n="kopf.marke">Hermes <small>by Sundartha</small></p>
-        <div class="fu-knoepfe">
-          <button class="fu-cookies" type="button" data-consent-open data-i18n="cookieSettings">Cookie settings</button>
-          <div class="flang" role="group" aria-label="Language" data-i18n-attr="aria-label:sprache.wahl">
-            <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
-            <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        {!schmal && (
+          <div class="fu-knoepfe">
+            <button class="fu-cookies" type="button" data-consent-open data-i18n="cookieSettings">Cookie settings</button>
+            <div class="flang" role="group" aria-label="Language" data-i18n-attr="aria-label:sprache.wahl">
+              <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
+              <button type="button" data-lang="en" aria-pressed="true">EN</button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </footer>
 
-    <CookieConsent lang="en" />
-    <AnalyticsSlot />
+    {!schmal && <CookieConsent lang="en" />}
+    {!schmal && <AnalyticsSlot />}
     <script>
       import "../scripts/gestaltung/rahmen.js";
     </script>

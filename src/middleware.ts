@@ -13,13 +13,16 @@ import { jetztMs, stelleTakt } from "./utils/zeitquelle.ts";
 
 const LOGIN_BREMSE_RETRY_AFTER_S = 5;
 
+const STRIPE_SKRIPTE = "https://js.stripe.com https://*.js.stripe.com";
+
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  `script-src 'self' ${STRIPE_SKRIPTE}`,
+  `frame-src ${STRIPE_SKRIPTE} https://hooks.stripe.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://api.stripe.com",
   "frame-ancestors 'none'",
 ].join("; ");
 

@@ -1,0 +1,67 @@
+---
+// „Dein Abo“ (/neu/app/bezahlen). Alle Zustände stehen fertig im HTML, scripts/bezahlen/ansicht.js zeigt einen.
+// Beträge stehen nie hier, sie kommen aus der Stripe-Sitzung. Texte: lib/texte/bezahlen.js.
+import Rahmen from "../../../layouts/Rahmen.astro";
+import BiText from "../../../components/site/BiText.astro";
+import { t } from "../../../lib/i18n.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../../lib/subscribe.js";
+import "../../../styles/bezahlen/bezahlen.css";
+
+const CONTACT = "kontakt@sundartha.com";
+---
+
+<Rahmen
+  title={t("buchen.seitentitel", "en")}
+  titleKey="buchen.seitentitel"
+  description={t("buchen.beschreibung", "en")}
+  descriptionKey="buchen.beschreibung"
+  schmal
+>
+  <h1>Hermes <em id="tarifName"></em></h1>
+
+  <p data-ansicht="laden" role="status" data-i18n="buchen.laden">{t("buchen.laden", "en")}</p>
+
+  <section data-ansicht="bestellung" aria-label={t("buchen.bestellungAria", "en")} data-i18n-attr="aria-label:buchen.bestellungAria" hidden>
+    <dl class="bestellung">
+      <div>
+        <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
+        <dd id="betragMonat"></dd>
+      </div>
+      <div>
+        <dt data-i18n="buchen.setupZeile">{t("buchen.setupZeile", "en")}</dt>
+        <dd id="betragSetup"></dd>
+      </div>
+      <div class="bestellung-heute">
+        <dt data-i18n="buchen.heute">{t("buchen.heute", "en")}</dt>
+        <dd id="betragHeute"></dd>
+      </div>
+    </dl>
+    <div id="zahlungsfeld"></div>
+  </section>
+
+  <div data-ansicht="nichtMoeglich" role="alert" hidden>
+    <p data-i18n="buchen.nichtMoeglich">{t("buchen.nichtMoeglich", "en")}</p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="unklar" role="alert" hidden>
+    <p data-i18n="buchen.unklar">{t("buchen.unklar", "en")}</p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    <p><a href="/kuendigen"><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+  </div>
+
+  <div data-ansicht="standFehlt" role="alert" hidden>
+    <p data-i18n="buchen.standFehlt">{t("buchen.standFehlt", "en")}</p>
+    <p><button id="erneut" type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="schonAbo" role="status" hidden>
+    <p data-i18n="buchen.schonAbo">{t("buchen.schonAbo", "en")}</p>
+    <p><a href="/app" data-i18n="buchen.zumKonto">{t("buchen.zumKonto", "en")}</a></p>
+  </div>
+
+  <script>
+    import "../../../scripts/bezahlen/ansicht.js";
+  </script>
+</Rahmen>
