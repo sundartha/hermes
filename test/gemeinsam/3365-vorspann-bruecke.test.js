@@ -11,6 +11,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const TENANT_ID = seedCall().tenantId;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
 const NUMMER_PRAEFIX = "+4915112380";
 const EINMAL = 1;
@@ -41,6 +42,10 @@ function beantworte({ req, res }, anfrage, steuerung) {
   if ((steuerung.bridgeFehler && req.url.endsWith("/actions/bridge")) || (steuerung.wiedergabeFehler && req.url.endsWith("/actions/playback_start"))) {
     res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
     return res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
+  }
+  if (steuerung.leitungBeendetBei && req.url.endsWith(`/actions/${steuerung.leitungBeendetBei}`)) {
+    res.writeHead(HTTP_NICHT_VERARBEITBAR, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ errors: [{ code: "90018", title: "Call has already ended" }] }));
   }
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
   if (req.url === "/v2/calls") {
@@ -247,6 +252,25 @@ test("3365-K14: Bruecke scheitert -> beide Beine aufgelegt, kein bridgedAt", { t
   }
   assert.equal((await anrufIn(callId)).bridgedAt, null);
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
+});
+
+test("8783: lehnt Telnyx das Verbinden ab, weil die Leitung schon beendet ist (90018) -> der Fehler steht im Log, beide Beine aufgelegt, kein bridgedAt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t);
+  umgebung.attrappe.steuerung.leitungBeendetBei = "bridge";
+  await wiedergabeEnde(callId, FERTIG);
+  await elAngenommen(callId);
+  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
+  assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
+});
+
+test("8783: lehnt Telnyx die Wiedergabe ab, weil die Leitung schon beendet ist (90018) -> die Offenlegung gilt als nicht abgespielt, beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  umgebung.attrappe.steuerung.leitungBeendetBei = "playback_start";
+  const callId = await angenommenerAnruf(t);
+  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), "der abgelehnte Start der Wiedergabe steht im Log");
+  assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] rueckfall grund=vorspann_nicht_abgespielt call=${callId}`));
+  assert.equal(bruecken(umgebung.attrappe, callId).length, 0);
 });
 
 test("3365-K13: nach cancel_call wird nicht mehr gebrueckt", { timeout: ZEITGRENZE_MS }, async (t) => {

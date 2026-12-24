@@ -235,12 +235,10 @@ test("H7c2b4b2-6: Ist die Datenbank nicht lesbar, antworten Consult, Lookup und 
   assert.deepEqual(gefragt, []);
 });
 
-test("H7c2b4b2-7: Consult findet einen laufenden Anruf, den nur der eigene Spiegel von B kennt, aber keinen beendeten eigenen", async () => {
+test("H7c2b4b2-7: Consult findet einen laufenden Anruf, den B selbst angelegt und gespeichert hat, aber keinen beendeten eigenen", async () => {
   const { b } = await zweiInstanzen();
-  const laufend = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  laufend.elevenlabsConversationId = KONVERSATION;
-  const beendet = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  Object.assign(beendet, { elevenlabsConversationId: KONVERSATION_FREMD, status: "completed" });
+  const laufend = await legeAnrufAn(b, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
+  await legeAnrufAn(b, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION_FREMD, ueber: { status: "completed" } });
   const gefragt = [];
   await mitServer(werkzeugRouter(b, gefragt), async (url) => {
     assert.equal((await werkzeugRuf(url, "consult")).status, HTTP_OK);
@@ -343,10 +341,11 @@ function nurImSpeicher(store, ueber) {
   return Object.assign(call, { status: "active", ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN, ...ueber });
 }
 
-test("H7c2b4b2-12: ein Anruf, der nur im eigenen Speicher steht und noch nicht in der Datenbank, wird bei Consult, Lookup und Init mit 200 beantwortet", async () => {
+test("H7c2b4b2-12: ein eigener gespeicherter Anruf wird bei Consult, Lookup und Init aus der Datenbank gelesen und mit 200 beantwortet, auch wenn attachActiveCall nichts liefert", async () => {
   const { a } = await zweiInstanzen();
   const ohneZeile = Object.assign(Object.create(a), { attachActiveCall: async () => null });
   const call = nurImSpeicher(ohneZeile, { elevenlabsConversationId: KONVERSATION });
+  await ohneZeile.persistCall(call.id);
   const gefragt = [];
   await mitServer(werkzeugRouter(ohneZeile, gefragt), async (url) => {
     const consult = await werkzeugRuf(url, "consult");
@@ -355,7 +354,8 @@ test("H7c2b4b2-12: ein Anruf, der nur im eigenen Speicher steht und noch nicht i
     assert.equal((await werkzeugRuf(url, "lookup")).status, HTTP_OK);
   });
   assert.deepEqual(gefragt, [call.id]);
-  nurImSpeicher(ohneZeile, { streamToken: FREMDER_BINDUNGS_TOKEN });
+  const wartend = nurImSpeicher(ohneZeile, { streamToken: FREMDER_BINDUNGS_TOKEN });
+  await ohneZeile.persistCall(wartend.id);
   await mitServer(initRouter(ohneZeile), async (url) => {
     const antwort = await initRuf(url, FREMDER_BINDUNGS_TOKEN);
     assert.equal(antwort.status, HTTP_OK);
@@ -544,7 +544,8 @@ test("H7c2b4b2-21: wirft Init erst nach dem Senden der Antwort, bleibt die Antwo
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile.join(" ")));
   const { a } = await zweiInstanzen();
-  nurImSpeicher(a, { streamToken: BINDUNGS_TOKEN });
+  const wartend = nurImSpeicher(a, { streamToken: BINDUNGS_TOKEN });
+  await a.persistCall(wartend.id);
   const weitergereicht = [];
   const initHandler = initRouter(a);
   const router = express.Router();
