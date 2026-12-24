@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 
 import { parse } from "yaml";
 
+import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
+import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.js";
 import { GRENZ_PLATZ_BEDARF, GRENZEN, INSTANZEN_MINDESTENS, KUNDEN_GRENZEN, vorabAnrufe } from "./arten.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
@@ -9,20 +12,36 @@ import { abbruch } from "./stress.mjs";
 
 const OHNE_WERT = "–";
 const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
-const WIE_IN_PRODUKTION = Object.freeze(["MAX_CALLS_PER_HOUR", "PER_TARGET_CALL_CAP", "PER_TARGET_WINDOW_MS", "MINUTEN_STARTER"]);
 const ANBIETER = Object.freeze(["ELEVENLABS", "TELNYX"]);
 const SPALTEN = Object.freeze(["Kunde", "Grenze", "Grenzwert", "Versuche", "zugelassen", "abgewiesen", "Dubletten", "ohne klare Antwort", "angelegt", "Instanzen"]);
 
-function sollWerte() {
+const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
+
+function produktionsWerte() {
   const einstellungen = parse(readFileSync(BLUEPRINT, "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
-  return WIE_IN_PRODUKTION.map((name) => [name, Number(einstellungen.find(({ key }) => key === name)?.value)]);
+  const env = Object.fromEntries(einstellungen.map(({ key, value }) => [key, value]));
+  const umgebung = umgebungMit([], env);
+  const { maxCallsPerHour, perTargetWindowMs } = rohwerteSafety(env, umgebung);
+  return Object.entries({
+    MAX_CALLS_PER_HOUR: maxCallsPerHour,
+    PER_TARGET_WINDOW_MS: perTargetWindowMs,
+    MINUTEN_STARTER: minutenJeTarif(env, umgebung).starter,
+  });
+}
+
+function pruefeZielGrenzeUnterStundenlimit(grenzwerte) {
+  const zielGrenze = grenzwerte[ZIEL_GRENZE];
+  if (!(zielGrenze > 0 && zielGrenze < grenzwerte.MAX_CALLS_PER_HOUR)) {
+    abbruch(`${ZIEL_GRENZE} ist ${zielGrenze ?? "nicht genannt"}, soll über 0 und unter MAX_CALLS_PER_HOUR liegen`);
+  }
 }
 
 export function pruefeGrenzwerte(grenzwerte) {
-  for (const [name, soll] of sollWerte()) {
+  for (const [name, soll] of produktionsWerte()) {
     const ist = grenzwerte?.[name];
-    if (ist !== soll) abbruch(`${name} ist ${ist ?? "nicht genannt"}, soll ${soll}`);
+    if (ist === undefined || ist !== soll) abbruch(`${name} ist ${ist ?? "nicht genannt"}, soll ${soll}`);
   }
+  pruefeZielGrenzeUnterStundenlimit(grenzwerte);
   for (const anbieter of ANBIETER) {
     const plaetze = grenzwerte[`${anbieter}_PLAETZE`];
     const reserve = grenzwerte[`${anbieter}_PLAETZE_RESERVE`];
