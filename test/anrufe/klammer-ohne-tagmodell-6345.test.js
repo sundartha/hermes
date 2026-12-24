@@ -5,11 +5,9 @@ import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs"
 
 const KLAMMER = /[[\]]/;
 
-const AUSDRUCKSMODUS = { "staging.json": true, "produktion.json": false };
-
 for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: der Ausdrucksmodus ist ${AUSDRUCKSMODUS[datei] ? "an" : "aus"}`, () => {
-    assert.equal(agentKonfig(datei).tts.expressive_mode, AUSDRUCKSMODUS[datei]);
+  test(`${datei}: der Ausdrucksmodus ist an`, () => {
+    assert.equal(agentKonfig(datei).tts.expressive_mode, true);
   });
 
   test(`${datei}: keine vorgeschlagenen Audio-Tags und kein Soft-Timeout-Text trägt eine Klammer`, () => {

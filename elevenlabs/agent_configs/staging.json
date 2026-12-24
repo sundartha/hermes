@@ -35,7 +35,8 @@
             "name": "play_keypad_touch_tone",
             "description": "Press keypad digits to answer an automated phone menu. Use this tool only while an automated menu is speaking its options, and only after the announcement has ended and explicitly asks you to press a key. Press only the digit the announcement names for your goal. Press * or # only if the announcement names that key. Never use this outside an automated menu, never to guess, and never while a person is speaking with you.",
             "params": {
-              "system_tool_type": "play_keypad_touch_tone"
+              "system_tool_type": "play_keypad_touch_tone",
+              "suppress_turn_after_dtmf": true
             },
             "interruption_mode": "allow"
           },
