@@ -673,3 +673,39 @@ test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleib
     },
   );
 });
+
+const LOESCHEN_SCHEITERT = "test_tenant_loeschen_scheitert";
+
+test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt jede Zeile des Mandanten samt profile, mandant_arbeit, anruf_frist und budget_reservierung, ohne audit_log; der nächste Lauf löscht vollständig, und das 404 von WorkOS gilt dann als gelöscht", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+      await mandantAnlegen(db, KONTROLLE);
+    },
+    async (h) => {
+      await h.db.exec(
+        `CREATE FUNCTION ${LOESCHEN_SCHEITERT}() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN IF OLD.id = '${FALL}' THEN RAISE EXCEPTION 'Test: Löschen in tenant scheitert'; END IF; RETURN OLD; END $$;
+         CREATE TRIGGER ${LOESCHEN_SCHEITERT} BEFORE DELETE ON tenant FOR EACH ROW EXECUTE FUNCTION ${LOESCHEN_SCHEITERT}();`,
+      );
+      const vorher = await h.bestand(FALL);
+
+      await h.lauf(STICHTAG);
+
+      assert.ok(h.anbieter.workosLoeschungen().includes(FALL_SUB), "Ausgangslage: die Anmeldung bei WorkOS ist schon gelöscht, als die Datenbank scheitert");
+      assert.deepEqual(await h.bestand(FALL), vorher, "nach dem gescheiterten Löschen steht jede Zeile des Mandanten noch da, auch die in Tabellen ohne Fremdschlüssel");
+      assert.deepEqual(await auditZeilen(h.db, FALL), [], "keine Löschung im audit_log");
+      await h.geloescht(KONTROLLE);
+
+      await h.db.exec(`DROP TRIGGER ${LOESCHEN_SCHEITERT} ON tenant; DROP FUNCTION ${LOESCHEN_SCHEITERT}();`);
+      h.anbieter.workosAntwortet(FALL_SUB, HTTP_NICHT_DA);
+      h.anbieter.vergessen();
+
+      await h.lauf(STICHTAG);
+
+      await h.geloescht(FALL);
+      assert.deepEqual(h.anbieter.workosLoeschungen(), [FALL_SUB], "der zweite Lauf fragt WorkOS erneut und nimmt das 404 als gelöscht");
+      assert.equal((await auditZeilen(h.db, FALL)).length, 1, "die vollständige Löschung steht einmal im audit_log");
+    },
+  );
+});

@@ -12,7 +12,7 @@ Jede Zeile nennt Tabelle oder Archiv, was gelöscht wird und wo Frist und Aufrä
 
 Die drei Läufe starten beim Boot und danach im Takt `RETENTION_SWEEP_INTERVAL_MS` über `starteAufbewahrung` (`src/zeitsteuerung.js`, Aufruf in `src/boot.js`). Mit `QUEUE_BACKEND=pgboss` ist der Takt ein pg-boss-Zeitplan (`plane` in `src/nummern/queue/adapters/pgboss/queue.ts`) und läuft bei mehreren Instanzen je Takt einmal; mit `memory` läuft er im Prozess.
 
-Dieselbe Regel gilt für die Session-Aufbewahrung (`src/wiring/session-aufbewahrung.js`), den Löschtakt der Webhook-Ablage (`planeLoeschtakt` in `src/store/webhook-zustellung.js`) und die vier Sweeps des Web-Logins (`src/wiring/web-login.js`: contract-end, cancellation-mail, abgleich, widerruf); Namen und Takte stehen dort. Ein pg-boss-Zeitplan kennt nur Takte in ganzen Minuten oder Stunden, die 24 h teilen (`cronFuerTakt` in `src/nummern/queue/adapters/pgboss/queue.ts`); ein anderer Takt lässt den Start scheitern.
+Dieselbe Regel gilt für die Session-Aufbewahrung (`src/wiring/session-aufbewahrung.js`), den Löschtakt der Webhook-Ablage (`planeLoeschtakt` in `src/store/webhook-zustellung.js`) und die fünf Sweeps des Web-Logins (`src/wiring/web-login.js`: contract-end, cancellation-mail, abgleich, widerruf, konto-loeschen); Namen und Takte stehen dort. Ein pg-boss-Zeitplan kennt nur Takte in ganzen Minuten oder Stunden, die 24 h teilen (`cronFuerTakt` in `src/nummern/queue/adapters/pgboss/queue.ts`); ein anderer Takt lässt den Start scheitern.
 
 Im Fristen-Takt (`starteFristenTakt` in `src/zeitsteuerung.js`) läuft zusätzlich `nachholen` aus `src/billing/abrechnung-nachholen.ts`: Anrufe, deren Abrechnung beim Anrufende gescheitert ist, werden nachgebucht, sobald ihr Ende gespeichert ist; bei leerer Liste tut der Lauf nichts. Nach einem Neustart holt der Nachbuchlauf (`src/billing/sprachminute-nachbuchen.ts`) sie.
 
@@ -25,6 +25,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `call`, Benachrichtigungen, Action Items (offen und erledigt) | `RETENTION_DAYS` | `src/config.ts` (`privacy.retentionDays`), `src/store/anrufe.js` |
 | `session` | `SESSION_AUFBEWAHRUNG_TAGE` nach Ungültigmachen, ohne Ungültigmachen nach Ablauf; Lauf beim Start und alle 6 Stunden | `src/wiring/session-aufbewahrung.js` |
 | `widerruf` | sechs Jahre nach Ende des Eingangsjahres (deutsche Zeit); Lauf `widerruf` des Web-Logins, der auch offene Mails nachsendet | `src/billing/widerruf-ablage.ts`, `src/wiring/web-login.js` |
+| Mandant mit allen Tabellen am Mandanten (auch `usage_event`, `call_cost_evidence`), `profile` und die WorkOS-Anmeldung | 12 Kalendermonate ab `suspended_at` bei Abo-Zustand `beendet`; täglicher Lauf `konto-loeschen`. Eine Wiederzahlung leert `suspended_at` und setzt die Frist zurück. Es bleiben: Stripe-Kunde und Rechnungen, `audit_log`, `widerruf`, `platform_number_use`. Vor dem Ausrollen muss ein Mensch `WORKOS_MANAGEMENT_API_KEY` mit Löschrecht bei Render setzen, sonst löscht der Lauf nichts | `src/billing/konto-loeschen.ts`, `src/wiring/web-login.js` |
 | `cookie_consent_log` | `COOKIE_CONSENT_RETENTION_DAYS`, täglicher Lauf | `src/cookie-consent-log.js` |
 | `leitungsplatz`, `budget_reservierung`, `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/leitungsplaetze-pg.js`, `src/store/budget-reserve-pg.js`, `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
 | `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql`, `src/db/migrations/0054_anruf_schluessel_suche.sql` |
@@ -43,7 +44,5 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 Diese Tabellen haben keinen Aufräumlauf. Geld- und Nachweisdaten werden nicht ohne ausdrückliche Entscheidung je Tabelle gelöscht (Issue #3373):
 
 - `audit_log` (Compliance, `src/db/migrations/0001_ausgang.sql`)
-- `usage_event`
-- `call_cost_evidence`
 - `cost_cross_check`
 - `stripe_ereignis_register`
