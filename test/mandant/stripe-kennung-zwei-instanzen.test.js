@@ -47,13 +47,7 @@ test("Kriterium 1: Kundennummer von A und Zahlart von B stehen beide in der Zeil
   const { a, b, tenant } = await zweiInstanzen();
 
   await a.setTenantStripe(tenant, { customerId: KUNDE_A });
-  await a.drainFlushes();
   await b.setTenantStripe(tenant, { paymentMethodId: ZAHLART_B });
-  await b.drainFlushes();
-  a.save();
-  await a.drainFlushes();
-  b.save();
-  await b.drainFlushes();
 
   const zeile = await stripeZeile(tenant);
   assert.equal(zeile.stripe_customer_id, KUNDE_A);
@@ -70,29 +64,23 @@ test("Kriterium 1: der Zahlart-Typ wird gezielt geschrieben", async () => {
   const { a, tenant } = await zweiInstanzen();
 
   await a.setTenantStripe(tenant, { paymentMethodType: ZAHLART_TYP });
-  await a.drainFlushes();
 
   assert.equal((await stripeZeile(tenant)).stripe_payment_method_type, ZAHLART_TYP);
 });
 
-test("Kriterium 2: der letzte Flush einer veralteten Instanz setzt die Kundennummer nicht auf NULL", async () => {
+test("Kriterium 2: eine Instanz, die vor der Kundennummer gestartet ist, liest sie aus der Zeile und setzt sie nicht auf NULL", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await a.setTenantStripe(tenant, { customerId: KUNDE_A });
-  await a.drainFlushes();
 
-  b.save();
-  await b.drainFlushes();
-
+  assert.equal((await b.aboGelesen(tenant)).stripe.customerId, KUNDE_A);
   assert.equal((await stripeZeile(tenant)).stripe_customer_id, KUNDE_A);
 });
 
 test("Kriterium 1: ein Setzen auf null loescht die Kundennummer in der Zeile", async () => {
   const { a, tenant } = await zweiInstanzen();
   await a.setTenantStripe(tenant, { customerId: KUNDE_A });
-  await a.drainFlushes();
 
   await a.setTenantStripe(tenant, { customerId: null });
-  await a.drainFlushes();
 
   assert.equal((await stripeZeile(tenant)).stripe_customer_id, null);
 });
@@ -101,11 +89,9 @@ test("Kriterium 1: ein leeres Setzen schreibt nichts und die Kopie bleibt unvera
   const { a, tenant } = await zweiInstanzen();
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   await a.setTenantStripe(tenant, { customerId: KUNDE_A });
-  await a.drainFlushes();
 
   await a.setTenantStripe(tenant, {});
   await a.setTenantStripe(tenant);
-  await a.drainFlushes();
 
   assert.equal(fehlerausgabe.mock.calls.length, 0, "kein Schreibversuch, kein Fehler im Log");
   assert.equal((await stripeZeile(tenant)).stripe_customer_id, KUNDE_A);
@@ -121,8 +107,6 @@ test("Kriterium 3: scheitert das Schreiben, bekommt der Aufrufer den Fehler und 
   zustand.kaputt = true;
   await assert.rejects(b.setTenantStripe(tenant, { customerId: KUNDE_A }), /Datenbank weg/);
   zustand.kaputt = false;
-  b.save();
-  await b.drainFlushes();
 
   assert.equal((await stripeZeile(tenant)).stripe_customer_id, null);
 });
