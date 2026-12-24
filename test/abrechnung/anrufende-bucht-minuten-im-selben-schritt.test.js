@@ -59,7 +59,6 @@ async function speicherMitMandant() {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
-  await store.drainFlushes();
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   const lies = async (sql, werte) => (await db.query(sql, werte)).rows;
   return {
@@ -93,7 +92,6 @@ async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, id }) {
     speicher.store.persistCall(call.id),
     "ein schon beendeter Anruf lässt sich in die Datenbank einfügen",
   );
-  await speicher.store.drainFlushes();
   return call.id;
 }
 
@@ -108,7 +106,6 @@ async function laufenderAnruf(speicher, { angenommen = ANGENOMMEN } = {}) {
   });
   if (angenommen) call.answeredAt = angenommen;
   await speicher.store.persistCall(call.id);
-  await speicher.store.drainFlushes();
   return call.id;
 }
 
@@ -279,7 +276,7 @@ describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit d
     await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
 
     await zweite.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 300));
-    await zweite.drainFlushes();
+    await zweite.schreibvorgaengeAbwarten();
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
     assert.deepEqual(
@@ -390,7 +387,7 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
       speicher.store.persistCall(call.id),
       "scheitert das Ereignis beim Anlegen eines beendeten Anrufs, scheitert das Anlegen mit Fehler",
     );
-    await speicher.store.drainFlushes();
+    await Promise.allSettled([speicher.store.schreibvorgaengeAbwarten()]);
 
     assert.equal(
       await speicher.anruf(call.id),
