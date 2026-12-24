@@ -61,7 +61,7 @@ export const stripeKunde = (karte = null) => ({ id: KUNDE.stripe, object: "custo
 export const stripeMit = ({ kundenkarte, objekte = [], naechsterBetrag, ...rest }) =>
   stripeMitGedaechtnis({
     ...rest,
-    objekte: [VISA, MASTERCARD, LASTSCHRIFT, PAYPAL, stripeKunde(kundenkarte), ...objekte],
+    objekte: [VISA, MASTERCARD, LASTSCHRIFT, PAYPAL, STARTER, PRO, stripeKunde(kundenkarte), ...objekte],
     naechsterBetrag: naechsterBetrag ?? { [KUNDE.abo]: { amount_due: STARTER_MIT_STEUER } },
   });
 

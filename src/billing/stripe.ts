@@ -433,6 +433,29 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
   },
 
+  async previewPlanChange({
+    abo,
+    posten,
+    preis,
+    prorationDate,
+  }: {
+    abo: string;
+    posten: string;
+    preis: string;
+    prorationDate: number;
+  }): Promise<unknown> {
+    return stripeJson("previewPlanChange", `${INVOICES_PATH}/create_preview`, {
+      method: "POST",
+      body: new URLSearchParams({
+        subscription: abo,
+        "subscription_details[items][0][id]": posten,
+        "subscription_details[items][0][price]": preis,
+        "subscription_details[proration_behavior]": "always_invoice",
+        "subscription_details[proration_date]": String(prorationDate),
+      }),
+    });
+  },
+
   async setSubscriptionCancellation(subscriptionId: string, felder: Record<string, string>): Promise<void> {
     const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`;
     await stripeSchreiben("setSubscriptionCancellation", pfad, felder);
