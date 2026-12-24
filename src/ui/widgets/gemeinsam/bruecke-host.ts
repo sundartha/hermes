@@ -65,6 +65,9 @@ export function applyHostTheme(doc: HostDokument, hostContext: unknown): void {
     const theme = feld(hostContext, "theme");
     if (typeof theme !== "string" || !HOST_THEMES.includes(theme)) return;
     Reflect.set(doc.documentElement.style, "colorScheme", theme);
+    const style = doc.documentElement.style;
+    const setzen: unknown = Reflect.get(style, "setProperty");
+    if (typeof setzen === "function") Reflect.apply(setzen, style, ["--farbschema", theme]);
   } catch {
   }
 }
