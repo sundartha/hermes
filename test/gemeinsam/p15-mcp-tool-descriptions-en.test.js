@@ -21,7 +21,6 @@ const EXPECTED_MARKERS = {
   "place_call.mandate": ["MANDATE", "ITSELF", "NOTHING", "NO", "ALWAYS"],
   "place_call.mandate.decide_freely": ["WITHOUT", "WITHOUT", "NOT"],
   "place_call.mandate.fallback_order": [],
-  "place_call.mandate.on_out_of_scope": ["OUTSIDE", "ONLY"],
   "place_call.context": ["BACKGROUND", "NEVER", "NO"],
   "place_call.context.summary": [],
   "place_call.context.key_facts": ["NO"],

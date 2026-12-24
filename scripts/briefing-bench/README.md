@@ -76,7 +76,7 @@ Die Textaenderung ist nicht in einem einzelnen Commit revertierbar: Draht-Scan-T
 Doku-Zitate haengen am neuen Wortlaut. Zurueckzunehmen sind gemeinsam:
 
 - Texte: `src/mcp/mcp-tools.js` (Beschreibungen von `place_call`, `prepare_call`, `briefing`,
-  `context` samt Unterfeldern, `on_out_of_scope`) und `src/mcp/mcp-server-info.js`
+  `context` samt Unterfeldern) und `src/mcp/mcp-server-info.js`
   (`CALL_PURPOSE_RULE`, Reihenfolge in `MCP_BASE_INSTRUCTIONS`).
 - Kern-Vorspann (Wichtigstes in den ersten 512 Zeichen): die Kern-Konstanten und der Bauer
   `instructionsCore()` in `src/mcp/mcp-server-info.js`, sowie die Komposition von

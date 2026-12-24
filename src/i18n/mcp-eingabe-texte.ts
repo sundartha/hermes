@@ -1,7 +1,6 @@
 export interface EingabeEinzelheiten {
   field?: string;
   max?: number;
-  allowed?: readonly string[];
 }
 
 type EingabeText = (einzelheiten: EingabeEinzelheiten) => string;
@@ -15,7 +14,6 @@ export const MCP_EINGABE_TEXTE: Readonly<Record<string, EingabeText>> = Object.f
   too_many_entries: (einzelheiten) => `${feldName(einzelheiten)} has too many entries (max. ${String(einzelheiten.max)})`,
   list_entry_not_a_string: (einzelheiten) => `${feldName(einzelheiten)} may only contain strings`,
   list_entry_too_long: (einzelheiten) => `${feldName(einzelheiten)}: entry too long (max. ${String(einzelheiten.max)} characters)`,
-  not_allowed_value: (einzelheiten) => `${feldName(einzelheiten)} must be one of ${(einzelheiten.allowed ?? []).join(", ")}`,
   not_an_object: (einzelheiten) => `${feldName(einzelheiten)} must be an object`,
   to_and_objective_required: () => "to and objective are required",
   invalid_e164: () => "'to' must be E.164, e.g. +4917212345678",

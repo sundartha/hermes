@@ -10,10 +10,8 @@ import { config } from "../config.ts";
 import { metrics } from "../metrics.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
 import { validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
-import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "../begriffe/anrufe.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
-import { omitKeys } from "../utils/object.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { precallResearchProvider, inCallSearchProvider } from "./research/registry.ts";
 import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
@@ -24,10 +22,6 @@ const BRIEFING_MAX_TOKENS = 700;
 const BRIEFING_MAX_RETRIES = 0;
 const BRIEFING_TOOL_NAME = "hintergrund";
 const GESPRAECHS_WERKZEUGE = Object.freeze(["end_call", "take_message"]);
-const BRIEFING_OUT_OF_SCOPE_VALUES = MANDATE_OUT_OF_SCOPE_VALUES.filter(
-  (value) => value !== MANDATE_OUT_OF_SCOPE.ACCEPT_BEST,
-);
-
 const briefingTool = {
   name: BRIEFING_TOOL_NAME,
   description:
@@ -71,11 +65,6 @@ const briefingTool = {
           fallback_order: {
             type: "string",
             description: "Reihenfolge, wenn der Erstwunsch nicht geht.",
-          },
-          on_out_of_scope: {
-            type: "string",
-            enum: BRIEFING_OUT_OF_SCOPE_VALUES,
-            description: "Verhalten ausserhalb des Spielraums.",
           },
         },
       },
@@ -149,18 +138,12 @@ function briefingInput(turn) {
   return turn.toolCalls.find((tc) => tc.name === BRIEFING_TOOL_NAME)?.input;
 }
 
-function withoutSelfGrantedAcceptBest(mandate) {
-  if (!mandate || mandate.on_out_of_scope !== MANDATE_OUT_OF_SCOPE.ACCEPT_BEST) return mandate;
-  const rest = omitKeys(mandate, ["on_out_of_scope"]);
-  return Object.keys(rest).length ? rest : null;
-}
-
 function sanitizedBriefing(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const ctx = validateAssistantContext(raw);
   const mandate = validateMandate(raw.mandate);
   if (ctx.error || mandate.error || !ctx.value) return null;
-  return { context: ctx.value, mandate: withoutSelfGrantedAcceptBest(mandate.value) };
+  return { context: ctx.value, mandate: mandate.value };
 }
 
 function briefingTooling(provider) {

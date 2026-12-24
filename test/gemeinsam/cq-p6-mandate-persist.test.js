@@ -5,7 +5,6 @@ import { neuePglite } from "../pglite-helfer.js";
 const MANDATE = {
   decide_freely: "Termin an einem Werktag zwischen 9 und 12 Uhr, bis 60 Euro",
   fallback_order: "zuerst Donnerstag, sonst Freitag",
-  on_out_of_scope: "take_message",
 };
 
 let makePgStore, BOOTSTRAP;

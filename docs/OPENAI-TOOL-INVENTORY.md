@@ -258,7 +258,7 @@ per-account cost cap, maximum duration, the global freeze switch), and provider 
 verification. What is missing compared with the former confirmation step is a human click per
 call; the volume limits above are what slows a model down that works through a list of numbers.
 For contracts, loans, insurance, tenancy, employment or legal matters the same description tells
-the model to let `decide_freely` cover appointment times only and not to set `accept_best`
+the model to let `decide_freely` cover appointment times only
 (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`); this is a hint to the model only, no server
 check enforces it.
 
@@ -305,13 +305,9 @@ model in the field description, not a server-side check.
     are asked while the phone is ringing, and only when the account's permission profile
     allows questions to the principal (`src/anrufe/routen/api-calls.ts#emitOpeningConsult`).
 - `constraints` and `mandate` - hard limits, and the optional frame within which the agent may
-  commit. `mandate.on_out_of_scope` has no effect on the voice-agent path: that path passes on
-  only the decision frame, the fallback order and the booking boundary, not this setting
-  (`src/elevenlabs/outbound.js#mandateText`). Which path handles an outbound call is decided by
-  `src/anrufe/outbound-weg.ts#outboundWegFuer`, called in
-  `src/anrufe/routen/api-calls.ts#router.post("/api/calls")`; there is no global switch for it any more.
-  On that path, `decline` and `accept_best` are therefore not applied. The field's
-  description says only "Not applied on every call path." and does not name the path.
+  commit (`decide_freely`, `fallback_order`). Outside that frame the agent commits to nothing and
+  takes a message (`src/elevenlabs/outbound.js#mandateText` passes on the frame, the fallback order
+  and the booking boundary).
 - `language`, `diagnostic` - call settings.
 
 Purpose rule. The server instructions carry this sentence:
