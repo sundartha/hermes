@@ -139,18 +139,13 @@ const OPEN_QUESTIONS_FIELD = z
     "A few (max. 10) short questions that are still open BEFORE the call and that only the principal can answer. They are asked while the phone is ringing, so the agent starts the conversation with the answers.",
   );
 
-type Werte = readonly [string, ...string[]];
-interface Begriffe {
-  MANDATE_OUT_OF_SCOPE_VALUES: Werte;
-}
-
-function mandateFields(outOfScopeValues: Werte) {
+function mandateFields() {
   return {
     decide_freely: z
       .string()
       .optional()
       .describe(
-        "The authorisation - what the agent may commit to in the call WITHOUT asking back, e.g. 'appointment on any weekday between 9 and 12, up to 60 euros'. Phrase it concretely enough that a yes/no decision can be derived from it on the phone; vague frames ('flexible', 'sometime') do not help. Never invent one: take the frame from what the user has already said, otherwise leave the field out. WITHOUT this field the agent may commit to nothing and only passes every proposal on as a message. Hard prohibitions do NOT belong here, they belong in constraints.",
+        "The authorisation - what the agent may commit to in the call WITHOUT asking back, e.g. 'appointment on any weekday between 9 and 12, up to 60 euros'. Phrase it concretely enough that a yes/no decision can be derived from it on the phone; vague frames ('flexible', 'sometime') do not help. Never invent one: take the frame from what the user has already said, otherwise leave the field out. Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal. Hard prohibitions do NOT belong here, they belong in constraints.",
       ),
     fallback_order: z
       .string()
@@ -158,18 +153,12 @@ function mandateFields(outOfScopeValues: Werte) {
       .describe(
         "Preference order the agent works through on its own if the first choice does not work, e.g. 'Thursday morning first, otherwise Friday, otherwise next week'. Without this field it will not try any alternative on its own.",
       ),
-    on_out_of_scope: z
-      .enum(outOfScopeValues)
-      .optional()
-      .describe(
-        "What the agent does when an offer lies OUTSIDE decide_freely: 'take_message' (default) - record the offer with all details, pass it on and promise that the user will get back; 'decline' - politely refuse, without a counter-offer; 'accept_best' - accept and record the best offer made anyway. Set 'accept_best' ONLY when the user explicitly says that any option suits them. Not applied on every call path.",
-      ),
   };
 }
 
-function mandateField(outOfScopeValues: Werte) {
+function mandateField() {
   return z
-    .object(mandateFields(outOfScopeValues))
+    .object(mandateFields())
     .optional()
     .describe(
       "Optional advance MANDATE: the frame within which the agent may decide ITSELF in the conversation, instead of returning every question as a message. Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance. Ask the user about their frame when an appointment or price question is to be expected in the call; without a mandate the agent can only answer 'When suits you?' with 'I will pass that on'. In a conflict with constraints, constraints ALWAYS win.",
@@ -223,7 +212,7 @@ function recipientNameField() {
 const OPENING_SENTENCE_BESCHREIBUNG =
   "The reason for the call as exactly ONE complete declarative sentence in the language of the call, first person, starting with the equivalent of 'I am calling to ...' or 'I am calling because ...'. Hermes speaks it VERBATIM inside its greeting, right after 'Hey, it's Hermes, your AI assistant.' (call to the user's own number) or after 'Hello, this is Hermes.' and before the AI disclosure (anyone else), so it must fit both. NO greeting, NO introduction, NO mention of AI, NO prices or promises, NO second sentence, NO question mark - use an indirect question ('I am calling to ask whether ...') ONLY if you need their answer before you go on. At most 200 characters, no square brackets or braces. Good: 'I am calling to book a men's haircut for Saturday morning.', 'I am calling to ask whether you have time tomorrow at eight.', 'I am calling about the latest news.' Bad: 'Do you have time tomorrow at eight?', 'Hi, this is Max's assistant.', 'Book an appointment'. Hermes never writes or replaces it.";
 
-export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
+export function placeCallRequestSchema(): z.ZodRawShape {
   return {
     to: z
       .string()
@@ -249,7 +238,7 @@ export function placeCallRequestSchema(begriffe: Begriffe): z.ZodRawShape {
       .describe(
         "Hard limits the agent must not cross in the conversation, e.g. 'Not before 10 am, at most 40 euros, do not promise a deposit.'",
       ),
-    mandate: mandateField(begriffe.MANDATE_OUT_OF_SCOPE_VALUES),
+    mandate: mandateField(),
     context: contextField(),
     language: z
       .string()

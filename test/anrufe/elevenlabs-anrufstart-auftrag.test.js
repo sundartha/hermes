@@ -173,6 +173,19 @@ test("EL-START T6 (Mandat): die Ermaechtigung und die Ausweich-Reihenfolge errei
   );
 });
 
+const MANDATSTEXT_AM_TELEFON = `${MANDAT_SPIELRAUM} ${MANDAT_REIHENFOLGE}
+You do NOT book appointments firmly. An appointment request your LEEWAY covers, you commit to yourself and do NOT additionally hand off as a message. For every other appointment request, what is stated under OUTSIDE YOUR LEEWAY applies.`;
+
+for (const [fall, mandate] of [
+  ["ohne das entfallene Feld on_out_of_scope", MANDAT],
+  ["mit dem entfallenen Feld on_out_of_scope", { ...MANDAT, on_out_of_scope: "accept_best" }],
+]) {
+  test(`EL-START T6 (Mandatstext): der Agent bekommt ${fall} genau Spielraum, Reihenfolge und Buchungs-Grenze`, async () => {
+    const { variablen } = await vorrangLauf({ mandate });
+    assert.equal(variablen.mandate, MANDATSTEXT_AM_TELEFON);
+  });
+}
+
 const BRIEFING_KERN =
   "Petra schneidet ihm seit Jahren die Haare, bezahlt wird immer bar, und er kommt lieber vormittags.";
 const BRIEFING = `Aus dem bisherigen Chat: ${BRIEFING_KERN}`;

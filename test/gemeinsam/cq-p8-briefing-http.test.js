@@ -22,14 +22,12 @@ const OWNER_CTX = { summary: "Owner-eigener Kontext" };
 const OWNER_MANDATE = {
   decide_freely: "Termin an einem Werktag, bis 40 Euro",
   fallback_order: "zuerst Mittwoch, sonst Donnerstag",
-  on_out_of_scope: "decline",
 };
 const BRIEFED_MANDATE_INPUT = Object.freeze({
   ...FULL_BRIEFING_INPUT,
   mandate: Object.freeze({
     decide_freely: "Vom Modell erfundener Spielraum",
     fallback_order: "Vom Modell erfundene Reihenfolge",
-    on_out_of_scope: "take_message",
   }),
 });
 

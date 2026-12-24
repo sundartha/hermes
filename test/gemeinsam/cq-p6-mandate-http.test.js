@@ -11,7 +11,6 @@ after(() => abbrechend.close());
 const MANDATE = {
   decide_freely: "Termin an einem Werktag zwischen 9 und 12 Uhr, bis 60 Euro",
   fallback_order: "zuerst Donnerstag, sonst Freitag",
-  on_out_of_scope: "take_message",
 };
 
 function placeCall(srv, body = {}) {
@@ -38,13 +37,14 @@ test("HM1 gueltiges Mandat: erreicht den Originate (offline 500) + persistiert n
   }
 });
 
-test("HM2 on_out_of_scope mit unbekanntem Wert -> 400, Fehler nennt das Feld on_out_of_scope, kein Call", async () => {
+test("HM2 das entfallene Feld on_out_of_scope verhindert keinen Anruf: kein 400, der Anruf ist ohne Mandat angelegt", async () => {
   const srv = await starteHermesAufPglite({ env: abbrechend.env });
   try {
     const res = await placeCall(srv, { mandate: { on_out_of_scope: "nope" } });
-    assert.equal(res.status, 400);
-    assert.deepEqual(await res.json(), { error: "not_allowed_value", field: "mandate.on_out_of_scope", allowed: ["take_message", "decline", "accept_best"] }, "Kennung mit Feld und erlaubten Werten");
-    assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
+    assert.equal(res.status, 500, "die Eingabe wird angenommen, der Anruf scheitert erst am Offline-Originate");
+    const calls = await outboundCallsTo(srv);
+    assert.equal(calls.length, 1, "genau ein Call erzeugt");
+    assert.equal(calls[0].mandate, null, "ohne bekanntes Mandatsfeld hat der Anruf kein Mandat");
   } finally {
     await srv.stop();
   }
