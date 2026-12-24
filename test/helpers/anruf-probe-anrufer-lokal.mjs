@@ -16,7 +16,6 @@ const gebaut = anruferBauen({
   basis: env.PROBE_LOKALE_BASIS,
   token: env.STAGING_PROBE_TOKEN,
   ziel: env.STAGING_PROBE_ZIEL,
-  sprache: "de",
   auftraggeber: env.STAGING_PROBE_AUFTRAGGEBER,
   vorname: env.STAGING_PROBE_VORNAME,
   abfrage: abrufMitFrist,

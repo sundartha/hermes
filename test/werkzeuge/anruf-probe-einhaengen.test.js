@@ -117,7 +117,7 @@ test("Anrufer: offene Probe-Anrufe an das Ziel werden abgebrochen, fremde und be
     const rpc = { jsonrpc: "2.0", id: 1, result: ergebnis };
     return { ok: true, status: 200, text: async () => JSON.stringify(rpc) };
   };
-  const anrufer = anruferBauen({ basis: BASIS, token: PROBE_STAGING_TEST_TOKEN, ziel: ZIEL, sprache: "de", abfrage });
+  const anrufer = anruferBauen({ basis: BASIS, token: PROBE_STAGING_TEST_TOKEN, ziel: ZIEL, abfrage });
   assert.equal(await anrufer.offeneBeenden(), 2);
   assert.deepEqual(abgebrochen, ["a", "e"]);
 });

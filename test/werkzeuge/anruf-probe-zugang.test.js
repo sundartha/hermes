@@ -147,7 +147,6 @@ test("Anrufer schickt in keinem Minutenfenster mehr als 29 Aufrufe an die enge P
     basis: BASIS,
     token: PROBE_ZUGANG_SCHLUESSEL,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -187,26 +186,34 @@ test("Anrufer: nach vollem Tagesstand bleibt die echte Pause von 10 s unter der 
     counterparty: ZIEL,
     status: "completed",
   }));
+  const gegenEintrag = (status) => ({
+    id: "gegen",
+    direction: "inbound",
+    counterparty: "+12544670400",
+    status,
+    startedAt: new Date(platziertMs).toISOString(),
+  });
+  const gegenZeilen = (seit) => [
+    ...(seit >= ERSTE_ZEILE_S ? [{ role: "agent", text: "Hello" }] : []),
+    ...(seit >= ZWEITE_ZEILE_S ? [{ role: "agent", text: "Yes, please" }] : []),
+  ];
   const abfrage = async (_url, optionen) => {
     const { name, arguments: argumente } = JSON.parse(optionen.body).params;
     const call_id = argumente.call_id;
-    if (name === "list_calls") return antwort({ calls: eintraege });
     if (name === "place_call") {
       platziertMs = jetzt;
       return antwort({ call_id: "probe-1" });
     }
     const seit = platziertMs === undefined ? 0 : (jetzt - platziertMs) / MS;
-    const zeilen = [
-      ...(seit >= ERSTE_ZEILE_S ? [{ role: "counterparty", text: "Hallo" }] : []),
-      ...(seit >= ZWEITE_ZEILE_S ? [{ role: "counterparty", text: "Ja, bitte" }] : []),
-    ];
+    const status = seit >= ENDE_S ? "completed" : "in_progress";
+    if (name === "list_calls") return antwort({ calls: platziertMs === undefined ? eintraege : [gegenEintrag(status), ...eintraege] });
     const start = platziertMs ?? (call_id === "alt-0" ? START_MS - TAG_MS : START_MS);
     return antwort({
-      status: seit >= ENDE_S ? "completed" : "in_progress",
+      status,
       started_at: new Date(start).toISOString(),
       answered_at: new Date(start + 2 * MS).toISOString(),
       duration_s: ENDE_S,
-      last_transcript_lines: zeilen,
+      last_transcript_lines: call_id === "gegen" && status !== "completed" ? gegenZeilen(seit) : [],
     });
   };
   const { anruferBauen, ROUTEN_ABSTAND_MS } = await import("../../scripts/anruf-probe/anrufer.mjs");
@@ -214,7 +221,6 @@ test("Anrufer: nach vollem Tagesstand bleibt die echte Pause von 10 s unter der 
     basis: BASIS,
     token: PROBE_ZUGANG_SCHLUESSEL,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,

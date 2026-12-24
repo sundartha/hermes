@@ -39,7 +39,6 @@ function anruferMitEchtenAntworten(calls = []) {
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     abfrage,
     uhr,
   });

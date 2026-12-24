@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
+import { GRUSS_EN, agentZeile, gegenseitenZeile } from "../helpers/anruf-probe-staging-gespraech.mjs";
 import * as urteil from "../../scripts/anruf-probe/urteil.mjs";
 
 const BASIS = "https://hermes-staging-erpv.onrender.com";
@@ -78,8 +79,8 @@ function stand(abweichung) {
   };
 }
 
-const GEGENSEITE_GRUSS = { role: "counterparty", text: GRUSS };
-const AGENT_HALLO = { role: "agent", text: "Hallo" };
+const AGENT_GRUSS = agentZeile(GRUSS_EN);
+const GEGENSEITE_HALLO = gegenseitenZeile("Hello");
 
 async function messen(zeilen) {
   const uhr = { zeit: JETZT, jetzt: () => uhr.zeit, warte: async (ms) => (uhr.zeit += ms) };
@@ -89,14 +90,23 @@ async function messen(zeilen) {
     gesendet.push({ name, argumente });
     if (name === "place_call") return antwort({ call_id: "c1", status: "dialing" });
     if (name === "cancel_call") return antwort({});
-    if (uhr.zeit === JETZT) return antwort(stand({}));
-    return antwort(stand({ status: "completed", duration_s: 30, last_transcript_lines: zeilen }));
+    const laeuft = uhr.zeit === JETZT;
+    const gegenStart = new Date(JETZT + 2000).toISOString();
+    if (name === "list_calls") {
+      const status = laeuft ? "in_progress" : "completed";
+      return antwort({ calls: [{ id: "g1", direction: "inbound", counterparty: "+12544670400", status, startedAt: gegenStart }] });
+    }
+    if (argumente.call_id === "g1") {
+      const gegen = laeuft ? { last_transcript_lines: zeilen } : { status: "completed", duration_s: 30 };
+      return antwort(stand({ call_id: "g1", started_at: gegenStart, ...gegen }));
+    }
+    if (laeuft) return antwort(stand({}));
+    return antwort(stand({ status: "completed", duration_s: 30 }));
   };
   const anrufer = anruferBauen({
     basis: BASIS,
     token: PROBE_STAGING_TEST_TOKEN,
     ziel: ZIEL,
-    sprache: "de",
     auftraggeber: "Probe GmbH",
     vorname: "Anna",
     abfrage,
@@ -106,13 +116,13 @@ async function messen(zeilen) {
   return { messung, gesendet };
 }
 
-test("Mindestdauer Anrufer: weitere Gegenseite-Zeile nach dem Gruß ergibt begruessungAntwort true", async () => {
-  const { messung } = await messen([GEGENSEITE_GRUSS, AGENT_HALLO, { role: "counterparty", text: "Ja, gern." }]);
+test("Mindestdauer Anrufer: weitere Agent-Zeile im Gegenanruf nach dem Gruß ergibt begruessungAntwort true", async () => {
+  const { messung } = await messen([AGENT_GRUSS, GEGENSEITE_HALLO, agentZeile("Yes, sure.")]);
   assert.equal(messung.begruessungAntwort, true);
 });
 
-test("Mindestdauer Anrufer: nur der Gruß ergibt begruessungAntwort false", async () => {
-  const { messung } = await messen([GEGENSEITE_GRUSS, AGENT_HALLO]);
+test("Mindestdauer Anrufer: nur der Gruß des Gegenanrufs ergibt begruessungAntwort false", async () => {
+  const { messung } = await messen([AGENT_GRUSS, GEGENSEITE_HALLO]);
   assert.equal(messung.begruessungAntwort, false);
 });
 
@@ -121,11 +131,11 @@ test("Mindestdauer Anrufer: ohne Gruß ergibt begruessungAntwort false", async (
   assert.equal(messung.begruessungAntwort, false);
 });
 
-test("Mindestdauer Anrufer: das Ziel verlangt 20 s Gespräch statt Auflegen", async () => {
+test("Mindestdauer Anrufer: das Ziel lässt das Gespräch mit Abschied und Auflegen selbst enden", async () => {
   const { gesendet } = await messen([]);
   const platziert = gesendet.find((eintrag) => eintrag.name === "place_call").argumente;
-  assert.doesNotMatch(platziert.objective, /auflegen/);
-  assert.match(platziert.objective, /mindestens 20 Sekunden/);
+  assert.match(platziert.objective, /goodbye|bye/i, `Auftrag: ${platziert.objective}`);
+  assert.match(platziert.objective, /hang up|end (the )?call/i, `Auftrag: ${platziert.objective}`);
 });
 
 const BEGRUESSUNGSSATZ_HOECHSTLAENGE = 200;
