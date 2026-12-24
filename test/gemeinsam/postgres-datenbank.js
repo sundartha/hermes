@@ -1,7 +1,7 @@
 import pg from "pg";
 
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE, resteEinmalLoeschen } from "./echtes-postgres.js";
-import { datenbankLoeschenWennFrei, nameMitProzess, unterSperre } from "./testdatenbank-namen.js";
+import { datenbankLoeschenWennFrei, nameMitProzess, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
 
 const { Client } = pg;
 const PRUEFWERT_ZEICHEN = 32;
@@ -33,7 +33,8 @@ const TEXT_ODER_SERVERBEFEHL = new RegExp(
   ].join("|"),
   "gi",
 );
-const FREMDE_ROLLE = "kennzahlen_leser";
+const LESEROLLE = "kennzahlen_leser";
+const LESEROLLE_IM_SQL = new RegExp(LESEROLLE, "gi");
 const NICHTS_TUN = "DO $hermes$ BEGIN END $hermes$";
 const ZAEHLT_ALS_AENDERUNG = new Set(["INSERT", "UPDATE", "DELETE", "COPY", "MERGE"]);
 const FELDTYPEN_DER_LISTEN = "SELECT typarray::int AS liste, oid::int AS element FROM pg_type WHERE typarray <> 0";
@@ -87,7 +88,7 @@ function wieVonPglite(antwort) {
 
 function ablehnen(befehl) {
   throw new Error(
-    `"${befehl}" gilt auf Postgres für den ganzen Server und träfe andere Testläufe. Mit HERMES_TESTDATENBANK=postgres lehnt die Testhilfe deshalb ALTER ROLE, die Rolle ${FREMDE_ROLLE} und Rechte an fremden Datenbanken ab. Steht ${FREMDE_ROLLE} schon auf dem Server: Sie gehört dort nicht hin, lösche sie (Issue #8633).`,
+    `"${befehl}" gilt auf Postgres für den ganzen Server und träfe andere Testläufe. Mit HERMES_TESTDATENBANK=postgres lehnt die Testhilfe deshalb ALTER ROLE auf geteilte Rollen und Rechte an fremden Datenbanken ab (Issue #8633).`,
   );
 }
 
@@ -96,22 +97,44 @@ const nackterName = (name) => (name.startsWith('"') ? name.slice(1, -1) : name.t
 const rolleAnlegen = (befehl) => `DO $hermes$ BEGIN ${befehl}
 ; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $hermes$`;
 
+const eigeneLeserolle = (datenbank) => datenbank.replace(/^hermes_pg_/, "hermes_test_");
+
+function werteFuerServer(wert, eigeneRolle) {
+  if (Array.isArray(wert)) return wert.map((einzelner) => werteFuerServer(einzelner, eigeneRolle));
+  return typeof wert === "string" ? wert.replaceAll(LESEROLLE, eigeneRolle) : wert;
+}
+
+const leserMitProduktionsnamen = (verbindung, eigeneRolle) => ({
+  getTypeParser(typ, format) {
+    const lesen = verbindung.getTypeParser(typ, format);
+    return (text) => lesen(text.replaceAll(eigeneRolle, LESEROLLE));
+  },
+});
+
+const ROLLENBEFEHLE = {
+  DROP: () => NICHTS_TUN,
+  CREATE: (befehl) => rolleAnlegen(befehl),
+  ALTER: (befehl, rolle, eigeneRolle) => (nackterName(rolle).startsWith(eigeneRolle) ? befehl : ablehnen(befehl)),
+};
+
 function fuerGeteiltenServer(text, eigeneDatenbank) {
-  return text.replace(TEXT_ODER_SERVERBEFEHL, (treffer, ...rest) => {
-    const { rumpf = "", verb = "", rolle, datenbank } = rest.at(-1);
+  const eigeneRolle = eigeneLeserolle(eigeneDatenbank);
+  return text.replace(LESEROLLE_IM_SQL, eigeneRolle).replace(TEXT_ODER_SERVERBEFEHL, (treffer, ...rest) => {
+    const { rumpf = "", verb, rolle, datenbank } = rest.at(-1);
     const fremdesRecht = datenbank !== undefined && nackterName(datenbank) !== eigeneDatenbank;
     if (fremdesRecht || ROLLENBEFEHL.test(rumpf)) ablehnen(treffer);
-    switch (verb.toUpperCase()) {
-      case "DROP":
-        return NICHTS_TUN;
-      case "CREATE":
-        return nackterName(rolle) === FREMDE_ROLLE ? ablehnen(treffer) : rolleAnlegen(treffer);
-      case "ALTER":
-        return ablehnen(treffer);
-      default:
-        return treffer;
-    }
+    return verb === undefined ? treffer : ROLLENBEFEHLE[verb.toUpperCase()](treffer, rolle, eigeneRolle);
   });
+}
+
+function anfrageFuerServer(anfrage, verbindung) {
+  const eigeneRolle = eigeneLeserolle(verbindung.database);
+  return {
+    ...anfrage,
+    text: fuerGeteiltenServer(anfrage.text, verbindung.database),
+    values: werteFuerServer(anfrage.values, eigeneRolle),
+    types: leserMitProduktionsnamen(verbindung, eigeneRolle),
+  };
 }
 
 const GEHALTENE_SPERREN_SQL = "SELECT FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()";
@@ -191,9 +214,9 @@ function abfragenAn(sitzung, vorJeder) {
     nacheinander(async () => {
       vorJeder();
       const { verbindung } = sitzung;
-      const text = fuerGeteiltenServer(anfrage.text, verbindung.database);
+      const uebersetzt = anfrageFuerServer(anfrage, verbindung);
       await uhrStellen(sitzung);
-      return wieVonPglite(await absenden(verbindung, { ...anfrage, text }));
+      return wieVonPglite(await absenden(verbindung, uebersetzt));
     });
   const query = async (text, werte = [], { rowMode } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }))[0];
   return {
@@ -312,7 +335,11 @@ async function nameAus(abbild) {
 export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
   const adresse = adresseLesen();
   const verwalten = (arbeit) => mitVerbindung(adresse, arbeit);
-  const loeschen = (name) => verwalten((verwaltung) => verwaltung.query(`DROP DATABASE IF EXISTS "${name}"`));
+  const loeschen = (name) =>
+    verwalten(async (verwaltung) => {
+      await verwaltung.query(`DROP DATABASE IF EXISTS "${name}"`);
+      await rolleLoeschenWennFrei(verwaltung, eigeneLeserolle(name));
+    });
 
   async function datenbankAnlegen(angaben) {
     const name = nameMitProzess("pg");

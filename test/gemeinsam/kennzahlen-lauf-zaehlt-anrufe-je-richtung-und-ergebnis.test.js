@@ -46,7 +46,7 @@ test("S1: der Start meldet sofort das volle Raster mit Nullen, über eine eigene
   assert.equal(laufClients[0].optionen.statement_timeout, FRIST_MS);
   assert.equal(laufClients[0].optionen.connectionTimeoutMillis, FRIST_MS);
   const pool = await hermes.db.query("SELECT current_user AS rolle");
-  assert.equal(pool.rows[0].rolle, "kv2_app", "der gemeinsame Pool bleibt bei der App-Rolle");
+  assert.equal(pool.rows[0].rolle, hermes.appRolle, "der gemeinsame Pool bleibt bei der App-Rolle");
 });
 
 test("S1: zwei beantwortete und ein nicht beantworteter ausgehender Anruf sowie ein beantworteter eingehender Anruf zählen je Richtung und Ergebnis", async () => {
