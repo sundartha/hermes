@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../../src/config.ts";
 import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
-import { anthropicErrors } from "../../src/llm/adapters/anthropic.ts";
-import { deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
 import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { MODEL_PRICE_RATE_FIELDS } from "../../src/begriffe/abrechnung.ts";
 import { makeConfigOverrides } from "../helpers.js";
@@ -16,10 +15,33 @@ const DEEPSEEK_MODEL = "deepseek-v4-pro";
 const TEST_DEEPSEEK_KEY = "sk-b5-registry-dummy";
 const ANTHROPIC_SENTINEL_KEY = "sk-ant-b5-darf-nicht-rausgehen";
 
-test("B5-R1: Default -> der Anthropic-Adapter (seine Fehler-Klassifikation, ohne Client-Bau)", () => {
+const verbindungsfehlerDesAnthropicSdk = () => new Anthropic.APIConnectionError({ message: "connection failed" });
+
+test("B5-R1: ohne LLM_PROVIDER geht die Anfrage mit dem Anthropic-Schluessel an Anthropic", async (t) => {
   assert.equal(config.llm.llmProvider, LLM_PROVIDER.ANTHROPIC);
-  assert.equal(activeLlmErrors(), anthropicErrors);
-  assert.equal(createLlmProvider().errors, anthropicErrors);
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    seen.push({ url: String(url), headers: new Headers(init.headers) });
+    return Response.json({ content: [{ type: "text", text: "ok" }] });
+  });
+  await withConfigOverrides(
+    { deepseekApiKey: TEST_DEEPSEEK_KEY, anthropicApiKey: ANTHROPIC_SENTINEL_KEY },
+    async () => {
+      const provider = createLlmProvider();
+      const turn = await provider.complete({ model: "claude-haiku-4-5", maxTokens: 16, messages: [] });
+      assert.equal(turn.text, "ok");
+      assert.equal(provider.errors.isTransient(verbindungsfehlerDesAnthropicSdk()), true);
+    },
+  );
+  assert.equal(seen.length, 1);
+  assert.equal(new URL(seen[0].url).hostname, "api.anthropic.com");
+  assert.equal(seen[0].headers.get("x-api-key"), ANTHROPIC_SENTINEL_KEY);
+  assert.equal(
+    JSON.stringify([...seen[0].headers]).includes(TEST_DEEPSEEK_KEY),
+    false,
+    "der DeepSeek-Schluessel darf nie an Anthropic gehen",
+  );
+  assert.equal(activeLlmErrors().isTransient(verbindungsfehlerDesAnthropicSdk()), true);
 });
 
 test("B5-R2: llmProvider=deepseek -> der DeepSeek-Adapter, und er traegt den DEEPSEEK-Schluessel auf den Draht", async () => {
@@ -30,7 +52,7 @@ test("B5-R2: llmProvider=deepseek -> der DeepSeek-Adapter, und er traegt den DEE
       anthropicApiKey: ANTHROPIC_SENTINEL_KEY,
     },
     async () => {
-      assert.equal(activeLlmErrors(), deepseekErrors);
+      assert.equal(activeLlmErrors().isTransient(verbindungsfehlerDesAnthropicSdk()), false);
       const seen = [];
       const provider = createLlmProvider({
         chatCompletionsFetch: (url, init) => {
@@ -43,10 +65,11 @@ test("B5-R2: llmProvider=deepseek -> der DeepSeek-Adapter, und er traegt den DEE
           });
         },
       });
-      assert.equal(provider.errors, deepseekErrors);
+      assert.equal(provider.errors.isTransient(verbindungsfehlerDesAnthropicSdk()), false);
       const turn = await provider.complete({ model: DEEPSEEK_MODEL, system: "S", messages: [] });
       assert.equal(turn.text, "ok");
       assert.equal(seen.length, 1, "der injizierte Transport wurde tatsaechlich benutzt");
+      assert.equal(new URL(seen[0].url).hostname, "api.deepseek.com");
       assert.equal(seen[0].init.headers.authorization, `Bearer ${TEST_DEEPSEEK_KEY}`);
       assert.equal(
         seen[0].init.headers.authorization.includes(ANTHROPIC_SENTINEL_KEY),

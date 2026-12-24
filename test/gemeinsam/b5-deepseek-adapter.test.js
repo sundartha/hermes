@@ -1,12 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDeepseekProvider, deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
+import { config } from "../../src/config.ts";
+import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
+import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
 import { providerTurnMessage, toolResultsMessage } from "../../src/llm/messages.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "../../src/llm/tool-choice.ts";
 
 const MODEL = "deepseek-v4-pro";
 const ANSWERED_MODEL = "deepseek-v4-pro-0807";
 const API_KEY = "sk-b5-geheim-nie-in-einer-meldung";
+
+config.llm.llmProvider = LLM_PROVIDER.DEEPSEEK;
+config.llm.deepseekApiKey = API_KEY;
 
 const TAKE_MESSAGE_TOOL = {
   name: "take_message",
@@ -28,8 +33,7 @@ function jsonResponse(payload, status = 200) {
 
 function providerReturning(response, options = {}) {
   const seen = [];
-  const provider = createDeepseekProvider({
-    apiKey: API_KEY,
+  const provider = createLlmProvider({
     ...options,
     chatCompletionsFetch: (url, init) => {
       seen.push({ url, init });
@@ -218,7 +222,7 @@ test("B5-6: W2 - nicht-leere, unparsebare arguments werden abgelehnt; die Meldun
       );
       assert.equal(err.message.includes(secretArguments), false);
       assert.equal(err.status, undefined, "kein status -> isTransient false -> kein Retry");
-      assert.equal(deepseekErrors.isTransient(err), false);
+      assert.equal(activeLlmErrors().isTransient(err), false);
       return true;
     },
   );
@@ -289,13 +293,13 @@ test("B5-10: usage fehlt ganz -> Nullen plus estimated:true (0 heisst nie 'unbek
 
 test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
   for (const status of [408, 409, 429, 500, 503])
-    assert.equal(deepseekErrors.isTransient({ status }), true, `HTTP ${status} ist retrybar`);
+    assert.equal(activeLlmErrors().isTransient({ status }), true, `HTTP ${status} ist retrybar`);
   for (const status of [400, 401, 402, 403, 404, 422])
-    assert.equal(deepseekErrors.isTransient({ status }), false, `HTTP ${status} ist endgueltig`);
-  assert.equal(deepseekErrors.isTransient({ cause: { code: "ECONNRESET" } }), true);
-  assert.equal(deepseekErrors.isTransient({ code: "UND_ERR_SOCKET" }), true);
-  assert.equal(deepseekErrors.isTransient(null), false);
-  assert.equal(deepseekErrors.isTransient({ message: "irgendwas" }), false);
+    assert.equal(activeLlmErrors().isTransient({ status }), false, `HTTP ${status} ist endgueltig`);
+  assert.equal(activeLlmErrors().isTransient({ cause: { code: "ECONNRESET" } }), true);
+  assert.equal(activeLlmErrors().isTransient({ code: "UND_ERR_SOCKET" }), true);
+  assert.equal(activeLlmErrors().isTransient(null), false);
+  assert.equal(activeLlmErrors().isTransient({ message: "irgendwas" }), false);
 });
 
 test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in KEINER Fehlermeldung", async () => {

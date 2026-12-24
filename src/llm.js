@@ -1,9 +1,9 @@
-import { activeLlmErrors, createLlmProvider } from "./llm/registry.ts";
+import { activeLlmErrors, createLlmProvider } from "./llm/anbieter.ts";
 import { jetztMs, stelleWecker } from "./utils/zeitquelle.ts";
 
 const BACKOFF_FACTOR = 2;
 
-export const LLM_UNAVAILABLE_REASON = Object.freeze({
+const LLM_UNAVAILABLE_REASON = Object.freeze({
   CIRCUIT_OPEN: "circuit-open",
   RETRIES_EXHAUSTED: "retries-exhausted",
 });
@@ -17,21 +17,15 @@ export class LlmUnavailableError extends Error {
   }
 }
 
-export function degradedSpeechFor(err, locale) {
-  return err instanceof LlmUnavailableError ? locale.llmDegradedSpeech : locale.turnErrorSpeech;
-}
-
 export function attemptReachedProvider(err) {
   return err instanceof LlmUnavailableError && err.reason !== LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
 }
 
-export const isTransient = (err) => activeLlmErrors().isTransient(err);
-
 export const isFristAblauf = (err) => activeLlmErrors().isTimeout(err.ursache ?? err);
 
-function backoffDelay({ baseMs, attempt, jitter, random }) {
+function backoffDelay({ baseMs, attempt, random }) {
   const exp = baseMs * BACKOFF_FACTOR ** attempt;
-  return jitter ? Math.floor(random() * exp) : exp;
+  return Math.floor(random() * exp);
 }
 
 function makeBreaker({ threshold, windowMs, cooldownMs }, now) {
@@ -75,7 +69,7 @@ function makeClientBreaker({ llmBreakerThreshold, llmBreakerWindowMs, llmBreaker
   );
 }
 
-export async function withRetry(fn, { max, baseMs, jitter, retryable, sleep, random }, breaker) {
+async function withRetry(fn, { max, baseMs, retryable, sleep, random }, breaker) {
   let attempt = 0;
   for (;;) {
     try {
@@ -86,7 +80,7 @@ export async function withRetry(fn, { max, baseMs, jitter, retryable, sleep, ran
       const transient = retryable(err);
       if (transient) breaker?.recordFailure();
       if (!transient || attempt >= max) throw err;
-      const delay = backoffDelay({ baseMs, attempt, jitter, random });
+      const delay = backoffDelay({ baseMs, attempt, random });
       attempt += 1;
       await sleep(delay);
     }
@@ -139,7 +133,6 @@ export function createLlmClient({
         {
           max: config.llm.llmMaxRetries,
           baseMs: config.llm.llmBackoffMs,
-          jitter: true,
           retryable: providerIsTransient,
           sleep,
           random: Math.random,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createAnthropicProvider } from "../../src/llm/adapters/anthropic.ts";
+import { createLlmProvider } from "../../src/llm/registry.ts";
 import { providerTurnMessage, toolResultsMessage } from "../../src/llm/messages.ts";
 import { LLM_TOOL_CHOICE } from "../../src/llm/tool-choice.ts";
 
@@ -12,7 +12,7 @@ const toolUse = (id, name, input) => ({ type: "tool_use", id, name, ...(input ? 
 
 function providerReturning(resp) {
   const seen = [];
-  const provider = createAnthropicProvider({
+  const provider = createLlmProvider({
     messagesCreate: (params) => {
       seen.push(params);
       return Promise.resolve(resp);

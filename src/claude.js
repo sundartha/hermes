@@ -1,4 +1,4 @@
-import { createSecondaryLlmClient } from "./llm.js";
+import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "./config.ts";
 import * as store from "./store.js";
 import { speicherBereiche } from "./store.js";
