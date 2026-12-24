@@ -59,6 +59,7 @@ billing.stripeApiBase
 billing.stripeBusinessPriceId
 billing.stripeCustomerRetryDelayMs
 billing.stripeNumberSetupPriceId
+billing.stripePublishableKey
 billing.stripeSecretKey
 billing.stripeStarterPriceId
 billing.stripeWebhookSecret
