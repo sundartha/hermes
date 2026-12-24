@@ -24,6 +24,7 @@ const BELEG_FELDER = Object.freeze({
 const GRENZ_FELDER = Object.freeze({
   gruppe: als.text,
   grenze: als.text,
+  runde: als.zahl,
   instanz: als.text,
   kunde: als.text,
   ausgang: als.text,

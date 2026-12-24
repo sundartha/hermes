@@ -3,9 +3,9 @@ import exec from "k6/execution";
 import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
-import { GRENZE_GLEICHZEITIG, KUNDEN_GRENZEN, kundenSzenarien } from "./arten.mjs";
+import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kundenSzenarien } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
-import { ueberGleichzeitig } from "./grenzweg.mjs";
+import { ueberGrenze } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
 import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
 
@@ -50,7 +50,7 @@ const SZENARIEN = {
 
 const szenarien = konfig.bestand ? { bestand: szenarioFuer(konfig.bestand) } : konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
 
-export const options = { scenarios: szenarien, batchPerHost: GRENZE_GLEICHZEITIG.versuche };
+export const options = { scenarios: szenarien, batchPerHost: GRENZ_VERSUCHE };
 
 export function setup() {
   ablaufFehler.add(0);
@@ -128,10 +128,16 @@ function ablehnungsGrund(ergebnis) {
 
 function werkzeugeGleichzeitig({ ziel, token, name, argumenteListe }) {
   const anfragen = argumenteListe.map((argumente) => anfrageAus(mcpAnfrage({ ziel, token, nachricht: werkzeugNachricht(name, argumente) })));
-  return http.batch(anfragen).map((antwort) => {
-    const ergebnis = leseWerkzeug(antwort);
-    return { ergebnis, instanz: antwort.headers[INSTANZ_KOPF], grund: ablehnungsGrund(ergebnis), fehlertext: werkzeugFehlertext(antwort, ergebnis) };
-  });
+  return http.batch(anfragen).map(grenzAntwort);
+}
+
+function grenzAntwort(antwort) {
+  const ergebnis = leseWerkzeug(antwort);
+  return { ergebnis, instanz: antwort.headers[INSTANZ_KOPF], grund: ablehnungsGrund(ergebnis), fehlertext: werkzeugFehlertext(antwort, ergebnis) };
+}
+
+function werkzeugOhneZaehlung({ ziel, token, name, argumente }) {
+  return grenzAntwort(mcp({ ziel, token, nachricht: werkzeugNachricht(name, argumente) }));
 }
 
 function werkzeugAntwort({ route, ziel, token, name, argumente }) {
@@ -242,7 +248,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
+  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
 }
 
 export function kunde() {
@@ -261,8 +267,20 @@ export function neukunden() {
   neukunde(alsKunde());
 }
 
+function ueber(name) {
+  ueberGrenze(alsKunde(), GRENZEN.find((grenze) => grenze.name === name));
+}
+
 export function grenzeGleichzeitig() {
-  ueberGleichzeitig(alsKunde());
+  ueber("gleichzeitig");
+}
+
+export function grenzeStunde() {
+  ueber("stunde");
+}
+
+export function grenzeZiel() {
+  ueber("ziel");
 }
 
 export function handleSummary(daten) {
