@@ -185,10 +185,13 @@ const beideAnfragenAbwarten = (steuerung) =>
     if (steuerung.gehalten.length === ZWEIMAL) steuerung.gehalten.splice(0).forEach((frei) => frei());
   });
 
+const elBeinGespeichert = (t, callId) => warteAufSpeicher(t, (stand) => anrufAus(stand, callId).elCallControlId === elVon(callId));
+
 async function hebeAb(t, callId) {
   assert.equal((await sendeEreignis(callId, "call.answered")).status, HTTP_OK);
   await warteAuf(t, () => elWahlen(umgebung.attrappe, callId).length === EINMAL);
   await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await elBeinGespeichert(t, callId);
 }
 
 test("3365-D1: call.answered -> EL-Wahl und playback_start laufen gleichzeitig, EL-Wahl mit allen Feldern", { timeout: ZEITGRENZE_MS }, async (t) => {
