@@ -92,6 +92,7 @@ export async function sendeAnrufstartKoerper({
   makeElevenLabsOutbound,
   consultAllowedForCall,
   store = pinStore(),
+  config = pinConfig(),
   lookupAvailableFor,
   call = pinCallMitZeile(),
 }) {
@@ -99,7 +100,7 @@ export async function sendeAnrufstartKoerper({
   const { initInhaltFor } = makeElevenLabsOutbound({
     store,
     texte: erzeugeTexte(),
-    config: pinConfig(),
+    config,
     beendeAnruf,
     ergebnisSchreiben,
     terminateAndBillCall: async () => {},

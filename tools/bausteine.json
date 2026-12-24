@@ -242,7 +242,7 @@
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
         "^src/anrufe/(call-duration|callee-is-owner|diagnostic-retention|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
-        "^src/llm/(messages|tool-choice|transient-errors)\\.[jt]s$",
+        "^src/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
     },

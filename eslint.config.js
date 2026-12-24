@@ -324,6 +324,7 @@ const hermesBloecke = [
       ...["src/elevenlabs", "src/telephony", "src/routes", "src/mcp/routen", "src/kundenkonto/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
       "src/kundenkonto/request-tenant.js",
+      `src/llm/gegenseiten-urteil.${ENDUNGEN}`,
     ],
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
@@ -840,6 +841,7 @@ export default [
       `src/begriffe/**/*.${ENDUNGEN}`,
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
       `src/nummern/provisioning-geo.${ENDUNGEN}`,
+      `src/llm/gegenseiten-urteil.${ENDUNGEN}`,
     ],
     ignores: UHR_BESTAND,
     rules: {
