@@ -1,11 +1,10 @@
-import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
 import express from "express";
 
 import { config } from "../../src/config.ts";
 import { sendeVorfall } from "../../src/anrufe/eingang.ts";
-import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
+import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
@@ -13,11 +12,11 @@ import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration
 import { makeStripeStub } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
+import { kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 const WORKOS_BASIS = "https://api.workos.test";
 const STRIPE_PFAD = "/webhooks/stripe";
-const HTTP_WEITERLEITUNG = 302;
 const LOKAL = "127.0.0.1";
 const ALARM_EINGANG = `http://${LOKAL}:9${ALARM_PFAD}`;
 
@@ -25,12 +24,12 @@ export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", bu
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration() {
+function konfiguration({ adminEmails = [] } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
-    auth: { ...config.auth, ...basis.auth, workosManagementApiKey: WORKOS_VERWALTUNG_SCHLUESSEL },
+    auth: { ...config.auth, ...basis.auth, adminEmails, workosManagementApiKey: WORKOS_VERWALTUNG_SCHLUESSEL },
     server: { ...config.server, publicUrl: "https://hermes.ohne-anmeldung.test", webDistDir: "" },
     billing: {
       ...config.billing,
@@ -41,19 +40,6 @@ function konfiguration() {
     },
     safety: { ...config.safety, ...basis.safety },
   };
-}
-
-const cookiesAus = (antwort) => (antwort.cookies ?? []).map((zeile) => zeile.split(";")[0]);
-
-async function ueberWorkosAnmelden(basis, anbieter, nutzer) {
-  anbieter.meldetSichAn(nutzer);
-  const start = await request("GET", `${basis}/auth/login`);
-  const state = new URL(start.location).searchParams.get("state");
-  const antwort = await request("GET", `${basis}/auth/callback?code=code_1&state=${encodeURIComponent(state)}`, {
-    cookie: cookiesAus(start).join("; "),
-  });
-  assert.equal(antwort.status, HTTP_WEITERLEITUNG, `die Anmeldung über WorkOS gelingt: ${antwort.body}`);
-  return cookiesAus(antwort).find((cookie) => cookie.startsWith(`${SESSION_COOKIE_NAME}=`));
 }
 
 const BESTAND = Object.freeze({
@@ -68,7 +54,8 @@ async function bestandLesen(db, anbieter) {
   return { ...zeilen, workosNutzer: structuredClone(anbieter.workos.nutzer) };
 }
 
-async function starten(t, anbieter) {
+async function starten(t, anbieter, einstellungen) {
+  const eigene = konfiguration(einstellungen);
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
   const audits = [];
@@ -76,9 +63,9 @@ async function starten(t, anbieter) {
   const abgleich = Object.assign(new EventEmitter(), { beendet: 0 });
   const app = express();
   app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  const betreiberzugang = await wireWebLogin({
     app,
-    config: konfiguration(),
+    config: eigene,
     store,
     audit: (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`),
     provision: async (mandant) => {
@@ -98,7 +85,8 @@ async function starten(t, anbieter) {
       },
     },
   });
-  await zeitplaeneAnmelden();
+  app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
+  await betreiberzugang.zeitplaeneAnmelden();
   await warteBis(t, { quellen: [abgleich] }, () => abgleich.beendet > 0);
   await bisDatenbankRuhig(runner);
   const server = await new Promise((fertig) => {
@@ -120,17 +108,19 @@ async function starten(t, anbieter) {
     stripeMeldet: (ereignis) => danachRuhig(() => signiertSenden({ basis, pfad: STRIPE_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis)),
     stuendlicherLauf: () => danachRuhig(() => plaene.get("abgleich")()),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
+    kaufCookie: (kauf) => kaufCookie(kauf, eigene.auth.sessionSecret),
+    zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
 }
 
-export async function mitHermes(t, ablauf) {
+export async function mitHermes(t, ablauf, einstellungen) {
   const protokoll = [];
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => protokoll.push(teile.map(String).join(" ")));
   const anbieter = anbieterMitKaeufen({ workosSchluessel: WORKOS_VERWALTUNG_SCHLUESSEL });
   await withStripeStub(anbieter.fetchAttrappe, async () => {
-    const hermes = await starten(t, anbieter);
+    const hermes = await starten(t, anbieter, einstellungen);
     try {
       await ablauf({ ...hermes, protokoll });
     } finally {
