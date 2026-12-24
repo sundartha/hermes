@@ -4,7 +4,6 @@ import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { gleicheAn, gleicheNummerAn } from "./bereiche.js";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -36,7 +35,6 @@ import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
-import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, identitaetJeZustand, kontextAusKunde } from "./kunde-sql.ts";
@@ -45,15 +43,12 @@ import { macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
-import { macheNummernSql } from "./nummern-sql.js";
+import { macheNummernSql, zeileZuNummer } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
-import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
-import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
 import { macheWacheRegister } from "./wache-register.ts";
-import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
   innerhalbFrist,
 } from "./einstellungen-sql.js";
@@ -106,24 +101,9 @@ async function mitStartFrist(client, arbeit) {
 
 export { macheRueckfrageSql };
 
-const nummernSchreiber = macheNummernSchreiber({
-  e164: "e164",
-  provider: "provider",
-  status: "status",
-  providerNumberId: "provider_number_id",
-  country: "country",
-  monthlyCostCents: "monthly_cost_cents",
-  providerAgentPhoneNumberId: "provider_agent_phone_number_id",
-  elInboundTrunkBelegtAt: "el_inbound_trunk_belegt_at",
-  elInboundTrunkZugangFp: "el_inbound_trunk_zugang_fp",
-  kaufAufgegebenAt: "kauf_aufgegeben_at",
-});
-
 const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
   el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL
   WHERE tenant_id = $1 AND id = $2 AND status IN ('${NUMBER_STATUS.ACTIVE}', '${NUMBER_STATUS.FAILED}') RETURNING *`;
-
-const auftraegeSchreiber = macheAuftraegeSchreiber();
 
 const TRUNK_BELEG_SQL = {
   setzen: `UPDATE number SET el_inbound_trunk_belegt_at = $3, el_inbound_trunk_zugang_fp = $4
@@ -214,9 +194,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const mandant = macheMandantSql({ ...optionen, stammdatenSpalten: STAMMDATEN_SPALTEN });
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
-  const nummernkaufSql = { ...macheNummernkaufAnspruch(runner), ...macheNummernkaufSchreiben(runner, rowToNumber), ...macheErsatzAnfordern(runner, rowToNumber) };
-  const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
+  const nummernkaufSql = { ...macheNummernkaufAnspruch(runner), ...macheNummernkaufSchreiben(runner, zeileZuNummer), ...macheErsatzAnfordern(runner, zeileZuNummer) };
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
@@ -244,8 +223,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     init,
     ausfallSql: () => ausfallSql,
     nummernSql: () => nummernSql, nummernkaufSql: () => nummernkaufSql,
-    nummernSichern,
-    nummernWiederholen,
     load: () => requireState(),
     save,
     drainFlushes,
@@ -435,7 +412,7 @@ async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
         return true;
       }
       state.tenants.push(rowToTenant(full));
-      await hydrateTenant(client, state, tenantId);
+      await hydrateTenant(client, tenantId);
       return true;
     });
   } catch (err) {
@@ -444,25 +421,10 @@ async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
   }
 }
 
-function offeneNummer(zustand, e164) {
-  return zustand.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === NUMBER_STATUS.ACTIVE && (nummernSchreiber.istNeu(nummer) || nummernSchreiber.istOffen(nummer))) ?? null;
-}
-
-async function nummerAusDatenbankUndKopie(zustand, e164, nummernSql) {
-  const gelesen = await nummernSql.nummerZurRufnummer(e164);
-  const kopie = offeneNummer(zustand, e164);
-  if (!kopie) return gelesen;
-  if (!gelesen) return nummernSchreiber.istNeu(kopie) ? kopie : null;
-  return gelesen.id === kopie.id && gelesen.tenantId === kopie.tenantId ? kopie : gelesen;
-}
-
 async function ersatzAngefordert({ requireState, runner, anleger, nummernkaufSql }, eingabe) {
   if (!(await ensureTenantLaden({ requireState, runner, anleger }, eingabe.tenantId)))
     throw new Error(`Ersatz nicht anforderbar: tenant=${eingabe.tenantId}`);
-  const { ergebnis, auftrag } = await nummernkaufSql.ersatzAnfordern(eingabe);
-  const zustand = requireState();
-  if (ergebnis.ok) gleicheNummerAn({ load: requireState, nummerAlsGelesen: nummernSchreiber.alsGelesen }, ergebnis.wert.number);
-  if (auftrag) gleicheAn(zustand.provisioningJobs, auftrag, (...zeilen) => auftraegeSchreiber.alsGelesen(...zeilen));
+  const { ergebnis } = await nummernkaufSql.ersatzAnfordern(eingabe);
   return ergebnis;
 }
 
@@ -472,12 +434,10 @@ function nummerMethoden({ requireState, runner, nummernSql, nummernkaufSql, anle
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     alleNummern: (optionen) => nummernSql.alleNummern(optionen),
-    nummerAlsGelesen: nummernSchreiber.alsGelesen,
-    auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
       if (!e164) return null;
       const suche = async () => {
-        const nummer = await nummerAusDatenbankUndKopie(requireState(), e164, nummernSql);
+        const nummer = await nummernSql.nummerZurRufnummer(e164);
         if (!nummer) return null;
         return (await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId)) ? nummer : null;
       };
@@ -886,12 +846,11 @@ const macheIdentitaetSetzen = (kunde) => async (tenantId, identitaet) => {
 };
 
 async function startnummerEintragen(kontext, { e164, tenantId, provider, mandant }) {
-  const { requireState, anleger, nummernSql } = kontext;
+  const { anleger, nummernSql } = kontext;
   const number = ops.startnummer(e164, { tenantId, provider });
-  const nummer = await nummernSql.startnummerAnlegen({ tenantId, number, mandant });
+  await nummernSql.startnummerAnlegen({ tenantId, number, mandant });
   anleger.alsBekannt(tenantId);
   await ensureTenantLaden(kontext, tenantId);
-  gleicheNummerAn({ load: requireState, nummerAlsGelesen: nummernSchreiber.alsGelesen }, nummer);
 }
 
 function mandantEinstellungenMethoden(kontext) {
@@ -1006,16 +965,16 @@ async function setTenant(client, tenantId) {
   await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 }
 
-async function hydrateTenant(client, state, tenantId) {
+async function hydrateTenant(client, tenantId) {
   await setTenant(client, tenantId);
-  await hydrateTenantInto(client, state, tenantId);
+  await pruefeAnrufZustaende(client, tenantId);
 }
 
 async function hydrate(client) {
   const state = ops.makeDefaultState();
   state.tenants = await hydrateTenants(client);
   for (const tenant of state.tenants) {
-    await hydrateTenant(client, state, tenant.id);
+    await hydrateTenant(client, tenant.id);
   }
   return state;
 }
@@ -1037,26 +996,6 @@ async function hydrateTenants(client) {
   return rows.map(rowToTenant);
 }
 
-async function loadTenantRows(client, tenantId) {
-  const numberRows = (
-    await client.query(
-      `SELECT id, e164, tenant_id, provider, status, provider_number_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
-      [tenantId],
-    )
-  ).rows;
-  const jobRows = (
-    await client.query(
-      `SELECT id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at
-       FROM provisioning_job WHERE tenant_id = $1`,
-      [tenantId],
-    )
-  ).rows;
-  return {
-    numberRows,
-    jobRows,
-  };
-}
-
 async function pruefeAnrufZustaende(client, tenantId) {
   const unbekannt = (
     await client.query(`SELECT id, status FROM call WHERE tenant_id = $1 AND status <> ALL($2) LIMIT 1`, [
@@ -1065,18 +1004,6 @@ async function pruefeAnrufZustaende(client, tenantId) {
     ])
   ).rows;
   unbekannt.forEach(pruefeAnrufZustand);
-}
-
-function nochNichtInKopie(liste, zeilen) {
-  const vorhanden = new Set(liste.map(({ id }) => id));
-  return zeilen.filter(({ id }) => !vorhanden.has(id));
-}
-
-async function hydrateTenantInto(client, state, tenantId) {
-  const rows = await loadTenantRows(client, tenantId);
-  await pruefeAnrufZustaende(client, tenantId);
-  state.numbers.push(...nochNichtInKopie(state.numbers, rows.numberRows).map(rowToNumber));
-  state.provisioningJobs.push(...nochNichtInKopie(state.provisioningJobs, rows.jobRows).map(rowToProvisioningJob));
 }
 
 function zeilenZuAnrufen(callRows, segRows, itemRows) {
@@ -1147,15 +1074,6 @@ function brueckenKennungFelder(zeile) {
 }
 function brueckenKennungWerte(call) {
   return [call.bridgedAt ?? null, call.elCallControlId ?? null];
-}
-function kaufAufgegebenFelder(zeile) {
-  const aufgegebenAt = isoZeitpunktOderNull(zeile.kauf_aufgegeben_at);
-  return aufgegebenAt === null ? {} : { kaufAufgegebenAt: aufgegebenAt };
-}
-function inboundTrunkBelegFelder(zeile) {
-  const belegtAt = isoZeitpunktOderNull(zeile.el_inbound_trunk_belegt_at);
-  if (belegtAt === null) return {};
-  return { elInboundTrunkBelegtAt: belegtAt, elInboundTrunkZugangFp: zeile.el_inbound_trunk_zugang_fp ?? null };
 }
 const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id, el_bound_at AS bound_at FROM call WHERE tenant_id = $1 AND id = $2),
   neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)
@@ -1343,30 +1261,13 @@ async function flush(client, state, { preFlush, anleger }) {
   try {
     await client.query(frist.text, frist.params);
     if (preFlush) await preFlush(client);
-    const nummern = [];
-    const auftraege = [];
     const angelegt = await anleger.anlegen(client, state.tenants);
-    for (const offen of offeneMandanten(state.tenants, {
-      nummern: { zeilen: state.numbers, offen: (zeile) => nummernSchreiber.istNeu(zeile) || nummernSchreiber.istOffen(zeile) },
-      auftraege: { zeilen: state.provisioningJobs, offen: (zeile) => auftraegeSchreiber.istNeu(zeile) || auftraegeSchreiber.istOffen(zeile) },
-    })) {
-      await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [offen.tenantId]);
-      await flushTenantScope(client, offen, { nummern, auftraege });
-    }
     await client.query("COMMIT");
     for (const kennung of angelegt) anleger.alsBekannt(kennung);
-    nummernSchreiber.bestaetigen(nummern);
-    auftraegeSchreiber.bestaetigen(auftraege);
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   }
-}
-
-async function flushTenantScope(client, offen, { nummern, auftraege }) {
-  const { tenantId } = offen;
-  nummern.push(...(await nummernSchreiber.schreiben(client, offen.nummern, { tenantId })));
-  auftraege.push(...(await auftraegeSchreiber.schreiben(client, offen.auftraege, { tenantId })));
 }
 
 function anrufStammWerte(call, tenantId) {
@@ -1522,34 +1423,6 @@ async function schreibeAnrufZeile(client, tenantId, call) {
       callRowValues(call, tenantId),
     );
   return eingefuegt.rows[0]?.status ?? null;
-}
-
-function rowToNumber(r) {
-  return nummernSchreiber.alsGelesen({
-    id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
-    providerNumberId: r.provider_number_id,
-    country: r.country ?? null,
-    providerAgentPhoneNumberId: r.provider_agent_phone_number_id ?? null,
-    ...inboundTrunkBelegFelder(r),
-    ...kaufAufgegebenFelder(r),
-    ...(r.monthly_cost_cents === null || r.monthly_cost_cents === undefined
-      ? {} : { monthlyCostCents: r.monthly_cost_cents }),
-  });
-}
-
-function rowToProvisioningJob(zeile) {
-  return auftraegeSchreiber.alsGelesen({
-    id: zeile.id,
-    tenantId: zeile.tenant_id,
-    numberId: zeile.number_id,
-    kind: zeile.kind,
-    status: zeile.status,
-    idempotencyKey: zeile.idempotency_key,
-    attempts: zeile.attempts,
-    lastError: zeile.last_error ?? null,
-    createdAt:
-      zeile.created_at instanceof Date ? zeile.created_at.toISOString() : zeile.created_at,
-  });
 }
 
 function serializeObjective(value) {

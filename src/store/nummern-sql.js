@@ -302,8 +302,25 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeileZuNummer, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
-  const schreiben = (arbeit) => einreihen((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
+const isoZeitpunktOderNull = (wert) => (wert instanceof Date ? wert.toISOString() : (wert ?? null));
+
+export function zeileZuNummer(zeile) {
+  const belegtAt = isoZeitpunktOderNull(zeile.el_inbound_trunk_belegt_at);
+  const aufgegebenAt = isoZeitpunktOderNull(zeile.kauf_aufgegeben_at);
+  return {
+    id: zeile.id, e164: zeile.e164, tenantId: zeile.tenant_id, provider: zeile.provider, status: zeile.status,
+    providerNumberId: zeile.provider_number_id,
+    country: zeile.country ?? null,
+    providerAgentPhoneNumberId: zeile.provider_agent_phone_number_id ?? null,
+    ...(belegtAt === null ? {} : { elInboundTrunkBelegtAt: belegtAt, elInboundTrunkZugangFp: zeile.el_inbound_trunk_zugang_fp ?? null }),
+    ...(aufgegebenAt === null ? {} : { kaufAufgegebenAt: aufgegebenAt }),
+    ...(zeile.monthly_cost_cents === null || zeile.monthly_cost_cents === undefined
+      ? {} : { monthlyCostCents: zeile.monthly_cost_cents }),
+  };
+}
+
+export function macheNummernSql({ freigabeSql, runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+  const schreiben = (arbeit) => runner.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) => unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)));
   const nummerAendern = async (tenantId, sql, werte) => {
