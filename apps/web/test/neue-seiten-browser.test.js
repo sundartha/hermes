@@ -13,8 +13,8 @@ import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
 const LOGIN_TARGET = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/auth/login`;
-const CANCEL_TARGET = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/app#kuendigen`;
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/api/cookie-consent`;
+const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
 
 const PAGE = "/neu/404";
@@ -230,7 +230,7 @@ function assertFooter(seen, { origin, lang, phone }) {
   const { footer } = seen;
   assert.ok(footer.shown, "Fuß fehlt");
   assertFooterLinks(footer.links, { origin, lang, phone });
-  assertLink(footer.links, { label: words.cancel, href: CANCEL_TARGET, where: "Fuß" });
+  assertLink(footer.links, { label: words.cancel, href: `${origin}${CANCEL_PATH}`, where: "Fuß" });
   assertLink(footer.links, { label: words.withdraw, href: `${origin}${WITHDRAW_PATH}`, where: "Fuß" });
   assert.ok(linkTo(footer.links, words.pricing).inLinkRow, "Fuß: Preise und AGB stehen nicht in einer Verweiszeile");
   for (const label of [words.cancel, words.withdraw]) {

@@ -1,0 +1,17 @@
+---
+import Unterseite from "../../layouts/Unterseite.astro";
+import CancelInfo from "../../components/site/CancelInfo.astro";
+import "../../styles/lang-only.css";
+import { t } from "../../lib/i18n.js";
+---
+
+<Unterseite
+  title={t("kuendigen.titel", "en")}
+  titleKey="kuendigen.titel"
+  description={t("kuendigen.beschreibung", "en")}
+  descriptionKey="kuendigen.beschreibung"
+>
+  <h1 slot="titel" data-i18n="kuendigen.ueberschrift">{t("kuendigen.ueberschrift", "en")}</h1>
+  <div data-lang-only="en"><CancelInfo lang="en" /></div>
+  <div data-lang-only="de"><CancelInfo lang="de" /></div>
+</Unterseite>

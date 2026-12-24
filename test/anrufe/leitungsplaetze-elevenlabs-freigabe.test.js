@@ -12,7 +12,7 @@ import { seedState, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.
 import { elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -183,11 +183,9 @@ const routenConfig = withConfigNamespaces({
 
 async function starteElRoute(leitungsplaetze) {
   const { store: pgStore, db } = await makePgTestStore();
-  const nummern = [];
   const store = {
     ...pgStore,
     numberRecordByE164: async (e164) => ({ e164, providerAgentPhoneNumberId: "phnum_elf" }),
-    load: () => ({ ...pgStore.load(), numbers: nummern }),
   };
   const outboundGates = [
     {
@@ -235,7 +233,6 @@ async function starteElRoute(leitungsplaetze) {
   const url = `http://127.0.0.1:${server.address().port}/api/calls`;
   const post = async (nummer) => {
     await legeMandantAn(pgStore, `T_+49171123${String(4000 + nummer)}`);
-    nummern.push(vorspannSeedNummer({ tenantId: `T_+49171123${String(4000 + nummer)}`, nummer: "+491700000000", registrierung: "phnum_elf" }));
     const res = await abrufMitFrist(url, {
       method: "POST",
       headers: { "content-type": "application/json" },

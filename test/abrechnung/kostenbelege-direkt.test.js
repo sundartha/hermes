@@ -67,7 +67,6 @@ async function oeffneSpeicher(runner) {
 async function anrufAnlegen(store) {
   const { id } = store.createCall({ direction: "outbound", from: "+4930555010001", to: "+4915112340001", tenantId: KUNDE });
   await store.persistCall(id);
-  await store.drainFlushes();
   return id;
 }
 
@@ -208,11 +207,11 @@ test("Haengt das Speichern, werden Kostenbelege trotzdem geschrieben und auf bei
   const { a, storeB, zeilen } = await zweiInstanzen();
   const anruf = await anrufAnlegen(a.store);
   const halt = a.halteNaechsteVerbindung();
-  const gespeichert = a.store.save();
+  const gespeichert = a.store.setKycLevel(KUNDE, "card");
   await halt.erreichtVersprechen;
   t.after(async () => {
     halt.freigeben();
-    await gespeichert;
+    await Promise.allSettled([gespeichert]);
   });
 
   const beleg = await vorDerFreigabe(t, a.store.recordCallCostEvidence(belegt(anruf, SIP, 321)), "recordCallCostEvidence");
@@ -251,7 +250,7 @@ test("Scheitert das Lesen der Belege in der Datenbank, bekommt der Aufrufer den 
   }
 });
 
-test("Der Start und das Nachladen eines Kunden lesen keine Kostenbelege, und der Speicher haelt keine Kopie davon", GRENZE, async () => {
+test("Der Start und das Nachladen eines Kunden lesen keine Kostenbelege", GRENZE, async () => {
   const { db, runner, a, storeB } = await zweiInstanzen();
   const anruf = await anrufAnlegen(a.store);
   await storeB.recordCallCostEvidence(belegt(anruf, SIP, 5));
@@ -260,7 +259,6 @@ test("Der Start und das Nachladen eines Kunden lesen keine Kostenbelege, und der
   const store = makePgStore(neu.laeufer);
   await store.init();
   assert.deepEqual(neu.protokoll.filter((text) => BELEG_TABELLE.test(text)), [], "init() fragt call_cost_evidence ab");
-  assert.equal("callCostEvidence" in store.load(), false, "nach init() liegt eine Kopie der Kostenbelege im Speicher");
 
   const weiterer = "t_kostenbelege_spaeter";
   await db.query(MANDANT_SETZEN, [weiterer]);

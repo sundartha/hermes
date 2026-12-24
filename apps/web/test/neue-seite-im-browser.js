@@ -10,7 +10,10 @@ const DEADLINE_MS = 15_000;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const TAB_KEY_CODE = 9;
+const KEYS = Object.freeze({
+  Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+});
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
 const NOTICEABLE_MS = 50;
@@ -162,7 +165,13 @@ function pageTools(send, sessionId) {
     await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
-  return { evaluate, until, settle };
+  async function press(name) {
+    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);
+    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyUp" }, sessionId);
+    await settle();
+  }
+
+  return { evaluate, until, settle, press };
 }
 
 export async function startBrowser(chrome, origin) {
@@ -214,7 +223,7 @@ export async function startBrowser(chrome, origin) {
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
 
-    const { evaluate, until, settle } = pageTools(send, sessionId);
+    const { evaluate, until, settle, press } = pageTools(send, sessionId);
 
     async function waitForLoad(before) {
       const end = Date.now() + DEADLINE_MS;
@@ -246,11 +255,8 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
-      async pressTab() {
-        const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: TAB_KEY_CODE };
-        await send("Input.dispatchKeyEvent", { ...key, type: "rawKeyDown" }, sessionId);
-        await send("Input.dispatchKeyEvent", { ...key, type: "keyUp" }, sessionId);
-      },
+      press,
+      pressTab: () => press("Tab"),
       violations: () => evaluate(`window.${VIOLATIONS}`),
       motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {
