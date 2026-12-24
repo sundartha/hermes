@@ -23,6 +23,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const TENANT = "t_gw_6182";
 const SUB = "sub-gw-6182";
@@ -97,6 +98,7 @@ async function mitGesamtweg(lauf) {
     },
     seed: seed(),
   });
+    await protokolliereTranskript(srv.sql);
     await lauf({ srv, idp, telnyx, el, signer });
   } finally {
     await srv?.stop();
@@ -143,7 +145,7 @@ async function initAnfrage(srv, call) {
   return { status: antwort.status, json: await antwort.json() };
 }
 
-test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech und Abschluss ergeben einen abgeschlossenen Anruf mit Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech und Abschluss ergeben einen abgeschlossenen Anruf, dessen Gespraechszeilen geschrieben und danach geloescht sind", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGesamtweg(async ({ srv, idp, telnyx, el, signer }) => {
     const callId = await platziere({ srv, idp });
     const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === callId);
@@ -177,6 +179,8 @@ test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech un
       return stand.status === "completed" && stand.billedAt;
     });
     assert.equal((await anruf()).summary, ZUSAMMENFASSUNG);
-    assert.deepEqual((await anruf()).transcript.map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
+    assert.deepEqual((await geschriebeneZeilen(srv.sql, callId)).map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
+    await warteAuf(() => transkriptGeschlossen(srv.sql, callId));
+    assert.deepEqual((await anruf()).transcript, []);
   });
 });

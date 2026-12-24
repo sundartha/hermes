@@ -11,6 +11,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -114,6 +115,7 @@ beforeEach(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
+  await protokolliereTranskript(umgebung.srv.sql);
 }, { timeout: ZEITGRENZE_MS });
 
 afterEach(async () => {
@@ -181,30 +183,34 @@ async function gebrueckterAnruf(t) {
   return callId;
 }
 
-async function pruefeNachlauf(callId) {
+const geschriebeneZeilenZahl = async (callId) => (await geschriebeneZeilen(umgebung.srv.sql, callId)).length;
+
+async function pruefeNachlauf(t, callId) {
+  await warteAuf(t, () => transkriptGeschlossen(umgebung.srv.sql, callId));
   const call = await aktuellerAnruf(callId);
   assert.equal(call.status, "completed");
-  assert.equal(call.transcript.length, MIT_VORSPANN_ZEILE);
+  assert.equal(await geschriebeneZeilenZahl(callId), MIT_VORSPANN_ZEILE);
+  assert.deepEqual(call.transcript, [], "nach dem Abschluss ist das Transkript geloescht");
   assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
 }
 
 async function wartenAufAbrechnung(t, callId) {
   await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
-  assert.equal((await aktuellerAnruf(callId)).transcript.length, MIT_VORSPANN_ZEILE);
+  assert.equal(await geschriebeneZeilenZahl(callId), MIT_VORSPANN_ZEILE, "die Gespraechszeilen sind geschrieben, bevor abgerechnet wird");
 }
 
 test("3603-K1/K3: Angerufener legt nach der Bruecke auf -> Gespraechszeilen und Zusammenfassung stehen, bevor abgerechnet wird", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup");
   await wartenAufAbrechnung(t, callId);
-  await pruefeNachlauf(callId);
+  await pruefeNachlauf(t, callId);
 });
 
 test("3603-K2: EL-Bein legt zuerst auf -> Gespraechszeilen und Zusammenfassung stehen, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   await wartenAufAbrechnung(t, callId);
-  await pruefeNachlauf(callId);
+  await pruefeNachlauf(t, callId);
 });
 
 test("3603-K4: Ergebnis beim Anbieter nicht abrufbar -> trotzdem abgerechnet, Logzeile nennt den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -297,7 +303,7 @@ test("7219: scheitert beim Auflegen das andere Bein, steht das im Log und der An
   attrappe.steuerung.hangupFehler = true;
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
   await wartenAufAbrechnung(t, callId);
-  await pruefeNachlauf(callId);
+  await pruefeNachlauf(t, callId);
   assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, EINMAL);
   assert.ok(srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}:`), srv.stdout);
   assert.ok(!srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`), srv.stdout);

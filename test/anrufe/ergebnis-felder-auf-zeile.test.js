@@ -291,7 +291,7 @@ function beendeterAnrufMitGespraech() {
   });
 }
 
-test("6759 K6: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und die Bewertung trotzdem auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch die Bewertung nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
     seed: beendeterAnrufMitGespraech(),
@@ -307,15 +307,12 @@ test("6759 K6: lehnt die Datenbank beim Abschluss ueber /voice/status das Schrei
     await srv.abschlussAbwarten();
 
     assert.equal(antwort.status, HTTP_OK);
-    const leseZeile = async () => (await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF])).rows;
-    const zeilen = await srv.warteBis(t, async () => {
-      const liste = await leseZeile();
-      return liste[0]?.result ? liste : null;
-    });
+    await srv.warteBis(t, () => srv.stdout.includes(FEHLERTEXT_DER_DATENBANK));
+    const { rows: zeilen } = await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF]);
     assert.equal(zeilen[0].status, "completed", "der Anruf ist nach der abgelehnten Zusammenfassung beendet");
     assert.equal(zeilen[0].summary, null, "die abgelehnte Zusammenfassung steht nicht auf der Zeile");
-    assert.equal(zeilen[0].objective_achieved, "true", "die Bewertung steht nach der abgelehnten Zusammenfassung trotzdem auf der Zeile");
-    assert.equal(zeilen[0].result?.outcome, MODELL_URTEIL.outcome, "das Ergebnis des Modells steht nach der abgelehnten Zusammenfassung trotzdem auf der Zeile");
+    assert.equal(zeilen[0].objective_achieved, null, "Zusammenfassung und Bewertung werden zusammen gespeichert: ohne Zusammenfassung keine Bewertung");
+    assert.equal(zeilen[0].result, null, "Zusammenfassung und Ergebnis werden zusammen gespeichert: ohne Zusammenfassung kein Ergebnis");
     const fehlerzeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes(FEHLERTEXT_DER_DATENBANK));
     assert.ok(fehlerzeilen.length > 0, `der Fehler der Datenbank steht mit seinem Text im Protokoll, Ausgabe:\n${srv.stdout}`);
     assert.ok(

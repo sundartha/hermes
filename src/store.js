@@ -408,6 +408,14 @@ export function setzeAnrufpause(an) {
   return anrufpauseSetzen(an);
 }
 
+export function transkriptGeschlossen(callId) {
+  return backend.transkriptGeschlossen(callId);
+}
+
+export function zusammenfassungAbschliessen(callId, ergebnis) {
+  return backend.zusammenfassungAbschliessen(callId, ergebnis);
+}
+
 export function setzeZusammenfassung(callId, summary) {
   return backend.setzeZusammenfassung(callId, summary);
 }

@@ -54,6 +54,7 @@ const calls = [
   seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
   seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
   seedCall({ id: "call_gqp14_format", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_aufgaben", goal: GOAL, transcript: TRANSCRIPT }),
   seedCall({ id: "call_gqp14_byte_de", goal: GOAL, transcript: TRANSCRIPT }),
   seedCall({ id: "call_gqp14_byte_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
   seedCall({ id: "call_gqp14_byte_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
@@ -157,7 +158,7 @@ test("GQ-P14-6: die Zusammenfassung zeigt alle Notizen als Liste in Gespraechs-R
 });
 
 test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf angelegt, in Reihenfolge", async () => {
-  const call = await store.leseCall("call_gqp14_empty");
+  const call = await store.leseCall("call_gqp14_aufgaben");
   MOCK.actionItems = ["Morgen zurueckrufen", "Angebot per Mail senden"];
   try {
     await claude.summarizeCall(call);
@@ -174,7 +175,7 @@ test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf a
 });
 
 async function eingabeFuer(call, startedAt, createdAt) {
-  await claude.summarizeCall({ ...call, id: "call_6028_ohne_notizen", startedAt, createdAt });
+  await claude.summarizeCall({ ...call, id: "call_6028_ohne_notizen", transcript: TRANSCRIPT, startedAt, createdAt });
   return userContent();
 }
 

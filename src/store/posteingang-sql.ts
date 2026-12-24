@@ -72,7 +72,7 @@ interface Angelegt {
 
 const aktionspunktSchluessel: (text: string) => string = ops.actionItemKey;
 
-function neuerAktionspunkt(callId: string, { text, type }: { text: string; type: string }): Aktionspunkt {
+export function neuerAktionspunkt(callId: string, { text, type }: { text: string; type: string }): Aktionspunkt {
   return { id: newId("ai"), callId, text, type, done: false, createdAt: jetztDatum().toISOString() };
 }
 
@@ -83,7 +83,7 @@ async function meldungEinfuegen(client: Client, anruf: Anruf, meldung: Meldung):
   return rows.length > 0;
 }
 
-async function einfuegen(client: Client, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
+export async function einfuegen(client: Client, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
   await client.query(SPERRE_SQL, [anruf.callId]);
   const { rows: vorhanden } = await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId]);
   const schluessel = aktionspunktSchluessel(item.text);

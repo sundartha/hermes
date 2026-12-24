@@ -123,11 +123,12 @@ async function kundenlesungenBeimAnrufEnde(srv) {
     await srv.warteBis(signal(), async () => (await beendeterAnrufImSpeicher(srv))?.inboxEntryAt);
   });
   const nachher = await beendeterAnrufImSpeicher(srv);
-  assert.ok(nachher.transcript.length > 0, "Gegenprobe: mit Zusammenfassung und erlaubtem Recht bleibt das Transkript");
+  assert.ok(nachher.summary, "Gegenprobe: die Zusammenfassung ist gespeichert");
+  assert.deepEqual(nachher.transcript, [], "Gegenprobe: mit gespeicherter Zusammenfassung ist das Transkript geloescht");
   return lesungen;
 }
 
-const WEITERE_LESUNG = "jede weitere Lesung kann anders ausfallen (etwa im Rueckfall) und das Transkript trotz zugestellter Zusammenfassung loeschen oder dem Posteingang widersprechen";
+const WEITERE_LESUNG = "jede weitere Lesung kann anders ausfallen (etwa im Rueckfall) und der Zusammenfassung oder dem Posteingang widersprechen";
 
 test("das Ende eines Anrufs mit fertiger Zusammenfassung liest den Kunden genau einmal, damit Aufbewahrung des Transkripts und Posteingang derselben Entscheidung folgen", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes({ env: AUFBEWAHRUNG, seed: seedState({ calls: [beendeterEingang("Termin am Donnerstag.")] }) }, async (srv) => {
@@ -213,8 +214,8 @@ test("das Ende eines ausgehenden ElevenLabs-Anrufs liest den Kunden genau einmal
         const nachher = await anrufImSpeicher();
         assert.equal(nachher.status, "completed", `Gegenprobe: der Anruf ist abgeschlossen (${nachher.failureReason})`);
         assert.equal(nachher.summary, "Termin am Donnerstag.", "Gegenprobe: das Sprachmodell hat die Zusammenfassung fuer das Auftragsurteil geschrieben");
-        assert.ok(nachher.transcript.length > 0, "Gegenprobe: mit Zusammenfassung und erlaubtem Recht bleibt das Transkript");
-        assert.equal(lesungen, 1, "liest das Auftragsurteil den Kunden getrennt vom Abschluss, kann die zweite Lesung im Rueckfall das Transkript trotz geschriebener Zusammenfassung loeschen");
+        assert.deepEqual(nachher.transcript, [], "Gegenprobe: mit gespeicherter Zusammenfassung ist das Transkript geloescht");
+        assert.equal(lesungen, 1, "liest das Auftragsurteil den Kunden getrennt vom Abschluss, kann die zweite Lesung im Rueckfall der geschriebenen Zusammenfassung widersprechen");
       },
     );
   } finally {
