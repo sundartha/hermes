@@ -1,0 +1,264 @@
+/* Kopf, Fuß und Seitenrahmen der neuen Seiten (/neu/), nach vorlage/handy/seite.css (unter 560 px)
+   und dem Desktop-Fuß (ab 560 px). Die Grenze von 560 px steht nur hier. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body.neu {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--aubergine);
+  color: var(--wandweiss);
+  font: 400 1rem/1.5 var(--sans);
+}
+
+.neu a:focus-visible,
+.neu button:focus-visible {
+  outline: 0.125rem solid var(--ocker);
+  outline-offset: 0.125rem;
+}
+
+.neu .skip {
+  position: absolute;
+  left: -999px;
+}
+
+.neu .skip:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+  z-index: 10;
+  padding: 0.5rem 0.75rem;
+  background: var(--papier);
+  color: var(--tinte);
+}
+
+.kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding: 0.125rem max(1.5rem, env(safe-area-inset-right)) 0 max(1.5rem, env(safe-area-inset-left));
+}
+
+.marke {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font: 400 1.375rem/1 var(--serif);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+}
+
+.marke img {
+  width: 1.5rem;
+  height: auto;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0.125rem 0.25rem 0.25rem rgba(0, 0, 0, 0.45));
+}
+
+.marke small {
+  margin-left: 0.5em;
+  font: 500 0.4em/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d9c3b4;
+}
+
+.k-text {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  font: 500 0.9375rem/1 var(--sans);
+  color: var(--wandweiss);
+  text-decoration: none;
+}
+
+.k-text:active {
+  opacity: 0.6;
+}
+
+.seite {
+  flex: 1 0 auto;
+  background: var(--papier);
+  color: var(--text);
+  padding: 3rem max(1.5rem, env(safe-area-inset-left)) 4rem;
+}
+
+.seite > * {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
+.seite h1 {
+  margin: 0 auto 1rem;
+  font: 400 clamp(2.25rem, 9vw, 3.5rem) / 1.04 var(--serif);
+  letter-spacing: -0.02em;
+  color: var(--tinte);
+}
+
+.seite p {
+  margin: 0 auto 1.5rem;
+}
+
+.seite a {
+  color: var(--rot);
+}
+
+.fu {
+  flex: none;
+  background: var(--nacht);
+  color: #b9af9f;
+  padding: 0.75rem max(1.5rem, env(safe-area-inset-left)) 0.875rem;
+}
+
+.fu nav {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  column-gap: 0.75rem;
+}
+
+.fu nav a {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  font: 500 0.9375rem/1.2 var(--sans);
+  color: #d6ccbd;
+  text-decoration: none;
+}
+
+.fu .nur-desktop {
+  display: none;
+}
+
+/* Kündigen und Widerrufen: zwei eigene, umrandete Verweise, getrennt von der Verweiszeile */
+.fu-recht {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem;
+  margin: 0.625rem 0 0;
+}
+
+.fu-recht a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.125rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.125rem;
+  font: 500 0.9rem/1.2 var(--sans);
+  color: var(--stein);
+  text-align: center;
+  text-wrap: balance;
+  text-decoration: none;
+  box-shadow: 0 0 0 1px rgba(242, 236, 227, 0.38) inset;
+}
+
+.fu-recht a:active {
+  background: rgba(242, 236, 227, 0.1);
+}
+
+.fu-unten {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.875rem;
+}
+
+.fu-marke {
+  margin: 0;
+  font: 400 1.4375rem/1 var(--serif);
+  color: var(--stein);
+}
+
+.fu-marke small {
+  margin-left: 0.5rem;
+  font: 500 0.65rem/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b9af9f;
+}
+
+.fu-knoepfe {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fu button {
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  font: 600 0.8125rem/1 var(--sans);
+  letter-spacing: 0.1em;
+  color: #b9af9f;
+  cursor: pointer;
+}
+
+.fu button[aria-pressed="true"] {
+  color: var(--stein);
+  text-decoration: underline;
+  text-decoration-color: var(--ocker);
+  text-decoration-thickness: 0.125rem;
+  text-underline-offset: 0.3em;
+}
+
+.fu .fu-cookies {
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.flang {
+  display: flex;
+}
+
+@media (min-width: 560px) {
+  .kopf {
+    min-height: 3.5rem;
+  }
+
+  .marke {
+    font-size: 1.625rem;
+  }
+
+  .fu {
+    padding-top: 1.625rem;
+    padding-bottom: 2.125rem;
+    font-size: 0.875rem;
+  }
+
+  .fu nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    justify-content: flex-start;
+  }
+
+  .fu .nur-handy {
+    display: none;
+  }
+
+  .fu .nur-desktop {
+    display: flex;
+  }
+
+  .fu-recht {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .fu-recht a {
+    padding: 0.25rem 1rem;
+  }
+}

@@ -1,0 +1,97 @@
+---
+// Rahmen der neuen Seiten (/neu/): Kopf, Inhalt, Fuß in der neuen Gestaltung. Das Layout ist englisch
+// ausgeliefert; scripts/gestaltung/rahmen.js schaltet über den vorhandenen Sprachweg (lib/i18n.js,
+// scripts/sprachwahl.js) auf Deutsch. Kündigen (§ 312k BGB) und Widerruf kommen aus den benannten Konstanten.
+// Kein Inline-Style, kein Inline-Script: die CSP der Website lässt Skripte nur vom eigenen Server zu.
+import "../styles/gestaltung/schriften.css";
+import "../styles/gestaltung/grundlage.css";
+import "../styles/gestaltung/rahmen.css";
+import { CANCEL_URL, LOGIN_URL, WIDERRUF_PAGE_PATH } from "../lib/routes.js";
+import { LEGAL_CONTENT } from "../lib/legal-content.js";
+import { legalFooterLinks } from "../lib/legal.js";
+import { t } from "../lib/i18n.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../lib/subscribe.js";
+import { WIDERRUF_LABEL } from "../lib/widerruf.js";
+import CookieConsent from "../components/site/CookieConsent.astro";
+import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
+import BiText from "../components/site/BiText.astro";
+
+// noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
+const { title, titleKey, description, descriptionKey, noindex = true } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const CONTACT = "kontakt@sundartha.com";
+const legalHrefs = (language) =>
+  Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, language).map((link) => [link.slug, link.href]));
+const en = legalHrefs("en");
+const de = legalHrefs("de");
+const legal = [
+  ["imprint", "fuss.impressum"],
+  ["privacy", "fuss.datenschutz"],
+  ["terms", "fuss.agb"],
+].map(([slug, key]) => ({ slug, key, href: en[slug], hrefDe: de[slug] }));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#55222e" />
+    <title data-i18n={titleKey}>{title}</title>
+    <meta name="description" content={description} data-i18n-attr={descriptionKey && `content:${descriptionKey}`} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
+    {noindex && <meta name="robots" content="noindex" />}
+  </head>
+  <body class="neu">
+    <header class="kopf">
+      <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
+        <picture>
+          <source srcset="/assets/home/wing-128.webp" type="image/webp" />
+          <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
+        </picture>
+        <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
+      </a>
+      <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
+    </header>
+
+    <main id="main" class="seite" tabindex="-1">
+      <slot />
+    </main>
+
+    <div class="borte" aria-hidden="true"></div>
+    <footer class="fu">
+      <nav aria-label="Pages" data-i18n-attr="aria-label:fuss.navAria">
+        <a href="/#preise" data-i18n="fuss.preise">Pricing</a>
+        <a class="nur-handy" href="/#fragen" data-i18n="fuss.fragen">Questions</a>
+        <a class="nur-desktop" href="/#loslegen" data-i18n="fuss.einrichten">Setup</a>
+        <a href={`mailto:${CONTACT}`} data-i18n="fuss.kontakt">Contact</a>
+        {legal.map((item) => (
+          <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
+        ))}
+      </nav>
+      <p class="fu-recht">
+        <a href={CANCEL_URL}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a>
+        <a href={WIDERRUF_PAGE_PATH}><BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /></a>
+      </p>
+      <div class="fu-unten">
+        <p class="fu-marke" data-i18n="kopf.marke">Hermes <small>by Sundartha</small></p>
+        <div class="fu-knoepfe">
+          <button class="fu-cookies" type="button" data-consent-open data-i18n="cookieSettings">Cookie settings</button>
+          <div class="flang" role="group" aria-label="Language" data-i18n-attr="aria-label:sprache.wahl">
+            <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
+            <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <CookieConsent lang="en" />
+    <AnalyticsSlot />
+    <script>
+      import "../scripts/gestaltung/rahmen.js";
+    </script>
+  </body>
+</html>
