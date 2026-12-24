@@ -83,7 +83,7 @@ export const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
 
-function macheAboSql({ runner, schreiber, schreibenMitSpalten }) {
+function macheAboSql({ runner, schreiber }) {
   async function aboLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = Object.fromEntries(
@@ -132,7 +132,7 @@ function macheAboSql({ runner, schreiber, schreibenMitSpalten }) {
   async function direktSchreiben(tenantId, werte) {
     if (Object.keys(werte).length === 0) return null;
     return schreiber.withClient((client) =>
-      inTransaktion(client, tenantId, () => schreibenMitSpalten(client, tenantId, werte)),
+      inTransaktion(client, tenantId, () => sperreSchreiben(client, tenantId, werte)),
     );
   }
 
@@ -182,9 +182,7 @@ function macheAboSql({ runner, schreiber, schreibenMitSpalten }) {
   };
 }
 
-export function macheMandantSql({ runner, schreiber = runner, stammdatenSpalten }) {
-  const schreibenMitSpalten = schreiberFuer({ ...SPALTE_JE_SCHLUESSEL, ...stammdatenSpalten });
-
+export function macheMandantSql({ runner, schreiber = runner }) {
   async function sperreLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
     const felder = zeileZuSperre(zeile ?? {});
@@ -193,6 +191,6 @@ export function macheMandantSql({ runner, schreiber = runner, stammdatenSpalten 
 
   return {
     sperreLesen,
-    ...macheAboSql({ runner, schreiber, schreibenMitSpalten }),
+    ...macheAboSql({ runner, schreiber }),
   };
 }

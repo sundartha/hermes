@@ -14,7 +14,6 @@ const SATZ = "Ich rufe an, um einen Termin für einen Herrenhaarschnitt am Samst
 const MODELL_WERKZEUG_ANLASS = "eroeffnungszeile";
 const MODELL_WERKZEUG_BRIEFING = "hintergrund";
 const MESSZEILE = "[el-vorspann] place_call_bis_wahl";
-const RESERVEN_SQL = "SELECT count(*)::int AS anzahl FROM budget_reservierung";
 
 function starteModellAttrappe() {
   const anfragen = [];
@@ -128,30 +127,23 @@ async function ausgehendeAnrufe(srv) {
   return calls.filter((anruf) => anruf.direction === "outbound").map((anruf) => anruf.id);
 }
 
-async function reservenAnzahl(srv) {
-  const { rows } = await srv.sql(RESERVEN_SQL);
-  return rows[0].anzahl;
-}
-
 const anfragenMitWerkzeug = (werkzeug) => modell.anfragen.filter((roh) => roh.includes(`"${werkzeug}"`));
 
-test("Begrüßungssatz ist Pflicht: POST /api/calls ohne opening_sentence antwortet 400 mit Hinweis auf das Feld, kein Anruf, keine Reserve", { timeout: ZEITGRENZE_MS }, async () => {
+test("Begrüßungssatz ist Pflicht: POST /api/calls ohne opening_sentence antwortet 400 mit Hinweis auf das Feld, kein Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     const antwort = await perHttp(srv, ohneSatz);
     assert.equal(antwort.status, HTTP_BAD_REQUEST, `POST /api/calls ohne opening_sentence wird abgelehnt: ${antwort.text}`);
     assert.match(antwort.text, /opening_sentence/, "die Meldung nennt das fehlende Feld opening_sentence");
     assert.deepEqual(await ausgehendeAnrufe(srv), [], "ohne opening_sentence entsteht kein Anruf");
-    assert.equal(await reservenAnzahl(srv), 0, "ohne opening_sentence wird keine Reserve angelegt");
   });
 });
 
-test("Begrüßungssatz ist Pflicht: place_call (MCP) ohne opening_sentence ergibt einen Eingabefehler des Werkzeugs, kein Anruf, keine Reserve", { timeout: ZEITGRENZE_MS }, async () => {
+test("Begrüßungssatz ist Pflicht: place_call (MCP) ohne opening_sentence ergibt einen Eingabefehler des Werkzeugs, kein Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   await mitHermes(async (srv) => {
     const antwort = await perMcp(srv, ohneSatz);
     assert.equal(antwort.abgelehnt, true, `place_call ohne opening_sentence wird abgelehnt: ${antwort.text}`);
     assert.match(antwort.text, /opening_sentence/, "der Eingabefehler nennt das fehlende Feld opening_sentence");
     assert.deepEqual(await ausgehendeAnrufe(srv), [], "ohne opening_sentence entsteht kein Anruf");
-    assert.equal(await reservenAnzahl(srv), 0, "ohne opening_sentence wird keine Reserve angelegt");
   });
 });
 

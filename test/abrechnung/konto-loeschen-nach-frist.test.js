@@ -42,7 +42,6 @@ const MANDANTEN_TABELLEN = [
   "call_cost_evidence",
   "mandant_arbeit",
   "anruf_frist",
-  "budget_reservierung",
   "leitungsplatz",
   "konsult_platz",
   "profile",
@@ -237,7 +236,6 @@ async function anrufMitFolgenAnlegen(db, tenant) {
   ]);
   await db.query(`INSERT INTO call_cost_evidence (id, tenant_id, call_id, traeger, reife) VALUES ($1, $2, $3, 'telnyx', 'geschaetzt')`, [`cce_${tenant}`, tenant, anruf]);
   await db.query(`INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um) VALUES ($1, 'abfrage', $2, '2025-11-01T10:00:00Z') ON CONFLICT DO NOTHING`, [anruf, tenant]);
-  await db.query(`INSERT INTO budget_reservierung (call_id, tenant_id, cents, ablauf_um) VALUES ($1, $2, 50, '2025-11-01T10:00:00Z')`, [anruf, tenant]);
   await db.query(`INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um) VALUES ($1, 'telnyx', $2, '2025-11-01T10:00:00Z')`, [anruf, tenant]);
   await db.query(`INSERT INTO konsult_platz (call_id, tenant_id, ablauf_um) VALUES ($1, $2, '2025-11-01T10:00:00Z')`, [anruf, tenant]);
 }
@@ -722,7 +720,7 @@ test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleib
 
 const LOESCHEN_SCHEITERT = "test_tenant_loeschen_scheitert";
 
-test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt jede Zeile des Mandanten samt profile, mandant_arbeit, anruf_frist und budget_reservierung, ohne audit_log; der nächste Lauf löscht vollständig, und das 404 von WorkOS gilt dann als gelöscht", async () => {
+test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt jede Zeile des Mandanten samt profile, mandant_arbeit und anruf_frist, ohne audit_log; der nächste Lauf löscht vollständig, und das 404 von WorkOS gilt dann als gelöscht", async () => {
   await mitHermes(
     async (db) => {
       await mandantAnlegen(db, FALL);

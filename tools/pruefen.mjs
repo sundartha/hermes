@@ -52,11 +52,13 @@ const enthaeltAusschluss = (text) => text.toLowerCase().includes(SQUAWK_AUSSCHLU
 const ZIFFERN = "0123456789";
 const NUMMER_STELLEN = 4;
 const ZEITPUNKT_STELLEN = 14;
-const LOESCH_AUSNAHME = "-- squawk-ignore ban-drop-column";
+const SPALTE_LOESCHEN = "-- squawk-ignore ban-drop-column";
+const TABELLE_LOESCHEN = "-- squawk-ignore ban-drop-table";
 const FREIGEGEBENE_LOESCHUNGEN = [
   {
     ende: "_alte_sprachspalten_loeschen.sql",
     stellen: NUMMER_STELLEN,
+    ausnahme: SPALTE_LOESCHEN,
     anweisungen: new Set([
       "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
       "ALTER TABLE number DROP COLUMN IF EXISTS language;",
@@ -66,6 +68,7 @@ const FREIGEGEBENE_LOESCHUNGEN = [
   {
     ende: "_alte_abrechnungsspalten_loeschen.sql",
     stellen: ZEITPUNKT_STELLEN,
+    ausnahme: SPALTE_LOESCHEN,
     anweisungen: new Set([
       "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_activation_pending;",
       "ALTER TABLE tenant DROP COLUMN IF EXISTS stripe_billing_hold;",
@@ -84,6 +87,16 @@ const FREIGEGEBENE_LOESCHUNGEN = [
       "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_lease_bis;",
       "ALTER TABLE call DROP COLUMN IF EXISTS frist_reserve_versuche;",
       "ALTER TABLE number DROP COLUMN IF EXISTS payment_intent_id;",
+    ]),
+  },
+  {
+    ende: "_alte_abrechnungstabellen_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    ausnahme: TABELLE_LOESCHEN,
+    anweisungen: new Set([
+      "DROP TABLE IF EXISTS tenant_budget;",
+      "DROP TABLE IF EXISTS budget_reservierung;",
+      "DROP TABLE IF EXISTS cost_cross_check;",
     ]),
   },
 ];
@@ -229,7 +242,7 @@ function ausschlussFreigegeben(pfad, sql) {
   const freigabe = FREIGEGEBENE_LOESCHUNGEN.find((eintrag) => istFreigegebeneDatei(pfad, eintrag));
   if (freigabe === undefined) return false;
   const zeilen = sql.split("\n");
-  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === LOESCH_AUSNAHME && freigabe.anweisungen.has(zeilen[stelle + 1])));
+  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === freigabe.ausnahme && freigabe.anweisungen.has(zeilen[stelle + 1])));
 }
 
 function unerlaubterAusschluss(pfad) {

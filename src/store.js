@@ -44,7 +44,6 @@ async function createPgBackend() {
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
   const {
     makePgStore,
-    mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./store/webhook-zustellung.js");
@@ -101,7 +100,6 @@ async function createPgBackend() {
     starteInstanzTakt,
     rolleVorhanden,
     zustandNachladen: () => store.init(),
-    mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -241,6 +239,7 @@ export const {
   zustandNachladen,
   anrufpauseGelesen,
   mandantSperreGelesen,
+  identitaetSetzenFallsLeer,
   rueckfrageGelesen,
   zustellzeitGelesen,
   ausfallSql,

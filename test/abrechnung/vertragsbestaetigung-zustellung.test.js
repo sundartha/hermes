@@ -70,7 +70,7 @@ for (const { stoerung, beschreibung } of [
   { stoerung: "serverfehler", beschreibung: "Brevo antwortet 500" },
   { stoerung: "zeitueberschreitung", beschreibung: "Brevo antwortet nicht in der Frist" },
 ]) {
-  test(`Nachversuch (${beschreibung}): Stripe, Konto und Nummernkauf laufen wie bei Erfolg; erst nach 5 Minuten versucht Hermes es wieder und schickt dann genau eine Mail mit dem gespeicherten Text`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Nachversuch (${beschreibung}): Stripe, Konto und Nummernkauf laufen wie bei Erfolg; erst nach 5 Minuten versucht Hermes es wieder und schickt dann genau eine Mail mit dem gespeicherten Text und HTML`, { timeout: ZEITGRENZE_MS }, async (t) => {
     protokollMitschreiben(t);
     uhrAnhalten();
     await mitHermes(t, { abos: [] }, async (hermes) => {
@@ -94,6 +94,8 @@ for (const { stoerung, beschreibung } of [
       const zeile = await einzigeZeile(hermes);
       assert.ok(zeile.versendet_at instanceof Date, "der Versand ist vermerkt");
       assert.equal(mails[0].text, zeile.text, "verschickt wird genau der gespeicherte Text");
+      assert.ok(mails[0].html, "der Nachversuch geht auch als HTML hinaus");
+      assert.equal(mails[0].html, zeile.html, "verschickt wird genau das gespeicherte HTML");
 
       vorstellen(NACH_DER_RESERVIERUNG_MS);
       await hermes.erste.lauf("kundenmail");

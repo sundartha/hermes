@@ -20,7 +20,6 @@ import {
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
-import { starteHermesAufPgliteMitBudgets } from "../anrufe/hilfe-7257-budget-saat.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -73,8 +72,7 @@ const anrufe = async (srv) => (await srv.leseSpeicher()).calls;
 
 async function mitServer(env, lauf, zustand = seed()) {
   const idp = await startIdp();
-  const starten = zustand.tenantBudgets ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
-  const srv = await starten({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,

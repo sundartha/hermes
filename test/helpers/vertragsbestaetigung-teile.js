@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { rechtstext } from "./vertragsbestaetigung-ablauf.js";
 
 const FIRMA = "Sundartha UG (haftungsbeschränkt)";
-const TRENNSTRICH = /\n-+\s*$/;
 
 const BELEHRUNG = Object.freeze({
   de: {
@@ -35,12 +34,11 @@ export function teileDerMail(text, sprache) {
   const fussAb = stelleDerZeile(text, FIRMA);
   assert.ok(belehrungAb < agbAb, "die Widerrufsbelehrung steht vor den AGB");
   assert.ok(agbAb < fussAb, "die Fußzeile steht nach den AGB");
+  const vorFuss = text.slice(agbAb + agbTitel.length, fussAb);
+  assert.match(vorFuss, /\n\n--\n$/, "über der Fußzeile steht nach einer Leerzeile die Trennzeile --");
   return {
     belehrung: text.slice(belehrungAb, agbAb).trim(),
-    agb: text
-      .slice(agbAb + agbTitel.length, fussAb)
-      .replace(TRENNSTRICH, "")
-      .trim(),
+    agb: vorFuss.slice(0, -"--\n".length).trim(),
     fuss: text.slice(fussAb).trim(),
   };
 }

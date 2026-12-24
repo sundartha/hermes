@@ -609,6 +609,7 @@ const FESTE_LISTE_REINER_NAMEN = [
   "EL_BELEG_ABLEHNUNG",
   "EL_BELEG_QUELLE",
   "buildCancellationMailText",
+  "gestalteKundenmail",
 ];
 const FESTE_BEISPIELE = "test/abrechnung/betraege-feste-beispiele.test.js";
 const RECHENFUNKTION_DER_BEISPIELE = /\brechenfunktion\(\s*["'`](\w+)["'`]/g;

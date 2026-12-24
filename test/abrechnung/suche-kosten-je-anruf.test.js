@@ -86,7 +86,6 @@ const STOERUNG_AN = (callId) =>
     WHEN (NEW.call_id = '${callId}') EXECUTE FUNCTION test_suche_stoerung()`;
 
 const KUNDENSTAND = [
-  ["SELECT row_to_json(b)::text AS z FROM tenant_budget b WHERE tenant_id = $1", "tenant_budget"],
   ["SELECT count(*)::int::text AS z FROM usage_event WHERE tenant_id = $1", "usage_event"],
   ["SELECT id || ':' || coalesce(estimated_cost_cents::text, '-') || ':' || coalesce(actual_cost_micro_cents::text, '-') AS z FROM call WHERE tenant_id = $1 ORDER BY id", "call"],
 ];
@@ -252,7 +251,7 @@ test("suche-kosten: scheitert das Ablegen, antwortet die Suche trotzdem mit dens
   });
 });
 
-test("suche-kosten: auch ein hoher Exa-Betrag ändert weder Nutzung noch Kostendecke noch die Kosten des Anrufs, je Suche wird genau der feste Cent gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("suche-kosten: auch ein hoher Exa-Betrag ändert weder Nutzung noch die Kosten des Anrufs, je Suche wird genau der feste Cent gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDienst(t, async (dienst) => {
     const { srv } = dienst;
     const vorher = await kundenstand(srv);
@@ -267,8 +266,6 @@ test("suche-kosten: auch ein hoher Exa-Betrag ändert weder Nutzung noch Kostend
 
     assert.equal(nachTeuer.usage_cents - vorher.usage_cents, 2 * GEBUEHR_JE_SUCHE_CENTS, "zwei Suchen mit 5 $ kosten den Kunden je den festen Cent");
     assert.equal(nachBillig.usage_cents - nachTeuer.usage_cents, 2 * GEBUEHR_JE_SUCHE_CENTS, "zwei Suchen ohne Betrag kosten den Kunden gleich viel");
-    assert.deepEqual(nachTeuer.tenant_budget, vorher.tenant_budget, "der Exa-Betrag ändert die Kostendecke nicht");
-    assert.deepEqual(nachBillig.tenant_budget, nachTeuer.tenant_budget, "ohne Betrag ändert sich die Kostendecke ebenso wenig");
     assert.deepEqual(nachTeuer.call, vorher.call, "der Exa-Betrag ändert die Kostenfelder der Anrufe nicht");
     assert.deepEqual(nachBillig.call, nachTeuer.call, "ohne Betrag ändern sich die Kostenfelder der Anrufe ebenso wenig");
     assert.equal(

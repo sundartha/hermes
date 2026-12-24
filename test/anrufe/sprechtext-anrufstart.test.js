@@ -21,7 +21,7 @@ import {
   seedCall,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
@@ -35,7 +35,6 @@ const AGENT_ID = "agent_klammer6184";
 const GRUND = "klammer_im_sprechtext";
 const TTS_PFAD = "/v1/text-to-speech/";
 const WAHL_PFAD = "/v2/calls";
-const KNAPPE_DECKE_CENTS = 1;
 const ANRUFE_JE_STUNDE = 100;
 const TARIFE = Object.freeze({
   VOICE_TARIFF_DEFAULT_CENTS: "30",
@@ -82,20 +81,15 @@ const absender = (index) => `+49151124618${String(index).padStart(2, "0")}`;
 const ziel = (index) => `+49151124619${String(index).padStart(2, "0")}`;
 
 function wahlSeed() {
-  return {
-    ...seedState({
-      tenants: WAHL_MANDANTEN.map((eintrag) => ({ ...eintrag })),
-      numbers: WAHL_MANDANTEN.map(({ id }, index) =>
-        vorspannSeedNummer({ tenantId: id, nummer: absender(index) }),
-      ),
-      profiles: Object.fromEntries(
-        WAHL_MANDANTEN.map(({ id }) => [id, { maxCallsPerHour: ANRUFE_JE_STUNDE }]),
-      ),
-    }),
-    tenantBudgets: [
-      { tenantId: "t_name", budgetCents: KNAPPE_DECKE_CENTS, hardCapCents: KNAPPE_DECKE_CENTS },
-    ],
-  };
+  return seedState({
+    tenants: WAHL_MANDANTEN.map((eintrag) => ({ ...eintrag })),
+    numbers: WAHL_MANDANTEN.map(({ id }, index) =>
+      vorspannSeedNummer({ tenantId: id, nummer: absender(index) }),
+    ),
+    profiles: Object.fromEntries(
+      WAHL_MANDANTEN.map(({ id }) => [id, { maxCallsPerHour: ANRUFE_JE_STUNDE }]),
+    ),
+  });
 }
 
 const maskiert = (nummer) => `\\*{3}${nummer.slice(-SICHTBARE_ENDZIFFERN)}#\\S+`;
@@ -124,7 +118,7 @@ async function mitServer({ env, seed }, lauf) {
     KENNUNG,
     WAHL_MANDANTEN.map(({ id }) => id),
   );
-  const srv = await starteHermesAufPgliteMitBudgets({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
+  const srv = await starteHermesAufPglite({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
   try {
     await lauf({ srv, anfragen });
   } finally {

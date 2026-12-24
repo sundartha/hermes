@@ -21,7 +21,7 @@ export interface KontoLoeschStand {
   workosKennungen: string[];
 }
 
-const TABELLEN_OHNE_FREMDSCHLUESSEL = ["leitungsplatz", "konsult_platz", "budget_reservierung", "anruf_frist", "mandant_arbeit"];
+const TABELLEN_OHNE_FREMDSCHLUESSEL = ["leitungsplatz", "konsult_platz", "anruf_frist", "mandant_arbeit"];
 
 const BEDINGUNG = `t.id <> '${BOOTSTRAP_TENANT_ID}' AND t.abo_zustand = '${KUNDENZUSTAND.BEENDET}' AND t.suspended_at IS NOT NULL AND t.number_release_pending IS NOT TRUE`;
 const FREIGEGEBEN = `NOT EXISTS (SELECT 1 FROM number n WHERE n.tenant_id = t.id AND n.status <> 'released')

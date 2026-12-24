@@ -23,7 +23,9 @@ const KUNDENBEREICH = "https://sundartha.com/app";
 const WORTE = {
   de: {
     betreff: "Dein Vertrag mit Hermes",
+    vorschau: "Dein Abo läuft. Hier ist alles, was wir vereinbart haben.",
     titel: "Dein Vertrag mit Hermes.",
+    schild: ["SOKRATES", "Wusste, dass er nichts weiß. Las deshalb auch die AGB."],
     anrede: "Hallo,",
     einleitung: "dein Abo läuft. Hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
     tarif: (name: string) => ["Tarif", `Hermes ${name}`] as const,
@@ -43,7 +45,9 @@ const WORTE = {
   },
   en: {
     betreff: "Your Hermes contract",
+    vorschau: "Your subscription is running. Here is everything we agreed.",
     titel: "Your Hermes contract.",
+    schild: ["SOCRATES", "Knew that he knew nothing. So he read the terms."],
     anrede: "Hello,",
     einleitung: "your subscription is running. Here is everything we agreed. Please keep this email.",
     tarif: (name: string) => ["Plan", `Hermes ${name}`] as const,
@@ -75,7 +79,10 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
   return gestalteKundenmail({
     sprache,
     betreff: worte.betreff,
+    vorschau: worte.vorschau,
     titel: worte.titel,
+    bueste: "socrates",
+    schild: worte.schild,
     inhalt: [
       absatz(worte.anrede),
       absatz(worte.einleitung),

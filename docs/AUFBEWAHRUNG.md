@@ -27,7 +27,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `widerruf` | sechs Jahre nach Ende des Eingangsjahres (deutsche Zeit); Lauf `widerruf` des Web-Logins, der auch offene Mails nachsendet | `src/billing/widerruf-ablage.ts`, `src/wiring/web-login.js` |
 | Mandant mit allen Tabellen am Mandanten (auch `usage_event`, `call_cost_evidence`), `profile` und die WorkOS-Anmeldung | 12 Kalendermonate ab `suspended_at` bei Abo-Zustand `beendet`; täglicher Lauf `konto-loeschen`. Eine Wiederzahlung leert `suspended_at` und setzt die Frist zurück. Es bleiben: Stripe-Kunde und Rechnungen, `audit_log`, `widerruf`, `platform_number_use`. Vor dem Ausrollen muss ein Mensch `WORKOS_MANAGEMENT_API_KEY` mit Löschrecht bei Render setzen, sonst löscht der Lauf nichts | `src/billing/konto-loeschen.ts`, `src/wiring/web-login.js` |
 | `cookie_consent_log` | `COOKIE_CONSENT_RETENTION_DAYS`, täglicher Lauf | `src/kundenkonto/cookie-consent-log.js` |
-| `leitungsplatz`, `budget_reservierung`, `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/leitungsplaetze-pg.js`, `src/store/budget-reserve-pg.js`, `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
+| `leitungsplatz`, `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/leitungsplaetze-pg.js`, `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
 | `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql`, `src/db/migrations/0054_anruf_schluessel_suche.sql` |
 | `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetzte Zusammenfassung je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql` |
 | `anruf_kosten` | mit dem Anruf (`ON DELETE CASCADE`), nur Beträge, Minuten und Zeitpunkte | `src/db/migrations/0046_anruf_kosten.sql` |
@@ -44,5 +44,4 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 Diese Tabellen haben keinen Aufräumlauf. Geld- und Nachweisdaten werden nicht ohne ausdrückliche Entscheidung je Tabelle gelöscht (Issue #3373):
 
 - `audit_log` (Compliance, `src/db/migrations/0001_ausgang.sql`)
-- `cost_cross_check`
 - `stripe_ereignis_register`
