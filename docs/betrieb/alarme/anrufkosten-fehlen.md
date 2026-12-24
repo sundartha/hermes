@@ -6,7 +6,7 @@ Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `anrufkosten-fehlen` (Sc
 
 Für mindestens einen beendeten Anruf steht keine Zeile in `anruf_kosten` oder keine Summe in `anruf_kosten_gesamt`. Für Kunden ändert sich nichts: keine Grenze und kein Preis liest diese Kosten.
 
-- `quelle="elevenlabs"`: ElevenLabs lieferte keinen brauchbaren Betrag (`cost_fiat`), beim ersten Wert oder bei der Nachprüfung.
+- `quelle="elevenlabs"`: ElevenLabs lieferte keinen brauchbaren Betrag (`cost_fiat`), oder das Gespräch ist noch nicht fertig (`gespraech_nicht_fertig`: Status weder `done` noch `failed`).
 - `quelle="telnyx"`: Die Telnyx-Kosten sind nicht berechenbar (Ziel ohne Eintrag in der Minutenpreistabelle, unklare Annahme, unbrauchbare Zeiten).
 - `quelle="ki"`: Eine KI-Antwort (Zusammenfassung, Übersetzung, Vorab-Briefing) ließ sich nicht ablegen, oder ein Vermerk in `anruf_ki_offen` ist noch offen (bis 72 Stunden alt).
 - `quelle="suche"`: Exa nannte keinen Betrag, die Suche scheiterte oder das Ablegen scheiterte; nichts nachzuholen.
