@@ -49,7 +49,8 @@ test("Uebernahme: scheitert die Eintragung, steht der Fehler im Log, und B versu
 
 const NEUER_KUNDE = "t_nach_start_von_b";
 const UEBERNAHME_FRIST_MS = 30_000;
-const HOECHSTDAUER_S = 10;
+const HOECHSTDAUER_S = 30;
+const LAEUFT_SCHON_S = 20;
 const GESPRAECHSDAUER_SQL = "SELECT EXTRACT(EPOCH FROM ended_at::timestamptz - answered_at::timestamptz)::float AS sekunden FROM call WHERE id = $1";
 
 async function statusereignisAnBFuerNeuenKunden(t, { db, sql }, { id, ...anruf }) {
@@ -89,10 +90,10 @@ test("Wiederanbindung: ist der Anruf eines Kunden, der nach dem Start von B ents
   }),
 );
 
-test("Wiederanbindung: hat der Anruf eines Kunden, der nach dem Start von B entstanden ist, beim Statusereignis noch Zeit, beendet B ihn erst bei Hoechstdauer", { timeout: ZEITGRENZE_MS }, (t) =>
+test("Wiederanbindung: hat der Anruf eines Kunden, der nach dem Start von B entstanden ist, beim Statusereignis schon den groessten Teil seiner Zeit hinter sich, beendet B ihn erst bei Hoechstdauer", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async (umgebung) => {
     const id = "call_neuer_kunde_laufend";
-    const beendetWegenHoechstdauer = await statusereignisAnBFuerNeuenKunden(t, umgebung, { id, maxDauerS: HOECHSTDAUER_S });
+    const beendetWegenHoechstdauer = await statusereignisAnBFuerNeuenKunden(t, umgebung, { id, maxDauerS: HOECHSTDAUER_S, laeuftSeitS: LAEUFT_SCHON_S });
     await beendetWegenHoechstdauer();
     const { rows } = await umgebung.sql.query(GESPRAECHSDAUER_SQL, [id]);
     assert.ok(rows[0].sekunden >= HOECHSTDAUER_S, `das Gespraech endete nach ${rows[0].sekunden} s, vor der Hoechstdauer`);
