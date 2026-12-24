@@ -339,6 +339,7 @@ export const {
   usageOf,
   addNotification,
   pruneOldData,
+  transkripteAufraeumen,
   eraseTenantData,
   kontoLoeschKandidaten,
   kontoLoeschStand,

@@ -2,7 +2,7 @@ import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
@@ -206,6 +206,51 @@ async function transkriptSchliessenIn(client, call) {
   await client.query(TRANSKRIPT_GESCHLOSSEN_SQL, [call.tenantId, call.id, nurMenue, new Date(jetztMs()).toISOString()]);
 }
 
+const TRANSKRIPT_ZEILEN = `EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = call.id AND s.tenant_id = call.tenant_id)`;
+const TRANSKRIPT_FAELLIG_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN}
+  AND (transcript_closed_at IS NOT NULL OR transcript_delete_by <= $2::timestamptz) ORDER BY id`;
+const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz ELSE transcript_delete_by END) AS ab
+  FROM call WHERE ${TRANSKRIPT_ZEILEN} AND (transcript_closed_at IS NOT NULL OR transcript_delete_by IS NOT NULL)`;
+const TRANSKRIPT_LOG = "[transkript] loeschen fehlgeschlagen call=";
+
+const TRANSKRIPT_WARTE_MELDUNG_S = 5;
+const TRANSKRIPT_WARTE_MELDUNG_MS = TRANSKRIPT_WARTE_MELDUNG_S * MS_PER_SECOND;
+
+async function transkriptLoeschenEinzeln(client, tenantId, id) {
+  await client.query("SAVEPOINT transkript_loeschen");
+  const wartet = stelleWecker(() => console.warn(`[transkript] loeschen wartet auf eine Sperre seit ${TRANSKRIPT_WARTE_MELDUNG_S}s call=${id}`), TRANSKRIPT_WARTE_MELDUNG_MS);
+  try {
+    await transkriptSchliessenIn(client, { tenantId, id });
+    await client.query("RELEASE SAVEPOINT transkript_loeschen");
+    return true;
+  } catch (err) {
+    await client.query("ROLLBACK TO SAVEPOINT transkript_loeschen");
+    console.error(`${TRANSKRIPT_LOG}${id}:`, err.message);
+    return false;
+  } finally {
+    loescheWecker(wartet);
+  }
+}
+
+async function transkripteAufraeumenJeMandant(runner) {
+  const jetzt = new Date(jetztMs()).toISOString();
+  const summe = { geloescht: 0, ueberfaellig: 0 };
+  await jeMandantMitArbeit(runner, {
+    art: "transkript",
+    bis: jetzt,
+    naechstesSql: NAECHSTES_TRANSKRIPT_SQL,
+    arbeit: async (client, tenantId) => {
+      const { rows } = await client.query(TRANSKRIPT_FAELLIG_SQL, [tenantId, jetzt]);
+      for (const { id } of rows) {
+        if (await transkriptLoeschenEinzeln(client, tenantId, id)) summe.geloescht += 1;
+        else summe.ueberfaellig += 1;
+      }
+    },
+  });
+  if (summe.geloescht > 0) console.log(`[transkript] geschlossen: ${summe.geloescht} Anrufe`);
+  return summe;
+}
+
 async function transkriptStand(client, call) {
   const { rows } = await imMandantenArbeit(client, { tenantId: call.tenantId }, () => client.query(TRANSKRIPT_STAND_SQL, [call.tenantId, call.id]));
   return Boolean(rows[0]?.closed);
@@ -291,6 +336,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
           return zaehlung;
         }),
       ),
+    transkripteAufraeumen: () => einreihen((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
     aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
     gedaechtnis: async (tenantId, e164) => {
       const { settings } = await kundeOderRueckfall(tenantId);
