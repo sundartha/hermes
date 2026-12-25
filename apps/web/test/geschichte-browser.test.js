@@ -91,17 +91,19 @@ const ANRUF_KOCH = Object.freeze([KOCH_KLINGELT, KOCH_VERBUNDEN]);
 const ANRUF_FENSTER = Object.freeze([FENSTER_WAEHLT, FENSTER_GESPRAECH, FENSTER_ERGEBNIS]);
 const ANRUF_KLEO = Object.freeze([KLEO_KLINGELT, KLEO_HERMES]);
 const GASTMAHL = Object.freeze([GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG]);
-const bueste = (ort, teil, name) => Object.freeze({ ort, teil, name, ganz: false });
-const telefon = (ort, teil, name) => Object.freeze({ ort, teil, name, ganz: true });
+const LINKS = "links";
+const RECHTS = "rechts";
+const bueste = (ort, teil, { name, blickt }) => Object.freeze({ ort, teil, name, blickt });
+const telefon = (ort, teil, name) => Object.freeze({ ort, teil, name });
 const FIGUREN = Object.freeze([
-  bueste("ort-zimmer", "figur-caesar", "die Büste Caesars im Schlafzimmer"),
+  bueste("ort-zimmer", "figur-caesar", { name: "die Büste Caesars im Schlafzimmer", blickt: LINKS }),
   telefon("ort-zimmer", "tagesplan", "der Tagesplan im Schlafzimmer"),
-  bueste("ort-taverne", "figur-koch", "die Büste des Kochs in der Taverne"),
+  bueste("ort-taverne", "figur-koch", { name: "die Büste des Kochs in der Taverne", blickt: LINKS }),
   telefon("ort-taverne", "telefon-koch", "das Telefon des Kochs"),
-  bueste("ort-senat", "figur-caesar", "die Büste Caesars im Senat"),
+  bueste("ort-senat", "figur-caesar", { name: "die Büste Caesars im Senat", blickt: LINKS }),
   telefon("ort-senat", "telefon-kleopatra", "Caesars Telefon im Senat"),
-  bueste("ort-garten", "figur-caesar", "die Büste Caesars im Garten"),
-  bueste("ort-garten", "figur-kleopatra", "die Büste Kleopatras im Garten"),
+  bueste("ort-garten", "figur-caesar", { name: "die Büste Caesars im Garten", blickt: LINKS }),
+  bueste("ort-garten", "figur-kleopatra", { name: "die Büste Kleopatras im Garten", blickt: RECHTS }),
 ]);
 
 function normal(text) {
@@ -194,7 +196,7 @@ function teileMessen(buehnen, optionen) {
     const el = suche(eintrag);
     const box = el.getBoundingClientRect();
     const sichtbar = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box.width > 1 && box.height > 1;
-    const innen = box.left >= -rand && box.top >= -rand && box.right <= innerWidth + rand && (!eintrag.ganz || box.bottom <= innerHeight + rand);
+    const innen = box.left >= -rand && box.top >= -rand && box.right <= innerWidth + rand && box.bottom <= innerHeight + rand;
     return { ort: eintrag.ort, teil: eintrag.teil, sichtbar, innen, links: box.left, oben: box.top, rechts: box.right, unten: box.bottom };
   });
 }
@@ -257,7 +259,41 @@ function hochformatMessen(buehnen, optionen, mess) {
   };
 }
 
+function zoomMessen(buehnen, optionen) {
+  const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
+  const namen = [optionen.zoom, ...(optionen.decktNicht ?? [])];
+  const ohne = namen.filter((name) => !teil(name));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const wirksam = (el) => {
+    let wert = 1;
+    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
+    return wert;
+  };
+  const kasten = (el) => {
+    const box = el.getBoundingClientRect();
+    const imFenster = box.width > 1 && box.height > 1 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
+    const zuSehen = imFenster && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(el) >= optionen.mindestDeckkraft;
+    return { zuSehen, links: box.left, rechts: box.right, oben: box.top, unten: box.bottom };
+  };
+  return {
+    breite: teil(optionen.zoom).getBoundingClientRect().width,
+    fenster: innerWidth,
+    teile: Object.fromEntries((optionen.decktNicht ?? []).map((name) => [name, kasten(teil(name))])),
+  };
+}
+
+function fehltEtwas(buehnen, optionen, mess) {
+  const pruefungen = [
+    [optionen.welt, mess.weltMessen],
+    [true, mess.teileMessen],
+    [optionen.telefone, mess.boteMessen],
+    [optionen.zoom, mess.zoomMessen],
+  ];
+  return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen).fehlt).find(Boolean);
+}
+
 async function zusatzProbe(buehnen, optionen, mess) {
+  if (optionen.zoom) return { zoom: mess.zoomMessen(buehnen, optionen) };
   if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
   const bote = mess.boteMessen(buehnen, optionen);
@@ -340,7 +376,7 @@ function imSeitenSkript(optionen, mess) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
-    if (optionen.klassen || optionen.telefone || optionen.hochformat) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
+    if (optionen.klassen || optionen.telefone || optionen.hochformat || optionen.zoom) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
     if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
     if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
@@ -373,7 +409,7 @@ function imSeitenSkript(optionen, mess) {
 
   if (!section) return { fehlt: "keine Section in der Fassung" };
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
-  const ohne = (optionen.welt && weltMessen(buehnen, optionen).fehlt) || teileMessen(buehnen, optionen).fehlt || (optionen.telefone && mess.boteMessen(buehnen, optionen).fehlt);
+  const ohne = mess.fehltEtwas(buehnen, optionen, mess);
   if (ohne) return { fehlt: ohne };
   return fahre();
 }
@@ -390,7 +426,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -1027,19 +1063,29 @@ async function telefoneUndPlan(tab, fassung) {
   assert.ok(erstmals(zurueck, PLAN_MAHL.id) >= 0, `Rückwärts kommt im Tagesplan „${PLAN_MAHL.id}“ nicht zurück`);
 }
 
+function bisZurLetztenBlase(proben, ort, eintrag) {
+  const eigene = SPRECHER.filter((sprecher) => sprecher.ort === eintrag.ort && sprecher.teil === eintrag.teil).map((sprecher) => sprecher.blase);
+  const anrufe = ZUSTAENDE.filter((stand) => stand.in === eintrag.teil).map((stand) => stand.id);
+  const ab = eintrag.blickt ? eigene : [...ort.blasen, ...anrufe];
+  const beginn = proben.findIndex((probe) => ab.some((id) => sichtbarBei(probe, id)));
+  const letzte = erstmals(proben, ort.blasen.at(-1));
+  assert.ok(beginn >= 0 && letzte >= beginn, `Im Ort „${ort.name}“ ist die Blase ${ort.blasen.at(-1)} beim Scrollen nie ganz zu sehen - die Prüfung misst dann nichts`);
+  return proben.slice(beginn, letzte + 1);
+}
+
 async function figurenImFenster(tab, fassung) {
-  const proben = geprueft(await lauf(tab, { fassung: fassung.name, blasen: ortsnamen(), figuren: FIGUREN }));
+  const blasen = [...blasenTexte("en"), ...zustandsTexte("en")];
+  const proben = geprueft(await lauf(tab, hochformatOptionen(fassung, { blasen, figuren: FIGUREN })));
+  fehltAufDerBuehne(proben);
   for (const eintrag of FIGUREN) {
     const ort = ORTE.find((kandidat) => kandidat.teil === eintrag.ort);
-    const dort = proben.filter((probe) => steht(probe, ort));
-    assert.ok(dort.length > 0, `Der Ortsname „${wert(ort.schluessel, "en").join(" ")}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+    const dort = bisZurLetztenBlase(proben, ort, eintrag);
     const gemessen = dort.map((probe) => ({ probe, box: probe.figuren.find((kandidat) => kandidat.ort === eintrag.ort && kandidat.teil === eintrag.teil) }));
-    assert.ok(gemessen.some(({ box }) => box.sichtbar), `Solange „${wert(ort.schluessel, "en").join(" ")}“ steht, ist ${eintrag.name} nie zu sehen`);
-    const draussen = gemessen.filter(({ box }) => box.sichtbar && !box.innen);
+    const draussen = gemessen.filter(({ probe, box }) => !box.sichtbar || (eintrag.blickt ? kopfDraussen(box, probe.rahmen, eintrag.blickt) : !box.innen));
     assert.deepEqual(
-      draussen.slice(0, ZEIGEN).map(({ probe, box }) => `${wo(probe)}: links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}`),
+      draussen.slice(0, ZEIGEN).map(({ probe, box }) => `${wo(probe)}: ${box.sichtbar ? "" : "nicht zu sehen, "}links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}, Fenster ${probe.rahmen.breite}×${probe.rahmen.hoehe}`),
       [],
-      `Solange „${wert(ort.schluessel, "en").join(" ")}“ steht, ragt ${eintrag.name} aus dem Fenster (${eintrag.ganz ? "an einer Seite" : "links, rechts oder oben; unten darf eine Büste abgeschnitten sein"})`,
+      `Im Ort „${ort.name}“ ist ${eintrag.blickt ? "vom ersten eigenen Satz" : "von der ersten Blase oder dem Klingeln"} bis zur letzten Blase ${eintrag.name} ${eintrag.blickt ? "nicht mit dem Gesicht (vom Ohr bis zum Mund)" : "nicht ganz"} im Fenster`,
     );
   }
 }
@@ -1139,11 +1185,11 @@ async function boteStehtStill(tab, fassung) {
   );
 }
 
-const CAESAR_ZIMMER = Object.freeze({ ort: "ort-zimmer", teil: "figur-caesar", name: "Caesar im Schlafzimmer", ganz: false });
-const KOCH = Object.freeze({ ort: "ort-taverne", teil: "figur-koch", name: "der Koch in der Taverne", ganz: false });
-const CAESAR_SENAT = Object.freeze({ ort: "ort-senat", teil: "figur-caesar", name: "Caesar im Senat", ganz: false });
-const KLEOPATRA = Object.freeze({ ort: "ort-garten", teil: "figur-kleopatra", name: "Kleopatra im Garten", ganz: false });
-const CAESAR_GARTEN = Object.freeze({ ort: "ort-garten", teil: "figur-caesar", name: "Caesar im Garten", ganz: false });
+const CAESAR_ZIMMER = bueste("ort-zimmer", "figur-caesar", { name: "Caesar im Schlafzimmer", blickt: LINKS });
+const KOCH = bueste("ort-taverne", "figur-koch", { name: "der Koch in der Taverne", blickt: LINKS });
+const CAESAR_SENAT = bueste("ort-senat", "figur-caesar", { name: "Caesar im Senat", blickt: LINKS });
+const KLEOPATRA = bueste("ort-garten", "figur-kleopatra", { name: "Kleopatra im Garten", blickt: RECHTS });
+const CAESAR_GARTEN = bueste("ort-garten", "figur-caesar", { name: "Caesar im Garten", blickt: LINKS });
 const SPRECHER = Object.freeze(
   [
     ["a2", CAESAR_ZIMMER], ["b2", KOCH], ["b3", KOCH], ["c1", CAESAR_SENAT], ["c2", CAESAR_SENAT], ["c3", CAESAR_SENAT],
@@ -1151,6 +1197,8 @@ const SPRECHER = Object.freeze(
   ].map(([blase, figur]) => Object.freeze({ blase, ...figur })),
 );
 const KOPF_ANTEIL = 0.4;
+const LEER_UEBER_DEM_KOPF = 0.08;
+const GESICHT = Object.freeze({ [LINKS]: Object.freeze({ von: 0.33, bis: 0.6 }), [RECHTS]: Object.freeze({ von: 0.4, bis: 0.67 }) });
 const SAFARI_OBEN_PX = 62;
 const SAFARI_UNTEN_PX = 58;
 const MIN_MESSSTELLEN = 10;
@@ -1212,8 +1260,10 @@ function kopfUnten(box) {
   return box.oben + (box.unten - box.oben) * KOPF_ANTEIL;
 }
 
-function kopfDraussen(box, rahmen) {
-  return box.links < -TOLERANZ_PX || box.rechts > rahmen.breite + TOLERANZ_PX || box.oben < -TOLERANZ_PX || kopfUnten(box) > rahmen.hoehe + TOLERANZ_PX;
+function kopfDraussen(box, rahmen, blickt) {
+  const breite = box.rechts - box.links;
+  const { von, bis } = GESICHT[blickt];
+  return box.links + breite * von < -TOLERANZ_PX || box.links + breite * bis > rahmen.breite + TOLERANZ_PX || box.oben < -TOLERANZ_PX || kopfUnten(box) > rahmen.hoehe + TOLERANZ_PX;
 }
 
 function ueberlappt(kopf, blase) {
@@ -1221,7 +1271,7 @@ function ueberlappt(kopf, blase) {
 }
 
 function verdeckt(box, probe) {
-  const kopf = { links: box.links, rechts: box.rechts, oben: box.oben, unten: kopfUnten(box) };
+  const kopf = { links: box.links, rechts: box.rechts, oben: box.oben + (box.unten - box.oben) * LEER_UEBER_DEM_KOPF, unten: kopfUnten(box) };
   const blasen = probe.sichtbar.filter((blase) => BLASEN.includes(blase.id));
   return blasen.filter((blase) => ueberlappt(kopf, blase)).map((blase) => blase.id);
 }
@@ -1237,13 +1287,13 @@ async function kopfImFenster(tab, fassung) {
       const { figuren } = probe;
       const box = figuren.find((kandidat) => kandidat.ort === eintrag.ort && kandidat.teil === eintrag.teil);
       const ueber = box.sichtbar ? verdeckt(box, probe) : [];
-      if (!box.sichtbar || kopfDraussen(box, probe.rahmen) || ueber.length > 0) {
+      if (!box.sichtbar || kopfDraussen(box, probe.rahmen, eintrag.blickt) || ueber.length > 0) {
         const hinweis = `${box.sichtbar ? "" : "nicht zu sehen, "}${ueber.length > 0 ? `verdeckt von ${ueber.join(", ")}, ` : ""}`;
         falsch.push(`${eintrag.blase} (${eintrag.name}) bei ${wo(probe)}: ${hinweis}links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}, Fenster ${probe.rahmen.breite}×${probe.rahmen.hoehe}`);
       }
     }
   }
-  assert.deepEqual(falsch.slice(0, ZEIGEN), [], "Während jemand spricht, liegt sein Kopf (die Büste links, rechts und oben, ihr oberes Stück auch unten) nicht ganz und frei im Fenster, sondern ragt hinaus oder steht hinter einer Blase");
+  assert.deepEqual(falsch.slice(0, ZEIGEN), [], "Während jemand spricht, liegt sein Gesicht (vom Ohr bis zum Mund) nicht im Fenster, oder eine Blase verdeckt seinen Kopf");
 }
 
 function pruefeWeiter(proben, richtung) {
@@ -1306,6 +1356,131 @@ async function klassenDerFahrt(tab, fassung) {
   assert.deepEqual(noetig.filter((wo) => !gesehen.has(wo)), [], "Beim Scrollen kommt die Messung nicht in jeden Abschnitt (vor, in und nach der Geschichte)");
 }
 
+const ZOOM_ORT = "ort-zimmer";
+const WELT_MAL_FENSTER = 2;
+const ZOOM_AM_FENSTER = 1.4;
+const ZOOM_TOLERANZ = 0.01;
+const ZOOM_STELLEN = 3;
+const MAL_STELLEN = 2;
+const ZOOM_HALTE = Object.freeze([
+  { name: "im Senat, während Caesar spricht (c1–c3)", blasen: ["c1", "c2", "c3"], mindestens: 1.15 },
+  { name: "im Garten und am Schluss, während d1–d4 stehen", blasen: ["d1", "d2", "d3", "d4"], mindestens: 1.2 },
+]);
+const HERMES_FENSTER = "hermes-fenster";
+const TELEFON_KOCH = "telefon-koch";
+const GASTMAHL_KARTE = "gastmahl";
+
+function zoomOptionen(fassung, extra = {}) {
+  return { fassung: fassung.name, blasen: blasenTexte("en"), zoom: ZOOM_ORT, ...extra };
+}
+
+function zoomBei(probe, start) {
+  return probe.zoom.breite / start.zoom.breite;
+}
+
+function woZoom(probe, start) {
+  return `${wo(probe)}: ${ZOOM_ORT} ${probe.zoom.breite} px breit, ${zoomBei(probe, start).toFixed(ZOOM_STELLEN)}-mal so breit wie am Anfang`;
+}
+
+async function weltSoGrossWieInDerVorlage(tab, fassung) {
+  const [start] = geprueft(await lauf(tab, zoomOptionen(fassung, { schritt: Number.MAX_SAFE_INTEGER })));
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  const mal = start.zoom.breite / start.zoom.fenster;
+  assert.ok(
+    mal >= WELT_MAL_FENSTER,
+    `Am Anfang der Geschichte ist die Zeichnung des Schlafzimmers (${ZOOM_ORT}) nur ${start.zoom.breite} px breit, ${mal.toFixed(MAL_STELLEN)}-mal das Fenster (${start.zoom.fenster} px). Am Handy ist die Welt wie in der Vorlage mindestens ${WELT_MAL_FENSTER}-mal so breit wie das Fenster, sonst sind Figuren und Orte winzig`,
+  );
+}
+
+function pruefeZoomAnDenHalten(proben, start, richtung) {
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  const a1 = proben.filter((probe) => sichtbarBei(probe, "a1")).map((probe) => probe.stelle);
+  assert.ok(a1.length > 0, `${wort}: Die Blase a1 ist beim Scrollen nie ganz zu sehen - die Prüfung misst dann nichts`);
+  const vorA1 = proben.filter((probe) => probe.stelle < Math.min(...a1));
+  assert.ok(vorA1.length > 0, `${wort}: Vor der Blase a1 liegt keine Messstelle - die Prüfung misst dann nichts`);
+  const hoechster = vorA1.reduce((bisher, probe) => (zoomBei(probe, start) > zoomBei(bisher, start) ? probe : bisher));
+  assert.ok(
+    zoomBei(hoechster, start) >= ZOOM_AM_FENSTER,
+    `${wort}: Bevor a1 erscheint, fährt die Kamera nicht ans Fenster des Schlafzimmers heran: höchstens ${woZoom(hoechster, start)}, nötig ist ${ZOOM_AM_FENSTER}-mal`,
+  );
+  for (const halt of ZOOM_HALTE) {
+    const dort = proben.filter((probe) => halt.blasen.some((blase) => sichtbarBei(probe, blase)));
+    assert.ok(dort.length > 0, `${wort}: ${halt.blasen.join(", ")} sind beim Scrollen nie ganz zu sehen - die Prüfung misst dann nichts`);
+    const zuWeit = dort.filter((probe) => zoomBei(probe, start) < halt.mindestens - ZOOM_TOLERANZ);
+    assert.deepEqual(
+      zuWeit.slice(0, ZEIGEN).map((probe) => woZoom(probe, start)),
+      [],
+      `${wort}: Die Kamera ist ${halt.name} nicht hineingezoomt, die Welt ist dort nicht mindestens ${halt.mindestens}-mal so breit wie am Anfang`,
+    );
+  }
+}
+
+async function kameraZoomtAnDenHalten(tab, fassung) {
+  const vor = geprueft(await lauf(tab, zoomOptionen(fassung)));
+  const [start] = vor;
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  pruefeZoomAnDenHalten(vor, start, 1);
+  pruefeZoomAnDenHalten(geprueft(await lauf(tab, zoomOptionen(fassung, { rueckwaerts: true }))), start, -1);
+}
+
+function pruefeOhneZoom(proben, start, richtung) {
+  const gezoomt = proben.filter((probe) => Math.abs(zoomBei(probe, start) - 1) > ZOOM_TOLERANZ);
+  assert.deepEqual(
+    gezoomt.slice(0, ZEIGEN).map((probe) => woZoom(probe, start)),
+    [],
+    `${richtung > 0 ? "Vorwärts" : "Rückwärts"}: Am Desktop zoomt die Kamera, die Welt ändert ihre Größe statt nur zu wandern`,
+  );
+}
+
+async function desktopOhneZoom(tab, fassung) {
+  const vor = geprueft(await lauf(tab, zoomOptionen(fassung)));
+  const [start] = vor;
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  pruefeOhneZoom(vor, start, 1);
+  pruefeOhneZoom(geprueft(await lauf(tab, zoomOptionen(fassung, { rueckwaerts: true }))), start, -1);
+}
+
+function schneiden(eins, zwei) {
+  return eins.links < zwei.rechts - TOLERANZ_PX && eins.rechts > zwei.links + TOLERANZ_PX && eins.oben < zwei.unten - TOLERANZ_PX && eins.unten > zwei.oben + TOLERANZ_PX;
+}
+
+function pruefeFensterNebenDemKoch(proben, richtung) {
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  const offen = proben.filter(({ zoom: { teile } }) => teile[HERMES_FENSTER].zuSehen);
+  assert.ok(offen.length > 0, `${wort}: Das Hermes-Fenster ist beim Scrollen nie zu sehen - die Prüfung misst dann nichts`);
+  const verdeckt = offen.filter((probe) => schneiden(probe.zoom.teile[HERMES_FENSTER], probe.zoom.teile[TELEFON_KOCH]));
+  const kasten = (box) => `links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}`;
+  assert.deepEqual(
+    verdeckt.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Hermes-Fenster ${kasten(probe.zoom.teile[HERMES_FENSTER])}; Telefon des Kochs ${kasten(probe.zoom.teile[TELEFON_KOCH])}`),
+    [],
+    `${wort}: Solange das Hermes-Fenster in der Taverne offen ist, liegt es über dem Telefon des Kochs`,
+  );
+}
+
+async function fensterNebenDemKoch(tab, fassung) {
+  const optionen = zoomOptionen(fassung, { decktNicht: [HERMES_FENSTER, TELEFON_KOCH] });
+  pruefeFensterNebenDemKoch(geprueft(await lauf(tab, optionen)), 1);
+  pruefeFensterNebenDemKoch(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1);
+}
+
+function pruefeKarteNebenDenBlasen(proben, richtung) {
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  const mitKarte = proben.filter(({ zoom: { teile: gemessen } }) => gemessen[GASTMAHL_KARTE].zuSehen);
+  assert.ok(mitKarte.length > 0, `${wort}: Die Gastmahl-Karte ist beim Scrollen nie zu sehen - die Prüfung misst dann nichts`);
+  const verdeckte = mitKarte.flatMap((probe) => {
+    const karte = probe.zoom.teile[GASTMAHL_KARTE];
+    const darunter = probe.sichtbar.filter((blase) => schneiden(karte, blase));
+    return darunter.map((blase) => `${wo(probe)}: verdeckt Blase ${blase.id}`);
+  });
+  assert.deepEqual(verdeckte.slice(0, ZEIGEN), [], `${wort}: Die Gastmahl-Karte hängt über einer Sprechblase, der Satz ist nicht zu lesen`);
+}
+
+async function karteNebenDenBlasen(tab, fassung) {
+  const optionen = zoomOptionen(fassung, { decktNicht: [GASTMAHL_KARTE] });
+  pruefeKarteNebenDenBlasen(geprueft(await lauf(tab, optionen)), 1);
+  pruefeKarteNebenDenBlasen(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1);
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", klein: true, ablauf: vorwaertsUndZurueck },
   {
@@ -1331,7 +1506,7 @@ const FAELLE = Object.freeze([
     name: "Hermes ruft den Koch an: sein Telefon klingelt mit Decline/Accept, dann verbunden, das Hermes-Fenster wählt mit dem Auftrag, ist im Gespräch und zeigt das Ergebnis; im Senat klingelt Kleopatra und Hermes spricht für Caesar; der Tagesplan hat das Gastmahl, die Gastmahl-Karte geht von 40 auf 52 Gäste und auf alles erledigt; rückwärts gehen die Stände zurück",
     ablauf: telefoneUndPlan,
   },
-  { name: "solange ein Ort gezeigt wird, liegen seine Figuren und Telefone ganz im Fenster", nur: "handy", ablauf: figurenImFenster },
+  { name: "während an einem Ort gesprochen oder telefoniert wird, sind seine Telefone und der Tagesplan ganz im Fenster und von seinen Figuren das Gesicht", nur: "handy", klein: true, ablauf: figurenImFenster },
   {
     name: "der Bote: während Hermes den Koch anruft und während Kleopatra Caesar anruft, sitzt der Flügel oben auf dem Telefon des Anrufs, dazwischen fliegt er beim Scrollen, vorwärts und rückwärts",
     ablauf: derBote,
@@ -1348,11 +1523,21 @@ const FAELLE = Object.freeze([
     klein: true,
     ablauf: buehneFuelltDasFenster,
   },
-  { name: "im Hochformat liegt an jedem Ort der Kopf dessen, der gerade spricht, ganz im Fenster", nur: "handy", klein: true, ablauf: kopfImFenster },
+  { name: "im Hochformat liegt an jedem Ort das Gesicht dessen, der gerade spricht, im Fenster, und keine Blase verdeckt seinen Kopf", nur: "handy", klein: true, ablauf: kopfImFenster },
+  { name: "die Welt ist am Anfang der Geschichte groß wie in der Vorlage: das Schlafzimmer ist mindestens doppelt so breit wie das Fenster", nur: "handy", klein: true, ablauf: weltSoGrossWieInDerVorlage },
+  {
+    name: "die Kamera zoomt an den Halten hinein: ans Fenster des Schlafzimmers, bevor a1 erscheint, in den Senat während c1–c3 und in den Garten während d1–d4, vorwärts und rückwärts",
+    nur: "handy",
+    klein: true,
+    ablauf: kameraZoomtAnDenHalten,
+  },
+  { name: "die Kamera zoomt nicht, die Welt behält beim Scrollen ihre Größe, vorwärts und rückwärts", nur: "desktop", ablauf: desktopOhneZoom },
+  { name: "solange das Hermes-Fenster in der Taverne offen ist, liegt es nicht über dem Telefon des Kochs, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: fensterNebenDemKoch },
+  { name: "die Gastmahl-Karte hängt nie über einer Sprechblase, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: karteNebenDenBlasen },
   { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
 ]);
 
-describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
+describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP, concurrency: 3 }, () => {
   let server;
   let browser;
 

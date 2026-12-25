@@ -1,5 +1,5 @@
-/* Die Welt der Geschichte: Papier-Schnitt, klare Flächen, harter Schatten. Ein Ort ist 160 × 100 groß,
-   1em ist ein Hundertstel der Bildhöhe, und die Welt sitzt mittig unten in der Bühne. */
+/* Die Welt der Geschichte: Papier-Schnitt, klare Flächen, harter Schatten. Ein Ort ist 160 × 100 groß
+   und steht unten im Rahmen .f-r. Am Desktop ist 1em ein Hundertstel der Bildhöhe, am Handy größer (handy.css). */
 .fa-welt {
   position: absolute;
   inset: 0;
@@ -76,10 +76,14 @@
 .f-lay {
   position: absolute;
   left: 0;
-  top: 0;
+  bottom: 0;
   width: 160em;
   height: 100em;
   will-change: transform;
+}
+
+.f-lay[data-teil="welt"] {
+  transform-origin: 0 100%;
 }
 
 .f-ort {

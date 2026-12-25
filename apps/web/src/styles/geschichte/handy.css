@@ -60,6 +60,31 @@
   inset: var(--bl) 0 var(--bu);
 }
 
+/* Im Hochformat ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (halte in handy.json) fährt hinein. */
+[data-fassung="handy"] .fa-welt {
+  font-size: calc(var(--voll) * 0.0066);
+}
+
+[data-fassung="handy"] .f-r {
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+/* In der Größe des stärksten Zooms gezeichnet und von kamera.js verkleinert: So bleibt die Welt in jeder Stufe scharf. */
+[data-fassung="handy"] .f-lay[data-teil="welt"] {
+  font-size: 1.6em;
+}
+
+[data-fassung="handy"] [data-teil="ort-garten"] [data-teil="figur-kleopatra"] {
+  margin-left: 8em;
+}
+
+[data-fassung="handy"] [data-teil="ort-garten"] [data-teil="figur-caesar"] {
+  margin-left: -8em;
+}
+
 [data-fassung="handy"] .f-himmel {
   inset: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
 }

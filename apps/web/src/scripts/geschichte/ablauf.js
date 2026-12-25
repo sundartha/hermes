@@ -4,6 +4,7 @@ import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
 import { glatt, klemme, spur, strecke } from "./rechnen.js";
 import { neuerBote } from "./bote.js";
+import { neueKamera } from "./kamera.js";
 
 const LAGEN = { handy, desktop };
 
@@ -19,6 +20,7 @@ const FUENF = 5;
 const ZIFFERN = 2;
 const AUS_PX = 4;
 const LAGE_STELLEN = 3;
+const ZOOM_STELLEN = 4;
 const AUS_STUFE = 4;
 const FUEHRUNG_AUS_ANFANG = 0.45;
 const FUEHRUNG_AUS_LAENGE = 0.55;
@@ -100,10 +102,6 @@ function zeigeOrt(teile, stand) {
   setzeDeckkraft(teile.satz, satz ? 1 : 0);
 }
 
-function verschiebe(element, em) {
-  element.style.setProperty("transform", `translateX(${(-em).toFixed(LAGE_STELLEN)}em)`);
-}
-
 const ausklang = (wert) => 1 - (1 - wert) ** AUS_STUFE;
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
@@ -122,15 +120,16 @@ function zeigeHimmel(teile, stand) {
   setzeSichtbar(teile.mond, stand > mond.ab);
 }
 
-function zeigeWelt(teile, orte, stand) {
-  const lage = spur(daten.kamera, stand);
-  verschiebe(teile.welt, lage);
+function zeigeWelt({ teile, orte, kamera }, stand) {
+  const { quer, tief, zoom } = kamera.weltBei(stand);
+  teile.welt.style.setProperty("transform", `translate(${quer.toFixed(LAGE_STELLEN)}em,${tief.toFixed(LAGE_STELLEN)}em) scale(${zoom.toFixed(ZOOM_STELLEN)})`);
   daten.tiefe.forEach((ebene) => {
     const element = teile[ebene.teil];
-    verschiebe(element, lage * ebene.faktor);
+    element.style.setProperty("transform", `translateX(${(kamera.querBei(stand) * ebene.faktor).toFixed(LAGE_STELLEN)}em)`);
     element.style.setProperty("color", farbe(ebene.farben, stand));
   });
-  orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(lage - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
+  const links = kamera.linksBei(stand);
+  orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(links - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
   zeigeHimmel(teile, stand);
 }
 
@@ -175,9 +174,9 @@ function zeigeFenster(element, lage, stand) {
   element.style.setProperty("transform", `translateX(${(-(1 - offen) * lage.weg).toFixed(ZIFFERN)}em) rotate(${((1 - offen) * lage.kipp).toFixed(ZIFFERN)}deg)`);
 }
 
-function zeigeZettel(element, stand) {
-  const { ein, hoch, dreh, kipp } = daten.zettel;
-  const unten = ausklang(strecke(stand, ...ein));
+function zeigeZettel(element, { hoch, zeigt }, stand) {
+  const { dreh, kipp } = daten.zettel;
+  const unten = Math.max(...zeigt.map(([von, voll, leer, bis]) => ausklang(strecke(stand, von, voll)) * (1 - glatt(strecke(stand, leer, bis)))));
   element.style.setProperty("visibility", unten > SICHTBAR_AB ? "visible" : "hidden");
   element.style.setProperty("transform", `translateY(${(-(1 - unten) * hoch).toFixed(ZIFFERN)}em) rotate(${(dreh + (1 - unten) * kipp).toFixed(ZIFFERN)}deg)`);
 }
@@ -225,7 +224,8 @@ class Geschichte {
     this.vorn = this.teile.vorn;
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
-    this.bote = neuerBote(this.teile.bote, this.lage, this.orte);
+    this.kamera = neueKamera(this.lage.halte, section.querySelector(".f-r"), this.teile.welt);
+    this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
     this.medium = matchMedia(RUHIG_MEDIUM);
@@ -244,12 +244,12 @@ class Geschichte {
     this.blasen.forEach((blase) => zeigeBlase(blase, stand));
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
-    zeigeWelt(this.teile, this.orte, stand);
+    zeigeWelt(this, stand);
     zeigeStaende(this.staende, stand);
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
     zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
-    zeigeZettel(this.teile.gastmahl, stand);
+    zeigeZettel(this.teile.gastmahl, this.lage.zettel, stand);
     this.bote.zeige(stand);
     if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
@@ -284,6 +284,8 @@ class Geschichte {
     const { section, vorn } = this;
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+    this.kamera.messe();
+    this.bote.messe();
   }
 
   lies() {
