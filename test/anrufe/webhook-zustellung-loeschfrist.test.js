@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE, echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { kriteriumLauf } from "../gemeinsam/kriterium-lauf.mjs";
-import { wartendeAufAblage } from "./wartende-auf-ablage.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { sitzungenBeschrieben, wartendeAufAblage } from "./wartende-auf-ablage.js";
 import { mitInstanzenAufPostgres } from "./zwei-instanzen-postgres.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -66,6 +67,37 @@ test("L2: nach 3 s Sperre warten höchstens 3 Sitzungen auf die Tabelle", { time
       await sql("ROLLBACK");
     }
   });
+});
+
+const sqlAuf = (verbindung) => (text) => verbindung.query(text);
+
+async function mitAblage(datenbank) {
+  const verbindung = await datenbank.verbinden();
+  await verbindung.query(`CREATE TABLE ${ABLAGE_TABELLE} (anker text)`);
+  return verbindung;
+}
+
+test("Kontrolle zu L1 und L2: Wartet in Datenbank B eine Sitzung auf die Ablage, meldet wartendeAufAblage in B genau diese und in Datenbank A keine", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const datenbankA = await echteDatenbank(t);
+  if (!datenbankA) return;
+  const datenbankB = await echteDatenbank(t);
+  const inA = sqlAuf(await mitAblage(datenbankA));
+  const sperrende = await mitAblage(datenbankB);
+  const lesende = await datenbankB.verbinden();
+  const inB = sqlAuf(await datenbankB.verbinden());
+  const sperren = await sperrAenderungen(t, datenbankB.adresse);
+  await sperrende.query("BEGIN");
+  await sperrende.query(`LOCK TABLE ${ABLAGE_TABELLE} IN ACCESS EXCLUSIVE MODE`);
+  const gelesen = lesende.query(`SELECT * FROM ${ABLAGE_TABELLE}`);
+  try {
+    await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sitzungen.some(({ pid, wartet }) => pid === lesende.processID && wartet));
+    const gemeldet = (await wartendeAufAblage(inB)).map(({ pid }) => pid);
+    assert.deepEqual(gemeldet, [lesende.processID], `Sitzungen in B: ${await sitzungenBeschrieben(inB)}`);
+    assert.deepEqual(await wartendeAufAblage(inA), [], "A sieht die Wartende aus B nicht");
+  } finally {
+    await sperrende.query("ROLLBACK");
+    await gelesen;
+  }
 });
 
 test("L3: bei gesperrter Tabelle bricht die Zugriffsfrist das Löschen ab, im Log steht loeschen_fehlgeschlagen mit ihrem Code, ohne Anker oder Körper", { timeout: ZEITGRENZE_MS }, async (t) => {

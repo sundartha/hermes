@@ -102,7 +102,7 @@ async function mitTraegerAnbieter(status, lauf) {
     let koerper = "";
     req.on("data", (teil) => (koerper += teil));
     req.on("end", () => {
-      anfragen.push({ pfad: req.url, formular: new URLSearchParams(koerper) });
+      if (req.method === "POST") anfragen.push({ pfad: req.url, formular: new URLSearchParams(koerper) });
       res.writeHead(status, { "content-type": "application/json" });
       res.end("{}");
     });

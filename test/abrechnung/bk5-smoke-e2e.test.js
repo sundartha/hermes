@@ -21,6 +21,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = SMOKE_SITZUNGS_GEHEIMNIS;
 const SUB = "sub-bk5";
@@ -36,7 +37,6 @@ const INCLUDED_MIN = 30;
 const VOICE_MINUTES_USED = 5;
 const SESSION_TTL_S = 3600;
 const USAGE_OCCURRED_AT = "2029-12-15T10:00:00.000Z";
-const RETURN_SUB_OK = "/app?sub=ok";
 
 const CONFIG = Object.freeze({
   paymentEnabled: true,
@@ -166,7 +166,7 @@ const billingReturn = (s, query) =>
 
 async function subscribeViaReturn(s) {
   const ret = await billingReturn(s, `session_id=${SESSION}&plan=${PLAN}`);
-  assert.equal(ret.location, RETURN_SUB_OK, "Build: Abo-Aktivierung via Rueckkehr erwartet");
+  fuehrtAuf(ret.location, mitTarif(ZIEL.FERTIG, PLAN), "Build: Abo-Aktivierung via Rueckkehr erwartet");
 }
 
 const nummernInEinrichtung = async (store, tenantId) =>
@@ -238,7 +238,7 @@ test("(4) Rueckkehr bucht+aktiviert+provisioniert genau eine Dry-Run-Nummer", as
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=${PLAN}`);
     assert.equal(ret.status, 302);
-    assert.equal(ret.location, RETURN_SUB_OK);
+    fuehrtAuf(ret.location, mitTarif(ZIEL.FERTIG, PLAN), "das Abo ist gebucht");
     const gelesen = await s.store.aboGelesen(TENANT);
     assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo persistiert");
     assert.equal(gelesen.abo.planSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");

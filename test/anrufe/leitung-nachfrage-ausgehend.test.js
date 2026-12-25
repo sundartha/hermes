@@ -19,6 +19,9 @@ const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const SPAETESTENS_MS = 10_000;
 const TAKT_MS = 50;
+const AUFLEGEN_ERNEUT_MS = 300;
+const VIELE_TAKTE_MS = 40 * TAKT_MS;
+const HOECHSTENS_GLEICHZEITIG = 20;
 const HTTP_OK = 200;
 const MS_JE_SEKUNDE = 1_000;
 const NACHFRAGE_ABSTAND_S = 61;
@@ -74,6 +77,7 @@ before(async () => {
       ...nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_nachfrage", taktMs: TAKT_MS }),
       ANTHROPIC_BASE_URL: umgebung.modell.url,
       FRISTEN_LIMIT_JE_MANDANT: "1",
+      AUFLEGEN_ERNEUT_MS: String(AUFLEGEN_ERNEUT_MS),
       MAX_CALLS_PER_HOUR: "1000",
     },
     seed: seedState({
@@ -231,6 +235,32 @@ for (const [antwort, wie] of [
     assert.deepEqual(await anrufende(id), ende, "die Antwort auf das Auflegen aendert das Ende nicht mehr");
   });
 
+const OFFENES_AUFLEGEN_SQL = "SELECT count(*)::int AS anzahl FROM leitung_auflegen WHERE leitung = $1";
+
+async function auflegenOffen(leitung) {
+  const { rows } = await umgebung.srv.sql(OFFENES_AUFLEGEN_SQL, [leitung]);
+  return rows[0].anzahl > 0;
+}
+
+test("9229 Nachfrage: nimmt Telnyx das Auflegen nach einer Nachfrage an, ohne es zu bestaetigen, legt Hermes wieder auf, bis Telnyx die Leitung nicht mehr kennt, und Status, Ende und Minuten bleiben gleich", GRENZE, async () => {
+  const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: LEBT });
+  const leitung = calleeVon(id);
+  await gefragt(id);
+  await laeuftWeiter(id, "die Leitung lebt");
+
+  umgebung.attrappe.antworte(leitung, BEENDET_OHNE_ZEIT);
+  await stelleVor(NACHFRAGE_ABSTAND_S);
+  const ende = await beendet(id);
+
+  await spaetestens(() => umgebung.attrappe.aufgelegt(leitung) >= 2);
+  assert.ok(umgebung.attrappe.aufgelegt(leitung) >= 2, `ohne Bestaetigung geht der Auflegebefehl noch einmal hinaus (gezaehlt: ${umgebung.attrappe.aufgelegt(leitung)})`);
+
+  umgebung.attrappe.antworte(leitung, unbekannt(UNBEKANNT_CODE));
+  await spaetestens(async () => !(await auflegenOffen(leitung)));
+  assert.equal(await auflegenOffen(leitung), false, "kennt Telnyx die Leitung nicht mehr, ist das Auflegen erledigt");
+  assert.deepEqual(await anrufende(id), ende, "das wiederholte Auflegen aendert Status, Ende und Minuten nicht");
+});
+
 for (const [antwort, wie] of [
   [`422/${UNBEKANNT_CODE}`, unbekannt(UNBEKANNT_CODE)],
   ["is_alive false ohne end_time", BEENDET_OHNE_ZEIT],
@@ -373,6 +403,16 @@ test("9011 Nachfrage K10: antwortet Telnyx auf Abfragen gar nicht, endet ein Anr
 
   assert.equal(ende.grund, "max-duration-cap", "der Anruf endet an seiner Hoechstdauer");
   assert.ok(umgebung.attrappe.offen().includes(calleeVon(haengend)), "Vorbedingung: Telnyx hat auf die erste Abfrage noch immer nicht geantwortet");
+});
+
+test("9229 Nachfrage: antwortet Telnyx auf keine Abfrage, hat Hermes bei 60 faelligen Anrufen auch nach vielen Takten nur 20 Abfragen gleichzeitig offen", GRENZE, async () => {
+  const { attrappe } = umgebung;
+  attrappe.antworteSonst(KEINE_ANTWORT);
+  await legeAn(Array.from({ length: 60 }, (_leer, nr) => zeile({ id: `call_9229_haengt_${String(nr).padStart(2, "0")}`, abgehobenVor: 90 })));
+
+  await spaetestens(() => attrappe.offen().length >= HOECHSTENS_GLEICHZEITIG);
+  await spaetestens(() => attrappe.offen().length > HOECHSTENS_GLEICHZEITIG, VIELE_TAKTE_MS);
+  assert.equal(attrappe.offen().length, HOECHSTENS_GLEICHZEITIG, "solange Telnyx haengt, kommen keine weiteren Abfragen dazu");
 });
 
 test("9011 Nachfrage K11: kommt call.hangup erst nach dem Ende durch die Nachfrage, bekommt Telnyx 200, und Status, Ergebnis, Ende und Minuten bleiben gleich", GRENZE, async () => {

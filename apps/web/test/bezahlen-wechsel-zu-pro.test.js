@@ -50,6 +50,7 @@ const LIFTS_CANCELLATION = Object.freeze({
 });
 const PAYMENT_FAILED = Object.freeze({ de: /Zahlung hat nicht geklappt/i, en: /payment (?:did not|didn[’']t) (?:go through|work)/i });
 const STARTER_STAYS = Object.freeze({ de: /Starter bleibt|bleibst (?:du )?(?:bei|auf) (?:Hermes )?Starter/i, en: /(?:stay|remain)\w* on (?:Hermes )?Starter|Starter (?:stays|remains|continues)/i });
+const SAYS_CANCELLED = Object.freeze({ de: /gekündigt/i, en: /cancell?ed/i });
 const PAYMENT_RUNNING = Object.freeze({ de: /Zahlung läuft noch/i, en: /payment is still/i });
 const OTHER_METHOD = /ander\w* Zahlungsmittel/i;
 const ENDS = /Endet am/i;
@@ -132,6 +133,8 @@ async function order(tab, pattern = SWITCH.de) {
 }
 
 const datesOf = (requests) => requests.map(({ body }) => body.prorationDate);
+const bodiesOf = (requests) => requests.map(({ body }) => body);
+const orderAt = (prorationDate, liftsCancellation) => ({ prorationDate, liftsCancellation });
 
 async function shownPro(tab, lang = "de") {
   const seen = await look(tab, "Das Abo ist jetzt Pro", showsPlan("Pro"));
@@ -164,7 +167,7 @@ describe("/neu/app/bezahlen: Ein Starter-Kunde sieht das Angebot für Pro", { sk
 
         await pressWithKeyboard(tab, SWITCH[lang]);
         await shownPro(tab, lang);
-        assert.deepEqual(upgradeRequests, [{ method: "POST", body: { prorationDate: FIRST_DATE } }]);
+        assert.deepEqual(upgradeRequests, [{ method: "POST", body: { prorationDate: FIRST_DATE, liftsCancellation: false } }]);
         assert.deepEqual(orders, [], "Der Wechsel legt eine zweite Bestellung an");
         assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js wird geladen, obwohl die Bank nichts verlangt");
       });
@@ -213,12 +216,13 @@ describe("/neu/app/bezahlen: Ein Starter-Kunde sieht das Angebot für Pro", { sk
 
   for (const lang of ["de", "en"]) {
     test(`Gekündigter Starter (${lang}): Das Angebot sagt vorher, dass der Wechsel die Kündigung aufhebt, danach läuft Pro ohne Ende`, async () => {
-      await visit({ lang, ...orderLeadsTo(PRO_RUNNING, { before: STARTER_CANCELLED }) }, async ({ tab }) => {
+      await visit({ lang, ...orderLeadsTo(PRO_RUNNING, { before: STARTER_CANCELLED }) }, async ({ tab, upgradeRequests }) => {
         await offerShown(tab, SWITCH[lang]);
         assert.match(await offerText(tab, SWITCH[lang]), LIFTS_CANCELLATION[lang]);
         await order(tab, SWITCH[lang]);
         const seen = await shownPro(tab, lang);
         assert.ok(seen.text.includes(PERIOD_END_DAY[lang]), "Die nächste Abbuchung fehlt");
+        assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, true)], "Der Kunde hat den Hinweis gesehen, und der Server erfährt es nicht");
       });
     });
   }
@@ -259,7 +263,7 @@ describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", 
       await finishApproval(tab, { approved: true });
       await tab.until("Die Kündigung ist aufgehoben", `${showsPlan("Pro")} && !${ENDS}.test(${SHOWN}.text)`);
       await shownPro(tab);
-      assert.deepEqual(datesOf(upgradeRequests), [FIRST_DATE, FIRST_DATE]);
+      assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, true), orderAt(FIRST_DATE, true)]);
       assert.equal((await seenByStripe(tab)).approvals.length, 1);
     });
   });
@@ -427,6 +431,66 @@ describe("/neu/app/bezahlen: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, (
   });
 });
 
+describe("/neu/app/bezahlen: Der Kunde hat inzwischen in einem anderen Tab gekündigt und klickt hier auf den Wechsel zu Pro", { skip: SKIP }, () => {
+  for (const lang of ["de", "en"]) {
+    test(`${lang}, Starter ist inzwischen gekündigt (409 cancellation_pending): Die Seite sagt es, das Angebot nennt jetzt das Aufheben, und erst ein neuer Klick bestellt`, async () => {
+      await visit({ lang, ...orderLeadsTo(STARTER_CANCELLED, { answer: conflict("cancellation_pending") }) }, async ({ tab, upgradeRequests, answerWith }) => {
+        await order(tab, SWITCH[lang]);
+        const seen = await look(tab, "Eine Meldung sagt, dass das Abo gekündigt ist", messageMatches(SAYS_CANCELLED[lang]));
+        assert.ok(seen.text.includes(PERIOD_END_DAY[lang]), "Das Ende des Abos fehlt");
+        assert.doesNotMatch(seen.text, PAYMENT_FAILED[lang], "Es wurde keine Zahlung versucht");
+        await offerShown(tab, SWITCH[lang]);
+        assert.match(await offerText(tab, SWITCH[lang]), LIFTS_CANCELLATION[lang]);
+        assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, false)], "Das Aufheben hat der Kunde noch nicht bestätigt");
+
+        answerWith(orderLeadsTo(PRO_RUNNING, { before: STARTER_CANCELLED }));
+        await pressWithKeyboard(tab, SWITCH[lang]);
+        await shownPro(tab, lang);
+        assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, false), orderAt(FIRST_DATE, true)]);
+      });
+    });
+  }
+
+  test("409 cancellation_pending, aber die Kündigung ist beim Nachlesen schon zurückgenommen: Die Seite behauptet keine Kündigung, und ein neuer Klick klappt", async () => {
+    await visit(orderLeadsTo(RUNNING_SUBSCRIPTION, { answer: conflict("cancellation_pending"), newPreview: SECOND_PREVIEW }), async ({ tab, upgradeRequests, answerWith }) => {
+      await order(tab);
+      const seen = await offerShown(tab, SWITCH_AT_NEW_AMOUNT);
+      assert.ok(seen.messages.length > 0, "Keine Meldung sagt, dass der Klick nichts bestellt hat");
+      assert.doesNotMatch(seen.text, SAYS_CANCELLED.de);
+      assert.doesNotMatch(await offerText(tab, SWITCH_AT_NEW_AMOUNT), LIFTS_CANCELLATION.de);
+
+      answerWith(orderLeadsTo(PRO_RUNNING));
+      await pressWithKeyboard(tab, SWITCH_AT_NEW_AMOUNT);
+      await shownPro(tab);
+      assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, false), orderAt(SECOND_DATE, false)]);
+    });
+  });
+
+  test("Alter Starter-Tab, Pro läuft inzwischen und ist gekündigt (409 cancellation_pending): Die Seite zeigt Pro mit Kündigung und hebt sie nicht auf", async () => {
+    await visit(orderLeadsTo(PRO_CANCELLED, { answer: conflict("cancellation_pending") }), async ({ tab, upgradeRequests }) => {
+      await order(tab);
+      const seen = await look(tab, "Eine Meldung sagt, dass Pro gilt und gekündigt ist", `${showsPlan("Pro")} && ${messageMatches(SAYS_CANCELLED.de)}`);
+      assert.match(seen.text, ENDS);
+      assertNoSwitch(seen);
+      assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, false)]);
+    });
+  });
+
+  test("Der Kunde kündigt in einem anderen Tab, während die Bank auf die Freigabe wartet (409 cancellation_pending): Auch der zweite Auftrag hebt sie nicht auf, die Seite zeigt die Kündigung", async () => {
+    const { answers, approve } = approvalNeeded({ approvedState: STARTER_CANCELLED, repeated: conflict("cancellation_pending"), final: STARTER_CANCELLED });
+    await visit(answers, async ({ tab, upgradeRequests, abortRequests }) => {
+      await order(tab);
+      await bankAsksForApproval(tab);
+      approve();
+      await finishApproval(tab, { approved: true });
+      const seen = await look(tab, "Eine Meldung sagt, dass das Abo gekündigt ist", messageMatches(SAYS_CANCELLED.de));
+      assert.match(seen.text, ENDS);
+      assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, false), orderAt(FIRST_DATE, false)], "Beim Klick stand kein Hinweis auf eine Kündigung da");
+      assert.deepEqual(abortRequests, []);
+    });
+  });
+});
+
 describe("/neu/app/bezahlen: Die Zahlung für Pro läuft noch", { skip: SKIP }, () => {
   const paymentRunning = (tab, lang = "de") => look(tab, "Eine Meldung sagt, dass die Zahlung noch läuft", messageMatches(PAYMENT_RUNNING[lang]));
 
@@ -477,7 +541,7 @@ describe("/neu/app/bezahlen: Die Zahlung für Pro läuft noch", { skip: SKIP }, 
       current = PRO_CANCELLED;
       await tab.until("Pro läuft ohne Kündigung", `${showsPlan("Pro")} && !${ENDS}.test(${SHOWN}.text)`);
       await shownPro(tab);
-      assert.deepEqual(datesOf(upgradeRequests), [FIRST_DATE, FIRST_DATE]);
+      assert.deepEqual(bodiesOf(upgradeRequests), [orderAt(FIRST_DATE, true), orderAt(FIRST_DATE, true)]);
     });
   });
 

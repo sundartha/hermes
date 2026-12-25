@@ -42,33 +42,41 @@ function verforme({ arm, wurzel, gewicht, spitze }, { schlag, biegung, stauchung
   return [wurzel[0] + arm[0] * cos - arm[1] * sin, wurzel[1] + arm[0] * sin + arm[1] * cos];
 }
 
-function schneideAus(stift, punkte) {
+function schneideAus(stift, punkte, rand) {
   const mitte = [0, 1].map((achse) => punkte.reduce((summe, punkt) => summe + punkt[achse], 0) / ECKEN);
   stift.beginPath();
   for (const punkt of punkte) {
     const weg = [punkt[0] - mitte[0], punkt[1] - mitte[1]];
     const weiter = 1 + MASS.naht / (Math.hypot(...weg) || 1);
-    stift.lineTo(MASS.rand + mitte[0] + weg[0] * weiter, MASS.rand + mitte[1] + weg[1] * weiter);
+    stift.lineTo(rand + mitte[0] + weg[0] * weiter, rand + mitte[1] + weg[1] * weiter);
   }
   stift.closePath();
   stift.clip();
 }
 
-function neueFlaeche(breite, hoehe) {
+function neueFlaeche(breite, hoehe, rand = 0) {
   const flaeche = document.createElement("canvas");
-  flaeche.width = breite + BEIDE_SEITEN * MASS.rand;
-  flaeche.height = hoehe + BEIDE_SEITEN * MASS.rand;
+  flaeche.width = breite + BEIDE_SEITEN * rand;
+  flaeche.height = hoehe + BEIDE_SEITEN * rand;
   return flaeche;
 }
 
-export function neueZeichnung(bild) {
-  const { naturalWidth: breite, naturalHeight: hoehe } = bild;
+function verkleinere(bild, teiler) {
+  const klein = neueFlaeche(Math.round(bild.naturalWidth / teiler), Math.round(bild.naturalHeight / teiler));
+  klein.getContext("2d").drawImage(bild, 0, 0, klein.width, klein.height);
+  return klein;
+}
+
+export function neueZeichnung(bild, teiler) {
+  const quelle = verkleinere(bild, teiler);
+  const { width: breite, height: hoehe } = quelle;
+  const rand = MASS.rand / teiler;
   const [zelleBreit, zelleHoch] = [breite / MASS.spalten, hoehe / MASS.zeilen];
-  const fuss = [MASS.rand + MASS.fuss[0] * breite, MASS.rand + MASS.fuss[1] * hoehe];
+  const fuss = [rand + MASS.fuss[0] * breite, rand + MASS.fuss[1] * hoehe];
   const knoten = neueKnoten(breite, hoehe);
   const dreiecke = neueDreiecke();
-  const flaeche = neueFlaeche(breite, hoehe);
-  const ohneSchatten = neueFlaeche(breite, hoehe);
+  const flaeche = neueFlaeche(breite, hoehe, rand);
+  const ohneSchatten = neueFlaeche(breite, hoehe, rand);
   const stift = flaeche.getContext("2d");
   const vorstift = ohneSchatten.getContext("2d");
 
@@ -83,9 +91,9 @@ export function neueZeichnung(bild) {
     const oben = Math.max(0, obereZelle - MASS.bildrand);
     const ausschnitt = [links, oben, Math.min(breite, linkeZelle + zelleBreit + MASS.bildrand) - links, Math.min(hoehe, obereZelle + zelleHoch + MASS.bildrand) - oben];
     vorstift.save();
-    schneideAus(vorstift, ecken.map((ecke) => punkte[ecke]));
-    vorstift.setTransform(querX, querY, tiefX, tiefY, versatz[0] + MASS.rand, versatz[1] + MASS.rand);
-    vorstift.drawImage(bild, ...ausschnitt, ...ausschnitt);
+    schneideAus(vorstift, ecken.map((ecke) => punkte[ecke]), rand);
+    vorstift.setTransform(querX, querY, tiefX, tiefY, versatz[0] + rand, versatz[1] + rand);
+    vorstift.drawImage(quelle, ...ausschnitt, ...ausschnitt);
     vorstift.restore();
   };
 

@@ -6,6 +6,7 @@ import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = "bk2-checkout-secret-0123456789";
 const SUB = "sub-bk2";
@@ -159,6 +160,8 @@ test("(1) setup-checkout {plan:starter} -> subscription-Mode-Session, successUrl
     const res = await setupCheckout(s, "starter");
     assert.equal(res.status, 200);
     assert.equal(s.billingSpy.successUrl.includes("&plan=starter"), true);
+    const { cancelUrl } = s.billingSpy.subCheckoutParams.oberflaeche;
+    assert.equal(cancelUrl, "https://test.local/app?card=canceled", "wer die Bezahlung abbricht, landet im Kundenbereich");
     assert.equal(s.billingSpy.subCheckoutParams.priceId, "price_starter");
     assert.equal(s.billingSpy.subCheckoutParams.planSlug, "starter");
     assert.equal("setupParams" in s.billingSpy, false, "KEIN setup-Mode bei getragenem Plan");
@@ -198,7 +201,7 @@ test("(4) return ?plan=starter -> 302 sub=ok, Abo aus dem Abgleich bei Stripe ak
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(ret.status, 302);
-    assert.equal(ret.location, "/app?sub=ok", "Redirect ins Abo-gebucht-Ziel");
+    fuehrtAuf(ret.location, mitTarif(ZIEL.FERTIG, "starter"), "Redirect ins Abo-gebucht-Ziel");
     assert.deepEqual(s.billingSpy.kundenAbfragen, [CUSTOMER], "liest die Abo-Liste des eigenen Kunden bei Stripe");
     assert.equal("subParams" in s.billingSpy, false, "kein zweiter Geld-Call (createSubscription)");
     const t = (await s.store.aboGelesen(TENANT)).felder;
@@ -246,7 +249,7 @@ test("(11) return ?plan=starter mit fremder Session: es zaehlt nur das Abo des e
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet nach dem Abgleich weiter");
-    assert.equal(ret.location, "/app?sub=failed", "ohne Abo des eigenen Kunden bei Stripe kein Erfolg");
+    fuehrtAuf(ret.location, mitTarif(ZIEL.FEHLGESCHLAGEN, "starter"), "ohne Abo des eigenen Kunden bei Stripe kein Erfolg");
     assert.deepEqual(s.billingSpy.kundenAbfragen, [CUSTOMER], "Hermes fragt nur nach dem eigenen Kunden");
     const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeSubscriptionId ?? null, null, "kein Abo persistiert");
@@ -264,7 +267,7 @@ test("(12) return ?plan=business, bei Stripe laeuft ein starter-Abo (Plan-Tamper
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=business`);
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet nach dem Abgleich weiter");
-    assert.equal(ret.location, "/app?sub=ok", "das Abo bei Stripe ist aktiv");
+    fuehrtAuf(ret.location, mitTarif(ZIEL.FERTIG, "business"), "das Abo bei Stripe ist aktiv");
     const t = (await s.store.aboGelesen(TENANT)).felder;
     assert.equal(t.stripeSubscriptionId, "sub_new");
     assert.equal(t.stripePlanSlug, "starter", "der Tarif kommt von Stripe, nicht aus dem Parameter plan");
@@ -277,12 +280,12 @@ test("(13) doppelter return derselben Session -> beide sub=ok, die zweite Rueckk
   const s = await setup();
   try {
     const first = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
-    assert.equal(first.location, "/app?sub=ok");
+    fuehrtAuf(first.location, mitTarif(ZIEL.FERTIG, "starter"), "erste Rueckkehr");
     const nachErster = (await s.store.tenantSubscription(TENANT));
     assert.equal(nachErster.zustand, "aktiv", "die erste Rueckkehr gleicht die Kopie auf aktiv ab");
     const second = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(second.status, 302);
-    assert.equal(second.location, "/app?sub=ok", "Doppel-Redirect idempotent-erfolgreich");
+    fuehrtAuf(second.location, mitTarif(ZIEL.FERTIG, "starter"), "Doppel-Redirect idempotent-erfolgreich");
     assert.deepEqual((await s.store.tenantSubscription(TENANT)), nachErster, "Kopie bleibt nach der zweiten Rueckkehr feldgleich");
   } finally {
     await s.close();
@@ -310,9 +313,9 @@ test("(15) return ?plan=business bei bereits (starter-)aboniertem Tenant, Stripe
   try {
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=business`);
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet nach dem Abgleich weiter");
-    assert.equal(
+    fuehrtAuf(
       ret.location,
-      "/app?sub=pending",
+      mitTarif(ZIEL.GLEICH, "business"),
       "zwei laufende Abos sind NIE ein Erfolg (kein falsches sub=ok) und NIE eine Aufforderung zum dritten Kauf",
     );
     assert.deepEqual(s.provisionSpy, [], "kein Provisioning der verwaisten Subscription");
@@ -462,7 +465,7 @@ async function aboRueckkehrScheitert({ setupOptionen = {}, vorbereiten = () => {
     await vorbereiten(s);
     const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet ohne Absturz weiter");
-    assert.equal(ret.location, ziel, "ein nicht aktiver Abgleich fuehrt nie auf den Erfolgsweg");
+    fuehrtAuf(ret.location, mitTarif(ziel, "starter"), "ein nicht aktiver Abgleich fuehrt nie auf den Erfolgsweg");
     assert.deepEqual(
       auditDetail(s, "self_service_subscribe"),
       [`tenant=${TENANT} plan=starter outcome=${outcome}`],
@@ -476,19 +479,19 @@ async function aboRueckkehrScheitert({ setupOptionen = {}, vorbereiten = () => {
 
 test("(33) return ?plan=starter, Stripe antwortet mit 500 -> sub=pending, Audit outcome=stripe_error ohne Profil und Provisioning", async (t) => {
   t.mock.method(console, "error", () => {});
-  await aboRueckkehrScheitert({ setupOptionen: { stripeNichtErreichbar: true }, outcome: "stripe_error", ziel: "/app?sub=pending" });
+  await aboRueckkehrScheitert({ setupOptionen: { stripeNichtErreichbar: true }, outcome: "stripe_error", ziel: ZIEL.GLEICH });
 });
 
 test("(34) return ?plan=starter, Mandant ohne Stripe-Kunde -> sub=failed, Audit outcome=stripe_error ohne Profil und Provisioning", () =>
   aboRueckkehrScheitert({
     vorbereiten: (s) => s.store.setTenantStripe(TENANT, { customerId: null }),
     outcome: "stripe_error",
-    ziel: "/app?sub=failed",
+    ziel: ZIEL.FEHLGESCHLAGEN,
   }));
 
 const ZIEL_JE_KAUFSITZUNG = [
-  ["complete", "/app?sub=pending"],
-  ["open", "/app?sub=failed"],
+  ["complete", ZIEL.GLEICH],
+  ["open", ZIEL.FEHLGESCHLAGEN],
 ];
 
 for (const [kaufSitzung, ziel] of ZIEL_JE_KAUFSITZUNG) {
@@ -506,7 +509,7 @@ for (const [kaufSitzung, ziel] of ZIEL_JE_KAUFSITZUNG) {
       const statusVorher = (await s.accounts.resolve(SUB)).status;
       const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
       assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet ohne Absturz weiter");
-      assert.equal(ret.location, ziel, "bei einem beendeten Abo ohne passende Kennung entscheidet, ob der Kauf abgeschlossen ist");
+      fuehrtAuf(ret.location, mitTarif(ziel, "starter"), "bei einem beendeten Abo ohne passende Kennung entscheidet, ob der Kauf abgeschlossen ist");
       assert.deepEqual(
         auditDetail(s, "self_service_subscribe"),
         [`tenant=${TENANT} plan=starter outcome=weiss_nicht`],

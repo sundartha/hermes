@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
+import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
@@ -174,4 +175,25 @@ test("Anrufkarte 4059: die Zeile beginnt verborgen, ist beschriftet und unbestae
   assert.match(regel("done_confirmed") ?? "", /background:var\(--fg\);color:var\(--bg\)/);
   assert.match(regel("unconfirmed") ?? "", /border-style:dashed/);
   assert.doesNotMatch(regel("unconfirmed") ?? "", /background/);
+});
+
+const ZUSAMMENFASSUNG = "Resumen.";
+const GRUENDE_MIT_SATZ = ["menu-only", "mailbox", "declined", "content-guardrail", "provider-error"];
+
+const ergebniszeileBei = (grund) =>
+  ergebniszeileDerKarte(KARTE, {
+    ergebnis: { result_summary: ZUSAMMENFASSUNG, objective_achieved: false, result_pending: false, result_state: "not_done", result_reason: grund, appointment: null },
+  }).text;
+
+for (const grund of GRUENDE_MIT_SATZ) {
+  test(`Anrufkarte: endet der Anruf mit ${grund}, steht hinter der Zusammenfassung ein eigener Satz zum Grund`, () => {
+    const zeile = ergebniszeileBei(grund);
+    assert.ok(zeile.startsWith(`${ZUSAMMENFASSUNG} `) && zeile.trim() !== ZUSAMMENFASSUNG, `hinter der Zusammenfassung fehlt der Satz zu ${grund}: ${zeile}`);
+    const gleiche = GRUENDE_MIT_SATZ.filter((anderer) => anderer !== grund && ergebniszeileBei(anderer) === zeile);
+    assert.deepEqual(gleiche, [], `${grund} hat denselben Satz wie ein anderer Grund: ${zeile}`);
+  });
+}
+
+test("Anrufkarte: bei einem unbekannten Grund steht nur die Zusammenfassung", () => {
+  assert.equal(ergebniszeileBei("neuer-grund"), ZUSAMMENFASSUNG);
 });

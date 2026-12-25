@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 
 import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
+import { fuehrtAuf, mitTarif, ZIEL } from "./rueckkehr-ziel.js";
+
+export { ZIEL };
 
 const HTTP_OK = 200;
 const HTTP_OHNE_INHALT = 204;
@@ -10,14 +13,6 @@ const HTTP_WEITERLEITUNG = 302;
 export const KAUF_COOKIE = "__Host-kauf";
 export const ZUSTAND = "/api/self-service/state?sprache=de";
 export const ZAHLUNGSSTATUS = "/api/self-service/billing/status?sprache=de";
-
-export const ZIEL = Object.freeze({
-  FERTIG: "/app?sub=ok",
-  GLEICH: "/app?sub=pending",
-  FEHLGESCHLAGEN: "/app?sub=failed",
-  KONTO_VORHANDEN: "/app?sub=account_exists",
-  ANMELDEN: "/auth/login",
-});
 
 export const kaufCookie = ({ sitzung }, geheimnis) => `${KAUF_COOKIE}=${encodeURIComponent(signValue(sitzung.id, geheimnis))}`;
 
@@ -30,14 +25,16 @@ function sitzungAus(antwort) {
 
 export async function rueckkehrAufrufen(basis, pfad, cookies) {
   const antwort = await request("GET", `${basis}${pfad}`, { cookie: cookies.join("; ") });
-  return { status: antwort.status, ziel: antwort.location ?? null, sitzung: sitzungAus(antwort), setCookie: antwort.cookies ?? [], koerper: antwort.body };
+  const tarif = new URL(pfad, basis).searchParams.get("plan");
+  return { status: antwort.status, ziel: antwort.location ?? null, tarif, sitzung: sitzungAus(antwort), setCookie: antwort.cookies ?? [], koerper: antwort.body };
 }
 
-export const zurueckkehren = (basis, { sitzung }, cookies = []) =>
-  rueckkehrAufrufen(basis, `/api/self-service/billing/return?session_id=${encodeURIComponent(sitzung.id)}&plan=starter`, cookies);
+export const zurueckkehren = (basis, { sitzung, tarifAngabe = "&plan=starter" }, cookies = []) =>
+  rueckkehrAufrufen(basis, `/api/self-service/billing/return?session_id=${encodeURIComponent(sitzung.id)}${tarifAngabe}`, cookies);
 
 export function leitetWeiter(antwort, ziel, grund) {
-  assert.deepEqual({ status: antwort.status, ziel: antwort.ziel }, { status: HTTP_WEITERLEITUNG, ziel }, `${grund}, Antwort: ${antwort.koerper}`);
+  assert.equal(antwort.status, HTTP_WEITERLEITUNG, `${grund}, Antwort: ${antwort.koerper}`);
+  fuehrtAuf(antwort.ziel, ziel === ZIEL.ANMELDEN ? ziel : mitTarif(ziel, antwort.tarif), grund);
 }
 
 export function meldetAn(antwort, ziel = ZIEL.FERTIG) {

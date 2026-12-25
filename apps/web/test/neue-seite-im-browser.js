@@ -98,7 +98,7 @@ export function whenScrollingRests() {
 }
 
 export function shownText(element) {
-  return element.innerText.replace(/\s+/g, " ").trim();
+  return (element.innerText ?? element.textContent).replace(/\s+/g, " ").trim();
 }
 
 export function clickByText(scope, label) {

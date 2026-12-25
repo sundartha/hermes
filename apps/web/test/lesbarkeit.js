@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { shownText } from "./neue-seite-im-browser.js";
-import { focusLook, inPage, inScope } from "./startseite-im-browser.js";
+import { NAME_ON_BUST, focusLook, inPage, inScope } from "./startseite-im-browser.js";
 
 const MOST_TAB_STOPS = 40;
 const HALF = 2;
@@ -10,12 +10,14 @@ export const OUTSIDE_PX = 4;
 export const MIN_SHAPE_CONTRAST = 3;
 export const MIN_TEXT_PX = 12;
 export const MIN_BADGE_PX = 11;
-const MIN_LOGO_SUFFIX_PX = 9;
+const MIN_ORNAMENT_PX = 9;
 export const LOGO_SUFFIX = /^(?:von|by) Sundartha$/;
 export const BADGE = /^(?:Aktiv|Active|Gekündigt|Cancell?ed|Zahlung offen|Payment (?:open|due|pending))$/i;
 
+const SIGN_AT_COLUMN = /, (?:vergoldet|gilded)$|^(?:Leihgabe von König|On loan from King) Midas\.$|^(?:Er wollte nur kurz|He just wanted to) /i;
+
 function smallestAllowed(text) {
-  if (LOGO_SUFFIX.test(text)) return MIN_LOGO_SUFFIX_PX;
+  if (text === NAME_ON_BUST || LOGO_SUFFIX.test(text) || SIGN_AT_COLUMN.test(text)) return MIN_ORNAMENT_PX;
   return BADGE.test(text) ? MIN_BADGE_PX : MIN_TEXT_PX;
 }
 export const tooSmall = (texts) => texts.filter(({ text, fontPx }) => fontPx < smallestAllowed(text)).map(({ text, fontPx }) => `„${text}“ ${fontPx} px`);
@@ -30,7 +32,7 @@ export function colorBytes(color) {
 }
 
 function textLooks() {
-  const withText = inScope("*").filter((element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
+  const withText = inScope("*").filter((element) => element instanceof HTMLElement && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
   return withText.map((element) => {
     const grounds = [];
     for (let box = element; box; box = box.parentElement) grounds.unshift(colorBytes(getComputedStyle(box).backgroundColor));
