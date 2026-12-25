@@ -934,10 +934,11 @@
     box-shadow: 0.5rem 0.5rem 0 rgba(0, 0, 0, 0.22);
   }
 
+  /* Oben festgemacht: Bricht ein Satz einmal mehr um, wächst er zum Hörer hin und nie auf die Beträge der Karte. */
   .spricht .anruf:not([hidden]) {
     display: block;
     position: absolute;
-    bottom: 23rem;
+    top: calc(100% - 30rem);
     left: var(--rand-links);
     width: 23.5rem;
   }
