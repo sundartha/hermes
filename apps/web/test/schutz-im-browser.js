@@ -19,7 +19,7 @@ export const WORDS = Object.freeze({
   },
 });
 
-function bubbles({ question, answer }) {
+export function bubbles({ question, answer }) {
   const allShown = (lines) => lines.every((line) => isShown(holderOf(line)));
   const anyShown = (lines) => lines.some((line) => isShown(holderOf(line)));
   return { question: anyShown(question), answer: anyShown(answer), complete: allShown([...question, ...answer]) };
