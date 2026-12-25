@@ -4,8 +4,8 @@ import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;
 const NAECHSTES_ABLAUFEN_SQL = `SELECT min(expires_at) AS ab FROM vorspann_zustand`;
-const ANLEGEN_SQL = `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at)
-  VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))`;
+const ANLEGEN_SQL = `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, callee_id, stand, aufgelegt, abgehoben)
+  VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6, $7::jsonb, $8::jsonb, $9)`;
 const TEXT_SQL = `SELECT text FROM vorspann_zustand WHERE call_id = $1 AND expires_at > now()`;
 const LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE call_id = $1`;
 const LADEN_SQL = `SELECT callee_id, token, text, stand, aufgelegt, abgehoben,
@@ -39,10 +39,10 @@ export function makePostgresVorspannZustand(runner) {
     });
 
   return {
-    anlegen: async ({ tenantId, callId, token, text, ttlMs }) => {
+    anlegen: async ({ tenantId, callId, token, text, ttlMs, calleeId = null, stand = {}, aufgelegt = [], abgehoben = false }) => {
       await imMandanten(tenantId, [
         [ABGELAUFENE_LOESCHEN_SQL],
-        [ANLEGEN_SQL, [callId, tenantId, token, text, ttlMs / MS_PER_SECOND]],
+        [ANLEGEN_SQL, [callId, tenantId, token, text, ttlMs / MS_PER_SECOND, calleeId, JSON.stringify(stand), JSON.stringify(aufgelegt), abgehoben]],
       ]);
     },
     raeumeAbgelaufene: async () => {

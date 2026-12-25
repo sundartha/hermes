@@ -33,7 +33,7 @@ type Speicher = Endespeicher &
 type Abrechnung = Abschlusswege<unknown, Speicher>;
 
 type Aufbau = Omit<Abrechnung, "store"> & {
-  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
+  beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
   auflegen: Parameters<typeof hangUpAction>[0];
   store: Speicher;
   logFehler: LogFehler;

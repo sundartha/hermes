@@ -34,7 +34,7 @@ interface Endeangabe {
   fehlergrund?: string | null;
   grundVorAnspruch?: boolean;
   beiGewonnen?: () => void;
-  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
+  beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
 }
 
 interface Abschlussgrund {

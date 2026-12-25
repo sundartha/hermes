@@ -33,6 +33,7 @@ export interface Zustand extends VorspannZustand {
 }
 
 export interface Zeile extends Omit<Zustand, "stand" | "aufgelegt"> {
+  text: string;
   stand: Record<string, number>;
   aufgelegt: string[];
 }
@@ -98,7 +99,7 @@ export interface BeinRef extends ZustandsRef {
 }
 
 export interface ZustandsAblage {
-  anlegen: (zeile: ZustandsRef & { token: string; text: string; ttlMs: number }) => Promise<unknown>;
+  anlegen: (zeile: ZustandsRef & Partial<Zeile> & { token: string; text: string; ttlMs: number }) => Promise<unknown>;
   loesche: (ref: ZustandsRef) => Promise<unknown>;
   lade: (ref: ZustandsRef) => Promise<Zeile | null | undefined>;
   entnimm: (ref: ZustandsRef) => Promise<Zeile | null | undefined>;
@@ -164,6 +165,7 @@ export interface Aufgelegt {
   ereignis?: Ereignis;
   abgehoben?: boolean;
   aufgelegt?: Set<Bein>;
+  legeZurueck?: (() => Promise<void>) | undefined;
   endeUm?: string | undefined;
 }
 
