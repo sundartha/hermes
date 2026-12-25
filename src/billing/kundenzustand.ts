@@ -48,6 +48,7 @@ const STRIPE_ABO = z
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
     latest_invoice: RECHNUNG,
+    schedule: TEXT_ODER_LEER,
   })
   .passthrough();
 
@@ -69,6 +70,7 @@ export interface Kundenzustand {
   paymentMethodId: string | null;
   paymentMethodType: string | null;
   rechnungKennung: string | null;
+  zeitplanKennung: string | null;
   kennungen: string[];
 }
 
@@ -93,6 +95,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   paymentMethodId: null,
   paymentMethodType: null,
   rechnungKennung: null,
+  zeitplanKennung: null,
   kennungen,
 });
 
@@ -148,6 +151,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
     rechnungKennung: abo.latest_invoice ?? null,
+    zeitplanKennung: abo.schedule ?? null,
     kennungen: [abo.id],
   };
 }

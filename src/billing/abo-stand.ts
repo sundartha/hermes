@@ -107,9 +107,15 @@ export async function laufendesAbo(auftrag: Auftrag & { customerId: string }): P
   const gelesen = await laufenderStand(auftrag);
   if (!gelesen.ok) return gelesen;
   const stand = gelesen.wert;
-  if (!stand) return ok(null);
-  const abo = ABO_EINZELN.parse(await auftrag.billing.retrieveSubscriptionDetails(stand.aboKennung));
-  return ok({ stand, abo });
+  return ok(stand && (await mitEinzelheiten(auftrag.billing, stand)));
+}
+
+export async function mitEinzelheiten(
+  billing: Pick<AboLeser, "retrieveSubscriptionDetails">,
+  stand: LaufenderStand,
+): Promise<LaufendesAbo> {
+  const abo = ABO_EINZELN.parse(await billing.retrieveSubscriptionDetails(stand.aboKennung));
+  return { stand, abo };
 }
 
 export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo>> {

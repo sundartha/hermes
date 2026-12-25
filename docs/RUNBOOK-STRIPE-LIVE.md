@@ -170,7 +170,7 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 `src/billing/pro-wechsel.ts`), zu Pro wechseln
 (`POST /api/self-service/billing/subscription/upgrade`) und Starter zum Periodenende
 vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
-`src/billing/starter-vormerken.ts`). Derselbe Auftrag hebt einen
+`src/billing/starter-vormerken.ts`). Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
 Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
@@ -189,7 +189,10 @@ Pflichtprüfung zum Wechsel auf Starter: Im Testmodus Pro mit Karte, Steuer und
 Rabatt umstellen und die Testuhr über das Periodenende stellen. Danach gilt
 Starter, die Rechnung läuft über dieselbe Karte, weist Steuer aus und enthält den
 Rabatt, und es gab keine Teilbeträge. Einmal mit vorher vorgemerkter Kündigung:
-Sie ist nach dem Auftrag weg.
+Sie ist nach dem Auftrag weg. Einmal mit einem mehrmonatigen Gutschein und einem
+Zeitplan aus dem Portal: Der Gutschein beginnt nicht neu. Außerdem bei Kündigung
+mit angehängtem Zeitplan prüfen, ob das Lösen des Zeitplans die Kündigung mit
+entfernt.
 
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der

@@ -191,14 +191,11 @@ async function umstellen(
   wechsel: ProWechsel,
   prorationDate: number,
 ): Promise<AuftragsErgebnis> {
-  const gemerkt = kuendigungBeimErstenAuftrag(lage.laufend, prorationDate);
-  const kuendigungStand = gemerkt ?? lage.laufend.stand.kuendigungVorgemerkt;
-  if (gemerkt === null) {
-    const kuendigung = kuendigungStand ? MIT_KUENDIGUNG : OHNE_KUENDIGUNG;
-    await lage.billing.setSubscriptionMetadata(wechsel.abo, {
-      [PRO_AUFTRAG_MERKMAL]: `${String(prorationDate)}:${kuendigung}`,
-    });
-  }
+  const kuendigungStand = lage.laufend.stand.kuendigungVorgemerkt;
+  const kuendigung = kuendigungStand ? MIT_KUENDIGUNG : OHNE_KUENDIGUNG;
+  await lage.billing.setSubscriptionMetadata(wechsel.abo, {
+    [PRO_AUFTRAG_MERKMAL]: `${String(prorationDate)}:${kuendigung}`,
+  });
   await ohneZeitplan(lage);
   try {
     await lage.billing.changeSubscriptionPlan({ ...wechsel, prorationDate });
