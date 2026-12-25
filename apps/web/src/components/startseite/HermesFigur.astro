@@ -1,0 +1,35 @@
+---
+// Hermes, der Götterbote, als Bausteine für <defs> einer Zeichnung: Figur und Heroldsstab.
+// Füße bei y=500, Körpermitte x=641, Griff des Stabs bei 0/0. Arme und Tasche gehören zur jeweiligen Szene.
+// Die Vorsilbe hält die ids beider Fassungen der Startseite auseinander.
+const { vorsilbe } = Astro.props;
+---
+
+<g id={`${vorsilbe}hm-figur`}>
+  <path d="M616 320C592 332 574 384 569 452l15-10 9 16 13-14 10 12c-3-48 2-98 14-130z" fill="#8f3a2c"/>
+  <path d="M598 356c-8 26-11 54-12 84M611 342c-6 30-8 64-7 98" stroke="#732c21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <path d="M624 412h14v82h-14z" fill="#ddd0b8"/>
+  <path d="M645 412h14v82h-14z" fill="#e9dfcd"/>
+  <path d="M620 493h27v7h-27zM641 493h29v7h-29z" fill="#5a3d30"/>
+  <g stroke="#8a6238" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M624 485h14M624 475l14 8M624 483l14-8M624 465h14M645 485h14M645 475l14 8M645 483l14-8M645 465h14"/></g>
+  <path d="M612 318h58l12 106h-84z" fill="#fbf6ea"/>
+  <path d="M624 378l-6 46M641 378v46M657 378l6 46M670 378l9 46" stroke="#e4d8c0" stroke-width="2.6" fill="none"/>
+  <path d="M606.5 366h70.500l1 8h-72.400z" fill="#c9993f"/>
+  <path d="M607 319c9 13 22 20 36 20s25-7 31-20l4 9c-7 17-19 26-35 26s-30-9-38-26z" fill="#8f3a2c"/>
+  <circle cx="665" cy="329" r="5.5" fill="#e3b96a"/>
+  <rect x="633" y="298" width="15" height="26" fill="#ddd0b8"/>
+  <g fill="#c9b996"><circle cx="623" cy="291" r="7"/><circle cx="626" cy="301" r="6.5"/><circle cx="634" cy="307" r="5.5"/></g>
+  <path d="M640 262c12 0 21 7 22 18l7 11-6 2c0 6-1 11-4 13-4 2-9 2-14 1-14-2-25-10-25-23 0-13 9-22 20-22z" fill="#efe7d8"/>
+  <path d="M654 282h5.5" stroke="#5a3d30" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+  <g transform="rotate(-6 641 268)">
+    <path d="M622 269c1-22 37-22 38 0z" fill="#c9993f"/>
+    <path d="M624.5 260c8 3 25 3 33 0" stroke="#a57a3a" stroke-width="4" fill="none"/>
+    <ellipse cx="643" cy="270" rx="40" ry="6.5" fill="#c9993f"/>
+    <path d="M604 271.5c10 6 68 6 78 0" stroke="#a57a3a" stroke-width="2" fill="none" stroke-linecap="round"/>
+  </g>
+</g>
+<g id={`${vorsilbe}hm-stab`} fill="none" stroke="#e3b96a" stroke-linecap="round">
+  <path d="M0 52V-112" stroke-width="5"/>
+  <path d="M0 -58C-17 -66 -17 -84 0 -90C15 -95 15 -109 4 -115" stroke-width="4"/>
+  <path d="M0 -58C17 -66 17 -84 0 -90C-15 -95 -15 -109 -4 -115" stroke-width="4"/>
+</g>
