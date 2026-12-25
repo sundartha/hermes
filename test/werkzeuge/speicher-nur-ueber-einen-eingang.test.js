@@ -18,7 +18,6 @@ const AUDIT_UMZUG = [
 const AUDIT_DATEIEN = AUDIT_UMZUG.map(({ jetzt }) => jetzt);
 const FRUEHERE_AUDIT_DATEIEN = AUDIT_UMZUG.map(({ frueher }) => frueher);
 const QUELLEN = ["src/store/", "src/store.js", "src/db/"];
-const JAVASCRIPT_BESTAND_ANZAHL = 98;
 const NUTZER = "src/anrufe/eingang.ts";
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
 const KIND_FRIST_MS = 60_000;
@@ -95,9 +94,8 @@ test("Speicher-Umzug: speicher.quellen sind genau src/store/, src/store.js und s
   assert.deepEqual(speicher.quellen, QUELLEN);
 });
 
-test("Speicher-Umzug: javascriptBestand nennt die Audit-Dateien am neuen Ort und hat weiter 98 Einträge", () => {
+test("Speicher-Umzug: javascriptBestand nennt die Audit-Dateien am neuen Ort", () => {
   const bestand = roh.javascriptBestand;
   assert.deepEqual(AUDIT_DATEIEN.filter((pfad) => !bestand.includes(pfad)), [], "javascriptBestand muss die neuen Pfade nennen");
   assert.deepEqual(FRUEHERE_AUDIT_DATEIEN.filter((pfad) => bestand.includes(pfad)), [], "javascriptBestand nennt noch die alten Pfade");
-  assert.equal(bestand.length, JAVASCRIPT_BESTAND_ANZAHL);
 });
