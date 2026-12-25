@@ -19,7 +19,7 @@ const neuerAnruf = () => ({
 test("3553-K3: ein Anruf ohne EL-Bein laedt nach dem Neustart mit elCallControlId null", async () => {
   const { store, runner } = await makePgTestStore();
   const call = store.createCall(neuerAnruf());
-  await store.save();
+  await store.persistCall(call.id);
   const geladen = await (await oeffne(runner)).leseCall(call.id);
   assert.equal(geladen.elCallControlId, null);
 });
@@ -27,11 +27,10 @@ test("3553-K3: ein Anruf ohne EL-Bein laedt nach dem Neustart mit elCallControlI
 test("3553-K4: ein aelterer Stand ohne Kennung ueberschreibt die gespeicherte Kennung nicht", async () => {
   const { store, runner } = await makePgTestStore();
   const call = store.createCall(neuerAnruf());
-  await store.save();
+  await store.persistCall(call.id);
   const aeltererStand = await oeffne(runner);
   await store.recordElCallControlId(call.id, "cc_el_gespeichert");
   await aeltererStand.recordFailureReason(call.id, "unreachable:probe");
-  await aeltererStand.save();
   const geladen = await (await oeffne(runner)).leseCall(call.id);
   assert.equal(geladen.elCallControlId, "cc_el_gespeichert");
 });

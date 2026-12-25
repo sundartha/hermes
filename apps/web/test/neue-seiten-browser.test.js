@@ -6,15 +6,15 @@ import { fileURLToPath } from "node:url";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean as assertCleanPage, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { indexLegalContent, legalFooterLinks } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC = "https://app.sundartha.com";
 const LOGIN_TARGET = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/auth/login`;
-const CANCEL_TARGET = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/app#kuendigen`;
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${GATEWAY_NAMED_IN_RENDER_YAML_CONNECT_SRC}/api/cookie-consent`;
+const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
 
 const PAGE = "/neu/404";
@@ -249,7 +249,7 @@ function assertFooter(seen, { origin, lang, phone }) {
   const { footer } = seen;
   assert.ok(footer.shown, "Fuß fehlt");
   assertFooterLinks(footer.links, { origin, lang, phone });
-  assertLink(footer.links, { label: words.cancel, href: CANCEL_TARGET, where: "Fuß" });
+  assertLink(footer.links, { label: words.cancel, href: `${origin}${CANCEL_PATH}`, where: "Fuß" });
   assertLink(footer.links, { label: words.withdraw, href: `${origin}${WITHDRAW_PATH}`, where: "Fuß" });
   assert.ok(linkTo(footer.links, words.pricing).inLinkRow, "Fuß: Preise und AGB stehen nicht in einer Verweiszeile");
   for (const label of [words.cancel, words.withdraw]) {
@@ -286,10 +286,8 @@ function assertCard(seen, lang) {
   assert.ok(seen.scrollWidth <= seen.viewportWidth, `waagrechter Überlauf mit offener Cookie-Karte: ${seen.scrollWidth} px`);
 }
 
-async function assertClean(tab) {
-  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus render.yaml");
-  const foreign = tab.foreign.filter((url) => url !== CONSENT_LOG_ALLOWED_AFTER_DECISION);
-  assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
+function assertClean(tab) {
+  return assertCleanPage(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
 }
 
 async function openNewPage(tab, page = PAGE) {

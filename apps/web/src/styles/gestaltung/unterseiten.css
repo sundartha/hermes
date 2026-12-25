@@ -1,0 +1,76 @@
+.seite:has(> .titelband) {
+  padding: 0;
+}
+
+.seite > .titelband,
+.seite > .borte {
+  max-width: none;
+}
+
+.titelband {
+  background: var(--aubergine);
+  padding: 2.75rem 0 2.25rem;
+}
+
+.seite > .lesespalte,
+.titelband > * {
+  width: min(100% - 3rem, 45rem);
+  max-width: none;
+  margin-inline: auto;
+}
+
+.seite .titelband h1 {
+  margin-block: 0;
+  color: var(--wandweiss);
+}
+
+.lesespalte {
+  padding: 2.75rem 0 4rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.seite h1,
+.lesespalte .step__title {
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+.lesespalte .step,
+.lesespalte .step__body,
+.lesespalte .step__title,
+.lesespalte .step__text {
+  display: block;
+}
+
+.lesespalte .step {
+  margin-top: 2.75rem;
+}
+
+.lesespalte .step__num,
+.lesespalte .rule {
+  display: none;
+}
+
+.lesespalte .step__title {
+  margin-bottom: 0.75rem;
+  font: 400 clamp(1.6875rem, 5vw, 2.125rem) / 1.14 var(--serif);
+  color: var(--tinte);
+}
+
+.lesespalte a {
+  text-underline-offset: 0.1875rem;
+  overflow-wrap: break-word;
+}
+
+.lesespalte a.btn-solid {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.25rem;
+  margin-top: 0.875rem;
+  background: var(--wand);
+  color: var(--wandweiss);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0.25rem 0.3125rem 0 rgba(60, 35, 10, 0.28);
+}

@@ -1,40 +1,62 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  makeDefaultState,
-  registerTenant,
-  setSuspendedAtIfAbsent,
-  clearSuspendedAt,
-  tenantSuspendedAt,
-} from "../../src/store/state-ops.js";
+import { mock, test } from "node:test";
 
-const T1 = "2026-01-01T00:00:00.000Z";
-const T2 = "2026-02-02T00:00:00.000Z";
+import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
-test("setSuspendedAtIfAbsent: erster Aufruf stempelt, zweiter (anderer Wert) laesst unveraendert", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t1", { firstName: "A" });
-  const r1 = setSuspendedAtIfAbsent(s, "t1", T1);
-  assert.equal(r1.changed, true);
-  assert.equal(tenantSuspendedAt(s, "t1"), T1);
-  const r2 = setSuspendedAtIfAbsent(s, "t1", T2);
-  assert.equal(r2.changed, false, "set-if-absent: kein Ueberschreiben");
-  assert.equal(tenantSuspendedAt(s, "t1"), T1, "Stempel bewegt sich NICHT");
+const KUNDE = "user_susp";
+const UNBEKANNT = "user_susp_unbekannt";
+const ERSTE_SPERRE = "2026-01-01T00:00:00.000Z";
+const SPAETER = "2026-02-02T00:00:00.000Z";
+
+async function speicherMitKunde(t) {
+  const { store, runner } = await makePgTestStore();
+  await legeMandantAn(store, KUNDE);
+  mock.timers.enable({ apis: ["Date"], now: new Date(ERSTE_SPERRE) });
+  t.after(() => mock.timers.reset());
+  return { store, runner };
+}
+
+async function sperrzeitNachNeustart(runner, tenantId) {
+  const neu = makePgStore(runner);
+  await neu.init();
+  return neu.tenantSuspendedAt(tenantId);
+}
+
+test("Sperrzeit: erneutes Sperren behaelt den ersten Zeitpunkt, auch nach einem Neustart", async (t) => {
+  const { store, runner } = await speicherMitKunde(t);
+  await store.setSuspendedAtIfAbsent(KUNDE);
+  assert.equal(await store.tenantSuspendedAt(KUNDE), ERSTE_SPERRE);
+
+  mock.timers.setTime(Date.parse(SPAETER));
+  await store.setSuspendedAtIfAbsent(KUNDE);
+
+  assert.equal(await store.tenantSuspendedAt(KUNDE), ERSTE_SPERRE, "die laufende Sperre beginnt nicht neu");
+  assert.equal(await sperrzeitNachNeustart(runner, KUNDE), ERSTE_SPERRE, "der erste Zeitpunkt steht in der Datenbank");
 });
 
-test("clearSuspendedAt: nach Clear ist der Anker leer; zweiter Clear ist No-Op", () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t1", { firstName: "A" });
-  setSuspendedAtIfAbsent(s, "t1", T1);
-  const c1 = clearSuspendedAt(s, "t1");
-  assert.equal(c1.changed, true);
-  assert.equal(tenantSuspendedAt(s, "t1"), null);
-  assert.equal(clearSuspendedAt(s, "t1").changed, false, "idempotent");
+test("Sperrzeit: nach dem Aufheben ist sie leer, zweimal aufheben schadet nicht, eine neue Sperre beginnt neu", async (t) => {
+  const { store, runner } = await speicherMitKunde(t);
+  await store.setSuspendedAtIfAbsent(KUNDE);
+  await store.clearSuspendedAt(KUNDE);
+  assert.equal(await sperrzeitNachNeustart(runner, KUNDE), null);
+  await store.clearSuspendedAt(KUNDE);
+  assert.equal(await store.tenantSuspendedAt(KUNDE), null);
+
+  mock.timers.setTime(Date.parse(SPAETER));
+  await store.setSuspendedAtIfAbsent(KUNDE);
+  assert.equal(await store.tenantSuspendedAt(KUNDE), SPAETER);
 });
 
-test("fehlender Tenant: set/clear No-Op (kein throw), Getter -> null", () => {
-  const s = makeDefaultState();
-  assert.equal(setSuspendedAtIfAbsent(s, "nope", T1).changed, false);
-  assert.equal(clearSuspendedAt(s, "nope").changed, false);
-  assert.equal(tenantSuspendedAt(s, "nope"), null);
+test("Sperrzeit: ein nie gesperrter Kunde hat auch nach einem Neustart keine", async (t) => {
+  const { runner } = await speicherMitKunde(t);
+  assert.equal(await sperrzeitNachNeustart(runner, KUNDE), null);
+});
+
+test("Sperrzeit: Sperren und Aufheben eines unbekannten Kunden wirft nicht und legt keine Sperrzeit an", async (t) => {
+  const { store } = await speicherMitKunde(t);
+  await store.setSuspendedAtIfAbsent(UNBEKANNT);
+  await store.clearSuspendedAt(UNBEKANNT);
+  await store.setSuspendedAtIfAbsent(UNBEKANNT);
+  assert.equal(await store.tenantSuspendedAt(UNBEKANNT), null);
+  assert.equal(await store.tenantSuspendedAt(KUNDE), null, "ein anderer Kunde bleibt ungesperrt");
 });
