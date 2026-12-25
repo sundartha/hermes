@@ -278,10 +278,16 @@ class Geschichte {
     this.letzterStand = scrollY;
   }
 
+  messe() {
+    const { section, vorn } = this;
+    section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
+    section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+  }
+
   lies() {
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
-    const anteil = -box.top / Math.max(1, box.height - this.vorn.offsetHeight);
+    const anteil = (-box.top - this.vorn.offsetTop) / Math.max(1, box.height - this.teile.buehne.offsetHeight);
     this.fest = anteil >= 0 && anteil < 1;
     const roh = standBei(this.weg, klemme(anteil));
     this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
@@ -320,14 +326,20 @@ class Geschichte {
 
   starte() {
     const neuLesen = () => this.lies();
+    const neuMessen = () => {
+      this.messe();
+      this.lies();
+    };
     document.addEventListener("scroll", neuLesen, { passive: true });
-    addEventListener("resize", neuLesen);
+    addEventListener("resize", neuMessen);
+    document.fonts?.ready.then(neuMessen);
     document.addEventListener(LANG_EVENT, () => this.zeige(this.stand));
     this.medium.addEventListener("change", () => {
       this.ruhig = this.medium.matches;
       this.lies();
     });
     this.teile.skip.addEventListener("click", () => this.ueberspringen());
+    this.messe();
     this.lies();
   }
 }
