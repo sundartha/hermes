@@ -502,11 +502,6 @@
       "count": 2
     }
   },
-  "test/gemeinsam/scripts-config-namespace.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/store-pg-rls.test.js": {
     "max-params": {
       "count": 1
@@ -538,17 +533,6 @@
     },
     "no-restricted-syntax": {
       "count": 3
-    }
-  },
-  "test/helpers/characterization-scan.mjs": {
-    "complexity": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    },
-    "no-param-reassign": {
-      "count": 1
     }
   },
   "test/rueckfrage/al-p13-consult-channel.test.js": {

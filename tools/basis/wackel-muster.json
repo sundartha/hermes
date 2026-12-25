@@ -17,9 +17,6 @@
   "test/gemeinsam/stopp-weist-aussen-ab-und-laesst-interne-spruenge-durch.test.js": {
     "harter-abschuss": 2
   },
-  "test/gemeinsam/widget-anruffolge-last.test.js": {
-    "harter-abschuss": 1
-  },
   "test/gemeinsam/widget-im-rahmen.js": {
     "harter-abschuss": 2
   },
