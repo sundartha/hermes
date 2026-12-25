@@ -1,17 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import pg from "pg";
 import { ROOT, BASE_ENV } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const SCRIPT = "scripts/erase-tenant.js";
-const SPAWN_TIMEOUT_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const EXIT_REFUSED = 1;
 const TRANSCRIPT_SECRET_TEXT = "Mein Geheimnis lautet 12345";
 const PRIVATE_NUMBER_SEED = "+4915100000999";
@@ -69,29 +69,15 @@ function datenbankInhalt(db) {
   });
 }
 
-function runErase(adresse, args) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
-      cwd: ROOT,
-      env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse) }),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d) => (stdout += d.toString()));
-    child.stderr.on("data", (d) => (stderr += d.toString()));
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`erase-tenant.js ist nicht rechtzeitig beendet. stdout:\n${stdout}\nstderr:\n${stderr}`));
-    }, SPAWN_TIMEOUT_MS);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
+async function runErase(adresse, args) {
+  const { status: code, stderr } = await skriptLauf("erase-tenant.js", [process.execPath, SCRIPT, ...args], {
+    cwd: ROOT,
+    env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse) }),
   });
+  return { code, stderr };
 }
 
-test("LAW-14 (Mechanismus, gruen) - ohne tenantId ODER ohne --confirm: Exit 1, Store byte-identisch", async (t) => {
+test("LAW-14 (Mechanismus, gruen) - ohne tenantId ODER ohne --confirm: Exit 1, Store byte-identisch", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const args of REFUSED_INVOCATIONS) {
     const db = await seededDatabase(t);
     if (!db) return;

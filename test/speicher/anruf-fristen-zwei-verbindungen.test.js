@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { promisify } from "node:util";
 import { test } from "node:test";
 
 import pg from "pg";
@@ -10,13 +8,13 @@ import { ROOT } from "../helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherKonfiguration, pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
-const KIND_FRIST_MS = 40_000;
 const A = "t_zv_a";
 const ZIEL = "+4915112340003";
 const ABSENDER = "+15005550006";
@@ -44,11 +42,11 @@ process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer));
 process.exit(0);`;
 
 async function instanzHolt(adresse, leaseMs = LEASE_MS) {
-  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", KIND_SKRIPT], {
+  const { status, stdout, ausgabe } = await skriptLauf("Abfrage fälliger Fristen", [process.execPath, "--input-type=module", "-e", KIND_SKRIPT], {
     cwd: ROOT,
     env: kindUmgebung({ NODE_ENV: "test", FRIST_LEASE_MS: String(leaseMs), ...pgSpeicherUmgebung(adresse) }),
-    timeout: KIND_FRIST_MS,
   });
+  assert.equal(status, 0, ausgabe);
   return JSON.parse(stdout.split("ERGEBNIS:").at(-1));
 }
 

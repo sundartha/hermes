@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { test } from "node:test";
 
 import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 import { datenbankAdresse, neuePglite } from "../pglite-helfer.js";
@@ -21,7 +20,6 @@ import {
 
 const BEFEHL = "nummern:ohne-konto";
 const ZEITGRENZE_MS = 120_000;
-const BEFEHL_FRIST_MS = 60_000;
 const RUFNUMMER = /\+\d{7,}/;
 
 const BEKANNT = { id: "pn_bekannt", e164: "+4930555003001" };
@@ -41,18 +39,10 @@ async function datenbank(aufbau) {
 }
 
 async function befehlAusfuehren(umgebung) {
-  const kind = spawn("npm", ["run", "--silent", BEFEHL], {
+  const { status: code, stdout: ausgabe, stderr: fehlerausgabe } = await skriptLauf(`npm run ${BEFEHL}`, ["npm", "run", "--silent", BEFEHL], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, npm_config_update_notifier: "false", ...umgebung }),
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: BEFEHL_FRIST_MS,
   });
-  let ausgabe = "";
-  let fehlerausgabe = "";
-  kind.stdout.on("data", (teil) => (ausgabe += teil));
-  kind.stderr.on("data", (teil) => (fehlerausgabe += teil));
-  const [code, signal] = await once(kind, "close");
-  assert.equal(signal, null, `der Befehl endet innerhalb von ${BEFEHL_FRIST_MS} ms:\n${ausgabe}${fehlerausgabe}`);
   return { code, ausgabe, fehlerausgabe, zeilen: ausgabe.split("\n") };
 }
 
