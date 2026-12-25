@@ -1,3 +1,6 @@
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '30s';
+
 -- Jeder Wunsch, eine Leitung aufzulegen, steht hier, bis Telnyx das Ende bestaetigt.
 -- Kein Fremdschluessel und kein Trigger an call: der Vermerk ueberlebt das Ende des Anrufs.
 CREATE TABLE IF NOT EXISTS leitung_auflegen (
@@ -8,7 +11,7 @@ CREATE TABLE IF NOT EXISTS leitung_auflegen (
   tenant_id TEXT NOT NULL,
   faellig_um TIMESTAMPTZ NOT NULL,
   lease_bis TIMESTAMPTZ,
-  versuche INT NOT NULL DEFAULT 0
+  versuche BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS leitung_auflegen_faellig_idx ON leitung_auflegen (faellig_um);
