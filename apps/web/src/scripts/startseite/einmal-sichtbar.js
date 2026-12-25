@@ -4,12 +4,15 @@ export function einmalSichtbar(element) {
   const abbruch = new AbortController();
   let beobachter;
   let groesse;
-  const starte = (eintraege) => {
+  const starte = async (eintraege) => {
     if (!eintraege.some((eintrag) => eintrag.isIntersecting)) return;
     element.classList.add("da");
     beobachter.disconnect();
     groesse.disconnect();
     abbruch.abort();
+    const ablauf = element.getAnimations({ subtree: true });
+    await Promise.allSettled(ablauf.map((animation) => animation.finished));
+    element.classList.remove("wartet", "da");
   };
   const beobachteHoechstensFensterhoch = () => {
     beobachter?.disconnect();

@@ -325,13 +325,13 @@
   0%,
   40%,
   80% {
-    rotate: -8deg;
+    transform: rotate(-8deg);
   }
 
   20%,
   60%,
   100% {
-    rotate: -1deg;
+    transform: rotate(-1deg);
   }
 }
 
