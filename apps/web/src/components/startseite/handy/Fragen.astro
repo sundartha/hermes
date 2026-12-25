@@ -1,0 +1,23 @@
+---
+// Fragen der Handy-Fassung: fünf Zeilen, jeweils eine Antwort offen. <details name> regelt das ohne Skript.
+import Text from "../../geschichte/Text.astro";
+import "../../../styles/startseite/handy/fragen.css";
+
+const fragen = [1, 2, 3, 4, 5];
+---
+
+<div class="borte" aria-hidden="true"></div>
+<section class="fr blatt" id="fragen" data-anker="fragen">
+  <div class="blatt-in">
+    <Text tag="h2" schluessel="fragen.titel" />
+    <div class="fr-liste">
+      {fragen.map((nummer) => (
+        <details name="handy-frage">
+          <Text tag="summary" schluessel={`fragen.f${nummer}`} />
+          <Text tag="p" schluessel={`fragen.a${nummer}`} />
+        </details>
+      ))}
+    </div>
+    <Text tag="p" class="fr-mehr" schluessel="fragen.mehr" />
+  </div>
+</section>
