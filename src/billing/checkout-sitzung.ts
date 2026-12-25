@@ -10,7 +10,7 @@ interface Billing {
 
 const BEZAHLT = Symbol("bezahlt");
 
-async function machUngueltig(billing: Billing, sessionId: string): Promise<"bezahlt" | "ungueltig"> {
+export async function machUngueltig(billing: Pick<Billing, "expireCheckoutSession" | "retrieveCheckoutSession">, sessionId: string): Promise<"bezahlt" | "ungueltig"> {
   try {
     await billing.expireCheckoutSession(sessionId);
     return "ungueltig";

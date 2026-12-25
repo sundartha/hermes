@@ -255,6 +255,11 @@ function aboInKopie(zustand) {
 export const kaufCookie = (sitzungskennung) =>
   `${KAUF_COOKIE}=${encodeURIComponent(signValue(sitzungskennung, SESSION_GEHEIMNIS))}`;
 
+export function kasseImCookie(kauf) {
+  const wert = decodeURIComponent(kauf.slice(`${KAUF_COOKIE}=`.length));
+  return wert.slice(0, wert.lastIndexOf("."));
+}
+
 async function anmelden(runner) {
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
@@ -337,8 +342,8 @@ export async function geoeffnet(hermes, plan, optionen) {
   const antwort = await oeffne(hermes, plan, optionen);
   assert.equal(antwort.status, HTTP_OK, `die Kasse öffnet, bevor der Kunde zugestimmt hat, antwortet aber ${antwort.status} ${antwort.roh}`);
   assert.ok(antwort.kauf, "die Kasse merkt sich die Sitzung im Cookie __Host-kauf dieses Browsers");
-  return { ...antwort, zustimmung: antwort.koerper.zustimmung };
+  return { ...antwort, kasse: antwort.koerper.kasse, zustimmung: antwort.koerper.zustimmung };
 }
 
-export const meldeBereit = (hermes, { zustimmung, kauf }, sprache = "de") =>
-  sende(hermes, BEREIT, { body: { sprache, zustimmung: { fassung: zustimmung.fassung } }, cookies: [hermes.cookie, kauf] });
+export const meldeBereit = (hermes, { kasse, zustimmung, kauf }, sprache = "de") =>
+  sende(hermes, BEREIT, { body: { sprache, kasse, zustimmung: { fassung: zustimmung.fassung } }, cookies: [hermes.cookie, kauf] });

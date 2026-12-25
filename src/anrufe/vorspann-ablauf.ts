@@ -97,13 +97,11 @@ function elBeinAnfrage({ call, config, calleeId, zugang }: { call: Anruf; config
 }
 
 async function legeBeinAuf(auflegen: LeitungAuflegen, call: Pick<Bezug, "id" | "tenantId" | "provider">, callControlId: Bein) {
-  if (!callControlId) return true;
+  if (!callControlId) return;
   try {
     await auflegen.legeAuf({ call, leitung: callControlId, weg: "callControl" });
-    return true;
   } catch (fehler) {
     logFehler("auflegen", call.id, fehler);
-    return false;
   }
 }
 
