@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
@@ -13,16 +15,22 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const PHONE_MODULE = /\/handy\.[^/]*\.js$/;
+const IMAGES = /\.(png|webp)$/;
 const PHONE_MODULE_RAN = `document.querySelector('[data-fassung="handy"]').hasAttribute("data-geladen")`;
-const BROWSER_IGNORES_ANCHOR = Object.freeze({ "Document-Policy": "force-load-at-top" });
+const BROWSER_IGNORES_ANCHOR = Object.freeze({ "Document-Policy": "force-load-at-top", "Content-Type": "text/html; charset=utf-8" });
 const SMALL_DISTANCE_PX = 40;
+const TAB_KEY = Object.freeze({ key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+const NEXT_FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))";
 
 const PLANS_FILL_WINDOW = `[0, innerHeight - 1].every((y) => document.getElementById("preise").contains(document.elementFromPoint(innerWidth / 2, y)))`;
 
 const INPUTS = Object.freeze({
   "auf den Bildschirm getippt und gewischt": (tab) => tab.swipe(SMALL_DISTANCE_PX),
   "das Mausrad gedreht": (tab) => tab.turnWheel(SMALL_DISTANCE_PX),
-  "eine Taste gedrückt": (tab) => tab.press("Tab"),
+  "eine Taste gedrückt": async (tab) => {
+    await tab.cdp("Input.dispatchKeyEvent", { ...TAB_KEY, type: "keyDown" });
+    await tab.cdp("Input.dispatchKeyEvent", { ...TAB_KEY, type: "keyUp" });
+  },
 });
 
 async function openPage(tab, path) {
@@ -36,7 +44,7 @@ async function jumpIntoStory(tab) {
     return scrollY;
   })()`);
   assert.ok(position > PHONE.height, `Über den Tarifen ist kein Platz für einen falschen Sprung (${position} px)`);
-  await tab.settle();
+  await tab.evaluate(NEXT_FRAMES);
   return position;
 }
 
@@ -44,14 +52,24 @@ function waitForPlans(tab, what) {
   return tab.until(`${what}: Die Tarife (#preise) füllen das Fenster`, PLANS_FILL_WINDOW);
 }
 
-async function assertHeldOnPlans(tab) {
-  await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
-  await jumpIntoStory(tab);
-  await waitForPlans(tab, "Nach einem falschen Sprung des Browsers");
+async function openWhileLoading(tab, url) {
+  const images = tab.hold(IMAGES);
+  const phoneModule = tab.hold(PHONE_MODULE);
+  await tab.cdp("Page.navigate", { url });
+  await waitForPlans(tab, "Während /neu/#preise noch lädt");
+  await tab.until("Das Handy-Modul und die Bilder werden zurückgehalten", `document.readyState === "interactive"`);
+  return { images, phoneModule };
+}
+
+async function finishLoading(tab, { images }) {
+  assert.ok(images.count() > 0, "Kein Bild wurde zurückgehalten, der Test misst nichts");
+  assert.equal(await tab.evaluate("document.readyState"), "interactive", "Die Seite war schon fertig geladen, der Test misst nichts");
+  images.release();
+  await tab.settle();
 }
 
 async function assertStaysAt(tab, position, when) {
-  await tab.settle();
+  await tab.evaluate(NEXT_FRAMES);
   assert.equal(await tab.evaluate("Math.round(scrollY)"), position, `${when} steht die Seite nicht mehr dort, wohin man gescrollt hat`);
 }
 
@@ -65,15 +83,15 @@ async function letPhoneModuleRun(tab, held) {
 
 function inputTests(onPhone) {
   for (const [what, act] of Object.entries(INPUTS)) {
-    test(`Hat man ${what}, scrollt man frei, auch wenn das Handy-Modul erst danach lädt`, () =>
-      onPhone(async (tab) => {
-        const held = tab.hold(PHONE_MODULE);
-        await openPage(tab, HOME_AT_PLANS);
-        await assertHeldOnPlans(tab);
+    test(`Hat man ${what}, während die Seite noch lädt, scrollt man frei, auch wenn der Rest erst danach lädt`, () =>
+      onPhone(async (tab, homeAtPlans) => {
+        const held = await openWhileLoading(tab, homeAtPlans);
         await act(tab);
         const position = await jumpIntoStory(tab);
         await assertStaysAt(tab, position, "Nach der Eingabe");
-        await letPhoneModuleRun(tab, held);
+        await finishLoading(tab, held);
+        await assertStaysAt(tab, position, "Nach dem Ende des Ladens");
+        await letPhoneModuleRun(tab, held.phoneModule);
         await assertStaysAt(tab, position, "Nach dem Laden des Handy-Moduls");
       }));
   }
@@ -96,43 +114,39 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
     removeBuild(site?.workDir);
   });
 
-  async function onPhone(check, from = browser) {
-    const tab = await from.openTab(PHONE);
+  async function onPhone(check, options = {}) {
+    const tab = await browser.openTab({ ...PHONE, ...options });
     try {
-      await check(tab);
+      await check(tab, `${server.origin}${HOME_AT_PLANS}`);
     } finally {
       await tab.close();
     }
   }
 
-  test("Springt der Browser nach dem Öffnen von /neu/#preise weg, auch mehrmals, steht die Seite am Ende auf den Tarifen", () =>
-    onPhone(async (tab) => {
-      await openPage(tab, HOME_AT_PLANS);
-      await assertHeldOnPlans(tab);
-      await assertHeldOnPlans(tab);
-    }));
-
-  test("Springt der Browser weg, bevor das Handy-Modul geladen ist, steht die Seite am Ende auf den Tarifen", () =>
-    onPhone(async (tab) => {
-      const held = tab.hold(PHONE_MODULE);
-      await openPage(tab, HOME_AT_PLANS);
-      await jumpIntoStory(tab);
-      await letPhoneModuleRun(tab, held);
+  test("Springt der Browser beim Laden von /neu/#preise weg, auch mehrmals und bevor das Handy-Modul da ist, steht die Seite am Ende auf den Tarifen", () =>
+    onPhone(async (tab, homeAtPlans) => {
+      const held = await openWhileLoading(tab, homeAtPlans);
+      for (const which of ["ersten", "zweiten", "dritten"]) {
+        await jumpIntoStory(tab);
+        await waitForPlans(tab, `Nach dem ${which} falschen Sprung des Browsers`);
+      }
+      await finishLoading(tab, held);
+      await waitForPlans(tab, "Nach dem Ende des Ladens");
+      await letPhoneModuleRun(tab, held.phoneModule);
       await waitForPlans(tab, "Nach dem Laden des Handy-Moduls");
     }));
 
   test("Hat der Browser das Ziel schon beim Laden verfehlt und springt nicht mehr, geht die Seite selbst zu den Tarifen", async () => {
-    const missing = await serveSite(site.distDir, { extraHeaders: BROWSER_IGNORES_ANCHOR });
-    const missingBrowser = await startBrowser(CHROME, missing.origin);
-    try {
-      await onPhone(async (tab) => {
-        await openPage(tab, HOME_AT_PLANS);
-        await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
-      }, missingBrowser);
-    } finally {
-      await missingBrowser.stop();
-      await missing.close();
-    }
+    const home = { headers: BROWSER_IGNORES_ANCHOR, body: readFileSync(join(site.distDir, HOME, "index.html")) };
+    const answer = ({ url }) => (new URL(url).pathname === HOME ? home : null);
+    await onPhone(async (tab) => {
+      await tab.open(HOME_AT_PLANS, { scripts: false });
+      assert.equal(await tab.evaluate("scrollY"), 0, "Der Browser springt trotzdem selbst zum Ziel, der Test misst nichts");
+    }, { answer });
+    await onPhone(async (tab) => {
+      await openPage(tab, HOME_AT_PLANS);
+      await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
+    }, { answer });
   });
 
   inputTests(onPhone);
@@ -140,7 +154,7 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
   test("Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen", () =>
     onPhone(async (tab) => {
       await openPage(tab, HOME_AT_PLANS);
-      await assertHeldOnPlans(tab);
+      await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
       await tab.swipe(SMALL_DISTANCE_PX);
       const position = await jumpIntoStory(tab);
       await tab.reload();
@@ -153,7 +167,7 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
   test("Ohne oder mit unbekannter Sprungmarke bleibt die Seite oben, niemand wird zurückgeholt, kein Skript bricht ab", async () => {
     await onPhone(async (tab) => {
       await openPage(tab, HOME_AT_PLANS);
-      await assertHeldOnPlans(tab);
+      await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
       assert.deepEqual(tab.scriptErrors, [], "Mit #preise bricht ein Skript ab");
     });
     for (const anchor of ["", "#", "#gibt-es-nicht", "#1.2", "#%"]) {
