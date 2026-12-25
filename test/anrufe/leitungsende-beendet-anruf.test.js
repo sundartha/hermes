@@ -328,6 +328,46 @@ test("9011 H2 K6: hat ein laufender eingehender TeXML-Anruf einen Vermerk zum Au
   assert.equal(referenz.minuten, Math.ceil((referenz.ende - referenz.abgehoben) / MS_JE_MINUTE), "Vergleich: so bucht auch /voice/status");
 });
 
+const NACH_FEHLER_SPAETESTENS_MS = 8 * ERNEUT_MS + 5_000;
+const ZAEHLER_SQL = "CREATE SEQUENCE ende_scheitert_einmal_zaehler";
+const SCHEITERT_SQL = `CREATE FUNCTION ende_scheitert_einmal() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+  IF nextval('ende_scheitert_einmal_zaehler') = 1 THEN RAISE EXCEPTION 'Ende scheitert einmal'; END IF;
+  RETURN NEW; END $$`;
+const FEHLSCHLAEGE_SQL = "SELECT CASE WHEN is_called THEN last_value ELSE 0 END::int AS anzahl FROM ende_scheitert_einmal_zaehler";
+
+async function fehlgeschlageneEnden() {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(FEHLSCHLAEGE_SQL);
+  return zeile.anzahl;
+}
+
+async function endeScheitertEinmal(callId) {
+  await umgebung.srv.sql(ZAEHLER_SQL);
+  await umgebung.srv.sql(SCHEITERT_SQL);
+  await umgebung.srv.sql(`CREATE TRIGGER ende_scheitert_einmal BEFORE UPDATE OF status ON call FOR EACH ROW
+    WHEN (OLD.status = 'active' AND NEW.status <> 'active' AND NEW.id = '${callId}') EXECUTE FUNCTION ende_scheitert_einmal()`);
+}
+
+test("9011 H2 K1b: scheitert das Schreiben des Endes nach der Bestaetigung 90018 einmal, versucht Hermes es erneut und der Anruf endet failed/el_frist mit dem ersten Auflegewunsch als Ende, statt auf active zu bleiben", GRENZE, async (t) => {
+  const callId = await anrufStarten();
+  telnyx.antworten.set(calleeVon(callId), zuerstAngenommenDann(SCHON_BEENDET));
+  telnyx.antworten.set(elVon(callId), () => ANGENOMMEN);
+  await endeScheitertEinmal(callId);
+  assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
+  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).abgehoben !== null, [umgebung.attrappe.ereignisse]);
+  assert.equal((await sende(callId, "call.playback.ended")).status, HTTP_OK);
+  const leitungen = [calleeVon(callId), elVon(callId)];
+  await umgebung.srv.warteBis(t, () => leitungen.every((leitung) => befehleFuer(telnyx.auflegen, leitung).length >= 1), [umgebung.attrappe.ereignisse]);
+  const ersterWunsch = await datenbankJetzt();
+  const bestaetigt = await zweiterBefehlUm([calleeVon(callId)]);
+  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await fehlgeschlageneEnden()) >= 1);
+  assert.ok((await fehlgeschlageneEnden()) >= 1, "Vorbedingung: Hermes hat nach der Bestaetigung versucht, das Ende zu schreiben, und ist einmal gescheitert");
+
+  const ende = await nichtMehrAktiv(callId, NACH_FEHLER_SPAETESTENS_MS);
+  endetWieBeiAufgelegt(ende, { ersterWunsch, bestaetigt });
+});
+
 test("9011 H2 K3: startet Hermes zwischen dem angenommenen ersten und dem bestaetigten Auflegen neu, endet der Anruf genauso, mit dem ersten Wunsch vor dem Neustart als Ende", GRENZE, async (t) => {
   const zustand = { neugestartet: false };
   const szenario = await elFristOhneAufgelegtMeldung(t, () => (zustand.neugestartet ? SCHON_BEENDET : ANGENOMMEN));
