@@ -18,7 +18,7 @@ import {
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
 import { KUNDE, betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
-import { STRIPE_AUFTRAG, STRIPE_ZAHLUNGSAUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
+import { STRIPE_AUFRUF, STRIPE_AUFTRAG, STRIPE_ZAHLUNGSAUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { einrichtung } from "../helpers/stripe-zahlungsmittel.js";
 
 const BEGINNEN = "/api/self-service/billing/payment-method";
@@ -117,6 +117,16 @@ test("Übernehmen ohne Kennung: nach der Antwort 400 läuft nichts weiter, kein 
   });
   assert.equal(einrichtungenGelesen(stripe).length, 1, "nur der gültige Auftrag liest die Einrichtung bei Stripe");
   assert.deepEqual(log.zeilen, []);
+});
+
+test("Das Abo ist aktiv, Stripe kann die Liste der Rechnungen gerade nicht liefern: die neue Karte wird trotzdem übernommen", HAENGENDE_ANFRAGE_ABBRECHEN, async (t) => {
+  haltUhrAn(t);
+  const stoerung = { [STRIPE_AUFRUF.RECHNUNGEN]: kaputt };
+  await mitKunde({ stripe: stripeMitAbo(abo(), { stoerung }) }, async (h) => {
+    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    delete stoerung[STRIPE_AUFRUF.RECHNUNGEN];
+    await zeigtKarte(h, NEUE_KARTE);
+  });
 });
 
 test("Übernehmen genau in der Sekunde, in der die einzige Phase des Zeitplans am Abo beginnt: die neue Karte gilt, der Zeitplan bleibt unberührt", HAENGENDE_ANFRAGE_ABBRECHEN, async (t) => {
