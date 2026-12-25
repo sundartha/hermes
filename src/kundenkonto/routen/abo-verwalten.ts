@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   aboAuftragAusfuehren,
   aboStandFuer,
+  einrichtungBeginnen,
+  EINRICHTUNG_NICHT_GEFUNDEN,
   proVorschauFuer,
   ZAHLUNG_GESCHEITERT,
   type AbgleichAbhaengigkeiten,
@@ -10,10 +12,16 @@ import {
   type AboSchreiber,
 } from "../../billing/eingang.ts";
 import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import { HTTP_CONFLICT, HTTP_PAYMENT_REQUIRED, antworteFehler } from "../../utils/http.ts";
+import {
+  HTTP_CONFLICT,
+  HTTP_NOT_FOUND,
+  HTTP_PAYMENT_REQUIRED,
+  antworteFehler,
+} from "../../utils/http.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 
 export const ABO_STAND_PATH = "/api/self-service/billing/subscription";
+const ZAHLUNGSMITTEL_PATH = "/api/self-service/billing/payment-method";
 
 interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
@@ -26,6 +34,13 @@ interface Abhaengigkeiten {
 const OHNE_EINGABE = ["cancel", "resume", "downgrade"] as const;
 const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
 
+const ZAHLUNGSMITTEL_AUFTRAG = z.object({ setupIntentId: z.string().regex(/^seti_\w+$/) });
+
+const STATUS_JE_FEHLER: Readonly<Record<string, number>> = {
+  [ZAHLUNG_GESCHEITERT]: HTTP_PAYMENT_REQUIRED,
+  [EINRICHTUNG_NICHT_GEFUNDEN]: HTTP_NOT_FOUND,
+};
+
 const ANGEMELDET = z.object({ tenant: z.object({ tenantId: z.string() }) });
 
 async function stripeKunde({ konto }: Abhaengigkeiten, req: Request) {
@@ -34,10 +49,11 @@ async function stripeKunde({ konto }: Abhaengigkeiten, req: Request) {
   return { tenant, customerId };
 }
 
-function antworte(res: Response, ergebnis: Awaited<ReturnType<typeof aboStandFuer | typeof proVorschauFuer | typeof aboAuftragAusfuehren>>): void {
+type Antwortbar = Awaited<ReturnType<typeof aboStandFuer | typeof proVorschauFuer | typeof einrichtungBeginnen | typeof aboAuftragAusfuehren>>;
+
+function antworte(res: Response, ergebnis: Antwortbar): void {
   if (!ergebnis.ok) {
-    const status = ergebnis.fehler === ZAHLUNG_GESCHEITERT ? HTTP_PAYMENT_REQUIRED : HTTP_CONFLICT;
-    antworteFehler(res, status, ergebnis.fehler);
+    antworteFehler(res, STATUS_JE_FEHLER[ergebnis.fehler] ?? HTTP_CONFLICT, ergebnis.fehler);
     return;
   }
   res.json(ergebnis.wert);
@@ -53,6 +69,12 @@ async function zeigeProVorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, 
   const { billing, config } = abhaengigkeiten;
   const { customerId } = await stripeKunde(abhaengigkeiten, req);
   antworte(res, await proVorschauFuer({ billing, config, customerId }));
+}
+
+async function beginneZahlungsmittel(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
+  const { billing, config } = abhaengigkeiten;
+  const { customerId } = await stripeKunde(abhaengigkeiten, req);
+  antworte(res, await einrichtungBeginnen({ billing, config, customerId }));
 }
 
 async function beauftrage(abhaengigkeiten: Abhaengigkeiten, auftrag: AboAuftrag, { req, res }: { req: Request; res: Response }) {
@@ -89,6 +111,25 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
     asyncBilling(async (req, res) => {
       const eingabe = pruefeKoerper(res, { schema: PRO_AUFTRAG }, req.body);
       if (eingabe) await beauftrage(abhaengigkeiten, { art: "upgrade", ...eingabe }, { req, res });
+    }, billingUnavailable),
+  );
+
+  router.post(
+    ZAHLUNGSMITTEL_PATH,
+    abhaengigkeiten.webAuthPendingMw,
+    asyncBilling(
+      (req, res) => beginneZahlungsmittel(abhaengigkeiten, req, res),
+      billingUnavailable,
+    ),
+  );
+
+  router.post(
+    `${ZAHLUNGSMITTEL_PATH}/confirm`,
+    abhaengigkeiten.webAuthPendingMw,
+    asyncBilling(async (req, res) => {
+      const eingabe = pruefeKoerper(res, { schema: ZAHLUNGSMITTEL_AUFTRAG }, req.body);
+      if (eingabe)
+        await beauftrage(abhaengigkeiten, { art: "payment_method", ...eingabe }, { req, res });
     }, billingUnavailable),
   );
 
