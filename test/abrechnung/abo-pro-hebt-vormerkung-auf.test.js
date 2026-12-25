@@ -87,6 +87,20 @@ function pruefeNurTarifwechselMail({ mails }) {
   assert.match(text, /Hermes Starter[^]*Hermes Pro/, "die Mail nennt den bisherigen und den neuen Tarif");
 }
 
+function pruefeEineRuecknahme({ mails }) {
+  assert.deepEqual(
+    mails.map(({ an, betreff }) => ({ an, betreff })),
+    [{ an: [KUNDE.mail], betreff: "Your cancellation has been withdrawn" }],
+    "der Kunde bekommt genau eine Mail, die die Rücknahme seiner Kündigung bestätigt",
+  );
+  for (const zeile of ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 1 Jan 2030"]) {
+    assert.ok(mails[0].text.includes(zeile), `die Rücknahme-Mail nennt „${zeile}“, Text: ${mails[0].text}`);
+  }
+}
+
+const pruefeMailsNachAufheben = (h, kuendigungAufgehoben) => (kuendigungAufgehoben ? pruefeEineRuecknahme(h) : assert.deepEqual(h.mails, []));
+const mailNachAufheben = (kuendigungAufgehoben) => (kuendigungAufgehoben ? "eine Mail bestätigt die Rücknahme der Kündigung" : "keine Mail");
+
 async function stripeMeldetAbo(h, stripe) {
   const ereignis = { id: "evt_abo_geaendert", type: "customer.subscription.updated", created: JETZT, data: { object: stripe.objekt(KUNDE.abo) } };
   assert.equal((await h.melde(ereignis)).status, 200, "Hermes nimmt die Stripe-Meldung an");
@@ -110,7 +124,7 @@ const PRO_MIT_VORMERKUNG = [
 ];
 
 for (const { fall, stripe: aufbau, endetAm } of PRO_MIT_VORMERKUNG) {
-  test(`Pro mit ${fall}, Auftrag Pro: Pro läuft ohne Vormerkung weiter, keine Abbuchung und keine Mail`, async (t) => {
+  test(`Pro mit ${fall}, Auftrag Pro: Pro läuft ohne Vormerkung weiter, keine Abbuchung, ${mailNachAufheben(endetAm !== undefined)}`, async (t) => {
     haltUhrAn(t);
     const stripe = aufbau();
     await mitKunde({ stripe, kopie: kopie("business", endetAm) }, async (h) => {
@@ -118,7 +132,7 @@ for (const { fall, stripe: aufbau, endetAm } of PRO_MIT_VORMERKUNG) {
       assert.equal(vorschau.body.amountCents, 0, "dem Kunden wurden 0 Cent angezeigt");
       assert.deepEqual(await beauftrage(h, vorschau.body.prorationDate), ERLEDIGT);
       await proLaeuftWeiter(h);
-      assert.deepEqual(h.mails, []);
+      pruefeMailsNachAufheben(h, endetAm !== undefined);
     });
     assert.deepEqual(stripe.wechselrechnungen(), []);
     assert.deepEqual(stripe.verrechnungen, [], "das Aufheben verrechnet keine Teilbeträge");
@@ -142,16 +156,18 @@ const VORMERKUNG_BLEIBT = [
 ];
 
 for (const { fall, aufruf, aufbau, vorher } of VORMERKUNG_BLEIBT) {
-  test(`Pro, ${fall}: 502, der Stand zeigt die Vormerkung weiter, ein neuer Klick hebt sie auf`, async (t) => {
+  const kuendigungAufgehoben = vorher.endetAm !== undefined;
+  test(`Pro, ${fall}: 502, der Stand zeigt die Vormerkung weiter, ein neuer Klick hebt sie auf, ${mailNachAufheben(kuendigungAufgehoben)}`, async (t) => {
     haltUhrAn(t);
     const stoerung = { [aufruf]: meldetFehler };
     await mitKunde({ stripe: aufbau({ stoerung }), kopie: kopie("business", vorher.endetAm) }, async (h) => {
       assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
       await pruefeAbo(h, vorher);
+      assert.deepEqual(h.mails, [], "solange die Vormerkung steht, kommt keine Mail");
       delete stoerung[aufruf];
       assert.deepEqual(await beauftrage(h), ERLEDIGT);
       await proLaeuftWeiter(h);
-      assert.deepEqual(h.mails, []);
+      pruefeMailsNachAufheben(h, kuendigungAufgehoben);
     });
   });
 }
@@ -238,6 +254,29 @@ test("Starter mit Kündigung, Wechsel zu Pro, die Stripe-Meldung zum Endstand ko
     pruefeNurTarifwechselMail(h);
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+});
+
+test("Pro mit Kündigung, Auftrag Pro, die Stripe-Meldung zum Endstand kommt an, bevor der Auftrag fertig ist: genau eine Rücknahme-Mail, keine Abbuchung", async (t) => {
+  haltUhrAn(t);
+  let kunde = null;
+  let gemeldet = false;
+  const stoerung = {
+    [STRIPE_AUFTRAG.ABO_AENDERN]: async (_adresse, _optionen, antworten) => {
+      const antwort = await antworten();
+      await stripeMeldetAbo(kunde, stripe);
+      gemeldet = true;
+      return antwort;
+    },
+  };
+  const stripe = stripeMitAbo({ preis: PRO, ...ZUM_MONATSENDE }, { stoerung });
+  await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
+    kunde = h;
+    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.ok(gemeldet, "Testaufbau: die Stripe-Meldung kam, während der Auftrag lief");
+    await proLaeuftWeiter(h);
+    pruefeEineRuecknahme(h);
+  });
+  assert.deepEqual(stripe.wechselrechnungen(), []);
 });
 
 test("Starter mit Kündigung im ersten Monat nach einem Wechsel von Pro, der alte Zeitplan hängt noch am Abo: Pro läuft ohne Kündigung weiter", async (t) => {
