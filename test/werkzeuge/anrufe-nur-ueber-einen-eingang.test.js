@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -11,6 +10,7 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { echteKarte, fachlogikMuster, testZugangsMuster } from "../helpers/bausteinkarte.js";
 import { wortNurInOhneDatei } from "../helpers/wort-nur-in-ohne-datei.js";
 
@@ -20,8 +20,8 @@ const EINGANG = "src/anrufe/eingang.ts";
 const EINGANG_FUER_TESTS = "^src/anrufe/eingang\\.ts$";
 const MCP_NUTZER = "src/mcp/status.ts";
 const INNERE_DATEI = "src/anrufe/texte-erzeugen.ts";
-const KIND_FRIST_MS = 120_000;
-const GROSSE_AUSGABE = 268_435_456;
+const ZEITGRENZE = { timeout: 120_000 };
+const DEPCRUISE = join(WURZEL, "node_modules/.bin/depcruise");
 
 const NUTZER_DES_EINGANGS = [
   "src/mcp/anruf-ergebnis.ts",
@@ -212,19 +212,14 @@ function befunde(importe) {
 const keinEingangZeilen = (zeilen) =>
   zeilen.filter((zeile) => zeile.includes(`ist kein Eingang von ${ANRUFE}`));
 
-function importZiele(dateien = NUTZER_DES_EINGANGS) {
-  const ausgabe = execFileSync(
-    join(WURZEL, "node_modules/.bin/depcruise"),
-    [
-      ...dateien,
-      "--config",
-      ".dependency-cruiser.cjs",
-      "--output-type",
-      "json",
-    ],
-    { cwd: WURZEL, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
-  );
-  const { modules } = JSON.parse(ausgabe);
+async function importGraph(...argumente) {
+  const lauf = await skriptLauf("depcruise", [DEPCRUISE, ...argumente, "--config", ".dependency-cruiser.cjs", "--output-type", "json"], { cwd: WURZEL });
+  assert.equal(lauf.status, 0, `depcruise lief nicht durch:\n${lauf.stderr}`);
+  return JSON.parse(lauf.stdout).modules;
+}
+
+async function importZiele(dateien = NUTZER_DES_EINGANGS) {
+  const modules = await importGraph(...dateien);
   return modules
     .filter(({ source }) => dateien.some((pfad) => (pfad.endsWith("/") ? source.startsWith(pfad) : source === pfad)))
     .flatMap(({ source, dependencies }) =>
@@ -264,8 +259,8 @@ test("Anrufe-Eingang: importiert src/mcp/status.ts src/anrufe/eingang.ts, ist da
   assert.deepEqual(zeilen, [], `${MCP_NUTZER} → ${EINGANG} ist erlaubt`);
 });
 
-test("Anrufe-Eingang: die vier MCP-Dateien und der Posteingang importieren aus anrufe nur über src/anrufe/eingang.ts, call-result und failure-reason kommen aus src/begriffe/", () => {
-  const vorbei = importZiele()
+test("Anrufe-Eingang: die vier MCP-Dateien und der Posteingang importieren aus anrufe nur über src/anrufe/eingang.ts, call-result und failure-reason kommen aus src/begriffe/", ZEITGRENZE, async () => {
+  const vorbei = (await importZiele())
     .filter(
       ({ nach }) => nach !== EINGANG && bausteinVon(nach) === ANRUFE,
     )
@@ -291,18 +286,18 @@ test("Anrufe-Eingang: kein Muster in testEingaenge öffnet ein Innenteil, das Te
   assert.deepEqual(offen, [], `testEingaenge in tools/bausteine.json öffnet noch: ${offen.join(", ")}`);
 });
 
-test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf, Fristen, Beenden, Ergebnis und Meldungen direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
+test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf, Fristen, Beenden, Ergebnis und Meldungen direkt, die Namen kommen aus src/anrufe/eingang.ts", ZEITGRENZE, async () => {
   const fehlen = INNENTEILE_NUR_UEBER_DEN_EINGANG.filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Pfade gibt es nicht mehr, dann prüft dieser Test nichts; neuen Pfad eintragen: ${fehlen.join(", ")}`);
-  const vorbei = importZiele(["test/"])
+  const vorbei = (await importZiele(["test/"]))
     .filter(({ nach }) => INNENTEILE_NUR_UEBER_DEN_EINGANG.includes(nach))
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(vorbei, [], `Tests holen diese Namen aus ${EINGANG}; daran vorbei: ${vorbei.join(", ")}`);
 });
 
-test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe nur Test-Zugänge und Fachlogik aus tools/bausteine.json", () => {
+test("Anrufe-Eingang: Tests erreichen vom Bereich Anrufe nur Test-Zugänge und Fachlogik aus tools/bausteine.json", ZEITGRENZE, async () => {
   const erlaubt = [...testZugangsMuster(roh), ...fachlogikMuster(roh, ANRUFE)];
-  const kanten = importZiele(["test/"]).filter(({ nach }) => bausteinVon(nach) === ANRUFE);
+  const kanten = (await importZiele(["test/"])).filter(({ nach }) => bausteinVon(nach) === ANRUFE);
   assert.ok(kanten.some(({ nach }) => nach === EINGANG), `kein Test importiert ${EINGANG}, dann prüft dieser Test nichts`);
   const vorbei = kanten
     .filter(({ nach }) => !erlaubt.some((muster) => muster.test(nach)))
@@ -319,8 +314,8 @@ test("Anrufe-Eingang: die Altlast bekommt kein neues Paar, und speicher → anru
   assert.deepEqual(noch, [], `diese Altlast-Paare sind gestrichen, stehen aber noch in altlast: ${noch.join(", ")}`);
 });
 
-test("Anrufe-Eingang: die Preisdrift-Wache, der Web-Login und der Stripe-Webhook importieren nichts aus dem Baustein anrufe, auch keinen Typ", () => {
-  const kanten = importZiele(OHNE_IMPORT_AUS_ANRUFE)
+test("Anrufe-Eingang: die Preisdrift-Wache, der Web-Login und der Stripe-Webhook importieren nichts aus dem Baustein anrufe, auch keinen Typ", ZEITGRENZE, async () => {
+  const kanten = (await importZiele(OHNE_IMPORT_AUS_ANRUFE))
     .filter(({ nach }) => bausteinVon(nach) === ANRUFE)
     .map(({ von, nach, nurTyp }) => `${von} → ${nach}${nurTyp ? " (nur Typ)" : ""}`);
   assert.deepEqual(
@@ -330,15 +325,15 @@ test("Anrufe-Eingang: die Preisdrift-Wache, der Web-Login und der Stripe-Webhook
   );
 });
 
-test("Anrufe-Eingang: der ausgehende ElevenLabs-Weg bekommt den Anrufabschluss übergeben und importiert ihn weder direkt noch über den Eingang", () => {
-  const kanten = importZiele([ANBIETER_AUSGEHEND])
+test("Anrufe-Eingang: der ausgehende ElevenLabs-Weg bekommt den Anrufabschluss übergeben und importiert ihn weder direkt noch über den Eingang", ZEITGRENZE, async () => {
+  const kanten = (await importZiele([ANBIETER_AUSGEHEND]))
     .filter(({ nach }) => nach === ANRUFABSCHLUSS || nach === EINGANG)
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(kanten, [], `beendeAnruf und ergebnisSchreiben kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`);
 });
 
-test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, ohne Ausnahme", () => {
-  const vorbei = importZiele(["src/", "scripts/"])
+test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/eingang.ts in den Bereich, ohne Ausnahme", ZEITGRENZE, async () => {
+  const vorbei = (await importZiele(["src/", "scripts/"]))
     .filter(({ von, nach }) => bausteinVon(nach) === ANRUFE && nach !== EINGANG && !DARF_HINEIN.has(bausteinVon(von)))
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(
@@ -348,8 +343,8 @@ test("Anrufe-Eingang: unter src/ und scripts/ führt von außen nur src/anrufe/e
   );
 });
 
-test("Anrufe-Eingang: keine Datei des Bausteins elevenlabs importiert etwas aus anrufe, auch keinen Typ", () => {
-  const kanten = importZiele(["src/"])
+test("Anrufe-Eingang: keine Datei des Bausteins elevenlabs importiert etwas aus anrufe, auch keinen Typ", ZEITGRENZE, async () => {
+  const kanten = (await importZiele(["src/"]))
     .filter(({ von, nach }) => bausteinVon(von) === ELEVENLABS && bausteinVon(nach) === ANRUFE)
     .map(({ von, nach, nurTyp }) => `${von} → ${nach}${nurTyp ? " (nur Typ)" : ""}`);
   assert.deepEqual(kanten, [], `elevenlabs bekommt, was es aus anrufe braucht, beim Aufbau übergeben; gefunden: ${kanten.join(", ")}`);
@@ -433,9 +428,9 @@ test("Anrufe-Eingang: erzeugeAbrechnungsverfolgung aus dem Eingang baut je Aufru
   assert.equal(stand.abgerechnet, true, "das Warten der Verfolgung kehrt erst nach ihrer laufenden Abrechnung zurück");
 });
 
-test("Anrufe-Eingang: die MCP-Werkzeuge bekommen die Texterzeugung übergeben und laden den Eingang dafür höchstens als Typ", () => {
+test("Anrufe-Eingang: die MCP-Werkzeuge bekommen die Texterzeugung übergeben und laden den Eingang dafür höchstens als Typ", ZEITGRENZE, async () => {
   const mcpDateien = quellenVon(MCP);
-  const mitWert = importZiele(mcpDateien)
+  const mitWert = (await importZiele(mcpDateien))
     .filter(({ von, nach, nurTyp }) => bausteinVon(von) === MCP && nach === EINGANG && !nurTyp)
     .map(({ von }) => von)
     .filter((von) => !MCP_DATEIEN_MIT_WERTEN_AUS_ANRUFE.includes(von));
@@ -444,7 +439,7 @@ test("Anrufe-Eingang: die MCP-Werkzeuge bekommen die Texterzeugung übergeben un
     [],
     `außer ${MCP_DATEIEN_MIT_WERTEN_AUS_ANRUFE.join(" und ")} lädt keine Datei von mcp ${EINGANG} als Wert, so erzeugt keine ein eigenes Objekt der Texterzeugung; gefunden: ${mitWert.join(", ")}`,
   );
-  const ohneUebergabe = importZiele(NUTZER_DER_TEXTERZEUGUNG_IN_MCP)
+  const ohneUebergabe = (await importZiele(NUTZER_DER_TEXTERZEUGUNG_IN_MCP))
     .filter(({ nach, nurTyp }) => nach === EINGANG && !nurTyp)
     .map(({ von }) => von);
   assert.deepEqual(ohneUebergabe, [], `${NUTZER_DER_TEXTERZEUGUNG_IN_MCP.join(", ")} laden ${EINGANG} höchstens als Typ`);
@@ -689,38 +684,37 @@ test("Anrufe-Eingang: kein Muster in fachlogik von anrufe nennt eine der verscho
   assert.deepEqual(noch, [], `diese verschobenen Dateien trifft noch ein fachlogik-Muster von anrufe: ${noch.join(", ")}`);
 });
 
-test("Anrufe-Eingang: Speicher, Konfiguration, Texte und route-policy importieren nichts mehr aus dem Baustein anrufe, auch nicht als Typ", () => {
-  const kanten = importZiele(OHNE_KANTE_IN_ANRUFE)
+test("Anrufe-Eingang: Speicher, Konfiguration, Texte und route-policy importieren nichts mehr aus dem Baustein anrufe, auch nicht als Typ", ZEITGRENZE, async () => {
+  const kanten = (await importZiele(OHNE_KANTE_IN_ANRUFE))
     .filter(({ nach }) => bausteinVon(nach) === ANRUFE)
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(kanten, [], `erwartet keine Kante in den Baustein anrufe, gefunden: ${kanten.join(", ")}`);
 });
 
-let ladeGraph;
-
-function graphBeimLaden() {
-  if (ladeGraph !== undefined) return ladeGraph;
-  const ausgabe = execFileSync(
-    join(WURZEL, "node_modules/.bin/depcruise"),
-    ["src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"],
-    { cwd: WURZEL, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
-  );
-  ladeGraph = new Map(
-    JSON.parse(ausgabe).modules.map(({ source, dependencies }) => [
+async function leseLadeGraph() {
+  const modules = await importGraph("src");
+  return new Map(
+    modules.map(({ source, dependencies }) => [
       source,
       dependencies
         .filter(({ dependencyTypes }) => !dependencyTypes.some((art) => NICHT_BEIM_LADEN.has(art)))
         .map(({ resolved }) => resolved),
     ]),
   );
+}
+
+let ladeGraph;
+
+function graphBeimLaden() {
+  ladeGraph ??= leseLadeGraph();
   return ladeGraph;
 }
 
-function laedtBeimLaden(start, ziel) {
+function laedtBeimLaden(graph, start, ziel) {
   const gesehen = new Set([start]);
   const offen = [start];
   while (offen.length > 0) {
-    for (const nach of graphBeimLaden().get(offen.shift()) ?? []) {
+    for (const nach of graph.get(offen.shift()) ?? []) {
       if (nach === ziel) return true;
       if (gesehen.has(nach)) continue;
       gesehen.add(nach);
@@ -731,9 +725,10 @@ function laedtBeimLaden(start, ziel) {
 }
 
 for (const datei of LADEN_OHNE_EINGANG) {
-  test(`Anrufe-Eingang: das Laden von ${datei} lädt src/anrufe/eingang.ts nicht`, () => {
-    assert.ok(graphBeimLaden().has(datei), `${datei} liegt im Baum`);
-    assert.equal(laedtBeimLaden(datei, EINGANG), false, `das Laden von ${datei} lädt ${EINGANG} nicht`);
+  test(`Anrufe-Eingang: das Laden von ${datei} lädt src/anrufe/eingang.ts nicht`, ZEITGRENZE, async () => {
+    const graph = await graphBeimLaden();
+    assert.ok(graph.has(datei), `${datei} liegt im Baum`);
+    assert.equal(laedtBeimLaden(graph, datei, EINGANG), false, `das Laden von ${datei} lädt ${EINGANG} nicht`);
   });
 }
 
@@ -876,9 +871,9 @@ test("Anrufe-Eingang: das Zugbudget liegt als reines Wissen bei den Begriffen, u
   assert.equal(bausteinVon(ZUGBUDGET), "begriffe");
 });
 
-test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und leitet nicht mehr nach src/telephony/ weiter", () => {
+test("Anrufe-Eingang: src/anrufe/vorfall-koerper.ts ist die Datei selbst und leitet nicht mehr nach src/telephony/ weiter", ZEITGRENZE, async () => {
   assert.ok(vorhanden(VORFALL_KOERPER), `${VORFALL_KOERPER} fehlt`);
-  const weiter = importZiele([VORFALL_KOERPER])
+  const weiter = (await importZiele([VORFALL_KOERPER]))
     .filter(({ nach }) => nach.startsWith("src/telephony/") || nach.startsWith("src/elevenlabs/"))
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(weiter, [], `${VORFALL_KOERPER} baut den Vorfall selbst; gefunden: ${weiter.join(", ")}`);
@@ -921,7 +916,7 @@ test("Anrufe-Eingang: Date.now() oder eine modulweite Map in src/anrufe/fristen-
   );
 });
 
-function pflichtBefunde(serverQuelltext) {
+async function pflichtBefunde(serverQuelltext) {
   const ordner = mkdtempSync(join(tmpdir(), "anrufe-pflicht-"));
   try {
     for (const [pfad, inhalt] of [
@@ -932,10 +927,10 @@ function pflichtBefunde(serverQuelltext) {
       mkdirSync(dirname(join(ordner, pfad)), { recursive: true });
       writeFileSync(join(ordner, pfad), inhalt);
     }
-    const lauf = spawnSync(
-      join(WURZEL, "node_modules/.bin/depcruise"),
-      ["src", "--config", join(WURZEL, ".dependency-cruiser.cjs"), "--output-type", "json"],
-      { cwd: ordner, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
+    const lauf = await skriptLauf(
+      "depcruise",
+      [DEPCRUISE, "src", "--config", join(WURZEL, ".dependency-cruiser.cjs"), "--output-type", "json"],
+      { cwd: ordner },
     );
     const { violations } = JSON.parse(lauf.stdout).summary;
     return violations.map(({ rule }) => rule.name).filter((name) => name.startsWith("server-baut-"));
@@ -944,12 +939,12 @@ function pflichtBefunde(serverQuelltext) {
   }
 }
 
-test("Anrufe-Eingang: importiert src/server.js den Ausfallwächter src/anrufe/outage-report.ts, ist die Pflichtregel erfüllt", () => {
-  const befund = pflichtBefunde('import "./anrufe/outage-report.ts";\nimport "./billing/price-drift-watch.ts";\n');
+test("Anrufe-Eingang: importiert src/server.js den Ausfallwächter src/anrufe/outage-report.ts, ist die Pflichtregel erfüllt", ZEITGRENZE, async () => {
+  const befund = await pflichtBefunde('import "./anrufe/outage-report.ts";\nimport "./billing/price-drift-watch.ts";\n');
   assert.deepEqual(befund, [], `die Pflichtregel zeigt auf ${AUSFALL_WAECHTER}, nicht ins Leere`);
 });
 
-test("Anrufe-Eingang: fehlt in src/server.js der Import des Ausfallwächters, ist die Architekturprüfung rot", () => {
-  const befund = pflichtBefunde('import "./billing/price-drift-watch.ts";\n');
+test("Anrufe-Eingang: fehlt in src/server.js der Import des Ausfallwächters, ist die Architekturprüfung rot", ZEITGRENZE, async () => {
+  const befund = await pflichtBefunde('import "./billing/price-drift-watch.ts";\n');
   assert.deepEqual(befund, [PFLICHT_AUSFALL], `ohne den Import von ${AUSFALL_WAECHTER} fehlt der Wächter im laufenden Dienst`);
 });
