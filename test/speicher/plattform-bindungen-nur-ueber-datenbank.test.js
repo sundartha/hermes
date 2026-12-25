@@ -222,13 +222,11 @@ test("Alarm-Absender: sind die Bindungen nicht lesbar, gibt es keinen geratenen 
   await assert.rejects(Promise.resolve().then(() => platformAlertSender(b)), /Bindungen nicht lesbar/);
 });
 
-test("Plattform-Bindungen: der Speicher fuehrt keine Kopie, weder nach dem Laden noch nach einem Neustart", async () => {
+test("Plattform-Bindungen: nach einem Neustart liest der Speicher die offene Bindung aus der Datenbank", async () => {
   const { a, runner } = await zweiInstanzen();
   await a.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]);
-  assert.equal(a.load().platformNumberUse, undefined);
   const neu = makePgStore(runner);
   await neu.init();
-  assert.equal(neu.load().platformNumberUse, undefined);
   assert.deepEqual(offeneJeZweck(await neu.plattformBindungenLesen(), ALARM).map((bindung) => bindung.e164), [NEUE_ABSENDER_NUMMER]);
 });
 

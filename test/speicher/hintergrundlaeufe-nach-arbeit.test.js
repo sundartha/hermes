@@ -743,11 +743,7 @@ const AUFBEWAHREN_TAGE = 30;
 const BELEGE_TAGE = 7;
 const BELEG_KARTE = { outcome: "ok", evidence: [{ quote: "Zitat" }] };
 const zeitVergeht = (ms) => steuereTestUhr({ art: "vorstellen", ms });
-const aufbewahren = async (welt, tage = [AUFBEWAHREN_TAGE, BELEGE_TAGE]) => {
-  const lauf = await imDienst(welt, () => speicher.pruneOldData(...tage));
-  await speicher.drainFlushes();
-  return lauf;
-};
+const aufbewahren = (welt, tage = [AUFBEWAHREN_TAGE, BELEGE_TAGE]) => imDienst(welt, () => speicher.pruneOldData(...tage));
 const geloescht = (ergebnis) => ({ ...ergebnis });
 const nichtsGeloescht = { calls: 0, actionItems: 0, notifications: 0, resultEvidence: 0 };
 

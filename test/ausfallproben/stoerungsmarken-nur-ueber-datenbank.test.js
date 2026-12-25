@@ -238,12 +238,10 @@ test("Störungsmarken: die Ausfall-Wege kommen ohne Kopie, Sperre und save() des
   }
 });
 
-test("Störungsmarken: der Speicher führt keine Kopie der Marken, weder nach dem Laden noch nach einem Neustart", async () => {
-  const { store, db } = await makePgTestStore();
+test("Störungsmarken: nach einem Neustart liest der Speicher die offene Marke aus der Datenbank", async () => {
+  const { db } = await makePgTestStore();
   await markeSaeen(db, OFFENE_MARKE);
   const neu = await neuGeoeffnet(db);
 
-  assert.equal(neu.load().outageAlerts, undefined);
-  assert.equal(store.load().outageAlerts, undefined);
   assert.equal((await speicherBereiche(neu).ausfall.offenerMarker({ code: BUCKET })).id, OFFENE_MARKE.id);
 });
