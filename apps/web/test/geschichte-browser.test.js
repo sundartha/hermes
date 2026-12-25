@@ -220,8 +220,9 @@ function boteMessen(buehnen, optionen, mess) {
   const ohne = namen.filter((name) => !teil(name));
   if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
   const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height });
-  const fliegender = mess.flyingWing();
-  const { gezeigt, box } = fliegender ? { gezeigt: true, box: fliegender } : mess.eigenerFluegel(teil("fluegel"), optionen.mindestDeckkraft);
+  const eigener = mess.eigenerFluegel(teil("fluegel"), optionen.mindestDeckkraft);
+  const fliegender = eigener.gezeigt ? null : mess.flyingWing();
+  const { gezeigt, box } = fliegender ? { gezeigt: true, box: fliegender } : eigener;
   const imFenster = [box.width > 1, box.height > 1, box.right > 0, box.bottom > 0, box.left < innerWidth, box.top < innerHeight].every(Boolean);
   return {
     fluegel: { sichtbar: imFenster && gezeigt, ...kasten(box) },
@@ -420,7 +421,7 @@ function uhrOhneEingriff() {
   return { warteBilder, async beginne() {}, spieleAb() {}, gibZurueck() {} };
 }
 
-function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder, fluegelBilder, telefone, bilder: echteBilder }, { uhrOhneEingriff }) {
+function uhrDieJedesGleitenZuEndeSpielt({ fassung, bildMs, hoechstensBilder, fluegelBilder, telefone, bilder: echteBilder }, { uhrOhneEingriff }) {
   const { warteBilder } = uhrOhneEingriff();
   const echt = { requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame };
   const wartend = new Map();
@@ -435,6 +436,12 @@ function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder, fluegelBilde
   };
   const spieleBilder = (anzahl) => {
     for (let bilder = 0; bilder < anzahl; bilder += 1) spieleBild();
+  };
+  const nieZurRuhe = () => new Error(`Die Geschichte kommt nach dem Scrollen auch nach ${hoechstensBilder} Bildern nicht zur Ruhe`);
+  const spieleAbNebenDemFluegelAmHandy = () => {
+    const BILDER_DES_FLUEGELS = 1;
+    spieleBilder(hoechstensBilder);
+    if (wartend.size > BILDER_DES_FLUEGELS) throw nieZurRuhe();
   };
   window.requestAnimationFrame = (rueckruf) => {
     nummer += 1;
@@ -454,8 +461,9 @@ function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder, fluegelBilde
       if (immerWartend > 0 && !document.querySelector("canvas")) throw new Error("Die Seite fordert ohne Scrollen immer weiter Bilder an, obwohl kein Flügel fliegt");
     },
     spieleAb() {
+      if (fassung === "handy" && document.querySelector("canvas")) return spieleAbNebenDemFluegelAmHandy();
       for (let bilder = 0; wartend.size > immerWartend; bilder += 1) {
-        if (bilder === hoechstensBilder) throw new Error(`Die Geschichte kommt nach dem Scrollen auch nach ${hoechstensBilder} Bildern nicht zur Ruhe`);
+        if (bilder === hoechstensBilder) throw nieZurRuhe();
         spieleBild();
       }
       if (immerWartend > 0 && telefone) spieleBilder(fluegelBilder);

@@ -1,4 +1,4 @@
-export function flyingWing() {
+export function flyingWing({ inside = null } = {}) {
   const SHRINK = 6;
   const SOLID = 128;
   const RGBA = 4;
@@ -37,7 +37,8 @@ export function flyingWing() {
     return spots;
   };
   const shown = [...document.querySelectorAll("canvas")].filter((canvas) => canvas.width > 0 && canvas.height > 0 && canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-  const spots = shown.flatMap(paintedSpots);
+  const isInside = ({ left, top }) => !inside || (left >= inside.left && left <= inside.right && top >= inside.top && top <= inside.bottom);
+  const spots = shown.flatMap(paintedSpots).filter(isInside);
   if (spots.length === 0) return null;
   const edge = (side, pick) => spots.reduce((found, spot) => pick(found, spot[side]), spots[0][side]);
   const [left, top, right, bottom] = [edge("left", Math.min), edge("top", Math.min), edge("left", Math.max), edge("top", Math.max)];
