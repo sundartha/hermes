@@ -34,8 +34,7 @@ interface Endeangabe {
   fehlergrund?: string | null;
   grundVorAnspruch?: boolean;
   beiGewonnen?: () => void;
-  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
-  beiSchreibfehler?: (fehler: unknown) => void;
+  beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
 }
 
 interface Abschlussgrund {
@@ -115,23 +114,6 @@ interface Endeauftrag {
   store: Endespeicher;
 }
 
-function abgeschirmt(ende: EndeSchritt, beiFehler: ((fehler: unknown) => void) | undefined): EndeSchritt {
-  if (!beiFehler) return ende;
-  return async (): Promise<BeendetesErgebnis> => {
-    try {
-      return (await ende()) ?? undefined;
-    } catch (fehler) {
-      beiFehler(fehler);
-      return undefined;
-    }
-  };
-}
-
-function endeVon({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
-  const schritte = schritteAus({ call, ende, auflegen, store });
-  return { ende: abgeschirmt(schritte.ende, ende.beiSchreibfehler), auflegen: schritte.auflegen };
-}
-
 function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
   if (ende.nurEinmal === undefined || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
   const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler } = ende;
@@ -155,7 +137,7 @@ export async function beendeAnruf<Fertig, Speicher extends Endespeicher>(
   grund: Abschlussgrund,
   wege: Abschlusswege<Fertig, Speicher> | { store: Speicher },
 ): Promise<void> {
-  const { ende, auflegen } = endeVon({ call, ende: grund.ende, auflegen: grund.auflegen, store: wege.store });
+  const { ende, auflegen } = schritteAus({ call, ende: grund.ende, auflegen: grund.auflegen, store: wege.store });
   if (!("terminateAndBillCall" in wege)) {
     await ende();
     return;

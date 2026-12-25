@@ -352,7 +352,7 @@ test("3365-K20: scheitert das Speichern des Endes ohne Zustand -> Fehler im Log,
   await srv.sql(ENDE_SPERRE_SQL);
   await sende(callId, ereignisse[0]);
   await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,1", [attrappe.ereignisse]);
-  await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] ende fehlgeschlagen call=${callId}:`));
+  await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`));
 });
 
 test("3365-K20: Ereignis eines fremden Beins bei vorhandenem Zustand -> ignoriert", { timeout: ZEITGRENZE_MS }, async (t) => {

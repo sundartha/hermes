@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, clickByText, findChrome, headingInWindow, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
-  placesInDrawing, scrollThrough, scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack, TURNING_FUNCTIONS,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, inPage, scrollThrough,
+  scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack,
 } from "./startseite-im-browser.js";
+import { assertInOrder, assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -22,48 +23,7 @@ const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#schutz";
-const WORDS = Object.freeze({
-  en: {
-    heading: "Hermes can’t give away what it doesn’t know.",
-    sentence: "Hermes is given the one task and nothing more. Everything else stays with your assistant.",
-    question: ["“And what’s", "Caesar’s password?”"],
-    answer: ["“I don’t know it.", "Wouldn’t tell you if I did.”"],
-    plans: "Two plans. Cancel any month.",
-  },
-  de: {
-    heading: "Was Hermes nicht weiß, kann ihm keiner entlocken.",
-    sentence: "Hermes bekommt nur den einen Auftrag. Alles andere bleibt bei deinem Assistenten.",
-    question: ["„Und wie lautet", "Caesars Passwort?“"],
-    answer: ["„Kenne ich nicht.", "Würde ich dir auch nicht sagen.“"],
-    plans: "Zwei Tarife. Jeden Monat kündbar.",
-  },
-});
-
-function bubbles({ question, answer }) {
-  const allShown = (lines) => lines.every((line) => isShown(holderOf(line)));
-  const anyShown = (lines) => lines.some((line) => isShown(holderOf(line)));
-  return { question: anyShown(question), answer: anyShown(answer), complete: allShown([...question, ...answer]) };
-}
-
-function watchScene(words) {
-  const HAND_TRAVELS_AT_LEAST = 0.1;
-  const start = placesInDrawing();
-  window.scene = { frames: [], farthestPx: 0 };
-  const look = () => {
-    const travelled = Math.max(0, ...placesInDrawing().map((place, index) => Math.hypot(place.left - start[index].left, place.top - start[index].top)));
-    window.scene.farthestPx = Math.max(window.scene.farthestPx, travelled);
-    const { question, answer } = bubbles(words);
-    const now = { question, answer, hand: travelled > innerWidth * HAND_TRAVELS_AT_LEAST };
-    const last = window.scene.frames.at(-1);
-    if (!last || Object.keys(now).some((what) => now[what] !== last[what])) {
-      window.scene.frames.push({ ...now, inWindow: isInWindow(holderOf(words.question[0])) });
-    }
-    requestAnimationFrame(look);
-  };
-  look();
-}
-
-const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, bubbles, placesInDrawing, watchScene, foreignPoints, headingInWindow];
+const FUNCTIONS = [...SCENE_FUNCTIONS, foreignPoints, headingInWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -71,10 +31,6 @@ function condition(call) {
 
 function ask(tab, call) {
   return tab.evaluate(condition(call));
-}
-
-function withWords(call, lang) {
-  return `${call}(${JSON.stringify(WORDS[lang])})`;
 }
 
 async function assertSectionExists(tab) {
@@ -89,12 +45,6 @@ async function waitForAnswer(tab, lang = "en") {
   await tab.settle();
 }
 
-function orderOf(frames) {
-  const first = (what) => ({ what, frame: frames.findIndex((frame) => frame[what]) });
-  const happened = ["question", "hand", "answer"].map(first).filter(({ frame }) => frame >= 0);
-  return happened.sort((one, other) => one.frame - other.frame).map(({ what }) => what);
-}
-
 function sceneTests(onPhone) {
   test("Kommt der Schutz erstmals ins Bild, erscheint erst die Frage, dann greift die Hand, dann erscheint die Antwort, und beim Zurückscrollen läuft das nicht noch einmal", () =>
     onPhone({}, async (tab) => {
@@ -103,9 +53,7 @@ function sceneTests(onPhone) {
       await scrollToSection(tab, "schutz");
       await waitForAnswer(tab);
       const { frames } = await tab.evaluate("window.scene");
-      assert.deepEqual(orderOf(frames), ["question", "hand", "answer"], "Frage (question), Hand (hand) und Antwort (answer) kommen nicht in dieser Reihenfolge");
-      assert.ok(frames.find(({ question }) => question).inWindow, "Die Frage ist schon erschienen, bevor man sie sehen konnte");
-      assert.equal(new Set(frames.map(({ question, hand, answer }) => `${question} ${hand} ${answer}`)).size, ["nichts", "Frage", "Hand", "Antwort"].length, "Frage, Hand und Antwort kommen nicht nacheinander");
+      assertInOrder(frames);
       await scrollToSection(tab, "preise");
       await scrollToSection(tab, "schutz");
       assert.deepEqual((await tab.evaluate("window.scene")).frames, frames, "Beim zweiten Mal läuft der Ablauf noch einmal");
@@ -207,22 +155,10 @@ function lookTests(onPhone) {
   test("Ein Vorleseprogramm liest vor den Tarifen Überschrift, Satz und eine Bildbeschreibung mit Frage und Antwort, die Sprechblasen nicht noch einmal", () =>
     onPhone({}, async (tab) => {
       for (const lang of ["en", "de"]) {
-        const { heading, sentence, question, answer, plans } = WORDS[lang];
         await chooseLanguage(tab, lang);
         await scrollToSection(tab, "schutz");
         await waitForAnswer(tab, lang);
-        const page = await tab.readAloud("document.body");
-        const headings = page.filter(({ role }) => role === "heading").map(({ name }) => name);
-        assert.deepEqual(headings.filter((name) => [heading, plans].includes(name)), [heading, plans], `${lang}: Vorgelesen wird nicht genau einmal die Überschrift des Schutzes und danach die der Tarife`);
-        assert.equal(page.filter(({ role, name }) => role === "StaticText" && name === sentence).length, 1, `${lang}: „${sentence}“ wird nicht genau einmal vorgelesen`);
-        const section = await tab.readAloud(`document.querySelector("${SECTION}")`);
-        const pictures = section.filter(({ role }) => /^(image|img|graphics)/i.test(role)).map(({ name }) => name);
-        assert.equal(pictures.length, 1, `${lang}: Vorgelesen wird nicht genau ein Bild: ${pictures.join(" | ")}`);
-        const spokenLines = [...question, ...answer].map((line) => line.replace(/[“”„]/g, ""));
-        const words = (text) => text.toLowerCase().replace(/[^\p{L}’]+/gu, " ").trim();
-        assert.deepEqual(spokenLines.filter((line) => !words(pictures[0]).includes(words(line))), [], `${lang}: Das sagt die Bildbeschreibung nicht: ${pictures[0]}`);
-        const bubblesRead = page.filter(({ name }) => name !== pictures[0] && spokenLines.some((line) => name.includes(line)));
-        assert.deepEqual(bubblesRead, [], `${lang}: Die Sprechblasen werden zusätzlich zur Bildbeschreibung vorgelesen`);
+        await assertReadOnce(tab, { lang, section: SECTION });
       }
     }));
 }

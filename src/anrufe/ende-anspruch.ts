@@ -22,7 +22,7 @@ interface Auftrag {
   auflegen: HangUp;
   zeitpunkt?: (() => Promise<string | undefined>) | undefined;
   beiGewonnen?: () => void;
-  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
+  beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
   nurEinmal: boolean;
 }
 
@@ -35,8 +35,8 @@ export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, z
       if (endedAt !== undefined) zeitpunkt = endedAt;
       return endedAt === undefined ? store.beendeAnrufEinmal(callId, endstatus, grund) : store.beendeAnrufEinmal(callId, { status: endstatus, grund, endedAt });
     };
-    const gewonnen = await beanspruche().catch((fehler: unknown) => {
-      beiEndefehler?.({ callId, endstatus, grund, zeitpunkt });
+    const gewonnen = await beanspruche().catch(async (fehler: unknown) => {
+      await beiEndefehler?.({ callId, endstatus, grund, zeitpunkt });
       throw fehler;
     });
     verloren = nurEinmal && !gewonnen;

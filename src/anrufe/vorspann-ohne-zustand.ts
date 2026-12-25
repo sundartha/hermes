@@ -33,7 +33,7 @@ type Speicher = Endespeicher &
 type Abrechnung = Abschlusswege<unknown, Speicher>;
 
 type Aufbau = Omit<Abrechnung, "store"> & {
-  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
+  beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
   auflegen: Parameters<typeof hangUpAction>[0];
   store: Speicher;
   logFehler: LogFehler;
@@ -53,10 +53,6 @@ function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finish
         beiEndefehler,
         beiGewonnen: () => {
           meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT });
-        },
-        beiSchreibfehler: (fehler) => {
-          logFehler("ende", call.id, fehler);
-          if (endeUm !== undefined) throw fehler;
         },
       },
       auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, null)),
