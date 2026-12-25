@@ -26,7 +26,7 @@ test("ein unbekannter Tarif im Abo wird abgelehnt (fail-closed)", async () => {
   );
 });
 
-test("ein unbekannter Tarif ändert den Mandanten nicht, auch nicht nach einem späteren Speichern", async () => {
+test("ein unbekannter Tarif ändert den Mandanten nicht, auch nicht nach einem Neustart", async () => {
   const { store, runner } = await speicherMitMandant("t_h2");
   await assert.rejects(
     store.setTenantSubscription("t_h2", { planSlug: UNBEKANNTER_TARIF, subscriptionId: "sub_h2" }),
@@ -34,7 +34,6 @@ test("ein unbekannter Tarif ändert den Mandanten nicht, auch nicht nach einem s
   );
   assert.equal((await store.tenantSubscription("t_h2")).planSlug, null, "Tarif bleibt leer");
   assert.equal((await store.tenantSubscription("t_h2")).subscriptionId, null, "Abo bleibt leer");
-  await store.save();
   const neuGeladen = makePgStore(runner);
   await neuGeladen.init();
   assert.equal((await neuGeladen.tenantSubscription("t_h2")).planSlug, null, "auch in der Datenbank kein unbekannter Tarif");

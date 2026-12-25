@@ -72,7 +72,7 @@ function aufbau(alleReihen) {
       const { status, koerper } = grafanaWertetSelektorWiePrometheusAus(alleReihen, frage);
       return new Response(JSON.stringify(koerper), { status });
     }
-    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: CPU_PROZENT, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: CPU_PROZENT, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });

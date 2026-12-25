@@ -12,7 +12,6 @@ test("AB-P1: die Anrufbewertung steht im Rueckgabewert und danach in der Tabelle
   assert.equal(zurueck.id, call.id);
   assert.equal(zurueck.objectiveAchieved, true);
   assert.deepEqual(zurueck.result, BEWERTUNG.result);
-  await store.drainFlushes();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
   const { rows } = await db.query("SELECT objective_achieved, result FROM call WHERE id = $1", [call.id]);
   assert.equal(rows[0].objective_achieved, "true");
@@ -21,7 +20,6 @@ test("AB-P1: die Anrufbewertung steht im Rueckgabewert und danach in der Tabelle
 
 test("AB-P2: eine unbekannte Anrufkennung liefert null und loest kein Speichern aus", async () => {
   const { store, runner, db } = await makePgTestStore();
-  await store.drainFlushes();
   let zugriffe = 0;
   const original = runner.withClient;
   runner.withClient = (arbeit) => {
@@ -29,7 +27,6 @@ test("AB-P2: eine unbekannte Anrufkennung liefert null und loest kein Speichern 
     return original(arbeit);
   };
   assert.equal(await store.recordCallAssessment("call_gibt_es_nicht", BEWERTUNG), null);
-  await store.drainFlushes();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
   const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM call WHERE id = $1", ["call_gibt_es_nicht"]);
   assert.equal(rows[0].anzahl, 0);
@@ -37,6 +34,5 @@ test("AB-P2: eine unbekannte Anrufkennung liefert null und loest kein Speichern 
   const call = store.createCall({ direction: "outbound", from: "+4930555000414", to: "+4915112349414", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   await store.persistCall(call.id);
   await store.recordCallAssessment(call.id, BEWERTUNG);
-  await store.drainFlushes();
   assert.ok(zugriffe > 0);
 });

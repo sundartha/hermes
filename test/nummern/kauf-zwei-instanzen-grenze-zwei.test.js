@@ -136,7 +136,7 @@ async function aufbau(t, { status = "active" } = {}) {
     return { store, orchestrator };
   };
   const sql = async (text, werte = []) => {
-    await Promise.all(speicher.map((store) => store.drainFlushes()));
+    await Promise.all(speicher.map((store) => store.schreibvorgaengeAbwarten()));
     const abfrage = await start.connect();
     try {
       await abfrage.query(KONTEXT, [MANDANT]);

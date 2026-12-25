@@ -36,15 +36,32 @@ export function isNanpCountry(countryIso: unknown): boolean {
   return typeof countryIso === "string" && NANP_ISO_COUNTRIES.includes(countryIso.toUpperCase());
 }
 
-export const KAUFBARE_LAENDER: readonly [string] = Object.freeze(["US"]);
+export interface Kaufzeile {
+  readonly land: string;
+  readonly vorwahl: string;
+  readonly nummernart: "local" | "national" | "mobile";
+  readonly freigabe?: string;
+}
+
+const LAENDERLISTE: readonly [Kaufzeile, ...Kaufzeile[]] = Object.freeze([
+  Object.freeze({ land: "US", vorwahl: "+1", nummernart: "local" }),
+  Object.freeze({ land: "CA", vorwahl: "+1", nummernart: "local" }),
+] as const);
 
 function landText(land: unknown): string {
   return typeof land === "string" ? land : "";
 }
 
+function zeileFuerLand(key: string): Kaufzeile | undefined {
+  return LAENDERLISTE.find((zeile) => zeile.land === key);
+}
+
+export function kaufzeileFuer(land: unknown): Kaufzeile {
+  return zeileFuerLand(landText(land).toUpperCase()) ?? LAENDERLISTE[0];
+}
+
 export function kauflandFuer(land: unknown): string {
-  const key = landText(land).toUpperCase();
-  return KAUFBARE_LAENDER.includes(key) ? key : KAUFBARE_LAENDER[0];
+  return kaufzeileFuer(land).land;
 }
 
 const TRUNK_ZERO_COUNTRY_CODES = ["+49", "+33", "+44"];
@@ -158,29 +175,23 @@ export function countryAllowed(
   return allowedCodes.includes("*") || allowedCodes.some((prefix) => e164.startsWith(prefix));
 }
 
-const KAUFBARE_VORWAHLEN: Readonly<Record<string, string | undefined>> = Object.freeze({
-  US: NANP_COUNTRY_CODE,
-});
 const UNBEKANNTES_LAND = "unbekannt";
 
 function nichtKaufbar(wo: string, land: string): Error {
   return new Error(
-    `${wo}: Land ${land} ist nicht kaufbar (kaufbar: ${KAUFBARE_LAENDER.join(", ")})`,
+    `${wo}: Land ${land} ist nicht kaufbar (kaufbar: ${LAENDERLISTE.map((zeile) => zeile.land).join(", ")})`,
   );
 }
 
 export function assertKaufbaresLand(land: unknown, wo: string): void {
   const text = landText(land);
   const key = text.toUpperCase();
-  if (!KAUFBARE_LAENDER.includes(key)) throw nichtKaufbar(wo, text || UNBEKANNTES_LAND);
+  if (!zeileFuerLand(key)) throw nichtKaufbar(wo, text || UNBEKANNTES_LAND);
 }
 
 export function hatKaufbareVorwahl(e164: unknown): boolean {
   if (typeof e164 !== "string") return false;
-  return KAUFBARE_LAENDER.some((land) => {
-    const vorwahl = KAUFBARE_VORWAHLEN[land];
-    return vorwahl !== undefined && e164.startsWith(vorwahl);
-  });
+  return LAENDERLISTE.some((zeile) => e164.startsWith(zeile.vorwahl));
 }
 
 export function assertKaufbareRufnummer(e164: unknown, wo: string): void {

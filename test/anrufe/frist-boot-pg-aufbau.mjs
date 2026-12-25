@@ -42,11 +42,10 @@ function aussenweltAbfangen() {
   return aufgelegt;
 }
 
-async function mandantAnlegen(store, db, mandant) {
-  store.load().tenants.push({ id: mandant, status: "active", kycLevel: "card", ownerName: "Frist Boot Pg", ...kontingentSaat() });
-  store.save();
-  await store.drainFlushes();
-  const { legeNummernAn } = await import("../pg-helpers.js");
+async function mandantAnlegen(db, mandant) {
+  const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+  await legeMandantAn(db, mandant, { kycLevel: "card", ownerName: "Frist Boot Pg", ...kontingentSaat() });
+  await db.query("SELECT set_config('app.current_tenant', '', false)");
   await db.transaction((tx) =>
     legeNummernAn(tx, {
       numbers: [{
@@ -69,7 +68,7 @@ export async function fristBootPgStarten({ mandant, umgebung = {}, vorDemServer 
   const aufgelegt = aussenweltAbfangen();
   store = await import("../../src/store.js");
   await store.oeffneSpeicher();
-  await mandantAnlegen(store, db, mandant);
+  await mandantAnlegen(db, mandant);
   await vorDemServer(db);
   const server = await serverImportieren();
   after(() => {

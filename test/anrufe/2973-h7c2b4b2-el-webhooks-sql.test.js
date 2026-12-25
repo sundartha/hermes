@@ -173,7 +173,6 @@ test("H7c2b4b2-3: Init auf Instanz B bindet die Konversation an einen wartenden 
     assert.equal(antwort.status, HTTP_OK);
     assert.deepEqual(await antwort.json(), { type: "conversation_initiation_client_data", marke: "h7c2b4b2-antwort" });
   });
-  await b.drainFlushes();
   assert.equal(await konversationInDatenbank(runner, call.id), NEUE_KONVERSATION);
 });
 
@@ -394,7 +393,7 @@ test("H7c2b4b2-14: ein eigener Anruf ohne Datenbankzeile wird bei Consult mit 40
   const { a, runner } = await zweiInstanzen();
   const call = nurImSpeicher(a, { elevenlabsConversationId: KONVERSATION });
   const beendet = nurImSpeicher(a, { elevenlabsConversationId: KONVERSATION_FREMD, status: "completed" });
-  await a.drainFlushes();
+  await a.schreibvorgaengeAbwarten();
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
     await client.query("DELETE FROM call WHERE id = ANY($1)", [[call.id, beendet.id]]);

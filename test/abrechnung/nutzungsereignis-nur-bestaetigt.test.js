@@ -14,7 +14,6 @@ async function bereit() {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
-  await store.drainFlushes();
   const zeilen = async () => (await db.query(ZEILEN_SQL)).rows.map((zeile) => ({ ...zeile }));
   return { store, runner, zeilen, metering: makeMetering({ store }) };
 }

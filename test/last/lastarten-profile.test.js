@@ -92,7 +92,7 @@ function aufbau(art) {
   const abfrage = async (url) => {
     stand.urls.push(url);
     const adresse = new URL(url);
-    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });

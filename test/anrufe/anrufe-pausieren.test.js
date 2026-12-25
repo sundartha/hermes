@@ -10,7 +10,7 @@ import {
 } from "../helpers.js";
 import { starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore, BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -281,16 +281,13 @@ test("V6 Anrufpause: scheitert das Schreiben, 503 und der alte Wert gilt weiter"
   });
 });
 
-test("V6 Anrufpause: pg-Store - die Pause steht nicht in der Kopie, und ein Flush setzt sie nicht zurueck", async () => {
-  const { store, db } = await makePgTestStore();
-  assert.equal(store.load().anrufpause, undefined, "die Kopie fuehrt keine Anrufpause");
+test("V6 Anrufpause: pg-Store - ein Neustart setzt die Pause nicht zurueck", async () => {
+  const { store, db, runner } = await makePgTestStore();
   assert.equal(await store.anrufpauseGelesen(), false);
   await store.setzeAnrufpause(true);
-  await store.save();
-  await store.drainFlushes();
-  await store.init();
-  assert.equal(store.load().anrufpause, undefined, "auch nach dem Neuladen nicht");
-  assert.equal(await store.anrufpauseGelesen(), true, "der Flush setzt die Pause nicht zurueck");
+  const nachNeustart = makePgStore(runner);
+  await nachNeustart.init();
+  assert.equal(await nachNeustart.anrufpauseGelesen(), true, "die Pause gilt nach dem Neustart weiter");
   assert.equal(await anrufpauseInDb((text) => db.query(text)), true);
 });
 
