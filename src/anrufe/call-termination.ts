@@ -140,13 +140,14 @@ export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCall
   if (!call.callControlId && !call.elCallControlId && !providerCallSid) return null;
   return async () => {
     const beine = [call.callControlId, call.elCallControlId].flatMap((bein) => (bein ? [bein] : []));
+    const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
     if (beine.length) {
-      const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
       const ergebnis = await Promise.allSettled(beine.map((leitung) => auflegen.legeAuf({ call: bezug, leitung, weg: "callControl" })));
       wirfAuflegefehler(ergebnis);
       return;
     }
-    if (providerCallSid) await auflegen.endeUeberSid(call.provider, providerCallSid);
+    if (!providerCallSid) return;
+    await auflegen.legeAuf({ call: bezug, leitung: providerCallSid, weg: "texml" });
   };
 }
 
