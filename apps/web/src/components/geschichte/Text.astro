@@ -11,5 +11,5 @@ const Element = tag;
   if (typeof teil === "string") return teil;
   if (teil.tag === "br") return <br />;
   const Innen = teil.tag;
-  return <Innen class={teil.className}>{teil.text}</Innen>;
+  return <Innen class={teil.className} href={teil.href}>{teil.text}</Innen>;
 })}</Element>

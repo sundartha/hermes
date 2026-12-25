@@ -1,5 +1,6 @@
-/* Handy-Fassung: Grundmaße und das Blatt (vorlage/handy/start.css und seite.css). */
-[data-fassung="handy"] {
+/* Handy-Fassung: Grundmaße und das Blatt (vorlage/handy/start.css und seite.css).
+   Die Maße stehen am <body>, weil auch der Fuß aus dem Rahmen sie braucht (schluss.css). */
+body:has([data-fassung="handy"]) {
   --bw: 1vw;
   --bh: 1svh;
   /* Höhe des Bildschirms, wenn Safaris Leiste eingefahren ist */
