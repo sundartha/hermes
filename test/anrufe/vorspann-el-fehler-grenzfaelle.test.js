@@ -13,7 +13,6 @@ const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
-const TTS_WARTE_MS = 5_000;
 const EINMAL = 1;
 const ZWEIMAL = 2;
 const NUMMER_PRAEFIX = "+4915112391";
@@ -27,6 +26,7 @@ const SPEICHER_SPERREN_SQL = [
 ];
 const SPEICHER_FREIGEBEN_SQL = ["DROP TRIGGER IF EXISTS anruf_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS anruf_speichern_scheitert()"];
 const NIE = 0;
+const WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS = "60000";
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
@@ -124,6 +124,7 @@ beforeEach(async () => {
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
     ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_global_3365_grenzfall",
     ELEVENLABS_RESULT_POLL_MS: "60000",
+    AUFLEGEN_ERNEUT_MS: WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS,
     TELNYX_API_BASE: umgebung.attrappe.url,
     TELNYX_API_KEY: "KEYtest-3365",
     TELNYX_CONNECTION_ID: "conn_3365",
@@ -167,7 +168,7 @@ async function neuerAnruf() {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
-  }, { wartezeitMs: TTS_WARTE_MS });
+  });
   return (await antwort.json()).callId;
 }
 

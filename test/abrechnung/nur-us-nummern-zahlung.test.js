@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 import { STRIPE_NUR_US_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const KAUFLAND = "US";
@@ -23,6 +22,7 @@ const STARTER_PREIS = "price_starter_nur_us";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeMandantAn } = await import("../pg-helpers.js");
 
 const stripeKunde = (tenantId) => `cus_${tenantId}`;
 
@@ -57,7 +57,7 @@ async function mitStripeAbo(tenantId, ablauf) {
   globalThis.fetch = (ziel, init = {}) => {
     const adresse = new URL(String(ziel));
     if (adresse.origin !== STRIPE_BASIS)
-      return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init.signal ? [init.signal] : [])]) });
+      return echtesFetch(ziel, init);
     if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === stripeKunde(tenantId))
       return Promise.resolve(Response.json({ object: "list", data: [aktivesAbo(tenantId)], has_more: false }));
     if (adresse.pathname === `/v1/subscriptions/sub_${tenantId}`) return Promise.resolve(Response.json(aktivesAbo(tenantId)));
@@ -82,13 +82,12 @@ async function zahlungSenden(hermes, tenantId) {
 }
 
 async function kundeAnlegen(tenantId, land) {
-  store.load().tenants.push({ id: tenantId, status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
-  store.save();
-  await store.drainFlushes();
+  await laufendesHermes().db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, { status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
   if (land) await store.setTenantGeo(tenantId, { country: land });
   await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
-  store.save();
-  await store.drainFlushes();
 }
 
 async function nummernVon(tenantId) {

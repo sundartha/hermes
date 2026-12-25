@@ -10,6 +10,7 @@ import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const TENANT = "T";
 const OBJECTIVE = "Termin vereinbaren";
@@ -155,6 +156,7 @@ async function postCall({
       outboundGates,
       callQuotaDenial,
       voiceControl,
+      auflegen: auflegenUeber(voiceControl),
       terminateAndBillCall,
       hangUpAction,
       billThunk: () => () => {},

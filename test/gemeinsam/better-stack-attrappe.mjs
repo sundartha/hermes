@@ -1,7 +1,8 @@
 import { EventEmitter } from "node:events";
 import net from "node:net";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
-import { ANTWORTFRIST_MS, abrufMitFrist, fristSignal } from "./antwortfrist.mjs";
+import { abrufMitFrist } from "./antwortfrist.mjs";
+import { warteAuf } from "./instanz-ausgabe.js";
 
 const HTTP_OK = 200;
 
@@ -30,12 +31,14 @@ export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halte
   const aufMeldungen = (anzahl) =>
     meldungen.length >= anzahl
       ? Promise.resolve(meldungen)
-      : new Promise((bereit, abgelehnt) => {
-          wartende.push({ anzahl, bereit });
-          fristSignal().addEventListener("abort", () =>
-            abgelehnt(new Error(`${anzahl} Meldung(en) erwartet, nach ${ANTWORTFRIST_MS} ms ${meldungen.length} erhalten`)),
-          );
-        });
+      : warteAuf(
+          () => `${anzahl} Meldung(en) erwartet, ${meldungen.length} erhalten`,
+          (stelle) =>
+            new Promise((bereit, abgelehnt) => {
+              wartende.push({ anzahl, bereit });
+              stelle.addEventListener("abort", () => abgelehnt(stelle.reason), { once: true });
+            }),
+        );
   const schranke = () =>
     new Promise((bereit) => {
       schranken.push(bereit);

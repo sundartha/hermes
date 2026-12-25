@@ -1,11 +1,12 @@
 import "./process-guards.js";
-import { config } from "./config.ts";
+import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
+import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
@@ -162,10 +163,12 @@ const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlus
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
+const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
+
 const endCarrierCall = async (callId, gelesen) => {
   const call = (await store.leseCall(callId)) ?? gelesen;
-  const auflegen = call ? hangUpAction(voiceControl, call, call.twilioSid) : null;
-  return auflegen?.();
+  const auflegenWeg = call ? hangUpAction(auflegen, call, call.twilioSid) : null;
+  return auflegenWeg?.();
 };
 const texte = erzeugeTexte();
 const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
@@ -186,7 +189,7 @@ const lifecycle = makeCallLifecycle({
   store,
   config,
   finishCall: callFinish.finishCall,
-  voiceControl,
+  auflegen,
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
@@ -235,6 +238,7 @@ const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, sto
 
 const vorspannAblauf = makeVorspannAblauf({
   voiceControl,
+  auflegen,
   store,
   config,
   ttsStore,
@@ -299,6 +303,7 @@ const deps = {
   anrufstartVerdrahtung,
   vorspannErzeuger,
   vorspannAblauf,
+  auflegen,
   inboundBridges,
   inboundTrunkSweep,
   telemetrie,

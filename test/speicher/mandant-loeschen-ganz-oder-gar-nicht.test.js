@@ -93,7 +93,6 @@ for (const tabelle of ["notification", "action_item"]) {
     await kontext(db, BOOTSTRAP_TENANT_ID);
 
     const removed = await store.eraseTenantData(KUNDE);
-    await store.drainFlushes();
 
     assert.equal(removed.calls, 1, "der zweite Lauf muss den noch vorhandenen Anruf zaehlen, nicht 0");
     assert.equal(removed.transcriptSegments, 2, "der zweite Lauf muss die noch vorhandenen Transkriptzeilen zaehlen, nicht 0");
@@ -106,7 +105,6 @@ test("im Erfolgsfall unter einer Rolle ohne RLS-Umgehung und fremdem Kontext ist
   const { db, store } = await vorbereiten();
 
   const removed = await store.eraseTenantData(KUNDE);
-  await store.drainFlushes();
 
   assert.equal(removed.calls, 1);
   assert.equal(removed.transcriptSegments, 2);

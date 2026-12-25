@@ -13,11 +13,9 @@ process.env.TELNYX_API_KEY = "KEYtest-k8";
 process.env.TELNYX_CONNECTION_ID = "k8-verbindung";
 process.env.TELNYX_API_BASE = ANBIETER;
 
-const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store.js");
-const { flushScheitertAn, hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const anbieterAufrufe = [];
@@ -29,7 +27,7 @@ mock.method(globalThis, "fetch", async (url, optionen) => {
     anbieterEreignisse.emit("aenderung");
     return new Response("{}", { status: HTTP_SERVICE_UNAVAILABLE });
   }
-  return vorherigeAussenwelt(url, { ...optionen, signal: fristSignal() });
+  return vorherigeAussenwelt(url, optionen);
 });
 
 const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
@@ -50,10 +48,6 @@ const zwischenstandAlsProvisioning = (zeilen) => zeilen.map((z) => (STATUS_EINER
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
 
-const flushScheitert = () => flushScheitertAn(speicher);
-
-const flushAbwarten = () => speicher.drainFlushes().catch(() => {});
-
 const bisKaufversuch = (t, numberId) =>
   laufendesHermes().warteBis(t, () => anbieterAufrufe.some((adresse) => adresse.includes(numberId)), [anbieterEreignisse]);
 
@@ -62,8 +56,7 @@ let sitzung = "";
 before(async () => {
   sitzung = (await laufendesHermes().anmelden()).sessionCookie;
   await abfrage("UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)", [LOGIN_SUB]);
-  await speicher.drainFlushes();
-  hindernisFuerDenFlush(speicher);
+  await speicher.schreibvorgaengeAbwarten();
 });
 
 const senden = (pfad, koerper) =>
@@ -87,37 +80,35 @@ async function auftragAnlegenSperren(tenantId) {
   return () => laufendesHermes().db.exec("DROP TRIGGER test_k8_gesperrt ON provisioning_job;");
 }
 
-test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k8_onboard";
   await bezahlterMandant(tenantId);
 
   const antwort = await senden("/api/onboard", { tenantId, country: "DE" });
   assert.equal(antwort.status, HTTP_OK, await antwort.clone().text());
   const { numberId, jobId } = await antwort.json();
-  await flushScheitert();
   await bisKaufversuch(t, numberId);
 
   assert.equal(jobId, `job_${numberId}`);
   assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [{ id: numberId, status: "provisioning" }]);
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
   assert.deepEqual(await auftragZeilen(BOOTSTRAP_TENANT_ID), []);
-  await flushAbwarten();
+  await speicher.schreibvorgaengeAbwarten();
 });
 
-test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwohl der Flush scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_k8_retry";
   await bezahlterMandant(tenantId);
 
   const antwort = await senden("/api/onboard/retry", { tenantId });
   assert.equal(antwort.status, HTTP_OK);
   const { numberId, jobId, reason } = await antwort.json();
-  await flushScheitert();
   await bisKaufversuch(t, numberId);
 
   assert.equal(reason, "queued");
   assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [{ id: numberId, status: "provisioning" }]);
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
-  await flushAbwarten();
+  await speicher.schreibvorgaengeAbwarten();
 });
 
 test("K8: scheitert das Schreiben des Auftrags, gibt es einen Persistenzfehler, keinen Anbieteraufruf und keine Nummer, und der naechste Anstoss legt genau eine Nummer mit Auftrag an", async () => {
@@ -127,7 +118,7 @@ test("K8: scheitert das Schreiben des Auftrags, gibt es einen Persistenzfehler, 
   anbieterAufrufe.length = 0;
 
   const antwort = await senden("/api/onboard/retry", { tenantId });
-  await flushAbwarten();
+  await Promise.allSettled([speicher.schreibvorgaengeAbwarten()]);
   await entsperren();
 
   assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
@@ -138,7 +129,7 @@ test("K8: scheitert das Schreiben des Auftrags, gibt es einen Persistenzfehler, 
   const danach = await senden("/api/onboard/retry", { tenantId });
   assert.equal(danach.status, HTTP_OK);
   const { numberId, jobId } = await danach.json();
-  await flushAbwarten();
+  await speicher.schreibvorgaengeAbwarten();
   assert.deepEqual((await nummerZeilen(tenantId)).map(({ id }) => id), [numberId]);
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
 });

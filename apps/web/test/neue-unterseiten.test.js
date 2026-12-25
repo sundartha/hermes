@@ -1,17 +1,28 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { LEGAL_TRANSLATION_NOTICE } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const GATEWAY = "https://app.sundartha.com";
 const CANCEL_IN_CUSTOMER_AREA = `${GATEWAY}/app#kuendigen`;
+const PREFILL_FROM_ACCOUNT = `${GATEWAY}/api/widerruf/angaben`;
 const CONTACT = "kontakt@sundartha.com";
 const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
+const SUPPORT_PATH = "/support";
+const NEW_SUPPORT_PATH = "/neu/support";
+const FORM_PATH = "/neu/widerruf";
+const UNDO_PATH = "/neu/widerruf/rueckgaengig";
+const UNDO_LINK = `${UNDO_PATH}#schluessel=41.erfunden`;
+const MIN_TOUCH_PX = 44;
+const MIN_FIELD_FONT_PX = 16;
+const MOST_TAB_STOPS = 20;
 const HTTP_OK = 200;
 const OPAQUE = 1;
 const BYTE_MAX = 255;
@@ -20,6 +31,8 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 320, height: 640 });
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+const CAMERA_CUTOUT_PX = 48;
+const PHONE_SIDEWAYS = Object.freeze({ width: 690, height: 320, cutout: CAMERA_CUTOUT_PX });
 const LANGUAGES = [
   { lang: "de", browserLanguage: "de-DE", other: "en" },
   { lang: "en", browserLanguage: "en-US", other: "de" },
@@ -36,13 +49,51 @@ const SUBPAGES = [
     de: { title: /kündigen/i, heading: /kündigen/i, content: /Du kannst deinen Hermes-Vertrag jederzeit kündigen/ },
     en: { title: /cancel/i, heading: /cancel/i, content: /You can cancel your Hermes contract at any time/ },
   },
+  {
+    path: "/neu/impressum",
+    de: { title: /Impressum/, heading: /^Impressum$/, content: /Anbieter des Telefon-Assistenten Hermes/ },
+    en: { title: /Imprint/, heading: /^Imprint$/, content: /provider of the Hermes phone assistant/ },
+  },
+  {
+    path: "/neu/datenschutz",
+    de: { title: /Datenschutz/, heading: /^Datenschutz$/, content: /Verantwortlich für die Verarbeitung ist/ },
+    en: { title: /Privacy/, heading: /^Privacy$/, content: /The controller responsible for the processing is/ },
+  },
+  {
+    path: "/neu/agb",
+    de: { title: /AGB|Geschäftsbedingungen/, heading: /^Allgemeine Geschäftsbedingungen$/, content: /Diese Bedingungen gelten für die Nutzung/ },
+    en: { title: /Terms/, heading: /^General Terms and Conditions$/, content: /These terms apply to the use/ },
+  },
+  {
+    path: FORM_PATH,
+    asksOnOpening: [PREFILL_FROM_ACCOUNT],
+    de: { title: /widerrufen/i, heading: /^Vertrag widerrufen$/, content: /Hiermit widerrufst du deinen Vertrag/ },
+    en: { title: /withdraw/i, heading: /^Withdraw from contract$/, content: /You hereby withdraw from your contract/ },
+  },
+  {
+    path: UNDO_PATH,
+    de: { title: /rückgängig/i, heading: /^Widerruf rückgängig machen$/, content: /Mit dem Knopf machst du deinen Widerruf rückgängig/ },
+    en: { title: /undo/i, heading: /^Undo withdrawal$/, content: /Use the button to undo your withdrawal/ },
+  },
+  {
+    path: NEW_SUPPORT_PATH,
+    de: { title: /Hilfe/, heading: /Hilfe|helfen/i, content: /Wenn du Hilfe zu Hermes brauchst/ },
+    en: { title: /Support|Help/, heading: /help/i, content: /If you need help with Hermes/ },
+  },
 ];
+const LEGAL_PAGES = { "/neu/impressum": "imprint", "/neu/datenschutz": "privacy", "/neu/agb": "terms" };
 const NEW_PAGES = ["/neu/", ...SUBPAGES.map(({ path }) => path)];
 
 const WORDS = {
-  de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige" },
-  en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only" },
+  de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige", legal: { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" } },
+  en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only", legal: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" } },
 };
+
+const WITHDRAWAL = {
+  de: { labels: ["Name", "Angabe zum Vertrag (z. B. dein Tarif)", "E-Mail-Adresse"], send: "Widerruf bestätigen", unclear: /keine Bestätigung bekommen/, undo: "Widerruf rückgängig machen", undoFailed: /gerade nicht möglich/ },
+  en: { labels: ["Name", "Contract details (e.g. your plan)", "Email address"], send: "Confirm withdrawal", unclear: /did not get a confirmation/, undo: "Undo withdrawal", undoFailed: /not possible right now/ },
+};
+const TYPED = ["Erika Beispiel", "Hermes Starter", "erika@example.com"];
 
 const ENGLISH_CANCEL_FACTS = [
   /at the end of the current billing period/,
@@ -50,6 +101,21 @@ const ENGLISH_CANCEL_FACTS = [
   /the exact date on which the cancellation takes effect/,
   /no sign-in needed/,
 ];
+
+const SUPPORT_LINKS = {
+  de: { login: "Melde dich im Kundenbereich an", cancel: "Kündigungsseite" },
+  en: { login: "Sign in to your customer area", cancel: "cancellation page" },
+};
+const ONLY_IN_GERMAN = " (in German)";
+const TODAYS_ENGLISH_LEGAL_LINKS = { Imprint: "/legal/imprint", Privacy: "/legal/privacy", Terms: "/legal/terms" };
+const GERMAN_SUPPORT_FACTS = {
+  "Hilfe zu einem Anruf mit Datum und Uhrzeit": /Datum und Uhrzeit/,
+  "Wortprotokoll spätestens nach 24 Stunden gelöscht": /Wortprotokoll[^.]*gelöscht[^.]*24 Stunden/,
+  "Trennen vom KI-Assistenten beendet keinen laufenden Anruf und löscht keine Daten": /beendet keinen Anruf[^.]*löscht keine Daten/,
+  "Auskunft oder Löschung per E-Mail": /Auskunft oder Löschung[^.]*kontakt@sundartha\.com/,
+  "Kündigen im Kundenbereich oder per E-Mail": /im Kundenbereich oder per E-Mail kündigen/,
+  "verbindlich ist die deutsche Fassung": /Verbindlich ist[^.]*deutsche Fassung/,
+};
 
 function plain(text) {
   return text.replaceAll("\u00AD", "").replace(/\s+/g, " ").trim();
@@ -108,7 +174,10 @@ function shownTexts(root) {
     if (!plain(node.data) || !isShown(element)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    texts.push({ text: plain(node.data), cutOff: [...range.getClientRects()].some((box) => isCutOff(element, box)), look: lookOf(element) });
+    const boxes = [...range.getClientRects()];
+    const left = Math.min(...boxes.map((box) => box.left));
+    const right = Math.max(...boxes.map((box) => box.right));
+    texts.push({ text: plain(node.data), left, right, cutOff: boxes.some((box) => isCutOff(element, box)), look: lookOf(element) });
   }
   return texts;
 }
@@ -130,6 +199,7 @@ function whatIsShown() {
     headings: headings.map((heading) => plain(heading.innerText)),
     content: plain(main.innerText),
     contentLines: linesOf(main),
+    sectionHeadings: [...main.querySelectorAll("h2")].filter(isShown).map((heading) => plain(heading.innerText)),
     contentLinks: shownLinks(main),
     footerLinks: shownLinks(document.querySelector("footer")),
     texts: shownTexts(main),
@@ -151,7 +221,33 @@ function whatHasFocus() {
   };
 }
 
-const IN_PAGE = [plain, isShown, linesOf, shownLinks, withAncestors, backgroundOf, groundOf, lookOf, sticksOut, isCutOff, shownTexts, bandOf];
+function nameOf(element) {
+  return element.labels?.length ? plain(element.labels[0].innerText) : plain(element.innerText);
+}
+
+function focusLook(element) {
+  const style = getComputedStyle(element);
+  const outline = style.outlineStyle === "none" ? "" : `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`;
+  return [outline, style.boxShadow, style.borderColor, style.backgroundColor].join(" / ");
+}
+
+function controlsInContent() {
+  const main = document.querySelector("main");
+  const column = [...main.querySelectorAll("p")].find(isShown).getBoundingClientRect();
+  return [...main.querySelectorAll("input, button")].filter(isShown).map((element) => {
+    const { left, right, height } = element.getBoundingClientRect();
+    const missingWidth = Math.max(Math.abs(left - column.left), Math.abs(right - column.right));
+    return { name: nameOf(element), isField: element.matches("input"), missingWidth, height, fontSize: parseFloat(getComputedStyle(element).fontSize), look: focusLook(element) };
+  });
+}
+
+function focusedControl() {
+  const element = document.activeElement;
+  const isControl = element.matches("main input, main button");
+  return { isControl, name: isControl ? nameOf(element) : "", look: focusLook(element) };
+}
+
+const IN_PAGE = [nameOf, focusLook, plain, isShown, linesOf, shownLinks, withAncestors, backgroundOf, groundOf, lookOf, sticksOut, isCutOff, shownTexts, bandOf];
 
 function inPage(tab, describer) {
   return tab.evaluate(`(() => { ${IN_PAGE.map(String).join("\n")}\n return (${describer})(); })()`);
@@ -181,6 +277,88 @@ function assertOnlyInLanguage(seen, page, { lang, other }) {
   for (const [part, text] of Object.entries({ title: seen.title, heading: seen.headings[0], content: seen.content })) {
     assert.match(text, page[lang][part], `${page.path}: ${part} steht nicht in der Sprache „${lang}“: ${text}`);
     assert.doesNotMatch(text, page[other][part], `${page.path}: ${part} zeigt auch die Sprache „${other}“: ${text}`);
+  }
+}
+
+function assertLargeEnough(controls, path) {
+  for (const { name, isField, missingWidth, height, fontSize } of controls) {
+    assert.ok(height >= MIN_TOUCH_PX, `${path}: „${name}“ ist nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
+    if (!isField) continue;
+    assert.ok(missingWidth <= 1, `${path}: Das Feld „${name}“ ist nicht so breit wie der Text darüber, Abweichung ${missingWidth} px`);
+    assert.ok(fontSize >= MIN_FIELD_FONT_PX, `${path}: Die Schrift im Feld „${name}“ hat nur ${fontSize} px, Handys vergrößern dann beim Tippen die Seite`);
+  }
+}
+
+async function tabToFirstControl(tab) {
+  for (let stop = 0; stop < MOST_TAB_STOPS; stop += 1) {
+    await tab.press("Tab");
+    if ((await inPage(tab, focusedControl)).isControl) return;
+  }
+  assert.fail(`Nach ${MOST_TAB_STOPS} Tabulatortasten ist kein Feld und kein Knopf im Inhalt erreicht`);
+}
+
+async function assertFocusShownOn(tab, { name, unfocused }) {
+  const focused = await inPage(tab, focusedControl);
+  assert.equal(focused.name, name, "Die Tabulatortaste führt nicht der Reihe nach durch die Seite");
+  const before = unfocused.find((control) => control.name === name);
+  assert.notEqual(focused.look, before.look, `„${name}“ sieht mit Fokus genauso aus wie ohne`);
+}
+
+function withdrawalPageTests(visit) {
+  for (const { lang, browserLanguage } of LANGUAGES) {
+    const words = WITHDRAWAL[lang];
+    const { necessaryOnly } = WORDS[lang];
+
+    for (const size of [PHONE, DESKTOP]) {
+      for (const [path, names] of [[FORM_PATH, [...words.labels, words.send]], [UNDO_PATH, [words.undo]]]) {
+        test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Felder und Knöpfe sind groß genug zum Tippen`, () =>
+          visit(path, { ...size, browserLanguage }, async (tab) => {
+            const controls = await inPage(tab, controlsInContent);
+            assert.deepEqual(controls.map(({ name }) => name), names);
+            assertLargeEnough(controls, path);
+          }));
+      }
+    }
+
+    async function openWithoutCookieCard(tab) {
+      await clickButton(tab, '[role="dialog"]', necessaryOnly);
+      await tab.reload();
+      const unfocused = await inPage(tab, controlsInContent);
+      await tabToFirstControl(tab);
+      return unfocused;
+    }
+
+    async function assertAnswerReadable(tab, { path, answer }) {
+      await tab.until("Antwort auf der Seite", `${answer}.test(document.querySelector("main").innerText)`);
+      await tab.settle();
+      const seen = await inPage(tab, whatIsShown);
+      assertNothingCutOff(seen, path);
+      assertReadable(seen, path);
+      assertLink(seen.contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where: "Antwort" });
+    }
+
+    test(`${FORM_PATH}, Browser spricht „${lang}“: Nur mit der Tastatur lässt sich der Widerruf ausfüllen und absenden, der Fokus ist zu sehen, die Antwort lesbar`, () =>
+      visit(FORM_PATH, { ...PHONE, browserLanguage }, async (tab) => {
+        const unfocused = await openWithoutCookieCard(tab);
+        for (const [index, name] of words.labels.entries()) {
+          await assertFocusShownOn(tab, { name, unfocused });
+          await tab.cdp("Input.insertText", { text: TYPED[index] });
+          await tab.press("Tab");
+        }
+        await assertFocusShownOn(tab, { name: words.send, unfocused });
+        await tab.press("Enter");
+        await assertAnswerReadable(tab, { path: FORM_PATH, answer: words.unclear });
+        assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf`).length, 1, "Es ging nicht genau ein Widerruf an den Server");
+      }));
+
+    test(`${UNDO_PATH}, Browser spricht „${lang}“: Der Knopf geht mit der Tastatur, der Fokus ist zu sehen, die Antwort lesbar`, () =>
+      visit(UNDO_LINK, { ...PHONE, browserLanguage }, async (tab) => {
+        const unfocused = await openWithoutCookieCard(tab);
+        await assertFocusShownOn(tab, { name: words.undo, unfocused });
+        await tab.press("Enter");
+        await assertAnswerReadable(tab, { path: UNDO_PATH, answer: words.undoFailed });
+        assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf/rueckgaengig`).length, 1, "Es ging nicht genau eine Anfrage an den Server");
+      }));
   }
 }
 
@@ -216,12 +394,52 @@ function assertHeadingBand({ band, viewportWidth }, path) {
   );
 }
 
+function assertClearOfCutout({ texts, viewportWidth }, { path, cutout }) {
+  const tolerancePx = 1;
+  const covered = texts
+    .filter(({ left, right }) => left < cutout - tolerancePx || right > viewportWidth - cutout + tolerancePx)
+    .map(({ text, left, right }) => `„${text}“ von ${Math.round(left)} bis ${Math.round(right)} px`);
+  assert.ok(texts.length > 0, `${path}: kein sichtbarer Text`);
+  assert.deepEqual(covered, [], `${path}: Text liegt unter der ${cutout} px breiten Kamera-Aussparung: ${covered.join(" | ")}`);
+}
+
+function legalDocument(slug, lang) {
+  return JSON.parse(readFileSync(new URL(`../src/data/legal/${slug}.${lang}.json`, import.meta.url), "utf8"));
+}
+
+function assertSameWording(shown, expected, path) {
+  const longer = shown.length > expected.length ? shown : expected;
+  const index = longer.findIndex((line, position) => shown[position] !== expected[position]);
+  if (index < 0) return;
+  assert.equal(shown[index], expected[index], `${path}: Der Wortlaut weicht ab Absatz ${index + 1} vom vorgegebenen Text ab`);
+}
+
+function legalPageTests(look) {
+  for (const [path, slug] of Object.entries(LEGAL_PAGES)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      test(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, async () => {
+        const { contentLines, sectionHeadings } = await look(path, { ...DESKTOP, browserLanguage });
+        const { title, sections, note = "" } = legalDocument(slug, lang);
+        const wording = [title, ...sections.flatMap(({ heading, text }) => [heading, text]), note].map(plain).filter(Boolean);
+        assertSameWording(contentLines.filter((line) => line !== LEGAL_TRANSLATION_NOTICE), wording, path);
+        assert.deepEqual(sectionHeadings, sections.map(({ heading }) => plain(heading)), `${path}: Screenreader finden die Abschnitte nicht als Überschriften`);
+        const notices = contentLines.filter((line) => line === LEGAL_TRANSLATION_NOTICE).length;
+        assert.equal(notices, lang === "en" ? 1 : 0, `${path}: Hinweis „${LEGAL_TRANSLATION_NOTICE}“ steht ${notices}-mal da`);
+      });
+    }
+  }
+}
+
+function wordingBelowHeading({ contentLines, headings }) {
+  const isStepNumber = (line) => /^\d+$/.test(line);
+  return contentLines.filter((line) => !isStepNumber(line) && !headings.includes(line));
+}
+
 function cancelPageTests(look, origin) {
   test("/neu/kuendigen zeigt auf Deutsch den Text der heutigen Seite /kuendigen", async () => {
     const german = { ...DESKTOP, browserLanguage: "de-DE" };
     const today = await look(CANCEL_PATH, german);
-    const isStepNumber = (line) => /^\d+$/.test(line);
-    const lines = today.contentLines.filter((line) => !isStepNumber(line) && !today.headings.includes(line));
+    const lines = wordingBelowHeading(today);
     assert.ok(lines.includes(CANCEL_BUTTON_LABEL), "Auf der heutigen Seite /kuendigen wurde kein Text gefunden, der Vergleich sucht nichts");
     const { content } = await look("/neu/kuendigen", german);
     const missing = lines.filter((line) => !content.includes(line));
@@ -248,6 +466,42 @@ function cancelPageTests(look, origin) {
     assert.equal(target.origin, origin(), "Der Verweis verlässt die Website und führt in die Anmeldung");
     const { contentLinks } = await look(target.pathname, german);
     assertLink(contentLinks, { label: CANCEL_BUTTON_LABEL, href: CANCEL_IN_CUSTOMER_AREA, where: target.pathname });
+  });
+}
+
+function supportPageTests(look, origin) {
+  test(`${NEW_SUPPORT_PATH} zeigt auf Englisch den Text der heutigen Seite ${SUPPORT_PATH}, nur ohne den Hinweis „${ONLY_IN_GERMAN.trim()}“`, async () => {
+    const today = wordingBelowHeading(await look(SUPPORT_PATH, DESKTOP));
+    const shown = wordingBelowHeading(await look(NEW_SUPPORT_PATH, DESKTOP));
+    assertSameWording(shown, today.map((line) => line.replace(ONLY_IN_GERMAN, "")), NEW_SUPPORT_PATH);
+  });
+
+  test(`${NEW_SUPPORT_PATH} beantwortet auf Deutsch dieselben sechs Fragen`, async () => {
+    const { content } = await look(NEW_SUPPORT_PATH, { ...DESKTOP, browserLanguage: "de-DE" });
+    const missing = Object.keys(GERMAN_SUPPORT_FACTS).filter((fact) => !GERMAN_SUPPORT_FACTS[fact].test(content));
+    assert.deepEqual(missing, [], `Auf ${NEW_SUPPORT_PATH} fehlt auf Deutsch: ${missing.join(" | ")}`);
+  });
+
+  for (const { lang, browserLanguage } of LANGUAGES) {
+    test(`${NEW_SUPPORT_PATH}, Browser spricht „${lang}“: Die Verweise im Text führen zu E-Mail, Anmeldung, Kündigung und den Rechtstexten`, async () => {
+      const { contentLinks } = await look(NEW_SUPPORT_PATH, { ...PHONE, browserLanguage });
+      const where = `${NEW_SUPPORT_PATH}, Inhalt`;
+      const { login, cancel } = SUPPORT_LINKS[lang];
+      assertLink(contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where });
+      assertLink(contentLinks, { label: login, href: `${GATEWAY}/auth/login`, where });
+      assertLink(contentLinks, { label: cancel, href: `${origin()}${CANCEL_PATH}`, where });
+      for (const [label, target] of Object.entries(WORDS[lang].legal)) {
+        assertLink(contentLinks, { label, href: `${origin()}${target}`, where });
+      }
+    });
+  }
+
+  test(`Die heutige Seite ${SUPPORT_PATH} nennt die Kündigungsseite weiter deutsch und führt zu den englischen Rechtstexten`, async () => {
+    const { content, contentLinks } = await look(SUPPORT_PATH, DESKTOP);
+    assert.ok(content.includes(`${SUPPORT_LINKS.en.cancel}${ONLY_IN_GERMAN}`), `${SUPPORT_PATH}: Der Hinweis „${ONLY_IN_GERMAN.trim()}“ fehlt`);
+    for (const [label, target] of Object.entries(TODAYS_ENGLISH_LEGAL_LINKS)) {
+      assertLink(contentLinks, { label, href: `${origin()}${target}`, where: SUPPORT_PATH });
+    }
   });
 }
 
@@ -281,7 +535,7 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
   const look = (path, options) => visit(path, options, (tab) => inPage(tab, whatIsShown));
 
   for (const page of SUBPAGES) {
-    const { path } = page;
+    const { path, asksOnOpening = [] } = page;
     for (const size of [PHONE, DESKTOP]) {
       for (const language of LANGUAGES) {
         const { lang, browserLanguage } = language;
@@ -294,18 +548,25 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
           assertHeadingBand(seen, path);
         });
 
-        test(`${situation}: nur diese Sprache, Kündigen und Widerruf im Fuß, keine fremde Anfrage`, () =>
+        test(`${situation}: nur diese Sprache, Rechtstexte, Kündigen und Widerruf im Fuß, keine fremde Anfrage`, () =>
           visit(path, { ...size, browserLanguage }, async (tab) => {
             const seen = await inPage(tab, whatIsShown);
             assertOnlyInLanguage(seen, page, language);
             const where = `${path}, Fuß`;
             assertLink(seen.footerLinks, { label: WORDS[lang].cancel, href: `${server.origin}${CANCEL_PATH}`, where });
             assertLink(seen.footerLinks, { label: WORDS[lang].withdraw, href: `${server.origin}${WITHDRAW_PATH}`, where });
+            for (const [label, target] of Object.entries(WORDS[lang].legal)) {
+              assertLink(seen.footerLinks, { label, href: `${server.origin}${target}`, where });
+            }
             assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
-            assert.deepEqual(tab.foreign, [], `${path} fragt beim Öffnen eine fremde Adresse an`);
+            assert.deepEqual(tab.foreign, asksOnOpening, `${path} fragt beim Öffnen andere Adressen an als erlaubt`);
           }));
       }
     }
+
+    test(`${path} auf dem quer gehaltenen Handy: kein Text liegt unter der Kamera-Aussparung`, async () => {
+      assertClearOfCutout(await look(path, PHONE_SIDEWAYS), { path, cutout: PHONE_SIDEWAYS.cutout });
+    });
 
     test(`${path}: „DE“ und „EN“ schalten bei gleicher Adresse um, die Wahl bleibt nach Neuladen`, () =>
       visit(path, DESKTOP, async (tab) => {
@@ -338,5 +599,8 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
     }
   }
 
+  legalPageTests(look);
+  withdrawalPageTests(visit);
   cancelPageTests(look, () => server.origin);
+  supportPageTests(look, () => server.origin);
 });

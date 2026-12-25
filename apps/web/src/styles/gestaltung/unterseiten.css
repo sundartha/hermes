@@ -14,7 +14,8 @@
 
 .seite > .lesespalte,
 .titelband > * {
-  width: min(100% - 3rem, 45rem);
+  /* Ersetzt den Innenabstand von .seite samt Platz für die Kamera-Aussparung im Querformat. */
+  width: min(100% - 2 * max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right)), 45rem);
   max-width: none;
   margin-inline: auto;
 }
@@ -28,9 +29,11 @@
   padding: 2.75rem 0 4rem;
   font-size: 1.0625rem;
   line-height: 1.6;
+  overflow-wrap: break-word;
 }
 
 .seite h1,
+.lesespalte h2,
 .lesespalte .step__title {
   hyphens: auto;
   overflow-wrap: break-word;
@@ -52,6 +55,7 @@
   display: none;
 }
 
+.lesespalte h2,
 .lesespalte .step__title {
   margin-bottom: 0.75rem;
   font: 400 clamp(1.6875rem, 5vw, 2.125rem) / 1.14 var(--serif);
@@ -60,17 +64,59 @@
 
 .lesespalte a {
   text-underline-offset: 0.1875rem;
-  overflow-wrap: break-word;
 }
 
-.lesespalte a.btn-solid {
+.lesespalte .btn-solid {
   display: inline-flex;
   align-items: center;
   min-height: 3.25rem;
   margin-top: 0.875rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 0.125rem;
   background: var(--wand);
   color: var(--wandweiss);
-  font-weight: 600;
+  font: 600 1.0625rem/1.2 var(--sans);
   text-decoration: none;
   box-shadow: 0.25rem 0.3125rem 0 rgba(60, 35, 10, 0.28);
+  cursor: pointer;
+}
+
+.lesespalte .btn-solid:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.lesespalte .field {
+  margin-bottom: 1.25rem;
+}
+
+.lesespalte label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
+}
+
+.lesespalte input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--text);
+  border-radius: 0.125rem;
+  background: var(--wandweiss);
+  color: var(--tinte);
+  font: inherit;
+}
+
+/* --ocker aus rahmen.css ist auf dem hellen Papier zu schwach. */
+.lesespalte a:focus-visible,
+.lesespalte input:focus-visible,
+.lesespalte button:focus-visible {
+  outline: 0.125rem solid var(--rot);
+  outline-offset: 0.125rem;
+}
+
+.lesespalte .form-status,
+.lesespalte .form-result {
+  margin-top: 1.5rem;
 }

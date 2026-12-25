@@ -117,21 +117,20 @@ test("H6c2-1: POST /api/calls/:id/cancel auf Instanz B beendet den Anruf von Ins
   assert.equal((await zeile(db, call.id)).status, "cancelled");
 });
 
-test("H6c2-1b: der naechste Speichervorgang der Instanz A setzt den auf B abgebrochenen Anruf nicht auf active zurueck", async () => {
+test("H6c2-1b: der naechste Schreibvorgang der Instanz A setzt den auf B abgebrochenen Anruf nicht auf active zurueck", async () => {
   const { db, a, b, call } = await zweiInstanzen();
   await mitServer(routen(b, KUNDE), async (post) => {
     await post(`/api/calls/${call.id}/cancel`);
   });
   const beendetAm = (await zeile(db, call.id)).ended_at;
   assert.ok(beendetAm);
-  await a.save();
-  await a.drainFlushes();
+  await a.recordCallControlId(call.id, "cc_spaeter");
   const danach = await zeile(db, call.id);
   assert.equal(danach.status, "cancelled");
   assert.equal(danach.ended_at, beendetAm);
 });
 
-test("H6c2-1d: der naechste Speichervorgang der Instanz A leert die auf B gesetzte Abrechnungsmarke nicht, die Abrechnung gelingt kein zweites Mal", async () => {
+test("H6c2-1d: der naechste Schreibvorgang der Instanz A leert die auf B gesetzte Abrechnungsmarke nicht, die Abrechnung gelingt kein zweites Mal", async () => {
   const { db, a, b, call } = await zweiInstanzen();
   await mitServer(routen(b, KUNDE), async (post) => {
     await post(`/api/calls/${call.id}/cancel`);
@@ -139,9 +138,7 @@ test("H6c2-1d: der naechste Speichervorgang der Instanz A leert die auf B gesetz
   assert.ok((await b.markBilled(call.id)).billedAt);
   const gesetzt = (await zeile(db, call.id)).billed_at;
   assert.ok(gesetzt);
-  a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Anderer", tenantId: KUNDE, provider: "telnyx" });
-  await a.save();
-  await a.drainFlushes();
+  await a.recordCallControlId(call.id, "cc_spaeter");
   assert.equal((await zeile(db, call.id)).billed_at, gesetzt);
   await a.markBilled(call.id);
   assert.equal((await zeile(db, call.id)).billed_at, gesetzt);
@@ -158,12 +155,11 @@ const MARKEN_UND_KOSTEN = [
 ];
 
 for (const [spalte, wert] of MARKEN_UND_KOSTEN) {
-  test(`H6c2-1e: das Speichern der Instanz A leert ${spalte} der Zeile nicht`, async () => {
+  test(`H6c2-1e: der naechste Schreibvorgang der Instanz A leert ${spalte} der Zeile nicht`, async () => {
     const { db, a, call } = await zweiInstanzen();
     await setzeKontext(db, KUNDE);
     await db.query(`UPDATE call SET ${spalte} = $1 WHERE id = $2`, [wert, call.id]);
-    await a.save();
-    await a.drainFlushes();
+    await a.recordCallControlId(call.id, "cc_spaeter");
     await setzeKontext(db, KUNDE);
     const { rows } = await db.query(`SELECT ${spalte} AS wert FROM call WHERE id = $1`, [call.id]);
     assert.notEqual(rows[0].wert, null);

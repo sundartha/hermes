@@ -23,14 +23,6 @@ const SPERRTRIGGER_SQL = `CREATE FUNCTION aufgelegt_gesperrt() RETURNS trigger A
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER aufgelegt_gesperrt BEFORE UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION aufgelegt_gesperrt()`;
 
-const PROTOKOLL_SQL = `CREATE TABLE aufgelegt_protokoll (nr serial PRIMARY KEY, alt jsonb, neu jsonb);
-  GRANT ALL ON aufgelegt_protokoll TO PUBLIC; GRANT ALL ON SEQUENCE aufgelegt_protokoll_nr_seq TO PUBLIC;
-  CREATE FUNCTION aufgelegt_protokollieren() RETURNS trigger AS $$ BEGIN
-  IF NEW.aufgelegt IS DISTINCT FROM OLD.aufgelegt THEN INSERT INTO aufgelegt_protokoll (alt, neu) VALUES (OLD.aufgelegt, NEW.aufgelegt); END IF;
-  RETURN NEW; END $$ LANGUAGE plpgsql;
-  CREATE TRIGGER aufgelegt_protokollieren AFTER UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION aufgelegt_protokollieren()`;
-const PROTOKOLL_LESEN_SQL = "SELECT alt, neu FROM aufgelegt_protokoll ORDER BY nr";
-
 const beinFuer = (roh) => (roh.includes('-el"') ? EL : CALLEE);
 
 function starteAnbieter({ elAuflegen }) {
@@ -110,48 +102,6 @@ async function bisAbgebrochen(t, { a, sql, signer, aufrufe, warteBis }, art) {
 const verarbeitet = (instanzen) =>
   instanzen.reduce((summe, srv) => summe + srv.stdout.split('"ereignis":"wiedergabe_ende"').length - 1, 0);
 
-test("Abnahme 1: Speichert Instanz A am Ereignisende mit veralteter Kopie, nachdem B das gescheiterte Auflegen des EL-Beins zurueckgenommen hat, bleibt das EL-Bein offen, und das Hangup des Callee-Beins legt es auf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  let elScheitertNoch = true;
-  let elFreigeben;
-  const elFrei = new Promise((fertig) => (elFreigeben = fertig));
-  const elAuflegen = async () => {
-    if (!elScheitertNoch) return false;
-    elScheitertNoch = false;
-    await elFrei;
-    return true;
-  };
-  t.after(() => elFreigeben());
-  await mitAnbieter(t, { elAuflegen }, async ({ a, b, sql, sperren, signer, aufrufe, warteBis }) => {
-    await sql(PROTOKOLL_SQL);
-    const { callId, abbruch } = await bisAbgebrochen(t, { a, sql, signer, aufrufe, warteBis }, "call.playback.ended");
-    assert.equal((await abbruch(b)).status, HTTP_OK);
-    await warteBis(t, () => aufrufe.auflegen.includes(EL));
-    const beide = await warteBis(t, async () => {
-      const liste = (await sql(ZEILE_SQL, [callId])).rows[0]?.aufgelegt ?? [];
-      return liste.length === 2 ? liste : null;
-    });
-    assert.deepEqual([...beide].sort(), [CALLEE, EL]);
-    await sql("BEGIN");
-    await sql("SELECT 1 FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE", [callId]);
-    elFreigeben();
-    await bisWartende(t, { sperren }, 1);
-    const veraltet = ereignis(signer, a, { callId, art: "call.playback.ended", bein: EL, kennung: "a" });
-    await bisWartende(t, { sperren }, 2);
-    await sql("COMMIT");
-    assert.equal((await veraltet).status, HTTP_OK);
-    await warteBis(t, () => verarbeitet([a, b]) === 2);
-    assert.deepEqual((await sql(ZEILE_SQL, [callId])).rows[0].aufgelegt, [CALLEE]);
-    const uebergaenge = (await sql(PROTOKOLL_LESEN_SQL)).rows.map((zeile) => `${zeile.alt.sort()}>${zeile.neu.sort()}`);
-    assert.equal(uebergaenge.length, 3);
-    const erstesBein = uebergaenge[0].slice(1);
-    assert.ok([CALLEE, EL].includes(erstesBein));
-    assert.deepEqual(uebergaenge, [`>${erstesBein}`, `${erstesBein}>${CALLEE},${EL}`, `${CALLEE},${EL}>${CALLEE}`]);
-    assert.equal((await ereignis(signer, b, { callId, art: "call.hangup", kennung: "hangup" })).status, HTTP_OK);
-    await warteBis(t, () => aufrufe.auflegen.filter((bein) => bein === EL).length === 2);
-  });
-});
-
 test("Scheitert das Schreiben von aufgelegt in der Zeile, werden beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, { elAuflegen: async () => false }, async ({ a, sql, signer, aufrufe, warteBis }) => {
@@ -199,7 +149,7 @@ const RUECKNAHME_SPERRE_SQL = `CREATE FUNCTION ruecknahme_gesperrt() RETURNS tri
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER ruecknahme_gesperrt BEFORE UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION ruecknahme_gesperrt()`;
 
-async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert, fehlerzeileErwartet = false }) {
+async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert }) {
   let ergebnis;
   await mitAnbieter(t, { elAuflegen: async () => elAuflegenScheitert }, async ({ a, sql, signer, aufrufe, warteBis }) => {
     const { callId, abbruch } = await bisAbgebrochen(t, { a, sql, signer, aufrufe, warteBis }, "call.playback.ended");
@@ -207,17 +157,17 @@ async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert, fehlerze
     assert.equal((await abbruch(a)).status, HTTP_OK);
     await warteBis(t, () => aufrufe.auflegen.includes(EL) && aufrufe.auflegen.includes(CALLEE));
     await warteBis(t, () => verarbeitet([a]) === 1);
-    const marke = `[el-vorspann] zustand fehlgeschlagen call=${callId}: `;
-    if (fehlerzeileErwartet) await warteBis(t, () => a.stdout.includes(marke));
-    ergebnis = { callId, marke, stdout: a.stdout };
+    const { aufgelegt } = (await sql(ZEILE_SQL, [callId])).rows[0];
+    ergebnis = { stdout: a.stdout, aufgelegt };
   });
   return ergebnis;
 }
 
-test("6759: scheitert das Auflegen eines Beins und das Zuruecknehmen seiner Aufgelegt-Markierung, wird zustand mit Call-Id und Fehlertext genau einmal gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("9010: scheitert das Auflegen eines Beins, bleibt es in der Zeile als aufgelegt beansprucht, weil der Auflegevermerk die Wiederholung uebernimmt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  const { marke, stdout } = await legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert: true, fehlerzeileErwartet: true });
-  assert.equal(stdout.split(`${marke}ruecknahme gesperrt`).length - 1, 1);
+  const { stdout, aufgelegt } = await legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert: true });
+  assert.equal(stdout.split("zustand fehlgeschlagen").length - 1, 0);
+  assert.deepEqual([...aufgelegt].sort(), [CALLEE, EL]);
 });
 
 test("6759: gelingt das Auflegen beider Beine, wird nichts zurueckgenommen und kein zustand-Fehler gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {

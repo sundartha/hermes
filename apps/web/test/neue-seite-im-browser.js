@@ -5,6 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
 import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
+import { securityHeaders } from "../../../src/middleware.ts";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
@@ -14,8 +15,12 @@ const HTTP_NOT_FOUND = 404;
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
+export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
+const MOTIONS = "__bewegungen";
+const NOTICEABLE_MS = 50;
 
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -46,6 +51,33 @@ export function websiteCsp() {
   return hit[1].trim().replace(/^["']|["']$/g, "");
 }
 
+export function isShown(element) {
+  if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+}
+
+export function shownText(element) {
+  return element.innerText.replace(/\s+/g, " ").trim();
+}
+
+export function clickByText(scope, label) {
+  return `(() => {
+    const wanted = ${JSON.stringify(label.toLowerCase())};
+    const target = [...document.querySelectorAll(${JSON.stringify(scope)})].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim().toLowerCase() === wanted);
+    target?.click();
+    return Boolean(target);
+  })()`;
+}
+
+export function gatewayCsp() {
+  let headers = {};
+  securityHeaders({ path: "/" }, { set: (values) => { headers = values; } }, () => {});
+  const csp = headers["Content-Security-Policy"];
+  if (!csp) throw new Error("Das Gateway setzt keine Content-Security-Policy");
+  return csp;
+}
+
 function fileFor(distDir, pathname) {
   const clean = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, "");
   const direct = join(distDir, clean);
@@ -54,11 +86,17 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
-export async function serveSite(distDir) {
-  const csp = websiteCsp();
-  const server = createServer((request, response) => {
-    const file = fileFor(distDir, new URL(request.url, "http://x").pathname);
+export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null } = {}) {
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url, "http://x").pathname;
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
+    const reply = await respond({ method: request.method, path });
+    if (reply) {
+      response.writeHead(reply.status, { ...headers, "Content-Type": reply.type });
+      response.end(reply.body);
+      return;
+    }
+    const file = fileFor(distDir, path);
     if (!file) {
       response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": "text/plain" });
       response.end("not found");
@@ -114,6 +152,29 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
+function fulfilment({ status = HTTP_OK, headers = {}, body = "" }) {
+  return {
+    responseCode: status,
+    responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
+    body: Buffer.from(body).toString("base64"),
+  };
+}
+
+function reactionTo(request, { answered, origin }) {
+  if (answered === NO_ANSWER) return ["Fetch.failRequest", { errorReason: "ConnectionFailed" }];
+  if (answered) return ["Fetch.fulfillRequest", fulfilment(answered)];
+  if (new URL(request.url).origin === origin) return ["Fetch.continueRequest", {}];
+  return ["Fetch.failRequest", { errorReason: "BlockedByClient" }];
+}
+
+const RECORD_MOTIONS = `
+window.${MOTIONS} = [];
+document.addEventListener("animationstart", (event) => {
+  const noticeable = event.target.getAnimations({ subtree: true }).some((animation) => animation.effect.getComputedTiming().activeDuration > ${NOTICEABLE_MS});
+  if (noticeable) window.${MOTIONS}.push(event.animationName);
+}, true);
+`;
+
 function pageTools(send, sessionId) {
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
@@ -137,7 +198,66 @@ function pageTools(send, sessionId) {
     await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
-  return { evaluate, until, settle };
+  async function press(name) {
+    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);
+    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyUp" }, sessionId);
+    await settle();
+  }
+
+  async function clickAt(left, top) {
+    const mouse = (type, button) => send("Input.dispatchMouseEvent", { type, "x": left, "y": top, ...button }, sessionId);
+    const mainButton = { button: "left", clickCount: 1 };
+    await mouse("mouseMoved");
+    await settle();
+    await mouse("mousePressed", mainButton);
+    await settle();
+    await mouse("mouseReleased", mainButton);
+    await settle();
+  }
+
+  return { evaluate, until, settle, press, clickAt };
+}
+
+function pageRecorder(send, sessionId, { origin, answer }) {
+  const foreign = [];
+  const requests = [];
+  let loads = 0;
+  return {
+    foreign,
+    requests,
+    loads: () => loads,
+    handle(message) {
+      if (message.method === "Page.loadEventFired") loads += 1;
+      if (message.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = message.params;
+      requests.push(request.url);
+      const answered = answer(request);
+      if (!answered && new URL(request.url).origin !== origin) foreign.push(request.url);
+      const [method, params] = reactionTo(request, { answered, origin });
+      send(method, { requestId, ...params }, sessionId).catch(() => {});
+    },
+  };
+}
+
+async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion }) {
+  const language = browserLanguage.split("-")[0];
+  await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
+  await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
+  await send("Emulation.setScrollbarsHidden", { hidden: true }, sessionId);
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+  const motion = { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" };
+  await send("Emulation.setEmulatedMedia", { features: [motion] }, sessionId);
+}
+
+function inputTools(send, sessionId) {
+  async function readAloud(expression) {
+    const { result } = await send("Runtime.evaluate", { expression }, sessionId);
+    if (!result.objectId) throw new Error(`Kein Element für den Vorlesebaum: ${expression}`);
+    const { nodes } = await send("Accessibility.queryAXTree", { objectId: result.objectId }, sessionId);
+    return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
+  }
+
+  return { readAloud };
 }
 
 export async function assertClean(tab, { erlaubt = [] } = {}) {
@@ -160,45 +280,29 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US" }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, answer = () => null, cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const foreign = [];
-    const requests = [];
-    let loads = 0;
-    const page = {
-      foreign,
-      handle(message) {
-        if (message.method === "Page.loadEventFired") loads += 1;
-        if (message.method !== "Fetch.requestPaused") return;
-        const { requestId, request } = message.params;
-        requests.push(request.url);
-        if (new URL(request.url).origin === origin) {
-          send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
-          return;
-        }
-        foreign.push(request.url);
-        send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
-      },
-    };
+    const page = pageRecorder(send, sessionId, { origin, answer });
+    const { foreign, requests } = page;
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
-    const language = browserLanguage.split("-")[0];
-    await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
-    await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS + RECORD_MOTIONS }, sessionId);
+    for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
+    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
+    if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
-    const { evaluate, until, settle } = pageTools(send, sessionId);
+    const { evaluate, until, settle, press, clickAt } = pageTools(send, sessionId);
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
-      while (loads === before) {
+      while (page.loads() === before) {
         if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht geladen`);
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
@@ -209,12 +313,13 @@ export async function startBrowser(chrome, origin) {
       foreign,
       requests,
       cdp: (method, params = {}) => send(method, params, sessionId),
-      loads: () => loads,
+      loads: page.loads,
       evaluate,
       until,
       settle,
+      ...inputTools(send, sessionId),
       async open(path, { scripts = true } = {}) {
-        const before = loads;
+        const before = page.loads();
         if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: true }, sessionId);
         await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
         await waitForLoad(before, { scripts });
@@ -222,7 +327,7 @@ export async function startBrowser(chrome, origin) {
         return evaluate(`performance.getEntriesByType("navigation")[0].responseStatus`);
       },
       async reload() {
-        const before = loads;
+        const before = page.loads();
         await send("Page.reload", {}, sessionId);
         await waitForLoad(before);
       },
@@ -230,12 +335,14 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
-      async press(name) {
-        await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);
-        await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyUp" }, sessionId);
-        await settle();
+      press,
+      clickAt,
+      async visited() {
+        const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
+        return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
       },
       violations: () => evaluate(`window.${VIOLATIONS}`),
+      motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {
         pages.delete(sessionId);
         await send("Target.closeTarget", { targetId }).catch(() => {});

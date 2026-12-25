@@ -36,7 +36,8 @@ import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
-import { auflegenNachEnde, hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../call-termination.ts";
+import { auflegenNachEnde, hangUpForCall } from "../call-termination.ts";
+import type { LeitungAuflegen } from "../leitung-auflegen.ts";
 import type { BeendeUndRechneAb, HangUp, billThunk } from "../call-termination.ts";
 import {
   elevenlabsOutbound,
@@ -250,13 +251,14 @@ interface Abhaengigkeiten {
   outboundGates: readonly Tor<Kontext, OffeneAblehnung>[];
   callQuotaDenial?: (ctx: Kontext, leser: Leser<Anruf>) => Promise<Ablehnung | null | undefined>;
   voiceControl: (provider: string | undefined) => VoiceControl;
+  auflegen: LeitungAuflegen;
   erzeugeVorspann?: (call: Anruf) => Promise<Vorspann>;
   vorspannAblauf: {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
     waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
   };
   terminateAndBillCall: BeendeUndRechneAb;
-  hangUpAction: (voiceControl: (provider: string | undefined) => VoiceControl, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
@@ -625,12 +627,11 @@ async function brichVorWahlAb(werk: Werk, { call, grund, res }: { call: Anruf; g
   return res.status(HTTP_CONFLICT).json({ ...vorWahlAbgebrochenBody(call.id), grund });
 }
 
-async function haltKennungFest({ store, voiceControl }: Werk, call: Anruf, callControlId: string) {
+async function haltKennungFest({ store, auflegen }: Werk, call: Anruf, callControlId: string) {
   try {
     await store.recordCallControlId(call.id, callControlId);
   } catch (fehler) {
-    await legeAnrufAuf({ steuerung: voiceControl(call.provider), beine: [callControlId] })
-      .then(wirfAuflegefehler)
+    await auflegen.legeAuf({ call: { id: call.id, tenantId: call.tenantId, provider: call.provider }, leitung: callControlId, weg: "callControl" })
       .catch((auflegeFehler: unknown) => {
         console.error(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${call.id}:`, beschreibungOf(auflegeFehler));
       });
@@ -670,8 +671,8 @@ async function leseVorDemEnde({ store }: Werk, call: Anruf): Promise<Anruf> {
   }
 }
 
-function auflegenOhneWarten({ voiceControl, hangUpAction }: Werk, call: Anruf): NonNullable<HangUp> {
-  const auflegen = auflegenNachEnde(call, (mitBeinen) => hangUpAction(voiceControl, mitBeinen, undefined));
+function auflegenOhneWarten({ auflegen: vermerk, hangUpAction }: Werk, call: Anruf): NonNullable<HangUp> {
+  const auflegen = auflegenNachEnde(call, (mitBeinen) => hangUpAction(vermerk, mitBeinen, undefined));
   return (beendet) => {
     auflegen(beendet).catch((fehler: unknown) => {
       console.error(`[place_call] Auflegen nach Startfehler fehlgeschlagen call=${call.id}:`, beschreibungOf(fehler));
@@ -1042,9 +1043,9 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
 }
 
 function abbruchAuflegen(werk: Werk, call: Anruf) {
-  const { voiceControl, hangUpAction, elevenLabsHangUpAction, endActiveCall, awaitAndPersistInboundElResult } = werk;
+  const { auflegen: vermerk, hangUpAction, elevenLabsHangUpAction, endActiveCall, awaitAndPersistInboundElResult } = werk;
   const bestimme = (mitBeinen: Anruf) => {
-    const providerHangUp = hangUpAction(voiceControl, mitBeinen, mitBeinen.twilioSid);
+    const providerHangUp = hangUpAction(vermerk, mitBeinen, mitBeinen.twilioSid);
     const elHangUp = providerHangUp ? null : elevenLabsHangUpAction(endActiveCall, mitBeinen);
     return { providerHangUp, elHangUp };
   };

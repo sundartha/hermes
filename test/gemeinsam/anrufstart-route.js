@@ -5,7 +5,6 @@ import { vorspannDiAttrappe } from "./vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 export const MANDANT = "T";
-const ANTWORT_WARTEZEIT_MS = 90_000;
 
 export const freieFahrt = {
   name: "freie-fahrt",
@@ -47,7 +46,7 @@ function sendeAnruf(port, koerper) {
       antwort.on("data", (teil) => (roh += teil));
       antwort.on("end", () => loese({ status: antwort.statusCode, body: JSON.parse(roh) }));
     };
-    const anfrage = anfrageMitFrist(ziel, lies, { wartezeitMs: ANTWORT_WARTEZEIT_MS });
+    const anfrage = anfrageMitFrist(ziel, lies);
     anfrage.on("error", wirf);
     anfrage.end(JSON.stringify(koerper));
   });

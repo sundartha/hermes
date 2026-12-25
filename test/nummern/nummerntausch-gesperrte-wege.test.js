@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
@@ -56,7 +55,7 @@ async function mitAktivemAbo(ablauf) {
   globalThis.fetch = (ziel, init = {}) => {
     const adresse = new URL(String(ziel));
     if (adresse.origin !== STRIPE_BASIS)
-      return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init.signal ? [init.signal] : [])]) });
+      return echtesFetch(ziel, init);
     if (adresse.pathname === "/v1/subscriptions") return Promise.resolve(Response.json({ object: "list", data: [aktivesAbo()], has_more: false }));
     return Promise.resolve(Response.json(aktivesAbo()));
   };

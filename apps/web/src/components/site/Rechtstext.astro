@@ -1,0 +1,36 @@
+---
+// Ein Rechtstext in der neuen Gestaltung: beide Fassungen unter derselben Adresse, der Wortlaut
+// unverändert aus src/data/legal/. Titel und Beschreibung im <head> kommen aus dem Wörterbuch,
+// weil sie mit der Sprache umschalten.
+import Unterseite from "../../layouts/Unterseite.astro";
+import BiText from "./BiText.astro";
+import { LEGAL_CONTENT } from "../../lib/legal-content.js";
+import { BINDING_LEGAL_LANGUAGE, LEGAL_TRANSLATION_NOTICE, requireLegalDocument } from "../../lib/legal.js";
+import { t } from "../../lib/i18n.js";
+
+const { slug } = Astro.props;
+const titleKey = `rechtstext.${slug}.titel`;
+const descriptionKey = `rechtstext.${slug}.beschreibung`;
+const [en, de] = ["en", "de"].map((lang) => ({ lang, ...requireLegalDocument(LEGAL_CONTENT, slug, lang) }));
+---
+
+<Unterseite
+  title={t(titleKey, "en")}
+  titleKey={titleKey}
+  description={t(descriptionKey, "en")}
+  descriptionKey={descriptionKey}
+>
+  <h1 slot="titel"><BiText en={en.title} de={de.title} /></h1>
+  {[en, de].map((doc) => (
+    <div data-lang-only={doc.lang}>
+      {doc.lang !== BINDING_LEGAL_LANGUAGE && <p>{LEGAL_TRANSLATION_NOTICE}</p>}
+      {doc.sections.map((section) => (
+        <>
+          <h2>{section.heading}</h2>
+          <p>{section.text}</p>
+        </>
+      ))}
+      {doc.note && <p>{doc.note}</p>}
+    </div>
+  ))}
+</Unterseite>

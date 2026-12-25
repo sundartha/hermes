@@ -3,8 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
-import { starteHermesMitPglite, LOGIN_SUB, START_FRIST_MS } from "../abrechnung/server-mit-testdatenbank.js";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -71,7 +70,6 @@ async function mitAnruf(mitschrift) {
   const a = await neueInstanz(db, mitschrift);
   const call = neuerAnruf(a);
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, callId: call.id };
 }
 
@@ -81,18 +79,12 @@ async function zeileVon(db, callId) {
   return rows[0];
 }
 
-async function vermerke(store, callId, grund) {
-  await store.recordFailureReason(callId, grund);
-  await store.drainFlushes();
-}
-
-test("6759 K1: Instanz B hat den Anruf uebernommen, A vermerkt den Grund, B speichert: die Zeile behaelt den Grund", async () => {
+test("6759 K1: Instanz B hat den Anruf uebernommen, A vermerkt den Grund, B schreibt danach etwas anderes: die Zeile behaelt den Grund", async () => {
   const { db, a, callId } = await mitAnruf();
   const b = await neueInstanz(db);
   await b.attachActiveCall(callId);
-  await vermerke(a, callId, "max-duration");
-  await b.save();
-  await b.drainFlushes();
+  await a.recordFailureReason(callId, "max-duration");
+  await b.recordCallControlId(callId, "cc_spaeter");
   assert.equal((await zeileVon(db, callId)).failure_reason, "max-duration");
 });
 
@@ -100,8 +92,8 @@ test("6759 K1: B mit veralteter Kopie vermerkt einen zweiten Grund: die Zeile be
   const { db, a, callId } = await mitAnruf();
   const b = await neueInstanz(db);
   await b.leseCall(callId);
-  await vermerke(a, callId, "max-duration");
-  await vermerke(b, callId, "busy");
+  await a.recordFailureReason(callId, "max-duration");
+  await b.recordFailureReason(callId, "busy");
   assert.equal((await zeileVon(db, callId)).failure_reason, "max-duration");
   assert.equal((await b.leseCall(callId)).failureReason, "max-duration");
 });
@@ -109,7 +101,7 @@ test("6759 K1: B mit veralteter Kopie vermerkt einen zweiten Grund: die Zeile be
 test("6759 K1: eine Instanz ohne Kopie des Anrufs vermerkt den Grund auf der Zeile", async () => {
   const { db, callId } = await mitAnruf();
   const b = await neueInstanz(db);
-  await vermerke(b, callId, "busy");
+  await b.recordFailureReason(callId, "busy");
   assert.equal((await zeileVon(db, callId)).failure_reason, "busy");
 });
 
@@ -118,7 +110,6 @@ test("6759 K6: lehnt die Datenbank den Grund ab, bekommt der Aufrufer den Fehler
   await db.exec(SPERRE_SQL);
   await assert.rejects(async () => a.recordFailureReason(callId, "max-duration"), /grund gesperrt/);
   await a.endCallRecord(callId, "failed", { grund: "max-duration" });
-  await a.drainFlushes();
   assert.deepEqual(await zeileVon(db, callId), { status: "failed", failure_reason: "max-duration" });
 });
 
@@ -137,13 +128,13 @@ test("6759: zeigt der Anrufschluessel auf einen anderen Mandanten, bleibt die Ze
   const { db, callId } = await mitAnruf();
   const b = await neueInstanz(db);
   await db.query("UPDATE anruf_schluessel SET tenant_id = $2 WHERE call_id = $1", [callId, ANDERER]);
-  await vermerke(b, callId, "busy");
+  await b.recordFailureReason(callId, "busy");
   assert.equal((await zeileVon(db, callId)).failure_reason, null);
 });
 
 test("6759: fehlt die Zeile, passiert nichts", async () => {
   const { db, a } = await mitAnruf();
-  await vermerke(a, "call_unbekannt", "busy");
+  await a.recordFailureReason("call_unbekannt", "busy");
   await setzeKontext(db, KUNDE);
   const { rows } = await db.query("SELECT failure_reason FROM call");
   assert.deepEqual(rows, [{ failure_reason: null }]);
@@ -153,7 +144,7 @@ test("6759: ohne Grund fasst der Speicher die Datenbank nicht an", async () => {
   const mitschrift = [];
   const { a, callId } = await mitAnruf(mitschrift);
   mitschrift.length = 0;
-  await vermerke(a, callId, null);
+  await a.recordFailureReason(callId, null);
   assert.deepEqual(mitschrift, []);
 });
 
@@ -210,7 +201,7 @@ function fehlerzeilen(t) {
 }
 
 async function stelleAnrufZu(ziel) {
-  const antwort = await laufendesHermes().aufwaermen("/api/calls", {
+  const antwort = await laufendesHermes().anfrage("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
     body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
@@ -239,7 +230,7 @@ test("6759 K6: scheitert der Anbieterstart und lehnt die Datenbank den Grund ab,
 });
 
 async function formular(pfad, felder) {
-  const antwort = await laufendesHermes().aufwaermen(pfad, {
+  const antwort = await laufendesHermes().anfrage(pfad, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(felder).toString(),
@@ -289,7 +280,7 @@ function telnyxNimmtAn(t) {
   const echt = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url, optionen = {}) => {
     const ziel = String(url);
-    if (new URL(ziel).origin !== TELNYX) return echt(url, { ...optionen, signal: AbortSignal.any([fristSignal({ wartezeitMs: START_FRIST_MS }), ...(optionen.signal ? [optionen.signal] : [])]) });
+    if (new URL(ziel).origin !== TELNYX) return echt(url, optionen);
     const befehl = ziel === `${TELNYX}/v2/calls` ? JSON.parse(optionen.body).command_id : null;
     const bein = befehl?.endsWith("-el") ? `cc_el_${befehl}` : `cc_callee_${befehl}`;
     if (befehl) gewaehlt.push(bein);
@@ -303,7 +294,7 @@ function telnyxNimmtAn(t) {
 }
 
 async function vorspannEreignis(callId, daten) {
-  const antwort = await laufendesHermes().aufwaermen(`/voice/vorspann?callId=${callId}`, {
+  const antwort = await laufendesHermes().anfrage(`/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ data: { id: `evt-${daten.event_type}-${callId}`, event_type: daten.event_type, payload: daten.payload } }),

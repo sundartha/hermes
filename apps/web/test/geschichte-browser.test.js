@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
@@ -17,6 +17,8 @@ const FASSUNGEN = Object.freeze([
   { name: "handy", groesse: { width: 390, height: 844 }, chat: true },
   { name: "desktop", groesse: { width: 1280, height: 800 }, chat: false },
 ]);
+const HANDY = FASSUNGEN[0].groesse;
+const BREITER = Object.freeze([{ width: 768, height: 1024 }, FASSUNGEN[1].groesse, { width: 1920, height: 1080 }]);
 const SCHRITT_PX = 40;
 const TOLERANZ_PX = 1;
 const RUHE_MS = 300;
@@ -49,6 +51,18 @@ const REIHENFOLGE = Object.freeze([...BLASEN, SCHLUSS]);
 const NIE_ZUGLEICH = Object.freeze([["b2", "b3"], ["c1", "c2", "c3"]]);
 const TRENNER = /^[\s:–—-]*$/u;
 const SKIP_KEY = "tag.skip";
+const ORTE = Object.freeze([
+  { name: "Schlafzimmer", teil: "ort-zimmer", schluessel: "tag.ortZimmer", blasen: ["a1", "a2", "a3"] },
+  { name: "Taverne", teil: "ort-taverne", schluessel: "tag.taverne", blasen: ["b1", "b2", "b3"] },
+  { name: "Senat", teil: "ort-senat", schluessel: "tag.ortSenat", blasen: ["c1", "c2", "c3", "c4", "c5"] },
+  { name: "Garten", teil: "ort-garten", schluessel: "tag.ortGarten", blasen: ["d1", "d2", "d3", "d4"] },
+]);
+const HIMMEL = Object.freeze(["himmel-tag", "himmel-nacht", "sterne", "sonne", "mond"]);
+const STILL_ANTEIL = 0.1;
+const HALB = 0.5;
+const DECKKRAFT_NULL = 0.01;
+const DECKKRAFT_VOLL = 0.99;
+const BILDER_ORDNER = "/assets/gestaltung/geschichte/";
 
 function normal(text) {
   return text.replace(/\s+/gu, " ").trim();
@@ -93,7 +107,38 @@ function seiteBisUnten() {
   return Math.max(0, document.documentElement.scrollHeight - innerHeight);
 }
 
-function imSeitenSkript(optionen) {
+function weltMessen(buehnen, optionen) {
+  const { welt: orte, himmel, mindestDeckkraft } = optionen;
+  const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
+  const ohne = ["welt", ...himmel, ...orte].filter((name) => !teil(name));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const laufend = (el) => el.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length;
+  const box = (el) => {
+    const rahmen = el.getBoundingClientRect();
+    return { links: rahmen.left, rechts: rahmen.right, sichtbar: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }), animationen: laufend(el) };
+  };
+  const wirksam = (el) => {
+    let wert = 1;
+    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
+    return wert;
+  };
+  const amHimmel = (el) => {
+    const rahmen = el.getBoundingClientRect();
+    const imFenster = rahmen.width > 1 && rahmen.height > 1 && rahmen.right > 0 && rahmen.bottom > 0 && rahmen.left < innerWidth && rahmen.top < innerHeight;
+    return {
+      deckkraft: Number(getComputedStyle(el).opacity),
+      sichtbar: el.checkVisibility({ visibilityProperty: true }),
+      zuSehen: imFenster && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(el) >= mindestDeckkraft,
+    };
+  };
+  return {
+    links: teil("welt").getBoundingClientRect().left,
+    orte: Object.fromEntries(orte.map((name) => [name, box(teil(name))])),
+    himmel: Object.fromEntries(himmel.map((name) => [name, amHimmel(teil(name))])),
+  };
+}
+
+function imSeitenSkript(optionen, weltMessen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
@@ -155,6 +200,7 @@ function imSeitenSkript(optionen) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
+    if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
     const vorher = zustand();
     const animationen = laufend();
@@ -185,6 +231,8 @@ function imSeitenSkript(optionen) {
 
   if (!section) return { fehlt: "keine Section in der Fassung" };
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
+  const ohneWelt = optionen.welt && weltMessen(buehnen, optionen).fehlt;
+  if (ohneWelt) return { fehlt: ohneWelt };
   return fahre();
 }
 
@@ -197,9 +245,10 @@ function lauf(tab, optionen) {
     ruheMs: RUHE_MS,
     nachlaufMs: NACHLAUF_MS,
     zeigen: ZEIGEN,
+    himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)})`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, ${weltMessen})`);
 }
 
 function geprueft(ergebnis) {
@@ -373,6 +422,13 @@ test("Gebaute /neu/: die Geschichte nennt jeden ihrer Texte über data-i18n, und
   }
 });
 
+test("Gebaute /neu/: jede id steht nur einmal, damit keine Fassung auf Muster der anderen, versteckten Fassung zeigt", () => {
+  const html = readFileSync(join(site.distDir, "neu", "index.html"), "utf8");
+  const ids = [...html.matchAll(/\sid="([^"]+)"/gu)].map((treffer) => treffer[1]);
+  const doppelt = [...new Set(ids.filter((id, nummer) => ids.indexOf(id) !== nummer))];
+  assert.deepEqual(doppelt, [], `Diese ids stehen in /neu/ mehrfach: ${doppelt.join(", ")}`);
+});
+
 async function vorwaertsUndZurueck(tab, fassung) {
   const blasen = blasenTexte("en");
   const vor = geprueft(await lauf(tab, { fassung: fassung.name, blasen }));
@@ -471,6 +527,204 @@ async function ohneJavaScript(tab, fassung) {
   assert.equal(befund.buehne, 0, "Ohne JavaScript ist die gezeichnete Bühne zu sehen");
 }
 
+function schriftImTitel(zeilen) {
+  const normalText = (text) => text.replace(/\s+/gu, " ").trim().toLowerCase();
+  const teile = [...document.querySelectorAll('[data-fassung] section [aria-hidden="true"] *')].filter((el) => el instanceof HTMLElement && el.checkVisibility());
+  return zeilen.map((zeile) => {
+    const treffer = teile.filter((el) => normalText(el.innerText) === normalText(zeile)).at(-1);
+    if (!treffer) return { zeile, fehlt: true };
+    const { fontFamily, fontWeight } = getComputedStyle(treffer);
+    return { zeile, schriftart: fontFamily, staerke: fontWeight };
+  });
+}
+
+async function titelBehaeltSchrift(tab) {
+  const zeilen = JSON.stringify([wert("tag.titelOben", "en").join(" "), "Julius Caesar"]);
+  const messen = () => tab.evaluate(`(${schriftImTitel})(${zeilen})`);
+  await oeffne(tab);
+  const amHandy = await messen();
+  assert.deepEqual(amHandy.filter((zeile) => zeile.fehlt), [], "Am Handy fehlt eine Zeile im Titel der Geschichte");
+  for (const groesse of BREITER) {
+    await tab.resize(groesse);
+    assert.deepEqual(await messen(), amHandy, `Bei ${groesse.width} px steht der Titel der Geschichte in einer anderen Schrift als am Handy`);
+  }
+}
+
+function pruefeWeltRichtung(proben, richtung, fenster) {
+  const falsch = [];
+  for (let nummer = 1; nummer < proben.length; nummer += 1) {
+    const [vorher, jetzt] = [proben[nummer - 1], proben[nummer]];
+    if (richtung * (vorher.welt.links - jetzt.welt.links) > TOLERANZ_PX) falsch.push(`scrollY ${vorher.stelle}→${jetzt.stelle}: Welt von ${vorher.welt.links} auf ${jetzt.welt.links} px`);
+  }
+  const wort = richtung < 0 ? "vorwärts nach rechts" : "rückwärts nach links";
+  assert.deepEqual(falsch.slice(0, ZEIGEN), [], `Die Welt wandert beim Scrollen ${wort} zurück`);
+  const weite = richtung * (proben.at(-1).welt.links - proben[0].welt.links);
+  assert.ok(weite >= fenster, `Die Welt wandert über die ganze Geschichte nur ${weite} px weit, nicht einmal eine Fensterbreite (${fenster} px)`);
+}
+
+function pruefeWeltStehtAnDenOrten(proben, fenster) {
+  for (const ort of ORTE) {
+    const dort = proben.filter((probe) => probe.sichtbar.some((blase) => ort.blasen.includes(blase.id)));
+    assert.ok(dort.length > 0, `Am Ort ${ort.name} ist keine seiner Blasen (${ort.blasen.join(", ")}) zu sehen`);
+    const lagen = dort.map((probe) => probe.welt.links);
+    const spanne = Math.max(...lagen) - Math.min(...lagen);
+    assert.ok(spanne <= STILL_ANTEIL * fenster, `Während am Ort ${ort.name} gesprochen wird, fährt die Welt ${spanne} px weit statt fast stillzustehen`);
+  }
+}
+
+function steht(probe, ort) {
+  return probe.sichtbar.some((blase) => blase.id === `ort:${ort.teil}`);
+}
+
+function pruefeOrtImBild(proben, fenster) {
+  const mitte = fenster * HALB;
+  for (const ort of ORTE) {
+    const name = wert(ort.schluessel, "en").join(" ");
+    const dort = proben.filter((probe) => steht(probe, ort));
+    assert.ok(dort.length > 0, `Der Ortsname „${name}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+    const nichtMitte = dort.filter((probe) => {
+      const box = probe.welt.orte[ort.teil];
+      return !box.sichtbar || box.links > mitte || box.rechts < mitte;
+    });
+    assert.deepEqual(nichtMitte.slice(0, ZEIGEN).map(wo), [], `Während „${name}“ steht, liegt die Zeichnung ${ort.name} nicht in der Bildmitte`);
+    for (const anderer of ORTE.filter((kandidat) => kandidat !== ort)) {
+      const imBild = dort.filter((probe) => {
+        const box = probe.welt.orte[anderer.teil];
+        return box.sichtbar && box.rechts > TOLERANZ_PX && box.links < fenster - TOLERANZ_PX;
+      });
+      assert.deepEqual(imBild.slice(0, ZEIGEN).map(wo), [], `Während „${name}“ steht, ist die Zeichnung ${anderer.name} im Bild`);
+    }
+  }
+}
+
+function amHimmel(probe, teil) {
+  return probe.welt.himmel[teil];
+}
+
+function pruefeHimmel(proben) {
+  const start = proben[0];
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  const tag = amHimmel(start, "himmel-tag");
+  assert.ok(tag.deckkraft <= DECKKRAFT_NULL, `Am Start (Morgenrot) ist die Tagesschicht des Himmels schon zu ${tag.deckkraft} gedeckt statt 0`);
+  const nichtTag = anDerTaverne(proben).filter((probe) => !amHimmel(probe, "himmel-tag").sichtbar || amHimmel(probe, "himmel-tag").deckkraft < DECKKRAFT_VOLL);
+  assert.deepEqual(
+    nichtTag.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Deckkraft ${amHimmel(probe, "himmel-tag").deckkraft}`),
+    [],
+    "An der Taverne ist die Tagesschicht des Himmels nicht voll gedeckt",
+  );
+}
+
+function ortsnamen() {
+  return ORTE.map((ort) => ({ id: `ort:${ort.teil}`, texte: [wert(ort.schluessel, "en").join(" ")] }));
+}
+
+function anDerTaverne(proben) {
+  const taverne = ORTE.find((ort) => ort.schluessel === "tag.taverne");
+  const dort = proben.filter((probe) => steht(probe, taverne));
+  assert.ok(dort.length > 0, `Der Ortsname „${wert(taverne.schluessel, "en").join(" ")}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+  return dort;
+}
+
+function pruefeNacht(vor) {
+  const start = vor[0];
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  const morgens = start.welt.himmel;
+  assert.ok(morgens["himmel-nacht"].deckkraft <= DECKKRAFT_NULL, `Am Start (Morgenrot) ist die Nachtschicht des Himmels schon zu ${morgens["himmel-nacht"].deckkraft} gedeckt statt 0`);
+  assert.ok(!morgens.sterne.zuSehen, "Am Start (Morgenrot) stehen schon die Sterne am Himmel");
+  const schluss = vor.filter((probe) => probe.sichtbar.some((blase) => blase.id === SCHLUSS));
+  assert.ok(schluss.length > 0, "Der Schlusssatz der Geschichte steht beim Scrollen nie ganz sichtbar auf der Bühne");
+  const keineNacht = schluss.filter((probe) => {
+    const himmel = probe.welt.himmel;
+    return !himmel["himmel-nacht"].sichtbar || himmel["himmel-nacht"].deckkraft < DECKKRAFT_VOLL || !himmel.sterne.zuSehen || !himmel.mond.zuSehen || himmel.sonne.zuSehen;
+  });
+  assert.deepEqual(
+    keineNacht.slice(0, ZEIGEN).map((probe) => {
+      const himmel = probe.welt.himmel;
+      return `${wo(probe)}: Nacht ${himmel["himmel-nacht"].deckkraft}, Sterne ${himmel.sterne.zuSehen ? "zu sehen" : "weg"}, Mond ${himmel.mond.zuSehen ? "zu sehen" : "weg"}, Sonne ${himmel.sonne.zuSehen ? "zu sehen" : "weg"}`;
+    }),
+    [],
+    "Am Ende der Geschichte (Schlusssatz steht) ist nicht Nacht: Nachtschicht voll gedeckt, Sterne und Mond zu sehen, die Sonne weg",
+  );
+}
+
+function pruefeTagKommtZurueck(zurueck) {
+  const nichtTag = anDerTaverne(zurueck).filter((probe) => {
+    const himmel = probe.welt.himmel;
+    return himmel["himmel-tag"].deckkraft < DECKKRAFT_VOLL || himmel["himmel-nacht"].deckkraft > DECKKRAFT_NULL || himmel.sterne.zuSehen || !himmel.sonne.zuSehen;
+  });
+  assert.deepEqual(
+    nichtTag.slice(0, ZEIGEN).map((probe) => {
+      const himmel = probe.welt.himmel;
+      return `${wo(probe)}: Tag ${himmel["himmel-tag"].deckkraft}, Nacht ${himmel["himmel-nacht"].deckkraft}, Sterne ${himmel.sterne.zuSehen ? "zu sehen" : "weg"}, Sonne ${himmel.sonne.zuSehen ? "zu sehen" : "weg"}`;
+    }),
+    [],
+    "Rückwärts an der Taverne ist nicht wieder Tag (Tagesschicht voll, keine Nacht, keine Sterne, die Sonne steht)",
+  );
+}
+
+function animationenAnDenOrten(proben) {
+  return ORTE.map((ort) => {
+    const dort = proben.filter((probe) => steht(probe, ort));
+    assert.ok(dort.length > 0, `Der Ortsname „${wert(ort.schluessel, "en").join(" ")}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+    const zeichnung = (probe) => probe.welt.orte[ort.teil];
+    return { ort, dort, laufend: dort.map((probe) => zeichnung(probe).animationen) };
+  });
+}
+
+async function stillOhneBewegung(tab, fassung) {
+  const optionen = { fassung: fassung.name, blasen: ortsnamen(), welt: ORTE.map((ort) => ort.teil) };
+  const ruhig = animationenAnDenOrten(geprueft(await lauf(tab, optionen)));
+  const bewegt = ruhig.flatMap(({ ort, dort, laufend }) => dort.filter((probe, nummer) => laufend[nummer] > 0).map((probe) => `${ort.name}, ${wo(probe)}`));
+  assert.deepEqual(bewegt.slice(0, ZEIGEN), [], "Mit „weniger Bewegung“ laufen an einem Ort noch Flammen, Dampf oder Wasser");
+
+  await tab.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const lebendig = animationenAnDenOrten(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })));
+  const starr = lebendig.filter(({ laufend }) => Math.max(...laufend) === 0).map(({ ort }) => ort.name);
+  assert.deepEqual(starr, [], "Ohne „weniger Bewegung“ bewegt sich an diesen Orten nichts (Flammen, Dampf, Wasser) - die Prüfung oben misst dann nichts");
+}
+
+function bilderDerGeschichte() {
+  const ausStil = (wert) => [...wert.matchAll(/url\("((?:[^"\\]|\\.)*)"\)/gu)].map((treffer) => treffer[1]);
+  const ausSrcset = (wert) => (wert ? wert.split(",").map((teil) => teil.trim().split(/\s+/u)[0]) : []);
+  const stile = (el) =>
+    [null, "::before", "::after"].flatMap((art) => {
+      const stil = getComputedStyle(el, art);
+      return ["backgroundImage", "maskImage", "webkitMaskImage", "listStyleImage", "borderImageSource", "content"].flatMap((name) => ausStil(stil[name] ?? ""));
+    });
+  const quellen = (el) => [
+    el.getAttribute("src") ?? "",
+    el.getAttribute("href") ?? "",
+    el.getAttribute("xlink:href") ?? "",
+    ...ausSrcset(el.getAttribute("srcset")),
+  ];
+  const bildArtig = (el) => el instanceof HTMLImageElement || el instanceof SVGImageElement || el instanceof HTMLSourceElement;
+  const alle = [...document.querySelectorAll("[data-fassung] section")].flatMap((section) => [section, ...section.querySelectorAll("*")]);
+  const adressen = alle.flatMap((el) => [...(bildArtig(el) ? quellen(el) : []), ...stile(el)]);
+  return [...new Set(adressen.filter((adresse) => adresse && !adresse.startsWith("data:") && !adresse.startsWith("#")))].map((adresse) => new URL(adresse, location.href).href);
+}
+
+async function dieWelt(tab, fassung) {
+  const fenster = fassung.groesse.width;
+  const optionen = { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen()], welt: ORTE.map((ort) => ort.teil) };
+  const vor = geprueft(await lauf(tab, optionen));
+  pruefeWeltRichtung(vor, -1, fenster);
+  pruefeWeltStehtAnDenOrten(vor, fenster);
+  pruefeOrtImBild(vor, fenster);
+  pruefeHimmel(vor);
+  pruefeNacht(vor);
+  const zurueck = geprueft(await lauf(tab, { ...optionen, rueckwaerts: true }));
+  pruefeWeltRichtung(zurueck, 1, fenster);
+  pruefeTagKommtZurueck(zurueck);
+
+  const ursprung = await tab.evaluate("location.origin");
+  const bilder = await tab.evaluate(`(${bilderDerGeschichte})()`);
+  const fremd = bilder.filter((adresse) => !adresse.startsWith(`${ursprung}${BILDER_ORDNER}`));
+  assert.deepEqual(fremd, [], `Die Geschichte nimmt Bilder von außerhalb ${BILDER_ORDNER}`);
+  const geladen = tab.requests.filter((adresse) => adresse.startsWith(`${ursprung}${BILDER_ORDNER}`));
+  const fehlen = geladen.filter((adresse) => !existsSync(join(site.distDir, decodeURIComponent(new URL(adresse).pathname))));
+  assert.deepEqual(fehlen, [], "Die Geschichte fragt Bilder an, die es in der gebauten Website nicht gibt");
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", ablauf: vorwaertsUndZurueck },
   {
@@ -482,6 +736,16 @@ const FAELLE = Object.freeze([
   { name: "„DE“ stellt die sichtbare Blase ohne Neuladen auf Deutsch um", ablauf: blaseWechseltSprache },
   { name: "„Skip“ springt vorwärts ans Ende der Geschichte und rückwärts an ihren Anfang", ablauf: ueberspringen },
   { name: "ohne JavaScript stehen alle Sätze sichtbar als Text da, die Bühne ist nicht zu sehen", ohneSkript: true, ablauf: ohneJavaScript },
+  {
+    name: "die Welt fährt mit: sie wandert vorwärts nach links und rückwärts nach rechts, steht an Schlafzimmer, Taverne, Senat und Garten still und zeigt den Ort, dessen Name steht; der Himmel wird vom Morgenrot zum Tag und am Ende zur Nacht mit Mond und Sternen, rückwärts wieder Tag; Bilder nur aus dem Ordner der Geschichte",
+    nur: "desktop",
+    ablauf: dieWelt,
+  },
+  {
+    name: "„weniger Bewegung“: an Schlafzimmer, Taverne, Senat und Garten stehen Flammen, Dampf und Wasser still, ohne die Einstellung bewegen sie sich",
+    vorher: { methode: "Emulation.setEmulatedMedia", werte: { features: [{ name: "prefers-reduced-motion", value: "reduce" }] } },
+    ablauf: stillOhneBewegung,
+  },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
@@ -498,8 +762,17 @@ describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
     await server?.close();
   });
 
+  test("der Titel „A day in the life of Julius Caesar“ hat bei 768, 1280 und 1920 px dieselbe Schriftart und Schriftstärke wie am Handy", async () => {
+    const tab = await browser.openTab(HANDY);
+    try {
+      await titelBehaeltSchrift(tab);
+    } finally {
+      await tab.close();
+    }
+  });
+
   for (const fassung of FASSUNGEN) {
-    for (const fall of FAELLE) {
+    for (const fall of FAELLE.filter((kandidat) => !kandidat.nur || kandidat.nur === fassung.name)) {
       test(`${fassung.groesse.width} px (${fassung.name}): ${fall.name}, ohne CSP-Verstoß, fremde Anfrage und Überlauf`, async () => {
         const tab = await browser.openTab(fassung.groesse);
         try {

@@ -6,7 +6,6 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { postgresAenderungen, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 export const ZEITGRENZE_MS = 240_000;
-const ABRUF_FRIST_MS = 60_000;
 export const MANDANT = { id: "tenant_klg_0", sub: "sub-klg-0", e164: "+4930555000600" };
 export const FREMDER = { id: "tenant_klg_1", sub: "sub-klg-1", e164: "+4930555000601" };
 const UMGEBUNG = Object.freeze({
@@ -46,7 +45,7 @@ export async function mitInstanzB(t, { anrufId, status }, lauf) {
       if (status !== "active") await sql(STATUS_SQL, [status, anrufId]);
       const antwort = await abrufMitFrist(`${b.localUrl}/api/calls/${anrufId}/consult`, {
         headers: { "X-Internal-Identity": MANDANT.sub },
-      }, { wartezeitMs: ABRUF_FRIST_MS });
+      });
       return antwort.json();
     };
     return await lauf({ sql, hole, b, aenderungen });

@@ -10,7 +10,6 @@ import { warteBis } from "../pg-helpers.js";
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
-const STATUS_ANTWORTFRIST_MS = 2_000;
 const STATUS_VERSUCHE = 10;
 const STATUS_SCHLUESSEL = "s1c-portal-hoerer-statusschluessel-mindestens-32";
 const HERKUNFT = "https://hermes.test";
@@ -40,7 +39,6 @@ async function statusNachFertigemFlush(server) {
     const antwort = await abrufMitFrist(
       `${server.localUrl}/intern/status`,
       { headers: { Authorization: `Bearer ${STATUS_SCHLUESSEL}` } },
-      { wartezeitMs: STATUS_ANTWORTFRIST_MS },
     );
     status = antwort.status;
   }

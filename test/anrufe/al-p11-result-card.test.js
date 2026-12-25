@@ -10,11 +10,8 @@ import {
   normalizeCallResult,
   stripResultEvidence,
 } from "../../src/begriffe/call-result.ts";
-import { purgeExpiredResultEvidence, pruneOldData } from "../../src/store/state-ops.js";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
 
 test("AL-P11-1: Modell-Antwort ohne die neuen Keys -> normalizeCallResult(...) === null (byte-identische Persistenz)", () => {
   const parsed = { summary: "Kurz.", actionItems: [], objective_achieved: true };
@@ -176,105 +173,6 @@ test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten 
   configModule.config.privacy.evidenceRetentionDays = originalDays;
 });
 
-test("AL-P11-8: purgeExpiredResultEvidence entfernt nur evidence, behaelt outcome/facts; laufender Call unberuehrt; days=0 -> alles faellt", () => {
-  const s = {
-    calls: [
-      {
-        id: "c_old",
-        endedAt: daysAgo(10),
-        result: { outcome: "Termin fest.", facts: ["Preis 55 EUR"], evidence: ["woertliches Zitat"] },
-      },
-      {
-        id: "c_active",
-        endedAt: null,
-        result: { outcome: "laeuft noch", evidence: ["woertliches Zitat"] },
-      },
-    ],
-  };
-  const purged = purgeExpiredResultEvidence(s, 7);
-  assert.equal(purged, 1, "genau der beendete Alt-Call zaehlt");
-  assert.ok(!("evidence" in s.calls[0].result), "evidence ist weg");
-  assert.equal(s.calls[0].result.outcome, "Termin fest.", "outcome bleibt stehen");
-  assert.deepEqual(s.calls[0].result.facts, ["Preis 55 EUR"], "facts bleiben stehen");
-  assert.ok("evidence" in s.calls[1].result, "laufender Call bleibt unberuehrt");
-
-  const sZero = {
-    calls: [{ id: "c_fresh", endedAt: daysAgo(1), result: { outcome: "x", evidence: ["z"] } }],
-  };
-  const purgedZero = purgeExpiredResultEvidence(sZero, 0);
-  assert.equal(purgedZero, 1, "days=0 = Feature aus -> jedes beendete Zitat faellt sofort");
-});
-
-const AUFBEWAHRUNG_TAGE = 7;
-const BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST = 1;
-
-test("AL-P11-8b: purgeExpiredResultEvidence laesst das Zitat eines Calls stehen, der vor 1 Tag endete, wenn es 7 Tage aufbewahrt wird", () => {
-  const s = {
-    calls: [
-      {
-        id: "c_recent",
-        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
-        result: { outcome: "Termin fest.", evidence: ["woertliches Zitat"] },
-      },
-    ],
-  };
-  const purged = purgeExpiredResultEvidence(s, AUFBEWAHRUNG_TAGE);
-  const [kuerzlichBeendet] = s.calls;
-  assert.equal(purged, 0, "ein Zitat innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
-  assert.deepEqual(
-    kuerzlichBeendet.result.evidence,
-    ["woertliches Zitat"],
-    "das Zitat eines vor 1 Tag beendeten Calls bleibt bei 7 Tagen Aufbewahrung stehen",
-  );
-});
-
-const ANRUFE_AUFBEWAHRUNG_TAGE = 30;
-
-test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Calls 30 Tage aufbewahrt werden", () => {
-  const s = {
-    calls: [
-      {
-        id: "c_recent_record",
-        status: "completed",
-        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
-        result: { outcome: "x" },
-        transcript: [],
-      },
-    ],
-    notifications: [],
-    actionItems: [],
-  };
-  const removed = pruneOldData(s, {
-    retentionDays: ANRUFE_AUFBEWAHRUNG_TAGE,
-    evidenceRetentionDays: AUFBEWAHRUNG_TAGE,
-  });
-  assert.equal(removed.calls, 0, "ein Call innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
-  assert.deepEqual(
-    s.calls.map((call) => call.id),
-    ["c_recent_record"],
-    "der vor 1 Tag beendete Call bleibt bei 30 Tagen Aufbewahrung stehen",
-  );
-});
-
-test("AL-P11-9: pruneOldData komponiert die Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
-  const s = {
-    calls: [
-      {
-        id: "c1",
-        status: "completed",
-        endedAt: daysAgo(10),
-        result: { outcome: "x", evidence: ["z"] },
-        transcript: [],
-      },
-    ],
-    notifications: [],
-    actionItems: [],
-  };
-  const removed = pruneOldData(s, { retentionDays: 0, evidenceRetentionDays: 7 });
-  assert.equal(removed.resultEvidence, 1, "die kuerzeste Frist wirkt unabhaengig von retentionDays=0");
-  assert.equal(s.calls.length, 1, "der Call-Record selbst bleibt (retentionDays=0 = Retention aus)");
-});
-
 test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
   const migrated = await store.leseCall("call_json_migration");
   assert.equal(migrated.result, null, "Bestands-Call ohne result-Feld migriert auf null");
@@ -291,32 +189,27 @@ test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenba
     facts: [],
   };
   await store.recordCallAssessment("call_json_migration", { objectiveAchieved: migrated.objectiveAchieved, result });
-  migrated.result = result;
-  await store.drainFlushes();
 
   const onDisk = await leseBestand(datenbank);
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
   assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
 });
 
-test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zweiten Flush", async () => {
+test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten Schreibvorgang der neuen Instanz", async () => {
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await pgStore.persistCall(call.id);
   const result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
   await pgStore.recordCallAssessment(call.id, { objectiveAchieved: null, result });
-  await pgStore.save();
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const { makePgStore } = await import("../../src/store/pg.js");
   const reopened1 = makePgStore(runner1);
   await reopened1.init();
-  assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt die erste Re-Hydrierung");
+  assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt den ersten Neustart");
 
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
-  await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-al-p11"]);
-  await reopened1.save();
+  await reopened1.recordCallControlId(call.id, "cc_spaeter");
 
   const runner2 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const reopened2 = makePgStore(runner2);
@@ -324,7 +217,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   assert.equal(
     (await reopened2.leseCall(call.id)).result.outcome,
     "Termin fest.",
-    "result ueberlebt auch den zweiten Flush (ON CONFLICT DO UPDATE SET)",
+    "result ueberlebt auch den naechsten Schreibvorgang und einen zweiten Neustart",
   );
 });
 
