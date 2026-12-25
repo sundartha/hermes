@@ -35,6 +35,13 @@ export const abo = ({ preis = STARTER, periode = PERIODE, ...felder } = {}) => (
   ...felder,
 });
 
+const ZUSATZPREIS = Object.freeze({ id: "price_zusatz_verwalten", object: "price", unit_amount: 300, currency: "eur" });
+
+export const mitZweitemPosten = (grundlage) => {
+  const [erster] = grundlage.items.data;
+  return { ...grundlage, items: { ...grundlage.items, data: [erster, { ...erster, id: "si_zusatz", price: ZUSATZPREIS }] } };
+};
+
 export const rechnung = (felder) => ({
   id: "in_bezahlt",
   object: "invoice",

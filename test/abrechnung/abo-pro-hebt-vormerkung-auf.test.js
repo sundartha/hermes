@@ -443,6 +443,62 @@ for (const { fall, zahlungen, erwartet = "done", schliesseAb } of ZWEITER_VERSUC
   });
 }
 
+const ERLEDIGTE_PRO_AUFTRAEGE = [
+  {
+    fall: "Starter mit Kündigung wechselte zu Pro",
+    aufbau: () => gekuendigterStarter(),
+    tarif: "starter",
+    erledige: async (h) => assert.deepEqual(await beauftrage(h), ERLEDIGT),
+    abbuchungen: [WECHSELBETRAG.amount_due],
+  },
+  {
+    fall: "Starter mit Kündigung wechselte nach einer Bankfreigabe zu Pro",
+    aufbau: () => gekuendigterStarter({ zahlungen: [ZAHLUNG.FREIGABE] }),
+    tarif: "starter",
+    erledige: async (h, stripe) => {
+      stripe.zahlungAbschliessen((await beauftrage(h)).body.clientSecret);
+      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    },
+    abbuchungen: [WECHSELBETRAG.amount_due],
+  },
+  {
+    fall: "Starter mit Kündigung wechselte zu Pro, das Aufheben der Kündigung gelang erst beim zweiten Klick",
+    aufbau: (stoerung) => gekuendigterStarter({ stoerung }),
+    tarif: "starter",
+    erledige: async (h, _stripe, stoerung) => {
+      Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: meldetFehler });
+      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined });
+      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    },
+    abbuchungen: [WECHSELBETRAG.amount_due],
+  },
+  {
+    fall: "Pro mit Kündigung lief auf Wunsch weiter",
+    aufbau: () => stripeMitAbo({ preis: PRO, ...ZUM_MONATSENDE }),
+    tarif: "business",
+    erledige: async (h) => assert.deepEqual(await beauftrage(h), ERLEDIGT),
+    abbuchungen: [],
+  },
+];
+
+for (const { fall, aufbau, tarif, erledige, abbuchungen } of ERLEDIGTE_PRO_AUFTRAEGE) {
+  test(`${fall}, danach kündigt der Kunde Pro, und ein zweiter Tab schickt den alten Auftrag noch einmal: die neue Kündigung bleibt, keine weitere Abbuchung`, async (t) => {
+    haltUhrAn(t);
+    const stoerung = {};
+    const stripe = aufbau(stoerung);
+    await mitKunde({ stripe, kopie: kopie(tarif, PERIODE.ende) }, async (h) => {
+      await erledige(h, stripe, stoerung);
+      await proLaeuftWeiter(h);
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
+      await beauftrage(h);
+      await proBleibtGekuendigt(h);
+    });
+    assert.deepEqual(abgebucht(stripe), abbuchungen);
+  });
+}
+
 const ZEITPLAN_GELOEST = [
   { fall: "Stripes Antwort kommt an" },
   { fall: "Stripes Antwort geht verloren", beiHermesKommtAn: meldetFehler },

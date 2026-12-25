@@ -67,12 +67,13 @@ test("endCall und redirectCall: ohne Schluessel, Konto oder Sid wird nichts gese
 });
 
 test("endCall und redirectCall: HTTP-Fehler wirft mit Operation und Status", async () => {
-  stubFetch({ ok: false, status: 404, json: { errors: [{ code: "20404", title: "Unbekannt" }] } });
+  stubFetch({ ok: false, status: 422, json: { errors: [{ code: "10032", title: "Ungueltig" }] } });
   await assert.rejects(() => voice.endCall("CA_1"), (err) => {
-    assert.equal(err.message, "Telnyx endCall fehlgeschlagen: HTTP 404 (20404 Unbekannt)");
-    assert.equal(err.providerStatus, 404);
+    assert.equal(err.message, "Telnyx endCall fehlgeschlagen: HTTP 422 (10032 Ungueltig)");
+    assert.equal(err.providerStatus, 422);
     return true;
   });
+  stubFetch({ ok: false, status: 404, json: { errors: [{ code: "20404", title: "Unbekannt" }] } });
   await assert.rejects(() => voice.redirectCall("CA_1", "https://a.test"), { message: /^Telnyx redirectCall fehlgeschlagen: HTTP 404/ });
 });
 
