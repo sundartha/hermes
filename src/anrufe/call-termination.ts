@@ -138,14 +138,13 @@ export function wirfAuflegefehler(ergebnis: Auflegeergebnis): void {
 
 export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCallSid?: string | null): HangUp {
   const beine = [call.callControlId, call.elCallControlId].flatMap((bein) => (bein ? [bein] : []));
-  if (beine.length) {
-    const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
+  const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
+  if (beine.length)
     return async () => {
       const ergebnis = await Promise.allSettled(beine.map((leitung) => auflegen.legeAuf({ call: bezug, leitung, weg: "callControl" })));
       wirfAuflegefehler(ergebnis);
     };
-  }
-  if (providerCallSid) return async () => auflegen.endeUeberSid(call.provider, providerCallSid);
+  if (providerCallSid) return async () => auflegen.legeAuf({ call: bezug, leitung: providerCallSid, weg: "texml" });
   return null;
 }
 

@@ -16,6 +16,7 @@ import { INBOUND_PATH } from "../../begriffe/anrufe.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Endespeicher } from "../anruf-abschluss.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
+import type { LeitungAuflegen } from "../leitung-auflegen.ts";
 import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
 import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
@@ -687,6 +688,7 @@ interface VoiceRoutenParameter {
     }) => boolean;
   };
   terminateAndBillCall: BeendeUndRechneAb;
+  auflegen: LeitungAuflegen;
   billThunk: typeof billThunk;
   startInboundNachlauf: (callId: string) => unknown;
   inboundBridges: Bruecken;
@@ -694,6 +696,7 @@ interface VoiceRoutenParameter {
 }
 
 interface StatusDeps extends VoiceDeps {
+  auflegen: LeitungAuflegen;
   finishCall: VoiceRoutenParameter["finishCall"];
   terminateAndBillCall: BeendeUndRechneAb;
   billThunk: typeof billThunk;
@@ -821,11 +824,22 @@ async function statusAnruf(req: Aufruf, gefunden: AnrufOderLeer, { store, lifecy
   return (await wiederanbinden({ store, lifecycle: statusLifecycleFuer(gefunden, lifecycle) }, gefunden, callId)).call;
 }
 
+const ENDSTATUS = Object.freeze(["completed", "busy", "no-answer", "failed", "canceled"]);
+
+async function bestaetigeEnde(req: Aufruf, gefunden: AnrufOderLeer, { webhookEvents, auflegen }: StatusDeps): Promise<void> {
+  const callSid = VOICE_KOERPER.parse(req.body).CallSid;
+  if (!callSid) return;
+  const { status } = webhookEvents(gefunden?.provider ?? DEFAULT_PROVIDER).parseLifecycleEvent(req.body);
+  if (ENDSTATUS.includes(status)) await auflegen.bestaetige(callSid);
+}
+
 async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Promise<void> {
   const { store, webhookEvents, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf } = deps;
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   res.sendStatus(HTTP_OK);
-  const call = await statusAnruf(req, (await statusCallFinden(req, store)).call, deps);
+  const gefunden = (await statusCallFinden(req, store)).call;
+  await bestaetigeEnde(req, gefunden, deps);
+  const call = await statusAnruf(req, gefunden, deps);
   if (!call) return;
   const provider = call.provider || DEFAULT_PROVIDER;
 
@@ -845,7 +859,7 @@ async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Pr
     JSON.stringify({ callId: call.id, status: callStatus, provider, diagnostics }),
   );
   if (ANGENOMMEN_STATUS.includes(callStatus)) return;
-  if (!["completed", "busy", "no-answer", "failed", "canceled"].includes(callStatus)) return;
+  if (!ENDSTATUS.includes(callStatus)) return;
   if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) {
     await startInboundNachlauf(call.id);
     return;
@@ -878,10 +892,10 @@ function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, 
 
 export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   const { store, config, audit, ttsStore, providerFromHeaders } = parameter;
-  const { finishCall, terminateAndBillCall, billThunk, startInboundNachlauf } = parameter;
+  const { finishCall, terminateAndBillCall, billThunk, startInboundNachlauf, auflegen } = parameter;
   const voiceDeps = baueVoiceDeps(parameter);
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
-  const statusDeps: StatusDeps = { ...voiceDeps, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf };
+  const statusDeps: StatusDeps = { ...voiceDeps, auflegen, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf };
 
   const router = Router();
 
