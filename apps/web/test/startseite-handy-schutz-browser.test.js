@@ -4,7 +4,8 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, inPage, isCovered, scrollToSection,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
+  placesInDrawing, scrollThrough, scrollToSection,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -18,6 +19,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const FULL_SCREEN_SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }];
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
+const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#schutz";
 const WORDS = Object.freeze({
@@ -37,36 +39,10 @@ const WORDS = Object.freeze({
   },
 });
 
-function holderOf(text) {
-  const says = (element) => element.textContent.replace(/\s+/g, " ").includes(text);
-  return [...document.querySelectorAll("#schutz *")].find((element) => says(element) && ![...element.children].some(says));
-}
-
-function isInWindow(element) {
-  const box = element.getBoundingClientRect();
-  return box.top >= -ROUNDING_PX && box.left >= -ROUNDING_PX && box.bottom <= innerHeight + ROUNDING_PX && box.right <= innerWidth + ROUNDING_PX;
-}
-
-function notSeen(texts) {
-  return texts.filter((text) => {
-    const holder = holderOf(text);
-    return !isShown(holder) || !isInWindow(holder) || isCovered(holder, holder.getBoundingClientRect());
-  });
-}
-
 function bubbles({ question, answer }) {
   const allShown = (lines) => lines.every((line) => isShown(holderOf(line)));
   const anyShown = (lines) => lines.some((line) => isShown(holderOf(line)));
   return { question: anyShown(question), answer: anyShown(answer), complete: allShown([...question, ...answer]) };
-}
-
-function placesInDrawing() {
-  const origin = document.querySelector("#schutz").getBoundingClientRect();
-  return [...document.querySelectorAll("#schutz svg *")].map((part) => {
-    const box = part.getBoundingClientRect();
-    const drawn = box.width > 0 || box.height > 0;
-    return drawn ? { left: box.left - origin.left, top: box.top - origin.top } : { left: 0, top: 0 };
-  });
 }
 
 function watchScene(words) {
@@ -144,6 +120,15 @@ function sceneTests(onPhone) {
         assert.deepEqual(frames.map(({ question, answer }) => ({ question, answer })), [{ question: true, answer: true }], "Frage (question) und Antwort (answer) stehen nicht von Anfang an da");
         assert.ok(farthestPx <= ROUNDING_PX, `Im Bild bewegt sich etwas um ${Math.round(farthestPx)} px`);
         if (options.reducedMotion) assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
+      }));
+  }
+
+  for (const [visitor, size] of Object.entries({ "In einem sehr niedrigen Fenster": LOW_WINDOW, "Wird das Fenster erst nach dem Laden sehr niedrig,": PHONE })) {
+    test(`${visitor} erscheinen Frage und Antwort beim Durchscrollen, auch wenn das Bild nie ganz hineinpasst`, () =>
+      onPhone(size, async (tab) => {
+        await tab.resize(LOW_WINDOW);
+        await scrollThrough(tab, "schutz");
+        await waitForAnswer(tab);
       }));
   }
 

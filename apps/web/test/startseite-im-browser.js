@@ -170,6 +170,32 @@ export function foreignPoints(parts, step) {
     .map(({ left, top, hit }) => `${left}/${top}: ${hit?.cloneNode().outerHTML}`);
 }
 
+export function holderOf(text) {
+  const says = (element) => element.textContent.replace(/\s+/g, " ").includes(text);
+  return [...document.querySelector(window.scopeUnderTest).querySelectorAll("*")].find((element) => says(element) && ![...element.children].some(says));
+}
+
+export function isInWindow(element) {
+  const box = element.getBoundingClientRect();
+  return box.top >= -ROUNDING_PX && box.left >= -ROUNDING_PX && box.bottom <= innerHeight + ROUNDING_PX && box.right <= innerWidth + ROUNDING_PX;
+}
+
+export function notSeen(texts) {
+  return texts.filter((text) => {
+    const holder = holderOf(text);
+    return !isShown(holder) || !isInWindow(holder) || isCovered(holder, holder.getBoundingClientRect());
+  });
+}
+
+export function placesInDrawing() {
+  const origin = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
+  return [...document.querySelector(window.scopeUnderTest).querySelectorAll("svg *")].map((part) => {
+    const box = part.getBoundingClientRect();
+    const drawn = box.width > 0 || box.height > 0;
+    return drawn ? { left: box.left - origin.left, top: box.top - origin.top } : { left: 0, top: 0 };
+  });
+}
+
 export async function chooseLanguage(tab, lang) {
   assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
   await tab.settle();
@@ -179,4 +205,17 @@ export async function scrollToSection(tab, id) {
   assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Auf dem Handy hat /neu/ keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
   await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);
   await tab.settle();
+}
+
+export async function scrollThrough(tab, id) {
+  const STEP_PX = 20;
+  await tab.evaluate(`(async () => {
+    const twoFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const { top, bottom } = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
+    const end = scrollY + bottom;
+    for (let place = scrollY + top - innerHeight; place <= end; place += ${STEP_PX}) {
+      scrollTo({ top: place, behavior: "instant" });
+      await twoFrames();
+    }
+  })()`);
 }
