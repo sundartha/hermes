@@ -131,6 +131,8 @@ import {
   const RETURN_CANCELED = "canceled";
   const RETURN_ERROR = "error";
   const RETURN_FAILED = "failed";
+  const RETURN_PENDING = "pending";
+  const RETURN_ACCOUNT_EXISTS = "account_exists";
 
   const cardEl = document.getElementById("billing-card");
   const statusEl = document.getElementById("billing-status");
@@ -259,7 +261,8 @@ import {
 
   // Rueckkehr von Stripe Checkout: kurze Rueckmeldung. Der echte Status kommt ohnehin
   // aus dem naechsten state-Fetch (AUTH_EVENT). ?card=ok|canceled|error = reiner
-  // Karten-Flow; ?sub=ok|failed = Kachel-Flow (BK2). P14: ?card=error ist der Stripe-/
+  // Karten-Flow; ?sub=ok|failed|pending|account_exists =
+  // Kachel-Flow (BK2) und Kauf ohne Anmeldung. P14: ?card=error ist der Stripe-/
   // Netzwerk-Fehlerpfad des Servers (asyncBilling) - ohne Zweig bliebe genau der
   // Fehlerfall des Geldwegs fuer den Kunden stumm. Query danach entfernen (kein
   // Wiederholen).
@@ -269,6 +272,8 @@ import {
     if (card === RETURN_ERROR) return t("cardError");
     if (sub === RETURN_OK) return t("subBooked");
     if (sub === RETURN_FAILED) return t("subFailed");
+    if (sub === RETURN_PENDING) return t("subPending");
+    if (sub === RETURN_ACCOUNT_EXISTS) return t("subAccountExists");
     return "";
   }
 
@@ -278,6 +283,7 @@ import {
   // Fehlerpfaden, null bei "canceled" (der Kunde hat selbst abgebrochen -- weder Erfolg
   // noch Fehler, bleibt neutral/muted).
   function returnMessageTone(card, sub) {
+    if (sub === RETURN_ACCOUNT_EXISTS) return false;
     if (card === RETURN_OK || sub === RETURN_OK) return true;
     if (card === RETURN_ERROR || sub === RETURN_FAILED) return false;
     return null;
