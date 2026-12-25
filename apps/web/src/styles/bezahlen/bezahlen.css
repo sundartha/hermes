@@ -26,3 +26,48 @@
 #zahlungsfeld iframe {
   max-width: 100%;
 }
+
+.kauf label {
+  display: block;
+}
+
+.kauf input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--text);
+  font: inherit;
+}
+
+.kauf .haken {
+  margin-top: 1.5rem;
+}
+
+.kauf .haken label {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.kauf .hinweis {
+  display: block;
+  margin-block: 0.25rem;
+  color: var(--rot);
+}
+
+.kauf .hinweis[hidden] {
+  display: none;
+}
+
+.kauf button {
+  min-height: 3.25rem;
+  padding: 0 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kauf button:disabled {
+  cursor: progress;
+}
