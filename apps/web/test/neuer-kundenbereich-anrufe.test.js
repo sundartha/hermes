@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import {
-  DESKTOP, IN_PAGE, LOGIN_TARGET, NUMBER_SHOWN, PHONE, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account, answerStateWith,
-  assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, lookWhen, openPage, serverError, signedOut, startAccountSite,
+  DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account,
+  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, lookWhen, openPage, serverError, signedOut, startAccountSite,
   stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
@@ -14,6 +14,7 @@ const READ_ALONG = "Gespräch nachlesen";
 const ANSWERED_FOR_YOU = "Hermes hat für dich abgenommen";
 const HAS_CALLED = "Hermes hat angerufen";
 const HAS_ANSWERED = "Hermes hat abgenommen";
+const INCOMING = "Eingehender Anruf";
 const UNKNOWN_NUMBER = "Unbekannte Nummer";
 const NOT_REACHED = "Nicht zustande gekommen";
 const CANCELLED = "Abgebrochen";
@@ -26,6 +27,7 @@ const TRY_AGAIN = "Noch einmal versuchen";
 
 const TIME_ZONE = "Europe/Berlin";
 const NOW = "2027-01-10T15:00:00+01:00";
+const TEN_HOURS_MS = 36_000_000;
 const NOTHING_LIKE_A_DURATION = /\d\s*(min|sek)|kein Gespräch|NaN/i;
 const MOST_TAB_STOPS = 40;
 const NEAR_TOP = 5;
@@ -45,7 +47,7 @@ const FIXED_CLOCK = `(() => {
   window.Date = class extends RealDate {
     constructor(...parts) {
       if (parts.length) super(...parts);
-      else super(RealDate.now() + ahead);
+      else super(window.Date.now());
     }
     static now() { return RealDate.now() + ahead; }
   };
@@ -220,6 +222,11 @@ function listTests() {
   });
 }
 
+function assertNoNumber(texts, rawWord) {
+  assertSilentAbout(texts, rawWord);
+  assert.ok(!texts.includes(NUMBER_HEADING), `Die Überschrift „${NUMBER_HEADING}“ steht da, obwohl es keine Nummer gibt (gesehen: ${texts.join(" | ")})`);
+}
+
 function rowTests() {
   for (const size of [PHONE, DESKTOP]) {
     test(`${size.width} px: Eine Zeile zeigt Name, Anliegen, Zeitpunkt und Dauer`, async () => {
@@ -266,6 +273,46 @@ function rowTests() {
     });
   }
 
+  for (const size of [PHONE, DESKTOP]) {
+    for (const from of ["anonymous", "unbekannt", "Restricted"]) {
+      test(`${size.width} px: Meldet der Anbieter statt einer Nummer „${from}“, steht „${UNKNOWN_NUMBER}“ da und geöffnet keine Nummer`, async () => {
+        await withCalls({ size, calls: [{ ...INBOUND, ...nameless, from }] }, async (tab) => {
+          await seeRow(tab, INBOUND.result.outcome);
+          const text = await tab.evaluate(rowText(INBOUND.result.outcome));
+          assert.ok(text.includes(UNKNOWN_NUMBER), `„${UNKNOWN_NUMBER}“ fehlt in der Zeile: ${text}`);
+          const seen = await openCall(tab, size, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
+          assertNoNumber(await shownDetails(tab, size, seen), from);
+        });
+      });
+    }
+  }
+
+  test("Hat der Anrufer einen Namen, aber keine Nummer, steht nur der Name da", async () => {
+    await withCalls({ calls: [{ ...INBOUND, from: "anonymous" }] }, async (tab) => {
+      const seen = await openCall(tab, DESKTOP, { name: INBOUND.callerName, says: INBOUND.summary });
+      assertNoNumber(seen.texts, "anonymous");
+    });
+  });
+
+  test("Auf Englisch heißt ein Anrufer ohne Nummer „Unknown number“", async () => {
+    await withTab({ lang: "en", reply: having({ calls: [{ ...INBOUND, ...nameless, from: "unbekannt" }] }) }, async (tab) => {
+      await openPage(tab);
+      const seen = await seeRow(tab, INBOUND.result.outcome);
+      assertSays(seen.texts, "Unknown number");
+      assertSilentAbout(seen.texts, "unbekannt");
+    });
+  });
+
+  test("Eine Nummer mit Leerzeichen und Bindestrich gilt weiter als Nummer", async () => {
+    const from = "+49 171 392-0012";
+    await withCalls({ calls: [{ ...INBOUND, ...nameless, from }] }, async (tab) => {
+      const seen = await openCall(tab, DESKTOP, { name: INBOUND.result.outcome, says: INBOUND.summary });
+      assertSilentAbout(seen.texts, UNKNOWN_NUMBER);
+      assert.ok(seen.texts.includes(NUMBER_HEADING), "Die Überschrift „Nummer“ fehlt");
+      assert.ok(withoutSpaces(allTexts(seen)).includes(withoutSpaces(from)), `Die Nummer ${from} fehlt (gesehen: ${seen.texts.join(" | ")})`);
+    });
+  });
+
   for (const [title, result] of [["ohne Auswertung", null], ["ohne Ergebnis in der Auswertung", { outcome: null, counterpartyCommitments: [], nextStep: null }]]) {
     test(`Ein eingehender Anruf ${title} sagt „${ANSWERED_FOR_YOU}“`, async () => {
       await withCalls({ calls: [{ ...INBOUND, result }] }, async (tab) => {
@@ -307,6 +354,37 @@ function statusTests() {
       });
     }
   }
+
+  for (const size of [PHONE, DESKTOP]) {
+    for (const [title, call, label] of [
+      ["Ein gescheiterter eingehender Anruf", { ...INBOUND, ...NOT_ANSWERED, status: "failed" }, NOT_REACHED],
+      ["Ein eingehender Anruf, bei dem Hermes nach dem Verbinden ausfiel,", { ...INBOUND, summary: null, result: null, status: "failed" }, NOT_REACHED],
+      ["Ein abgebrochener eingehender Anruf", { ...INBOUND, ...NOT_ANSWERED, status: "cancelled" }, CANCELLED],
+    ]) {
+      test(`${size.width} px: ${title} zeigt „${label}“ und behauptet nirgends, Hermes habe abgenommen`, async () => {
+        await withCalls({ size, calls: [call] }, async (tab) => {
+          await seeRow(tab, call.callerName);
+          const text = await tab.evaluate(rowText(call.callerName));
+          assert.ok(text.includes(label), `„${label}“ fehlt in der Zeile: ${text}`);
+          const spoken = (await tab.readAloud(inPage(row(call.callerName)))).find(({ role }) => role === "button");
+          assert.ok(spoken?.name.includes(INCOMING), `„${INCOMING}“ wird nicht vorgelesen: ${spoken?.name}`);
+          assert.doesNotMatch(`${text} ${spoken.name}`, /abgenommen/);
+          await tab.evaluate(clickRow(call.callerName));
+          const seen = await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(size, NUMBER_HEADING));
+          const details = await shownDetails(tab, size, seen);
+          assertSays(details, label);
+          assertSilentAbout(details, "abgenommen");
+        });
+      });
+    }
+  }
+
+  test("Hat ein gescheiterter eingehender Anruf ein Ergebnis, steht es neben dem Zustand", async () => {
+    await withCalls({ calls: [{ ...INBOUND, status: "failed" }] }, async (tab) => {
+      await seeRow(tab, INBOUND.callerName);
+      assertSays([await tab.evaluate(rowText(INBOUND.callerName))], INBOUND.result.outcome, NOT_REACHED);
+    });
+  });
 
   test("Fehlt der Zeitpunkt des Abnehmens, erfindet die Seite keine Dauer", async () => {
     await withCalls({ calls: [{ ...OUTBOUND, answeredAt: null }] }, async (tab) => {
@@ -569,6 +647,24 @@ function refreshTests() {
     });
   }
 
+  for (const size of [PHONE, DESKTOP]) {
+    test(`${size.width} px: Wer nach Mitternacht zurückkehrt, liest „Gestern“ statt „Heute“, und der offene Anruf bleibt offen`, async () => {
+      await withCalls({ size, calls: FIVE }, async (tab) => {
+        const open = await openCall(tab, size, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+        assertSays(await shownDetails(tab, size, open), "Heute, 10. Januar");
+        await tab.evaluate(LEAVE_TAB);
+        await tab.evaluate(`__spaeter(${TEN_HOURS_MS})`);
+        await tab.evaluate(RETURN_TO_TAB);
+        const today = rowText(OUTBOUND.recipientName);
+        const seen = await lookWhen(tab, "Beim Anruf vom Vortag steht „Gestern“ statt „Heute“", `${today}.includes("Gestern") && !${today}.includes("Heute")`);
+        const dayBefore = await tab.evaluate(rowText(INBOUND.callerName));
+        assert.match(dayBefore, /9\. Jan/);
+        assert.doesNotMatch(dayBefore, /Heute|Gestern/);
+        assertSays(await shownDetails(tab, size, seen), OUTBOUND.summary, "Gestern, 10. Januar");
+      });
+    });
+  }
+
   test("Aufgeklappte ältere Anrufe bleiben stehen, wenn ein neuer Anruf dazukommt", async () => {
     await withCalls({ calls: FIVE }, async (tab) => {
       await seeRow(tab, MORE);
@@ -626,6 +722,8 @@ function viewTests() {
     { name: "Gescheiterter Anruf", calls: [{ ...OUTBOUND, ...NOT_ANSWERED, status: "failed" }], open: OUTBOUND },
     { name: "Abgebrochener Anruf", calls: [{ ...OUTBOUND, ...NOT_ANSWERED, status: "cancelled" }], open: OUTBOUND },
     { name: "Unbekannter Anrufer ohne Auswertung", calls: [{ ...INBOUND, callerName: null, from: null, result: null }], open: { recipientName: "Hermes answered for you" } },
+    { name: "Anrufer mit unterdrückter Nummer", calls: [{ ...INBOUND, callerName: null, from: "unbekannt" }], open: { recipientName: INBOUND.result.outcome } },
+    { name: "Gescheiterter eingehender Anruf", calls: [{ ...INBOUND, ...NOT_ANSWERED, status: "failed" }], open: { recipientName: INBOUND.callerName } },
     { name: "Noch kein Anruf", calls: [], open: null },
   ]) {
     test(`${name}: DE schaltet jeden Text um, auch Zeitpunkt und Dauer`, async () => {
