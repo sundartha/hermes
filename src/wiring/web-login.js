@@ -272,6 +272,7 @@ export async function wireWebLogin({
         numberProvisioner: telnyxProvisioner,
         nummernFreigabe: nummern?.freigabe,
         sipRegistrar: nummern?.sipRegistrar,
+        mandantFuerStripeKunde,
       }),
     );
   }

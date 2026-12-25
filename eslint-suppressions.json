@@ -589,10 +589,5 @@
     "no-sparse-arrays": {
       "count": 1
     }
-  },
-  "test/website-onboarding/onboarding-identity.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
   }
 }
