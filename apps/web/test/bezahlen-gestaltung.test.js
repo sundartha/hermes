@@ -6,6 +6,7 @@ import {
   HTTP,
   NAME,
   PHONE,
+  READY_TO_PAY,
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
@@ -21,7 +22,7 @@ import {
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { shownText } from "./neue-seite-im-browser.js";
 import { assertReadable, focusLook, inPage, inScope } from "./startseite-im-browser.js";
-import { seenByStripe } from "./stripe-attrappe.js";
+import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1001, height: 800 });
 const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
@@ -35,6 +36,13 @@ const MIN_SHAPE_CONTRAST = 3;
 const OUTSIDE_PX = 4;
 const EDGE_PX = 10;
 const MIN_CHANGED_SHARE = 0.05;
+const MOST_TRIES = 100;
+const INSIDE_PX = 8;
+const VISIBLE_CHANGE = 1.5;
+const MIN_LOCKED_SHARE = 0.1;
+const MAX_NOISE_SHARE = 0.02;
+const CONSENT_REQUEST = /\/checkout-bereit$/;
+const DECLINED = "Deine Karte wurde abgelehnt.";
 const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 
 const visit = paymentPage("bezahlen-gestaltung-");
@@ -305,7 +313,10 @@ async function decodePixels({ png, left, top, width, height }) {
 
 async function pictureOf(tab, element) {
   const area = await tab.evaluate(`((element) => {
+    Object.assign(element.style, { position: "relative", top: "0px" });
     element.scrollIntoView({ block: "center", behavior: "instant" });
+    const { top: unaligned } = element.getBoundingClientRect();
+    element.style.top = Math.round(unaligned) - unaligned + "px";
     const box = element.getBoundingClientRect();
     const [left, top] = [Math.round(box.left) - ${OUTSIDE_PX}, Math.round(box.top) - ${OUTSIDE_PX}];
     return { left, top, width: Math.round(box.width) + 2 * ${OUTSIDE_PX}, height: Math.round(box.height) + 2 * ${OUTSIDE_PX} };
@@ -340,6 +351,63 @@ describe("/neu/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => 
         const changed = ticked.pixels.filter((pixel, index) => contrastBetween(pixel, empty.pixels[index]) >= MIN_SHAPE_CONTRAST).length / ticked.pixels.length;
         if (changed < MIN_CHANGED_SHARE) faint.push(`gesetzter Haken gegen leeren: nur ${changed.toFixed(RATIO_DECIMALS)} der Fläche anders, nötig ${MIN_CHANGED_SHARE}`);
         assert.deepEqual(faint, [], `Im Kontrastdesign nicht zu erkennen, nötig ${MIN_SHAPE_CONTRAST}:1`);
+      });
+    });
+  }
+});
+
+function changedShare(one, other) {
+  if (one.width !== other.width || one.height !== other.height) return 1;
+  return one.pixels.filter((pixel, index) => contrastBetween(pixel, other.pixels[index]) >= VISIBLE_CHANGE).length / one.pixels.length;
+}
+
+function textContrast({ pixels, width, height }) {
+  const margin = OUTSIDE_PX + INSIDE_PX;
+  const isInside = (position, length) => position >= margin && position < length - margin;
+  const inside = pixels.filter((pixel, index) => isInside(index % width, width) && isInside(Math.floor(index / width), height));
+  const amounts = Map.groupBy(inside, hexOf);
+  const [ground] = [...amounts.values()].sort((one, other) => other.length - one.length)[0];
+  return Math.max(...[...amounts.values()].map(([pixel]) => contrastBetween(pixel, ground)));
+}
+
+describe("/neu/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: SKIP }, () => {
+  const BUTTON = `document.querySelector("main form button")`;
+  const messageShown = (part) => `${SHOWN}.messages.some((message) => message.includes(${JSON.stringify(part)}))`;
+
+  for (const { what, size, reducedMotion } of [
+    { what: "Rechner", size: DESKTOP, reducedMotion: false },
+    { what: "Handy (320 px)", size: PHONE, reducedMotion: false },
+    { what: "Handy (320 px), Bewegungen abgeschaltet", size: PHONE, reducedMotion: true },
+  ]) {
+    test(`${what}: Bis zur Antwort sieht er deutlich anders aus und bleibt lesbar, nach einer Störung oder Ablehnung sieht er aus wie am Anfang`, async () => {
+      await visit({ size, reducedMotion, ready: null }, async ({ tab, answerWith }) => {
+        await shownOrder(tab);
+        await fill(tab, { name: NAME, email: EMAIL, consent: true });
+        const before = await pictureOf(tab, BUTTON);
+        await tab.evaluate(RECORD_TRANSITIONS);
+
+        const held = tab.hold(CONSENT_REQUEST);
+        await buy(tab);
+        for (let tries = 0; held.count() === 0 && tries < MOST_TRIES; tries += 1) await tab.settle();
+        assert.equal(held.count(), 1, "Die Anfrage an den Server läuft nicht, der Test misst nichts");
+        const locked = await pictureOf(tab, BUTTON);
+        const share = changedShare(before, locked);
+        assert.ok(share >= MIN_LOCKED_SHARE, `Während der Zahlung sieht der Kaufknopf aus wie vorher: nur ${share.toFixed(RATIO_DECIMALS)} seiner Fläche ist anders, nötig ${MIN_LOCKED_SHARE}`);
+        const ratio = textContrast(locked);
+        assert.ok(ratio >= AA_NORMAL_TEXT, `Die Schrift auf dem gesperrten Kaufknopf hat nur ${ratio.toFixed(RATIO_DECIMALS)}:1 Kontrast, nötig ${AA_NORMAL_TEXT}:1`);
+        if (reducedMotion) assert.deepEqual([...(await tab.motions()), ...(await tab.evaluate("window.__uebergaenge"))], [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
+
+        held.release();
+        await tab.until("Die Störung wird gemeldet", messageShown("noch einmal"));
+        const afterFailure = changedShare(before, await pictureOf(tab, BUTTON));
+        assert.ok(afterFailure <= MAX_NOISE_SHARE, `Nach der Störung sieht der Kaufknopf nicht wieder aus wie am Anfang: ${afterFailure.toFixed(RATIO_DECIMALS)} der Fläche ist anders`);
+
+        answerWith({ ready: READY_TO_PAY });
+        await declineAtStripe(tab, DECLINED);
+        await buy(tab);
+        await tab.until("Die Ablehnung wird gemeldet", messageShown(DECLINED));
+        const afterDecline = changedShare(before, await pictureOf(tab, BUTTON));
+        assert.ok(afterDecline <= MAX_NOISE_SHARE, `Nach der Ablehnung sieht der Kaufknopf nicht wieder aus wie am Anfang: ${afterDecline.toFixed(RATIO_DECIMALS)} der Fläche ist anders`);
       });
     });
   }

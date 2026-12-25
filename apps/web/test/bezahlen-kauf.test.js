@@ -31,7 +31,7 @@ import {
   wordsAtField,
 } from "./bezahlseite.js";
 import { LEGAL_DOCUMENTS } from "../src/lib/legal.js";
-import { CARD_INCOMPLETE, amount, cardAtStripe, changeAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import { CARD_INCOMPLETE, TAX_NEEDS_ADDRESS, TAX_READY, amount, cardAtStripe, changeAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const ACCOUNT_EMAIL = "konto@kunde.example";
 const LONGEST_NAME = 150;
@@ -81,6 +81,31 @@ function assertSummary({ text, links }, { plan, amounts }) {
   const missing = [plan, ...Object.values(amounts).map(inOneLine)].filter((part) => !text.includes(part));
   assert.deepEqual(missing, [], `Im Satz vor dem Kaufknopf fehlen Tarif oder Beträge: „${text}“`);
   assert.ok(links.some((href) => PRIVACY_PATHS.includes(new URL(href).pathname)), "Der Satz verweist nicht auf die Datenschutzerklärung");
+}
+
+const TAX_WORDS = {
+  de: { any: /steuer|MwSt/i, included: /(?:inklusive|inkl\.|einschließlich)[^.,]*(?:steuer|MwSt)|(?:steuer|MwSt\.?) (?:ist )?(?:schon |bereits )?enthalten/i, country: /\bLand/ },
+  en: { any: /\bVAT\b|\btax/i, included: /(?:\bVAT|\btax(?:es)?)(?: is| are)?(?: already)? included|(?:including|incl\.|includes)[^.,]*(?:\bVAT\b|\btax)/i, country: /\bcountry\b/i },
+};
+
+const TAX_CLAIMS = {
+  mayBeAdded({ page, summary }, { any, included, country }) {
+    assert.doesNotMatch(page, included, "Die Seite nennt die Steuer enthalten, obwohl Stripe sie noch gar nicht berechnet hat");
+    assert.match(summary, any, "Vor dem Kaufknopf steht nicht, dass noch Steuer dazukommen kann");
+    assert.match(summary, country, "Vor dem Kaufknopf steht nicht, dass die Steuer vom Land abhängt");
+  },
+  included({ summary }, { included }) {
+    assert.match(summary, included, "Vor dem Kaufknopf steht nicht, dass die Steuer im Betrag enthalten ist");
+  },
+  none({ page }, { any }) {
+    assert.doesNotMatch(page, any, "Die Seite spricht von Steuer, obwohl Stripe keine berechnet");
+  },
+};
+
+async function assertTaxClaim(tab, claim, lang) {
+  const { text: summary } = await bookingSummary(tab, lang);
+  const { text: page } = await tab.evaluate(SHOWN);
+  TAX_CLAIMS[claim]({ page, summary }, TAX_WORDS[lang]);
 }
 
 const readyRequest = (sprache) => ({ method: "POST", body: { kasse: KASSE, email: EMAIL, sprache, zustimmung: { fassung: CONSENT.fassung } } });
@@ -187,6 +212,43 @@ describe("/neu/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP 
       for (const old of Object.values(STARTER)) assert.ok(!summary.text.includes(inOneLine(old)), `Der alte Betrag ${inOneLine(old)} steht noch da`);
     });
   });
+
+  for (const { what, tax, claim } of [
+    { what: "Stripe kennt das Land noch nicht: Der Satz sagt, dass je nach Land Steuer dazukommen kann, und nennt sie nicht enthalten", tax: { taxStatus: TAX_NEEDS_ADDRESS }, claim: "mayBeAdded" },
+    { what: "Stripe hat Steuer aufgeschlagen: Der Satz nennt sie enthalten", tax: { taxStatus: TAX_READY, taxExclusive: amount("1,17 €") }, claim: "included" },
+    { what: "Die Steuer steckt schon im Preis: Der Satz nennt sie enthalten", tax: { taxStatus: TAX_READY, taxInclusive: amount("1,17 €") }, claim: "included" },
+    { what: "Stripe berechnet für das Land keine Steuer: Die Seite behauptet auch keine", tax: { taxStatus: TAX_READY }, claim: "none" },
+  ]) {
+    test(`${what} (Deutsch und Englisch)`, async () => {
+      for (const { lang, browserLanguage, amounts } of [
+        { lang: "de", browserLanguage: "de-DE", amounts: STARTER },
+        { lang: "en", browserLanguage: "en-US", amounts: STARTER_EN },
+      ]) {
+        await visit({ ...STARTER_SEARCH, browserLanguage, session: sessionOf(amounts, tax) }, async ({ tab }) => {
+          await shownOrder(tab);
+          await assertTaxClaim(tab, claim, lang);
+        });
+      }
+    });
+  }
+
+  for (const { who, given } of [
+    { who: "Neukunde", given: {} },
+    { who: "Angemeldeter Kunde ohne Abo", given: { subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) } },
+  ]) {
+    test(`${who} gibt sein Land an, und Stripe schlägt Steuer auf: Beträge und Steueraussage vor dem Kaufknopf wechseln zusammen`, async () => {
+      const withTax = { month: amount("6,08 €"), setup: amount("2,64 €"), today: amount("8,72 €") };
+      await visit({ ...STARTER_SEARCH, ...given }, async ({ tab }) => {
+        await shownOrder(tab);
+        assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: STARTER });
+        await assertTaxClaim(tab, "mayBeAdded", "de");
+        await changeAtStripe(tab, sessionOf(withTax, { subtotal: STARTER.today, taxStatus: TAX_READY, taxExclusive: amount("1,39 €") }));
+        await tab.settle();
+        assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: withTax });
+        await assertTaxClaim(tab, "included", "de");
+      });
+    });
+  }
 
   for (const { search, tarif, browserLanguage, lang } of [
     { search: "?tarif=starter", tarif: "starter", browserLanguage: "de-DE", lang: "de" },

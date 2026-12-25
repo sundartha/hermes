@@ -207,23 +207,26 @@ export function amount(text) {
   return { amount: text.replace(" ", "\u00a0"), minorUnitsAmount: Number(text.replace(/\D/g, "")) };
 }
 
+const NO_AMOUNT = amount("0,00 €");
+export const TAX_NEEDS_ADDRESS = "requires_billing_address";
+export const TAX_READY = "ready";
+
 export function lineItem({ name, net, tax, gross, recurring = false }) {
-  const none = amount("0,00 €");
   return {
     id: `li_${name}`,
     name,
     quantity: 1,
     unitAmount: net,
     subtotal: net,
-    discount: none,
-    taxExclusive: tax ?? none,
-    taxInclusive: none,
+    discount: NO_AMOUNT,
+    taxExclusive: tax ?? NO_AMOUNT,
+    taxInclusive: NO_AMOUNT,
     total: gross ?? net,
     recurring: recurring ? { interval: "month", intervalCount: 1, usageType: "licensed" } : null,
   };
 }
 
-export function stripeSession(lineItems, { total, subtotal = total }) {
+export function stripeSession(lineItems, { total, subtotal = total, taxStatus = TAX_NEEDS_ADDRESS, taxExclusive = NO_AMOUNT, taxInclusive = NO_AMOUNT }) {
   return {
     id: "cs_test_attrappe",
     currency: "eur",
@@ -232,6 +235,7 @@ export function stripeSession(lineItems, { total, subtotal = total }) {
     email: null,
     nameCollection: { individualName: null, businessName: null },
     lineItems,
-    total: { subtotal, total },
+    tax: { status: taxStatus },
+    total: { subtotal, taxExclusive, taxInclusive, total },
   };
 }

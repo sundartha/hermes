@@ -27,7 +27,7 @@ import {
 } from "./bezahlseite.js";
 import { PLAN_CATALOG, findPlan, formatPlanPrice } from "../src/lib/plans.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { STRIPE_JS, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
+import { STRIPE_JS, TAX_READY, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
 const PAGE_WITHOUT_ORDER = "/neu/404";
 const FOREIGN_SCRIPT = "https://fremd.example/skript.js";
@@ -103,7 +103,7 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
         setupItem(amount("2,00 €"), { tax: amount("0,38 €"), gross: amount("2,38 €") }),
         monthItem(amount("5,00 €"), { tax: amount("0,95 €"), gross: amount("5,95 €") }),
       ],
-      { subtotal: amount("7,00 €"), total: amount("8,33 €") },
+      { subtotal: amount("7,00 €"), total: amount("8,33 €"), taxStatus: TAX_READY, taxExclusive: amount("1,33 €") },
     );
     await visit({ search: "?tarif=starter", session }, async ({ tab }) => {
       assertAmounts(await shownOrder(tab), { month: amount("5,95 €"), setup: amount("2,38 €"), today: amount("8,33 €") });

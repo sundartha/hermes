@@ -37,7 +37,7 @@ export const STARTER_EN = { month: amount("€5.11"), setup: amount("€2.22"), 
 
 export const monthItem = (net, more) => lineItem({ name: "Abo", net, recurring: true, ...more });
 export const setupItem = (net, more) => lineItem({ name: "Einrichtung", net, ...more });
-export const sessionOf = ({ month, setup, today }) => stripeSession([monthItem(month), setupItem(setup)], { total: today });
+export const sessionOf = ({ month, setup, today }, tax) => stripeSession([monthItem(month), setupItem(setup)], { total: today, ...tax });
 
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthenticated" });
