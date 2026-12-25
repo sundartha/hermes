@@ -286,20 +286,40 @@ for (const ausgang of [ZAHLUNG.LAEUFT, ZAHLUNG.ABO_HINKT_NACH]) {
   });
 }
 
+const danachImPortalGekuendigt = (holeStripe, beiHermesKommtAn = (antwort) => antwort) => async (_adresse, _optionen, antworten) => {
+  const antwort = await antworten();
+  Object.assign(holeStripe().objekt(KUNDE.abo), ZUM_MONATSENDE);
+  return beiHermesKommtAn(antwort);
+};
+
 test("Starter ohne Kündigung, der Kunde kündigt im Stripe-Kundenportal, während der Wechsel zu Pro bezahlt wird: Pro ist einmal bezahlt und die spätere Kündigung gilt", async (t) => {
   haltUhrAn(t);
-  const imPortalGekuendigt = async (_adresse, _optionen, antworten) => {
-    const antwort = await antworten();
-    Object.assign(stripe.objekt(KUNDE.abo), ZUM_MONATSENDE);
-    return antwort;
-  };
-  const stripe = stripeMitAbo({}, { stoerung: { [STRIPE_AUFTRAG.TARIF_WECHSELN]: imPortalGekuendigt } });
+  const stoerung = { [STRIPE_AUFTRAG.TARIF_WECHSELN]: danachImPortalGekuendigt(() => stripe) };
+  const stripe = stripeMitAbo({}, { stoerung });
   await mitKunde({ stripe, kopie: kopie("starter") }, async (h) => {
     assert.deepEqual(await beauftrage(h), ERLEDIGT);
     await proBleibtGekuendigt(h);
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
 });
+
+const ZEITPLAN_GELOEST = [
+  { fall: "Stripes Antwort kommt an" },
+  { fall: "Stripes Antwort geht verloren", beiHermesKommtAn: meldetFehler },
+];
+
+for (const { fall, beiHermesKommtAn } of ZEITPLAN_GELOEST) {
+  test(`Pro mit vorgemerktem Wechsel zu Starter, der Kunde kündigt im Stripe-Kundenportal, während Hermes den Wechsel aufhebt (${fall}): Pro bleibt, die spätere Kündigung gilt, keine Abbuchung`, async (t) => {
+    haltUhrAn(t);
+    const stoerung = { [STRIPE_AUFTRAG.ZEITPLAN_LOESEN]: danachImPortalGekuendigt(() => stripe, beiHermesKommtAn) };
+    const stripe = proMitVorgemerktemStarter({}, { stoerung });
+    await mitKunde({ stripe, kopie: kopie("business") }, async (h) => {
+      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      await proBleibtGekuendigt(h);
+    });
+    assert.deepEqual(abgebucht(stripe), []);
+  });
+}
 
 const AUFHEBEN_SCHEITERT = [
   { fall: "Stripe meldet einen Fehler", stoerung: meldetFehler, ausloesen: (lauf) => lauf() },
