@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
 import {
   ANSWERS, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
   SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, account, answerStateWith, assertTranslated, clickLanguage, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
@@ -43,22 +44,6 @@ const WATCH_FOR_ACCOUNT_AREA = `if (location.pathname.startsWith("${PAGE}")) {
   requestAnimationFrame(lookEveryFrame);
   addEventListener("pagehide", look);
 }`;
-
-const RECORD_COPIED = `window.__kopiert = [];
-const copiedBySelection = () => {
-  const field = document.activeElement;
-  if (field && typeof field.selectionStart === "number") return field.value.slice(field.selectionStart, field.selectionEnd);
-  return String(getSelection());
-};`;
-const setClipboard = (value) => `Object.defineProperty(Navigator.prototype, "clipboard", { configurable: true, get: () => (${value}) });`;
-const CLIPBOARD_ALLOWED = `${RECORD_COPIED}
-${setClipboard("{ writeText: async (text) => { window.__kopiert.push(text); } }")}`;
-const CLIPBOARD_MISSING = `${RECORD_COPIED}
-${setClipboard("undefined")}
-document.execCommand = () => { window.__kopiert.push(copiedBySelection()); return true; };`;
-const CLIPBOARD_REFUSED = `${RECORD_COPIED}
-${setClipboard('{ writeText: async () => { throw new DOMException("denied", "NotAllowedError"); } }')}
-document.execCommand = () => false;`;
 
 const CLICK_COPY = `(() => {
   const button = [...document.querySelectorAll("button")].find((candidate) => candidate.checkVisibility() && /kopieren/i.test(candidate.innerText));

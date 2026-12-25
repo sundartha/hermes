@@ -18,12 +18,30 @@ const KEYS = Object.freeze({
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
+  Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
 });
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
 const NOTICEABLE_MS = 50;
+const HALF = 2;
+
+const RECORD_COPIED = `window.__kopiert = [];
+const copiedBySelection = () => {
+  const field = document.activeElement;
+  if (field && typeof field.selectionStart === "number") return field.value.slice(field.selectionStart, field.selectionEnd);
+  return String(getSelection());
+};`;
+const setClipboard = (value) => `Object.defineProperty(Navigator.prototype, "clipboard", { configurable: true, get: () => (${value}) });`;
+export const CLIPBOARD_ALLOWED = `${RECORD_COPIED}
+${setClipboard("{ writeText: async (text) => { window.__kopiert.push(text); } }")}`;
+export const CLIPBOARD_MISSING = `${RECORD_COPIED}
+${setClipboard("undefined")}
+document.execCommand = () => { window.__kopiert.push(copiedBySelection()); return true; };`;
+export const CLIPBOARD_REFUSED = `${RECORD_COPIED}
+${setClipboard('{ writeText: async () => { throw new DOMException("denied", "NotAllowedError"); } }')}
+document.execCommand = () => false;`;
 
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -71,6 +89,14 @@ export function clickByText(scope, label) {
     target?.click();
     return Boolean(target);
   })()`;
+}
+
+export function headingInWindow(wording) {
+  const heading = [...document.querySelectorAll("h2")].find((candidate) => isShown(candidate) && shownText(candidate) === wording);
+  if (!heading) return false;
+  const box = heading.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF);
+  return box.top >= 0 && box.bottom <= innerHeight && heading.contains(hit);
 }
 
 export function gatewayCsp() {
