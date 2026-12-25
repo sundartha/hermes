@@ -15,6 +15,8 @@ export function gewaehlterTarif() {
   return finde(slug) ?? finde(STANDARD_TARIF);
 }
 
+export const anmeldeAdresse = (plan) => `/auth/login?tarif=${plan.slug}`;
+
 export function zeichneTarif(plan) {
   document.getElementById("tarifName").textContent = plan?.name ?? "";
   const kleinste = Math.min(...PLAN_CATALOG.map((eintrag) => eintrag.includedMinutes));

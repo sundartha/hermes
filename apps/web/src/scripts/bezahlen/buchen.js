@@ -3,7 +3,7 @@ import { fuelleText, t } from "../../lib/i18n.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
-import { gewaehlterTarif, zeichneTarif } from "./seite.js";
+import { anmeldeAdresse, gewaehlterTarif, zeichneTarif } from "./seite.js";
 
 const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
@@ -32,7 +32,7 @@ function trageKurzsatzEin({ plan, kontoEmail, werte: { betragMonat, betragSetup,
 function trageTarifEin(plan) {
   zeichneTarif(plan);
   document.getElementById("menge").textContent = t(plan.featured ? "tarif.proMenge" : "tarif.starterMenge");
-  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = `/auth/login?tarif=${plan.slug}`;
+  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = anmeldeAdresse(plan);
 }
 
 const gezeigteBetraege = () => ["betragMonat", "betragSetup", "betragHeute"].map((id) => document.getElementById(id).textContent).join();

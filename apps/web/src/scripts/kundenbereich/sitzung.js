@@ -12,6 +12,7 @@ import {
 import { LANG_EVENT } from "../../lib/i18n.js";
 import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
 import { wireSprachwahl } from "../sprachwahl.js";
+import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 
 const RECHECK_MIN_MS = 30_000;
 
@@ -125,9 +126,7 @@ function checkOnReturn() {
 }
 
 document.addEventListener("visibilitychange", checkOnReturn);
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) checkOnReturn();
-});
+beiRueckkehrAusZwischenspeicher(checkOnReturn);
 
 wireSprachwahl(drawAll);
 document.addEventListener(LANG_EVENT, reload);

@@ -68,6 +68,13 @@ function zeichneVormerkungen({ zustand, planSlug, cancelAt, scheduledChange }) {
   );
 }
 
+function zeichneKuendigung({ planSlug, currentPeriodEnd, cancelAt }) {
+  element("aboKuendigenZeile").hidden = Boolean(cancelAt);
+  element("aboKuendigung").hidden = true;
+  const schluessel = currentPeriodEnd ? "buchen.kuendigungEnde" : "buchen.kuendigungEndeOffen";
+  element("aboKuendigungEnde").textContent = fill(t(schluessel), { tarif: tarifName(planSlug), tag: periodEndDay(currentPeriodEnd) });
+}
+
 function zeichneMittel(mittel) {
   element("aboMittelZeile").hidden = !mittel;
   if (!mittel) return;
@@ -106,6 +113,6 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices }) {
   zeichneMittel(paymentMethod);
   element("aboRechnungenZeile").hidden = invoices.length === 0;
   element("aboRechnungen").replaceChildren(...invoices.map(rechnungsZeile));
-  element("aboKuendigenZeile").hidden = Boolean(subscription.cancelAt);
+  zeichneKuendigung(subscription);
   zeigeGespraechszeit();
 }

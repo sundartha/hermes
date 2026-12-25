@@ -225,6 +225,10 @@
   margin-top: 0.75rem;
 }
 
+.abo section button {
+  margin-top: 1.125rem;
+}
+
 .abo .liste {
   margin-top: 1.75rem;
 }
@@ -285,6 +289,20 @@
 
 .zahlen > div > p + p {
   margin-top: 1rem;
+}
+
+.zahlen > .meldung {
+  margin-bottom: 1.5rem;
+  font-weight: 600;
+}
+
+.meldung.fehler {
+  color: var(--rot);
+}
+
+.kasse :is(.meldung, .abo section):focus-visible {
+  outline: 0.125rem solid var(--aubergine);
+  outline-offset: 0.1875rem;
 }
 
 .kauf label {
@@ -393,7 +411,7 @@
 }
 
 .kasse button,
-.kauf #anmeldenWeiter {
+.kasse .knopf {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -411,12 +429,29 @@
   cursor: pointer;
 }
 
+.kasse .klein {
+  width: auto;
+  min-height: 2.75rem;
+  margin-top: 0.375rem;
+  padding: 0.75rem 1rem;
+  border-color: var(--tinte);
+  background: none;
+  box-shadow: none;
+  color: var(--tinte);
+  font-size: 0.9375rem;
+}
+
+.kasse .klein:hover:enabled {
+  transform: none;
+  box-shadow: none;
+}
+
 .kauf #kaufen {
   margin-top: 1.125rem;
 }
 
 .kasse button:hover:enabled,
-.kauf #anmeldenWeiter:hover {
+.kasse .knopf:hover {
   transform: translateY(0.125rem);
   box-shadow: 0 0.125rem 0 rgba(0, 0, 0, 0.28);
 }
@@ -429,7 +464,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .kasse button,
-  .kauf #anmeldenWeiter {
+  .kasse .knopf {
     transition: transform 0.15s, box-shadow 0.15s;
   }
 }

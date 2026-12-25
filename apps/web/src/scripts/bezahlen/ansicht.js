@@ -1,23 +1,8 @@
-import { ApiError, HTTP_CONFLICT, HTTP_UNAUTHORIZED, fetchSubscription } from "../../lib/api.js";
+import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { buchen } from "./buchen.js";
+import { gemerkteAbsicht, vergissAbsicht, verbergeMeldung, zeigeKuendigung } from "./kuendigen.js";
 import { zeigeAnsicht } from "./seite.js";
-import { zeigeVerwaltung } from "./verwaltung.js";
-
-async function standDesAbos() {
-  try {
-    const stand = await fetchSubscription();
-    return stand.subscription === null ? { ansicht: "frei" } : { ansicht: "abo", stand };
-  } catch (fehler) {
-    if (!(fehler instanceof ApiError)) return { ansicht: "standFehlt" };
-    if (fehler.status === HTTP_UNAUTHORIZED) return { ansicht: "frei" };
-    return { ansicht: fehler.status === HTTP_CONFLICT && fehler.code === "subscription_unclear" ? "unklar" : "standFehlt" };
-  }
-}
-
-function zeigeStand({ ansicht, stand }) {
-  if (stand) zeigeVerwaltung(stand);
-  zeigeAnsicht(ansicht);
-}
+import { standDesAbos, zeigeStand } from "./stand.js";
 
 async function zeigeBestehendesAbo() {
   const gefunden = await standDesAbos();
@@ -26,10 +11,20 @@ async function zeigeBestehendesAbo() {
 
 const rueckkehr = new URLSearchParams(location.search);
 
+function willKuendigen({ ansicht, angemeldet }) {
+  const { kuendigen, nachAnmeldung } = gemerkteAbsicht();
+  if (!kuendigen) return false;
+  if (ansicht === "abo" || ansicht === "frei") vergissAbsicht();
+  const anmeldungAbgebrochen = angemeldet === false && nachAnmeldung;
+  return !anmeldungAbgebrochen;
+}
+
 async function oeffne() {
   if (rueckkehr.get("sub") === "account_exists") return zeigeAnsicht("kontoVorhanden");
+  verbergeMeldung();
   zeigeAnsicht("laden");
   const gefunden = await standDesAbos();
+  if (willKuendigen(gefunden)) return zeigeKuendigung(gefunden);
   if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
   if (rueckkehr.get("card") === "error") return zeigeAnsicht("zahlungWirdGeprueft");
   document.getElementById("zahlungGescheitert").hidden = rueckkehr.get("sub") !== "failed";
@@ -37,4 +32,8 @@ async function oeffne() {
 }
 
 for (const knopf of document.querySelectorAll("[data-erneut]")) knopf.addEventListener("click", oeffne);
+beiRueckkehrAusZwischenspeicher(() => {
+  const bestellungOffen = !document.getElementById("kauf").hidden;
+  if (!bestellungOffen) oeffne();
+});
 oeffne();

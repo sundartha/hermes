@@ -8,6 +8,8 @@ import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSessio
 const PAGE = "/neu/app/bezahlen";
 const APP = "https://app.sundartha.com";
 const SUBSCRIPTION = "/api/self-service/billing/subscription";
+const CANCEL = `${SUBSCRIPTION}/cancel`;
+const RESUME = `${SUBSCRIPTION}/resume`;
 const CHECKOUT = "/api/self-service/billing/checkout-session";
 const SIGN_IN = "/auth/login";
 const READY = "/api/self-service/billing/checkout-bereit";
@@ -79,6 +81,7 @@ const [LATEST_INVOICE, ...EARLIER_INVOICES] = PAID_INVOICES;
 export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge: null, invoices: [{ ...LATEST_INVOICE, status: "open" }, ...EARLIER_INVOICES] });
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
+export const DONE = json(HTTP.ok, { status: "done" });
 
 function whatIsShown() {
   const shown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getClientRects().length > 0;
@@ -148,14 +151,24 @@ export function paymentPage(buildName) {
   });
 
   return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, ...given }, check) {
-    const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, session: sessionOf(STARTER), ...given };
+    const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
     const readyRequests = [];
     const emailRequests = [];
+    const cancelRequests = [];
+    const resumeRequests = [];
     const recordIn = (list, { method, body }) => list.push({ method, body });
     const own = {
       [SUBSCRIPTION]: () => answerFrom(answers.subscription),
+      [CANCEL](sent) {
+        recordIn(cancelRequests, sent);
+        return answerFrom(answers.cancel);
+      },
+      [RESUME](sent) {
+        recordIn(resumeRequests, sent);
+        return answerFrom(answers.resume);
+      },
       [STATE]: ({ language }) => answerFrom(answers.state, language),
       [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
       [CHECKOUT](sent) {
@@ -181,7 +194,7 @@ export function paymentPage(buildName) {
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
-      await check({ tab, orders, readyRequests, emailRequests, answerWith });
+      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, answerWith });
     } finally {
       await tab.close();
     }
