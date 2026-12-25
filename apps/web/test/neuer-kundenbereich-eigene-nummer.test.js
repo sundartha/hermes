@@ -1,0 +1,497 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
+import {
+  DESKTOP, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER_SHOWN, PHONE, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account,
+  answerPrivateNumberWith, answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, json, linkIsShown, lookWhen, noConnection, openPage,
+  sentPrivateNumbers, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
+} from "./neuer-kundenbereich-im-browser.js";
+
+const SAVE = "Speichern";
+const CHANGE = "Ändern";
+const REMOVE = "Entfernen";
+const CANCEL = "Abbrechen";
+const SAVED = "Gespeichert";
+const REMOVED = "Entfernt";
+const NOT_SAVED = /nicht gespeichert/i;
+const ONCE_MORE = /noch einmal/i;
+const EMPTY = "Bitte trag deine Nummer ein.";
+const EXPIRED = "Deine Anmeldung ist abgelaufen";
+
+const TYPED = "+49 171 3920012";
+const TYPED_DIGITS = "1713920012";
+const MASKED = "+49…0012";
+const MASKED_BEFORE = "+43…4321";
+const HALF_TYPED = "+49 17";
+
+const FORWARDING = "Wenn du nicht rangehst";
+const CODE = "**61*+14155550123**15#";
+const CODE_START = "**61*";
+const SWITCH_OFF_CODE = "##61#";
+const DIAL_TARGET = "tel:**61*+14155550123**15%23";
+const SET_UP_HERE = "Auf diesem Handy einrichten";
+const COPIED = "Kopiert";
+const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1";
+
+const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAVAILABLE = 503;
+const SHORT_WAIT_MS = 400;
+const LONGEST_WAIT_MS = 5000;
+const CHECK_EVERY_MS = 25;
+const ROUNDING = 1;
+
+const invalidNumber = () => json(HTTP_BAD_REQUEST, { error: "invalid_private_number" });
+const storageDown = () => json(HTTP_UNAVAILABLE, { error: "private_number_not_saved" });
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const inPage = (expression) => `(() => { ${IN_PAGE};
+  const field = [...document.querySelectorAll('input[type="tel"]')].find(isShown);
+  return ${expression}; })()`;
+const FIELD = inPage("field");
+const FIELD_SHOWN = inPage("Boolean(field)");
+const FIELD_VALUE = inPage("field?.value ?? null");
+const FIELD_FOCUSED = inPage("Boolean(field) && field === document.activeElement");
+const EVERYTHING_IN_DOCUMENT = `[document.body.textContent, ...[...document.querySelectorAll("input, textarea")].map((one) => one.value)].join(" | ")`;
+const buttonShown = (label) => inPage(`Boolean(shownButton(${JSON.stringify(label)}))`);
+const clickButton = (label) => inPage(`shownButton(${JSON.stringify(label)}).click()`);
+const CLICK_ALL_FORM_BUTTONS = `document.querySelectorAll("form button").forEach((button) => { if (button.checkVisibility()) button.click(); })`;
+const CLICK_COPY_CODE = inPage(`(() => {
+  const copyButton = (holder) => [...holder.querySelectorAll("button")].find((button) => isShown(button) && /kopieren/i.test(button.textContent));
+  let holder = [...document.querySelectorAll("main *")].findLast((one) => isShown(one) && oneLine(one.textContent) === ${JSON.stringify(CODE)});
+  while (holder && !copyButton(holder)) holder = holder.parentElement;
+  copyButton(holder).click();
+})()`);
+
+const allTexts = (seen) => seen.texts.join(" ");
+const sentences = (seen) => allTexts(seen).split(/(?<=[.!?])\s/);
+const dialLinks = (seen) => seen.links.filter(({ href }) => href.startsWith("tel:"));
+
+function customer({ privateNumber = null, ...options } = {}) {
+  let masked = privateNumber;
+  return {
+    state: ({ language } = {}) => account({ language, ...options, privateNumber: masked }),
+    save: (sent) => {
+      masked = sent.privateNumber ? MASKED : null;
+      return json(HTTP_OK, { ok: true, hasPrivateNumber: Boolean(masked) });
+    },
+  };
+}
+
+async function withCustomer({ save, size, lang, userAgent, beforeScripts = [], ...options }, check) {
+  const server = customer(options);
+  await withTab({ size, lang, userAgent, reply: server.state, beforeScripts: [TAB_AND_CLOCK, ...beforeScripts] }, async (tab) => {
+    answerPrivateNumberWith(save ?? server.save);
+    await openPage(tab);
+    await check(tab, server);
+  });
+}
+
+async function typeNumber(tab, text) {
+  await tab.until("Das Feld für die eigene Nummer steht da", FIELD_SHOWN);
+  await tab.evaluate(inPage("field.focus()"));
+  await tab.type(text);
+}
+
+async function submitNumber(tab, text) {
+  await typeNumber(tab, text);
+  await tab.press("Enter");
+}
+
+async function startChanging(tab) {
+  await tab.until(`„${CHANGE}“ steht da`, buttonShown(CHANGE));
+  await tab.evaluate(clickButton(CHANGE));
+  await tab.until("Das Feld für die neue Nummer steht da", FIELD_SHOWN);
+}
+
+async function untilSent(count) {
+  const end = Date.now() + LONGEST_WAIT_MS;
+  while (sentPrivateNumbers().length < count) {
+    assert.ok(Date.now() < end, "Die Nummer wurde nicht abgeschickt");
+    await pause(CHECK_EVERY_MS);
+  }
+}
+
+async function assertFullNumberNowhere(tab) {
+  const digits = (await tab.evaluate(EVERYTHING_IN_DOCUMENT)).replace(/\D/g, "");
+  assert.ok(!digits.includes(TYPED_DIGITS), "Die volle eigene Nummer steht noch auf der Seite");
+}
+
+function assertSaved(seen) {
+  assert.ok(allTexts(seen).includes(SAVED), `„${SAVED}“ fehlt (gesehen: ${seen.texts.join(" | ")})`);
+  assert.doesNotMatch(allTexts(seen), NOT_SAVED);
+}
+
+function savingTests() {
+  for (const [way, submit] of [["Klick auf „Speichern“", (tab) => tab.evaluate(clickButton(SAVE))], ["die Eingabetaste", (tab) => tab.press("Enter")]]) {
+    test(`Speichern durch ${way} schickt genau die Eingabe. Danach steht nur noch die gekürzte Nummer da`, async () => {
+      await withCustomer({}, async (tab) => {
+        await typeNumber(tab, TYPED);
+        assert.ok(await tab.evaluate(buttonShown(SAVE)), `Der Knopf „${SAVE}“ fehlt`);
+        await submit(tab);
+        const seen = await lookWhen(tab, `Die gekürzte Nummer ${MASKED} steht da`, textIsShown(MASKED));
+        assertSaved(seen);
+        assert.deepEqual(sentPrivateNumbers(), [{ privateNumber: TYPED }]);
+        assert.equal(await tab.evaluate(FIELD_SHOWN), false, "Das Feld steht noch neben der gespeicherten Nummer");
+        await assertFullNumberNowhere(tab);
+      });
+    });
+  }
+
+  test("Wird die Nummer gespeichert und lädt nur der Bereich danach nicht neu, steht „Gespeichert“ da. Die gekürzte Nummer folgt beim nächsten Laden", async () => {
+    await withCustomer({}, async (tab, server) => {
+      await tab.until("Das Feld steht da", FIELD_SHOWN);
+      answerStateWith(serverError);
+      await submitNumber(tab, TYPED);
+      await lookWhen(tab, `„${SAVED}“ steht da`, textIsShown(SAVED));
+      await pause(SHORT_WAIT_MS);
+      assertSaved(await lookWhen(tab, `„${SAVED}“ steht noch da`, textIsShown(SAVED)));
+      await assertFullNumberNowhere(tab);
+      answerStateWith(server.state);
+      await comeBackAfterAMinute(tab);
+      await tab.until(`Die gekürzte Nummer ${MASKED} steht da`, textIsShown(MASKED));
+    });
+  });
+
+  for (const [name, text] of [["Ein leeres Feld", ""], ["Ein Feld nur mit Leerzeichen", "   "]]) {
+    test(`${name} wird nicht abgeschickt, und die Seite bittet um die Nummer`, async () => {
+      await withCustomer({}, async (tab) => {
+        await submitNumber(tab, text);
+        await lookWhen(tab, `„${EMPTY}“ steht da`, textIsShown(EMPTY));
+        assert.deepEqual(sentPrivateNumbers(), []);
+      });
+    });
+  }
+
+  test("Während die Nummer gespeichert wird, lässt sie sich nicht noch einmal abschicken", async () => {
+    let answer;
+    const answered = new Promise((resolve) => { answer = resolve; });
+    const server = customer();
+    await withCustomer({ save: (sent) => answered.then(() => server.save(sent)) }, async (tab) => {
+      answerStateWith(server.state);
+      await submitNumber(tab, TYPED);
+      await untilSent(1);
+      await tab.press("Enter");
+      await tab.evaluate(CLICK_ALL_FORM_BUTTONS);
+      await pause(SHORT_WAIT_MS);
+      const during = await tab.evaluate(textIsShown(SAVED));
+      answer();
+      await tab.until(`„${SAVED}“ steht da`, textIsShown(SAVED));
+      assert.equal(during, false, "Die Seite sagt „Gespeichert“, bevor der Server geantwortet hat");
+      assert.equal(sentPrivateNumbers().length, 1, "Die Nummer wurde mehrfach abgeschickt");
+    });
+  });
+
+  test("Das Feld hat für Vorleseprogramme auf Deutsch und Englisch einen eigenen Namen", async () => {
+    await withCustomer({}, async (tab) => {
+      await tab.until("Das Feld steht da", FIELD_SHOWN);
+      const spokenName = async () => (await tab.readAloud(FIELD)).find(({ role }) => role === "textbox")?.name;
+      const german = await spokenName();
+      assert.match(german, /nummer/i);
+      await tab.evaluate(clickLanguage("EN"));
+      await tab.until("Die englische Fassung steht", `document.documentElement.lang === "en"`);
+      assert.match(await spokenName(), /number/i);
+    });
+  });
+}
+
+function changingTests() {
+  const saved = { privateNumber: MASKED_BEFORE };
+
+  test("Mit gespeicherter Nummer stehen die gekürzte Nummer, „Ändern“ und „Entfernen“ da, aber kein Feld", async () => {
+    await withCustomer(saved, async (tab) => {
+      await lookWhen(tab, `Die gekürzte Nummer ${MASKED_BEFORE} steht da`, textIsShown(MASKED_BEFORE));
+      for (const label of [CHANGE, REMOVE]) assert.ok(await tab.evaluate(buttonShown(label)), `Der Knopf „${label}“ fehlt`);
+      assert.equal(await tab.evaluate(FIELD_SHOWN), false, "Das Feld steht neben der gespeicherten Nummer");
+    });
+  });
+
+  for (const [name, masked] of [["Eine neue Nummer ersetzt die alte", MASKED_BEFORE], ["Auch wer dieselbe Nummer noch einmal einträgt, liest „Gespeichert“", MASKED]]) {
+    test(name, async () => {
+      await withCustomer({ privateNumber: masked }, async (tab) => {
+        await startChanging(tab);
+        assert.equal(await tab.evaluate(FIELD_VALUE), "", "Im Feld steht schon etwas");
+        assert.ok(await tab.evaluate(FIELD_FOCUSED), "Nach „Ändern“ lässt sich nicht gleich tippen");
+        await submitNumber(tab, TYPED);
+        await tab.until("Das Feld ist wieder weg", `!${FIELD_SHOWN}`);
+        const seen = await lookWhen(tab, `Die gekürzte Nummer ${MASKED} steht da`, textIsShown(MASKED));
+        assertSaved(seen);
+        assert.ok(!allTexts(seen).includes(MASKED_BEFORE), "Die alte Nummer steht noch da");
+        assert.deepEqual(sentPrivateNumbers(), [{ privateNumber: TYPED }]);
+        await assertFullNumberNowhere(tab);
+      });
+    });
+  }
+
+  test("Wird die neue Nummer gespeichert und lädt nur der Bereich danach nicht neu, steht die alte nicht mehr als gespeichert da", async () => {
+    await withCustomer(saved, async (tab) => {
+      await startChanging(tab);
+      answerStateWith(serverError);
+      await submitNumber(tab, TYPED);
+      await lookWhen(tab, `„${SAVED}“ steht da`, textIsShown(SAVED));
+      await pause(SHORT_WAIT_MS);
+      const seen = await lookWhen(tab, `„${SAVED}“ steht noch da`, textIsShown(SAVED));
+      assertSaved(seen);
+      assert.ok(!allTexts(seen).includes(MASKED_BEFORE), "Neben „Gespeichert“ steht die alte Nummer");
+    });
+  });
+
+  test("„Abbrechen“ beim Ändern schickt nichts und zeigt wieder die gespeicherte Nummer", async () => {
+    await withCustomer(saved, async (tab) => {
+      await startChanging(tab);
+      await typeNumber(tab, TYPED);
+      await tab.evaluate(clickButton(CANCEL));
+      await tab.until("Das Feld ist wieder weg", `!${FIELD_SHOWN}`);
+      assert.ok(await tab.evaluate(textIsShown(MASKED_BEFORE)), "Die gespeicherte Nummer fehlt");
+      assert.deepEqual(sentPrivateNumbers(), []);
+      await assertFullNumberNowhere(tab);
+    });
+  });
+
+  test("Ein leeres Feld beim Ändern löscht die gespeicherte Nummer nicht", async () => {
+    await withCustomer(saved, async (tab) => {
+      await startChanging(tab);
+      await submitNumber(tab, "");
+      await tab.until(`„${EMPTY}“ steht da`, textIsShown(EMPTY));
+      assert.deepEqual(sentPrivateNumbers(), []);
+    });
+  });
+
+  for (const [name, stateAfter] of [["", null], [", auch wenn der Bereich danach nicht neu lädt", serverError]]) {
+    test(`„Entfernen“ löscht die Nummer, und das leere Feld ist wieder da${name}`, async () => {
+      await withCustomer(saved, async (tab) => {
+        await tab.until(`„${REMOVE}“ steht da`, buttonShown(REMOVE));
+        if (stateAfter) answerStateWith(stateAfter);
+        await tab.evaluate(clickButton(REMOVE));
+        const seen = await lookWhen(tab, "Das Feld steht wieder da", FIELD_SHOWN);
+        assert.ok(!allTexts(seen).includes(MASKED_BEFORE), "Die entfernte Nummer steht noch da");
+        assert.doesNotMatch(allTexts(seen), NOT_SAVED);
+        assert.equal(await tab.evaluate(FIELD_VALUE), "");
+        assert.deepEqual(sentPrivateNumbers(), [{ privateNumber: "" }]);
+      });
+    });
+  }
+
+  test("Scheitert das Entfernen, bleibt die Nummer stehen, und die Seite bittet um einen neuen Versuch", async () => {
+    await withCustomer({ ...saved, save: storageDown }, async (tab) => {
+      await tab.until(`„${REMOVE}“ steht da`, buttonShown(REMOVE));
+      await tab.evaluate(clickButton(REMOVE));
+      const seen = await lookWhen(tab, "Die Seite bittet um einen neuen Versuch", inPage(`${ONCE_MORE}.test(shownTexts().join(" "))`));
+      assert.ok(allTexts(seen).includes(MASKED_BEFORE), "Die Nummer ist weg, obwohl sie noch gespeichert ist");
+      assert.ok(!allTexts(seen).includes(REMOVED), `„${REMOVED}“ steht da, obwohl die Nummer noch gespeichert ist`);
+    });
+  });
+}
+
+function failureTests() {
+  test("Nimmt der Server die Nummer nicht an, erklärt die Seite das mit einem Beispiel, und die Eingabe bleibt stehen", async () => {
+    await withCustomer({ save: invalidNumber }, async (tab) => {
+      await typeNumber(tab, HALF_TYPED);
+      const { texts: textsBefore } = await lookWhen(tab, "Das Feld steht da", FIELD_SHOWN);
+      await tab.press("Enter");
+      const explained = `shownTexts().some((text) => /\\+49 ?\\d/.test(text) && !${JSON.stringify(textsBefore)}.includes(text))`;
+      const seen = await lookWhen(tab, "Ein neuer Satz nennt ein Beispiel mit +49", inPage(explained));
+      assert.equal(await tab.evaluate(FIELD_VALUE), HALF_TYPED);
+      assert.ok(!allTexts(seen).includes(SAVED), `„${SAVED}“ steht da, obwohl der Server abgelehnt hat`);
+      assert.deepEqual(sentPrivateNumbers(), [{ privateNumber: HALF_TYPED }]);
+    });
+  });
+
+  for (const [name, broken] of [["Kann der Server nicht speichern", storageDown], ["Reißt die Verbindung ab", noConnection]]) {
+    test(`${name}, sagt die Seite das. Die Eingabe bleibt stehen, und der nächste Versuch gelingt`, async () => {
+      await withCustomer({ save: broken }, async (tab, server) => {
+        await submitNumber(tab, TYPED);
+        const seen = await lookWhen(tab, "„nicht gespeichert“ steht da", inPage(`${NOT_SAVED}.test(shownTexts().join(" "))`));
+        assert.match(allTexts(seen), ONCE_MORE);
+        assert.ok(!allTexts(seen).includes(SAVED), `„${SAVED}“ steht neben dem Fehler`);
+        assert.equal(await tab.evaluate(FIELD_VALUE), TYPED);
+        answerPrivateNumberWith(server.save);
+        await tab.evaluate(clickButton(SAVE));
+        assertSaved(await lookWhen(tab, `Die gekürzte Nummer ${MASKED} steht da`, textIsShown(MASKED)));
+      });
+    });
+  }
+
+  test("Ist die Anmeldung beim Speichern abgelaufen, führt die Seite zur Anmeldung und zeigt nichts mehr vom Kunden", async () => {
+    await withCustomer({ save: signedOut }, async (tab) => {
+      await tab.until("Das Feld steht da", FIELD_SHOWN);
+      answerStateWith(signedOut);
+      await submitNumber(tab, TYPED);
+      await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      assert.ok(await tab.evaluate(linkIsShown(LOGIN_TARGET)), "Der Weg zur Anmeldung fehlt");
+      assert.equal(await tab.evaluate(FIELD_SHOWN), false, "Das Feld ist ohne Anmeldung noch zu sehen");
+      await assertFullNumberNowhere(tab);
+    });
+  });
+
+  test("Läuft die Anmeldung im Hintergrund ab, sind eigene Nummer und Code der Rufumleitung weg", async () => {
+    await withCustomer({ privateNumber: MASKED_BEFORE }, async (tab) => {
+      await tab.until("Die eigene Nummer steht da", textIsShown(MASKED_BEFORE));
+      await tab.until("Der Code steht da", textIsShown(CODE));
+      answerStateWith(signedOut);
+      await comeBackAfterAMinute(tab);
+      const seen = await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      const left = await tab.evaluate(EVERYTHING_IN_DOCUMENT);
+      for (const gone of [MASKED_BEFORE, CODE]) assert.ok(!left.includes(gone), `„${gone}“ steht noch im Dokument`);
+      assert.deepEqual(dialLinks(seen), []);
+      assert.ok(!allTexts(seen).includes(FORWARDING), "Die Rufumleitung ist ohne Anmeldung noch zu sehen");
+    });
+  });
+}
+
+function keptInputTests() {
+  const situations = [["beim ersten Eintragen", null, async () => {}], ["beim Ändern", MASKED_BEFORE, startChanging]];
+
+  for (const [name, privateNumber, prepare] of situations) {
+    test(`Ein Sprachwechsel ${name} löscht keine angefangene Eingabe`, async () => {
+      await withCustomer({ privateNumber }, async (tab) => {
+        await tab.until("Die Nummer des Assistenten steht da", textIsShown(NUMBER_SHOWN));
+        await prepare(tab);
+        await typeNumber(tab, HALF_TYPED);
+        answerStateWith(({ language }) => account({ language, privateNumber, accountEmail: LONG_EMAIL }));
+        assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
+        await lookWhen(tab, "Der Bereich ist auf Englisch neu geladen", textIsShown(LONG_EMAIL));
+        assert.equal(await tab.evaluate(FIELD_VALUE), HALF_TYPED);
+      });
+    });
+
+    test(`Trifft die Nummer des Assistenten ${name} ein, erscheint die Rufumleitung ohne Neuladen, und die Eingabe bleibt stehen`, async () => {
+      await withCustomer({ privateNumber, numberStatus: "provisioning" }, async (tab) => {
+        await prepare(tab);
+        await typeNumber(tab, HALF_TYPED);
+        assert.equal(await tab.evaluate(textIsShown(FORWARDING)), false, "Ohne Nummer des Assistenten gibt es nichts umzuleiten");
+        answerStateWith(customer({ privateNumber }).state);
+        await lookWhen(tab, "Der Code der Rufumleitung steht da", textIsShown(CODE));
+        assert.equal(await tab.evaluate(FIELD_VALUE), HALF_TYPED);
+        assert.ok(await tab.evaluate(FIELD_FOCUSED), "Der Kunde kann nicht weitertippen");
+        assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+      });
+    });
+  }
+}
+
+function forwardingTests() {
+  for (const numberStatus of ["provisioning", "failed", "blocked", "none"]) {
+    test(`Ohne aktive Nummer (${numberStatus}) fehlt die Rufumleitung, die eigene Nummer lässt sich trotzdem eintragen`, async () => {
+      await withCustomer({ numberStatus }, async (tab) => {
+        const seen = await lookWhen(tab, "Das Feld für die eigene Nummer steht da", FIELD_SHOWN);
+        for (const text of [FORWARDING, CODE_START, SWITCH_OFF_CODE]) assert.ok(!allTexts(seen).includes(text), `„${text}“ steht ohne Nummer da`);
+      });
+    });
+  }
+
+  test("Bei der Rufumleitung stehen der Code, der Weg zum Ausschalten und der Hinweis auf Gebühren für das Ausland", async () => {
+    await withCustomer({}, async (tab) => {
+      const seen = await lookWhen(tab, "Der Code steht da", textIsShown(CODE));
+      for (const text of [FORWARDING, SWITCH_OFF_CODE]) assert.ok(allTexts(seen).includes(text), `„${text}“ fehlt (gesehen: ${seen.texts.join(" | ")})`);
+      assert.ok(sentences(seen).some((one) => /Ausland/i.test(one) && /Gebühr/i.test(one)), "Der Hinweis fehlt, dass der eigene Anbieter Gebühren für das Ausland berechnen kann");
+    });
+  });
+
+  test("Kopieren legt den ganzen Code in die Zwischenablage und sagt „Kopiert“", async () => {
+    await withCustomer({ beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await tab.until("Der Code steht da", textIsShown(CODE));
+      await tab.evaluate(CLICK_COPY_CODE);
+      await tab.until(`„${COPIED}“ steht da`, textIsShown(COPIED));
+      assert.deepEqual(await tab.evaluate("window.__kopiert"), [CODE]);
+    });
+  });
+
+  test("Verweigert der Browser das Kopieren, ist der Code markiert, und die Seite sagt das statt „Kopiert“", async () => {
+    await withCustomer({ beforeScripts: [CLIPBOARD_REFUSED] }, async (tab) => {
+      await tab.until("Der Code steht da", textIsShown(CODE));
+      await tab.evaluate(CLICK_COPY_CODE);
+      const seen = await lookWhen(tab, "Die Seite sagt, dass der Code markiert ist", inPage(`shownTexts().some((text) => /Code.*markiert/i.test(text))`));
+      assert.ok(!allTexts(seen).includes(COPIED), "Die Seite sagt „Kopiert“, obwohl nichts kopiert wurde");
+      assert.equal(await tab.evaluate("String(getSelection()).trim()"), CODE, "Der Code ist nicht markiert");
+    });
+  });
+
+  test("Android: „Auf diesem Handy einrichten“ öffnet die Telefon-App mit dem vollständigen Code", async () => {
+    await withCustomer({ size: PHONE, userAgent: ANDROID }, async (tab) => {
+      const seen = await lookWhen(tab, `„${SET_UP_HERE}“ steht da`, textIsShown(SET_UP_HERE));
+      assert.deepEqual(dialLinks(seen).map(({ text, href }) => ({ text, href })), [{ text: SET_UP_HERE, href: DIAL_TARGET }]);
+    });
+  });
+
+  test("iPhone: Statt des Knopfs, den Apple nicht wählen lässt, steht da, dass man den Code in der Telefon-App einfügt und anruft", async () => {
+    await withCustomer({ size: PHONE, userAgent: IPHONE }, async (tab) => {
+      const seen = await lookWhen(tab, "Der Code steht da", textIsShown(CODE));
+      assert.deepEqual(dialLinks(seen), []);
+      assert.ok(!allTexts(seen).includes(SET_UP_HERE), `„${SET_UP_HERE}“ steht da, geht auf dem iPhone aber nicht`);
+      const explained = sentences(seen).some((one) => /Telefon-App/.test(one) && /füg/i.test(one) && /\bruf|anruf|wähl/i.test(one));
+      assert.ok(explained, `Kein Satz sagt, dass man den Code in der Telefon-App einfügt und anruft (gesehen: ${seen.texts.join(" | ")})`);
+    });
+  });
+
+  test("Am Computer bietet die Seite nicht an, etwas „auf diesem Handy“ einzurichten", async () => {
+    await withCustomer({ size: DESKTOP }, async (tab) => {
+      const seen = await lookWhen(tab, "Der Code steht da", textIsShown(CODE));
+      assert.deepEqual(dialLinks(seen), []);
+      assert.ok(!allTexts(seen).includes(SET_UP_HERE));
+    });
+  });
+}
+
+const VIEWS = [
+  { name: "Noch keine eigene Nummer", ready: FIELD_SHOWN },
+  { name: "Gespeicherte Nummer", privateNumber: MASKED_BEFORE, ready: buttonShown(CHANGE) },
+  { name: "Nummer ändern", privateNumber: MASKED_BEFORE, prepare: startChanging, ready: FIELD_SHOWN },
+  { name: "Leeres Feld abgeschickt", prepare: (tab) => submitNumber(tab, ""), ready: textIsShown(EMPTY) },
+  { name: "Abgelehnte Nummer", save: invalidNumber, prepare: (tab) => submitNumber(tab, HALF_TYPED), ready: textIsShown("+49") },
+  { name: "Nicht gespeichert", save: storageDown, prepare: (tab) => submitNumber(tab, TYPED), ready: inPage(`${NOT_SAVED}.test(shownTexts().join(" "))`) },
+  { name: "Gerade gespeichert", prepare: (tab) => submitNumber(tab, TYPED), ready: textIsShown(MASKED) },
+  { name: "Rufumleitung auf Android", userAgent: ANDROID, ready: textIsShown(SET_UP_HERE) },
+  { name: "Rufumleitung auf dem iPhone", userAgent: IPHONE, ready: textIsShown(CODE) },
+];
+
+function assertTouchable(controls, size) {
+  const tooSmall = controls.filter(({ height }) => Math.round(height) < SMALLEST_TOUCH_HEIGHT).map(({ text, height }) => `„${text}“ ${height} px`);
+  assert.deepEqual(tooSmall, [], `${size.width} px: Das ist niedriger als ${SMALLEST_TOUCH_HEIGHT} px`);
+}
+
+function viewTests() {
+  for (const { name, prepare = async () => {}, ready, ...options } of VIEWS) {
+    test(`${name}: EN schaltet jeden Text um`, async () => {
+      await withCustomer({ size: PHONE, ...options }, async (tab) => {
+        await tab.until("Der Code steht da", textIsShown(CODE));
+        await prepare(tab);
+        const german = await lookWhen(tab, `„${name}“ ist zu sehen`, ready);
+        assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
+        const english = await lookWhen(tab, "Die englische Fassung steht", textIsShown("Help"));
+        assertTranslated(english, german);
+      });
+    });
+
+    test(`${name}: Bei 320, 390 und 1280 px ragt nichts heraus, und am Handy ist alles groß genug zum Tippen`, async () => {
+      for (const size of [SMALL_PHONE, PHONE, DESKTOP]) {
+        if (size === DESKTOP && options.userAgent) continue;
+        await withCustomer({ ...options, size }, async (tab) => {
+          await tab.until("Der Code steht da", textIsShown(CODE));
+          await prepare(tab);
+          const seen = await lookWhen(tab, `„${name}“ ist zu sehen`, ready);
+          assert.ok(seen.scrollWidth <= size.width, `waagrechter Überlauf: ${seen.scrollWidth} px bei ${size.width} px Breite`);
+          const code = await tab.evaluate(inPage(`boxOfText(${JSON.stringify(CODE)})`));
+          assert.ok(code.left >= 0 && code.right <= size.width + ROUNDING, `${size.width} px: Der Code ragt heraus (${code.left} bis ${code.right} px)`);
+          const fields = await tab.evaluate(inPage(`shownElements('input[type="tel"]')`));
+          if (size !== DESKTOP) assertTouchable([...seen.buttons, ...dialLinks(seen), ...fields], size);
+          assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
+          assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
+        });
+      }
+    });
+  }
+}
+
+describe("Neuer Kundenbereich /neu/app: eigene Nummer und Rufumleitung", { skip: SKIP }, () => {
+  before(() => startAccountSite("neuer-kundenbereich-eigene-nummer-"));
+  after(stopAccountSite);
+
+  savingTests();
+  changingTests();
+  failureTests();
+  keptInputTests();
+  forwardingTests();
+  viewTests();
+});
