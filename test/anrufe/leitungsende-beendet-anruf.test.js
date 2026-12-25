@@ -201,7 +201,8 @@ function signiert(pfad, roh, typ) {
 }
 
 function sende(callId, ereignis, leitung = calleeVon(callId)) {
-  const roh = JSON.stringify({ data: { id: `evt-9011-h2-${(zaehler += 1)}`, event_type: ereignis, payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } } });
+  const vorspannVollstaendigAbgespielt = ereignis === "call.playback.ended" ? { status: "completed" } : {};
+  const roh = JSON.stringify({ data: { id: `evt-9011-h2-${(zaehler += 1)}`, event_type: ereignis, payload: { call_control_id: leitung, hangup_cause: "normal_clearing", ...vorspannVollstaendigAbgespielt } } });
   return signiert(`/voice/vorspann?callId=${callId}`, roh, "application/json");
 }
 
