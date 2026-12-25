@@ -4,15 +4,9 @@ import { PLAN_CATALOG } from "../../lib/plans.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
+import { gewaehlterTarif } from "./seite.js";
 
-const STANDARD_TARIF = "business";
 const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
-
-function gewaehlterTarif() {
-  const slug = new URLSearchParams(location.search).get("tarif");
-  const finde = (gesucht) => PLAN_CATALOG.find((plan) => plan.slug === gesucht);
-  return finde(slug) ?? finde(STANDARD_TARIF);
-}
 
 function betraege({ lineItems, total }) {
   const monat = lineItems.filter((posten) => posten.recurring);

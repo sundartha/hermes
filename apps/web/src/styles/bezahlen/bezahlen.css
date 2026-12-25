@@ -29,7 +29,7 @@
 .saal {
   position: relative;
   isolation: isolate;
-  padding: 1.5rem 1.25rem;
+  padding: 1.5rem max(1.25rem, env(safe-area-inset-right)) 1.5rem max(1.25rem, env(safe-area-inset-left));
   background: var(--aubergine);
 }
 
@@ -154,7 +154,7 @@
 
 /* ── Formular und Meldungen ── */
 .zahlen {
-  padding: 1.75rem 1.25rem 2.5rem;
+  padding: 1.75rem max(1.25rem, env(safe-area-inset-right)) 2.5rem max(1.25rem, env(safe-area-inset-left));
 }
 
 .zahlen > * {
@@ -336,7 +336,7 @@
   .saal {
     display: flex;
     flex-direction: column;
-    padding: 2rem 2.5rem 3.5rem;
+    padding: 2rem 2.5rem 3.5rem max(2.5rem, env(safe-area-inset-left));
   }
 
   .karte {
@@ -357,7 +357,7 @@
 
   .zahlen {
     align-self: center;
-    padding: 3.5rem 2.5rem;
+    padding: 3.5rem max(2.5rem, env(safe-area-inset-right)) 3.5rem 2.5rem;
   }
 
   .zahlen > * {

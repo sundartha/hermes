@@ -99,6 +99,10 @@ export function confirmCheckoutReady({ kasse, email, fassung }) {
   return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body });
 }
 
+export function changeAccountEmail(email) {
+  return apiRequest("/api/self-service/konto-email", { method: "POST", body: { email } });
+}
+
 export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }
