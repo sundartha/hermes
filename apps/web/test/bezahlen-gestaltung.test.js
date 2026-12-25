@@ -7,6 +7,7 @@ import {
   NAME,
   PHONE,
   RUNNING_SUBSCRIPTION,
+  SHOWN,
   SKIP,
   buy,
   buyButton,
@@ -30,6 +31,10 @@ const MOST_TAB_STOPS = 40;
 const HALF = 2;
 const WOFF2_START = "wOF2";
 const FONT = "Space Grotesk";
+const MIN_SHAPE_CONTRAST = 3;
+const OUTSIDE_PX = 4;
+const EDGE_PX = 10;
+const MIN_CHANGED_SHARE = 0.05;
 const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 
 const visit = paymentPage("bezahlen-gestaltung-");
@@ -64,7 +69,7 @@ function positions() {
     return { left: edge("left", Math.min), right: edge("right", Math.max), top: edge("top", Math.min), bottom: edge("bottom", Math.max) };
   };
   return {
-    amounts: around(inScope("*").filter((element) => element.children.length === 0 && element.textContent.includes("€"))),
+    amounts: around(inScope("*").filter((element) => element.children.length === 0 && element.textContent.includes("€") && !element.closest("form"))),
     form: around(inScope("input, iframe, form button")),
     windowHeight: innerHeight,
   };
@@ -92,7 +97,7 @@ const STATES = [
       await shownOrder(tab);
       await fill(tab, { name: NAME, email: EMAIL, consent: true });
       await buy(tab, lang);
-      await tab.until("Der Verweis zur Anmeldung steht da", `[...document.querySelectorAll('main a[href^="/auth/login?"]')].some((link) => link.checkVisibility())`);
+      await tab.until("Die Meldung zum vorhandenen Konto steht da", `${SHOWN}.messages.some((message) => /schon ein Konto|already an account|already has an account/i.test(message))`);
     },
   },
   { what: "Die Zahlung ist gescheitert", given: { search: "?sub=failed" }, reach: shownOrder },
@@ -283,6 +288,58 @@ describe("/neu/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () =
         await tab.settle();
         const moved = [...(await tab.motions()), ...(await tab.evaluate("window.__uebergaenge"))];
         assert.deepEqual(moved, [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
+      });
+    });
+  }
+});
+
+async function decodePixels({ png, left, top, width, height }) {
+  const CHANNELS = 4;
+  const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+  const picture = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const context = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d");
+  context.drawImage(picture, 0, 0);
+  const { data } = context.getImageData(left, top, width, height);
+  return Array.from({ length: width * height }, (none, index) => [...data.slice(index * CHANNELS, (index + 1) * CHANNELS)]);
+}
+
+async function pictureOf(tab, element) {
+  const area = await tab.evaluate(`((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+    const box = element.getBoundingClientRect();
+    const [left, top] = [Math.round(box.left) - ${OUTSIDE_PX}, Math.round(box.top) - ${OUTSIDE_PX}];
+    return { left, top, width: Math.round(box.width) + 2 * ${OUTSIDE_PX}, height: Math.round(box.height) + 2 * ${OUTSIDE_PX} };
+  })(${element})`);
+  await tab.settle();
+  const { data: png } = await tab.cdp("Page.captureScreenshot", { format: "png" });
+  return { ...area, pixels: await tab.evaluate(`(${decodePixels})(${JSON.stringify({ png, ...area })})`) };
+}
+
+const contrastBetween = (one, other) => contrastOf({ color: hexOf(one), background: hexOf(other), backdrop: [] });
+
+function edgeContrast({ pixels, width, height }) {
+  const middle = Math.floor(height / HALF) * width;
+  const [ground, ...towardsInside] = pixels.slice(middle, middle + EDGE_PX);
+  return Math.max(...towardsInside.map((pixel) => contrastBetween(pixel, ground)));
+}
+
+describe("/neu/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => {
+  for (const [what, contrastTheme] of [["helles", "light"], ["dunkles", "dark"]]) {
+    test(`${what} Design: Felder, Haken und Kaufknopf haben einen sichtbaren Rand, und ein gesetzter Haken sieht anders aus als ein leerer`, async () => {
+      await visit({ contrastTheme }, async ({ tab }) => {
+        await shownOrder(tab);
+        assert.equal(await tab.evaluate(`matchMedia("(forced-colors: active)").matches`), true, "Das Kontrastdesign ist nicht an, der Test misst nichts");
+        const faint = [];
+        for (const [name, element] of Object.entries({ Name: field("name"), "E-Mail": field("email"), Haken: field("consent"), Kaufknopf: buyButton("de") })) {
+          const ratio = edgeContrast(await pictureOf(tab, element));
+          if (ratio < MIN_SHAPE_CONTRAST) faint.push(`${name} ${ratio.toFixed(RATIO_DECIMALS)}:1`);
+        }
+        const empty = await pictureOf(tab, field("consent"));
+        await fill(tab, { consent: true });
+        const ticked = await pictureOf(tab, field("consent"));
+        const changed = ticked.pixels.filter((pixel, index) => contrastBetween(pixel, empty.pixels[index]) >= MIN_SHAPE_CONTRAST).length / ticked.pixels.length;
+        if (changed < MIN_CHANGED_SHARE) faint.push(`gesetzter Haken gegen leeren: nur ${changed.toFixed(RATIO_DECIMALS)} der Fläche anders, nötig ${MIN_CHANGED_SHARE}`);
+        assert.deepEqual(faint, [], `Im Kontrastdesign nicht zu erkennen, nötig ${MIN_SHAPE_CONTRAST}:1`);
       });
     });
   }

@@ -262,14 +262,15 @@ function pageTools(send, sessionId) {
   return { evaluate, onFinalPage, until, settle, press, clickAt };
 }
 
-async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion }) {
+async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme }) {
   const language = browserLanguage.split("-")[0];
   await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
   await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
   await send("Emulation.setScrollbarsHidden", { hidden: true }, sessionId);
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
   const motion = { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" };
-  await send("Emulation.setEmulatedMedia", { features: [motion] }, sessionId);
+  const contrast = contrastTheme ? [{ name: "forced-colors", value: "active" }, { name: "prefers-color-scheme", value: contrastTheme }] : [];
+  await send("Emulation.setEmulatedMedia", { features: [motion, ...contrast] }, sessionId);
 }
 
 function inputTools(send, sessionId) {
@@ -375,7 +376,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, answer = () => null, cutout = 0, beforeScripts = [] }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -386,7 +387,7 @@ export async function startBrowser(chrome, origin) {
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS + RECORD_MOTIONS }, sessionId);
     for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
-    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion });
+    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });

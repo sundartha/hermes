@@ -128,7 +128,7 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, ...given }, check) {
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, ...given }, check) {
     const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
@@ -148,7 +148,7 @@ export function paymentPage(buildName) {
       readyRequests.push({ method: request.method, body });
       return answerFrom(answers.ready, body);
     };
-    const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, answer });
+    const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
       await check({ tab, orders, readyRequests, answerWith });
