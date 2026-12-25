@@ -134,14 +134,12 @@ export const PROBE_WERKZEUGFEHLER_TELEFON = "+4917312345678";
 export const PROBE_WERKZEUGFEHLER_EMAIL = "max.mustermann@firma.de";
 
 export const SCHLUESSELBUND_ELEVENLABS_SCHLUESSEL = "sk_schluesselbund_erfunden_0001";
-export const KEINE_SPRACHE_SITZUNGS_GEHEIMNIS = "keine-sprache-sitzung-erfunden-01";
 
 export const VERGLEICH_LINKS_STATUS_TOKEN = "vergleich-links-status-".padEnd(40, "l");
 export const VERGLEICH_RECHTS_STATUS_TOKEN = "vergleich-rechts-status-".padEnd(40, "r");
 export const VERGLEICH_ELEVENLABS_SCHLUESSEL = "sk_vergleich_erfunden_0001";
 export const VERGLEICH_WERKZEUG_KOPFWERT = "vergleich-werkzeug-kopf-erfunden-01";
 export const KLINGEL_WERKZEUG_TOKEN = "klingel-erfundenes-werkzeug-token-7658";
-export const DEPLOY_WEG_GITHUB_TOKEN = "ghs_erfunden_deploy_weg_nicht_echt";
 
 export const STRIPE_START_TEST_SCHLUESSEL = "sk_test_erfunden_startpruefung";
 export const STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT = "rk_test_erfunden_startpruefung";
