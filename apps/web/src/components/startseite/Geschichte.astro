@@ -4,8 +4,10 @@
 // ihre Zahlen in lib/geschichte/ablauf.json.
 import Blase from "../geschichte/Blase.astro";
 import Text from "../geschichte/Text.astro";
+import Welt from "../geschichte/Welt.astro";
 import ablauf from "../../lib/geschichte/ablauf.json";
 import "../../styles/geschichte/gemeinsam.css";
+import "../../styles/geschichte/welt.css";
 import "../../styles/geschichte/handy.css";
 import "../../styles/geschichte/desktop.css";
 
@@ -35,12 +37,14 @@ const { fassung } = Astro.props;
     <button class="fa-skip" type="button" data-teil="skip" data-i18n="tag.skip" data-i18n-attr="aria-label:tag.skipAria" aria-label="Skip this section">Skip</button>
   </div>
   <div class="fa-stage" data-teil="buehne" aria-hidden="true">
+    <Welt fassung={fassung} />
     <div class="fa-vorn" data-teil="vorn">
       <div class="fa-titel" data-teil="titel">
         <p><Text schluessel="tag.titelOben" /></p>
         <h2>Julius Caesar</h2>
       </div>
       <p class="fa-uhr" data-teil="uhr"><b data-teil="uhrzeit">06:30</b><Text schluessel={ablauf.orte[0][1]} data-teil="ort" /></p>
+      <Text tag="p" class="fa-satz" data-teil="satz" schluessel={ablauf.saetze[0][2]} />
       <div class="fa-chat">
         {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
       </div>
