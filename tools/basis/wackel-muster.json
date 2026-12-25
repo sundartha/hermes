@@ -2,25 +2,10 @@
   "test/anrufe/hermes-mit-postgres.js": {
     "harter-abschuss": 1
   },
-  "test/anrufe/iel-b10-geheimnisse.test.js": {
-    "harter-abschuss": 1
-  },
-  "test/anrufe/iel-b9-cutover-skripte.test.js": {
-    "harter-abschuss": 1
-  },
   "test/ausfallproben/ausfallprobe-meldet-gruen-oder-rot-und-bleibt-lokal.test.js": {
     "harter-abschuss": 1
   },
-  "test/gemeinsam/anruf-unterbrechungen-script.test.js": {
-    "harter-abschuss": 1
-  },
   "test/gemeinsam/elternwaechter.mjs": {
-    "harter-abschuss": 1
-  },
-  "test/gemeinsam/erase-tenant-cli.test.js": {
-    "harter-abschuss": 1
-  },
-  "test/gemeinsam/probe-as-faehigkeiten.test.js": {
     "harter-abschuss": 1
   },
   "test/gemeinsam/stopp-ignoriert-abgebrochene-anfrage.test.js": {
@@ -40,9 +25,6 @@
   },
   "test/gemeinsam/widget-ladezeit-messen.mjs": {
     "harter-abschuss": 2
-  },
-  "test/nummern/el-nummern-registrierung-cli-script.test.js": {
-    "harter-abschuss": 1
   },
   "test/rueckfrage/el-consult-neustart.test.js": {
     "harter-abschuss": 1

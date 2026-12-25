@@ -1,5 +1,4 @@
 import { strict as assert } from "node:assert";
-import { execFileSync, spawn } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -18,6 +17,7 @@ import { SPION_MARKE } from "../_import-spion-store.mjs";
 import { INIT_WEBHOOK_FEHLERSTATUS_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const RENDER_TEST_SCHLUESSEL = "test-render-schluessel";
 process.env.RENDER_API_KEY = RENDER_TEST_SCHLUESSEL;
@@ -28,7 +28,7 @@ const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
-const SPAWN_TIMEOUT_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const RENDER_DIENST = "https://api.render.com/v1/services/srv-d8m0fhflk1mc73bno570";
 const INIT_ORIGIN = "https://app.sundartha.com";
 const INIT_ADRESSE = "https://app.sundartha.com/webhooks/elevenlabs/init";
@@ -86,29 +86,9 @@ function mitAusgabe(lauf) {
   );
 }
 
-function sammleProzess(child) {
-  let ausgabe = "";
-  child.stdout.on("data", (chunk) => (ausgabe += chunk.toString()));
-  child.stderr.on("data", (chunk) => (ausgabe += chunk.toString()));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`Kindprozess nicht rechtzeitig beendet:\n${ausgabe}`));
-    }, SPAWN_TIMEOUT_MS);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, ausgabe });
-    });
-  });
-}
-
-function starteKind({ nodeArgs, env }) {
-  const child = spawn(process.execPath, nodeArgs, {
-    cwd: ROOT,
-    env: kindUmgebung({ NODE_ENV: "test", ...env }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return sammleProzess(child);
+async function starteKind({ nodeArgs, env }) {
+  const { status: code, ausgabe } = await skriptLauf("Kindprozess", [process.execPath, ...nodeArgs], { cwd: ROOT, env: kindUmgebung({ NODE_ENV: "test", ...env }) });
+  return { code, ausgabe };
 }
 
 function anbieterFake(szenario) {
@@ -393,7 +373,7 @@ function nummernSkript({ basis, args, env = {}, preload = [] }) {
 }
 
 describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins", () => {
-  it("IEL-B9-22: CLI - unbekannte/konfligierende/kaputte Argumente ohne Netz, Loesch-Trockenlauf ohne DELETE", async () => {
+  it("IEL-B9-22: CLI - unbekannte/konfligierende/kaputte Argumente ohne Netz, Loesch-Trockenlauf ohne DELETE", { timeout: ZEITGRENZE_MS }, async () => {
     await mitStub({}, async ({ basis, treffer }) => {
       for (const args of [["--inbound-trunk"], ["--trunk-inventar", "--anlegen"], ["--registrierung-loeschen"], ["--registrierung-loeschen", "--id=kaputt"]]) {
         const { code, ausgabe } = await nummernSkript({ basis, args });
@@ -413,7 +393,7 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
     });
   });
 
-  it("IEL-B9-23: Inventar und Loeschen laden den Store nie (Import-Spion mit Positiv-Kontrolle)", async () => {
+  it("IEL-B9-23: Inventar und Loeschen laden den Store nie (Import-Spion mit Positiv-Kontrolle)", { timeout: ZEITGRENZE_MS }, async () => {
     const spion = ["--import", pathToFileURL(path.join(ROOT, "test/_import-spion-store.mjs")).href];
     const ohneDb = pgSpeicherUmgebung("postgres://127.0.0.1:1/unerreichbar");
     await mitStub({}, async ({ basis }) => {
@@ -428,16 +408,16 @@ describe("IEL-B9 D2: el-nummern-registrierung als Kindprozess und Quelltext-Pins
     });
   });
 
-  it("IEL-B9-24: die Init-Webhook-Adresse haengt nicht an PUBLIC_URL", () => {
-    const zielBei = (publicUrl) =>
-      gemeldetesZiel(
-        execFileSync(process.execPath, ["--input-type=module", "-e", ZIEL_IM_KIND_MELDEN], {
-          cwd: ROOT,
-          env: kindUmgebung({ ...BASE_ENV, PUBLIC_URL: publicUrl, NODE_ENV: "test" }),
-          encoding: "utf8",
-        }),
-      ).ziel;
-    assert.equal(zielBei("https://eins.example"), INIT_ADRESSE);
-    assert.equal(zielBei("https://zwei.example"), INIT_ADRESSE);
+  it("IEL-B9-24: die Init-Webhook-Adresse haengt nicht an PUBLIC_URL", { timeout: ZEITGRENZE_MS }, async () => {
+    const zielBei = async (publicUrl) => {
+      const { code, ausgabe } = await starteKind({
+        nodeArgs: ["--input-type=module", "-e", ZIEL_IM_KIND_MELDEN],
+        env: { ...BASE_ENV, PUBLIC_URL: publicUrl },
+      });
+      assert.equal(code, 0, ausgabe);
+      return gemeldetesZiel(ausgabe).ziel;
+    };
+    assert.equal(await zielBei("https://eins.example"), INIT_ADRESSE);
+    assert.equal(await zielBei("https://zwei.example"), INIT_ADRESSE);
   });
 });
