@@ -141,8 +141,8 @@ async function hermes(t, { ordner, abzug }, zusatz = {}) {
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   t.after(() => beende(kind, "SIGTERM"));
-  const anbindung = kindAnbinden(kind, { auftragFristMs: MS_JE_MINUTE });
-  await anbindung.port(t);
+  const anbindung = kindAnbinden(kind);
+  await anbindung.port();
   const anzahl = (zeile) => {
     const zeilen = anbindung.ausgabe().split("\n");
     return zeilen.filter((eine) => eine === zeile).length;

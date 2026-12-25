@@ -51,8 +51,8 @@ export const KONTEN_FREIGEBEN = "DROP TRIGGER test_sperre ON account";
 
 const EIGENER_MANDANT = "SELECT tenant_id FROM account WHERE sub = $1";
 
-export async function bestehendesKonto(hermes, { stripeKunde = null, kennung = null } = {}) {
-  const nutzer = hermes.anbieter.workos.anlegen({ email: EMAIL, vorname: "Maxi", nachname: "Bestand", kennung });
+export async function bestehendesKonto(hermes, { stripeKunde = null, kennung = null, email = EMAIL } = {}) {
+  const nutzer = hermes.anbieter.workos.anlegen({ email, vorname: "Maxi", nachname: "Bestand", kennung });
   await hermes.anmelden(nutzer);
   const { rows } = await hermes.db.query(EIGENER_MANDANT, [nutzer.id]);
   if (stripeKunde) await hermes.store.setTenantStripe(rows[0].tenant_id, { customerId: stripeKunde });

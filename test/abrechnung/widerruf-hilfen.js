@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { liesHtml } from "../helpers/mail-html.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -11,7 +12,6 @@ export const RUECKGAENGIG_PFAD = "/api/widerruf/rueckgaengig";
 export const UNSERE_ADRESSE = "kontakt@sundartha.com";
 const LINK_ZEILE = /^https:\/\/sundartha\.com\/widerruf\/rueckgaengig#schluessel=(\d+\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/m;
 const MELDUNG_EINGANG = /^Widerruf (\d+) eingegangen/;
-const MAIL_FRIST_MS = 10_000;
 export const EINGANG_ISO = "2026-12-23T14:10:00Z";
 export const LOGIN_UMGEBUNG = Object.freeze({
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
@@ -110,10 +110,11 @@ export const betreffRueckgaengig = (nummer) => `Widerruf ${nummer} rückgängig 
 export const rueckgaengigMails = (mail, nummer) => mail.an(UNSERE_ADRESSE).filter(({ betreff }) => betreff === betreffRueckgaengig(nummer));
 
 export async function warteAufMail({ srv, mail }, t, { bedingung, fehlt }) {
-  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(MAIL_FRIST_MS)]);
-  await srv.warteBis({ signal }, bedingung, [mail.ereignisse]).catch((ursache) => {
-    throw new Error(`${fehlt} (gewartet: ${MAIL_FRIST_MS} ms)`, { cause: ursache });
-  });
+  const bisErfuellt = (signal) =>
+    srv.warteBis({ signal }, bedingung, [mail.ereignisse]).catch((ursache) => {
+      throw new Error(fehlt, { cause: ursache });
+    });
+  await warteAuf(() => fehlt, bisErfuellt, t.signal);
 }
 
 export async function gehtEin(hermes, t, abweichend) {

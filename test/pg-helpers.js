@@ -12,7 +12,7 @@ import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
-import { ausgabeSammeln, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
+import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
 const AUSGABE_LETZTE_ZEILEN = 30;
@@ -305,12 +305,9 @@ async function kindStarten(vorbereitet) {
   }
 }
 
-async function kindBeenden(child, fahrzeug) {
+async function kindUndFahrzeugBeenden(child, fahrzeug) {
   await fahrzeug.close();
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const beendet = once(child, "exit");
-  child.kill("SIGTERM");
-  await beendet;
+  await kindBeenden(child);
 }
 
 function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereignisse }) {
@@ -350,7 +347,7 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       anhalten: () => frageKind(child, { art: "speichernAnhalten" }),
       freigeben: () => frageKind(child, { art: "speichernFreigeben" }),
     }),
-    stop: () => kindBeenden(child, fahrzeug),
+    stop: () => kindUndFahrzeugBeenden(child, fahrzeug),
     neustart: () => kindNeuStarten({ child, vorbereitet }),
   };
 }
@@ -360,14 +357,10 @@ async function kindNeuStarten({ child, vorbereitet }) {
   try {
     await frageKind(child, { art: "abbild", datei: abbild });
   } catch (fehler) {
-    await kindBeenden(child, vorbereitet.fahrzeug);
+    await kindUndFahrzeugBeenden(child, vorbereitet.fahrzeug);
     throw fehler;
   }
-  if (child.exitCode === null && child.signalCode === null) {
-    const beendet = once(child, "exit");
-    child.kill("SIGTERM");
-    await beendet;
-  }
+  await kindBeenden(child);
   const { optionen } = vorbereitet;
   return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } });
 }
@@ -403,7 +396,7 @@ export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
     () => true,
     () => false,
   );
-  await kindBeenden(child, vorbereitet.fahrzeug);
+  await kindUndFahrzeugBeenden(child, vorbereitet.fahrzeug);
   const [code] = await geschlossen;
   assert.equal(gestartet, false, `Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
   return { code, output: ausgabe.text };

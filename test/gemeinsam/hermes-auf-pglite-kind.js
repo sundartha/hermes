@@ -17,7 +17,6 @@ const ROLLE = "hermes_dienst";
 const AUF_POSTGRES = process.env.HERMES_TESTDATENBANK === "postgres";
 const ZUGRIFF_FRIST_AUF_POSTGRES_MS = 120_000;
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
-const KOPIE_FRIST_MS = 10_000;
 const ABBILD_KENNUNG = "hermes-testdatenbank-auf-postgres:";
 
 const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -44,13 +43,13 @@ async function alsEigentuemer(db, arbeit) {
 }
 
 async function kopieren({ db, pool }, kopie) {
-  const frist = AbortSignal.timeout(KOPIE_FRIST_MS);
   for (;;) {
     try {
       return await inEigenerSitzung(pool, () => alsEigentuemer(db, kopie));
     } catch (fehler) {
       const hermesArbeitetInDerGeteiltenSitzung = POOL_GETEILT && fehler.code === SITZUNG_BELEGT;
-      if (!hermesArbeitetInDerGeteiltenSitzung || frist.aborted) throw fehler;
+      if (!hermesArbeitetInDerGeteiltenSitzung) throw fehler;
+      await naechsteRunde();
     }
   }
 }
