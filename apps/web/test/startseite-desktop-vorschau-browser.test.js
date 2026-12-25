@@ -165,6 +165,18 @@ function centerOfButton(label) {
   return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
 }
 
+function clickLikeTalkBackInChrome() {
+  const button = document.activeElement;
+  const { left, top } = centerOfButton(nameOf(button));
+  const shared = { bubbles: true, cancelable: true, composed: true, view: window, clientX: left, clientY: top, detail: 1, buttons: 1 };
+  const pointer = { ...shared, pointerId: 1, pointerType: "mouse", isPrimary: true };
+  button.dispatchEvent(new PointerEvent("pointerdown", pointer));
+  button.dispatchEvent(new MouseEvent("mousedown", shared));
+  button.dispatchEvent(new PointerEvent("pointerup", pointer));
+  button.dispatchEvent(new MouseEvent("mouseup", shared));
+  button.dispatchEvent(new PointerEvent("click", pointer));
+}
+
 async function switchLanguageDuring(index, { from, to }) {
   const giveUpAt = performance.now() + SENTENCE_DEADLINE_MS;
   while (!sentencesShown(from).includes(index)) {
@@ -178,7 +190,7 @@ async function switchLanguageDuring(index, { from, to }) {
 
 const FUNCTIONS = [
   `const WORDS = ${JSON.stringify(WORDS)}; const SENTENCE_DEADLINE_MS = ${SENTENCE_DEADLINE_MS};`, ...CALLER_FUNCTIONS, markPhone, phoneButton, textOnPhone, saysOnPhone, isRinging, isPreviewShown, textPartsOfPhone, sentencesShown,
-  clockSeconds, watchPreview, callerIsSteady, placeOfKnob, knobAtRest, looksOfFocusedButton, centerOfButton, switchLanguageDuring,
+  clockSeconds, watchPreview, callerIsSteady, placeOfKnob, knobAtRest, looksOfFocusedButton, centerOfButton, clickLikeTalkBackInChrome, switchLanguageDuring,
 ];
 
 function onStart(call) {
@@ -307,19 +319,63 @@ function pullTests(inTab) {
     }));
 }
 
+function answeredTwiceTests(inTab) {
+  async function answerByKeyWhilePulling(tab, share) {
+    await openRingingPhone(tab);
+    await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
+    const pull = await pullKnob(tab, MOUSE, share);
+    await tab.press("ArrowRight");
+    await waitForPreview(tab);
+    await pull.release();
+  }
+
+  test("Drückt man Pfeil rechts, während die Maus den Knopf am Ende hält, und lässt dann los, läuft nur ein Anruf: Nach dem Auflegen beginnt der nächste bei 0:00, ohne Uhr und Sätze des alten", () =>
+    inTab(LAPTOP, async (tab) => {
+      await answerByKeyWhilePulling(tab, FULL_WAY);
+      await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.hangUp)}).click()`);
+      await waitUntilRinging(tab);
+
+      await ask(tab, `watchPreview("en")`);
+      await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).click()`);
+      await tab.until("Im nächsten Anruf erscheint der dritte Satz", `window.previewSeen.sentences.includes(${THIRD})`);
+      const { sentences, clock } = await tab.evaluate("window.previewSeen");
+      assert.deepEqual(sentences, [0, SECOND, THIRD], "Sätze des aufgelegten Anrufs laufen im nächsten weiter");
+      assertClockRan(clock);
+    }));
+
+  test("Drückt man Pfeil rechts, während man den Knopf zieht, und lässt vor dem Ende los, läuft der Anruf weiter, und der Assistent wechselt nicht", () =>
+    inTab(LAPTOP, async (tab) => {
+      await answerByKeyWhilePulling(tab, TOO_SHORT);
+      await tab.until("Überschrift und Telefon nennen denselben Assistenten", onStart("callerIsSteady()"));
+      await ask(tab, "watchAssistants()");
+      for (const index of [SECOND, THIRD, FOURTH]) await waitForSentence(tab, index);
+      assert.equal((await tab.evaluate("window.callsSeen")).length, 1, "Der Assistent wechselt mitten im Gespräch");
+    }));
+}
+
 const WAYS_TO_ANSWER = [
   { name: "Enter", key: "Enter" },
   { name: "Leertaste", key: "Space" },
   { name: "Pfeil rechts", key: "ArrowRight" },
-  { name: "dem Klick eines Vorleseprogramms" },
+  { name: "dem Klick eines Vorleseprogramms", click: "document.activeElement.click()" },
+  { name: "dem Klick eines Vorleseprogramms in Chrome, der wie ein Mausklick ohne Bewegung ankommt (TalkBack)", click: "clickLikeTalkBackInChrome()" },
 ];
+const REPEATS_WHILE_HELD = 4;
+
+async function waitForFocus(tab, label) {
+  await tab.until(`Der Fokus liegt auf „${label}“`, onStart(`nameOf(document.activeElement) === ${JSON.stringify(label)}`));
+}
+
+async function repeatWhileHeld(key) {
+  for (let count = 0; count < REPEATS_WHILE_HELD; count += 1) await key.repeat();
+}
 
 function buttonNames(nodes) {
   return nodes.filter((node) => node.role === "button").map((node) => node.name);
 }
 
 function keyboardTests(inTab) {
-  for (const { name, key } of WAYS_TO_ANSWER) {
+  for (const { name, key, click } of WAYS_TO_ANSWER) {
     test(`Mit ${name} nimmt man den Anruf an. Der Fokus liegt dann auf „Hang up“, nach dem Auflegen wieder auf „Answer call“, und vorgelesen wird immer nur der Knopf, der gerade gilt`, () =>
       inTab(LAPTOP, async (tab) => {
         const phone = `document.querySelector(${JSON.stringify(PHONE_UNDER_TEST)})`;
@@ -327,10 +383,10 @@ function keyboardTests(inTab) {
         assert.deepEqual(buttonNames(await tab.readAloud(phone)), [WORDS.en.answer], "Vorgelesene Knöpfe am klingelnden Telefon");
         await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
         if (key) await tab.press(key);
-        else await tab.evaluate("document.activeElement.click()");
+        else await ask(tab, click);
 
         await waitForPreview(tab);
-        await tab.until("Der Fokus liegt auf „Hang up“", onStart(`nameOf(document.activeElement) === ${JSON.stringify(WORDS.en.hangUp)}`));
+        await waitForFocus(tab, WORDS.en.hangUp);
         await waitForSentence(tab, 0);
         assert.deepEqual(buttonNames(await tab.readAloud(phone)), [WORDS.en.hangUp], "Vorgelesene Knöpfe im Gespräch");
         if (key) {
@@ -343,6 +399,35 @@ function keyboardTests(inTab) {
         assert.equal(await ask(tab, "nameOf(document.activeElement)"), WORDS.en.answer, "Nach dem Auflegen ist der Fokus verloren");
       }));
   }
+
+  test("Zieht man auf dem Tablet (768×1024) mit dem Finger zu kurz, klingelt es weiter, und danach nimmt Enter den Anruf an", () =>
+    inTab(TABLET, async (tab) => {
+      await openRingingPhone(tab);
+      const pull = await pullKnob(tab, FINGER, TOO_SHORT);
+      await pull.release();
+      await tab.until("Der Knopf steht wieder am Anfang", onStart(`Math.abs(placeOfKnob().left - ${pull.start.left}) <= ${CLOSE_PX}`));
+      assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isPreviewShown("en")`), "Der Anruf ist angenommen, obwohl der Knopf nicht am Ende war");
+      await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
+      await tab.press("Enter");
+      await waitForPreview(tab);
+    }));
+
+  test("Hält man Enter zu lange, zählt es nur einmal: Der angenommene Anruf läuft weiter, und nach dem Auflegen klingelt es weiter", () =>
+    inTab(LAPTOP, async (tab) => {
+      await openRingingPhone(tab);
+      await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
+      const answering = await tab.holdKey("Enter");
+      await waitForFocus(tab, WORDS.en.hangUp);
+      await repeatWhileHeld(answering);
+      await answering.release();
+      await tab.until("Der Anruf läuft trotz gehaltener Taste bis zum zweiten Satz weiter", onStart(`sentencesShown("en").includes(${SECOND})`));
+
+      const hangingUp = await tab.holdKey("Enter");
+      await waitForFocus(tab, WORDS.en.answer);
+      await repeatWhileHeld(hangingUp);
+      await hangingUp.release();
+      assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isPreviewShown("en")`), "Die zum Auflegen gehaltene Taste hat den nächsten Anruf angenommen");
+    }));
 
   test("Mit „weniger Bewegung“ läuft dieselbe Vorschau ohne Animation. Endet sie von selbst, liegt der Fokus wieder auf „Answer call“, und es klingelt weiter Claude", () =>
     inTab({ ...LAPTOP, reducedMotion: true }, async (tab) => {
@@ -442,6 +527,7 @@ describe("Startseite /neu/ am Desktop: stumme Vorschau des Anrufs", { skip: SKIP
   }
 
   pullTests(inTab);
+  answeredTwiceTests(inTab);
   keyboardTests(inTab);
   languageTests(inTab);
   readableTests(inTab);
