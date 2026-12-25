@@ -2,7 +2,7 @@ import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { inTransaktion, type Runner } from "./nummernkauf-anspruch-sql.ts";
 
 const PREIS_SQL = `
-  UPDATE number SET monthly_cost_cents = $4
+  UPDATE number SET monthly_cost_cents = $4, country = $5
   WHERE tenant_id = $1 AND id = $2 AND status = '${NUMBER_STATUS.PROVISIONING}' AND kauf_lauf = $3
   RETURNING *`;
 const AKTIVIEREN_SQL = `
@@ -31,6 +31,7 @@ interface Ziel {
 export interface PreisEingabe extends Ziel {
   lauf: string;
   cents: number | null;
+  land: string;
 }
 
 export interface AktivierEingabe extends Ziel {
@@ -55,7 +56,7 @@ export function macheNummernkaufSchreiben(runner: Runner, zeileZuNummer: (zeile:
     return rows[0] ? zeileZuNummer(rows[0]) : null;
   };
   return {
-    preisMerken: ({ tenantId, numberId, lauf, cents }) => ersteNummer(tenantId, PREIS_SQL, [numberId, lauf, cents]),
+    preisMerken: ({ tenantId, numberId, lauf, cents, land }) => ersteNummer(tenantId, PREIS_SQL, [numberId, lauf, cents, land]),
     nummerAktivieren: async ({ tenantId, numberId, e164, providerNumberId }) => {
       const nummer =
         (await ersteNummer(tenantId, AKTIVIEREN_SQL, [numberId, e164, providerNumberId])) ??
