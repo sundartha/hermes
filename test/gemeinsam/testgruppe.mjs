@@ -125,7 +125,7 @@ function waechter(abbrechen, meldung) {
   };
 }
 
-export function gruppenlauf(argumente, optionen) {
+export function gruppenlauf(argumente, optionen, beiAbbruch = () => {}) {
   const tempOrdner = neuerTempOrdner();
   const umgebung = mitWaechter({ ...(optionen.env ?? env), TMPDIR: tempOrdner, [AUFRUFER]: String(process.pid) });
   const kind = spawn(process.execPath, argumente, { ...optionen, env: umgebung, detached: true });
@@ -138,10 +138,12 @@ export function gruppenlauf(argumente, optionen) {
   const aufhoeren = waechter((enden) => {
     if (zustand.abgebrochen) return;
     zustand.abgebrochen = true;
-    beende(gruppe).then(() => {
-      aufhoeren();
-      enden();
-    });
+    beende(gruppe)
+      .then(beiAbbruch)
+      .finally(() => {
+        aufhoeren();
+        enden();
+      });
   }, grenzmeldung(zeitgrenzeMinuten(), argumente));
   const ende = beendet.then(async ({ code, signal }) => {
     const uebrig = signal === null && !zustand.abgebrochen ? await reste(gruppe) : [];

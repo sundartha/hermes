@@ -1,34 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PROVISION_REASON, provisionCleared } from "../../src/billing/provision-outcome.ts";
-import {
-  makeDefaultState,
-  registerTenant,
-  tenantSubscription,
-  setTenantSubscription,
-  setKycLevel,
-  kycReached,
-  clearSuspendedAt,
-} from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
-import { kundenmailImSpeicher } from "../helpers/kundenmail-im-speicher.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
-function storeOn(s) {
-  return {
-    ...kundenmailImSpeicher(),
-    setKycLevel: (t, l) => setKycLevel(s, t, l),
-    tenantSubscription: (t) => tenantSubscription(s, t),
-    setProfile: async () => ({ changed: [] }),
-    findTenantBySubscription: () => null,
-    setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
-    clearSuspendedAt: (t) => clearSuspendedAt(s, t),
-    billingHoldActive: () => null,
-    stampBudgetPeriod: () => false,
-    clearBillingHold: async () => {},
-  };
+async function speicherMitKunde(tenant, stripePlanSlug = null) {
+  const { store } = await makePgTestStore();
+  await legeMandantAn(store, tenant, { stripeCustomerId: `cus_${tenant}`, stripePlanSlug });
+  return store;
 }
 
 function fakeAccounts() {
@@ -37,21 +19,19 @@ function fakeAccounts() {
 }
 
 async function runActivation(t, reason) {
-  const s = makeDefaultState();
-  registerTenant(s, "t_order", {});
-  setTenantSubscription(s, "t_order", { planSlug: "starter" });
+  const store = await speicherMitKunde("t_order", "starter");
   const accounts = fakeAccounts();
   const antwort = await bezahltMitTarif(t, {
-    store: storeOn(s),
+    store,
     accounts,
     provision: async () => (reason == null ? { ok: false, fehler: reason } : { ok: true, wert: { reason } }),
     tenant: "t_order",
   });
   assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen, auch wenn das Provisioning nicht geklaert ist");
   assert.deepEqual(antwort.body, { received: true });
-  assert.ok(kycReached(s, "t_order", KYC_OUTBOUND_MIN), "die Aktivierung lief (KYC gesetzt), bevor ueber die Freischaltung entschieden wurde");
+  assert.ok(await store.kycReached("t_order", KYC_OUTBOUND_MIN), "die Aktivierung lief (KYC gesetzt), bevor ueber die Freischaltung entschieden wurde");
   const r = { activated: accounts.calls.setStatus.some(([tenant, status]) => tenant === "t_order" && status === "active") };
-  return { s, accounts, r };
+  return { accounts, r };
 }
 
 for (const reason of Object.values(PROVISION_REASON)) {
@@ -76,16 +56,14 @@ test("already_provisioned aktiviert (Reaktivierungs-Regression: ein wieder zahle
 });
 
 test("KYC wird in JEDEM Fall gesetzt (Erfolg und Fehlschlag)", async (t) => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_kyc_fail", {});
-  setTenantSubscription(s, "t_kyc_fail", { planSlug: "starter" });
+  const store = await speicherMitKunde("t_kyc_fail", "starter");
   const antwort = await bezahltMitTarif(t, {
-    store: storeOn(s),
+    store,
     accounts: fakeAccounts(),
     provision: async () => ({ ok: false, fehler: PROVISION_REASON.PERSIST_ERROR }),
     tenant: "t_kyc_fail",
   });
   assert.equal(antwort.statusCode, HTTP_OK);
   assert.deepEqual(antwort.body, { received: true });
-  assert.ok(kycReached(s, "t_kyc_fail", KYC_OUTBOUND_MIN));
+  assert.ok(await store.kycReached("t_kyc_fail", KYC_OUTBOUND_MIN));
 });
