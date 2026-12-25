@@ -109,6 +109,7 @@
 }
 
 /* --ocker aus rahmen.css ist auf dem hellen Papier zu schwach. */
+.lesespalte a:focus-visible,
 .lesespalte input:focus-visible,
 .lesespalte button:focus-visible {
   outline: 0.125rem solid var(--rot);
