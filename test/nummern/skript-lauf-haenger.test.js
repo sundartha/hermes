@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { skriptLaufGegenPglite, skriptLaufMitFrist } from "../gemeinsam/skript-lauf-pg.js";
+import { skriptLaufGegenPglite } from "../gemeinsam/skript-lauf-pg.js";
 import { neuePglite } from "../pglite-helfer.js";
 
-const FRIST_MS = 1500;
 const SSL_ANFRAGE = "Buffer.from([0, 0, 0, 8, 4, 210, 22, 47])";
 const ZWEI_VERBINDUNGEN = `
 const { hostname, port } = new URL(process.env.DATABASE_URL);
@@ -18,14 +17,6 @@ for (let i = 0; i < 2; i++) {
     if (antworten.length === 2) console.log("antworten=" + antworten.join(""));
   });
 }`;
-
-test("skript-lauf: hängt das Kind, bricht der Lauf mit Skript und bisheriger Ausgabe ab und gibt den Socket-Server frei", async () => {
-  const db = await neuePglite();
-  await assert.rejects(
-    skriptLaufMitFrist(db, ["-e", "console.log('hallo-haenger'); setInterval(() => {}, 1000)"], { zusatz: {}, frist: FRIST_MS }),
-    (fehler) => /Skript -e nach 1500 ms abgebrochen \(SIGTERM\).*hallo-haenger/s.test(fehler.message),
-  );
-});
 
 test("skript-lauf: das Kind darf zwei Verbindungen zugleich zur Datenbank offen haben", async () => {
   const db = await neuePglite();

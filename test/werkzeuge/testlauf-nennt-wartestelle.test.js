@@ -29,6 +29,12 @@ const WIDERRUF_HILFEN = pathToFileURL(resolve(import.meta.dirname, "../abrechnun
 const HERMES_MIT_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../anrufe/hermes-mit-postgres.js")).href;
 const GESPRAECHSVERTRAG = pathToFileURL(resolve(import.meta.dirname, "../conversation-driver-contract.js")).href;
 const ECHTES_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/echtes-postgres.js")).href;
+const SKRIPT_LAUF = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf.js")).href;
+const SKRIPT_LAUF_PG = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf-pg.js")).href;
+const PGLITE_HELFER = pathToFileURL(resolve(import.meta.dirname, "../pglite-helfer.js")).href;
+const MESSBAUM = pathToFileURL(resolve(import.meta.dirname, "../_iel-messbaum.mjs")).href;
+const WORKFLOW_AUSDRUCK = pathToFileURL(resolve(import.meta.dirname, "../helpers/workflow-ausdruck.js")).href;
+const ABDECKUNG_IM_PLAN = pathToFileURL(resolve(import.meta.dirname, "../helpers/abdeckung-im-plan.mjs")).href;
 const TESTFRIST = { timeout: 180_000 };
 const ABSCHNITT = "Worauf gewartet wurde:";
 const LAUFGRENZE_MINUTEN = "0.2";
@@ -487,3 +493,80 @@ test("wartet auf einen toten Hermes", { timeout: 5000 }, async (t) => {
   assert.match(abschnitt(ausgabe), /Hermes 1 ist von selbst beendet \(Signal SIGKILL\)/, ausgabe);
   assert.match(abschnitt(ausgabe), /laeuft auf http:\/\/localhost:\d+/, ausgabe);
 });
+
+const SKRIPTWEGE = {
+  "Skript aus scripts/ gegen die Testdatenbank": {
+    vorspann: `import { skriptLaufGegenPglite } from ${JSON.stringify(SKRIPT_LAUF_PG)};
+import { neuePglite } from ${JSON.stringify(PGLITE_HELFER)};
+`,
+    starten: "skriptLaufGegenPglite(await neuePglite(), [haenger])",
+    genannt: /wartet auf: Ende von Skript .*haenger\.mjs, bisherige Ausgabe: \(.*skript\.test\.js:\d+\)\n\s+hallo-haenger/,
+  },
+  "Messwerkzeug iel-mess.mjs": {
+    vorspann: `import { copyFileSync } from "node:fs";
+import { bauMessBaum, spawnDry } from ${JSON.stringify(MESSBAUM)};
+const baum = bauMessBaum();
+copyFileSync(haenger, join(baum, "scripts", "iel-mess.mjs"));
+`,
+    starten: 'spawnDry(baum, ["N-D"])',
+    genannt: /wartet auf: Ende von iel-mess\.mjs N-D --dry-run, bisherige Ausgabe: \(.*skript\.test\.js:\d+\)\n\s+hallo-haenger/,
+  },
+  "Schritt eines Workflows, dessen Befehl hängt": {
+    vorspann: `import { bashSchritt } from ${JSON.stringify(WORKFLOW_AUSDRUCK)};\n`,
+    starten: 'bashSchritt({ name: "Prüfen", run: \'"$NODE" "$HAENGER"; echo danach\' }, { cwd: ordner, umgebung: { ...process.env, NODE: process.execPath, HAENGER: haenger } })',
+    genannt: /wartet auf: Ende von Schritt „Prüfen“, bisherige Ausgabe: \(.*skript\.test\.js:\d+\)\n\s+hallo-haenger/,
+  },
+  "eigener Testlauf mit einer hängenden Datei": {
+    vorspann: `import { copyFileSync } from "node:fs";
+import { testlaufMessen } from ${JSON.stringify(ABDECKUNG_IM_PLAN)};
+copyFileSync(haenger, join(ordner, "innen.test.js"));
+`,
+    starten: 'testlaufMessen({ repo: ordner, basis: "HEAD", dateien: ["innen.test.js"], ablage: join(ordner, "ablage") })',
+    genannt: /wartet auf: Ende von testbaenke-run\.mjs regression innen\.test\.js, .* \(.*skript\.test\.js:\d+\)/,
+  },
+  "Skript, das noch nichts ausgegeben hat": {
+    vorspann: `import { skriptLauf } from ${JSON.stringify(SKRIPT_LAUF)};\n`,
+    starten: 'skriptLauf("stilles.mjs", [process.execPath, haenger], { env: { ...process.env, STILL: "1" } })',
+    genannt: /wartet auf: Ende von stilles\.mjs, bisher ohne Ausgabe \(.*skript\.test\.js:\d+\)/,
+  },
+};
+
+const haengendesSkript = (port) => `import { connect } from "node:net";
+if (!process.env.STILL) console.log("hallo-haenger");
+connect(${port}, "127.0.0.1").on("error", () => process.exit(1));
+`;
+
+for (const [name, { vorspann, starten, genannt }] of Object.entries(SKRIPTWEGE)) {
+  test(`${name}: endet es nie, nennt die Ausgabe an der Zeitgrenze das Skript und was es bisher ausgegeben hat, und der Prozess ist beendet`, TESTFRIST, async (t) => {
+    const { status, ausgabe } = await testlauf(t, {
+      "skript.test.js": `import { after, before, test } from "node:test";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const server = createServer().listen(0, "127.0.0.1");
+await once(server, "listening");
+const ordner = mkdtempSync(join(tmpdir(), "haenger-"));
+const haenger = join(ordner, "haenger.mjs");
+writeFileSync(haenger, (${haengendesSkript.toString()})(server.address().port));
+after(() => { server.close(); rmSync(ordner, { recursive: true, force: true }); });
+${vorspann}let lauf;
+let beendet;
+before(async () => {
+  const gestartet = once(server, "connection");
+  lauf = (async () => { await ${starten}; })();
+  lauf.catch(() => {});
+  const [leitung] = await gestartet;
+  beendet = new Promise((fertig) => leitung.on("error", () => {}).once("close", fertig).resume());
+});
+test("wartet auf das Skript", { timeout: 1000 }, () => lauf);
+test("das Skript ist beendet", { timeout: 20000 }, () => beendet);
+`,
+    }, LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT);
+    assert.notEqual(status, 0, ausgabe);
+    assert.match(ausgabe, /1 bestanden, 1 rot/, `Nur der wartende Test ist rot, das Skript ist danach beendet:\n${ausgabe}`);
+    assert.match(abschnitt(ausgabe), genannt, ausgabe);
+    assert.doesNotMatch(ausgabe, /Prozess nach dem Testlauf übrig/, ausgabe);
+  });
+}

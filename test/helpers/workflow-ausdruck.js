@@ -1,10 +1,10 @@
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
-const PROZESS_FRIST_MS = 120_000;
 const KONTEXT_NAMEN = ["github", "inputs", "needs", "steps", "matrix", "strategy", "runner", "env"];
 const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
 const PR_NUMMER = 7;
@@ -109,6 +109,5 @@ export function laufendeSchritte(job, kontext, status = GRUEN) {
 }
 
 export function bashSchritt(schritt, { cwd, umgebung }) {
-  const lauf = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", schritt.run], { cwd, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
-  return { status: lauf.status, ausgabe: `${lauf.stdout ?? ""}${lauf.stderr ?? ""}` };
+  return skriptLauf(`Schritt „${schritt.name}“`, ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", schritt.run], { cwd, env: umgebung });
 }

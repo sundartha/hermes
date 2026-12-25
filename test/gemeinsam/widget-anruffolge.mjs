@@ -81,7 +81,10 @@ async function main() {
   const html = readFileSync(pfad, "utf8");
   const optionen = { szenario: values.szenario, tempo: Number(values.tempo), ordner: values.ordner ?? mkdtempSync(join(tmpdir(), "anruffolge-")) };
   const ausgabe = { pfad, szenario: values.szenario, tempo: optionen.tempo };
-  for (const name of gewaehlt) ausgabe[name] = await ABSCHNITTE[name](chrome, html, optionen);
+  for (const name of gewaehlt) {
+    process.stderr.write(`Abschnitt ${name} läuft\n`);
+    ausgabe[name] = await ABSCHNITTE[name](chrome, html, optionen);
+  }
   process.stdout.write(`${JSON.stringify(ausgabe, null, JSON_EINZUG)}\n`);
 }
 
