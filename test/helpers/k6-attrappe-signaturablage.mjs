@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ANFRAGE_FRIST_MS = 10_000;
 const FORMULAR = { "content-type": "application/x-www-form-urlencoded" };
 
 const werte = Object.fromEntries(
@@ -19,7 +18,6 @@ async function sende(webhook) {
     method: "POST",
     headers: { ...FORMULAR, ...webhook.kopf },
     body: webhook.koerper,
-    signal: AbortSignal.timeout(ANFRAGE_FRIST_MS),
   });
   return antwort.status;
 }
