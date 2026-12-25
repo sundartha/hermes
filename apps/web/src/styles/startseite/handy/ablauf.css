@@ -1,0 +1,418 @@
+/* Handy-Fassung: Wie dein Assistent zum Hörer greift (vorlage/handy/seite.css, Teil 5). Überschrift und ein Bild, das die
+   Höhe füllt. Wand und Boden des Bildes sind die des Blatts: Die Wand trägt die Überschrift, der Boden läuft bis zur
+   Unterkante weiter. --ab-h ist die Höhe des Bildes: was unter der Überschrift bleibt, höchstens die volle Breite,
+   mindestens so groß, dass seine Schrift lesbar bleibt. --ab-boden ist die Oberkante des Bodens, von unten gemessen. */
+.ab {
+  --ab-kopf: calc(96 * var(--u));
+  --ab-h: max(calc(120 * var(--bw)), min(calc(100 * var(--bh) - var(--ab-kopf)), calc(100 * var(--bw) * 732 / 360)));
+  --ab-boden: calc(var(--un) + var(--voll) - 100 * var(--bh) + var(--ab-h) * 0.0574);
+  background:
+    linear-gradient(to top, #0000 calc(var(--ab-boden) - var(--ab-h) * 0.0027), rgba(227, 185, 106, 0.45) calc(var(--ab-boden) - var(--ab-h) * 0.0027) var(--ab-boden), #0000 var(--ab-boden)),
+    linear-gradient(to top, var(--aubergine-tief) var(--ab-boden), var(--aubergine) 0);
+  color: var(--wandweiss);
+}
+
+.ab h2 {
+  box-sizing: border-box;
+  flex: none;
+  height: var(--ab-kopf);
+  margin: 0 calc(22 * var(--u));
+  padding-top: calc(20 * var(--u));
+  font: 400 calc(33 * var(--u)) / 1.02 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.ab h2 em {
+  display: block;
+  font-style: italic;
+  color: #e3b96a;
+}
+
+.ab .ab-szene {
+  position: relative;
+  flex: none;
+  height: var(--ab-h);
+  aspect-ratio: 360 / 732;
+  margin: auto auto 0;
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.ab-l {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ab-caesar,
+.ab-marcus {
+  position: absolute;
+  max-width: none;
+  object-fit: contain;
+}
+
+/* Caesar steht rechts und blickt auf seinen Satz */
+.ab-caesar {
+  right: 3%;
+  top: 0.55%;
+  width: 31.1%;
+  height: 18.7%;
+  scale: -1 1;
+  filter: drop-shadow(-1.9cqw 1.9cqw 0 rgba(0, 0, 0, 0.3));
+}
+
+.ab-marcus {
+  left: 58.4%;
+  top: 70.11%;
+  width: 34.75%;
+  height: 20.94%;
+  transform: scaleX(-1);
+}
+
+/* Der Flügel an Hermes' Knöchel */
+.ab-fluegel {
+  position: absolute;
+  left: 18.589%;
+  top: 88.18%;
+  width: 6.222%;
+  height: auto;
+  transform-origin: 23.125% 88%;
+  transform: rotate(-22deg) scaleX(-1);
+}
+
+.ab-logos {
+  position: absolute;
+  left: 12.78%;
+  top: 18.37%;
+}
+
+.ab-logos.vb-logos .lk {
+  width: 6.67cqw;
+  height: 6.67cqw;
+  border-radius: 1.9cqw;
+  margin-right: -1.7cqw;
+  box-shadow: 0 0 0 0.5cqw #fbf6ea;
+}
+
+.ab-c-kopf {
+  font: 600 15px var(--sans);
+  fill: #1e1b17;
+}
+
+.ab-c-du {
+  font: 400 15px var(--sans);
+  fill: #efe7d8;
+}
+
+.ab-c-hermes {
+  font: 400 22px var(--serif);
+  fill: #1e1b17;
+}
+
+.ab-c-mono {
+  font: 500 15px ui-monospace, SFMono-Regular, Menlo, monospace;
+  fill: #76592f;
+}
+
+.ab-c-ki {
+  font: 400 15px var(--sans);
+  fill: #1e1b17;
+}
+
+.ab-schild {
+  font: 700 15px var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  fill: #8f3a2c;
+}
+
+.ab-b-text {
+  font: 400 21px var(--serif);
+  fill: #1e1b17;
+}
+
+.ab-zeilen text {
+  font: 400 25px var(--serif);
+  fill: #efe7d8;
+}
+
+.ab-zeilen tspan {
+  fill: #e3b96a;
+  font-style: italic;
+}
+
+.ab-zeilen.ab-z2 text {
+  font-size: 21px;
+}
+
+.ab-zeilen.ab-z3 text {
+  font-size: 22px;
+}
+
+.ab-schnur {
+  fill: none;
+  stroke: #e3b96a;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ab-c1 {
+  stroke-width: 4.5;
+}
+
+.ab-c2 {
+  stroke-width: 2.4;
+}
+
+/* Ruhezustand (ohne Skript, mit „weniger Bewegung“ und nach dem Ablauf): Das Chatfenster ist ganz gewachsen. */
+.ab-fm {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(1.68);
+}
+
+.ab-fk {
+  transform: translateY(220px);
+}
+
+.ab-wartekreis {
+  display: none;
+}
+
+/* Der Zettel ist nur unterwegs zu sehen. */
+.ab-zettel {
+  opacity: 0;
+  pointer-events: none;
+  offset-rotate: 0deg;
+}
+
+.ab-hin {
+  offset-path: path("M71 250C62 300 46 340 34 380C10 440 2 540 32 607");
+}
+
+.ab-her {
+  offset-path: path("M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C2 540 10 440 34 380C46 340 62 300 71 250");
+}
+
+/* .wartet und .da setzt scripts/startseite/einmal-sichtbar.js. Ein einziger Auftritt: Auftrag, der Zettel wandert zu
+   Hermes, Anruf, Zusage, der Zettel kommt abgehakt zurück, die Zusammenfassung steht im Chat. */
+.ab-szene.wartet :is(.ab-s2, .ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc, .ab-klingel) {
+  opacity: 0;
+}
+
+.ab-szene.wartet .ab-fm {
+  transform: scaleY(0.4);
+}
+
+.ab-szene.wartet .ab-fk {
+  transform: translateY(92px);
+}
+
+.ab-szene.wartet .ab-z2 {
+  transform: translateY(-128px);
+}
+
+.ab-szene.wartet .ab-wartekreis {
+  display: block;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.ab-szene.da :is(.ab-s2, .ab-s5, .ab-s6, .ab-c1, .ab-c2, .ab-zb, .ab-zc) {
+  opacity: 1;
+  transition: opacity 0.5s ease;
+}
+
+.ab-szene.da .ab-s2 {
+  transition-delay: 0.9s;
+}
+
+.ab-szene.da .ab-c1 {
+  transition-delay: 1.3s;
+}
+
+.ab-szene.da .ab-zb {
+  transition-delay: 2.6s;
+  transition-duration: 0.2s;
+}
+
+.ab-szene.da .ab-c2 {
+  transition-delay: 3s;
+}
+
+.ab-szene.da .ab-klingel {
+  opacity: 1;
+  animation: ab-klingeln 0.22s linear 3.5s 6 alternate;
+}
+
+.ab-szene.da .ab-s5 {
+  transition-delay: 4.5s;
+}
+
+.ab-szene.da .ab-zc {
+  transition-delay: 5.1s;
+}
+
+.ab-szene.da .ab-s6 {
+  transition-delay: 8s;
+}
+
+.ab-szene.da .ab-hin {
+  animation:
+    ab-wandern 1.2s cubic-bezier(0.45, 0, 0.55, 1) 1.5s both,
+    ab-zeigen 1.2s linear 1.5s,
+    ab-wippen 1.2s ease-in-out 1.5s;
+}
+
+.ab-szene.da .ab-her {
+  animation:
+    ab-wandern 2.3s cubic-bezier(0.45, 0, 0.55, 1) 5.4s both,
+    ab-zeigen 2.3s linear 5.4s,
+    ab-wippen 2.3s ease-in-out 5.4s;
+}
+
+.ab-szene.da .ab-wartekreis {
+  animation:
+    ab-dreh 1.6s linear 5,
+    ab-weg 0s 7.7s forwards;
+}
+
+/* Das Chatfenster wächst in zwei Stufen mit seinem Inhalt: beim Aufruf von Hermes und mit der Zusammenfassung. */
+.ab-szene.da .ab-fm {
+  animation:
+    ab-fm-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
+    ab-fm-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
+}
+
+.ab-szene.da .ab-fk {
+  animation:
+    ab-fk-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
+    ab-fk-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
+}
+
+.ab-szene.da .ab-z2 {
+  animation:
+    ab-z2-aufruf 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both,
+    ab-z2-fazit 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 7.7s forwards;
+}
+
+@keyframes ab-wandern {
+  from {
+    offset-distance: 0%;
+  }
+
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes ab-zeigen {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  8%,
+  92% {
+    opacity: 1;
+  }
+}
+
+@keyframes ab-wippen {
+  0%,
+  40%,
+  80% {
+    rotate: -8deg;
+  }
+
+  20%,
+  60%,
+  100% {
+    rotate: -1deg;
+  }
+}
+
+@keyframes ab-klingeln {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes ab-dreh {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ab-weg {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes ab-fm-aufruf {
+  from {
+    transform: scaleY(0.4);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ab-fm-fazit {
+  from {
+    transform: scaleY(1);
+  }
+
+  to {
+    transform: scaleY(1.68);
+  }
+}
+
+@keyframes ab-fk-aufruf {
+  from {
+    transform: translateY(92px);
+  }
+
+  to {
+    transform: translateY(152px);
+  }
+}
+
+@keyframes ab-fk-fazit {
+  from {
+    transform: translateY(152px);
+  }
+
+  to {
+    transform: translateY(220px);
+  }
+}
+
+@keyframes ab-z2-aufruf {
+  from {
+    transform: translateY(-128px);
+  }
+
+  to {
+    transform: translateY(-68px);
+  }
+}
+
+@keyframes ab-z2-fazit {
+  from {
+    transform: translateY(-68px);
+  }
+
+  to {
+    transform: none;
+  }
+}
