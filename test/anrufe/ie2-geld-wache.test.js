@@ -8,6 +8,7 @@ import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js"
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { warteBis } from "../pg-helpers.js";
+import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
@@ -55,11 +56,11 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
       settleBill();
     },
     releaseReserve: () => {},
-    voiceControl: () => ({
+    auflegen: auflegenUeber(() => ({
       async endCall() {
         order.push("endCall");
       },
-    }),
+    })),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
@@ -158,7 +159,7 @@ function fristHarness(setzeHoechstdauerFrist) {
     config: withConfigNamespaces({ billing: {} }),
     finishCall: () => {},
     releaseReserve: () => {},
-    voiceControl: () => ({}),
+    auflegen: auflegenUeber(() => ({})),
   });
   return { lifecycle, call };
 }
@@ -240,12 +241,12 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
       melde();
     },
     releaseReserve: () => {},
-    voiceControl: () => ({
+    auflegen: auflegenUeber(() => ({
       async endCall(sid) {
         betrieb.hangups.push(sid);
         melde();
       },
-    }),
+    })),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
@@ -428,11 +429,11 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
       settleBill();
     },
     releaseReserve: () => {},
-    voiceControl: () => ({
+    auflegen: auflegenUeber(() => ({
       async endCall() {
         order.push("endCall");
       },
-    }),
+    })),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
@@ -665,7 +666,7 @@ test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund de
     config: withConfigNamespaces({ billing: {} }),
     finishCall: () => {},
     releaseReserve: () => {},
-    voiceControl: () => ({ async endCall() {} }),
+    auflegen: auflegenUeber(() => ({ async endCall() {} })),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
