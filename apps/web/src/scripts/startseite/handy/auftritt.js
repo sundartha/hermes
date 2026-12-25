@@ -1,6 +1,8 @@
 const sicht = document.querySelector(".hs-sicht");
 const teile = [document.querySelector(".kopf"), sicht];
-const bilder = [...sicht.querySelectorAll("img")].filter((bild) => bild.checkVisibility());
+const bilder = [...sicht.querySelectorAll("img")].filter(
+  (bild) => bild.getClientRects().length > 0,
+);
 
 async function treteAuf() {
   await Promise.allSettled([document.fonts.ready, ...bilder.map((bild) => bild.decode())]);

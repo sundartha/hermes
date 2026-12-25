@@ -13,8 +13,9 @@ body:has([data-fassung="handy"]) {
   --u: min(calc(var(--bw) / 4.02), calc(var(--bh) / 7.14));
 }
 
-/* Ein Wisch führt einen Abschnitt weiter. In der langen Geschichte scrollt man zwischen Anfang und Ende frei. */
-@media (max-width: 559.98px) {
+/* Ein Wisch führt einen Abschnitt weiter. In der langen Geschichte scrollt man zwischen Anfang und Ende frei.
+   Nur bei Touch: Ein Mausrad dreht so kurze Stücke, dass die Seite jedes Mal zurückspränge. */
+@media (max-width: 559.98px) and (pointer: coarse) {
   html:has([data-fassung="handy"]) {
     scroll-snap-type: y mandatory;
   }
