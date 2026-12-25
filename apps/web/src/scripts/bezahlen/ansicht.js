@@ -1,8 +1,10 @@
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { buchen } from "./buchen.js";
-import { gemerkteAbsicht, vergissAbsicht, verbergeMeldung, zeigeKuendigung } from "./kuendigen.js";
+import { gemerkteAbsicht, vergissAbsicht, zeigeKuendigung } from "./kuendigen.js";
+import { verbergeMeldung } from "./meldung.js";
 import { zeigeAnsicht } from "./seite.js";
 import { standDesAbos, zeigeStand } from "./stand.js";
+import "./wechsel.js";
 
 async function zeigeBestehendesAbo() {
   const gefunden = await standDesAbos();

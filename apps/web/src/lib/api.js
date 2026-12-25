@@ -99,6 +99,22 @@ export function resumeSubscription() {
   return apiRequest(`${SUBSCRIPTION_PATH}/resume`, { method: "POST" });
 }
 
+export function fetchUpgradePreview() {
+  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade-preview`);
+}
+
+export function upgradeSubscription(prorationDate) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { prorationDate } });
+}
+
+export function downgradeSubscription() {
+  return apiRequest(`${SUBSCRIPTION_PATH}/downgrade`, { method: "POST" });
+}
+
+export function fetchPlans() {
+  return apiRequest("/api/plans");
+}
+
 export function startCheckoutSession(plan) {
   const body = { plan, sprache: getLang() };
   return apiRequest("/api/self-service/billing/checkout-session", { method: "POST", body });

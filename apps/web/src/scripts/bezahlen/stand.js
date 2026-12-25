@@ -1,5 +1,5 @@
 import { ApiError, HTTP_CONFLICT, HTTP_UNAUTHORIZED, fetchSubscription } from "../../lib/api.js";
-import { zeigeAnsicht } from "./seite.js";
+import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
 import { zeigeVerwaltung } from "./verwaltung.js";
 
 export async function standDesAbos() {
@@ -16,4 +16,11 @@ export async function standDesAbos() {
 export function zeigeStand({ ansicht, stand }) {
   if (stand) zeigeVerwaltung(stand);
   zeigeAnsicht(ansicht);
+}
+
+export function zeigeStandNachAuftrag(gefunden) {
+  if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
+  if (!gefunden.angemeldet) return location.assign(anmeldeAdresse(gewaehlterTarif()));
+  zeichneTarif(null);
+  zeigeAnsicht("keinAbo");
 }

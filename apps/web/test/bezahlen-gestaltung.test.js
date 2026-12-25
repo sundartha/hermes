@@ -9,6 +9,7 @@ import {
   PAID_INVOICES,
   PAYMENT_OPEN,
   PHONE,
+  PLAN_PRICES,
   PRO_UNTIL_STARTER,
   READY_TO_PAY,
   SHOWN,
@@ -24,6 +25,7 @@ import {
   shownManagement,
   shownMessage,
   shownOrder,
+  upgradePreview,
   visibleControl,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
@@ -98,6 +100,19 @@ const CANCEL_NOW = /^(?:Jetzt kündigen|Cancel now)$/i;
 const NOT_SAVED = /Kündigung ist nicht gespeichert|cancellation (?:is|was|has) not (?:been )?saved/i;
 const cancelAreaOpen = (tab) => tab.until("Der Kündigungsbereich ist offen", `Boolean(${visibleControl(CANCEL_NOW)})`);
 
+const UPGRADE_CENTS = 355;
+const PREVIEW_DATE = 1_799_000_123;
+const SWITCH_TO_PRO = /^(?:Jetzt für .+ zu Pro wechseln|Switch to Pro now for .+)$/i;
+const PAYMENT_FAILED = /Zahlung hat nicht geklappt|payment (?:did not|didn[’']t) (?:go through|work)/i;
+const PAYMENT_RUNNING = /Zahlung läuft noch|payment is still/i;
+const offered = (subscription, upgrade) => ({ ...managed(subscription), preview: upgradePreview(UPGRADE_CENTS, PREVIEW_DATE), plans: PLAN_PRICES, upgrade });
+const offerShown = (tab) => tab.until("Der Knopf zum Wechsel zu Pro steht da", `Boolean(${visibleControl(SWITCH_TO_PRO)})`);
+const afterSwitching = (pattern) => async (tab) => {
+  await offerShown(tab);
+  await tab.evaluate(`${visibleControl(SWITCH_TO_PRO)}.click()`);
+  await tab.until(`Eine Meldung sagt ${pattern}`, `${pattern}.test(${SHOWN}.text)`);
+};
+
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -125,6 +140,10 @@ const STATES = [
   { what: "Die Zahlung wird geprüft", given: { search: "?card=error" } },
   { what: "Das Abo läuft", given: managed(), reach: shownWithTalkTime },
   { what: "Das Abo ist gekündigt", given: managed(CANCELLED), reach: shownWithTalkTime },
+  { what: "Starter läuft, mit Angebot für Pro", given: offered(), reach: offerShown },
+  { what: "Starter ist gekündigt, mit Angebot für Pro", given: offered(CANCELLED), reach: offerShown },
+  { what: "Der Wechsel zu Pro ist an der Zahlung gescheitert", given: offered({}, json(HTTP.paymentRequired, { error: "payment_failed" })), reach: afterSwitching(PAYMENT_FAILED) },
+  { what: "Die Zahlung für Pro läuft noch", given: offered({}, json(HTTP.ok, { status: "processing" })), reach: afterSwitching(PAYMENT_RUNNING) },
   { what: "Pro läuft, Starter ist vorgemerkt", given: managed(PRO_UNTIL_STARTER), reach: shownWithTalkTime },
   { what: "Eine Zahlung ist offen", given: managed(PAYMENT_OPEN), reach: shownWithTalkTime },
   { what: "Der Kündigungsbereich ist offen", given: { ...managed(), search: "#kuendigen" }, reach: cancelAreaOpen },
@@ -232,10 +251,11 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
   for (const [what, given] of [
     ["Kündigungsbereich", { ...managed(), search: "#kuendigen" }],
     ["Gekündigtes Abo mit „Kündigung zurücknehmen“", managed(CANCELLED)],
+    ["Angebot für Pro", offered()],
   ]) {
     test(`${what}: Jedes Bedienelement ist mit der Tabulatortaste erreichbar und zeigt den Fokus`, async () => {
       await visit(given, async ({ tab }) => {
-        await tab.until("Der Knopf zum Kündigen oder Zurücknehmen steht da", `Boolean(${visibleControl(/^(?:Jetzt kündigen|Kündigung zurücknehmen)$/i)})`);
+        await tab.until("Der Knopf zum Kündigen, Zurücknehmen oder Wechseln steht da", `Boolean(${visibleControl(/^(?:Jetzt kündigen|Kündigung zurücknehmen|Jetzt für .+ zu Pro wechseln)$/i)})`);
         await shownWithTalkTime(tab);
         await assertEveryControlShowsFocus(tab);
       });
