@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
@@ -49,6 +49,15 @@ const REIHENFOLGE = Object.freeze([...BLASEN, SCHLUSS]);
 const NIE_ZUGLEICH = Object.freeze([["b2", "b3"], ["c1", "c2", "c3"]]);
 const TRENNER = /^[\s:–—-]*$/u;
 const SKIP_KEY = "tag.skip";
+const ORTE = Object.freeze([
+  { name: "Schlafzimmer", teil: "ort-zimmer", schluessel: "tag.ortZimmer", blasen: ["a1", "a2", "a3"] },
+  { name: "Taverne", teil: "ort-taverne", schluessel: "tag.taverne", blasen: ["b1", "b2", "b3"] },
+]);
+const STILL_ANTEIL = 0.1;
+const HALB = 0.5;
+const DECKKRAFT_NULL = 0.01;
+const DECKKRAFT_VOLL = 0.99;
+const BILDER_ORDNER = "/assets/gestaltung/geschichte/";
 
 function normal(text) {
   return text.replace(/\s+/gu, " ").trim();
@@ -93,7 +102,23 @@ function seiteBisUnten() {
   return Math.max(0, document.documentElement.scrollHeight - innerHeight);
 }
 
-function imSeitenSkript(optionen) {
+function weltMessen(buehnen, orte) {
+  const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
+  const ohne = ["welt", "himmel-tag", ...orte].filter((name) => !teil(name));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const box = (el) => {
+    const rahmen = el.getBoundingClientRect();
+    return { links: rahmen.left, rechts: rahmen.right, sichtbar: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) };
+  };
+  const himmel = teil("himmel-tag");
+  return {
+    links: teil("welt").getBoundingClientRect().left,
+    orte: Object.fromEntries(orte.map((name) => [name, box(teil(name))])),
+    tag: { deckkraft: Number(getComputedStyle(himmel).opacity), sichtbar: himmel.checkVisibility({ visibilityProperty: true }) },
+  };
+}
+
+function imSeitenSkript(optionen, weltMessen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
@@ -155,6 +180,7 @@ function imSeitenSkript(optionen) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
+    if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen.welt) };
     if (!optionen.ruhig) return { stelle, sichtbar };
     const vorher = zustand();
     const animationen = laufend();
@@ -185,6 +211,8 @@ function imSeitenSkript(optionen) {
 
   if (!section) return { fehlt: "keine Section in der Fassung" };
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
+  const ohneWelt = optionen.welt && weltMessen(buehnen, optionen.welt).fehlt;
+  if (ohneWelt) return { fehlt: ohneWelt };
   return fahre();
 }
 
@@ -199,7 +227,7 @@ function lauf(tab, optionen) {
     zeigen: ZEIGEN,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)})`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, ${weltMessen})`);
 }
 
 function geprueft(ergebnis) {
@@ -471,6 +499,109 @@ async function ohneJavaScript(tab, fassung) {
   assert.equal(befund.buehne, 0, "Ohne JavaScript ist die gezeichnete Bühne zu sehen");
 }
 
+function pruefeWeltRichtung(proben, richtung, fenster) {
+  const falsch = [];
+  for (let nummer = 1; nummer < proben.length; nummer += 1) {
+    const [vorher, jetzt] = [proben[nummer - 1], proben[nummer]];
+    if (richtung * (vorher.welt.links - jetzt.welt.links) > TOLERANZ_PX) falsch.push(`scrollY ${vorher.stelle}→${jetzt.stelle}: Welt von ${vorher.welt.links} auf ${jetzt.welt.links} px`);
+  }
+  const wort = richtung < 0 ? "vorwärts nach rechts" : "rückwärts nach links";
+  assert.deepEqual(falsch.slice(0, ZEIGEN), [], `Die Welt wandert beim Scrollen ${wort} zurück`);
+  const weite = richtung * (proben.at(-1).welt.links - proben[0].welt.links);
+  assert.ok(weite >= fenster, `Die Welt wandert über die ganze Geschichte nur ${weite} px weit, nicht einmal eine Fensterbreite (${fenster} px)`);
+}
+
+function pruefeWeltStehtAnDenOrten(proben, fenster) {
+  for (const ort of ORTE) {
+    const dort = proben.filter((probe) => probe.sichtbar.some((blase) => ort.blasen.includes(blase.id)));
+    assert.ok(dort.length > 0, `Am Ort ${ort.name} ist keine seiner Blasen (${ort.blasen.join(", ")}) zu sehen`);
+    const lagen = dort.map((probe) => probe.welt.links);
+    const spanne = Math.max(...lagen) - Math.min(...lagen);
+    assert.ok(spanne <= STILL_ANTEIL * fenster, `Während am Ort ${ort.name} gesprochen wird, fährt die Welt ${spanne} px weit statt fast stillzustehen`);
+  }
+}
+
+function steht(probe, ort) {
+  return probe.sichtbar.some((blase) => blase.id === `ort:${ort.teil}`);
+}
+
+function pruefeOrtImBild(proben, fenster) {
+  const mitte = fenster * HALB;
+  for (const ort of ORTE) {
+    const name = wert(ort.schluessel, "en").join(" ");
+    const dort = proben.filter((probe) => steht(probe, ort));
+    assert.ok(dort.length > 0, `Der Ortsname „${name}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+    const nichtMitte = dort.filter((probe) => {
+      const box = probe.welt.orte[ort.teil];
+      return !box.sichtbar || box.links > mitte || box.rechts < mitte;
+    });
+    assert.deepEqual(nichtMitte.slice(0, ZEIGEN).map(wo), [], `Während „${name}“ steht, liegt die Zeichnung ${ort.name} nicht in der Bildmitte`);
+    for (const anderer of ORTE.filter((kandidat) => kandidat !== ort)) {
+      const imBild = dort.filter((probe) => {
+        const box = probe.welt.orte[anderer.teil];
+        return box.sichtbar && box.rechts > TOLERANZ_PX && box.links < fenster - TOLERANZ_PX;
+      });
+      assert.deepEqual(imBild.slice(0, ZEIGEN).map(wo), [], `Während „${name}“ steht, ist die Zeichnung ${anderer.name} im Bild`);
+    }
+  }
+}
+
+function pruefeHimmel(proben) {
+  const start = proben[0];
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  assert.ok(start.welt.tag.deckkraft <= DECKKRAFT_NULL, `Am Start (Morgenrot) ist die Tagesschicht des Himmels schon zu ${start.welt.tag.deckkraft} gedeckt statt 0`);
+  const taverne = ORTE.find((ort) => ort.schluessel === "tag.taverne");
+  const dort = proben.filter((probe) => steht(probe, taverne));
+  assert.ok(dort.length > 0, `Der Ortsname „${wert(taverne.schluessel, "en").join(" ")}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+  const nichtTag = dort.filter((probe) => !probe.welt.tag.sichtbar || probe.welt.tag.deckkraft < DECKKRAFT_VOLL);
+  assert.deepEqual(
+    nichtTag.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Deckkraft ${probe.welt.tag.deckkraft}`),
+    [],
+    "An der Taverne ist die Tagesschicht des Himmels nicht voll gedeckt",
+  );
+}
+
+function bilderDerGeschichte() {
+  const ausStil = (wert) => [...wert.matchAll(/url\("((?:[^"\\]|\\.)*)"\)/gu)].map((treffer) => treffer[1]);
+  const ausSrcset = (wert) => (wert ? wert.split(",").map((teil) => teil.trim().split(/\s+/u)[0]) : []);
+  const stile = (el) =>
+    [null, "::before", "::after"].flatMap((art) => {
+      const stil = getComputedStyle(el, art);
+      return ["backgroundImage", "maskImage", "webkitMaskImage", "listStyleImage", "borderImageSource", "content"].flatMap((name) => ausStil(stil[name] ?? ""));
+    });
+  const quellen = (el) => [
+    el.getAttribute("src") ?? "",
+    el.getAttribute("href") ?? "",
+    el.getAttribute("xlink:href") ?? "",
+    ...ausSrcset(el.getAttribute("srcset")),
+  ];
+  const bildArtig = (el) => el instanceof HTMLImageElement || el instanceof SVGImageElement || el instanceof HTMLSourceElement;
+  const alle = [...document.querySelectorAll("[data-fassung] section")].flatMap((section) => [section, ...section.querySelectorAll("*")]);
+  const adressen = alle.flatMap((el) => [...(bildArtig(el) ? quellen(el) : []), ...stile(el)]);
+  return [...new Set(adressen.filter((adresse) => adresse && !adresse.startsWith("data:") && !adresse.startsWith("#")))].map((adresse) => new URL(adresse, location.href).href);
+}
+
+async function dieWelt(tab, fassung) {
+  const fenster = fassung.groesse.width;
+  const ortsnamen = ORTE.map((ort) => ({ id: `ort:${ort.teil}`, texte: [wert(ort.schluessel, "en").join(" ")] }));
+  const optionen = { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen], welt: ORTE.map((ort) => ort.teil) };
+  const vor = geprueft(await lauf(tab, optionen));
+  pruefeWeltRichtung(vor, -1, fenster);
+  pruefeWeltStehtAnDenOrten(vor, fenster);
+  pruefeOrtImBild(vor, fenster);
+  pruefeHimmel(vor);
+  const zurueck = geprueft(await lauf(tab, { ...optionen, rueckwaerts: true }));
+  pruefeWeltRichtung(zurueck, 1, fenster);
+
+  const ursprung = await tab.evaluate("location.origin");
+  const bilder = await tab.evaluate(`(${bilderDerGeschichte})()`);
+  const fremd = bilder.filter((adresse) => !adresse.startsWith(`${ursprung}${BILDER_ORDNER}`));
+  assert.deepEqual(fremd, [], `Die Geschichte nimmt Bilder von außerhalb ${BILDER_ORDNER}`);
+  const geladen = tab.requests.filter((adresse) => adresse.startsWith(`${ursprung}${BILDER_ORDNER}`));
+  const fehlen = geladen.filter((adresse) => !existsSync(join(site.distDir, decodeURIComponent(new URL(adresse).pathname))));
+  assert.deepEqual(fehlen, [], "Die Geschichte fragt Bilder an, die es in der gebauten Website nicht gibt");
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", ablauf: vorwaertsUndZurueck },
   {
@@ -482,6 +613,11 @@ const FAELLE = Object.freeze([
   { name: "„DE“ stellt die sichtbare Blase ohne Neuladen auf Deutsch um", ablauf: blaseWechseltSprache },
   { name: "„Skip“ springt vorwärts ans Ende der Geschichte und rückwärts an ihren Anfang", ablauf: ueberspringen },
   { name: "ohne JavaScript stehen alle Sätze sichtbar als Text da, die Bühne ist nicht zu sehen", ohneSkript: true, ablauf: ohneJavaScript },
+  {
+    name: "die Welt fährt mit: sie wandert vorwärts nach links und rückwärts nach rechts, steht an Schlafzimmer und Taverne still und zeigt den Ort, dessen Name steht; der Himmel wird vom Morgenrot zum Tag; Bilder nur aus dem Ordner der Geschichte",
+    nur: "desktop",
+    ablauf: dieWelt,
+  },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
@@ -499,7 +635,7 @@ describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
   });
 
   for (const fassung of FASSUNGEN) {
-    for (const fall of FAELLE) {
+    for (const fall of FAELLE.filter((kandidat) => !kandidat.nur || kandidat.nur === fassung.name)) {
       test(`${fassung.groesse.width} px (${fassung.name}): ${fall.name}, ohne CSP-Verstoß, fremde Anfrage und Überlauf`, async () => {
         const tab = await browser.openTab(fassung.groesse);
         try {
