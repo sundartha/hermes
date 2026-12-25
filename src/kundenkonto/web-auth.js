@@ -107,6 +107,7 @@ function clearCookies(res, names) {
 }
 
 export const SESSION_COOKIE_NAME = "__Host-session";
+export const KAUF_COOKIE = "__Host-kauf";
 
 const LOGIN_FLOW_COOKIE_NAMES = ["pkce_verifier", "oauth_state", "oidc_nonce"];
 
@@ -217,7 +218,7 @@ export function makeWebAuthRoutes(deps) {
       workosSessionId = row ? row.workosSessionId : null;
       await sessions.invalidateById(sessionId);
     }
-    clearCookies(res, [SESSION_COOKIE_NAME]);
+    clearCookies(res, [SESSION_COOKIE_NAME, KAUF_COOKIE]);
     if (!workosSessionId) return res.status(HTTP_NO_CONTENT).end();
     res
       .status(HTTP_OK)
@@ -441,8 +442,8 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
       return transaktion(async (client) => {
         const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
         await kontoSchreiben(client, { sub, tenantId, email: normalizedEmail });
-        await kaufBestaetigen(client, tenantId);
         const row = await selectAccountAuth(client, sub);
+        await kaufBestaetigen(client, row.tenantId);
         if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
         return { tenantId: row.tenantId, status: row.status, role: row.role };
       });

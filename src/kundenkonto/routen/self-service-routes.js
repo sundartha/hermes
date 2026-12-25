@@ -23,7 +23,7 @@ import {
   hasCardOnFile,
   laeuftEinAbo,
 } from "../../billing/eingang.ts";
-import { cookieAttrs, LOGIN_ROUTE, readSignedCookie, resolveWebSession, setzeSitzungsCookie, signValue } from "../web-auth.js";
+import { cookieAttrs, KAUF_COOKIE, LOGIN_ROUTE, readSignedCookie, resolveWebSession, setzeSitzungsCookie, signValue } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
@@ -301,7 +301,6 @@ async function starteSetupCheckout({ bereiche, billing, config, store, audit }, 
   res.json({ url: session.url });
 }
 
-const KAUF_COOKIE = "__Host-kauf";
 const KAUF_COOKIE_TTL_S = 86_400;
 const LAEUFT_SCHON = Symbol("abo läuft schon");
 
@@ -433,10 +432,7 @@ async function kaufRueckkehr(dienste, { req, res, next }) {
   if (!sessionId || RUECKKEHR_ABFRAGE.safeParse(req.query).data?.session_id !== sessionId) return next();
   try {
     const angemeldet = await resolveWebSession({ secret, sessions, accounts }, req);
-    const kasse = await leseKaufSitzung(billing, sessionId).catch((fehler) => {
-      if (angemeldet) return null;
-      throw fehler;
-    });
+    const kasse = await leseKaufSitzung(billing, sessionId);
     if (kasse?.metadata.kauf_ohne_konto !== "1") return next();
     if (kasse.status !== "complete" || !kasse.customerId) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
     const { ziel, sitzung } = await kaufEinloesen(dienste, req, { customerId: kasse.customerId, angemeldet });
