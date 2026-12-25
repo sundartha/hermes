@@ -7,6 +7,7 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = "subscribe-web-secret-0123456789";
 const SUB_B = "sub-b";
@@ -106,7 +107,7 @@ test("(a) Happy: Rueckkehr von der Bezahlseite mit Abo bei Stripe -> Abo persist
   try {
     const res = await bezahltUndZurueck(s, "starter");
     assert.equal(res.status, 302);
-    assert.equal(res.location, "/app?sub=ok");
+    fuehrtAuf(res.location, mitTarif(ZIEL.FERTIG, "starter"), "das Abo ist aktiv");
     const gelesen = await s.store.aboGelesen(TENANT_B);
     assert.equal(gelesen.abo.subscriptionId, "sub_new");
     assert.equal(gelesen.abo.planSlug, "starter");
@@ -168,7 +169,7 @@ test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect sub=pending, 
       cookie: s.cookieB,
     });
     assert.equal(res.status, 302);
-    assert.equal(res.headers.location, "/app?sub=pending");
+    fuehrtAuf(res.headers.location, mitTarif(ZIEL.GLEICH, "starter"), "Stripe antwortet nicht wie erwartet");
   } finally {
     await s.close();
   }

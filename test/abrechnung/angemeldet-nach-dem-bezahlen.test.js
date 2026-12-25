@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
 import { HTTP_STOERUNG, kaufGemeldet, ZUSTIMMUNG } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { bestehendesKonto, EMAIL, FREMDE_KONTEN, kaufe, KUNDE, UNKLARE_ABOS, WORKOS_AUSFAELLE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { bestehendesKonto, EMAIL, ersetze, FREMDE_KONTEN, kaufe, KUNDE, UNKLARE_ABOS, WORKOS_AUSFAELLE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
 import { KAUF_COOKIE, leitetWeiter, meldetAn, meldetNichtAn, ZAHLUNGSSTATUS, ZIEL, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -156,6 +156,16 @@ for (const [grund, abosBeiStripe] of UNKLARE_ABOS) {
     });
   });
 }
+
+test("Hat der Käufer schon sein Konto und Stripe zeigt sein Abo gerade nicht, wird er nicht zu einem zweiten Kauf aufgefordert", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes);
+    meldetAn(await hermes.zurueck(kauf));
+    ersetze(hermes.anbieter.stripe.abos, []);
+
+    meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "der Kauf ist bezahlt, nur das Abo ist nicht zu erkennen");
+  });
+});
 
 for (const [wem, vorbereiten] of FREMDE_KONTEN) {
   test(`Gehört die bezahlte E-Mail ${wem}, bekommt der Käufer keine Sitzung, sondern den Hinweis auf das vorhandene Konto`, ZEITGRENZE, async (t) => {
