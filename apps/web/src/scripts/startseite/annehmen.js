@@ -2,6 +2,7 @@ import { t } from "../../lib/i18n.js";
 import { starteVorschau } from "./vorschau.js";
 
 const ANNEHMEN_AB = 0.8;
+const ZIEHEN_AB_PX = 8;
 const BEENDET_MS = 900;
 const WORT_MS = 170;
 const NACHLAUF_MS = 300;
@@ -89,27 +90,41 @@ function messeZugAufDemBildschirm(schieber, knopf, ereignis) {
 function lassZiehen(knopf, { beginne, angenommen, abgebrochen }) {
   const schieber = knopf.parentElement;
   let zug = null;
+  let anfang;
+  let gezogen = false;
+  const beende = () => {
+    zug = null;
+    schieber.classList.remove("zieht");
+  };
   const loslassen = (ereignis) => {
     if (zug?.finger !== ereignis.pointerId) return;
     const weitGenug = ereignis.type === "pointerup" && zug.anteil >= ANNEHMEN_AB;
-    zug = null;
-    schieber.classList.remove("zieht");
-    stelle(schieber, weitGenug ? 1 : 0);
-    if (weitGenug) angenommen();
-    else abgebrochen();
+    beende();
+    if (weitGenug) return angenommen();
+    stelle(schieber, 0);
+    abgebrochen();
   };
 
   knopf.addEventListener("pointerdown", (ereignis) => {
     if (zug || ereignis.button !== 0 || !beginne()) return;
     ereignis.preventDefault();
     zug = messeZugAufDemBildschirm(schieber, knopf, ereignis);
+    anfang = ereignis;
+    gezogen = false;
     knopf.setPointerCapture(ereignis.pointerId);
   });
   knopf.addEventListener("pointermove", (ereignis) => {
-    if (zug?.finger === ereignis.pointerId) zug.folge(ereignis);
+    if (zug?.finger !== ereignis.pointerId) return;
+    gezogen ||= Math.hypot(ereignis.clientX - anfang.clientX, ereignis.clientY - anfang.clientY) > ZIEHEN_AB_PX;
+    zug.folge(ereignis);
   });
   knopf.addEventListener("pointerup", loslassen);
   knopf.addEventListener("pointercancel", loslassen);
+  return { beende, warGezogen: () => gezogen };
+}
+
+function zaehleGehalteneEingabeNurEinmal(ereignis) {
+  if (ereignis.repeat && ereignis.key === "Enter") ereignis.preventDefault();
 }
 
 export function lassAnnehmen(telefon) {
@@ -139,18 +154,19 @@ export function lassAnnehmen(telefon) {
     setTimeout(klingle, BEENDET_MS);
   };
   const nimmAn = () => {
+    zug.beende();
+    stelle(knopf.parentElement, 1);
     handy.classList.add("hy-ruht", "im-gespraech");
     bild.beginne();
     stoppe = starteVorschau({ sage: bild.sage, schweige: bild.schweige, ende: legeAuf });
   };
   const nimmOhneZiehenAn = () => {
     if (!klingeltBereit()) return;
-    stelle(knopf.parentElement, 1);
     nimmAn();
     rot.focus({ preventScroll: true });
   };
 
-  lassZiehen(knopf, {
+  const zug = lassZiehen(knopf, {
     beginne: () => {
       if (!klingeltBereit()) return false;
       handy.classList.add("hy-ruht");
@@ -160,12 +176,14 @@ export function lassAnnehmen(telefon) {
     abgebrochen: () => handy.classList.remove("hy-ruht"),
   });
   knopf.addEventListener("click", (ereignis) => {
-    if (ereignis.detail === 0) nimmOhneZiehenAn();
+    const nachEinemZug = ereignis.detail > 0 && zug.warGezogen();
+    if (!nachEinemZug) nimmOhneZiehenAn();
   });
   knopf.addEventListener("keydown", (ereignis) => {
     if (ereignis.key !== "ArrowRight") return;
     ereignis.preventDefault();
-    nimmOhneZiehenAn();
+    if (!ereignis.repeat) nimmOhneZiehenAn();
   });
+  for (const taste of [knopf, rot]) taste.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
   rot.addEventListener("click", legeAuf);
 }
