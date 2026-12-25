@@ -291,7 +291,7 @@ test("3365-F9b: Auflegen des EL-Beins nach dem Fristabbruch legt das Callee-Bein
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
 });
 
-test("3365-F10: scheitert das Auflegen eines Beins beim Fristabbruch, wird es nach dem Auflegen des anderen Beins noch einmal versucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-F10: scheitert das Auflegen beider Beine beim Fristabbruch, wird jedes ohne weiteres Ereignis von aussen noch einmal versucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
   umgebung.hangupFehler = true;
   let callId;
@@ -303,10 +303,12 @@ test("3365-F10: scheitert das Auflegen eines Beins beim Fristabbruch, wird es na
   } finally {
     umgebung.hangupFehler = false;
   }
+  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL + EINMAL, EINMAL + EINMAL]));
   await sende(callId, "call.hangup");
+  await sende(callId, "call.hangup", { bein: elVon(callId) });
   await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
   await warteAuf(t, () => abgerechnet(callId));
-  assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL + EINMAL]);
+  assert.deepEqual(aufleger(attrappe, callId), [EINMAL + EINMAL, EINMAL + EINMAL]);
 });
 
 test("3365-F10b: nach dem nachgeholten Auflegen steht der Anruf auf failed mit vorspann_nicht_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
