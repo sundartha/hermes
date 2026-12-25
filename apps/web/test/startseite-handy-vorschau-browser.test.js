@@ -305,6 +305,12 @@ function accessTests(onPhone) {
     }));
 }
 
+async function preferMotion(tab, value) {
+  await tab.evaluate(`matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => { window.pageKnowsMotion = true; }, { once: true })`);
+  await tab.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  await tab.until("Der Browser hat der Seite die neue Einstellung gemeldet", "window.pageKnowsMotion === true");
+}
+
 function motionChangeTests(onPhone) {
   for (const { change, before, afterwards } of [
     { change: "aus", before: true, afterwards: "no-preference" },
@@ -312,7 +318,7 @@ function motionChangeTests(onPhone) {
   ]) {
     test(`Schaltet man „weniger Bewegung“ während des Besuchs ${change}, klingelt das Handy nach dem Auflegen wieder, und man kann noch einmal annehmen`, () =>
       onPhone({ reducedMotion: before }, async (tab) => {
-        await tab.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: afterwards }] });
+        await preferMotion(tab, afterwards);
         await answerAtOnce(tab);
         await waitForPreview(tab);
         await askHere(tab, "watchStages()");
@@ -322,6 +328,19 @@ function motionChangeTests(onPhone) {
         await waitForPreview(tab);
       }));
   }
+
+  test("Schaltet man „weniger Bewegung“ während des Besuchs ein, wenn das Handy nach dem Auflegen gerade dunkel ist, klingelt es trotzdem wieder, und man kann noch einmal annehmen", () =>
+    onPhone({}, async (tab) => {
+      await answerAtOnce(tab);
+      await waitForPreview(tab);
+      await askHere(tab, "watchStages()");
+      await hangUp(tab);
+      await tab.until("„Call ended“ ist wieder weg", onStart(`window.stagesSeen.includes("beendet") && stageOnPhone() !== "beendet"`));
+      await preferMotion(tab, "reduce");
+      await waitForNextCall(tab);
+      await answerAtOnce(tab);
+      await waitForPreview(tab);
+    }));
 }
 
 function languageTests(onPhone) {

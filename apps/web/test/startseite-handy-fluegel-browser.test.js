@@ -125,13 +125,16 @@ function noteWing(wing) {
 
 function watchWing() {
   window.flight = { logoPlace: null, route: [], doubled: [], overSignIn: [], beforeRinging: [] };
+  const frameDone = new MessageChannel();
+  const lookAfterPageHasMovedWing = () => frameDone.port2.postMessage(null);
   const look = () => {
-    requestAnimationFrame(look);
+    lookAfterPageHasMovedWing();
     if (document.readyState === "loading") return;
     if (window.flight.route.length === 0 && logoWing().offsetWidth > 0) window.flight.logoPlace = logoWing().getBoundingClientRect().toJSON();
     const wing = wingInWindow();
     if (wing) noteWing(wing);
   };
+  frameDone.port1.onmessage = () => requestAnimationFrame(look);
   look();
 }
 
