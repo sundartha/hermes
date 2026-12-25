@@ -109,3 +109,5 @@ export function providerMicroCentsToBucketCents(providerMicroCents: number, rate
 }
 
 export const KAUF_OHNE_KONTO_MERKMAL = "kauf_ohne_konto";
+
+export const EMAIL_HINDERNIS = Object.freeze({ BESTAETIGT: "email_confirmed", VERGEBEN: "account_exists" } as const);
