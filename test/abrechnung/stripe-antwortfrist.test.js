@@ -12,6 +12,7 @@ import { devLoginCookie } from "../gemeinsam/dev-login-cookie.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const withStripeStub = makeStripeStub(config, "sk_test_koerper");
 
@@ -200,7 +201,8 @@ test("[NIE2] rechtzeitige Antwort mit gültigem JSON: setup-checkout liefert die
 test("[NIE2] rechtzeitige Antwort mit gültigem JSON: die Rückkehr bindet das Abo und leitet auf sub=ok", () =>
   mitMandant(null, async (s) => {
     const res = await mitStripe(stripeGutfall, s, RUECKKEHR);
-    assert.deepEqual({ status: res.status, location: res.location }, { status: 302, location: "/app?sub=ok" });
+    assert.equal(res.status, 302);
+    fuehrtAuf(res.location, mitTarif(ZIEL.FERTIG, "starter"), "das Abo ist gebunden");
     assert.deepEqual(await abrechnungsstand(s), FREIGESCHALTET);
   }));
 
