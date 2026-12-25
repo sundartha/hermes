@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import { makeConsultRaised, CONSULT_RESULT } from "../../src/conversation/consult-raised.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, CONSULT_ANSWER } from "../../src/begriffe/rueckfrage.ts";
 import * as ops from "../../src/store/state-ops.js";
+import { jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../../src/utils/zeitquelle.ts";
+import { BEENDET, OFFEN, uhrAnhalten, uhrVorstellen, zaehleRunden } from "./warten-mit-stehender-uhr.js";
+
+uhrAnhalten();
 
 const STAGES = Object.freeze({ deliveryDeadlineMs: 60, ackDeadlineMs: 120, answerDeadlineMs: 240 });
 const TICK_MS = 10;
-const TOLERANZ_MS = 150;
+const LETZTE_MILLISEKUNDE = 1;
 
 const FRUEH_MARKIERT_MS = 20;
 const ANTWORT_VOR_QUITTUNGSFRIST_MS = 90;
@@ -26,42 +30,45 @@ function seedActiveCall(state) {
   });
 }
 
-function storeDouble({ zustellenNachMs = null, quittierenNachMs = null, antwortNachMs = null } = {}) {
+function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwortNachMs = null } = {}) {
   const state = { calls: [] };
   seedActiveCall(state);
   const aufrufe = [];
-  const timers = [];
+  const runden = zaehleRunden();
 
   function consult() {
     const call = ops.getCall(state, CALL_ID);
     return call.consults.find((eintrag) => eintrag.id === CONSULT_ID);
   }
 
-  if (zustellenNachMs !== null)
-    timers.push(setTimeout(() => { consult().askDeliveredAt = new Date().toISOString(); }, zustellenNachMs));
-  if (quittierenNachMs !== null)
-    timers.push(
-      setTimeout(() => {
-        const eintrag = consult();
-        eintrag.askDeliveredAt ||= new Date().toISOString();
-        eintrag.ackedAt = new Date().toISOString();
-      }, quittierenNachMs),
-    );
-  if (antwortNachMs !== null)
-    timers.push(
-      setTimeout(() => {
-        ops.answerConsult(state, CALL_ID, {
-          eventId: CONSULT_ID,
-          facts: ["Donnerstag ab 15 Uhr passt."],
-          nowMs: Date.now(),
-          openMs: 999_999,
-        });
-      }, antwortNachMs),
-    );
+  function nach(ms, ereignis) {
+    if (ms === null) return;
+    const wecker = stelleWecker(ereignis, ms);
+    t.after(() => loescheWecker(wecker));
+  }
+
+  nach(zustellenNachMs, () => { consult().askDeliveredAt = jetztDatum().toISOString(); });
+  nach(quittierenNachMs, () => {
+    const eintrag = consult();
+    eintrag.askDeliveredAt ||= jetztDatum().toISOString();
+    eintrag.ackedAt = jetztDatum().toISOString();
+  });
+  nach(antwortNachMs, () => {
+    ops.answerConsult(state, CALL_ID, {
+      eventId: CONSULT_ID,
+      facts: ["Donnerstag ab 15 Uhr passt."],
+      nowMs: jetztMs(),
+      openMs: 999_999,
+    });
+  });
+  t.after(() => state.calls.splice(0));
 
   const store = {
     expireOpenConsults: async (callId) => ops.expireOpenConsults(state, callId).call,
-    getCall: (callId) => ops.getCall(state, callId),
+    getCall: (callId) => {
+      runden.melden();
+      return ops.getCall(state, callId);
+    },
     emitConsult: (callId, questions) => ops.emitConsult(state, callId, questions).call,
     advanceInCallConsult: (callId, input) => ops.advanceInCallConsult(state, callId, input).wait,
     timeOutStagedConsult: (callId, input) => {
@@ -69,98 +76,102 @@ function storeDouble({ zustellenNachMs = null, quittierenNachMs = null, antwortN
       return ops.timeOutStagedConsult(state, callId, input);
     },
   };
-  return { state, store, aufrufe, cleanup: () => timers.forEach(clearTimeout) };
+  return { state, store, aufrufe, runden };
 }
 
-test("P2-1: ohne pollenden Client endet der Halt nach der Zustellfrist", async () => {
-  const { store, aufrufe, cleanup } = storeDouble();
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const started = Date.now();
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  const ms = Date.now() - started;
-  cleanup();
+async function rueckfrageStellen({ store, runden }, { question = QUESTION, isDraining } = {}) {
+  const onConsultRaised = makeConsultRaised({ store, isDraining, stages: STAGES, tickMs: TICK_MS });
+  const ergebnis = onConsultRaised({ callId: CALL_ID, question });
+  let vergangenMs = 0;
+  const standSofort = await runden.standNachGanzerRunde(ergebnis);
+  return {
+    ergebnis,
+    standSofort,
+    standNach(ms) {
+      uhrVorstellen(ms - vergangenMs);
+      vergangenMs = ms;
+      return runden.standNachGanzerRunde(ergebnis);
+    },
+  };
+}
+
+async function endetGenauNach(rueckfrage, ms) {
+  assert.equal(await rueckfrage.standNach(ms - LETZTE_MILLISEKUNDE), OFFEN, `eine Millisekunde vor ${ms} ms wartet die Rueckfrage noch`);
+  assert.equal(await rueckfrage.standNach(ms), BEENDET, `nach ${ms} ms endet das Warten`);
+  return rueckfrage.ergebnis;
+}
+
+test("P2-1: ohne pollenden Client endet der Halt genau an der Zustellfrist", async (t) => {
+  const doppel = storeDouble(t);
+  const rueckfrage = await rueckfrageStellen(doppel);
+  const result = await endetGenauNach(rueckfrage, STAGES.deliveryDeadlineMs);
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  assert.ok(ms < STAGES.deliveryDeadlineMs + TOLERANZ_MS, `Dauer ${ms}ms zu lang`);
-  assert.equal(aufrufe.length, 1, "timeOutStagedConsult genau einmal aufgerufen");
-  assert.equal(aufrufe[0].stageMs, STAGES.deliveryDeadlineMs);
+  assert.equal(doppel.aufrufe.length, 1, "timeOutStagedConsult genau einmal aufgerufen");
+  assert.equal(doppel.aufrufe[0].stageMs, STAGES.deliveryDeadlineMs);
 });
 
-test("P2-2: zugestellt, nicht quittiert - Abbruch nach der Quittungsfrist", async () => {
-  const { store, cleanup } = storeDouble({ zustellenNachMs: FRUEH_MARKIERT_MS });
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const started = Date.now();
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  const ms = Date.now() - started;
-  cleanup();
+test("P2-2: zugestellt, nicht quittiert - Abbruch genau an der Quittungsfrist", async (t) => {
+  const rueckfrage = await rueckfrageStellen(storeDouble(t, { zustellenNachMs: FRUEH_MARKIERT_MS }));
+  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
+  assert.equal(await rueckfrage.standNach(STAGES.deliveryDeadlineMs), OFFEN, "zugestellt gilt die Zustellfrist nicht mehr");
+  const result = await endetGenauNach(rueckfrage, STAGES.ackDeadlineMs);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_ACKED);
-  assert.ok(ms >= STAGES.ackDeadlineMs && ms < STAGES.ackDeadlineMs + TOLERANZ_MS, `Dauer ${ms}ms`);
 });
 
-test("P2-3: quittiert, keine Antwort - Abbruch erst nach der Gesamtfrist", async () => {
-  const { store, cleanup } = storeDouble({ quittierenNachMs: FRUEH_MARKIERT_MS });
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const started = Date.now();
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  const ms = Date.now() - started;
-  cleanup();
+test("P2-3: quittiert, keine Antwort - Abbruch erst genau an der Gesamtfrist", async (t) => {
+  const rueckfrage = await rueckfrageStellen(storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS }));
+  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
+  assert.equal(await rueckfrage.standNach(STAGES.ackDeadlineMs), OFFEN, "quittiert gilt die Quittungsfrist nicht mehr");
+  const result = await endetGenauNach(rueckfrage, STAGES.answerDeadlineMs);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.TIMEOUT);
-  assert.ok(
-    ms >= STAGES.answerDeadlineMs && ms < STAGES.answerDeadlineMs + TOLERANZ_MS,
-    `Dauer ${ms}ms`,
-  );
 });
 
-test("P2-4: quittiert und beantwortet - unveraendert ausgeliefert", async () => {
-  const { store, aufrufe, cleanup } = storeDouble({ quittierenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_NACH_QUITTUNGSFRIST_MS });
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
+test("P2-4: quittiert und beantwortet - unveraendert ausgeliefert", async (t) => {
+  const doppel = storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_NACH_QUITTUNGSFRIST_MS });
+  const rueckfrage = await rueckfrageStellen(doppel);
+  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
+  const result = await endetGenauNach(rueckfrage, ANTWORT_NACH_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
   assert.deepEqual(result.facts, ["Donnerstag ab 15 Uhr passt."]);
-  assert.equal(aufrufe.length, 0, "kein Abbruch bei einer ausgelieferten Antwort");
+  assert.equal(doppel.aufrufe.length, 0, "kein Abbruch bei einer ausgelieferten Antwort");
 });
 
-test("P2-5: Antwort OHNE Quittung innerhalb der Frist wird ausgeliefert (E-3)", async () => {
-  const { store, cleanup } = storeDouble({ zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS });
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
+test("P2-5: Antwort OHNE Quittung innerhalb der Frist wird ausgeliefert (E-3)", async (t) => {
+  const rueckfrage = await rueckfrageStellen(
+    storeDouble(t, { zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS }),
+  );
+  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
+  const result = await endetGenauNach(rueckfrage, ANTWORT_VOR_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
 });
 
-test("P2-6: keine Stufe haelt laenger als die Gesamtfrist (I-7)", async () => {
-  const { store, cleanup } = storeDouble({ quittierenNachMs: FRUEH_MARKIERT_MS });
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const started = Date.now();
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  const ms = Date.now() - started;
-  cleanup();
-  assert.ok(ms <= STAGES.answerDeadlineMs + TOLERANZ_MS, `Dauer ${ms}ms ueberschreitet die Gesamtfrist`);
+test("P2-6: keine Stufe haelt laenger als die Gesamtfrist (I-7)", async (t) => {
+  const rueckfrage = await rueckfrageStellen(storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS }));
+  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
+  assert.equal(await rueckfrage.standNach(STAGES.answerDeadlineMs), BEENDET, "an der Gesamtfrist ist Schluss");
+  const result = await rueckfrage.ergebnis;
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.TIMEOUT);
 });
 
-test("P2-7: der Grund steht am Datensatz, nicht nur in der Antwort", async () => {
-  const { store, aufrufe, cleanup } = storeDouble();
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
-  assert.equal(aufrufe.length, 1);
-  assert.equal(aufrufe[0].reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  const call = store.getCall(CALL_ID);
+test("P2-7: der Grund steht am Datensatz, nicht nur in der Antwort", async (t) => {
+  const doppel = storeDouble(t);
+  const rueckfrage = await rueckfrageStellen(doppel);
+  assert.equal(await rueckfrage.standNach(STAGES.deliveryDeadlineMs), BEENDET);
+  assert.equal(doppel.aufrufe.length, 1);
+  assert.equal(doppel.aufrufe[0].reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
+  const call = doppel.store.getCall(CALL_ID);
   assert.equal(call.consults[0].timeoutReason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
 });
 
-test("P2-8: PII-Riegel - die Frage steht in keiner Logzeile", async () => {
+test("P2-8: PII-Riegel - die Frage steht in keiner Logzeile", async (t) => {
   const marker = "GEHEIME-MARKER-KETTE-9f3a";
   const zeilen = [];
   const original = console.log;
   console.log = (...args) => zeilen.push(args.join(" "));
   try {
-    const { store, cleanup } = storeDouble();
-    const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-    await onConsultRaised({ callId: CALL_ID, question: `${marker} - darf ich zusagen?` });
-    cleanup();
+    const rueckfrage = await rueckfrageStellen(storeDouble(t), { question: `${marker} - darf ich zusagen?` });
+    assert.equal(await rueckfrage.standNach(STAGES.deliveryDeadlineMs), BEENDET);
   } finally {
     console.log = original;
   }
@@ -168,20 +179,11 @@ test("P2-8: PII-Riegel - die Frage steht in keiner Logzeile", async () => {
   for (const zeile of zeilen) assert.ok(!zeile.includes(marker), `Marker in Logzeile: ${zeile}`);
 });
 
-test("P2-9: Drain loest sofort auf, unabhaengig von der Stufe", async () => {
-  const { store, cleanup } = storeDouble();
-  const onConsultRaised = makeConsultRaised({
-    store,
-    isDraining: () => true,
-    stages: STAGES,
-    tickMs: TICK_MS,
-  });
-  const started = Date.now();
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  const ms = Date.now() - started;
-  cleanup();
+test("P2-9: Drain loest sofort auf, unabhaengig von der Stufe", async (t) => {
+  const rueckfrage = await rueckfrageStellen(storeDouble(t), { isDraining: () => true });
+  assert.equal(rueckfrage.standSofort, BEENDET, "der Drain loest aus, ohne dass Zeit vergeht");
+  const result = await rueckfrage.ergebnis;
   assert.equal(result.reason, "drain");
-  assert.ok(ms < STAGES.deliveryDeadlineMs, `Dauer ${ms}ms - der Drain haette sofort ausloesen muessen`);
 });
 
 test("P2-10: ackConsult quittiert nur eine OFFENE Rueckfrage", () => {
@@ -245,7 +247,7 @@ test("P2-12: bei zwei offenen In-Call-Consults schliesst timeOutStagedConsult GE
   const state = { calls: [] };
   seedActiveCall(state);
   const call = ops.getCall(state, CALL_ID);
-  const now = Date.now();
+  const now = jetztMs();
   call.consults.push({
     id: "c0",
     seq: 0,
@@ -286,7 +288,7 @@ test("P2-13: dieselbe Lage umgekehrt im Array - der juengere steht an Array-Posi
   const state = { calls: [] };
   seedActiveCall(state);
   const call = ops.getCall(state, CALL_ID);
-  const now = Date.now();
+  const now = jetztMs();
   call.consults.push({
     id: "c1",
     seq: 1,
@@ -326,20 +328,19 @@ test("P2-13: dieselbe Lage umgekehrt im Array - der juengere steht an Array-Posi
 const ALT_GEFRAGT = "2026-01-01T00:00:01.000Z";
 const MITTEL_ALTER_MS = 100;
 
-async function drainMitAlterRueckfrage() {
-  const { state, store, cleanup } = storeDouble();
-  const [anruf] = state.calls;
+async function drainMitAlterRueckfrage(t) {
+  const doppel = storeDouble(t);
+  const [anruf] = doppel.state.calls;
   anruf.consults.push({ id: "alt", status: CONSULT_STATUS.OPEN, askedAt: ALT_GEFRAGT });
-  const mittelGefragt = new Date(Date.now() - MITTEL_ALTER_MS).toISOString();
+  const mittelGefragt = new Date(jetztMs() - MITTEL_ALTER_MS).toISOString();
   anruf.consults.push({ id: "mittel", status: CONSULT_STATUS.OPEN, askedAt: mittelGefragt });
-  const onConsultRaised = makeConsultRaised({ store, isDraining: () => true, stages: STAGES, tickMs: TICK_MS });
-  await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
+  const rueckfrage = await rueckfrageStellen(doppel, { isDraining: () => true });
+  assert.equal(rueckfrage.standSofort, BEENDET);
   return anruf.consults;
 }
 
-test("P2-11: Drain laesst jede offene Rueckfrage des Anrufs verfallen, auch eine aeltere", async () => {
-  const consults = await drainMitAlterRueckfrage();
+test("P2-11: Drain laesst jede offene Rueckfrage des Anrufs verfallen, auch eine aeltere", async (t) => {
+  const consults = await drainMitAlterRueckfrage(t);
   assert.deepEqual(
     consults.map((eintrag) => eintrag.status),
     [CONSULT_STATUS.EXPIRED, CONSULT_STATUS.EXPIRED, CONSULT_STATUS.EXPIRED],
@@ -347,12 +348,12 @@ test("P2-11: Drain laesst jede offene Rueckfrage des Anrufs verfallen, auch eine
 });
 
 test("P2-13: die Betreiberzeile der gestellten Rueckfrage nennt Anruf, Rueckfrage und die drei Fristen", async (t) => {
-  const { store, cleanup } = storeDouble({ zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS });
+  const doppel = storeDouble(t, { zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS });
   const zeilen = [];
   t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
+  const rueckfrage = await rueckfrageStellen(doppel);
+  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
+  assert.equal(await rueckfrage.standNach(ANTWORT_VOR_QUITTUNGSFRIST_MS), BEENDET);
   assert.deepEqual(zeilen, [
     `[consult-raised] gestellt call=${CALL_ID} event=${CONSULT_ID} zustellung_ms=60 quittung_ms=120 antwort_ms=240`,
   ]);
@@ -362,24 +363,26 @@ for (const [fall, beenden] of [
   ["endet", (calls) => calls.forEach((call) => Object.assign(call, { status: "ended" }))],
   ["verschwindet", (calls) => calls.splice(0)],
 ]) {
-  test(`P2-14: ${fall} der Anruf waehrend des Wartens, endet das Warten sofort mit anruf_beendet`, async () => {
-    const { state, store, cleanup } = storeDouble();
+  test(`P2-14: ${fall} der Anruf waehrend des Wartens, endet das Warten sofort mit anruf_beendet`, async (t) => {
+    const doppel = storeDouble(t);
+    const { state, store } = doppel;
     const emit = store.emitConsult;
     store.emitConsult = (callId, questions) => {
       const call = emit(callId, questions);
       beenden(state.calls);
       return call;
     };
-    const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-    const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-    cleanup();
+    const rueckfrage = await rueckfrageStellen(doppel);
+    assert.equal(rueckfrage.standSofort, BEENDET, "das Warten endet, ohne dass Zeit vergeht");
+    const result = await rueckfrage.ergebnis;
     assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
     assert.equal(result.reason, "anruf_beendet");
   });
 }
 
-test("P2-15: eine schon gesetzte Zustellzeit wird nicht noch einmal aus dem Speicher gelesen", async () => {
-  const { store, cleanup } = storeDouble();
+test("P2-15: eine schon gesetzte Zustellzeit wird nicht noch einmal aus dem Speicher gelesen", async (t) => {
+  const doppel = storeDouble(t);
+  const { store } = doppel;
   const gelesen = [];
   store.zustellzeitGelesen = async (...args) => {
     gelesen.push(args);
@@ -388,28 +391,29 @@ test("P2-15: eine schon gesetzte Zustellzeit wird nicht noch einmal aus dem Spei
   const emit = store.emitConsult;
   store.emitConsult = (callId, questions) => {
     const call = emit(callId, questions);
-    call.consults.at(-1).askDeliveredAt = new Date().toISOString();
+    call.consults.at(-1).askDeliveredAt = jetztDatum().toISOString();
     return call;
   };
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
+  const rueckfrage = await rueckfrageStellen(doppel);
+  const result = await endetGenauNach(rueckfrage, STAGES.ackDeadlineMs);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_ACKED);
   assert.deepEqual(gelesen, []);
 });
 
-test("P2-16: ohne Rueckfrageliste im Anruf endet der Halt mit consult_verschwunden", async () => {
-  const { store, cleanup } = storeDouble();
+test("P2-16: ohne Rueckfrageliste im Anruf endet der Halt mit consult_verschwunden", async (t) => {
+  const doppel = storeDouble(t);
+  const { store, runden } = doppel;
   let abrufe = 0;
   const call = store.getCall(CALL_ID);
   store.getCall = () => {
+    runden.melden();
     abrufe += 1;
     return abrufe === 1 ? call : { id: CALL_ID, status: "active", consults: undefined };
   };
   store.emitConsult = () => ({ consults: [{ status: CONSULT_STATUS.OPEN }] });
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION });
-  cleanup();
+  const rueckfrage = await rueckfrageStellen(doppel);
+  assert.equal(rueckfrage.standSofort, BEENDET, "der Halt endet, ohne dass Zeit vergeht");
+  const result = await rueckfrage.ergebnis;
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
   assert.equal(result.reason, "consult_verschwunden");
 });
@@ -418,15 +422,15 @@ test("6759 K6: lehnt die Datenbank das Schreiben des Fristablaufs ab, endet der 
   const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
   const fehlerzeilen = [];
   t.mock.method(console, "error", (...teile) => fehlerzeilen.push(teile.join(" ")));
-  const { store, aufrufe, cleanup } = storeDouble();
+  const doppel = storeDouble(t);
+  const { store, aufrufe } = doppel;
   store.timeOutStagedConsult = async (callId, input) => {
     aufrufe.push({ consultId: input.consultId, reason: input.reason, stageMs: input.stageMs });
     throw new Error(FEHLERTEXT_DER_DATENBANK);
   };
-  const onConsultRaised = makeConsultRaised({ store, stages: STAGES, tickMs: TICK_MS });
 
-  const result = await onConsultRaised({ callId: CALL_ID, question: QUESTION }).catch((fehler) => ({ fehler: String(fehler) }));
-  cleanup();
+  const rueckfrage = await rueckfrageStellen(doppel);
+  const result = await endetGenauNach(rueckfrage, STAGES.deliveryDeadlineMs).catch((fehler) => ({ fehler: String(fehler) }));
 
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT, "ein abgelehntes Schreiben des Fristablaufs beendet den Halt trotzdem");
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);

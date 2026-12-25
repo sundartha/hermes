@@ -7,6 +7,8 @@ import { withFetch } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { stelleWecker } from "../../src/utils/zeitquelle.ts";
+import { BEENDET, OFFEN, uhrAnhalten, uhrVorstellen, zaehleRunden } from "./warten-mit-stehender-uhr.js";
 
 const TENANT = "tenant_owner";
 const FOREIGN_TENANT = "tenant_fremd";
@@ -512,9 +514,14 @@ test("AL-P13-19: eine praeparierte Antwort steht nur in context.key_facts, Ziel 
 
 function makeDeliveryStore() {
   const box = { consult: null, status: "active" };
+  const runden = zaehleRunden();
   return {
     box,
-    pendingConsult: () => box.consult,
+    runden,
+    pendingConsult: () => {
+      runden.melden();
+      return box.consult;
+    },
     getCall: () => ({ id: CALL_ID, status: box.status }),
     leseCallUngebunden: async () => ({ id: CALL_ID, status: box.status }),
   };
@@ -522,35 +529,50 @@ function makeDeliveryStore() {
 
 const consultOf = (id, questions) => ({ id, questions });
 
-test("AL-P13-20: der Poll haelt bis holdMs und liefert dann event=none", async () => {
+const HAENGT_NACH = Object.freeze({ timeout: 120_000 });
+
+function zustellungMitStehenderUhr(t, fristen) {
+  uhrAnhalten();
   const store = makeDeliveryStore();
-  const d = delivery.makeConsultDelivery({ store, holdMs: 300, tickMs: 20 });
-  const started = Date.now();
-  const event = await d.waitForEvent({ callId: CALL_ID, tenantId: TENANT, afterEventId: null, signal: null });
-  assert.equal(event.event, "none");
-  assert.ok(Date.now() - started >= 250, "es wurde tatsaechlich gehalten");
+  t.after(() => {
+    store.box.consult = consultOf("aufraeumen", []);
+  });
+  return { store, runden: store.runden, d: delivery.makeConsultDelivery({ store, ...fristen }) };
+}
+
+test("AL-P13-20: der Poll haelt genau bis holdMs und liefert dann event=none", async (t) => {
+  const holdMs = 300;
+  const { runden, d } = zustellungMitStehenderUhr(t, { holdMs, tickMs: 20 });
+  const [poll] = startPolls(d, 1);
+  await runden.bis(1);
+  uhrVorstellen(holdMs - 1);
+  assert.equal(await runden.standNachGanzerRunde(poll), OFFEN, "eine Millisekunde vor holdMs haelt der Poll noch");
+  uhrVorstellen(1);
+  assert.equal(await runden.standNachGanzerRunde(poll), BEENDET, "an holdMs endet der Poll");
+  assert.equal((await poll).event, "none");
   assert.equal(d.openPollCount(CALL_ID), 0, "Freigabe im finally");
 });
 
-test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen einem Tick auf", async () => {
-  const store = makeDeliveryStore();
-  const d = delivery.makeConsultDelivery({ store, holdMs: 2000, tickMs: 10 });
-  setTimeout(() => (store.box.consult = consultOf("c0", QUESTIONS)), 40);
-  const started = Date.now();
-  const event = await d.waitForEvent({ callId: CALL_ID, tenantId: TENANT, afterEventId: null, signal: null });
-  assert.deepEqual(event, { event: "consult", eventId: "c0", questions: QUESTIONS });
-  assert.ok(Date.now() - started < 1000, "nicht bis holdMs gewartet");
+test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen einem Tick auf", async (t) => {
+  const emittiertNachMs = 40;
+  const { store, runden, d } = zustellungMitStehenderUhr(t, { holdMs: 2000, tickMs: 10 });
+  stelleWecker(() => (store.box.consult = consultOf("c0", QUESTIONS)), emittiertNachMs);
+  const [poll] = startPolls(d, 1);
+  await runden.bis(1);
+  uhrVorstellen(emittiertNachMs - 1);
+  assert.equal(await runden.standNachGanzerRunde(poll), OFFEN, "ohne Consult haelt der Poll");
+  uhrVorstellen(1);
+  assert.equal(await runden.standNachGanzerRunde(poll), BEENDET, "der Consult loest den Poll weit vor holdMs auf");
+  assert.deepEqual(await poll, { event: "consult", eventId: "c0", questions: QUESTIONS });
 });
 
-test("AL-P13-22: terminaler Call -> event=done; abgebrochenes Signal -> none", async () => {
-  const store = makeDeliveryStore();
+test("AL-P13-22: terminaler Call -> event=done; abgebrochenes Signal -> none", HAENGT_NACH, async (t) => {
+  const { store, d } = zustellungMitStehenderUhr(t, { holdMs: 2000, tickMs: 10 });
   store.box.status = "completed";
-  const d = delivery.makeConsultDelivery({ store, holdMs: 2000, tickMs: 10 });
   const done = await d.waitForEvent({ callId: CALL_ID, tenantId: TENANT, afterEventId: null, signal: null });
   assert.equal(done.event, "done");
 
-  const running = makeDeliveryStore();
-  const d2 = delivery.makeConsultDelivery({ store: running, holdMs: 2000, tickMs: 10 });
+  const { d: d2 } = zustellungMitStehenderUhr(t, { holdMs: 2000, tickMs: 10 });
   const ac = new AbortController();
   ac.abort();
   const none = await d2.waitForEvent({
@@ -575,19 +597,22 @@ const startPolls = (d, n, callId = CALL_ID, tenantId = TENANT) =>
     d.waitForEvent({ callId, tenantId, afterEventId: null, signal: null }),
   );
 
-test("AL-P13-24: der ueberzaehlige Poll je Call faellt sofort auf none", async () => {
-  const store = makeDeliveryStore();
-  const d = delivery.makeConsultDelivery({ store, holdMs: 200, tickMs: 10 });
+test("AL-P13-24: der ueberzaehlige Poll je Call faellt sofort auf none", HAENGT_NACH, async (t) => {
+  const holdMs = 200;
+  const { runden, d } = zustellungMitStehenderUhr(t, { holdMs, tickMs: 10 });
   const polls = startPolls(d, delivery.MAX_OPEN_POLLS_PER_CALL + 1);
   assert.equal(d.openPollCount(CALL_ID), delivery.MAX_OPEN_POLLS_PER_CALL);
+  assert.equal((await polls.at(-1)).event, "none", "der ueberzaehlige Poll endet, ohne dass Zeit vergeht");
+  await runden.bis(delivery.MAX_OPEN_POLLS_PER_CALL);
+  uhrVorstellen(holdMs);
   const events = await Promise.all(polls);
   assert.ok(events.every((e) => e.event === "none"));
   assert.equal(d.openPollCount(CALL_ID), 0, "alle Slots wieder frei");
 });
 
-test("AL-P13-25: die Tenant-Obergrenze greift ueber mehrere Calls hinweg", async () => {
-  const store = makeDeliveryStore();
-  const d = delivery.makeConsultDelivery({ store, holdMs: 200, tickMs: 10 });
+test("AL-P13-25: die Tenant-Obergrenze greift ueber mehrere Calls hinweg", HAENGT_NACH, async (t) => {
+  const holdMs = 200;
+  const { runden, d } = zustellungMitStehenderUhr(t, { holdMs, tickMs: 10 });
   const perCall = delivery.MAX_OPEN_POLLS_PER_CALL;
   const calls = Math.ceil((delivery.MAX_OPEN_POLLS_PER_TENANT + 1) / perCall);
   const polls = [];
@@ -597,12 +622,13 @@ test("AL-P13-25: die Tenant-Obergrenze greift ueber mehrere Calls hinweg", async
     0,
   );
   assert.equal(belegt, delivery.MAX_OPEN_POLLS_PER_TENANT, "der Tenant-Deckel kappt");
+  await runden.bis(delivery.MAX_OPEN_POLLS_PER_TENANT);
+  uhrVorstellen(holdMs);
   await Promise.all(polls);
 });
 
-test("AL-P13-26: 20 'abgebrochene' Warter hinterlassen keinen belegten Slot", async () => {
-  const store = makeDeliveryStore();
-  const d = delivery.makeConsultDelivery({ store, holdMs: 5000, tickMs: 5 });
+test("AL-P13-26: 20 'abgebrochene' Warter hinterlassen keinen belegten Slot", HAENGT_NACH, async (t) => {
+  const { d } = zustellungMitStehenderUhr(t, { holdMs: 5000, tickMs: 5 });
   const ac = new AbortController();
   ac.abort();
   const polls = Array.from({ length: 20 }, () =>
@@ -612,15 +638,15 @@ test("AL-P13-26: 20 'abgebrochene' Warter hinterlassen keinen belegten Slot", as
   assert.equal(d.openPollCount(CALL_ID), 0, "Freigabe im finally, nicht am Socket-Ereignis");
 });
 
-test("AL-P13-27: releaseOpenPolls loest alle offenen Warter binnen einem Tick auf", async () => {
-  const store = makeDeliveryStore();
-  const d = delivery.makeConsultDelivery({ store, holdMs: 60000, tickMs: 10 });
+test("AL-P13-27: releaseOpenPolls loest alle offenen Warter binnen einem Tick auf", async (t) => {
+  const { runden, d } = zustellungMitStehenderUhr(t, { holdMs: 60000, tickMs: 10 });
   const polls = startPolls(d, delivery.MAX_OPEN_POLLS_PER_CALL);
-  const started = Date.now();
+  await runden.bis(polls.length);
   d.releaseOpenPolls();
-  const events = await Promise.all(polls);
+  const alle = Promise.all(polls);
+  assert.equal(await runden.standNachGanzerRunde(alle, polls.length), BEENDET, "die Warter enden, ohne dass Zeit vergeht");
+  const events = await alle;
   assert.ok(events.every((e) => e.event === "none"));
-  assert.ok(Date.now() - started < 1000, "nicht bis holdMs gewartet");
   assert.equal(d.openPollCount(CALL_ID), 0);
 });
 
@@ -1096,10 +1122,14 @@ test("[NIE1] ohne Ereignis bis zur Pollfrist liefert await_call_event event=none
   }
 });
 
-test("AL-P13-H6c2: ein dem Poll unbekannter Anruf liefert event=none statt eines Fehlers", async () => {
-  const store = { ...makeDeliveryStore(), leseCallUngebunden: async () => null };
-  const d = delivery.makeConsultDelivery({ store, holdMs: 40, tickMs: 10 });
-  const event = await d.waitForEvent({ callId: CALL_ID, tenantId: TENANT, afterEventId: null, signal: null });
+test("AL-P13-H6c2: ein dem Poll unbekannter Anruf liefert event=none statt eines Fehlers", HAENGT_NACH, async (t) => {
+  const holdMs = 40;
+  const { store, runden, d } = zustellungMitStehenderUhr(t, { holdMs, tickMs: 10 });
+  store.leseCallUngebunden = async () => null;
+  const [poll] = startPolls(d, 1);
+  await runden.bis(1);
+  uhrVorstellen(holdMs);
+  const event = await poll;
   assert.equal(event.event, "none");
 });
 
