@@ -33,7 +33,7 @@ process.env.TELNYX_API_KEY = "KEYtest-nummernkauf";
 
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling } = await import("../helpers.js");
-const { auftraegeIn, makePgTestStore } = await import("../pg-helpers.js");
+const { auftraegeIn, legeMandantAn, makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
@@ -96,10 +96,7 @@ async function mitTelemetrie(lauf) {
 
 async function aufbau() {
   const { store, db } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({
-    id: TENANT,
-    status: "active",
+  await legeMandantAn(store, TENANT, {
     stripeCustomerId: "cus_1",
     stripePaymentMethodId: "pm_1",
     stripePaymentMethodType: ZAHLUNGSART_KARTE,
@@ -132,7 +129,7 @@ async function aufbau() {
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (s, id) => s.numbers.find((n) => n.id === id) ?? null,
   });
-  return { state, store, billing, cfg, orchestrator, db };
+  return { store, billing, cfg, orchestrator, db };
 }
 
 async function onboardMitKauf(antwort) {
@@ -162,7 +159,7 @@ async function onboardMitKauf(antwort) {
       const koerper = await res.json();
       await orchestrator.runProvisioningDrainExclusive();
       await telemetrie.spuele();
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
       const { numbers: nummern } = await store.nummernbildVon(TENANT);
       return { nummern, billing, auftraege: await auftraegeIn(db), status: res.status, koerper, exporte: empfaenger.empfangen };
     });

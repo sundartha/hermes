@@ -21,9 +21,9 @@ import {
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE, MINUTEN, betreiberLog } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, MINUTEN, PREIS_KENNUNG, betreiberLog, pruefeEineRuecknahme } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFRUF, STRIPE_AUFTRAG, phase } from "../helpers/stripe-mit-gedaechtnis.js";
-import { NEUER_ZEITPLAN, jetztS } from "../helpers/stripe-zeitplaene.js";
+import { NEUER_ZEITPLAN, OHNE_KUENDIGUNG, jetztS } from "../helpers/stripe-zeitplaene.js";
 
 const STAND = "/api/self-service/billing/subscription";
 const ZU_STARTER = `${STAND}/downgrade`;
@@ -192,29 +192,87 @@ for (const { fall, felder, aufbau } of GEKUENDIGTES_PRO) {
   });
 }
 
+test("Pro mit Kündigung, Wechsel zu Starter, die Stripe-Meldung kommt an, bevor der Auftrag fertig ist: keine Rücknahme-Mail, denn Pro läuft nicht weiter, die einzige Mail ist die zum Tarifwechsel am Monatsende", async (t) => {
+  haltUhrAn(t);
+  let kunde = null;
+  let gemeldet = false;
+  const meldungKommtZuerst = async (_adresse, _optionen, antworten) => {
+    const antwort = await antworten();
+    await stripeMeldetAbo(kunde, stripe);
+    gemeldet = true;
+    return antwort;
+  };
+  const stripe = gekuendigtesPro({ stoerung: { [STRIPE_AUFTRAG.ZEITPLAN_AENDERN]: meldungKommtZuerst } });
+  await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
+    kunde = h;
+    assert.deepEqual(await h.sende(ZU_STARTER), ERLEDIGT);
+    assert.ok(gemeldet, "Testaufbau: die Stripe-Meldung kam, während der Auftrag lief");
+    await starterIstVorgemerkt(h);
+    assert.deepEqual(h.mails, []);
+    await monatGehtZuEnde(t, h, stripe);
+    await starterLaeuftWeiter(h);
+    assert.equal(h.mails.length, 1, `genau eine Mail, bekommen hat der Kunde: ${JSON.stringify(h.mails)}`);
+    assert.match(h.mails[0].betreff, /Hermes Starter/);
+  });
+});
+
+test("Pro, Kündigen und gleich danach Wechsel zu Starter, bevor die Kündigungsbestätigung hinaus ist: sie entfällt, und es kommt auch keine Rücknahme-Mail", async (t) => {
+  haltUhrAn(t);
+  await mitKunde({ stripe: stripeMitPro(), kopie: PRO_KOPIE }, async (h) => {
+    assert.deepEqual(await h.sende(KUENDIGEN, { versand: false }), ERLEDIGT);
+    await proBleibtGekuendigt(h);
+    assert.deepEqual(await h.sende(ZU_STARTER), ERLEDIGT);
+    await starterIstVorgemerkt(h);
+    assert.deepEqual(h.mails, []);
+  });
+});
+
+test("Pro mit Kündigung und einem Zeitplan ohne Starter, die Kündigung wird bei Stripe zurückgenommen: Pro läuft weiter, eine Mail bestätigt die Rücknahme", async (t) => {
+  haltUhrAn(t);
+  const stripe = proMitZeitplan([phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE)].map(mitSteuer), { felder: ZUM_MONATSENDE });
+  await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
+    Object.assign(stripe.objekt(KUNDE.abo), OHNE_KUENDIGUNG);
+    await stripeMeldetAbo(h, stripe);
+    await proLaeuftWeiter(h);
+    pruefeEineRuecknahme(h);
+  });
+});
+
+test("Der Starter-Preis ist nicht konfiguriert, Wechsel zu Starter: 502, Hermes schickt Stripe keine Phasen ohne Preis, Pro läuft weiter", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitPro();
+  await mitKunde({ stripe, kopie: PRO_KOPIE, preise: { ...PREIS_KENNUNG, starter: "" } }, async (h) => {
+    assert.deepEqual(await h.sende(ZU_STARTER), NICHT_VERFUEGBAR);
+    await proLaeuftWeiter(h);
+    assert.deepEqual(h.mails, []);
+  });
+  assert.deepEqual(stripe.schreibzugriffe().filter(({ name }) => name === STRIPE_AUFTRAG.ZEITPLAN_AENDERN), []);
+});
+
 const VORMERKEN_SCHEITERT = [
   { fall: "Stripe legt den Zeitplan nicht an", aufruf: STRIPE_AUFTRAG.ZEITPLAN_ANLEGEN, stoerung: meldetFehler },
   { fall: "Stripe legt den Zeitplan an, aber die Antwort geht verloren", aufruf: STRIPE_AUFTRAG.ZEITPLAN_ANLEGEN, stoerung: antwortGehtVerloren },
   { fall: "Stripe nimmt die Phasen nicht an", aufruf: STRIPE_AUFTRAG.ZEITPLAN_AENDERN, stoerung: lehntAb },
 ];
 const DANACH = [
-  { klick: "ein neuer Versuch merkt Starter vor", pfad: ZU_STARTER, pruefe: starterIstVorgemerkt },
-  { klick: "„Zurücknehmen“ lässt Pro weiterlaufen", pfad: ZURUECKNEHMEN, pruefe: proLaeuftWeiter },
+  { klick: "keine zweite Mail, ein neuer Versuch merkt Starter vor", pfad: ZU_STARTER, pruefe: starterIstVorgemerkt, pruefeMails: ({ mails }) => assert.deepEqual(mails, []) },
+  { klick: "„Zurücknehmen“ lässt Pro weiterlaufen, erst dann bestätigt eine Mail die Rücknahme", pfad: ZURUECKNEHMEN, pruefe: proLaeuftWeiter, pruefeMails: pruefeEineRuecknahme },
 ];
 
 for (const { fall, aufruf, stoerung: ausfall } of VORMERKEN_SCHEITERT) {
-  for (const { klick, pfad, pruefe } of DANACH) {
-    test(`Pro mit Kündigung, Wechsel zu Starter scheitert (${fall}): 502, die Kündigung gilt weiter, keine zweite Mail, ${klick}`, async (t) => {
+  for (const { klick, pfad, pruefe, pruefeMails } of DANACH) {
+    test(`Pro mit Kündigung, Wechsel zu Starter scheitert (${fall}): 502, die Kündigung gilt weiter, ${klick}`, async (t) => {
       haltUhrAn(t);
       const stoerung = { [aufruf]: ausfall };
       const stripe = gekuendigtesPro({ stoerung });
       await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
         assert.deepEqual(await h.sende(ZU_STARTER), NICHT_VERFUEGBAR);
         await proBleibtGekuendigt(h);
+        assert.deepEqual(h.mails, [], "solange die Kündigung gilt, kommt keine Mail");
         delete stoerung[aufruf];
         assert.deepEqual(await h.sende(pfad), ERLEDIGT);
         await pruefe(h);
-        assert.deepEqual(h.mails, []);
+        pruefeMails(h);
       });
       pruefeKostenfrei(stripe);
     });

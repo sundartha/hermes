@@ -2,6 +2,7 @@ import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
   PREFILL_ENDPOINT,
+  WITHDRAW_PAGES,
   fieldsOf,
   fill,
   hangUp,
@@ -18,7 +19,6 @@ import {
   valuesOf,
 } from "./widerruf-seite.js";
 
-const PAGE = "/widerruf";
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -54,8 +54,8 @@ beforeEach(() => {
   site.gateway.prefill = json(HTTP_OK, ACCOUNT);
 });
 
-async function withPage(options, run) {
-  const page = await openPage(site, PAGE, { signedIn: true, ...options });
+async function openForm(path, { options, run }) {
+  const page = await openPage(site, path, { signedIn: true, ...options });
   try {
     await run(page);
   } finally {
@@ -95,12 +95,17 @@ function shownMessages(page) {
   return texts.filter(Boolean);
 }
 
-async function signedOutPageText() {
-  const page = await openPage(site, PAGE);
-  try {
-    return textOf(page.window, page.main);
-  } finally {
-    await page.window.happyDOM.close();
+function onEachPage(behaviour, run) {
+  for (const { form } of WITHDRAW_PAGES) {
+    const withPage = (options, check) => openForm(form, { options, run: check });
+    const signedOutPageText = async () => {
+      let text;
+      await withPage({ signedIn: false }, (page) => {
+        text = textOf(page.window, page.main);
+      });
+      return text;
+    };
+    test(`${form}: ${behaviour}`, () => run(withPage, signedOutPageText));
   }
 }
 
@@ -114,7 +119,7 @@ function assertUntouchedAndSendable(page, baseline, what) {
   );
 }
 
-test("Öffnet ein angemeldeter Kunde /widerruf auf sundartha.com, stehen Name, Vertrag und E-Mail-Adresse aus seinem Konto schon in den Feldern", async () => {
+onEachPage("Öffnet ein angemeldeter Kunde die Seite auf sundartha.com, stehen Name, Vertrag und E-Mail-Adresse aus seinem Konto schon in den Feldern", async (withPage) => {
   await withPage({}, async (page) => {
     assert.deepEqual(
       valuesOf(page),
@@ -130,13 +135,13 @@ test("Öffnet ein angemeldeter Kunde /widerruf auf sundartha.com, stehen Name, V
   });
 });
 
-test("Ohne Anmeldung bei app.sundartha.com bleiben die Felder auf sundartha.com leer, die Angaben gibt es nur mit der Sitzung", async () => {
+onEachPage("Ohne Anmeldung bei app.sundartha.com bleiben die Felder auf sundartha.com leer, die Angaben gibt es nur mit der Sitzung", async (withPage) => {
   await withPage({ signedIn: false }, async (page) => {
     assert.deepEqual(valuesOf(page), EMPTY);
   });
 });
 
-test("Öffnet ein angemeldeter Kunde /widerruf unter app.sundartha.com, sind die Felder ebenfalls gefüllt", async () => {
+onEachPage("Öffnet ein angemeldeter Kunde die Seite unter app.sundartha.com, sind die Felder ebenfalls gefüllt", async (withPage) => {
   await withPage({ onGatewayAddress: true }, async (page) => {
     assert.deepEqual(
       valuesOf(page),
@@ -146,7 +151,7 @@ test("Öffnet ein angemeldeter Kunde /widerruf unter app.sundartha.com, sind die
   });
 });
 
-test("Ändert der Kunde ein vorausgefülltes Feld, wird gesendet, was in den Feldern steht", async () => {
+onEachPage("Ändert der Kunde ein vorausgefülltes Feld, wird gesendet, was in den Feldern steht", async (withPage) => {
   await withPage({}, async (page) => {
     assert.deepEqual(valuesOf(page), ACCOUNT, "Testaufbau: die Felder sind vorausgefüllt");
     fill(page, { name: "Erika Neu", vertrag: "Hermes Starter vom 20.12.2026" });
@@ -159,7 +164,7 @@ test("Ändert der Kunde ein vorausgefülltes Feld, wird gesendet, was in den Fel
   });
 });
 
-test("Hat der Kunde schon etwas eingetippt, bevor die Angaben ankommen, bleibt seine Eingabe stehen; nur leere Felder werden gefüllt", async () => {
+onEachPage("Hat der Kunde schon etwas eingetippt, bevor die Angaben ankommen, bleibt seine Eingabe stehen; nur leere Felder werden gefüllt", async (withPage) => {
   const held = heldAnswer();
   site.gateway.prefill = held.answer;
   await withPage({ waitForRequests: false }, async (page) => {
@@ -182,7 +187,7 @@ for (const [what, answer] of [
   ["503", json(HTTP_SERVICE_UNAVAILABLE, { error: "unavailable" })],
   ["fehlendem Netz", hangUp],
 ]) {
-  test(`Bei ${what} beim Abruf der Angaben bleiben die Felder leer, es erscheint keine Meldung, und der Widerruf lässt sich absenden`, async () => {
+  onEachPage(`Bei ${what} beim Abruf der Angaben bleiben die Felder leer, es erscheint keine Meldung, und der Widerruf lässt sich absenden`, async (withPage, signedOutPageText) => {
     const baseline = await signedOutPageText();
     site.gateway.requests.length = 0;
     site.gateway.prefill = answer;
@@ -200,7 +205,7 @@ for (const [what, answer] of [
   });
 }
 
-test("Solange der Abruf der Angaben hängt, lässt sich der Widerruf schon absenden", async () => {
+onEachPage("Solange der Abruf der Angaben hängt, lässt sich der Widerruf schon absenden", async (withPage) => {
   site.gateway.prefill = heldAnswer().answer;
   await withPage({ waitForRequests: false }, async (page) => {
     await untilPrefillAsked();
@@ -210,7 +215,7 @@ test("Solange der Abruf der Angaben hängt, lässt sich der Widerruf schon absen
   });
 });
 
-test("Kommen die Angaben erst nach 5 Sekunden, bleiben die Felder leer und die Seite zeigt keine Meldung", async () => {
+onEachPage("Kommen die Angaben erst nach 5 Sekunden, bleiben die Felder leer und die Seite zeigt keine Meldung", async (withPage, signedOutPageText) => {
   const baseline = await signedOutPageText();
   site.gateway.requests.length = 0;
   const held = heldAnswer();
@@ -226,7 +231,7 @@ test("Kommen die Angaben erst nach 5 Sekunden, bleiben die Felder leer und die S
   });
 });
 
-test("Kommen die Angaben nach 4 Sekunden, werden die Felder noch gefüllt", async () => {
+onEachPage("Kommen die Angaben nach 4 Sekunden, werden die Felder noch gefüllt", async (withPage) => {
   const held = heldAnswer();
   site.gateway.prefill = held.answer;
   await withPage({ waitForRequests: false }, async (page) => {
