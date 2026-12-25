@@ -31,9 +31,9 @@ const {
 } = await db.query("SELECT now() AS jetzt");
 const isoVor = (sekunden) => new Date(Date.parse(jetzt) - sekunden * MS_JE_SEKUNDE).toISOString();
 
-async function ausgehenderAnruf(twilioSid, felder) {
+async function anruf(direction, twilioSid, felder) {
   const call = store.createCall({
-    direction: "outbound",
+    direction,
     from: "+4915799990072",
     to: "+4915799990073",
     tenantId: MANDANT,
@@ -45,14 +45,14 @@ async function ausgehenderAnruf(twilioSid, felder) {
   return call;
 }
 
-test("Ist die Frist in der Datenbank nicht lesbar, beendet der Fristenlauf weder einen seit 1900 s klingelnden noch einen seit 5 s abgehobenen Anruf ohne eigene Hoechstdauer, aber einen nie abgehobenen 7200 s nach dem Waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const klingelt = await ausgehenderAnruf("CA_klingelt", { startedAt: isoVor(LAENGER_ALS_1800_S) });
-  const abgehoben = await ausgehenderAnruf("CA_abgehoben", {
+test("Ist die Frist in der Datenbank nicht lesbar, beendet der Fristenlauf weder einen seit 1900 s klingelnden eingehenden noch einen seit 5 s abgehobenen Anruf ohne eigene Hoechstdauer, aber einen nie abgehobenen eingehenden 7200 s nach dem Beginn", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const klingelt = await anruf("inbound", "CA_klingelt", { startedAt: isoVor(LAENGER_ALS_1800_S) });
+  const abgehoben = await anruf("outbound", "CA_abgehoben", {
     startedAt: isoVor(LAENGER_ALS_1800_S),
     answeredAt: isoVor(GERADE_ABGEHOBEN_S),
   });
-  const haengt = await ausgehenderAnruf("CA_haengt", { startedAt: isoVor(KNAPP_UEBER_7200_S) });
-  const abgelaufen = await ausgehenderAnruf("CA_abgelaufen", {
+  const haengt = await anruf("inbound", "CA_haengt", { startedAt: isoVor(KNAPP_UEBER_7200_S) });
+  const abgelaufen = await anruf("outbound", "CA_abgelaufen", {
     startedAt: isoVor(LAENGER_ALS_1800_S),
     answeredAt: isoVor(KNAPP_UEBER_EIGENER_HOECHSTDAUER_S),
     maxDurationS: EIGENE_HOECHSTDAUER_S,
@@ -71,6 +71,6 @@ test("Ist die Frist in der Datenbank nicht lesbar, beendet der Fristenlauf weder
   assert.equal(
     Date.parse(stand.endedAt) - Date.parse(haengt.startedAt),
     ELEVENLABS_HOECHSTDAUER_S * MS_JE_SEKUNDE,
-    "das Ende liegt 7200 s nach dem Waehlen",
+    "das Ende liegt 7200 s nach dem Beginn",
   );
 });

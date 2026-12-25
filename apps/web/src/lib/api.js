@@ -1,7 +1,7 @@
 import { t, STRINGS, getLang } from "./i18n.js";
 
 export const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
+export const HTTP_FORBIDDEN = 403;
 const HTTP_NO_CONTENT = 204;
 export const HTTP_CONFLICT = 409;
 
@@ -22,12 +22,13 @@ export function notifySessionExpired() {
 }
 
 export class ApiError extends Error {
-  constructor(status, message, { code, next } = {}) {
+  constructor(status, message, { code, next, body } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.next = next;
+    this.body = body;
   }
 }
 
@@ -38,6 +39,7 @@ async function readErrorInfo(res) {
     return {
       code: typeof body.error === "string" ? body.error : undefined,
       next: typeof body.next === "string" ? body.next : undefined,
+      body,
     };
   } catch {
     return {};
@@ -92,8 +94,8 @@ export function startCheckoutSession(plan) {
   return apiRequest("/api/self-service/billing/checkout-session", { method: "POST", body });
 }
 
-export function confirmCheckoutReady({ email, fassung }) {
-  const body = { email, sprache: getLang(), zustimmung: { fassung } };
+export function confirmCheckoutReady({ kasse, email, fassung }) {
+  const body = { kasse, email, sprache: getLang(), zustimmung: { fassung } };
   return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body });
 }
 
