@@ -154,6 +154,7 @@ export interface EreignisAuftrag extends Auftrag {
   zugang: Zugang;
   ereignis: Ereignis;
   vomElBein: boolean;
+  endeUm?: string | undefined;
 }
 
 export interface Aufgelegt {
@@ -163,6 +164,7 @@ export interface Aufgelegt {
   ereignis?: Ereignis;
   abgehoben?: boolean;
   aufgelegt?: Set<Bein>;
+  endeUm?: string | undefined;
 }
 
 export interface Anfrage {
@@ -170,6 +172,7 @@ export interface Anfrage {
   ereignis: Ereignis;
   zugang: Zugang;
   nachLesen?: () => void;
+  endeUm?: string | undefined;
 }
 
 export type LadeZustand = (call: Bezug) => Promise<Zustand | null | undefined>;
