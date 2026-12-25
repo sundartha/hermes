@@ -11,10 +11,10 @@ const PLATTFORMLAND = "DE";
 const MS_PER_S = 1000;
 const NUMMERN_OBERGRENZE = 100;
 const KUNDENLAENDER = [
-  { land: "DE", sprache: "de" },
-  { land: "FR", sprache: "fr" },
-  { land: "CA", sprache: undefined },
-  { land: undefined, sprache: undefined },
+  { land: "DE", sprache: "de", kaufland: KAUFLAND },
+  { land: "FR", sprache: "fr", kaufland: KAUFLAND },
+  { land: "CA", sprache: undefined, kaufland: "CA" },
+  { land: undefined, sprache: undefined, kaufland: KAUFLAND },
 ];
 const SCHALTER_WERTE = ["", "US"];
 const STRIPE_BASIS = "https://stripe.nur-us.invalid";
@@ -95,9 +95,9 @@ async function nummernVon(tenantId) {
   return (await store.nummernbildVon(tenantId)).numbers;
 }
 
-for (const { land } of KUNDENLAENDER) {
+for (const { land, kaufland } of KUNDENLAENDER) {
   for (const schalter of SCHALTER_WERTE) {
-    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land US`, async () => {
+    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land ${kaufland}`, async () => {
       const hermes = laufendesHermes();
       Object.assign(config.billing, {
         stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
@@ -119,7 +119,7 @@ for (const { land } of KUNDENLAENDER) {
       assert.equal(antwort.status, 200);
       const nummern = await nummernVon(tenantId);
       assert.equal(nummern.length, 1, "genau ein Nummern-Datensatz");
-      assert.equal(nummern[0].country, KAUFLAND);
+      assert.equal(nummern[0].country, kaufland);
     });
   }
 }

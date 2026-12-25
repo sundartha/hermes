@@ -9,10 +9,9 @@ const HTTP_FEHLER = 500;
 const FREMDER_ANRUF = "call_h7c2b5b_fremd";
 const SIGNUP_TENANT_ID = "signup_h7c2b5b";
 const SIGNUP_ANRUF = "call_h7c2b5b_signup";
-const SPIEGEL_SQL = "SELECT id FROM call WHERE id = $1";
+const ANRUF_SQL = "SELECT id FROM call WHERE id = $1";
 
 const neuerAnruf = () => ({ direction: "outbound", from: "+4930555000300", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
-const idsImSpiegel = (store) => store.load().calls.map((call) => call.id);
 
 test("H7c2b5b-1: nach init liest eine Instanz den Anruf einer anderen Instanz aus der Datenbank", async () => {
   const { store: a, runner } = await makePgTestStore();
@@ -23,19 +22,17 @@ test("H7c2b5b-1: nach init liest eine Instanz den Anruf einer anderen Instanz au
   assert.equal((await b.leseCall(fremd.id)).id, fremd.id);
 });
 
-test("H7c2b5b-2: ensureTenant legt keinen Anruf des Mandanten in den Spiegel, die Zeile ueberlebt den Flush", async () => {
+test("H7c2b5b-2: ensureTenant uebernimmt keinen laufenden Anruf des Kunden in die Bewachung und laesst die Zeile stehen", async () => {
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id) VALUES ($1)`, [SIGNUP_TENANT_ID]);
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at)
-     VALUES ($1, $2, 'tok', 'inbound', 'completed', now()::text, now()::text)`,
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
+     VALUES ($1, $2, 'tok', 'inbound', 'active', now()::text)`,
     [SIGNUP_ANRUF, SIGNUP_TENANT_ID],
   );
   assert.equal(await store.ensureTenant(SIGNUP_TENANT_ID), true);
-  assert.deepEqual(idsImSpiegel(store), []);
-  store.save();
-  await store.drainFlushes();
-  assert.equal((await db.query(SPIEGEL_SQL, [SIGNUP_ANRUF])).rows.length, 1);
+  assert.equal(store.anrufHierBewacht(SIGNUP_ANRUF), false);
+  assert.equal((await db.query(ANRUF_SQL, [SIGNUP_ANRUF])).rows.length, 1);
 });
 
 test("H7c2b5b-3: hängt die Datenbank, antwortet GET /api/calls/:id für einen Anruf von Instanz A mit 500, nie mit 404 oder Anrufkörper", async (t) => {

@@ -20,13 +20,11 @@ const STARTER_PREIS = "price_starter_tausch_wege";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 async function mandantMitDeutscherNummer() {
-  store.load().tenants.push({ id: TENANT, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(laufendesHermes().db, TENANT, { status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
   await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
   const nummer = { id: "num_tausch_wege", tenantId: TENANT, e164: ALTE_NUMMER, provider: "telnyx", status: "active", providerNumberId: "pnum_alt_wege", country: "DE" };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));

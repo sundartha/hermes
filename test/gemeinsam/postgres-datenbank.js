@@ -1,5 +1,6 @@
 import pg from "pg";
 
+import { monotonMs } from "../../src/utils/zeitquelle.ts";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE, resteEinmalLoeschen } from "./echtes-postgres.js";
 import { datenbankLoeschenWennFrei, nameMitProzess, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
 
@@ -325,6 +326,20 @@ async function verbinden(adresse, types) {
   return verbindung;
 }
 
+const UHR_ABWEICHUNG_MS = 50;
+
+function uhrFuerHermes(jetzt) {
+  const gestellt = new WeakSet();
+  return async function hermesVerbindungUhrStellen(verbindung, senden) {
+    const verstellt = Math.abs(jetzt() - (performance.timeOrigin + monotonMs())) > UHR_ABWEICHUNG_MS;
+    if (!verstellt && !gestellt.has(verbindung)) return;
+    const zeit = verstellt ? new Date(jetzt()).toISOString() : "";
+    if (verstellt) gestellt.add(verbindung);
+    else gestellt.delete(verbindung);
+    await senden(`SET hermes.uhr = '${zeit}'; SET hermes.uhr_beginn = '${zeit}'`);
+  };
+}
+
 const alsKopieVon = (quelle) => `TEMPLATE "${quelle}" STRATEGY FILE_COPY`;
 
 const abbildVon = (name) => new Blob([`${KENNUNG}${name}`]);
@@ -405,5 +420,5 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
   const oeffnen = async (abbild) => kopieVon(await nameAus(abbild));
 
   await resteEinmalLoeschen(adresse);
-  return { vorlage, vorlageFuerDiesenProzess, oeffnen };
+  return { vorlage, vorlageFuerDiesenProzess, oeffnen, hermesVerbindungUhrStellen: uhrFuerHermes(jetzt) };
 }

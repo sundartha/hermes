@@ -29,6 +29,7 @@ const laufendesHermes = await starteHermesMitPglite({
 });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeMandantAn } = await import("../pg-helpers.js");
 Object.assign(config.billing, {
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeSecretKey: STRIPE_KENNZAHLEN_SCHLUESSEL,
@@ -84,12 +85,10 @@ async function takt() {
 async function kundeMitKonto(kennung, tageVorher) {
   const { db } = laufendesHermes();
   const tenantId = `t_${kennung}`;
-  store.load().tenants.push({ id: tenantId, status: "suspended", firstName: kennung, ownerName: kennung });
-  store.save();
-  await store.drainFlushes();
-  await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
-  store.save();
-  await store.drainFlushes();
+  await db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, { status: "suspended", firstName: kennung, ownerName: kennung, stripeCustomerId: stripeKunde(tenantId) });
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
   await db.query("INSERT INTO account (sub, email, tenant_id, created_at) VALUES ($1, $2, $3, $4)", [
     `sub_${kennung}`,
     `${kennung}@kennzahlen.invalid`,

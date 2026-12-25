@@ -16,9 +16,11 @@ const NUMMER_FEHLGESCHLAGEN = "failed";
 const TENANT = "t_nur_us";
 const NUMMER_ID = "num_nur_us";
 const AUFTRAGSART = "provision_number";
-const ANGEFRAGTE_LAENDER = ["DE", "FR", "CA", "XX", undefined];
+const ANGEFRAGTE_LAENDER = ["DE", "FR", "XX", "", undefined];
+const KANADA = "CA";
+const KANADISCHE_NUMMER = "+14165550123";
 
-function attrappe() {
+function attrappe(angebot = "+12025550100") {
   const suchen = [];
   const bestellungen = [];
   return {
@@ -26,7 +28,7 @@ function attrappe() {
     bestellungen,
     async searchNumbers({ countryCode }) {
       suchen.push(countryCode);
-      return [{ e164: "+12025550100" }];
+      return [{ e164: angebot }];
     },
     async bestellungenZurReferenz() {
       return [];
@@ -83,6 +85,28 @@ for (const land of ANGEFRAGTE_LAENDER) {
     }
   });
 }
+
+test("Hintergrundkauf fuer Nummer mit Land CA bei Plattformland DE: sucht in CA und kauft die kanadische Nummer", async () => {
+  const vorher = config.provisioning.provisioningCountry;
+  config.provisioning.provisioningCountry = PLATTFORMLAND;
+  try {
+    const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: KANADA }] });
+    store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
+    const queue = createQueue();
+    queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+    const anbieter = attrappe(KANADISCHE_NUMMER);
+
+    await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
+
+    assert.deepEqual(anbieter.suchen, [KANADA], "genau eine Suche, in Kanada");
+    assert.deepEqual(anbieter.bestellungen, [KANADISCHE_NUMMER]);
+    await store.schreibvorgaengeAbwarten();
+    const [nummer] = await nummernIn(db);
+    assert.equal(nummer.status, NUMMER.AKTIV);
+  } finally {
+    config.provisioning.provisioningCountry = vorher;
+  }
+});
 
 const NICHT_KAUFBAR = { land: "DE", nummer: "+4915799990001" };
 const SPERR_TENANT = "t_sperre";
