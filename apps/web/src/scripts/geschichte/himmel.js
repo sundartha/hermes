@@ -1,12 +1,15 @@
-import { glatt, strecke } from "./rechnen.js";
+import { glatt, imRahmen, strecke } from "./rechnen.js";
 
 const SONNE_UNTER_DER_UHR = 6.7;
 
-export function neuerHimmel({ lage: { sonne, mond }, mass, uhr, rahmen }) {
+export function neuerHimmel({ mass, uhr, rahmen }) {
+  let sonne = null;
+  let mond = null;
   let obersteSonne = 0;
-  const quer = ([anteil, versatz]) => anteil * mass.breite + versatz;
+  const quer = (punkt) => imRahmen(punkt, mass.breite);
   return {
-    messe() {
+    messe(lage) {
+      ({ sonne, mond } = lage);
       obersteSonne = (uhr.offsetTop + uhr.offsetHeight - rahmen.offsetTop) / mass.em + SONNE_UNTER_DER_UHR;
     },
     sonneBei(lauf) {

@@ -1,5 +1,5 @@
 import daten from "../../lib/geschichte/ablauf.json";
-import { klemme, glatt, spur, strecke } from "./rechnen.js";
+import { klemme, glatt, imRahmen, spur, strecke } from "./rechnen.js";
 
 const TELEFON_BREITE = 14.5;
 const TELEFON_HOEHE = 30;
@@ -23,13 +23,15 @@ function festePunkt(sitz, welt, stand) {
 }
 
 function bahnDer(welt) {
-  const { lage } = welt;
+  const { lage, kamera } = welt;
+  const { vor, nach } = lage.flug;
+  const imBild = (punkte) => punkte.map(([stand, quer, ...rest]) => [stand, imRahmen(quer, kamera.mass.breite), ...rest]);
   const sitze = lage.bote.flatMap((sitz, nummer) => [
     [sitz.von, ...festePunkt(sitz, welt, sitz.von)],
     [sitz.bis, ...festePunkt(sitz, welt, sitz.bis)],
-    ...lage.flug.nach[nummer],
+    ...imBild(nach[nummer]),
   ]);
-  return [...lage.flug.vor, ...sitze];
+  return [...imBild(vor), ...sitze];
 }
 
 function frachtBei(stand) {
@@ -37,15 +39,16 @@ function frachtBei(stand) {
   return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
 }
 
-export function neuerBote(element, { lage, orte, kamera }) {
+export function neuerBote(element, { orte, kamera }) {
   const ortX = Object.fromEntries(orte.map((ort) => [ort.dataset.teil, Number(ort.dataset.x)]));
-  const welt = { lage, ortX, kamera };
+  const welt = { lage: null, ortX, kamera };
   let bahn = [];
-  const messe = () => {
+  const messe = (lage) => {
+    welt.lage = lage;
     bahn = bahnDer(welt);
   };
   const lageBei = (stand) => {
-    const sitz = lage.bote.find(({ von, bis }) => stand >= von && stand <= bis);
+    const sitz = welt.lage.bote.find(({ von, bis }) => stand >= von && stand <= bis);
     return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => spur(bahn, stand, spalte));
   };
   const setze = ([links, oben, dreh, groesse]) => {
@@ -60,7 +63,7 @@ export function neuerBote(element, { lage, orte, kamera }) {
     element.classList.toggle("leer", stand > daten.bote.leerAb);
   };
   const luftBei = (stand) => {
-    const fenster = [...daten.bote.ruhe, ...lage.bote.map(({ von, bis }) => [von, bis])];
+    const fenster = [...daten.bote.ruhe, ...welt.lage.bote.map(({ von, bis }) => [von, bis])];
     const abstand = Math.min(1, ...fenster.map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
     return klemme(abstand / daten.bote.teiler);
   };

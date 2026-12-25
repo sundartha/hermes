@@ -1,12 +1,9 @@
 ---
-// Das Hermes-Fenster im Assistenten, nachgezeichnet in drei Ständen: wählt, im Gespräch, erledigt.
+// Das Hermes-Fenster im Assistenten, nachgezeichnet in drei Ständen: wählt, im Gespräch, erledigt. Wo es steht, setzt ablauf.js.
 import Text from "./Text.astro";
-
-const { lage } = Astro.props;
-const { x, y, breite } = lage;
 ---
 
-<div class="ff" data-teil="hermes-fenster" style={`left:${x}em;top:${y}em;width:${breite}em`}>
+<div class="ff" data-teil="hermes-fenster">
   <p class="ff-kopf"><img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" /><b>Hermes</b></p>
   <p class="ff-ziel"><Text schluessel="tag.auftrag" /></p>
   <p class="ff-stand ff-waehlt"><Text schluessel="tag.waehlt" /></p>
