@@ -77,6 +77,13 @@ function applyContent(node, value) {
   if (!showsChildren(node, children)) node.replaceChildren(...children);
 }
 
+export function fuelleText(node, key, werte) {
+  const fuelle = (text) => text.replace(/\{(\w+)\}/g, (platzhalter, name) => werte[name] ?? platzhalter);
+  const value = t(key);
+  const parts = Array.isArray(value) ? value : [value];
+  applyContent(node, parts.map((part) => (typeof part === "string" ? fuelle(part) : { ...part, text: fuelle(part.text) })));
+}
+
 function applyAttributes(node, lang) {
   for (const pair of (node.dataset.i18nAttr || "").split(";")) {
     const [attr, key] = pair.split(":").map((part) => (part || "").trim());

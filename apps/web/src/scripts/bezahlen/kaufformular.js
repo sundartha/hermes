@@ -44,6 +44,7 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
   knopf.disabled = false;
   raeumeMeldungenAb();
+  element("neukunde").hidden = Boolean(kontoEmail);
   element("angaben").hidden = Boolean(kontoEmail);
   setzeZustimmung(zustimmungText);
   element("email").oninput = () => {

@@ -1,5 +1,5 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
-import { t } from "../../lib/i18n.js";
+import { fuelleText, t } from "../../lib/i18n.js";
 import { PLAN_CATALOG } from "../../lib/plans.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
@@ -23,6 +23,19 @@ function betraege({ lineItems, total }) {
 
 function trageEin(werte) {
   for (const [id, betrag] of Object.entries(werte)) document.getElementById(id).textContent = betrag;
+}
+
+function trageKurzsatzEin(plan, kontoEmail, { betragMonat, betragSetup, betragHeute }) {
+  const schluessel = kontoEmail ? "buchen.kurzAngemeldet" : "buchen.kurz";
+  fuelleText(document.getElementById("kurz"), schluessel, { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute });
+}
+
+function trageTarifEin(plan) {
+  document.getElementById("tarifName").textContent = plan.name;
+  const kleinste = Math.min(...PLAN_CATALOG.map((eintrag) => eintrag.includedMinutes));
+  document.querySelectorAll("#mengeBalken i").forEach((balken, index) => balken.classList.toggle("aus", index >= plan.includedMinutes / kleinste));
+  document.getElementById("menge").textContent = t(plan.featured ? "tarif.proMenge" : "tarif.starterMenge");
+  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = `/auth/login?tarif=${plan.slug}`;
 }
 
 const gezeigteBetraege = () => ["betragMonat", "betragSetup", "betragHeute"].map((id) => document.getElementById(id).textContent).join();
@@ -67,7 +80,7 @@ async function bezahle(kauf, angaben) {
   if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
   const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
   if (kauf.verworfen()) return false;
-  if (ablehnung) return nachAblehnung(ablehnung, { kauf, tarif: kauf.tarif, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
+  if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
   return bestaetige(kauf, angaben, gezeigt);
 }
 
@@ -101,6 +114,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
       return false;
     }
     trageEin(werte);
+    trageKurzsatzEin(plan, email, werte);
     return true;
   };
   checkout.on("change", zeige);
@@ -113,14 +127,13 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     verworfen: () => verworfen,
     ansicht,
     kasse,
-    tarif: plan.slug,
     fassung: () => fassung,
     merkeFassung: (neue) => {
       fassung = neue;
     },
   };
   bereiteFormularVor({ kontoEmail: email, zustimmungText: zustimmung.text, bezahle: (angaben) => bezahle(kauf, angaben) });
-  document.getElementById("tarifName").textContent = plan.name;
+  trageTarifEin(plan);
   ansicht.zeige("bestellung");
   zahlungsfeld = checkout.createPaymentElement({ wallets: { link: "never" } });
   zahlungsfeld.on("loaderror", ({ error }) => {
