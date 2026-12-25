@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { EventEmitter, once } from "node:events";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,8 +10,9 @@ import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
-import { laufendeAusgaben, warteAuf } from "./gemeinsam/instanz-ausgabe.js";
+import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
+import { ausgabeSammeln, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
 const AUSGABE_LETZTE_ZEILEN = 30;
@@ -239,9 +240,7 @@ export async function neueHermesDatenbank() {
 
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
-const KIND_FRIST_MS = 120_000;
 const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
-const STARTZEILE = /Hermes Gateway laeuft auf http:\/\/localhost:\d+/;
 
 async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = false, vorStart = [] }) {
   const helfer = await import("./helpers.js");
@@ -267,45 +266,43 @@ async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = fals
   };
 }
 
-async function naechsteMeldung(child, signal) {
-  const ende = once(child, "close", { signal }).then(([code]) => ({ art: "fehler", meldung: `Kind-Prozess beendet (code ${code})` }));
-  return Promise.race([once(child, "message", { signal }).then(([meldung]) => meldung), ende]);
-}
-
-async function kindHochfahren(child, bestand, vorStart = []) {
-  const abbruch = new AbortController();
-  const signal = AbortSignal.any([abbruch.signal, AbortSignal.timeout(KIND_FRIST_MS)]);
+async function kindHochfahren(child, gesammelt, { bestand, vorStart = [] }) {
+  let grund = "";
+  const gemeldet = new Promise((fertig) => {
+    child.on("message", function beiMeldung(meldung) {
+      if (meldung?.art === "wartet") child.send({ bestand, vorStart });
+      if (meldung?.art === "fehler") grund = `\nGrund: ${meldung.meldung}`;
+      if (meldung?.art !== "bereit") return;
+      child.off("message", beiMeldung);
+      fertig({ port: meldung.port, startabfragen: meldung.startabfragen });
+    });
+  });
+  const bereit = Promise.all([gemeldet, portAusStartzeile(gesammelt)]).then(([start]) => start);
   try {
-    let meldung = await naechsteMeldung(child, signal);
-    if (meldung.art === "wartet") {
-      child.send({ bestand, vorStart });
-      meldung = await naechsteMeldung(child, signal);
-    }
-    if (meldung.art !== "bereit") throw new Error(meldung.meldung);
-    return { port: meldung.port, startabfragen: meldung.startabfragen };
-  } finally {
-    abbruch.abort();
+    return await startAbwarten(child, gesammelt, { name: "Hermes auf pglite", bereit });
+  } catch (fehler) {
+    throw new Error(`${fehler.message}${grund}`, { cause: fehler });
   }
 }
 
-async function startzeileAbwarten(ausgabe, ereignisse) {
-  const signal = AbortSignal.timeout(KIND_FRIST_MS);
-  while (!STARTZEILE.test(ausgabe.text)) await once(ereignisse, "aenderung", { signal });
+function kindAusgabeSammeln(child) {
+  const gesammelt = ausgabeSammeln(child);
+  child.on("message", (meldung) => {
+    if (meldung?.art === "aenderung") gesammelt.ereignisse.emit("aenderung", meldung.quelle);
+  });
+  return gesammelt;
 }
 
-function ausgabeSammeln(child) {
-  const ausgabe = { text: "" };
-  const ereignisse = new EventEmitter();
-  const anhaengen = (teil) => {
-    ausgabe.text += teil.toString();
-    ereignisse.emit("aenderung", "log");
-  };
-  child.stdout.on("data", anhaengen);
-  child.stderr.on("data", anhaengen);
-  child.on("message", (meldung) => {
-    if (meldung?.art === "aenderung") ereignisse.emit("aenderung", meldung.quelle);
-  });
-  return { ausgabe, ereignisse };
+async function kindStarten(vorbereitet) {
+  const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
+  const gesammelt = kindAusgabeSammeln(child);
+  try {
+    const start = await kindHochfahren(child, gesammelt, vorbereitet);
+    return laufendesKind({ child, ...start, vorbereitet, ...gesammelt });
+  } catch (fehler) {
+    await vorbereitet.fahrzeug.close();
+    throw fehler;
+  }
 }
 
 async function kindBeenden(child, fahrzeug) {
@@ -372,35 +369,11 @@ async function kindNeuStarten({ child, vorbereitet }) {
     await beendet;
   }
   const { optionen } = vorbereitet;
-  const naechste = { ...vorbereitet, bestand: {}, optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } };
-  const kind = spawn(process.execPath, [KIND_SKRIPT], naechste.optionen);
-  const { ausgabe, ereignisse } = ausgabeSammeln(kind);
-  laufendeAusgaben.add(ausgabe);
-  kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
-  try {
-    const start = await kindHochfahren(kind, naechste.bestand);
-    await startzeileAbwarten(ausgabe, ereignisse);
-    return laufendesKind({ child: kind, ...start, vorbereitet: naechste, ausgabe, ereignisse });
-  } catch (fehler) {
-    await kindBeenden(kind, vorbereitet.fahrzeug);
-    throw new Error(`Hermes auf pglite nicht neu gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
-  }
+  return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } });
 }
 
 export async function starteHermesAufPglite(optionen = {}) {
-  const vorbereitet = await kindVorbereiten(optionen);
-  const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
-  const { ausgabe, ereignisse } = ausgabeSammeln(child);
-  laufendeAusgaben.add(ausgabe);
-  child.once("exit", () => laufendeAusgaben.delete(ausgabe));
-  try {
-    const start = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
-    await startzeileAbwarten(ausgabe, ereignisse);
-    return laufendesKind({ child, ...start, vorbereitet, ausgabe, ereignisse });
-  } catch (fehler) {
-    await kindBeenden(child, vorbereitet.fahrzeug);
-    throw new Error(`Hermes auf pglite nicht gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
-  }
+  return kindStarten(await kindVorbereiten(optionen));
 }
 
 const NUTZUNGSEREIGNIS_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
@@ -423,9 +396,10 @@ export async function starteHermesAufPgliteMitNutzungsereignissen({ seed, ...opt
 export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   const vorbereitet = await kindVorbereiten(optionen);
   const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
-  const { ausgabe } = ausgabeSammeln(child);
+  const gesammelt = kindAusgabeSammeln(child);
+  const { ausgabe } = gesammelt;
   const geschlossen = once(child, "close");
-  const gestartet = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart).then(
+  const gestartet = await kindHochfahren(child, gesammelt, vorbereitet).then(
     () => true,
     () => false,
   );

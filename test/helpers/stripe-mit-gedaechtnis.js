@@ -1,4 +1,5 @@
 import { AUF_WUNSCH, wechselkasse, zahlungAbbrechen } from "./stripe-wechsel-zahlung.js";
+import { einrichtungFehlt, setztZahlungsmittel, zahlungsmittelVerwaltung } from "./stripe-zahlungsmittel.js";
 import { OHNE_KUENDIGUNG, jetztS, zeitplanVerwaltung } from "./stripe-zeitplaene.js";
 
 const ABOS = "/v1/subscriptions";
@@ -6,6 +7,7 @@ const RECHNUNGEN = "/v1/invoices";
 const VORSCHAU = "/v1/invoices/create_preview";
 const ZAHLUNGEN = "/v1/payment_intents";
 const ZEITPLAENE = "/v1/subscription_schedules";
+const EINRICHTUNGEN = "/v1/setup_intents";
 const HOECHSTTIEFE_EXPAND = 4;
 const HTTP_FALSCHE_ANFRAGE = 400;
 const HTTP_NICHT_DA = 404;
@@ -20,6 +22,7 @@ export const STRIPE_AUFRUF = Object.freeze({
 export const STRIPE_ZAHLUNGSAUFRUF = Object.freeze({
   RECHNUNG: "einzelne Rechnung",
   ZAHLUNG: "einzelne Zahlung",
+  EINRICHTUNG: "Einrichtung eines Zahlungsmittels",
 });
 
 export const STRIPE_AUFTRAG = Object.freeze({
@@ -30,6 +33,8 @@ export const STRIPE_AUFTRAG = Object.freeze({
   ZEITPLAN_AENDERN: "Phasen des Zeitplans setzen",
   ZEITPLAN_LOESEN: "Zeitplan vom Abo lösen",
   RECHNUNG_STORNIEREN: "Rechnung stornieren",
+  EINRICHTUNG_ANLEGEN: "Einrichtung eines Zahlungsmittels beginnen",
+  ZAHLUNGSMITTEL_HINTERLEGEN: "Zahlungsmittel am Abo hinterlegen",
 });
 
 const AENDERBARE_ABOFELDER = new Set(["cancel_at_period_end", "cancel_at", "proration_behavior"]);
@@ -173,6 +178,19 @@ function merkmaleSetzen(abo, felder) {
   Object.assign(abo, { metadata: Object.fromEntries(merkmale) });
 }
 
+function aboAendern(abo, felder, { hinterlegt, verrechnungen }) {
+  const ablehnung = ablehnungDerKuendigung(abo, felder);
+  if (ablehnung) return abgelehnt(ablehnung);
+  kuendigungAendern(abo, felder, verrechnungen);
+  return mitExpand(hinterlegt, abo, felder);
+}
+
+function merkmalFesthalten(abo, felder, hinterlegt) {
+  merkmaleSetzen(abo, felder);
+  if (abo.canceled_at) Object.assign(abo, { canceled_at: jetztS() });
+  return mitExpand(hinterlegt, abo, felder);
+}
+
 const aendertTarif = (felder) => [...felder.keys()].some((name) => name.startsWith("items["));
 
 export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, zahlungen, ...bestand }) {
@@ -184,6 +202,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
   const betragZu = (zeitpunkt) => (typeof wechselBetrag === "function" ? wechselBetrag(Number(zeitpunkt)) : wechselBetrag);
   const kasse = wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen });
   const zeitplaene = zeitplanVerwaltung({ abos, hinterlegt, verrechnungen });
+  const zahlungsmittel = zahlungsmittelVerwaltung(hinterlegt);
   const desKunden = (eintraege, felder) => eintraege.filter((eintrag) => eintrag.customer === felder.get("customer"));
 
   function vorschau(felder) {
@@ -211,15 +230,13 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     if (pfad === RECHNUNGEN) return [STRIPE_AUFRUF.RECHNUNGEN, () => mitExpand(hinterlegt, liste(desKunden(rechnungen, felder)), felder)];
     const einzeln = { [ABOS]: STRIPE_AUFRUF.ABO, [RECHNUNGEN]: STRIPE_ZAHLUNGSAUFRUF.RECHNUNG, [ZAHLUNGEN]: STRIPE_ZAHLUNGSAUFRUF.ZAHLUNG };
     const trenner = pfad.lastIndexOf("/");
-    const [name, objekt] = [einzeln[pfad.slice(0, trenner)], hinterlegt.get(pfad.slice(trenner + 1))];
+    const [basis, kennung] = [pfad.slice(0, trenner), pfad.slice(trenner + 1)];
+    const [name, objekt] = [einzeln[basis], hinterlegt.get(kennung)];
+    if (basis === EINRICHTUNGEN) {
+      const gefunden = objekt?.object === "setup_intent";
+      return [STRIPE_ZAHLUNGSAUFRUF.EINRICHTUNG, () => (gefunden ? mitExpand(hinterlegt, objekt, felder) : einrichtungFehlt(kennung))];
+    }
     return name && objekt && [name, () => mitExpand(hinterlegt, objekt, felder)];
-  }
-
-  function aboAendern(abo, felder) {
-    const ablehnung = ablehnungDerKuendigung(abo, felder);
-    if (ablehnung) return abgelehnt(ablehnung);
-    kuendigungAendern(abo, felder, verrechnungen);
-    return mitExpand(hinterlegt, abo, felder);
   }
 
   function tarifWechseln(abo, felder) {
@@ -228,21 +245,17 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     return ablehnung ? abgelehnt(ablehnung) : mitExpand(hinterlegt, abo, felder);
   }
 
-  function merkmalFesthalten(abo, felder) {
-    merkmaleSetzen(abo, felder);
-    if (abo.canceled_at) Object.assign(abo, { canceled_at: jetztS() });
-    return mitExpand(hinterlegt, abo, felder);
-  }
-
   function aboSchreiben(abo, felder) {
+    if (setztZahlungsmittel(felder)) return [STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN, () => zahlungsmittel.amAboHinterlegen(abo, felder) ?? mitExpand(hinterlegt, abo, felder)];
     if (aendertTarif(felder)) return [STRIPE_AUFTRAG.TARIF_WECHSELN, () => tarifWechseln(abo, felder)];
-    if (nurMerkmale(felder)) return [STRIPE_AUFTRAG.ABO_MERKMAL, () => merkmalFesthalten(abo, felder)];
-    return [STRIPE_AUFTRAG.ABO_AENDERN, () => aboAendern(abo, felder)];
+    if (nurMerkmale(felder)) return [STRIPE_AUFTRAG.ABO_MERKMAL, () => merkmalFesthalten(abo, felder, hinterlegt)];
+    return [STRIPE_AUFTRAG.ABO_AENDERN, () => aboAendern(abo, felder, { hinterlegt, verrechnungen })];
   }
 
   function schreiben(pfad, felder) {
     if (pfad === VORSCHAU) return [STRIPE_AUFRUF.VORSCHAU, () => vorschau(felder)];
     if (pfad === ZEITPLAENE) return [STRIPE_AUFTRAG.ZEITPLAN_ANLEGEN, () => zeitplaene.anlegen(felder)];
+    if (pfad === EINRICHTUNGEN) return [STRIPE_AUFTRAG.EINRICHTUNG_ANLEGEN, () => zahlungsmittel.anlegen(felder)];
     const mit = (basis, ende = "") => [...hinterlegt.values()].find(({ id }) => pfad === `${basis}/${id}${ende}`);
     const [abo, zeitplan, rechnung] = [mit(ABOS), mit(ZEITPLAENE, "/release"), mit(RECHNUNGEN, "/void")];
     if (abo) return aboSchreiben(abo, felder);
@@ -272,6 +285,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     wechselrechnungen: kasse.wechselrechnungen,
     angelegteZeitplaene: zeitplaene.angelegte,
     naechstePeriode: () => abos.forEach(zeitplaene.naechstePeriode),
+    zahlungsmittelEingeben: zahlungsmittel.eingeben,
     zahlungAbschliessen: kasse.zahlungAbschliessen,
     objekt: (kennung) => hinterlegt.get(kennung),
     schreibzugriffe: () => aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU),

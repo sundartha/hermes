@@ -15,7 +15,6 @@
   "test/fixtures/mock-conversation-driver.js": 1,
   "test/gemeinsam/anruf-unterbrechungen-script.test.js": 1,
   "test/gemeinsam/graceful-shutdown.test.js": 1,
-  "test/helpers.js": 3,
   "test/anrufe/ie2-geld-wache.test.js": 3,
   "test/anrufe/iel-b10-geheimnisse.test.js": 1,
   "test/anrufe/iel-b8-weiche.test.js": 1,
