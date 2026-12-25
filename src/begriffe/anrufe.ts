@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MS_PER_MINUTE } from "../utils/timer.ts";
 export const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
 export const MINUTEN_WACHE_TAKT_MS = 15_000;
@@ -24,6 +25,13 @@ export const ANRUFSTART_WARTEFRIST_MAX_MS = 120_000;
 export const ANRUF_STEUERN_FRIST_MS = 8_000;
 
 export const NICHT_ERREICHT_FRIST_MS = 75_000;
+
+export const VORSPANN_TTS_FRIST_MS = 5000;
+
+const BEGINN_PUFFER_MS = MS_PER_MINUTE;
+
+export const ANRUF_BEGINN_FRIST_MS =
+  ANRUFSTART_WARTEFRIST_MAX_MS + VORSPANN_TTS_FRIST_MS + ANRUF_STEUERN_FRIST_MS + NICHT_ERREICHT_FRIST_MS + BEGINN_PUFFER_MS;
 
 export const PROBE_VORAB_METHODE = "probe/voraussetzungen";
 
