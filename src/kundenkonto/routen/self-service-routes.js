@@ -9,6 +9,7 @@ import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor } from "../../i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "../../i18n/locales.ts";
 import {
+  ABGLEICH_ERGEBNIS,
   neueCheckoutSitzung,
   requirePublicUrl,
   proWechselFuer,
@@ -47,7 +48,7 @@ import {
   upcomingCalendar,
 } from "../../store.js";
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
-import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "../portal-paths.js";
+import { CHECKOUT_RETURN, PORTAL_RETURN } from "../portal-paths.js";
 import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
@@ -502,7 +503,29 @@ async function meldeBereit(dienste, req, res) {
   return gibKundenFrei(dienste, req, { res, kasse, festhalten });
 }
 
-async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
+const ZIEL_JE_ERGEBNIS = Object.freeze({
+  [KUNDENZUSTAND.AKTIV]: CHECKOUT_RETURN.SUB_OK,
+  [KUNDENZUSTAND.ZAHLUNG_OFFEN]: CHECKOUT_RETURN.SUB_PENDING,
+  [ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE]: CHECKOUT_RETURN.SUB_PENDING,
+  [KUNDENZUSTAND.BEENDET]: CHECKOUT_RETURN.SUB_FAILED,
+});
+
+async function zielNachAbgleich({ ergebnis, stripeFehler }, kaufAbgeschlossen) {
+  if (stripeFehler) return CHECKOUT_RETURN.SUB_PENDING;
+  const ziel = ZIEL_JE_ERGEBNIS[ergebnis];
+  if (ziel) return ziel;
+  return (await kaufAbgeschlossen()) ? CHECKOUT_RETURN.SUB_PENDING : CHECKOUT_RETURN.SUB_FAILED;
+}
+
+async function eigenerKaufAbgeschlossen({ bereiche, billing }, tenant, sessionId) {
+  const { customerId } = await bereiche.konto.tenantStripe(tenant);
+  if (!customerId) return false;
+  const kasse = await leseKaufSitzung(billing, sessionId);
+  return kasse?.status === "complete" && kasse.customerId === customerId;
+}
+
+async function beendeRueckkehr(dienste, req, res) {
+  const { audit, abgleichDienste } = dienste;
   const tenant = req.tenant.tenantId;
   const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
   if (abfrage === undefined) return;
@@ -515,14 +538,10 @@ async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
     `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
       (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
   );
-  if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
-  res.redirect(subscriptionReturnPath({ ok: true }));
+  res.redirect(await zielNachAbgleich(abgleich, () => eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id)));
 }
 
-const ZIEL_JE_BEZAHLTEM_ZUSTAND = Object.freeze({
-  [KUNDENZUSTAND.AKTIV]: CHECKOUT_RETURN.SUB_OK,
-  [KUNDENZUSTAND.ZAHLUNG_OFFEN]: CHECKOUT_RETURN.SUB_PENDING,
-});
+const ZUSTAENDE_MIT_SITZUNG = Object.freeze([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
 
 async function kaufEinloesen(dienste, req, { customerId, angemeldet }) {
   const { mandantFuerStripeKunde, abgleichDienste, accounts, config, audit } = dienste;
@@ -530,11 +549,11 @@ async function kaufEinloesen(dienste, req, { customerId, angemeldet }) {
   if (!mandant) return { ziel: CHECKOUT_RETURN.SUB_FAILED };
   if (mandant.vergeben) return { ziel: CHECKOUT_RETURN.SUB_ACCOUNT_EXISTS };
   const tenant = mandant.id;
-  const { ergebnis } = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
+  const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
+  const { ergebnis } = abgleich;
   audit("self_service_subscribe", req, `tenant=${tenant} kauf=ohne_anmeldung outcome=${ergebnis ?? "stripe_error"}`);
-  if (ergebnis === KUNDENZUSTAND.BEENDET) return { ziel: CHECKOUT_RETURN.SUB_FAILED };
-  const ziel = ZIEL_JE_BEZAHLTEM_ZUSTAND[ergebnis];
-  if (!ziel) return { ziel: CHECKOUT_RETURN.SUB_PENDING };
+  const ziel = await zielNachAbgleich(abgleich, () => true);
+  if (!ZUSTAENDE_MIT_SITZUNG.includes(ergebnis)) return { ziel };
   if (angemeldet?.acct.tenantId === tenant) return { ziel };
   const sitzung = await accounts.sitzungAusKauf({ tenantId: tenant, ttlSeconds: config.auth.sessionTtlSeconds });
   return sitzung ? { ziel, sitzung } : { ziel: LOGIN_ROUTE };
@@ -659,8 +678,8 @@ export function makeSelfServiceRoutes({
     },
     webAuthPendingMw,
     asyncBilling(
-      (req, res) => beendeRueckkehr({ audit, abgleichDienste }, req, res),
-      (res) => res.redirect(CHECKOUT_RETURN.CARD_ERROR),
+      (req, res) => beendeRueckkehr({ bereiche, billing, audit, abgleichDienste }, req, res),
+      (res) => res.redirect(CHECKOUT_RETURN.SUB_PENDING),
     ),
   );
 
