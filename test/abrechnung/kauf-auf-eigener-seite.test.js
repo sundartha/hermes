@@ -68,6 +68,8 @@ for (const [plan, tarifpreis] of Object.entries(PREIS)) {
         assert.equal(felder.get("line_items[2][price]"), null, "genau zwei Positionen");
         assert.equal(felder.get("automatic_tax[enabled]"), "true", "Stripe berechnet die Steuer");
         assert.equal(felder.get("billing_address_collection"), "auto", "Stripe fragt nur die Adressfelder ab, die die Steuer braucht");
+        assert.equal(felder.get("name_collection[individual][enabled]"), "true", "Stripe nimmt den Namen an, den der Käufer auf unserer Seite angibt");
+        assert.equal(felder.get("name_collection[individual][optional]"), "true", "ein angemeldeter Kunde ohne Namensfeld kann trotzdem bezahlen");
         assert.equal(felder.get("return_url"), rueckkehrNach(plan), "nach einer Bankfreigabe kommt der Kunde über den bestehenden Abgleich zurück");
         const zugestimmt = [...felder.keys()].filter((feld) => feld.startsWith("metadata[zustimmung"));
         assert.deepEqual(zugestimmt, [], "beim Öffnen hat der Kunde noch nicht zugestimmt");
@@ -77,6 +79,16 @@ for (const [plan, tarifpreis] of Object.entries(PREIS)) {
     });
   }
 }
+
+test("die Bezahlseite von Stripe fragt weiter selbst nach der ganzen Rechnungsadresse und bekommt kein zusätzliches Namensfeld", async () => {
+  await mitHermes("ohne_abo", async (hermes, stripe) => {
+    const antwort = await sende(hermes, ALTE_BEZAHLSEITE, { body: { plan: "starter", sprache: "de" } });
+    assert.equal(antwort.status, 200, antwort.roh);
+    const felder = einzigeAngelegte(stripe);
+    assert.equal(felder.get("billing_address_collection"), "required");
+    assert.deepEqual([...felder.keys()].filter((feld) => feld.startsWith("name_collection")), []);
+  });
+});
 
 test("das Öffnen bindet die Sitzung an diesen Browser: Cookie __Host-kauf, 24 Stunden, für Skripte und fremde Seiten nicht nutzbar", async () => {
   await mitHermes("ohne_abo", async (hermes) => {

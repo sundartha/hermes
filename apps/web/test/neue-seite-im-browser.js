@@ -15,6 +15,7 @@ const HTTP_NOT_FOUND = 404;
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
@@ -245,8 +246,13 @@ function inputTools(send, sessionId) {
     await send("Input.synthesizeScrollGesture", { ...GESTURE_START, yDistance: distance, gestureSourceType }, sessionId);
   }
 
+  async function type(text) {
+    await send("Input.insertText", { text }, sessionId);
+  }
+
   return {
     readAloud,
+    type,
     swipe: (distance) => dragPage(distance, "touch"),
     turnWheel: (distance) => dragPage(distance, "mouse"),
   };

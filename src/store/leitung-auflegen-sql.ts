@@ -8,14 +8,12 @@ interface Laeufer {
 
 export interface Vermerk {
   leitung: string;
-  weg: string;
   provider: string | null;
   callId: string;
-  tenantId: string;
   versuche: number;
 }
 
-const SPALTEN = "leitung, weg, provider, call_id, tenant_id, versuche";
+const SPALTEN = "leitung, provider, call_id, versuche";
 const inMs = (parameter: string) => `now() + ${parameter}::double precision * interval '1 millisecond'`;
 
 const VERMERKEN_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
@@ -29,21 +27,19 @@ const FAELLIG_SQL = `WITH faellig AS (
   ORDER BY faellig_um LIMIT $1 FOR UPDATE SKIP LOCKED)
 UPDATE leitung_auflegen a SET lease_bis = ${inMs("$2")}, versuche = a.versuche + 1
 FROM faellig WHERE a.leitung = faellig.leitung
-RETURNING a.leitung, a.weg, a.provider, a.call_id, a.tenant_id, a.versuche`;
+RETURNING a.leitung, a.provider, a.call_id, a.versuche`;
 const VERSCHIEBEN_SQL = `UPDATE leitung_auflegen SET faellig_um = ${inMs("$2")}, lease_bis = NULL WHERE leitung = $1`;
 const ERLEDIGEN_SQL = `DELETE FROM leitung_auflegen WHERE leitung = $1`;
 
 const vermerkVon = (zeile: Record<string, unknown>): Vermerk => ({
   leitung: String(zeile["leitung"]),
-  weg: String(zeile["weg"]),
   provider: typeof zeile["provider"] === "string" ? zeile["provider"] : null,
   callId: String(zeile["call_id"]),
-  tenantId: String(zeile["tenant_id"]),
   versuche: Number(zeile["versuche"]),
 });
 
 export interface LeitungAuflegenSpeicher {
-  vermerkeAuflegen: (vermerk: Omit<Vermerk, "versuche" | "provider"> & { provider: string | null | undefined; leaseMs: number }) => Promise<Vermerk | null>;
+  vermerkeAuflegen: (vermerk: { leitung: string; weg: string; provider: string | null | undefined; callId: string; tenantId: string; leaseMs: number }) => Promise<Vermerk | null>;
   faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
   verschiebeAuflegen: (anfrage: { leitung: string; wartenMs: number }) => Promise<void>;
   auflegenErledigt: (leitung: string) => Promise<void>;
