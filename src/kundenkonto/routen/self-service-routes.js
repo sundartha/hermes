@@ -23,7 +23,7 @@ import {
   hasCardOnFile,
   laeuftEinAbo,
 } from "../../billing/eingang.ts";
-import { cookieAttrs, readSignedCookie, signValue } from "../web-auth.js";
+import { cookieAttrs, LOGIN_ROUTE, readSignedCookie, resolveWebSession, setzeSitzungsCookie, signValue } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
@@ -405,6 +405,49 @@ async function beendeRueckkehr({ audit, abgleichDienste }, req, res) {
   res.redirect(subscriptionReturnPath({ ok: true }));
 }
 
+const ZIEL_JE_BEZAHLTEM_ZUSTAND = Object.freeze({
+  [KUNDENZUSTAND.AKTIV]: CHECKOUT_RETURN.SUB_OK,
+  [KUNDENZUSTAND.ZAHLUNG_OFFEN]: CHECKOUT_RETURN.SUB_PENDING,
+});
+
+async function kaufEinloesen(dienste, req, { customerId, angemeldet }) {
+  const { mandantFuerStripeKunde, abgleichDienste, accounts, config, audit } = dienste;
+  const mandant = await mandantFuerStripeKunde(customerId);
+  if (!mandant) return { ziel: CHECKOUT_RETURN.SUB_FAILED };
+  if (mandant.vergeben) return { ziel: CHECKOUT_RETURN.SUB_ACCOUNT_EXISTS };
+  const tenant = mandant.id;
+  const { ergebnis } = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
+  audit("self_service_subscribe", req, `tenant=${tenant} kauf=ohne_anmeldung outcome=${ergebnis ?? "stripe_error"}`);
+  if (ergebnis === KUNDENZUSTAND.BEENDET) return { ziel: CHECKOUT_RETURN.SUB_FAILED };
+  const ziel = ZIEL_JE_BEZAHLTEM_ZUSTAND[ergebnis];
+  if (!ziel) return { ziel: CHECKOUT_RETURN.SUB_PENDING };
+  if (angemeldet?.acct.tenantId === tenant) return { ziel };
+  const sitzung = await accounts.sitzungAusKauf({ tenantId: tenant, ttlSeconds: config.auth.sessionTtlSeconds });
+  return sitzung ? { ziel, sitzung } : { ziel: LOGIN_ROUTE };
+}
+
+async function kaufRueckkehr(dienste, { req, res, next }) {
+  const { billing, config, sessions, accounts } = dienste;
+  const secret = config.auth.sessionSecret;
+  const sessionId = readSignedCookie(req, KAUF_COOKIE, secret);
+  if (!sessionId || RUECKKEHR_ABFRAGE.safeParse(req.query).data?.session_id !== sessionId) return next();
+  try {
+    const angemeldet = await resolveWebSession({ secret, sessions, accounts }, req);
+    const kasse = await leseKaufSitzung(billing, sessionId).catch((fehler) => {
+      if (angemeldet) return null;
+      throw fehler;
+    });
+    if (kasse?.metadata.kauf_ohne_konto !== "1") return next();
+    if (kasse.status !== "complete" || !kasse.customerId) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
+    const { ziel, sitzung } = await kaufEinloesen(dienste, req, { customerId: kasse.customerId, angemeldet });
+    if (sitzung) setzeSitzungsCookie(res, { id: sitzung.id, secret, ttlSeconds: config.auth.sessionTtlSeconds });
+    res.redirect(ziel);
+  } catch (fehler) {
+    console.error("[self-service] Rueckkehr nach Kauf ohne Anmeldung:", fehler.message);
+    res.redirect(CHECKOUT_RETURN.SUB_PENDING);
+  }
+}
+
 export function makeSelfServiceRoutes({
   store,
   webAuthMw,
@@ -420,6 +463,7 @@ export function makeSelfServiceRoutes({
   numberProvisioner = null,
   nummernFreigabe,
   sipRegistrar,
+  mandantFuerStripeKunde,
 }) {
   const router = Router();
   const bereiche = speicherBereiche(store);
@@ -476,6 +520,9 @@ export function makeSelfServiceRoutes({
 
   router.get(
     "/api/self-service/billing/return",
+    (req, res, next) => {
+      kaufRueckkehr({ billing, config, sessions, accounts, audit, abgleichDienste, mandantFuerStripeKunde }, { req, res, next }).catch(next);
+    },
     webAuthPendingMw,
     asyncBilling(
       (req, res) => beendeRueckkehr({ audit, abgleichDienste }, req, res),
