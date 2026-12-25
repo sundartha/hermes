@@ -2,6 +2,76 @@
 [data-fassung="handy"] .fahrt {
   --bw: 1vw;
   --voll: 100lvh;
+  --bl: 5rem;
+  --bu: 5rem;
+  height: calc(var(--bl) + var(--bu) + var(--voll) * (1 + var(--lang)));
+}
+
+/* Die Bühne ist nicht sticky: Safari auf dem iPhone legt sonst oben und unten einfarbige Streifen hinter Uhrzeit und Adressleiste.
+   Eine Animation am Scrollstand schiebt sie genau so weit nach unten, wie die Seite nach oben läuft. ablauf.js liefert --pa (ab welchem
+   Scrollstand) und --pl (wie lange). Oben und unten hat sie einen Rand (--bl, --bu), in dem das Bild weitergeht; Rahmen, Welt und Uhr
+   bleiben so hoch wie das Fenster (100lvh). */
+[data-fassung="handy"] .fa-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--bl) + var(--voll) + var(--bu));
+  overflow-anchor: none;
+  will-change: transform;
+  animation-name: fa-fest;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(root);
+  animation-range: var(--pa, 0px) calc(var(--pa, 0px) + var(--pl, 0px));
+}
+
+@keyframes fa-fest {
+  to {
+    transform: translateY(var(--pl, 0px));
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  [data-fassung="handy"] .fa-stage {
+    position: sticky;
+    top: calc(var(--bl) * -1);
+    margin-bottom: calc(var(--bu) * -1);
+    animation-name: none;
+  }
+}
+
+[data-fassung="handy"] .fa-vorn,
+[data-fassung="handy"] .fa-welt {
+  inset: var(--bl) 0 var(--bu);
+}
+
+[data-fassung="handy"] .f-himmel {
+  inset: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
+}
+
+[data-fassung="handy"] .fa-weiter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2.75rem;
+  margin: 0;
+  text-align: center;
+  font: 600 0.85rem/1 var(--handy);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-fassung="handy"] .fa-weiter {
+    animation: fa-wipp 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes fa-wipp {
+  50% {
+    transform: translateY(0.35rem);
+  }
 }
 
 [data-fassung="handy"] .fa-titel {
@@ -17,10 +87,14 @@
 }
 
 [data-fassung="handy"] .fa-chat {
-  bottom: 4.6rem;
+  top: 8.4rem;
   width: min(30rem, calc(100% - 2rem));
 }
 
 [data-fassung="handy"] .fa-schluss {
   font-size: min(calc(var(--bw) * 8), 2.6rem);
+}
+
+[data-fassung="handy"] .fa-skip-halter {
+  top: calc(var(--voll) - 5.25rem);
 }
