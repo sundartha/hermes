@@ -16,6 +16,7 @@ import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js"
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 const KURZE_GESAMTFRIST_MS = 1000;
 
@@ -60,7 +61,7 @@ async function pruefeSayDannHangup(srv, texml) {
   );
 }
 
-async function incomingAntwort(srv, callSid, wartezeitMs) {
+async function incomingAntwort(srv, callSid) {
   const res = await abrufMitFrist(
     `${srv.localUrl}/voice/incoming`,
     {
@@ -68,13 +69,12 @@ async function incomingAntwort(srv, callSid, wartezeitMs) {
       headers: TELNYX_TEST_SIGNATURE_HEADERS,
       body: new URLSearchParams({ From: TELNYX_TEST_PEER_NUMBER, To: TELNYX_TEST_TENANT_NUMBER, CallSid: callSid }),
     },
-    { wartezeitMs },
   );
   assert.equal(res.status, HTTP_OK);
   return res.text();
 }
 
-test("Rueckfall nach gescheiterter Uebergabe: Synthese haengt -> Say und Hangup", async () => {
+test("Rueckfall nach gescheiterter Uebergabe: Synthese haengt -> Say und Hangup", { timeout: ZEITGRENZE_MS }, async () => {
   await mitSynthese({ ende: SYNTHESE_ENDE.HAENGT, env: EL_ALLOWLIST_ENV }, async (srv) => {
     await incomingAntwort(srv, "CAvorauflegenrueckfall");
     const [{ id: callId }] = (await srv.leseSpeicher()).calls;

@@ -11,7 +11,6 @@ import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../help
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 180_000;
-const WARTEZEIT_UEBER_DIE_FRIST_DER_UEBERSETZUNG_MS = 20_000;
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const AUFBEWAHRUNG_TAGE = 3650;
@@ -192,7 +191,7 @@ const werkzeugFuer = (sub) => async (name, args) => {
     },
     body: JSON.stringify(toolCall(name, args)),
   };
-  return readToolResult(await abrufMitFrist(`${lage.srv.localUrl}/mcp`, anfrage, { wartezeitMs: WARTEZEIT_UEBER_DIE_FRIST_DER_UEBERSETZUNG_MS }));
+  return readToolResult(await abrufMitFrist(`${lage.srv.localUrl}/mcp`, anfrage));
 };
 
 async function ergebnisIn(name, sprache, sub = MANDANT.sub) {

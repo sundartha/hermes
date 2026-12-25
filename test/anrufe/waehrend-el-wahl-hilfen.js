@@ -12,7 +12,6 @@ const ANRUFZEILE_SPERREN_SQL = "SELECT 1 FROM call WHERE id = $1 FOR UPDATE";
 export const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const AUFLEGEN = /^\/v2\/calls\/([^/]+)\/actions\/hangup$/;
 const HTTP_ANBIETERFEHLER = 500;
-const START_WARTEZEIT_MS = 30_000;
 const ZEILENSPERREN = new Set(["transactionid", "tuple"]);
 
 function schranke(ereignisse) {
@@ -60,7 +59,7 @@ export async function mitLaufenderElWahl(t, { angerufenerBekannt = true, env: zu
     const warten = wartenAuf([ereignisse, aenderungen, a.ereignisse, b.ereignisse]);
     const sperren = await sperrAenderungen(t, db.adresse);
     const ziel = neueAnrufNummer(0);
-    const start = starteAnruf(a, ziel, { wartezeitMs: START_WARTEZEIT_MS });
+    const start = starteAnruf(a, ziel);
     const startScheitert = () => {
       lasseWahlScheitern(wahlAntwort);
       return start;

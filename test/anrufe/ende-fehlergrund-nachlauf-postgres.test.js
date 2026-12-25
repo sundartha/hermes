@@ -3,7 +3,6 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -78,7 +77,7 @@ function anbieterMeldet(t, gespraech) {
   t.mock.method(globalThis, "fetch", async (url, optionen = {}) => {
     if (String(url).includes(`/v1/convai/conversations/${KONVERSATION}`) && optionen.method !== "DELETE")
       return new Response(JSON.stringify(gespraech), { status: HTTP_OK, headers: { "content-type": "application/json" } });
-    return echt(url, { ...optionen, signal: fristSignal() });
+    return echt(url, optionen);
   });
 }
 

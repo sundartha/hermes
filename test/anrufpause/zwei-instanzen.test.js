@@ -6,8 +6,8 @@ import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anru
 import { pgliteAlsRolleOhneSuperuser, makePgStore } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_FORBIDDEN = 403;
-const STATEMENT_FRIST_MS = 30_000;
 const DEPLOY_TOKEN = "anrufpause-zwei-instanzen-token-0123456789";
 const PAUSE_PFAD = "/intern/anrufpause";
 const PAUSENTEXT = "frozen";
@@ -100,7 +100,7 @@ test("Kriterium 14: ist platform_anrufpause nicht lesbar, lehnt B jeden place_ca
   });
 });
 
-test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Statement-Frist ab und B lehnt ab", async (t) => {
+test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Statement-Frist ab und B lehnt ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitZweiHermesAufPostgres(t, { env: MIT_TOKEN }, async ({ b, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
@@ -119,7 +119,6 @@ test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Stateme
             opening_sentence: "Es geht um Folgendes: Auftrag Frist.",
           }),
         },
-        { wartezeitMs: STATEMENT_FRIST_MS },
       );
       assert.equal(res.status, HTTP_FORBIDDEN);
       assert.equal((await res.json()).error, PAUSENTEXT);
