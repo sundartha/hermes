@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 const GATEWAY = "https://app.sundartha.com";
 const CONSENT_LOG = `${GATEWAY}/api/cookie-consent`;
@@ -18,6 +18,8 @@ const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 
 const PLANS = "document.getElementById(\"preise\")";
+const ROUNDING_PX = 1;
+const COOKIE_BUTTONS = '[role="dialog"] button';
 const PLAN_NAMES = Object.freeze(["Starter", "Pro"]);
 const NAMES_IN_BOTH_LANGUAGES = new Set(PLAN_NAMES);
 
@@ -50,7 +52,7 @@ const FORBIDDEN = Object.freeze({
   Sterne: /[★☆⭐]|\bstars?\b|\bsterne?n?\b/i,
 });
 
-function describePlans(section) {
+function describePlans(section, tolerance) {
   const words = (text) => text.replace(/\s+/g, " ").trim();
   const shown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const place = (element) => {
@@ -58,7 +60,7 @@ function describePlans(section) {
     const middle = (start, end) => (start + end) / [start, end].length;
     const center = [middle(box.left, box.right), middle(box.top, box.bottom)];
     const hit = document.elementFromPoint(...center);
-    const inWindow = box.width > 0 && box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+    const inWindow = box.width > 0 && box.top >= -tolerance && box.left >= -tolerance && box.bottom <= innerHeight + tolerance && box.right <= innerWidth + tolerance;
     return { center, seen: inWindow && element.contains(hit), box: `${Math.round(box.top)} bis ${Math.round(box.bottom)}`, covering: hit?.cloneNode().outerHTML };
   };
   const pieces = [];
@@ -82,7 +84,7 @@ function describePlans(section) {
 
 async function look(tab) {
   await tab.settle();
-  return tab.evaluate(`(${describePlans})(${PLANS})`);
+  return tab.evaluate(`(${describePlans})(${PLANS}, ${ROUNDING_PX})`);
 }
 
 async function goToPlans(tab) {
@@ -170,16 +172,6 @@ async function assertFillsWindow(tab) {
   assert.deepEqual(outside, [], "An diesen Punkten am Fensterrand ist etwas anderes als der Tarif-Abschnitt zu sehen");
 }
 
-async function assertNoSidewaysScroll(tab) {
-  const { content, view } = await tab.evaluate(`({ content: document.documentElement.scrollWidth, view: innerWidth })`);
-  assert.ok(content <= view, `waagrechter Überlauf: ${content} px bei ${view} px Breite`);
-}
-
-async function assertClean(tab) {
-  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus render.yaml");
-  assert.deepEqual(tab.foreign.filter((url) => url !== CONSENT_LOG), [], "Die Seite fragt einen fremden Ursprung an");
-}
-
 function assertNothingForbidden(plans, spoken) {
   const texts = [plans.text, ...spoken.map(({ name }) => name)];
   for (const [what, pattern] of Object.entries(FORBIDDEN)) {
@@ -229,11 +221,10 @@ function windowSizeTests(onPhone) {
       onPhone(size, async (tab, plans) => {
         assertFitsWindow(plans, { lang: "en", withVat });
         if (withVat) await assertFillsWindow(tab);
-        await assertNoSidewaysScroll(tab);
+        await assertClean(tab, { erlaubt: [CONSENT_LOG] });
         assertFitsWindow(await switchLanguage(tab, "de"), { lang: "de", withVat });
         if (withVat) await assertFillsWindow(tab);
-        await assertNoSidewaysScroll(tab);
-        await assertClean(tab);
+        await assertClean(tab, { erlaubt: [CONSENT_LOG] });
       }));
   }
 }
@@ -255,11 +246,11 @@ describe("Startseite /neu/ auf dem Handy: Tarife", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function onPhone(options, check) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+  async function onPhone({ scripts = true, ...size }, check) {
+    const tab = await browser.openTab({ ...PHONE, ...size });
     try {
-      assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-      if (options.javaScript !== false) await clickButton(tab, '[role="dialog"] button', OFFER.en.necessaryOnly);
+      assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
+      if (scripts) await clickButton(tab, COOKIE_BUTTONS, OFFER.en.necessaryOnly);
       await check(tab, await goToPlans(tab));
     } finally {
       await tab.close();
@@ -297,7 +288,8 @@ describe("Startseite /neu/ auf dem Handy: Tarife", { skip: SKIP }, () => {
     await onPhone({}, async (tab, plans) => {
       withScript = plans.text;
     });
-    await onPhone({ javaScript: false }, async (tab, plans) => {
+    await onPhone({ scripts: false }, async (tab, plans) => {
+      assert.equal(await tab.evaluate(`[...document.querySelectorAll(${JSON.stringify(COOKIE_BUTTONS)})].some((each) => each.checkVisibility())`), false, "Die Cookie-Karte ist offen, also liefen die Skripte der Seite doch");
       assertPrices(plans, "en");
       assert.equal(plans.text, withScript, "Ohne JavaScript steht im Tarif-Abschnitt ein anderer Text");
       assertChosen(plans, "pro");
