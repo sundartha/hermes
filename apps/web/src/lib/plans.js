@@ -33,6 +33,8 @@ export const PLAN_CATALOG = Object.freeze([
   }),
 ]);
 
+export const SETUP_FEE_CENTS = 200;
+
 const CENTS_PER_MAJOR = 100;
 const CURRENCY_SYMBOLS = Object.freeze({ eur: "€", usd: "$" });
 
