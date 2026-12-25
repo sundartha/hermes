@@ -771,7 +771,7 @@ async function pgMinutenTore() {
 
 function urteilVorFreigabe(t, urteil) {
   return new Promise((resolve, reject) => {
-    const abbruch = () => reject(new Error("minutes: kein Urteil, solange das Speichern haengt"));
+    const abbruch = () => reject(new Error("minutes: kein Urteil, solange das Buchen haengt"));
     if (t.signal.aborted) return abbruch();
     t.signal.addEventListener("abort", abbruch, { once: true });
     Promise.resolve(urteil)
@@ -780,18 +780,18 @@ function urteilVorFreigabe(t, urteil) {
   });
 }
 
-test("minutes mit echtem pg-Speicher: haengt das Speichern, laesst das Tor bei 10 von 30 gebuchten Minuten vor der Freigabe zu", PG_ZEITGRENZE, async (t) => {
+test("minutes mit echtem pg-Speicher: haengt das Buchen weiterer Minuten, laesst das Tor bei 10 von 30 gebuchten Minuten vor der Freigabe zu", PG_ZEITGRENZE, async (t) => {
   const { a, torA, bucht, halteNaechste } = await pgMinutenTore();
   await bucht(10, "zehn");
   const halt = halteNaechste();
-  const gespeichert = a.save();
-  await halt.erreichtVersprechen;
-  t.after(async () => {
+  const gebucht = a.recordUsageEventBestaetigt({ ...gebuchteMinuten(20, PG_GEBUCHT_ISO), id: "ue_minutentor_pg_haengt", tenantId: PG_KUNDE });
+  try {
+    await halt.erreichtVersprechen;
+    assert.equal(await urteilVorFreigabe(t, torA()), null, "20 Restminuten: zugelassen, ohne auf das Buchen zu warten");
+  } finally {
     halt.freigeben();
-    await gespeichert;
-  });
-
-  assert.equal(await urteilVorFreigabe(t, torA()), null, "20 Restminuten: zugelassen, ohne auf das Speichern zu warten");
+    await gebucht;
+  }
 });
 
 test("minutes mit echtem pg-Speicher: 20 gebuchte Minuten und ein beendeter, nicht abgerechneter 10-Minuten-Anruf ohne Buchung -> 402 minutes auf beiden Instanzen", PG_ZEITGRENZE, async () => {
