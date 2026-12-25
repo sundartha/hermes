@@ -20,7 +20,7 @@ export function inScope(selector) {
     .filter((element) => !element.closest("[data-geschichte]") && isShown(element));
 }
 
-function nameOf(element) {
+export function nameOf(element) {
   return element.getAttribute("aria-label") || shownText(element);
 }
 

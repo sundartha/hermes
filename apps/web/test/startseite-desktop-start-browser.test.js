@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { CALLER_FUNCTIONS, PHONE_LABEL } from "./startbildschirm-im-browser.js";
 import { inPage, inScope, isClipped } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -15,15 +16,17 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const LOW_LAPTOP = Object.freeze({ width: 1366, height: 650 });
+const PHONE = Object.freeze({ width: 390, height: 844 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const WIDEST_STACKED = Object.freeze({ width: 1259, height: 800 });
 const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1260, height: 700 });
 
-const FULLY_SHOWN = 0.9;
 const TOLERANCE_PX = 1;
 const PROBE_STEPS = 6;
 const LONGER_THAN_ONE_CHANGE_MS = 8000;
+const HIDDEN_PAST_ONE_CHANGE_MS = 5000;
+const CALLS_AFTER_RETURN = 3;
 
 const HEADLINE = Object.freeze({
   en: (assistant) => `Your ${assistant} is calling.`,
@@ -33,7 +36,7 @@ const WORDS = Object.freeze({
   en: {
     lede: "Hermes gives your AI assistant a phone number of its own. It books tables, makes inquiries and picks up while you’re in the Senate.",
     button: "Connect your assistant",
-    phone: "A phone is ringing: your AI assistant is calling through Hermes.",
+    phone: PHONE_LABEL.en,
     bust: "Marble bust of Julius Caesar",
     sign: "GAIUS JULIUS CAESAR Hasn’t answered his own phone since 2026.",
     voices: ["“My assistant books the table. I make the entrance.”", "“I set out to conquer the world. Not customer service.”", "“I came, I saw, I had someone call.”"],
@@ -41,7 +44,7 @@ const WORDS = Object.freeze({
   de: {
     lede: "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er reserviert, fragt nach und geht ran, wenn du gerade im Senat bist.",
     button: "Assistenten verbinden",
-    phone: "Ein Handy klingelt: Dein KI-Assistent ruft über Hermes an.",
+    phone: PHONE_LABEL.de,
     bust: "Marmorbüste von Julius Caesar",
     sign: "GAIUS JULIUS CAESAR Geht seit 2026 nicht mehr selbst ans Telefon.",
     voices: ["„Mein Assistent reserviert. Ich erscheine.“", "„Ich wollte die Welt erobern. Nicht den Kundendienst.“", "„Ich kam, sah und ließ anrufen.“"],
@@ -63,7 +66,7 @@ function partsOf(words) {
     Überschrift: inScope("h1")[0],
     Satz: saying(words.lede),
     Knopf: inScope("button").find((element) => shownText(element) === words.button),
-    Telefon: described('[role="img"]', "aria-label", words.phone),
+    Telefon: described("[aria-label]", "aria-label", words.phone),
     Büste: described("img", "alt", words.bust),
     Schild: saying(words.sign),
     ...Object.fromEntries(words.voices.map((voice, index) => [`Stimme ${index + 1}`, saying(voice)])),
@@ -118,34 +121,12 @@ function cutOffWhenScrolledTo(words) {
   return cutOff.map(([name]) => name);
 }
 
-function opacityOf(element) {
-  let opacity = 1;
-  for (let part = element; part; part = part.parentElement) opacity *= Number(getComputedStyle(part).opacity);
-  return opacity;
-}
-
-function assistantInHeadline() {
-  const names = Object.values(ASSISTANT_OF_LOGO);
-  const headline = inScope("h1")[0];
-  const holder = headline && [...headline.querySelectorAll("*"), headline].find((element) => names.includes(element.textContent.trim()));
-  return holder && opacityOf(holder) >= FULLY_SHOWN ? holder.textContent.trim() : null;
-}
-
-function assistantOnPhone() {
-  const shown = inScope('[role="img"] img').filter((picture) => opacityOf(picture) >= FULLY_SHOWN);
-  const logos = Object.keys(ASSISTANT_OF_LOGO).filter((logo) => shown.some((picture) => picture.src.includes(`logo-${logo}`)));
-  return logos.length > 0 ? logos.map((logo) => ASSISTANT_OF_LOGO[logo]).join(" und ") : null;
-}
-
-function watchAssistants() {
-  window.callsSeen = [];
-  const look = () => {
-    const call = { headline: assistantInHeadline(), phone: assistantOnPhone() };
-    const last = window.callsSeen.at(-1);
-    if (call.headline && call.phone && !(last?.headline === call.headline && last?.phone === call.phone)) window.callsSeen.push(call);
-    requestAnimationFrame(look);
-  };
-  look();
+function freezeFadingName(assistant) {
+  const name = [...inScope("h1")[0].querySelectorAll("*")].findLast((element) => element.textContent.trim() === assistant);
+  const fading = inScope("h1")[0].getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.effect.target.contains(name));
+  if (!name || fading.length === 0) return false;
+  for (const animation of fading) animation.pause();
+  return true;
 }
 
 function visibleHeadlines() {
@@ -157,14 +138,11 @@ function runningAnimations() {
   return running.filter(({ effect }) => !effect.target.closest("[data-geschichte]")).length;
 }
 
-const ASSISTANT_OF_LOGO = Object.freeze({ claude: "Claude", openai: "ChatGPT", gemini: "Gemini", muse: "Muse" });
 const CONSTANTS = `const TOLERANCE_PX = ${TOLERANCE_PX};
-const FULLY_SHOWN = ${FULLY_SHOWN};
-const PROBE_STEPS = ${PROBE_STEPS};
-const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)};`;
+const PROBE_STEPS = ${PROBE_STEPS};`;
 const FUNCTIONS = [
   CONSTANTS, saying, described, partsOf, boxAround, drawnBox, inWindow, isUncovered, seenParts, cutOffWhenScrolledTo,
-  opacityOf, assistantInHeadline, assistantOnPhone, watchAssistants, visibleHeadlines, runningAnimations,
+  ...CALLER_FUNCTIONS, freezeFadingName, visibleHeadlines, runningAnimations,
 ];
 
 function onStart(call) {
@@ -304,6 +282,20 @@ function callerTests(inTab) {
       assert.deepEqual(seen.filter((call) => call.headline !== call.phone), [], "Überschrift und Telefon nannten verschiedene Assistenten");
       assert.deepEqual(seen.map((call) => call.headline), ["Claude", "ChatGPT", "Gemini", "Muse", "Claude"], "Die Assistenten riefen in falscher Reihenfolge an");
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+    }));
+
+  test("Dreht man das Handy ins Hochformat und zurück (1280 → 390 → 1280 px), während gerade ein neuer Name einblendet, wechseln Überschrift und Telefon danach weiter", () =>
+    inTab(LAPTOP, async (tab) => {
+      await openHome(tab);
+      await tab.until("Der Name „ChatGPT“ blendet gerade ein", onStart(`freezeFadingName("ChatGPT")`));
+      await tab.resize(PHONE);
+      const hiddenAt = await tab.evaluate("performance.now()");
+      await tab.until("Unsichtbar ist ein Wechsel vergangen", `performance.now() > ${hiddenAt + HIDDEN_PAST_ONE_CHANGE_MS}`);
+      await tab.resize(LAPTOP);
+      await ask(tab, "watchAssistants()");
+      await tab.until("Nach der Rückkehr rufen nacheinander verschiedene Assistenten an", `window.callsSeen.length >= ${CALLS_AFTER_RETURN}`);
+      const seen = await tab.evaluate("window.callsSeen");
+      assert.deepEqual(seen.filter((call) => call.headline !== call.phone), [], "Überschrift und Telefon nannten verschiedene Assistenten");
     }));
 
   test("Mit „weniger Bewegung“ ruft sofort Claude an, es bleibt bei Claude, und nichts bewegt sich", () =>

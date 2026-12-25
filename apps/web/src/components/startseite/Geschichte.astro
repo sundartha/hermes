@@ -52,6 +52,7 @@ const lage = fassung === "handy" ? handy : desktop;
       <div class="fa-chat">
         {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
       </div>
+      {fassung === "handy" && <Text tag="p" class="fa-weiter" data-teil="weiter" schluessel="tag.weiter" />}
       <p class="fa-schluss" data-teil="schluss">
         <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text schluessel="tag.schluss3" /><Text schluessel="tag.schluss4" />
       </p>
