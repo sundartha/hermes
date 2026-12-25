@@ -2,12 +2,13 @@ import { spawnSync } from "node:child_process";
 import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { abdeckungVerdichten, ARBEITSORDNER_VARIABLE, gemeinsamerOrdner } from "../tools/abdeckung-zuordnung.mjs";
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
 import { gruppenlauf } from "./gemeinsam/testgruppe.mjs";
+import { MELDEDATEI_VARIABLE } from "./gemeinsam/zeitgrenze-melden.mjs";
 import { extraArgsFrom, parseNodeSummary } from "./i18n-catalog-run.mjs";
 
 const require = createRequire(import.meta.url);
@@ -42,6 +43,8 @@ const COVERAGE_FILE_VARIABLE = "TESTABDECKUNG_DATEI";
 const BASE_VARIABLE = "BASIS";
 const COVERAGE_PRELOAD = new URL("../tools/abdeckung-vorladen.mjs", import.meta.url);
 const RESULT_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/ergebnis-bericht.mjs", import.meta.url));
+const WAITING_PRELOAD = new URL("./gemeinsam/zeitgrenze-melden.mjs", import.meta.url);
+const WAITING_HEADING = "Worauf gewartet wurde:";
 const FAILURE_FIELDS = ["error", "expected", "actual"];
 const OPTION_PREFIX = "-";
 const TIMEOUT_FAILURE_TYPE = "testTimeoutFailure";
@@ -243,13 +246,20 @@ function nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }) 
     ...durationReporterArguments(process.env[DURATION_FILE_VARIABLE]),
     ...resultReporterArguments(resultPath),
   ];
-  return ["--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+  return [`--import=${WAITING_PRELOAD.href}`, "--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+}
+
+function readOrEmpty(path) {
+  return readFileSync(path, { encoding: "utf8", flag: "a+" });
 }
 
 function readSkipped(path) {
-  const text = readFileSync(path, { encoding: "utf8", flag: "a+" });
-  rmSync(dirname(path), { recursive: true, force: true });
-  return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  return readOrEmpty(path).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+function waitingSection(path) {
+  const text = readOrEmpty(path).trimEnd();
+  return text === "" ? "" : `${WAITING_HEADING}\n${text}\n`;
 }
 
 export function skippedLines(skipped) {
@@ -277,12 +287,27 @@ function runNodeTest(
 ) {
   mkdirSync(PROTOCOL_DIR, { recursive: true });
   const protocolPath = join(PROTOCOL_DIR, `${protocolName}.log`);
-  const skippedPath = join(mkdtempSync(join(tmpdir(), "uebersprungen-")), "bericht");
+  const work = mkdtempSync(join(tmpdir(), "testlauf-"));
+  const skippedPath = join(work, "uebersprungen");
+  const waitingPath = join(work, "gewartet");
   const protocol = createWriteStream(protocolPath);
   return new Promise((resolve) => {
+    const closeProtocol = (waiting) =>
+      new Promise((closed) => {
+        rmSync(work, { recursive: true, force: true });
+        protocol.end(waiting === "" ? "" : `\n${waiting}`, closed);
+      });
+    const reportAbort = async () => {
+      child.stdout.destroy();
+      child.stderr.destroy();
+      const waiting = waitingSection(waitingPath);
+      process.stdout.write(waiting);
+      await closeProtocol(waiting);
+    };
     const { kind: child, ende: finished } = gruppenlauf(
       nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }),
-      { stdio: ["inherit", "pipe", "pipe"], env: environment },
+      { stdio: ["inherit", "pipe", "pipe"], env: { ...environment, [MELDEDATEI_VARIABLE]: waitingPath } },
+      reportAbort,
     );
     let buffered = "";
     child.stdout.setEncoding("utf8");
@@ -291,10 +316,11 @@ function runNodeTest(
       protocol.write(chunk);
     });
     child.stderr.pipe(protocol, { end: false });
-    finished.then(({ code }) => {
-      protocol.end(() =>
-        resolve({ code: code ?? 1, tapText: buffered, protocolPath, skipped: readSkipped(skippedPath) }),
-      );
+    finished.then(async ({ code }) => {
+      const skipped = readSkipped(skippedPath);
+      const waiting = waitingSection(waitingPath);
+      await closeProtocol(waiting);
+      resolve({ code: code ?? 1, tapText: buffered, protocolPath, skipped, waiting });
     });
   });
 }
@@ -440,13 +466,13 @@ function summaryLine(counts, elapsedMs, skippedCount) {
   return `${COUNT_FORMAT.format(counts.pass)} bestanden, ${COUNT_FORMAT.format(red)} rot, ${seconds} s, ${skipped}`;
 }
 
-function printReport(mode, { code, tapText, protocolPath, skipped }, elapsedMs) {
+function printReport(mode, { code, tapText, protocolPath, skipped, waiting }, elapsedMs) {
   const counts = correctedCounts(tapText, mode);
   const head = counts
     ? summaryLine(counts, elapsedMs, skipped.length)
     : `Testlauf ohne Ergebnis abgebrochen (Exit ${code})`;
   const green = code === 0 && counts !== null;
-  const details = green ? [] : [...failureLines(failuresIn(tapText), tapText), `Protokoll: ${protocolPath}`];
+  const details = green ? [] : [...failureLines(failuresIn(tapText), tapText), ...(waiting ? [waiting.trimEnd()] : []), `Protokoll: ${protocolPath}`];
   for (const line of [head, ...skippedLines(skipped), ...details]) console.log(line);
 }
 
