@@ -3,6 +3,7 @@ import daten from "../../lib/geschichte/ablauf.json";
 import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
 import { glatt, imRahmen, klemme, spur, strecke } from "./rechnen.js";
+import { neueBlasen } from "./blasen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
@@ -78,15 +79,6 @@ function blende(element, wert) {
 function setzeDeckkraft(element, wert) {
   blende(element, wert);
   element.style.setProperty("visibility", wert > SICHTBAR_AB ? "visible" : "hidden");
-}
-
-function zeigeBlase(blase, stand) {
-  const rampe = daten.rampe;
-  const deckkraft = strecke(stand, blase.da - rampe, blase.da) * (1 - strecke(stand, blase.weg, blase.weg + rampe));
-  blase.element.toggleAttribute("hidden", deckkraft <= SICHTBAR_AB);
-  blende(blase.element, deckkraft);
-  const fassung = blase.ab.findLastIndex((ab) => stand >= ab);
-  blase.texte.forEach((text, nummer) => text.toggleAttribute("hidden", nummer !== fassung));
 }
 
 function zeigeUhr(teile, stand) {
@@ -207,13 +199,6 @@ function setzeKlassen(box) {
   kopf.classList.toggle("fahrt-zu", unten);
 }
 
-function blasenDerSection(section) {
-  return [...section.querySelectorAll('[data-teil="blase"]')].map((element) => {
-    const eintrag = daten.blasen.find((blase) => blase.id === element.dataset.blase);
-    return { ...eintrag, element, texte: [...element.querySelectorAll("p")] };
-  });
-}
-
 function teileDerSection(section) {
   return Object.fromEntries([...section.querySelectorAll("[data-teil]")].map((element) => [element.dataset.teil, element]));
 }
@@ -239,9 +224,9 @@ class Geschichte {
     this.statisten = [...section.querySelectorAll("[data-neigung]")];
     this.teile = teileDerSection(section);
     this.vorn = this.teile.vorn;
-    this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.kamera = neueKamera(section.querySelector(".f-r"), this.teile.welt);
+    this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
@@ -259,7 +244,7 @@ class Geschichte {
 
   zeige(stand) {
     this.stand = stand;
-    this.blasen.forEach((blase) => zeigeBlase(blase, stand));
+    this.blasen.zeige(stand);
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this, stand);
@@ -301,6 +286,8 @@ class Geschichte {
     if (Math.abs(scrollY - this.letzterStand) <= RICHTUNG_PX) return;
     this.rauf = scrollY < this.letzterStand;
     this.letzterStand = scrollY;
+    const { skip } = this.teile;
+    skip.classList.toggle("rauf", this.rauf);
   }
 
   messe() {
@@ -309,6 +296,7 @@ class Geschichte {
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
     this.lage = lageFuer(this.fassung);
     this.kamera.messe(this.lage);
+    this.blasen.messe(this.lage);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);
     const rahmenBreite = this.kamera.mass.breite;
