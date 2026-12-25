@@ -4,8 +4,8 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
-  placesInDrawing, scrollThrough, scrollToSection,
+  HALF, assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
+  placesInDrawing, scrollThrough, scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack, TURNING_FUNCTIONS,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -43,6 +43,13 @@ const WORDS = Object.freeze({
     neighbours: ["Zwei Tarife. Jeden Monat kündbar.", "Fünf Fragen, fünf Antworten."],
   },
 });
+
+const SLIP_STATIONS = Object.freeze({ chat: { left: 71, top: 250 }, hermes: { left: 32, top: 607 }, tavern: { left: 300, top: 665 } });
+const SLIP_TRIPS = Object.freeze([
+  { from: "chat", to: "hermes", route: "M71 250C62 300 46 340 34 380C10 440 2 540 32 607" },
+  { from: "tavern", to: "chat", route: "M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C2 540 10 440 34 380C46 340 62 300 71 250" },
+]);
+const SLIP_MAY_SWAY_UNITS = 8;
 
 function linesOf(lang) {
   const { task, promise, summary, captions } = WORDS[lang];
@@ -86,7 +93,53 @@ function watchStory(words) {
   look();
 }
 
-const FUNCTIONS = [holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, notDrawn, watchStory, foreignPoints, headingInWindow];
+function boxesInDrawing(parts) {
+  return parts.map((part) => {
+    if (!isShown(part)) return null;
+    const { a: scale, e: left, f: top } = part.ownerSVGElement.getScreenCTM();
+    const box = part.getBoundingClientRect();
+    return { left: (box.left - left) / scale, right: (box.right - left) / scale, top: (box.top - top) / scale, bottom: (box.bottom - top) / scale };
+  });
+}
+
+function watchSlip() {
+  const parts = [...document.querySelector(window.scopeUnderTest).querySelectorAll("svg *")];
+  window.slipFrames = [];
+  const look = () => {
+    window.slipFrames.push(boxesInDrawing(parts));
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
+function slipTrips() {
+  const SLIP_TRAVELS_AT_LEAST_UNITS = 36;
+  const frames = window.slipFrames;
+  const middle = (low, high) => (low + high) / HALF;
+  const travels = Array.from(frames[0].keys(), (index) => {
+    const places = frames.map((boxes) => boxes[index]).filter(Boolean).map(({ left, right }) => middle(left, right));
+    return Math.max(...places) - Math.min(...places) > SLIP_TRAVELS_AT_LEAST_UNITS;
+  });
+  const trips = [[]];
+  for (const boxes of frames) {
+    const slip = boxes.filter((box, index) => box && travels[index]);
+    if (slip.length) {
+      const edge = (side, pick) => pick(...slip.map((box) => box[side]));
+      trips.at(-1).push({ left: middle(edge("left", Math.min), edge("right", Math.max)), top: middle(edge("top", Math.min), edge("bottom", Math.max)) });
+    } else if (trips.at(-1).length) trips.push([]);
+  }
+  return trips.filter((places) => places.length);
+}
+
+function farthestFromRoute(places, route) {
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", route);
+  const points = [];
+  for (let along = 0; along <= path.getTotalLength(); along += 1) points.push(path.getPointAtLength(along));
+  return Math.max(...places.map(({ left, top }) => Math.min(...points.map((point) => Math.hypot(point.x - left, point.y - top)))));
+}
+
+const FUNCTIONS = [...TURNING_FUNCTIONS, boxesInDrawing, watchSlip, slipTrips, farthestFromRoute, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, notDrawn, watchStory, foreignPoints, headingInWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -105,6 +158,52 @@ async function assertSectionExists(tab) {
 async function waitForFinishedPicture(tab, lang = "en") {
   await tab.until("Auftrag, Zusage der Taverne und Zusammenfassung stehen da", condition(`allShown(${JSON.stringify(linesOf(lang))})`));
   await tab.settle();
+}
+
+function nearestStation(place) {
+  const distance = ({ left, top }) => Math.hypot(left - place.left, top - place.top);
+  return Object.keys(SLIP_STATIONS).sort((one, other) => distance(SLIP_STATIONS[one]) - distance(SLIP_STATIONS[other]))[0];
+}
+
+function slipTest(onPhone) {
+  test("Der Zettel wandert an der Schnur entlang vom Chat zu Hermes und von der Taverne über Hermes zurück in den Chat, statt daneben her", () =>
+    onPhone({}, async (tab) => {
+      await ask(tab, "watchSlip()");
+      await scrollToSection(tab, "loslegen");
+      await waitForFinishedPicture(tab);
+      const trips = await ask(tab, "slipTrips()");
+      const ends = trips.map((places) => ({ from: nearestStation(places[0]), to: nearestStation(places.at(-1)) }));
+      assert.deepEqual(ends, SLIP_TRIPS.map(({ from, to }) => ({ from, to })), "Der Zettel wandert nicht erst vom Chat zu Hermes und dann von der Taverne zum Chat");
+      for (const [index, { from, to, route }] of SLIP_TRIPS.entries()) {
+        const farthest = await ask(tab, `farthestFromRoute(slipTrips()[${index}], ${JSON.stringify(route)})`);
+        assert.ok(farthest <= SLIP_MAY_SWAY_UNITS, `Von „${from}“ nach „${to}“ ist die Mitte des Zettels bis zu ${Math.round(farthest)} von 360 Bildeinheiten neben seinem Weg, erlaubt sind ${SLIP_MAY_SWAY_UNITS}`);
+      }
+    }));
+}
+
+function turningTests(onPhone) {
+  test("Wer das Handy nach dem Ablauf quer und wieder hochkant dreht, sieht sofort das fertige Bild, und nichts läuft noch einmal", () =>
+    onPhone({}, async (tab) => {
+      await scrollToSection(tab, "loslegen");
+      await waitForFinishedPicture(tab);
+      await assertStaysFinishedWhenTurned(tab, (call) => ask(tab, call), PHONE);
+    }));
+
+  test("Wer das Handy mitten im Ablauf quer und wieder hochkant dreht, sieht am Ende trotzdem das ganze fertige Bild", async () => {
+    let finished;
+    await onPhone({ reducedMotion: true }, async (tab) => {
+      finished = await ask(tab, "picture()");
+    });
+    await onPhone({}, async (tab) => {
+      await tab.evaluate(`document.querySelector("${SECTION}").scrollIntoView({ behavior: "instant" })`);
+      await tab.until("Die Taverne sagt zu", condition(`story(${JSON.stringify(WORDS.en)}).promise`));
+      assert.equal((await ask(tab, `story(${JSON.stringify(WORDS.en)})`)).summary, false, "Der Ablauf ist vor dem Drehen schon zu Ende");
+      await turnPhoneAndBack(tab, PHONE);
+      await scrollToSection(tab, "loslegen");
+      await waitForFinishedPicture(tab);
+      assert.deepEqual(await ask(tab, `differencesFrom(${JSON.stringify(finished)})`), [], "Nach dem Drehen bleibt das Bild halb fertig stehen");
+    });
+  });
 }
 
 function storyTests(onPhone) {
@@ -254,5 +353,7 @@ describe("Startseite /neu/ auf dem Handy: Wie dein Assistent zum Hörer greift",
   }
 
   storyTests(onPhone);
+  slipTest(onPhone);
+  turningTests(onPhone);
   lookTests(onPhone);
 });

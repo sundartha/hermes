@@ -4,7 +4,7 @@ import { STRINGS } from "../src/lib/i18n.js";
 
 const MIN_FONT_PX = 9;
 const ROUNDING_PX = 1;
-const HALF = 2;
+export const HALF = 2;
 const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
 
@@ -194,6 +194,66 @@ export function placesInDrawing() {
     const drawn = box.width > 0 || box.height > 0;
     return drawn ? { left: box.left - origin.left, top: box.top - origin.top } : { left: 0, top: 0 };
   });
+}
+
+export function picture() {
+  const section = document.querySelector(window.scopeUnderTest);
+  const origin = section.getBoundingClientRect();
+  return [...section.querySelectorAll("svg *")].map((part) => {
+    if (!isShown(part)) return null;
+    const box = part.getBoundingClientRect();
+    return { left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top };
+  });
+}
+
+export function differencesFrom(expected) {
+  const section = document.querySelector(window.scopeUnderTest);
+  const parts = section.querySelectorAll("svg *");
+  return picture().flatMap((box, index) => {
+    const wanted = expected[index];
+    const name = describePart(parts[index]);
+    if (!box || !wanted) return box === wanted ? [] : [`${box ? "zu viel" : "fehlt"}: ${name}`];
+    const offPx = Math.max(...Object.keys(wanted).map((side) => Math.abs(box[side] - wanted[side])));
+    return offPx > ROUNDING_PX ? [`an anderer Stelle: ${name}`] : [];
+  });
+}
+
+function describePart(part) {
+  const tag = part.cloneNode();
+  const text = part.children.length ? "" : part.textContent.trim();
+  return `${tag.outerHTML} ${text}`.trim();
+}
+
+export function watchTurning() {
+  const finished = picture();
+  const uprightWidth = innerWidth;
+  const differences = new Set();
+  window.turning = { wasTurned: false, framesAfterwards: 0, differences: [] };
+  const look = () => {
+    if (innerWidth !== uprightWidth) window.turning.wasTurned = true;
+    else if (window.turning.wasTurned) {
+      window.turning.framesAfterwards += 1;
+      differencesFrom(finished).forEach((difference) => differences.add(difference));
+      window.turning.differences = [...differences];
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
+export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchTurning];
+
+export async function turnPhoneAndBack(tab, upright) {
+  await tab.resize({ width: 844, height: 390 });
+  await tab.resize(upright);
+}
+
+export async function assertStaysFinishedWhenTurned(tab, ask, upright) {
+  await ask("watchTurning()");
+  await turnPhoneAndBack(tab, upright);
+  const { framesAfterwards, differences } = await tab.evaluate("window.turning");
+  assert.ok(framesAfterwards > 0, "Nach dem Zurückdrehen wurde kein Bild aufgezeichnet");
+  assert.deepEqual(differences, [], "Nach dem Zurückdrehen steht nicht durchgehend das fertige Bild da, der Ablauf läuft noch einmal");
 }
 
 export async function chooseLanguage(tab, lang) {

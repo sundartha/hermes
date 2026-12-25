@@ -5,7 +5,7 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
-  placesInDrawing, scrollThrough, scrollToSection,
+  placesInDrawing, scrollThrough, scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack, TURNING_FUNCTIONS,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -63,7 +63,7 @@ function watchScene(words) {
   look();
 }
 
-const FUNCTIONS = [holderOf, isInWindow, notSeen, bubbles, placesInDrawing, watchScene, foreignPoints, headingInWindow];
+const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, bubbles, placesInDrawing, watchScene, foreignPoints, headingInWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -139,6 +139,31 @@ function sceneTests(onPhone) {
       await waitForAnswer(tab);
       assert.ok(await tab.evaluate(seen), "Die Seite ist vom Schutz wieder weggesprungen");
     }));
+}
+
+function turningTests(onPhone) {
+  test("Wer das Handy nach dem Ablauf quer und wieder hochkant dreht, sieht sofort Frage und Antwort, und die Hand greift nicht noch einmal", () =>
+    onPhone({}, async (tab) => {
+      await scrollToSection(tab, "schutz");
+      await waitForAnswer(tab);
+      await assertStaysFinishedWhenTurned(tab, (call) => ask(tab, call), PHONE);
+    }));
+
+  test("Wer das Handy mitten im Ablauf quer und wieder hochkant dreht, sieht am Ende trotzdem das ganze fertige Bild", async () => {
+    let finished;
+    await onPhone({ reducedMotion: true }, async (tab) => {
+      finished = await ask(tab, "picture()");
+    });
+    await onPhone({}, async (tab) => {
+      await tab.evaluate(`document.querySelector("${SECTION}").scrollIntoView({ behavior: "instant" })`);
+      await tab.until("Die Frage steht da", condition(`${withWords("bubbles", "en")}.question`));
+      assert.equal((await ask(tab, withWords("bubbles", "en"))).answer, false, "Der Ablauf ist vor dem Drehen schon zu Ende");
+      await turnPhoneAndBack(tab, PHONE);
+      await scrollToSection(tab, "schutz");
+      await waitForAnswer(tab);
+      assert.deepEqual(await ask(tab, `differencesFrom(${JSON.stringify(finished)})`), [], "Nach dem Drehen bleibt das Bild halb fertig stehen");
+    });
+  });
 }
 
 async function assertAllSeenAtOnce(tab, lang, where) {
@@ -236,5 +261,6 @@ describe("Startseite /neu/ auf dem Handy: Schutz", { skip: SKIP }, () => {
   }
 
   sceneTests(onPhone);
+  turningTests(onPhone);
   lookTests(onPhone);
 });
