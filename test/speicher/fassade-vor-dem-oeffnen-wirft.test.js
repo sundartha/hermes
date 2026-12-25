@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 import { BASE_ENV, ROOT, tempDataDir } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
-const KIND_FRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const ERGEBNIS_ZEILE = "ERGEBNIS ";
 
 const AUFRUFE = [
@@ -35,21 +35,19 @@ console.log(${JSON.stringify(ERGEBNIS_ZEILE)} + JSON.stringify(ergebnis));
 process.exit(0);`;
 }
 
-function rufeVorDemOeffnenAuf(aufruf) {
-  const lauf = spawnSync(process.execPath, ["--input-type=module", "-e", kindCode(aufruf)], {
+async function rufeVorDemOeffnenAuf(name, aufruf) {
+  const lauf = await skriptLauf(`Aufruf von ${name}`, [process.execPath, "--input-type=module", "-e", kindCode(aufruf)], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, DATA_DIR: tempDataDir() }),
-    encoding: "utf8",
-    timeout: KIND_FRIST_MS,
   });
   const zeile = lauf.stdout.split("\n").find((eintrag) => eintrag.startsWith(ERGEBNIS_ZEILE));
-  assert.ok(zeile, `kein Ergebnis aus dem Kindprozess:\n${lauf.stdout}${lauf.stderr}`);
+  assert.ok(zeile, `kein Ergebnis aus dem Kindprozess:\n${lauf.ausgabe}`);
   return JSON.parse(zeile.slice(ERGEBNIS_ZEILE.length));
 }
 
 for (const [name, aufruf] of AUFRUFE) {
-  test(`Fassade vor oeffneSpeicher(): ${name} wirft einen Fehler, der oeffneSpeicher nennt, statt einen Wert zu liefern`, () => {
-    const ergebnis = rufeVorDemOeffnenAuf(aufruf);
+  test(`Fassade vor oeffneSpeicher(): ${name} wirft einen Fehler, der oeffneSpeicher nennt, statt einen Wert zu liefern`, { timeout: ZEITGRENZE_MS }, async () => {
+    const ergebnis = await rufeVorDemOeffnenAuf(name, aufruf);
     assert.match(
       ergebnis.fehler ?? "",
       /oeffneSpeicher/,

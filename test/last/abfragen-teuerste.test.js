@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { eineZeile, tabelle } from "../helpers/abfragen-tabelle.js";
 import { GRUEN, laeuft, laufendeSchritte, ROT, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
@@ -29,7 +29,7 @@ const HOECHSTENS_ZEICHEN = 200;
 const LEBENSZEICHEN_MS = 10_000;
 const LESERECHT_FRIST_MS = 20_000;
 const RUNDUNG_MS = 0.51;
-const PROZESS_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const VERBORGEN = "<insufficient privilege>";
 const IN_DIESER_DATENBANK = "dbid = (SELECT oid FROM pg_database WHERE datname = current_database())";
 
@@ -392,12 +392,12 @@ test("Scheitert das Lesen nach dem Lauf, nennt die Zusammenfassung den Grund, un
   ohneAdresse(lauf.alles);
 });
 
-function starte(t, modus, adresse) {
+async function starte(t, modus, adresse) {
   const ziel = ablage(t);
   const umgebung = { ...ziel.umgebung, STAGING_DATENBANK_URL: adresse };
   if (adresse === undefined) delete umgebung.STAGING_DATENBANK_URL;
-  const lauf = spawnSync(process.execPath, [SKRIPT, modus], { cwd: WURZEL, env: runnerUmgebung(umgebung), encoding: "utf8", timeout: PROZESS_FRIST_MS });
-  return { code: lauf.status, meldung: lauf.stderr, grund: ziel.grund(), zusammenfassung: ziel.zusammenfassung(), alles: lauf.stdout + lauf.stderr + ziel.dateien() };
+  const lauf = await skriptLauf(`${SKRIPT} ${modus}`, [process.execPath, SKRIPT, modus], { cwd: WURZEL, env: runnerUmgebung(umgebung) });
+  return { code: lauf.status, meldung: lauf.stderr, grund: ziel.grund(), zusammenfassung: ziel.zusammenfassung(), alles: lauf.ausgabe + ziel.dateien() };
 }
 
 for (const [name, adresse, grund] of [
@@ -405,15 +405,15 @@ for (const [name, adresse, grund] of [
   ["Ist die Datenbank nicht erreichbar", UNERREICHBAR, "datenbank_nicht_erreichbar"],
   ["Schwächt die Adresse TLS ab", `${UNERREICHBAR}?sslmode=disable`, "datenbank_ohne_tls"],
 ]) {
-  test(`${name}, bricht der Schritt vor dem Lastlauf ab und verrät die Adresse nicht`, (t) => {
-    const lauf = starte(t, "zuruecksetzen", adresse);
+  test(`${name}, bricht der Schritt vor dem Lastlauf ab und verrät die Adresse nicht`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const lauf = await starte(t, "zuruecksetzen", adresse);
     pruefeAbbruch(lauf, grund);
     ohneAdresse(lauf.alles);
   });
 }
 
-test("Ist die Datenbank nach dem Lastlauf nicht erreichbar, endet der Schritt grün, nennt den Grund und verrät die Adresse nicht", (t) => {
-  const lauf = starte(t, "melden", UNERREICHBAR);
+test("Ist die Datenbank nach dem Lastlauf nicht erreichbar, endet der Schritt grün, nennt den Grund und verrät die Adresse nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await starte(t, "melden", UNERREICHBAR);
   assert.equal(lauf.code, 0, lauf.meldung);
   assert.match(lauf.zusammenfassung, /Datenbankabfragen nicht gemessen: datenbank_nicht_erreichbar/);
   ohneAdresse(lauf.alles);

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { fuehreAbfragenAus } from "../../scripts/last/abfragen.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { eineZeile, tabelle } from "../helpers/abfragen-tabelle.js";
 import { GRUEN, laeuft, laufendeSchritte, ROT, runnerUmgebung, textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
 import { neuePglite } from "../pglite-helfer.js";
@@ -15,7 +15,7 @@ const SKRIPT = "scripts/last/abfragen.mjs";
 const SKRIPT_PFAD = fileURLToPath(new URL(`../../${SKRIPT}`, import.meta.url));
 const KENNWORT = "abfragen-kennwort-nur-im-test";
 const UNERREICHBAR = `postgres://hermes:${KENNWORT}@127.0.0.1:1/hermes`;
-const PROZESS_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const HOECHSTENS_ZEILEN = 20;
 const VERBORGEN = "<insufficient privilege>";
 const OHNE_TEXT = "(Text nicht verfügbar)";
@@ -62,42 +62,40 @@ async function legeAb(ordner, teil, abfragen) {
   assert.ok(existsSync(teilDatei(ordner, teil)), `Teil ${teil} legt seine Messung unter abfragen/teil-${teil}.json ab, Zusammenfassung: ${lies(zusammenfassungIn(ordner))}`);
 }
 
-function starte(ordner, modus, umgebung) {
-  const lauf = spawnSync(process.execPath, [SKRIPT_PFAD, modus], {
+async function starte(ordner, modus, umgebung) {
+  const lauf = await skriptLauf(`${SKRIPT} ${modus}`, [process.execPath, SKRIPT_PFAD, modus], {
     cwd: ordner,
     env: runnerUmgebung({ GITHUB_STEP_SUMMARY: zusammenfassungIn(ordner), ...umgebung }),
-    encoding: "utf8",
-    timeout: PROZESS_FRIST_MS,
   });
   const zusammenfassung = lies(zusammenfassungIn(ordner));
-  return { code: lauf.status, zusammenfassung, alles: lauf.stdout + lauf.stderr + zusammenfassung };
+  return { code: lauf.status, zusammenfassung, alles: lauf.ausgabe + zusammenfassung };
 }
 
-function fasseZusammen(ordner, teile) {
-  const lauf = starte(ordner, "zusammenfassen", { TEILE: JSON.stringify(teile) });
+async function fasseZusammen(ordner, teile) {
+  const lauf = await starte(ordner, "zusammenfassen", { TEILE: JSON.stringify(teile) });
   assert.equal(lauf.code, 0, `die Tabelle ändert die Farbe des Laufs nicht, Ausgabe: ${lauf.alles}`);
   return lauf.zusammenfassung;
 }
 
-test("Dieselbe Abfrage aus zwei Teilen des Bestands steht in einer Zeile, mit allen Aufrufen, der Summe der Zeiten und der höchsten Zeit", async (t) => {
+test("Dieselbe Abfrage aus zwei Teilen des Bestands steht in einer Zeile, mit allen Aufrufen, der Summe der Zeiten und der höchsten Zeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
   await legeAb(ordner, 0, [["select id from call where id = $1", 3, 30, 20]]);
   await legeAb(ordner, 1, [["select id from call where id = $1", 2, 20, 15]]);
 
-  const zusammenfassung = fasseZusammen(ordner, [0, 1]);
+  const zusammenfassung = await fasseZusammen(ordner, [0, 1]);
 
   assert.deepEqual(tabelle(zusammenfassung), [{ text: "select id from call where id = $1", aufrufe: 5, gesamt: 50, mittel: 10, hoechste: 20 }]);
   assert.doesNotMatch(zusammenfassung, /ohne Messung/, "alle Teile sind gemessen");
 });
 
-test("Eine Abfrage, die in keinem Teil unter den ersten 20 ist, in der Summe aber am teuersten, steht oben in der Tabelle", async (t) => {
+test("Eine Abfrage, die in keinem Teil unter den ersten 20 ist, in der Summe aber am teuersten, steht oben in der Tabelle", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
   for (const teil of [0, 1]) {
     const teurere = Array.from({ length: HOECHSTENS_ZEILEN }, (_, nummer) => [`select nur_teil_${teil}_${nummer} from call`, 1, 100 + nummer, 100 + nummer]);
     await legeAb(ordner, teil, [...teurere, ["select in_jedem_teil from call", 1, 90, 90]]);
   }
 
-  const zeilen = tabelle(fasseZusammen(ordner, [0, 1]));
+  const zeilen = tabelle(await fasseZusammen(ordner, [0, 1]));
 
   assert.equal(zeilen.length, HOECHSTENS_ZEILEN);
   assert.deepEqual(zeilen[0], { text: "select in_jedem_teil from call", aufrufe: 2, gesamt: 180, mittel: 90, hoechste: 90 });
@@ -105,59 +103,59 @@ test("Eine Abfrage, die in keinem Teil unter den ersten 20 ist, in der Summe abe
   assert.deepEqual(zeiten, [...zeiten].sort((a, b) => b - a), "die teuerste Abfrage steht zuerst");
 });
 
-test("Zwei lange Abfragen, die sich erst nach dem gekürzten Text unterscheiden, bleiben zwei Zeilen", async (t) => {
+test("Zwei lange Abfragen, die sich erst nach dem gekürzten Text unterscheiden, bleiben zwei Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
   const spalten = Array.from({ length: 40 }, (_, nummer) => `spalte_${nummer}`).join(", ");
   await legeAb(ordner, 0, [[`select ${spalten} from call`, 1, 30, 30]]);
   await legeAb(ordner, 1, [[`select ${spalten} from tenant`, 1, 20, 20]]);
 
-  assert.deepEqual(tabelle(fasseZusammen(ordner, [0, 1])).map(({ gesamt }) => gesamt), [30, 20]);
+  assert.deepEqual(tabelle(await fasseZusammen(ordner, [0, 1])).map(({ gesamt }) => gesamt), [30, 20]);
 });
 
-test("Verborgene und verlorene Abfragetexte aus mehreren Teilen erscheinen als je eine Zeile mit ihrem Hinweis", async (t) => {
+test("Verborgene und verlorene Abfragetexte aus mehreren Teilen erscheinen als je eine Zeile mit ihrem Hinweis", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
   for (const teil of [0, 1]) await legeAb(ordner, teil, [[VERBORGEN, 1, 30, 30], [null, 1, 10, 10]]);
 
-  const zeilen = tabelle(fasseZusammen(ordner, [0, 1]));
+  const zeilen = tabelle(await fasseZusammen(ordner, [0, 1]));
 
   assert.equal(zeilen.length, 2);
   assert.equal(eineZeile(zeilen, VERBORGEN).gesamt, 60);
   assert.equal(eineZeile(zeilen, OHNE_TEXT).gesamt, 20);
 });
 
-test("Teile ohne Messung stehen mit ihrer Nummer unter der Tabelle", async (t) => {
+test("Teile ohne Messung stehen mit ihrer Nummer unter der Tabelle", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
   for (const teil of [0, 1, 2, 10]) await legeAb(ordner, teil, [["select id from call", 1, 10, 10]]);
 
-  const zusammenfassung = fasseZusammen(ordner, [0, 1, 2, 3, 4, 10]);
+  const zusammenfassung = await fasseZusammen(ordner, [0, 1, 2, 3, 4, 10]);
 
   assert.equal(eineZeile(tabelle(zusammenfassung), "select id").aufrufe, 4);
   assert.equal(zusammenfassung.trim().split("\n").at(-1), "Teile ohne Messung: 3, 4");
 });
 
-test("Hat kein Teil gemessen, nennt die Zusammenfassung nur die Teile ohne Messung", (t) => {
-  assert.equal(fasseZusammen(runner(t), [0, 1]).trim(), "Teile ohne Messung: 0, 1");
+test("Hat kein Teil gemessen, nennt die Zusammenfassung nur die Teile ohne Messung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal((await fasseZusammen(runner(t), [0, 1])).trim(), "Teile ohne Messung: 0, 1");
 });
 
-test("Eine beim Schreiben abgebrochene Messung zählt als Teil ohne Messung, die übrigen Teile stehen trotzdem da", async (t) => {
+test("Eine beim Schreiben abgebrochene Messung zählt als Teil ohne Messung, die übrigen Teile stehen trotzdem da", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
   for (const teil of [0, 1]) await legeAb(ordner, teil, [["select id from call", 1, 10, 10]]);
   truncateSync(teilDatei(ordner, 1), Math.floor(statSync(teilDatei(ordner, 1)).size / 2));
 
-  const zusammenfassung = fasseZusammen(ordner, [0, 1]);
+  const zusammenfassung = await fasseZusammen(ordner, [0, 1]);
 
   assert.equal(eineZeile(tabelle(zusammenfassung), "select id").aufrufe, 1);
   assert.match(zusammenfassung, /^Teile ohne Messung: 1$/m);
 });
 
-test("Ist die Datenbank nach einem Teil nicht erreichbar, bleibt der Teil grün, nennt den Grund und zählt als Teil ohne Messung", (t) => {
+test("Ist die Datenbank nach einem Teil nicht erreichbar, bleibt der Teil grün, nennt den Grund und zählt als Teil ohne Messung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = runner(t);
-  const lauf = starte(ordner, "ablegen", { STAGING_DATENBANK_URL: UNERREICHBAR, TEIL: "0" });
+  const lauf = await starte(ordner, "ablegen", { STAGING_DATENBANK_URL: UNERREICHBAR, TEIL: "0" });
   assert.equal(lauf.code, 0, lauf.alles);
   assert.match(lauf.zusammenfassung, /Datenbankabfragen nicht gemessen: datenbank_nicht_erreichbar/);
   for (const teil of [KENNWORT, "127.0.0.1"]) assert.ok(!lauf.alles.includes(teil), `${teil} erscheint in einer Ausgabe`);
   assert.ok(!existsSync(teilDatei(ordner, 0)), "ohne Messung gibt es keine Datei");
-  assert.match(fasseZusammen(ordner, [0]), /^Teile ohne Messung: 0$/m);
+  assert.match(await fasseZusammen(ordner, [0]), /^Teile ohne Messung: 0$/m);
 });
 
 const MIT_KUNDENDATEN = [
@@ -171,11 +169,11 @@ const MIT_KUNDENDATEN = [
 ];
 
 for (const [name, abfrage, lesbar] of MIT_KUNDENDATEN) {
-  test(`Kundendaten stehen weder in der abgelegten Datei noch in der Tabelle: ${name}`, async (t) => {
+  test(`Kundendaten stehen weder in der abgelegten Datei noch in der Tabelle: ${name}`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const ordner = runner(t);
     await legeAb(ordner, 0, [[abfrage, 1, 10, 10]]);
     const datei = readFileSync(teilDatei(ordner, 0), "utf8");
-    const zusammenfassung = fasseZusammen(ordner, [0]);
+    const zusammenfassung = await fasseZusammen(ordner, [0]);
     for (const wert of [EMAIL, NUMMER, TOKEN]) {
       assert.ok(!datei.includes(wert), `${wert} steht in der abgelegten Datei`);
       assert.ok(!zusammenfassung.includes(wert), `${wert} steht in der Zusammenfassung`);
@@ -246,7 +244,7 @@ function dateienUnter(ordner, pfad) {
   return statSync(ziel).isDirectory() ? readdirSync(ziel).map((name) => path.join(ziel, name)) : [ziel];
 }
 
-test("Was jeder Teil auf seinem Runner ablegt, findet der Abschluss auf seinem eigenen wieder", async (t) => {
+test("Was jeder Teil auf seinem Runner ablegt, findet der Abschluss auf seinem eigenen wieder", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { vorher, ablegen, hochladen } = schritteDesTeils();
   const { laden, zusammenfassen } = schritteDesAbschlusses();
   const abschluss = runner(t);
@@ -266,7 +264,7 @@ test("Was jeder Teil auf seinem Runner ablegt, findet der Abschluss auf seinem e
   }
   assert.equal(namen.size, 2, "jeder Teil hat seinen eigenen Namen");
 
-  const lauf = starte(abschluss, "zusammenfassen", { TEILE: textMitAusdruecken(zusammenfassen.env.TEILE, kontext()) });
+  const lauf = await starte(abschluss, "zusammenfassen", { TEILE: textMitAusdruecken(zusammenfassen.env.TEILE, kontext()) });
 
   assert.equal(lauf.code, 0, lauf.alles);
   assert.equal(eineZeile(tabelle(lauf.zusammenfassung), "select id").aufrufe, 2);
