@@ -27,7 +27,6 @@ function gestartet(adresse) {
 function startVersuch(adresse) {
   return startServerExpectExit({
     env: pgStartUmgebung(adresse, TOKEN),
-    timeoutMs: START_FRIST_MS,
   });
 }
 

@@ -166,6 +166,7 @@ for (const [name, status, ursache] of [
     await verarbeitet();
     await sende(callId, "call.playback.ended", { status });
     await pruefeRueckfall(t, callId, ursache);
+    assert.ok(!umgebung.srv.stdout.includes(zeile(callId, "kein_ende_ereignis")), "Hermes legt beide Beine sofort nach dem gemeldeten Ende auf; die Wiedergabefrist laeuft nicht mehr ab und meldet keine zweite, falsche Ursache");
   });
 }
 

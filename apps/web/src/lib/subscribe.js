@@ -9,7 +9,7 @@ import { PLAN_CATALOG, formatPlanPrice } from "./plans.js";
 import { el } from "./render.js";
 import { getLang, t, STRINGS } from "./i18n.js";
 
-function fill(text, values) {
+export function fill(text, values) {
   return Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, () => String(value)), text);
 }
 
@@ -85,6 +85,14 @@ export function quotaUsedPercent(quota) {
   const used = quota.includedMinutes - quota.remainingMinutes;
   const percent = Math.round((used / quota.includedMinutes) * 100);
   return Math.min(PERCENT_MAX, Math.max(PERCENT_MIN, percent));
+}
+
+const MS_PER_SECOND = 1000;
+
+export function periodEndDay(epochSeconds) {
+  if (!epochSeconds) return "";
+  const locale = getLang() === "de" ? "de-DE" : "en-US";
+  return new Date(epochSeconds * MS_PER_SECOND).toLocaleDateString(locale, { day: "numeric", month: "long" });
 }
 
 function isConflict(err) {

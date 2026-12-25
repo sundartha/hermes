@@ -54,7 +54,8 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte 
       if (zeile.startsWith("[price-drift]")) erfuellt();
     });
   });
-  await starteHermesMitPglite({ alarmPostfach: "" });
+  const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+  laufendesHermes();
   await warteAuf(() => "Meldung der Preisprobe beim Start", () => sondeGemeldet);
   mock.restoreAll();
   await telemetrie.spuele();

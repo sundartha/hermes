@@ -37,7 +37,34 @@ const CONTACT = "kontakt@sundartha.com";
         <dd id="betragHeute"></dd>
       </div>
     </dl>
-    <div id="zahlungsfeld"></div>
+    <form id="kauf" class="kauf" novalidate>
+      <div id="angaben" hidden>
+        <p>
+          <label for="name" data-i18n="buchen.name">{t("buchen.name", "en")}</label>
+          <input id="name" autocomplete="name" maxlength="150" aria-describedby="nameFehler" />
+          <span id="nameFehler" class="hinweis" data-i18n="buchen.nameFehlt" hidden>{t("buchen.nameFehlt", "en")}</span>
+        </p>
+        <p>
+          <label for="email" data-i18n="buchen.mail">{t("buchen.mail", "en")}</label>
+          <input id="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="emailFehler" />
+          <span id="emailFehler" class="hinweis" data-i18n="buchen.mailFehlt" hidden>{t("buchen.mailFehlt", "en")}</span>
+        </p>
+      </div>
+      <div id="zahlungsfeld"></div>
+      <p id="zahlungsHinweis" class="hinweis" role="alert"></p>
+      <p class="haken">
+        <label>
+          <input id="zustimmung" type="checkbox" aria-describedby="zustimmungFehler" />
+          <span>
+            <span data-i18n="buchen.agb">I accept the <a href="/legal/terms">terms</a>.</span>
+            <span id="zustimmungText"></span>
+          </span>
+        </label>
+        <span id="zustimmungFehler" class="hinweis" data-i18n="buchen.hakenFehlt" hidden>{t("buchen.hakenFehlt", "en")}</span>
+      </p>
+      <p id="kaufMeldung" class="hinweis" role="alert"></p>
+      <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
+    </form>
   </section>
 
   <div data-ansicht="nichtMoeglich" role="alert" hidden>
