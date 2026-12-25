@@ -257,7 +257,41 @@ function hochformatMessen(buehnen, optionen, mess) {
   };
 }
 
+function zoomMessen(buehnen, optionen) {
+  const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
+  const namen = [optionen.zoom, ...(optionen.decktNicht ?? [])];
+  const ohne = namen.filter((name) => !teil(name));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const wirksam = (el) => {
+    let wert = 1;
+    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
+    return wert;
+  };
+  const kasten = (el) => {
+    const box = el.getBoundingClientRect();
+    const imFenster = box.width > 1 && box.height > 1 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
+    const zuSehen = imFenster && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(el) >= optionen.mindestDeckkraft;
+    return { zuSehen, links: box.left, rechts: box.right, oben: box.top, unten: box.bottom };
+  };
+  return {
+    breite: teil(optionen.zoom).getBoundingClientRect().width,
+    fenster: innerWidth,
+    teile: Object.fromEntries((optionen.decktNicht ?? []).map((name) => [name, kasten(teil(name))])),
+  };
+}
+
+function fehltEtwas(buehnen, optionen, mess) {
+  const pruefungen = [
+    [optionen.welt, mess.weltMessen],
+    [true, mess.teileMessen],
+    [optionen.telefone, mess.boteMessen],
+    [optionen.zoom, mess.zoomMessen],
+  ];
+  return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen).fehlt).find(Boolean);
+}
+
 async function zusatzProbe(buehnen, optionen, mess) {
+  if (optionen.zoom) return { zoom: mess.zoomMessen(buehnen, optionen) };
   if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
   const bote = mess.boteMessen(buehnen, optionen);
@@ -340,7 +374,7 @@ function imSeitenSkript(optionen, mess) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
-    if (optionen.klassen || optionen.telefone || optionen.hochformat) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
+    if (optionen.klassen || optionen.telefone || optionen.hochformat || optionen.zoom) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
     if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
     if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
@@ -373,7 +407,7 @@ function imSeitenSkript(optionen, mess) {
 
   if (!section) return { fehlt: "keine Section in der Fassung" };
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
-  const ohne = (optionen.welt && weltMessen(buehnen, optionen).fehlt) || teileMessen(buehnen, optionen).fehlt || (optionen.telefone && mess.boteMessen(buehnen, optionen).fehlt);
+  const ohne = mess.fehltEtwas(buehnen, optionen, mess);
   if (ohne) return { fehlt: ohne };
   return fahre();
 }
@@ -390,7 +424,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -1306,6 +1340,112 @@ async function klassenDerFahrt(tab, fassung) {
   assert.deepEqual(noetig.filter((wo) => !gesehen.has(wo)), [], "Beim Scrollen kommt die Messung nicht in jeden Abschnitt (vor, in und nach der Geschichte)");
 }
 
+const ZOOM_ORT = "ort-zimmer";
+const WELT_MAL_FENSTER = 2;
+const ZOOM_AM_FENSTER = 1.4;
+const ZOOM_TOLERANZ = 0.01;
+const ZOOM_STELLEN = 3;
+const MAL_STELLEN = 2;
+const ZOOM_HALTE = Object.freeze([
+  { name: "im Senat, während Caesar spricht (c1–c3)", blasen: ["c1", "c2", "c3"], mindestens: 1.15 },
+  { name: "im Garten und am Schluss, während d1–d4 stehen", blasen: ["d1", "d2", "d3", "d4"], mindestens: 1.2 },
+]);
+const HERMES_FENSTER = "hermes-fenster";
+const TELEFON_KOCH = "telefon-koch";
+
+function zoomOptionen(fassung, extra = {}) {
+  return { fassung: fassung.name, blasen: blasenTexte("en"), zoom: ZOOM_ORT, ...extra };
+}
+
+function zoomBei(probe, start) {
+  return probe.zoom.breite / start.zoom.breite;
+}
+
+function woZoom(probe, start) {
+  return `${wo(probe)}: ${ZOOM_ORT} ${probe.zoom.breite} px breit, ${zoomBei(probe, start).toFixed(ZOOM_STELLEN)}-mal so breit wie am Anfang`;
+}
+
+async function weltSoGrossWieInDerVorlage(tab, fassung) {
+  const [start] = geprueft(await lauf(tab, zoomOptionen(fassung, { schritt: Number.MAX_SAFE_INTEGER })));
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  const mal = start.zoom.breite / start.zoom.fenster;
+  assert.ok(
+    mal >= WELT_MAL_FENSTER,
+    `Am Anfang der Geschichte ist die Zeichnung des Schlafzimmers (${ZOOM_ORT}) nur ${start.zoom.breite} px breit, ${mal.toFixed(MAL_STELLEN)}-mal das Fenster (${start.zoom.fenster} px). Am Handy ist die Welt wie in der Vorlage mindestens ${WELT_MAL_FENSTER}-mal so breit wie das Fenster, sonst sind Figuren und Orte winzig`,
+  );
+}
+
+function pruefeZoomAnDenHalten(proben, start, richtung) {
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  const a1 = proben.filter((probe) => sichtbarBei(probe, "a1")).map((probe) => probe.stelle);
+  assert.ok(a1.length > 0, `${wort}: Die Blase a1 ist beim Scrollen nie ganz zu sehen - die Prüfung misst dann nichts`);
+  const vorA1 = proben.filter((probe) => probe.stelle < Math.min(...a1));
+  assert.ok(vorA1.length > 0, `${wort}: Vor der Blase a1 liegt keine Messstelle - die Prüfung misst dann nichts`);
+  const hoechster = vorA1.reduce((bisher, probe) => (zoomBei(probe, start) > zoomBei(bisher, start) ? probe : bisher));
+  assert.ok(
+    zoomBei(hoechster, start) >= ZOOM_AM_FENSTER,
+    `${wort}: Bevor a1 erscheint, fährt die Kamera nicht ans Fenster des Schlafzimmers heran: höchstens ${woZoom(hoechster, start)}, nötig ist ${ZOOM_AM_FENSTER}-mal`,
+  );
+  for (const halt of ZOOM_HALTE) {
+    const dort = proben.filter((probe) => halt.blasen.some((blase) => sichtbarBei(probe, blase)));
+    assert.ok(dort.length > 0, `${wort}: ${halt.blasen.join(", ")} sind beim Scrollen nie ganz zu sehen - die Prüfung misst dann nichts`);
+    const zuWeit = dort.filter((probe) => zoomBei(probe, start) < halt.mindestens - ZOOM_TOLERANZ);
+    assert.deepEqual(
+      zuWeit.slice(0, ZEIGEN).map((probe) => woZoom(probe, start)),
+      [],
+      `${wort}: Die Kamera ist ${halt.name} nicht hineingezoomt, die Welt ist dort nicht mindestens ${halt.mindestens}-mal so breit wie am Anfang`,
+    );
+  }
+}
+
+async function kameraZoomtAnDenHalten(tab, fassung) {
+  const vor = geprueft(await lauf(tab, zoomOptionen(fassung)));
+  const [start] = vor;
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  pruefeZoomAnDenHalten(vor, start, 1);
+  pruefeZoomAnDenHalten(geprueft(await lauf(tab, zoomOptionen(fassung, { rueckwaerts: true }))), start, -1);
+}
+
+function pruefeOhneZoom(proben, start, richtung) {
+  const gezoomt = proben.filter((probe) => Math.abs(zoomBei(probe, start) - 1) > ZOOM_TOLERANZ);
+  assert.deepEqual(
+    gezoomt.slice(0, ZEIGEN).map((probe) => woZoom(probe, start)),
+    [],
+    `${richtung > 0 ? "Vorwärts" : "Rückwärts"}: Am Desktop zoomt die Kamera, die Welt ändert ihre Größe statt nur zu wandern`,
+  );
+}
+
+async function desktopOhneZoom(tab, fassung) {
+  const vor = geprueft(await lauf(tab, zoomOptionen(fassung)));
+  const [start] = vor;
+  assert.equal(start.stelle, 0, "Die Messung beginnt nicht am Anfang der Seite");
+  pruefeOhneZoom(vor, start, 1);
+  pruefeOhneZoom(geprueft(await lauf(tab, zoomOptionen(fassung, { rueckwaerts: true }))), start, -1);
+}
+
+function schneiden(eins, zwei) {
+  return eins.links < zwei.rechts - TOLERANZ_PX && eins.rechts > zwei.links + TOLERANZ_PX && eins.oben < zwei.unten - TOLERANZ_PX && eins.unten > zwei.oben + TOLERANZ_PX;
+}
+
+function pruefeFensterNebenDemKoch(proben, richtung) {
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  const offen = proben.filter(({ zoom: { teile } }) => teile[HERMES_FENSTER].zuSehen);
+  assert.ok(offen.length > 0, `${wort}: Das Hermes-Fenster ist beim Scrollen nie zu sehen - die Prüfung misst dann nichts`);
+  const verdeckt = offen.filter((probe) => schneiden(probe.zoom.teile[HERMES_FENSTER], probe.zoom.teile[TELEFON_KOCH]));
+  const kasten = (box) => `links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}`;
+  assert.deepEqual(
+    verdeckt.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Hermes-Fenster ${kasten(probe.zoom.teile[HERMES_FENSTER])}; Telefon des Kochs ${kasten(probe.zoom.teile[TELEFON_KOCH])}`),
+    [],
+    `${wort}: Solange das Hermes-Fenster in der Taverne offen ist, liegt es über dem Telefon des Kochs`,
+  );
+}
+
+async function fensterNebenDemKoch(tab, fassung) {
+  const optionen = zoomOptionen(fassung, { decktNicht: [HERMES_FENSTER, TELEFON_KOCH] });
+  pruefeFensterNebenDemKoch(geprueft(await lauf(tab, optionen)), 1);
+  pruefeFensterNebenDemKoch(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1);
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", klein: true, ablauf: vorwaertsUndZurueck },
   {
@@ -1349,6 +1489,15 @@ const FAELLE = Object.freeze([
     ablauf: buehneFuelltDasFenster,
   },
   { name: "im Hochformat liegt an jedem Ort der Kopf dessen, der gerade spricht, ganz im Fenster", nur: "handy", klein: true, ablauf: kopfImFenster },
+  { name: "die Welt ist am Anfang der Geschichte groß wie in der Vorlage: das Schlafzimmer ist mindestens doppelt so breit wie das Fenster", nur: "handy", klein: true, ablauf: weltSoGrossWieInDerVorlage },
+  {
+    name: "die Kamera zoomt an den Halten hinein: ans Fenster des Schlafzimmers, bevor a1 erscheint, in den Senat während c1–c3 und in den Garten während d1–d4, vorwärts und rückwärts",
+    nur: "handy",
+    klein: true,
+    ablauf: kameraZoomtAnDenHalten,
+  },
+  { name: "die Kamera zoomt nicht, die Welt behält beim Scrollen ihre Größe, vorwärts und rückwärts", nur: "desktop", ablauf: desktopOhneZoom },
+  { name: "solange das Hermes-Fenster in der Taverne offen ist, liegt es nicht über dem Telefon des Kochs, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: fensterNebenDemKoch },
   { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
 ]);
 
