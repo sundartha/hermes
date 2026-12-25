@@ -1,0 +1,15 @@
+/* Der fliegende Flügel der Handy-Fassung (vorlage/handy/start.css). Er liegt in der Seite, über dem Startbildschirm und unter
+   dem Kopf. Am Fenster festgeklebt färbte er in Safari die Flächen hinter Uhr und Adressleiste ein. */
+[data-fassung="handy"] {
+  position: relative;
+  overflow-x: clip;
+}
+
+[data-fassung="handy"] > .flug {
+  z-index: 1;
+}
+
+/* Die Wortmarke rückt erst nach, wenn der Flügel weg ist. */
+.handyflug-los .kopf .marke :is(picture, img) {
+  transition-delay: 0.3s;
+}

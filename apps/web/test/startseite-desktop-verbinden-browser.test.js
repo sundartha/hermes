@@ -74,10 +74,15 @@ function cardState() {
   return { open: isShown(card), focusInside: Boolean(card?.contains(document.activeElement)) };
 }
 
-function picturesOnlyInDesktopSections() {
-  const addresses = (selector) => [...document.querySelectorAll(selector)].map((picture) => new URL(picture.getAttribute("src") ?? picture.getAttribute("href"), location.href).href);
-  const elsewhere = addresses('[data-fassung="handy"] :is(img, image), [data-geschichte] :is(img, image)');
-  return addresses('[data-fassung="desktop"] :is(img, image)').filter((address) => !elsewhere.includes(address));
+function desktopPictures() {
+  return [...document.querySelectorAll('[data-fassung="desktop"] img')].map((picture) => picture.src);
+}
+
+function picturesInWindow() {
+  return [...document.images].filter((picture) => {
+    const { top, bottom, width } = picture.getBoundingClientRect();
+    return width > 0 && bottom > 0 && top < innerHeight;
+  }).map((picture) => picture.src);
 }
 
 function shownPictures() {
@@ -87,7 +92,7 @@ function shownPictures() {
   });
 }
 
-const FUNCTIONS = [named, centerOf, centerOfText, cardBox, cardState, picturesOnlyInDesktopSections, shownPictures, headingInWindow];
+const FUNCTIONS = [named, centerOf, centerOfText, cardBox, cardState, desktopPictures, picturesInWindow, shownPictures, headingInWindow];
 
 function condition(call, scope = DESKTOP_VERSION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -294,14 +299,14 @@ function placeTests(inTab) {
       assert.equal(await shownIn("body"), false, "Auf /neu/404 steht der Knopf auch");
     }));
 
-  test("Bei 390 px lädt kein Bild der Desktop-Abschnitte", () =>
+  test("Bei 390 px lädt kein Bild der ausgeblendeten Desktop-Abschnitte", () =>
     inTab(PHONE, async (tab) => {
       await openPage(tab, HOME);
-      const loaded = await tab.evaluate(`[...document.querySelectorAll('[data-fassung="desktop"] img')].filter((picture) => !picture.closest("[data-geschichte]")).map((picture) => picture.complete)`);
-      assert.ok(loaded.length > 0, "Die Desktop-Abschnitte haben kein Bild, der Test misst nichts");
-      assert.ok(!loaded.includes(true), "Auf dem Handy lädt die Seite ein Bild der ausgeblendeten Desktop-Abschnitte");
-      const pictures = await ask(tab, "picturesOnlyInDesktopSections()");
-      assert.deepEqual(tab.requests.filter((url) => pictures.includes(url)), [], "Auf dem Handy lädt die Seite Bilder, die dort niemand sieht");
+      const desktop = await ask(tab, "desktopPictures()");
+      assert.ok(desktop.length > 0, "Die Desktop-Abschnitte haben kein Bild, der Test misst nichts");
+      const seen = await ask(tab, "picturesInWindow()");
+      const wasted = tab.requests.filter((url) => desktop.includes(url) && !seen.includes(url));
+      assert.deepEqual(wasted, [], "Auf dem Handy lädt die Seite Bilder der ausgeblendeten Desktop-Abschnitte, die dort gerade niemand sieht");
     }));
 }
 

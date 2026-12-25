@@ -4,7 +4,7 @@ import { ASSISTENT_EVENT, lassAnrufen } from "../assistenten.js";
 const GLEIT_MS = 460;
 const PAUSE_NACH_DEM_AUFLEGEN_MS = 1490;
 
-const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)");
 const fassung = document.querySelector('[data-fassung="handy"]');
 const handy = fassung.querySelector(".hy");
 let imBild = false;
@@ -29,12 +29,12 @@ fassung.querySelector(".ki").addEventListener("animationstart", ({ animationName
   summe({ erstWennDerNameSteht: false });
 });
 
-const { rufeNaechsten } = lassAnrufen(fassung, { pausiert: () => !imBild });
+export const { rufeNaechsten, erstesKlingeln } = lassAnrufen(fassung, { pausiert: () => !imBild });
 
 lassAnnehmen(fassung.querySelector(".hs-telefon"), {
-  gleitMs: ruhig ? 0 : GLEIT_MS,
+  gleitMs: ruhig.matches ? 0 : GLEIT_MS,
   nachAuflegen() {
-    if (ruhig) return;
+    if (ruhig.matches) return;
     handy.classList.add("aus", "wieder");
     fassung.querySelector(".hs .verbinden").classList.add("wink");
     setTimeout(rufeNaechsten, PAUSE_NACH_DEM_AUFLEGEN_MS);
