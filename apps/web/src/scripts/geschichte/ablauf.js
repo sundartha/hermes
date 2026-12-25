@@ -182,11 +182,13 @@ function zeigeZettel(element, stand) {
   element.style.setProperty("transform", `translateY(${(-(1 - unten) * hoch).toFixed(ZIFFERN)}em) rotate(${(dreh + (1 - unten) * kipp).toFixed(ZIFFERN)}deg)`);
 }
 
-function setzeKlassen(fest, anteil) {
+function setzeKlassen(box) {
   const kopf = document.documentElement;
-  kopf.classList.toggle("fahrt-an", fest);
-  kopf.classList.toggle("fahrt-durch", anteil >= 0);
-  kopf.classList.toggle("fahrt-zu", anteil >= 1);
+  const oben = box.top <= 0;
+  const unten = box.bottom <= innerHeight;
+  kopf.classList.toggle("fahrt-an", oben && !unten);
+  kopf.classList.toggle("fahrt-durch", oben);
+  kopf.classList.toggle("fahrt-zu", unten);
 }
 
 function blasenDerSection(section) {
@@ -292,7 +294,7 @@ class Geschichte {
     const roh = standBei(this.weg, klemme(anteil));
     this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
     this.merkeRichtung();
-    setzeKlassen(this.fest, anteil);
+    setzeKlassen(box);
     const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
