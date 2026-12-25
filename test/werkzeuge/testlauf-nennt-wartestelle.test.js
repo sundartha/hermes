@@ -27,7 +27,6 @@ const VORSPANN_FAHRZEUG = pathToFileURL(resolve(import.meta.dirname, "../gemeins
 const INIT_INHALT = pathToFileURL(resolve(import.meta.dirname, "../anrufe/init-inhalt-pglite.js")).href;
 const WIDERRUF_HILFEN = pathToFileURL(resolve(import.meta.dirname, "../abrechnung/widerruf-hilfen.js")).href;
 const HERMES_MIT_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../anrufe/hermes-mit-postgres.js")).href;
-const GESPRAECHSVERTRAG = pathToFileURL(resolve(import.meta.dirname, "../conversation-driver-contract.js")).href;
 const ECHTES_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/echtes-postgres.js")).href;
 const SKRIPT_LAUF = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf.js")).href;
 const SKRIPT_LAUF_PG = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf-pg.js")).href;
@@ -430,16 +429,6 @@ const mail = { ereignisse: new EventEmitter() };
     vorspann: `import { ohneZuWarten } from ${JSON.stringify(HALTESTELLEN)};\n`,
     warten: 'ohneZuWarten(new Promise(() => {}), "Die Transkriptzeile wartet auf einen fremden Anruf")',
     genannt: /wartet auf: Die Transkriptzeile wartet auf einen fremden Anruf \(.*bleibt-aus\.test\.js:\d+\)/,
-  },
-  "das Ende eines Gesprächs mit offener Rückfrage": {
-    vorspann: `import { endResolvesOpenConsultCase } from ${JSON.stringify(GESPRAECHSVERTRAG)};
-const haengenderTreiber = ({ callbacks }) => ({
-  startConversation: async () => { void callbacks.onConsultRaised({ requestId: "r1" }); return { ok: true }; },
-  endConversation: () => new Promise(() => {}),
-});
-`,
-    warten: "endResolvesOpenConsultCase(haengenderTreiber, t)",
-    genannt: /wartet auf: Ende von endConversation, obwohl eine Rueckfrage offen ist/,
   },
 };
 

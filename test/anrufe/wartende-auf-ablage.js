@@ -11,7 +11,7 @@ const ABFRAGE_ZEICHEN_MAX = 80;
 const SITZUNGEN_SQL = `SELECT pid, state, wait_event_type, query FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid() ORDER BY pid`;
 
-export function beschreibeSitzungen(zeilen) {
+function beschreibeSitzungen(zeilen) {
   return zeilen
     .map((z) => `pid=${z.pid} state=${z.state} wait_event_type=${z.wait_event_type} query=${String(z.query).slice(0, ABFRAGE_ZEICHEN_MAX)}`)
     .join("; ");
