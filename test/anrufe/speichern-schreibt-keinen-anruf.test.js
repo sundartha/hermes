@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_h5_speichern";
@@ -45,7 +46,6 @@ async function instanzAuf(runner) {
 async function legeAnrufAn(store) {
   const call = store.createCall({ direction: "outbound", from: "+4930555026759", to: "+4915112366759", goal: "Termin", tenantId: MANDANT, provider: "telnyx" });
   await store.persistCall(call.id);
-  await store.drainFlushes();
   return call.id;
 }
 
@@ -54,9 +54,8 @@ async function zeileLesen(db, callId) {
   return (await db.query(ZEILE_SQL, [callId])).rows[0] ?? null;
 }
 
-async function speichern(store) {
-  await store.save();
-  await store.drainFlushes();
+async function speichern(store, callId) {
+  await store.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
 }
 
 function aendereKopie(kopie) {
@@ -73,17 +72,17 @@ async function mitEigenemAnruf() {
   return { a, db, runner, protokoll, callId };
 }
 
-test("Speichern H5-1: aendert eine Instanz ihren eigenen Anruf nur in der Kopie, laesst ihr Speichern die Zeile unveraendert", async () => {
+test("Speichern H5-1: aendert eine Instanz ihren eigenen Anruf nur in der Kopie, laesst ihr naechstes Schreiben am selben Anruf diese Felder der Zeile unveraendert", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   const vorher = await zeileLesen(db, callId);
   aendereKopie(await a.leseCall(callId));
 
-  await speichern(a);
+  await speichern(a, callId);
 
-  assert.deepEqual(await zeileLesen(db, callId), vorher, "das Speichern schreibt keinen Anruf: die Zeile behaelt ihren Stand, die Aenderung der Kopie erreicht die Datenbank nicht");
+  assert.deepEqual(await zeileLesen(db, callId), vorher, "das naechste Schreiben schreibt nur seinen eigenen Wert: die Aenderung der Kopie erreicht die Datenbank nicht");
 });
 
-test("Speichern H5-2: das Anlegen ist ein reines Anlegen und kein Statement des Speicherns ueberschreibt eine Anrufzeile", async () => {
+test("Speichern H5-2: das Anlegen ist ein reines Anlegen und das naechste Schreiben am selben Anruf legt die Anrufzeile nicht neu an und ueberschreibt sie nicht als Ganzes", async () => {
   const { a, protokoll, callId } = await mitEigenemAnruf();
   const anlegen = protokoll.filter((text) => ANRUF_ZEILE_SCHREIBEN.test(text));
   assert.equal(anlegen.length, 1, "genau ein Statement legt die Anrufzeile an");
@@ -92,16 +91,16 @@ test("Speichern H5-2: das Anlegen ist ein reines Anlegen und kein Statement des 
   protokoll.length = 0;
   aendereKopie(await a.leseCall(callId));
 
-  await speichern(a);
+  await speichern(a, callId);
 
   assert.deepEqual(
     protokoll.filter((text) => ANRUF_ZEILE_SCHREIBEN.test(text) || ANRUF_UEBERSCHREIBEN.test(text)),
     [],
-    "das Speichern setzt kein Statement ab, das eine Anrufzeile schreibt oder per ON CONFLICT (id) DO UPDATE SET ueberschreibt",
+    "das naechste Schreiben setzt kein Statement ab, das eine Anrufzeile anlegt oder per ON CONFLICT (id) DO UPDATE SET ueberschreibt",
   );
 });
 
-test("Speichern H5-3: B hat den Anruf von A gelesen und aendert ihre Kopie; nach dem Ende durch A setzt das Speichern von B nichts zurueck", async () => {
+test("Speichern H5-3: B hat den Anruf von A gelesen und aendert ihre Kopie; nach dem Ende durch A setzt das naechste Schreiben von B nichts zurueck", async () => {
   const { a, db, runner, callId } = await mitEigenemAnruf();
   const b = await instanzAuf(runner);
   const kopieVonB = await b.leseCall(callId);
@@ -112,12 +111,12 @@ test("Speichern H5-3: B hat den Anruf von A gelesen und aendert ihre Kopie; nach
   assert.equal(nachEnde.status, "completed");
   aendereKopie(kopieVonB);
 
-  await speichern(b);
+  await speichern(b, callId);
 
-  assert.deepEqual(await zeileLesen(db, callId), nachEnde, "das Speichern von B schreibt den gelesenen Anruf nicht zurueck: Status, Ende, Zusammenfassung und Kennungen bleiben wie von A geschrieben");
+  assert.deepEqual(await zeileLesen(db, callId), nachEnde, "das naechste Schreiben von B schreibt den gelesenen Anruf nicht zurueck: Status, Ende, Zusammenfassung und Kennungen bleiben wie von A geschrieben");
 });
 
-test("Speichern H5-4: fehlt die Zeile eines eigenen Anrufs beim bestaetigten Schreiben, ist er hier nicht mehr bewacht und das Speichern legt ihn nicht wieder an", async () => {
+test("Speichern H5-4: fehlt die Zeile eines eigenen Anrufs beim bestaetigten Schreiben, ist er hier nicht mehr bewacht und das naechste Schreiben legt ihn nicht wieder an", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   assert.equal(a.anrufHierBewacht(callId), true, "der eigene Anruf ist nach dem Anlegen bewacht");
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
@@ -125,9 +124,9 @@ test("Speichern H5-4: fehlt die Zeile eines eigenen Anrufs beim bestaetigten Sch
 
   assert.equal(await a.setzeZusammenfassung(callId, "zu spaet"), null);
 
-  assert.equal(a.anrufHierBewacht(callId), false, "ein Schreiben, das die Zeile eines bestaetigt angelegten Anrufs fehlend findet, loest die Bewachung ohne ein Speichern");
-  await speichern(a);
-  assert.equal(await zeileLesen(db, callId), null, "das Speichern legt die fehlende Anrufzeile nicht wieder an");
+  assert.equal(a.anrufHierBewacht(callId), false, "ein Schreiben, das die Zeile eines bestaetigt angelegten Anrufs fehlend findet, loest die Bewachung sofort");
+  await speichern(a, callId);
+  assert.equal(await zeileLesen(db, callId), null, "das naechste Schreiben legt die fehlende Anrufzeile nicht wieder an");
 });
 
 const ANLEGEN_GESPERRT = /anlegen gesperrt/;
@@ -146,15 +145,15 @@ async function zeileLoeschen(db, callId) {
   await db.query(ZEILE_LOESCHEN_SQL, [callId]);
 }
 
-test("Speichern H5-5: ein Schreiber aus anrufe.js findet die Zeile eines bestaetigt angelegten eigenen Anrufs fehlend: kein Fehler, der Anruf ist nicht mehr bewacht und das Speichern legt die Zeile nicht wieder an", async () => {
+test("Speichern H5-5: ein Schreiber aus anrufe.js findet die Zeile eines bestaetigt angelegten eigenen Anrufs fehlend: kein Fehler, der Anruf ist nicht mehr bewacht und das naechste Schreiben legt die Zeile nicht wieder an", async () => {
   const { a, db, callId } = await mitEigenemAnruf();
   await zeileLoeschen(db, callId);
 
   await a.markAnswered(callId);
 
   assert.equal(a.anrufHierBewacht(callId), false, "der Anruf ist nach dem Schreiben auf die fehlende Zeile nicht mehr bewacht");
-  await speichern(a);
-  assert.equal(await zeileLesen(db, callId), null, "das Speichern legt die fehlende Anrufzeile nicht wieder an");
+  await speichern(a, callId);
+  assert.equal(await zeileLesen(db, callId), null, "das naechste Schreiben legt die fehlende Anrufzeile nicht wieder an");
 });
 
 test("Speichern H5-5: ein Schreiben auf eine unbekannte Kennung laesst einen anderen eigenen Anruf bewacht und seine Zeile unveraendert", async () => {
@@ -185,14 +184,14 @@ test("Speichern H5-7: ist das Anlegen gescheitert, legen Schreiber aus anrufe.js
   await a.ensureTenant(MANDANT);
   await db.exec(ANLEGEN_SPERREN_SQL);
   const call = a.createCall({ direction: "outbound", from: "+4930555026759", to: "+4915112366759", goal: "Termin", tenantId: MANDANT, provider: "telnyx" });
-  await Promise.allSettled([a.drainFlushes()]);
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
 
   await a.markAnswered(call.id);
   await a.recordProviderCallResult(call.id, ANBIETER_ERGEBNIS);
   await a.recordCallControlId(call.id, AUFLEGE_KENNUNG);
 
   await assert.rejects(a.persistCall(call.id), ANLEGEN_GESPERRT);
-  await speichern(a);
+  await speichern(a, call.id);
   assert.equal(await zeileLesen(db, call.id), null, "es entsteht keine Anrufzeile");
 });
 

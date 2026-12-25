@@ -8,6 +8,7 @@ import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers
 const ABSENDER = "+4930555000630";
 const ZIEL = "+4915112349630";
 const KONVERSATION = "conv_6303_erste";
+const ZUSAMMENFASSUNG = "Termin steht.";
 const JETZT_ISO = new Date("2026-01-01T00:00:00.000Z").toISOString();
 
 async function zeileLesen(runner, callId) {
@@ -63,7 +64,7 @@ function runnerMitGehaltenerBestaetigung(runner) {
   };
 }
 
-test("Ein Flush zwischen dem Schreiben und der Bestaetigung der Konversation setzt die Spalte nicht auf leer zurueck", async () => {
+test("Ein anderes Schreiben am selben Anruf, das vor der Bestaetigung der Konversation beginnt, setzt die Spalte nicht auf leer zurueck", async () => {
   const { runner, callId } = await wartenderAnruf();
   const gebremst = runnerMitGehaltenerBestaetigung(runner);
   const store = makePgStore(gebremst.runner);
@@ -73,24 +74,23 @@ test("Ein Flush zwischen dem Schreiben und der Bestaetigung der Konversation set
   gebremst.haltenAb();
   const bindung = store.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand });
   await gebremst.angehalten;
-  const gespeichert = store.save();
+  const ergebnis = store.recordProviderCallResult(callId, { summary: ZUSAMMENFASSUNG });
   gebremst.freigeben();
   assert.equal(await bindung.dauerhaft, true);
-  await gespeichert;
+  assert.equal((await ergebnis)?.summary, ZUSAMMENFASSUNG);
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });
 });
 
-test("Eine im Speicher gesetzte Konversation kommt beim naechsten Flush in die leere Spalte", async () => {
+test("Eine gemeldete Konversation steht nach dem Schreiben in der leeren Spalte", async () => {
   const { runner, callId } = await wartenderAnruf();
   const store = makePgStore(runner);
   await store.init();
   assert.ok(await store.attachActiveCall(callId));
   await store.recordElevenlabsConversationId(callId, KONVERSATION);
-  await store.drainFlushes();
   assert.equal((await zeileLesen(runner, callId)).konversation, KONVERSATION);
 });
 
-test("Ein Flush mit veraltetem Spiegel ersetzt eine gebundene Konversation und ihre Bindungszeit in der Datenbank nicht", async () => {
+test("Meldet eine Instanz, die den Anruf vor der Bindung gelesen hat, eine andere Konversation, bleiben die gebundene und ihre Bindungszeit in der Datenbank stehen", async () => {
   const { runner, callId } = await wartenderAnruf();
   const veraltet = makePgStore(runner);
   await veraltet.init();
@@ -101,6 +101,5 @@ test("Ein Flush mit veraltetem Spiegel ersetzt eine gebundene Konversation und i
   assert.ok(stand);
   assert.equal(await bindende.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand }).dauerhaft, true);
   await veraltet.recordElevenlabsConversationId(callId, "conv_6303_fremde");
-  await veraltet.drainFlushes();
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });
 });
