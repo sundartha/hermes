@@ -217,8 +217,9 @@ function boteMessen(buehnen, optionen, mess) {
   const ohne = namen.filter((name) => !teil(name));
   if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
   const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height });
-  const fliegender = mess.flyingWing();
-  const { gezeigt, box } = fliegender ? { gezeigt: true, box: fliegender } : mess.eigenerFluegel(teil("fluegel"), optionen.mindestDeckkraft);
+  const eigener = mess.eigenerFluegel(teil("fluegel"), optionen.mindestDeckkraft);
+  const fliegender = eigener.gezeigt ? null : mess.flyingWing();
+  const { gezeigt, box } = fliegender ? { gezeigt: true, box: fliegender } : eigener;
   const imFenster = [box.width > 1, box.height > 1, box.right > 0, box.bottom > 0, box.left < innerWidth, box.top < innerHeight].every(Boolean);
   return {
     fluegel: { sichtbar: imFenster && gezeigt, ...kasten(box) },
