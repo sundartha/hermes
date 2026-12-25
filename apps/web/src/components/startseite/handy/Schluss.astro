@@ -1,0 +1,15 @@
+---
+// Schluss der Handy-Fassung. Er füllt, was am Seitenende über dem Fuß des Rahmens bleibt.
+import Text from "../../geschichte/Text.astro";
+import "../../../styles/startseite/handy/schluss.css";
+---
+
+<div class="borte" aria-hidden="true"></div>
+<section class="sl blatt">
+  <div class="blatt-in">
+    <img class="sl-fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
+    <Text tag="h2" schluessel="schluss.titel" />
+    <Text tag="p" class="sl-mit" schluessel="schluss.mit" />
+    <Text tag="p" class="sl-note" schluessel="schluss.note" />
+  </div>
+</section>

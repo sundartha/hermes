@@ -20,7 +20,7 @@ function nameOf(element) {
   return element.getAttribute("aria-label") || shownText(element);
 }
 
-function isCovered(element, box) {
+export function isCovered(element, box) {
   const hit = document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF);
   return !hit || !(element.contains(hit) || hit.contains(element));
 }
