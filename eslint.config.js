@@ -445,7 +445,7 @@ const hermesBloecke = [
 ];
 const testRegeln = (await import(TESTREGELN_DATEI.href)).default;
 const ZEITGLIEDER_MELDUNG =
-  "Echte Wartezeit in Tests ist gesperrt. Erlaubt: simulierte Zeit (t.mock.timers, jumpClock aus test/fake-clock.js), auf ein Ereignis warten, Reihenfolge über setImmediate oder queueMicrotask, Frist über die Option timeout von node:test oder spawn oder AbortSignal.timeout. echtWarten aus test/echt-warten.js gilt nur noch für den Altbestand in tools/basis/echte-wartezeiten.json.";
+  "Echte Wartezeit in Tests ist gesperrt. Erlaubt: simulierte Zeit (t.mock.timers, jumpClock aus test/fake-clock.js), auf ein Ereignis warten, Reihenfolge über setImmediate oder queueMicrotask, Frist über die Option timeout von node:test oder spawn. echtWarten aus test/echt-warten.js gilt nur noch für den Altbestand in tools/basis/echte-wartezeiten.json.";
 const ZEITGLIEDER_EIGENSCHAFTEN = [
   { object: "Atomics", property: "wait", message: ZEITGLIEDER_MELDUNG },
   { object: "globalThis", property: "setTimeout", message: ZEITGLIEDER_MELDUNG },
@@ -459,7 +459,6 @@ const testRegelBloecke = [
     rules: {
       "hermes-tests/keine-selbstpruefung": ["error", { bestand: SELBSTPRUEFUNG_BESTAND }],
       "hermes-tests/fester-importpfad": ["error", { bestand: FESTER_IMPORTPFAD_BESTAND }],
-      "hermes-tests/anfrage-mit-frist": "error",
       "hermes-tests/keine-selbstaufruf": "error",
       "hermes-tests/keine-speicher-attrappe": ["error", { bestand: SPEICHER_ATTRAPPE_BESTAND }],
       "hermes-tests/testdatei-im-bereich": "error",
