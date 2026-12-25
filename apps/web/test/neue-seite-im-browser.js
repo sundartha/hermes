@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
@@ -148,10 +149,41 @@ function pageTools(send, sessionId) {
 
   async function settle() {
     await until("Seite geladen", `document.readyState === "complete"`);
-    await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+    await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
   return { evaluate, until, settle };
+}
+
+function pageRecorder(send, sessionId, origin) {
+  const foreign = [];
+  const requests = [];
+  let loads = 0;
+  return {
+    foreign,
+    requests,
+    loads: () => loads,
+    handle(message) {
+      if (message.method === "Page.loadEventFired") loads += 1;
+      if (message.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = message.params;
+      requests.push(request.url);
+      if (new URL(request.url).origin === origin) {
+        send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
+        return;
+      }
+      foreign.push(request.url);
+      send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+    },
+  };
+}
+
+export async function assertClean(tab, { erlaubt = [] } = {}) {
+  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus render.yaml");
+  const foreign = tab.foreign.filter((url) => !erlaubt.includes(url));
+  assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
+  const { breite, fenster } = await tab.evaluate(`({ breite: document.documentElement.scrollWidth, fenster: innerWidth })`);
+  assert.ok(breite <= fenster, `waagrechter Überlauf: ${breite} px bei ${fenster} px Breite`);
 }
 
 export async function startBrowser(chrome, origin) {
@@ -170,24 +202,8 @@ export async function startBrowser(chrome, origin) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const foreign = [];
-    const requests = [];
-    let loads = 0;
-    const page = {
-      foreign,
-      handle(message) {
-        if (message.method === "Page.loadEventFired") loads += 1;
-        if (message.method !== "Fetch.requestPaused") return;
-        const { requestId, request } = message.params;
-        requests.push(request.url);
-        if (new URL(request.url).origin === origin) {
-          send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
-          return;
-        }
-        foreign.push(request.url);
-        send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
-      },
-    };
+    const page = pageRecorder(send, sessionId, origin);
+    const { foreign, requests } = page;
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
@@ -203,29 +219,33 @@ export async function startBrowser(chrome, origin) {
 
     const { evaluate, until, settle } = pageTools(send, sessionId);
 
-    async function waitForLoad(before) {
+    async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
-      while (loads === before) {
+      while (page.loads() === before) {
         if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht geladen`);
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
-      await settle();
+      if (scripts) await settle();
     }
 
     return {
       foreign,
       requests,
+      cdp: (method, params = {}) => send(method, params, sessionId),
+      loads: page.loads,
       evaluate,
       until,
       settle,
-      async open(path) {
-        const before = loads;
+      async open(path, { scripts = true } = {}) {
+        const before = page.loads();
+        if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: true }, sessionId);
         await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
-        await waitForLoad(before);
+        await waitForLoad(before, { scripts });
+        if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: false }, sessionId).then(settle);
         return evaluate(`performance.getEntriesByType("navigation")[0].responseStatus`);
       },
       async reload() {
-        const before = loads;
+        const before = page.loads();
         await send("Page.reload", {}, sessionId);
         await waitForLoad(before);
       },
