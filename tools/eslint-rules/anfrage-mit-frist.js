@@ -1,8 +1,6 @@
 import { pfadInDerWurzel } from "./bestand.js";
 import { alleKnoten, nachAnfang, schluesselName, zugriffsName } from "./knoten.js";
 
-const MELDUNG =
-  "Anfrage ohne Antwortfrist: nutze abrufMitFrist oder mitAntwortfrist aus test/gemeinsam/antwortfrist.mjs oder anfrageMitFrist aus test/gemeinsam/anfrage-mit-frist.mjs, sonst hängt der Test bei einem Mutanten bis zum Zeitlimit.";
 const MELDUNG_PRODUKT =
   "Anfrage nach außen nur über `anfrage(url, { fristMs })` aus src/utils/anfrage.ts: kein eigenes `fetch` und kein `http(s).request`, damit jede Anfrage eine benannte Antwortfrist hat.";
 const MELDUNG_OHNE_FRIST_OPTION =
@@ -12,15 +10,9 @@ const ANFRAGE = "anfrage";
 const FRIST_OPTION = "fristMs";
 const ANFRAGE_MODUL = /(^|\/)anfrage\.ts$/;
 const FETCH = "fetch";
-const TEST_ORDNER = "test/";
 const HTTP_MODULE = new Set(["http", "node:http", "https", "node:https"]);
 const HTTP_FUNKTIONEN = new Set(["request", "get"]);
 const GLOBALE_HUELLEN = new Set(["globalThis", "global"]);
-const FRIST_ERZEUGER = new Set(["timeout"]);
-const SIGNAL_VERKNUEPFUNG = new Set(["any"]);
-const HUELLE_FUER_HTTP = "mitAntwortfrist";
-const FRIST_FUNKTION = "fristSignal";
-const SIGNAL_OPTION = "signal";
 const ERSTES_ARGUMENT = 0;
 const ZWEITES_ARGUMENT = 1;
 
@@ -40,29 +32,11 @@ function istGlobal(scope, name) {
   return definitionen(scope, name).length === 0;
 }
 
-function istZugriffAuf(knoten, objektName, namen) {
-  return (
-    knoten.type === "MemberExpression" &&
-    knoten.object.type === "Identifier" &&
-    knoten.object.name === objektName &&
-    namen.has(zugriffsName(knoten))
-  );
-}
-
 function istGlobaleHuelle(scope, knoten) {
   return (
     knoten?.type === "Identifier" &&
     GLOBALE_HUELLEN.has(knoten.name) &&
     istGlobal(scope, knoten.name)
-  );
-}
-
-function istEchtesFetch(scope, ausdruck) {
-  if (ausdruck.type === "Identifier") return ausdruck.name === "fetch" && istGlobal(scope, "fetch");
-  return (
-    ausdruck.type === "MemberExpression" &&
-    istGlobaleHuelle(scope, ausdruck.object) &&
-    zugriffsName(ausdruck) === "fetch"
   );
 }
 
@@ -73,35 +47,6 @@ function weistZu({ identifier }) {
     (parent.type === "AssignmentExpression" || parent.type === "AssignmentPattern") &&
     parent.left === identifier
   );
-}
-
-function entpacktFetchAusHuelle({ identifier, writeExpr, from }) {
-  const ziel = identifier.parent.type === "AssignmentPattern" ? identifier.parent : identifier;
-  const eigenschaft = ziel.parent;
-  return (
-    eigenschaft.type === "Property" &&
-    eigenschaft.parent.type === "ObjectPattern" &&
-    schluesselName(eigenschaft) === "fetch" &&
-    istGlobaleHuelle(from, writeExpr)
-  );
-}
-
-function istAliasVonFetch(variable, besucht) {
-  if (besucht.has(variable)) return false;
-  besucht.add(variable);
-  return variable.references.some(
-    (zugriff) =>
-      zugriff.isWrite() &&
-      ((weistZu(zugriff) && istGlobalesFetch(zugriff.from, zugriff.writeExpr, besucht)) ||
-        entpacktFetchAusHuelle(zugriff)),
-  );
-}
-
-function istGlobalesFetch(scope, ausdruck, besucht = new Set()) {
-  if (istEchtesFetch(scope, ausdruck)) return true;
-  if (ausdruck.type !== "Identifier") return false;
-  const variable = bindung(scope, ausdruck.name);
-  return variable !== undefined && istAliasVonFetch(variable, besucht);
 }
 
 function istAnfrageImport(definition) {
@@ -147,31 +92,6 @@ export function anfragenOhneFristOption(sourceCode) {
         !hatFristOption(knoten.arguments[ZWEITES_ARGUMENT]),
     )
     .sort(nachAnfang);
-}
-
-function enthaeltFrist(signale) {
-  return (
-    signale?.type === "ArrayExpression" &&
-    signale.elements.some((signal) => signal !== null && istFrist(signal))
-  );
-}
-
-function istFrist(ausdruck) {
-  if (ausdruck.type !== "CallExpression") return false;
-  const { callee, arguments: argumente } = ausdruck;
-  if (callee.type === "Identifier") return callee.name === FRIST_FUNKTION;
-  if (istZugriffAuf(callee, "AbortSignal", FRIST_ERZEUGER)) return true;
-  return (
-    istZugriffAuf(callee, "AbortSignal", SIGNAL_VERKNUEPFUNG) &&
-    enthaeltFrist(argumente[ERSTES_ARGUMENT])
-  );
-}
-
-function hatFristSignal(optionen) {
-  if (optionen?.type !== "ObjectExpression") return false;
-  return optionen.properties.some(
-    (eigenschaft) => schluesselName(eigenschaft) === SIGNAL_OPTION && istFrist(eigenschaft.value),
-  );
 }
 
 function ladtHttp(ausdruck) {
@@ -224,31 +144,6 @@ function istHttpAufruf(scope, aufgerufen) {
   return definitionen(scope, object.name).some(istHttpModul);
 }
 
-function istInHuelle(aufruf) {
-  const { parent } = aufruf;
-  return (
-    parent.type === "CallExpression" &&
-    parent.callee.type === "Identifier" &&
-    parent.callee.name === HUELLE_FUER_HTTP &&
-    parent.arguments[ERSTES_ARGUMENT] === aufruf
-  );
-}
-
-function fehltFrist(scope, aufruf) {
-  const { callee, arguments: argumente } = aufruf;
-  if (istGlobalesFetch(scope, callee)) return !hatFristSignal(argumente[ZWEITES_ARGUMENT]);
-  return istHttpAufruf(scope, callee) && !istInHuelle(aufruf);
-}
-
-export function anfragenOhneFrist(sourceCode) {
-  return alleKnoten(sourceCode)
-    .filter(
-      (knoten) =>
-        knoten.type === "CallExpression" && fehltFrist(sourceCode.getScope(knoten), knoten),
-    )
-    .sort(nachAnfang);
-}
-
 function globaleFetchBezuege(sourceCode) {
   const { globalScope } = sourceCode.scopeManager;
   const bezuege = [
@@ -295,7 +190,6 @@ export default {
     type: "problem",
     schema: [],
     messages: {
-      ohneFrist: MELDUNG,
       ohneFristImProdukt: MELDUNG_PRODUKT,
       ohneFristOption: MELDUNG_OHNE_FRIST_OPTION,
     },
@@ -305,12 +199,6 @@ export default {
       Program() {
         const { sourceCode } = context;
         const datei = pfadInDerWurzel(context.cwd, context.filename);
-        if (datei.startsWith(TEST_ORDNER)) {
-          for (const node of anfragenOhneFrist(sourceCode)) {
-            context.report({ node, messageId: "ohneFrist" });
-          }
-          return;
-        }
         if (datei === ANFRAGE_DATEI) return;
         for (const node of anfragenAusserhalbDerEinenStelle(sourceCode)) {
           context.report({ node, messageId: "ohneFristImProdukt" });

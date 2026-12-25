@@ -13,6 +13,8 @@ import { runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
 const TESTLAUF = resolve(import.meta.dirname, "../testbaenke-run.mjs");
 const PG_HELFER = pathToFileURL(resolve(import.meta.dirname, "../pg-helpers.js")).href;
 const INSTANZ_AUSGABE = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/instanz-ausgabe.js")).href;
+const ANTWORTFRIST = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/antwortfrist.mjs")).href;
+const ANFRAGE_MIT_FRIST = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/anfrage-mit-frist.mjs")).href;
 const TESTFRIST = { timeout: 180_000 };
 const ABSCHNITT = "Worauf gewartet wurde:";
 const LAUFGRENZE_MINUTEN = "0.2";
@@ -219,4 +221,53 @@ test("dritter wartet kurz", (t) => warteBis(t, {}, () => true));
   assert.doesNotMatch(vorher, /zuletzt gelesen: 0/, ausgabe);
   assert.match(zweiter, /zuletzt gelesen: 0/, ausgabe);
   assert.doesNotMatch(zweiter, /zuletzt gelesen: (null|false)/, ausgabe);
+});
+
+const STUMMER_SERVER = `import { createServer } from "node:http";
+import { after, before, test } from "node:test";
+import anfrageMitFrist from ${JSON.stringify(ANFRAGE_MIT_FRIST)};
+import { abrufMitFrist } from ${JSON.stringify(ANTWORTFRIST)};
+let basis;
+const server = createServer((req, res) => { if (req.url === "/halb") res.write("Anfang"); });
+before(() => new Promise((fertig) => server.listen(0, "127.0.0.1", () => { basis = "http://127.0.0.1:" + server.address().port; fertig(); })));
+after(() => new Promise((fertig) => server.close(fertig)));
+`;
+
+test("Antwortet der Server einem Test nie, nennt die Ausgabe an der Zeitgrenze Methode, Pfad und Aufrufort der Anfrage, und die Datei endet", TESTFRIST, async (t) => {
+  const { status, ausgabe } = await testlauf(t, {
+    "stumm.test.js": `${STUMMER_SERVER}test("wartet per fetch", { timeout: 1000 }, () => abrufMitFrist(basis + "/still?schluessel=geheim", { method: "post" }));
+test("wartet per http", { timeout: 1000 }, () => new Promise((fertig, gescheitert) => {
+  anfrageMitFrist(basis + "/leise", fertig).on("error", gescheitert).end();
+}));
+test("wartet auf den Rest", { timeout: 1000 }, async () => { await (await abrufMitFrist(basis + "/halb")).text(); });
+`,
+  });
+  assert.notEqual(status, 0, ausgabe);
+  const [perFetch, rest = ""] = abschnitt(ausgabe).split("wartet per http");
+  const [perHttp, halb = ""] = rest.split("wartet auf den Rest");
+  assert.match(perFetch, /POST \/still \(.*stumm\.test\.js:9\)/, `Die Anfrage per fetch ist genannt:\n${ausgabe}`);
+  assert.doesNotMatch(ausgabe, /geheim/, `Die Abfrage der Adresse kann Zugangsdaten tragen und fehlt:\n${ausgabe}`);
+  assert.match(perHttp, /GET \/leise \(.*stumm\.test\.js:11\)/, `Die Anfrage per http.request ist genannt:\n${ausgabe}`);
+  assert.doesNotMatch(perHttp, /\/still/, `Eine abgebrochene Anfrage des vorigen Tests ist nicht mehr genannt:\n${ausgabe}`);
+  assert.match(halb, /GET \/halb \(.*stumm\.test\.js:13\)/, `Auch eine angefangene Antwort, die nie endet, ist genannt:\n${ausgabe}`);
+});
+
+test("Reißt einer von zwei gleichzeitigen Tests seine Zeitgrenze, wartet der andere ungestört weiter und wird grün", TESTFRIST, async (t) => {
+  const { ausgabe } = await testlauf(t, {
+    "gleichzeitig.test.js": `${LADEN}import { describe } from "node:test";
+import { EventEmitter } from "node:events";
+const quelle = new EventEmitter();
+let nachbarGescheitert = false;
+describe("nebeneinander", { concurrency: 2 }, () => {
+  test("hängt", { timeout: 1000 }, async (t) => {
+    t.signal.addEventListener("abort", () => setTimeout(() => { nachbarGescheitert = true; quelle.emit("aenderung"); }, 500));
+    await warteBis(t, {}, () => 0);
+  });
+  test("gesunder Nachbar", { timeout: 60000 }, (t) => warteBis(t, { quellen: [quelle] }, () => nachbarGescheitert));
+});
+`,
+  });
+  assert.match(ausgabe, /1 bestanden, 1 rot/, ausgabe);
+  assert.match(abschnitt(ausgabe), /zuletzt gelesen: 0/, ausgabe);
+  assert.doesNotMatch(abschnitt(ausgabe), /zuletzt gelesen: false/, `Die Wartestelle des Nachbarn gehört nicht in die Meldung:\n${ausgabe}`);
 });
