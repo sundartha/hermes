@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -7,13 +7,15 @@ import { after, test } from "node:test";
 
 import { Instrumenter } from "@stryker-mutator/instrumenter";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = resolve(WURZEL, "tools/pruefen.mjs");
 const TESTLAUF = resolve(WURZEL, "test/testbaenke-run.mjs");
 const ABDECKUNG_VARIABLE = "TESTABDECKUNG_DATEI";
 const STELLEN_VARIABLE = "MUTANTEN_STELLEN";
 const AUSFUEHRBAR = 0o755;
-const PROZESS_FRIST_MS = 240_000;
+const ZEITGRENZE_MS = 240_000;
 const TEILE_BEI_DREI_MUTANTEN = [1, 2];
 const ZEILE_PLUS_IN_EINS = 2;
 const ZEILE_MINUS_IN_ZWEI = 5;
@@ -137,10 +139,10 @@ function probe() {
   return { arbeit, repo, basis, testlauf: join(arbeit, "testlauf"), stellen: join(arbeit, "stellen/mutanten.json") };
 }
 
-function messen({ repo, basis, testlauf }) {
+async function messen({ repo, basis, testlauf }) {
   mkdirSync(testlauf, { recursive: true });
   const umgebung = saubereUmgebung({ NODE_ENV: "test", BASIS: basis, [ABDECKUNG_VARIABLE]: join(testlauf, "abdeckung-1.json"), TESTDAUER_DATEI: join(testlauf, "dauer-1.json") });
-  const lauf = spawnSync(process.execPath, [TESTLAUF, "regression", ...GEMESSEN, "--", "--test-concurrency=4"], { cwd: repo, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
+  const lauf = await skriptLauf("testbaenke-run.mjs regression", [process.execPath, TESTLAUF, "regression", ...GEMESSEN, "--", "--test-concurrency=4"], { cwd: repo, env: umgebung });
   const protokoll = join(repo, ".pruefung/regression.log");
   const ausgabe = `${lauf.stdout}${lauf.stderr}${existsSync(protokoll) ? readFileSync(protokoll, "utf8") : ""}`;
   assert.notEqual(lauf.status, 0, `Der Testlauf mit der roten Testdatei ist rot: ${ausgabe.slice(-2000)}`);
@@ -180,16 +182,16 @@ function mutantenKennungen(vorgabePfad) {
   return { finde, zeile };
 }
 
-function werkzeug(probeStand, argumente, zusatz) {
+async function werkzeug(probeStand, argumente, zusatz) {
   const umgebung = saubereUmgebung({ PATH: `${join(probeStand.arbeit, "bin")}${delimiter}${process.env.PATH}`, PRUEFEN_PFAD: PRUEFEN, STRYKER_VORGABE: join(probeStand.arbeit, "stryker-vorgabe.json"), ...zusatz });
-  const lauf = spawnSync(process.execPath, [PRUEFEN, ...argumente, "--basis", probeStand.basis], { cwd: probeStand.repo, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
+  const lauf = await skriptLauf(`pruefen.mjs ${argumente.join(" ")}`, [process.execPath, PRUEFEN, ...argumente, "--basis", probeStand.basis], { cwd: probeStand.repo, env: umgebung });
   return { status: lauf.status, ausgabe: `${lauf.stdout}${lauf.stderr}` };
 }
 
-function zaehlen(probeStand) {
+async function zaehlen(probeStand) {
   mkdirSync(dirname(probeStand.stellen), { recursive: true });
   const ausgabeDatei = join(probeStand.arbeit, "github-output.txt");
-  const lauf = werkzeug(probeStand, ["mutation", "--zaehlen"], { [STELLEN_VARIABLE]: probeStand.stellen, GITHUB_OUTPUT: ausgabeDatei });
+  const lauf = await werkzeug(probeStand, ["mutation", "--zaehlen"], { [STELLEN_VARIABLE]: probeStand.stellen, GITHUB_OUTPUT: ausgabeDatei });
   assert.equal(lauf.status, 0, `node tools/pruefen.mjs mutation --zaehlen endet mit 0: ${lauf.ausgabe.slice(-2000)}`);
   return { ...lauf, github: existsSync(ausgabeDatei) ? readFileSync(ausgabeDatei, "utf8") : "" };
 }
@@ -204,17 +206,17 @@ function ausgefuehrt(repo) {
   return Object.fromEntries(Object.entries(jeMutant).map(([mutant, dateien]) => [mutant, [...dateien].sort()]));
 }
 
-function mutieren(probeStand, testlauf) {
+async function mutieren(probeStand, testlauf) {
   rmSync(join(probeStand.repo, "ausgefuehrt.txt"), { force: true });
-  const lauf = werkzeug(probeStand, ["mutation"], { [STELLEN_VARIABLE]: probeStand.stellen, MUTATION_ABDECKUNG: testlauf, TEIL: "0", TEILE: "1", PR_TEXT: "" });
+  const lauf = await werkzeug(probeStand, ["mutation"], { [STELLEN_VARIABLE]: probeStand.stellen, MUTATION_ABDECKUNG: testlauf, TEIL: "0", TEILE: "1", PR_TEXT: "" });
   return { ...lauf, kandidaten: ausgefuehrt(probeStand.repo) };
 }
 
 const sortiert = (liste) => [...liste].sort();
 
-test("Der Testlauf misst je Testdatei die Abdeckung mit Kindprozessen, trägt den Blob-Hash je Quelldatei und setzt rote und unlesbare Testdateien auf null", async () => {
+test("Der Testlauf misst je Testdatei die Abdeckung mit Kindprozessen, trägt den Blob-Hash je Quelldatei und setzt rote und unlesbare Testdateien auf null", { timeout: ZEITGRENZE_MS }, async () => {
   const probeStand = probe();
-  const { abdeckung, text, ausgabe } = messen(probeStand);
+  const { abdeckung, text, ausgabe } = await messen(probeStand);
   assert.equal(eintrag(abdeckung, "test/rot.test.js"), null, "Eine rote Testdatei steht in abdeckung-<teil>.json mit null");
   assert.equal(eintrag(abdeckung, "test/unlesbar.test.js"), null, "Eine Testdatei mit unlesbarer Abdeckung steht in abdeckung-<teil>.json mit null");
   for (const datei of ["test/eins.test.js", "test/zwei-im-kind.test.js", "test/keins.test.js", "test/andere.test.js"]) {
@@ -230,10 +232,10 @@ test("Der Testlauf misst je Testdatei die Abdeckung mit Kindprozessen, trägt de
   assert.ok(unlesbar.length > 0, "Im Protokoll steht die Zeile test/unlesbar.test.js: Abdeckung unlesbar (<Meldung>), ungefiltert");
 });
 
-test("mutation --zaehlen startet keine Testdatei, gibt die Teile aus und schreibt die Stellen der Mutanten", async () => {
+test("mutation --zaehlen startet keine Testdatei, gibt die Teile aus und schreibt die Stellen der Mutanten", { timeout: ZEITGRENZE_MS }, async () => {
   const probeStand = probe();
   const { pfad } = await strykerVorgabe(probeStand);
-  const { github } = zaehlen(probeStand);
+  const { github } = await zaehlen(probeStand);
   assert.equal(existsSync(join(probeStand.repo, "ausgefuehrt.txt")), false, "Das Zählen startet keine Testdatei");
   assert.match(github, new RegExp(`^teile=${JSON.stringify(TEILE_BEI_DREI_MUTANTEN).replace(/[[\]]/g, "\\$&")}$`, "m"), "3 Mutanten ergeben 2 Teile zu höchstens 2 Mutanten");
   assert.ok(existsSync(probeStand.stellen), `mutation --zaehlen schreibt die Stellen der Mutanten nach ${STELLEN_VARIABLE}`);
@@ -244,13 +246,13 @@ test("mutation --zaehlen startet keine Testdatei, gibt die Teile aus und schreib
   }
 });
 
-test("Unter einem Mutanten laufen genau die Testdateien, die ihn laut Messung ausführen, dazu jede ohne Eintrag oder mit null", async () => {
+test("Unter einem Mutanten laufen genau die Testdateien, die ihn laut Messung ausführen, dazu jede ohne Eintrag oder mit null", { timeout: ZEITGRENZE_MS }, async () => {
   const probeStand = probe();
-  messen(probeStand);
+  await messen(probeStand);
   const { pfad } = await strykerVorgabe(probeStand);
   const { finde, zeile } = mutantenKennungen(pfad);
-  zaehlen(probeStand);
-  const { kandidaten, ausgabe } = mutieren(probeStand, probeStand.testlauf);
+  await zaehlen(probeStand);
+  const { kandidaten, ausgabe } = await mutieren(probeStand, probeStand.testlauf);
   const eins = finde(zeile("src/quelle.mjs", ZEILE_PLUS_IN_EINS));
   const zwei = finde(zeile("src/quelle.mjs", ZEILE_MINUS_IN_ZWEI));
   const drei = finde(zeile("src/andere.mjs", ZEILE_MAL_IN_DREI));
@@ -260,14 +262,14 @@ test("Unter einem Mutanten laufen genau die Testdateien, die ihn laut Messung au
   assert.doesNotMatch(ausgabe, /Abdeckung zu anderem Stand gemessen/, "Ohne Änderung seit der Messung bleibt jede Quelldatei gefiltert");
 });
 
-test("Hat eine Quelldatei seit der Messung einen anderen Blob-Hash, laufen ihre Mutanten ungefiltert und das Protokoll nennt sie; gleiche Dateien bleiben gefiltert", async () => {
+test("Hat eine Quelldatei seit der Messung einen anderen Blob-Hash, laufen ihre Mutanten ungefiltert und das Protokoll nennt sie; gleiche Dateien bleiben gefiltert", { timeout: ZEITGRENZE_MS }, async () => {
   const probeStand = probe();
-  messen(probeStand);
+  await messen(probeStand);
   legeAn(probeStand.repo, "src/quelle.mjs", QUELLE_VERSCHOBEN);
   const { pfad } = await strykerVorgabe(probeStand);
   const { finde, zeile } = mutantenKennungen(pfad);
-  zaehlen(probeStand);
-  const { kandidaten, ausgabe } = mutieren(probeStand, probeStand.testlauf);
+  await zaehlen(probeStand);
+  const { kandidaten, ausgabe } = await mutieren(probeStand, probeStand.testlauf);
   assert.deepEqual(kandidaten[finde(zeile("src/quelle.mjs", ZEILE_PLUS_IN_EINS + ZEILEN_DAVOR_NACH_VERSCHIEBUNG))], ALLE, `wert + 1 in der verschobenen Datei läuft gegen jede Testdatei; ${ausgabe.slice(-1500)}`);
   assert.deepEqual(kandidaten[finde(zeile("src/quelle.mjs", ZEILE_MINUS_IN_ZWEI + ZEILEN_DAVOR_NACH_VERSCHIEBUNG))], ALLE, "wert - 1 in der verschobenen Datei läuft gegen jede Testdatei");
   assert.deepEqual(kandidaten[finde(zeile("src/andere.mjs", ZEILE_MAL_IN_DREI))], sortiert(["test/andere.test.js", ...UNGEFILTERT]), "Die unveränderte Datei bleibt gefiltert");
@@ -276,12 +278,12 @@ test("Hat eine Quelldatei seit der Messung einen anderen Blob-Hash, laufen ihre 
   assert.ok(!zeilen.some((text) => text.includes("src/andere.mjs: Abdeckung zu anderem Stand gemessen")), "Die unveränderte Datei steht nicht im Protokoll");
 });
 
-test("Fehlen die Artefakte der Messung, läuft jeder Mutant gegen jede Testdatei", async () => {
+test("Fehlen die Artefakte der Messung, läuft jeder Mutant gegen jede Testdatei", { timeout: ZEITGRENZE_MS }, async () => {
   const probeStand = probe();
   const { pfad } = await strykerVorgabe(probeStand);
   const { finde, zeile } = mutantenKennungen(pfad);
-  zaehlen(probeStand);
-  const { kandidaten } = mutieren(probeStand, join(probeStand.arbeit, "fehlt"));
+  await zaehlen(probeStand);
+  const { kandidaten } = await mutieren(probeStand, join(probeStand.arbeit, "fehlt"));
   for (const [quelle, nummer] of [["src/quelle.mjs", ZEILE_PLUS_IN_EINS], ["src/quelle.mjs", ZEILE_MINUS_IN_ZWEI], ["src/andere.mjs", ZEILE_MAL_IN_DREI]]) {
     assert.deepEqual(kandidaten[finde(zeile(quelle, nummer))], ALLE, `Der Mutant in ${quelle}:${nummer} läuft ohne Messung gegen jede Testdatei`);
   }
