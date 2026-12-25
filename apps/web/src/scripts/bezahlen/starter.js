@@ -4,7 +4,7 @@ import { zeigeStandNachAuftrag } from "./stand.js";
 
 const STARTER_GILT_SCHON = Object.freeze({ text: "buchen.starterGiltSchon", gescheitert: false });
 const NICHT_MOEGLICH = Object.freeze({ text: "buchen.starterNichtMoeglich", gescheitert: true });
-const KUENDIGUNG_UNGESEHEN = Object.freeze({ text: "buchen.starterKuendigungNeu", gescheitert: false });
+const KUENDIGUNG_UNGESEHEN = Object.freeze({ text: "buchen.kuendigungNeu", gescheitert: false });
 const KUENDIGUNG_BLEIBT = Object.freeze({ text: "buchen.wechselAufgehobenGekuendigt", gescheitert: false });
 
 const starterGilt = ({ planSlug }) => (planSlug === "starter" ? STARTER_GILT_SCHON : null);

@@ -10,8 +10,11 @@ const LAEUFT = "processing";
 const UNGEWISS = "ungewiss";
 const NICHT_FREIGEGEBEN = "nicht_freigegeben";
 
+const KUENDIGUNG_UNGESEHEN = "cancellation_pending";
+
 const STARTER_BLEIBT = Object.freeze({
   preview_expired: { text: "buchen.proVorschauAlt" },
+  [KUENDIGUNG_UNGESEHEN]: { text: "buchen.proStandNeu" },
   payment_failed: { text: "buchen.proNichtBezahlt", gescheitert: true },
   upgrade_rejected: { text: "buchen.proAbgelehnt", gescheitert: true },
   upgrade_not_possible: { text: "buchen.proNichtMoeglich", gescheitert: true },
@@ -35,9 +38,10 @@ async function brichUnbezahltenWechselAb() {
 }
 
 async function bestelle(angebot) {
+  const { prorationDate, hebtKuendigungAuf: liftsCancellation } = angebot;
   let antwort;
   try {
-    antwort = await imAuftrag(() => upgradeSubscription(angebot.prorationDate));
+    antwort = await imAuftrag(() => upgradeSubscription({ prorationDate, liftsCancellation }));
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
     return Object.hasOwn(STARTER_BLEIBT, fehler.code ?? "") ? fehler.code : UNGEWISS;
@@ -64,6 +68,7 @@ function zeigeOhnePro(ausgang, gefunden) {
   if (starterBleibt) erlaubeNeuesAngebot();
   zeigeStandNachAuftrag(gefunden);
   if (gefunden.ansicht === "frei") return;
+  if (ausgang === KUENDIGUNG_UNGESEHEN && gefunden.stand?.subscription.cancelAt) return melde("buchen.kuendigungNeu");
   if (starterBleibt) return melde(starterBleibt.text, starterBleibt);
   if (ausgang === LAEUFT) return melde("buchen.proLaeuft", { kontakt: true });
   if (ausgang === ERLEDIGT && !gefunden.stand) return melde("buchen.proGilt", { kontakt: true });
