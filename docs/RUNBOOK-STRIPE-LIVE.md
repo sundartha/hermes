@@ -81,7 +81,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | Env-Var | Wert |
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
-| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Kommt der Name aus `updateIndividualName` in `customer_details.individual_name` und auf der Rechnung an? Nimmt Stripe `name_collection` zusammen mit `tax_id_collection` an, auch für einen vorhandenen Kunden ohne Namen? Erhebt das Stripe-Feld bei `billing_address_collection=auto` das Land für jede Zahlungsart, auch für PayPal und Klarna? Bleibt die Browserkonsole ohne Verstoß gegen die Inhaltsrichtlinie, auch bei PayPal, Klarna und Bankfreigabe (`https://maps.googleapis.com` ist nicht erlaubt, weil wir kein Adressfeld zeigen)? Lädt das Stripe-Feld unsere Schrift? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
@@ -170,7 +170,11 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 `src/billing/pro-wechsel.ts`), zu Pro wechseln
 (`POST /api/self-service/billing/subscription/upgrade`) und Starter zum Periodenende
 vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
-`src/billing/starter-vormerken.ts`). Der Auftrag zu Pro (`/upgrade`) hebt einen
+`src/billing/starter-vormerken.ts`). Auch das Zahlungsmittel kann Hermes selbst
+wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
+`src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
+setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
+Wechsel zu Pro wird dabei storniert, sofort abgebucht wird nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
 Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
@@ -193,6 +197,13 @@ Sie ist nach dem Auftrag weg. Einmal mit einem mehrmonatigen Gutschein und einem
 Zeitplan aus dem Portal: Der Gutschein beginnt nicht neu. Außerdem bei Kündigung
 mit angehängtem Zeitplan prüfen, ob das Lösen des Zeitplans die Kündigung mit
 entfernt.
+
+Pflichtprüfung zum Wechsel des Zahlungsmittels: Im Testmodus bei vorgemerktem
+Starter eine neue Karte hinterlegen und die Testuhr über das Periodenende stellen: Die
+Starter-Rechnung läuft über die neue Karte. Außerdem nach dem Vormerken die Karte im
+alten Portal wechseln und prüfen, welche Karte im Starter-Monat gilt, und bei
+angehängtem Zeitplan prüfen, ob Stripe die Portal-Links `ziel=kuendigen` und `ziel=pro`
+annimmt.
 
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
