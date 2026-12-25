@@ -303,11 +303,10 @@ export type AboAuftrag =
   | { art: "cancel" | "resume" | "keep_pro" | "abort_upgrade" }
   | { art: "downgrade"; liftsCancellation: boolean }
   | { art: "upgrade"; prorationDate: number }
-  | { art: "payment_method"; setupIntentId: string };
+  | { art: "payment_method"; setupIntentId: string; announcedCents: number };
 
 function erledige(auftrag: AboAuftrag, lage: Lage): Promise<AuftragsErgebnis> {
-  if (auftrag.art === "payment_method")
-    return zahlungsmittelUebernehmen(lage, auftrag.setupIntentId);
+  if (auftrag.art === "payment_method") return zahlungsmittelUebernehmen(lage, auftrag);
   if (auftrag.art === "upgrade") return wechselnZuPro(lage, auftrag.prorationDate);
   if (auftrag.art === "downgrade") return wechselnZuStarter(lage, auftrag.liftsCancellation);
   if (auftrag.art === "keep_pro") return starterVormerkungLoesen(lage);

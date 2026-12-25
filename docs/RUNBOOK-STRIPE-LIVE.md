@@ -181,7 +181,9 @@ wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/c
 setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
 Wechsel zu Pro wird dabei storniert. Ist die Zahlung des Abos offen, bezahlt Hermes
 dessen offene Rechnungen sofort mit dem neuen Mittel (älteste zuerst, bis zum ersten
-Misserfolg), sonst wird nichts abgebucht. Der Auftrag zu Pro (`/upgrade`) hebt einen
+Misserfolg), sonst wird nichts abgebucht. `/payment-method/confirm` nennt in
+`announcedCents`, welchen Betrag der Kunde vor dem Klick gesehen hat (fehlt er, gilt 0).
+Ist mehr fällig, antwortet Hermes 409 `amount_not_announced` und ändert bei Stripe nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
 Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.

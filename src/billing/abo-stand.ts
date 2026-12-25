@@ -44,6 +44,7 @@ const RECHNUNGEN = z.array(RECHNUNG);
 const VORSCHAU = z.object({ amount_due: z.number().int(), currency: z.string() });
 
 type AboEinzeln = z.infer<typeof ABO_EINZELN>;
+export type Rechnung = z.infer<typeof RECHNUNG>;
 type Tarife = Readonly<Record<string, string>>;
 type Config = Parameters<typeof tarifZuPreis>[0];
 
@@ -170,10 +171,21 @@ export function unbezahlteWechselrechnung({ abo }: LaufendesAbo): string | null 
   return abo.pending_update ? abo.latest_invoice : null;
 }
 
-function bezahltEinNeuesMittel(rechnung: z.infer<typeof RECHNUNG>, laufend: LaufendesAbo | null): boolean {
+function bezahltEinNeuesMittel(rechnung: Rechnung, laufend: LaufendesAbo | null): boolean {
   if (laufend?.stand.ergebnis !== KUNDENZUSTAND.ZAHLUNG_OFFEN || rechnung.status !== "open") return false;
   const gehoertZumAbo = rechnung.parent?.subscription_details?.subscription === laufend.stand.aboKennung;
   return gehoertZumAbo && rechnung.id !== unbezahlteWechselrechnung(laufend);
+}
+
+export async function faelligeRechnungen(
+  billing: Pick<AboLeser, "listCustomerInvoices">,
+  customerId: string,
+  laufend: LaufendesAbo,
+): Promise<Rechnung[]> {
+  if (laufend.stand.ergebnis !== KUNDENZUSTAND.ZAHLUNG_OFFEN) return [];
+  const nur = { subscription: laufend.stand.aboKennung, status: "open" } as const;
+  const offene = RECHNUNGEN.parse(await billing.listCustomerInvoices(customerId, nur));
+  return offene.filter((rechnung) => bezahltEinNeuesMittel(rechnung, laufend));
 }
 
 async function rechnungenVon(

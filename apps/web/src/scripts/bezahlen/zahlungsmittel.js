@@ -8,8 +8,10 @@ import { gezeigterStand, standDesAbos, zeigeStandNachAuftrag } from "./stand.js"
 
 const NICHT_FREIGEGEBEN = "nicht_freigegeben";
 const ZAHLUNG_GESCHEITERT = ["payment_failed", NICHT_FREIGEGEBEN];
-const GESPEICHERT = ["done", "processing", ...ZAHLUNG_GESCHEITERT];
-const ANGABEN_VON_STRIPE = ["setup_intent", "setup_intent_client_secret", "redirect_status"];
+const ZAHLUNG_UNGEWISS = "zahlung_ungewiss";
+const GESPEICHERT = ["done", "processing", ZAHLUNG_UNGEWISS, ...ZAHLUNG_GESCHEITERT];
+const ANGEKUENDIGT = "angekuendigt";
+const ANGABEN_DER_RUECKKEHR = ["setup_intent", "setup_intent_client_secret", "redirect_status", ANGEKUENDIGT];
 
 const element = (id) => document.getElementById(id);
 
@@ -24,16 +26,20 @@ function schliesseFeld() {
   element("mittelAendern").hidden = false;
 }
 
-function adresseOhneStripe() {
+const faelligeCents = ({ invoices }) => invoices.reduce((summe, { dueCents }) => summe + (dueCents ?? 0), 0);
+
+function adresseOhneRueckkehr() {
   const adresse = new URL(location.href);
-  for (const angabe of ANGABEN_VON_STRIPE) adresse.searchParams.delete(angabe);
+  for (const angabe of ANGABEN_DER_RUECKKEHR) adresse.searchParams.delete(angabe);
   return adresse;
 }
 
 export function nimmEinrichtungAusDerAdresse() {
-  const einrichtung = new URLSearchParams(location.search).get("setup_intent");
-  if (einrichtung) history.replaceState(history.state, "", adresseOhneStripe());
-  return einrichtung;
+  const angaben = new URLSearchParams(location.search);
+  const setupIntentId = angaben.get("setup_intent");
+  if (!setupIntentId) return null;
+  history.replaceState(history.state, "", adresseOhneRueckkehr());
+  return { setupIntentId, announcedCents: Number(angaben.get(ANGEKUENDIGT)) };
 }
 
 async function beauftrage(einrichtung, publishableKey) {
@@ -46,14 +52,22 @@ async function beauftrage(einrichtung, publishableKey) {
   }
   if (antwort.status !== "requires_action") return antwort.status;
   const freigegeben = await bankGibtFrei(publishableKey, antwort.clientSecret);
-  return freigegeben ? beauftrage(einrichtung, publishableKey) : NICHT_FREIGEGEBEN;
+  if (!freigegeben) return NICHT_FREIGEGEBEN;
+  const ausgang = await beauftrage(einrichtung, publishableKey);
+  return GESPEICHERT.includes(ausgang) ? ausgang : ZAHLUNG_UNGEWISS;
 }
 
 const istAnderes = (neu, alt) => neu?.type !== alt?.type || neu?.last4 !== alt?.last4;
 
+function meldeNichtGespeichert(ausgang, stand) {
+  if (!stand) return melde("buchen.mittelUngewiss", { kontakt: true });
+  if (ausgang === "amount_not_announced" && faelligeCents(stand) > 0) return melde("buchen.mittelBetragNeu", { gescheitert: true, kontakt: false });
+  melde("buchen.mittelGescheitert", { gescheitert: true });
+}
+
 function meldeAusgang(ausgang, stand, bisher) {
   const gespeichert = GESPEICHERT.includes(ausgang) || (stand && istAnderes(stand.paymentMethod, bisher));
-  if (!gespeichert) return stand ? melde("buchen.mittelGescheitert", { gescheitert: true }) : melde("buchen.mittelUngewiss", { kontakt: true });
+  if (!gespeichert) return meldeNichtGespeichert(ausgang, stand);
   if (stand && stand.subscription.zustand !== "zahlung_offen") return melde("buchen.mittelGespeichert");
   if (ZAHLUNG_GESCHEITERT.includes(ausgang)) return melde("buchen.mittelOhneZahlung", { gescheitert: true });
   if (ausgang === "processing") return melde("buchen.mittelZahlungLaeuft", { kontakt: true });
@@ -114,27 +128,29 @@ async function oeffneFeld() {
   }
 }
 
-async function richteEin({ stripe, elements }) {
+async function richteEin({ stripe, elements }, announcedCents) {
   try {
-    return await stripe.confirmSetup({ elements, confirmParams: { return_url: rueckkehrAdresse() }, redirect: "if_required" });
+    return await stripe.confirmSetup({ elements, confirmParams: { return_url: rueckkehrAdresse(announcedCents) }, redirect: "if_required" });
   } catch (error) {
     return { error };
   }
 }
 
-function rueckkehrAdresse() {
-  const adresse = adresseOhneStripe();
+function rueckkehrAdresse(announcedCents) {
+  const adresse = adresseOhneRueckkehr();
+  adresse.searchParams.set(ANGEKUENDIGT, announcedCents);
   adresse.hash = "";
   return adresse.href;
 }
 
 async function speichere() {
   const versuch = versuchOffen;
+  const announcedCents = faelligeCents(gezeigterStand());
   element("mittelSpeichern").disabled = true;
   element("mittelHinweis").textContent = "";
-  const { error, setupIntent } = await richteEin(feld);
+  const { error, setupIntent } = await richteEin(feld, announcedCents);
   if (versuch !== versuchOffen) return;
-  if (!error) return uebernimmZahlungsmittel(setupIntent.id);
+  if (!error) return uebernimmZahlungsmittel({ setupIntentId: setupIntent.id, announcedCents });
   console.error("[bezahlen]", error);
   element("mittelHinweis").textContent = error.message;
   element("mittelSpeichern").disabled = false;

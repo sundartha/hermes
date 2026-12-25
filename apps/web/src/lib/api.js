@@ -121,8 +121,8 @@ export function startPaymentMethodSetup() {
   return apiRequest(PAYMENT_METHOD_PATH, { method: "POST" });
 }
 
-export function confirmPaymentMethod(setupIntentId) {
-  return apiRequest(`${PAYMENT_METHOD_PATH}/confirm`, { method: "POST", body: { setupIntentId } });
+export function confirmPaymentMethod({ setupIntentId, announcedCents }) {
+  return apiRequest(`${PAYMENT_METHOD_PATH}/confirm`, { method: "POST", body: { setupIntentId, announcedCents } });
 }
 
 export function abortUpgrade() {

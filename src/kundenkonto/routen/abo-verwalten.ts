@@ -41,7 +41,11 @@ const OHNE_EINGABE = [
 const STARTER_AUFTRAG = z.object({ liftsCancellation: z.boolean().default(false) }).default({});
 const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
 
-const ZAHLUNGSMITTEL_AUFTRAG = z.object({ setupIntentId: z.string().regex(/^seti_\w+$/) });
+const CENTS = z.number().int().nonnegative();
+const ZAHLUNGSMITTEL_AUFTRAG = z.object({
+  setupIntentId: z.string().regex(/^seti_\w+$/),
+  announcedCents: CENTS.default(0),
+});
 
 const STATUS_JE_FEHLER: Readonly<Record<string, number>> = {
   [ZAHLUNG_GESCHEITERT]: HTTP_PAYMENT_REQUIRED,
