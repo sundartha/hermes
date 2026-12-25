@@ -344,7 +344,7 @@ const vermerkeNichtAbgespieltIn = (store: Speicher) => (call: Pick<Anruf, "id">)
 
 async function legeLeitungNachEndeAuf({ auflegen, call, ereignis }: { auflegen: LeitungAuflegen; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
   if (!ereignis.ereignis || ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT || !ereignis.callControlId) return;
-  await legeBeinAuf(auflegen, call, ereignis.callControlId);
+  await auflegen.legeAuf({ call, leitung: ereignis.callControlId, weg: "callControl", meldetSichNoch: true }).catch(fehlerMelder("auflegen", call.id));
 }
 
 async function merkeLeitung({ vorspannZustand, call, ereignis }: { vorspannZustand: ZustandsAblage; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {

@@ -20,7 +20,8 @@ const inMs = (parameter: string) => `now() + ${parameter}::double precision * in
 
 const VERMERKEN_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
   VALUES ($1, $2, $3, $4, $5, now(), ${inMs("$6")}, 1)
-  ON CONFLICT (leitung) DO NOTHING
+  ON CONFLICT (leitung) DO UPDATE SET lease_bis = ${inMs("$6")}, versuche = leitung_auflegen.versuche + 1
+  WHERE $7::boolean AND (leitung_auflegen.lease_bis IS NULL OR leitung_auflegen.lease_bis <= now())
   RETURNING ${SPALTEN}`;
 const FAELLIG_SQL = `WITH faellig AS (
   SELECT leitung FROM leitung_auflegen
@@ -42,7 +43,7 @@ const vermerkVon = (zeile: Record<string, unknown>): Vermerk => ({
 });
 
 export interface LeitungAuflegenSpeicher {
-  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null | undefined; callId: string; tenantId: string; leaseMs: number }) => Promise<Vermerk | null>;
+  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | null | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
   faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
   verschiebeAuflegen: (anfrage: { leitung: string; wartenMs: number }) => Promise<void>;
   auflegenErledigt: (leitung: string) => Promise<void>;
@@ -51,8 +52,8 @@ export interface LeitungAuflegenSpeicher {
 export function macheLeitungAuflegenSql(runner: Laeufer): LeitungAuflegenSpeicher {
   const frage = (sql: string, werte: unknown[]) => runner.withClient(async (client) => (await client.query(sql, werte)).rows);
   return {
-    vermerkeAuflegen: async ({ leitung, weg, provider, callId, tenantId, leaseMs }) => {
-      const zeile = (await frage(VERMERKEN_SQL, [leitung, weg, provider ?? null, callId, tenantId, leaseMs]))[0];
+    vermerkeAuflegen: async ({ leitung, weg, provider, callId, tenantId, leaseMs, meldetSichNoch }) => {
+      const zeile = (await frage(VERMERKEN_SQL, [leitung, weg, provider ?? null, callId, tenantId, leaseMs, meldetSichNoch]))[0];
       return zeile ? vermerkVon(zeile) : null;
     },
     faelligeAuflegungen: async ({ limit, leaseMs }) =>
