@@ -1,0 +1,14 @@
+---
+// Schutz der Desktop-Fassung, nach vorlage/desktop (schutz.css).
+import SchutzBild from "../SchutzBild.astro";
+import Text from "../../geschichte/Text.astro";
+import "../../../styles/startseite/desktop/schutz.css";
+---
+
+<section class="schutz" data-anker="schutz">
+  <div class="wrap">
+    <Text tag="h2" schluessel="schutz.titel" />
+    <Text tag="p" class="schutz-lede" schluessel="schutz.lede" />
+  </div>
+  <SchutzBild vorsilbe="desktop-" schwelle="0.6" />
+</section>
