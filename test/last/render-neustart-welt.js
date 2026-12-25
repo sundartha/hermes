@@ -182,7 +182,7 @@ function logSeite(zeilen, { suche, jetzt }) {
   });
 }
 
-function wegeAusserhalbVonRender(sonst) {
+function wegeAusserhalbVonRender({ sonst, fehlerquote = 0 }) {
   return (
     sonst ??
     (async (adresse) => {
@@ -190,7 +190,7 @@ function wegeAusserhalbVonRender(sonst) {
       const wege = {
         [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
         [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-        [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: 10 }),
+        [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: 10, fehlerquote }),
         [`${ERSATZ}/ersatz/pfade`]: () => json([{ dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" }]),
       };
       return wege[`${origin}${pathname}`]?.() ?? new Response("", { status: HTTP_UNBEKANNT });
@@ -237,7 +237,7 @@ export function baueWelt(t, faelle = {}) {
   const gestellt = stelleUhr();
   const { uhr } = gestellt;
   const stand = { render: [], k6: [], k6EndeMs: undefined, neustartMs: undefined, deployMs: undefined, healthzAbrufe: 0, logAbrufe: 0, echterProzess: undefined };
-  const sonst = wegeAusserhalbVonRender(faelle.sonst);
+  const sonst = wegeAusserhalbVonRender(faelle);
 
   const zeiten = () => zeitenVon(stand, faelle);
   const healthz = () => {

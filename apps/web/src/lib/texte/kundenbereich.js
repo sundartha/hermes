@@ -1,1 +1,28 @@
-export default { en: {}, de: {} };
+export default {
+  en: {
+    "konto.seitentitel": "Hermes · Your account",
+    "konto.nummerTitel": "Your assistant’s number",
+    "konto.gehtRan": "Hermes answers when someone calls this number.",
+    "konto.kopieren": "Copy",
+    "konto.kopiert": "Copied",
+    "konto.inAblage": "The number is on your clipboard.",
+    "konto.markiert": "The number is selected. Please copy it yourself.",
+    "konto.anmeldenTitel": "Please sign in",
+    "konto.anmeldenText": "Then you will see your account here.",
+    "konto.hilfe": "Help",
+    "konto.rechnungen": "Invoices",
+  },
+  de: {
+    "konto.seitentitel": "Hermes · Dein Bereich",
+    "konto.nummerTitel": "Die Nummer deines Assistenten",
+    "konto.gehtRan": "Hermes geht ran, wenn hier jemand anruft.",
+    "konto.kopieren": "Kopieren",
+    "konto.kopiert": "Kopiert",
+    "konto.inAblage": "Die Nummer liegt in deiner Zwischenablage.",
+    "konto.markiert": "Die Nummer ist markiert. Kopier sie bitte selbst.",
+    "konto.anmeldenTitel": "Melde dich an",
+    "konto.anmeldenText": "Dann siehst du hier deinen Bereich.",
+    "konto.hilfe": "Hilfe",
+    "konto.rechnungen": "Rechnungen",
+  },
+};

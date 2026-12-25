@@ -40,10 +40,9 @@ const imMandanten = (anweisung, parameter = []) =>
 
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Uebergabe Ohne Zuschlag", ...kontingentSaat() });
-store.save();
-await store.drainFlushes();
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Uebergabe Ohne Zuschlag", ...kontingentSaat() });
+await db.query("SELECT set_config('app.current_tenant', '', false)");
 await db.transaction((tx) =>
   legeNummernAn(tx, {
     numbers: [{

@@ -76,7 +76,7 @@ test("5271-4: der Consult-Webhook antwortet 404, wenn der Anruf beim Lesen der l
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: H7C2B4B2_BINDUNGS_TOKEN,
   });
-  await a.drainFlushes();
+  await a.persistCall(call.id);
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
     await client.query("DELETE FROM call WHERE id = $1", [call.id]);

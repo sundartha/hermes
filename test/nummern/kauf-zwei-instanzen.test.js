@@ -105,7 +105,7 @@ async function aufbau(t, { status = "active" } = {}) {
   const pools = [];
   const speicher = [];
   t.after(async () => {
-    await Promise.allSettled(speicher.map((store) => store.drainFlushes()));
+    await Promise.allSettled(speicher.map((store) => store.schreibvorgaengeAbwarten()));
     await Promise.all(pools.map((pool) => pool.end()));
   });
   const db = await echteDatenbankMitRolle(t);
@@ -146,7 +146,7 @@ async function aufbau(t, { status = "active" } = {}) {
     return { store, orchestrator };
   };
   const sqlAls = async (mandant, text, werte = []) => {
-    await Promise.all(speicher.map((store) => store.drainFlushes()));
+    await Promise.all(speicher.map((store) => store.schreibvorgaengeAbwarten()));
     const abfrage = await start.connect();
     try {
       await abfrage.query(KONTEXT, [mandant]);

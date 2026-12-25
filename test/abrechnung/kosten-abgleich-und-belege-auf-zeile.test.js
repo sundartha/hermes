@@ -18,7 +18,6 @@ async function mitAnruf() {
   await a.ensureTenant(MANDANT);
   const call = a.createCall({ direction: "outbound", from: "+4930555016759", to: "+4915112356759", goal: "Termin", tenantId: MANDANT, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   const neueInstanz = async () => {
     const instanz = makePgStore(runner);
     await instanz.init();
@@ -106,7 +105,6 @@ test("6759 K9: eine Instanz, die den Anruf nicht angelegt und nie gelesen hat, b
       quelle: "test",
     }),
   );
-  await b.drainFlushes();
 
   assert.equal(fehler?.message, undefined, "das Buchen des Belegs zum Anruf einer anderen Instanz wirft nicht");
 
@@ -144,7 +142,7 @@ test("6759 K6: ein Kostenbeleg zu einem Anruf ohne Zeile lehnt beim Aufrufer ab 
   const unbekannt = "call_6759_ohne_zeile";
 
   const fehler = await fehlerVon(() => speicherBereiche(b).kostenbelege.recordCallCostEvidence(beleg(unbekannt)));
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
 
   assert.ok(fehler instanceof Error, "das Buchen zu einem Anruf ohne Zeile lehnt beim Aufrufer ab");
   assert.deepEqual(await abfrage(db, BELEGE_SQL, unbekannt), [], "zu einem Anruf ohne Zeile entsteht keine Belegzeile");
@@ -201,7 +199,7 @@ test("6759 K6: ein Kostenbeleg ohne Anrufkennung lehnt auf einer Instanz ohne Ko
   const b = await neueInstanz();
 
   const fehler = await fehlerVon(() => speicherBereiche(b).kostenbelege.recordCallCostEvidence(beleg(undefined)));
-  await b.drainFlushes();
+  await b.schreibvorgaengeAbwarten();
 
   assert.match(String(fehler?.message), /nicht gefunden/, "das Buchen ohne Anrufkennung lehnt ab, weil es keinen Anruf dazu gibt");
   assert.deepEqual(await b.callCostEvidence(undefined), [], "ohne Anrufkennung gibt es keinen Beleg zu lesen");

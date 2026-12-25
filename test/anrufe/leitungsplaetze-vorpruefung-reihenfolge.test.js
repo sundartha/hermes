@@ -10,7 +10,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { legeMandantAn } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anrufeSql, mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
-import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe, vorspannKonfig } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -136,7 +136,6 @@ function torZaehler(store) {
   const beobachtet = {
     ...store,
     numberRecordByE164: async (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }),
-    load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: "T", nummer: "+491700000000", registrierung: "phnum_vp" })] }),
   };
   return { zaehler, tor, beobachtet };
 }

@@ -12,6 +12,8 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const MANDANT = "t_wache_rueckfall";
+const ZWEITER_MANDANT = "t_wache_loeschen";
+const ENTBINDEN_MANDANT = "t_wache_entbinden";
 const MANDANTEN_NUMMER = "+4915799990071";
 const ZIEL = "+4915799990072";
 const TELNYX_BASIS = "https://telnyx.wache-rueckfall.invalid";
@@ -101,11 +103,12 @@ function aussenweltAbfangen() {
   return auflegen;
 }
 
-async function mandantAnlegen(speicher) {
-  speicher.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Rückfall", ...kontingentSaat() });
-  speicher.save();
-  await speicher.drainFlushes();
-  const { legeNummernAn } = await import("../pg-helpers.js");
+async function mandantenAnlegen() {
+  const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+  await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Wache Rückfall", ...kontingentSaat() });
+  await legeMandantAn(db, ZWEITER_MANDANT, { kycLevel: "card", ownerName: "Wache Löschen" });
+  await legeMandantAn(db, ENTBINDEN_MANDANT, { kycLevel: "card", ownerName: "Wache Entbinden" });
+  await db.query("SELECT set_config('app.current_tenant', '', false)");
   await db.transaction((tx) =>
     legeNummernAn(tx, {
       numbers: [{
@@ -164,7 +167,7 @@ console.error = (...teile) => {
 store = await import("../../src/store.js");
 const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
-await mandantAnlegen(store);
+await mandantenAnlegen();
 const server = await serverImportieren();
 after(() => {
   stoerung.fristenLesen = false;
@@ -247,7 +250,7 @@ test("Wache-Register (4): solange das Anlegen angehalten ist, finden Datenbank-L
   await zweiFehltakteAbwarten(t);
   await warteAuf(t, () => aufgelegt(carrierId));
   stoerung.fristenLesen = false;
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
 
@@ -266,11 +269,10 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
   steuereTestUhr({ art: "vorstellen", ms: VOR_DEM_ABHEBEN_MS });
   await warteAuf(t, () => aufgelegt(callControlId));
   stoerung.fristenLesen = false;
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
 
-const ZWEITER_MANDANT = "t_wache_loeschen";
 const EL_EINGANG_PROFIL = "telnyx_inbound_el_convai";
 const GEBUNDEN_AM = "2026-12-10T12:00:00.000Z";
 const BRUECKE_AM = "2026-12-10T12:00:01.000Z";
@@ -377,9 +379,6 @@ test("Wache-Register (9): beendet diese Instanz einen Anruf über endCallRecord,
 });
 
 test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt dessen eigener Anruf das Register; ein Anruf eines anderen Mandanten bleibt bewacht und gebunden", async () => {
-  store.load().tenants.push({ id: ZWEITER_MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Löschen" });
-  store.save();
-  await store.drainFlushes();
   const geloescht = store.createCall({ direction: "outbound", from: MANDANTEN_NUMMER, to: ZIEL, goal: "Test", tenantId: ZWEITER_MANDANT, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
   await store.persistCall(geloescht.id);
   const bleibt = await bestaetigterEigenerAnruf();
@@ -394,7 +393,7 @@ test("Wache-Register (10): löscht eraseTenantData einen Mandanten, verlässt de
 
 test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs mit noch unbestätigtem Anlegen nicht, bleibt er bewacht", async () => {
   const call = eigenerAnruf();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   await zeileLoeschenAufAndererInstanz(db, call.id);
   assert.equal(await store.setzeZusammenfassung(call.id, "Zusammenfassung vor der Bestätigung"), null);
   assert.equal(store.anrufHierBewacht(call.id), true, "eine fehlende Zeile bei unbestätigtem Anlegen trägt den eigenen Anruf nicht aus");
@@ -434,12 +433,7 @@ test("Wache-Register (15): ein Registereintrag mit beendetem Status zählt nicht
   await store.endCallRecord(laufend.id);
 });
 
-const ENTBINDEN_MANDANT = "t_wache_entbinden";
-
 test("Wache-Register (16): löscht eraseTenantData den Anruf eines Mandanten aus der Kopie, zählt ihn der Rückfall-Zähler aus dem zuletzt gelesenen Stand der Datenbank, solange das nächste Lesen läuft", async () => {
-  store.load().tenants.push({ id: ENTBINDEN_MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Entbinden" });
-  store.save();
-  await store.drainFlushes();
   const call = store.createCall({ direction: "outbound", from: MANDANTEN_NUMMER, to: ZIEL, goal: "Test", tenantId: ENTBINDEN_MANDANT, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
   await store.persistCall(call.id);
   const zuletztGelesen = await store.activeCallsForSql(ENTBINDEN_MANDANT);

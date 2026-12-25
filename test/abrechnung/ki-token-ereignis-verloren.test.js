@@ -106,7 +106,6 @@ async function aufbau(t, { ausfall }) {
     await store.persistCall(call.id);
     await store.markAnswered(call.id);
     await store.addTranscript(call.id, "caller", "Dienstag passt.");
-    await store.drainFlushes();
     const antwort = await hermes.anfrage(`/voice/status?callId=${call.id}`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -115,13 +114,12 @@ async function aufbau(t, { ausfall }) {
     assert.equal(antwort.status, HTTP_OK);
     await antwort.arrayBuffer();
     await hermes.warteBis(t, async () => (await lies(MELDUNGEN_SQL, call.id))[0].anzahl > 0);
-    await store.drainFlushes();
+    await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
     return call.id;
   }
 
   const ereignisse = () => lies(EREIGNISSE_SQL);
   const nutzung = async () => {
-    await store.save();
     return (await lies(NUTZUNG_SQL))[0] ?? { eingabe: 0, ausgabe: 0 };
   };
   const fehlerausgabe = t.mock.method(console, "error", () => {});
@@ -170,7 +168,7 @@ test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die ne
   await lauf.heilen();
 
   const neuerAnruf = await lauf.anrufAbschliessen();
-  await store.drainFlushes();
+  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
 
   const zeilen = await lauf.ereignisse();
   assert.deepEqual(zeileVon(zeilen, verlorenerAnruf), []);
@@ -182,6 +180,6 @@ test("Das verlorene Ereignis wird nach der Heilung nicht nachträglich geschrieb
   const callId = await lauf.anrufAbschliessen();
 
   await lauf.heilen();
-  await store.drainFlushes();
+  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   assert.deepEqual(zeileVon(await lauf.ereignisse(), callId), []);
 });

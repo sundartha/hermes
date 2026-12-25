@@ -11,6 +11,10 @@ const DEADLINE_MS = 15_000;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+const KEYS = Object.freeze({
+  Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+});
 const VIOLATIONS = "__cspVerstoesse";
 
 const CONTENT_TYPES = Object.freeze({
@@ -232,6 +236,11 @@ export async function startBrowser(chrome, origin) {
       async visited() {
         const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
         return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
+      },
+      async press(name) {
+        await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);
+        await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyUp" }, sessionId);
+        await settle();
       },
       violations: () => evaluate(`window.${VIOLATIONS}`),
       close: async () => {

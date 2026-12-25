@@ -31,7 +31,7 @@ test("A1 (pg): actualCostMicroCents=51300 ueberlebt Flush+Reopen als NUMBER (kei
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   created.actualCostMicroCents = 51300;
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   const hydrated = await reopened.leseCall(created.id);
@@ -43,7 +43,7 @@ test("A2 (pg): actualCostMicroCents=51300 steht als Ganzzahl in der Spalte der D
   const { store, db } = await makePgTestStore();
   const created = store.createCall(newCall());
   created.actualCostMicroCents = 51300;
-  await store.save();
+  await store.persistCall(created.id);
   const { rows } = await db.query("SELECT actual_cost_micro_cents::text AS wert FROM call WHERE id = $1", [created.id]);
   assert.equal(rows[0].wert, "51300");
 });
@@ -51,7 +51,7 @@ test("A2 (pg): actualCostMicroCents=51300 steht als Ganzzahl in der Spalte der D
 test("B1 (pg): Call ohne Kosten-Felder -> null/0 nach Flush+Reopen, kein NaN", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  await store.save();
+  await store.persistCall(created.id);
   const reopened = makePgStore(runner);
   await reopened.init();
   const hydrated = await reopened.leseCall(created.id);
@@ -71,7 +71,7 @@ test("B2 (pg Alt-Shape): ein Call, dessen Kosten-Felder in der Datenbank leer si
   created.costTruedAt = "2026-07-20T10:00:00.000Z";
   created.costTruedSource = "incomplete";
   created.costTruingAttempts = 3;
-  await store.save();
+  await store.persistCall(created.id);
   await db.query(
     `UPDATE call SET estimated_cost_cents = NULL, actual_cost_micro_cents = NULL, cost_trued_at = NULL,
        cost_trued_source = NULL, cost_truing_attempts = 0 WHERE id = $1`,
@@ -93,7 +93,7 @@ test("D1 (pg): migrate() zweimal auf derselben DB -> kein Throw, geschriebene Ze
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
   created.actualCostMicroCents = 777;
-  await store.save();
+  await store.persistCall(created.id);
 
   await assert.doesNotReject(async () => {
     const second = makePgStore(runner);

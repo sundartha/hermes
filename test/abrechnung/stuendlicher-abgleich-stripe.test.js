@@ -198,7 +198,7 @@ async function mitHermes(t, { mandanten, nummern, mitTelnyxKauf = false, vorbere
       const kaufweg = mitTelnyxKauf ? telnyxKaufweg(pg.store) : null;
       const hermes = await hermesStarten(t, pg, { nummern, kaufweg });
       await lauf({ ...pg, stripe, hermes, meldungen, kaufweg });
-      await pg.store.drainFlushes();
+      await pg.store.schreibvorgaengeAbwarten();
     });
   } finally {
     for (const m of stumm) m.mock.restore();
@@ -239,7 +239,7 @@ test("Stundenabgleich-1: verlorene Meldung bezahlt, nach einem Lauf von abgleich
     await lauf();
     const perMeldung = await signiertSenden(hermes.basis, ereignis(PER_MELDUNG.kunde));
     assert.equal(perMeldung.status, 200);
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
 
     const abgeglichen = (await store.tenantSubscription(BEZAHLT.tenant));
     assert.equal(abgeglichen.zustand, "aktiv", "der Lauf von abgleich setzt den Kundenzustand aktiv");
@@ -264,7 +264,7 @@ test("Stundenabgleich-2: Ereignis zu einem bei Stripe beendeten Abo, nach einem 
     stripe.abos[BEENDET.kunde] = [stripeAbo({ id: BEENDET.abo, status: "canceled" })];
     stripe.seiten = [[ereignis(BEENDET.kunde, "customer.subscription.deleted")]];
     await lauf();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
     assert.equal((await store.tenantSubscription(BEENDET.tenant)).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
     assert.equal(await mandantStatus(db, BEENDET.tenant), "suspended", "ein beendetes Abo sperrt das Konto");
   });
@@ -335,7 +335,7 @@ test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleic
     stripe.abos[MIT_NUMMER.kunde] = [stripeAbo({ id: MIT_NUMMER.abo, status: "canceled" })];
     stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
     await lauf();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
     assert.equal((await store.tenantSubscription(MIT_NUMMER.tenant)).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
     assert.deepEqual(stripe.telnyxFreigaben, [NUMMER.anbieterId], "der stuendliche Abgleich gibt die Nummer des beendeten Vertrags bei Telnyx frei");
     assert.equal(await freigabeOffen(store, MIT_NUMMER.tenant), false, "nach gelungener Freigabe ist numberReleasePending: false");
@@ -350,7 +350,7 @@ test("Stundenabgleich-6: ohne hineingereichte Freigabe gibt der Lauf von abgleic
     stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
     meldungen.length = 0;
     await lauf();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
     assert.deepEqual(stripe.telnyxFreigaben, [], "ohne hineingereichte Freigabe geht keine Freigabe an Telnyx");
     assert.equal(await freigabeOffen(store, MIT_NUMMER.tenant), true, "ohne hineingereichte Freigabe bleibt numberReleasePending: true");
     assert.ok(meldungen.some((zeile) => zeile.includes("[contract-end]") && zeile.includes("Freigabe offen")), `eine Warnung nennt [contract-end] … Freigabe offen, Log: ${meldungen.join(" | ")}`);
@@ -479,7 +479,7 @@ test("Stundenabgleich-10: beim Umstellen behält ein Bestandskunde seine Nummer 
     for (let nr = 0; nr < 2; nr += 1) {
       await lauf();
       await kaufweg.runProvisioningDrainExclusive();
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
     }
     await wirdUmgestellt(db, HAT_NUMMER);
     await wirdUmgestellt(db, OHNE_NUMMER);
@@ -544,7 +544,7 @@ test("Stundenabgleich-13: ist das bekannte Abo eines Bestandskunden bei Stripe b
     stripe.abos[UMZUSTELLEN.kunde] = [stripeAbo({ id: UMZUSTELLEN.abo })];
     meldungen.length = 0;
     await lauf();
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
     await wirdUmgestellt(db);
     const { status, abo_zustand: zustand } = await kundenstand(db, GEKUENDIGT);
     assert.deepEqual({ status, zustand }, { status: "suspended", zustand: "beendet" }, "das beendete Abo beendet den Vertrag und sperrt das Konto");

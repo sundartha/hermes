@@ -47,7 +47,7 @@ function frageClaude(ersatz) {
   return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT });
 }
 
-const aktionsPfad = (callId) => `/v2/calls/cc_callee_${callId}/actions/hangup`;
+const aktionsPfad = (callId) => `/v2/calls/cc_callee_${callId}/actions/playback_start`;
 
 function steuereTelnyx(ersatz, callId, optionen = {}) {
   return ersatz.hole(aktionsPfad(callId), { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: "{}", ...optionen });

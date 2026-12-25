@@ -54,11 +54,10 @@ async function datenbankAnlegen(storeHolen) {
   return db;
 }
 
-async function mandantAnlegen(speicher, { id, nummer }) {
-  speicher.load().tenants.push({ id, status: "active", kycLevel: "card", ownerName: "Rückfall Kostendecke" });
-  speicher.save();
-  await speicher.drainFlushes();
-  const { legeNummernAn } = await import("../pg-helpers.js");
+async function mandantAnlegen({ id, nummer }) {
+  const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+  await legeMandantAn(db, id, { kycLevel: "card", ownerName: "Rückfall Kostendecke" });
+  await db.query("SELECT set_config('app.current_tenant', '', false)");
   await db.transaction((tx) =>
     legeNummernAn(tx, {
       numbers: [{
@@ -93,7 +92,7 @@ umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-for (const mandant of Object.values(MANDANTEN)) await mandantAnlegen(store, mandant);
+for (const mandant of Object.values(MANDANTEN)) await mandantAnlegen(mandant);
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");
 after(() => {
   stoerung.aktiveLesen = null;

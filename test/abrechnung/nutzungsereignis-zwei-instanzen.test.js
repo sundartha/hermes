@@ -18,7 +18,6 @@ async function zweiInstanzen() {
   await legeMandantAn(a, ANDERER);
   await a.ensureTenant(MANDANT);
   await a.ensureTenant(ANDERER);
-  await a.drainFlushes();
   const b = makePgStore(runner);
   await b.init();
   const zeilen = async () => (await db.query(ZEILEN_SQL)).rows;
@@ -36,7 +35,7 @@ const minute = (tenantId, menge = 1, id = `ue_${tenantId}_${menge}`) => ({
 
 const idsDerTabelle = async (zeilen) => (await zeilen()).map((zeile) => zeile.id);
 
-test("Ein Nutzungsereignis steht nach dem Buchen ohne save() mit allen Spalten in der Tabelle", async () => {
+test("Ein Nutzungsereignis steht nach dem Buchen mit allen Spalten in der Tabelle", async () => {
   const { a, runner, zeilen } = await zweiInstanzen();
   await a.recordUsageEventBestaetigt({
     id: "ue_alle_spalten",
@@ -74,22 +73,11 @@ test("Ein Ereignis ohne Nummer und ohne Mikrocent bleibt in der Tabelle leer sta
   assert.equal(zeile.call_id, null);
 });
 
-test("Das Speichern einer Instanz mit veralteter Kopie loescht kein Ereignis der anderen Instanz", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  const ereignis = minute(MANDANT);
-  await a.recordUsageEventBestaetigt(ereignis);
-  b.save();
-  await b.drainFlushes();
-  assert.deepEqual(await idsDerTabelle(zeilen), [ereignis.id]);
-});
-
 test("Zwei Instanzen buchen nebeneinander, beide Ereignisse bleiben stehen", async () => {
   const { a, b, zeilen } = await zweiInstanzen();
   const vonA = minute(MANDANT, 1, "ue_von_a");
   const vonB = minute(MANDANT, 1, "ue_von_b");
   await Promise.all([a.recordUsageEventBestaetigt(vonA), b.recordUsageEventBestaetigt(vonB)]);
-  a.save();
-  await a.drainFlushes();
   assert.deepEqual(await idsDerTabelle(zeilen), [vonA.id, vonB.id].sort());
 });
 
@@ -121,13 +109,12 @@ test("Faellt die Datenbank beim Buchen aus, steht der Fehler im Log und das Erei
   const { a, runner, zeilen } = await zweiInstanzen();
   await mitAusfallDerDatenbank(runner, async (meldungen, wiederherstellen) => {
     await assert.rejects(a.recordUsageEventBestaetigt(minute(MANDANT, 1, "ue_verloren")), /nicht gespeichert/);
-    await a.drainFlushes();
+    await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
     assert.deepEqual(erstesArgument(meldungen), [SCHREIBFEHLER_LOG, "db weg"]);
     wiederherstellen();
   });
   assert.deepEqual(await zeilen(), []);
   await a.recordUsageEventBestaetigt(minute(MANDANT, 1, "ue_spaeter"));
-  await a.drainFlushes();
   assert.deepEqual(await idsDerTabelle(zeilen), ["ue_spaeter"]);
 });
 

@@ -1,0 +1,10 @@
+---
+import Rahmen from "./Rahmen.astro";
+import "../styles/gestaltung/unterseiten.css";
+---
+
+<Rahmen {...Astro.props}>
+  <div class="titelband"><slot name="titel" /></div>
+  <div class="borte" aria-hidden="true"></div>
+  <div class="lesespalte"><slot /></div>
+</Rahmen>

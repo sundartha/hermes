@@ -113,7 +113,6 @@ async function aufbau(t) {
     await store.persistCall(call.id);
     await store.markAnswered(call.id);
     await store.addTranscript(call.id, "caller", "Dienstag passt.");
-    await store.drainFlushes();
     if (ausfall) await db.query(AUSFALL_AN_SQL);
     const antwort = await hermes.anfrage(`/voice/status?callId=${call.id}`, {
       method: "POST",
@@ -123,14 +122,13 @@ async function aufbau(t) {
     assert.equal(antwort.status, HTTP_OK);
     await antwort.arrayBuffer();
     await hermes.warteBis(t, async () => (await lies(MELDUNGEN_SQL, call.id))[0].anzahl > 0);
-    await store.drainFlushes();
+    await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
     await db.query(AUSFALL_AUS_SQL);
     return call.id;
   }
 
   const ereignisse = async (callId) => (await lies(EREIGNISSE_SQL)).filter((zeile) => zeile.call_id === callId);
   const eingabeTokens = async () => {
-    await store.save();
     return (await lies(NUTZUNG_SQL))[0]?.eingabe ?? 0;
   };
   return { tenantId, anrufAbschliessen, ereignisse, eingabeTokens, zeilen, nichtBehandelt };
