@@ -58,7 +58,6 @@ test("Ein Anruf ueber verbrauchten Plan-Minuten wird abgelehnt, auch wenn eine a
     planSlug: "starter",
     currentPeriodStart: Date.parse(PERIODENBEGINN) / MS_JE_SEKUNDE,
   });
-  await store.drainFlushes();
   await andereInstanzBucht(hermes.db, tenantId, [
     [VOR_DER_PERIODE, 1],
     [PERIODENBEGINN, PLAN_MINUTEN],
