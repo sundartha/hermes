@@ -5,7 +5,7 @@ import { afterEach } from "node:test";
 import pg from "pg";
 
 import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
-import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf, warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { BASE_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, ROOT, startServer, startServerExpectExit, tempDataDir } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -21,7 +21,7 @@ import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
-const TRENNEN_FRIST_MS = 30_000;
+const TRENNEN_JE_RUNDE_MS = 1_000;
 const ZIEL_VORWAHL = "+49151123401";
 const ZIEL_STELLEN = 3;
 const ANRUFE_SQL = "SELECT id, status, failure_reason, to_e164 FROM call ORDER BY seq";
@@ -579,11 +579,23 @@ async function rolleKommtNichtRein(db) {
   );
 }
 
+async function trenneAlleSitzungen(sql) {
+  let offen = [];
+  await warteAuf(
+    () => `Ende der Datenbanksitzungen, noch offen: ${JSON.stringify(offen)}`,
+    async (abbruch) => {
+      do {
+        abbruch.throwIfAborted();
+        const { rows } = await sql(TRENNEN_SQL, [TRENNEN_JE_RUNDE_MS]);
+        offen = rows.filter((zeile) => !zeile.beendet);
+      } while (offen.length > 0);
+    },
+  );
+}
+
 export async function sperreDatenbank(sql, db) {
   await setzeZugang(db, false);
-  const { rows } = await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
-  const offen = rows.filter((zeile) => !zeile.beendet);
-  if (offen.length > 0) throw new Error(`Sitzungen nach ${TRENNEN_FRIST_MS} ms nicht beendet: ${JSON.stringify(offen)}`);
+  await trenneAlleSitzungen(sql);
   await rolleKommtNichtRein(db);
 }
 

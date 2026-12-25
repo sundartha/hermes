@@ -35,10 +35,10 @@ async function inEigenerSitzung(auftrag) {
   }
 }
 
-process.on("message", (auftrag) => {
+process.on("message", ({ id, ...auftrag }) => {
   inEigenerSitzung(auftrag).then(
-    (ergebnis) => process.send({ ergebnis: ergebnis ?? null }),
-    (fehler) => process.send({ fehler: fehler.message }),
+    (ergebnis) => process.send({ id, ergebnis: ergebnis ?? null }),
+    (fehler) => process.send({ id, fehler: fehler.message }),
   );
 });
 
