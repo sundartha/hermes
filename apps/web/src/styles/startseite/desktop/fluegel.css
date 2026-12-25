@@ -27,5 +27,5 @@
 }
 
 .flug-los .kopf .marke picture {
-  margin-right: -0.5rem;
+  margin-right: calc(-0.625 * var(--e));
 }

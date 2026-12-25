@@ -20,6 +20,7 @@ import Marke from "../components/site/Marke.astro";
 
 // noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
+// grosserFluegel: siehe components/site/Marke.astro.
 const {
   title,
   titleKey,
@@ -28,6 +29,7 @@ const {
   noindex = true,
   schmal = false,
   randlos = false,
+  grosserFluegel = false,
   statistik = true,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -59,7 +61,7 @@ const legal = [
     <a class="skip" href="#main" data-i18n="skip">{t("skip", "en")}</a>
     {!schmal && (
       <header class="kopf">
-        <Marke />
+        <Marke grosserFluegel={grosserFluegel} />
         <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
         <slot name="kopf" />
       </header>
