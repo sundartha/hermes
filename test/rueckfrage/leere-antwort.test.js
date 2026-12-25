@@ -77,7 +77,6 @@ async function stelleRueckfrage(t, id) {
       headers: { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS, "Content-Type": "application/json" },
       body: JSON.stringify({ conversation_id: gespraechVon(id), question: "Welcher Termin passt dir?" }),
     },
-    { wartezeitMs: OFFEN_MS },
   );
   offeneWebhooks.push(webhook.catch(() => null));
   await srv.warteBis(t, async () => statusIn(await srv.leseSpeicher(), id) === OFFEN);

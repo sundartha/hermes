@@ -11,9 +11,8 @@ import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istBekanntesKostenprofil } from "../begriffe/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 import { isTelnyxSipCallId } from "../begriffe/sip-call-id.ts";
-import { stripResultEvidence, resultCardView } from "../begriffe/call-result.ts";
+import { resultCardView } from "../begriffe/call-result.ts";
 import { MEMORY_MAX_CALLS } from "../begriffe/call-memory.ts";
-import { MS_PER_DAY } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 export {
@@ -211,25 +210,6 @@ export function purgeTranscript(state, callId) {
 export function tenantCallScope(state, tenantId) {
   const calls = state.calls.filter((call) => call.tenantId === tenantId);
   return { calls, callIds: new Set(calls.map((call) => call.id)) };
-}
-
-export function eraseTenantData(s, tenantId) {
-  const { calls: targetCalls, callIds } = tenantCallScope(s, tenantId);
-  const removed = {
-    calls: targetCalls.length,
-    transcriptSegments: targetCalls.reduce((sum, c) => sum + c.transcript.length, 0),
-    actionItems: 0,
-  };
-  s.calls = s.calls.filter((c) => !callIds.has(c.id));
-  return removed;
-}
-
-export function exportTenantData(state, tenantId, calls = tenantCallScope(state, tenantId).calls) {
-  return {
-    tenantId,
-    exportedAt: jetztDatum().toISOString(),
-    calls,
-  };
 }
 
 function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
@@ -807,40 +787,6 @@ export function actionItemKey(text) {
     .trim()
     .toLowerCase()
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
-function pruneExpiredRecords(s, days) {
-  const removed = { calls: 0 };
-  if (!days || days <= 0) return removed;
-  const cutoff = new Date(jetztMs() - days * MS_PER_DAY).toISOString();
-
-  const keepCall = (c) => c.status === ANRUF_AKTIV || !c.endedAt || c.endedAt >= cutoff;
-
-  const before = {
-    calls: s.calls.length,
-  };
-  s.calls = s.calls.filter(keepCall);
-  removed.calls = before.calls - s.calls.length;
-  return removed;
-}
-
-export function purgeExpiredResultEvidence(state, days) {
-  const cutoff = new Date(jetztMs() - Math.max(days, 0) * MS_PER_DAY).toISOString();
-  let purged = 0;
-  for (const call of state.calls) {
-    if (!call.endedAt || call.endedAt >= cutoff) continue;
-    const ohneBeleg = stripResultEvidence(call);
-    if (ohneBeleg === null) continue;
-    call.result = ohneBeleg;
-    purged++;
-  }
-  return purged;
-}
-
-export function pruneOldData(state, { retentionDays, evidenceRetentionDays }) {
-  const removed = pruneExpiredRecords(state, retentionDays);
-  removed.resultEvidence = purgeExpiredResultEvidence(state, evidenceRetentionDays);
-  return removed;
 }
 
 export function hasPrunedSomething(removed) {

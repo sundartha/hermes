@@ -83,6 +83,15 @@ export async function startBillingSetupCheckout(plan) {
   return url;
 }
 
+export function fetchSubscription() {
+  return apiRequest("/api/self-service/billing/subscription");
+}
+
+export function startCheckoutSession(plan) {
+  const body = { plan, sprache: getLang() };
+  return apiRequest("/api/self-service/billing/checkout-session", { method: "POST", body });
+}
+
 export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }
@@ -111,7 +120,19 @@ export function isNumberProvisioning(data) {
 }
 
 export const NUMBER_POLL_INTERVAL_MS = 4000;
+export const NUMBER_POLL_SLOW_INTERVAL_MS = 30_000;
 export const NUMBER_POLL_MAX_ATTEMPTS = 90;
+
+export const RUNNING_ZUSTAENDE = Object.freeze(["aktiv", "zahlung_offen"]);
+
+export function hasRunningSubscription(data) {
+  return RUNNING_ZUSTAENDE.includes(data?.subscription?.zustand);
+}
+
+export function numberPollDelayMs(data, attempt) {
+  if (!hasRunningSubscription(data) || agentInfo(data).numberStatus === NUMBER_STATUS.ACTIVE) return null;
+  return attempt <= NUMBER_POLL_MAX_ATTEMPTS ? NUMBER_POLL_INTERVAL_MS : NUMBER_POLL_SLOW_INTERVAL_MS;
+}
 
 export function shouldPollNumberStatus(result, attemptCount) {
   if (!result || result.state !== AUTH_STATE.AUTHENTICATED) return false;

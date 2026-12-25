@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import test from "node:test";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { ANTWORTFRIST_MS, abrufMitFrist, fristSignal } from "./antwortfrist.mjs";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 import { haengendeAnfrage } from "./haengende-anfrage.mjs";
+import { warteAuf } from "./instanz-ausgabe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const STOPP_FRIST_MS = 2000;
@@ -11,14 +13,7 @@ const LOG_TEILFRIST_START = "[shutdown] Teilfrist abgelaufen";
 const LOG_TEILFRIST = `${LOG_TEILFRIST_START} - 1 offene Anfragen abgebrochen`;
 
 function sendeSigterm(srv) {
-  const prozessEnde = new Promise((fertig, scheitert) => {
-    srv.child.once("close", (code) => fertig(code));
-    fristSignal().addEventListener(
-      "abort",
-      () => scheitert(new Error(`Prozess endete nicht innerhalb von ${ANTWORTFRIST_MS} ms`)),
-      { once: true },
-    );
-  });
+  const prozessEnde = warteAuf(() => "Ende des Hermes-Prozesses nach SIGTERM", async () => (await once(srv.child, "close"))[0]);
   const gesendetUm = Date.now();
   srv.child.kill("SIGTERM");
   return { prozessEnde, dauerMs: () => Date.now() - gesendetUm };
@@ -31,7 +26,7 @@ function raeumeAuf(t, srv, modell) {
   });
 }
 
-test("B2: ohne offene Anfrage endet der Prozess sofort mit Exit 0", async (t) => {
+test("B2: ohne offene Anfrage endet der Prozess sofort mit Exit 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite();
   raeumeAuf(t, srv, null);
 

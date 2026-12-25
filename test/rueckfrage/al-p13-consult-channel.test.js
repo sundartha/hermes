@@ -648,40 +648,51 @@ test("AL-P13-28: makeGracefulShutdown ruft releaseLongPolls VOR httpServer.close
 
 const LONG_AGO = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
 
-function stateWithEndedConsultCall(tenantId, callId, endedAt = new Date().toISOString()) {
-  const s = stateWithCall({ id: callId, tenantId, status: "completed", endedAt });
-  ops.emitConsult(s, callId, QUESTIONS);
-  return s;
+async function speicherMitBeendeterRueckfrage() {
+  const { store, callId } = await speicherMitAnrufImGespraech();
+  await store.endCallRecord(callId, "completed");
+  return { store, callId };
 }
 
-test("AL-P13-29: exportTenantData liefert die Consult-Kette nachweislich mit", () => {
-  const s = stateWithEndedConsultCall(TENANT, CALL_ID);
-  const exported = ops.exportTenantData(s, TENANT);
-  assert.equal(exported.calls.length, 1);
-  assert.equal(exported.calls[0].consults[0].id, "c0");
+async function anrufZeilen(callId) {
+  const { rows } = await datenbank.query("SELECT consults::text AS kette FROM call WHERE id = $1", [callId]);
+  return rows;
+}
+
+test("AL-P13-29: der Export des Kunden traegt die Rueckfrage-Kette seines Anrufs mit", async () => {
+  const { store, callId } = await speicherMitBeendeterRueckfrage();
+  const { calls } = await store.exportTenantDataGelesen(defaults.BOOTSTRAP_TENANT_ID);
+  const anruf = calls.find((call) => call.id === callId);
+  assert.ok(anruf, "der Anruf steht im Export");
+  assert.ok(JSON.stringify(anruf.consults).includes("Wie heisst der Hund?"), "die Rueckfrage steht im Export");
 });
 
-test("AL-P13-30: der Export eines FREMDEN Tenants traegt sie nicht", () => {
-  const s = stateWithEndedConsultCall(TENANT, CALL_ID);
-  const exported = ops.exportTenantData(s, FOREIGN_TENANT);
-  assert.equal(exported.calls.length, 0);
-  assert.ok(!JSON.stringify(exported).includes(QUESTIONS[0]));
+test("AL-P13-30: der Export eines fremden Kunden traegt die Rueckfrage-Kette nicht", async () => {
+  const { store } = await speicherMitBeendeterRueckfrage();
+  const exported = await store.exportTenantDataGelesen(FOREIGN_TENANT);
+  assert.deepEqual(exported.calls, []);
+  assert.ok(!JSON.stringify(exported).includes("Wie heisst der Hund?"));
 });
 
-test("AL-P13-31: eraseTenantData entfernt sie mit dem Call", () => {
-  const s = stateWithEndedConsultCall(TENANT, CALL_ID);
-  ops.eraseTenantData(s, TENANT);
-  assert.equal(s.calls.length, 0);
-  assert.ok(!JSON.stringify(s.calls).includes(QUESTIONS[0]));
+test("AL-P13-31: das Loeschen eines fremden Kunden laesst die Kette stehen, das Loeschen des eigenen entfernt sie mit dem Anruf", async () => {
+  const { store, callId } = await speicherMitBeendeterRueckfrage();
+  await store.eraseTenantData(FOREIGN_TENANT);
+  assert.ok((await anrufZeilen(callId))[0]?.kette.includes("Wie heisst der Hund?"), "fremdes Loeschen beruehrt den Anruf nicht");
+
+  const removed = await store.eraseTenantData(defaults.BOOTSTRAP_TENANT_ID);
+
+  assert.ok(removed.calls >= 1, "das Loeschen zaehlt den Anruf");
+  assert.deepEqual(await anrufZeilen(callId), [], "Anruf und Rueckfrage-Kette sind aus der Datenbank verschwunden");
 });
 
-test("AL-P13-32: pruneOldData raeumt sie mit dem Call ab", () => {
-  const s = stateWithEndedConsultCall(TENANT, CALL_ID, LONG_AGO);
-  ops.pruneOldData(s, {
-    retentionDays: 1,
-    evidenceRetentionDays: 1,
-  });
-  assert.equal(s.calls.length, 0, "der Call - und damit die Kette - ist weg");
+test("AL-P13-32: die Aufbewahrung raeumt die Kette mit dem abgelaufenen Anruf ab", async () => {
+  const { store, callId } = await speicherMitBeendeterRueckfrage();
+  await datenbank.query("UPDATE call SET ended_at = $1 WHERE id = $2", [LONG_AGO, callId]);
+
+  const removed = await store.pruneOldData(1, 1);
+
+  assert.ok(removed.calls >= 1, "die Aufbewahrung zaehlt den Anruf");
+  assert.deepEqual(await anrufZeilen(callId), [], "Anruf und Rueckfrage-Kette sind aus der Datenbank verschwunden");
 });
 
 async function speicherMitAnrufImGespraech() {
