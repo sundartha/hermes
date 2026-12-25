@@ -10,7 +10,6 @@ import { findChrome } from "./widget-im-rahmen.js";
 const PROFILE_REMOVE_RETRIES = 10;
 const DONE_BINDING = "hermesLadezeitFertig";
 const THROTTLE = { cpu: 4, latencyMs: 150, bytesPerSecond: (1.6 * 1000 * 1000) / 8 };
-export const DROSSELUNG_LATENZ_MS = THROTTLE.latencyMs;
 const IMAGE_URI = /data:image\/(png|webp|jpeg|gif);base64,([A-Za-z0-9+/=]+)/g;
 
 const HOST_SCRIPT = `
@@ -189,7 +188,7 @@ function roundMs(value) {
   return Math.round(value * 10) / 10;
 }
 
-export async function messeWidget(chrome, html, { gedrosselt = false } = {}) {
+async function messeWidget(chrome, html, { gedrosselt = false } = {}) {
   const server = serve(html);
   const port = await server.listening;
   const browser = launch(chrome);

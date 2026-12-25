@@ -69,7 +69,7 @@ test("Laufendes Starter-Abo: Tarif, Preis, nächste Abbuchung, Karte und Rechnun
       scheduledChange: null,
       nextCharge: { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende },
     },
-    paymentMethod: { type: "card", last4: "4242" },
+    paymentMethod: { id: "pm_visa", type: "card", last4: "4242" },
     invoices: [
       RECHNUNG_ANGEZEIGT,
       { ...RECHNUNG_ANGEZEIGT, createdAt: VORPERIODE, pdfUrl: "https://pay.stripe.test/in_guthaben/pdf" },
@@ -190,10 +190,10 @@ for (const { fall, abo: felder, rechnung: angaben } of NICHT_FAELLIG) {
 }
 
 const ZAHLUNGSMITTEL = [
-  { fall: "Karte am Abo geht vor Karte am Kunden", amAbo: VISA.id, amKunden: MASTERCARD.id, erwartet: { type: "card", last4: "4242" } },
-  { fall: "ohne Karte am Abo gilt die des Kunden", amAbo: null, amKunden: MASTERCARD.id, erwartet: { type: "card", last4: "5555" } },
-  { fall: "Lastschrift", amAbo: LASTSCHRIFT.id, erwartet: { type: "sepa_debit", last4: "3000" } },
-  { fall: "PayPal hat keine letzten vier Stellen", amAbo: PAYPAL.id, erwartet: { type: "paypal", last4: null } },
+  { fall: "Karte am Abo geht vor Karte am Kunden", amAbo: VISA.id, amKunden: MASTERCARD.id, erwartet: { id: "pm_visa", type: "card", last4: "4242" } },
+  { fall: "ohne Karte am Abo gilt die des Kunden", amAbo: null, amKunden: MASTERCARD.id, erwartet: { id: "pm_mastercard", type: "card", last4: "5555" } },
+  { fall: "Lastschrift", amAbo: LASTSCHRIFT.id, erwartet: { id: "pm_sepa", type: "sepa_debit", last4: "3000" } },
+  { fall: "PayPal hat keine letzten vier Stellen", amAbo: PAYPAL.id, erwartet: { id: "pm_paypal", type: "paypal", last4: null } },
   { fall: "keines hinterlegt", amAbo: null, erwartet: null },
 ];
 
@@ -348,7 +348,7 @@ test("Stripe nennt beim Zahlungsmittel keine Art: 502 statt eines lückenhaften 
   const stripeMitZahlungsmittel = (mittel) => stripeMit({ abos: [abo({ default_payment_method: mittel.id })], objekte: [mittel] });
 
   const { paymentMethod } = await gelesenerStand(stripeMitZahlungsmittel({ ...ohneArt, type: "link" }));
-  assert.deepEqual(paymentMethod, { type: "link", last4: null }, "mit Art kommt der Stand, nur die Art macht den Unterschied");
+  assert.deepEqual(paymentMethod, { id: "pm_ohne_art", type: "link", last4: null }, "mit Art kommt der Stand, nur die Art macht den Unterschied");
 
   assert.deepEqual(await standBei(stripeMitZahlungsmittel(ohneArt)), NICHT_VERFUEGBAR);
 });
