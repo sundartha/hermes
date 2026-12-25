@@ -81,6 +81,11 @@ async function bezahle(kauf, angaben) {
   return bestaetige(kauf, angaben, gezeigt);
 }
 
+function meldeFokusWieEinEigenesFeld(zahlungsfeld, ort) {
+  zahlungsfeld.on("focus", () => ort.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+  zahlungsfeld.on("blur", () => ort.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+}
+
 let verwerfeKasse = () => {};
 
 async function zeigeBestellung(plan, sitzung, ansicht) {
@@ -137,7 +142,9 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     console.error("[bezahlen]", error);
     gibAuf("zahlungLaedtNicht");
   });
-  zahlungsfeld.mount("#zahlungsfeld");
+  const ort = document.getElementById("zahlungsfeld");
+  meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
+  zahlungsfeld.mount(ort);
 }
 
 export async function buchen(ansicht) {

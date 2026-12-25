@@ -560,6 +560,11 @@
   letter-spacing: 0.07em;
 }
 
+/* Ein Satz des Telefonats als Papierstreifen, nur am Rechner: Hermes hell, die Bank dunkel */
+.anruf {
+  display: none;
+}
+
 /* Kein Witz beim Kündigen und neben einer Meldung, die gerade etwas Wichtiges sagt */
 .kasse:has(:is(#aboKuendigung, #aboMeldung):not([hidden])) .etikett {
   display: none;
@@ -576,6 +581,10 @@
 
   .wechsel .etikett {
     animation: schild-neu 0.32s steps(3, end);
+  }
+
+  .anruf.wechsel {
+    animation: streifen 0.3s steps(3, end);
   }
 }
 
@@ -595,9 +604,22 @@
   }
 }
 
+@keyframes streifen {
+  0% {
+    translate: 0 0.5rem;
+  }
+}
+
 @keyframes schild-neu {
   0% {
     transform: translateY(0.3rem);
+  }
+}
+
+/* In niedrigen Fenstern reicht die Bestellkarte bis zu Midas. Dann bleibt nur das Fliesenband. */
+@media (min-width: 1001px) and (max-height: 639.98px) {
+  .schau > :not(.sockelband) {
+    visibility: hidden;
   }
 }
 
@@ -910,6 +932,62 @@
     min-width: 14.25rem;
     padding: 0.875rem 1rem 0.9375rem;
     box-shadow: 0.5rem 0.5rem 0 rgba(0, 0, 0, 0.22);
+  }
+
+  .spricht .anruf:not([hidden]) {
+    display: block;
+    position: absolute;
+    bottom: 23rem;
+    left: var(--rand-links);
+    width: 23.5rem;
+  }
+
+  .spricht .etikett {
+    display: none;
+  }
+
+  .anruf .wer {
+    display: inline-block;
+    padding: 0.375rem 0.5625rem 0.3125rem;
+    border: 1px solid transparent;
+    background: var(--ocker);
+    color: var(--tinte);
+    font: 700 max(0.6875rem, 12px) / 1 var(--sans);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .anruf p {
+    padding: 0.75rem 1rem 0.875rem;
+    border: 1px solid transparent;
+    background: var(--wandweiss);
+    box-shadow: 0.5rem 0.5rem 0 rgba(0, 0, 0, 0.24);
+    color: var(--tinte);
+    font: 400 1.5rem/1.18 var(--serif);
+  }
+
+  .anruf[data-wer="hermes"] {
+    transform: rotate(-1.2deg);
+  }
+
+  .anruf[data-wer="bank"] {
+    transform: rotate(1deg);
+    text-align: right;
+  }
+
+  .anruf[data-wer="bank"] .wer {
+    background: var(--wandweiss);
+  }
+
+  .anruf[data-wer="bank"] p {
+    background: var(--tinte);
+    color: var(--wandweiss);
+    text-align: left;
+  }
+
+  .anruf[data-wer="bank"] .wer-hermes,
+  .anruf[data-wer="hermes"] .wer-bank {
+    display: none;
   }
 
   .saal {
