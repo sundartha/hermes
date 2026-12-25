@@ -1,4 +1,4 @@
-/* Handy-Fassung der Geschichte: der Chat steht unten, Maße hängen an der Breite des Fensters. */
+/* Handy-Fassung der Geschichte: Maße hängen an der Breite des Fensters. */
 [data-fassung="handy"] .fahrt {
   --zeichnung: 1.6;
   --bw: 1vw;
@@ -210,9 +210,51 @@
   color: inherit;
 }
 
+/* Das Gespräch steht als Verlauf unter dem Schild, die neueste Blase unten. */
 [data-fassung="handy"] .fa-chat {
-  top: 8.4rem;
-  width: min(30rem, calc(100% - 2rem));
+  left: 16px;
+  right: 16px;
+  top: calc(7.6 * var(--o));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-fassung="handy"] .fa-bl {
+  position: relative;
+  margin-bottom: var(--nachruecken, 0);
+  padding: 13px 18px 15px;
+  font-size: var(--o);
+}
+
+[data-fassung="handy"] .fa-spitze {
+  bottom: -1.5em;
+  width: 2.2em;
+  height: 1.7em;
+}
+
+[data-fassung="handy"] [data-spitze="l"] .fa-spitze {
+  left: var(--spitze-ab, 2em);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+[data-fassung="handy"] [data-spitze="r"] .fa-spitze {
+  right: var(--spitze-ab, 2em);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+[data-fassung="handy"] .fa-bl:has(~ .fa-bl:not([hidden])) .fa-spitze {
+  visibility: hidden;
+}
+
+[data-fassung="handy"] .fa-wer {
+  margin-bottom: 6px;
+  font-size: 0.8125rem;
+}
+
+[data-fassung="handy"] .fa-bl p {
+  font-size: 1.25rem;
+  line-height: 1.14;
 }
 
 [data-fassung="handy"] .fa-schluss {
@@ -221,6 +263,16 @@
   font-size: min(calc(var(--bw) * 11.2), 52px);
 }
 
-[data-fassung="handy"] .fa-skip-halter {
-  top: calc(var(--voll) - 5.25rem);
+[data-fassung="handy"] .fa-skip {
+  right: 1rem;
+  bottom: 2.75rem;
+  height: 48px;
+  gap: 7px;
+  padding: 0 13px 0 15px;
+  font-size: 16px;
+}
+
+[data-fassung="handy"] .fa-skip svg {
+  width: 14px;
+  height: 14px;
 }
