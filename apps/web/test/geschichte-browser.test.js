@@ -237,7 +237,7 @@ function huelle(elemente) {
 }
 
 function hochformatMessen(buehnen, optionen, mess) {
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom });
   const buehne = mess.huelle(buehnen);
   const hinweis = buehnen.map((kandidat) => kandidat.querySelector('[data-teil="weiter"]')).find(Boolean) ?? null;

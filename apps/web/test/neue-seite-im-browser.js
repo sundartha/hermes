@@ -22,6 +22,9 @@ const KEYS = Object.freeze({
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
 });
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
+const SWIPE_FROM_EDGE_PX = 10;
+const SWIPE_STEP_PX = 10;
+const FINGER_RESTS_MS = 200;
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
@@ -295,8 +298,22 @@ function inputTools(send, sessionId) {
     return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
   }
 
-  async function dragPage(distance, gestureSourceType) {
-    await send("Input.synthesizeScrollGesture", { ...GESTURE_START, yDistance: distance, gestureSourceType }, sessionId);
+  async function turnWheel(distance) {
+    await send("Input.synthesizeScrollGesture", { ...GESTURE_START, yDistance: distance, gestureSourceType: "mouse" }, sessionId);
+  }
+
+  async function swipe(distance, { beforeLettingGo = async () => {} } = {}) {
+    const touch = (type, touchPoints) => send("Input.dispatchTouchEvent", { type, touchPoints }, sessionId);
+    const { result: height } = await send("Runtime.evaluate", { expression: "innerHeight" }, sessionId);
+    const start = { ...GESTURE_START, "y": distance < 0 ? height.value - SWIPE_FROM_EDGE_PX : SWIPE_FROM_EDGE_PX };
+    const steps = Math.ceil(Math.abs(distance) / SWIPE_STEP_PX);
+    await touch("touchStart", [start]);
+    for (let step = 1; step <= steps; step += 1) {
+      await touch("touchMove", [{ ...start, "y": start.y + (distance * step) / steps }]);
+    }
+    await new Promise((resolve) => setTimeout(resolve, FINGER_RESTS_MS));
+    await beforeLettingGo();
+    await touch("touchEnd", []);
   }
 
   async function type(text) {
@@ -316,8 +333,8 @@ function inputTools(send, sessionId) {
     readAloud,
     type,
     drag,
-    swipe: (distance) => dragPage(distance, "touch"),
-    turnWheel: (distance) => dragPage(distance, "mouse"),
+    swipe,
+    turnWheel,
   };
 }
 

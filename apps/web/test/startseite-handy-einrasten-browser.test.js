@@ -15,7 +15,8 @@ const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
 
 const SHORT_SWIPE_PX = 150;
-const LONG_SWIPE_PX = 420;
+const LONG_SWIPE_PX = 500;
+const TINY_PHONE_SWIPE_PX = 420;
 const SWIPE_TOLERANCE_PX = 40;
 const ROUNDING_PX = 1;
 const MOST_SWIPES_TO_END = 60;
@@ -69,6 +70,18 @@ async function swipeAndLetGo(tab, distanceDown) {
   return ask(tab, "whenScrollingRests()");
 }
 
+async function assertFollowsFinger(tab, distanceDown, where) {
+  const before = await ask(tab, "whenScrollingRests()");
+  let moved = 0;
+  await tab.swipe(-distanceDown, {
+    beforeLettingGo: async () => {
+      moved = (await tab.evaluate("scrollY")) - before;
+    },
+  });
+  await ask(tab, "whenScrollingRests()");
+  assert.ok(Math.abs(moved - distanceDown) <= SWIPE_TOLERANCE_PX, `${where}: Die Seite folgt dem Finger nicht, sie ist vor dem Loslassen ${Math.round(moved)} px weiter`);
+}
+
 async function goTo(tab, place) {
   await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
   return ask(tab, "whenScrollingRests()");
@@ -87,10 +100,10 @@ async function assertMovesFreely(tab, distance, where) {
   assert.ok(Math.abs(moved - distance) <= SWIPE_TOLERANCE_PX, `${where} ${distance} px gewischt, die Seite steht danach aber ${Math.round(moved)} px weiter`);
 }
 
-async function swipeToEnd(tab) {
+async function swipeTinyPhoneToEnd(tab) {
   let place = await ask(tab, "whenScrollingRests()");
   for (let swipes = 0; swipes < MOST_SWIPES_TO_END; swipes += 1) {
-    const next = await swipeAndLetGo(tab, LONG_SWIPE_PX);
+    const next = await swipeAndLetGo(tab, TINY_PHONE_SWIPE_PX);
     if (next <= place) return next;
     place = next;
   }
@@ -102,9 +115,10 @@ function sectionTests(onPhone) {
     onPhone(PHONE, async (tab) => {
       for (const id of ["schutz", "preise", "loslegen", "fragen"]) {
         for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX, -SHORT_SWIPE_PX, -LONG_SWIPE_PX]) {
+          const where = `Von #${id} aus ${Math.abs(distance)} px nach ${distance > 0 ? "unten" : "oben"} gewischt`;
           await scrollToSection(tab, id);
-          await swipeAndLetGo(tab, distance);
-          await assertOnePartFillsWindow(tab, `Von #${id} aus ${Math.abs(distance)} px nach ${distance > 0 ? "unten" : "oben"} gewischt`);
+          await assertFollowsFinger(tab, distance, where);
+          await assertOnePartFillsWindow(tab, where);
         }
       }
     }));
@@ -134,10 +148,14 @@ function freeScrollingTests(onPhone) {
     onPhone(PHONE, async (tab) => {
       const { first, last } = await ask(tab, "storyRange()");
       assert.ok(last - first > PHONE.height, "Die Geschichte ist kürzer als zwei Fenster, der Test misst nichts");
-      for (let place = 1; place <= PLACES_IN_STORY; place += 1) {
+      const places = { "Kurz nach dem Anfang der Geschichte": first + PHONE.height / HALF, "Kurz vor dem Ende der Geschichte": last - PHONE.height / HALF };
+      for (let part = 1; part <= PLACES_IN_STORY; part += 1) {
+        places[`Nach ${part} von ${PLACES_IN_STORY + 1} Teilen der Geschichte`] = first + ((last - first) * part) / (PLACES_IN_STORY + 1);
+      }
+      for (const [where, place] of Object.entries(places)) {
         for (const distance of [SHORT_SWIPE_PX, -SHORT_SWIPE_PX]) {
-          await goTo(tab, Math.round(first + ((last - first) * place) / (PLACES_IN_STORY + 1)));
-          await assertMovesFreely(tab, distance, `Nach ${place} von ${PLACES_IN_STORY + 1} Teilen der Geschichte`);
+          await goTo(tab, Math.round(place));
+          await assertMovesFreely(tab, distance, where);
         }
       }
     }));
@@ -145,7 +163,7 @@ function freeScrollingTests(onPhone) {
   test("320×454: Wer ganz nach unten wischt, bleibt dort, und Kündigen, Widerrufen und die Sprachknöpfe sind ganz zu sehen", () =>
     onPhone(TINY_PHONE, async (tab) => {
       await scrollToSection(tab, "fragen");
-      const place = await swipeToEnd(tab);
+      const place = await swipeTinyPhoneToEnd(tab);
       const end = await ask(tab, "endOfPage()");
       assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);
       assert.deepEqual(await ask(tab, `notFullySeenInFooter(${JSON.stringify(LEGAL_AND_LANGUAGE)})`), [], "Am Seitenende nicht ganz zu sehen");
