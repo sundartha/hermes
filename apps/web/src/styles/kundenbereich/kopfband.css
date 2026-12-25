@@ -169,3 +169,80 @@
   text-decoration: none;
   cursor: pointer;
 }
+
+.kb-blick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: clamp(48px, 6vw, 104px);
+}
+
+.kb-verbrauch {
+  margin-top: 32px;
+}
+
+.kb-verbrauch p {
+  margin-bottom: 0;
+}
+
+.kb-nur-vorlesen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.kb-anteil {
+  margin: 10px 0 0;
+  font: 400 clamp(17px, 5.1vw, 25px)/1.1 var(--serif);
+}
+
+.kb-anteil b {
+  font-weight: 400;
+  font-size: 2.2em;
+}
+
+/* Das Maß: 50 Striche, bis --anteil hell, dort die Marke. */
+.kb-mass {
+  position: relative;
+  height: 16px;
+  margin-top: 14px;
+  background: repeating-linear-gradient(90deg, rgba(239, 231, 216, 0.24) 0 4px, transparent 4px 2%);
+}
+
+.kb-mass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, var(--wandweiss) 0 4px, transparent 4px 2%);
+  clip-path: inset(0 calc(100% - var(--anteil, 0%)) 0 0);
+}
+
+.kb-mass::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: var(--anteil, 0%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ocker);
+}
+
+.kb-verbrauch > .kb-knopf {
+  margin-top: 12px;
+}
+
+@media (max-width: 1099px) {
+  .kb-blick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kb-verbrauch {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(239, 231, 216, 0.17);
+  }
+}
