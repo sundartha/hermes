@@ -9,7 +9,7 @@ export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { machUngueltig, neueCheckoutSitzung } from "./checkout-sitzung.ts";
-export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
+export { ABGLEICH_ERGEBNIS, kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
 export { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 export type { SperreStore } from "./abrechnungs-sperre.ts";
 export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";
