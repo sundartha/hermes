@@ -44,7 +44,7 @@ const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const { legeMandantAn } = await import("../pg-helpers.js");
 
 after(async () => {
   await new Promise((fertig) => stripeStub.close(fertig));
@@ -82,12 +82,10 @@ async function webhookLauf() {
   zaehler += 1;
   const tenantId = `${TENANT}_${zaehler}`;
   stripeAntworten.aboBeiStripe = aboBeiStripe({ tenantId });
-  store.load().tenants.push({ id: tenantId, status: "active" });
-  store.save();
-  await store.drainFlushes();
-  await store.setTenantStripe(tenantId, { customerId: kundeVon(tenantId) });
-  store.save();
-  await store.drainFlushes();
+  await laufendesHermes().db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, { stripeCustomerId: kundeVon(tenantId) });
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
   const body = ereignis({ id: `evt_lesen_${zaehler}`, tenantId });
   const zeit = Math.floor(Date.now() / MS_JE_SEKUNDE);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${body}`).digest("hex");
