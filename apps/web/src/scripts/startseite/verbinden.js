@@ -1,0 +1,37 @@
+import { t } from "../../lib/i18n.js";
+import { copyText } from "../gestaltung/kopieren.js";
+
+const karte = document.querySelector("dialog.vb");
+const zeile = karte.querySelector(".vb-zeile");
+const auftrag = zeile.querySelector("blockquote");
+const kopie = zeile.querySelector(".vb-kopie");
+let ausloeser;
+
+function beschrifte(schluessel) {
+  kopie.dataset.i18n = schluessel;
+  kopie.textContent = t(schluessel);
+}
+
+function oeffne(knopf) {
+  ausloeser = knopf;
+  karte.showModal();
+}
+
+document.addEventListener("click", ({ target }) => {
+  const knopf = target.closest("[data-verbinden]");
+  if (knopf) return oeffne(knopf);
+  if (target.closest("[data-wahl]")) ausloeser = null;
+  if (target === karte || target.closest("[data-zu]")) karte.close();
+});
+
+karte.addEventListener("close", () => {
+  ausloeser?.focus({ preventScroll: true });
+  zeile.classList.remove("ganz");
+  beschrifte("vb.kopieren");
+});
+
+kopie.addEventListener("click", async () => {
+  const kopiert = await copyText(auftrag.textContent, auftrag);
+  zeile.classList.toggle("ganz", !kopiert);
+  beschrifte(kopiert ? "vb.kopiert" : "vb.markiert");
+});
