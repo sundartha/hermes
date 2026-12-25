@@ -1,11 +1,14 @@
+import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { seedState, seedCall, nowSeconds } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 export const ENV = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -13,25 +16,28 @@ export const ENV = Object.freeze({
   ASSISTANT_CONTEXT_ENABLED: "true",
 });
 
-export const ABGELAUFEN = Symbol("abgelaufen");
 const MS_JE_S = 1000;
+const RUECKFRAGE_LESEN_JE_RUNDE = /\bSELECT status, consults\b/;
 
-export async function vorFrist(fristMs, arbeit) {
-  const frist = new Promise((fertig) => {
-    AbortSignal.timeout(fristMs).addEventListener("abort", () => fertig(ABGELAUFEN), { once: true });
-  });
-  return Promise.race([arbeit, frist]);
+export async function rundenDerAbfrage(srv, anruf) {
+  const kennung = await srv.anfragen.zaehlen(RUECKFRAGE_LESEN_JE_RUNDE, anruf);
+  return {
+    abwarten: (t, mindestens) => srv.warteBis(t, async () => (await srv.anfragen.gezaehlt(kennung)) >= mindestens),
+    async anhalten(t) {
+      await srv.stoeren.haengend(RUECKFRAGE_LESEN_JE_RUNDE);
+      await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) >= 1);
+    },
+    weiterlaufen: () => srv.stoeren.aufheben(),
+  };
 }
 
 const MCP_TENANT = seedCall().tenantId;
-const MCP_ANRUF = "call_4065_zusammenfassung";
+export const MCP_ANRUF = "call_4065_zusammenfassung";
 export const MCP_SUMMARY = "Der Termin am Donnerstag um zehn Uhr ist vereinbart.";
 const POLL_TAKT_MS = 300;
 const HOECHSTDAUER_S = 120;
 export const HALTEZEIT_MS = 22000;
-export const GATEWAY_ABBRUCH_MS = 25000;
 export const LANGSAMER_START_MS = 5000;
-export const FRIST_REST_MS = 1000;
 const SERVER_RUNDEN = 10;
 
 const gespraech = (status) => ({
@@ -69,17 +75,26 @@ function neuesTor() {
   return { offen, oeffnen };
 }
 
-export async function mitEndendemAnruf({ startVerzoegerungMs = 0 }, run) {
-  const urteilBegonnen = neuesTor();
+function uhrBisZumUrteilVorstellen(t, srv, urteil) {
+  const urteilBegonnen = async () => {
+    if (!urteil.begonnen) await uhrVorstellen(srv, POLL_TAKT_MS);
+    return urteil.begonnen;
+  };
+  return srv.warteBis(t, urteilBegonnen, [urteil]);
+}
+
+export async function mitEndendemAnruf(t, { startVerzoegerungMs = 0 }, run) {
+  const urteil = Object.assign(new EventEmitter(), { begonnen: false });
   const urteilTor = neuesTor();
   const modell = await lausche((req, res) => {
     req.on("data", () => {});
     req.on("end", async () => {
-      urteilBegonnen.oeffnen();
+      urteil.begonnen = true;
+      urteil.emit("aenderung");
       await urteilTor.offen;
       res.setHeader("content-type", "application/json");
-      const urteil = { summary: MCP_SUMMARY, actionItems: [], objective_achieved: true };
-      res.end(JSON.stringify(modellAntwort(JSON.stringify(urteil))));
+      const inhalt = { summary: MCP_SUMMARY, actionItems: [], objective_achieved: true };
+      res.end(JSON.stringify(modellAntwort(JSON.stringify(inhalt))));
     });
   });
   let beendet = false;
@@ -124,6 +139,7 @@ export async function mitEndendemAnruf({ startVerzoegerungMs = 0 }, run) {
         },
       ),
     );
+    nach.on("error", (fehler) => res.destroy(fehler));
     if (istAbruf) nach.on("finish", abrufAngekommen.oeffnen);
     req.pipe(nach);
   });
@@ -140,7 +156,7 @@ export async function mitEndendemAnruf({ startVerzoegerungMs = 0 }, run) {
   };
   const beendeAnruf = async () => {
     beendet = true;
-    await urteilBegonnen.offen;
+    await uhrBisZumUrteilVorstellen(t, srv, urteil);
     abrufAngekommen = neuesTor();
   };
   const gibUrteilFrei = async () => {
@@ -149,7 +165,9 @@ export async function mitEndendemAnruf({ startVerzoegerungMs = 0 }, run) {
     setImmediate(urteilTor.oeffnen);
   };
   try {
-    return await run({ abfrage, beendeAnruf, gibUrteilFrei });
+    steuereTestUhr({ art: "anhalten" });
+    await uhrAnhalten(srv);
+    return await run({ srv, abfrage, beendeAnruf, gibUrteilFrei });
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = vorher;

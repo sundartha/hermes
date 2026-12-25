@@ -3,8 +3,10 @@ import { test } from "node:test";
 
 import { mitEndendemAnruf, MCP_SUMMARY, LANGSAMER_START_MS } from "./zusammenfassung-bei-done-anruf.js";
 
-test("zusammenfassung-bei-done: await_call_event meldet done mit der Zusammenfassung, die nach dem Anrufende waehrend der Abfrage eintrifft", async () => {
-  await mitEndendemAnruf({}, async ({ abfrage, beendeAnruf, gibUrteilFrei }) => {
+const ZEITGRENZE_MS = 120_000;
+
+test("zusammenfassung-bei-done: await_call_event meldet done mit der Zusammenfassung, die nach dem Anrufende waehrend der Abfrage eintrifft", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitEndendemAnruf(t, {}, async ({ abfrage, beendeAnruf, gibUrteilFrei }) => {
     await beendeAnruf();
     const offen = abfrage();
     await gibUrteilFrei();
@@ -14,8 +16,8 @@ test("zusammenfassung-bei-done: await_call_event meldet done mit der Zusammenfas
   });
 });
 
-test("zusammenfassung-bei-done: await_call_event meldet done mit der Zusammenfassung auch bei langsamem Serverstart", async () => {
-  await mitEndendemAnruf({ startVerzoegerungMs: LANGSAMER_START_MS }, async ({ abfrage, beendeAnruf, gibUrteilFrei }) => {
+test("zusammenfassung-bei-done: await_call_event meldet done mit der Zusammenfassung auch bei langsamem Serverstart", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitEndendemAnruf(t, { startVerzoegerungMs: LANGSAMER_START_MS }, async ({ abfrage, beendeAnruf, gibUrteilFrei }) => {
     await beendeAnruf();
     const offen = abfrage();
     await gibUrteilFrei();
