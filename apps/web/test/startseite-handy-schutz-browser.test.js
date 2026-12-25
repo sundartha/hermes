@@ -4,7 +4,8 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, inPage, isCovered, scrollToSection,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
+  placesInDrawing, scrollThrough, scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack, TURNING_FUNCTIONS,
 } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -18,6 +19,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const FULL_SCREEN_SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }];
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
+const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#schutz";
 const WORDS = Object.freeze({
@@ -37,36 +39,10 @@ const WORDS = Object.freeze({
   },
 });
 
-function holderOf(text) {
-  const says = (element) => element.textContent.replace(/\s+/g, " ").includes(text);
-  return [...document.querySelectorAll("#schutz *")].find((element) => says(element) && ![...element.children].some(says));
-}
-
-function isInWindow(element) {
-  const box = element.getBoundingClientRect();
-  return box.top >= -ROUNDING_PX && box.left >= -ROUNDING_PX && box.bottom <= innerHeight + ROUNDING_PX && box.right <= innerWidth + ROUNDING_PX;
-}
-
-function notSeen(texts) {
-  return texts.filter((text) => {
-    const holder = holderOf(text);
-    return !isShown(holder) || !isInWindow(holder) || isCovered(holder, holder.getBoundingClientRect());
-  });
-}
-
 function bubbles({ question, answer }) {
   const allShown = (lines) => lines.every((line) => isShown(holderOf(line)));
   const anyShown = (lines) => lines.some((line) => isShown(holderOf(line)));
   return { question: anyShown(question), answer: anyShown(answer), complete: allShown([...question, ...answer]) };
-}
-
-function placesInDrawing() {
-  const origin = document.querySelector("#schutz").getBoundingClientRect();
-  return [...document.querySelectorAll("#schutz svg *")].map((part) => {
-    const box = part.getBoundingClientRect();
-    const drawn = box.width > 0 || box.height > 0;
-    return drawn ? { left: box.left - origin.left, top: box.top - origin.top } : { left: 0, top: 0 };
-  });
 }
 
 function watchScene(words) {
@@ -87,7 +63,7 @@ function watchScene(words) {
   look();
 }
 
-const FUNCTIONS = [holderOf, isInWindow, notSeen, bubbles, placesInDrawing, watchScene, foreignPoints, headingInWindow];
+const FUNCTIONS = [...TURNING_FUNCTIONS, holderOf, isInWindow, notSeen, bubbles, placesInDrawing, watchScene, foreignPoints, headingInWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -147,6 +123,15 @@ function sceneTests(onPhone) {
       }));
   }
 
+  for (const [visitor, size] of Object.entries({ "In einem sehr niedrigen Fenster": LOW_WINDOW, "Wird das Fenster erst nach dem Laden sehr niedrig,": PHONE })) {
+    test(`${visitor} erscheinen Frage und Antwort beim Durchscrollen, auch wenn das Bild nie ganz hineinpasst`, () =>
+      onPhone(size, async (tab) => {
+        await tab.resize(LOW_WINDOW);
+        await scrollThrough(tab, "schutz");
+        await waitForAnswer(tab);
+      }));
+  }
+
   test("Ein Link auf /neu/#schutz landet bei der Überschrift, und Frage und Antwort erscheinen auch dann", () =>
     onPhone({ path: `${HOME}${SECTION}` }, async (tab) => {
       const seen = condition(`headingInWindow(${JSON.stringify(WORDS.en.heading)})`);
@@ -154,6 +139,31 @@ function sceneTests(onPhone) {
       await waitForAnswer(tab);
       assert.ok(await tab.evaluate(seen), "Die Seite ist vom Schutz wieder weggesprungen");
     }));
+}
+
+function turningTests(onPhone) {
+  test("Wer das Handy nach dem Ablauf quer und wieder hochkant dreht, sieht sofort Frage und Antwort, und die Hand greift nicht noch einmal", () =>
+    onPhone({}, async (tab) => {
+      await scrollToSection(tab, "schutz");
+      await waitForAnswer(tab);
+      await assertStaysFinishedWhenTurned(tab, (call) => ask(tab, call), PHONE);
+    }));
+
+  test("Wer das Handy mitten im Ablauf quer und wieder hochkant dreht, sieht am Ende trotzdem das ganze fertige Bild", async () => {
+    let finished;
+    await onPhone({ reducedMotion: true }, async (tab) => {
+      finished = await ask(tab, "picture()");
+    });
+    await onPhone({}, async (tab) => {
+      await tab.evaluate(`document.querySelector("${SECTION}").scrollIntoView({ behavior: "instant" })`);
+      await tab.until("Die Frage steht da", condition(`${withWords("bubbles", "en")}.question`));
+      assert.equal((await ask(tab, withWords("bubbles", "en"))).answer, false, "Der Ablauf ist vor dem Drehen schon zu Ende");
+      await turnPhoneAndBack(tab, PHONE);
+      await scrollToSection(tab, "schutz");
+      await waitForAnswer(tab);
+      assert.deepEqual(await ask(tab, `differencesFrom(${JSON.stringify(finished)})`), [], "Nach dem Drehen bleibt das Bild halb fertig stehen");
+    });
+  });
 }
 
 async function assertAllSeenAtOnce(tab, lang, where) {
@@ -251,5 +261,6 @@ describe("Startseite /neu/ auf dem Handy: Schutz", { skip: SKIP }, () => {
   }
 
   sceneTests(onPhone);
+  turningTests(onPhone);
   lookTests(onPhone);
 });

@@ -4,7 +4,7 @@ import { STRINGS } from "../src/lib/i18n.js";
 
 const MIN_FONT_PX = 9;
 const ROUNDING_PX = 1;
-const HALF = 2;
+export const HALF = 2;
 const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
 
@@ -170,6 +170,92 @@ export function foreignPoints(parts, step) {
     .map(({ left, top, hit }) => `${left}/${top}: ${hit?.cloneNode().outerHTML}`);
 }
 
+export function holderOf(text) {
+  const says = (element) => element.textContent.replace(/\s+/g, " ").includes(text);
+  return [...document.querySelector(window.scopeUnderTest).querySelectorAll("*")].find((element) => says(element) && ![...element.children].some(says));
+}
+
+export function isInWindow(element) {
+  const box = element.getBoundingClientRect();
+  return box.top >= -ROUNDING_PX && box.left >= -ROUNDING_PX && box.bottom <= innerHeight + ROUNDING_PX && box.right <= innerWidth + ROUNDING_PX;
+}
+
+export function notSeen(texts) {
+  return texts.filter((text) => {
+    const holder = holderOf(text);
+    return !isShown(holder) || !isInWindow(holder) || isCovered(holder, holder.getBoundingClientRect());
+  });
+}
+
+export function placesInDrawing() {
+  const origin = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
+  return [...document.querySelector(window.scopeUnderTest).querySelectorAll("svg *")].map((part) => {
+    const box = part.getBoundingClientRect();
+    const drawn = box.width > 0 || box.height > 0;
+    return drawn ? { left: box.left - origin.left, top: box.top - origin.top } : { left: 0, top: 0 };
+  });
+}
+
+export function picture() {
+  const section = document.querySelector(window.scopeUnderTest);
+  const origin = section.getBoundingClientRect();
+  return [...section.querySelectorAll("svg *")].map((part) => {
+    if (!isShown(part)) return null;
+    const box = part.getBoundingClientRect();
+    return { left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top };
+  });
+}
+
+export function differencesFrom(expected) {
+  const section = document.querySelector(window.scopeUnderTest);
+  const parts = section.querySelectorAll("svg *");
+  return picture().flatMap((box, index) => {
+    const wanted = expected[index];
+    const name = describePart(parts[index]);
+    if (!box || !wanted) return box === wanted ? [] : [`${box ? "zu viel" : "fehlt"}: ${name}`];
+    const offPx = Math.max(...Object.keys(wanted).map((side) => Math.abs(box[side] - wanted[side])));
+    return offPx > ROUNDING_PX ? [`an anderer Stelle: ${name}`] : [];
+  });
+}
+
+function describePart(part) {
+  const tag = part.cloneNode();
+  const text = part.children.length ? "" : part.textContent.trim();
+  return `${tag.outerHTML} ${text}`.trim();
+}
+
+export function watchTurning() {
+  const finished = picture();
+  const uprightWidth = innerWidth;
+  const differences = new Set();
+  window.turning = { wasTurned: false, framesAfterwards: 0, differences: [] };
+  const look = () => {
+    if (innerWidth !== uprightWidth) window.turning.wasTurned = true;
+    else if (window.turning.wasTurned) {
+      window.turning.framesAfterwards += 1;
+      differencesFrom(finished).forEach((difference) => differences.add(difference));
+      window.turning.differences = [...differences];
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
+export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchTurning];
+
+export async function turnPhoneAndBack(tab, upright) {
+  await tab.resize({ width: 844, height: 390 });
+  await tab.resize(upright);
+}
+
+export async function assertStaysFinishedWhenTurned(tab, ask, upright) {
+  await ask("watchTurning()");
+  await turnPhoneAndBack(tab, upright);
+  const { framesAfterwards, differences } = await tab.evaluate("window.turning");
+  assert.ok(framesAfterwards > 0, "Nach dem Zurückdrehen wurde kein Bild aufgezeichnet");
+  assert.deepEqual(differences, [], "Nach dem Zurückdrehen steht nicht durchgehend das fertige Bild da, der Ablauf läuft noch einmal");
+}
+
 export async function chooseLanguage(tab, lang) {
   assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
   await tab.settle();
@@ -179,4 +265,17 @@ export async function scrollToSection(tab, id) {
   assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Auf dem Handy hat /neu/ keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
   await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);
   await tab.settle();
+}
+
+export async function scrollThrough(tab, id) {
+  const STEP_PX = 20;
+  await tab.evaluate(`(async () => {
+    const twoFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const { top, bottom } = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
+    const end = scrollY + bottom;
+    for (let place = scrollY + top - innerHeight; place <= end; place += ${STEP_PX}) {
+      scrollTo({ top: place, behavior: "instant" });
+      await twoFrames();
+    }
+  })()`);
 }

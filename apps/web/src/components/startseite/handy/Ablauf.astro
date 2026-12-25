@@ -1,0 +1,94 @@
+---
+// Ablauf der Handy-Fassung: Auftrag im Chat, Hermes ruft an, die Taverne sagt zu, die Zusammenfassung kommt zurück. Die
+// Zeichnung zeigt im Markup das fertige Bild; den Ablauf beim ersten Erscheinen spielt CSS
+// (scripts/startseite/einmal-sichtbar.js). Vorgelesen wird nur die Bildbeschreibung.
+import Text from "../../geschichte/Text.astro";
+import AssistentLogo from "../AssistentLogo.astro";
+import HermesFigur from "../HermesFigur.astro";
+import { t } from "../../../lib/i18n.js";
+import "../../../styles/startseite/verbinden.css";
+import "../../../styles/startseite/handy/ablauf.css";
+
+const bilder = "/assets/gestaltung/geschichte";
+---
+
+<div class="borte" aria-hidden="true"></div>
+<section class="ab blatt" id="loslegen" data-anker="loslegen">
+  <div class="blatt-in">
+    <Text tag="h2" schluessel="ablauf.titel" />
+    <figure class="ab-szene" data-einmal="0.45" role="img" aria-label={t("ablauf.bildAriaHoch", "en")} data-i18n-attr="aria-label:ablauf.bildAriaHoch">
+      <svg class="ab-l" viewBox="0 0 360 732" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="handy-ab-s" x="-20%" y="-20%" width="150%" height="150%"><feDropShadow dx="7" dy="7" stdDeviation="0" flood-color="#000" flood-opacity=".3"/></filter>
+          <filter id="handy-ab-sk" x="-20%" y="-30%" width="150%" height="180%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-color="#000" flood-opacity=".28"/></filter>
+          <HermesFigur vorsilbe="handy-ab-" />
+        </defs>
+        <rect x="0" y="14" width="360" height="718" fill="#55222e"/>
+        <rect x="0" y="690" width="360" height="42" fill="#2c1118"/><rect x="0" y="690" width="360" height="2" fill="#e3b96a" opacity=".45"/>
+        <g transform="translate(168 465.6) scale(.68)"><g filter="url(#handy-ab-s)">
+      <rect x="8" y="80" width="234" height="250" fill="#2c1118"/>
+      <rect x="6" y="84" width="9" height="170" fill="#a57a4b"/><rect x="235" y="84" width="9" height="170" fill="#a57a4b"/>
+    </g></g>
+      </svg>
+      <img class="ab-caesar" src={`${bilder}/bueste-caesar.png`} alt="" loading="lazy" />
+      <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
+      <svg class="ab-l" viewBox="0 0 360 732" aria-hidden="true" focusable="false">
+        <g class="ab-zeilen"><Text tag="text" x="58" y="62" schluessel="ablauf.duSagst" /><Text tag="text" x="58" y="89" schluessel="ablauf.wasAnsteht" /></g>
+        <path class="ab-schnur ab-c1" d="M46 270C44 330 40 360 34 380C10 440 2 540 22 614"/>
+        <g transform="translate(30 122)">
+          <g filter="url(#handy-ab-s)" fill="#fbf6ea"><path d="M0 12a12 12 0 0 1 12-12h276a12 12 0 0 1 12 12v41H0z"/><rect class="ab-fm" y="52" width="300" height="100"/><path class="ab-fk" d="M0-1h300v1a12 12 0 0 1-12 12H12a12 12 0 0 1-12-12z"/></g>
+          <Text tag="text" class="ab-c-kopf" x="103" y="28.5" schluessel="ablauf.deinAssistent" />
+          <path d="M0 46H300" stroke="#1e1b17" stroke-opacity=".14"/>
+          <g class="ab-s1"><rect x="34" y="58" width="250" height="34" rx="13" fill="#55222e"/><Text tag="text" class="ab-c-du" x="159" y="80.5" text-anchor="middle" schluessel="ablauf.auftrag" /></g>
+          <g class="ab-s2">
+            <rect x="16" y="104" width="268" height="48" rx="3" fill="#efe7d8" stroke="#c9993f" stroke-width="1.5"/>
+            <g transform="translate(41 128) rotate(-8) scale(.74)"><g filter="url(#handy-ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/></g>
+            <text class="ab-c-hermes" x="66" y="135">Hermes</text>
+            <text class="ab-c-mono" x="132" y="133.5">place_call</text>
+            <circle class="ab-wartekreis" cx="262" cy="128" r="9" fill="none" stroke="#c9993f" stroke-width="2.5" stroke-dasharray="14 8"/>
+            <g class="ab-s6"><circle cx="262" cy="128" r="11" fill="#55222e"/><path d="M256.5 128.5l3.8 3.8 7-7.6" fill="none" stroke="#fbf6ea" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+          </g>
+          <g class="ab-s6"><Text tag="text" class="ab-c-ki" x="17" y="178" schluessel="ablauf.fazit1" /><Text tag="text" class="ab-c-ki" x="17" y="198.5" schluessel="ablauf.fazit2" /><Text tag="text" class="ab-c-ki" x="17" y="219" schluessel="ablauf.fazit3" /></g>
+        </g>
+        <g class="ab-zeilen ab-z2"><text x="58" y="396"><Text tag="tspan" schluessel="ablauf.deinAssistent" /></text><Text tag="text" x="58" y="422" schluessel="ablauf.gibtAuftrag" /></g>
+        <g class="ab-s5"><g filter="url(#handy-ab-s)"><path d="M206 372h140v64H314l8 20-28-20H206z" fill="#fbf6ea"/></g><Text tag="text" class="ab-b-text" x="276" y="399" text-anchor="middle" schluessel="ablauf.wirt1" /><Text tag="text" class="ab-b-text" x="276" y="424" text-anchor="middle" schluessel="ablauf.wirt2" /></g>
+        <g transform="translate(168 465.6) scale(.68)"><g filter="url(#handy-ab-sk)">
+      <rect x="0" y="256" width="250" height="74" fill="#c69a62"/>
+      <path d="M0 281H250M0 305H250M62 256v25M150 256v25M106 281v24M200 281v24M40 305v25M168 305v25" stroke="#a57a4b" stroke-width="2.5" fill="none"/>
+      <rect x="-7" y="246" width="264" height="13" fill="#8a6238"/>
+    </g>
+    <g filter="url(#handy-ab-sk)"><path d="M-4 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M17.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M39 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M60.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M82 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M103.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M125 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M146.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M168 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M189.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M211 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M232.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><rect x="-4" y="46" width="258" height="10" fill="#8a6238"/></g>
+  
+    <g class="ab-telefon">
+      <path d="M22 246l5-20h30l5 20z" fill="#e3b96a"/><circle cx="42" cy="236" r="6" fill="#55222e"/><circle cx="42" cy="236" r="2.2" fill="#e3b96a"/>
+      <path d="M19 224c0-13 46-13 46 0v4H53v-3H31v3H19z" fill="#e3b96a"/>
+      <g class="ab-klingel" fill="none" stroke="#e3b96a" stroke-width="2.4" stroke-linecap="round"><path d="M12 208q-6-9-1-18M72 208q6-9 1-18M27 200q-2-7 1-13M57 200q2-7-1-13"/></g>
+    </g></g>
+        <g filter="url(#handy-ab-sk)" transform="rotate(-2 253 478)"><rect x="189" y="461" width="128" height="34" fill="#fbf6ea"/><rect x="193" y="465" width="120" height="26" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><Text tag="text" class="ab-schild" x="253" y="483.5" text-anchor="middle" schluessel="ablauf.schild" /></g>
+        <path class="ab-schnur ab-c2" d="M110.0 557.0L110.2 557.8L110.3 558.7L110.4 559.6L110.4 560.6L110.4 561.5L110.2 562.5L110.0 563.4L109.7 564.1L109.3 564.8L109.0 565.3L108.7 565.7L108.5 566.0L108.5 566.2L108.5 566.3L108.8 566.4L109.2 566.5L109.9 566.6L110.6 566.9L111.5 567.4L112.5 568.0L113.5 568.9L114.5 570.0L115.3 571.3L116.0 572.8L116.5 574.5L116.6 576.2L116.4 577.8L116.0 579.2L115.4 580.5L114.6 581.6L113.8 582.4L113.0 582.9L112.2 583.2L111.6 583.3L111.1 583.1L110.9 582.7L110.9 582.3L111.2 581.8L111.7 581.4L112.5 581.0L113.5 580.8L114.7 580.8L116.0 581.0L117.4 581.5L118.8 582.3L120.1 583.2L121.2 584.4L122.2 585.8L122.9 587.3L123.4 588.9L123.7 590.4L123.7 591.9L123.4 593.3L123.0 594.5L122.5 595.4L121.8 596.1L121.2 596.5L120.6 596.7L120.2 596.6L119.9 596.3L119.8 595.8L120.0 595.2L120.5 594.7L121.2 594.1L122.2 593.6L123.4 593.3L124.8 593.1L126.3 593.3L127.8 593.6L129.4 594.2L130.8 595.1L132.2 596.2L133.3 597.4L134.3 598.8L134.9 600.2L135.4 601.7L135.6 603.1L135.5 604.3L135.3 605.3L134.9 606.1L134.5 606.7L134.0 607.0L133.6 607.0L133.4 606.8L133.3 606.4L133.4 605.8L133.8 605.1L134.4 604.4L135.3 603.7L136.5 603.1L137.9 602.7L139.4 602.4L141.1 602.4L142.9 602.6L144.6 603.1L146.2 603.9L147.8 604.8L149.1 606.0L150.2 607.2L151.1 608.6L151.7 609.9L152.1 611.1L152.2 612.2L152.1 613.1L152.0 613.8L151.7 614.3L151.4 614.5L151.2 614.4L151.2 614.0L151.2 613.5L151.5 612.8L152.1 612.0L152.9 611.1L154.0 610.3L155.4 609.6L157.0 609.0L158.7 608.7L160.6 608.5L162.5 608.6L164.4 609.0L166.3 609.6L168.0 610.5L169.5 611.5L170.8 612.6L171.8 613.8L172.5 615.0L172.9 616.0L173.1 616.8L173.3 617.3L173.4 617.7L173.5 617.8L173.7 617.7L174.0 617.4L174.5 617.0L175.2 616.5L176.0 616.0L177.1 615.5L178.3 615.1L179.6 614.7L180.9 614.5L182.4 614.4L183.8 614.4L185.2 614.5L186.6 614.7L187.8 615.0L189.0 615.3L190.1 615.6L191.1 615.8L192.1 615.9L193.0 616.0"/>
+        <g transform="translate(84 690) scale(.7) translate(-641 -500)"><g filter="url(#handy-ab-s)">
+      <path d="M615 330Q578 350 563 390" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
+      <use href="#handy-ab-hm-figur"/>
+      <path d="M668 331Q702 352 680 324Q666 306 650 300" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+    </g>
+    <path class="ab-schnur ab-c2" style="stroke-width:3.4" d="M659 321Q672 324 678 310"/>
+    <g class="ab-hoerer" transform="rotate(-28 646 297)">
+      <rect x="641" y="271" width="10" height="52" rx="5" fill="#e3b96a"/><rect x="633" y="269" width="16" height="12" rx="4" fill="#e3b96a"/><rect x="633" y="313" width="16" height="12" rx="4" fill="#e3b96a"/>
+    </g>
+    <circle cx="559" cy="396" r="8" fill="#e9dfcd"/><circle cx="649" cy="299" r="7.5" fill="#e9dfcd"/></g>
+        <g class="ab-zb" transform="translate(32 607) rotate(-12)"><g filter="url(#handy-ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/></g>
+        <g class="ab-zc" transform="translate(300 665) rotate(5)"><g filter="url(#handy-ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/><circle cx="14" cy="8" r="9.5" fill="#55222e"/><path d="M9.4 8.2l3.2 3.2 5.8-6.4" fill="none" stroke="#fbf6ea" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+        <g class="ab-zeilen ab-z3" text-anchor="middle"><Text tag="text" x="94" y="719" schluessel="ablauf.hermesRuft" /><Text tag="text" x="268" y="719" schluessel="ablauf.taverneHebt" /></g>
+        <g class="ab-zettel ab-hin"><g filter="url(#handy-ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/></g>
+        <g class="ab-zettel ab-her"><g filter="url(#handy-ab-sk)"><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></g><rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/><path d="M-13 -2H13M-13 5H4" stroke="#8f3a2c" stroke-width="2.2"/><circle cx="14" cy="8" r="9.5" fill="#55222e"/><path d="M9.4 8.2l3.2 3.2 5.8-6.4" fill="none" stroke="#fbf6ea" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </svg>
+      <img class="ab-fluegel" src={`${bilder}/reel-fluegel.png`} width="434" height="657" alt="" loading="lazy" />
+      <span class="ab-logos vb-logos" aria-hidden="true">
+        <AssistentLogo name="claude" />
+        <AssistentLogo name="openai" />
+        <AssistentLogo name="gemini" datei="gemini-farbe" />
+        <AssistentLogo name="muse" />
+      </span>
+    </figure>
+  </div>
+</section>
