@@ -1,0 +1,38 @@
+---
+// Ein Telefon mit Ruhebild, Anruf (Ablehnen/Annehmen) und Gespräch. Es ist 14,5 × 30 groß, h ist seine Höhe in em des Ortes.
+import Text from "./Text.astro";
+
+const { teil, lage, name, nameSchluessel, unter, unterSchluessel, live, bild, rund, ton, uhr } = Astro.props;
+const { x, y, h } = lage;
+const schritt = h / 30;
+const halter = `left:${x}em;top:${y}em;width:${(schritt * 14.5).toFixed(3)}em;height:${h}em`;
+const telefon = `font-size:${schritt.toFixed(4)}em;--ton:${ton}`;
+const bilder = "/assets/gestaltung/geschichte/";
+const hoerer = "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z";
+---
+
+<div class="fp-halter" data-teil={teil} style={halter}>
+  <div class="fp" style={telefon}>
+    <svg class="fp-kl" viewBox="0 0 60 30"><path class="a" d="M5,13L.5,11.5M7,9L3.5,4M11.5,8L10.5,2M55,13L59.5,11.5M53,9L56.5,4M48.5,8L49.5,2" /><path class="b" d="M5.5,14.5L2,14M6,10L1.5,6.5M10,8L8,3.5M54.5,14.5L58,14M54,10L58.5,6.5M50,8L52,3.5" /></svg>
+    <div class="fp-g">
+      <div class="fp-s">
+        <slot name="plan" />
+        <div class="fp-ruhe"><span><Text schluessel="tag.datum" /></span><b>{uhr}</b></div>
+        <div class="fp-ruf">
+          <b>{nameSchluessel ? <Text schluessel={nameSchluessel} /> : name}</b>
+          <p class="fp-unter">{unterSchluessel ? <Text schluessel={unterSchluessel} /> : unter}</p>
+          <p class="fp-live"><img src={`${bilder}reel-fluegel.png`} alt="" loading="lazy" /><Text schluessel={live} /></p>
+          <span class:list={["fp-bild", { "fp-rund": rund }]}><img src={`${bilder}${bild}`} alt="" loading="lazy" /></span>
+          <p class="fp-pegel"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></p>
+          <div class="fp-ein">
+            <span><i class="rot"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i><Text schluessel="tag.ablehnen" /></span>
+            <span><i class="gruen"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i><Text schluessel="tag.annehmen" /></span>
+          </div>
+          <div class="fp-akt"><i class="rot"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i></div>
+        </div>
+        <p class="fp-st"><span>{uhr}</span></p>
+        <i class="fp-insel"></i><i class="fp-strich"></i>
+      </div>
+    </div>
+  </div>
+</div>
