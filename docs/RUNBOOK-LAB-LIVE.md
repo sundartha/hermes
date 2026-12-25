@@ -149,9 +149,6 @@ Kommentar davor. Ohne Grund oder mit abgelaufenem Datum wird der Test rot
 **Rueckgaengig machen.** Jeder Baustein dieser Automatik ist ein eigener
 Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
 
-**Beleg.** Die Gesamtprobe `test/werkzeuge/update-automatik-runbook.test.js`
-nennt je Zeile oben die Tests, die sie belegen.
-
 ## Leitplanken
 
 - Der Branch `staging` wird nicht mehr benutzt: keine Pushes, keine Merges
