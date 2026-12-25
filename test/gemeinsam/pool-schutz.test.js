@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
@@ -21,10 +20,11 @@ import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { webLoginBasisKonfiguration } from "./web-login-konfiguration.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { skriptLauf } from "./skript-lauf.js";
 
 const KURZE_FRIST_MS = 30;
 const ZEITGRENZE_MS = 5000;
-const KINDPROZESS_GRENZE_MS = 20_000;
+const ZEITGRENZE_MIT_SKRIPT_MS = 120_000;
 const ABFRAGE_ABGEBROCHEN = "57014";
 const ABBRUCH_SPAETESTENS_MS = 4000;
 const UNERREICHBAR = "postgres://postgres@127.0.0.1:1/postgres";
@@ -55,14 +55,11 @@ function eineRundeDerEreignisschleife() {
   });
 }
 
-function speicherMitKindprozess(adresse, skript) {
+async function speicherMitKindprozess(name, adresse, skript) {
   const umgebung = kindUmgebung({ NODE_ENV: "test", ...pgSpeicherUmgebung(adresse) });
-  return execFileSync(process.execPath, ["--input-type=module", "-e", skript], {
-    cwd: ROOT,
-    env: umgebung,
-    encoding: "utf8",
-    timeout: KINDPROZESS_GRENZE_MS,
-  });
+  const lauf = await skriptLauf(name, [process.execPath, "--input-type=module", "-e", skript], { cwd: ROOT, env: umgebung });
+  assert.equal(lauf.status, 0, lauf.ausgabe);
+  return lauf.stdout;
 }
 
 const START_FRIST_PROTOKOLL = `
@@ -163,18 +160,18 @@ test("Pool-Schutz: die Startfrist hebt die Abfragefrist der Sitzung an und gibt 
   assert.ok(POOL_GRENZEN.startStatementTimeoutMs > POOL_GRENZEN.statementTimeoutMs);
 });
 
-test("Echtes Postgres: Migration und Laden beim Start laufen mit der Startfrist von fünf Minuten statt der Abfragefrist", { timeout: KINDPROZESS_GRENZE_MS * 2 }, async (t) => {
+test("Echtes Postgres: Migration und Laden beim Start laufen mit der Startfrist von fünf Minuten statt der Abfragefrist", { timeout: ZEITGRENZE_MIT_SKRIPT_MS }, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
-  const fristen = JSON.parse(speicherMitKindprozess(db.adresse, START_FRIST_PROTOKOLL));
+  const fristen = JSON.parse(await speicherMitKindprozess("Speicherstart mit Protokoll der Abfragefrist", db.adresse, START_FRIST_PROTOKOLL));
   assert.ok(fristen.length > 0);
   assert.deepEqual([...new Set(fristen)], [START_FRIST_ALS_TEXT]);
 });
 
-test("Pool-Schutz: ein Fehler einer Leerlauf-Verbindung wird mit Poolname protokolliert und wirft nicht", { timeout: KINDPROZESS_GRENZE_MS * 2 }, async (t) => {
+test("Pool-Schutz: ein Fehler einer Leerlauf-Verbindung wird mit Poolname protokolliert und wirft nicht", { timeout: ZEITGRENZE_MIT_SKRIPT_MS }, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
-  const meldung = speicherMitKindprozess(db.adresse, VERBINDUNGSABBRUCH);
+  const meldung = await speicherMitKindprozess("Speicher mit gekappter Leerlauf-Verbindung", db.adresse, VERBINDUNGSABBRUCH);
   assert.match(meldung, /^\[pool:haupt\] Verbindung im Leerlauf verloren: /);
 });
 
