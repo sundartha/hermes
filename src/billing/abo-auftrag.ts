@@ -44,7 +44,6 @@ interface Anfrage {
 
 interface Lage {
   tenant: string;
-  store: Dienste["store"];
   billing: AboSchreiber;
   config: Dienste["config"];
   laufend: LaufendesAbo;
@@ -94,10 +93,7 @@ async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
   return ERLEDIGT;
 }
 
-async function vormerkungenAufheben(
-  lage: Lage,
-  beimWechselZuPro = false,
-): Promise<AuftragsErgebnis> {
+async function vormerkungenAufheben(lage: Lage): Promise<AuftragsErgebnis> {
   const { stand, abo } = await ohneZeitplan(lage);
   if (!stand.kuendigungVorgemerkt) return ERLEDIGT;
   await lage.billing.setSubscriptionCancellation(
@@ -106,19 +102,6 @@ async function vormerkungenAufheben(
       ? { cancel_at_period_end: "false" }
       : { cancel_at: "", proration_behavior: "none" },
   );
-  if (beimWechselZuPro) {
-    await lage.store.kundenmailVerwerfen({
-      thema: "kuendigung",
-      aboKennung: stand.aboKennung,
-      jetzt: new Date(jetztMs()),
-    });
-    await lage.store.setTenantSubscription(lage.tenant, {
-      zustand: stand.ergebnis,
-      subscriptionId: stand.aboKennung,
-      cancelAtPeriodEnd: false,
-      endetAm: null,
-    });
-  }
   return ERLEDIGT;
 }
 
@@ -129,7 +112,7 @@ async function zuruecknehmen(lage: Lage): Promise<AuftragsErgebnis> {
 async function proBleibt(lage: Lage): Promise<AuftragsErgebnis> {
   const vorgemerkt = vormerkungAmLaufendenPro(lage.laufend, lage.config);
   if (!vorgemerkt.ok) return vorgemerkt;
-  return vorgemerkt.wert ? vormerkungenAufheben(lage, true) : ERLEDIGT;
+  return vorgemerkt.wert ? vormerkungenAufheben(lage) : ERLEDIGT;
 }
 
 async function zahlungUnterwegs({ billing, laufend }: Lage): Promise<boolean> {
@@ -167,7 +150,7 @@ async function ausgangDesWechsels(lage: Lage): Promise<AuftragsErgebnis> {
   if (frisch.stand.planSlug === "business") {
     const kuendigungStandVorDemAuftrag = lage.laufend.stand.kuendigungVorgemerkt;
     return kuendigungStandVorDemAuftrag
-      ? vormerkungenAufheben({ ...lage, laufend: frisch }, true)
+      ? vormerkungenAufheben({ ...lage, laufend: frisch })
       : ERLEDIGT;
   }
   const { latest_invoice: rechnung } = frisch.abo;
@@ -223,7 +206,6 @@ async function ausfuehren(
   };
   return erledige(auftrag, {
     tenant,
-    store: dienste.store,
     billing,
     config,
     laufend: gelesen.wert,
