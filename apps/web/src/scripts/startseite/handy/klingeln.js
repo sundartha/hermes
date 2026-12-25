@@ -29,6 +29,10 @@ fassung.querySelector(".ki").addEventListener("animationstart", ({ animationName
   summe({ erstWennDerNameSteht: false });
 });
 
+ruhig.addEventListener("change", () => {
+  if (ruhig.matches) handy.classList.remove("aus");
+});
+
 export const { rufeNaechsten, erstesKlingeln } = lassAnrufen(fassung, { pausiert: () => !imBild });
 
 lassAnnehmen(fassung.querySelector(".hs-telefon"), {

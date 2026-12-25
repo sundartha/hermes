@@ -50,6 +50,7 @@
     "auftakt": { "logoDreh": -8, "warteMs": 180, "scrollPx": 6, "dauer": 1.1, "bogen": -6 },
     "wechsel": { "dauer": 1050, "hoehe": 0.3, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "seitenrand": 2, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
+    "schutz": { "abflug": 34, "ankunft": 90 },
     "teiler": 2
   },
   "flug": {
