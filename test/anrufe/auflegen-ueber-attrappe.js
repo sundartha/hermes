@@ -6,6 +6,7 @@ export function auflegenUeber(voiceControl) {
     },
     bestaetige: async () => {},
     beiLeitungsende: () => {},
+    meldeLeitungsende: async () => {},
     takt: async () => {},
   };
 }

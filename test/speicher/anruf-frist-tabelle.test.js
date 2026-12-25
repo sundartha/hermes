@@ -15,7 +15,7 @@ const ZUKUNFT = "2099-01-01T00:00:00.000Z";
 const DAUER_S = 300;
 const MS_JE_S = 1000;
 const ARTEN = ["abfrage", "beginn", "elBein", "geld", "hoechstdauer", "klingel", "uebergabe", "wiedergabe"];
-const SPALTEN = ["art", "call_id", "faellig_um", "instanz", "lease_bis", "tenant_id", "versuche"];
+const SPALTEN = ["art", "call_id", "faellig_um", "instanz", "lease_bis", "lebte_um", "nachfrage_um", "tenant_id", "versuche"];
 const ALTE_SPALTEN = {
   hoechstdauer: ["frist_hoechstdauer_at", "frist_lease_bis", "frist_versuche"],
   geld: ["frist_geld_at", "frist_geld_lease_bis", "frist_geld_versuche"],
@@ -84,7 +84,7 @@ async function gleichDenAltenSpalten(callId, art, tenantId = A) {
   return zeile;
 }
 
-test("Kriterium 1: anruf_frist hat genau die sieben Spalten, den Schluessel (call_id, art), nur die acht Fristarten und RLS mit FORCE und Policy", async () => {
+test("Kriterium 1: anruf_frist hat genau die neun Spalten, den Schluessel (call_id, art), nur die acht Fristarten und RLS mit FORCE und Policy", async () => {
   const { rows: spalten } = await db.query(
     `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
       WHERE table_name = 'anruf_frist' ORDER BY column_name`,
