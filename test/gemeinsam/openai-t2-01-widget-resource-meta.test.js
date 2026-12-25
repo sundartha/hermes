@@ -12,7 +12,6 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { chatgptEgressStand } from "../../src/ui/registry.ts";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
@@ -107,7 +106,14 @@ const TENANT_DE = { id: "t_t201_de", sub: "sub-t201-de", country: "DE", e164: "+
 const TENANT_EN = { id: "t_t201_en", sub: "sub-t201-en", country: "US", e164: "+12025550301" };
 
 function twoTenantSeed() {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
+  const state = {
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      { id: TENANT_DE.id, status: "active", idpSubject: TENANT_DE.sub, country: TENANT_DE.country },
+      { id: TENANT_EN.id, status: "active", idpSubject: TENANT_EN.sub, country: TENANT_EN.country },
+    ],
+    numbers: [],
+  };
   state.numbers.push({
     id: "num_owner_t201",
     e164: "+4915199999997",
@@ -117,7 +123,6 @@ function twoTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [TENANT_DE, TENANT_EN]) {
-    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

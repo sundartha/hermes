@@ -93,7 +93,7 @@ async function kuendigen(lage: Lage): Promise<AuftragsErgebnis> {
 
 async function vormerkungenAufheben(lage: Lage): Promise<AuftragsErgebnis> {
   const { stand, abo } = await ohneZeitplan(lage);
-  if (!stand.kuendigungVorgemerkt) return ERLEDIGT;
+  if (!lage.laufend.stand.kuendigungVorgemerkt) return ERLEDIGT;
   await lage.billing.setSubscriptionCancellation(
     stand.aboKennung,
     abo.cancel_at_period_end ? { cancel_at_period_end: "false" } : { cancel_at: "", proration_behavior: "none" },

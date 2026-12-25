@@ -1,3 +1,4 @@
+import { AUSWEICHZEILE } from "../begriffe/rufnummern.ts";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "../begriffe/nummern-vergabe.ts";
 import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
@@ -23,7 +24,7 @@ interface Ziel {
 }
 
 export interface KaufSchreiben {
-  preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null }) => Promise<KaufNummer | null>;
+  preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null; land: string }) => Promise<KaufNummer | null>;
   nummerAktivieren: (eingabe: Ziel & { e164: string; providerNumberId: string }) => Promise<KaufNummer>;
   nummerScheitern: (eingabe: Ziel & { lauf: string; aufgegebenAm: string | null }) => Promise<KaufNummer | null>;
   registrierungEintragen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<KaufNummer>;
@@ -159,20 +160,20 @@ async function bestelleKandidat(kontext: KaufKontext, kandidat: Kandidat, connec
   }
 }
 
-async function merkePreisVorBestellung(kontext: KaufKontext, price: ProviderPreis): Promise<boolean> {
+async function merkePreisVorBestellung(kontext: KaufKontext, price: ProviderPreis, land: string): Promise<boolean> {
   const cents = monthlyCostCentsForProviderPrice(price);
-  return Boolean(await kontext.nummernkauf.preisMerken({ ...zielVon(kontext), lauf: kontext.lauf, cents }));
+  return Boolean(await kontext.nummernkauf.preisMerken({ ...zielVon(kontext), lauf: kontext.lauf, cents, land }));
 }
 
 async function bestelleBisErfolg(
   kontext: KaufKontext,
-  { kandidaten, connectionId, gescheitert }: { kandidaten: Kandidat[]; connectionId: string | undefined; gescheitert: number },
+  { kandidaten, land, connectionId, gescheitert }: { kandidaten: Kandidat[]; land: string; connectionId: string | undefined; gescheitert: number },
 ): Promise<KaufErgebnis> {
   let anzahl = gescheitert;
   let letzterFehler: unknown = new Error("provisionNumber: keine Bestellung moeglich");
   for (const kandidat of kandidaten) {
     await pruefeKandidat(kontext, kandidat);
-    if (!(await merkePreisVorBestellung(kontext, kandidat.price))) return unveraendert(kontext.number);
+    if (!(await merkePreisVorBestellung(kontext, kandidat.price, land))) return unveraendert(kontext.number);
     const antwort = await bestelleKandidat(kontext, kandidat, connectionId);
     if (antwort.bestellt) return schliesseKaufAb(kontext, antwort.bestellt);
     letzterFehler = antwort.abgelehnt;
@@ -199,10 +200,12 @@ export async function provisionNumber(
   const gescheitert = bisher.filter((bestellung) => bestellung.status === BESTELLSTATUS.GESCHEITERT);
   if (gescheitert.length >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
 
-  const kandidaten = await sucheKandidaten(kontext, { countryCode, type });
+  const { kandidaten, land, freigabe: kaufFreigabe } = await sucheKandidaten(kontext, { countryCode, type });
+  kontext.freigabe = kaufFreigabe;
   const versucht = new Set(gescheitert.map((bestellung) => bestellung.e164));
   return bestelleBisErfolg(kontext, {
     kandidaten: [...kandidaten.filter((kandidat) => !versucht.has(kandidat.e164)), ...kandidaten.filter((kandidat) => versucht.has(kandidat.e164))],
+    land,
     connectionId,
     gescheitert: gescheitert.length,
   });
@@ -284,17 +287,17 @@ async function pruefeKandidat(kontext: KaufKontext, kandidat: Kandidat): Promise
 async function sucheKandidaten(
   kontext: KaufKontext,
   { countryCode, type }: { countryCode: string | undefined; type: string | undefined },
-): Promise<Kandidat[]> {
+): Promise<{ kandidaten: Kandidat[]; land: string; freigabe: string | undefined }> {
   try {
     assertKaufbaresLand(countryCode, "provisionNumber");
-    const candidates = await kontext.deps.provisioner.searchNumbers({
-      countryCode,
-      type,
-      limit: PROVISION_SEARCH_LIMIT,
-    });
-    if (candidates.length === 0)
-      throw new Error(`provisionNumber: keine kaufbare Nummer fuer ${String(countryCode)} verfuegbar`);
-    return candidates;
+    const suche = (land: string | undefined, nummernart: string | undefined) =>
+      kontext.deps.provisioner.searchNumbers({ countryCode: land, type: nummernart, limit: PROVISION_SEARCH_LIMIT });
+    const eigene = await suche(countryCode, type);
+    if (eigene.length > 0) return { kandidaten: eigene, land: String(countryCode), freigabe: kontext.freigabe };
+    if (countryCode === AUSWEICHZEILE.land) throw new Error(`provisionNumber: keine kaufbare Nummer fuer ${AUSWEICHZEILE.land} verfuegbar`);
+    const ausweich = await suche(AUSWEICHZEILE.land, AUSWEICHZEILE.nummernart);
+    if (ausweich.length === 0) throw new Error(`provisionNumber: keine kaufbare Nummer fuer ${AUSWEICHZEILE.land} verfuegbar`);
+    return { kandidaten: ausweich, land: AUSWEICHZEILE.land, freigabe: AUSWEICHZEILE.freigabe };
   } catch (err) {
     return scheitereOhneAufgabe(kontext, err);
   }

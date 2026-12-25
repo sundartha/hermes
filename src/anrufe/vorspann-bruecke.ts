@@ -39,7 +39,6 @@ interface BrueckenAnruf {
 
 interface Steuerung {
   bridge: (calleeId: Bein, ziel: { zielId: string | undefined }) => Promise<unknown>;
-  endCallViaCallControl: (callControlId: Bein) => Promise<unknown>;
 }
 
 interface BrueckenAuftrag {
@@ -56,9 +55,6 @@ export interface VorspannBruecke {
   beiWiedergabeEnde: (auftrag: WiedergabeEndeAuftrag) => Promise<void>;
 }
 
-interface BeineAufAuftrag extends BrueckenAuftrag {
-  steuerung: Steuerung;
-}
 
 interface BrueckenAbhaengigkeiten {
   voiceControl: (provider: string | undefined) => Steuerung;
@@ -70,7 +66,7 @@ interface BrueckenAbhaengigkeiten {
   vorspannZustand: {
     beanspruecheMarke: (anfrage: { tenantId: string; callId: string; marke: string | undefined; ms: number }) => Promise<Record<string, number> | null | undefined>;
   };
-  legeBeideBeineAuf: (auftrag: BeineAufAuftrag) => Promise<void>;
+  legeBeideBeineAuf: (auftrag: BrueckenAuftrag) => Promise<void>;
   vermerkeElFehler: (call: BrueckenAnruf) => Promise<unknown>;
   vermerkeNichtAbgespielt: (call: BrueckenAnruf) => unknown;
   logFehler: (schritt: string, callId: string, fehler: unknown) => void;
@@ -146,7 +142,7 @@ export function makeVorspannBruecke({
     } catch (fehler) {
       logFehler("bruecke", call.id, fehler);
       await vermerkeElFehler(call);
-      return legeBeideBeineAuf({ call, zustand, steuerung });
+      return legeBeideBeineAuf({ call, zustand });
     }
     messeSeit({ callId: call.id, messung: "bridge", bezug: "ms_seit_vorspann_ende", stand, seit: STAND.WIEDERGABE, jetzt: now() });
     await store.recordBridgedAt(call.id, new Date(now()).toISOString());
@@ -165,14 +161,14 @@ export function makeVorspannBruecke({
       logFehler("wiedergabe", call.id, new Error(`Status ${String(ereignis.wiedergabeStatus)}`));
       meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, ursache: statusUrsache(ereignis.wiedergabeStatus) });
       vermerkeNichtAbgespielt(call);
-      return legeBeideBeineAuf({ call, zustand, steuerung: voiceControl(call.provider) });
+      return legeBeideBeineAuf({ call, zustand });
     }
     if (!(await beanspruche({ call, zustand, marke: STAND.WIEDERGABE }))) return;
     try {
       await store.addTranscript(call.id, "agent", zustand.text);
     } catch (fehler) {
       logFehler("transkript", call.id, fehler);
-      return legeBeideBeineAuf({ call, zustand, steuerung: voiceControl(call.provider) });
+      return legeBeideBeineAuf({ call, zustand });
     }
     meldeVorspannAbgespielt(call.id);
     await bruecke({ call, zustand });

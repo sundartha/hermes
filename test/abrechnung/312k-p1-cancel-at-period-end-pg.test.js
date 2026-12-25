@@ -1,44 +1,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { applySchema } from "../../src/db/migrate.js";
-import * as ops from "../../src/store/state-ops.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const TENANT = "user_312k_cancel";
 const UNTOUCHED = "user_312k_cancel_untouched";
 
-test("312k-P1 pg: cancelAtPeriodEnd ueberlebt hydrate->flush->hydrate (Round-Trip)", async () => {
+test("312k-P1 pg: cancelAtPeriodEnd ueberlebt einen Neustart", async () => {
   const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Max" });
-  ops.setTenantSubscription(s, TENANT, {
+  await legeMandantAn(store, TENANT, { firstName: "Max", ownerName: "Max" });
+  await store.setTenantSubscription(TENANT, {
     subscriptionId: "sub_312k_pg",
     planSlug: "starter",
     currentPeriodEnd: 1_900_000_000,
     cancelAtPeriodEnd: true,
   });
-  await store.save();
 
   const store2 = makePgStore(runner);
   await store2.init();
   assert.equal(
     (await store2.tenantSubscription(TENANT)).cancelAtPeriodEnd,
     true,
-    "cancelAtPeriodEnd persistiert (flushTenants + rowToTenant)",
+    "cancelAtPeriodEnd steht nach dem Neustart noch da",
   );
   assert.equal((await store2.tenantSubscription(TENANT)).currentPeriodEnd, 1_900_000_000, "Periodenende bleibt daneben erhalten");
 });
 
-test("312k-P1 pg: Ruecknahme (cancelAtPeriodEnd:false) ueberlebt ebenfalls den Round-Trip", async () => {
+test("312k-P1 pg: Ruecknahme (cancelAtPeriodEnd:false) ueberlebt ebenfalls den Neustart", async () => {
   const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Max" });
-  ops.setTenantSubscription(s, TENANT, { subscriptionId: "sub_312k_pg2", cancelAtPeriodEnd: true });
-  await store.save();
+  await legeMandantAn(store, TENANT, { firstName: "Max", ownerName: "Max" });
+  await store.setTenantSubscription(TENANT, { subscriptionId: "sub_312k_pg2", cancelAtPeriodEnd: true });
   await store.setTenantSubscription(TENANT, { cancelAtPeriodEnd: false });
-  await store.drainFlushes();
 
   const store2 = makePgStore(runner);
   await store2.init();
@@ -47,10 +41,8 @@ test("312k-P1 pg: Ruecknahme (cancelAtPeriodEnd:false) ueberlebt ebenfalls den R
 
 test("312k-P1 pg: Tenant ohne gesetztes Flag -> NULL in der DB, tenantSubscription() faellt fail-closed auf false", async () => {
   const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, UNTOUCHED, { firstName: "Alt" });
-  ops.setTenantSubscription(s, UNTOUCHED, { subscriptionId: "sub_untouched" });
-  await store.save();
+  await legeMandantAn(store, UNTOUCHED, { firstName: "Alt", ownerName: "Alt" });
+  await store.setTenantSubscription(UNTOUCHED, { subscriptionId: "sub_untouched" });
 
   const store2 = makePgStore(runner);
   await store2.init();

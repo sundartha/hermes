@@ -25,7 +25,8 @@ const TABELLEN_OHNE_FREMDSCHLUESSEL = ["leitungsplatz", "konsult_platz", "anruf_
 
 const BEDINGUNG = `t.id <> '${BOOTSTRAP_TENANT_ID}' AND t.abo_zustand = '${KUNDENZUSTAND.BEENDET}' AND t.suspended_at IS NOT NULL AND t.number_release_pending IS NOT TRUE`;
 const FREIGEGEBEN = `NOT EXISTS (SELECT 1 FROM number n WHERE n.tenant_id = t.id AND n.status <> 'released')
-  AND NOT EXISTS (SELECT 1 FROM provisioning_job j WHERE j.tenant_id = t.id AND j.status = 'queued')`;
+  AND NOT EXISTS (SELECT 1 FROM provisioning_job j WHERE j.tenant_id = t.id AND j.status = 'queued')
+  AND NOT EXISTS (SELECT 1 FROM leitung_auflegen a WHERE a.tenant_id = t.id)`;
 
 const KANDIDATEN_SQL = `SELECT t.id, t.suspended_at FROM tenant t WHERE ${BEDINGUNG} ORDER BY t.id`;
 const STAND_SQL = `SELECT t.suspended_at, t.stripe_customer_id, t.stripe_subscription_id, t.idp_subject FROM tenant t

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const alteNummer = (nr) => `+491579998${String(nr).padStart(4, "0")}`;
@@ -8,18 +8,12 @@ const ersatzNummer = (nr) => `+1202558${String(nr).padStart(4, "0")}`;
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { legeNummernAn } = await import("../pg-helpers.js");
 
 Object.assign(config.provisioning, { provisioningEnabled: true, maxNumbers: 100, maxNumbersPerTenant: 1 });
 
 let zaehler = 0;
-
-afterEach(() => {
-  const zustand = store.load();
-  zustand.tenants = zustand.tenants.filter(({ id }) => !id.startsWith("t_freigabe_direkt_"));
-});
 
 async function mandantMitDeutscherNummer() {
   zaehler += 1;
@@ -93,14 +87,12 @@ const alteNummerInDatenbank = (tenantId) =>
     return rows[0];
   });
 
-test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht die freigegebene Nummer mit geleerter Registrierung trotzdem in der Datenbank", async () => {
+test("K13: nach dem Nummerntausch steht die freigegebene Nummer mit geleerter Registrierung in der Datenbank", async () => {
   const tenantId = await mandantMitDeutscherNummer();
-  const hindernisEntfernen = hindernisFuerDenFlush(store);
   const gegenstelle = anbieter();
 
   const { ergebnis } = await tausche(gegenstelle);
-  await store.drainFlushes().catch(() => {});
-  hindernisEntfernen();
+  await store.schreibvorgaengeAbwarten();
 
   assert.match(ergebnis, /ergebnis=getauscht$/);
   assert.deepEqual(gegenstelle.freigaben, [`pnum_alt_${zaehler}`]);
