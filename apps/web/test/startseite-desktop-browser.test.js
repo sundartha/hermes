@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -252,12 +252,6 @@ function assertNothingForbidden(seen, lang) {
   }
 }
 
-async function assertClean(tab) {
-  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus render.yaml");
-  const foreign = tab.foreign.filter((url) => url !== CONSENT_LOG_ALLOWED_AFTER_DECISION);
-  assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
-}
-
 async function walkWithTab(tab) {
   const reached = [];
   const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, summary, [tabindex]").length`);
@@ -350,7 +344,7 @@ describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       await openHome(tab);
       assertPlans(await look(tab), "en");
       assertPlans(await lookIn(tab, "de"), "de");
-      await assertClean(tab);
+      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
     }));
 
   for (const size of SIZES) {

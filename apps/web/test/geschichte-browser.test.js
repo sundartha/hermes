@@ -17,6 +17,8 @@ const FASSUNGEN = Object.freeze([
   { name: "handy", groesse: { width: 390, height: 844 }, chat: true },
   { name: "desktop", groesse: { width: 1280, height: 800 }, chat: false },
 ]);
+const HANDY = FASSUNGEN[0].groesse;
+const BREITER = Object.freeze([{ width: 768, height: 1024 }, FASSUNGEN[1].groesse, { width: 1920, height: 1080 }]);
 const SCHRITT_PX = 40;
 const TOLERANZ_PX = 1;
 const RUHE_MS = 300;
@@ -471,6 +473,29 @@ async function ohneJavaScript(tab, fassung) {
   assert.equal(befund.buehne, 0, "Ohne JavaScript ist die gezeichnete Bühne zu sehen");
 }
 
+function schriftImTitel(zeilen) {
+  const normalText = (text) => text.replace(/\s+/gu, " ").trim().toLowerCase();
+  const teile = [...document.querySelectorAll('[data-fassung] section [aria-hidden="true"] *')].filter((el) => el instanceof HTMLElement && el.checkVisibility());
+  return zeilen.map((zeile) => {
+    const treffer = teile.filter((el) => normalText(el.innerText) === normalText(zeile)).at(-1);
+    if (!treffer) return { zeile, fehlt: true };
+    const { fontFamily, fontWeight } = getComputedStyle(treffer);
+    return { zeile, schriftart: fontFamily, staerke: fontWeight };
+  });
+}
+
+async function titelBehaeltSchrift(tab) {
+  const zeilen = JSON.stringify([wert("tag.titelOben", "en").join(" "), "Julius Caesar"]);
+  const messen = () => tab.evaluate(`(${schriftImTitel})(${zeilen})`);
+  await oeffne(tab);
+  const amHandy = await messen();
+  assert.deepEqual(amHandy.filter((zeile) => zeile.fehlt), [], "Am Handy fehlt eine Zeile im Titel der Geschichte");
+  for (const groesse of BREITER) {
+    await tab.resize(groesse);
+    assert.deepEqual(await messen(), amHandy, `Bei ${groesse.width} px steht der Titel der Geschichte in einer anderen Schrift als am Handy`);
+  }
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", ablauf: vorwaertsUndZurueck },
   {
@@ -496,6 +521,15 @@ describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
   after(async () => {
     await browser?.stop();
     await server?.close();
+  });
+
+  test("der Titel „A day in the life of Julius Caesar“ hat bei 768, 1280 und 1920 px dieselbe Schriftart und Schriftstärke wie am Handy", async () => {
+    const tab = await browser.openTab(HANDY);
+    try {
+      await titelBehaeltSchrift(tab);
+    } finally {
+      await tab.close();
+    }
   });
 
   for (const fassung of FASSUNGEN) {
