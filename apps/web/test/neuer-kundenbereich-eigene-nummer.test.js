@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
+import { ROUNDING, assertTouchable } from "./neuer-kundenbereich-blatt.js";
 import {
-  DESKTOP, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER_SHOWN, PHONE, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account,
+  DESKTOP, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER_SHOWN, PHONE, SKIP, SMALL_PHONE, TAB_AND_CLOCK, account,
   answerPrivateNumberWith, answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, json, linkIsShown, lookWhen, noConnection, openPage,
   sentPrivateNumbers, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -40,7 +41,6 @@ const HTTP_UNAVAILABLE = 503;
 const SHORT_WAIT_MS = 400;
 const LONGEST_WAIT_MS = 5000;
 const CHECK_EVERY_MS = 25;
-const ROUNDING = 1;
 
 const invalidNumber = () => json(HTTP_BAD_REQUEST, { error: "invalid_private_number" });
 const storageDown = () => json(HTTP_UNAVAILABLE, { error: "private_number_not_saved" });
@@ -64,6 +64,8 @@ const CLICK_COPY_CODE = inPage(`(() => {
   copyButton(holder).click();
 })()`);
 
+const FORWARDING_TEXTS = inPage(`shownTexts([...document.querySelectorAll("section")].find((one) => isShown(one) && one.innerText.includes(${JSON.stringify(FORWARDING)})))`);
+const HERMES_ANSWERS = /geht (er|Hermes) ran/;
 const allTexts = (seen) => seen.texts.join(" ");
 const sentences = (seen) => allTexts(seen).split(/(?<=[.!?])\s/);
 const dialLinks = (seen) => seen.links.filter(({ href }) => href.startsWith("tel:"));
@@ -325,6 +327,27 @@ function failureTests() {
     });
   });
 
+  for (const [name, options, act, said] of [
+    ["Speichern", {}, (tab) => submitNumber(tab, TYPED), NOT_SAVED],
+    ["Entfernen", { privateNumber: MASKED_BEFORE }, async (tab) => {
+      await tab.until(`„${REMOVE}“ steht da`, buttonShown(REMOVE));
+      await tab.evaluate(clickButton(REMOVE));
+    }, ONCE_MORE],
+  ]) {
+    test(`Ist die Anmeldung beim ${name} abgelaufen und der Server gleich danach gestört, sagt die Seite, dass es nicht geklappt hat`, async () => {
+      await withCustomer({ ...options, save: signedOut }, async (tab) => {
+        await tab.until("Die Nummer des Assistenten steht da", textIsShown(NUMBER_SHOWN));
+        answerStateWith(serverError);
+        await act(tab);
+        const seen = await lookWhen(tab, "Die Seite sagt, dass es nicht geklappt hat", inPage(`${said}.test(shownTexts().join(" "))`));
+        for (const wrong of [SAVED, REMOVED]) assert.ok(!allTexts(seen).includes(wrong), `„${wrong}“ steht da, obwohl nichts geändert wurde`);
+        answerStateWith(signedOut);
+        await comeBackAfterAMinute(tab);
+        await tab.until(`„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      });
+    });
+  }
+
   test("Läuft die Anmeldung im Hintergrund ab, sind eigene Nummer und Code der Rufumleitung weg", async () => {
     await withCustomer({ privateNumber: MASKED_BEFORE }, async (tab) => {
       await tab.until("Die eigene Nummer steht da", textIsShown(MASKED_BEFORE));
@@ -389,6 +412,21 @@ function forwardingTests() {
     });
   });
 
+  for (const [name, options] of [["eine Zahlung offen ist", { zustand: "zahlung_offen" }], ["die Gesprächszeit aufgebraucht ist", { remainingMinutes: 0 }]]) {
+    test(`Geht niemand ran, weil ${name}, verspricht auch die Rufumleitung nichts anderes. Ausschalten lässt sie sich weiter`, async () => {
+      await withCustomer(options, async (tab) => {
+        await lookWhen(tab, "Der Code steht da", textIsShown(CODE));
+        const texts = (await tab.evaluate(FORWARDING_TEXTS)).join(" ");
+        assert.doesNotMatch(texts, HERMES_ANSWERS);
+        assert.match(texts, /niemand ran/, "Bei der Rufumleitung steht nicht, dass gerade niemand rangeht");
+        assert.ok(texts.includes(SWITCH_OFF_CODE), `${SWITCH_OFF_CODE} zum Ausschalten fehlt`);
+        answerStateWith(customer().state);
+        await comeBackAfterAMinute(tab);
+        await tab.until("Sobald wieder jemand rangeht, sagt es auch die Rufumleitung", `${HERMES_ANSWERS}.test(${FORWARDING_TEXTS}.join(" "))`);
+      });
+    });
+  }
+
   test("Kopieren legt den ganzen Code in die Zwischenablage und sagt „Kopiert“", async () => {
     await withCustomer({ beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
       await tab.until("Der Code steht da", textIsShown(CODE));
@@ -442,14 +480,10 @@ const VIEWS = [
   { name: "Abgelehnte Nummer", save: invalidNumber, prepare: (tab) => submitNumber(tab, HALF_TYPED), ready: textIsShown("+49") },
   { name: "Nicht gespeichert", save: storageDown, prepare: (tab) => submitNumber(tab, TYPED), ready: inPage(`${NOT_SAVED}.test(shownTexts().join(" "))`) },
   { name: "Gerade gespeichert", prepare: (tab) => submitNumber(tab, TYPED), ready: textIsShown(MASKED) },
+  { name: "Rufumleitung, während niemand rangeht", zustand: "zahlung_offen", ready: textIsShown(CODE) },
   { name: "Rufumleitung auf Android", userAgent: ANDROID, ready: textIsShown(SET_UP_HERE) },
   { name: "Rufumleitung auf dem iPhone", userAgent: IPHONE, ready: textIsShown(CODE) },
 ];
-
-function assertTouchable(controls, size) {
-  const tooSmall = controls.filter(({ height }) => Math.round(height) < SMALLEST_TOUCH_HEIGHT).map(({ text, height }) => `„${text}“ ${height} px`);
-  assert.deepEqual(tooSmall, [], `${size.width} px: Das ist niedriger als ${SMALLEST_TOUCH_HEIGHT} px`);
-}
 
 function viewTests() {
   for (const { name, prepare = async () => {}, ready, ...options } of VIEWS) {
