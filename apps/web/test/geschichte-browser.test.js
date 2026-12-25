@@ -61,6 +61,7 @@ const ORTE = Object.freeze([
 const HIMMEL = Object.freeze(["himmel-tag", "himmel-nacht", "sterne", "sonne", "mond"]);
 const STILL_ANTEIL = 0.1;
 const HALB = 0.5;
+const PROZENT = 100;
 const DECKKRAFT_NULL = 0.01;
 const DECKKRAFT_VOLL = 0.99;
 const BILDER_ORDNER = "/assets/gestaltung/geschichte/";
@@ -282,17 +283,102 @@ function zoomMessen(buehnen, optionen) {
   };
 }
 
+function hintergrundMessen(buehnen, optionen) {
+  const { ferneStadt, raster, misst } = optionen.hintergrund;
+  const buehne = buehnen.find((kandidat) => kandidat.querySelector('[data-teil="welt"]'));
+  const ohne = ["sonne", "mond", "sterne", "uhr", "welt", ...ferneStadt].filter((name) => !buehne?.querySelector(`[data-teil="${name}"]`));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const teil = (name) => buehne.querySelector(`[data-teil="${name}"]`);
+  const section = buehne.closest("[data-geschichte]");
+  const HALB = 0.5;
+  const NEBEN_DER_MITTE = 0.2;
+
+  const wirksam = (el) => {
+    let wert = 1;
+    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
+    return wert;
+  };
+  const alpha = (farbe) => (farbe === "none" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/u.exec(farbe)?.[1] ?? 1));
+  const malt = (el) => {
+    const stil = getComputedStyle(el);
+    if (el instanceof SVGGeometryElement) return Math.max(alpha(stil.fill) * Number(stil.fillOpacity), alpha(stil.stroke) * Number(stil.strokeOpacity));
+    if (el instanceof HTMLImageElement || el instanceof SVGUseElement || el instanceof SVGImageElement) return 1;
+    if (el instanceof HTMLElement) return stil.backgroundImage === "none" ? alpha(stil.backgroundColor) : 1;
+    return 0;
+  };
+  const zuoberst = (links, oben) => document.elementsFromPoint(links, oben).find((el) => el !== buehne && buehne.contains(el) && malt(el) * wirksam(el) >= HALB) ?? null;
+  const gehoertZu = (el, name) => Boolean(el?.closest(`[data-teil="${name}"]`));
+  const mitten = (anzahl, von, bis) => [...Array(anzahl).keys()].map((nummer) => von + ((nummer + HALB) / anzahl) * (bis - von));
+
+  const gestirn = (name) => {
+    const el = teil(name);
+    const box = el.getBoundingClientRect();
+    const rand = optionen.toleranz;
+    const an = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(el) >= optionen.mindestDeckkraft && box.width > 1;
+    const ganz = box.left >= -rand && box.top >= -rand && box.right <= innerWidth + rand && box.bottom <= innerHeight + rand;
+    const stellen = [-1, 0, 1].flatMap((quer) => [-1, 0, 1].map((hoch) => [box.left + box.width * (HALB + quer * NEBEN_DER_MITTE), box.top + box.height * (HALB + hoch * NEBEN_DER_MITTE)]));
+    const frei = an ? stellen.filter(([links, oben]) => zuoberst(links, oben) === el).length / stellen.length : 0;
+    return { an, ganz, frei, links: box.left, oben: box.top, rechts: box.right, unten: box.bottom };
+  };
+  const schild = () => {
+    const el = teil("uhr");
+    const boxen = [...el.children].map((kind) => kind.getBoundingClientRect());
+    return {
+      an: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      links: Math.min(...boxen.map((box) => box.left)),
+      oben: Math.min(...boxen.map((box) => box.top)),
+      rechts: Math.max(...boxen.map((box) => box.right)),
+      unten: Math.max(...boxen.map((box) => box.bottom)),
+    };
+  };
+  const sterneFrei = () => {
+    if (wirksam(teil("sterne")) < optionen.mindestDeckkraft) return 0;
+    const formen = [...teil("sterne").querySelectorAll("*")].filter((el) => el instanceof SVGGeometryElement);
+    return formen.filter((el) => {
+      const box = el.getBoundingClientRect();
+      return zuoberst((box.left + box.right) * HALB, (box.top + box.bottom) * HALB) === el;
+    }).length;
+  };
+  const stadtOben = () => {
+    const stellen = mitten(raster, 0, innerWidth).flatMap((links) => mitten(raster, 0, innerHeight * HALB).map((oben) => zuoberst(links, oben)));
+    return stellen.filter((el) => ferneStadt.some((name) => gehoertZu(el, name))).length / stellen.length;
+  };
+  const bodenLueckenUnterDemFenster = () => {
+    const rand = buehne.getBoundingClientRect().bottom - innerHeight;
+    if (rand <= 1) return null;
+    const holeDenRandInsFenster = () => section.style.setProperty("translate", `0 ${-rand}px`);
+    holeDenRandInsFenster();
+    const stellen = mitten(raster, 0, innerWidth).flatMap((links) => mitten(raster, innerHeight - rand, innerHeight).map((oben) => ({ links, oben, el: zuoberst(links, oben) })));
+    section.style.removeProperty("translate");
+    return stellen.filter(({ el }) => !gehoertZu(el, "welt")).map(({ links, oben }) => `${Math.round(links)} px von links, ${Math.round(oben - innerHeight + rand)} px unter der Fensterkante`);
+  };
+
+  const auchOhneKlicksTreffbar = new CSSStyleSheet();
+  auchOhneKlicksTreffbar.replaceSync("[data-geschichte] * { pointer-events: auto !important; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, auchOhneKlicksTreffbar];
+  const messungen = {
+    himmel: () => ({ sonne: gestirn("sonne"), mond: gestirn("mond"), uhr: schild(), sterne: sterneFrei() }),
+    stadt: () => ({ stadt: stadtOben() }),
+    boden: () => ({ boden: bodenLueckenUnterDemFenster() }),
+  };
+  const gemessen = messungen[misst]();
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((blatt) => blatt !== auchOhneKlicksTreffbar);
+  return gemessen;
+}
+
 function fehltEtwas(buehnen, optionen, mess) {
   const pruefungen = [
     [optionen.welt, mess.weltMessen],
     [true, mess.teileMessen],
     [optionen.telefone, mess.boteMessen],
     [optionen.zoom, mess.zoomMessen],
+    [optionen.hintergrund, mess.hintergrundMessen],
   ];
   return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen).fehlt).find(Boolean);
 }
 
 async function zusatzProbe(buehnen, optionen, mess) {
+  if (optionen.hintergrund) return { hintergrund: mess.hintergrundMessen(buehnen, optionen) };
   if (optionen.zoom) return { zoom: mess.zoomMessen(buehnen, optionen) };
   if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
@@ -376,7 +462,7 @@ function imSeitenSkript(optionen, mess) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
-    if (optionen.klassen || optionen.telefone || optionen.hochformat || optionen.zoom) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
+    if (optionen.klassen || optionen.telefone || optionen.hochformat || optionen.zoom || optionen.hintergrund) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
     if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
     if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
@@ -426,7 +512,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -1481,6 +1567,99 @@ async function karteNebenDenBlasen(tab, fassung) {
   pruefeKarteNebenDenBlasen(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1);
 }
 
+const FERNE_STADT = Object.freeze(["ferne", "nahe"]);
+const RASTER = 20;
+const HINTERGRUND_SCHRITT_PX = 80;
+const BILDER_BIS_DIE_KAMERA_STEHT = 18;
+const STADT_MINDESTENS = 0.01;
+const GESTIRN_FREI = 0.5;
+const STERNE_MINDESTENS = 5;
+const STADT_ORTE = Object.freeze(ORTE.filter((ort) => ["ort-senat", "ort-garten"].includes(ort.teil)));
+const TAG_ORTE = Object.freeze(ORTE.filter((ort) => ort.teil !== "ort-garten"));
+
+function hintergrundOptionen(fassung, misst, extra = {}) {
+  return { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen()], hintergrund: { ferneStadt: FERNE_STADT, raster: RASTER, misst }, schritt: HINTERGRUND_SCHRITT_PX, bilder: BILDER_BIS_DIE_KAMERA_STEHT, ...extra };
+}
+
+function amOrt(proben, ort, wort) {
+  const dort = proben.filter((probe) => steht(probe, ort));
+  assert.ok(dort.length > 0, `${wort}: Der Ortsname „${wert(ort.schluessel, "en").join(" ")}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+  return dort;
+}
+
+function amHimmelZuSehen(gestirn) {
+  return gestirn.an && gestirn.ganz && gestirn.frei >= GESTIRN_FREI;
+}
+
+function woGestirn(probe, name) {
+  const { an, ganz, frei, links, oben, rechts, unten } = probe.hintergrund[name];
+  const lage = `links ${Math.round(links)}, oben ${Math.round(oben)}, rechts ${Math.round(rechts)}, unten ${Math.round(unten)} px`;
+  return `${wo(probe)}: ${an ? lage : "ausgeblendet"}, ${ganz ? "ganz" : "nicht ganz"} im Fenster, ${Math.round(frei * PROZENT)} % unverdeckt`;
+}
+
+function pruefeSonneAmTag(proben, wort) {
+  for (const ort of TAG_ORTE) {
+    const dort = amOrt(proben, ort, wort);
+    const beste = dort.reduce((bisher, probe) => (probe.hintergrund.sonne.frei > bisher.hintergrund.sonne.frei ? probe : bisher));
+    assert.ok(
+      dort.some((probe) => amHimmelZuSehen(probe.hintergrund.sonne)),
+      `${wort}: Am Ort ${ort.name} ist es Tag, aber die Sonne ist an keiner Stelle ganz im Fenster und frei zu sehen (${woGestirn(beste, "sonne")})`,
+    );
+  }
+  const hinterDemSchild = proben.filter(({ hintergrund: { sonne, uhr } }) => sonne.an && uhr.an && schneiden(sonne, uhr));
+  assert.deepEqual(
+    hinterDemSchild.slice(0, ZEIGEN).map((probe) => `${woGestirn(probe, "sonne")}; Uhr bis ${Math.round(probe.hintergrund.uhr.unten)} px`),
+    [],
+    `${wort}: Die Sonne steht hinter Uhrzeit und Ortsname`,
+  );
+}
+
+function pruefeMondInDerNacht(proben, wort) {
+  const nachts = proben.filter((probe) => sichtbarBei(probe, SCHLUSS));
+  assert.ok(nachts.length > 0, `${wort}: Der Schlusssatz der Geschichte steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+  const ohneMond = nachts.filter((probe) => !amHimmelZuSehen(probe.hintergrund.mond));
+  assert.deepEqual(ohneMond.slice(0, ZEIGEN).map((probe) => woGestirn(probe, "mond")), [], `${wort}: Am Schluss ist es Nacht, aber der Mond steht nicht ganz im Fenster frei am Himmel`);
+  const ohneSterne = nachts.filter((probe) => probe.hintergrund.sterne < STERNE_MINDESTENS);
+  assert.deepEqual(ohneSterne.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: ${probe.hintergrund.sterne} Sterne`), [], `${wort}: Am Schluss ist es Nacht, aber es sind keine ${STERNE_MINDESTENS} Sterne zu sehen`);
+  const nochSonne = nachts.filter((probe) => probe.hintergrund.sonne.an);
+  assert.deepEqual(nochSonne.slice(0, ZEIGEN).map((probe) => woGestirn(probe, "sonne")), [], `${wort}: Am Schluss ist es Nacht, aber die Sonne ist nicht untergegangen`);
+}
+
+async function sonneUndMond(tab, fassung) {
+  const pruefe = (proben, wort) => {
+    pruefeSonneAmTag(proben, wort);
+    pruefeMondInDerNacht(proben, wort);
+  };
+  pruefe(geprueft(await lauf(tab, hintergrundOptionen(fassung, "himmel"))), "Vorwärts");
+  pruefe(geprueft(await lauf(tab, hintergrundOptionen(fassung, "himmel", { rueckwaerts: true }))), "Rückwärts");
+}
+
+async function ferneStadtUeberDenDaechern(tab, fassung) {
+  const proben = geprueft(await lauf(tab, hintergrundOptionen(fassung, "stadt")));
+  const anteil = (probe) => probe.hintergrund.stadt;
+  const beste = STADT_ORTE.map((ort) => ({ ort, bester: Math.max(...amOrt(proben, ort, "Vorwärts").map(anteil)) }));
+  assert.deepEqual(
+    beste.filter(({ bester }) => bester < STADT_MINDESTENS).map(({ ort, bester }) => `${ort.name}: höchstens ${(bester * PROZENT).toFixed(1)} % der oberen Fensterhälfte`),
+    [],
+    `An diesen Orten schaut keine ferne Stadt über die Dächer, sie füllt nie ${STADT_MINDESTENS * PROZENT} % der oberen Fensterhälfte`,
+  );
+}
+
+async function bodenBisZumRand(tab, fassung) {
+  const proben = geprueft(await lauf(tab, hintergrundOptionen(fassung, "boden")));
+  const imGespraech = proben.filter((probe) => probe.sichtbar.some((blase) => BLASEN.includes(blase.id)));
+  assert.ok(imGespraech.length > 0, "Beim Scrollen ist nie eine Blase zu sehen - die Prüfung misst dann nichts");
+  const ohneRand = imGespraech.filter((probe) => probe.hintergrund.boden === null);
+  assert.deepEqual(ohneRand.slice(0, ZEIGEN).map(wo), [], "Die Bühne hat unter der Fensterkante keinen Rand, in dem das Bild weitergeht");
+  const offen = imGespraech.filter((probe) => probe.hintergrund.boden.length > 0);
+  const luecken = ({ hintergrund: { boden } }) => boden.slice(0, ZEIGEN).join("; ");
+  assert.deepEqual(
+    offen.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: ${luecken(probe)}`),
+    [],
+    "Unter dem Boden ist Himmel zu sehen. Safari auf dem iPhone zeigt diesen Rand hinter seiner Adressleiste",
+  );
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", klein: true, ablauf: vorwaertsUndZurueck },
   {
@@ -1534,6 +1713,14 @@ const FAELLE = Object.freeze([
   { name: "die Kamera zoomt nicht, die Welt behält beim Scrollen ihre Größe, vorwärts und rückwärts", nur: "desktop", ablauf: desktopOhneZoom },
   { name: "solange das Hermes-Fenster in der Taverne offen ist, liegt es nicht über dem Telefon des Kochs, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: fensterNebenDemKoch },
   { name: "die Gastmahl-Karte hängt nie über einer Sprechblase, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: karteNebenDenBlasen },
+  {
+    name: "tags steht die Sonne an Schlafzimmer, Taverne und Senat frei am Himmel und nie hinter Uhrzeit und Ortsname, am Schluss stehen Mond und Sterne da, vorwärts und rückwärts",
+    nur: "handy",
+    klein: true,
+    ablauf: sonneUndMond,
+  },
+  { name: "im Senat und im Garten schaut die ferne Stadt in der oberen Fensterhälfte über die Dächer", nur: "handy", klein: true, ablauf: ferneStadtUeberDenDaechern },
+  { name: "während gesprochen wird, reicht der Boden bis unter die Unterkante des Fensters, darunter ist kein Himmel", nur: "handy", klein: true, ablauf: bodenBisZumRand },
   { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
 ]);
 
