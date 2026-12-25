@@ -12,7 +12,7 @@ const ZEITGRENZE_MS = 120_000;
 const FRIST_MS = 60_000;
 const DATEIEN = Array.from({ length: 12 }, (_, nummer) => `test/haengt-${nummer}.test.js`);
 const TESTLAUF = [
-  'import { mkdirSync, writeFileSync } from "node:fs";',
+  'import { mkdirSync, renameSync, writeFileSync } from "node:fs";',
   'import { connect } from "node:net";',
   "const datei = process.argv[3];",
   "function alsErste() {",
@@ -24,7 +24,9 @@ const TESTLAUF = [
   "  }",
   "}",
   'if (process.env.__STRYKER_ACTIVE_MUTANT__ === "1") {',
-  '  writeFileSync(`pid-${datei.replaceAll("/", "_")}.txt`, String(process.pid));',
+  "  const unfertig = `unfertig-${process.pid}.txt`;",
+  "  writeFileSync(unfertig, String(process.pid));",
+  '  renameSync(unfertig, `pid-${datei.replaceAll("/", "_")}.txt`);',
   "  setInterval(() => {}, 1000);",
   "  if (alsErste()) {",
   `    connect("uhr").on("error", () => {}).write("${FRIST_MS}");`,
