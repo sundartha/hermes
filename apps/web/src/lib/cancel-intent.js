@@ -20,6 +20,14 @@ export const CANCEL_INTENT_STEP = Object.freeze({
   DROP: "drop",
 });
 
+export function intentStorage() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 function readSaved(storage) {
   try {
     const raw = storage?.getItem(STORAGE_KEY);

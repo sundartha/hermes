@@ -85,8 +85,18 @@ export async function startBillingSetupCheckout(plan) {
   return url;
 }
 
+const SUBSCRIPTION_PATH = "/api/self-service/billing/subscription";
+
 export function fetchSubscription() {
-  return apiRequest("/api/self-service/billing/subscription");
+  return apiRequest(SUBSCRIPTION_PATH);
+}
+
+export function cancelSubscription() {
+  return apiRequest(`${SUBSCRIPTION_PATH}/cancel`, { method: "POST" });
+}
+
+export function resumeSubscription() {
+  return apiRequest(`${SUBSCRIPTION_PATH}/resume`, { method: "POST" });
 }
 
 export function startCheckoutSession(plan) {

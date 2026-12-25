@@ -81,6 +81,10 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
   </section>
 
   <div class="zahlen">
+  <div id="aboMeldung" class="meldung" role="alert" tabindex="-1" hidden>
+    <p id="aboMeldungText"></p>
+    <p id="aboMeldungKontakt" hidden><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
   <p data-ansicht="laden" role="status" data-i18n="buchen.laden">{t("buchen.laden", "en")}</p>
 
     <form id="kauf" class="kauf" data-ansicht="bestellung" novalidate hidden>
@@ -120,7 +124,7 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
       <p id="kaufMeldung" class="hinweis" role="alert"></p>
       <div id="kontoHindernis" role="alert" hidden>
         <p class="hinweis" data-i18n="buchen.kontoDa">{t("buchen.kontoDa", "en")}</p>
-        <p><a id="anmeldenWeiter" data-anmelden href="/auth/login" data-i18n="buchen.anmeldenWeiter">{t("buchen.anmeldenWeiter", "en")}</a></p>
+        <p><a class="knopf" data-anmelden href="/auth/login" data-i18n="buchen.anmeldenWeiter">{t("buchen.anmeldenWeiter", "en")}</a></p>
       </div>
       <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
     </form>
@@ -156,6 +160,19 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
 
   <div data-ansicht="zahlungWirdGeprueft" role="status" hidden>
     <p data-i18n="buchen.zahlungWirdGeprueft">{t("buchen.zahlungWirdGeprueft", "en")}</p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="kuendigenAnmelden" role="status" hidden>
+    <p data-i18n="buchen.kuendigenAngemeldet">{t("buchen.kuendigenAngemeldet", "en")}</p>
+    <p><a id="kuendigenAnmelden" class="knopf" href="/auth/login" data-i18n="buchen.kuendigenAnmelden">{t("buchen.kuendigenAnmelden", "en")}</a></p>
+    <p data-i18n="buchen.kuendigenOhneAnmeldung">{t("buchen.kuendigenOhneAnmeldung", "en")}</p>
+    <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+  </div>
+
+  <div data-ansicht="keinAbo" role="status" hidden>
+    <p data-i18n="buchen.keinAbo">{t("buchen.keinAbo", "en")}</p>
+    <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
     <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
   </div>
 
