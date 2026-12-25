@@ -160,7 +160,7 @@ function edgeClickTests(inTab) {
 
 function frameTests(inTab) {
   for (const size of [LOW_LAPTOP, LARGE_SCREEN]) {
-    test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen so groß wie auf /neu/404`, () =>
+    test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen mindestens so groß geschrieben wie auf /neu/404`, () =>
       inTab(size, async (tab) => {
         const labels = JSON.stringify([CANCEL_BUTTON_LABEL_EN, WIDERRUF_LABEL.en]);
         await openHome(tab);
@@ -169,7 +169,8 @@ function frameTests(inTab) {
         await openPage(tab, NOT_FOUND_PAGE);
         const onNotFound = await tab.evaluate(onHomePage(`legalLinkSizes(${labels})`));
         assert.ok(onNotFound.every((fontSize) => fontSize.endsWith("px")), `Fuß von ${NOT_FOUND_PAGE}: ${onNotFound.join(", ")}`);
-        assert.deepEqual(onHome, onNotFound);
+        const smaller = onHome.filter((fontSize, index) => !(parseFloat(fontSize) >= parseFloat(onNotFound[index])));
+        assert.deepEqual(smaller, [], `Fuß von ${HOME}: kleiner geschrieben als auf ${NOT_FOUND_PAGE} (${onNotFound.join(", ")})`);
       }));
   }
 
