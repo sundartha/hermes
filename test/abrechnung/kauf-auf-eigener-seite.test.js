@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   ALTE_BEZAHLSEITE,
-  BEREIT,
   CUSTOMER,
   EINRICHTUNG_PREIS,
   EMAIL,
@@ -124,19 +123,6 @@ for (const [fall, stoerung] of [
       stripe.stoere("anlegen", stoerung);
       assert.deepEqual(kurz(await oeffne(hermes)), { status: 502, koerper: { error: "billing_unavailable" } });
       assert.equal(stripe.angelegt().length, 1, "Hermes legt keine zweite Sitzung an");
-    });
-  });
-}
-
-for (const [pfad, koerper] of [
-  [KASSE, { plan: "starter", sprache: "de" }],
-  [BEREIT, { sprache: "de", zustimmung: ERFUNDEN }],
-]) {
-  test(`${pfad} ohne Anmeldung: 401, und Stripe wird nicht gefragt`, async () => {
-    await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const antwort = await sende(hermes, pfad, { body: koerper, cookies: [] });
-      assert.equal(antwort.status, 401, antwort.roh);
-      assert.deepEqual(stripe.aufrufe, []);
     });
   });
 }
