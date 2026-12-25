@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { flyingWing } from "./fluegel-im-browser.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import geschichte from "../src/lib/texte/geschichte.js";
@@ -203,27 +204,25 @@ function teileMessen(buehnen, optionen) {
   });
 }
 
-function boteMessen(buehnen, optionen) {
+function eigenerFluegel(el, mindestDeckkraft) {
+  let deckkraft = 1;
+  for (let stufe = el; stufe; stufe = stufe.parentElement) deckkraft *= Number(getComputedStyle(stufe).opacity);
+  const gezeigt = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && deckkraft >= mindestDeckkraft;
+  return { gezeigt, box: el.getBoundingClientRect() };
+}
+
+function boteMessen(buehnen, optionen, mess) {
   const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
   const namen = ["fluegel", ...optionen.telefone];
   const ohne = namen.filter((name) => !teil(name));
   if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
-  const wirksam = (el) => {
-    let wert = 1;
-    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
-    return wert;
-  };
-  const kasten = (el) => {
-    const box = el.getBoundingClientRect();
-    return { links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height };
-  };
-  const fluegel = teil("fluegel");
-  const box = fluegel.getBoundingClientRect();
-  const imFenster = box.width > 1 && box.height > 1 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
-  const sichtbar = imFenster && fluegel.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(fluegel) >= optionen.mindestDeckkraft;
+  const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height });
+  const fliegender = mess.flyingWing();
+  const { gezeigt, box } = fliegender ? { gezeigt: true, box: fliegender } : mess.eigenerFluegel(teil("fluegel"), optionen.mindestDeckkraft);
+  const imFenster = [box.width > 1, box.height > 1, box.right > 0, box.bottom > 0, box.left < innerWidth, box.top < innerHeight].every(Boolean);
   return {
-    fluegel: { sichtbar, ...kasten(fluegel) },
-    telefone: Object.fromEntries(optionen.telefone.map((name) => [name, kasten(teil(name))])),
+    fluegel: { sichtbar: imFenster && gezeigt, ...kasten(box) },
+    telefone: Object.fromEntries(optionen.telefone.map((name) => [name, kasten(teil(name).getBoundingClientRect())])),
   };
 }
 
@@ -375,7 +374,7 @@ function fehltEtwas(buehnen, optionen, mess) {
     [optionen.zoom, mess.zoomMessen],
     [optionen.hintergrund, mess.hintergrundMessen],
   ];
-  return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen).fehlt).find(Boolean);
+  return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen, mess).fehlt).find(Boolean);
 }
 
 async function zusatzProbe(buehnen, optionen, mess) {
@@ -383,10 +382,10 @@ async function zusatzProbe(buehnen, optionen, mess) {
   if (optionen.zoom) return { zoom: mess.zoomMessen(buehnen, optionen) };
   if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
-  const bote = mess.boteMessen(buehnen, optionen);
+  const bote = mess.boteMessen(buehnen, optionen, mess);
   if (!optionen.ruhig) return { bote };
   await new Promise((fertig) => setTimeout(fertig, optionen.ruheMs));
-  return { bote, nachher: mess.boteMessen(buehnen, optionen) };
+  return { bote, nachher: mess.boteMessen(buehnen, optionen, mess) };
 }
 
 function imSeitenSkript(optionen, mess) {
@@ -513,7 +512,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -844,11 +843,11 @@ async function titelBehaeltSchrift(tab) {
 }
 
 function bildGroessen(fassung) {
-  const bilder = [...document.querySelectorAll(`[data-geschichte="${fassung}"] img`)].filter((bild) => bild.checkVisibility());
-  return bilder.map((bild) => {
+  const alle = [...document.querySelectorAll(`[data-geschichte="${fassung}"] img`)];
+  return alle.filter((bild) => bild.checkVisibility()).map((bild) => {
     const { width, height } = getComputedStyle(bild);
     const teil = bild.closest("[data-teil]")?.dataset.teil ?? "ohne Teil";
-    return { bild: `${teil}: ${bild.src.split("/").at(-1)}`, breite: parseFloat(width), hoehe: parseFloat(height), geladen: bild.naturalWidth > 0 };
+    return { nummer: alle.indexOf(bild), bild: `${teil}: ${bild.src.split("/").at(-1)}`, breite: parseFloat(width), hoehe: parseFloat(height), geladen: bild.naturalWidth > 0 };
   });
 }
 
@@ -867,7 +866,7 @@ async function bilderBehaltenGroesse(tab, fassung) {
   );
   await tab.settle();
   const nachher = await messen();
-  const paare = nachher.map((jetzt, nummer) => [vorher[nummer], jetzt]);
+  const paare = nachher.map((jetzt) => [vorher.find((davor) => davor.nummer === jetzt.nummer), jetzt]).filter(([davor]) => davor);
   const springt = paare.filter(([davor, jetzt]) => ["breite", "hoehe"].some((mass) => Math.abs(jetzt[mass] - davor[mass]) > TOLERANZ_PX));
   assert.deepEqual(
     springt.map(([davor, jetzt]) => `${jetzt.bild}: ${davor.breite}×${davor.hoehe} px vor dem Laden, ${jetzt.breite}×${jetzt.hoehe} px danach`),

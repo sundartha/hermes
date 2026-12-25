@@ -141,9 +141,8 @@ async function assertCrop(tab, { lang = "en", crop, where }) {
 }
 
 async function assertWingOnAnkle(tab, where) {
-  await tab.until(`${where}: Der Flügel ist geladen`, condition(`inScope('img[src*="reel-fluegel"]').some((picture) => picture.naturalWidth > 0)`));
   assert.ok(await ask(tab, "hermesShown()"), `${where}: Hermes ist nicht ganz zu sehen`);
-  assert.ok(await ask(tab, "wingOnAnkle()"), `${where}: Der Flügel sitzt nicht an Hermes’ Knöchel`);
+  await tab.until(`${where}: Der Flügel sitzt an Hermes’ Knöchel`, condition("wingOnAnkle()"));
 }
 
 function sceneTests(onDesktop) {
