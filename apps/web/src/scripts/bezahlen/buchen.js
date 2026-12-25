@@ -25,9 +25,15 @@ function trageEin(werte) {
   for (const [id, betrag] of Object.entries(werte)) document.getElementById(id).textContent = betrag;
 }
 
-function trageKurzsatzEin(plan, kontoEmail, { betragMonat, betragSetup, betragHeute }) {
+function steuerZusatz({ tax, total }) {
+  if (tax.status !== "ready") return t("buchen.steuerOffen");
+  const steuer = total.taxExclusive.minorUnitsAmount + total.taxInclusive.minorUnitsAmount;
+  return steuer > 0 ? t("buchen.steuerEnthalten") : "";
+}
+
+function trageKurzsatzEin({ plan, kontoEmail, werte: { betragMonat, betragSetup, betragHeute }, steuer }) {
   const schluessel = kontoEmail ? "buchen.kurzAngemeldet" : "buchen.kurz";
-  fuelleText(document.getElementById("kurz"), schluessel, { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute });
+  fuelleText(document.getElementById("kurz"), schluessel, { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer });
 }
 
 function trageTarifEin(plan) {
@@ -114,7 +120,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
       return false;
     }
     trageEin(werte);
-    trageKurzsatzEin(plan, email, werte);
+    trageKurzsatzEin({ plan, kontoEmail: email, werte, steuer: steuerZusatz(stand) });
     return true;
   };
   checkout.on("change", zeige);

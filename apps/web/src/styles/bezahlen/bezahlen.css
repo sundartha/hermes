@@ -301,6 +301,8 @@
 }
 
 .kasse button:disabled {
+  background: var(--leise);
+  box-shadow: none;
   cursor: progress;
 }
 
@@ -340,9 +342,6 @@
   .karte {
     width: 100%;
     margin-block: auto;
-  }
-
-  .karte {
     max-width: 26rem;
     padding: 1.5rem 1.625rem;
     border-radius: 2.25rem;
