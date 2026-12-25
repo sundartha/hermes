@@ -21,10 +21,15 @@ async function siehtSeinAbo(hermes, sitzung) {
   );
 }
 
-for (const [wann, vorher] of [
+const ZEITPUNKTE = [
   ["bevor Stripe den Kauf gemeldet hat", async () => {}],
-  ["nachdem Stripe den Kauf gemeldet hat", (hermes, kauf) => hermes.stripeMeldet(kaufGemeldet(kauf))],
-]) {
+  [
+    "nachdem Stripe den Kauf gemeldet hat",
+    async (hermes, kauf) => assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "Hermes nimmt die Kaufmeldung an"),
+  ],
+];
+
+for (const [wann, vorher] of ZEITPUNKTE) {
   test(`Kommt der Käufer vom Bezahlen zurück, ${wann}, ist er angemeldet und sieht Abo und E-Mail, und seine Nummer ist bestellt`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const kauf = kaufe(hermes);
@@ -143,18 +148,21 @@ for (const [wer, vorbereiten] of ANGEMELDETE_KAEUFER) {
 }
 
 for (const [grund, abosBeiStripe] of UNKLARE_ABOS) {
-  test(`Bezahlt, aber ${grund}: Die Seite sagt, dass die Nummer gleich kommt, und sobald das Abo eindeutig ist, meldet erneutes Laden den Käufer an`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes);
-      const { abos } = hermes.anbieter.stripe;
-      abos.splice(0, abos.length, ...abosBeiStripe(kauf.abo));
+  for (const [wann, vorher] of ZEITPUNKTE) {
+    test(`Bezahlt, aber ${grund}, und der Käufer kommt zurück, ${wann}: Die Seite sagt, dass die Nummer gleich kommt, und sobald das Abo eindeutig ist, meldet erneutes Laden den Käufer an`, ZEITGRENZE, async (t) => {
+      await mitHermes(t, async (hermes) => {
+        const kauf = kaufe(hermes);
+        await vorher(hermes, kauf);
+        const { abos } = hermes.anbieter.stripe;
+        abos.splice(0, abos.length, ...abosBeiStripe(kauf.abo));
 
-      meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "bei unklarem Abo wird der Käufer vertröstet");
+        meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "bei unklarem Abo wird der Käufer vertröstet");
 
-      abos.splice(0, abos.length, kauf.abo);
-      await siehtSeinAbo(hermes, meldetAn(await hermes.zurueck(kauf)));
+        abos.splice(0, abos.length, kauf.abo);
+        await siehtSeinAbo(hermes, meldetAn(await hermes.zurueck(kauf)));
+      });
     });
-  });
+  }
 }
 
 for (const [wem, vorbereiten] of FREMDE_KONTEN) {
