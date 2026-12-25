@@ -1,0 +1,122 @@
+---
+// Schutz beider Fassungen: Eine fremde Hand greift in Hermes' Botentasche und kommt leer heraus. Die Zeichnung zeigt
+// im Markup das fertige Bild; den Ablauf beim ersten Erscheinen spielt CSS (scripts/startseite/einmal-sichtbar.js).
+// Vorgelesen wird nur die Bildbeschreibung, deshalb sind die Sprechblasen davor verborgen. Was .sw-quer trägt
+// (Mauer, zweite Form der Sprechblasen), gilt nur im breiten Ausschnitt der Desktop-Fassung, .sw-hochkant sonst.
+import Text from "../geschichte/Text.astro";
+import HermesFigur from "./HermesFigur.astro";
+import { t } from "../../lib/i18n.js";
+import "../../styles/startseite/schutz.css";
+
+const { vorsilbe, schwelle } = Astro.props;
+---
+
+<figure class="sw-szene" data-einmal={schwelle}>
+  <div class="sw-buehne">
+    <svg class="sw-bild" viewBox="0 0 800 980" role="img" aria-label={t("schutz.bildAria", "en")} data-i18n-attr="aria-label:schutz.bildAria">
+      <defs>
+        <radialGradient id={`${vorsilbe}sw-glut`} cx="500" cy="620" r="400" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#f3c77c" stop-opacity=".3"/>
+          <stop offset=".55" stop-color="#e3a95e" stop-opacity=".1"/>
+          <stop offset="1" stop-color="#e3a95e" stop-opacity="0"/>
+        </radialGradient>
+        <filter id={`${vorsilbe}sw-schatten`} x="-10%" y="-10%" width="130%" height="130%">
+          <feDropShadow dx="8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".34"/>
+        </filter>
+        <!-- für alles in der gespiegelten Gruppe: Der Schatten fällt auch dort nach rechts unten -->
+        <filter id={`${vorsilbe}sw-schatten-sp`} x="-25%" y="-10%" width="145%" height="130%">
+          <feDropShadow dx="-8" dy="8" stdDeviation="0" flood-color="#000" flood-opacity=".34"/>
+        </filter>
+        <HermesFigur vorsilbe={vorsilbe} />
+        <!-- Mauerwerk: große Quader, die rechte Fuge liegt genau auf der Mauerkante -->
+        <pattern id={`${vorsilbe}sw-quader`} x="40" y="72" width="260" height="240" patternUnits="userSpaceOnUse">
+          <rect width="260" height="240" fill="#4b1e29"/>
+          <path d="M0 1.5H260M0 121.5H260M130 0V120M1.5 120V240" stroke="#3a1620" stroke-width="3" fill="none"/>
+        </pattern>
+        <!-- Was vom fremden Arm zu sehen sein darf: im breiten Ausschnitt nur, was unterhalb der Mauerkrone liegt -->
+        <clipPath id={`${vorsilbe}sw-armfeld`}>
+          <rect class="sw-hochkant" x="-4000" y="-4000" width="9000" height="9000"/>
+          <rect class="sw-quer" x="-4000" y="302" width="9000" height="700"/>
+        </clipPath>
+      </defs>
+
+      <rect x="-3000" y="0" width="7400" height="900" fill={`url(#${vorsilbe}sw-glut)`}/>
+      <rect x="-3000" y="900" width="7400" height="80" fill="#3b1620"/>
+      <rect x="-3000" y="900" width="7400" height="2" fill="#e3b96a" opacity=".4"/>
+
+      <!-- Die Szene ist gespiegelt gezeichnet: Hermes steht rechts und blickt nach links, die Hand kommt von links -->
+      <g transform="translate(800 0) scale(-1 1)">
+        <g filter={`url(#${vorsilbe}sw-schatten-sp)`}>
+          <g transform="translate(285 900) scale(2.3) translate(-641 -500)">
+            <path d="M617 328Q600 346 602 380" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
+            <use href={`#${vorsilbe}hm-stab`} transform="translate(602 384) rotate(-9)"/>
+            <use href={`#${vorsilbe}hm-figur`}/>
+            <circle cx="602" cy="384" r="7.5" fill="#e9dfcd"/>
+            <!-- Botentasche aus Leder: Riemen über die Brust, die Klappe ist hochgeschlagen -->
+            <path d="M618 322L668 393" stroke="#6b4630" stroke-width="4" fill="none"/>
+            <path d="M667 393l3-27q25-7 50 0l3 27z" fill="#8a6238"/>
+            <rect x="692" y="361" width="6" height="11" fill="#6b4630"/><rect x="690.5" y="369" width="9" height="7" fill="#e3b96a"/>
+            <path d="M667 393q28-8 56 0q-28 9-56 0z" fill="#1c0a10"/>
+            <path d="M668 330Q700 338 713 366" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+            <circle cx="714" cy="368" r="7.5" fill="#e9dfcd"/>
+          </g>
+        </g>
+
+        <!-- die fremde Hand: greift langsam hinein und kommt leer wieder heraus -->
+        <g clip-path={`url(#${vorsilbe}sw-armfeld)`}><g class="sw-arm"><g filter={`url(#${vorsilbe}sw-schatten-sp)`}><g transform="translate(424 653) rotate(-22) scale(1.5)">
+          <rect x="34" y="-13" width="360" height="26" fill="#8f3a2c"/>
+          <g fill="#efe7d8"><rect x="64" y="-13" width="15" height="26"/><rect x="109" y="-13" width="15" height="26"/><rect x="154" y="-13" width="15" height="26"/><rect x="199" y="-13" width="15" height="26"/><rect x="244" y="-13" width="15" height="26"/><rect x="289" y="-13" width="15" height="26"/><rect x="334" y="-13" width="15" height="26"/></g>
+          <rect x="26" y="-16" width="14" height="32" fill="#5a3d30"/>
+          <g class="sw-greif">
+            <g fill="none" stroke="#c69a62" stroke-width="10.5" stroke-linecap="round">
+              <path d="M6 8Q-30 16 -46 0"/><path d="M4 3Q-28 4 -44 -16"/><path d="M6 -2Q-18 -8 -32 -30"/><path d="M22 -6Q26 -26 12 -38"/>
+            </g>
+            <path d="M-4 -12h32v26h-30c-8 0-12-6-12-13s4-13 10-13z" fill="#c69a62"/>
+            <path d="M-8 4Q-2 -4 8 -4" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <g class="sw-offen">
+            <g fill="none" stroke="#c69a62" stroke-width="10.5" stroke-linecap="round">
+              <path d="M2 9L-40 19"/><path d="M0 4L-48 6"/><path d="M0 -2L-46 -9"/><path d="M4 -7L-36 -23"/><path d="M20 -8L10 -40"/>
+            </g>
+            <path d="M-6 -13h34v27h-32c-8 0-12-6-12-13.500s4-13.5 10-13.500z" fill="#c69a62"/>
+            <path d="M-6 6Q4 2 12 -6" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+        </g></g></g></g>
+
+        <!-- die Vorderseite der Tasche liegt über der Hand: Was hineingreift, verschwindet darin -->
+        <g filter={`url(#${vorsilbe}sw-schatten-sp)`}>
+          <g transform="translate(285 900) scale(2.3) translate(-641 -500)"><g class="sw-tasche">
+            <path d="M667 393q28 9 56 0v28q0 12-12 12h-32q-12 0-12-12z" fill="#a57a4b"/>
+            <path d="M672.5 402v18q0 8 8 8h29q8 0 8-8v-18" stroke="#8a6238" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+            <path d="M681 409v13M709 409v13" stroke="#6b4630" stroke-width="5" fill="none"/>
+            <path d="M678.5 414h5M706.5 414h5" stroke="#e3b96a" stroke-width="2.4" fill="none"/>
+          </g></g>
+        </g>
+      </g>
+
+      <!-- Breiter Ausschnitt: die Mauer, hinter der der Fremde steht. Sie liegt über dem Ärmel. -->
+      <g class="sw-quer" filter={`url(#${vorsilbe}sw-schatten)`}>
+        <rect x="-3000" y="312" width="3040" height="588" fill={`url(#${vorsilbe}sw-quader)`}/>
+        <rect x="-3000" y="290" width="3054" height="24" fill="#5c2532"/>
+      </g>
+
+      <g class="sw-blase sw-frage" aria-hidden="true">
+        <g filter={`url(#${vorsilbe}sw-schatten)`}>
+          <path class="sw-hochkant" d="M28 22h336v112H98l-46 38 10-38H28z" fill="#fbf6ea"/>
+          <path class="sw-quer" d="M28 22h336v112h-40l10 38-46-38H28z" fill="#fbf6ea"/>
+        </g>
+        <Text tag="text" class="sw-b-text sw-b-dunkel" x="54" y="68" schluessel="schutz.frage1" />
+        <Text tag="text" class="sw-b-text sw-b-dunkel" x="54" y="110" schluessel="schutz.frage2" />
+      </g>
+      <g class="sw-blase sw-antwort" aria-hidden="true">
+        <g filter={`url(#${vorsilbe}sw-schatten)`}>
+          <path class="sw-hochkant" d="M262 150h510v112H566l-24 32-8-32H262z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/>
+          <path class="sw-quer" d="M262 150h440v112H262v-36l-28-10 28-26z" fill="#55222e" stroke="#e3b96a" stroke-width="2.5"/>
+        </g>
+        <Text tag="text" class="sw-b-text" x="290" y="196" schluessel="schutz.antwort1" />
+        <Text tag="text" class="sw-b-text" x="290" y="238" schluessel="schutz.antwort2" />
+      </g>
+    </svg>
+    <img class="sw-fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" width="434" height="657" alt="" loading="lazy" />
+  </div>
+</figure>

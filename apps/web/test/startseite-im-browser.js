@@ -172,7 +172,8 @@ export function foreignPoints(parts, step) {
 
 export function holderOf(text) {
   const says = (element) => element.textContent.replace(/\s+/g, " ").includes(text);
-  return [...document.querySelector(window.scopeUnderTest).querySelectorAll("*")].find((element) => says(element) && ![...element.children].some(says));
+  const holders = [...document.querySelector(window.scopeUnderTest).querySelectorAll("*")].filter((element) => says(element) && ![...element.children].some(says));
+  return holders.find(isShown) ?? holders[0];
 }
 
 export function isInWindow(element) {
@@ -262,7 +263,7 @@ export async function chooseLanguage(tab, lang) {
 }
 
 export async function scrollToSection(tab, id) {
-  assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Auf dem Handy hat /neu/ keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
+  assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `/neu/ hat keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
   await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);
   await tab.settle();
 }

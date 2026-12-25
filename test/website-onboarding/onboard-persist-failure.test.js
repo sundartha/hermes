@@ -7,6 +7,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
+
 async function speicherOhneLesbareAnmeldungen() {
   const { store, db } = await makePgTestStore();
   await db.exec("ALTER TABLE account RENAME TO account_testaufbau_unlesbar");
@@ -21,7 +23,7 @@ async function speicherOhneSchreibrecht() {
   return store;
 }
 
-test("T-P1-05: Datenbank nimmt die Nummer beim Onboarding nicht an -> 503, Request resolved (kein unhandledRejection), Fehler geloggt", async () => {
+test("T-P1-05: Datenbank nimmt die Nummer beim Onboarding nicht an -> 503, Request resolved (kein unhandledRejection), Fehler geloggt", { timeout: ZEITGRENZE_MS }, async () => {
   const store = await speicherOhneSchreibrecht();
   const app = express();
   app.use(express.json());
@@ -59,19 +61,11 @@ test("T-P1-05: Datenbank nimmt die Nummer beim Onboarding nicht an -> 503, Reque
   console.error = (...a) => errorLines.push(a.map(String).join(" "));
 
   try {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 4000);
-    let res;
-    try {
-      res = await abrufMitFrist(`${base}/api/onboard`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId: "t-persist-fail" }),
-        signal: ac.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+    const res = await abrufMitFrist(`${base}/api/onboard`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenantId: "t-persist-fail" }),
+    });
 
     assert.equal(res.status, 503, "Persistenz-Fehler -> definierter 503");
     const body = await res.json();

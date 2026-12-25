@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 import { starteLokaleUmgebung } from "../../scripts/last/umgebung.mjs";
 
 const ENDSTATUS = ["completed", "failed", "cancelled", "no_answer", "busy"];
-const ANRUF_FRIST_MS = 20_000;
 const ZEITGRENZE_MS = 120_000;
 
 async function rufeWerkzeugAuf({ ziel, token }, name, argumente) {
@@ -14,14 +14,18 @@ async function rufeWerkzeugAuf({ ziel, token }, name, argumente) {
   return readToolResult(antwort);
 }
 
-async function warteAufEndstatus(mcp, callId) {
-  const deadline = Date.now() + ANRUF_FRIST_MS;
+function warteAufEndstatus(mcp, callId) {
   let stand;
-  do {
-    stand = (await rufeWerkzeugAuf(mcp, "get_call_status", { call_id: callId, language: "de" })).structuredContent;
-    assert.ok(Date.now() < deadline, `Anruf endete nicht rechtzeitig: ${JSON.stringify(stand)}`);
-  } while (!ENDSTATUS.includes(stand?.status));
-  return stand;
+  return warteAuf(
+    () => `Ende des Anrufs, letzter Stand: ${JSON.stringify(stand)}`,
+    async (abbruch) => {
+      do {
+        abbruch.throwIfAborted();
+        stand = (await rufeWerkzeugAuf(mcp, "get_call_status", { call_id: callId, language: "de" })).structuredContent;
+      } while (!ENDSTATUS.includes(stand?.status));
+      return stand;
+    },
+  );
 }
 
 test(

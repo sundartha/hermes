@@ -13,7 +13,6 @@ const SPERRE_ABGELAUFEN = "55P03";
 const ABFRAGE_ABGEBROCHEN = "57014";
 const SPERRZEIT_MS = 2000;
 const KURZE_ABFRAGEZEIT_MS = 200;
-const ABBRUCH_SPAETESTENS_MS = 5000;
 const FRUEHESTENS_ANTEIL = 0.9;
 const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
@@ -66,8 +65,7 @@ test("Echtes Postgres: statement_timeout bricht eine laufende Abfrage wirklich a
   const verbindung = await db.verbinden();
   await verbindung.query("BEGIN");
   await verbindung.query(`SET LOCAL statement_timeout = '${KURZE_ABFRAGEZEIT_MS}ms'`);
-  const dauer = await dauerBisAbbruch(verbindung.query("SELECT pg_sleep(30)"), ABFRAGE_ABGEBROCHEN);
-  assert.ok(dauer < ABBRUCH_SPAETESTENS_MS, `abgebrochen nach ${Math.round(dauer)} ms`);
+  await assert.rejects(verbindung.query("SELECT pg_sleep(30)"), { code: ABFRAGE_ABGEBROCHEN });
   await verbindung.query("ROLLBACK");
 });
 

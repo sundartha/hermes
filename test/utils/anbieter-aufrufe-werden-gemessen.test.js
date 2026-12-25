@@ -9,7 +9,6 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 const BENUTZER = "123456";
 const LANGSAME_ANTWORT_MS = 40;
-const OBERGRENZE_DAUER_MS = 1000;
 const NANOSEKUNDEN_JE_MS = 1_000_000n;
 const HTTP_OK = 200;
 const HTTP_ZU_VIELE = 429;
@@ -229,8 +228,8 @@ test("S8: ein 500 mit '429' im Fehlertext zaehlt als fehler, nicht als 429, und 
 });
 
 test("S6: die Dauer einer langsamen Antwort steht im Histogramm nach anbieter und vorgang", async () => {
-  const echteUhr = process.hrtime.bigint.bind(process.hrtime);
-  const uhr = mock.method(process.hrtime, "bigint", () => echteUhr() + vorgestellteNs);
+  const angehaltenNs = process.hrtime.bigint();
+  const uhr = mock.method(process.hrtime, "bigint", () => angehaltenNs + vorgestellteNs);
   let exporte;
   try {
     ({ exporte } = await einrichtungMitMessung({ ...SUCHE_OK, verzoegerungMs: LANGSAME_ANTWORT_MS }));
@@ -245,7 +244,7 @@ test("S6: die Dauer einer langsamen Antwort steht im Histogramm nach anbieter un
   assert.equal(weitere.length, 0);
   assert.deepEqual(punkt.attribute, { anbieter: "telnyx", vorgang: "nummern-suchen" });
   assert.equal(punkt.anzahl, 1);
-  assert.ok(punkt.summe >= LANGSAME_ANTWORT_MS && punkt.summe < OBERGRENZE_DAUER_MS, `Summe ${punkt.summe}`);
+  assert.equal(punkt.summe, LANGSAME_ANTWORT_MS);
 });
 
 test("B1: bei 429 ist die Antwort an den Kunden mit und ohne Messung gleich", async () => {

@@ -13,6 +13,7 @@ import {
   READY_TO_PAY,
   SHOWN,
   SKIP,
+  WITHOUT_SUBSCRIPTION,
   buy,
   buyButton,
   field,
@@ -23,6 +24,7 @@ import {
   shownManagement,
   shownMessage,
   shownOrder,
+  visibleControl,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import {
@@ -92,6 +94,10 @@ const managed = (subscription) => ({
   state: (language) => json(HTTP.ok, JSON.parse(account({ language }).body)),
 });
 
+const CANCEL_NOW = /^(?:Jetzt kündigen|Cancel now)$/i;
+const NOT_SAVED = /Kündigung ist nicht gespeichert|cancellation (?:is|was|has) not (?:been )?saved/i;
+const cancelAreaOpen = (tab) => tab.until("Der Kündigungsbereich ist offen", `Boolean(${visibleControl(CANCEL_NOW)})`);
+
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -121,6 +127,26 @@ const STATES = [
   { what: "Das Abo ist gekündigt", given: managed(CANCELLED), reach: shownWithTalkTime },
   { what: "Pro läuft, Starter ist vorgemerkt", given: managed(PRO_UNTIL_STARTER), reach: shownWithTalkTime },
   { what: "Eine Zahlung ist offen", given: managed(PAYMENT_OPEN), reach: shownWithTalkTime },
+  { what: "Der Kündigungsbereich ist offen", given: { ...managed(), search: "#kuendigen" }, reach: cancelAreaOpen },
+  {
+    what: "Die Kündigung ist nicht gespeichert",
+    given: { ...managed(), search: "#kuendigen", cancel: json(HTTP.badGateway, { error: "billing_unavailable" }) },
+    async reach(tab) {
+      await cancelAreaOpen(tab);
+      await tab.evaluate(`${visibleControl(CANCEL_NOW)}.click()`);
+      await tab.until("Die Störung wird gemeldet", `${NOT_SAVED}.test(${SHOWN}.text)`);
+    },
+  },
+  {
+    what: "Kündigen ohne Anmeldung",
+    given: { search: "#kuendigen" },
+    reach: (tab) => tab.until("Der Weg zur Anmeldung steht da", `Boolean(${visibleControl(/^(?:Zum Kündigen anmelden|Sign in to cancel)$/i)})`),
+  },
+  {
+    what: "Kündigen ohne laufendes Abo",
+    given: { search: "#kuendigen", subscription: WITHOUT_SUBSCRIPTION },
+    reach: (tab) => tab.until("Der Verweis auf /kuendigen steht da", `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/kuendigen")`),
+  },
 ];
 const VIEWS = [
   { size: PHONE, lang: "de", browserLanguage: "de-DE" },
@@ -202,6 +228,19 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
       await assertEveryControlShowsFocus(tab);
     });
   });
+
+  for (const [what, given] of [
+    ["Kündigungsbereich", { ...managed(), search: "#kuendigen" }],
+    ["Gekündigtes Abo mit „Kündigung zurücknehmen“", managed(CANCELLED)],
+  ]) {
+    test(`${what}: Jedes Bedienelement ist mit der Tabulatortaste erreichbar und zeigt den Fokus`, async () => {
+      await visit(given, async ({ tab }) => {
+        await tab.until("Der Knopf zum Kündigen oder Zurücknehmen steht da", `Boolean(${visibleControl(/^(?:Jetzt kündigen|Kündigung zurücknehmen)$/i)})`);
+        await shownWithTalkTime(tab);
+        await assertEveryControlShowsFocus(tab);
+      });
+    });
+  }
 
   for (const { what, which, filled } of [
     { what: "Name", which: "name", filled: {} },

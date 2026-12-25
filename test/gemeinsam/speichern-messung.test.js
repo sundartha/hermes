@@ -10,9 +10,10 @@ import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 const DAUER = "hermes.store.save.duration";
 const FEHLER = "hermes.store.save.failed";
 const VERZOEGERUNG_MS = 120;
-const OBERGRENZE_S = 5;
+const RECHENUNGENAUIGKEIT_S = 1e-9;
 const MS_JE_S = 1000;
 const SPEICHERUNGEN = 3;
+const SCHREIBDAUER_DES_ERSTEN_S = 2;
 const ZEITGRENZE = { timeout: 120_000 };
 
 const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
@@ -67,16 +68,15 @@ async function letzterExport({ telemetrie, empfaenger }) {
   return empfaenger.exporte.at(-1) ?? { resourceMetrics: [] };
 }
 
-let versatzMs = 0;
-let uhrGestellt = false;
+let uhrMs = Math.ceil(performance.now());
+mock.method(performance, "now", () => uhrMs);
 
 function stelleUhrVor(ms) {
-  if (!uhrGestellt) {
-    const echt = performance.now.bind(performance);
-    mock.method(performance, "now", () => echt() + versatzMs);
-    uhrGestellt = true;
-  }
-  versatzMs += ms;
+  uhrMs += ms;
+}
+
+function assertGemesseneSekunden(punkt, erwartet) {
+  assert.ok(Math.abs(punkt.sum - erwartet) < RECHENUNGENAUIGKEIT_S, `erwartet ${erwartet} s, gemessen ${punkt.sum} s`);
 }
 
 after(() => mock.restoreAll());
@@ -103,8 +103,7 @@ test("Speichern-Messung 1: gelungene Speicherungen stehen als Histogramm in Seku
     const punkt = metrik.histogram.dataPoints[0];
     assert.deepEqual(punkt.attributes, []);
     assert.equal(Number(punkt.count), SPEICHERUNGEN);
-    assert.ok(punkt.sum >= (SPEICHERUNGEN * VERZOEGERUNG_MS) / MS_JE_S / 2, `Summe ${punkt.sum}`);
-    assert.ok(punkt.sum < OBERGRENZE_S, `Summe ${punkt.sum}`);
+    assertGemesseneSekunden(punkt, (SPEICHERUNGEN * VERZOEGERUNG_MS) / MS_JE_S);
     assert.deepEqual(summen(export_, FEHLER), []);
   });
 });
@@ -228,12 +227,12 @@ test("Speichern-Messung 7: wartet ein Schreibvorgang auf den vorigen desselben A
     const erster = schreibe();
     await halt.angekommen;
     const zweiter = schreibe();
-    stelleUhrVor(2 * MS_JE_S);
+    stelleUhrVor(SCHREIBDAUER_DES_ERSTEN_S * MS_JE_S);
     halt.weiter();
     await Promise.all([erster, zweiter]);
     const [punkt] = histogrammPunkte(await letzterExport(umgebung), DAUER);
     assert.equal(Number(punkt?.count ?? 0), 2, "beide Schreibvorgänge sind gemessen");
-    assert.ok(punkt.sum >= 2 && punkt.sum < 3, `nur der erste Vorgang hat zwei Sekunden geschrieben, gemessen sind ${punkt.sum} s`);
+    assertGemesseneSekunden(punkt, SCHREIBDAUER_DES_ERSTEN_S);
   });
 });
 
