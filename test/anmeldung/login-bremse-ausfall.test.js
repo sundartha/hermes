@@ -35,14 +35,13 @@ async function abruf(prozess, absender) {
   const antwort = await abrufMitFrist(
     `${prozess.localUrl}${LOGIN_PFAD}`,
     { redirect: "manual", headers: { "x-forwarded-for": absender } },
-    { wartezeitMs: ZEITGRENZE_MS },
   );
   const text = await antwort.text();
   return { status: antwort.status, headers: antwort.headers, text };
 }
 
 async function serverHatAllesAngenommen(prozess) {
-  const antwort = await abrufMitFrist(`${prozess.localUrl}/healthz`, {}, { wartezeitMs: ZEITGRENZE_MS });
+  const antwort = await abrufMitFrist(`${prozess.localUrl}/healthz`);
   await antwort.text();
 }
 

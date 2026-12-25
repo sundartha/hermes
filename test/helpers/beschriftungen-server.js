@@ -16,7 +16,6 @@ export const DEPLOY_TOKEN = "beschriftung-deploy-token-mindestens-32-zeichen";
 
 const SENDER = "+4915110000095";
 const LAUFENDE_ANRUFE = new Set(["queued", "dialing", "ringing", "active"]);
-const WARTEZEIT_UEBER_DIE_FRIST_DER_ERZEUGUNG_MS = 15000;
 const ANRUFE_JE_STUNDE = 100;
 const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -111,7 +110,7 @@ export async function mitBeschriftungsServer(calls, lauf) {
         },
         body: JSON.stringify(toolCall(name, args)),
       };
-      return readToolResult(await abrufMitFrist(`${lage.srv.localUrl}/mcp`, anfrage, { wartezeitMs: WARTEZEIT_UEBER_DIE_FRIST_DER_ERZEUGUNG_MS }));
+      return readToolResult(await abrufMitFrist(`${lage.srv.localUrl}/mcp`, anfrage));
     };
     const neustart = async () => {
       lage.srv = await lage.srv.neustart();

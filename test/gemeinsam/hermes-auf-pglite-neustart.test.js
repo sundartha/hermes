@@ -8,13 +8,12 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
-const WARTEZEIT_MS = 20_000;
 const ANRUF = "call_vor_dem_neustart";
 
 const bestand = () => seedState({ calls: [seedCall({ id: ANRUF, goal: "Ziel vor dem Neustart" })] });
 
 const aufMandant = (hermes, pfad, method = "GET") =>
-  abrufMitFrist(`${hermes.localUrl}${pfad}`, { method, headers: { "x-internal-tenant": BOOTSTRAP_TENANT_ID } }, { wartezeitMs: WARTEZEIT_MS });
+  abrufMitFrist(`${hermes.localUrl}${pfad}`, { method, headers: { "x-internal-tenant": BOOTSTRAP_TENANT_ID } });
 
 const status = async (hermes) => (await hermes.sql("SELECT status FROM call WHERE id = $1", [ANRUF])).rows;
 

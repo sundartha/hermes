@@ -110,7 +110,6 @@ async function rufeAn(prozess, mandant) {
       headers: { "Content-Type": "application/json", "X-Internal-Identity": mandant.sub },
       body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}`, opening_sentence: `Es geht um Folgendes: Auftrag ${ziel}.` }),
     },
-    { wartezeitMs: ABWEISUNG_FRIST_MS },
   );
   return { status: antwort.status, body: await antwort.json() };
 }

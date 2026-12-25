@@ -4,7 +4,6 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { LOGIN_SUB, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -58,7 +57,7 @@ function anbieterNachstellen(t, { gespraech, liste, ereignisse }) {
     }
     if (host.startsWith("elevenlabs.") && pathname.startsWith("/v1/convai/conversations"))
       return json(search ? await liste() : gespraech());
-    return bisher(url, { ...optionen, signal: AbortSignal.any([fristSignal(), ...(optionen.signal ? [optionen.signal] : [])]) });
+    return bisher(url, optionen);
   };
   t.after(() => (globalThis.fetch = bisher));
   return anbieter;

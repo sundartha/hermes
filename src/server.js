@@ -163,10 +163,12 @@ const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlus
 
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
+const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
+
 const endCarrierCall = async (callId, gelesen) => {
   const call = (await store.leseCall(callId)) ?? gelesen;
-  const auflegen = call ? hangUpAction(voiceControl, call, call.twilioSid) : null;
-  return auflegen?.();
+  const auflegenWeg = call ? hangUpAction(auflegen, call, call.twilioSid) : null;
+  return auflegenWeg?.();
 };
 const texte = erzeugeTexte();
 const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
@@ -187,7 +189,7 @@ const lifecycle = makeCallLifecycle({
   store,
   config,
   finishCall: callFinish.finishCall,
-  voiceControl,
+  auflegen,
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
@@ -233,8 +235,6 @@ const ttsStore = createTtsStore({
 const directiveSynth = makeDirectiveSynth({ config, ttsStore, store });
 
 const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
-
-const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
 
 const vorspannAblauf = makeVorspannAblauf({
   voiceControl,
