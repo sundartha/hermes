@@ -3,6 +3,7 @@ import { assertTelnyxOk } from "./errors.ts";
 import { parseDecimalToMicroCents, parseNonNegativeInteger } from "../../../begriffe/kosten-umrechnung.ts";
 import { createMinuteWindowThrottle } from "./rate-limit.ts";
 import { MS_PER_SECOND } from "../../../utils/timer.ts";
+import { HTTP_NOT_FOUND } from "../../../utils/http.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
 import { ANRUF_STEUERN_FRIST_MS } from "../../../begriffe/anrufe.ts";
 
@@ -14,6 +15,7 @@ const HANGUP_ACTION = "hangup";
 const PLAYBACK_START_ACTION = "playback_start";
 const BRIDGE_ACTION = "bridge";
 const CALL_ALREADY_ENDED_CODE = "90018";
+const CALL_UNKNOWN_CODE = "90015";
 
 const TEXML_STATUS_COMPLETED = "completed";
 const REDIRECT_URL_METHOD = "POST";
@@ -332,10 +334,16 @@ function parseSinceMs(since) {
 
 export const telnyxVoice = {
   async endCall(callSid) {
-    await updateTexmlCall(callSid, {
-      form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
-      op: "endCall",
-    });
+    try {
+      await updateTexmlCall(callSid, {
+        form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
+        op: "endCall",
+      });
+      return "angenommen";
+    } catch (err) {
+      if (err.providerStatus === HTTP_NOT_FOUND) return "unbekannt";
+      throw err;
+    }
   },
 
   async redirectCall(callSid, url) {
@@ -356,8 +364,11 @@ export const telnyxVoice = {
         body: {},
         op: "endCallViaCallControl",
       });
+      return "angenommen";
     } catch (err) {
-      if (err.providerCode !== CALL_ALREADY_ENDED_CODE) throw err;
+      if (err.providerCode === CALL_ALREADY_ENDED_CODE) return "beendet";
+      if (err.providerCode === CALL_UNKNOWN_CODE) return "unbekannt";
+      throw err;
     }
   },
 

@@ -81,7 +81,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | Env-Var | Wert |
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
-| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Die Sitzung sendet immer `billing_address_collection=required`, weil Hermes das Land des Kunden aus der Rechnungsadresse übernimmt: Die elements-Oberfläche muss die Rechnungsadresse erheben (Payment Element mit Adressfeldern oder Billing Address Element), sonst lehnt Stripe den Abschluss ab. |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Kommt der Name aus `updateIndividualName` in `customer_details.individual_name` und auf der Rechnung an? Nimmt Stripe `name_collection` zusammen mit `tax_id_collection` an, auch für einen vorhandenen Kunden ohne Namen? Erhebt das Stripe-Feld bei `billing_address_collection=auto` das Land für jede Zahlungsart, auch für PayPal und Klarna? Hermes übernimmt dieses Land (`customer.address.country`) beim ersten Abgleich eines neuen Abos eines Kunden ohne Nummer als Land des Kunden; fehlt es, bleibt das bisherige. Bleibt die Browserkonsole ohne Verstoß gegen die Inhaltsrichtlinie, auch bei PayPal, Klarna und Bankfreigabe (`https://maps.googleapis.com` ist nicht erlaubt, weil wir kein Adressfeld zeigen)? Lädt das Stripe-Feld unsere Schrift? Nimmt Stripe `confirm({ email })` bei einem vorhandenen Kunden mit hinterlegter E-Mail an? Außerdem ohne Konto die Bezahlseite in zwei Tabs öffnen und im ersten kaufen (seine Sitzung hat der zweite beendet): Kommt dort eine neue Sitzung mit neuem Zahlungsfeld? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
@@ -167,9 +167,18 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
 (`GET /api/self-service/billing/subscription/upgrade-preview`,
-`src/billing/pro-wechsel.ts`) und bei laufendem Starter zu Pro wechseln
-(`POST /api/self-service/billing/subscription/upgrade`). Den Stand liest Hermes aus Stripe ab
-(`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
+`src/billing/pro-wechsel.ts`), zu Pro wechseln
+(`POST /api/self-service/billing/subscription/upgrade`) und Starter zum Periodenende
+vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
+`src/billing/starter-vormerken.ts`). Auch das Zahlungsmittel kann Hermes selbst
+wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
+`src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
+setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
+Wechsel zu Pro wird dabei storniert. Ist die Zahlung des Abos offen, bezahlt Hermes
+dessen offene Rechnungen sofort mit dem neuen Mittel (älteste zuerst, bis zum ersten
+Misserfolg), sonst wird nichts abgebucht. Der Auftrag zu Pro (`/upgrade`) hebt einen
+vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
+Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
 
@@ -178,7 +187,34 @@ Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.
 
 Vor dem Live-Gang im Testmodus prüfen, am echten Stripe ist das noch nicht belegt:
 Kündigen und Zurücknehmen bei angehängtem Zeitplan, Kündigen bei offener
-Wechselzahlung samt Storno der Wechselrechnung.
+Wechselzahlung samt Storno der Wechselrechnung, Wechsel zu Pro bei vorgemerkter
+Kündigung (auch zu festem Datum) und bei vorgemerktem Starter: Danach steht bei
+Stripe weder das eine noch das andere.
+
+Pflichtprüfung zum Wechsel auf Starter: Im Testmodus Pro mit Karte, Steuer und
+Rabatt umstellen und die Testuhr über das Periodenende stellen. Danach gilt
+Starter, die Rechnung läuft über dieselbe Karte, weist Steuer aus und enthält den
+Rabatt, und es gab keine Teilbeträge. Einmal mit vorher vorgemerkter Kündigung:
+Sie ist nach dem Auftrag weg. Einmal mit einem mehrmonatigen Gutschein und einem
+Zeitplan aus dem Portal: Der Gutschein beginnt nicht neu. Außerdem bei Kündigung
+mit angehängtem Zeitplan prüfen, ob das Lösen des Zeitplans die Kündigung mit
+entfernt.
+
+Pflichtprüfung zum Wechsel des Zahlungsmittels: Im Testmodus bei vorgemerktem
+Starter eine neue Karte hinterlegen und die Testuhr über das Periodenende stellen: Die
+Starter-Rechnung läuft über die neue Karte. Außerdem nach dem Vormerken die Karte im
+alten Portal wechseln und prüfen, welche Karte im Starter-Monat gilt, und bei
+angehängtem Zeitplan prüfen, ob Stripe die Portal-Links `ziel=kuendigen` und `ziel=pro`
+annimmt.
+
+Pflichtprüfung zum Bezahlen offener Rechnungen: Im Testmodus ein Abo auf Zahlung offen
+bringen und nacheinander eine Karte mit Ablehnung (`402`, Rechnung bleibt offen), mit
+Bankfreigabe und eine funktionierende hinterlegen. Danach ist das Abo aktiv. iDEAL,
+Bancontact und ähnliche entweder prüfen oder im Dashboard auslassen: Stripe legt für
+spätere Abbuchungen vermutlich eine eigene SEPA-Lastschrift an, Hermes nimmt aber das
+Mittel der Einrichtung. Außerdem die Karte wechseln, während eine Wechselzahlung läuft,
+diese scheitern lassen und prüfen, ob Stripe die Rechnung mit der neuen Karte erneut
+versucht.
 
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der

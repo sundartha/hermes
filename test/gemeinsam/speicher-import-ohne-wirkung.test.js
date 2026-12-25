@@ -44,11 +44,11 @@ test("Import von store.js mit pg und unerreichbarer Datenbank laeuft ohne Wirkun
 
 test("pg: Zugriff vor oeffneSpeicher() ist ein harter Fehler", () => {
   const r = lauf(
-    'const s = await import("./src/store.js"); try { s.load(); console.log("KEIN FEHLER"); } catch (e) { console.log("FEHLER " + e.message); }',
+    'const s = await import("./src/store.js"); try { s.poolZustand(); console.log("KEIN FEHLER"); } catch (e) { console.log("FEHLER " + e.message); }',
     PG,
   );
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /FEHLER .*oeffneSpeicher/);
+  assert.match(r.stdout, /FEHLER .*oeffneSpeicher\(\) muss vor dem ersten Zugriff laufen/);
 });
 
 test("pg: oeffneSpeicher() bei unerreichbarer Datenbank bricht mit [store] FATAL und Exit 1, ohne Geheimnis", () => {

@@ -23,6 +23,9 @@ export const abo = ({ preis = STARTER, periode = PERIODE, ...felder } = {}) => (
   status: "active",
   cancel_at_period_end: false,
   cancel_at: null,
+  canceled_at: null,
+  automatic_tax: { enabled: true },
+  discounts: [],
   schedule: null,
   pending_update: null,
   latest_invoice: null,
@@ -32,10 +35,18 @@ export const abo = ({ preis = STARTER, periode = PERIODE, ...felder } = {}) => (
   ...felder,
 });
 
+const ZUSATZPREIS = Object.freeze({ id: "price_zusatz_verwalten", object: "price", unit_amount: 300, currency: "eur" });
+
+export const mitZweitemPosten = (grundlage) => {
+  const [erster] = grundlage.items.data;
+  return { ...grundlage, items: { ...grundlage.items, data: [erster, { ...erster, id: "si_zusatz", price: ZUSATZPREIS }] } };
+};
+
 export const rechnung = (felder) => ({
   id: "in_bezahlt",
   object: "invoice",
   customer: KUNDE.stripe,
+  parent: { type: "subscription_details", subscription_details: { subscription: KUNDE.abo } },
   created: PERIODE.beginn,
   total: STARTER_MIT_STEUER,
   amount_due: STARTER_MIT_STEUER,

@@ -1,7 +1,6 @@
 ---
-// Inhalt der Support-Seite - EINE Quelle fuer /support und den Reiter "Support" im
-// Rechts-Blatt der Startseite (pages/index.astro, Owner-Wunsch 2026-09-27). Englisch
-// wie die Seite (Marketing-Regel, s. pages/support.astro).
+// Inhalt der Hilfe - EINE Quelle fuer /support (englisch, Marketing-Regel, s.
+// pages/support.astro) und /neu/support (Deutsch und Englisch unter derselben Adresse).
 //
 // Jede Aussage folgt einem vorhandenen Weg - nichts wird erfunden:
 // - Kontakt: dieselbe oeffentliche Adresse wie Fussband, Impressum und Datenschutz.
@@ -19,27 +18,22 @@
 //   (laufender Anruf endet nicht, gespeicherte Daten bleiben).
 // Bewusst NICHT: Reaktionszeiten, Telefon, Formular, Preise - dafuer gibt es keinen Beleg.
 //
-// inSheet: im Rechts-Blatt oeffnen die Verweise auf Kuendigen und die Rechtstexte den
-// passenden Reiter (data-legal-open, scripts/hermes-scroll.js), statt das Blatt zu
-// verlassen. Das href bleibt - ohne Skript fuehrt der Link weiter auf die Seite.
-//
-// lang: /support ist englisch (Default). Das Rechts-Blatt der Startseite zeigt
-// zusaetzlich die deutsche Fassung, wenn die Seite auf Deutsch steht (Owner-Wunsch
-// 2026-09-28) - dieselben Aussagen, woertlich uebersetzt, keine neue Zusage.
-import { LOGIN_URL } from "../../lib/routes.js";
+// zweisprachigeZiele: Die verlinkten Seiten tragen beide Sprachen unter einer Adresse
+// (neue Gestaltung). Dann entfaellt "(in German)", und die Rechtsziele sind die deutschen
+// Adressen. Die Beschriftung bleibt in der Sprache des Textes.
+import { CANCEL_PAGE_PATH, LOGIN_URL } from "../../lib/routes.js";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { legalFooterLinks } from "../../lib/legal.js";
 
-const { inSheet = false, lang = "en" } = Astro.props;
+const { zweisprachigeZiele = false, lang = "en" } = Astro.props;
 const de = lang === "de";
 const CONTACT = "kontakt@sundartha.com";
 // Zeigt auf die Fassung in der Sprache des Textes, sonst auf die verbindliche
 // deutsche - ein toter Link kann so nicht entstehen (lib/legal.js).
 const LEGAL_LABELS_DE = { privacy: "Datenschutz", imprint: "Impressum", terms: "AGB" };
-const legalLinks = legalFooterLinks(LEGAL_CONTENT, lang).map((link) =>
+const legalLinks = legalFooterLinks(LEGAL_CONTENT, zweisprachigeZiele ? "de" : lang).map((link) =>
   de ? { ...link, label: LEGAL_LABELS_DE[link.slug] } : link,
 );
-const tabFor = (slug) => (inSheet ? slug : undefined);
 ---
 
 {de ? (
@@ -119,7 +113,7 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__text">
           Du kannst deinen Hermes-Vertrag im Kundenbereich oder per E-Mail kündigen.
           Unsere{" "}
-          <a href="/kuendigen" data-legal-open={tabFor("cancel")}>Kündigungsseite</a> erklärt beide Wege.
+          <a href={CANCEL_PAGE_PATH}>Kündigungsseite</a> erklärt beide Wege.
         </span>
       </span>
     </span>
@@ -131,7 +125,7 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__text">
           Unsere Rechtstexte:{" "}
           {legalLinks.map((link, index) => (
-            <>{index > 0 && " · "}<a href={link.href} data-legal-open={tabFor(link.slug)}>{link.label}</a></>
+            <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
           ))}. Verbindlich ist jeweils die deutsche Fassung.
         </span>
       </span>
@@ -214,7 +208,7 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__title">Cancel your contract</span>
         <span class="step__text">
           You can cancel your Hermes contract in your customer area or by email. Our{" "}
-          <a href="/kuendigen" data-legal-open={tabFor("cancel")}>cancellation page</a>{inSheet ? "" : " (in German)"} explains both ways.
+          <a href={CANCEL_PAGE_PATH}>cancellation page</a>{zweisprachigeZiele ? "" : " (in German)"} explains both ways.
         </span>
       </span>
     </span>
@@ -226,7 +220,7 @@ const tabFor = (slug) => (inSheet ? slug : undefined);
         <span class="step__text">
           Our legal documents:{" "}
           {legalLinks.map((link, index) => (
-            <>{index > 0 && " · "}<a href={link.href} data-legal-open={tabFor(link.slug)}>{link.label}</a></>
+            <>{index > 0 && " · "}<a href={link.href}>{link.label}</a></>
           ))}. The binding versions of our legal documents are in German.
         </span>
       </span>

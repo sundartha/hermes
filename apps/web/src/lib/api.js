@@ -1,7 +1,7 @@
 import { t, STRINGS, getLang } from "./i18n.js";
 
 export const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
+export const HTTP_FORBIDDEN = 403;
 const HTTP_NO_CONTENT = 204;
 export const HTTP_CONFLICT = 409;
 
@@ -22,12 +22,13 @@ export function notifySessionExpired() {
 }
 
 export class ApiError extends Error {
-  constructor(status, message, { code, next } = {}) {
+  constructor(status, message, { code, next, body } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.next = next;
+    this.body = body;
   }
 }
 
@@ -38,6 +39,7 @@ async function readErrorInfo(res) {
     return {
       code: typeof body.error === "string" ? body.error : undefined,
       next: typeof body.next === "string" ? body.next : undefined,
+      body,
     };
   } catch {
     return {};
@@ -83,6 +85,20 @@ export async function startBillingSetupCheckout(plan) {
   return url;
 }
 
+export function fetchSubscription() {
+  return apiRequest("/api/self-service/billing/subscription");
+}
+
+export function startCheckoutSession(plan) {
+  const body = { plan, sprache: getLang() };
+  return apiRequest("/api/self-service/billing/checkout-session", { method: "POST", body });
+}
+
+export function confirmCheckoutReady({ kasse, email, fassung }) {
+  const body = { kasse, email, sprache: getLang(), zustimmung: { fassung } };
+  return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body });
+}
+
 export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }
@@ -96,6 +112,10 @@ export function agentInfo(data) {
     numberStatusText: agent.numberStatusText || "",
   };
 }
+
+const US_NUMBER = /^\+1(\d{3})(\d{3})(\d{4})$/;
+
+export const shownNumber = (number) => number.replace(US_NUMBER, "+1 $1 $2 $3");
 
 export const NUMBER_STATUS = Object.freeze({
   ACTIVE: "active",
@@ -111,7 +131,19 @@ export function isNumberProvisioning(data) {
 }
 
 export const NUMBER_POLL_INTERVAL_MS = 4000;
+export const NUMBER_POLL_SLOW_INTERVAL_MS = 30_000;
 export const NUMBER_POLL_MAX_ATTEMPTS = 90;
+
+export const RUNNING_ZUSTAENDE = Object.freeze(["aktiv", "zahlung_offen"]);
+
+export function hasRunningSubscription(data) {
+  return RUNNING_ZUSTAENDE.includes(data?.subscription?.zustand);
+}
+
+export function numberPollDelayMs(data, attempt) {
+  if (!hasRunningSubscription(data) || agentInfo(data).numberStatus === NUMBER_STATUS.ACTIVE) return null;
+  return attempt <= NUMBER_POLL_MAX_ATTEMPTS ? NUMBER_POLL_INTERVAL_MS : NUMBER_POLL_SLOW_INTERVAL_MS;
+}
 
 export function shouldPollNumberStatus(result, attemptCount) {
   if (!result || result.state !== AUTH_STATE.AUTHENTICATED) return false;
@@ -176,6 +208,13 @@ export function callCounterparty(call) {
   const c = call || {};
   const value = c.direction === CALL_DIRECTION.OUTBOUND ? c.to : c.from;
   return value || "";
+}
+
+const DIALABLE = /^\+?[\d\s()./-]*\d[\d\s()./-]*$/;
+
+export function counterpartyNumber(call) {
+  const value = callCounterparty(call);
+  return DIALABLE.test(value) ? shownNumber(value) : "";
 }
 
 export function callSubtitle(call) {

@@ -4,11 +4,11 @@ import type { Mandant } from "./zustand/mandant.ts";
 const ERSTER_PLATZHALTER = 1;
 
 interface Client {
-  query: (sql: string, werte: unknown[]) => Promise<{ rows: { id: string }[] }>;
+  query: (sql: string, werte: unknown[]) => Promise<{ rows: unknown[] }>;
 }
 
 export interface MandantAnleger {
-  anlegen: (client: Client, mandanten: Mandant[]) => Promise<void>;
+  anlegen: (client: Client, mandant: Mandant) => Promise<void>;
 }
 
 export function macheMandantAnleger(spalteJeFeld: Record<string, string>): MandantAnleger {
@@ -20,17 +20,10 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
     ON CONFLICT (id) DO NOTHING`;
 
   return {
-    async anlegen(client, mandanten) {
-      if (mandanten.length === 0) return;
+    async anlegen(client, mandant) {
       await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [BOOTSTRAP_TENANT_ID]);
-      const kennungen = mandanten.map(({ id }) => id);
-      const { rows } = await client.query(`SELECT id FROM tenant WHERE id = ANY($1)`, [kennungen]);
-      const vorhanden = new Set(rows.map((zeile) => zeile.id));
-      for (const mandant of mandanten) {
-        if (vorhanden.has(mandant.id)) continue;
-        const werte = felder.map((feld) => mandant[feld] ?? null);
-        await client.query(sql, [mandant.id, mandant.status, ...werte]);
-      }
+      const werte = felder.map((feld) => mandant[feld] ?? null);
+      await client.query(sql, [mandant.id, mandant.status, ...werte]);
     },
   };
 }

@@ -79,7 +79,6 @@ async function beendeterAnruf(hermes) {
   await store.markAnswered(call.id);
   await store.addTranscript(call.id, "agent", "Guten Tag, ich rufe wegen eines Termins an.");
   await store.addTranscript(call.id, "caller", "Donnerstag um zehn passt.");
-  await store.drainFlushes();
   return call.id;
 }
 
@@ -91,7 +90,7 @@ test("#8555 K4.4: nach einem voruebergehenden Fehler bei der Zusammenfassung ste
   const wecker = t.mock.method(globalThis, "setTimeout");
   let anfragen = 0;
 
-  const ende = hermes.aufwaermen(`/voice/status?callId=${callId}`, {
+  const ende = hermes.anfrage(`/voice/status?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),

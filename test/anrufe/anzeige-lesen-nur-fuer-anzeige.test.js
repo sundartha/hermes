@@ -152,7 +152,6 @@ async function beendetVonAnderer(status) {
   await b.setzeZusammenfassung(call.id, "Termin vereinbart");
   await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.persistCall(call.id);
-  await b.save();
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");
   await b.endCallRecord(call.id, status);
   return { a, b, zustand, id: call.id };
@@ -271,7 +270,6 @@ async function eigenerGespeicherterAnruf() {
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, call };
 }
 
@@ -303,7 +301,6 @@ test("Anzeige: Kopie schon beendet, Zeile mit mehr Transkriptzeilen -> Endstand,
   const b = await neueInstanz(db);
   await b.leseCall(call.id);
   await b.addTranscript(call.id, "agent", "Guten Tag");
-  await b.drainFlushes();
   call.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "cancelled");
   await genauEineZeileAendern(db, call.id, "status = 'completed', summary = 'Fremde Zusammenfassung', failure_reason = 'el_uebergabe_gescheitert'");

@@ -126,7 +126,7 @@ async function kuendigen(t, store) {
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };
   await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   const mandant = await store.contractEndCleanupPending(KUNDE);
   return { freigaben: provisioner.log.filter((zeile) => zeile.startsWith("release:")), mandant };
 }
@@ -240,13 +240,11 @@ test("Lesen liefert die Bindung einer anderen Instanz mit allen Feldern", async 
   });
 });
 
-test("Speichern auf Instanz B oeffnet eine Bindung nicht wieder, die Instanz A geschlossen hat", async () => {
+test("Abgleichen auf Instanz B oeffnet eine Bindung nicht wieder, die Instanz A geschlossen hat", async () => {
   const { b, db } = await zweiInstanzen({ vorherBindungen: [{ id: "pnu_alt", e164: KUNDEN_NUMMER }] });
   await b.plattformBindungenLesen();
   await schliessen(db, "pnu_alt");
   await b.plattformBindungenAbgleichen([{ purpose: ALARM_ZWECK, e164: NEUE_NUMMER, provider: "telnyx" }]);
-  b.save();
-  await b.drainFlushes();
   assert.deepEqual(await b.plattformBindungenLesen().then((offene) => offene.filter((bindung) => bindung.id === "pnu_alt")), []);
   const zeilen = (await db.query(BINDUNG_ABFRAGE)).rows.filter((zeile) => zeile.id === "pnu_alt");
   assert.deepEqual(zeilen, [{ id: "pnu_alt", purpose: ZWECK_ANI, offen: false }]);

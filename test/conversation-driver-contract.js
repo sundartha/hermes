@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
+import { warteAufErgebnis } from "./gemeinsam/instanz-ausgabe.js";
 import { warteBis } from "./pg-helpers.js";
 
 const DISCLOSURE_SENTENCE =
@@ -17,7 +18,6 @@ export const MOCK_OBJECTIVE = Object.freeze({
   NEVER_CONNECTED: "mock:never-connected",
 });
 
-const POLL_TIMEOUT_MS = 500;
 const SILENCE_GRACE_MS = 30;
 const NEVER_CONNECTED_REASONS = Object.freeze(["no-answer", "busy", "canceled"]);
 const PAIRED_CONSULT_COUNT = 2;
@@ -331,14 +331,13 @@ export async function endResolvesOpenConsultCase(makeDriver, t) {
   await driver.startConversation(baseStartParams(callId, MOCK_OBJECTIVE.CONSULT));
   await bisRueckfrage(t, spy);
 
-  const startedAt = Date.now();
   await assert.doesNotReject(
-    () => driver.endConversation({ callId, reason: "sicherheitsabbruch" }),
+    warteAufErgebnis(
+      () => "Ende von endConversation, obwohl eine Rueckfrage offen ist",
+      () => driver.endConversation({ callId, reason: "sicherheitsabbruch" }),
+      t.signal,
+    ),
     "endConversation darf nicht auf eine noch offene, nie beantwortete Rueckfrage warten",
-  );
-  assert.ok(
-    Date.now() - startedAt < POLL_TIMEOUT_MS,
-    "endConversation kehrt zuegig zurueck, obwohl die Rueckfrage nie beantwortet wird",
   );
 
   await bisErgebnis(t, spy);

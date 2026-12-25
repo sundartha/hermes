@@ -1,4 +1,6 @@
-export const VORSPANN_TTS_FRIST_MS = 5000;
+import { VORSPANN_TTS_FRIST_MS } from "../begriffe/anrufe.ts";
+
+export { VORSPANN_TTS_FRIST_MS };
 
 export const VORSPANN_MIN_BYTES_JE_ZEICHEN = 100;
 

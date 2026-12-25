@@ -95,8 +95,7 @@ async function pruefeZweiInstanzen({ abfrage, basis }) {
   if (gesehen.size < INSTANZEN_MINDESTENS) abbruch("zweite_instanz_fehlt");
 }
 
-async function pruefeGrenzVoraussetzungen({ abfrage, basis, status, ersatzStatus }) {
-  pruefeErsatzOhneFehler(ersatzStatus);
+async function pruefeGrenzVoraussetzungen({ abfrage, basis, status }) {
   const grenzwerte = pruefeGrenzwerte(status?.grenzen);
   await pruefeZweiInstanzen({ abfrage, basis });
   return grenzwerte;
@@ -107,11 +106,8 @@ export async function pruefeErsatzStatus({ abfrage, ersatz }) {
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
   if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
   if (koerper.rueckfrageAnteil !== ANTEILE.rueckfrageProzent) abbruch("rueckfrage_anteil_abweichend");
+  if (koerper.fehlerquote !== 0) abbruch("ersatz_fehlerquote");
   return koerper;
-}
-
-function pruefeErsatzOhneFehler({ fehlerquote }) {
-  if (fehlerquote !== 0) abbruch("ersatz_fehlerquote");
 }
 
 export async function pruefeErsatzDauerWeg({ abfrage, ersatz }) {
@@ -183,10 +179,10 @@ export async function fuehreStagingLastlaufAus({
     await pruefeStand({ abfrage, basis, commit: werte.commit });
     const statusAntwort = await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
     const status = await leseStatus(statusAntwort, anrufProfil(art));
-    const ersatzStatus = await pruefeErsatzStatus({ abfrage, ersatz });
+    await pruefeErsatzStatus({ abfrage, ersatz });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
-    const grenzwerte = konfiguration.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status, ersatzStatus }) : undefined;
+    const grenzwerte = konfiguration.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status }) : undefined;
     if (konfiguration.gespraechMs !== undefined || konfiguration.grenzen) await pruefeErsatzDauerWeg({ abfrage, ersatz });
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });

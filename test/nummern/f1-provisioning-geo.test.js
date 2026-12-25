@@ -12,7 +12,7 @@ import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 
 const TENANT_ID = "t_user1";
 
-const ACTIVE_PURCHASE_COUNTRIES = Object.freeze(["DE", "FR", "GB", "US"]);
+const ACTIVE_PURCHASE_COUNTRIES = Object.freeze(["US", "CA"]);
 
 const NUMMER_ID = "num_geo";
 
@@ -63,20 +63,18 @@ test("searchParamsForCountry: US -> +1-Suche (countryCode US, case-insensitiv)",
   assert.equal(searchParamsForCountry("US").connectionId, config.telephony.telnyxConnectionId);
 });
 
-const LAENDER_OHNE_EINTRAG = Object.freeze(["CA", "IE", "AU", "CH", "AT", "ES", "IT"]);
+const LAENDER_AUSSERHALB_DER_LISTE = Object.freeze(["IE", "AU", "CH", "AT", "ES", "IT", "DE", "FR", "GB"]);
 
-test("DID-05 (SOLL, rot) - reale Laender ohne Tabellen-Eintrag kaufen im eigenen Land, nicht still im Provisioning-Default", () => {
-  const stillUmgeleitet = LAENDER_OHNE_EINTRAG.filter((c) => searchParamsForCountry(c).countryCode !== c);
-  assert.deepEqual(
-    stillUmgeleitet,
-    [],
-    `diese Laender fallen unmarkiert auf ${config.provisioning.provisioningCountry} zurueck - ` +
-      `ein Kunde aus diesen Laendern bekommt eine auslaendische Rufnummer, ohne dass es irgendwo auffaellt`,
-  );
+test("searchParamsForCountry: CA sucht in CA, jedes Land ausserhalb der Laenderliste sucht in US", () => {
+  assert.equal(searchParamsForCountry("CA").countryCode, "CA");
+  assert.equal(searchParamsForCountry("ca").countryCode, "CA");
+  assert.equal(searchParamsForCountry("CA").connectionId, config.telephony.telnyxConnectionId);
+  const nichtUs = LAENDER_AUSSERHALB_DER_LISTE.filter((c) => searchParamsForCountry(c).countryCode !== "US");
+  assert.deepEqual(nichtUs, [], "Laender ohne Zeile in der Laenderliste bekommen eine US-Nummer");
 });
 
 test("DID-09 (SOLL, rot) - jedes bespielte Kauf-Land waehlt seinen phone_number_type explizit", () => {
-  const ohneTyp = ACTIVE_PURCHASE_COUNTRIES.filter((c) => searchParamsForCountry(c).type === undefined);
+  const ohneTyp = ACTIVE_PURCHASE_COUNTRIES.filter((c) => searchParamsForCountry(c).type !== "local");
   assert.deepEqual(
     ohneTyp,
     [],

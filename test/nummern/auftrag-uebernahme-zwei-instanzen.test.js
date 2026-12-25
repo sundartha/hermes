@@ -37,13 +37,10 @@ test("Auftrags-Uebernahme: die neue Instanz steht in der Datenbank, Status, Vers
   assert.deepEqual(await zeileIn(db), { status: "queued", attempts: 1, last_error: "Fehler vorher", instanz: NEU });
 });
 
-test("Auftrags-Uebernahme: beendet eine andere Instanz den Auftrag danach, setzt ein Speichern der uebernehmenden Instanz ihn nicht zurueck", async () => {
+test("Auftrags-Uebernahme: beendet eine andere Instanz den Auftrag danach, steht ihr Ergebnis mit der neuen Instanz in der Datenbank", async () => {
   const { a, db } = await aufbau();
   assert.equal(await uebernimmAuftrag(a), true);
   await db.query("UPDATE provisioning_job SET status = 'done', attempts = 2, last_error = 'Fehler der anderen' WHERE id = $1", [JOB]);
-
-  await a.save();
-  await a.drainFlushes();
 
   assert.deepEqual(await zeileIn(db), { status: "done", attempts: 2, last_error: "Fehler der anderen", instanz: NEU });
 });

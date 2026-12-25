@@ -10,7 +10,6 @@ import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEc
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
-const DB_FRIST_MS = 5_000;
 const NACH_SPERRE_ABRUFE = 8;
 const KEIN_EREIGNIS = Object.freeze({ event: "none", eventId: null, questions: [] });
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
@@ -62,11 +61,10 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const offene = [];
   let aenderungen;
-  const abruf = ({ instanz, mandant }, anrufId, optionen) =>
+  const abruf = ({ instanz, mandant }, anrufId, { signal } = {}) =>
     abrufMitFrist(
       `${instanz.localUrl}/api/calls/${anrufId}/consult`,
-      { signal: optionen.signal, headers: { "X-Internal-Identity": mandant.sub } },
-      { wartezeitMs: optionen.wartezeitMs },
+      { signal, headers: { "X-Internal-Identity": mandant.sub } },
     );
   const halte = (instanz, mandant, anrufId) => {
     const abbruch = new AbortController();
@@ -74,7 +72,7 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
     return abruf({ instanz, mandant }, anrufId, { signal: abbruch.signal }).catch(() => null);
   };
   const hole = async (instanz, mandant, anrufId) =>
-    (await abruf({ instanz, mandant }, anrufId, { wartezeitMs: DB_FRIST_MS })).json();
+    (await abruf({ instanz, mandant }, anrufId)).json();
   try {
     await (await starte()).stop();
     aenderungen = await postgresAenderungen(t, db.adresse);
@@ -272,13 +270,16 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitZweiInstanzen(t, [["call_kp_12", M0, "active"]], async ({ a, sql, anzahlBis }) => {
+      const abbruch = new AbortController();
       const frage = abrufMitFrist(`${a.localUrl}/api/calls/call_kp_12/consult`, {
+        signal: abbruch.signal,
         headers: { "X-Internal-Identity": M0.sub },
       }).catch(() => null);
       await anzahlBis("call_kp_12", 1);
       await sql("BEGIN");
       await sql("LOCK TABLE konsult_platz IN ACCESS EXCLUSIVE MODE");
       try {
+        abbruch.abort();
         await bisAusgabe(t, a, MELDUNG_FREIGEBEN);
         assert.ok(a.stdout.includes(MELDUNG_FREIGEBEN), a.stdout);
       } finally {

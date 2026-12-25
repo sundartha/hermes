@@ -1,6 +1,5 @@
-import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { EventEmitter, on, once } from "node:events";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,8 +7,10 @@ import path from "node:path";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { frageKind } from "../gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { ausgabeSammeln, startAbwarten } from "../gemeinsam/serverstart.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
@@ -22,8 +23,6 @@ export const MS_JE_MINUTE = 60_000;
 const MS_JE_STUNDE = 60 * MS_JE_MINUTE;
 export const JETZT = "2027-03-15T12:00:00.000Z";
 const TAKT_MS = String(MS_JE_MINUTE);
-const FRIST_MS = 30_000;
-const BEREIT = /laeuft auf http:\/\/localhost:(\d+)/;
 const KIND_SKRIPT = "test/abrechnung/nachbuchlauf-kind.js";
 const DATENBANK_ADRESSE = "postgres://nachbuchlauf.invalid/hermes";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
@@ -52,7 +51,6 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
   const angenommen = new Date(Date.parse(ende) - dauerMinuten * MS_JE_MINUTE).toISOString();
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
-  await speicher.drainFlushes();
   if (beendet) {
     const db = datenbankJeSpeicher.get(speicher);
     await db.query(MANDANT_SETZEN_SQL, [mandant]);
@@ -83,7 +81,6 @@ export async function abzugMit(einrichten, { stoerung } = {}) {
   const db = await neuePglite();
   const speicher = await speicherMitMandanten(db);
   const anrufe = await einrichten({ speicher, db });
-  await speicher.drainFlushes();
   await db.exec(FEHLER_FUNKTION_SQL);
   if (stoerung) await db.exec(stoerung);
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-nachbuchlauf-"));
@@ -113,18 +110,6 @@ async function beende(kind, signal) {
   await beendet;
 }
 
-const istAntwort = (nachricht) => Object.hasOwn(nachricht ?? {}, "ergebnis") || Object.hasOwn(nachricht ?? {}, "fehler");
-
-async function auftragAn(kind, auftrag, fristMs) {
-  const nachrichten = on(kind, "message", { signal: AbortSignal.timeout(fristMs) });
-  kind.send(auftrag);
-  for await (const [nachricht] of nachrichten) {
-    if (!istAntwort(nachricht)) continue;
-    assert.equal(nachricht.fehler, undefined);
-    return nachricht.ergebnis;
-  }
-}
-
 export function liesAlsMandant(db, { mandant, text, werte }) {
   return db.transaction(async (transaktion) => {
     await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
@@ -132,26 +117,19 @@ export function liesAlsMandant(db, { mandant, text, werte }) {
   });
 }
 
-export function kindAnbinden(kind, { auftragFristMs = FRIST_MS } = {}) {
-  const aenderungen = new EventEmitter();
-  let text = "";
-  const sammeln = (teil) => {
-    text += teil;
-    aenderungen.emit("aenderung", "log");
-  };
-  kind.stdout.on("data", sammeln);
-  kind.stderr.on("data", sammeln);
+export function kindAnbinden(kind) {
+  const gesammelt = ausgabeSammeln(kind);
+  const { ausgabe: gelesen, ereignisse } = gesammelt;
   kind.on("message", (nachricht) => {
-    if (nachricht?.art === "aenderung") aenderungen.emit("aenderung", nachricht.quelle);
+    if (nachricht?.art === "aenderung") ereignisse.emit("aenderung", nachricht.quelle);
   });
-  const ausgabe = () => text;
-  const warteBisKind = (t, bedingung) => warteBis(t, { quellen: [aenderungen], kind, ausgabe }, bedingung);
+  const ausgabe = () => gelesen.text;
   return {
     ausgabe,
-    aenderungen,
-    warteBis: warteBisKind,
-    auftrag: (auftrag) => auftragAn(kind, auftrag, auftragFristMs),
-    port: async (t) => (await warteBisKind(t, () => BEREIT.exec(text)))[1],
+    aenderungen: ereignisse,
+    warteBis: (t, bedingung) => warteBis(t, { quellen: [ereignisse], kind, ausgabe }, bedingung),
+    auftrag: (auftrag) => frageKind(kind, auftrag),
+    port: () => startAbwarten(kind, gesammelt),
   };
 }
 
@@ -166,7 +144,7 @@ export async function instanz(t, { ordner, abzug }) {
   t.after(() => beende(kind, "SIGTERM"));
   const anbindung = kindAnbinden(kind);
   const lies = (mandant, sql, werte) => anbindung.auftrag({ art: "lies", mandant, text: sql, werte });
-  const basis = `http://127.0.0.1:${await anbindung.port(t)}`;
+  const basis = `http://127.0.0.1:${await anbindung.port()}`;
   const anrufZeile = async ({ mandant, callId }) => (await lies(mandant, ANRUF_SQL, [mandant, callId]))[0];
   return {
     ausgabe: anbindung.ausgabe,

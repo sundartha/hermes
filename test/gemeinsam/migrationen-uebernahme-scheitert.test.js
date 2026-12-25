@@ -35,7 +35,6 @@ test(
 
     const ergebnis = await startServerExpectExit({
       env: pgStartUmgebung(db.adresse, TOKEN),
-      timeoutMs: START_FRIST_MS,
     });
 
     assert.equal(ergebnis.code, EXIT_NACH_ABBRUCH);

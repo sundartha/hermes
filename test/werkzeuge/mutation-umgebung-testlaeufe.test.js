@@ -25,10 +25,10 @@ const STARTET_PRUEFEN = [
 const ECHT_ROT = ['import assert from "node:assert/strict";', 'import { test } from "node:test";', 'test("rot", () => {', "  assert.fail();", "});", ""].join("\n");
 const TESTDATEIEN = { "test/startet-pruefen.test.js": STARTET_PRUEFEN, "test/echt-rot.test.js": ECHT_ROT };
 
-function mitOrdner(ablauf) {
+async function mitOrdner(ablauf) {
   const ordner = realpathSync(mkdtempSync(join(tmpdir(), "mutation-umgebung-")));
   try {
-    return ablauf(ordner);
+    return await ablauf(ordner);
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
@@ -49,24 +49,24 @@ function aufbauen(ordner, tests) {
   return { repo, basis: imRepo(repo, "rev-parse", "HEAD") };
 }
 
-function abdeckungLauf(ordner, tests) {
+async function abdeckungLauf(ordner, tests) {
   const { repo, basis } = aufbauen(ordner, tests);
-  const lauf = testlaufMessen({ repo, basis, dateien: tests, ablage: join(ordner, "testlauf") });
+  const lauf = await testlaufMessen({ repo, basis, dateien: tests, ablage: join(ordner, "testlauf") });
   assert.ok(lauf.abdeckung !== undefined, `Mit TESTABDECKUNG_DATEI schreibt der Testlauf die Abdeckungsdatei: ${lauf.ausgabe.slice(-2000)}`);
   return lauf.abdeckung;
 }
 
-test("Eine Testdatei, die selbst tools/pruefen.mjs startet, bekommt in der Abdeckungsmessung kein null durch geerbte Werkzeug-Steuervariablen", () => {
-  mitOrdner((ordner) => {
-    const abdeckung = abdeckungLauf(ordner, ["test/startet-pruefen.test.js"]);
+test("Eine Testdatei, die selbst tools/pruefen.mjs startet, bekommt in der Abdeckungsmessung kein null durch geerbte Werkzeug-Steuervariablen", async () => {
+  await mitOrdner(async (ordner) => {
+    const abdeckung = await abdeckungLauf(ordner, ["test/startet-pruefen.test.js"]);
     const gemessen = eintrag(abdeckung, "test/startet-pruefen.test.js");
     assert.ok(gemessen !== undefined && gemessen !== null, "Die grüne Testdatei steht in der Abdeckungsdatei des Testlaufs mit einer Messung");
   });
 });
 
-test("Eine wirklich rote Testdatei bekommt in der Abdeckungsmessung weiterhin null", () => {
-  mitOrdner((ordner) => {
-    const abdeckung = abdeckungLauf(ordner, ["test/echt-rot.test.js"]);
+test("Eine wirklich rote Testdatei bekommt in der Abdeckungsmessung weiterhin null", async () => {
+  await mitOrdner(async (ordner) => {
+    const abdeckung = await abdeckungLauf(ordner, ["test/echt-rot.test.js"]);
     assert.equal(eintrag(abdeckung, "test/echt-rot.test.js"), null);
   });
 });

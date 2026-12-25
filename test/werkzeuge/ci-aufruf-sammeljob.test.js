@@ -27,29 +27,29 @@ function heute(needs) {
   return Object.entries(needs).every(([name, { result }]) => result === "success" || (DUERFEN_HEUTE_FEHLEN.includes(name) && result === "skipped"));
 }
 
-test("Im Aufruf ist Alle Pflicht-Jobs erfolgreich grün, wenn pruefungen und tests grün sind und die übrigen Jobs grün oder übersprungen sind", () => {
+test("Im Aufruf ist Alle Pflicht-Jobs erfolgreich grün, wenn pruefungen und tests grün sind und die übrigen Jobs grün oder übersprungen sind", async () => {
   for (const needs of [alle("skipped", PFLICHT_GRUEN), alle("success"), alle("success", { semgrep: "skipped" })]) {
-    const lauf = urteil(needs, AUFRUF_EINGABEN);
+    const lauf = await urteil(needs, AUFRUF_EINGABEN);
     assert.equal(lauf.status, 0, `Im Aufruf ist CI grün bei ${JSON.stringify(needs)}: ${lauf.ausgabe}`);
   }
 });
 
-test("Im Aufruf ist Alle Pflicht-Jobs erfolgreich rot, wenn pruefungen oder tests rot, übersprungen oder abgebrochen ist", () => {
+test("Im Aufruf ist Alle Pflicht-Jobs erfolgreich rot, wenn pruefungen oder tests rot, übersprungen oder abgebrochen ist", async () => {
   for (const pflicht of PFLICHT_IM_AUFRUF) {
     for (const ergebnis of NICHT_GRUEN) {
-      const lauf = urteil(alle("skipped", { ...PFLICHT_GRUEN, [pflicht]: ergebnis }), AUFRUF_EINGABEN);
+      const lauf = await urteil(alle("skipped", { ...PFLICHT_GRUEN, [pflicht]: ergebnis }), AUFRUF_EINGABEN);
       assert.equal(lauf.status, 1, `Im Aufruf macht ${pflicht}: ${ergebnis} CI rot`);
       assert.match(lauf.ausgabe, new RegExp(`${pflicht}: ${ergebnis}`), `CI nennt ${pflicht}: ${ergebnis}`);
     }
   }
 });
 
-test("Im Kontext hermes urteilt Alle Pflicht-Jobs erfolgreich für jedes Ergebnis eines Pflicht-Jobs wie heute", () => {
+test("Im Kontext hermes urteilt Alle Pflicht-Jobs erfolgreich für jedes Ergebnis eines Pflicht-Jobs wie heute", async () => {
   const faelle = [alle("success"), alle("success", Object.fromEntries(DUERFEN_HEUTE_FEHLEN.map((name) => [name, "skipped"])))];
   for (const name of PFLICHT_JOBS) for (const ergebnis of NICHT_GRUEN) faelle.push(alle("success", { [name]: ergebnis }));
   for (const needs of faelle) {
-    const lauf = urteil(needs, {});
+    const lauf = await urteil(needs, {});
     assert.equal(lauf.status === 0, heute(needs), `In hermes urteilt CI bei ${JSON.stringify(needs)} wie heute: ${lauf.ausgabe}`);
   }
-  assert.equal(urteil(alle("success", { webtests: "skipped" }), {}).status, 1, "In hermes macht webtests: skipped CI rot");
+  assert.equal((await urteil(alle("success", { webtests: "skipped" }), {})).status, 1, "In hermes macht webtests: skipped CI rot");
 });

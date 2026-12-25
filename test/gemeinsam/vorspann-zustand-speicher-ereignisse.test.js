@@ -65,12 +65,8 @@ test("Abnahme 2 und 3 (Speicher): ein Speichern mit veralteter Kopie nimmt ein e
   assert.deepEqual(veraltet.aufgelegt, []);
   assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["a", "b"]);
   assert.deepEqual((await vorspannZustand.lade(ref)).stand, { M: 1 });
-  await vorspannZustand.nimmAufgelegtWeg({ ...ref, bein: "a" });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["b"]);
   await vorspannZustand.speichere({ ...ref, stand: { M: 2 } });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["b"]);
-  await vorspannZustand.nimmAufgelegtWeg({ ...ref, bein: "x" });
-  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["b"]);
+  assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["a", "b"]);
   await vorspannZustand.speichere({ ...ref, stand: {}, aufgelegt: ["c"] });
   assert.deepEqual((await vorspannZustand.lade(ref)).aufgelegt, ["c"]);
   await vorspannZustand.legeAufgelegtAn({ tenantId: "t_einzel", callId: "call_ohne_zeile", bein: "a" });

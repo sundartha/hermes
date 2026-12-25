@@ -39,9 +39,13 @@ body.neu {
 .kopf {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.625rem;
   min-height: 2.75rem;
   padding: 0.125rem max(1.5rem, env(safe-area-inset-right)) 0 max(1.5rem, env(safe-area-inset-left));
+}
+
+.kopf > .marke {
+  margin-inline-end: auto;
 }
 
 .marke {
@@ -85,8 +89,12 @@ body.neu {
   opacity: 0.6;
 }
 
-.seite {
+.seite,
+.randlos {
   flex: 1 0 auto;
+}
+
+.seite {
   background: var(--papier);
   color: var(--text);
   padding: 3rem max(1.5rem, env(safe-area-inset-left)) 4rem;

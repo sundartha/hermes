@@ -1,10 +1,16 @@
 import { z } from "zod";
+import { EMAIL_HINDERNIS } from "../begriffe/abrechnung.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { fristSignal } from "../utils/zeitquelle.ts";
 import { HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "../utils/http.ts";
 const NUTZER_PRUEFEN_FRIST_MS = 10_000;
 const NUTZER = z.object({ id: z.string().min(1), external_id: z.string().nullish() });
 const NUTZER_LISTE = z.object({ data: z.array(NUTZER) });
+const ABLEHNUNG = z.object({ code: z.string() });
+const HINDERNIS_JE_ABLEHNUNG = new Map([
+  ["email_already_verified", EMAIL_HINDERNIS.BESTAETIGT],
+  ["email_not_available", EMAIL_HINDERNIS.VERGEBEN],
+]);
 
 export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
   const usersEndpoint = `${config.auth.workosApiBase}/user_management/users`;
@@ -40,6 +46,19 @@ export function makeWorkosManagement(config, { _fetch = anfrage } = {}) {
       const response = await rufe(`?${new URLSearchParams({ email })}`);
       if (!response.ok) throw new Error(`workos_management usersByEmail HTTP ${response.status}`);
       return NUTZER_LISTE.parse(await response.json()).data;
+    },
+
+    async updateUserEmail(subject, email) {
+      const response = await rufe(`/${encodeURIComponent(subject)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, email_verified: false }),
+      });
+      if (response.ok) return null;
+      const ablehnung = response.status === HTTP_BAD_REQUEST ? ABLEHNUNG.safeParse(await response.json()).data?.code : undefined;
+      const hindernis = HINDERNIS_JE_ABLEHNUNG.get(ablehnung);
+      if (!hindernis) throw new Error(`workos_management updateUserEmail HTTP ${response.status}`);
+      return hindernis;
     },
 
     async userExists(subject) {

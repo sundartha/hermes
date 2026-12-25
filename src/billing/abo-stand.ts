@@ -15,8 +15,8 @@ const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncol
 const STATUS = z.object({ status: z.string() });
 const ZAHLUNGSMITTEL = z.object({ type: z.string() }).passthrough();
 const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
-const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) });
-const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) });
+const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) }).passthrough();
+const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthrough();
 const PREIS = z.object({ unit_amount: z.number().int(), currency: z.string() });
 const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
@@ -25,6 +25,8 @@ const ABO_EINZELN = z.object({
   cancel_at_period_end: z.boolean(),
   pending_update: z.object({}).passthrough().nullable(),
   latest_invoice: z.string().nullable(),
+  automatic_tax: z.object({ enabled: z.boolean() }),
+  metadata: z.record(z.string(), z.string()),
   default_payment_method: ZAHLUNGSMITTEL.nullable(),
   customer: z.object({ invoice_settings: z.object({ default_payment_method: ZAHLUNGSMITTEL.nullable() }) }),
 });
@@ -45,7 +47,10 @@ type Config = Parameters<typeof tarifZuPreis>[0];
 export interface AboLeser {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
-  listCustomerInvoices: (customerId: string) => Promise<unknown>;
+  listCustomerInvoices: (
+    customerId: string,
+    nur?: { subscription: string; status: "open" },
+  ) => Promise<unknown>;
   previewNextInvoice: (quelle: { subscription: string } | { schedule: string }) => Promise<unknown>;
   previewPlanChange: (wechsel: { abo: string; posten: string; preis: string; prorationDate: number }) => Promise<unknown>;
 }
@@ -105,16 +110,22 @@ export async function laufendesAbo(auftrag: Auftrag & { customerId: string }): P
   const gelesen = await laufenderStand(auftrag);
   if (!gelesen.ok) return gelesen;
   const stand = gelesen.wert;
-  if (!stand) return ok(null);
-  const abo = ABO_EINZELN.parse(await auftrag.billing.retrieveSubscriptionDetails(stand.aboKennung));
-  return ok({ stand, abo });
+  return ok(stand && (await mitEinzelheiten(auftrag.billing, stand)));
 }
 
-export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo>> {
+export async function mitEinzelheiten(
+  billing: Pick<AboLeser, "retrieveSubscriptionDetails">,
+  stand: LaufenderStand,
+): Promise<LaufendesAbo> {
+  const abo = ABO_EINZELN.parse(await billing.retrieveSubscriptionDetails(stand.aboKennung));
+  return { stand, abo };
+}
+
+export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo & { kunde: string }>> {
   if (!customerId) return fehler(KEIN_KUNDE);
   const gelesen = await laufendesAbo({ billing, config, customerId });
   if (!gelesen.ok) return gelesen;
-  return gelesen.wert ? ok(gelesen.wert) : fehler(KEIN_ABO);
+  return gelesen.wert ? ok({ ...gelesen.wert, kunde: customerId }) : fehler(KEIN_ABO);
 }
 
 export function vorgemerkterWechsel(

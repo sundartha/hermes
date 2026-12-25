@@ -1,0 +1,69 @@
+---
+// Die Welt der Geschichte: Himmel, ferne und nahe Stadt, Boden und die Orte. Alles ist gezeichnetes Papier,
+// ein Ort ist 160 × 100 em groß (1em = ein Hundertstel der Bildhöhe). Die Zeichnungen liegen als Markup in welt/,
+// die Zahlen der Kamera in lib/geschichte/ablauf.json. Muster-ids tragen die Fassung, damit zwei Fassungen auf
+// einer Seite einander nicht ihre Muster wegnehmen.
+import defs from "./welt/defs.html?raw";
+import fern from "./welt/fern.html?raw";
+import mittel from "./welt/mittel.html?raw";
+import boden from "./welt/boden.html?raw";
+import Ort from "./Ort.astro";
+import Figur from "./Figur.astro";
+import Telefon from "./Telefon.astro";
+import Tagesplan from "./Tagesplan.astro";
+import HermesFenster from "./HermesFenster.astro";
+import Gastmahl from "./Gastmahl.astro";
+import figuren from "../../lib/geschichte/figuren.json";
+import zimmer from "./welt/zimmer.html?raw";
+import zimmerVorn from "./welt/zimmer-vorn.html?raw";
+import taverne from "./welt/taverne.html?raw";
+import taverneVorn from "./welt/taverne-vorn.html?raw";
+import senat from "./welt/senat.html?raw";
+import senatVorn from "./welt/senat-vorn.html?raw";
+import garten from "./welt/garten.html?raw";
+import gartenVorn from "./welt/garten-vorn.html?raw";
+import sterne from "./welt/sterne.html?raw";
+
+const { fassung, lage } = Astro.props;
+const { telefone } = lage;
+const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)\b/g, `${fassung}-$1`);
+---
+
+<div class="fa-welt">
+  <Fragment set:html={eigen(defs)} />
+  <div class="f-himmel"><i data-teil="himmel-tag"></i><i data-teil="himmel-abend"></i><i data-teil="himmel-nacht"></i></div>
+  <div class="f-r">
+    <svg class="f-svg f-sterne" data-teil="sterne" viewBox="0 0 160 100"><Fragment set:html={sterne} /></svg>
+    <i class="f-so" data-teil="sonne"></i><i class="f-mo" data-teil="mond"></i>
+    <div class="f-lay" data-teil="ferne"><svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={fern} /></svg></div>
+    <div class="f-lay" data-teil="nahe"><svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={mittel} /></svg></div>
+    <div class="f-lay" data-teil="welt">
+      <svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={eigen(boden)} /></svg>
+      <Ort teil="ort-zimmer" x={0} hinten={eigen(zimmer)} vorn={eigen(zimmerVorn)}>
+        {figuren.orte["ort-zimmer"].map((figur) => <Figur figur={figur} />)}
+        <span class="f-zzz">z<i>z</i><em>Z</em></span>
+        {telefone["ort-zimmer"].art === "karte" ? (
+          <div class="f-karte" data-teil="tagesplan" style={`left:${telefone["ort-zimmer"].x}em;top:${telefone["ort-zimmer"].y}em;width:${telefone["ort-zimmer"].breite}em`}><Tagesplan /></div>
+        ) : (
+          <Telefon teil="tagesplan" lage={telefone["ort-zimmer"]} nameSchluessel="tag.assistentKurz" unterSchluessel="tag.ueberHermes" live="tag.verbunden" bild="reel-fluegel.png" ton="#4d4335" uhr="07:00"><Tagesplan slot="plan" /></Telefon>
+        )}
+      </Ort>
+      <Ort teil="ort-taverne" x={270} hinten={eigen(taverne)} vorn={eigen(taverneVorn)}>
+        {figuren.orte["ort-taverne"].map((figur) => <Figur figur={figur} />)}
+        <Telefon teil="telefon-koch" lage={telefone["ort-taverne"]} name="Hermes" unterSchluessel="tag.fuerCaesar" live="tag.verbunden" bild="reel-fluegel.png" ton="#6b5326" uhr="10:30" />
+      </Ort>
+      <Ort teil="ort-senat" x={540} hinten={eigen(senat)} vorn={eigen(senatVorn)} vornHinter>
+        {figuren.orte["ort-senat"].map((figur) => <Figur figur={figur} />)}
+        <span class="f-zzz f-zk" style="left:9.6em;top:15.4em">z<i>z</i><em>z</em></span>
+        <Telefon teil="telefon-kleopatra" lage={telefone["ort-senat"]} nameSchluessel="tag.kleopatra" unter="Alexandria" live="tag.sprichtFuerDich" bild="bueste-cleopatra.png" rund ton="#1f5a5c" uhr="14:20" />
+      </Ort>
+      <Ort teil="ort-garten" x={810} hinten={eigen(garten)} vorn={eigen(gartenVorn)}>
+        {figuren.orte["ort-garten"].map((figur) => <Figur figur={figur} />)}
+      </Ort>
+    </div>
+    <div class="f-fest">
+      <HermesFenster lage={lage.fenster} />
+      <Gastmahl lage={lage.zettel} />
+    </div>
+  </div>
+</div>

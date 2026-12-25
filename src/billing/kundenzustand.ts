@@ -52,6 +52,7 @@ const STRIPE_ABO = z
     metadata: METADATEN,
     latest_invoice: RECHNUNG,
     customer: KUNDE,
+    schedule: TEXT_ODER_LEER,
   })
   .passthrough();
 
@@ -74,6 +75,7 @@ export interface Kundenzustand {
   paymentMethodType: string | null;
   rechnungKennung: string | null;
   rechnungsland: string | null;
+  zeitplanKennung: string | null;
   kennungen: string[];
 }
 
@@ -99,6 +101,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   paymentMethodType: null,
   rechnungKennung: null,
   rechnungsland: null,
+  zeitplanKennung: null,
   kennungen,
 });
 
@@ -136,6 +139,9 @@ const zeitpunkteDesEndes = (abo: StripeAbo) => ({
   gekuendigtAm: abo.canceled_at ?? null,
 });
 
+const rechnungslandVon = (abo: StripeAbo): string | null =>
+  typeof abo.customer === "object" && abo.customer ? normCountry(abo.customer.address.country) : null;
+
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
   const periodenende = periode.currentPeriodEnd ?? null;
@@ -154,7 +160,8 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
     rechnungKennung: abo.latest_invoice ?? null,
-    rechnungsland: typeof abo.customer === "object" && abo.customer ? normCountry(abo.customer.address.country) : null,
+    rechnungsland: rechnungslandVon(abo),
+    zeitplanKennung: abo.schedule ?? null,
     kennungen: [abo.id],
   };
 }

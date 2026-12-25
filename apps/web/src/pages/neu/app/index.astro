@@ -1,0 +1,44 @@
+---
+// Kundenbereich in der neuen Gestaltung (/neu/app). Bringt seinen Rahmen selbst mit: ohne Werbelinks,
+// ohne Cookie-Karte und ohne Analyse. Texte: lib/texte/kundenbereich.js.
+import "../../../styles/gestaltung/schriften.css";
+import "../../../styles/gestaltung/grundlage.css";
+import "../../../styles/kundenbereich/grund.css";
+import Kopfband from "../../../components/kundenbereich/Kopfband.astro";
+import Verbrauch from "../../../components/kundenbereich/Verbrauch.astro";
+import Anrufe from "../../../components/kundenbereich/Anrufe.astro";
+import Abo from "../../../components/kundenbereich/Abo.astro";
+import Fuss from "../../../components/kundenbereich/Fuss.astro";
+import { t } from "../../../lib/i18n.js";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#55222e" />
+    <meta name="robots" content="noindex" />
+    <title data-i18n="konto.seitentitel">{t("konto.seitentitel", "en")}</title>
+    <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
+  </head>
+  <body class="kb">
+    <Kopfband>
+      <Verbrauch />
+    </Kopfband>
+    <div class="borte" aria-hidden="true"></div>
+    <main class="kb-blatt">
+      <div class="kb-spalte">
+        <Anrufe />
+        <Abo />
+        <Fuss />
+      </div>
+    </main>
+    <figure class="kb-bueste">
+      <img src="/mail/bueste-caesar.png" alt={t("konto.bueste", "en")} data-i18n-attr="alt:konto.bueste" width="470" height="600" />
+      <figcaption class="kb-etikett"><b>GAIUS JULIUS CAESAR</b><span data-i18n="konto.etikett">{t("konto.etikett", "en")}</span></figcaption>
+    </figure>
+  </body>
+</html>

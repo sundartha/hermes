@@ -69,7 +69,6 @@ async function mitHaengenderWahl(t, lauf) {
     const antwort = abrufMitFrist(
       `${srv.localUrl}/api/calls`,
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to: ziel, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren") }) },
-      { wartezeitMs: ZEITGRENZE_MS },
     );
     const warteAuf = (bedingung) => srv.warteBis(t, bedingung, [anbieter.ereignisse]);
     await warteAuf(() => anbieter.calleeGewaehlt());
@@ -91,7 +90,7 @@ const anrufIn = (stand, callId) => stand.calls.find((call) => call.id === callId
 const aktuellerAnruf = async (srv, callId) => anrufIn(await srv.leseSpeicher(), callId);
 
 async function abbruchVorAntwortDerWahl({ srv, anbieter, callId, warteAuf }) {
-  const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" }, { wartezeitMs: ZEITGRENZE_MS });
+  const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);
   await abbruch.text();
   const stand = await warteAuf(async () => {

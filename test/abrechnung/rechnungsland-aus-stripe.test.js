@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
 import { aboGemeldet, kaufGemeldet, stripeKunde } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { legeMandantAn } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -25,8 +26,9 @@ function kaufBeiStripe(hermes, kundeBeiStripe) {
   return hermes.anbieter.stripe.kaufAnlegen({ kunde: KUNDE, preis: PREIS.starter, email: "kunde@rechnungsland.test", metadata: {}, kundeBeiStripe });
 }
 
-async function neuesAboGemeldet(hermes, kundeBeiStripe) {
+async function neuesAboGemeldet(hermes, kundeBeiStripe, { vorher = async () => {} } = {}) {
   await kundeAusDeutschland(hermes);
+  await vorher();
   const kauf = kaufBeiStripe(hermes, kundeBeiStripe);
   assert.equal((await hermes.stripeMeldet(aboGemeldet(kauf))).status, HTTP_OK);
   return kauf;
@@ -72,13 +74,34 @@ for (const [fall, kundeBeiStripe] of OHNE_BRAUCHBARES_LAND) {
   });
 }
 
+const NUMMER_DES_KUNDEN = [
+  ["aktiv", "active", BERLIN],
+  ["angefordert, aber noch nicht fertig", "provisioning", BERLIN],
+  ["freigegeben", "released", { country: "CA", timezone: "America/Toronto" }],
+  ["fehlgeschlagen", "failed", { country: "CA", timezone: "America/Toronto" }],
+];
+
+for (const [fall, status, landDanach] of NUMMER_DES_KUNDEN) {
+  test(`Kunde aus DE hat schon eine Nummer (${fall}) und schließt ein neues Abo mit Rechnungsland CA ab: sein Land ist danach ${landDanach.country} / ${landDanach.timezone}`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const nummer = { id: `num_rechnungsland_${status}`, tenantId: MANDANT, e164: "+4930123456", status, country: "DE" };
+      await neuesAboGemeldet(hermes, stripeKunde(KUNDE, { country: "CA" }), { vorher: () => nummerEinfuegen(hermes.db, nummer) });
+
+      assert.deepEqual(await landVon(hermes), landDanach, "das Rechnungsland zählt nur, solange der Kunde keine Nummer hat, die er noch hält oder die gerade gekauft wird");
+      for (const bestellung of hermes.landBeimBestellen) {
+        assert.deepEqual({ country: bestellung.country, timezone: bestellung.timezone }, landDanach, "beim Bestellen steht dasselbe Land am Kunden");
+      }
+    });
+  });
+}
+
 test("Bestandskunde ändert später bei Stripe seine Rechnungsadresse auf US: weder die nächste Stripe-Meldung noch der stündliche Abgleich ändern sein Land", ZEITGRENZE, async (t) => {
   await mitHermes(t, async (hermes) => {
     const kauf = await neuesAboGemeldet(hermes, stripeKunde(KUNDE, null));
     assert.deepEqual(await landVon(hermes), BERLIN, "Ausgangslage: Abo bekannt, Land DE");
 
     const { stripe } = hermes.anbieter;
-    stripe.kunden.set(KUNDE, stripeKunde(KUNDE, { country: "US" }));
+    Object.assign(stripe.kunden.find(({ id }) => id === KUNDE), { address: { country: "US" } });
     assert.equal((await hermes.stripeMeldet(aboGemeldet(kauf))).status, HTTP_OK);
     assert.deepEqual(await landVon(hermes), BERLIN, "eine weitere Meldung zum selben Abo ändert das Land nicht");
 

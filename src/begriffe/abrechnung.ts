@@ -107,3 +107,7 @@ export function providerMicroCentsToBucketCents(providerMicroCents: number, rate
   if (!Number.isSafeInteger(product)) return null;
   return Math.ceil(product / (MICRO_CENTS_PER_CENT * PROVIDER_RATE_SCALE));
 }
+
+export const KAUF_OHNE_KONTO_MERKMAL = "kauf_ohne_konto";
+
+export const EMAIL_HINDERNIS = Object.freeze({ BESTAETIGT: "email_confirmed", VERGEBEN: "account_exists" } as const);

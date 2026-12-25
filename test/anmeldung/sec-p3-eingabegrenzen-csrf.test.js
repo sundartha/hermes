@@ -79,9 +79,10 @@ async function setup({ csrfEnforce = true } = {}) {
       webAuthMw: webAuth({ secret: SECRET, sessions, accounts }),
       webAuthPendingMw: webAuthAllowPending({ secret: SECRET, sessions, accounts }),
       audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled: true, csrfEnforce, minutenJeTarif: KONTINGENT_JE_TARIF }),
+      config: withConfigNamespaces({ sessionSecret: SECRET, paymentEnabled: true, csrfEnforce, minutenJeTarif: KONTINGENT_JE_TARIF }),
       billing: spy.billing,
       accounts,
+      sessions,
       provision: async () => {},
     }),
   );
@@ -110,6 +111,7 @@ const postSettings = (ctx, body, opts = {}) =>
 const SCHREIBROUTEN = [
   { path: "/api/self-service/settings", body: { agentName: "Neu" } },
   { path: "/api/self-service/private-number", body: { privateNumber: GUELTIGE_NUMMER } },
+  { path: "/api/self-service/konto-email", body: { email: "neu@kunde.de" } },
   { path: "/api/self-service/billing/setup-checkout", body: { plan: "starter" } },
   { path: "/api/self-service/billing/checkout-session", body: { plan: "starter" } },
   { path: "/api/self-service/billing/checkout-bereit", body: { zustimmung: { fassung: "0000000000000000" } } },

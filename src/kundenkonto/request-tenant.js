@@ -39,7 +39,7 @@ export function makeTenantResolver({ store }) {
     const anmeldung = anmeldungVon(req);
     if (!anmeldung) return next();
     try {
-      aufgeloest.set(req, (await store.mandantZuAnmeldung(anmeldung)) || null);
+      aufgeloest.set(req, (await store.mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) })) || null);
     } catch (fehler) {
       console.error("[mandant] Anmeldung nicht aufgeloest:", fehlerText(fehler));
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "tenant_lookup_failed" });

@@ -31,7 +31,7 @@ const BASIS = webLoginBasisKonfiguration("https://api.workos.test");
 const NUMMER_IN_ARBEIT = async () => ({ ok: true, wert: { reason: "queued" } });
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration() {
+function konfiguration(preise) {
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
@@ -41,8 +41,8 @@ function konfiguration() {
       ...config.billing,
       paymentEnabled: true,
       stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-      stripeStarterPriceId: PREIS_KENNUNG.starter,
-      stripeBusinessPriceId: PREIS_KENNUNG.business,
+      stripeStarterPriceId: preise.starter,
+      stripeBusinessPriceId: preise.business,
       stripeNumberSetupPriceId: "price_einrichtung_verwalten",
       minutenJeTarif: MINUTEN,
     },
@@ -65,7 +65,7 @@ async function anlegen(store, { kunde, kundeBeiStripe, kopie }) {
   await store.setTenantSubscription(kunde.tenant, kopie);
 }
 
-async function starten({ kunden, provision, protokoll }) {
+async function starten({ kunden, provision, protokoll, preise }) {
   const { store, runner } = await makePgTestStore();
   for (const angaben of kunden) await anlegen(store, angaben);
   const app = express();
@@ -74,7 +74,7 @@ async function starten({ kunden, provision, protokoll }) {
   const { zeitplaeneAnmelden } = await wireWebLogin({
     sendeAlarm: () => {},
     app,
-    config: konfiguration(),
+    config: konfiguration(preise),
     store,
     audit: (aktion, _req, angaben) => protokoll.push(`${aktion} ${angaben ?? ""}`),
     provision,
@@ -107,13 +107,13 @@ function mitMailversand(stripeAntwort, mails) {
 }
 
 export async function mitAngemeldetemKunden(
-  { stripe, kundeBeiStripe = true, kontoStatus = "active", kopie, zweiteKopie, provision = NUMMER_IN_ARBEIT },
+  { stripe, kundeBeiStripe = true, kontoStatus = "active", kopie, zweiteKopie, provision = NUMMER_IN_ARBEIT, preise = PREIS_KENNUNG },
   lauf,
 ) {
   const [mails, protokoll] = [[], []];
   const kunden = [{ kunde: KUNDE, kundeBeiStripe, kontoStatus, kopie }];
   if (zweiteKopie) kunden.push({ kunde: ZWEITER_KUNDE, kundeBeiStripe: true, kontoStatus: "active", kopie: zweiteKopie });
-  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, provision, protokoll });
+  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, provision, protokoll, preise });
   const frage = async (methode, pfad, optionen) => {
     const { status, body } = await request(methode, `${basis}${pfad}`, optionen);
     return { status, body: body.startsWith("{") ? JSON.parse(body) : body };
@@ -124,9 +124,9 @@ export async function mitAngemeldetemKunden(
     await kundenmailLauf();
     return antwort;
   };
-  const sende = (pfad, { body = {}, angemeldet = true, als = KUNDE } = {}) => {
+  const sende = (pfad, { body = {}, angemeldet = true, als = KUNDE, versand = angemeldet } = {}) => {
     const antwort = frage("POST", pfad, { body, cookie: angemeldet ? cookies.get(als) : undefined });
-    return angemeldet ? mitVersandlauf(antwort) : antwort;
+    return versand ? mitVersandlauf(antwort) : antwort;
   };
   const melde = (ereignis) => mitVersandlauf(signiertSenden({ basis, pfad: WEBHOOK_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() }, ereignis));
   try {
@@ -144,4 +144,15 @@ export function betreiberLog(t) {
 
 export function pruefeEineZeile({ zeilenMit, zeilen }, teile, wozu) {
   assert.equal(zeilenMit(...teile).length, 1, `${wozu}: genau eine Zeile mit ${teile.join(", ")}, im Log steht: ${JSON.stringify(zeilen)}`);
+}
+
+export function pruefeEineRuecknahme({ mails }) {
+  assert.deepEqual(
+    mails.map(({ an, betreff }) => ({ an, betreff })),
+    [{ an: [KUNDE.mail], betreff: "Your cancellation has been withdrawn" }],
+    "der Kunde bekommt genau eine Mail, die die Rücknahme seiner Kündigung bestätigt",
+  );
+  for (const zeile of ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 1 Jan 2030"]) {
+    assert.ok(mails[0].text.includes(zeile), `die Rücknahme-Mail nennt „${zeile}“, Text: ${mails[0].text}`);
+  }
 }

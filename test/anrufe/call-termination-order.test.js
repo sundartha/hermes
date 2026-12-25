@@ -16,6 +16,7 @@ import { oeffneFassadeAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const AKTIV_STATUS = "aktiv_status";
@@ -265,6 +266,7 @@ function endpfadBank() {
       terminateAndBillCall: gatewayMitAuflegeprotokoll,
       billThunk,
       startInboundNachlauf: () => {},
+      auflegen: auflegenUeber(voiceControl),
     }),
   );
   app.use(
@@ -295,6 +297,7 @@ function endpfadBank() {
       ],
       callQuotaDenial: () => null,
       voiceControl,
+      auflegen: auflegenUeber(voiceControl),
       terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       hangUpAction,
       billThunk,

@@ -274,11 +274,8 @@ test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed oh
   );
 });
 
-test("Anrufpause: eine Datenbank ohne gesetzte Pause gilt als nicht pausiert und bleibt beim Speichern false", async () => {
+test("Anrufpause: eine Datenbank ohne gesetzte Pause gilt als nicht pausiert", async () => {
   assert.equal(await speicher.anrufpauseGelesen(), false);
-  assert.equal(speicher.load().anrufpause, undefined, "die Kopie fuehrt keine Anrufpause");
-  speicher.save();
-  await speicher.drainFlushes();
   assert.equal(await gespeicherterWert(), false);
 });
 
@@ -387,14 +384,7 @@ const WIEDERHOLUNG_ABLEHNUNGEN = [
   ["grund_den_niemand_kennt", HTTP_BAD_REQUEST],
 ];
 
-function tenantListe() {
-  const stand = speicher.load();
-  stand.tenants ??= [];
-  return stand.tenants;
-}
-
 function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn = false } = {}) {
-  tenantListe();
   const auditZeilen = [];
   const router = makeOnboardRoutes({
     store: speicher,
@@ -556,10 +546,8 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tena
   const nummernVorher = await nummernIn(db);
   const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
   assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID }, "Kennung statt Satz");
-  assert.deepEqual(
-    tenantListe().filter((tenant) => tenant.id === tenantId),
-    [],
-  );
+  const { rows: angelegt } = await db.query("SELECT id FROM tenant WHERE id = $1", [tenantId]);
+  assert.deepEqual(angelegt, [], "der abgelehnte Kunde steht nicht in der Datenbank");
   assert.deepEqual(await nummernIn(db), nummernVorher);
   assert.deepEqual(kaeufe, []);
 });

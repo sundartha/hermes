@@ -226,11 +226,6 @@
       "count": 1
     }
   },
-  "src/audit-store.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/boot-guard.ts": {
     "id-length": {
       "count": 1
@@ -277,7 +272,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 10
+      "count": 3
     },
     "max-params": {
       "count": 2
@@ -286,7 +281,7 @@
       "count": 1
     },
     "no-param-reassign": {
-      "count": 4
+      "count": 2
     },
     "no-restricted-syntax": {
       "count": 6
@@ -414,9 +409,6 @@
   "test/anrufe/al-p11-result-card.test.js": {
     "max-params": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "test/anrufe/cq-p8-briefing-breaker.test.js": {
@@ -567,7 +559,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 21
+      "count": 19
     }
   },
   "test/rueckfrage/gq-p13-consult-answer-without-facts.test.js": {
@@ -587,11 +579,6 @@
   },
   "test/start/gap-38-plan-free-predeploy.test.js": {
     "no-sparse-arrays": {
-      "count": 1
-    }
-  },
-  "test/website-onboarding/onboarding-identity.test.js": {
-    "no-restricted-syntax": {
       "count": 1
     }
   }

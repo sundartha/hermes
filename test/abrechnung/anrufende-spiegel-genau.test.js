@@ -22,7 +22,6 @@ async function speicherMitMandant() {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
-  await store.drainFlushes();
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   return { store, db };
 }
@@ -44,7 +43,6 @@ function neuerAnruf(store, { id, angenommen } = {}) {
 async function laufenderAnruf(store, optionen) {
   const call = neuerAnruf(store, optionen);
   await store.persistCall(call.id);
-  await store.drainFlushes();
   return call.id;
 }
 
@@ -119,7 +117,7 @@ describe("Ein Schreiben ohne Buchung meldet keinen Fehler", () => {
       const fehlerzeilen = t.mock.method(console, "error");
 
       await schreibe(store, callId);
-      await store.drainFlushes();
+      await store.schreibvorgaengeAbwarten();
 
       assert.equal(
         fehlerzeilen.mock.calls.length,

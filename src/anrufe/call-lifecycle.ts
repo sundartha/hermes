@@ -7,6 +7,7 @@ import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { START_UNKLAR_REASON } from "../begriffe/failure-reason.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
@@ -17,8 +18,11 @@ import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
+import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
 export const CAP_FAILURE_REASON = "max-duration-cap";
+
+const NICHT_ERREICHT_REASON = "no-answer";
 
 const ZOMBIE_ALTER_MINUTEN = 10;
 
@@ -49,6 +53,7 @@ interface Call {
   tenantId: string;
   twilioSid: string;
   maxDurationS?: number;
+  direction?: string;
   callControlId?: string | null;
   elCallControlId?: string | null;
 }
@@ -90,14 +95,14 @@ interface CallLifecycleDeps {
     billing: { minutenJeTarif: MinutenJeTarif };
   };
   finishCall: unknown;
-  voiceControl: unknown;
+  auflegen: LeitungAuflegen;
   terminateAndBillCall: (request: {
     persistEnd: EndeSchritt;
     hangUp: HangUp;
     bill: AbrechnungsSchritt;
     callId: string;
   }) => Promise<void>;
-  hangUpAction: (voiceControl: unknown, call: Call, providerCallSid: string) => HangUp;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid?: string) => HangUp;
   billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
@@ -110,6 +115,7 @@ interface CallLifecycle {
   armMaxDurationTimer: (call: Call, providerCallSid: string) => void;
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
+  beendeNichtAbgehoben: (call: Call) => Promise<void>;
   terminateOverBudgetExpired: (call: Call) => Promise<void>;
   minutenErschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   abgelaufeneAktive: () => Call[];
@@ -140,10 +146,10 @@ async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDep
 
 async function loescheOhneAuflegeweg(
   call: Call,
-  { store, hangUpAction, voiceControl, endActiveCall }: Pick<CallLifecycleDeps, "store" | "hangUpAction" | "voiceControl" | "endActiveCall">,
+  { store, hangUpAction, auflegen, endActiveCall }: Pick<CallLifecycleDeps, "store" | "hangUpAction" | "auflegen" | "endActiveCall">,
   grund: string,
 ): Promise<void> {
-  const weg = hangUpAction(voiceControl, call, call.twilioSid) ?? elevenLabsHangUpAction(endActiveCall, call);
+  const weg = hangUpAction(auflegen, call, call.twilioSid) ?? elevenLabsHangUpAction(endActiveCall, call);
   if (weg) return;
   const geschrieben = vermerkeFehlergrund({ store, callId: call.id, reason: grund });
   await loescheElKonversation(call, endActiveCall);
@@ -204,7 +210,7 @@ async function beendeUeberBudgetOhneWeg(
 }
 
 export function makeCallLifecycle({
-  store, config, finishCall, voiceControl, terminateAndBillCall, hangUpAction, billThunk,
+  store, config, finishCall, auflegen, terminateAndBillCall, hangUpAction, billThunk,
   endActiveCall, awaitAndPersistInboundElResult, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
 }: CallLifecycleDeps): CallLifecycle {
   async function terminateActiveCall({ callId, providerCallSid, status, failureReason }: TerminateRequest): Promise<void> {
@@ -231,7 +237,7 @@ export function makeCallLifecycle({
           auflegen: hangUpForCall({
             call,
             hangUp: auflegenNachEnde(call, (mitBeinen) =>
-              hangUpAction(voiceControl, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
+              hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
             ),
             awaitAndPersistInboundElResult,
           }),
@@ -252,13 +258,32 @@ export function makeCallLifecycle({
   });
 
   const ohneWeg = (call: Call, grund: string) =>
-    loescheOhneAuflegeweg(call, { store, hangUpAction, voiceControl, endActiveCall }, grund);
+    loescheOhneAuflegeweg(call, { store, hangUpAction, auflegen, endActiveCall }, grund);
 
   async function terminateExpiredCall(call: Call): Promise<void> {
     if (call.bridgedAt) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
     await ohneWeg(call, CAP_FAILURE_REASON);
     const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, ELEVENLABS_HOECHSTDAUER_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
+  }
+
+  async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
+    const call = await readCall(store, angebunden.id);
+    if (call?.status !== ANRUF_AKTIV || call.direction !== "outbound" || call.answeredAt) return;
+    await beendeAnruf(
+      { id: call.id },
+      {
+        ende: {
+          endstatus: "failed",
+          fehlergrund: call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON,
+          zeitpunkt: jetztDatum().toISOString(),
+          nurEinmal: true,
+          grundVorAnspruch: true,
+        },
+        auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, undefined)),
+      },
+      { store, finishCall, terminateAndBillCall, billThunk },
+    );
   }
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
@@ -287,7 +312,7 @@ export function makeCallLifecycle({
 
   return {
     abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, reattachActiveCall,
-    terminateExpiredCall, terminateOverBudgetExpired,
+    terminateExpiredCall, beendeNichtAbgehoben, terminateOverBudgetExpired,
     minutenErschoepft: minuten.minutenErschoepft,
   };
 }

@@ -13,7 +13,7 @@ import {
   STRIPE_ABO_MESSUNG_SCHLUESSEL,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
-import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 
@@ -35,10 +35,7 @@ globalThis.fetch = async (url, init = {}) => {
   const ziel = new URL(String(url));
   if (ziel.origin === STRIPE_BASIS) return attrappe.stripe(ziel.pathname, init.method ?? "GET");
   if (ziel.origin === BREVO_ORIGIN) return Response.json({}, { status: HTTP_CREATED });
-  return echtesFetch(url, {
-    ...init,
-    signal: AbortSignal.any([fristSignal(), ...(init.signal ? [init.signal] : [])]),
-  });
+  return echtesFetch(url, init);
 };
 
 const mitStripe = makeStripeStub(config, STRIPE_ABO_MESSUNG_SCHLUESSEL);

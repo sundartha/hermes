@@ -15,6 +15,9 @@ const NACH_KENNUNG_DES_KAUFS = /^\/user_management\/users\/external_id\/([^/]+)$
 const EINZELNER_NUTZER = /^\/user_management\/users\/([^/]+)$/;
 const STRIPE_SITZUNGEN = "/v1/checkout/sessions";
 const EINZELNE_SITZUNG = /^\/v1\/checkout\/sessions\/([^/]+)$/;
+const KASSE_SCHLIESSEN_WEG = /^\/v1\/checkout\/sessions\/([^/]+)\/expire$/;
+const STRIPE_KUNDEN = "/v1/customers";
+const EINZELNER_KUNDE = /^\/v1\/customers\/([^/]+)$/;
 const STRIPE_ABOS = "/v1/subscriptions";
 const STRIPE_EREIGNISSE = "/v1/events";
 
@@ -22,8 +25,15 @@ export const ALARM_PFAD = "/alarm-eingang";
 
 export const ALARM_SENDEN = "Alarm senden";
 export const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
+export const KASSE_ANLEGEN = "Checkout-Sitzung anlegen";
+export const KASSE_SCHLIESSEN = "Checkout-Sitzung ungültig machen";
+export const ABOS_LESEN = "Abos";
 export const ANLEGEN = "WorkOS-Nutzer anlegen";
+export const ANMELDEN = "bei WorkOS anmelden";
+export const NUTZER_AENDERN = "WorkOS-Nutzer ändern";
+export const KUNDEN_AENDERN = "Stripe-Kunden ändern";
 export const SUCHE_NACH_EMAIL = "WorkOS-Nutzer nach E-Mail suchen";
+export const SUCHE_NACH_KENNUNG = "WorkOS-Nutzer nach Kauf suchen";
 
 export const ZUSTIMMUNG = Object.freeze({
   zustimmung_wortlaut: "Ich verlange ausdrücklich, dass die Leistung sofort beginnt.",
@@ -35,6 +45,7 @@ const wieWorkos = (email) => email.trim().toLowerCase();
 const antwort = (status, koerper) => ({ status, koerper });
 const liste = (data) => antwort(HTTP_OK, { object: "list", data, has_more: false, list_metadata: { before: null, after: null } });
 const nichtDa = () => antwort(HTTP_NICHT_DA, { code: "entity_not_found", error: { code: "resource_missing", message: "nicht da" } });
+export const workosLehntAb = (code) => antwort(HTTP_UNGUELTIG, { code, message: code });
 const einesOder404 = (eintrag) => (eintrag ? antwort(HTTP_OK, eintrag) : nichtDa());
 
 function workosBestand() {
@@ -54,7 +65,10 @@ function workosBestand() {
     return neu;
   }
 
-  function anlegenAufAnfrage(felder) {
+  function anlegenAufAnfrage(felder, kopf) {
+    if (!/^application\/json\b/i.test(kopf.get("content-type") ?? "")) {
+      return antwort(HTTP_UNGUELTIG, { code: "invalid_request_parameters", message: "Request body must be JSON." });
+    }
     const email = wieWorkos(felder.email);
     if (nutzer.some((einer) => einer.email === email)) {
       return antwort(HTTP_UNGUELTIG, { code: "user_creation_error", message: "Could not create user.", errors: [{ code: "email_not_available" }] });
@@ -67,10 +81,22 @@ function workosBestand() {
     return antwort(HTTP_ANGELEGT, neu);
   }
 
+  function aendern(einer, { email, email_verified: bestaetigt = einer.email_verified }) {
+    const neu = wieWorkos(email ?? einer.email);
+    if (neu !== einer.email && einer.email_verified) return workosLehntAb("email_already_verified");
+    if (nutzer.some((anderer) => anderer !== einer && anderer.email === neu)) return workosLehntAb("email_not_available");
+    Object.assign(einer, { email: neu, email_verified: bestaetigt });
+    return antwort(HTTP_OK, einer);
+  }
+
   return {
     nutzer,
     anlegen,
     anlegenAufAnfrage,
+    aendernAufAnfrage: (id, felder) => {
+      const einer = nutzer.find((kandidat) => kandidat.id === id);
+      return einer ? aendern(einer, felder) : nichtDa();
+    },
     vergessen: (id) => nutzer.splice(nutzer.findIndex((einer) => einer.id === id), 1),
     mitEmail: (email) => nutzer.filter((einer) => email === null || einer.email === wieWorkos(email)),
     mitKennung: (kennung) => nutzer.find((einer) => einer.external_id === kennung),
@@ -101,11 +127,77 @@ export function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "d
 
 export const stripeKunde = (kunde, address = null) => ({ id: kunde, object: "customer", address });
 
+function felderUnter(felder, vorsatz) {
+  const passende = [...felder].filter(([feld]) => feld.startsWith(`${vorsatz}[`) && feld.endsWith("]"));
+  return Object.fromEntries(passende.map(([feld, wert]) => [feld.slice(vorsatz.length + 1, -1), wert]));
+}
+
+const stripeLehntAb = (code) => antwort(HTTP_UNGUELTIG, { error: { type: "invalid_request_error", code, message: code } });
+
+function kassen({ sitzungen, abos, kunden }) {
+  const offen = new Map();
+  const kundeAnlegen = (email = null) => {
+    const kunde = { id: `cus_vom_double_${kunden.length + 1}`, object: "customer", email };
+    kunden.push(kunde);
+    return kunde;
+  };
+
+  function anlegen(rumpf) {
+    const felder = new URLSearchParams(rumpf);
+    const kunde = felder.get("customer");
+    if (kunde === null && [...felder.keys()].some((feld) => feld.startsWith("customer_update["))) return stripeLehntAb("customer_update_without_customer");
+    const id = `cs_kasse_${sitzungen.length + 1}`;
+    const kasse = {
+      id,
+      object: "checkout.session",
+      mode: felder.get("mode"),
+      ui_mode: felder.get("ui_mode"),
+      customer: kunde,
+      customer_details: null,
+      customer_email: null,
+      status: "open",
+      payment_status: "unpaid",
+      subscription: null,
+      locale: felder.get("locale"),
+      return_url: felder.get("return_url"),
+      client_secret: `${id}_secret_vom_double`,
+      metadata: felderUnter(felder, "metadata"),
+    };
+    sitzungen.push(kasse);
+    offen.set(id, { preis: felder.get("line_items[0][price]"), aboMetadata: felderUnter(felder, "subscription_data[metadata]") });
+    return antwort(HTTP_OK, kasse);
+  }
+
+  function bezahlen(kasse, { email, name = "Max Muster", aboStatus = "active" }) {
+    const { preis, aboMetadata } = offen.get(kasse.id);
+    const kunde = kasse.customer ?? kundeAnlegen(email).id;
+    const abo = { ...aboBeiStripe({ id: `sub_${kasse.id}`, kunde, preis, status: aboStatus }), metadata: aboMetadata };
+    abos.push(abo);
+    Object.assign(kasse, {
+      customer: kunde,
+      customer_details: { email, name, phone: null, address: { country: "DE" } },
+      status: "complete",
+      payment_status: "paid",
+      subscription: abo.id,
+    });
+    return { kunde, abo, sitzung: kasse };
+  }
+
+  function schliessen(kasse) {
+    if (!kasse) return nichtDa();
+    if (kasse.status !== "open") return stripeLehntAb("checkout_session_not_open");
+    Object.assign(kasse, { status: "expired" });
+    return antwort(HTTP_OK, kasse);
+  }
+
+  return { anlegen, bezahlen, schliessen, kundeAnlegen: () => antwort(HTTP_OK, kundeAnlegen()) };
+}
+
 function stripeBestand() {
   const sitzungen = [];
+  const kunden = [];
   const abos = [];
   const ereignisse = [];
-  const kunden = new Map();
   const aboAbfragen = [];
 
   function kaufAnlegen({
@@ -113,22 +205,24 @@ function stripeBestand() {
     preis,
     email,
     name = "Max Muster",
+    individualName = null,
     sprache = "de",
     metadata = { ...MERKMAL, ...ZUSTIMMUNG },
     sitzung = "complete",
     aboStatus = "active",
+    id = `cs_${kunde}`,
     kundeBeiStripe = stripeKunde(kunde),
   }) {
     const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache });
     abos.push(abo);
-    if (kundeBeiStripe) kunden.set(kunde, kundeBeiStripe);
+    kunden.push({ id: kunde, object: "customer", ...kundeBeiStripe, email });
     const bezahlt = {
-      id: `cs_${kunde}`,
+      id,
       object: "checkout.session",
       mode: "subscription",
       ui_mode: "elements",
       customer: kunde,
-      customer_details: { email, name, phone: null, address: { country: "DE" } },
+      customer_details: { email, name, individual_name: individualName, phone: null, address: { country: "DE" } },
       customer_email: null,
       status: sitzung,
       payment_status: sitzung === "complete" ? "paid" : "unpaid",
@@ -140,7 +234,7 @@ function stripeBestand() {
     return { kunde, abo, sitzung: bezahlt };
   }
 
-  return { sitzungen, abos, ereignisse, kunden, aboAbfragen, kaufAnlegen };
+  return { sitzungen, abos, kunden, ereignisse, aboAbfragen, kaufAnlegen, kassen: kassen({ sitzungen, abos, kunden }) };
 }
 
 const desKunden = (eintraege, { searchParams }) => eintraege.filter(({ customer }) => customer === searchParams.get("customer"));
@@ -151,8 +245,8 @@ function sitzungenAuflisten(stripe, adresse) {
 }
 
 function kundeAufgeklappt(stripe, abo) {
-  const kunde = stripe.kunden.get(abo.customer);
-  return kunde ? { ...abo, customer: structuredClone(kunde) } : abo;
+  const kunde = stripe.kunden.find(({ id }) => id === abo.customer);
+  return kunde && "address" in kunde ? { ...abo, customer: structuredClone(kunde) } : abo;
 }
 
 function abosAuflisten(stripe, adresse) {
@@ -176,6 +270,18 @@ function metadatenSchreiben(sitzung, rumpf) {
   return antwort(HTTP_OK, sitzung);
 }
 
+function kundenAendern(kunde, rumpf) {
+  if (!kunde) return nichtDa();
+  const email = new URLSearchParams(rumpf).get("email");
+  if (email !== null) Object.assign(kunde, { email });
+  return antwort(HTTP_OK, kunde);
+}
+
+function inhaberBestaetigen(nutzer) {
+  Object.assign(nutzer, { email_verified: true });
+  return antwort(HTTP_OK, { user: { ...nutzer }, access_token: "h.e30.s" });
+}
+
 function alarmAnnehmen(alarme, { incident, text }) {
   alarme.push({ ...incident, text });
   return antwort(HTTP_OK, {});
@@ -183,20 +289,20 @@ function alarmAnnehmen(alarme, { incident, text }) {
 
 const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
   [ALARM_SENDEN, "POST", new RegExp(`^${ALARM_PFAD}$`), ({ json }) => alarmAnnehmen(alarme, json())],
-  [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json }) => workos.anlegenAufAnfrage(json())],
+  [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json, kopf }) => workos.anlegenAufAnfrage(json(), kopf)],
   [SUCHE_NACH_EMAIL, "GET", new RegExp(`^${WORKOS_NUTZER}$`), ({ adresse }) => liste(workos.mitEmail(adresse.searchParams.get("email")))],
-  ["WorkOS-Nutzer nach Kauf suchen", "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
+  [SUCHE_NACH_KENNUNG, "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
-  [
-    "bei WorkOS anmelden",
-    "POST",
-    new RegExp(`^${WORKOS_ANMELDUNG}$`),
-    () => antwort(HTTP_OK, { user: { ...anmeldung.nutzer, email_verified: true }, access_token: "h.e30.s" }),
-  ],
+  [NUTZER_AENDERN, "PUT", EINZELNER_NUTZER, ({ kennung, json }) => workos.aendernAufAnfrage(kennung, json())],
+  [ANMELDEN, "POST", new RegExp(`^${WORKOS_ANMELDUNG}$`), () => inhaberBestaetigen(anmeldung.nutzer)],
   ["Checkout-Sitzungen", "GET", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ adresse }) => sitzungenAuflisten(stripe, adresse)],
   ["Checkout-Sitzung", "GET", EINZELNE_SITZUNG, ({ kennung }) => einesOder404(stripe.sitzungen.find(({ id }) => id === kennung))],
   [SITZUNG_VERMERKEN, "POST", EINZELNE_SITZUNG, ({ kennung, rumpf }) => metadatenSchreiben(stripe.sitzungen.find(({ id }) => id === kennung), rumpf)],
-  ["Abos", "GET", new RegExp(`^${STRIPE_ABOS}$`), ({ adresse }) => abosAuflisten(stripe, adresse)],
+  [KASSE_ANLEGEN, "POST", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ rumpf }) => stripe.kassen.anlegen(rumpf)],
+  [KASSE_SCHLIESSEN, "POST", KASSE_SCHLIESSEN_WEG, ({ kennung }) => stripe.kassen.schliessen(stripe.sitzungen.find(({ id }) => id === kennung))],
+  ["Stripe-Kunden anlegen", "POST", new RegExp(`^${STRIPE_KUNDEN}$`), () => stripe.kassen.kundeAnlegen()],
+  [KUNDEN_AENDERN, "POST", EINZELNER_KUNDE, ({ kennung, rumpf }) => kundenAendern(stripe.kunden.find(({ id }) => id === kennung), rumpf)],
+  [ABOS_LESEN, "GET", new RegExp(`^${STRIPE_ABOS}$`), ({ adresse }) => abosAuflisten(stripe, adresse)],
   ["Ereignisse", "GET", new RegExp(`^${STRIPE_EREIGNISSE}$`), () => liste(stripe.ereignisse)],
 ];
 
@@ -211,19 +317,21 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
   const alarme = [];
   const wege = wegeZu({ workos, stripe, anmeldung, alarme });
   const angelegt = [];
+  const aufrufe = [];
   const halte = [];
   let stoerung = () => null;
 
   async function antworte({ adresse, methode, kopf, rumpf }) {
     if (verlangtSchluessel({ adresse, kopf, schluessel: workosSchluessel })) return antwort(HTTP_NICHT_ANGEMELDET, { message: "Unauthorized" });
+    aufrufe.push({ methode, pfad: adresse.pathname, felder: new URLSearchParams(rumpf) });
     const weg = wege.find(([, wegMethode, muster]) => wegMethode === methode && muster.test(adresse.pathname));
     if (!weg) return nichtDa();
     const [vorgang, , muster, bearbeiten] = weg;
     const kennung = decodeURIComponent(adresse.pathname.match(muster)[1] ?? "");
     const json = () => JSON.parse(rumpf);
     if (vorgang === ANLEGEN) angelegt.push(json());
-    const ausfuehren = () => bearbeiten({ adresse, kennung, json, rumpf });
-    const gestoert = stoerung({ vorgang, pfad: adresse.pathname, ausfuehren });
+    const ausfuehren = () => bearbeiten({ adresse, kennung, json, kopf, rumpf });
+    const gestoert = stoerung({ vorgang, pfad: adresse.pathname, json, ausfuehren });
     if (gestoert) return gestoert;
     const halt = halte.findIndex((einer) => einer.vorgang === vorgang);
     if (halt < 0) return ausfuehren();
@@ -245,6 +353,7 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
     workos,
     stripe,
     angelegt,
+    aufrufe,
     alarme,
     anhalten,
     meldetSichAn: (nutzer) => {

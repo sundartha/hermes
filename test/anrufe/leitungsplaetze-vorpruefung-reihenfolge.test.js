@@ -10,7 +10,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { legeMandantAn } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anrufeSql, mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
-import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe, vorspannKonfig } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -28,7 +28,6 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
 const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock(2665, 1)";
 const ANRUF_ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM call";
-const DB_WARTEGRENZE_MS = 10_000;
 const BELEGTE_ANRUFE_SQL = `SELECT count(DISTINCT call_id)::int AS anzahl FROM leitungsplatz WHERE tenant_id = 'T' AND richtung = 'ausgehend'`;
 const PLATZ_DEFEKT_SQL = `CREATE OR REPLACE FUNCTION platz_defekt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION 'Datenbank antwortet nicht'; END $$ LANGUAGE plpgsql;
@@ -56,7 +55,6 @@ const rufeAnWartend = (srv) =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ to: ziel(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     },
-    { wartezeitMs: DB_WARTEGRENZE_MS },
   );
 
 test("B3: bei OUTBOUND_FROZEN und voller Plattform antwortet POST /api/calls 403 frozen statt 503 ausgelastet", async (t) => {
@@ -136,7 +134,6 @@ function torZaehler(store) {
   const beobachtet = {
     ...store,
     numberRecordByE164: async (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }),
-    load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: "T", nummer: "+491700000000", registrierung: "phnum_vp" })] }),
   };
   return { zaehler, tor, beobachtet };
 }

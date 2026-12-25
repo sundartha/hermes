@@ -80,7 +80,6 @@ test(
 
     const ergebnis = await startServerExpectExit({
       env: pgStartUmgebung(db.adresse, DEPLOY_TOKEN),
-      timeoutMs: ZEITGRENZE_MS,
     });
 
     assert.equal(ergebnis.code, EXIT_BEI_FEHLER);
@@ -97,7 +96,6 @@ test(
 const startMitAbbruch = (db) =>
   startServerExpectExit({
     env: pgStartUmgebung(db.adresse, DEPLOY_TOKEN),
-    timeoutMs: ZEITGRENZE_MS,
   });
 
 test(

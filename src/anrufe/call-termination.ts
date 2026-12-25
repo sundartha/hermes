@@ -1,4 +1,5 @@
 import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
+import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 
 interface CallRef {
@@ -7,6 +8,7 @@ interface CallRef {
 }
 
 interface Call extends CallRef {
+  tenantId: string;
   provider?: string;
   callControlId: string;
   elCallControlId: string;
@@ -22,7 +24,7 @@ export type AbrechnungsSchritt = (beendet?: BeendetesErgebnis) => void | Promise
 
 export type HangUpFehler = (fehler: unknown) => void;
 
-interface VoiceControl {
+export interface VoiceControl {
   endCall: (providerCallSid: string) => Promise<unknown>;
   endCallViaCallControl: (callControlId: string) => Promise<unknown>;
 }
@@ -134,16 +136,16 @@ export function wirfAuflegefehler(ergebnis: Auflegeergebnis): void {
   if (gescheitert) throw gescheitert.reason;
 }
 
-export function hangUpAction(
-  voiceControl: (provider: string | undefined) => VoiceControl,
-  call: Call,
-  providerCallSid?: string | null,
-): HangUp {
-  if (!call.callControlId && !call.elCallControlId && !providerCallSid) return null;
-  return async () => {
-    const beine = [call.callControlId, call.elCallControlId];
-    wirfAuflegefehler(await legeAnrufAuf({ steuerung: voiceControl(call.provider), beine, sid: providerCallSid }));
-  };
+export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCallSid?: string | null): HangUp {
+  const beine = [call.callControlId, call.elCallControlId].flatMap((bein) => (bein ? [bein] : []));
+  const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
+  if (beine.length)
+    return async () => {
+      const ergebnis = await Promise.allSettled(beine.map((leitung) => auflegen.legeAuf({ call: bezug, leitung, weg: "callControl" })));
+      wirfAuflegefehler(ergebnis);
+    };
+  if (providerCallSid) return async () => auflegen.legeAuf({ call: bezug, leitung: providerCallSid, weg: "texml" });
+  return null;
 }
 
 type Beine = Pick<BeendeterAnruf, "callControlId" | "elCallControlId">;

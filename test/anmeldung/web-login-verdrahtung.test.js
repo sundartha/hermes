@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
-import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_x";
 
@@ -58,10 +58,7 @@ globalThis.fetch = async (url, opts = {}) => {
       headers: { "content-type": "application/json" },
     });
   }
-  return echtesFetch(url, {
-    ...opts,
-    signal: AbortSignal.any([fristSignal(), ...(opts.signal ? [opts.signal] : [])]),
-  });
+  return echtesFetch(url, opts);
 };
 
 async function makePgliteRunner() {

@@ -42,14 +42,12 @@ async function oeffneSpeicher(pool) {
     },
   });
   await speicher.init();
-  await speicher.drainFlushes();
   return speicher;
 }
 
 async function anrufAnlegen(speicher, ziel) {
   const { id } = speicher.createCall({ direction: "outbound", from: MANDANT.e164, to: ziel, tenantId: MANDANT.id });
   await speicher.persistCall(id);
-  await speicher.drainFlushes();
   return id;
 }
 

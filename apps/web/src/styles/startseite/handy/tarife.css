@@ -1,0 +1,273 @@
+/* Tarife: zwei Eintrittskarten nebeneinander. Antippen wählt, die gewählte Karte hebt sich ab;
+   darunter ein einziger Knopf (vorlage/handy/seite.css, Teil 4). */
+.pr {
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+.pr .blatt-in {
+  padding-left: calc(22 * var(--u));
+  padding-right: calc(22 * var(--u));
+}
+
+.pr h2 {
+  margin-top: calc(24 * var(--u));
+  font: 400 calc(40 * var(--u)) / 1 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.pr h2 em {
+  display: block;
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+.tk-paar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(14 * var(--u));
+  margin-top: calc(22 * var(--u));
+}
+
+.tk {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  filter: drop-shadow(calc(5 * var(--u)) calc(5 * var(--u)) 0 rgba(60, 35, 10, 0.2));
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tk input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Oben Name und Preis, an der Risslinie zwei Kerben, unten die Gesprächszeit. Auf kleinen Bildschirmen
+   rückt die Risslinie so weit hinunter, dass die Setup-Gebühr darüber bleibt. */
+.tk-blatt {
+  --riss: max(calc(166 * var(--u)), calc(118 * var(--u) + 2.625rem));
+  --kerbe: calc(8 * var(--u));
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--papier);
+  color: var(--tinte);
+  -webkit-mask:
+    radial-gradient(circle var(--kerbe) at 0 var(--riss), #0000 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--kerbe) at 100% var(--riss), #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--kerbe) at 0 var(--riss), #0000 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--kerbe) at 100% var(--riss), #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+.tk-oben {
+  height: var(--riss);
+  padding: calc(16 * var(--u)) calc(15 * var(--u)) 0;
+}
+
+.tk-name {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  font: 400 calc(31 * var(--u)) / 1 var(--serif);
+}
+
+.tk-name small {
+  padding: 0.3em 0.45em 0.34em;
+  border-radius: 0.125rem;
+  background: var(--ocker);
+  color: var(--tinte);
+  font: 600 calc(10.5 * var(--u)) / 1 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tk-preis {
+  display: block;
+  margin-top: calc(12 * var(--u));
+  font: 400 max(0.75rem, calc(13 * var(--u))) / 1.25 var(--sans);
+}
+
+.tk-preis b {
+  display: block;
+  font: 400 calc(45 * var(--u)) / 1 var(--serif);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tk-preis span {
+  opacity: 0.75;
+}
+
+.tk-setup {
+  display: block;
+  margin-top: calc(8 * var(--u));
+  font: 600 max(0.6875rem, calc(12.5 * var(--u))) / 1.22 var(--sans);
+}
+
+.tk-setup .nw {
+  white-space: nowrap;
+}
+
+.tk-unten {
+  position: relative;
+  flex: 1;
+  padding: calc(14 * var(--u)) calc(15 * var(--u)) calc(15 * var(--u));
+  font: 600 max(0.75rem, calc(13.5 * var(--u))) / 1.25 var(--sans);
+}
+
+.tk-unten::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--kerbe) + 4 * var(--u));
+  right: calc(var(--kerbe) + 4 * var(--u));
+  top: -1px;
+  border-top: 2px dashed currentColor;
+  opacity: 0.3;
+}
+
+.tk-balken {
+  display: flex;
+  gap: calc(4 * var(--u));
+  margin-bottom: calc(8 * var(--u));
+}
+
+.tk-balken i {
+  width: calc(18 * var(--u));
+  height: calc(11 * var(--u));
+  background: var(--ocker);
+}
+
+.tk-balken i.aus {
+  background: none;
+  box-shadow: 0 0 0 1px currentColor inset;
+  opacity: 0.4;
+}
+
+/* Gewählt: Die Karte ist aubergine, hebt sich leicht schräg ab und trägt ein Siegel mit Haken. */
+.tk input:checked + .tk-blatt {
+  background: var(--aubergine);
+  color: var(--wandweiss);
+}
+
+.tk input:checked + .tk-blatt .tk-setup {
+  color: #f0c878;
+}
+
+.tk:has(input:checked) {
+  transform: translateY(calc(-4 * var(--u))) rotate(-1.2deg);
+  filter: drop-shadow(calc(7 * var(--u)) calc(8 * var(--u)) 0 rgba(60, 35, 10, 0.3));
+}
+
+.tk-pro:has(input:checked) {
+  transform: translateY(calc(-4 * var(--u))) rotate(1.2deg);
+}
+
+.tk:has(input:focus-visible) {
+  outline: 2px solid var(--ocker);
+  outline-offset: calc(5 * var(--u));
+}
+
+.tk-siegel {
+  position: absolute;
+  right: calc(-7 * var(--u));
+  top: calc(-9 * var(--u));
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  border-radius: 50%;
+  background: var(--ocker)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.6l4.1 4.1L18.2 8' fill='none' stroke='%231e1b17' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 78% no-repeat;
+  transform: scale(0) rotate(-40deg);
+  transition: transform 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.tk input:checked ~ .tk-siegel {
+  transform: none;
+}
+
+/* Der Satz zur gewählten Karte, darunter was beide können */
+.pr-satz {
+  margin-top: calc(18 * var(--u));
+  min-height: 2.28em;
+  font: italic 400 calc(22 * var(--u)) / 1.14 var(--serif);
+  color: var(--aubergine);
+  text-wrap: balance;
+}
+
+.pr-beide {
+  margin-top: calc(16 * var(--u));
+}
+
+.pr-beide h3 {
+  font: 600 max(0.6875rem, calc(12.5 * var(--u))) / 1 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--leise);
+}
+
+.pr-beide ul {
+  list-style: none;
+  display: grid;
+  gap: calc(7 * var(--u));
+  margin-top: calc(11 * var(--u));
+  font-size: max(0.8125rem, calc(15 * var(--u)));
+  line-height: 1.3;
+}
+
+.pr-beide li {
+  display: flex;
+  gap: calc(10 * var(--u));
+  align-items: baseline;
+}
+
+.pr-beide li::before {
+  content: "";
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: var(--ocker);
+  transform: translateY(-1px);
+}
+
+.pr-fuss {
+  margin-top: auto;
+  padding-top: calc(16 * var(--u));
+}
+
+.pr .pr-knopf {
+  display: flex;
+  width: 100%;
+  min-height: calc(58 * var(--u));
+  font-size: max(0.9375rem, calc(17 * var(--u)));
+}
+
+.pr .pr-sub {
+  margin-top: calc(13 * var(--u));
+  font-size: max(0.75rem, calc(13.5 * var(--u)));
+  line-height: 1.3;
+  color: var(--leise);
+  text-align: center;
+}
+
+/* Satz und Knopf gehören zur gewählten Karte; das Paar der anderen ist ganz weg, auch für Tastatur und Vorlesen. */
+.pr:has(input[value="starter"]:checked) [data-tarif="business"],
+.pr:has(input[value="business"]:checked) [data-tarif="starter"] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk,
+  .tk-blatt,
+  .tk-siegel {
+    transition: none;
+  }
+}

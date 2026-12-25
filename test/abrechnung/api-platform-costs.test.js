@@ -34,7 +34,6 @@ async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG) {
     makeBillingRoutes({
       config,
       store: {
-        load: () => state,
         alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
       },
       audit: () => {},

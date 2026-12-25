@@ -13,6 +13,9 @@ import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./store/anrufk
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
+import { macheLeitungAuflegenSql } from "./store/leitung-auflegen-sql.ts";
+export { makeAuditStore } from "./store/audit-store.js";
+export { makeDurableAudit } from "./store/durable-audit.js";
 
 async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
@@ -86,6 +89,7 @@ async function createPgBackend() {
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand(schreiber),
+    ...macheLeitungAuflegenSql(schreiber),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
     starteZustellungsLoeschtakt,
@@ -148,7 +152,6 @@ export const vorspannZustand = {
   entnimm: (anfrage) => aktiverVorspannZustand().entnimm(anfrage),
   speichere: (anfrage) => aktiverVorspannZustand().speichere(anfrage),
   legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
-  nimmAufgelegtWeg: (anfrage) => aktiverVorspannZustand().nimmAufgelegtWeg(anfrage),
 };
 
 const aktiveKonsultPlaetze = () => geoeffnetesBackend().konsultPlaetze;
@@ -224,6 +227,10 @@ export const {
   setzeAbfrageFrist,
   fortschreibeFehlerserie,
   setzeUebergabeFrist,
+  vermerkeAuflegen,
+  faelligeAuflegungen,
+  verschiebeAuflegen,
+  auflegenErledigt,
   setzeVorspannFrist,
   leereVorspannFrist,
   mitStartSperre,
@@ -245,9 +252,6 @@ export const {
   plattformBindungenAbgleichen,
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
-  load,
-  save,
-  drainFlushes,
   schreibvorgaengeAbwarten,
   newId,
   createCall,
@@ -338,7 +342,6 @@ export const {
   kontoLoeschKandidaten,
   kontoLoeschStand,
   kontoLoeschen,
-  exportTenantData,
   exportTenantDataGelesen,
   zaehleAnrufeSeit,
   updateSettings,
@@ -448,6 +451,7 @@ export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESA
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
 export { makeKundenmailAblage } from "./store/kundenmail-sql.ts";
+export { kaufBestaetigen } from "./store/mandant-sql.js";
 export { speicherBereiche } from "./store/bereiche.js";
 export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";

@@ -34,7 +34,7 @@ test("Instanz-Kennung: besitzLage().eigene hat die Form <telemetryInstanceId>:<U
 
 test("Instanz-Kennung: ein neu angelegter Anruf trägt in der Spalte instanz die Kennung aus besitzLage", async () => {
   const anruf = speicher.createCall({ direction: "outbound", from: "+4930555008028", to: "+4915112348028", tenantId: MANDANT, provider: "telnyx" });
-  await speicher.drainFlushes();
+  await speicher.persistCall(anruf.id);
   const { eigene } = await speicher.besitzLage();
   assert.equal(await besitzerDesAnrufs(anruf.id), eigene, "erwartet: der neue Anruf gehört der eigenen Instanz");
 });

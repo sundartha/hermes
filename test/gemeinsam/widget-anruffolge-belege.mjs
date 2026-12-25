@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { warteAufErgebnis } from "./instanz-ausgabe.js";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
 import { bedieneAnruffolge, CALL_ID, mitAnruffolge, szenarioVon } from "./widget-anruffolge-attrappe.mjs";
 
@@ -7,7 +8,6 @@ const VIEWPORT = Object.freeze({ width: 420, height: 640, deviceScaleFactor: 1, 
 const RING_DICHTE = 3;
 const LANG_S = 3600;
 const RUHE_MS = 700;
-const SUCHE_MAX_MS = 30000;
 const TEMPO_ERGEBNIS = 0.05;
 
 const RING_RECHTECK = `(() => {
@@ -17,20 +17,18 @@ const RING_RECHTECK = `(() => {
 
 const wartePunkt = (status) => `new Promise((fertig) => {
   const pruefe = () => {
+    if (typeof protokoll === "undefined") return setTimeout(pruefe, 50);
     const treffer = protokoll.filter((eintrag) => eintrag.von === "host" && eintrag.inhalt && eintrag.inhalt.status === ${JSON.stringify(status)});
     const letzter = treffer[treffer.length - 1];
     if (letzter && jetzt() - letzter.t_ms > ${RUHE_MS}) fertig(true);
-    else if (jetzt() > ${SUCHE_MAX_MS}) fertig(false);
     else setTimeout(pruefe, 50);
   };
   pruefe();
 })`;
 
 const warteGroesse = () => `new Promise((fertig) => {
-  const start = performance.now();
   const pruefe = () => {
     if (window.innerWidth === ${VIEWPORT.width} && window.innerHeight === ${VIEWPORT.height}) fertig(true);
-    else if (performance.now() - start > ${SUCHE_MAX_MS}) fertig(false);
     else setTimeout(pruefe, 20);
   };
   pruefe();
@@ -39,7 +37,8 @@ const warteGroesse = () => `new Promise((fertig) => {
 const ruhe = () => `new Promise((fertig) => setTimeout(() => fertig(true), ${RUHE_MS}))`;
 
 async function auswerten(werkzeug, ausdruck) {
-  const { result } = await werkzeug.send("Runtime.evaluate", { expression: ausdruck, returnByValue: true, awaitPromise: true }, werkzeug.sessionId);
+  const { result, exceptionDetails } = await werkzeug.send("Runtime.evaluate", { expression: ausdruck, returnByValue: true, awaitPromise: true }, werkzeug.sessionId);
+  if (exceptionDetails) throw new Error(exceptionDetails.exception.description);
   return result.value;
 }
 
@@ -56,7 +55,7 @@ function pfadeVon({ ordner, name }, zustand, status) {
 
 async function belegeZustand(werkzeug, pfade) {
   await werkzeug.send("Emulation.setDeviceMetricsOverride", VIEWPORT, werkzeug.sessionId);
-  if (!(await auswerten(werkzeug, warteGroesse()))) throw new Error("Seite hat die Größe des Overrides nicht übernommen");
+  await warteAufErgebnis(() => "Größe des Overrides auf der Seite", () => auswerten(werkzeug, warteGroesse()));
   const dateien = [await schiesse(werkzeug, pfade.bild)];
   if (pfade.ring) dateien.push(await schiesse(werkzeug, pfade.ring, await auswerten(werkzeug, RING_RECHTECK)));
   return dateien;
@@ -76,7 +75,7 @@ async function mitZustand(chrome, html, { szenario, status, lies }) {
     await client.send("Runtime.enable", {}, sessionId);
     await client.send("Emulation.setDeviceMetricsOverride", VIEWPORT, sessionId);
     await client.send("Page.navigate", { url: `http://127.0.0.1:${port}/` }, sessionId);
-    if (!(await auswerten(werkzeug, wartePunkt(status)))) throw new Error(`Karte erreicht den Zustand ${status} nicht`);
+    await warteAufErgebnis(() => `Karte im Zustand ${status}`, () => auswerten(werkzeug, wartePunkt(status)));
     return await lies(werkzeug);
   } finally {
     await browser.stop(client && client.send);

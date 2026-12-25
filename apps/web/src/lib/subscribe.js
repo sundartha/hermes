@@ -3,12 +3,13 @@ import {
   HTTP_CONFLICT,
   HTTP_UNAUTHORIZED,
   startBillingSetupCheckout,
+  RUNNING_ZUSTAENDE,
 } from "./api.js";
 import { PLAN_CATALOG, formatPlanPrice } from "./plans.js";
 import { el } from "./render.js";
 import { getLang, t, STRINGS } from "./i18n.js";
 
-function fill(text, values) {
+export function fill(text, values) {
   return Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, () => String(value)), text);
 }
 
@@ -86,6 +87,54 @@ export function quotaUsedPercent(quota) {
   return Math.min(PERCENT_MAX, Math.max(PERCENT_MIN, percent));
 }
 
+const MS_PER_SECOND = 1000;
+
+const dateLocale = () => (getLang() === "de" ? "de-DE" : "en-US");
+
+export function periodEndDay(epochSeconds) {
+  if (!epochSeconds) return "";
+  return new Date(epochSeconds * MS_PER_SECOND).toLocaleDateString(dateLocale(), { day: "numeric", month: "long" });
+}
+
+const MS_PER_DAY = 86_400_000;
+const MS_PER_MINUTE = 60_000;
+const SHORT_DAY = Object.freeze({ weekday: "short", day: "numeric", month: "short" });
+const LONG_DAY = Object.freeze({ day: "numeric", month: "long" });
+
+const midnight = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+function nearDayName(date) {
+  const daysAgo = Math.round((midnight(new Date()) - midnight(date)) / MS_PER_DAY);
+  if (daysAgo === 0) return t("konto.heute");
+  return daysAgo === 1 ? t("konto.gestern") : "";
+}
+
+function clockTime(date) {
+  const hour = getLang() === "de" ? "2-digit" : "numeric";
+  return date.toLocaleTimeString(dateLocale(), { hour, minute: "2-digit" });
+}
+
+const validDate = (timestamp) => (Number.isNaN(Date.parse(timestamp)) ? null : new Date(timestamp));
+
+export function callShortTime(timestamp) {
+  const date = validDate(timestamp);
+  if (!date) return "";
+  return `${nearDayName(date) || date.toLocaleDateString(dateLocale(), SHORT_DAY)}, ${clockTime(date)}`;
+}
+
+export function callLongTime(timestamp) {
+  const date = validDate(timestamp);
+  if (!date) return "";
+  const near = nearDayName(date);
+  const day = date.toLocaleDateString(dateLocale(), LONG_DAY);
+  return fill(t("konto.wannUhr"), { tag: near ? `${near}, ${day}` : day, uhr: clockTime(date) });
+}
+
+export function talkMinutes({ answeredAt, endedAt }) {
+  const milliseconds = Date.parse(endedAt) - Date.parse(answeredAt);
+  return milliseconds > 0 ? Math.max(1, Math.round(milliseconds / MS_PER_MINUTE)) : 0;
+}
+
 function isConflict(err) {
   return err instanceof ApiError && err.status === HTTP_CONFLICT;
 }
@@ -145,9 +194,8 @@ export function dismissPlanChoice(els) {
   Object.assign(els.restore, { hidden: false });
 }
 
-const PORTAL_LINK_ZUSTAENDE = Object.freeze(["aktiv", "zahlung_offen"]);
 export function showsPortalLink(zustand) {
-  return PORTAL_LINK_ZUSTAENDE.includes(zustand);
+  return RUNNING_ZUSTAENDE.includes(zustand);
 }
 export function manageSubscriptionLabel() {
   return getLang() === "de" ? "Abo verwalten" : "Manage subscription";

@@ -1,0 +1,75 @@
+import { t } from "../../lib/i18n.js";
+
+const element = (id) => document.getElementById(id);
+
+const PFLICHT = [
+  { id: "name", nurOhneKonto: true, erfuellt: (eingabe) => eingabe.value.trim() !== "" },
+  { id: "email", nurOhneKonto: true, erfuellt: (eingabe) => eingabe.value !== "" && eingabe.validity.valid },
+  { id: "zustimmung", erfuellt: (eingabe) => eingabe.checked },
+];
+
+export function markiere(id, fehlt) {
+  element(`${id}Fehler`).hidden = !fehlt;
+  element(id).setAttribute("aria-invalid", String(fehlt));
+}
+
+function ersteLuecke(mitKonto) {
+  let erste = null;
+  for (const { id, nurOhneKonto, erfuellt } of PFLICHT) {
+    const fehlt = !(mitKonto && nurOhneKonto) && !erfuellt(element(id));
+    markiere(id, fehlt);
+    if (fehlt) erste ??= element(id);
+  }
+  return erste;
+}
+
+export function melde(id, text) {
+  element(id).textContent = text;
+  return false;
+}
+
+export function setzeZustimmung(text) {
+  if (element("zustimmungText").textContent === text) return;
+  element("zustimmung").checked = false;
+  element("zustimmungText").textContent = text;
+}
+
+function raeumeMeldungenAb() {
+  melde("zahlungsHinweis", "");
+  melde("kaufMeldung", "");
+  element("kontoHindernis").hidden = true;
+}
+
+export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
+  const knopf = element("kaufen");
+  knopf.disabled = false;
+  raeumeMeldungenAb();
+  element("angaben").hidden = Boolean(kontoEmail);
+  setzeZustimmung(zustimmungText);
+  element("email").oninput = () => {
+    element("kontoHindernis").hidden = true;
+  };
+  element("kauf").onsubmit = async (ereignis) => {
+    ereignis.preventDefault();
+    if (knopf.disabled) return;
+    raeumeMeldungenAb();
+    element("zahlungGescheitert").hidden = true;
+    const luecke = ersteLuecke(Boolean(kontoEmail));
+    if (luecke) {
+      luecke.focus();
+      return;
+    }
+    knopf.disabled = true;
+    let bezahlt = false;
+    try {
+      bezahlt = await bezahle({
+        name: kontoEmail ? null : element("name").value.trim(),
+        email: kontoEmail || element("email").value,
+      });
+    } catch (fehler) {
+      console.error("[bezahlen]", fehler);
+      melde("kaufMeldung", t("buchen.nichtGeklappt"));
+    }
+    knopf.disabled = bezahlt;
+  };
+}

@@ -1,18 +1,36 @@
 import { randomUUID } from "node:crypto";
-import { on } from "node:events";
+import { once } from "node:events";
 
-const ANTWORT_FRIST_MS = 120_000;
+import { warteAufErgebnis } from "./instanz-ausgabe.js";
 
-export async function frageKind(child, auftrag) {
-  const id = randomUUID();
-  const antworten = on(child, "message", { signal: AbortSignal.timeout(ANTWORT_FRIST_MS) });
-  child.send({ id, ...auftrag });
-  for await (const [antwort] of antworten) {
-    if (antwort.id !== id) continue;
-    if (antwort.fehler) throw new Error(antwort.fehler);
-    return antwort.ergebnis;
-  }
+async function endeOhneAntwort(child, art) {
+  if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
+  const ende = child.signalCode ? `Signal ${child.signalCode}` : `code ${child.exitCode}`;
+  return new Error(`Kindprozess beendet (${ende}), bevor er den Auftrag „${art}“ beantwortet hat`);
 }
+
+function antwortDesKindes(child, auftrag) {
+  const id = randomUUID();
+  return new Promise((fertig, gescheitert) => {
+    const beiAntwort = (antwort) => {
+      if (antwort?.id !== id) return;
+      aufhoeren();
+      if (antwort.fehler) gescheitert(new Error(antwort.fehler));
+      else fertig(antwort.ergebnis);
+    };
+    const beimEnde = () => {
+      aufhoeren();
+      endeOhneAntwort(child, auftrag.art).then(gescheitert);
+    };
+    const aufhoeren = () => child.off("message", beiAntwort).off("disconnect", beimEnde);
+    child.on("message", beiAntwort).once("disconnect", beimEnde);
+    if (child.connected) child.send({ id, ...auftrag }, (fehler) => fehler && beimEnde());
+    else beimEnde();
+  });
+}
+
+export const frageKind = (child, auftrag) =>
+  warteAufErgebnis(() => `Antwort des Kindprozesses auf den Auftrag „${auftrag.art}“`, () => antwortDesKindes(child, auftrag));
 
 export const uhrDesKindes = (child) =>
   Object.freeze({

@@ -11,7 +11,6 @@ import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEc
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
-const ABRUF_FRIST_MS = 40_000;
 const ZUSTELLFRIST_MS = 2_000;
 const NACH_ZUSTELLFRIST_MS = 3_000;
 const MANDANT = { id: "tenant_kz_0", sub: "sub-kz-0", e164: "+4930555000700" };
@@ -69,7 +68,7 @@ async function mitInstanzen(t, anrufId, lauf) {
     (
       await abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult`, {
         headers: { "X-Internal-Identity": MANDANT.sub },
-      }, { wartezeitMs: ABRUF_FRIST_MS })
+      })
     ).json();
   const offene = [];
   let aenderungen;
@@ -81,7 +80,7 @@ async function mitInstanzen(t, anrufId, lauf) {
       signal: abbruch.signal,
       headers: { "Content-Type": "application/json", "x-hermes-tool-token": WERKZEUG_TOKEN },
       body: JSON.stringify({ conversation_id: `conv_${anrufId}`, question: FRAGE }),
-    }, { wartezeitMs: ABRUF_FRIST_MS }).then((antwort) => antwort.json(), () => null);
+    }).then((antwort) => antwort.json(), () => null);
   };
   const antworteAuf = (instanz, eventId) =>
     abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult/answer`, {
@@ -100,8 +99,8 @@ async function mitInstanzen(t, anrufId, lauf) {
     const a = await starte(SCHNELLER_TAKT);
     await warteBis(
       t,
-      { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout },
-      () => a.stdout.includes(abfrageMeldung(anrufId)),
+      { quellen: [a.ereignisse, b.ereignisse], kind: a.child, ausgabe: () => a.stdout },
+      () => [a, b].some((instanz) => instanz.stdout.includes(abfrageMeldung(anrufId))),
     );
     const fragenBis = (genug) =>
       warteBis(t, { quellen: [aenderungen] }, async () => {
@@ -316,7 +315,7 @@ function fluss({ t, a, sql, sperren }, anrufId) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": MANDANT.sub },
       body: JSON.stringify({ event_id: eventId, status, answers }),
-    }, { wartezeitMs: ABRUF_FRIST_MS });
+    });
   const toranlage = async () => {
     await sql(SCHREIBER_TOR_SQL);
     await sql(SCHREIBER_ZU_SQL);

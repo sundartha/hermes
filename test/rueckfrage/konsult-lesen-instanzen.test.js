@@ -11,7 +11,6 @@ import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEc
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
-const ABRUF_FRIST_MS = 40_000;
 const MANDANT = { id: "tenant_kl_0", sub: "sub-kl-0", e164: "+4930555000500" };
 const FREMDER = { id: "tenant_kl_1", sub: "sub-kl-1", e164: "+4930555000501" };
 const WERKZEUG_TOKEN = "el-tool-token-kl-testgeheim";
@@ -62,12 +61,12 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   const holeVon = (sub) => async (instanz, kennung = anrufId) =>
     abrufMitFrist(`${instanz.localUrl}/api/calls/${kennung}/consult`, {
       headers: { "X-Internal-Identity": sub },
-    }, { wartezeitMs: ABRUF_FRIST_MS });
+    });
   const hole = async (instanz) => (await holeVon(MANDANT.sub)(instanz)).json();
   const holeRoh = holeVon(MANDANT.sub);
   const holeAlsFremder = holeVon(FREMDER.sub);
   const holeOhneMandant = async (instanz) =>
-    abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult`, {}, { wartezeitMs: ABRUF_FRIST_MS });
+    abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult`);
   const offeneTransaktionen = async () => {
     const { rows } = await mitVerbindung(adminAdresse(db.adresse), (beobachter) =>
       beobachter.query(OFFENE_TRANSAKTIONEN_SQL, [verwaltung.processID]),

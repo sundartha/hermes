@@ -53,7 +53,7 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
   const lesefehlerBisEnde = fehlerzeilen.filter((eintrag) => eintrag === LESEFEHLER_ZEILE).length;
   assert.equal((await store.leseCallUngebunden(laeuft.id)).status, "active");
   assert.deepEqual(aufgelegt, [CARRIER_ID]);
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   const ende = await zeile(abgelaufen.id);
   assert.equal(ende.status, "completed");
   assert.equal(ende.failure_reason, CAP_FAILURE_REASON);

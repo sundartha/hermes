@@ -5,7 +5,6 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
@@ -17,7 +16,14 @@ const EINSTELLUNGSSPRACHE_B = "fr";
 const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_a_de", "t_b_en"]] }];
 
 function twoTenantSeed() {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
+  const s = {
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      { id: "t_a_de", status: "active", firstName: "Anna", ownerName: "Anna A", ...kontingentSaat() },
+      { id: "t_b_en", status: "active", firstName: "Bob", ownerName: "Bob B", ...kontingentSaat() },
+    ],
+    numbers: [],
+  };
   s.numbers.push({
     id: "num_owner",
     e164: "+4915199999999",
@@ -26,10 +32,6 @@ function twoTenantSeed() {
     status: "active",
     providerNumberId: null,
   });
-  registerTenant(s, "t_a_de", { firstName: "Anna", lastName: "A" });
-  registerTenant(s, "t_b_en", { firstName: "Bob", lastName: "B" });
-  Object.assign(s.tenants.find((t) => t.id === "t_a_de"), { status: "active", ...kontingentSaat() });
-  Object.assign(s.tenants.find((t) => t.id === "t_b_en"), { status: "active", ...kontingentSaat() });
   s.numbers.push(
     { id: "num_a", e164: DID_A, tenantId: "t_a_de", provider: "telnyx", status: "active", providerNumberId: null },
     { id: "num_b", e164: DID_B, tenantId: "t_b_en", provider: "telnyx", status: "active", providerNumberId: null },

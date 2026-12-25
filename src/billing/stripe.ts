@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/abrechnung.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
 import type { ProWechsel } from "./pro-wechsel.ts";
@@ -6,6 +7,7 @@ import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./erro
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
+import { HTTP_NOT_FOUND } from "../utils/http.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
@@ -19,6 +21,7 @@ const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passt
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
   customer: z.string().nullish().catch(null),
+  metadata: z.record(z.string(), z.string()).catch({}),
 });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
@@ -72,11 +75,13 @@ const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
 const SCHEDULES_PATH = "/v1/subscription_schedules";
+const SETUP_INTENTS_PATH = "/v1/setup_intents";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
 const AUTOMATIC_TAX_ENABLED = "true";
 const BILLING_ADDRESS_REQUIRED = "required";
+const BILLING_ADDRESS_AUTO = "auto";
 const CUSTOMER_UPDATE_AUTO = "auto";
 const TAX_ID_COLLECTION_ENABLED = "true";
 
@@ -254,6 +259,10 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     return { customerId: json.id };
   },
 
+  async updateCustomerEmail(customerId: string, email: string): Promise<void> {
+    await stripeSchreiben("updateCustomerEmail", `${CUSTOMERS_PATH}/${encodeURIComponent(customerId)}`, { email });
+  },
+
   async createSubscriptionCheckoutSession({
     tenantRef,
     customerId,
@@ -262,9 +271,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     oberflaeche,
     einrichtungPriceId,
     locale,
-  }: {
-    tenantRef: string;
-    customerId: string;
+  }: ({ tenantRef: string; customerId: string } | { tenantRef?: undefined; customerId?: undefined }) & {
     priceId: string;
     planSlug: string;
     oberflaeche: CheckoutOberflaeche;
@@ -273,17 +280,23 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   }) {
     const body = new URLSearchParams({
       mode: CHECKOUT_SUBSCRIPTION_MODE,
-      customer: customerId,
       "line_items[0][price]": priceId,
       "line_items[0][quantity]": "1",
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
-      billing_address_collection: BILLING_ADDRESS_REQUIRED,
-      "customer_update[address]": CUSTOMER_UPDATE_AUTO,
-      "customer_update[name]": CUSTOMER_UPDATE_AUTO,
+      billing_address_collection: oberflaeche.art === "elements" ? BILLING_ADDRESS_AUTO : BILLING_ADDRESS_REQUIRED,
       "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
+    if (customerId) {
+      body.set("customer", customerId);
+      body.set("customer_update[address]", CUSTOMER_UPDATE_AUTO);
+      body.set("customer_update[name]", CUSTOMER_UPDATE_AUTO);
+      body.set("metadata[tenant_ref]", tenantRef);
+      body.set("subscription_data[metadata][tenant_ref]", tenantRef);
+    } else {
+      body.set(`metadata[${KAUF_OHNE_KONTO_MERKMAL}]`, "1");
+    }
     if (oberflaeche.art === "seite") {
       body.set("success_url", oberflaeche.successUrl);
       body.set("cancel_url", oberflaeche.cancelUrl);
@@ -292,13 +305,13 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     } else {
       body.set("ui_mode", "elements");
       body.set("return_url", oberflaeche.returnUrl);
+      body.set("name_collection[individual][enabled]", "true");
+      body.set("name_collection[individual][optional]", "true");
     }
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");
     }
-    body.set("metadata[tenant_ref]", tenantRef);
-    body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][plan_slug]", planSlug);
     if (locale) {
       body.set("locale", locale);
@@ -336,8 +349,8 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async retrieveCheckoutSession(sessionId: string) {
     const json = await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`);
-    const { status, customer } = SITZUNG.parse(json);
-    return { status, customerId: customer ?? null };
+    const { status, customer, metadata } = SITZUNG.parse(json);
+    return { status, customerId: customer ?? null, metadata };
   },
 
   async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>): Promise<void> {
@@ -426,8 +439,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     return stripeJson("retrieveSubscriptionDetails", pfad);
   },
 
-  async listCustomerInvoices(customerId: string): Promise<unknown> {
-    const abfrage = new URLSearchParams({ customer: customerId, limit: "100" });
+  async listCustomerInvoices(
+    customerId: string,
+    nur: { subscription?: string; status?: "open" } = {},
+  ): Promise<unknown> {
+    const abfrage = new URLSearchParams({ customer: customerId, limit: "100", ...nur });
     const json = await stripeJson("listCustomerInvoices", `${INVOICES_PATH}?${abfrage.toString()}`);
     return json.data;
   },
@@ -467,12 +483,33 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     await stripeSchreiben("setSubscriptionCancellation", pfad, felder);
   },
 
+  async createSubscriptionSchedule(subscriptionId: string): Promise<unknown> {
+    return stripeSchreiben("createSubscriptionSchedule", SCHEDULES_PATH, { from_subscription: subscriptionId });
+  },
+
+  async updateSubscriptionSchedule(scheduleId: string, felder: Record<string, string>): Promise<void> {
+    await stripeSchreiben("updateSubscriptionSchedule", `${SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}`, felder);
+  },
+
+  async setSubscriptionMetadata(subscriptionId: string, merkmale: Record<string, string>): Promise<void> {
+    const felder = Object.fromEntries(Object.entries(merkmale).map(([name, wert]) => [`metadata[${name}]`, wert]));
+    await stripeSchreiben("setSubscriptionMetadata", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`, felder);
+  },
+
   async releaseSubscriptionSchedule(scheduleId: string): Promise<void> {
     await stripeSchreiben("releaseSubscriptionSchedule", `${SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}/release`);
   },
 
   async voidInvoice(invoiceId: string): Promise<void> {
     await stripeSchreiben("voidInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/void`);
+  },
+
+  async payInvoice(invoiceId: string, paymentMethodId: string): Promise<void> {
+    await stripeJson("payInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/pay`, {
+      method: "POST",
+      body: new URLSearchParams({ payment_method: paymentMethodId, off_session: "false" }),
+      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
   },
 
   async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Omit<ProWechsel, "kuendigungVorgemerkt"> & { prorationDate: number }): Promise<void> {
@@ -487,6 +524,36 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       }),
       kopfzeilen: { "Idempotency-Key": `pro-wechsel:${abo}:${String(prorationDate)}` },
       fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
+  },
+
+  async createSetupIntent(customerId: string): Promise<unknown> {
+    return stripeSchreiben("createSetupIntent", SETUP_INTENTS_PATH, {
+      customer: customerId,
+      usage: "off_session",
+      "automatic_payment_methods[enabled]": "true",
+    });
+  },
+
+  async retrieveSetupIntent(setupIntentId: string): Promise<unknown> {
+    try {
+      return await stripeJson(
+        "retrieveSetupIntent",
+        `${SETUP_INTENTS_PATH}/${encodeURIComponent(setupIntentId)}`,
+      );
+    } catch (err) {
+      if (Reflect.get(Object(err), "providerStatus") === HTTP_NOT_FOUND) return null;
+      throw err;
+    }
+  },
+
+  async setSubscriptionPaymentMethod(
+    subscriptionId: string,
+    paymentMethodId: string,
+  ): Promise<void> {
+    const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`;
+    await stripeSchreiben("setSubscriptionPaymentMethod", pfad, {
+      default_payment_method: paymentMethodId,
     });
   },
 

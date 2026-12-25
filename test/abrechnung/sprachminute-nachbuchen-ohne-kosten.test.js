@@ -84,7 +84,6 @@ test("Außerhalb des Fensters, laufend und ohne Dauer bleibt ein Anruf ohne Kost
     const ausserhalb = await offenerAnruf(speicher, { endeVorStunden: AUSSERHALB_STUNDEN });
     const laufend = await offenerAnruf(speicher, { endeVorStunden: 0, beendet: false });
     const ohneDauer = await offenerAnruf(speicher, { dauerMinuten: 0 });
-    await speicher.drainFlushes();
     return { ausserhalb, laufend, ohneDauer, innerhalb: await offenerAnruf(speicher) };
   });
   const { ausserhalb, laufend, ohneDauer, innerhalb } = lauf.anrufe;

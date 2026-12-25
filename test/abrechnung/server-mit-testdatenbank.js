@@ -6,6 +6,7 @@ import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -33,8 +34,6 @@ const VORSPANN_BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
 const FINGERABDRUCK_ZEICHEN = 16;
 const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
 const MS_JE_MINUTE = 60_000;
-const ANFRAGE_FRIST_MS = 5000;
-export const START_FRIST_MS = 15000;
 const AUFWAERM_ZIEL = "+4917312345680";
 const EREIGNIS_AENDERUNG = "aenderung";
 
@@ -139,9 +138,8 @@ async function nummerAnlegen(db, nummer) {
 
 const startnummer = (tenantId) => ({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
 
-async function nummerOhneAnrufAnlegen(store, db) {
-  const [ersterMandant] = store.load().tenants;
-  await nummerAnlegen(db, startnummer(ersterMandant.id));
+async function nummerOhneAnrufAnlegen(db) {
+  await nummerAnlegen(db, startnummer(BOOTSTRAP_TENANT_ID));
 }
 
 function vorMinutenIso(nowMs, minuten) {
@@ -149,7 +147,7 @@ function vorMinutenIso(nowMs, minuten) {
 }
 
 async function unbelegtenAnrufAnlegen(store, db) {
-  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store, db);
+  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(db);
   const nowMs = Date.now();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   call.status = "completed";
@@ -159,7 +157,6 @@ async function unbelegtenAnrufAnlegen(store, db) {
   await store.persistCall(call.id);
   await nummerAnlegen(db, startnummer(call.tenantId));
   await store.markBilled(call.id);
-  await store.drainFlushes();
 }
 
 const BYTEA_TYP = 17;
@@ -313,19 +310,8 @@ export function aussenweltAbfangen(testPostfach, vorfaelle, ereignisse) {
       return new Response(JSON.stringify({ user }), { status: 200 });
     }
     if (!ziel.startsWith(LOKAL)) throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${ziel})`);
-    return echtesFetch(url, {
-      ...optionen,
-      signal: AbortSignal.any([AbortSignal.timeout(START_FRIST_MS), ...(optionen.signal ? [optionen.signal] : [])]),
-    });
+    return echtesFetch(url, optionen);
   };
-}
-
-function mitFrist(versprechen, fristMs, was) {
-  const signal = AbortSignal.timeout(fristMs);
-  const abgelaufen = new Promise((_erfuellen, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new Error(`${was} nicht innerhalb von ${fristMs} ms`)), { once: true });
-  });
-  return Promise.race([versprechen, abgelaufen]);
 }
 
 export async function serverImportieren() {
@@ -337,13 +323,13 @@ export async function serverImportieren() {
     return echtesListen.apply(this, args);
   };
   try {
-    await mitFrist(import("../../src/server.js"), START_FRIST_MS, "Serverstart");
+    await warteAuf(() => "Serverstart", () => import("../../src/server.js"));
   } finally {
     http.Server.prototype.listen = echtesListen;
   }
   if (server === null) throw new Error("Testaufbau: Serverstart hat keinen Server geöffnet");
   if (server.listening) return server;
-  await mitFrist(once(server, "listening"), START_FRIST_MS, "Serverstart");
+  await warteAuf(() => "Serverstart, der Port lauscht noch nicht", (signal) => once(server, "listening", { signal }));
   return server;
 }
 
@@ -353,7 +339,12 @@ function cookiesAus(antwort) {
 
 export async function starteHermesMitPglite(optionen) {
   const start = await hermesAufbauen(optionen).then((hermes) => ({ hermes }), (startfehler) => ({ startfehler }));
+  let abgefragt = false;
+  after(() => {
+    if (start.startfehler && !abgefragt) throw start.startfehler;
+  });
   return function laufendesHermes() {
+    abgefragt = true;
     if (start.startfehler) throw start.startfehler;
     return start.hermes;
   };
@@ -366,11 +357,11 @@ const ERNEUTE_STORE_STARTS = [
   () => import("../../src/store.js?schema-erneut-4").then(oeffneSpeicherAn),
 ];
 
-async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, aufwaermen }) {
+async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, anfrage }) {
   if (!aktiv) return null;
   await anmelden();
   await betreiberDarfAnrufen();
-  const antwort = await aufwaermen("/api/calls", {
+  const antwort = await anfrage("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
     body: JSON.stringify({ to: AUFWAERM_ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
@@ -447,11 +438,7 @@ async function hermesAufbauen({
   const basis = `http://127.0.0.1:${server.address().port}`;
 
   function anfrage(pfad, optionen = {}) {
-    return abrufMitFrist(`${basis}${pfad}`, { ...optionen, signal: AbortSignal.timeout(ANFRAGE_FRIST_MS) });
-  }
-
-  function aufwaermen(pfad, optionen = {}) {
-    return abrufMitFrist(`${basis}${pfad}`, optionen, { wartezeitMs: START_FRIST_MS });
+    return abrufMitFrist(`${basis}${pfad}`, optionen);
   }
 
   async function anmelden() {
@@ -487,7 +474,7 @@ async function hermesAufbauen({
     const frischerStore = ERNEUTE_STORE_STARTS[schemaLaeufe];
     if (!frischerStore) throw new Error(`Testaufbau: Schema lässt sich höchstens ${ERNEUTE_STORE_STARTS.length}-mal erneut anwenden`);
     schemaLaeufe += 1;
-    await mitFrist(frischerStore(), START_FRIST_MS, "Schema erneut anwenden");
+    await warteAuf(() => "Schema erneut anwenden", frischerStore);
   }
 
   function neuerClient() {
@@ -495,7 +482,7 @@ async function hermesAufbauen({
     return new pg.Client({ connectionString: process.env.DATABASE_URL });
   }
 
-  const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, aufwaermen });
+  const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, anfrage });
 
-  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
+  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
 }
