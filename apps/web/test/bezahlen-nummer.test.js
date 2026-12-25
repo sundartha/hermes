@@ -16,7 +16,7 @@ import {
   pressWithKeyboard,
   visibleControl,
 } from "./bezahlseite.js";
-import { LOOK_FUNCTIONS, assertContrast, assertEveryControlShowsFocus } from "./lesbarkeit.js";
+import { LOOK_FUNCTIONS, MIN_SHAPE_CONTRAST, assertContrast, assertEveryControlShowsFocus, faintEdges } from "./lesbarkeit.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, NO_ANSWER, assertClearOfCutout } from "./neue-seite-im-browser.js";
 import { EMAIL, LONG_EMAIL, NUMBER, NUMBER_SHOWN, SMALLEST_TOUCH_HEIGHT, account } from "./neuer-kundenbereich-im-browser.js";
 import { assertReadable, inPage } from "./startseite-im-browser.js";
@@ -46,6 +46,7 @@ const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RET
 const PAYMENT_RUNNING = json(HTTP.ok, { statusLine: "", hasCard: true, planSlug: "starter", status: "pending", numberSetupFeeCents: 299, currency: "eur" });
 const PAID = json(HTTP.ok, { planSlug: "starter", hasCard: true, status: "active" });
 const PAYMENT_OPEN = customer({ zustand: "zahlung_offen" });
+const PAYMENT_OPEN_WITHOUT_NUMBER = customer({ zustand: "zahlung_offen", numberStatus: "none" });
 const PAYMENT_IS_OPEN = /Zahlung.{0,20}offen|offene Zahlung|payment.{0,20}(?:outstanding|open|due)/i;
 const PROMISES_CALLS = /kann dein Assistent anrufen|assistant can make/i;
 const NOT_SIGNED_IN_YET = { search: PENDING, state: ANONYMOUS, billingStatus: ANONYMOUS };
@@ -53,6 +54,7 @@ const NOT_SIGNED_IN_YET = { search: PENDING, state: ANONYMOUS, billingStatus: AN
 const visitPaymentSite = paymentPage("bezahlen-nummer-");
 const visit = ({ lang = "de", ...given }, check) => visitPaymentSite({ page: PAGE, state: customer(), browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
 
+const SIGN_IN_LINK = `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`;
 const textMatches = (pattern) => `${pattern}.test(${SHOWN}.text)`;
 const showsText = (text) => `${SHOWN}.text.includes(${JSON.stringify(text)})`;
 const EMAIL_FIELD = `[...document.querySelectorAll("main input")].find((input) => input.checkVisibility() && /e-?mail/i.test(input.ariaLabel ?? input.labels[0]?.innerText ?? ""))`;
@@ -84,6 +86,13 @@ function assertNoInvitationToBuy(seen) {
 function assertNoNumber(seen) {
   assert.ok(!seen.text.includes(NUMBER_SHOWN), "Die Seite zeigt eine Nummer, obwohl es keine gibt");
   assert.ok(!seen.buttons.some((label) => /kopieren|copy/i.test(label)), "Ohne Nummer gibt es nichts zu kopieren");
+}
+
+async function waitForMoreRequests(tab) {
+  const asked = () => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
+  const before = asked();
+  for (let tries = 0; asked() < before + POLLED_AGAIN && tries < MOST_WAITS; tries += 1) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+  assert.ok(asked() >= before + POLLED_AGAIN, "Die Seite fragt nicht weiter nach der Nummer");
 }
 
 async function click(tab, pattern) {
@@ -163,6 +172,52 @@ describe("/neu/app/nummer: Die Nummer ist da, aber eine Zahlung ist offen", { sk
   }
 });
 
+describe("/neu/app/nummer: Eine Zahlung ist offen, und es gibt noch keine Nummer", { skip: SKIP }, () => {
+  for (const { lang, numberStatus, what } of [
+    { lang: "de", numberStatus: "none", what: "keine zugeteilt" },
+    { lang: "en", numberStatus: "none", what: "keine zugeteilt" },
+    { lang: "de", numberStatus: "provisioning", what: "wird eingerichtet" },
+  ]) {
+    test(`Nummer: ${what} (${lang}): Die Seite nennt die offene Zahlung, damit der Kunde weiß, dass es an ihr liegt`, async () => {
+      await visit({ lang, state: customer({ zustand: "zahlung_offen", numberStatus }), billingStatus: PAYMENT_RUNNING }, async ({ tab }) => {
+        const seen = await look(tab, "Eine Meldung zur Nummer steht da", `${SHOWN}.messages.some((message) => /Nummer|number/i.test(message))`);
+        assert.match(seen.text, PAYMENT_IS_OPEN, "Von der offenen Zahlung steht nichts da");
+        assert.doesNotMatch(seen.text, PROMISES_CALLS, "Die Seite verspricht Anrufe, obwohl eine Zahlung offen ist");
+        assertNoNumber(seen);
+      });
+    });
+  }
+});
+
+describe("/neu/app/nummer: Der Server meldet den Käufer ab, während die Seite wartet", { skip: SKIP }, () => {
+  for (const { what, waiting, given } of [
+    { what: "Zahlung läuft noch, Konto nicht freigeschaltet", waiting: /Zahlung läuft noch/i, given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING } },
+    { what: "Zahlung läuft noch, Konto freigeschaltet", waiting: /Zahlung läuft noch/i, given: { search: PENDING, state: PAYMENT_OPEN_WITHOUT_NUMBER, billingStatus: PAYMENT_RUNNING } },
+    { what: "Nummer wird eingerichtet, zurück von der Zahlung", waiting: /wird eingerichtet/, given: { search: PENDING, state: customer({ numberStatus: "provisioning" }), billingStatus: PAID } },
+    { what: "Nummer wird eingerichtet", waiting: /wird eingerichtet/, given: { state: customer({ numberStatus: "provisioning" }), billingStatus: PAID } },
+  ]) {
+    test(`${what}: Die Seite führt zur Anmeldung, statt eine vielleicht gescheiterte Zahlung zu bestätigen, und zeigt die Nummer ohne Neuladen, sobald der Server sie wieder liefert`, async () => {
+      await visit(given, async ({ tab, answerWith }) => {
+        await shownPattern(tab, waiting);
+        answerWith({ state: ANONYMOUS, billingStatus: ANONYMOUS });
+        await tab.until("Die Seite wartet nicht mehr, sondern sagt etwas anderes", `!${textMatches(waiting)}`);
+        for (const when of ["gleich nach der Abmeldung", "nach weiterem Nachfragen"]) {
+          const seen = await tab.evaluate(SHOWN);
+          assert.doesNotMatch(seen.text, /Zahlung ist da/i, `Die Seite bestätigt ${when} eine Zahlung, die gescheitert sein kann`);
+          assert.equal(await tab.evaluate(SIGN_IN_LINK), true, `Der Weg zur Anmeldung fehlt ${when} (gesehen: ${seen.text})`);
+          assertNoNumber(seen);
+          assertNoInvitationToBuy(seen);
+          await waitForMoreRequests(tab);
+        }
+
+        answerWith({ state: customer({ planSlug: "starter" }), billingStatus: PAID });
+        await shownNumber(tab);
+        assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+      });
+    });
+  }
+});
+
 describe("/neu/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => {
   test("Wird sie eingerichtet, sagt die Seite das und zeigt sie ohne Neuladen, auch wenn der Server zwischendurch einmal ausfällt", async () => {
     await visit({ state: customer({ numberStatus: "provisioning" }) }, async ({ tab, answerWith }) => {
@@ -195,7 +250,7 @@ describe("/neu/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => 
 
   test("Wer nicht angemeldet ist, bekommt den Weg zur Anmeldung", async () => {
     await visit({ state: ANONYMOUS }, async ({ tab }) => {
-      const seen = await look(tab, "Ein Verweis zur Anmeldung steht da", `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`);
+      const seen = await look(tab, "Ein Verweis zur Anmeldung steht da", SIGN_IN_LINK);
       assertNoNumber(seen);
       assertNoInvitationToBuy(seen);
     });
@@ -302,10 +357,7 @@ describe("/neu/app/nummer: Der Käufer berichtigt seine E-Mail", { skip: SKIP },
       await shownPattern(tab, /Deine Nummer wird eingerichtet/);
       await click(tab, /^Ändern$/);
       await enterEmail(tab, OTHER_EMAIL);
-      const asked = () => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
-      const before = asked();
-      for (let tries = 0; asked() < before + POLLED_AGAIN && tries < MOST_WAITS; tries += 1) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
-      assert.ok(asked() >= before + POLLED_AGAIN, "Die Seite fragt nicht weiter nach der Nummer");
+      await waitForMoreRequests(tab);
       assert.equal(await typedEmail(tab), OTHER_EMAIL, "Die angefangene Eingabe ist weg");
       assert.equal(await tab.evaluate(`document.activeElement === ${EMAIL_FIELD}`), true, "Der Fokus hat das Feld verlassen");
     });
@@ -340,7 +392,7 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
 
   for (const [what, state] of [
     ["Konto noch nicht freigeschaltet", NOT_ACTIVATED],
-    ["Konto freigeschaltet, Zahlung offen", customer({ zustand: "zahlung_offen", numberStatus: "none" })],
+    ["Konto freigeschaltet, Zahlung offen", PAYMENT_OPEN_WITHOUT_NUMBER],
     ["Zahlung offen, Nummer schon da", PAYMENT_OPEN],
   ]) {
     test(`Angemeldet (${what}): „Die Zahlung läuft noch“, kein Kauf`, async () => {
@@ -439,7 +491,7 @@ describe("/neu/app/nummer: „Noch einmal prüfen“ nach dem Bezahlen (?sub=pen
       await visit({ ...NOT_SIGNED_IN_YET, checkout }, async ({ tab, answerWith }) => {
         await shownMessageLike(tab, /Zahlung ist da/i);
         await click(tab, /^Noch einmal prüfen$/);
-        const seen = await look(tab, "Der Verweis zur Anmeldung steht da, und der Knopf ist wieder frei", `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login") && ${visibleControl(/^Noch einmal prüfen$/)}?.disabled === false`);
+        const seen = await look(tab, "Der Verweis zur Anmeldung steht da, und der Knopf ist wieder frei", `${SIGN_IN_LINK} && ${visibleControl(/^Noch einmal prüfen$/)}?.disabled === false`);
         assert.match(seen.text, /Zahlung ist da/i);
         assertMessageWithContact(seen);
         assertNoInvitationToBuy(seen);
@@ -456,6 +508,7 @@ describe("/neu/app/nummer: „Noch einmal prüfen“ nach dem Bezahlen (?sub=pen
 const VIEWS = [
   { what: "Nummer da", given: { state: correctable({ accountEmail: LONG_EMAIL }) }, reach: shownNumber },
   { what: "Nummer da, Zahlung offen", given: { state: PAYMENT_OPEN, billingStatus: PAYMENT_RUNNING }, reach: (tab) => shownPattern(tab, PAYMENT_IS_OPEN) },
+  { what: "Zahlung offen, keine Nummer", given: { state: PAYMENT_OPEN_WITHOUT_NUMBER, billingStatus: PAYMENT_RUNNING }, reach: (tab) => shownPattern(tab, PAYMENT_IS_OPEN) },
   {
     what: "E-Mail ändern, Adresse vergeben",
     given: { state: correctable({ accountEmail: LONG_EMAIL }), changeEmail: json(HTTP.conflict, { error: "account_exists" }) },
@@ -540,4 +593,24 @@ describe("/neu/app/nummer: Lesbar und bedienbar auf Handy und Desktop, Deutsch u
       assert.deepEqual(await tab.motions(), []);
     });
   });
+});
+
+describe("/neu/app/nummer: Kontrastdesign von Windows", { skip: SKIP }, () => {
+  for (const [what, contrastTheme] of [["helles", "light"], ["dunkles", "dark"]]) {
+    test(`${what} Design: Das E-Mail-Feld und die Hauptknöpfe haben einen sichtbaren Rand`, async () => {
+      const faint = [];
+      await visit({ contrastTheme, state: correctable() }, async ({ tab }) => {
+        await shownNumber(tab);
+        await click(tab, /^Ändern$/);
+        await tab.until("Das Feld für die E-Mail ist da", `Boolean(${EMAIL_FIELD})`);
+        await tab.evaluate("document.activeElement.blur()");
+        faint.push(...(await faintEdges(tab, { "E-Mail": EMAIL_FIELD, "Assistenten verbinden": visibleControl(/^Assistenten verbinden$/) })));
+      });
+      await visit({ ...NOT_SIGNED_IN_YET, contrastTheme }, async ({ tab }) => {
+        await shownMessageLike(tab, /Zahlung ist da/i);
+        faint.push(...(await faintEdges(tab, { "Noch einmal prüfen": visibleControl(/^Noch einmal prüfen$/) })));
+      });
+      assert.deepEqual(faint, [], `Im Kontrastdesign nicht zu erkennen, nötig ${MIN_SHAPE_CONTRAST}:1`);
+    });
+  }
 });

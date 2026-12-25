@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
@@ -8,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
+import { skriptLauf } from "./skript-lauf.js";
 import { BASE_ENV } from "../helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { BESCHRIFTUNGEN, mitBeschriftungsServer, ohneBeschriftungen, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
@@ -90,7 +89,7 @@ const STAND_OHNE_ANRUF = Object.freeze({
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITZUNG_IM_KIND = path.join("test", "helpers", "widget-sitzung-kind.mjs");
-const FRIST_DES_KINDES_MS = 60000;
+const ZEITGRENZE_MS = 120_000;
 
 async function mitGatewayAttrappe(lauf) {
   const gateway = http.createServer((_anfrage, antwort) => {
@@ -106,22 +105,16 @@ async function mitGatewayAttrappe(lauf) {
 }
 
 async function sitzungenInEinemProzess(sitzungen, umgebung) {
-  const kind = spawn(process.execPath, [SITZUNG_IM_KIND], {
+  const { status, stdout, stderr } = await skriptLauf("widget-sitzung-kind.mjs", [process.execPath, SITZUNG_IM_KIND], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, ...umgebung, WIDGET_SITZUNGEN: JSON.stringify(sitzungen) }),
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: FRIST_DES_KINDES_MS,
   });
-  const ausgabe = { stdout: "", stderr: "" };
-  kind.stdout.on("data", (teil) => (ausgabe.stdout += teil));
-  kind.stderr.on("data", (teil) => (ausgabe.stderr += teil));
-  const [code] = await once(kind, "exit");
-  assert.equal(code, 0, `der Prozess mit den MCP-Sitzungen endet ohne Fehler: ${ausgabe.stderr}`);
-  const zeilen = ausgabe.stdout.trim().split("\n");
+  assert.equal(status, 0, `der Prozess mit den MCP-Sitzungen endet ohne Fehler: ${stderr}`);
+  const zeilen = stdout.trim().split("\n");
   return JSON.parse(zeilen.at(-1));
 }
 
-test("Kriterium 14: in einer en-Sitzung wird das Modell fuer Agentenstatus und Nummer nie gefragt und kein hermes/labels geliefert, in einer de-Sitzung desselben Prozesses schon", async () => {
+test("Kriterium 14: in einer en-Sitzung wird das Modell fuer Agentenstatus und Nummer nie gefragt und kein hermes/labels geliefert, in einer de-Sitzung desselben Prozesses schon", { timeout: ZEITGRENZE_MS }, async () => {
   const modell = await starteUebersetzungsmodell();
   try {
     await mitGatewayAttrappe(async (gatewayUrl) => {

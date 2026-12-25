@@ -25,7 +25,7 @@ const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTO
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const PLAN_NAMES = ["Starter", "Pro"];
+const SAME_IN_BOTH_LANGUAGES = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
 const PLANS = {
   en: [
     { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€4.99", "a month", "+ €2 one-time setup fee"] },
@@ -246,7 +246,7 @@ describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       for (const lang of ["de", "en"]) {
         const seen = await lookIn(tab, lang);
         assertPlans(seen, lang);
-        assertOnlyLanguage(seen, lang, PLAN_NAMES);
+        assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
       }
     }));
 

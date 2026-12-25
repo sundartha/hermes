@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,6 +8,7 @@ import { test } from "node:test";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { aufraeumenVormerken, neuePglite } from "../pglite-helfer.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { skriptLauf } from "./skript-lauf.js";
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const SCHADEN_NACH_UNGEFANGENEM_FEHLER = "fehler";
@@ -105,7 +105,6 @@ test("pglite im Testprozess: nach den after-Haken des vorigen Tests sind beide I
   );
 });
 
-const FRIST_DIREKTER_LAUF_MS = 30_000;
 const PGLITE_HELFER = new URL("../pglite-helfer.js", import.meta.url).href;
 
 const DIREKT_GESTARTETE_TESTDATEI = [
@@ -119,26 +118,15 @@ const DIREKT_GESTARTETE_TESTDATEI = [
 function direktOhneTestrahmenStarten(datei) {
   const umgebung = { ...process.env, NODE_ENV: "test" };
   delete umgebung.NODE_TEST_CONTEXT;
-  const kind = spawn(process.execPath, ["--test-reporter=tap", datei], { env: umgebung, timeout: FRIST_DIREKTER_LAUF_MS });
-  let ausgabe = "";
-  kind.stdout.setEncoding("utf8");
-  kind.stdout.on("data", (stueck) => {
-    ausgabe += stueck;
-  });
-  kind.stderr.resume();
-  return new Promise((resolve, reject) => {
-    kind.on("error", reject);
-    kind.on("exit", (code, signal) => resolve({ code, signal, ausgabe }));
-  });
+  return skriptLauf("direkt gestartete Testdatei", [process.execPath, "--test-reporter=tap", datei], { env: umgebung });
 }
 
-test("pglite ohne --test und ohne NODE_TEST_CONTEXT: die Testdatei endet von selbst mit Exit 0 und schliesst die offene Instanz", async (t) => {
+test("pglite ohne --test und ohne NODE_TEST_CONTEXT: die Testdatei endet von selbst mit Exit 0 und schliesst die offene Instanz", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-pglite-direkt-"));
   t.after(() => fs.rmSync(ordner, { recursive: true, force: true }));
   const datei = path.join(ordner, "laesst-pglite-offen.test.mjs");
   fs.writeFileSync(datei, DIREKT_GESTARTETE_TESTDATEI);
-  const { code, signal, ausgabe } = await direktOhneTestrahmenStarten(datei);
-  assert.equal(signal, null, `die direkt gestartete Testdatei muss von selbst enden, nicht durch Abbruch, Ausgabe:\n${ausgabe}`);
+  const { status: code, ausgabe } = await direktOhneTestrahmenStarten(datei);
   assert.equal(code, 0, `die direkt gestartete Testdatei muss mit Exit 0 enden, Ausgabe:\n${ausgabe}`);
   assert.match(ausgabe, /pglite-geschlossen=true/, `die offene Instanz muss nach dem Lauf geschlossen sein, Ausgabe:\n${ausgabe}`);
 });

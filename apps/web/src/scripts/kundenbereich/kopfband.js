@@ -4,6 +4,9 @@ import { nummernstand } from "../gestaltung/nummernstand.js";
 import { copyButton } from "./kopierknopf.js";
 import { reload, section, signOut } from "./sitzung.js";
 
+const NOBODY_ANSWERS = Object.freeze(["konto.niemandZahlung", "konto.niemandZeit"]);
+export const nobodyAnswers = (data) => NOBODY_ANSWERS.includes(answerKey(data));
+
 const byId = (id) => document.getElementById(id);
 const signIn = byId("kb-anmelden");
 const signInTitle = byId("kb-anmelden-titel");

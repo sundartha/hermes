@@ -4,6 +4,10 @@ import { shownText } from "./neue-seite-im-browser.js";
 import { focusLook, inPage, inScope } from "./startseite-im-browser.js";
 
 const MOST_TAB_STOPS = 40;
+const HALF = 2;
+const EDGE_PX = 10;
+export const OUTSIDE_PX = 4;
+export const MIN_SHAPE_CONTRAST = 3;
 
 function colorBytes(color) {
   const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
@@ -55,4 +59,47 @@ export async function assertEveryControlShowsFocus(tab) {
   assert.equal(focused.size, controls.length, `Mit Tab sind nur ${focused.size} von ${controls.length} Bedienelementen erreichbar`);
   const unmarked = controls.map((control, index) => ({ ...control, index })).filter(({ look, index }) => look === focused.get(index));
   assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
+}
+
+async function decodePixels({ png, left, top, width, height }) {
+  const CHANNELS = 4;
+  const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+  const picture = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const context = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d");
+  context.drawImage(picture, 0, 0);
+  const { data } = context.getImageData(left, top, width, height);
+  return Array.from({ length: width * height }, (none, index) => [...data.slice(index * CHANNELS, (index + 1) * CHANNELS)]);
+}
+
+export async function pictureOf(tab, element) {
+  const area = await tab.evaluate(`((element) => {
+    Object.assign(element.style, { position: "relative", top: "0px" });
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+    const { top: unaligned } = element.getBoundingClientRect();
+    element.style.top = Math.round(unaligned) - unaligned + "px";
+    const box = element.getBoundingClientRect();
+    const [left, top] = [Math.round(box.left) - ${OUTSIDE_PX}, Math.round(box.top) - ${OUTSIDE_PX}];
+    return { left, top, width: Math.round(box.width) + 2 * ${OUTSIDE_PX}, height: Math.round(box.height) + 2 * ${OUTSIDE_PX} };
+  })(${element})`);
+  await tab.settle();
+  const { data: png } = await tab.cdp("Page.captureScreenshot", { format: "png" });
+  return { ...area, pixels: await tab.evaluate(`(${decodePixels})(${JSON.stringify({ png, ...area })})`) };
+}
+
+export const contrastBetween = (one, other) => contrastOf({ color: hexOf(one), background: hexOf(other), backdrop: [] });
+
+function edgeContrast({ pixels, width, height }) {
+  const middle = Math.floor(height / HALF) * width;
+  const [ground, ...towardsInside] = pixels.slice(middle, middle + EDGE_PX);
+  return Math.max(...towardsInside.map((pixel) => contrastBetween(pixel, ground)));
+}
+
+export async function faintEdges(tab, controls) {
+  assert.equal(await tab.evaluate(`matchMedia("(forced-colors: active)").matches`), true, "Das Kontrastdesign ist nicht an, der Test misst nichts");
+  const faint = [];
+  for (const [name, element] of Object.entries(controls)) {
+    const ratio = edgeContrast(await pictureOf(tab, element));
+    if (ratio < MIN_SHAPE_CONTRAST) faint.push(`${name} ${ratio.toFixed(RATIO_DECIMALS)}:1`);
+  }
+  return faint;
 }

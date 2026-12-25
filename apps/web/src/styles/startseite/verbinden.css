@@ -1,28 +1,4 @@
-/* „Assistenten verbinden“: Knopf, Logokacheln und Karte, für beide Fassungen (vorlage/desktop/saal.css). */
-.lk {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 1.875rem;
-  height: 1.875rem;
-  border-radius: 0.5rem;
-  background: #fff;
-  box-shadow: 0 0 0 max(1px, 0.0625rem) rgba(30, 27, 23, 0.12) inset;
-}
-
-.lk img {
-  width: 62%;
-  height: 62%;
-}
-
-.lk-claude {
-  background: var(--claude);
-}
-
-.lk-openai {
-  background: #131313;
-}
-
+/* „Assistenten verbinden“: Knopf und Karte, für beide Fassungen (vorlage/desktop/saal.css). */
 .vb-logos {
   display: flex;
 }

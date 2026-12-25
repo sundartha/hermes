@@ -19,8 +19,18 @@ import {
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
-import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { LOOK_FUNCTIONS, assertContrast, assertEveryControlShowsFocus, hexOf } from "./lesbarkeit.js";
+import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
+import {
+  LOOK_FUNCTIONS,
+  MIN_SHAPE_CONTRAST,
+  OUTSIDE_PX,
+  assertContrast,
+  assertEveryControlShowsFocus,
+  contrastBetween,
+  faintEdges,
+  hexOf,
+  pictureOf,
+} from "./lesbarkeit.js";
 import { assertClearOfCutout } from "./neue-seite-im-browser.js";
 import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
@@ -34,9 +44,6 @@ const MIN_FIELD_FONT_PX = 16;
 const HALF = 2;
 const WOFF2_START = "wOF2";
 const FONT = "Space Grotesk";
-const MIN_SHAPE_CONTRAST = 3;
-const OUTSIDE_PX = 4;
-const EDGE_PX = 10;
 const MIN_CHANGED_SHARE = 0.05;
 const MOST_TRIES = 100;
 const INSIDE_PX = 8;
@@ -265,50 +272,12 @@ describe("/neu/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () =
   }
 });
 
-async function decodePixels({ png, left, top, width, height }) {
-  const CHANNELS = 4;
-  const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
-  const picture = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-  const context = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d");
-  context.drawImage(picture, 0, 0);
-  const { data } = context.getImageData(left, top, width, height);
-  return Array.from({ length: width * height }, (none, index) => [...data.slice(index * CHANNELS, (index + 1) * CHANNELS)]);
-}
-
-async function pictureOf(tab, element) {
-  const area = await tab.evaluate(`((element) => {
-    Object.assign(element.style, { position: "relative", top: "0px" });
-    element.scrollIntoView({ block: "center", behavior: "instant" });
-    const { top: unaligned } = element.getBoundingClientRect();
-    element.style.top = Math.round(unaligned) - unaligned + "px";
-    const box = element.getBoundingClientRect();
-    const [left, top] = [Math.round(box.left) - ${OUTSIDE_PX}, Math.round(box.top) - ${OUTSIDE_PX}];
-    return { left, top, width: Math.round(box.width) + 2 * ${OUTSIDE_PX}, height: Math.round(box.height) + 2 * ${OUTSIDE_PX} };
-  })(${element})`);
-  await tab.settle();
-  const { data: png } = await tab.cdp("Page.captureScreenshot", { format: "png" });
-  return { ...area, pixels: await tab.evaluate(`(${decodePixels})(${JSON.stringify({ png, ...area })})`) };
-}
-
-const contrastBetween = (one, other) => contrastOf({ color: hexOf(one), background: hexOf(other), backdrop: [] });
-
-function edgeContrast({ pixels, width, height }) {
-  const middle = Math.floor(height / HALF) * width;
-  const [ground, ...towardsInside] = pixels.slice(middle, middle + EDGE_PX);
-  return Math.max(...towardsInside.map((pixel) => contrastBetween(pixel, ground)));
-}
-
 describe("/neu/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => {
   for (const [what, contrastTheme] of [["helles", "light"], ["dunkles", "dark"]]) {
     test(`${what} Design: Felder, Haken und Kaufknopf haben einen sichtbaren Rand, und ein gesetzter Haken sieht anders aus als ein leerer`, async () => {
       await visit({ contrastTheme }, async ({ tab }) => {
         await shownOrder(tab);
-        assert.equal(await tab.evaluate(`matchMedia("(forced-colors: active)").matches`), true, "Das Kontrastdesign ist nicht an, der Test misst nichts");
-        const faint = [];
-        for (const [name, element] of Object.entries({ Name: field("name"), "E-Mail": field("email"), Haken: field("consent"), Kaufknopf: buyButton("de") })) {
-          const ratio = edgeContrast(await pictureOf(tab, element));
-          if (ratio < MIN_SHAPE_CONTRAST) faint.push(`${name} ${ratio.toFixed(RATIO_DECIMALS)}:1`);
-        }
+        const faint = await faintEdges(tab, { Name: field("name"), "E-Mail": field("email"), Haken: field("consent"), Kaufknopf: buyButton("de") });
         const empty = await pictureOf(tab, field("consent"));
         await fill(tab, { consent: true });
         const ticked = await pictureOf(tab, field("consent"));

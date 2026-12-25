@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { skriptLauf } from "./skript-lauf.js";
 import { adresseFuer, adresseOderUeberspringen, hauptversionLautSquawk, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
 
 const SCHALTER = "HERMES_TESTDATENBANK";
@@ -85,15 +86,7 @@ async function testprozess(t, zusatz = NUR_POSTGRES) {
 }
 
 async function testdateiLaufenLassen(datei, zusatz, optionen = []) {
-  const kind = spawn(process.execPath, ["--test", "--test-reporter=tap", ...optionen, datei], { env: umgebungMit(zusatz), timeout: ZEITGRENZE_MS });
-  let ausgabe = "";
-  for (const strom of [kind.stdout, kind.stderr]) {
-    strom.setEncoding("utf8");
-    strom.on("data", (stueck) => {
-      ausgabe += stueck;
-    });
-  }
-  const [code] = await once(kind, "close");
+  const { status: code, ausgabe } = await skriptLauf(`Testlauf ${basename(datei)}`, [process.execPath, "--test", "--test-reporter=tap", ...optionen, datei], { env: umgebungMit(zusatz) });
   const anzahl = (art) => Number(new RegExp(`^# ${art} (\\d+)$`, "m").exec(ausgabe)?.[1]);
   return { code, ausgabe, bestanden: anzahl("pass"), uebersprungen: anzahl("skipped") };
 }
