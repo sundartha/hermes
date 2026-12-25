@@ -36,7 +36,7 @@ function makeMockStore({ state, subscription = {} } = {}) {
     gebuchteSprachminuten: async (_tenantId, abIso) => state.gebuchtAb(abIso),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
-    exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
+    exportTenantDataGelesen: async () => ({ calls: [], actionItems: [], notifications: [] }),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => ({ inputTokens: 5, outputTokens: 7, calls: 3 }),
     tenantSubscription: () => ({

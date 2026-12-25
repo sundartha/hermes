@@ -285,7 +285,7 @@ async function transkriptStand(client, call) {
 
 function zusammenfassungVersuch({ schreibeMitVerbindung, anhaengen }) {
   return {
-    zusammenfassungBelegen: (_state, callId) =>
+    zusammenfassungBelegen: (callId) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
@@ -294,7 +294,7 @@ function zusammenfassungVersuch({ schreibeMitVerbindung, anhaengen }) {
         );
         return rows.length > 0;
       }),
-    zusammenfassungVerbraucht: (_state, callId) =>
+    zusammenfassungVerbraucht: (callId) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
@@ -325,8 +325,9 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     return lauf;
   };
   const schreibart = (tabelle, art) => async (...args) => (await schreibe(tabelle, art)(...args)).call;
+  const ohneKontext = (tabelle, art) => (callId, ...args) => schreibart(tabelle, art)(undefined, callId, ...args);
   const lebenslauf = (art) => schreibart(LEBENSLAUF, art);
-  const feld = (art) => schreibart(FELDER, art);
+  const feld = (art) => ohneKontext(FELDER, art);
 
   return {
     markBilled: feld("abgerechnet"),
@@ -335,13 +336,13 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     recordElDetectorCounts: feld("detektorZaehlung"),
     recordBridgedAt: feld("bruecke"),
     ...macheZaehlerSql({ runner, schreibeJeAnruf, lese }),
-    markAnswered: lebenslauf("answered"),
-    recordAnsweredUnclearReason: lebenslauf("unklarerGrund"),
+    markAnswered: ohneKontext(LEBENSLAUF, "answered"),
+    recordAnsweredUnclearReason: ohneKontext(LEBENSLAUF, "unklarerGrund"),
     endCallRecord: lebenslauf("endeStandard"),
     beendeAnrufEinmal: async (...args) => gewonnenesEnde(await schreibe(LEBENSLAUF, "endeEinmal")(...args)),
     setCallEndedAt: lebenslauf("ende"),
     beendeAnrufMitGrund: lebenslauf("endeMitGrund"),
-    transkriptAnhaengen: (_state, callId, { role, text }) => {
+    transkriptAnhaengen: (callId, { role, text }) => {
       const zeitpunkt = jetztDatum().toISOString();
       return schreibeJeAnruf(callId, async () => {
         const call = await lese(callId);
@@ -357,15 +358,15 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
         return segment;
       });
     },
-    transkriptSchliessen: (_state, callId) =>
+    transkriptSchliessen: (callId) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
         await imMandantenArbeit(client, { tenantId: call.tenantId }, () => transkriptSchliessenIn(client, call));
       }),
-    transkriptGeschlossen: (_state, callId) =>
+    transkriptGeschlossen: (callId) =>
       schreibeMitVerbindung(callId, async (client) => Boolean(await anhaengen(callId, client).then((call) => call && transkriptStand(client, call)))),
-    zusammenfassungAbschliessen: (_state, callId, { summary, objectiveAchieved, result, actionItems }) =>
+    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return;
@@ -413,17 +414,17 @@ function macheZaehlerSql({ runner, schreibeJeAnruf, lese }) {
       const call = await lese(callId);
       return call ? arbeit(call) : null;
     });
-  const zaehler = (art) => async (state, callId) => {
+  const zaehler = (art) => async (callId) => {
     const { sql } = ZAEHLER[art];
     const zeilen = await amAnruf(callId, async (call) => (await zeileAendern(call.tenantId, sql, [call.tenantId, callId])).rows);
     return zeilen?.length ? Number(zeilen[0].wert) : 0;
   };
   return {
     countNoSpeechTurn: zaehler("noSpeech"),
-    clearNoSpeechStreak: async (state, callId) => {
+    clearNoSpeechStreak: async (callId) => {
       await amAnruf(callId, (call) => zeileAendern(call.tenantId, STILLE_ZURUECK_SQL, [call.tenantId, callId]));
     },
-    noteConsultPoll: async (state, callId, nowMs = jetztMs()) => {
+    noteConsultPoll: async (callId, nowMs = jetztMs()) => {
       await amAnruf(callId, (call) => zeileAendern(call.tenantId, ABFRAGE_SQL, [call.tenantId, callId, nowMs]));
     },
   };

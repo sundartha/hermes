@@ -442,7 +442,7 @@ export function makeVorspannAblauf({
     try {
       const vomElBein = ereignis.callControlId === (zustand ? elBeinVon(call, zustand) : call.elCallControlId);
       if (!zustand) {
-        await behandleOhneZustand({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ auflegen, call, ereignis }), logFehler, call, ereignis, vomElBein, now });
+        await behandleOhneZustand({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ auflegen, call, ereignis }), logFehler, call, ereignis, vomElBein, now });
         return;
       }
       zustand.calleeId ??= await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId });

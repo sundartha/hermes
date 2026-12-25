@@ -20,7 +20,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const ANRUF_START_WARTEZEIT_MS = 25_000;
 const NUMMER_PRAEFIX = "+4915112392";
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
@@ -149,7 +148,7 @@ async function neuerAnruf(extra = {}) {
       opening_sentence: eroeffnungssatzFuer(extra),
       ...extra,
     }),
-  }, { wartezeitMs: ANRUF_START_WARTEZEIT_MS });
+  });
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).callId;
 }

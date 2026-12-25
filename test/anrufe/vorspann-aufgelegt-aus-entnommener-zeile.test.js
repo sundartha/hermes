@@ -23,7 +23,7 @@ function hangup(signer, srv, { callId, bein }) {
     method: "POST",
     headers: { "Content-Type": "application/json", "telnyx-signature-ed25519": signer.sign(zeitstempel, rumpf), "telnyx-timestamp": zeitstempel },
     body: rumpf,
-  }, { wartezeitMs: ZUGRIFFSFRIST_MS });
+  });
 }
 
 async function hangupMitZwischenaenderung(t, { a, sql, sperren, signer, aufrufe, warteBis }, { vorher, bein }) {

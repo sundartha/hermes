@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { EL_BEIN_SQL, GEWAEHLT_SQL, HTTP_OK, ereignis, istVerarbeitet } from "./vorspann-zwei-instanzen-hilfen.js";
@@ -15,18 +15,11 @@ const ANGERUFENER_SPEICHERN_SCHEITERT_SQL = [
     WHEN (NEW.call_control_id IS DISTINCT FROM OLD.call_control_id) EXECUTE FUNCTION angerufener_speichern_scheitert()`,
 ];
 
-async function bisAufgelegt({ warten, pfade }, beine) {
-  const signal = fristSignal();
-  await warten({ signal }, () => beine.every((bein) => auflegenJeBein(pfade)[bein])).catch((fehler) => {
-    if (!signal.aborted) throw fehler;
-  });
-}
-
 async function pruefeJeLeitungEinmalAufgelegt(t, lage) {
   const { a, signer, callId, pfade, warten } = lage;
   const beine = [calleeVon(callId), elVon(callId)];
   await bisAllesVerarbeitet(t, lage);
-  await bisAufgelegt(lage, beine);
+  await warten(t, () => beine.every((bein) => auflegenJeBein(pfade)[bein]));
   assert.equal((await ereignis(signer, a, { callId, art: "call.hangup", kennung: "auf", leitung: calleeVon(callId) })).status, HTTP_OK);
   await warten(t, () => istVerarbeitet(a, callId, "aufgelegt"));
   assert.deepEqual(auflegenJeBein(pfade), Object.fromEntries(beine.map((bein) => [bein, 1])), "Auflegebefehle an den Anbieter je Leitung");

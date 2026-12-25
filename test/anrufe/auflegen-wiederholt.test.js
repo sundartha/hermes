@@ -14,7 +14,6 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
-const WAHLFRIST_MS = 8_000;
 const AUDIO_BYTES = 200_000;
 const WAHL_PFAD = "/v2/calls";
 const TAKT_MS = 40;
@@ -199,7 +198,6 @@ async function anrufStarten(to) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
     },
-    { wartezeitMs: WAHLFRIST_MS },
   );
   assert.equal(antwort.status, HTTP_OK, "der Anruf startet");
   return (await antwort.json()).callId;

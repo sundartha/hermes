@@ -1,12 +1,6 @@
 import { warteAuf } from "./instanz-ausgabe.js";
 
-export const ANTWORTFRIST_MS = 5_000;
-
 const LESEN = ["arrayBuffer", "json", "text"];
-
-export function fristSignal({ wartezeitMs = 0 } = {}) {
-  return AbortSignal.timeout(wartezeitMs + ANTWORTFRIST_MS);
-}
 
 function gegenstelle({ method, path, remoteAddress }) {
   if (path === undefined) return `der Verbindung zu ${remoteAddress}`;

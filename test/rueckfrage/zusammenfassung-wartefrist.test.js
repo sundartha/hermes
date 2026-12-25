@@ -6,8 +6,8 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ANRUF = "call_zusammenfassung_wartefrist";
+const ZEITGRENZE_MS = 120_000;
 const SOFORT_MS = 1000;
-const FRIST_MS = 15000;
 const FRIST_UNTERGRENZE_MS = 14500;
 const FRIST_OBERGRENZE_MS = 20000;
 const SPRECHER = [{ role: "agent", text: "Passt Donnerstag?" }];
@@ -32,14 +32,13 @@ const seedMit = (anruf = {}) =>
     ],
   });
 
-const abruf = (srv, wartezeitMs = 0) =>
-  abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`, {}, { wartezeitMs });
+const abruf = (srv) => abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`);
 
-test("zusammenfassung-wartefrist: ohne Zusammenfassung meldet der Abruf nach der Wartefrist done und nicht none", async () => {
+test("zusammenfassung-wartefrist: ohne Zusammenfassung meldet der Abruf nach der Wartefrist done und nicht none", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await starteHermesAufPglite({ env: ENV, seed: seedMit() });
   try {
     const start = Date.now();
-    const antwort = await abruf(srv, FRIST_MS);
+    const antwort = await abruf(srv);
     const dauerMs = Date.now() - start;
     assert.equal((await antwort.json()).event, "done");
     assert.ok(dauerMs >= FRIST_UNTERGRENZE_MS, `done nach ${dauerMs} ms`);
@@ -49,7 +48,7 @@ test("zusammenfassung-wartefrist: ohne Zusammenfassung meldet der Abruf nach der
   }
 });
 
-test("zusammenfassung-wartefrist: Herunterfahren beantwortet den wartenden Abruf sofort mit done", async () => {
+test("zusammenfassung-wartefrist: Herunterfahren beantwortet den wartenden Abruf sofort mit done", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await starteHermesAufPglite({ env: ENV, seed: seedMit() });
   const offen = abruf(srv).then(
     async (antwort) => (await antwort.json()).event,

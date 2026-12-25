@@ -1,4 +1,5 @@
 import { AUF_WUNSCH, wechselkasse, zahlungAbbrechen } from "./stripe-wechsel-zahlung.js";
+import { OHNE_KUENDIGUNG, jetztS, zeitplanVerwaltung } from "./stripe-zeitplaene.js";
 
 const ABOS = "/v1/subscriptions";
 const RECHNUNGEN = "/v1/invoices";
@@ -23,7 +24,10 @@ export const STRIPE_ZAHLUNGSAUFRUF = Object.freeze({
 
 export const STRIPE_AUFTRAG = Object.freeze({
   ABO_AENDERN: "Abo ändern",
+  ABO_MERKMAL: "Merkmal am Abo festhalten",
   TARIF_WECHSELN: "Abo auf anderen Tarif umstellen",
+  ZEITPLAN_ANLEGEN: "Zeitplan für das Abo anlegen",
+  ZEITPLAN_AENDERN: "Phasen des Zeitplans setzen",
   ZEITPLAN_LOESEN: "Zeitplan vom Abo lösen",
   RECHNUNG_STORNIEREN: "Rechnung stornieren",
 });
@@ -88,10 +92,10 @@ function ablehnungDerKuendigung(abo, felder) {
 function kuendigungAendern(abo, felder, verrechnungen) {
   const zumEnde = felder.get("cancel_at_period_end");
   const [laufenderPosten] = abo.items.data;
-  if (zumEnde === "true") Object.assign(abo, { cancel_at_period_end: true, cancel_at: laufenderPosten.current_period_end });
-  if (zumEnde === "false" && abo.cancel_at_period_end) Object.assign(abo, { cancel_at_period_end: false, cancel_at: null });
+  if (zumEnde === "true") Object.assign(abo, { cancel_at_period_end: true, cancel_at: laufenderPosten.current_period_end, canceled_at: jetztS() });
+  if (zumEnde === "false" && abo.cancel_at_period_end) Object.assign(abo, OHNE_KUENDIGUNG);
   if (!felder.has("cancel_at")) return;
-  Object.assign(abo, { cancel_at_period_end: false, cancel_at: null });
+  Object.assign(abo, OHNE_KUENDIGUNG);
   if (felder.get("proration_behavior") !== "none") verrechnungen.push(abo.id);
 }
 
@@ -154,6 +158,21 @@ async function hoechstensEinmal(gemerkt, { schluessel, anfrage }, antworten) {
   return Response.json(inhalt, { status });
 }
 
+const nurMerkmale = (felder) => {
+  const namen = [...felder.keys()].filter((name) => !name.startsWith("expand["));
+  return namen.length > 0 && namen.every((name) => /^metadata\[[^\]]+\]$/.test(name));
+};
+
+function merkmaleSetzen(abo, felder) {
+  const merkmale = new Map(Object.entries(abo.metadata));
+  for (const [name, wert] of felder) {
+    const merkmal = name.match(/^metadata\[([^\]]+)\]$/)?.[1];
+    if (merkmal && wert === "") merkmale.delete(merkmal);
+    else if (merkmal) merkmale.set(merkmal, wert);
+  }
+  Object.assign(abo, { metadata: Object.fromEntries(merkmale) });
+}
+
 const aendertTarif = (felder) => [...felder.keys()].some((name) => name.startsWith("items["));
 
 export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, zahlungen, ...bestand }) {
@@ -164,6 +183,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
   const gemerkt = new Map();
   const betragZu = (zeitpunkt) => (typeof wechselBetrag === "function" ? wechselBetrag(Number(zeitpunkt)) : wechselBetrag);
   const kasse = wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen });
+  const zeitplaene = zeitplanVerwaltung({ abos, hinterlegt, verrechnungen });
   const desKunden = (eintraege, felder) => eintraege.filter((eintrag) => eintrag.customer === felder.get("customer"));
 
   function vorschau(felder) {
@@ -204,15 +224,30 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
 
   function tarifWechseln(abo, felder) {
     const ablehnung = kasse.umstellen(abo, felder);
+    if (!ablehnung && abo.canceled_at) Object.assign(abo, { canceled_at: jetztS() });
     return ablehnung ? abgelehnt(ablehnung) : mitExpand(hinterlegt, abo, felder);
+  }
+
+  function merkmalFesthalten(abo, felder) {
+    merkmaleSetzen(abo, felder);
+    if (abo.canceled_at) Object.assign(abo, { canceled_at: jetztS() });
+    return mitExpand(hinterlegt, abo, felder);
+  }
+
+  function aboSchreiben(abo, felder) {
+    if (aendertTarif(felder)) return [STRIPE_AUFTRAG.TARIF_WECHSELN, () => tarifWechseln(abo, felder)];
+    if (nurMerkmale(felder)) return [STRIPE_AUFTRAG.ABO_MERKMAL, () => merkmalFesthalten(abo, felder)];
+    return [STRIPE_AUFTRAG.ABO_AENDERN, () => aboAendern(abo, felder)];
   }
 
   function schreiben(pfad, felder) {
     if (pfad === VORSCHAU) return [STRIPE_AUFRUF.VORSCHAU, () => vorschau(felder)];
+    if (pfad === ZEITPLAENE) return [STRIPE_AUFTRAG.ZEITPLAN_ANLEGEN, () => zeitplaene.anlegen(felder)];
     const mit = (basis, ende = "") => [...hinterlegt.values()].find(({ id }) => pfad === `${basis}/${id}${ende}`);
     const [abo, zeitplan, rechnung] = [mit(ABOS), mit(ZEITPLAENE, "/release"), mit(RECHNUNGEN, "/void")];
-    if (abo && aendertTarif(felder)) return [STRIPE_AUFTRAG.TARIF_WECHSELN, () => tarifWechseln(abo, felder)];
-    if (abo) return [STRIPE_AUFTRAG.ABO_AENDERN, () => aboAendern(abo, felder)];
+    if (abo) return aboSchreiben(abo, felder);
+    const phasen = mit(ZEITPLAENE);
+    if (phasen) return [STRIPE_AUFTRAG.ZEITPLAN_AENDERN, () => zeitplaene.aendern(phasen, felder)];
     if (zeitplan) return [STRIPE_AUFTRAG.ZEITPLAN_LOESEN, () => zeitplanLoesen(zeitplan, abos)];
     return rechnung && [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN, () => rechnungStornieren(rechnung, abos, hinterlegt)];
   }
@@ -235,6 +270,8 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     verrechnungen,
     fetchAttrappe,
     wechselrechnungen: kasse.wechselrechnungen,
+    angelegteZeitplaene: zeitplaene.angelegte,
+    naechstePeriode: () => abos.forEach(zeitplaene.naechstePeriode),
     zahlungAbschliessen: kasse.zahlungAbschliessen,
     objekt: (kennung) => hinterlegt.get(kennung),
     schreibzugriffe: () => aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU),

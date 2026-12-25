@@ -15,6 +15,7 @@ const AUS_PX = 4;
 const DREI = 3;
 const ZWEI = 2;
 const LAGE_STELLEN = 3;
+const AUS_STUFE = 4;
 
 const klemme = (wert) => Math.min(1, Math.max(0, wert));
 const strecke = (wert, von, bis) => klemme((wert - von) / (bis - von));
@@ -104,6 +105,24 @@ function verschiebe(element, em) {
   element.style.setProperty("transform", `translateX(${(-em).toFixed(LAGE_STELLEN)}em)`);
 }
 
+const ausklang = (wert) => 1 - (1 - wert) ** AUS_STUFE;
+const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
+
+function zeigeHimmel(teile, stand) {
+  blende(teile["himmel-tag"], strecke(stand, ...daten.tag) * (1 - strecke(stand, ...daten.tagAus)));
+  blende(teile["himmel-abend"], strecke(stand, ...daten.abend));
+  blende(teile["himmel-nacht"], strecke(stand, ...daten.nacht));
+  blende(teile.sterne, strecke(stand, ...daten.sterne));
+  const { sonne, mond } = daten;
+  const lauf = strecke(stand, ...sonne.lauf);
+  const bahn = Math.sin(Math.PI * (sonne.start + sonne.bogen * lauf));
+  teile.sonne.style.setProperty("transform", `translate(${(sonne.x[0] + sonne.x[1] * lauf).toFixed(ZIFFERN)}em,${(sonne.y[0] - bahn * sonne.y[1]).toFixed(ZIFFERN)}em)`);
+  const auf = ausklang(strecke(stand, ...mond.auf));
+  teile.mond.style.setProperty("transform", `translate(${mond.x}em,${(mond.y[0] - mond.y[1] * auf).toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
+  setzeSichtbar(teile.sonne, stand < sonne.bis);
+  setzeSichtbar(teile.mond, stand > mond.ab);
+}
+
 function zeigeWelt(teile, orte, stand) {
   const lage = spur(daten.kamera, stand);
   verschiebe(teile.welt, lage);
@@ -113,7 +132,7 @@ function zeigeWelt(teile, orte, stand) {
     element.style.setProperty("color", farbe(ebene.farben, stand));
   });
   orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(lage - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
-  blende(teile["himmel-tag"], strecke(stand, ...daten.tag));
+  zeigeHimmel(teile, stand);
 }
 
 function setzeKlassen(fest, anteil) {
