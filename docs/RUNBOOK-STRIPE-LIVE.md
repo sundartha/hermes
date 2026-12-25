@@ -174,7 +174,9 @@ vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
 wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
 `src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
 setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
-Wechsel zu Pro wird dabei storniert, sofort abgebucht wird nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
+Wechsel zu Pro wird dabei storniert. Ist die Zahlung des Abos offen, bezahlt Hermes
+dessen offene Rechnungen sofort mit dem neuen Mittel (älteste zuerst, bis zum ersten
+Misserfolg), sonst wird nichts abgebucht. Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
 Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
@@ -204,6 +206,15 @@ Starter-Rechnung läuft über die neue Karte. Außerdem nach dem Vormerken die K
 alten Portal wechseln und prüfen, welche Karte im Starter-Monat gilt, und bei
 angehängtem Zeitplan prüfen, ob Stripe die Portal-Links `ziel=kuendigen` und `ziel=pro`
 annimmt.
+
+Pflichtprüfung zum Bezahlen offener Rechnungen: Im Testmodus ein Abo auf Zahlung offen
+bringen und nacheinander eine Karte mit Ablehnung (`402`, Rechnung bleibt offen), mit
+Bankfreigabe und eine funktionierende hinterlegen. Danach ist das Abo aktiv. iDEAL,
+Bancontact und ähnliche entweder prüfen oder im Dashboard auslassen: Stripe legt für
+spätere Abbuchungen vermutlich eine eigene SEPA-Lastschrift an, Hermes nimmt aber das
+Mittel der Einrichtung. Außerdem die Karte wechseln, während eine Wechselzahlung läuft,
+diese scheitern lassen und prüfen, ob Stripe die Rechnung mit der neuen Karte erneut
+versucht.
 
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der

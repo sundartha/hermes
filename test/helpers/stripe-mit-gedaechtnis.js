@@ -1,3 +1,4 @@
+import { rechnungseinzug, rechnungsliste } from "./stripe-offene-rechnungen.js";
 import { AUF_WUNSCH, wechselkasse, zahlungAbbrechen } from "./stripe-wechsel-zahlung.js";
 import { einrichtungFehlt, setztZahlungsmittel, zahlungsmittelVerwaltung } from "./stripe-zahlungsmittel.js";
 import { OHNE_KUENDIGUNG, jetztS, zeitplanVerwaltung } from "./stripe-zeitplaene.js";
@@ -33,6 +34,7 @@ export const STRIPE_AUFTRAG = Object.freeze({
   ZEITPLAN_AENDERN: "Phasen des Zeitplans setzen",
   ZEITPLAN_LOESEN: "Zeitplan vom Abo lösen",
   RECHNUNG_STORNIEREN: "Rechnung stornieren",
+  RECHNUNG_BEZAHLEN: "offene Rechnung bezahlen",
   EINRICHTUNG_ANLEGEN: "Einrichtung eines Zahlungsmittels beginnen",
   ZAHLUNGSMITTEL_HINTERLEGEN: "Zahlungsmittel am Abo hinterlegen",
 });
@@ -193,7 +195,7 @@ function merkmalFesthalten(abo, felder, hinterlegt) {
 
 const aendertTarif = (felder) => [...felder.keys()].some((name) => name.startsWith("items["));
 
-export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, zahlungen, ...bestand }) {
+export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wechselBetrag, zahlungen, einzuege, ...bestand }) {
   const [abos, rechnungen, objekte] = [bestand.abos, bestand.rechnungen, bestand.objekte].map((liste) => structuredClone(liste ?? []));
   const aufrufe = [];
   const verrechnungen = [];
@@ -201,6 +203,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
   const gemerkt = new Map();
   const betragZu = (zeitpunkt) => (typeof wechselBetrag === "function" ? wechselBetrag(Number(zeitpunkt)) : wechselBetrag);
   const kasse = wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen });
+  const einzug = rechnungseinzug({ hinterlegt, abos, einzuege });
   const zeitplaene = zeitplanVerwaltung({ abos, hinterlegt, verrechnungen });
   const zahlungsmittel = zahlungsmittelVerwaltung(hinterlegt);
   const desKunden = (eintraege, felder) => eintraege.filter((eintrag) => eintrag.customer === felder.get("customer"));
@@ -227,7 +230,7 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
 
   function lesen(pfad, felder) {
     if (pfad === ABOS) return [STRIPE_AUFRUF.ABO_LISTE, () => mitExpand(hinterlegt, liste(desKunden(abos, felder)), felder)];
-    if (pfad === RECHNUNGEN) return [STRIPE_AUFRUF.RECHNUNGEN, () => mitExpand(hinterlegt, liste(desKunden(rechnungen, felder)), felder)];
+    if (pfad === RECHNUNGEN) return [STRIPE_AUFRUF.RECHNUNGEN, () => mitExpand(hinterlegt, liste(rechnungsliste(rechnungen, felder)), felder)];
     const einzeln = { [ABOS]: STRIPE_AUFRUF.ABO, [RECHNUNGEN]: STRIPE_ZAHLUNGSAUFRUF.RECHNUNG, [ZAHLUNGEN]: STRIPE_ZAHLUNGSAUFRUF.ZAHLUNG };
     const trenner = pfad.lastIndexOf("/");
     const [basis, kennung] = [pfad.slice(0, trenner), pfad.slice(trenner + 1)];
@@ -259,6 +262,8 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     const mit = (basis, ende = "") => [...hinterlegt.values()].find(({ id }) => pfad === `${basis}/${id}${ende}`);
     const [abo, zeitplan, rechnung] = [mit(ABOS), mit(ZEITPLAENE, "/release"), mit(RECHNUNGEN, "/void")];
     if (abo) return aboSchreiben(abo, felder);
+    const zuBezahlen = mit(RECHNUNGEN, "/pay");
+    if (zuBezahlen) return [STRIPE_AUFTRAG.RECHNUNG_BEZAHLEN, () => einzug.bezahlen(zuBezahlen, felder)];
     const phasen = mit(ZEITPLAENE);
     if (phasen) return [STRIPE_AUFTRAG.ZEITPLAN_AENDERN, () => zeitplaene.aendern(phasen, felder)];
     if (zeitplan) return [STRIPE_AUFTRAG.ZEITPLAN_LOESEN, () => zeitplanLoesen(zeitplan, abos)];
@@ -287,6 +292,9 @@ export function stripeMitGedaechtnis({ stoerung = {}, naechsterBetrag = {}, wech
     naechstePeriode: () => abos.forEach(zeitplaene.naechstePeriode),
     zahlungsmittelEingeben: zahlungsmittel.eingeben,
     zahlungAbschliessen: kasse.zahlungAbschliessen,
+    eingezogen: einzug.eingezogen,
+    monatszahlungAbschliessen: einzug.monatszahlungAbschliessen,
+    selbstEinziehen: einzug.selbstEinziehen,
     objekt: (kennung) => hinterlegt.get(kennung),
     schreibzugriffe: () => aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU),
   };
