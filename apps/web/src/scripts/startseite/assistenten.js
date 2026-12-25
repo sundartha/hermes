@@ -26,7 +26,7 @@ function zeigeIn(buehne) {
 }
 
 export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return { rufeNaechsten: () => {} };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return { rufeNaechsten: () => {}, erstesKlingeln: new Promise(() => {}) };
   zeigeIn(buehne);
   const handy = buehne.querySelector(".hy");
   let runde = 0;
@@ -42,11 +42,15 @@ export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
     uhr = setInterval(() => ruht() || rufe(), takt.wechselMs);
   };
   handy.classList.add("aus");
-  setTimeout(() => {
-    handy.classList.replace("aus", "summt");
-    starteTakt();
-  }, takt.erstNachMs);
+  const erstesKlingeln = new Promise((klingelt) => {
+    setTimeout(() => {
+      handy.classList.replace("aus", "summt");
+      starteTakt();
+      klingelt();
+    }, takt.erstNachMs);
+  });
   return {
+    erstesKlingeln,
     rufeNaechsten() {
       rufe();
       starteTakt();

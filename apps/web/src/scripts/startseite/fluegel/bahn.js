@@ -1,36 +1,12 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
-import { ASSISTENT_EVENT } from "../assistenten.js";
+import { glatt, strecke } from "../../geschichte/rechnen.js";
+import { bogenBei, luftBei, mische, mischeLage, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
 
 const MASS = daten.bahn;
-const HALB = 0.5;
 
-const mische = (von, nach, anteil) => von + (nach - von) * anteil;
-const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
-const luftBei = (anteil) => Math.min(1, MASS.luftJeBogen * bogenBei(anteil));
-export const naehere = (dt, tempo) => 1 - Math.exp(-dt * tempo);
-
-function mischeLage(von, nach, anteil) {
-  return {
-    links: mische(von.links, nach.links, anteil),
-    oben: mische(von.oben, nach.oben, anteil),
-    breite: mische(von.breite, nach.breite, anteil),
-    dreh: mische(von.dreh, nach.dreh, anteil),
-  };
-}
-
-function neuerNamensplatz(fassung) {
-  const { name: platz } = MASS;
-  const anrufer = fassung.querySelector("[data-anrufer]");
-  const name = anrufer.querySelector(".ki-name");
-  let ort = null;
-  return (dt) => {
-    const box = name.getBoundingClientRect();
-    const ziel = [box.left + box.width * platz.quer, box.top + scrollY + box.height * platz.hoch[anrufer.dataset.anrufer]];
-    ort = (ort ?? ziel).map((wert, achse) => mische(wert, ziel[achse], naehere(dt, platz.nachfuehren)));
-    const breite = parseFloat(getComputedStyle(name).fontSize) * platz.breiteJeSchrift;
-    return { links: ort[0], oben: ort[1] - scrollY, breite, dreh: platz.dreh };
-  };
+function amEndeDesNamens(name, anrufer) {
+  const box = name.getBoundingClientRect();
+  return [box.left + box.width * MASS.name.quer, box.top + box.height * MASS.name.hoch[anrufer]];
 }
 
 function knoechelplatz(buehne) {
@@ -61,26 +37,6 @@ function zwischen(name, knoechel, { weg, hoeheJeBreite }) {
   return { ...lage, oben: lage.oben - bogenBei(weg) * hoehe, luft };
 }
 
-function neuerAuftakt(logo, beimAbheben) {
-  const { auftakt } = MASS;
-  const start = performance.now();
-  let anteil = 0;
-  let ort = null;
-  const miss = () => {
-    const box = logo.getBoundingClientRect();
-    ort = { links: box.left + box.width * HALB, oben: box.bottom + scrollY, breite: box.width, dreh: MASS.logoDreh };
-  };
-  const fliege = (lage, jetzt, dt) => {
-    if (anteil === 0) miss();
-    if (anteil === 0 && (scrollY > auftakt.scrollPx || jetzt - start > auftakt.warteMs)) beimAbheben();
-    else if (anteil === 0) return { ...ort, oben: ort.oben - scrollY, luft: 0 };
-    anteil = Math.min(1, anteil + dt / auftakt.dauer);
-    const vomLogo = mischeLage({ ...ort, oben: ort.oben - scrollY }, lage, glatt(anteil));
-    return { ...vomLogo, oben: vomLogo.oben - bogenBei(anteil) * auftakt.bogen, luft: Math.max(lage.luft, luftBei(anteil)) };
-  };
-  return { fliege, istVorbei: () => anteil === 1 };
-}
-
 function folgeGeschichte(lage, fuehrung) {
   if (!fuehrung || fuehrung.g <= 0) return lage;
   const anteil = glatt(fuehrung.g);
@@ -89,19 +45,15 @@ function folgeGeschichte(lage, fuehrung) {
 }
 
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
-  const { wechsel } = MASS;
-  const namensplatz = neuerNamensplatz(fassung);
+  const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: amEndeDesNamens });
   const buehne = fassung.querySelector(".sw-buehne");
-  const auftakt = neuerAuftakt(logo, beimAbheben);
+  const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
+  const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
   let weg = null;
-  let gewechselt = -Infinity;
-  document.addEventListener(ASSISTENT_EVENT, () => (gewechselt = performance.now()), { signal });
 
-  const huepfe = (lage, jetzt) => {
-    const anteil = klemme((jetzt - gewechselt) / wechsel.dauer);
-    if (anteil === 1 || weg >= wechsel.nurBis) return lage;
-    const bogen = bogenBei(anteil);
-    return { ...lage, oben: lage.oben - bogen * wechsel.hoehe * lage.breite, luft: Math.max(lage.luft, wechsel.luft * bogen) };
+  const beginne = (lage, jetzt, dt) => {
+    if (!auftakt.istVorbei()) return auftakt.fliege(lage, jetzt, dt);
+    return weg < MASS.wechsel.nurBis ? huepfe(lage, jetzt) : lage;
   };
 
   return (jetzt, dt, fuehrung) => {
@@ -110,7 +62,6 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
     weg = mische(weg ?? ziel, ziel, naehere(dt, MASS.gleiten));
     if (Math.abs(ziel - weg) < MASS.gleich) weg = ziel;
     const lage = zwischen(name, knoechel, { weg, hoeheJeBreite });
-    const begonnen = auftakt.istVorbei() ? huepfe(lage, jetzt) : auftakt.fliege(lage, jetzt, dt);
-    return folgeGeschichte(begonnen, fuehrung);
+    return folgeGeschichte(beginne(lage, jetzt, dt), fuehrung);
   };
 }
