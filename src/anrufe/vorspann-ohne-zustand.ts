@@ -54,10 +54,6 @@ function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finish
         beiGewonnen: () => {
           meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT });
         },
-        beiSchreibfehler: (fehler) => {
-          logFehler("ende", call.id, fehler);
-          if (endeUm !== undefined) throw fehler;
-        },
       },
       auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, null)),
       beiAuflegefehler: (fehler) => {

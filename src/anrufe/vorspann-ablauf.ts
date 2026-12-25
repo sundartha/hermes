@@ -223,16 +223,12 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
   await beiVorspannFrist({ frist, call, ladeZustand, melde, beineAuf: (zustand) => beineAuf(call, zustand) });
 };
 
-const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler, endeUm }: { call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; endeUm?: string | undefined }) => ({
+const endeAngabe = ({ abgehoben, endStatus, nurEinmal, beiEndefehler, endeUm }: { abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; endeUm?: string | undefined }) => ({
   endstatus: endStatus,
   ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
   fehlergrund: abgehoben ? null : callFailureReason({ status: "no-answer" }),
   nurEinmal,
   beiEndefehler,
-  beiSchreibfehler: (fehler: unknown) => {
-    logFehler("ende", call.id, fehler);
-    if (endeUm !== undefined) throw fehler;
-  },
 });
 
 const anderesBeinAuflegen = ({ auflegen, call, zustand, vomElBein, aufgelegt }: { auflegen: LeitungAuflegen; call: Bezug; zustand: VorspannZustand; vomElBein: boolean; aufgelegt: Set<Bein> }) =>
@@ -423,7 +419,7 @@ export function makeVorspannAblauf({
     const traegerAuflegen = anderesBeinAuflegen({ auflegen, call, zustand, vomElBein, aufgelegt });
     const auflegenWeg = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
-    await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler, endeUm }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
+    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler, endeUm }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);
   }
 
@@ -451,7 +447,7 @@ export function makeVorspannAblauf({
       await speichereZustand({ vorspannZustand, call, zustand });
     } catch (fehler) {
       logFehler("ereignis", call.id, fehler);
-      if (endeUm !== undefined) throw fehler;
+      throw fehler;
     }
   }
 
