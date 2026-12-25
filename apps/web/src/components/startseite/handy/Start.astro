@@ -1,0 +1,38 @@
+---
+// Startbildschirm der Handy-Fassung. Der Kopf aus dem Rahmen liegt darüber (start.css).
+// Das Telefon ist hier ein Bild; der Behälter beschreibt es, das Schild steht daneben, damit es vorgelesen wird.
+import Geraet from "../Geraet.astro";
+import Hoerer from "../Hoerer.astro";
+import Ueberschrift from "../Ueberschrift.astro";
+import VerbindenKnopf from "../VerbindenKnopf.astro";
+import Text from "../../geschichte/Text.astro";
+import { t } from "../../../lib/i18n.js";
+import "../../../styles/startseite/handy/start.css";
+---
+
+<section class="hs" data-anker="top" id="top">
+  <div class="hs-sicht">
+    <Ueberschrift />
+    <p class="hs-lede">
+      <Text class="hs-lang" schluessel="start.ledeLang" /><Text class="hs-kurz" schluessel="start.ledeKurz" />
+    </p>
+    <VerbindenKnopf class="k k-hell verbinden" logos />
+    <div class="hs-buehne">
+      <div class="hs-caesar" aria-hidden="true">
+        <img src="/assets/gestaltung/geschichte/bueste-caesar.png" alt="" loading="lazy" />
+      </div>
+      <div class="hs-telefon" role="img" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
+        <Geraet>
+          <span class="hs-name" slot="name">Claude</span>
+          <div class="hy-unten">
+            <div class="hy-schieber">
+              <span class="hy-knopf"><Hoerer /></span>
+              <Text class="hy-txt" schluessel="start.streichen" />
+            </div>
+          </div>
+        </Geraet>
+      </div>
+      <Text tag="p" class="hs-schild" schluessel="start.schild" />
+    </div>
+  </div>
+</section>

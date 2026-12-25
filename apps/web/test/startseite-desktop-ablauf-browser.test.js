@@ -28,7 +28,7 @@ const WIDE = "quer: Die Taverne antwortet rechts vom Auftrag";
 const pictureAt = ({ width }) => (width <= WIDEST_WITH_TALL_PICTURE.width ? TALL : WIDE);
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
-const NAMES_IN_DRAWING = ["Hermes", "place_call", "MCP"];
+const SAME_IN_BOTH_LANGUAGES = ["Hermes", "place_call", "MCP", `${APP}/mcp`];
 const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
 const STORY = ["task", "tool", "call", "promise", "summary"];
 const FINISHED = Object.freeze({ task: true, tool: true, call: false, promise: true, summary: true });
@@ -286,7 +286,7 @@ function lookTests(onDesktop) {
           await assertPicturesInPlace(tab, { lang, where });
           const seen = await ask(tab, "whatIsShown()");
           assertReadable(seen, where);
-          assertOnlyLanguage(seen, lang, NAMES_IN_DRAWING);
+          assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
           assertNothingForbidden(seen, lang);
         }
         await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
