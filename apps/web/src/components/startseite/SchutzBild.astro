@@ -1,8 +1,8 @@
 ---
 // Schutz beider Fassungen: Eine fremde Hand greift in Hermes' Botentasche und kommt leer heraus. Die Zeichnung zeigt
 // im Markup das fertige Bild; den Ablauf beim ersten Erscheinen spielt CSS (scripts/startseite/einmal-sichtbar.js).
-// Vorgelesen wird nur die Bildbeschreibung, deshalb sind die Sprechblasen davor verborgen. Mauer und zweite Form der
-// Sprechblasen (.sw-quer) zeigt nur der breite Ausschnitt der Desktop-Fassung.
+// Vorgelesen wird nur die Bildbeschreibung, deshalb sind die Sprechblasen davor verborgen. Was .sw-quer trägt
+// (Mauer, zweite Form der Sprechblasen), gilt nur im breiten Ausschnitt der Desktop-Fassung, .sw-hochkant sonst.
 import Text from "../geschichte/Text.astro";
 import HermesFigur from "./HermesFigur.astro";
 import { t } from "../../lib/i18n.js";
@@ -33,6 +33,11 @@ const { vorsilbe, schwelle } = Astro.props;
           <rect width="260" height="240" fill="#4b1e29"/>
           <path d="M0 1.5H260M0 121.5H260M130 0V120M1.5 120V240" stroke="#3a1620" stroke-width="3" fill="none"/>
         </pattern>
+        <!-- Was vom fremden Arm zu sehen sein darf: im breiten Ausschnitt nur, was unterhalb der Mauerkrone liegt -->
+        <clipPath id={`${vorsilbe}sw-armfeld`}>
+          <rect class="sw-hochkant" x="-4000" y="-4000" width="9000" height="9000"/>
+          <rect class="sw-quer" x="-4000" y="302" width="9000" height="700"/>
+        </clipPath>
       </defs>
 
       <rect x="-3000" y="0" width="7400" height="900" fill={`url(#${vorsilbe}sw-glut)`}/>
@@ -58,7 +63,7 @@ const { vorsilbe, schwelle } = Astro.props;
         </g>
 
         <!-- die fremde Hand: greift langsam hinein und kommt leer wieder heraus -->
-        <g class="sw-arm"><g filter={`url(#${vorsilbe}sw-schatten-sp)`}><g transform="translate(424 653) rotate(-22) scale(1.5)">
+        <g clip-path={`url(#${vorsilbe}sw-armfeld)`}><g class="sw-arm"><g filter={`url(#${vorsilbe}sw-schatten-sp)`}><g transform="translate(424 653) rotate(-22) scale(1.5)">
           <rect x="34" y="-13" width="360" height="26" fill="#8f3a2c"/>
           <g fill="#efe7d8"><rect x="64" y="-13" width="15" height="26"/><rect x="109" y="-13" width="15" height="26"/><rect x="154" y="-13" width="15" height="26"/><rect x="199" y="-13" width="15" height="26"/><rect x="244" y="-13" width="15" height="26"/><rect x="289" y="-13" width="15" height="26"/><rect x="334" y="-13" width="15" height="26"/></g>
           <rect x="26" y="-16" width="14" height="32" fill="#5a3d30"/>
@@ -76,7 +81,7 @@ const { vorsilbe, schwelle } = Astro.props;
             <path d="M-6 -13h34v27h-32c-8 0-12-6-12-13.500s4-13.5 10-13.500z" fill="#c69a62"/>
             <path d="M-6 6Q4 2 12 -6" fill="none" stroke="#a57a4b" stroke-width="2.5" stroke-linecap="round"/>
           </g>
-        </g></g></g>
+        </g></g></g></g>
 
         <!-- die Vorderseite der Tasche liegt über der Hand: Was hineingreift, verschwindet darin -->
         <g filter={`url(#${vorsilbe}sw-schatten-sp)`}>
