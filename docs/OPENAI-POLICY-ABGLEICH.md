@@ -475,7 +475,7 @@ nie gemessen.
 > "Data practices: Do not engage in surveillance, tracking, or behavioral profiling—including metadata collection such as timestamps, IP addresses, or query patterns—unless explicitly disclosed, narrowly scoped, subject to meaningful user control, and aligned with OpenAI’s usage policies." - https://developers.openai.com/plugins/app-guidelines (Abschnitt "Transparency and user control")
 
 - Einschlaegig: ja. Hermes schreibt ein Audit-Log mit Zeitstempel, handelnder Identitaet,
-  Mandant und Aktion (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/audit-store.js#makeAuditStore`) und ohne
+  Mandant und Aktion (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/store/audit-store.js#makeAuditStore`) und ohne
   Loeschfrist im Code.
 - Mechanismus: kein Profiling-Code bekannt; die Offenlegung der Metadaten ist Rechtstext.
 - Status: `offen` (Rechtstext). Luecke 6 in Teil C (keine Frist).
@@ -559,7 +559,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 | Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/state-ops.js#takeInboxEntries`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
 | Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
 | Kalender | Tabelle `calendar_event` (`src/db/migrations/0001_ausgang.sql#calendar_event`) | Anzeige der naechsten Termine | keine Frist im Code | keiner mehr - das MCP-Kalender-Werkzeug ist entfallen, die Daten bleiben im Store, gehen aber ueber kein Werkzeug mehr nach aussen |
-| Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/audit-store.js#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
+| Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/store/audit-store.js#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
 
 ### Empfaenger laut Code
 
@@ -820,7 +820,7 @@ src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
 elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
-src/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
+src/store/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
 src/elevenlabs/precall-briefing.js#briefingTool | const briefingTool
 src/elevenlabs/precall-briefing.js#sanitizedBriefing | mandate: mandate.value
 src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000
