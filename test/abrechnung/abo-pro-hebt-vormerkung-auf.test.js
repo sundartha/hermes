@@ -36,6 +36,7 @@ const NICHT_VERFUEGBAR = antwortMit(502, { error: "billing_unavailable" });
 
 const JETZT = 1782907200;
 const MEHR_ALS_EINE_VIERTELSTUNDE = 16 * 60;
+const EINE_MINUTE_MS = 60_000;
 const WECHSELBETRAG = Object.freeze({ total: 397, amount_due: 297 });
 
 const ZUM_MONATSENDE = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende });
@@ -300,6 +301,31 @@ test("Starter ohne Kündigung, der Kunde kündigt im Stripe-Kundenportal, währe
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
 });
+
+const FREIGEGEBENE_WECHSEL = [
+  { fall: "nach der Zahlung gekündigt: die Kündigung bleibt", felder: {}, endetAm: null, kuendigtDanach: true, pruefe: proBleibtGekuendigt },
+  { fall: "schon vor dem ersten Auftrag gekündigt: die Kündigung ist weg", felder: ZUM_MONATSENDE, endetAm: PERIODE.ende, kuendigtDanach: false, pruefe: proLaeuftWeiter },
+];
+
+for (const { fall, felder, endetAm, kuendigtDanach, pruefe } of FREIGEGEBENE_WECHSEL) {
+  test(`Wechsel zu Pro mit Bankfreigabe, die Seite schickt denselben Auftrag danach noch einmal, der Kunde hat ${fall}`, async (t) => {
+    haltUhrAn(t);
+    const stripe = stripeMitAbo(felder, { zahlungen: [ZAHLUNG.FREIGABE] });
+    await mitKunde({ stripe, kopie: kopie("starter", endetAm) }, async (h) => {
+      const { prorationDate } = (await h.hole(VORSCHAU)).body;
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      const { body } = await beauftrage(h, prorationDate);
+      assert.equal(body.status, "requires_action", `Antwort: ${JSON.stringify(body)}`);
+      stripe.zahlungAbschliessen(body.clientSecret);
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      if (kuendigtDanach) assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT);
+      await pruefe(h);
+    });
+    assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+  });
+}
 
 const AUFHEBEN_SCHEITERT = [
   { fall: "Stripe meldet einen Fehler", stoerung: meldetFehler, ausloesen: (lauf) => lauf() },
