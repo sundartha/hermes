@@ -3,6 +3,7 @@
 // Beträge stehen nie hier, sie kommen aus der Stripe-Sitzung. Texte: lib/texte/bezahlen.js.
 import Rahmen from "../../../layouts/Rahmen.astro";
 import Mengenbalken from "../../../components/bezahlen/Mengenbalken.astro";
+import Midas from "../../../components/bezahlen/Midas.astro";
 import Verwaltung from "../../../components/bezahlen/Verwaltung.astro";
 import BiText from "../../../components/site/BiText.astro";
 import Marke from "../../../components/site/Marke.astro";
@@ -181,6 +182,8 @@ const CONTACT = "kontakt@sundartha.com";
 
   <Verwaltung />
   </div>
+
+  <Midas />
 </div>
 
   <script>
