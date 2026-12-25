@@ -1,8 +1,29 @@
+const bold = (text) => ({ tag: "b", text });
+
+function kurzsatz(lang, schluss) {
+  const tarif = bold("Hermes {tarif}");
+  const [preis, setup, heute] = [bold("{preis}"), bold("{setup}"), bold("{heute}")];
+  const kern =
+    lang === "de"
+      ? [tarif, " für ", preis, " im Monat, dazu heute einmalig ", setup, " Setup-Gebühr. Heute ", heute, "{steuer}. Das Abo verlängert sich jeden Monat und ist monatlich kündbar. "]
+      : [tarif, " for ", preis, " a month, plus a one-time ", setup, " setup fee today. Due today: ", heute, "{steuer}. The subscription renews every month and can be cancelled monthly. "];
+  return [...kern, ...schluss];
+}
+
+const datenschutz = { en: { tag: "a", text: "privacy policy", href: "/legal/privacy" }, de: { tag: "a", text: "Datenschutzerklärung", href: "/datenschutz" } };
+
 export default {
   en: {
     "buchen.seitentitel": "Hermes · Checkout",
     "buchen.beschreibung": "Your Hermes subscription.",
     "buchen.bestellungAria": "Your order",
+    "buchen.zurueckPreise": "Back to pricing",
+    "buchen.titel": "Sign up and subscribe",
+    "buchen.schonKonto": "Already have an account?",
+    "buchen.kurz": kurzsatz("en", ["Booking creates your Hermes account; the ", datenschutz.en, " applies."]),
+    "buchen.kurzAngemeldet": kurzsatz("en", ["The ", datenschutz.en, " applies."]),
+    "buchen.steuerEnthalten": ", VAT included",
+    "buchen.steuerOffen": "; tax may be added depending on your country",
     "buchen.jedenMonat": "Every month",
     "buchen.setupZeile": "Setup fee, one-time",
     "buchen.heute": "Today",
@@ -36,6 +57,13 @@ export default {
     "buchen.seitentitel": "Hermes · Bezahlen",
     "buchen.beschreibung": "Dein Hermes-Abo.",
     "buchen.bestellungAria": "Deine Bestellung",
+    "buchen.zurueckPreise": "Zurück zu den Preisen",
+    "buchen.titel": "Konto anlegen und buchen",
+    "buchen.schonKonto": "Schon ein Konto?",
+    "buchen.kurz": kurzsatz("de", ["Mit der Buchung legst du dein Hermes-Konto an; es gilt die ", datenschutz.de, "."]),
+    "buchen.kurzAngemeldet": kurzsatz("de", ["Es gilt die ", datenschutz.de, "."]),
+    "buchen.steuerEnthalten": ", inklusive Mehrwertsteuer",
+    "buchen.steuerOffen": "; je nach Land kann Steuer dazukommen",
     "buchen.jedenMonat": "Jeden Monat",
     "buchen.setupZeile": "Setup-Gebühr, einmalig",
     "buchen.heute": "Heute",

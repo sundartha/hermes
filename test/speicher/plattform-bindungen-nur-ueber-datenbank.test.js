@@ -7,6 +7,7 @@ import { platformAlertSender } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { makePgStore, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
 const KUNDE = "t_bindung_db";
@@ -16,7 +17,7 @@ const ALTE_ABSENDER_NUMMER = "+15005550771";
 const NEUE_ABSENDER_NUMMER = "+15005550772";
 const ALARM = PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER;
 const ANI = "ani_override";
-const WARTEZEIT_MS = 2000;
+const ZEITGRENZE = { timeout: 120_000 };
 const HALTE_FRIST_MS = 3_600_000;
 const LANGE_GESPERRT = "2026-01-01T00:00:00.000Z";
 const JETZT_MS = Date.parse("2026-06-01T00:00:00.000Z");
@@ -72,13 +73,7 @@ async function loeschfreigabe(store, provisioner = fakeProvisioner()) {
   return { ergebnis, anbieterFreigaben, audit: audit.eintraege };
 }
 
-function mitFrist(versprechen, name) {
-  const signal = AbortSignal.timeout(WARTEZEIT_MS);
-  const frist = new Promise((_, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new Error(`${name} wartet auf ein haengendes Schreiben der Schreibreihe`)), { once: true });
-  });
-  return Promise.race([versprechen, frist]);
-}
+const trotzHaengendemSchreiben = (vorgang, was) => ohneZuWarten(vorgang, `${was} wartet auf ein haengendes Schreiben der Schreibreihe`);
 
 test("Plattform-Bindungen: gleicht Instanz A den Alarm-Absender auf eine neue Nummer ab, liest Instanz B nur noch die neue Bindung als offen", async () => {
   const { a, b, db } = await zweiInstanzen();
@@ -230,7 +225,7 @@ test("Plattform-Bindungen: nach einem Neustart liest der Speicher die offene Bin
   assert.deepEqual(offeneJeZweck(await neu.plattformBindungenLesen(), ALARM).map((bindung) => bindung.e164), [NEUE_ABSENDER_NUMMER]);
 });
 
-test("Plattform-Bindungen: haengt ein Schreiben in der Schreibreihe, werden Bindungen trotzdem sofort abgeglichen, gelesen und geschlossen", async () => {
+test("Plattform-Bindungen: haengt ein Schreiben in der Schreibreihe, werden Bindungen trotzdem sofort abgeglichen, gelesen und geschlossen", ZEITGRENZE, async () => {
   const { db } = await makePgTestStore();
   let freigeben;
   const anrufAnlegenHaelt = new Promise((weiter) => {
@@ -251,9 +246,9 @@ test("Plattform-Bindungen: haengt ein Schreiben in der Schreibreihe, werden Bind
   const call = speicher.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: KUNDE });
   const haengend = speicher.persistCall(call.id).catch(() => {});
   try {
-    await mitFrist(speicher.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]), "plattformBindungenAbgleichen");
-    assert.equal((await mitFrist(speicher.plattformBindungenLesen(), "plattformBindungenLesen")).length, 1);
-    await mitFrist(speicher.eigenePlattformBindungenSchliessen({ e164: NEUE_ABSENDER_NUMMER, tenantId: KUNDE }), "eigenePlattformBindungenSchliessen");
+    await trotzHaengendemSchreiben(speicher.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]), "plattformBindungenAbgleichen");
+    assert.equal((await trotzHaengendemSchreiben(speicher.plattformBindungenLesen(), "plattformBindungenLesen")).length, 1);
+    await trotzHaengendemSchreiben(speicher.eigenePlattformBindungenSchliessen({ e164: NEUE_ABSENDER_NUMMER, tenantId: KUNDE }), "eigenePlattformBindungenSchliessen");
   } finally {
     freigeben();
     await haengend;
