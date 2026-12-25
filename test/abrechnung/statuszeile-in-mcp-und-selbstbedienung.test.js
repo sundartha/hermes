@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -135,10 +135,7 @@ const FAELLE = [
 const NUMMER_ANLEGEN_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_statuszeile', $1, $2, 'telnyx', $3)";
 
 async function bestandAnlegen(store, { abo }) {
-  const zustand = store.load();
-  zustand.tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, TENANT, { idpSubject: SUB });
   await store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
   await store.setTenantSubscription(TENANT, abo);
 }
