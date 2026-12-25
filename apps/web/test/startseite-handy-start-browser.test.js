@@ -331,7 +331,7 @@ describe("Startseite /neu/ auf dem Handy: Startbildschirm", { skip: SKIP }, () =
   });
 
   async function openTab(options, check) {
-    const tab = await browser.openTab(options);
+    const tab = await browser.openTab({ touch: true, ...options });
     try {
       await check(tab, server.origin);
     } finally {

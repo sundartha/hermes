@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { HALF, inPage, isCovered, isInWindow, scrollToSection, whenScrollingRests } from "./startseite-im-browser.js";
+import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { HALF, inPage, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
 
 const HOME = "/neu/";
 const HTTP_OK = 200;
@@ -13,12 +13,16 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
+const NARROW_COMPUTER_WINDOW = Object.freeze({ width: 500, height: 800 });
+const TOUCH_SCREEN = `matchMedia("(pointer: coarse)").matches`;
 
 const SHORT_SWIPE_PX = 150;
 const LONG_SWIPE_PX = 500;
 const TINY_PHONE_SWIPE_PX = 420;
 const SWIPE_TOLERANCE_PX = 40;
 const ROUNDING_PX = 1;
+const WHEEL_TURN_PX = 100;
+const WHEEL_TURNS = 6;
 const MOST_SWIPES_TO_END = 60;
 const PLACES_IN_STORY = 4;
 const PHONE_VERSION = '[data-fassung="handy"]';
@@ -100,6 +104,11 @@ async function assertMovesFreely(tab, distance, where) {
   assert.ok(Math.abs(moved - distance) <= SWIPE_TOLERANCE_PX, `${where} ${distance} px gewischt, die Seite steht danach aber ${Math.round(moved)} px weiter`);
 }
 
+async function turnWheelAndRest(tab, distanceDown) {
+  await tab.turnWheel(-distanceDown);
+  return ask(tab, "whenScrollingRests()");
+}
+
 async function swipeTinyPhoneToEnd(tab) {
   let place = await ask(tab, "whenScrollingRests()");
   for (let swipes = 0; swipes < MOST_SWIPES_TO_END; swipes += 1) {
@@ -176,6 +185,33 @@ function freeScrollingTests(onPhone) {
     }));
 }
 
+function mouseTests(onComputer) {
+  test("In einem schmalen Fenster am Computer bleibt die Seite nach jeder Drehung am Mausrad dort stehen, wohin man gedreht hat", () =>
+    onComputer(NARROW_COMPUTER_WINDOW, async (tab) => {
+      const jumpedBack = [];
+      for (const id of ["schutz", "preise", "loslegen", "fragen"]) {
+        for (const distance of [WHEEL_TURN_PX, -WHEEL_TURN_PX]) {
+          await scrollToSection(tab, id);
+          const before = await ask(tab, "whenScrollingRests()");
+          const moved = (await turnWheelAndRest(tab, distance)) - before;
+          if (Math.abs(moved - distance) > ROUNDING_PX) jumpedBack.push(`von #${id} aus ${distance} px gedreht, die Seite steht ${Math.round(moved)} px weiter`);
+        }
+      }
+      assert.deepEqual(jumpedBack, [], "Die Seite springt nach dem Drehen am Mausrad weg");
+    }));
+
+  test("In einem schmalen Fenster am Computer kommt man mit dem Mausrad vom Startbildschirm Drehung für Drehung weiter", () =>
+    onComputer(NARROW_COMPUTER_WINDOW, async (tab) => {
+      const places = [];
+      const expected = [];
+      for (let turn = 1; turn <= WHEEL_TURNS; turn += 1) {
+        places.push(Math.round(await turnWheelAndRest(tab, WHEEL_TURN_PX)));
+        expected.push(turn * WHEEL_TURN_PX);
+      }
+      assert.deepEqual(places, expected, `Nach je ${WHEEL_TURN_PX} px am Mausrad steht die Seite nicht dort, wohin man gedreht hat`);
+    }));
+}
+
 describe("Startseite /neu/ auf dem Handy: Einrasten der Abschnitte", { skip: SKIP }, () => {
   let site;
   let server;
@@ -193,10 +229,11 @@ describe("Startseite /neu/ auf dem Handy: Einrasten der Abschnitte", { skip: SKI
     removeBuild(site?.workDir);
   });
 
-  async function onPhone(size, check) {
-    const tab = await browser.openTab(size);
+  async function inTab(options, check) {
+    const tab = await browser.openTab(options);
     try {
       assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
+      assert.equal(await tab.evaluate(TOUCH_SCREEN), Boolean(options.touch), "Der Browser stellt das falsche Gerät nach (true = Touchscreen, false = Computer), der Test misst nichts");
       assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
       await tab.settle();
       await check(tab);
@@ -206,6 +243,9 @@ describe("Startseite /neu/ auf dem Handy: Einrasten der Abschnitte", { skip: SKI
     }
   }
 
+  const onPhone = (size, check) => inTab({ ...size, touch: true }, check);
+
   sectionTests(onPhone);
   freeScrollingTests(onPhone);
+  mouseTests(inTab);
 });

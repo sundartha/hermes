@@ -25,6 +25,7 @@ const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 const SWIPE_FROM_EDGE_PX = 10;
 const SWIPE_STEP_PX = 10;
 const FINGER_RESTS_MS = 200;
+const FINGERS = 5;
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
@@ -81,6 +82,19 @@ export function isShown(element) {
   if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.height > 0;
+}
+
+export function whenScrollingRests() {
+  const REST_MS = 400;
+  return new Promise((done) => {
+    let last = { place: scrollY, since: performance.now() };
+    const look = (now) => {
+      if (scrollY !== last.place) last = { place: scrollY, since: now };
+      if (now - last.since >= REST_MS) done(scrollY);
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
 }
 
 export function shownText(element) {
@@ -279,12 +293,13 @@ function pageTools(send, sessionId) {
   return { evaluate, onFinalPage, until, settle, holdKey, press, clickAt };
 }
 
-async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme }) {
+async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch = false }) {
   const language = browserLanguage.split("-")[0];
   await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
   await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
   await send("Emulation.setScrollbarsHidden", { hidden: true }, sessionId);
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+  if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: FINGERS }, sessionId);
   const motion = { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" };
   const contrast = contrastTheme ? [{ name: "forced-colors", value: "active" }, { name: "prefers-color-scheme", value: contrastTheme }] : [];
   await send("Emulation.setEmulatedMedia", { features: [motion, ...contrast] }, sessionId);
@@ -299,7 +314,8 @@ function inputTools(send, sessionId) {
   }
 
   async function turnWheel(distance) {
-    await send("Input.synthesizeScrollGesture", { ...GESTURE_START, yDistance: distance, gestureSourceType: "mouse" }, sessionId);
+    await send("Input.dispatchMouseEvent", { ...GESTURE_START, type: "mouseWheel", deltaX: 0, deltaY: -distance }, sessionId);
+    await send("Runtime.evaluate", { expression: `(${whenScrollingRests})()`, awaitPromise: true }, sessionId);
   }
 
   async function swipe(distance, { beforeLettingGo = async () => {} } = {}) {
@@ -417,7 +433,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [], userAgent = ownUserAgent }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [], userAgent = ownUserAgent, touch }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -428,7 +444,7 @@ export async function startBrowser(chrome, origin) {
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS + RECORD_MOTIONS }, sessionId);
     for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
-    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme });
+    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });

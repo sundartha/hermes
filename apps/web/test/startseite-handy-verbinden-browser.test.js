@@ -247,7 +247,7 @@ describe("Startseite /neu/ auf dem Handy: Blatt „Assistenten verbinden“", { 
   });
 
   async function onPhone(options, check) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
     try {
       assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");

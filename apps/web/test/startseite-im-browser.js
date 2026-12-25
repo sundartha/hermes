@@ -261,19 +261,6 @@ export async function chooseLanguage(tab, lang) {
   await tab.settle();
 }
 
-export function whenScrollingRests() {
-  const REST_MS = 400;
-  return new Promise((done) => {
-    let last = { place: scrollY, since: performance.now() };
-    const look = (now) => {
-      if (scrollY !== last.place) last = { place: scrollY, since: now };
-      if (now - last.since >= REST_MS) done(scrollY);
-      else requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
-}
-
 export async function scrollToSection(tab, id) {
   assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Auf dem Handy hat /neu/ keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
   await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);

@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { inPage, whenScrollingRests } from "./startseite-im-browser.js";
+import { findChrome, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { inPage } from "./startseite-im-browser.js";
 
 const HOME = "/neu/";
 const HOME_AT_PLANS = "/neu/#preise";
@@ -121,7 +121,7 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
   });
 
   async function onPhone(check, options = {}) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
     try {
       await check(tab, `${server.origin}${HOME_AT_PLANS}`);
     } finally {

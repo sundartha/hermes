@@ -346,7 +346,7 @@ describe("Startseite /neu/ auf dem Handy: Fragen und Schluss", { skip: SKIP }, (
   });
 
   async function onPhone({ path = HOME, scripts = true, ...options }, check) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
     try {
       assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       if (scripts) {
