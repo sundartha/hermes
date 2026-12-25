@@ -15,7 +15,6 @@ const WORKOS_BASIS = "https://workos.hermes-pglite.invalid";
 const MANDANTEN = Object.freeze(["tenant_a", "tenant_b", "tenant_c"]);
 const ANFRAGEN_JE_MANDANT = 21;
 const WIEDERHOLUNGEN = 20;
-const PROBE_WARTEZEIT_MS = 20_000;
 const DECKE_CENT = 500;
 const BEGINN = "2026-09-15T08:00:00.000Z";
 const ENDE = "2026-09-15T08:01:00.000Z";
@@ -55,7 +54,6 @@ const alsMandant = (hermes, mandant, { pfad, method = "GET" }) =>
   abrufMitFrist(
     `${hermes.localUrl}${pfad}`,
     { method, headers: { "x-internal-tenant": mandant } },
-    { wartezeitMs: PROBE_WARTEZEIT_MS },
   );
 
 test("Hermes auf pglite: eine Route liefert den gesaeten Anruf, und der gesaete Bestand ist wertgleich lesbar", async () => {

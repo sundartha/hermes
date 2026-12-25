@@ -54,7 +54,7 @@ async function leseAnruf(db, zeile) {
 test("Anruf ohne Versandmarken-Spalten: ein ueber /voice/incoming angenommener Anruf wird gespeichert und GET /api/calls/:id antwortet 200", async () => {
   const { db } = laufendesHermes();
   for (const spalte of ENTFERNTE_SPALTEN) await db.exec(`ALTER TABLE call DROP COLUMN IF EXISTS ${spalte}`);
-  const antwort = await laufendesHermes().aufwaermen("/voice/incoming", {
+  const antwort = await laufendesHermes().anfrage("/voice/incoming", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallSid: SID, From: ANRUFER, To: OWNER_TEST_NUMBER.e164 }).toString(),

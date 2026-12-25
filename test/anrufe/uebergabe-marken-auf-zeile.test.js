@@ -214,7 +214,7 @@ test("6759 K20: beanspruecheInboundElNachlauf: ist der Nachlauf auf dieser Insta
 });
 
 async function formular(pfad, felder) {
-  const antwort = await laufendesHermes().aufwaermen(pfad, {
+  const antwort = await laufendesHermes().anfrage(pfad, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(felder).toString(),

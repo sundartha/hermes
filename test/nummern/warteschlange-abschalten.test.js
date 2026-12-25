@@ -262,11 +262,7 @@ test(
     t.after(() => httpServer.closeAllConnections());
     t.after(() => httpServer.close());
     const angefragt = new Promise((fertig) => httpServer.once("request", fertig));
-    abrufMitFrist(
-      `http://127.0.0.1:${httpServer.address().port}/`,
-      {},
-      { wartezeitMs: GESAMTFRIST_MS },
-    ).catch(() => {});
+    abrufMitFrist(`http://127.0.0.1:${httpServer.address().port}/`).catch(() => {});
     await angefragt;
     const lauf = abschaltung({
       orchestrator,

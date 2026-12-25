@@ -7,9 +7,7 @@ import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
-const WARTEGRENZE_MS = 5_000;
 const ANTWORT_FRIST_MS = 2_000;
-const LOG_FRIST_MS = WARTEGRENZE_MS + 3_000;
 const AUSGEHEND_BELEGT = 89;
 const EINGEHEND_BELEGT = 10;
 const PLAETZE_JE_EL_UEBERGABE = 2;
@@ -21,7 +19,7 @@ const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE direction = 'inbound'";
 
 let zaehler = 0;
-async function nimmAn(prozess, nummer, fristMs) {
+async function nimmAn(prozess, nummer) {
   zaehler += 1;
   const beginn = Date.now();
   const antwort = await abrufMitFrist(
@@ -30,7 +28,6 @@ async function nimmAn(prozess, nummer, fristMs) {
       method: "POST",
       body: new URLSearchParams({ CallSid: `CAzp${zaehler}`, From: "+4915112340000", To: nummer }),
     },
-    { wartezeitMs: LOG_FRIST_MS },
   );
   return { status: antwort.status, dauerMs: Date.now() - beginn };
 }

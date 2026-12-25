@@ -22,7 +22,6 @@ const ZUSTELLFRIST_MS = 1;
 const ANTWORTFRIST_MS = 50_000;
 const VOR_ABLAUF_MS = 25_000;
 const UEBER_ABLAUF_MS = 50_000;
-const GEHALTENE_ANFRAGE_MS = 30_000;
 const ANRUF_LAEUFT_SEIT_MS = 5000;
 const MS_JE_S = 1000;
 const EINE_STUNDE_MS = 3_600_000;
@@ -65,7 +64,7 @@ const laufendeAnrufe = (anzahl) =>
     ),
   });
 
-const jsonPost = (url, koerper, { headers = {}, wartezeitMs = 0 } = {}) =>
+const jsonPost = (url, koerper, { headers = {} } = {}) =>
   abrufMitFrist(
     url,
     {
@@ -73,25 +72,20 @@ const jsonPost = (url, koerper, { headers = {}, wartezeitMs = 0 } = {}) =>
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(koerper),
     },
-    { wartezeitMs },
   );
 
 const rueckfrageStellen = (srv, nr) =>
   jsonPost(
     `${srv.localUrl}/webhooks/elevenlabs/consult`,
     { conversation_id: gespraechId(nr), question: FRAGE },
-    { headers: { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS }, wartezeitMs: GEHALTENE_ANFRAGE_MS },
+    { headers: { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS } },
   );
 
 const gestelltAbwarten = (t, srv, nr) =>
   srv.warteBis(t, () => new RegExp(`\\[consult-raised\\] gestellt call=${anrufId(nr)} `).test(srv.stdout));
 
 const rueckfrageAbholen = (srv, nr) =>
-  abrufMitFrist(
-    `${srv.localUrl}/api/calls/${anrufId(nr)}/consult`,
-    {},
-    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
-  );
+  abrufMitFrist(`${srv.localUrl}/api/calls/${anrufId(nr)}/consult`);
 
 const antwortSenden = (srv, nr, koerper) =>
   jsonPost(`${srv.localUrl}/api/calls/${anrufId(nr)}/consult/answer`, {
@@ -257,7 +251,6 @@ test(
       const abfrage = abrufMitFrist(
         `${srv.localUrl}/api/calls/${anrufId(0)}/consult`,
         { signal: abbruch.signal },
-        { wartezeitMs: GEHALTENE_ANFRAGE_MS },
       );
       abfrage.catch(() => {});
       try {

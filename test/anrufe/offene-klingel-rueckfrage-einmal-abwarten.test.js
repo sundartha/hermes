@@ -31,7 +31,6 @@ const FRIST_TIMEOUT_TEXT = DEUTSCHE_STEUERTEXTE.consultTimeout;
 const ANTWORTFRIST_LANG_MS = 15_000;
 const ANTWORTFRIST_KURZ_MS = 1_500;
 const STUFENFRIST_MS = 3_000;
-const HALTEZEIT_DES_ABRUFS_MS = 25_000;
 const ANRUF_DAUER_S = 600;
 const GERISSENE_DECKE_EUR = 99;
 
@@ -155,7 +154,7 @@ async function abruf(srv, { conversationId, question = FRAGE_DES_AGENTEN, token 
     method: "POST",
     headers: { "content-type": "application/json", [TOOL_TOKEN_HEADER]: token },
     body: JSON.stringify(koerper),
-  }, { wartezeitMs: HALTEZEIT_DES_ABRUFS_MS });
+  });
   const text = await antwort.text();
   return { status: antwort.status, text, body: text ? JSON.parse(text) : null };
 }
