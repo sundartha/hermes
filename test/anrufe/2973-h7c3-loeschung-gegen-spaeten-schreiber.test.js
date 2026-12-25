@@ -93,9 +93,7 @@ async function loescheUeberDrittenSpeicher(db, mandantId) {
   try {
     const store = makePgStore(runner);
     await store.init();
-    const entfernt = await store.eraseTenantData(mandantId);
-    await store.drainFlushes();
-    return entfernt;
+    return await store.eraseTenantData(mandantId);
   } finally {
     await pool.end();
   }
@@ -171,42 +169,38 @@ async function neuerAnruf() {
 
 async function gespeicherterAnruf() {
   const neu = await neuerAnruf();
-  await neu.store.save();
+  await neu.store.persistCall(neu.id);
   return neu;
 }
 
-test("H7C3-BEENDET-NEU: ein Anruf, der schon vor seinem ersten Speichern beendet ist, wird in die Datenbank geschrieben", async () => {
+test("H7C3-BEENDET-NEU: ein Anruf, der beendet wird, bevor sein Anlegen bestaetigt ist, wird in die Datenbank geschrieben", async () => {
   const { store, id, zeilen } = await neuerAnruf();
   await store.endCallRecord(id, "completed");
-  await store.save();
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: null }]);
 });
 
 test("H7C3-BEENDET-VORHANDEN: eine Aenderung an einem beendeten Anruf, dessen Zeile noch in der Datenbank steht, wird gespeichert", async () => {
   const { store, id, zeilen } = await gespeicherterAnruf();
   await store.endCallRecord(id, "completed");
-  await store.save();
   await store.setzeZusammenfassung(id, "Nachgetragen");
-  await store.save();
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: "Nachgetragen" }]);
 });
 
-test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs in der Datenbank, legt der naechste Speicherlauf sie nicht wieder an", async () => {
+test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs in der Datenbank, legt der naechste Schreibvorgang sie nicht wieder an", async () => {
   const { store, db, id, zeilen } = await gespeicherterAnruf();
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
-  await store.save();
+  await store.recordCallControlId(id, "cc_spaeter");
   assert.deepEqual(await zeilen(), []);
 });
 
-test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein Speicherlauf ihn samt Aktionspunkt wieder an, die Instanz haelt ihn nicht mehr, und die uebrigen Anrufe bleiben gespeichert", async () => {
+test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein spaeterer Schreibvorgang ihn samt Aktionspunkt wieder an, die Instanz haelt ihn nicht mehr, und die uebrigen Anrufe bleiben gespeichert", async () => {
   const { store, db, id } = await gespeicherterAnruf();
   const anderer = store.createCall({ direction: "outbound", from: MANDANT_B.e164, to: ZIEL_B, tenantId: BOOTSTRAP_TENANT_ID });
-  await store.save();
+  await store.persistCall(anderer.id);
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
   await store.endCallRecord(id, "completed");
   assert.equal(await store.addActionItem(id, "Rueckruf", "todo"), null);
   await store.setzeZusammenfassung(anderer.id, "Bleibt");
-  await store.save();
   assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
   assert.equal(await store.leseCall(id), null);
