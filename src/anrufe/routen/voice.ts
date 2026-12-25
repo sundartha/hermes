@@ -688,7 +688,7 @@ interface VoiceRoutenParameter {
     }) => boolean;
   };
   terminateAndBillCall: BeendeUndRechneAb;
-  auflegen: LeitungAuflegen;
+  auflegen?: LeitungAuflegen | undefined;
   billThunk: typeof billThunk;
   startInboundNachlauf: (callId: string) => unknown;
   inboundBridges: Bruecken;
@@ -696,7 +696,7 @@ interface VoiceRoutenParameter {
 }
 
 interface StatusDeps extends VoiceDeps {
-  auflegen: LeitungAuflegen;
+  auflegen?: LeitungAuflegen | undefined;
   finishCall: VoiceRoutenParameter["finishCall"];
   terminateAndBillCall: BeendeUndRechneAb;
   billThunk: typeof billThunk;
@@ -830,7 +830,7 @@ async function bestaetigeEnde(req: Aufruf, gefunden: AnrufOderLeer, { webhookEve
   const callSid = VOICE_KOERPER.parse(req.body).CallSid;
   if (!callSid) return;
   const { status } = webhookEvents(gefunden?.provider ?? DEFAULT_PROVIDER).parseLifecycleEvent(req.body);
-  if (ENDSTATUS.includes(status)) await auflegen.bestaetige(callSid);
+  if (ENDSTATUS.includes(status)) await auflegen?.bestaetige(callSid);
 }
 
 async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Promise<void> {
@@ -903,7 +903,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
   const statusDeps: StatusDeps = { ...voiceDeps, auflegen, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf };
 
-  auflegen.beiLeitungsende(async ({ leitung, weg, callId, gewolltUm }) => {
+  auflegen?.beiLeitungsende(async ({ leitung, weg, callId, gewolltUm }) => {
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
     if (weg === "texml") return beendeNachStatus({ call, callStatus: "completed", deps: statusDeps, zeitpunkt: gewolltUm });
