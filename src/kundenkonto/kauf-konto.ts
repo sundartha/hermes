@@ -5,7 +5,7 @@ import { normalizeEmail } from "./web-auth.js";
 
 const MERKMAL = z.object({ kauf_ohne_konto: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
 const KAUF_OHNE_KONTO = z.object({ id: z.string().min(1), subscription: z.string().nullish(), metadata: MERKMAL }).passthrough();
-const KAEUFER = z.object({ customer_details: z.object({ email: z.string().min(1), name: z.string().nullish() }) });
+const KAEUFER = z.object({ customer_details: z.object({ email: z.string().min(1), name: z.string().nullish(), individual_name: z.string().nullish() }) });
 const BEZAHLT: ReadonlySet<string> = new Set([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
 
 const URSACHE = Object.freeze({ VERGEBEN: "konto_vergeben", ABO_UNKLAR: "abo_unklar", GESCHEITERT: "konto_gescheitert" });
@@ -93,8 +93,8 @@ async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeit
   if (!sitzung.metadata.zustimmung_am) {
     console.warn(`[kauf-konto] bezahlt ohne festgehaltene Zustimmung kunde=${kunde} abo=${String(sitzung.subscription)}`);
   }
-  const { email, name } = KAEUFER.parse(sitzung).customer_details;
-  const [vorname, ...nachname] = (name ?? "").trim().split(/\s+/);
+  const { email, name, individual_name: angegeben } = KAEUFER.parse(sitzung).customer_details;
+  const [vorname, ...nachname] = (angegeben ?? name ?? "").trim().split(/\s+/);
   return {
     kunde,
     sitzung,

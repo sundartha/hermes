@@ -92,6 +92,11 @@ export function startCheckoutSession(plan) {
   return apiRequest("/api/self-service/billing/checkout-session", { method: "POST", body });
 }
 
+export function confirmCheckoutReady({ email, fassung }) {
+  const body = { email, sprache: getLang(), zustimmung: { fassung } };
+  return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body });
+}
+
 export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }

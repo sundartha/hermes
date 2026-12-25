@@ -294,6 +294,8 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     } else {
       body.set("ui_mode", "elements");
       body.set("return_url", oberflaeche.returnUrl);
+      body.set("name_collection[individual][enabled]", "true");
+      body.set("name_collection[individual][optional]", "true");
     }
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
