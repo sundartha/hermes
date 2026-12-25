@@ -285,3 +285,26 @@ test("Kündigung zu einem festen Datum nach dem Periodenende: die Bestätigung n
     assert.ok(hatZeile(mails[0], "Endet am: 10.02.2027"), `der Vertrag endet am festen Datum, nicht am Periodenende 24.01.2027: ${mails[0].text}`);
   });
 });
+
+test("Kündigung, Tarifwechsel, der die Kündigung aufhebt, und erneute Kündigung zum selben Periodenende: jede Kündigung bekommt ihre Bestätigung, eine Rücknahme-Mail kommt nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    await stripeMeldet(hermes, gekuendigt());
+    await hermes.kundenmailLauf();
+    assert.equal(kuendigungsmails(hermes).length, 1, "Testaufbau: die erste Kündigung wurde bestätigt");
+
+    const starter = posten("starter", { current_period_end: ENDE_S });
+    await stripeMeldet(hermes, zurueckgenommen({ items: starter }));
+    await hermes.kundenmailLauf();
+    await stripeMeldet(hermes, gekuendigt({ items: starter, canceled_at: ZWEITE_KUENDIGUNG_S }));
+    await hermes.kundenmailLauf();
+
+    const mails = kuendigungsmails(hermes);
+    assert.equal(mails.length, 2, `die zweite Kündigung zum selben Periodenende wird eigens bestätigt; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.ok(hatZeile(mails[1], "Eingegangen: 28.12.2026, 10:30 Uhr"), `die zweite nennt den neuen Eingang: ${mails[1].text}`);
+    const ruecknahmen = hermes.mailsAnKunden().filter((mail) => mail.subject === "Deine Kündigung ist zurückgenommen");
+    assert.equal(ruecknahmen.length, 0, `der Tarifwechsel ist keine Rücknahme; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+  });
+});

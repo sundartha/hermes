@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
+import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+
+const GATEWAY = "https://app.sundartha.com";
+export const LOGIN_TARGET = `${GATEWAY}/auth/login`;
+export const PAGE = "/neu/app";
+export const PAYMENT_PATH = "/app/bezahlen";
+export const HELP_TARGET = "mailto:kontakt@sundartha.com";
+export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
+const STATE_PATH = "/api/self-service/state";
+const LOGOUT_PATH = "/auth/logout";
+
+export const NUMBER = "+14155550123";
+export const NUMBER_SHOWN = "+1 415 555 0123";
+export const EMAIL = "kunde@example.com";
+export const LONG_EMAIL = "katharina.mustermann-schulze@beispielunternehmen.example";
+export const ANSWERS = "Hermes geht ran, wenn hier jemand anruft.";
+export const SIGN_IN = "Melde dich an";
+
+export const SMALL_PHONE = Object.freeze({ width: 320, height: 640 });
+export const PHONE = Object.freeze({ width: 390, height: 844 });
+export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+export const SMALLEST_TOUCH_HEIGHT = 44;
+const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
+const PERIOD_END_S = 1_800_000_000;
+const INCLUDED_MINUTES = 120;
+const REMAINING_MINUTES = 73;
+const HTTP_OK = 200;
+const HTTP_NO_CONTENT = 204;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const HTTP_SERVER_ERROR = 500;
+
+const CHROME = findChrome();
+export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+
+export function json(status, body) {
+  return { status, type: "application/json", body: JSON.stringify(body) };
+}
+
+function subscriptionPart(zustand, booked) {
+  return {
+    planSlug: booked ? "business" : null,
+    currentPeriodEnd: booked ? PERIOD_END_S : null,
+    cancelAtPeriodEnd: false,
+    zustand,
+  };
+}
+
+function quotaPart(remainingMinutes) {
+  if (remainingMinutes === null) return null;
+  return { includedMinutes: INCLUDED_MINUTES, usedMinutes: INCLUDED_MINUTES - remainingMinutes, remainingMinutes, exhausted: remainingMinutes === 0 };
+}
+
+const ACCOUNT = Object.freeze({ language: "de", zustand: "aktiv", numberStatus: "active", accountEmail: EMAIL, remainingMinutes: REMAINING_MINUTES });
+
+export function account(options) {
+  const { language, zustand, numberStatus, accountEmail, remainingMinutes } = { ...ACCOUNT, ...options };
+  const booked = zustand === "aktiv" || zustand === "zahlung_offen";
+  return json(HTTP_OK, {
+    accountEmail,
+    privateNumber: "",
+    agent: { number: numberStatus === "active" ? NUMBER : "", numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
+    subscription: subscriptionPart(zustand, booked),
+    quota: booked ? quotaPart(remainingMinutes) : null,
+    calls: [],
+  });
+}
+
+export const signedOut = () => json(HTTP_UNAUTHORIZED, { error: "unauthorized" });
+export const notActivated = () => json(HTTP_FORBIDDEN, { error: "tenant_not_active" });
+export const serverError = () => json(HTTP_SERVER_ERROR, { error: "internal" });
+export const noConnection = () => ({ abort: true });
+export const loggedOut = () => ({ status: HTTP_NO_CONTENT, type: "text/plain" });
+export const loggedOutVia = (logoutUrl) => json(HTTP_OK, { logoutUrl });
+
+function oneLine(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function shownTexts() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) {
+    const text = oneLine(walker.currentNode.data);
+    const parent = walker.currentNode.parentElement;
+    if (text && !parent.closest("script, style, noscript") && isShown(parent)) texts.push(text);
+  }
+  return texts;
+}
+
+function isShown(element) {
+  if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+}
+
+function boxOf(element) {
+  const { top, bottom, left, right, height } = element.getBoundingClientRect();
+  return { top, bottom, left, right, height };
+}
+
+function shownElements(selector) {
+  return [...document.querySelectorAll(selector)].filter(isShown).map((element) => ({
+    text: oneLine(element.innerText),
+    href: element.href ?? null,
+    label: element.getAttribute("aria-label"),
+    ...boxOf(element),
+  }));
+}
+
+function boxOfText(wanted) {
+  const holders = [...document.body.querySelectorAll("*")].filter((element) => isShown(element) && oneLine(element.textContent).includes(wanted));
+  return holders.length ? boxOf(holders.at(-1)) : null;
+}
+
+function isAccountAreaShown() {
+  return /\bkopieren\b|\bcopy\b|nummer deines assistenten|your assistant.s number/i.test(shownTexts().join(" "));
+}
+
+function whatIsShown(number) {
+  return {
+    lang: document.documentElement.lang,
+    title: document.title,
+    path: location.pathname,
+    texts: shownTexts(),
+    area: isAccountAreaShown(),
+    number: boxOfText(number),
+    links: shownElements("a[href]"),
+    footerLinks: shownElements("footer a[href]"),
+    buttons: shownElements("button"),
+    scrollWidth: document.documentElement.scrollWidth,
+    viewport: { width: innerWidth, height: innerHeight },
+    robots: document.querySelector('meta[name="robots"]')?.content ?? null,
+  };
+}
+
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, whatIsShown].map(String).join("\n");
+const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_SHOWN)}); })()`;
+
+export function textIsShown(text) {
+  return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
+}
+
+export function linkIsShown(href) {
+  return `(() => { ${IN_PAGE}; return shownElements("a[href]").some((link) => link.href === ${JSON.stringify(href)}); })()`;
+}
+
+export function clickLanguage(label) {
+  return `(() => {
+    const button = [...document.querySelectorAll("footer button")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === "${label}");
+    button?.click();
+    return Boolean(button);
+  })()`;
+}
+
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes"];
+
+export function assertTranslated(seen, other) {
+  const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
+  const before = new Set(everything(other));
+  const untranslated = everything(seen).filter((text) => /\p{L}/u.test(text) && before.has(text) && !SAME_IN_BOTH_LANGUAGES.includes(text));
+  assert.deepEqual(untranslated, [], `Diese Texte stehen auf „${other.lang}“ und „${seen.lang}“ gleich da, sind also nicht übersetzt`);
+}
+
+const plainPage = (title) => ({ status: HTTP_OK, type: "text/html; charset=utf-8", body: `<!doctype html><title>${title}</title><p>${title}</p>` });
+const PAGES = { [PAYMENT_PATH]: plainPage("Bezahlen"), [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
+const notFound = () => json(HTTP_NOT_FOUND, { error: "not_found" });
+
+let site;
+let server;
+let browser;
+let answerState;
+let answerLogout;
+let logouts = 0;
+
+function respond({ method, path, query }) {
+  if (path === STATE_PATH) return answerState({ language: query.get("sprache") });
+  if (path === LOGOUT_PATH && method === "POST") {
+    logouts += 1;
+    return answerLogout();
+  }
+  if (PAGES[path]) return PAGES[path];
+  return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
+}
+
+export async function startAccountSite(prefix) {
+  site = buildSite(prefix, "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY } });
+  server = await serveSite(site.distDir, { csp: gatewayCsp(), respond });
+  browser = await startBrowser(CHROME, server.origin);
+}
+
+export async function stopAccountSite() {
+  await browser?.stop();
+  await server?.close();
+  removeBuild(site?.workDir);
+}
+
+export const siteOrigin = () => server.origin;
+export const logoutCount = () => logouts;
+
+export function answerStateWith(reply) {
+  answerState = reply;
+}
+
+export function answerLogoutWith(reply) {
+  answerLogout = reply;
+}
+
+export function stateRequests(tab) {
+  return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
+}
+
+export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, reply = account }, check) {
+  answerStateWith(reply);
+  answerLogoutWith(notFound);
+  logouts = 0;
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts });
+  try {
+    await check(tab);
+  } finally {
+    await tab.close();
+  }
+}
+
+export async function openPage(tab) {
+  assert.equal(await tab.open(PAGE), HTTP_OK, `Die gebaute Website hat keine Seite ${PAGE}`);
+}
+
+export async function lookWhen(tab, what, condition) {
+  await tab.until(what, condition);
+  await tab.settle();
+  return tab.evaluate(SHOWN);
+}
+
+export async function openWithNumber(tab) {
+  await openPage(tab);
+  return lookWhen(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, textIsShown(NUMBER_SHOWN));
+}
