@@ -1,0 +1,65 @@
+/* Schluss der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). */
+[data-fassung="desktop"] .schluss {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: calc(8.125 * var(--e)) 0 calc(7.5 * var(--e));
+  background: var(--aubergine);
+  color: var(--wandweiss);
+}
+
+[data-fassung="desktop"] .schluss::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+[data-fassung="desktop"] .schluss .wrap {
+  position: relative;
+}
+
+[data-fassung="desktop"] .schluss h2 {
+  max-width: 13ch;
+  font-size: clamp(3 * var(--e), 6vw, 6 * var(--e));
+}
+
+[data-fassung="desktop"] .schluss h2 em {
+  color: #f2a688;
+}
+
+[data-fassung="desktop"] .schluss .k {
+  margin-top: calc(2.375 * var(--e));
+}
+
+[data-fassung="desktop"] .schluss-mit {
+  margin-top: calc(1.375 * var(--e));
+  font-size: calc(0.9062 * var(--e));
+  color: #e2d2c6;
+}
+
+[data-fassung="desktop"] .schluss-note {
+  margin-top: calc(var(--e));
+  font-size: calc(0.9062 * var(--e));
+  color: #b9af9f;
+}
+
+[data-fassung="desktop"] .schluss-fluegel {
+  position: absolute;
+  right: max(3vw, 50% - 35 * var(--e));
+  top: 50%;
+  width: min(22.5 * var(--e), 34vw);
+  transform: translateY(-50%);
+  opacity: 0.35;
+  filter: drop-shadow(calc(1.625 * var(--e)) calc(1.375 * var(--e)) 0 rgba(0, 0, 0, 0.22));
+}
+
+@media (min-width: 1260px) {
+  [data-fassung="desktop"] .schluss-fluegel {
+    opacity: 1;
+  }
+}

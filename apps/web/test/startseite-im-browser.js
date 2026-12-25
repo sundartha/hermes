@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { isShown, shownText } from "./neue-seite-im-browser.js";
+import { STRINGS } from "../src/lib/i18n.js";
+
+const MIN_FONT_PX = 9;
+const ROUNDING_PX = 1;
+const HALF = 2;
+const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
+const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
+
+export const DESKTOP_VERSION = '[data-fassung="desktop"]';
+
+export function inScope(selector) {
+  return [...document.querySelectorAll(window.scopeUnderTest)]
+    .flatMap((root) => [...root.querySelectorAll(selector)])
+    .filter((element) => !element.closest("[data-geschichte]") && isShown(element));
+}
+
+function nameOf(element) {
+  return element.getAttribute("aria-label") || shownText(element);
+}
+
+function isCovered(element, box) {
+  const hit = document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF);
+  return !hit || !(element.contains(hit) || hit.contains(element));
+}
+
+function isClipped(element, box) {
+  for (let parent = element; parent && parent !== document.body; parent = parent.parentElement) {
+    if (getComputedStyle(parent).overflow === "visible") continue;
+    const frame = parent.getBoundingClientRect();
+    if (box.left < frame.left - ROUNDING_PX || box.right > frame.right + ROUNDING_PX) return true;
+    if (box.top < frame.top - ROUNDING_PX || box.bottom > frame.bottom + ROUNDING_PX) return true;
+  }
+  return false;
+}
+
+function measure(element, content) {
+  element.scrollIntoView({ block: "center", behavior: "instant" });
+  const range = document.createRange();
+  range.selectNodeContents(content);
+  const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+  return {
+    left: Math.min(...boxes.map((box) => box.left)),
+    right: Math.max(...boxes.map((box) => box.right)),
+    fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1),
+    outside: boxes.some((box) => box.left < -ROUNDING_PX || box.right > innerWidth + ROUNDING_PX),
+    clipped: boxes.some((box) => isClipped(element, box)),
+    covered: boxes.some((box) => isCovered(element, box)),
+  };
+}
+
+function visibleTexts() {
+  return inScope("*").flatMap((element) =>
+    [...element.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE && node.data.trim())
+      .map((node) => ({ text: node.data.replace(/\s+/g, " ").trim(), ...measure(element, node) })),
+  );
+}
+
+function spokenTexts() {
+  return inScope("*").flatMap((element) => ["aria-label", "alt"].map((name) => element.getAttribute(name)).filter(Boolean));
+}
+
+function whatIsShown() {
+  return {
+    texts: visibleTexts(),
+    spoken: spokenTexts(),
+    title: document.title,
+    description: document.querySelector('meta[name="description"]').content,
+    scrollWidth: document.documentElement.scrollWidth,
+    viewportWidth: innerWidth,
+  };
+}
+
+function focusLook(element) {
+  const { outlineStyle, boxShadow } = getComputedStyle(element);
+  return `${outlineStyle} ${boxShadow}`;
+}
+
+function controls() {
+  return inScope("a[href], button, input, summary, [tabindex='0']").map((element) => ({
+    name: nameOf(element),
+    look: focusLook(element),
+  }));
+}
+
+function focused() {
+  const element = document.activeElement;
+  if (!element || element === document.body) return null;
+  return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)) };
+}
+
+const IN_PAGE = [isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
+
+export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
+  return `(() => {
+    window.scopeUnderTest = ${JSON.stringify(scope)};
+    const ROUNDING_PX = ${ROUNDING_PX};
+    const HALF = ${HALF};
+    ${[...IN_PAGE, ...functions].map(String).join("\n")}
+    return ${call};
+  })()`;
+}
+
+export function assertReadable(seen, where) {
+  assert.ok(seen.scrollWidth <= seen.viewportWidth, `${where}: Seite läuft seitlich über (${seen.scrollWidth} px bei ${seen.viewportWidth} px)`);
+  const having = (problem) => seen.texts.filter(problem).map((entry) => entry.text);
+  assert.deepEqual(having((entry) => entry.outside), [], `${where}: Text ragt seitlich aus dem Fenster`);
+  assert.deepEqual(having((entry) => entry.clipped), [], `${where}: Text ist abgeschnitten`);
+  assert.deepEqual(having((entry) => entry.covered), [], `${where}: Text ist verdeckt`);
+  assert.deepEqual(having((entry) => entry.fontPx < MIN_FONT_PX), [], `${where}: Text ist kleiner als ${MIN_FONT_PX} px`);
+}
+
+function wordsOf(lang) {
+  const parts = Object.values(STRINGS[lang]).flat().map((part) => part?.text ?? part);
+  return new Set(parts.filter((part) => typeof part === "string").map((part) => part.replace(/\s+/g, " ").trim()));
+}
+
+export function assertOnlyLanguage(seen, lang, names) {
+  const known = wordsOf(lang);
+  const shown = [...seen.texts.map((entry) => entry.text), ...seen.spoken];
+  const strange = shown.filter((text) => !known.has(text) && !names.includes(text));
+  assert.deepEqual(strange, [], `Nach dem Umschalten auf „${lang}“ stehen Texte da, die nicht aus STRINGS.${lang} kommen`);
+}
+
+export function assertNothingForbidden(seen, lang) {
+  for (const text of [...seen.texts.map((entry) => entry.text), ...seen.spoken, ...(seen.cards ?? []).map((card) => card.text), seen.title, seen.description]) {
+    assert.doesNotMatch(text, TALK_MINUTES, `Die Seite (${lang}) nennt Gesprächsminuten`);
+    assert.doesNotMatch(text, RATING, `Die Seite (${lang}) nennt eine Bewertung oder Sterne`);
+  }
+}
