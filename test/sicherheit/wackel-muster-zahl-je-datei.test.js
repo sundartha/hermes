@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -7,11 +7,14 @@ import { test } from "node:test";
 
 import { ESLint } from "eslint";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const LISTE_PFAD = "tools/basis/wackel-muster.json";
 const REGEL = "hermes-tests/kein-wackel-muster";
 const DATEI = "test/anrufe/altfall.test.js";
+const ZEITGRENZE_MS = 120_000;
 const ABSCHUSS = "harter-abschuss";
 
 function schreibe(ordner, pfad, inhalt) {
@@ -108,7 +111,7 @@ function git(ordner, ...args) {
 }
 
 function bestaende(vorher, nachher) {
-  return imWegwerfOrdner((ordner) => {
+  return imWegwerfOrdner(async (ordner) => {
     git(ordner, "init", "-q");
     schreibe(ordner, ".gitignore", "node_modules\n");
     schreibe(ordner, LISTE_PFAD, `${JSON.stringify(vorher)}\n`);
@@ -117,7 +120,7 @@ function bestaende(vorher, nachher) {
     git(ordner, "commit", "-q", "-m", "basis");
     const basis = git(ordner, "rev-parse", "HEAD");
     schreibe(ordner, LISTE_PFAD, `${JSON.stringify(nachher)}\n`);
-    const ergebnis = spawnSync("node", [PRUEFEN, "bestaende", "--basis", basis], { cwd: ordner, env: gitUmgebung(), encoding: "utf8", timeout: 60_000 });
+    const ergebnis = await skriptLauf("pruefen.mjs bestaende", ["node", PRUEFEN, "bestaende", "--basis", basis], { cwd: ordner, env: gitUmgebung() });
     return { status: ergebnis.status, text: ergebnis.stdout };
   });
 }
@@ -125,12 +128,12 @@ function bestaende(vorher, nachher) {
 const OHNE_ZAHL = { "test/a.test.js": [ABSCHUSS] };
 const ZWEI = { "test/a.test.js": { [ABSCHUSS]: 2 } };
 
-test("Bestandsprüfung: von der Form ohne Zahl auf eine Zahl ist grün", async () => {
+test("Bestandsprüfung: von der Form ohne Zahl auf eine Zahl ist grün", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await bestaende(OHNE_ZAHL, ZWEI);
   assert.equal(ergebnis.status, 0, ergebnis.text);
 });
 
-test("Bestandsprüfung: von einer Zahl zurück zur Form ohne Zahl ist rot und nennt Liste und Datei", async () => {
+test("Bestandsprüfung: von einer Zahl zurück zur Form ohne Zahl ist rot und nennt Liste und Datei", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await bestaende(ZWEI, OHNE_ZAHL);
   assert.equal(ergebnis.status, 1, ergebnis.text);
   assert.match(ergebnis.text, /tools\/basis\/wackel-muster\.json: neu oder öfter eingefroren: .*test\/a\.test\.js/);
@@ -148,7 +151,7 @@ const VERGLEICHE = [
 ];
 
 for (const [name, vorher, nachher, status] of VERGLEICHE) {
-  test(`Bestandsprüfung: ${name} endet mit Status ${status}`, async () => {
+  test(`Bestandsprüfung: ${name} endet mit Status ${status}`, { timeout: ZEITGRENZE_MS }, async () => {
     const ergebnis = await bestaende(vorher, nachher);
     assert.equal(ergebnis.status, status, ergebnis.text);
   });
