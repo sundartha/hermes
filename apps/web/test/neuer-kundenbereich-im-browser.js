@@ -25,7 +25,8 @@ export const PHONE = Object.freeze({ width: 390, height: 844 });
 export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 export const SMALLEST_TOUCH_HEIGHT = 44;
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
-const PERIOD_END_S = 1_800_000_000;
+const MS_PER_SECOND = 1000;
+const PERIOD_END_S = Date.parse("2027-01-14T12:00:00Z") / MS_PER_SECOND;
 const INCLUDED_MINUTES = 120;
 const REMAINING_MINUTES = 73;
 const HTTP_OK = 200;
@@ -42,31 +43,42 @@ export function json(status, body) {
   return { status, type: "application/json", body: JSON.stringify(body) };
 }
 
-function subscriptionPart(zustand, booked) {
+function subscriptionPart({ zustand, planSlug, currentPeriodEnd, cancelAtPeriodEnd }, booked) {
   return {
-    planSlug: booked ? "business" : null,
-    currentPeriodEnd: booked ? PERIOD_END_S : null,
-    cancelAtPeriodEnd: false,
+    planSlug: booked ? planSlug : null,
+    currentPeriodEnd: booked ? currentPeriodEnd : null,
+    cancelAtPeriodEnd,
     zustand,
   };
 }
 
-function quotaPart(remainingMinutes) {
+function quotaPart({ includedMinutes, remainingMinutes }) {
   if (remainingMinutes === null) return null;
-  return { includedMinutes: INCLUDED_MINUTES, usedMinutes: INCLUDED_MINUTES - remainingMinutes, remainingMinutes, exhausted: remainingMinutes === 0 };
+  return { includedMinutes, usedMinutes: includedMinutes - remainingMinutes, remainingMinutes, exhausted: remainingMinutes === 0 };
 }
 
-const ACCOUNT = Object.freeze({ language: "de", zustand: "aktiv", numberStatus: "active", accountEmail: EMAIL, remainingMinutes: REMAINING_MINUTES });
+const ACCOUNT = Object.freeze({
+  language: "de",
+  zustand: "aktiv",
+  numberStatus: "active",
+  accountEmail: EMAIL,
+  planSlug: "business",
+  includedMinutes: INCLUDED_MINUTES,
+  remainingMinutes: REMAINING_MINUTES,
+  currentPeriodEnd: PERIOD_END_S,
+  cancelAtPeriodEnd: false,
+});
 
 export function account(options) {
-  const { language, zustand, numberStatus, accountEmail, remainingMinutes } = { ...ACCOUNT, ...options };
+  const customer = { ...ACCOUNT, ...options };
+  const { language, zustand, numberStatus, accountEmail } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
     privateNumber: "",
     agent: { number: numberStatus === "active" ? NUMBER : "", numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
-    subscription: subscriptionPart(zustand, booked),
-    quota: booked ? quotaPart(remainingMinutes) : null,
+    subscription: subscriptionPart(customer, booked),
+    quota: booked ? quotaPart(customer) : null,
     calls: [],
   });
 }
@@ -158,7 +170,7 @@ export function clickLanguage(label) {
   })()`;
 }
 
-const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes"];
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "GAIUS JULIUS CAESAR"];
 
 export function assertTranslated(seen, other) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];

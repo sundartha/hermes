@@ -561,11 +561,12 @@ const PENDING_ALLOWED_STATUS = Object.freeze(
   new Set([TENANT_STATUS.ACTIVE, TENANT_STATUS.SUSPENDED]),
 );
 
-function webAuthWithStatusGate(statusAllowed) {
+function webAuthWithStatusGate(statusAllowed, { besucherErlaubt = false } = {}) {
   return function makeWebAuthMiddleware(deps) {
-    return async function webAuthGateMiddleware(req, res, next) {
+    async function webAuthGateMiddleware(req, res, next) {
       try {
         const ctx = await resolveWebSession(deps, req);
+        if (!ctx && besucherErlaubt) return next();
         if (!ctx) {
           auditAuthFailed(req, AUTH_FAILED_GRUND.NO_SESSION);
           return res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
@@ -579,15 +580,21 @@ function webAuthWithStatusGate(statusAllowed) {
       } catch {
         res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
       }
+    }
+    if (!besucherErlaubt) return webAuthGateMiddleware;
+    return function besucherOderKundeMiddleware(req, res, next) {
+      return webAuthGateMiddleware(req, res, next);
     };
   };
 }
 
 export const webAuth = webAuthWithStatusGate((status) => status === TENANT_STATUS.ACTIVE);
 
-export const webAuthAllowPending = webAuthWithStatusGate((status) =>
-  PENDING_ALLOWED_STATUS.has(status),
-);
+const pendingErlaubt = (status) => PENDING_ALLOWED_STATUS.has(status);
+
+export const webAuthAllowPending = webAuthWithStatusGate(pendingErlaubt);
+
+export const webAuthOderBesucher = webAuthWithStatusGate(pendingErlaubt, { besucherErlaubt: true });
 
 export function adminOnly(deps) {
   const allow = deps.adminEmails.map((adresse) => adresse.toLowerCase());

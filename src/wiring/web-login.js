@@ -36,7 +36,7 @@ import {
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
-import { makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
+import { makeEmailHatKonto, makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
@@ -157,7 +157,7 @@ function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   const alarm = ({ schluessel, meldezeile }) =>
     sendeVorfall({ adresse: config.billing.betterstackAlertUrl, anlass: "kauf-konto", schluessel, status: "alert", meldezeile });
   const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity, alarm });
-  return { workos, applyTenantIdentity, mandantFuerStripeKunde };
+  return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailHatKonto: makeEmailHatKonto({ accounts, workos }) };
 }
 
 function loginBremseMiddleware(portalRunner, config) {
@@ -222,7 +222,7 @@ export async function wireWebLogin({
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
-  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config, sendeVorfall });
+  const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailHatKonto } = verdrahteKauf({ store, accounts, config, sendeVorfall });
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -272,6 +272,7 @@ export async function wireWebLogin({
         nummernFreigabe: nummern?.freigabe,
         sipRegistrar: nummern?.sipRegistrar,
         mandantFuerStripeKunde,
+        emailHatKonto,
       }),
     );
   }
