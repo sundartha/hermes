@@ -64,9 +64,9 @@ function isInSight(element) {
 }
 
 function fixedWingsInSight() {
-  const ICONS_ON_SCREENS = '.telefon, [data-teil="tagesplan"], [data-teil^="telefon-"], [data-teil="hermes-fenster"]';
+  const PLACES_WITH_HERMES_ICON = '.telefon, [data-teil="tagesplan"], [data-teil^="telefon-"], [data-teil="hermes-fenster"], [data-teil="blase"]';
   const wings = [logoWing(), ...document.querySelectorAll(`${DESKTOP_VERSION} img[src*="reel-fluegel"]`)];
-  return wings.filter((wing) => !wing.closest(ICONS_ON_SCREENS) && isInSight(wing)).map((wing) => (wing === logoWing() ? LOGO : wing.className || wing.dataset.teil));
+  return wings.filter((wing) => !wing.closest(PLACES_WITH_HERMES_ICON) && isInSight(wing)).map((wing) => (wing === logoWing() ? LOGO : wing.className || wing.dataset.teil));
 }
 
 function middleOf(box) {
