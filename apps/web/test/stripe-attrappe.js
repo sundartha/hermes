@@ -91,7 +91,7 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
 }
 
 function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
@@ -123,7 +123,8 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
     return element;
   }
 
-  function initCheckoutElementsSdk({ clientSecret }) {
+  function initCheckoutElementsSdk({ clientSecret, elementsOptions = {} }) {
+    seen.elementsOptions.push(elementsOptions);
     const handlers = [];
     let hasPaymentElement = false;
     const { load, change, actions } = stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete });
@@ -178,7 +179,7 @@ export function answerAsStripe({ url }, session) {
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, paymentElements, confirmations, confirmedSecrets, serverUpdates } = {}) => ({ keys, clientSecrets, paymentElements, confirmations, confirmedSecrets, serverUpdates }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates }))(window.${RECORD})`,
   );
 }
 
@@ -206,23 +207,26 @@ export function amount(text) {
   return { amount: text.replace(" ", "\u00a0"), minorUnitsAmount: Number(text.replace(/\D/g, "")) };
 }
 
+const NO_AMOUNT = amount("0,00 €");
+export const TAX_NEEDS_ADDRESS = "requires_billing_address";
+export const TAX_READY = "ready";
+
 export function lineItem({ name, net, tax, gross, recurring = false }) {
-  const none = amount("0,00 €");
   return {
     id: `li_${name}`,
     name,
     quantity: 1,
     unitAmount: net,
     subtotal: net,
-    discount: none,
-    taxExclusive: tax ?? none,
-    taxInclusive: none,
+    discount: NO_AMOUNT,
+    taxExclusive: tax ?? NO_AMOUNT,
+    taxInclusive: NO_AMOUNT,
     total: gross ?? net,
     recurring: recurring ? { interval: "month", intervalCount: 1, usageType: "licensed" } : null,
   };
 }
 
-export function stripeSession(lineItems, { total, subtotal = total }) {
+export function stripeSession(lineItems, { total, subtotal = total, taxStatus = TAX_NEEDS_ADDRESS, taxExclusive = NO_AMOUNT, taxInclusive = NO_AMOUNT }) {
   return {
     id: "cs_test_attrappe",
     currency: "eur",
@@ -231,6 +235,7 @@ export function stripeSession(lineItems, { total, subtotal = total }) {
     email: null,
     nameCollection: { individualName: null, businessName: null },
     lineItems,
-    total: { subtotal, total },
+    tax: { status: taxStatus },
+    total: { subtotal, taxExclusive, taxInclusive, total },
   };
 }
