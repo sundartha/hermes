@@ -38,6 +38,7 @@ const CONTACT = "kontakt@sundartha.com";
       </div>
     </dl>
     <form id="kauf" class="kauf" novalidate>
+      <p id="zahlungGescheitert" class="hinweis" role="alert" data-i18n="buchen.zahlungGescheitert" hidden>{t("buchen.zahlungGescheitert", "en")}</p>
       <div id="angaben" hidden>
         <p>
           <label for="name" data-i18n="buchen.name">{t("buchen.name", "en")}</label>
@@ -54,7 +55,7 @@ const CONTACT = "kontakt@sundartha.com";
       <p id="zahlungsHinweis" class="hinweis" role="alert"></p>
       <p class="haken">
         <label>
-          <input id="zustimmung" type="checkbox" aria-describedby="zustimmungFehler" />
+          <input id="zustimmung" type="checkbox" autocomplete="off" aria-describedby="zustimmungFehler" />
           <span>
             <span data-i18n="buchen.agb">I accept the <a href="/legal/terms">terms</a>.</span>
             <span id="zustimmungText"></span>
@@ -63,6 +64,10 @@ const CONTACT = "kontakt@sundartha.com";
         <span id="zustimmungFehler" class="hinweis" data-i18n="buchen.hakenFehlt" hidden>{t("buchen.hakenFehlt", "en")}</span>
       </p>
       <p id="kaufMeldung" class="hinweis" role="alert"></p>
+      <div id="kontoHindernis" role="alert" hidden>
+        <p class="hinweis" data-i18n="buchen.kontoDa">{t("buchen.kontoDa", "en")}</p>
+        <p><a id="anmeldenWeiter" href="/auth/login" data-i18n="buchen.anmeldenWeiter">{t("buchen.anmeldenWeiter", "en")}</a></p>
+      </div>
       <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
     </form>
   </section>
@@ -80,7 +85,24 @@ const CONTACT = "kontakt@sundartha.com";
 
   <div data-ansicht="standFehlt" role="alert" hidden>
     <p data-i18n="buchen.standFehlt">{t("buchen.standFehlt", "en")}</p>
-    <p><button id="erneut" type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
+    <p><button data-erneut type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="zahlungLaedtNicht" role="alert" hidden>
+    <p data-i18n="buchen.zahlungLaedtNicht">{t("buchen.zahlungLaedtNicht", "en")}</p>
+    <p><button data-erneut type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="kontoVorhanden" role="alert" hidden>
+    <p data-i18n="buchen.kontoNachZahlung">{t("buchen.kontoNachZahlung", "en")}</p>
+    <p><a href="/auth/login" data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="zahlungWirdGeprueft" role="status" hidden>
+    <p data-i18n="buchen.zahlungWirdGeprueft">{t("buchen.zahlungWirdGeprueft", "en")}</p>
     <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
   </div>
 

@@ -101,11 +101,11 @@ test("Im Kontext hermes checkt kein Schritt hermes ein zweites Mal aus und keine
   }
 });
 
-test("Im Aufruf verteilt verteilung die Testdateien des Aufrufers nach inputs.testdateien auf höchstens inputs.teile Teile und holt die Dauern aus inputs.ci_datei", () => {
+test("Im Aufruf verteilt verteilung die Testdateien des Aufrufers nach inputs.testdateien auf höchstens inputs.teile Teile und holt die Dauern aus inputs.ci_datei", async () => {
   const dateien = maschinenTests(MASCHINEN_TESTS);
   const platz = aufruferRepo({ ...dateien, "maschine/hilfe.mjs": "", "README.md": "" });
   const kontext = { ...AUFRUF_KONTEXT, inputs: { ...AUFRUF_KONTEXT.inputs, testdateien: "maschine/**/*.test.mjs", teile: HOECHSTENS_TEILE } };
-  const lauf = jobAusfuehren(WORKFLOW, "verteilung", { kontext, platz });
+  const lauf = await jobAusfuehren(WORKFLOW, "verteilung", { kontext, platz });
   assert.equal(existsSync(join(platz.arbeit, FALSCHES_WERKZEUG)), false, "Kein Werkzeug aus dem Arbeitsordner des Aufrufers lief");
   assert.equal(lauf.rot, false, `verteilung ist im Aufruf grün: ${lauf.gelaufen.map(({ schritt, ausgabe }) => `${schritt.name}: ${ausgabe}`).join("\n")}`);
   const teile = JSON.parse(lauf.ausgaben.teile || "[]");
@@ -116,10 +116,10 @@ test("Im Aufruf verteilt verteilung die Testdateien des Aufrufers nach inputs.te
   assert.doesNotMatch(lauf.ghAufrufe, /actions\/workflows\/ci\.yml\//, "Im Aufruf werden nicht die Läufe von ci.yml gelesen");
 });
 
-test("Im Aufruf ist verteilung rot und meldet keine Teile, wenn inputs.testdateien keine Datei trifft", () => {
+test("Im Aufruf ist verteilung rot und meldet keine Teile, wenn inputs.testdateien keine Datei trifft", async () => {
   const platz = aufruferRepo({ ...maschinenTests(1), "README.md": "" });
   const kontext = { ...AUFRUF_KONTEXT, inputs: { ...AUFRUF_KONTEXT.inputs, testdateien: "nirgends/**/*.test.mjs" } };
-  const lauf = jobAusfuehren(WORKFLOW, "verteilung", { kontext, platz });
+  const lauf = await jobAusfuehren(WORKFLOW, "verteilung", { kontext, platz });
   assert.ok(lauf.gelaufen.some(({ schritt }) => istHermesCheckout(schritt)), "verteilung läuft im Aufruf mit dem zweiten Checkout");
   assert.equal(lauf.rot, true, "Ein Muster ohne Treffer macht verteilung rot");
   assert.ok(["", "[]"].includes(lauf.ausgaben.teile), `verteilung meldet keine Teile, erhalten ${lauf.ausgaben.teile}`);

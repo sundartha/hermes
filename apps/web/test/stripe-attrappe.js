@@ -3,9 +3,11 @@ const STRIPE_FRAME = "https://js.stripe.com/attrappe/zahlungsfeld.html";
 const STRIPE_SESSION = "https://api.stripe.com/attrappe/sitzung";
 const RECORD = "__stripeAttrappe";
 const LONGEST_NAME = 150;
+export const STRIPE_CONFIRMATION = "https://api.stripe.com/attrappe/bestaetigung";
 export const CARD_INCOMPLETE = "Die Kartennummer ist unvollständig.";
 
-function stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardIncomplete }) {
+function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
+  const sessionEnded = "Stripe: diese Sitzung ist beendet";
   let session = null;
   let totalWasRead = false;
   let individualName = null;
@@ -21,6 +23,13 @@ function stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardInc
       },
     });
     session = { ...next, total: { ...next.total, total } };
+  }
+  const refuse = (message) => ({ type: "error", error: { message, code: null } });
+  const isEnded = () => seen.endedSecrets.includes(clientSecret);
+  function refusalOfPayment({ email }) {
+    if (isEnded()) return refuse(sessionEnded);
+    if (!email) return refuse("Stripe: die E-Mail fehlt");
+    return seen.cardComplete ? null : refuse(cardIncomplete);
   }
   const load = async () => take(await (await fetch(sessionUrl)).json());
   const change = (next) => {
@@ -38,6 +47,7 @@ function stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardInc
     async updateIndividualName(name) {
       if (!session.nameCollection) throw new Error("Stripe: name_collection.individual ist an dieser Sitzung nicht eingeschaltet");
       if (name?.length > longestName) throw new Error(`Stripe: der Name hat mehr als ${longestName} Zeichen`);
+      if (isEnded()) return refuse(sessionEnded);
       individualName = name;
       return { type: "success", session };
     },
@@ -60,8 +70,8 @@ function stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardInc
     async confirm(options = {}) {
       if (!totalWasRead) throw new Error("Stripe: total.total.amount wurde nicht gelesen");
       if (options.billingAddress && !options.billingAddress.address?.country) throw new Error("Stripe: billingAddress ohne address.country");
-      if (!options.email) return { type: "error", error: { message: "Stripe: die E-Mail fehlt", code: null } };
-      if (!seen.cardComplete) return { type: "error", error: { message: cardIncomplete, code: null } };
+      const refusal = refusalOfPayment(options);
+      if (refusal) return refusal;
       seen.confirmations.push({
         email: options.email,
         name: individualName,
@@ -69,6 +79,9 @@ function stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardInc
         total: session.total.total.amount,
         serverUpdates: [...seen.serverUpdates],
       });
+      seen.confirmedSecrets.push(clientSecret);
+      await fetch(confirmationUrl, { method: "POST" });
+      if (seen.declineMessage) return { type: "error", error: { message: seen.declineMessage, code: "paymentFailed", paymentFailed: { declineCode: "generic_decline" } } };
       const browserLeavesForReturnUrl = new Promise(() => {});
       return browserLeavesForReturnUrl;
     },
@@ -77,13 +90,20 @@ function stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardInc
   return { load, change, actions };
 }
 
-function installStripe({ record, frameUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], paymentElements: [], confirmations: [], serverUpdates: [], cardComplete: true, change: null };
+function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
+  const seen = { keys: [], clientSecrets: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
-    if (seen.paymentElements.length > 0) throw new Error("Stripe: es gibt schon ein Payment Element");
     seen.paymentElements.push(options ?? {});
+    const loadErrorHandlers = [];
+    const listen = (event, handler) => {
+      if (event === "loaderror") loadErrorHandlers.push(handler);
+      return element;
+    };
+    seen.failToLoad = () => {
+      for (const handler of loadErrorHandlers) handler({ elementType: "payment", error: { type: "api_connection_error", message: "Stripe: das Zahlungsfeld lädt nicht" } });
+    };
     const frame = document.createElement("iframe");
     frame.title = "Stripe";
     frame.src = frameUrl;
@@ -96,8 +116,8 @@ function installStripe({ record, frameUrl, sessionUrl, longestName, cardIncomple
       unmount: () => frame.remove(),
       destroy: () => frame.remove(),
       focus: () => frame.focus(),
-      on: () => element,
-      once: () => element,
+      on: listen,
+      once: listen,
       off: () => element,
     };
     return element;
@@ -105,7 +125,8 @@ function installStripe({ record, frameUrl, sessionUrl, longestName, cardIncomple
 
   function initCheckoutElementsSdk({ clientSecret }) {
     const handlers = [];
-    const { load, change, actions } = stripeSessionActions({ seen, handlers, sessionUrl, longestName, cardIncomplete });
+    let hasPaymentElement = false;
+    const { load, change, actions } = stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete });
     seen.change = change;
     const loaded = Promise.resolve(clientSecret).then(async (secret) => {
       seen.clientSecrets.push(secret);
@@ -117,7 +138,11 @@ function installStripe({ record, frameUrl, sessionUrl, longestName, cardIncomple
         if (event !== "change") throw new Error(`Stripe: unbekanntes Ereignis ${event}`);
         handlers.push(handler);
       },
-      createPaymentElement: makePaymentElement,
+      createPaymentElement(options) {
+        if (hasPaymentElement) throw new Error("Stripe: es gibt an dieser Sitzung schon ein Payment Element");
+        hasPaymentElement = true;
+        return makePaymentElement(options);
+      },
       loadActions: () =>
         loaded.then(
           () => ({ type: "success", actions }),
@@ -137,13 +162,15 @@ export function answerAsStripe({ url }, session) {
   const cors = { "Access-Control-Allow-Origin": "*" };
   switch (url) {
     case STRIPE_JS: {
-      const setup = { record: RECORD, frameUrl: STRIPE_FRAME, sessionUrl: STRIPE_SESSION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE };
+      const setup = { record: RECORD, frameUrl: STRIPE_FRAME, confirmationUrl: STRIPE_CONFIRMATION, sessionUrl: STRIPE_SESSION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE };
       return { headers: { ...cors, "Content-Type": "text/javascript; charset=utf-8" }, body: `(() => { ${stripeSessionActions}\n(${installStripe})(${JSON.stringify(setup)}); })();` };
     }
     case STRIPE_FRAME:
       return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Stripe</title><p>Payment Element</p>" };
     case STRIPE_SESSION:
       return { headers: { ...cors, "Content-Type": "application/json" }, body: JSON.stringify(session) };
+    case STRIPE_CONFIRMATION:
+      return { headers: cors };
     default:
       return null;
   }
@@ -151,12 +178,24 @@ export function answerAsStripe({ url }, session) {
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, paymentElements, confirmations, serverUpdates } = {}) => ({ keys, clientSecrets, paymentElements, confirmations, serverUpdates }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, paymentElements, confirmations, confirmedSecrets, serverUpdates } = {}) => ({ keys, clientSecrets, paymentElements, confirmations, confirmedSecrets, serverUpdates }))(window.${RECORD})`,
   );
 }
 
 export function cardAtStripe(tab, { complete }) {
   return tab.evaluate(`void (window.${RECORD}.cardComplete = ${JSON.stringify(complete)})`);
+}
+
+export function declineAtStripe(tab, message) {
+  return tab.evaluate(`void (window.${RECORD}.declineMessage = ${JSON.stringify(message)})`);
+}
+
+export function endSessionAtStripe(tab) {
+  return tab.evaluate(`void window.${RECORD}.endedSecrets.push(...window.${RECORD}.clientSecrets)`);
+}
+
+export function failPaymentField(tab) {
+  return tab.evaluate(`window.${RECORD}.failToLoad()`);
 }
 
 export function changeAtStripe(tab, session) {
