@@ -11,8 +11,8 @@ function betroffen(datei) {
 
 test("betroffen nennt zu einer Widget-Datei die Tests, die sie über den gemeinsamen Lader laden", () => {
   const { alle } = betroffen("src/ui/widgets/call/start.ts");
-  assert.ok(alle.includes("test/gemeinsam/widget-anruffolge-last.test.js"), alle.join("\n"));
-  assert.ok(alle.includes("test/gemeinsam/widget-anruffolge-ladezeit.test.js"), alle.join("\n"));
+  assert.ok(alle.includes("test/gemeinsam/widget-ergebnis-im-rahmen.test.js"), alle.join("\n"));
+  assert.ok(alle.includes("test/gemeinsam/widget-gewicht.test.js"), alle.join("\n"));
 });
 
 test("betroffen nennt zu einer Widget-Datei auch die Tests, die sie über die Postgres-Hilfe laden", () => {

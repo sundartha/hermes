@@ -17,11 +17,13 @@ import {
   pressWithKeyboard,
   runningSubscription,
   shownManagement,
+  shownOrder,
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, bankAsksForApproval, declineAtStripe, failPaymentField, finishApproval, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
+const PAGE = "/neu/app/bezahlen";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const SETUP_ID = "seti_attrappe";
 const SETUP_SECRET = `${SETUP_ID}_secret_attrappe`;
@@ -45,7 +47,7 @@ const DECLINED = "Deine Karte wurde abgelehnt.";
 
 const OLD_CARD = "4242";
 const NEW_CARD = "5555";
-const paymentMethod = Object.freeze({ type: "card", last4: NEW_CARD });
+const paymentMethod = Object.freeze({ id: "pm_neu", type: "card", last4: NEW_CARD });
 const WITH_NEW_CARD = runningSubscription({ paymentMethod });
 const UNPAID = runningSubscription(PAYMENT_OPEN);
 const [OPEN_INVOICE, EARLIER_INVOICE] = PAYMENT_OPEN.invoices;
@@ -512,4 +514,245 @@ describe("/neu/app/bezahlen: Das neue Zahlungsmittel sieht aus wie das alte (gle
       });
     }
   }
+});
+
+const LOOKS_THE_SAME = [
+  { what: "Karte durch Karte mit denselben letzten vier Stellen", kind: { type: "card", last4: OLD_CARD } },
+  { what: "PayPal durch PayPal", kind: { type: "paypal", last4: null } },
+];
+
+describe("/neu/app/bezahlen: Der Kunde ersetzt sein Zahlungsmittel durch eines, das gleich aussieht, und der Auftrag endet ohne klare Antwort", { skip: SKIP }, () => {
+  for (const { what, kind } of LOOKS_THE_SAME) {
+    const before = runningSubscription({ paymentMethod: { id: "pm_bisher", ...kind } });
+    const replaced = runningSubscription({ paymentMethod: { id: "pm_neu", ...kind } });
+    for (const [failure, answer] of [["502", UNAVAILABLE], ["Keine Antwort", NO_ANSWER]]) {
+      const messagesAfterSaving = (after, check) =>
+        visit(confirmingLeadsTo(after, { before, answers: [answer] }), async ({ tab }) => {
+          await saveNewCard(tab);
+          const { messages } = await look(tab, "Eine Meldung steht da", `${SHOWN}.messages.length > 0 && ${isUsable(CHANGE.de)}`);
+          check(messages.join(" "));
+        });
+
+      test(`${what}, ${failure}, das neue gilt schon: Die Seite sagt, dass es gespeichert ist`, async () => {
+        await messagesAfterSaving(replaced, (messages) => {
+          assert.match(messages, SAVED.de);
+          assert.doesNotMatch(messages, NOT_SAVED);
+        });
+      });
+
+      test(`${what}, ${failure}, das bisherige gilt weiter: Die Seite sagt, dass es nicht geklappt hat`, async () => {
+        await messagesAfterSaving(before, (messages) => {
+          assert.match(messages, NOT_SAVED);
+          assert.doesNotMatch(messages, SAVED.de);
+        });
+      });
+    }
+  }
+});
+
+const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
+const STAYS_ON_PAGE = Object.freeze({ status: 204 });
+const STORAGE_LOCKED = `Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("gesperrt", "SecurityError"); } });`;
+const CANCEL_NOW = /^Jetzt kündigen$/i;
+const SIGN_IN_TO_CANCEL = /^Zum Kündigen anmelden$/i;
+const RETRY = /erneut/i;
+const MS_PER_MINUTE = 60_000;
+const SIGN_IN_DEADLINE_MS = 15_000;
+const SHORTLY_BEFORE_EXPIRY = 14;
+const SHORTLY_AFTER_EXPIRY = 16;
+
+async function atSignIn(tab) {
+  await tab.until("Der Browser ist bei der Anmeldung", `location.pathname === "/auth/login"`);
+  await tab.settle();
+  const search = await tab.evaluate("location.search");
+  assert.match(search, /^\?tarif=\w+$/, "Ohne Tarif führt die Anmeldung nicht zurück auf diese Seite");
+  return `${PAGE}${search}`;
+}
+
+async function returnSignedOut({ tab, answerWith }) {
+  await openField(tab);
+  await redirectAtStripe(tab, "succeeded");
+  answerWith({ subscription: ANONYMOUS });
+  await pressWithKeyboard(tab, SAVE.de);
+}
+
+async function signInAfterReturn(visitor, answers) {
+  await returnSignedOut(visitor);
+  const pageAfterSignIn = await atSignIn(visitor.tab);
+  assert.deepEqual(visitor.methodRequests, [], "Ohne Anmeldung geht schon ein Auftrag hinaus");
+  visitor.answerWith(answers);
+  return pageAfterSignIn;
+}
+
+const minutesPass = (tab, minutes) =>
+  tab.cdp("Page.addScriptToEvaluateOnNewDocument", {
+    source: `{
+      const RealDate = Date;
+      const later = () => RealDate.now() + ${minutes * MS_PER_MINUTE};
+      window.Date = class extends RealDate {
+        constructor(...given) { super(...(given.length > 0 ? given : [later()])); }
+        static now() { return later(); }
+      };
+    }`,
+  });
+
+async function nothingIsTakenOver({ tab, methodRequests }, page) {
+  await tab.open(page);
+  const seen = await shownManagement(tab);
+  assert.ok(seen.text.includes(OLD_CARD), "Das bisherige Zahlungsmittel steht nicht da");
+  assert.deepEqual(methodRequests, [], "Die Seite übernimmt das Zahlungsmittel, obwohl der Kunde es nicht mehr erwartet");
+}
+
+describe("/neu/app/bezahlen: Die Anmeldung läuft ab, während der Kunde sein Zahlungsmittel ändert", { skip: SKIP }, () => {
+  for (const { what, before, order } of [
+    { what: "Nichts ist offen", before: RUNNING_SUBSCRIPTION, order: ORDER },
+    { what: "Eine Zahlung ist offen", before: UNPAID, order: ORDER_FOR_OPEN_PAYMENT },
+  ]) {
+    test(`${what}, der Kunde kommt abgemeldet vom Zahlungsdienst zurück: Nach der Anmeldung wird das neue Zahlungsmittel genau einmal übernommen, mit dem vorher genannten Betrag`, async () => {
+      await visit({ subscription: before }, async (visitor) => {
+        const { tab, methodRequests } = visitor;
+        await tab.open(await signInAfterReturn(visitor, confirmingLeadsTo(WITH_NEW_CARD, { before })));
+        assert.match((await newCardIsShown(tab)).messages.join(" "), SAVED.de);
+        assert.deepEqual(methodRequests, [order]);
+        await tab.reload();
+        await newCardIsShown(tab);
+        assert.deepEqual(methodRequests, [order], "Neu laden übernimmt das Zahlungsmittel ein zweites Mal");
+      });
+    });
+
+    for (const [way, press] of [["ohne Umleitung", saveNewCard], ["nach der Rückkehr vom Zahlungsdienst", saveAndReturnFromStripe]]) {
+      test(`${what}, erst das Übernehmen antwortet mit 401 (${way}): Nach der Anmeldung geht derselbe Auftrag genau einmal hinaus`, async () => {
+        await visit(confirmingLeadsTo(ANONYMOUS, { before, answers: [ANONYMOUS] }), async ({ tab, methodRequests, answerWith }) => {
+          await press(tab);
+          const pageAfterSignIn = await atSignIn(tab);
+          assert.deepEqual(methodRequests, [order]);
+          answerWith(confirmingLeadsTo(WITH_NEW_CARD, { before }));
+          await tab.open(pageAfterSignIn);
+          await newCardIsShown(tab);
+          assert.deepEqual(methodRequests, [order, order], "Das eben eingegebene Zahlungsmittel geht mit der Anmeldung verloren");
+          await tab.reload();
+          await newCardIsShown(tab);
+          assert.deepEqual(methodRequests, [order, order], "Neu laden übernimmt das Zahlungsmittel ein weiteres Mal");
+        });
+      });
+    }
+  }
+
+  for (const { what, before, announced, due, amounts } of BECOMES_DUE) {
+    test(`${what}, während der Kunde sich neu anmeldet: Nichts wird abgebucht, erst der neue Klick`, async () => {
+      const server = serverChargesOnlyAnnounced({ before, due });
+      await visit({ subscription: before }, async (visitor) => {
+        const { tab, methodRequests } = visitor;
+        const pageAfterSignIn = await signInAfterReturn(visitor, server.answers);
+        server.paymentBecomesDue();
+        await tab.open(pageAfterSignIn);
+        await tab.until("Die Seite sagt, dass das neue Zahlungsmittel nicht gespeichert ist", `${SHOWN}.messages.length > 0`);
+        assert.deepEqual(methodRequests, [orderAnnouncing(announced)], "Der Auftrag nennt nicht den Betrag, den der Kunde vor der Umleitung gesehen hat");
+        await newClickChargesTheShownAmounts(tab, { charged: server.charged, amounts, cents: due.cents });
+      });
+    });
+  }
+
+  test("Der Stand lädt nach der Anmeldung erst beim zweiten Versuch: „Erneut versuchen“ übernimmt das neue Zahlungsmittel genau einmal", async () => {
+    await visit({}, async (visitor) => {
+      const { tab, methodRequests, answerWith } = visitor;
+      await tab.open(await signInAfterReturn(visitor, { subscription: json(HTTP.serverError, { error: "internal" }) }));
+      await tab.until("„Erneut versuchen“ steht da", isUsable(RETRY));
+      answerWith(confirmingLeadsTo(WITH_NEW_CARD));
+      await pressWithKeyboard(tab, RETRY);
+      await newCardIsShown(tab);
+      assert.deepEqual(methodRequests, [ORDER]);
+    });
+  });
+
+  test("Der Kunde meldet sich kurz vor Ablauf von 15 Minuten an: Das neue Zahlungsmittel wird übernommen", async () => {
+    await visit({}, async (visitor) => {
+      const { tab, methodRequests } = visitor;
+      const pageAfterSignIn = await signInAfterReturn(visitor, confirmingLeadsTo(WITH_NEW_CARD));
+      await minutesPass(tab, SHORTLY_BEFORE_EXPIRY);
+      await tab.open(pageAfterSignIn);
+      await newCardIsShown(tab);
+      assert.deepEqual(methodRequests, [ORDER]);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen: Nach abgelaufener Anmeldung übernimmt die Seite nichts, was der Kunde nicht mehr erwartet oder schon gespeichert ist", { skip: SKIP }, () => {
+  test("Der Kunde meldet sich erst nach mehr als 15 Minuten an: Nichts wird übernommen", async () => {
+    await visit({}, async (visitor) => {
+      const pageAfterSignIn = await signInAfterReturn(visitor, confirmingLeadsTo(WITH_NEW_CARD));
+      await minutesPass(visitor.tab, SHORTLY_AFTER_EXPIRY);
+      await nothingIsTakenOver(visitor, pageAfterSignIn);
+    });
+  });
+
+  test("Der Kunde bricht die Anmeldung ab und meldet sich später doch an: Nichts wird übernommen", async () => {
+    await visit({}, async (visitor) => {
+      const { tab, answerWith } = visitor;
+      const page = await signInAfterReturn(visitor, { subscription: ANONYMOUS });
+      await tab.open(page);
+      await shownOrder(tab);
+      answerWith(confirmingLeadsTo(WITH_NEW_CARD));
+      await nothingIsTakenOver(visitor, page);
+    });
+  });
+
+  test("Der Kunde bricht die Anmeldung mit „Zurück“ ab, und die Seite kommt aus dem Zwischenspeicher: Sie schickt ihn nicht wieder zur Anmeldung und übernimmt auch später nichts", async () => {
+    await visit({ signIn: STAYS_ON_PAGE }, async (visitor) => {
+      const { tab, answerWith } = visitor;
+      const signInRequests = () => tab.requests.filter((url) => new URL(url).pathname === "/auth/login").length;
+      await returnSignedOut(visitor);
+      const end = Date.now() + SIGN_IN_DEADLINE_MS;
+      while (signInRequests() === 0 && Date.now() < end) await tab.settle();
+      assert.equal(signInRequests(), 1, "Die Seite führt nicht zur Anmeldung");
+      await tab.evaluate(RESTORED_FROM_CACHE);
+      await shownOrder(tab);
+      assert.equal(signInRequests(), 1, "Die Seite schickt den Kunden wieder zur Anmeldung, die er gerade abgebrochen hat");
+      answerWith(confirmingLeadsTo(WITH_NEW_CARD));
+      await nothingIsTakenOver(visitor, PAGE);
+    });
+  });
+
+  for (const { what, before, answers, orders: sent } of [
+    { what: "Das Übernehmen hat geklappt, erst das Nachlesen antwortet mit 401", before: RUNNING_SUBSCRIPTION, answers: [DONE], orders: [ORDER] },
+    { what: "Die Bank hat freigegeben, erst der wiederholte Auftrag antwortet mit 401", before: UNPAID, answers: [needsApproval(PAYMENT_SECRET), ANONYMOUS], orders: [ORDER_FOR_OPEN_PAYMENT, ORDER_FOR_OPEN_PAYMENT] },
+  ]) {
+    test(`${what}: Das Zahlungsmittel ist schon gespeichert, nach der Anmeldung geht kein weiterer Auftrag hinaus`, async () => {
+      await visit(confirmingLeadsTo(ANONYMOUS, { before, answers }), async ({ tab, methodRequests, answerWith }) => {
+        await saveNewCard(tab);
+        if (answers.length > 1) {
+          await bankAsksForApproval(tab);
+          await finishApproval(tab, { approved: true });
+        }
+        const pageAfterSignIn = await atSignIn(tab);
+        answerWith({ subscription: WITH_NEW_CARD });
+        await tab.open(pageAfterSignIn);
+        await newCardIsShown(tab);
+        assert.deepEqual(methodRequests, sent);
+      });
+    });
+  }
+
+  test("Der Kunde wollte vorher kündigen: Nach der Anmeldung öffnet sich der Kündigungsbereich, und das neue Zahlungsmittel wird auch später nicht übernommen", async () => {
+    await visit({ search: "#kuendigen", subscription: ANONYMOUS }, async (visitor) => {
+      const { tab, methodRequests, answerWith } = visitor;
+      await tab.until("Der Verweis zum Anmelden steht da", `Boolean(${visibleControl(SIGN_IN_TO_CANCEL)})`);
+      await pressWithKeyboard(tab, SIGN_IN_TO_CANCEL);
+      await atSignIn(tab);
+      await tab.open(`${PAGE}${BACK_FROM_STRIPE}`);
+      const pageAfterSignIn = await atSignIn(tab);
+      answerWith(confirmingLeadsTo(WITH_NEW_CARD));
+      await tab.open(pageAfterSignIn);
+      await tab.until("Der Kündigungsbereich ist offen", isUsable(CANCEL_NOW));
+      await tab.settle();
+      assert.deepEqual(methodRequests, []);
+      await nothingIsTakenOver(visitor, pageAfterSignIn);
+    });
+  });
+
+  test("Der Browser sperrt den Speicher: Die Seite führt zur Anmeldung und zeigt danach das Abo, ohne etwas zu übernehmen", async () => {
+    await visit({ beforeScripts: [STORAGE_LOCKED] }, async (visitor) => {
+      await nothingIsTakenOver(visitor, await signInAfterReturn(visitor, confirmingLeadsTo(WITH_NEW_CARD)));
+    });
+  });
 });

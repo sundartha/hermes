@@ -140,7 +140,7 @@ test("Nach dem Ende des bezahlten Monats: Starter läuft unbefristet weiter, mit
     await monatGehtZuEnde(t, h, stripe);
     const { subscription, paymentMethod } = await starterLaeuftWeiter(h);
     assert.equal(subscription.currentPeriodEnd, FOLGEPERIODE.ende);
-    assert.deepEqual(paymentMethod, { type: "card", last4: "4242" }, "Starter wird mit der bisherigen Karte bezahlt");
+    assert.deepEqual(paymentMethod, { id: "pm_visa", type: "card", last4: "4242" }, "Starter wird mit der bisherigen Karte bezahlt");
     assert.equal(h.mails.length, 1, `genau eine Mail, bekommen hat der Kunde: ${JSON.stringify(h.mails)}`);
     assert.match(h.mails[0].betreff, /Hermes Starter/);
   });

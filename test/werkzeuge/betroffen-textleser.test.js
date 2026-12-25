@@ -31,7 +31,7 @@ test("betroffen nennt zu einer Workflow-Datei in alle auch Tests, die eine lesen
 test("betroffen nennt zu einer TS-Datei weiter nur die Tests aus dem Importgraphen", () => {
   const { direkt, alle } = betroffen(EINGABE_PRUEFEN);
   assert.deepEqual(direkt, ["test/sicherheit/eingabe-pruefen.test.js"]);
-  assert.ok(!alle.includes("test/gemeinsam/lint-meldung-absicht-und-weg.test.js"), alle.join("\n"));
+  assert.ok(!alle.includes("test/werkzeuge/betroffen-textleser.test.js"), alle.join("\n"));
 });
 
 test("betroffen gibt zu einer Nicht-JS-Datei, die kein Test liest, leere Listen und Exit-Code 0 aus", () => {

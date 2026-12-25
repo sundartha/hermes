@@ -186,7 +186,7 @@ describe("/neu/app/bezahlen: Beträge sind nicht sicher", { skip: SKIP }, () => 
   });
 
   for (const [what, checkout] of [
-    ["401", json(HTTP.unauthorized, { error: "unauthenticated" })],
+    ["401", json(HTTP.unauthorized, { error: "unauthorized" })],
     ["403", json(HTTP.forbidden, { error: "forbidden" })],
     ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
     ["503", json(HTTP.unavailable, { error: "publishable_key_unconfigured" })],

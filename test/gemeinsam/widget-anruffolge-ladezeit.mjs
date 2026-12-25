@@ -3,11 +3,7 @@ import { bedieneAnruffolge, CALL_ID, szenarioVon } from "./widget-anruffolge-att
 
 const BINDING = "hermesAnruffolgeLadezeit";
 const TEMPO_LADEZEIT = 0.05;
-const DEZIMALEN = 10;
-const MITTE = 2;
-export const DURCHLAEUFE = 7;
-export const CPU_DROSSELUNGEN = Object.freeze([1, 4, 6]);
-export const LADEZEIT_FELDER = Object.freeze(["fcp_ms", "initialize_ms", "status_ms", "fluegel_ms"]);
+const LADEZEIT_FELDER = Object.freeze(["fcp_ms", "initialize_ms", "status_ms", "fluegel_ms"]);
 
 const MESS_SKRIPT = `
 {
@@ -50,17 +46,6 @@ const MESS_SKRIPT = `
 }
 `;
 
-function runde(wert) {
-  return Math.round(wert * DEZIMALEN) / DEZIMALEN;
-}
-
-export function statistik(werte) {
-  const sortiert = [...werte].sort((links, rechts) => links - rechts);
-  const mitte = Math.floor(sortiert.length / MITTE);
-  const median = sortiert.length % MITTE ? sortiert[mitte] : (sortiert[mitte - 1] + sortiert[mitte]) / MITTE;
-  return { n: sortiert.length, median_ms: runde(median), min_ms: runde(sortiert[0]), max_ms: runde(sortiert[sortiert.length - 1]) };
-}
-
 export async function oeffneSeite(client, cpu) {
   const { send } = client;
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
@@ -90,15 +75,4 @@ export async function messeLadezeit(chrome, html, { szenario = "voll_de", cpu = 
     if (client) client.close();
     server.close();
   }
-}
-
-export async function messeLadezeitWiederholt(chrome, html, { szenario = "voll_de", durchlaeufe = DURCHLAEUFE, drosselungen = CPU_DROSSELUNGEN, messe = messeLadezeit } = {}) {
-  const ergebnis = { szenario, durchlaeufe, bedingungen: {} };
-  for (const cpu of drosselungen) {
-    const laeufe = [];
-    for (let i = 0; i < durchlaeufe; i += 1) laeufe.push(await messe(chrome, html, { szenario, cpu }));
-    const werte = Object.fromEntries(LADEZEIT_FELDER.map((feld) => [feld, statistik(laeufe.map((lauf) => lauf[feld]))]));
-    ergebnis.bedingungen[cpu === 1 ? "ungedrosselt" : `cpu_${cpu}x`] = { cpu, ...werte, laeufe };
-  }
-  return ergebnis;
 }
