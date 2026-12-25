@@ -132,7 +132,7 @@ describe("/neu/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }
       await messageLike(tab, "Die Meldung nennt das vorhandene Konto", /schon ein Konto/i);
 
       await fill(tab, { email: OTHER_EMAIL });
-      await tab.until("Die Meldung und „Anmelden und weiter“ sind weg", `!/schon ein Konto|Anmelden und weiter/i.test(${SHOWN}.text)`);
+      await tab.until("Die Meldung und „Anmelden und weiter“ sind weg", `(({ messages, text }) => !messages.some((message) => /schon ein Konto/i.test(message)) && !/abgebucht wurde nichts|Anmelden und weiter/i.test(text))(${SHOWN})`);
       answerWith({ ready: READY_TO_PAY });
       await buy(tab);
       const [{ email, name }] = await confirmedPurchases(tab);

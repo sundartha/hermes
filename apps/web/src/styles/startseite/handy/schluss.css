@@ -48,6 +48,10 @@
   color: #f2a688;
 }
 
+.sl .sl-knopf {
+  margin-top: calc(22 * var(--u));
+}
+
 .sl .sl-mit {
   margin-top: calc(18 * var(--u));
   font-size: max(0.8125rem, calc(15.5 * var(--u)));

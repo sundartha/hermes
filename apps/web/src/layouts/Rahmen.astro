@@ -16,6 +16,7 @@ import { WIDERRUF_LABEL } from "../lib/widerruf.js";
 import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
+import Marke from "../components/site/Marke.astro";
 
 // noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
@@ -58,13 +59,7 @@ const legal = [
     <a class="skip" href="#main" data-i18n="skip">{t("skip", "en")}</a>
     {!schmal && (
       <header class="kopf">
-        <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
-          <picture>
-            <source srcset="/assets/home/wing-128.webp" type="image/webp" />
-            <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
-          </picture>
-          <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
-        </a>
+        <Marke />
         <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
         <slot name="kopf" />
       </header>

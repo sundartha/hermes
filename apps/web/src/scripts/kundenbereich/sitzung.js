@@ -38,7 +38,7 @@ function drawer({ select, draw }) {
   };
 }
 
-function drawAll() {
+export function drawAll() {
   if (lastResult) sections.forEach((drawSection) => drawSection(lastResult));
 }
 
