@@ -12,6 +12,7 @@ export const HELP_TARGET = "mailto:kontakt@sundartha.com";
 export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
 const STATE_PATH = "/api/self-service/state";
 const LOGOUT_PATH = "/auth/logout";
+const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 
 export const NUMBER = "+14155550123";
 export const NUMBER_SHOWN = "+1 415 555 0123";
@@ -81,6 +82,7 @@ const ACCOUNT = Object.freeze({
   zustand: "aktiv",
   numberStatus: "active",
   accountEmail: EMAIL,
+  privateNumber: null,
   planSlug: "business",
   includedMinutes: INCLUDED_MINUTES,
   remainingMinutes: REMAINING_MINUTES,
@@ -91,11 +93,11 @@ const ACCOUNT = Object.freeze({
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail, calls } = customer;
+  const { language, zustand, numberStatus, accountEmail, privateNumber, calls } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
-    privateNumber: "",
+    privateNumber,
     agent: { number: numberStatus === "active" ? NUMBER : "", numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
@@ -226,12 +228,19 @@ let browser;
 let answerState;
 let answerLogout;
 let logouts = 0;
+let answerPrivateNumber;
+let privateNumberBodies = [];
 
-function respond({ method, path, query }) {
+function respond({ method, path, query, body }) {
   if (path === STATE_PATH) return answerState({ language: query.get("sprache") });
   if (path === LOGOUT_PATH && method === "POST") {
     logouts += 1;
     return answerLogout();
+  }
+  if (path === PRIVATE_NUMBER_PATH && method === "POST") {
+    const sent = JSON.parse(body);
+    privateNumberBodies.push(sent);
+    return answerPrivateNumber(sent);
   }
   if (PAGES[path]) return PAGES[path];
   return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
@@ -251,6 +260,7 @@ export async function stopAccountSite() {
 
 export const siteOrigin = () => server.origin;
 export const logoutCount = () => logouts;
+export const sentPrivateNumbers = () => privateNumberBodies;
 
 export function answerStateWith(reply) {
   answerState = reply;
@@ -260,15 +270,21 @@ export function answerLogoutWith(reply) {
   answerLogout = reply;
 }
 
+export function answerPrivateNumberWith(reply) {
+  answerPrivateNumber = reply;
+}
+
 export function stateRequests(tab) {
   return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 }
 
-export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, reply = account }, check) {
+export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account }, check) {
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts });
+  answerPrivateNumberWith(notFound);
+  privateNumberBodies = [];
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent });
   try {
     await check(tab);
   } finally {
