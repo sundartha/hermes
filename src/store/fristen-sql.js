@@ -1,5 +1,5 @@
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { ANRUF_BEGINN_FRIST_MS } from "../anrufe/anruf-fristen.ts";
+import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/anrufe.ts";
 import { angehalteneZeit } from "../utils/zeitquelle.ts";
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
