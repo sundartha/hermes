@@ -20,6 +20,7 @@ import { signiertSenden } from "./stripe-meldung-senden.js";
 const WORKOS_BASIS = "https://api.workos.test";
 const STRIPE_PFAD = "/webhooks/stripe";
 const LOKAL = "127.0.0.1";
+const FREMDE_SEITE = "https://fremd.example";
 const ALARM_EINGANG = `http://${LOKAL}:9${ALARM_PFAD}`;
 
 const PUBLIC_URL = "https://hermes.ohne-anmeldung.test";
@@ -127,6 +128,7 @@ async function starten(t, anbieter, einstellungen) {
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),
     sende: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body })),
+    sendeVonFremderSeite: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body, origin: FREMDE_SEITE })),
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
 }

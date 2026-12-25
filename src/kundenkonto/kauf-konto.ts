@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
-import { KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { EMAIL_HINDERNIS, KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { normalizeEmail } from "./web-auth.js";
 
 const MERKMAL = z.object({ [KAUF_OHNE_KONTO_MERKMAL]: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
@@ -119,6 +119,44 @@ async function kontenZurEmail({ accounts, workos }: EmailSuche, email: string) {
 export function makeEmailHatKonto(deps: EmailSuche) {
   return async function emailHatKonto(email: string): Promise<boolean> {
     return (await kontenZurEmail(deps, email)).vorhanden;
+  };
+}
+
+type Hindernis = (typeof EMAIL_HINDERNIS)[keyof typeof EMAIL_HINDERNIS] | null;
+
+interface Berichtigung {
+  accounts: {
+    emailBerichtigen: (
+      angaben: { sub: string; email: string },
+      beimAnbieter: (konto: { tenantId: string; mandantZurEmail: Abhaengigkeiten["accounts"]["mandantZurEmail"] }) => Promise<Hindernis>,
+    ) => Promise<{ hindernis: Hindernis }>;
+  };
+  workos: Pick<Abhaengigkeiten["workos"], "usersByEmail"> & { updateUserEmail: (sub: string, email: string) => Promise<Hindernis> };
+  billing: { updateCustomerEmail: (kunde: string, email: string) => Promise<void> };
+  store: SperreStore;
+  abrechnung: Pick<Abhaengigkeiten["abrechnung"], "nacheinanderJeSchluessel">;
+}
+
+interface EmailAuftrag {
+  sub: string;
+  tenantId: string;
+  email: string;
+  stripeKunde: string | null;
+}
+
+export function makeEmailBerichtigen({ accounts, workos, billing, store, abrechnung }: Berichtigung) {
+  async function ueberallAendern({ sub, email, stripeKunde }: EmailAuftrag): Promise<Hindernis> {
+    const { hindernis } = await accounts.emailBerichtigen({ sub, email }, async ({ tenantId, mandantZurEmail }) => {
+      const { treffer, mandant } = await kontenZurEmail({ accounts: { mandantZurEmail }, workos }, email);
+      const fremd = treffer.some((nutzer) => nutzer.id !== sub) || (mandant !== null && mandant !== tenantId);
+      return fremd ? EMAIL_HINDERNIS.VERGEBEN : workos.updateUserEmail(sub, email);
+    });
+    if (!hindernis && stripeKunde) await billing.updateCustomerEmail(stripeKunde, email);
+    return hindernis;
+  }
+
+  return function emailBerichtigen(auftrag: EmailAuftrag): Promise<Hindernis> {
+    return abrechnung.nacheinanderJeSchluessel(store, `konto-email:${auftrag.tenantId}`, () => ueberallAendern(auftrag));
   };
 }
 
