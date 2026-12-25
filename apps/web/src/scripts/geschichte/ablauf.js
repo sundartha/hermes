@@ -2,6 +2,8 @@ import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
+import { glatt, klemme, spur, strecke } from "./rechnen.js";
+import { neuerBote } from "./bote.js";
 
 const LAGEN = { handy, desktop };
 
@@ -16,14 +18,14 @@ const FUENFERSCHRITTE_JE_STUNDE = 12;
 const FUENF = 5;
 const ZIFFERN = 2;
 const AUS_PX = 4;
-const DREI = 3;
-const ZWEI = 2;
 const LAGE_STELLEN = 3;
 const AUS_STUFE = 4;
+const FUEHRUNG_AUS_ANFANG = 0.45;
+const FUEHRUNG_AUS_LAENGE = 0.55;
+const FRACHT_MIN = 0.01;
+const IM_BILD = 0.999;
+const FUEHRUNG = { bild: 160, fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
 
-const klemme = (wert) => Math.min(1, Math.max(0, wert));
-const strecke = (wert, von, bis) => klemme((wert - von) / (bis - von));
-const glatt = (wert) => wert * wert * (DREI - ZWEI * wert);
 const klappe = (element, an) => element.classList.toggle("da", an);
 
 function wegTabelle(stuecke) {
@@ -46,13 +48,6 @@ function rastein(liste, roh) {
   let nummer = liste.length - 1;
   while (nummer > 0 && liste[nummer] > roh + RUHIG_SPIELRAUM) nummer -= 1;
   return liste[nummer];
-}
-
-function spur(liste, stand) {
-  let nummer = 1;
-  while (nummer < liste.length - 1 && liste[nummer][0] < stand) nummer += 1;
-  const [von, bis] = [liste[nummer - 1], liste[nummer]];
-  return von[1] + (bis[1] - von[1]) * glatt(strecke(stand, von[0], bis[0]));
 }
 
 function farbe(liste, stand) {
@@ -228,6 +223,8 @@ class Geschichte {
     this.buehne = this.teile.buehne;
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
+    this.bote = neuerBote(this.teile.bote, this.lage, this.orte);
+    this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
@@ -251,6 +248,7 @@ class Geschichte {
     zeigeStatisten(this.statisten, stand);
     zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
     zeigeZettel(this.teile.gastmahl, stand);
+    this.bote.zeige(stand);
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
@@ -292,6 +290,24 @@ class Geschichte {
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     else this.anfordern();
+  }
+
+  fuehrung() {
+    const bild = this.section.querySelector(".f-r").getBoundingClientRect();
+    const section = this.section.getBoundingClientRect();
+    const em = bild.width / FUEHRUNG.bild;
+    const [links, oben, dreh, groesse] = this.bote.lageBei(this.stand);
+    const hoehe = innerHeight;
+    const von = klemme(1 - section.top / (FUEHRUNG.ein * hoehe));
+    const bis = klemme((section.bottom - FUEHRUNG.aus[0] * hoehe) / (FUEHRUNG.aus[1] * hoehe));
+    const fracht = this.bote.frachtBei(this.stand);
+    const ergebnis = Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.stand) });
+    ergebnis.nach = (...ziel) => {
+      if (fracht <= FRACHT_MIN) return;
+      const [zielX, zielY, zielDreh, zielBreite] = ergebnis.g < IM_BILD ? [ergebnis.x, ergebnis.y, ergebnis.rot, ergebnis.w] : ziel;
+      this.bote.setze([(zielX - bild.left) / em, (zielY - bild.top) / em, zielDreh, zielBreite / (FUEHRUNG.fuss * em) * fracht]);
+    };
+    return ergebnis;
   }
 
   ueberspringen() {

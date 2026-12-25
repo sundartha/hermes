@@ -15,7 +15,7 @@ const HEUTE = {
   semgrep: { name: "Semgrep", needs: undefined, frist: 10, ereignisse: ["pull_request", "merge_group"] },
   verteilung: { name: "Verteilung", needs: undefined, frist: 5, ereignisse: ["pull_request", "merge_group"] },
   tests: { name: "Tests ${{ matrix.teil }}/${{ needs.verteilung.outputs.anzahl }}", needs: "verteilung", frist: 20, ereignisse: ["pull_request", "merge_group"] },
-  webtests: { name: "Web-Tests", needs: undefined, frist: 10, ereignisse: ["pull_request", "merge_group"] },
+  webtests: { name: "Web-Tests", needs: undefined, frist: 20, ereignisse: ["pull_request", "merge_group"] },
   wiederholung: { name: "Wiederholung ${{ matrix.lauf }}/${{ strategy.job-total }}", needs: "widget-auswahl", frist: 60, ereignisse: ["pull_request"] },
   mutanten: { name: "Mutanten zählen", needs: undefined, frist: 15, ereignisse: ["pull_request"] },
   mutation: { name: "Mutation ${{ matrix.teil }}/${{ strategy.job-total }}", needs: ["tests", "mutanten", "widget-auswahl"], frist: 60, ereignisse: ["pull_request"] },

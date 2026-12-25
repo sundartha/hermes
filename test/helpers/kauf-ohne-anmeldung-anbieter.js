@@ -46,6 +46,8 @@ const antwort = (status, koerper) => ({ status, koerper });
 const liste = (data) => antwort(HTTP_OK, { object: "list", data, has_more: false, list_metadata: { before: null, after: null } });
 const nichtDa = () => antwort(HTTP_NICHT_DA, { code: "entity_not_found", error: { code: "resource_missing", message: "nicht da" } });
 export const workosLehntAb = (code) => antwort(HTTP_UNGUELTIG, { code, message: code });
+const alsJson = (kopf) => /^application\/json\b/i.test(kopf.get("content-type") ?? "");
+const keinJson = () => antwort(HTTP_UNGUELTIG, { code: "invalid_request_parameters", message: "Request body must be JSON." });
 const einesOder404 = (eintrag) => (eintrag ? antwort(HTTP_OK, eintrag) : nichtDa());
 
 function workosBestand() {
@@ -66,9 +68,7 @@ function workosBestand() {
   }
 
   function anlegenAufAnfrage(felder, kopf) {
-    if (!/^application\/json\b/i.test(kopf.get("content-type") ?? "")) {
-      return antwort(HTTP_UNGUELTIG, { code: "invalid_request_parameters", message: "Request body must be JSON." });
-    }
+    if (!alsJson(kopf)) return keinJson();
     const email = wieWorkos(felder.email);
     if (nutzer.some((einer) => einer.email === email)) {
       return antwort(HTTP_UNGUELTIG, { code: "user_creation_error", message: "Could not create user.", errors: [{ code: "email_not_available" }] });
@@ -93,7 +93,8 @@ function workosBestand() {
     nutzer,
     anlegen,
     anlegenAufAnfrage,
-    aendernAufAnfrage: (id, felder) => {
+    aendernAufAnfrage: (id, felder, kopf) => {
+      if (!alsJson(kopf)) return keinJson();
       const einer = nutzer.find((kandidat) => kandidat.id === id);
       return einer ? aendern(einer, felder) : nichtDa();
     },
@@ -293,7 +294,7 @@ const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
   [SUCHE_NACH_EMAIL, "GET", new RegExp(`^${WORKOS_NUTZER}$`), ({ adresse }) => liste(workos.mitEmail(adresse.searchParams.get("email")))],
   [SUCHE_NACH_KENNUNG, "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
-  [NUTZER_AENDERN, "PUT", EINZELNER_NUTZER, ({ kennung, json }) => workos.aendernAufAnfrage(kennung, json())],
+  [NUTZER_AENDERN, "PUT", EINZELNER_NUTZER, ({ kennung, json, kopf }) => workos.aendernAufAnfrage(kennung, json(), kopf)],
   [ANMELDEN, "POST", new RegExp(`^${WORKOS_ANMELDUNG}$`), () => inhaberBestaetigen(anmeldung.nutzer)],
   ["Checkout-Sitzungen", "GET", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ adresse }) => sitzungenAuflisten(stripe, adresse)],
   ["Checkout-Sitzung", "GET", EINZELNE_SITZUNG, ({ kennung }) => einesOder404(stripe.sitzungen.find(({ id }) => id === kennung))],
