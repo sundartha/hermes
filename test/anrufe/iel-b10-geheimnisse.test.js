@@ -1,5 +1,4 @@
 import { strict as assert } from "node:assert";
-import { spawn } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -21,6 +20,7 @@ import { leseArgumente, runCli } from "../../scripts/iel-geheimnisse.mjs";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 
 const HERMES_RENDER_SERVICE_ID = "srv-d8m0fhflk1mc73bno570";
@@ -41,7 +41,7 @@ const TTS_MUSTER = /\/v1\/text-to-speech\/([^/]+)\/stream/;
 const PHONE_NUMBERS = "/v1/convai/phone-numbers";
 const SECRETS = "/v1/convai/secrets";
 const CONVERSATIONS = "/v1/convai/conversations";
-const SPAWN_TIMEOUT_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const MIN_PRAEFIX = 8;
 const HEX = "hex";
 const FUELL_BYTE_USER = 0xa1;
@@ -817,25 +817,9 @@ describe("IEL-B10 Argumente", () => {
   });
 });
 
-function sammleKind({ nodeArgs, env }) {
-  const child = spawn(process.execPath, nodeArgs, {
-    cwd: ROOT,
-    env: kindUmgebung({ NODE_ENV: "test", ...env }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let ausgabe = "";
-  child.stdout.on("data", (teil) => (ausgabe += teil));
-  child.stderr.on("data", (teil) => (ausgabe += teil));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`Kindprozess nicht rechtzeitig beendet:\n${ausgabe}`));
-    }, SPAWN_TIMEOUT_MS);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, ausgabe });
-    });
-  });
+async function sammleKind({ nodeArgs, env }) {
+  const { status: code, ausgabe } = await skriptLauf("Kindprozess", [process.execPath, ...nodeArgs], { cwd: ROOT, env: kindUmgebung({ NODE_ENV: "test", ...env }) });
+  return { code, ausgabe };
 }
 
 const STUB_NUMMER = "+490000000000";
@@ -872,7 +856,7 @@ async function mitStub(lauf) {
 }
 
 describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
-  it("IEL-B10-14: setzen-Trockenlauf als Kindprozess laedt den Store nie (Import-Spion mit Positiv-Kontrolle)", async () => {
+  it("IEL-B10-14: setzen-Trockenlauf als Kindprozess laedt den Store nie (Import-Spion mit Positiv-Kontrolle)", { timeout: ZEITGRENZE_MS }, async () => {
     const spion = ["--import", pathToFileURL(path.join(ROOT, "test/_import-spion-store.mjs")).href];
     await mitStub(async ({ basis, treffer }) => {
       const { code, ausgabe } = await sammleKind({

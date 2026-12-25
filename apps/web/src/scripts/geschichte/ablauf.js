@@ -331,7 +331,7 @@ class Geschichte {
 }
 
 export function starte(fassung) {
-  const section = document.querySelector(`[data-fassung="${fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${fassung}"]`);
   if (!section) return null;
   const geschichte = new Geschichte(section, fassung);
   geschichte.starte();

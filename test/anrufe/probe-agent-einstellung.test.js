@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
@@ -23,6 +22,7 @@ import {
   PROBE_ZUGANG_SCHLUESSEL as TOKEN,
   PROBE_ZUGANG_SCHLUESSEL_ABWEICHEND as ABWEICHEND,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const PFAD = "/intern/probe/mcp";
@@ -36,7 +36,7 @@ const GUT = Object.freeze({ status: "active", ownerName: "Probe GmbH", firstName
 const SOLL = Object.freeze({ auftraggeber: "Probe GmbH", vorname: "Anna" });
 const NICHT_LESBAR = ["agent_nicht_lesbar"];
 const ELEVENLABS_HOECHSTDAUER_S = 7200;
-const LAUF_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const ABWEICHUNGEN = Object.freeze([
   ["agent.language", "de"],
   ["agent.first_message", "Ist-Eroeffnung-vom-Dashboard"],
@@ -252,12 +252,9 @@ async function starteAlarmweg(status, antwort) {
   return { ...attrappe, empfangen };
 }
 
-function probeProzess(env) {
-  return new Promise((fertig) => {
-    execFile("node", ["scripts/anruf-probe/probe.mjs"], { env, timeout: LAUF_FRIST_MS }, (fehler, stdout, stderr) =>
-      fertig({ code: fehler?.code ?? 0, ausgabe: stdout + stderr }),
-    );
-  });
+async function probeProzess(env) {
+  const { status: code, stdout, stderr } = await skriptLauf("probe.mjs", ["node", "scripts/anruf-probe/probe.mjs"], { env });
+  return { code, ausgabe: stdout + stderr };
 }
 
 async function probeAmDienst(antworten) {
@@ -303,13 +300,13 @@ function erwarteRotOhneAnruf(lauf, namen) {
   assert.ok(body.includes(`ist nicht gelaufen: ${namen} (Commit `), body);
 }
 
-test("Probe: weicht der Staging-Agent ab, ist sie rot, nennt jedes Feld, ruft nicht an und meldet einmal", async () => {
+test("Probe: weicht der Staging-Agent ab, ist sie rot, nennt jedes Feld, ruft nicht an und meldet einmal", { timeout: ZEITGRENZE_MS }, async () => {
   const lauf = await probeAmDienst(() => agentAntwort(abweichend(ABWEICHUNGEN)));
   erwarteRotOhneAnruf(lauf, ALLE_NAMEN.join(","));
   assert.equal(JSON.stringify([lauf.slack, lauf.github, lauf.ausgabe]).includes("ist_stimme"), false);
 });
 
-test("Probe: antwortet der Anbieter auch beim zweiten Versuch nicht, heißt es innerhalb der Abfrage-Frist agent_nicht_lesbar", async () => {
+test("Probe: antwortet der Anbieter auch beim zweiten Versuch nicht, heißt es innerhalb der Abfrage-Frist agent_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
   const lauf = await probeAmDienst(() => null);
   erwarteRotOhneAnruf(lauf, "agent_nicht_lesbar");
   assert.equal(lauf.abrufe, 2);

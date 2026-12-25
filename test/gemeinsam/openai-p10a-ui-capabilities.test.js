@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
-import { seedState, mcpPost, readToolResult, ROOT, BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
+import { seedState, mcpPost, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { ersteStdioAntwort } from "../gemeinsam/stdio-antwort.js";
 
-const RAW_STDIO_TIMEOUT_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";
 const CAPABILITIES_KEY = "capabilities";
 
@@ -24,54 +23,8 @@ function initializeBody(id) {
 }
 
 async function rawStdioInitialize(env) {
-  const child = spawn(process.execPath, MCP_STDIO_ARGS, {
-    cwd: ROOT,
-    env: kindUmgebung({ ...BASE_ENV, ...env }),
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  let stderrOutput = "";
-  child.stderr.on("data", (chunk) => {
-    stderrOutput += chunk.toString();
-  });
-  let buffer = "";
-  const pendingMessages = [];
-  const pendingWaiters = [];
-  child.stdout.on("data", (chunk) => {
-    buffer += chunk.toString("utf8");
-    let newlineIndex;
-    while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, newlineIndex).replace(/\r$/, "");
-      buffer = buffer.slice(newlineIndex + 1);
-      if (!line.trim()) continue;
-      const message = JSON.parse(line);
-      const waiter = pendingWaiters.shift();
-      if (waiter) waiter(message);
-      else pendingMessages.push(message);
-    }
-  });
-  function nextMessage() {
-    if (pendingMessages.length > 0) return Promise.resolve(pendingMessages.shift());
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error(`Kein stdio-JSON-RPC-Antwort innerhalb ${RAW_STDIO_TIMEOUT_MS}ms (stderr: ${stderrOutput})`));
-      }, RAW_STDIO_TIMEOUT_MS);
-      pendingWaiters.push((message) => {
-        clearTimeout(timer);
-        resolve(message);
-      });
-    });
-  }
-  function send(message) {
-    child.stdin.write(`${JSON.stringify(message)}\n`);
-  }
-  try {
-    send(initializeBody(1));
-    const response = await nextMessage();
-    send({ jsonrpc: "2.0", method: "notifications/initialized" });
-    return { capabilities: response.result?.capabilities, stderrOutput: () => stderrOutput };
-  } finally {
-    child.kill();
-  }
+  const { antwort, fehlerausgabe } = await ersteStdioAntwort(initializeBody(1), env);
+  return { capabilities: antwort.result?.capabilities, fehlerausgabe };
 }
 
 test("P10a (H3, Fall 1): mcpServerOptions traegt keine capabilities, wenn uiEnabled:false - unabhaengig von consultLoop", () => {
@@ -119,20 +72,20 @@ test("P10a (H3, Fall 2 - HTTP, Positivkontrolle): /mcp initialize traegt die Ext
   }
 });
 
-test("P10a (H3, Fall 3 - stdio): der Kindprozess (src/mcp-server.js) traegt keine io.modelcontextprotocol/ui-Extension, wenn MCP_UI_ENABLED=false", async () => {
-  const { capabilities, stderrOutput } = await rawStdioInitialize({});
+test("P10a (H3, Fall 3 - stdio): der Kindprozess (src/mcp-server.js) traegt keine io.modelcontextprotocol/ui-Extension, wenn MCP_UI_ENABLED=false", { timeout: ZEITGRENZE_MS }, async () => {
+  const { capabilities, fehlerausgabe } = await rawStdioInitialize({});
   assert.equal(
     capabilities?.extensions?.[UI_CAPABILITY_KEY],
     undefined,
-    `keine UI-Extension bei MCP_UI_ENABLED=false (stderr: ${stderrOutput()})`,
+    `keine UI-Extension bei MCP_UI_ENABLED=false (stderr: ${fehlerausgabe})`,
   );
 });
 
-test("P10a (H3, Fall 3 - stdio, Positivkontrolle): der Kindprozess traegt die Extension bei MCP_UI_ENABLED=true", async () => {
-  const { capabilities, stderrOutput } = await rawStdioInitialize({ MCP_UI_ENABLED: "true" });
+test("P10a (H3, Fall 3 - stdio, Positivkontrolle): der Kindprozess traegt die Extension bei MCP_UI_ENABLED=true", { timeout: ZEITGRENZE_MS }, async () => {
+  const { capabilities, fehlerausgabe } = await rawStdioInitialize({ MCP_UI_ENABLED: "true" });
   assert.ok(
     capabilities?.extensions?.[UI_CAPABILITY_KEY],
-    `MCP_UI_ENABLED=true traegt die io.modelcontextprotocol/ui-Extension (stderr: ${stderrOutput()})`,
+    `MCP_UI_ENABLED=true traegt die io.modelcontextprotocol/ui-Extension (stderr: ${fehlerausgabe})`,
   );
 });
 

@@ -1,0 +1,350 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { inPage, inScope, isClipped } from "./startseite-im-browser.js";
+
+const APP = "https://app.sundartha.com";
+const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
+const HOME = "/neu/";
+const HTTP_OK = 200;
+const CHROME = findChrome();
+const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+
+const LAPTOP = Object.freeze({ width: 1280, height: 800 });
+const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
+const LOW_LAPTOP = Object.freeze({ width: 1366, height: 650 });
+const TABLET = Object.freeze({ width: 768, height: 1024 });
+const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
+const WIDEST_STACKED = Object.freeze({ width: 1259, height: 800 });
+const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1260, height: 700 });
+
+const FULLY_SHOWN = 0.9;
+const TOLERANCE_PX = 1;
+const PROBE_STEPS = 6;
+const LONGER_THAN_ONE_CHANGE_MS = 8000;
+
+const HEADLINE = Object.freeze({
+  en: (assistant) => `Your ${assistant} is calling.`,
+  de: (assistant) => `Dein ${assistant} ruft an.`,
+});
+const WORDS = Object.freeze({
+  en: {
+    lede: "Hermes gives your AI assistant a phone number of its own. It books tables, makes inquiries and picks up while you’re in the Senate.",
+    button: "Connect your assistant",
+    phone: "A phone is ringing: your AI assistant is calling through Hermes.",
+    bust: "Marble bust of Julius Caesar",
+    sign: "GAIUS JULIUS CAESAR Hasn’t answered his own phone since 2026.",
+    voices: ["“My assistant books the table. I make the entrance.”", "“I set out to conquer the world. Not customer service.”", "“I came, I saw, I had someone call.”"],
+  },
+  de: {
+    lede: "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er reserviert, fragt nach und geht ran, wenn du gerade im Senat bist.",
+    button: "Assistenten verbinden",
+    phone: "Ein Handy klingelt: Dein KI-Assistent ruft über Hermes an.",
+    bust: "Marmorbüste von Julius Caesar",
+    sign: "GAIUS JULIUS CAESAR Geht seit 2026 nicht mehr selbst ans Telefon.",
+    voices: ["„Mein Assistent reserviert. Ich erscheine.“", "„Ich wollte die Welt erobern. Nicht den Kundendienst.“", "„Ich kam, sah und ließ anrufen.“"],
+  },
+});
+
+function saying(wording) {
+  const letters = (text) => text.replace(/\s+/g, "");
+  return inScope(":not(svg, svg *)").findLast((element) => letters(shownText(element)) === letters(wording));
+}
+
+function described(selector, attribute, wording) {
+  return inScope(selector).find((element) => element.getAttribute(attribute) === wording);
+}
+
+function partsOf(words) {
+  return {
+    Kopf: document.querySelector("header"),
+    Überschrift: inScope("h1")[0],
+    Satz: saying(words.lede),
+    Knopf: inScope("button").find((element) => shownText(element) === words.button),
+    Telefon: described('[role="img"]', "aria-label", words.phone),
+    Büste: described("img", "alt", words.bust),
+    Schild: saying(words.sign),
+    ...Object.fromEntries(words.voices.map((voice, index) => [`Stimme ${index + 1}`, saying(voice)])),
+  };
+}
+
+function boxAround(boxes) {
+  const drawn = boxes.filter((box) => box.width > 0 && box.height > 0);
+  return {
+    left: Math.min(...drawn.map((box) => box.left)),
+    top: Math.min(...drawn.map((box) => box.top)),
+    right: Math.max(...drawn.map((box) => box.right)),
+    bottom: Math.max(...drawn.map((box) => box.bottom)),
+  };
+}
+
+function drawnBox(name, element) {
+  if (name === "Telefon") return boxAround([...element.querySelectorAll("*")].map((child) => child.getBoundingClientRect()));
+  if (name !== "Überschrift" && name !== "Satz") return boxAround([element.getBoundingClientRect()]);
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return boxAround([...range.getClientRects()]);
+}
+
+function inWindow(box) {
+  return box.left >= -TOLERANCE_PX && box.top >= -TOLERANCE_PX && box.right <= innerWidth + TOLERANCE_PX && box.bottom <= innerHeight + TOLERANCE_PX;
+}
+
+function isUncovered(element) {
+  const box = element.getBoundingClientRect();
+  const steps = Array.from({ length: PROBE_STEPS - 1 }, (_unused, index) => (index + 1) / PROBE_STEPS);
+  return steps.every((across) =>
+    steps.every((down) => element.contains(document.elementFromPoint(box.left + box.width * across, box.top + box.height * down))),
+  );
+}
+
+function seenParts(words) {
+  const parts = Object.entries(partsOf(words)).filter(([, element]) => element);
+  return Object.fromEntries(parts.map(([name, element]) => {
+    const box = drawnBox(name, element);
+    return [name, { box, inWindow: inWindow(box), uncovered: isUncovered(element) }];
+  }));
+}
+
+function cutOffWhenScrolledTo(words) {
+  const parts = Object.entries(partsOf(words)).filter(([, element]) => element);
+  const cutOff = parts.filter(([name, element]) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+    const box = drawnBox(name, element);
+    return !inWindow(box) || isClipped(element.parentElement, box);
+  });
+  return cutOff.map(([name]) => name);
+}
+
+function opacityOf(element) {
+  let opacity = 1;
+  for (let part = element; part; part = part.parentElement) opacity *= Number(getComputedStyle(part).opacity);
+  return opacity;
+}
+
+function assistantInHeadline() {
+  const names = Object.values(ASSISTANT_OF_LOGO);
+  const headline = inScope("h1")[0];
+  const holder = headline && [...headline.querySelectorAll("*"), headline].find((element) => names.includes(element.textContent.trim()));
+  return holder && opacityOf(holder) >= FULLY_SHOWN ? holder.textContent.trim() : null;
+}
+
+function assistantOnPhone() {
+  const shown = inScope('[role="img"] img').filter((picture) => opacityOf(picture) >= FULLY_SHOWN);
+  const logos = Object.keys(ASSISTANT_OF_LOGO).filter((logo) => shown.some((picture) => picture.src.includes(`logo-${logo}`)));
+  return logos.length > 0 ? logos.map((logo) => ASSISTANT_OF_LOGO[logo]).join(" und ") : null;
+}
+
+function watchAssistants() {
+  window.callsSeen = [];
+  const look = () => {
+    const call = { headline: assistantInHeadline(), phone: assistantOnPhone() };
+    const last = window.callsSeen.at(-1);
+    if (call.headline && call.phone && !(last?.headline === call.headline && last?.phone === call.phone)) window.callsSeen.push(call);
+    requestAnimationFrame(look);
+  };
+  look();
+}
+
+function visibleHeadlines() {
+  return [...document.querySelectorAll("h1")].filter(isShown).map(shownText);
+}
+
+function runningAnimations() {
+  const running = document.getAnimations().filter((animation) => animation.playState === "running");
+  return running.filter(({ effect }) => !effect.target.closest("[data-geschichte]")).length;
+}
+
+const ASSISTANT_OF_LOGO = Object.freeze({ claude: "Claude", openai: "ChatGPT", gemini: "Gemini", muse: "Muse" });
+const CONSTANTS = `const TOLERANCE_PX = ${TOLERANCE_PX};
+const FULLY_SHOWN = ${FULLY_SHOWN};
+const PROBE_STEPS = ${PROBE_STEPS};
+const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)};`;
+const FUNCTIONS = [
+  CONSTANTS, saying, described, partsOf, boxAround, drawnBox, inWindow, isUncovered, seenParts, cutOffWhenScrolledTo,
+  opacityOf, assistantInHeadline, assistantOnPhone, watchAssistants, visibleHeadlines, runningAnimations,
+];
+
+function onStart(call) {
+  return inPage(call, { functions: FUNCTIONS });
+}
+
+function ask(tab, call) {
+  return tab.evaluate(onStart(call));
+}
+
+function partsIn(tab, lang) {
+  return ask(tab, `seenParts(${JSON.stringify(WORDS[lang])})`);
+}
+
+async function openHome(tab) {
+  assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
+  assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+  await tab.settle();
+}
+
+async function chooseLanguage(tab, lang) {
+  assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
+  await tab.settle();
+}
+
+function assertAllThere(parts, names, where) {
+  assert.deepEqual(names.filter((name) => !parts[name]), [], `${where}: Auf dem Startbildschirm fehlt etwas`);
+}
+
+function assertInWindow(parts, names, where) {
+  const outside = names.filter((name) => !parts[name].inWindow).map((name) => `${name} ${JSON.stringify(parts[name].box)}`);
+  assert.deepEqual(outside, [], `${where}: Ohne Scrollen nicht ganz im Fenster`);
+}
+
+function overlap(one, other) {
+  return Math.min(one.right, other.right) - Math.max(one.left, other.left) > TOLERANCE_PX && Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > TOLERANCE_PX;
+}
+
+function assertNothingInFrontOf(parts, names, where) {
+  assert.deepEqual(names.filter((name) => !parts[name].uncovered), [], `${where}: Etwas liegt darüber`);
+  const pictures = ["Telefon", "Büste", "Schild"].filter((name) => parts[name]);
+  const touching = names.flatMap((name) => pictures.filter((picture) => overlap(parts[name].box, parts[picture].box)).map((picture) => `${picture} über ${name}`));
+  assert.deepEqual(touching, [], `${where}: Text oder Knopf und Bild überschneiden sich`);
+}
+
+const VOICES = ["Stimme 1", "Stimme 2", "Stimme 3"];
+const STACKED_PARTS = ["Kopf", "Überschrift", "Satz", "Knopf", "Telefon", ...VOICES];
+const ALL_PARTS = [...STACKED_PARTS, "Büste", "Schild"];
+
+function layoutTests(inTab) {
+  for (const size of [LAPTOP, LARGE_SCREEN]) {
+    test(`${size.width}×${size.height}: Kopf, Überschrift, Satz, Knopf, Telefon, Büste mit Schild und die drei Stimmen passen zusammen in ein Fenster, und nichts verdeckt Satz oder Knopf`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        for (const lang of ["en", "de"]) {
+          await chooseLanguage(tab, lang);
+          const where = `${size.width}×${size.height}, ${lang}`;
+          const parts = await partsIn(tab, lang);
+          assertAllThere(parts, ALL_PARTS, where);
+          assertInWindow(parts, ALL_PARTS, where);
+          assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
+        }
+        await tab.until("Die Büste ist geladen", onStart(`partsOf(${JSON.stringify(WORDS.de)})["Büste"].naturalWidth > 0`));
+        await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+      }));
+  }
+
+  test("1366×650: Überschrift und Knopf sind ohne Scrollen zu sehen, alles andere ist beim Scrollen vollständig da", () =>
+    inTab(LOW_LAPTOP, async (tab) => {
+      await openHome(tab);
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+        const where = `1366×650, ${lang}`;
+        const parts = await partsIn(tab, lang);
+        assertAllThere(parts, ALL_PARTS, where);
+        assertInWindow(parts, ["Überschrift", "Knopf"], where);
+        assertNothingInFrontOf(parts, ["Überschrift", "Knopf"], where);
+        assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: auch beim Scrollen nie ganz zu sehen`);
+      }
+    }));
+
+  for (const size of [TABLET, TABLET_SIDEWAYS, WIDEST_STACKED]) {
+    test(`${size.width}×${size.height}: Überschrift, Satz, Knopf, Telefon und Stimmen stehen untereinander und sind vollständig zu sehen, Büste und Schild entfallen`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        for (const lang of ["en", "de"]) {
+          await chooseLanguage(tab, lang);
+          const where = `${size.width}×${size.height}, ${lang}`;
+          const parts = await partsIn(tab, lang);
+          assertAllThere(parts, STACKED_PARTS, where);
+          assert.deepEqual(["Büste", "Schild"].filter((name) => parts[name]), [], `${where}: Dafür ist hier kein Platz`);
+          const column = ["Kopf", "Überschrift", "Satz", "Knopf", "Telefon"];
+          const below = [...column.slice(1).map((name, index) => [column[index], name]), ...VOICES.map((voice) => ["Telefon", voice])];
+          const wrong = below.filter(([upper, lower]) => parts[lower].box.top < parts[upper].box.bottom - TOLERANCE_PX);
+          assert.deepEqual(wrong.map(([upper, lower]) => `${lower} nicht unter ${upper}`), [], `${where}: Die Teile stehen nicht untereinander`);
+          assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: nie ganz zu sehen`);
+        }
+      }));
+  }
+
+  test("Es gibt genau eine sichtbare h1, und sie nennt, wer anruft", () =>
+    inTab(LAPTOP, async (tab) => {
+      await openHome(tab);
+      for (const size of [LAPTOP, TABLET]) {
+        await tab.resize(size);
+        const headlines = await ask(tab, "visibleHeadlines()");
+        assert.equal(headlines.length, 1, `Bei ${size.width} px sichtbare h1: ${headlines.join(" | ") || "keine"}`);
+        assert.match(headlines[0], /^Your (Claude|ChatGPT|Gemini|Muse) is calling\.$/);
+      }
+    }));
+}
+
+async function waitForCall(tab, assistant) {
+  await tab.until(`Überschrift und Telefon zeigen beide ${assistant}`, onStart(`assistantInHeadline() === ${JSON.stringify(assistant)} && assistantOnPhone() === ${JSON.stringify(assistant)}`));
+}
+
+function callerTests(inTab) {
+  test("Nacheinander rufen Claude, ChatGPT, Gemini, Muse und wieder Claude an; Überschrift und Telefon nennen immer denselben, auch nach „DE“, und kein Name läuft unter das Telefon (1260 px, schmalste Aufteilung nebeneinander)", () =>
+    inTab(NARROWEST_SIDE_BY_SIDE, async (tab) => {
+      await openHome(tab);
+      await ask(tab, "watchAssistants()");
+      let lang = "en";
+      for (const assistant of ["Claude", "ChatGPT", "Gemini", "Muse", "Claude"]) {
+        await waitForCall(tab, assistant);
+        const parts = await partsIn(tab, lang);
+        assertAllThere(parts, ["Überschrift", "Telefon"], assistant);
+        assertNothingInFrontOf(parts, ["Überschrift"], `${assistant}, ${lang}`);
+        assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE[lang](assistant)]);
+        if (assistant !== "ChatGPT") continue;
+        assert.ok(await tab.evaluate(clickByText("footer button", "DE")), "Im Fuß fehlt der Knopf „DE“");
+        lang = "de";
+        await tab.until("Nach „DE“ steht die Überschrift auf Deutsch da", onStart(`visibleHeadlines()[0].startsWith("Dein ")`));
+        assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE.de("ChatGPT")], "„DE“ setzt den Assistenten zurück oder übersetzt die Überschrift nur halb");
+      }
+      const seen = await tab.evaluate("window.callsSeen");
+      assert.deepEqual(seen.filter((call) => call.headline !== call.phone), [], "Überschrift und Telefon nannten verschiedene Assistenten");
+      assert.deepEqual(seen.map((call) => call.headline), ["Claude", "ChatGPT", "Gemini", "Muse", "Claude"], "Die Assistenten riefen in falscher Reihenfolge an");
+      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+    }));
+
+  test("Mit „weniger Bewegung“ ruft sofort Claude an, es bleibt bei Claude, und nichts bewegt sich", () =>
+    inTab({ ...LAPTOP, reducedMotion: true }, async (tab) => {
+      await openHome(tab);
+      const now = await ask(tab, "({ headline: assistantInHeadline(), phone: assistantOnPhone() })");
+      assert.deepEqual(now, { headline: "Claude", phone: "Claude" });
+      await ask(tab, "watchAssistants()");
+      await tab.until("Die Zeit für einen Wechsel ist verstrichen", `performance.now() > ${LONGER_THAN_ONE_CHANGE_MS}`);
+      assert.deepEqual(await tab.evaluate("window.callsSeen"), [{ headline: "Claude", phone: "Claude" }], "Trotz „weniger Bewegung“ wechselt der Assistent");
+      assert.equal(await ask(tab, "runningAnimations()"), 0, "Trotz „weniger Bewegung“ läuft eine Animation");
+      assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ liefen Animationen");
+    }));
+}
+
+describe("Startseite /neu/ am Desktop: Startbildschirm", { skip: SKIP }, () => {
+  let site;
+  let server;
+  let browser;
+
+  before(async () => {
+    site = buildSite("startseite-desktop-start-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
+    server = await serveSite(site.distDir);
+    browser = await startBrowser(CHROME, server.origin);
+  });
+
+  after(async () => {
+    await browser?.stop();
+    await server?.close();
+    removeBuild(site?.workDir);
+  });
+
+  async function inTab(options, visit) {
+    const tab = await browser.openTab(options);
+    try {
+      await visit(tab);
+    } finally {
+      await tab.close();
+    }
+  }
+
+  layoutTests(inTab);
+  callerTests(inTab);
+});

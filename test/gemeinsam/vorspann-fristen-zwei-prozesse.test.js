@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { test } from "node:test";
 
 import { ROOT } from "../helpers.js";
@@ -8,10 +6,10 @@ import { mitVerbindung } from "./echtes-postgres.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { skriptLauf } from "./skript-lauf.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
-const KIND_FRIST_MS = 40_000;
 const A = "t_vfz_a";
 const SKRIPT = `const speicher = await import("./src/store.js");
 await speicher.oeffneSpeicher();
@@ -20,11 +18,11 @@ process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer.map((eintrag) => eintr
 process.exit(0);`;
 
 async function lauf(adresse) {
-  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", SKRIPT], {
+  const { status, stdout, ausgabe } = await skriptLauf("Abfrage fälliger Fristen", [process.execPath, "--input-type=module", "-e", SKRIPT], {
     cwd: ROOT,
     env: kindUmgebung({ NODE_ENV: "test", ...pgSpeicherUmgebung(adresse) }),
-    timeout: KIND_FRIST_MS,
   });
+  assert.equal(status, 0, ausgabe);
   return JSON.parse(stdout.split("ERGEBNIS:").at(-1));
 }
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { EventEmitter, once } from "node:events";
+import { EventEmitter } from "node:events";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -10,6 +9,7 @@ import { BASE_ENV, startIdp, startServer, mcpPost, toolCall, readToolResult } fr
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { skriptLauf } from "./skript-lauf.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
@@ -20,7 +20,6 @@ const NEU = "+12025550143";
 const OWNER_SUB = "owner-sub-1";
 const FREMD = "+12025550177";
 const FREMD_MANDANT = "fremd-a";
-const SKRIPT_FRIST_MS = 60_000;
 const ZEITGRENZE_MS = 120_000;
 const GLEICHZEITIGE_FAELLE = 12;
 
@@ -52,19 +51,11 @@ async function sql(db, text, werte = []) {
   }
 }
 
-async function skript(db, ...argumente) {
-  const kind = spawn(process.execPath, ["scripts/seed-owner-number.js", ...argumente], {
+function skript(db, ...argumente) {
+  return skriptLauf("seed-owner-number.js", [process.execPath, "scripts/seed-owner-number.js", ...argumente], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(db.adresse) }),
-    timeout: SKRIPT_FRIST_MS,
   });
-  let stdout = "";
-  let stderr = "";
-  kind.stdout.on("data", (teil) => (stdout += teil));
-  kind.stderr.on("data", (teil) => (stderr += teil));
-  const [status, signal] = await once(kind, "close");
-  if (signal) throw new Error(`seed-owner-number.js nach ${SKRIPT_FRIST_MS} ms abgebrochen (${signal}): ${stdout}${stderr}`);
-  return { status, stdout, stderr };
 }
 
 async function gewaehlteNummer(db) {
@@ -238,7 +229,7 @@ function gleichzeitig() {
 }
 
 function ersatzEintragen() {
-  test("ersatz: der Agent nutzt die Nummer mit Ersatz-Spur trotz Platz hinten im Array", async (t) => {
+  test("ersatz: der Agent nutzt die Nummer mit Ersatz-Spur trotz Platz hinten im Array", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const state = await zustand(db);
@@ -248,7 +239,7 @@ function ersatzEintragen() {
     assert.equal(await gewaehlteNummer(db), NEU);
   });
 
-  test("ersatz: --ersetzt traegt die neue Nummer ein, legt die Spur an und der Agent nutzt sie", async (t) => {
+  test("ersatz: --ersetzt traegt die neue Nummer ein, legt die Spur an und der Agent nutzt sie", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
@@ -268,7 +259,7 @@ function ersatzEintragen() {
     assert.equal(await gewaehlteNummer(db), NEU);
   });
 
-  test("ersatz: zweiter Lauf mit gleichen Argumenten aendert nichts", async (t) => {
+  test("ersatz: zweiter Lauf mit gleichen Argumenten aendert nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
@@ -280,7 +271,7 @@ function ersatzEintragen() {
     assert.deepEqual((await zustand(db)).provisioningJobs, davor.provisioningJobs);
   });
 
-  test("ersatz: alte Nummer nicht aktiv beim Mandanten owner bricht mit Exit 1 ab und schreibt nichts", async (t) => {
+  test("ersatz: alte Nummer nicht aktiv beim Mandanten owner bricht mit Exit 1 ab und schreibt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const davor = await zustand(db);
@@ -291,7 +282,7 @@ function ersatzEintragen() {
     assert.equal(tauschSpuren(await zustand(db)).length, 0);
   });
 
-  test("ersatz: Nummer eines anderen Mandanten gilt nicht als alte Nummer des Mandanten owner", async (t) => {
+  test("ersatz: Nummer eines anderen Mandanten gilt nicht als alte Nummer des Mandanten owner", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await leereDatenbank(t);
     if (!db) return;
     await fremderMandant(db);
@@ -301,7 +292,7 @@ function ersatzEintragen() {
     assert.equal((await zustand(db)).numbers.some((nummer) => nummer.e164 === NEU), false);
   });
 
-  test("ersatz: ohne --ersetzt traegt das Skript nur die Nummer ein, ohne Spur", async (t) => {
+  test("ersatz: ohne --ersetzt traegt das Skript nur die Nummer ein, ohne Spur", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx");
@@ -315,7 +306,7 @@ function ersatzEintragen() {
 }
 
 function ersatzAbbrueche() {
-  test("ersatz: --ersetzt ohne Wert ist ein Aufruffehler mit Exit 1", async (t) => {
+  test("ersatz: --ersetzt ohne Wert ist ein Aufruffehler mit Exit 1", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx", "--ersetzt");
@@ -324,7 +315,7 @@ function ersatzAbbrueche() {
     assert.equal((await zustand(db)).numbers.length, 1);
   });
 
-  test("ersatz: neue Nummer gehoert schon einem anderen Mandanten, Abbruch mit Grund und ohne Spur", async (t) => {
+  test("ersatz: neue Nummer gehoert schon einem anderen Mandanten, Abbruch mit Grund und ohne Spur", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     await fremderMandant(db);
@@ -336,7 +327,7 @@ function ersatzAbbrueche() {
     assert.deepEqual(await datenbankInhalt(db), davor);
   });
 
-  test("ersatz: neue Nummer ist beim Mandanten owner schon freigegeben, Abbruch mit Grund und ohne Schreiben", async (t) => {
+  test("ersatz: neue Nummer ist beim Mandanten owner schon freigegeben, Abbruch mit Grund und ohne Schreiben", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     await nummerEintragen(db, { id: "num_frei", e164: NEU, tenantId: "owner", status: "released" });
@@ -347,7 +338,7 @@ function ersatzAbbrueche() {
     assert.deepEqual(await datenbankInhalt(db), davor);
   });
 
-  test("ersatz: alte Nummer ist schon durch eine andere Nummer ersetzt, Abbruch mit Grund", async (t) => {
+  test("ersatz: alte Nummer ist schon durch eine andere Nummer ersetzt, Abbruch mit Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
@@ -358,7 +349,7 @@ function ersatzAbbrueche() {
     assert.deepEqual(await datenbankInhalt(db), davor, "auch die neue Nummer ist nicht eingetragen");
   });
 
-  test("ersatz: nicht aktive alte Nummer nennt den Grund im Abbruch", async (t) => {
+  test("ersatz: nicht aktive alte Nummer nennt den Grund im Abbruch", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await leereDatenbank(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx", "--ersetzt", ALT);
@@ -366,7 +357,7 @@ function ersatzAbbrueche() {
     assert.match(lauf.stderr, /alte_nummer_nicht_aktiv/);
   });
 
-  test("ersatz: eine nicht aktive alte Nummer des Mandanten owner zaehlt nicht, Abbruch mit Grund", async (t) => {
+  test("ersatz: eine nicht aktive alte Nummer des Mandanten owner zaehlt nicht, Abbruch mit Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const state = await zustand(db);
@@ -377,7 +368,7 @@ function ersatzAbbrueche() {
     assert.equal(tauschSpuren(await zustand(db)).length, 0);
   });
 
-  test("ersatz: ein Auftrag anderer Art mit gleichem Schluessel blockiert die Spur nicht", async (t) => {
+  test("ersatz: ein Auftrag anderer Art mit gleichem Schluessel blockiert die Spur nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const state = await zustand(db);
@@ -392,7 +383,7 @@ function ersatzAbbrueche() {
 }
 
 function ersatzSpuren() {
-  test("ersatz: eine Spur zu einer anderen alten Nummer blockiert die Spur nicht", async (t) => {
+  test("ersatz: eine Spur zu einer anderen alten Nummer blockiert die Spur nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const state = await zustand(db);
@@ -406,14 +397,14 @@ function ersatzSpuren() {
     assert.equal(spuren.filter((job) => job.idempotencyKey === unserSchluessel).length, 1);
   });
 
-  test("ersatz: die neue Spur bekommt eine Kennung mit Vorsatz job_", async (t) => {
+  test("ersatz: die neue Spur bekommt eine Kennung mit Vorsatz job_", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     assert.equal((await skript(db, NEU, "telnyx", "--ersetzt", ALT)).status, 0);
     assert.match(tauschSpuren(await zustand(db))[0].id, /^job_/);
   });
 
-  test("ersatz: ein Abbruch schreibt die Datei nicht neu", async (t) => {
+  test("ersatz: ein Abbruch schreibt die Datei nicht neu", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const davor = await datenbankInhalt(db);
@@ -422,7 +413,7 @@ function ersatzSpuren() {
     assert.deepEqual(await datenbankInhalt(db), davor);
   });
 
-  test("rueckbau: entfernt die Spur, beide Nummern bleiben aktiv und der Agent nutzt wieder die alte", async (t) => {
+  test("rueckbau: entfernt die Spur, beide Nummern bleiben aktiv und der Agent nutzt wieder die alte", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx", "--rueckbau", ALT);
@@ -435,7 +426,7 @@ function ersatzSpuren() {
     assert.equal(state.numbers.find((nummer) => nummer.e164 === NEU).tenantId, "owner");
   });
 
-  test("rueckbau: zweiter Lauf meldet ok und aendert nichts", async (t) => {
+  test("rueckbau: zweiter Lauf meldet ok und aendert nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     assert.equal((await skript(db, NEU, "telnyx", "--rueckbau", ALT)).status, 0);
@@ -449,7 +440,7 @@ function ersatzSpuren() {
 }
 
 function rueckbau() {
-  test("rueckbau: keine Spur und neue Nummer unbekannt bricht mit Grund ab", async (t) => {
+  test("rueckbau: keine Spur und neue Nummer unbekannt bricht mit Grund ab", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitAlterNummer(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx", "--rueckbau", ALT);
@@ -458,7 +449,7 @@ function rueckbau() {
     assert.equal((await zustand(db)).numbers.length, 1);
   });
 
-  test("rueckbau: Spur gehoert zu einer anderen Nummer, Abbruch ohne Schreiben", async (t) => {
+  test("rueckbau: Spur gehoert zu einer anderen Nummer, Abbruch ohne Schreiben", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     const davor = await zustand(db);
@@ -472,7 +463,7 @@ function rueckbau() {
     assert.equal(tauschSpuren(await zustand(db)).length, 1);
   });
 
-  test("rueckbau: alte Nummer nicht aktiv bricht mit Grund ab und laesst die Spur stehen", async (t) => {
+  test("rueckbau: alte Nummer nicht aktiv bricht mit Grund ab und laesst die Spur stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     const state = await zustand(db);
@@ -483,7 +474,7 @@ function rueckbau() {
     assert.equal(tauschSpuren(await zustand(db)).length, 1);
   });
 
-  test("rueckbau: andere Spuren und Auftraege bleiben stehen", async (t) => {
+  test("rueckbau: andere Spuren und Auftraege bleiben stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     const state = await zustand(db);
@@ -497,7 +488,7 @@ function rueckbau() {
     assert.deepEqual(tauschSpuren(await zustand(db)).map((job) => job.id), ["job_y"]);
   });
 
-  test("rueckbau: --rueckbau ohne Wert ist ein Aufruffehler mit Exit 1", async (t) => {
+  test("rueckbau: --rueckbau ohne Wert ist ein Aufruffehler mit Exit 1", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     const lauf = await skript(db, NEU, "telnyx", "--rueckbau");
@@ -506,7 +497,7 @@ function rueckbau() {
     assert.equal(tauschSpuren(await zustand(db)).length, 1);
   });
 
-  test("rueckbau: zweiter Lauf schreibt die Datei nicht neu", async (t) => {
+  test("rueckbau: zweiter Lauf schreibt die Datei nicht neu", { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await mitErsatz(t);
     if (!db) return;
     assert.equal((await skript(db, NEU, "telnyx", "--rueckbau", ALT)).status, 0);

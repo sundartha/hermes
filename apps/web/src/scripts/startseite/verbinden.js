@@ -7,6 +7,7 @@ const auftrag = zeile.querySelector("blockquote");
 const kopie = zeile.querySelector(".vb-kopie");
 const seite = document.documentElement;
 let ausloeser;
+let gedruecktAuf;
 let ruecksetzen;
 
 function beschrifte(schluessel) {
@@ -25,11 +26,16 @@ function oeffne(knopf) {
   karte.showModal();
 }
 
+document.addEventListener("pointerdown", ({ target }) => {
+  gedruecktAuf = target;
+});
+
 document.addEventListener("click", ({ target }) => {
   const knopf = target.closest("[data-verbinden]");
   if (knopf) return oeffne(knopf);
   if (target.closest("[data-wahl]")) ausloeser = null;
-  if (target === karte || target.closest("[data-zu]")) karte.close();
+  const daneben = target === karte && gedruecktAuf === karte;
+  if (daneben || target.closest("[data-zu]")) karte.close();
 });
 
 karte.addEventListener("close", () => {
