@@ -17,27 +17,33 @@ const CONTACT = "kontakt@sundartha.com";
   description={t("buchen.beschreibung", "en")}
   descriptionKey="buchen.beschreibung"
   schmal
+  randlos
 >
-  <h1>Hermes <em id="tarifName"></em></h1>
+<div class="kasse">
+  <section class="saal" aria-label={t("buchen.bestellungAria", "en")} data-i18n-attr="aria-label:buchen.bestellungAria">
+    <div class="karte">
+      <h1>Hermes <em id="tarifName"></em></h1>
+      <dl class="bestellung" data-ansicht="bestellung" hidden>
+        <div>
+          <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
+          <dd id="betragMonat"></dd>
+        </div>
+        <div>
+          <dt data-i18n="buchen.setupZeile">{t("buchen.setupZeile", "en")}</dt>
+          <dd id="betragSetup"></dd>
+        </div>
+        <div class="bestellung-heute">
+          <dt data-i18n="buchen.heute">{t("buchen.heute", "en")}</dt>
+          <dd id="betragHeute"></dd>
+        </div>
+      </dl>
+    </div>
+  </section>
 
+  <div class="zahlen">
   <p data-ansicht="laden" role="status" data-i18n="buchen.laden">{t("buchen.laden", "en")}</p>
 
-  <section data-ansicht="bestellung" aria-label={t("buchen.bestellungAria", "en")} data-i18n-attr="aria-label:buchen.bestellungAria" hidden>
-    <dl class="bestellung">
-      <div>
-        <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
-        <dd id="betragMonat"></dd>
-      </div>
-      <div>
-        <dt data-i18n="buchen.setupZeile">{t("buchen.setupZeile", "en")}</dt>
-        <dd id="betragSetup"></dd>
-      </div>
-      <div class="bestellung-heute">
-        <dt data-i18n="buchen.heute">{t("buchen.heute", "en")}</dt>
-        <dd id="betragHeute"></dd>
-      </div>
-    </dl>
-    <form id="kauf" class="kauf" novalidate>
+    <form id="kauf" class="kauf" data-ansicht="bestellung" novalidate hidden>
       <p id="zahlungGescheitert" class="hinweis" role="alert" data-i18n="buchen.zahlungGescheitert" hidden>{t("buchen.zahlungGescheitert", "en")}</p>
       <div id="angaben" hidden>
         <p>
@@ -57,7 +63,7 @@ const CONTACT = "kontakt@sundartha.com";
         <label>
           <input id="zustimmung" type="checkbox" autocomplete="off" aria-describedby="zustimmungFehler" />
           <span>
-            <span data-i18n="buchen.agb">I accept the <a href="/legal/terms">terms</a>.</span>
+            <span data-i18n="buchen.agb">I accept the <a href="/legal/terms">terms</a>.</span>{" "}
             <span id="zustimmungText"></span>
           </span>
         </label>
@@ -70,7 +76,6 @@ const CONTACT = "kontakt@sundartha.com";
       </div>
       <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
     </form>
-  </section>
 
   <div data-ansicht="nichtMoeglich" role="alert" hidden>
     <p data-i18n="buchen.nichtMoeglich">{t("buchen.nichtMoeglich", "en")}</p>
@@ -110,6 +115,8 @@ const CONTACT = "kontakt@sundartha.com";
     <p data-i18n="buchen.schonAbo">{t("buchen.schonAbo", "en")}</p>
     <p><a href="/app" data-i18n="buchen.zumKonto">{t("buchen.zumKonto", "en")}</a></p>
   </div>
+  </div>
+</div>
 
   <script>
     import "../../../scripts/bezahlen/ansicht.js";

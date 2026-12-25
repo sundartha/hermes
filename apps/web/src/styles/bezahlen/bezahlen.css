@@ -1,47 +1,174 @@
-/* Bezahlen (/neu/app/bezahlen): schlichte Fassung im Rahmen der neuen Seiten. */
-.bestellung {
-  margin-block: 0 2rem;
+/* Bezahlen (/neu/app/bezahlen), nach vorlage/handy/bezahlen.css. Farben und Schriften kommen aus
+   gestaltung/grundlage.css. Über 1000 px stehen Bestellung und Formular nebeneinander, darunter untereinander. */
+.kasse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  background: var(--wandweiss);
+  color: var(--tinte);
+  font-size: 1.0625rem;
+  overflow-wrap: break-word;
+}
+
+.kasse :is(h1, p, dl, dd) {
+  margin: 0;
+}
+
+.kasse a {
+  color: var(--aubergine);
+  text-underline-offset: 0.2em;
+}
+
+.kasse :is(a, button, input):focus-visible {
+  outline: 0.125rem solid var(--aubergine);
+  outline-offset: 0.1875rem;
+}
+
+/* ── Saal mit der Bestellkarte ── */
+.saal {
+  position: relative;
+  isolation: isolate;
+  padding: 1.5rem 1.25rem;
+  background: var(--aubergine);
+}
+
+.saal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+.karte {
+  max-width: 30rem;
+  margin-inline: auto;
+  padding: 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--stein);
+  box-shadow: 0 2.25rem 3.5rem -1.75rem rgba(0, 0, 0, 0.6), 0 0.25rem 0.75rem rgba(0, 0, 0, 0.18);
+}
+
+.karte h1 {
+  font: 400 2.25rem/1.05 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.karte h1 em {
+  color: var(--messing-tief);
+}
+
+.kasse .bestellung {
+  margin-top: 0.75rem;
 }
 
 .bestellung > div {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0.25rem 1rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--linie);
+  padding: 0.625rem 0.125rem;
+  border-top: 1px solid var(--linie);
+  color: var(--text);
 }
 
 .bestellung dd {
-  margin: 0;
   color: var(--tinte);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-.bestellung-heute {
-  font-weight: 600;
+.bestellung > .bestellung-heute {
+  padding-bottom: 0;
+  border-top: 0.09375rem solid var(--tinte);
   color: var(--tinte);
+  font-weight: 600;
 }
 
-#zahlungsfeld iframe {
-  max-width: 100%;
+.bestellung .bestellung-heute dd {
+  font: 400 2rem/1 var(--serif);
+}
+
+/* ── Formular und Meldungen ── */
+.zahlen {
+  padding: 1.75rem 1.25rem 2.5rem;
+}
+
+.zahlen > * {
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+.zahlen > div > p + p {
+  margin-top: 1rem;
 }
 
 .kauf label {
   display: block;
 }
 
+.kauf #angaben {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.kauf #angaben label {
+  margin-bottom: 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
 .kauf input:not([type="checkbox"]) {
-  box-sizing: border-box;
   width: 100%;
-  min-height: 3rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--text);
-  font: inherit;
+  height: 3.125rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 0.125rem;
+  background: var(--papier);
+  box-shadow: 0 0 0 1px var(--leise);
+  color: var(--tinte);
+  font: 400 1rem/1 var(--sans);
+}
+
+.kauf input[type="checkbox"] {
+  flex: none;
+  appearance: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  border-radius: 0.125rem;
+  background: var(--papier);
+  box-shadow: 0 0 0 1px var(--leise);
+  cursor: pointer;
+}
+
+.kauf input[type="checkbox"]:checked {
+  background: var(--aubergine)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23efe7d8' stroke-width='3'/%3E%3C/svg%3E")
+    center / 80% no-repeat;
+}
+
+/* Der Fokus ist ein Umriss, der Fehler ein Schatten: So bleibt am markierten Feld beides zu sehen. */
+.kauf input[aria-invalid="true"]:not([type="checkbox"]),
+.kauf input[type="checkbox"][aria-invalid="true"] {
+  box-shadow: 0 0 0 0.125rem var(--rot);
+}
+
+#zahlungsfeld iframe {
+  max-width: 100%;
 }
 
 .kauf .haken {
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--linie);
+  color: var(--text);
+  font-size: 0.9375rem;
 }
 
 .kauf .haken label {
@@ -52,22 +179,96 @@
 
 .kauf .hinweis {
   display: block;
-  margin-block: 0.25rem;
+  margin-block: 0.375rem;
   color: var(--rot);
-}
-
-.kauf .hinweis[hidden] {
-  display: none;
-}
-
-.kauf button {
-  min-height: 3.25rem;
-  padding: 0 1.25rem;
-  font: inherit;
+  font-size: 0.9375rem;
   font-weight: 600;
+}
+
+.kauf .hinweis:empty {
+  margin: 0;
+}
+
+.kasse button,
+.kauf #anmeldenWeiter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  border-radius: 0.125rem;
+  background: var(--aubergine);
+  box-shadow: 0 0.25rem 0 rgba(0, 0, 0, 0.28);
+  color: var(--wandweiss);
+  font: 600 1.125rem/1.2 var(--sans);
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.kauf button:disabled {
+.kauf #kaufen {
+  margin-top: 1.125rem;
+}
+
+.kasse button:hover:enabled,
+.kauf #anmeldenWeiter:hover {
+  transform: translateY(0.125rem);
+  box-shadow: 0 0.125rem 0 rgba(0, 0, 0, 0.28);
+}
+
+.kasse button:disabled {
   cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kasse button,
+  .kauf #anmeldenWeiter {
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+}
+
+@media (min-width: 1001px) {
+  .kasse {
+    grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+    grid-template-rows: auto;
+  }
+
+  .saal {
+    padding: 3.5rem 2.5rem;
+  }
+
+  .karte {
+    max-width: 26rem;
+    padding: 1.5rem 1.625rem;
+    border-radius: 2.25rem;
+  }
+
+  .karte h1 {
+    font-size: 3rem;
+  }
+
+  .bestellung .bestellung-heute dd {
+    font-size: 2.75rem;
+  }
+
+  .zahlen {
+    align-self: center;
+    padding: 3.5rem 2.5rem;
+  }
+
+  .zahlen > * {
+    max-width: 35rem;
+  }
+
+  .kauf #angaben {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 1.125rem;
+  }
+}
+
+.kauf :is(#angaben, .hinweis)[hidden] {
+  display: none;
 }

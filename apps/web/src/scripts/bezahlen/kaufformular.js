@@ -49,7 +49,8 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
   element("email").oninput = () => {
     element("kontoHindernis").hidden = true;
   };
-  element("kauf").onsubmit = async (ereignis) => {
+  const formular = element("kauf");
+  const absenden = async (ereignis) => {
     ereignis.preventDefault();
     if (knopf.disabled) return;
     raeumeMeldungenAb();
@@ -68,8 +69,9 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
       });
     } catch (fehler) {
       console.error("[bezahlen]", fehler);
-      melde("kaufMeldung", t("buchen.nichtGeklappt"));
+      if (formular.onsubmit === absenden) melde("kaufMeldung", t("buchen.nichtGeklappt"));
     }
-    knopf.disabled = bezahlt;
+    if (formular.onsubmit === absenden) knopf.disabled = bezahlt;
   };
+  formular.onsubmit = absenden;
 }

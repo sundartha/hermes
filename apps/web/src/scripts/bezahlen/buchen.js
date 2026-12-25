@@ -1,7 +1,7 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { PLAN_CATALOG } from "../../lib/plans.js";
-import { ladeStripe } from "../../lib/stripe-laden.js";
+import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
 
@@ -44,22 +44,31 @@ async function haltZustimmungFest(actions, angaben) {
   return fehler;
 }
 
-async function bezahle(kauf, { name, email }) {
+const meldeAktuell = (kauf, id, text) => !kauf.verworfen() && melde(id, text);
+
+async function bestaetige(kauf, { name, email }, gezeigt) {
   const { actions, zeige } = kauf;
-  const gezeigt = gezeigteBetraege();
-  const karte = await actions.validateElements();
-  if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
-  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email, fassung: kauf.fassung() });
-  if (ablehnung) return nachAblehnung(ablehnung, { kauf, tarif: kauf.tarif, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
   if (name !== null) {
     const benannt = await actions.updateIndividualName(name);
-    if (benannt.type === "error") return melde("kaufMeldung", benannt.error.message);
+    if (benannt.type === "error") return meldeAktuell(kauf, "kaufMeldung", benannt.error.message);
   }
   if (!zeige(actions.getSession())) return false;
   if (gezeigteBetraege() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
   const ergebnis = await actions.confirm({ email });
-  if (ergebnis.type === "error") return melde("zahlungsHinweis", ergebnis.error.message);
+  if (ergebnis.type === "error") return meldeAktuell(kauf, "zahlungsHinweis", ergebnis.error.message);
   return true;
+}
+
+async function bezahle(kauf, angaben) {
+  const { actions } = kauf;
+  const gezeigt = gezeigteBetraege();
+  const karte = await actions.validateElements();
+  if (kauf.verworfen()) return false;
+  if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
+  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
+  if (kauf.verworfen()) return false;
+  if (ablehnung) return nachAblehnung(ablehnung, { kauf, tarif: kauf.tarif, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
+  return bestaetige(kauf, angaben, gezeigt);
 }
 
 let verwerfeKasse = () => {};
@@ -67,7 +76,7 @@ let verwerfeKasse = () => {};
 async function zeigeBestellung(plan, sitzung, ansicht) {
   const { kasse, clientSecret, publishableKey, email, zustimmung } = sitzung;
   const Stripe = await ladeStripe();
-  const checkout = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret });
+  const checkout = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret, elementsOptions: stripeAussehen() });
   const geladen = await checkout.loadActions();
   if (geladen.type !== "success") throw new Error(geladen.error.message);
 
@@ -101,6 +110,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
   const kauf = {
     actions: geladen.actions,
     zeige,
+    verworfen: () => verworfen,
     ansicht,
     kasse,
     tarif: plan.slug,
