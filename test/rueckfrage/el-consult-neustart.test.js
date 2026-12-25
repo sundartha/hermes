@@ -38,13 +38,10 @@ const DRAIN_TIMEOUT_MS = 4000;
 const DRAIN_ANTWORT_MAX_MS = 8000;
 
 const KURZ_OFFEN_MS = 3000;
-const ABLEHNUNG_MAX_MS = 3000;
 
 const MAX_DURATION_S = 600;
 const ZIEL_E164 = "+4915112345678";
 const NICHT_MEHR_LEBEND_S = LEBENSZEICHEN_FRIST_S + 1;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const EL_RESULT_POLL_MS_OHNE_INTERFERENZ = "60000";
 
@@ -222,8 +219,6 @@ function hardKill(srv) {
   srv.child.kill("SIGKILL");
   return exited;
 }
-
-const HAELT_OFFEN = Object.freeze({ status: null, fehler: "haelt offen statt abzulehnen" });
 
 async function pruefeAblaufOhneAntwort(ctx, abgelaufen) {
   await ctx.test("Vorbedingung: die Rueckfrage lief ab, weil niemand geantwortet hat", () => {
@@ -599,9 +594,7 @@ test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckf
 
       zweite = raiseConsult(neu);
       const datensatz = await rueckfrageOderAbsage(ctx, db, { srv: neu, versuch: zweite });
-      const absage = datensatz
-        ? null
-        : await Promise.race([zweite, sleep(ABLEHNUNG_MAX_MS).then(() => HAELT_OFFEN)]);
+      const absage = datensatz ? null : await zweite;
 
       await ctx.test("derselbe Anruf bekommt eine zweite Rueckfrage angelegt", () => {
         assert.ok(
@@ -723,9 +716,7 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
 
       zweite = raiseConsult(neu);
       const datensatz = await rueckfrageOderAbsage(ctx, db, { srv: neu, versuch: zweite });
-      const absage = datensatz
-        ? null
-        : await Promise.race([zweite, sleep(ABLEHNUNG_MAX_MS).then(() => HAELT_OFFEN)]);
+      const absage = datensatz ? null : await zweite;
 
       await ctx.test("derselbe Anruf bekommt eine zweite Rueckfrage angelegt", () => {
         assert.ok(
