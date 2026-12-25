@@ -6,9 +6,11 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const HOOK = fileURLToPath(new URL("../../.claude/hooks/sofort-pruefen.mjs", import.meta.url));
 const PROJEKTKONFIGURATION = pathToFileURL(fileURLToPath(new URL("../../eslint.config.js", import.meta.url))).href;
-const FRIST_MS = 60_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const VERSTOSS_EXIT = 2;
 const LEER = "";
 const WEG = /So geht es richtig: \S/;
@@ -49,7 +51,7 @@ function arbeitsbaum(dateien, { zweig } = {}) {
 
 function hook(ordner, pfad) {
   const eingabe = JSON.stringify({ cwd: ordner, tool_input: { file_path: join(ordner, pfad) } });
-  return spawnSync("node", [HOOK], { input: eingabe, encoding: "utf8", timeout: FRIST_MS, env: ohneGitUmgebung() });
+  return skriptLauf(`Hook sofort-pruefen für ${pfad}`, ["node", HOOK], { input: eingabe, env: ohneGitUmgebung() });
 }
 
 function still(lauf, name) {
@@ -58,48 +60,48 @@ function still(lauf, name) {
   assert.equal(lauf.stdout, LEER, name);
 }
 
-test("Syntaxfehler in src/ und scripts/ wird mit Datei, Zeile und Weg gemeldet", () => {
+test("Syntaxfehler in src/ und scripts/ wird mit Datei, Zeile und Weg gemeldet", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({
     "src/kaputt.js": "export const NAME = 1;\nexport const = ;\n",
     "scripts/kaputt.mjs": "const = 1;\n",
     "scripts/ganz.mjs": "export const NAME = 1;\n",
   });
-  const src = hook(ordner, "src/kaputt.js");
+  const src = await hook(ordner, "src/kaputt.js");
   assert.equal(src.status, VERSTOSS_EXIT);
   assert.match(src.stderr, /^src\/kaputt\.js:2 {2}syntax {2}SyntaxError[^\n]*So geht es richtig: \S/m);
-  const skripte = hook(ordner, "scripts/kaputt.mjs");
+  const skripte = await hook(ordner, "scripts/kaputt.mjs");
   assert.equal(skripte.status, VERSTOSS_EXIT);
   assert.match(skripte.stderr, /^scripts\/kaputt\.mjs:1 {2}syntax {2}SyntaxError[^\n]*So geht es richtig: \S/m);
-  still(hook(ordner, "scripts/ganz.mjs"), "scripts/ganz.mjs");
+  still(await hook(ordner, "scripts/ganz.mjs"), "scripts/ganz.mjs");
 });
 
-test("Syntax wird nur fuer js und mjs unter src/ und scripts/ geprueft", () => {
+test("Syntax wird nur fuer js und mjs unter src/ und scripts/ geprueft", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "tools/kaputt.mjs": "const = 1;\n", "src/kaputt.ts": "const = 1;\n", "src/kaputt.json": "{\n" });
-  assert.doesNotMatch(hook(ordner, "tools/kaputt.mjs").stderr, /syntax/);
-  assert.doesNotMatch(hook(ordner, "src/kaputt.json").stderr, /syntax/);
-  assert.doesNotMatch(hook(ordner, "src/kaputt.ts").stderr, /ENOENT|syntax {2}/);
+  assert.doesNotMatch((await hook(ordner, "tools/kaputt.mjs")).stderr, /syntax/);
+  assert.doesNotMatch((await hook(ordner, "src/kaputt.json")).stderr, /syntax/);
+  assert.doesNotMatch((await hook(ordner, "src/kaputt.ts")).stderr, /ENOENT|syntax {2}/);
 });
 
 function suppressions(anzahl) {
   return JSON.stringify({ "src/a.js": { "hermes/keine-kommentare": { count: anzahl } } });
 }
 
-test("ein eingefrorener Bestand, der waechst, wird gemeldet; unveraendert bleibt er still", () => {
+test("ein eingefrorener Bestand, der waechst, wird gemeldet; unveraendert bleibt er still", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "eslint-suppressions.json": suppressions(1) }, { zweig: "system/probe" });
-  still(hook(ordner, "eslint-suppressions.json"), "unveraendert");
+  still(await hook(ordner, "eslint-suppressions.json"), "unveraendert");
   writeFileSync(join(ordner, "eslint-suppressions.json"), suppressions(2));
-  const lauf = hook(ordner, "eslint-suppressions.json");
+  const lauf = await hook(ordner, "eslint-suppressions.json");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   assert.match(lauf.stderr, /^eslint-suppressions\.json:1 {2}eingefrorene-bestaende {2}[^\n]*hermes\/keine-kommentare/m);
   assert.match(lauf.stderr, WEG);
   writeFileSync(join(ordner, "eslint-suppressions.json"), suppressions(0));
-  still(hook(ordner, "eslint-suppressions.json"), "geschrumpft");
+  still(await hook(ordner, "eslint-suppressions.json"), "geschrumpft");
 });
 
-test("ein neuer Eintrag in einem Bestand unter tools/basis wird gemeldet", () => {
+test("ein neuer Eintrag in einem Bestand unter tools/basis wird gemeldet", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "tools/basis/zeitglieder-bestand.json": "{}\n" }, { zweig: "system/probe" });
   writeFileSync(join(ordner, "tools/basis/zeitglieder-bestand.json"), JSON.stringify({ "test/a.test.js": 1 }));
-  const lauf = hook(ordner, "tools/basis/zeitglieder-bestand.json");
+  const lauf = await hook(ordner, "tools/basis/zeitglieder-bestand.json");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   assert.match(lauf.stderr, /^tools\/basis\/zeitglieder-bestand\.json:1 {2}eingefrorene-bestaende/m);
 });
@@ -113,9 +115,9 @@ function ohneWachstumsbremse(lauf, name) {
   still(lauf, name);
 }
 
-test("Hook meldet bei 100 Dateien unter tools/ mit der echten ci.yml keine Wachstumsbremse und bleibt still", () => {
+test("Hook meldet bei 100 Dateien unter tools/ mit der echten ci.yml keine Wachstumsbremse und bleibt still", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ ...vieleToolsDateien(), ".github/workflows/ci.yml": ECHTE_CI }, { zweig: "system/probe" });
-  ohneWachstumsbremse(hook(ordner, "tools/probe-99.mjs"), "100 Dateien unter tools/ mit der echten ci.yml");
+  ohneWachstumsbremse(await hook(ordner, "tools/probe-99.mjs"), "100 Dateien unter tools/ mit der echten ci.yml");
 });
 
 const SCHRANKE = [
@@ -132,9 +134,9 @@ const SCHRANKE = [
 ];
 
 for (const [pfad, zweig, gemeldet] of SCHRANKE) {
-  test(`Freigabe-Schranke: ${pfad} auf ${zweig} ${gemeldet ? "wird gemeldet" : "bleibt still"}`, () => {
+  test(`Freigabe-Schranke: ${pfad} auf ${zweig} ${gemeldet ? "wird gemeldet" : "bleibt still"}`, ZEITGRENZE, async () => {
     const ordner = arbeitsbaum({ [pfad]: "x\n" }, { zweig });
-    const lauf = hook(ordner, pfad);
+    const lauf = await hook(ordner, pfad);
     if (!gemeldet) return still(lauf, `${pfad} auf ${zweig} bleibt still, eine Freigabe-Schranke gibt es nicht mehr`);
     assert.equal(lauf.status, VERSTOSS_EXIT);
     assert.match(lauf.stderr, new RegExp(`^${pfad.replaceAll(".", "\\.")}:1 {2}freigabe-schranke {2}[^\\n]*Prüfregel[^\\n]*${zweig.replace("/", "\\/")}`, "m"));
