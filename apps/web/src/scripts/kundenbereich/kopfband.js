@@ -1,16 +1,11 @@
-import { AUTH_STATE, NUMBER_STATUS, agentInfo, quotaFrom, shownNumber } from "../../lib/api.js";
+import { AUTH_STATE, agentInfo, quotaFrom, shownNumber } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
+import { nummernstand } from "../gestaltung/nummernstand.js";
 import { copyButton } from "./kopierknopf.js";
 import { reload, section, signOut } from "./sitzung.js";
 
-const OWN_STATUS_TEXT = Object.freeze({
-  [NUMBER_STATUS.BLOCKED]: "konto.nummerHaengt",
-  [NUMBER_STATUS.NONE]: "konto.nummerFehlt",
-});
 const NOBODY_ANSWERS = Object.freeze(["konto.niemandZahlung", "konto.niemandZeit"]);
 export const nobodyAnswers = (data) => NOBODY_ANSWERS.includes(answerKey(data));
-
-const NEEDS_CONTACT = Object.freeze([NUMBER_STATUS.FAILED, NUMBER_STATUS.BLOCKED, NUMBER_STATUS.NONE]);
 
 const byId = (id) => document.getElementById(id);
 const signIn = byId("kb-anmelden");
@@ -38,15 +33,10 @@ function answerKey(data) {
 }
 
 function numberView(data) {
-  const { number: active, numberStatus, numberStatusText } = agentInfo(data);
-  if (active) return { number: active, hint: answerKey(data), status: "", ownStatus: "", contact: false };
-  return {
-    number: "",
-    hint: "",
-    status: numberStatusText,
-    ownStatus: OWN_STATUS_TEXT[numberStatus] ?? "",
-    contact: NEEDS_CONTACT.includes(numberStatus),
-  };
+  const { number: active } = agentInfo(data);
+  if (active) return { number: active, hint: answerKey(data), status: "", contact: false };
+  const stand = nummernstand(data);
+  return { number: "", hint: "", status: stand.text, contact: stand.kontakt };
 }
 
 function select({ state, data, expired }) {
@@ -71,7 +61,7 @@ function drawNumber(view) {
   digits.textContent = shownNumber(number);
   row.hidden = !number;
   copy.offer(number, view.hint ? t(view.hint) : "");
-  status.textContent = view.ownStatus ? t(view.ownStatus) : view.status;
+  status.textContent = view.status;
   status.hidden = Boolean(number);
   contact.hidden = !view.contact;
 }

@@ -182,11 +182,13 @@ function zeigeZettel(element, stand) {
   element.style.setProperty("transform", `translateY(${(-(1 - unten) * hoch).toFixed(ZIFFERN)}em) rotate(${(dreh + (1 - unten) * kipp).toFixed(ZIFFERN)}deg)`);
 }
 
-function setzeKlassen(fest, anteil) {
+function setzeKlassen(box) {
   const kopf = document.documentElement;
-  kopf.classList.toggle("fahrt-an", fest);
-  kopf.classList.toggle("fahrt-durch", anteil >= 0);
-  kopf.classList.toggle("fahrt-zu", anteil >= 1);
+  const oben = box.top <= 0;
+  const unten = box.bottom <= innerHeight;
+  kopf.classList.toggle("fahrt-an", oben && !unten);
+  kopf.classList.toggle("fahrt-durch", oben);
+  kopf.classList.toggle("fahrt-zu", unten);
 }
 
 function blasenDerSection(section) {
@@ -220,7 +222,7 @@ class Geschichte {
     this.figuren = dieFiguren(section);
     this.statisten = [...section.querySelectorAll("[data-neigung]")];
     this.teile = teileDerSection(section);
-    this.buehne = this.teile.buehne;
+    this.vorn = this.teile.vorn;
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.bote = neuerBote(this.teile.bote, this.lage, this.orte);
@@ -249,6 +251,7 @@ class Geschichte {
     zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
     zeigeZettel(this.teile.gastmahl, stand);
     this.bote.zeige(stand);
+    if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
@@ -277,16 +280,22 @@ class Geschichte {
     this.letzterStand = scrollY;
   }
 
+  messe() {
+    const { section, vorn } = this;
+    section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
+    section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+  }
+
   lies() {
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
-    const anteil = -box.top / Math.max(1, box.height - this.buehne.offsetHeight);
+    const anteil = (-box.top - this.vorn.offsetTop) / Math.max(1, box.height - this.teile.buehne.offsetHeight);
     this.fest = anteil >= 0 && anteil < 1;
     const roh = standBei(this.weg, klemme(anteil));
     this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
     this.merkeRichtung();
-    setzeKlassen(this.fest, anteil);
-    const drueber = Math.max(0, -this.buehne.getBoundingClientRect().top);
+    setzeKlassen(box);
+    const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     else this.anfordern();
@@ -318,14 +327,20 @@ class Geschichte {
 
   starte() {
     const neuLesen = () => this.lies();
+    const neuMessen = () => {
+      this.messe();
+      this.lies();
+    };
     document.addEventListener("scroll", neuLesen, { passive: true });
-    addEventListener("resize", neuLesen);
+    addEventListener("resize", neuMessen);
+    document.fonts?.ready.then(neuMessen);
     document.addEventListener(LANG_EVENT, () => this.zeige(this.stand));
     this.medium.addEventListener("change", () => {
       this.ruhig = this.medium.matches;
       this.lies();
     });
     this.teile.skip.addEventListener("click", () => this.ueberspringen());
+    this.messe();
     this.lies();
   }
 }

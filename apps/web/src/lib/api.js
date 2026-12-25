@@ -99,6 +99,10 @@ export function confirmCheckoutReady({ kasse, email, fassung }) {
   return apiRequest("/api/self-service/billing/checkout-bereit", { method: "POST", body });
 }
 
+export function changeAccountEmail(email) {
+  return apiRequest("/api/self-service/konto-email", { method: "POST", body: { email } });
+}
+
 export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }
@@ -140,9 +144,13 @@ export function hasRunningSubscription(data) {
   return RUNNING_ZUSTAENDE.includes(data?.subscription?.zustand);
 }
 
+export function pollDelayMs(attempt) {
+  return attempt <= NUMBER_POLL_MAX_ATTEMPTS ? NUMBER_POLL_INTERVAL_MS : NUMBER_POLL_SLOW_INTERVAL_MS;
+}
+
 export function numberPollDelayMs(data, attempt) {
   if (!hasRunningSubscription(data) || agentInfo(data).numberStatus === NUMBER_STATUS.ACTIVE) return null;
-  return attempt <= NUMBER_POLL_MAX_ATTEMPTS ? NUMBER_POLL_INTERVAL_MS : NUMBER_POLL_SLOW_INTERVAL_MS;
+  return pollDelayMs(attempt);
 }
 
 export function shouldPollNumberStatus(result, attemptCount) {

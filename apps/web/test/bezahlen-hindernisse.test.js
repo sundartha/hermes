@@ -27,9 +27,11 @@ import {
   fill,
   json,
   paymentPage,
+  pressWithKeyboard,
   sessionOf,
   shownMessage,
   shownOrder,
+  visibleControl,
   wordsAtField,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
@@ -38,7 +40,6 @@ import { STRIPE_CONFIRMATION, STRIPE_JS, amount, declineAtStripe, endSessionAtSt
 const STARTER_SEARCH = { search: "?tarif=starter" };
 const COMPLETE = { name: NAME, email: EMAIL, consent: true };
 const OTHER_EMAIL = "moritz@kunde.example";
-const MOST_TAB_STOPS = 40;
 const LOOP_WOULD_SHOW_MS = 500;
 const MOST_ORDERS_WITHOUT_LOOP = 2;
 const TWO_VISITS = 2;
@@ -84,15 +85,6 @@ async function shownSubscription(tab) {
   const seen = await tab.evaluate(SHOWN);
   assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/app"), "Der Verweis auf /app fehlt");
   assertNoOrder(seen);
-}
-
-const visibleControl = (pattern) => `[...document.querySelectorAll("main a, main button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
-
-async function pressWithKeyboard(tab, pattern) {
-  const focused = `(() => { const wanted = ${visibleControl(pattern)}; return Boolean(wanted) && wanted === document.activeElement; })()`;
-  for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(focused)); stops += 1) await tab.press("Tab");
-  assert.ok(await tab.evaluate(focused), `Mit der Tabulatortaste nicht erreichbar: ${pattern}`);
-  await tab.press("Enter");
 }
 
 async function assertRetryIsOffered(tab) {

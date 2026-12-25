@@ -1,9 +1,6 @@
 import { ApiError, HTTP_CONFLICT, HTTP_UNAUTHORIZED, fetchSubscription } from "../../lib/api.js";
 import { buchen } from "./buchen.js";
-
-function zeigeAnsicht(name) {
-  for (const block of document.querySelectorAll("[data-ansicht]")) block.hidden = block.dataset.ansicht !== name;
-}
+import { zeigeAnsicht } from "./seite.js";
 
 async function standDesAbos() {
   try {
