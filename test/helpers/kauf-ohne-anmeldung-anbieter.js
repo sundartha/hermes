@@ -108,11 +108,11 @@ function stripeBestand() {
   const abos = [];
   const ereignisse = [];
 
-  function kaufAnlegen({ kunde, preis, email, name = "Max Muster", individualName = null, sprache = "de", metadata = { ...MERKMAL, ...ZUSTIMMUNG }, sitzung = "complete", aboStatus = "active" }) {
+  function kaufAnlegen({ kunde, preis, email, name = "Max Muster", individualName = null, sprache = "de", metadata = { ...MERKMAL, ...ZUSTIMMUNG }, sitzung = "complete", aboStatus = "active", id = `cs_${kunde}` }) {
     const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache });
     abos.push(abo);
     const bezahlt = {
-      id: `cs_${kunde}`,
+      id,
       object: "checkout.session",
       mode: "subscription",
       ui_mode: "elements",
