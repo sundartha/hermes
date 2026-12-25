@@ -171,7 +171,18 @@ function pageTools(send, sessionId) {
     await settle();
   }
 
-  return { evaluate, until, settle, press };
+  async function clickAt({ left, top }) {
+    const mouse = (type, button) => send("Input.dispatchMouseEvent", { type, "x": left, "y": top, ...button }, sessionId);
+    const mainButton = { button: "left", clickCount: 1 };
+    await mouse("mouseMoved");
+    await settle();
+    await mouse("mousePressed", mainButton);
+    await settle();
+    await mouse("mouseReleased", mainButton);
+    await settle();
+  }
+
+  return { evaluate, until, settle, press, clickAt };
 }
 
 export async function startBrowser(chrome, origin) {
@@ -223,7 +234,7 @@ export async function startBrowser(chrome, origin) {
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
 
-    const { evaluate, until, settle, press } = pageTools(send, sessionId);
+    const { evaluate, until, settle, press, clickAt } = pageTools(send, sessionId);
 
     async function waitForLoad(before) {
       const end = Date.now() + DEADLINE_MS;
@@ -256,7 +267,7 @@ export async function startBrowser(chrome, origin) {
         await settle();
       },
       press,
-      pressTab: () => press("Tab"),
+      clickAt,
       violations: () => evaluate(`window.${VIOLATIONS}`),
       motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {

@@ -14,6 +14,7 @@ const NOT_FOUND_PAGE = "/neu/404";
 const HTTP_OK = 200;
 const MIN_FONT_PX = 9;
 const ROUNDING_PX = 1;
+const INSIDE_EDGE_PX = 1;
 const HALF = 2;
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
@@ -142,6 +143,25 @@ function legalLinkSizes(labels) {
   });
 }
 
+function edgesOf(label) {
+  const link = inDesktopVersion("a").find((candidate) => shownText(candidate) === label);
+  if (!link) return null;
+  link.scrollIntoView({ block: "center", behavior: "instant" });
+  const box = link.getBoundingClientRect();
+  return {
+    oben: { left: box.left + box.width / HALF, top: box.top + INSIDE_EDGE_PX },
+    links: { left: box.left + INSIDE_EDGE_PX, top: box.top + box.height / HALF },
+  };
+}
+
+function catchClicks() {
+  window.clickedLinks = [];
+  document.addEventListener("click", (event) => {
+    event.preventDefault();
+    window.clickedLinks.push(event.target.closest("a")?.href ?? "kein Link");
+  }, true);
+}
+
 const IN_PAGE = [
   isShown,
   shownText,
@@ -157,12 +177,15 @@ const IN_PAGE = [
   controls,
   focused,
   legalLinkSizes,
+  edgesOf,
+  catchClicks,
 ];
 
 function inPage(call) {
   return `(() => {
     const ROUNDING_PX = ${ROUNDING_PX};
     const HALF = ${HALF};
+    const INSIDE_EDGE_PX = ${INSIDE_EDGE_PX};
     ${IN_PAGE.map(String).join("\n")}
     return ${call};
   })()`;
@@ -239,12 +262,35 @@ async function walkWithTab(tab) {
   const reached = [];
   const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, summary, [tabindex]").length`);
   for (let step = 0; step <= stops; step += 1) {
-    await tab.pressTab();
+    await tab.press("Tab");
     const current = await tab.evaluate(inPage("focused()"));
     if (current?.desktop) reached.push(current);
     else if (reached.length > 0) break;
   }
   return reached;
+}
+
+function edgeClickTests(inTab) {
+  for (const size of [LAPTOP, LARGE_SCREEN]) {
+    test(`${size.width}×${size.height}: ein Mausklick knapp innerhalb des Rands eines Tarifknopfs öffnet dessen Link, auch wenn man die Taste hält`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        await tab.evaluate(inPage("catchClicks()"));
+        const opened = {};
+        const expected = {};
+        for (const { button, href } of PLANS.en) {
+          for (const edge of ["oben", "links"]) {
+            const edges = await tab.evaluate(inPage(`edgesOf(${JSON.stringify(button)})`));
+            assert.ok(edges, `kein sichtbarer Tarifknopf „${button}“`);
+            await tab.evaluate("window.clickedLinks.length = 0");
+            await tab.clickAt(edges[edge]);
+            opened[`${button}, Rand ${edge}`] = await tab.evaluate("window.clickedLinks");
+            expected[`${button}, Rand ${edge}`] = [href];
+          }
+        }
+        assert.deepEqual(opened, expected, "Klicks am Rand der Tarifknöpfe gehen verloren");
+      }));
+  }
 }
 
 function frameTests(inTab) {
@@ -361,5 +407,6 @@ describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       assert.deepEqual(seen.texts.map((entry) => entry.text), [], "Bei 390 px sind noch Texte der Desktop-Fassung zu sehen");
     }));
 
+  edgeClickTests(inTab);
   frameTests(inTab);
 });
