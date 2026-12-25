@@ -26,6 +26,7 @@ const ANRUF_LAEUFT_SEIT_MS = 5000;
 const MS_JE_S = 1000;
 const EINE_STUNDE_MS = 3_600_000;
 const ZEITGRENZE_MS = 120_000;
+const ENDET_NICHT_WAEHREND_DES_TESTS_S = 3600;
 
 const RUECKFRAGE_ENV = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -57,7 +58,7 @@ const laufendeAnrufe = (anzahl) =>
         id: anrufId(nr),
         status: "active",
         direction: "outbound",
-        maxDurationS: 300,
+        maxDurationS: ENDET_NICHT_WAEHREND_DES_TESTS_S,
         answeredAt: new Date(nowSeconds() * MS_JE_S - ANRUF_LAEUFT_SEIT_MS).toISOString(),
         elevenlabsConversationId: gespraechId(nr),
       }),
@@ -99,6 +100,19 @@ async function gespeicherteRueckfrage(srv, nr) {
   return anruf.consults[0];
 }
 
+const PLATZ_VERFAELLT_NICHT_WAEHREND_DES_TESTS_SQL = "UPDATE konsult_platz SET ablauf_um = 'infinity' RETURNING platz_id";
+
+async function belegtePlaetzeBehalten(srv, anzahl) {
+  const { rows } = await srv.sql(PLATZ_VERFAELLT_NICHT_WAEHREND_DES_TESTS_SQL);
+  assert.equal(rows.length, anzahl, "Vorbedingung: jede gestellte Rueckfrage belegt einen Platz");
+}
+
+const quittungGespeichertAbwarten = (t, srv, nr) =>
+  srv.warteBis(t, async () => {
+    const { askDeliveredAt, ackedAt } = await gespeicherteRueckfrage(srv, nr);
+    return Boolean(askDeliveredAt && ackedAt);
+  });
+
 async function mitServer(env, anzahlAnrufe, ablauf) {
   const srv = await starteHermesAufPglite({ env, seed: laufendeAnrufe(anzahlAnrufe) });
   try {
@@ -120,6 +134,7 @@ test("bei angehaltener Test-Uhr halten vier Rueckfragen mit 1 ms Zustellfrist ih
     for (let nr = 0; nr < OFFENE_PLAETZE_JE_MANDANT; nr += 1) {
       gehalten.push(rueckfrageStellen(srv, nr));
       await gestelltAbwarten(t, srv, nr);
+      await belegtePlaetzeBehalten(srv, gehalten.length);
     }
 
     const fuenfte = await rueckfrageStellen(srv, OFFENE_PLAETZE_JE_MANDANT);
@@ -156,6 +171,7 @@ test("bei angehaltener Test-Uhr nimmt POST /consult/answer eine Antwort vor Abla
       await gestelltAbwarten(t, srv, nr);
       assert.equal((await rueckfrageAbholen(srv, nr)).status, HTTP_OK);
       assert.equal((await antwortSenden(srv, nr, { status: "working" })).status, HTTP_OK);
+      await quittungGespeichertAbwarten(t, srv, nr);
     }
 
     await uhrVorstellen(srv, VOR_ABLAUF_MS);
