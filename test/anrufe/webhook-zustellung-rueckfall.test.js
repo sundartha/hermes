@@ -12,7 +12,6 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const WIEDERHOLUNG_FRIST_MS = 1_000;
 const ABLAGE_TABELLE = "webhook_zustellung";
 const KRITERIUM_NAME = "S4-K1";
 const RUECKFALL_QUELLE = "dial_ende";
@@ -33,6 +32,9 @@ const zeilenMitAntwortBis = (t, { sql, aenderungen }, genug) =>
     const zeilen = await zeilenMitAntwort(sql);
     return genug(zeilen) && zeilen;
   });
+
+const imLogVon = (t, instanz, muster) =>
+  warteBis(t, { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout }, () => muster.test(instanz.stdout));
 
 test("S4-K1: derselbe Rückfall gleichzeitig an Instanz A und B ergibt zweimal dasselbe XML", async (t) => {
   await mitInstanzenAufPostgres(t, { anrufe: ["call_s4"] }, async ({ instanzen: [a, b], signer }) => {
@@ -56,11 +58,11 @@ test("S4-K2: Rückfall mit anderem Körper an B liefert nach A das XML von A, oh
     assert.ok((await zeilenMitAntwort(sql)).length > 0, "die Zeile trägt laut SQL eine Antwort");
 
     const wiederholung = rueckfall(signer, { callId: "call_s4b", callSid: "CArueck02", zusatz: { Wiederholt: "1" } });
-    const beginn = Date.now();
     const vonB = await antwortVon(b, wiederholung);
-    assert.ok(Date.now() - beginn < WIEDERHOLUNG_FRIST_MS, "B antwortet innerhalb von 1 s");
     assert.equal(vonB.status, HTTP_OK);
     assert.equal(vonB.xml, vonA.xml, "Byte für Byte das XML von A");
+    await imLogVon(t, b, WIEDERHOLT_LOG);
+    assert.doesNotMatch(b.stdout, EIGENE_VERARBEITUNG_LOG, "B hat den Rückfall nicht selbst verarbeitet");
   });
 });
 
@@ -80,9 +82,7 @@ test("S4-K2b: Rückfall mit gültiger Signatur, aber fremdem CallSid bekommt nic
       const vonB = await antwortVon(b, rueckfall(signer, { callId: "call_s4b", callSid: "CArueck99" }));
       assert.equal(vonB.status, HTTP_OK);
       assert.match(vonB.xml, LEER_ODER_AUFLEGEN);
-      await warteBis(t, { quellen: [b.ereignisse], kind: b.child, ausgabe: () => b.stdout }, () =>
-        EIGENE_VERARBEITUNG_LOG.test(b.stdout),
-      );
+      await imLogVon(t, b, EIGENE_VERARBEITUNG_LOG);
       assert.doesNotMatch(b.stdout, WIEDERHOLT_LOG, "B hat keine Antwort aus der Ablage von A ausgeliefert");
       const zeilen = await zeilenMitAntwortBis(t, { sql, aenderungen }, (gelesen) => gelesen.length === 1);
       assert.equal(zeilen.length, 1, "fremder CallSid legt keine Antwort unter der Kennung von A ab");

@@ -13,7 +13,7 @@ const SECOND_MS = 1000;
 const THIRTY_S_MS = 30 * SECOND_MS;
 const TEN_S_MS = 10 * SECOND_MS;
 const ISO_UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-const TIMING_TOLERANCE_S = 2;
+const RUNDUNG_S = 1;
 const DURATION_COMPLETED_S = 60;
 const TARGET = "+4915112340001";
 
@@ -58,7 +58,8 @@ test("get_call_status liefert server_time, started_at und answered_at und zaehlt
   assert.match(data.server_time, ISO_UTC_MS);
   assert.equal(data.started_at, startedAt);
   assert.equal(data.answered_at, answeredAt);
-  assert.ok(Math.abs(data.duration_s - 10) <= TIMING_TOLERANCE_S, `duration_s ${data.duration_s}`);
+  const seitAbhebenS = (Date.parse(data.server_time) - Date.parse(data.answered_at)) / SECOND_MS;
+  assert.ok(Math.abs(data.duration_s - seitAbhebenS) <= RUNDUNG_S, `duration_s ${data.duration_s}, seit dem Abheben ${seitAbhebenS} s`);
 });
 
 test("get_call_status ohne Abheben: answered_at null und duration_s 0", async () => {
