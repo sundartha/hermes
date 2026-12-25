@@ -6,9 +6,11 @@ import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const HOOK = fileURLToPath(new URL("../../.claude/hooks/sofort-pruefen.mjs", import.meta.url));
 const EINSTELLUNGEN = fileURLToPath(new URL("../../.claude/settings.json", import.meta.url));
-const FRIST_MS = 120_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const VERSTOSS_EXIT = 2;
 const LEER = "";
 const HINTERGRUND = "--hintergrund";
@@ -82,7 +84,7 @@ function arbeitsbaum(dateien) {
 
 function hook(ordner, pfad, { pfadVariable = mitProgrammen({ semgrep: SEMGREP_STUB, gitleaks: GITLEAKS_STUB }), argumente = [HINTERGRUND] } = {}) {
   const eingabe = JSON.stringify({ cwd: ordner, tool_input: { file_path: join(ordner, pfad) } });
-  return spawnSync(process.execPath, [HOOK, ...argumente], { input: eingabe, encoding: "utf8", timeout: FRIST_MS, env: { ...ohneGitUmgebung(), PATH: pfadVariable } });
+  return skriptLauf(`Hook sofort-pruefen für ${pfad}`, [process.execPath, HOOK, ...argumente], { input: eingabe, env: { ...ohneGitUmgebung(), PATH: pfadVariable } });
 }
 
 function still(lauf, name) {
@@ -91,59 +93,59 @@ function still(lauf, name) {
   assert.equal(lauf.stdout, LEER, name);
 }
 
-test("Semgrep: nur ein Fund, der gegenueber der Basis-Fassung neu ist, wird mit Zeile und Weg gemeldet", () => {
+test("Semgrep: nur ein Fund, der gegenueber der Basis-Fassung neu ist, wird mit Zeile und Weg gemeldet", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "src/a.js": "const a = 1;\nconst b = eval(x);\n" });
-  still(hook(ordner, "src/a.js"), "unveraendert");
+  still(await hook(ordner, "src/a.js"), "unveraendert");
   writeFileSync(join(ordner, "src/a.js"), "const z = 0;\nconst a = 1;\nconst b = eval(x);\nconst c = eval(y);\n");
-  const lauf = hook(ordner, "src/a.js");
+  const lauf = await hook(ordner, "src/a.js");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   assert.match(lauf.stderr, /^src\/a\.js:4 {2}semgrep {2}stub\.eval-nutzen: eval fuehrt Text als Code aus\. So geht es richtig: \S/m);
   assert.doesNotMatch(lauf.stderr, /src\/a\.js:3 /);
   assert.match(lauf.stderr, /nosemgrep/);
 });
 
-test("Semgrep: eine neue Datei meldet jeden Fund, saubere und bekannte Dateien bleiben still", () => {
+test("Semgrep: eine neue Datei meldet jeden Fund, saubere und bekannte Dateien bleiben still", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "src/alt.js": "const a = 1;\n" });
   writeFileSync(join(ordner, "src/neu.js"), "const b = eval(x);\n");
-  const lauf = hook(ordner, "src/neu.js");
+  const lauf = await hook(ordner, "src/neu.js");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   assert.match(lauf.stderr, /^src\/neu\.js:1 {2}semgrep /m);
-  still(hook(ordner, "src/alt.js"), "sauber");
+  still(await hook(ordner, "src/alt.js"), "sauber");
 });
 
-test("Semgrep: Netzfehler und fehlendes Programm enden ohne Blockade, fehlendes Programm wird gemeldet", () => {
+test("Semgrep: Netzfehler und fehlendes Programm enden ohne Blockade, fehlendes Programm wird gemeldet", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "src/a.js": "const a = 1;\n" });
   writeFileSync(join(ordner, "src/a.js"), "const b = eval(x);\n");
-  still(hook(ordner, "src/a.js", { pfadVariable: mitProgrammen({ semgrep: SEMGREP_NETZFEHLER, gitleaks: GITLEAKS_STUB }) }), "Netzfehler");
-  const lauf = hook(ordner, "src/a.js", { pfadVariable: ohneProgramme() });
+  still(await hook(ordner, "src/a.js", { pfadVariable: mitProgrammen({ semgrep: SEMGREP_NETZFEHLER, gitleaks: GITLEAKS_STUB }) }), "Netzfehler");
+  const lauf = await hook(ordner, "src/a.js", { pfadVariable: ohneProgramme() });
   assert.equal(lauf.status, 0);
   assert.match(lauf.stderr, /^sofort-pruefen: Prüfung übersprungen \(semgrep nicht installiert\)$/m);
 });
 
-test("gitleaks: ein Fund wird mit Zeile, Regel und Weg gemeldet, saubere Dateien bleiben still", () => {
+test("gitleaks: ein Fund wird mit Zeile, Regel und Weg gemeldet, saubere Dateien bleiben still", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "docs/notiz.md": "nichts\n" });
-  still(hook(ordner, "docs/notiz.md"), "sauber");
+  still(await hook(ordner, "docs/notiz.md"), "sauber");
   writeFileSync(join(ordner, "docs/notiz.md"), "nichts\nnichts\nGEHEIMNIS=abc\n");
-  const lauf = hook(ordner, "docs/notiz.md");
+  const lauf = await hook(ordner, "docs/notiz.md");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   assert.match(lauf.stderr, /^docs\/notiz\.md:3 {2}gitleaks {2}Stub-Schluessel gefunden \(stub-schluessel\)\. So geht es richtig: [^\n]*erfundene-geheimnisse\.js/m);
 });
 
-test("gitleaks: ohne installiertes Programm endet der Hook mit Exit 0 und der Zeile Prüfung übersprungen", () => {
+test("gitleaks: ohne installiertes Programm endet der Hook mit Exit 0 und der Zeile Prüfung übersprungen", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "docs/notiz.md": "GEHEIMNIS=abc\n" });
-  const lauf = hook(ordner, "docs/notiz.md", { pfadVariable: ohneProgramme() });
+  const lauf = await hook(ordner, "docs/notiz.md", { pfadVariable: ohneProgramme() });
   assert.equal(lauf.status, 0);
   assert.equal(lauf.stdout, LEER);
   assert.match(lauf.stderr, /^sofort-pruefen: Prüfung übersprungen \(gitleaks nicht installiert\)$/m);
 });
 
-test("Typpruefung: Fehler in einer ts-Datei werden gemeldet, die der bearbeiteten Datei zuerst", () => {
+test("Typpruefung: Fehler in einer ts-Datei werden gemeldet, die der bearbeiteten Datei zuerst", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({
     "src/andere.ts": 'export const ANDERE: number = "text";\n',
     "src/ganz.ts": "export const GANZ: number = 1;\n",
     "src/falsch.ts": 'export const OK = 1;\nexport const FALSCH: number = "text";\n',
   });
-  const lauf = hook(ordner, "src/falsch.ts");
+  const lauf = await hook(ordner, "src/falsch.ts");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   const zeilen = lauf.stderr.split("\n").filter(Boolean);
   assert.match(zeilen[0], /^src\/falsch\.ts:2 {2}typpruefung {2}TS2322[^\n]*So geht es richtig: \S/);
@@ -151,32 +153,32 @@ test("Typpruefung: Fehler in einer ts-Datei werden gemeldet, die der bearbeitete
   assert.equal(zeilen.length, 2);
 });
 
-test("Typpruefung: es werden hoechstens zehn Fehler gemeldet", () => {
+test("Typpruefung: es werden hoechstens zehn Fehler gemeldet", ZEITGRENZE, async () => {
   const viele = Array.from({ length: 12 }, (_, nummer) => `export const F${nummer}: number = "text";`).join("\n");
   const ordner = arbeitsbaum({ "src/viele.ts": `${viele}\n` });
-  const lauf = hook(ordner, "src/viele.ts");
+  const lauf = await hook(ordner, "src/viele.ts");
   assert.equal(lauf.status, VERSTOSS_EXIT);
   const meldungen = lauf.stderr.split("\n").filter(Boolean);
   assert.equal(meldungen.length, 10);
 });
 
-test("Typpruefung: saubere ts-Dateien und js-Dateien bleiben still", () => {
+test("Typpruefung: saubere ts-Dateien und js-Dateien bleiben still", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "src/ganz.ts": "export const GANZ: number = 1;\n", "src/a.js": "export const A = 1;\n" });
-  still(hook(ordner, "src/ganz.ts"), "ts sauber");
+  still(await hook(ordner, "src/ganz.ts"), "ts sauber");
   const mitFehler = arbeitsbaum({ "src/kaputt.ts": 'export const K: number = "text";\n', "src/a.js": "export const A = 1;\n" });
-  still(hook(mitFehler, "src/a.js"), "js loest kein tsc aus");
+  still(await hook(mitFehler, "src/a.js"), "js loest kein tsc aus");
 });
 
-test("ohne --hintergrund laufen Semgrep, gitleaks und tsc nicht", () => {
+test("ohne --hintergrund laufen Semgrep, gitleaks und tsc nicht", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "scripts/a.mjs": "export const A = 1;\n" });
   writeFileSync(join(ordner, "scripts/a.mjs"), "export const B = eval(x);\nexport const GEHEIMNIS = 1;\n");
-  still(hook(ordner, "scripts/a.mjs", { argumente: [] }), "schneller Teil");
+  still(await hook(ordner, "scripts/a.mjs", { argumente: [] }), "schneller Teil");
 });
 
-test("--hintergrund fuehrt die schnellen Pruefungen nicht aus", () => {
+test("--hintergrund fuehrt die schnellen Pruefungen nicht aus", ZEITGRENZE, async () => {
   const ordner = arbeitsbaum({ "src/a.js": "export const A = 1;\n" });
   writeFileSync(join(ordner, "src/a.js"), "export const = ;\n");
-  still(hook(ordner, "src/a.js"), "Syntaxfehler gehoert in den schnellen Teil");
+  still(await hook(ordner, "src/a.js"), "Syntaxfehler gehoert in den schnellen Teil");
 });
 
 test(".claude/settings.json ruft den Hook ein zweites Mal mit --hintergrund, asyncRewake und eigener Frist", () => {
