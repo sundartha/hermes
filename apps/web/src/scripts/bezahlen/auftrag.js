@@ -1,4 +1,5 @@
 import { melde, verbergeMeldung } from "./meldung.js";
+import { imAuftrag } from "./sperre.js";
 import { standDesAbos } from "./stand.js";
 
 async function schicke(sende) {
@@ -11,13 +12,9 @@ async function schicke(sende) {
   }
 }
 
-async function fuehreAusUndGlaubeDemFrischenStand({ knopfId, sende, erreicht, zeige, texte, grund }) {
-  const knopf = document.getElementById(knopfId);
-  knopf.disabled = true;
+async function fuehreAusUndGlaubeDemFrischenStand({ sende, erreicht, zeige, texte, grund }) {
   verbergeMeldung();
-  const { angenommen, code } = await schicke(sende);
-  const gefunden = await standDesAbos();
-  knopf.disabled = false;
+  const { angenommen, code, gefunden } = await imAuftrag(async () => ({ ...(await schicke(sende)), gefunden: await standDesAbos() }));
   zeige(gefunden);
   const { ansicht, stand } = gefunden;
   if (stand ? erreicht(stand.subscription) : angenommen) return melde(texte.erledigt);

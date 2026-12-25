@@ -42,11 +42,16 @@ const ERLEDIGT = antwortMit(200, { status: "done" });
 const LAEUFT_NOCH = antwortMit(200, { status: "processing" });
 const ABGELEHNT = antwortMit(402, { error: "payment_failed" });
 const NICHT_VERFUEGBAR = antwortMit(502, { error: "billing_unavailable" });
+const NICHT_ANGEKUENDIGT = antwortMit(409, { error: "amount_not_announced" });
+
+const EINE_RECHNUNG = STARTER_MIT_STEUER;
+const BEIDE_RECHNUNGEN = 2 * STARTER_MIT_STEUER;
 
 const AKTUELLE = "in_aktuell";
 const AELTERE = "in_aelter";
 const AKTUELLE_RECHNUNG = Object.freeze({ id: AKTUELLE, created: PERIODE.beginn });
 const AELTERE_RECHNUNG = Object.freeze({ id: AELTERE, created: VORPERIODE });
+const ALTE_KARTE = Object.freeze({ type: "card", last4: "4242" });
 const NEUE_KARTE = Object.freeze({ type: "card", last4: "5555" });
 const OFFENE_KOPIE = Object.freeze({ ...LAUFENDE_KOPIE, zustand: "zahlung_offen" });
 
@@ -66,7 +71,7 @@ function stripeMitSchulden({ offene = [AKTUELLE_RECHNUNG], felder, rechnungen = 
 }
 
 const haltUhrAn = (t) => t.mock.timers.enable({ apis: ["Date"], now: JETZT * 1000 });
-const uebernehme = (h) => h.sende(UEBERNEHMEN, { body: { setupIntentId: EINRICHTUNG } });
+const uebernehme = (h, announcedCents = EINE_RECHNUNG) => h.sende(UEBERNEHMEN, { body: { setupIntentId: EINRICHTUNG, announcedCents } });
 const mitSchulden = (stripe, lauf) => mitKunde({ stripe, kopie: OFFENE_KOPIE }, lauf);
 const mitNeuerKarte = (...kennungen) => kennungen.map((kennung) => ({ rechnung: kennung, mittel: MASTERCARD.id }));
 
@@ -80,10 +85,10 @@ async function pruefeKunde(h, { zustand, mittel = NEUE_KARTE }) {
 }
 
 const istAktiv = (h, angaben) => pruefeKunde(h, { zustand: "aktiv", ...angaben });
-const zahlungBleibtOffen = (h) => pruefeKunde(h, { zustand: "zahlung_offen" });
+const zahlungBleibtOffen = (h, angaben) => pruefeKunde(h, { zustand: "zahlung_offen", ...angaben });
 
-async function verlangtFreigabe(h, stripe, kennung) {
-  const { status, body } = await uebernehme(h);
+async function verlangtFreigabe(h, stripe, { kennung, angekuendigt }) {
+  const { status, body } = await uebernehme(h, angekuendigt);
   const { client_secret: clientSecret } = stripe.objekt(`pi_${kennung}`);
   assert.deepEqual({ status, body }, antwortMit(200, { status: "requires_action", clientSecret }), "die Seite bekommt, was Stripe.js für die Freigabe braucht");
 }
@@ -115,7 +120,7 @@ test("Zwei Rechnungen sind offen, neue Karte: beide sind bezahlt, die ältere zu
   haltUhrAn(t);
   const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG] });
   await mitSchulden(stripe, async (h) => {
-    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    assert.deepEqual(await uebernehme(h, BEIDE_RECHNUNGEN), ERLEDIGT);
     await istAktiv(h);
   });
   assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AELTERE, AKTUELLE));
@@ -163,7 +168,7 @@ test("Zwei Rechnungen sind offen, die neue Karte bezahlt nur die ältere: 402, d
   haltUhrAn(t);
   const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], einzuege: [ZAHLUNG.GELINGT, ZAHLUNG.ABGELEHNT] });
   await mitSchulden(stripe, async (h) => {
-    assert.deepEqual(await uebernehme(h), ABGELEHNT);
+    assert.deepEqual(await uebernehme(h, BEIDE_RECHNUNGEN), ABGELEHNT);
     await zahlungBleibtOffen(h);
   });
   assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AELTERE));
@@ -174,7 +179,7 @@ test("Zahlung offen, die Bank verlangt eine Freigabe: die Seite bekommt das clie
   haltUhrAn(t);
   const stripe = stripeMitSchulden({ einzuege: [ZAHLUNG.FREIGABE] });
   await mitSchulden(stripe, async (h) => {
-    await verlangtFreigabe(h, stripe, AKTUELLE);
+    await verlangtFreigabe(h, stripe, { kennung: AKTUELLE, angekuendigt: EINE_RECHNUNG });
     await zahlungBleibtOffen(h);
     stripe.monatszahlungAbschliessen(AKTUELLE);
     assert.deepEqual(await uebernehme(h), ERLEDIGT);
@@ -183,14 +188,14 @@ test("Zahlung offen, die Bank verlangt eine Freigabe: die Seite bekommt das clie
   assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AKTUELLE));
 });
 
-test("Zwei Rechnungen sind offen, die Bank verlangt für die ältere eine Freigabe: die zweite bleibt bis dahin unberührt, der Auftrag danach bezahlt sie", async (t) => {
+test("Zwei Rechnungen sind offen, die Bank verlangt für die ältere eine Freigabe: die zweite bleibt bis dahin unberührt, derselbe Auftrag mit dem ursprünglich angekündigten Betrag bezahlt sie danach", async (t) => {
   haltUhrAn(t);
   const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], einzuege: [ZAHLUNG.FREIGABE, ZAHLUNG.GELINGT] });
   await mitSchulden(stripe, async (h) => {
-    await verlangtFreigabe(h, stripe, AELTERE);
+    await verlangtFreigabe(h, stripe, { kennung: AELTERE, angekuendigt: BEIDE_RECHNUNGEN });
     assert.deepEqual(stripe.eingezogen(), []);
     stripe.monatszahlungAbschliessen(AELTERE);
-    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    assert.deepEqual(await uebernehme(h, BEIDE_RECHNUNGEN), ERLEDIGT);
     await istAktiv(h);
   });
   assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AELTERE, AKTUELLE));
@@ -231,7 +236,7 @@ test("Stripe zieht die ältere von zwei offenen Rechnungen selbst ein, während 
   };
   const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], stoerung });
   await mitSchulden(stripe, async (h) => {
-    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    assert.deepEqual(await uebernehme(h, BEIDE_RECHNUNGEN), ERLEDIGT);
     await istAktiv(h);
   });
   assert.deepEqual(stripe.eingezogen(), [{ rechnung: AELTERE, mittel: VISA.id }, ...mitNeuerKarte(AKTUELLE)]);
@@ -255,36 +260,133 @@ test("Zahlung offen, neue Karte: bezahlt werden nur offene Rechnungen dieses Abo
   for (const { id, status } of andere) assert.equal(stripe.objekt(id).status, status, `${id} bleibt unverändert`);
 });
 
+test("Zahlung offen, neben Rechnungen, die nicht dazugehören: abgebucht wird genau, was der Stand vorher als fällig (dueCents) nennt", async (t) => {
+  haltUhrAn(t);
+  const WOCHE_S = 604_800;
+  const weitere = [
+    { id: "in_altes_abo", status: "open", parent: { type: "subscription_details", subscription_details: { subscription: "sub_frueher" } } },
+    { id: "in_ohne_abo", status: "open", parent: null },
+    { id: "in_uneinbringlich", status: "uncollectible" },
+  ].map((angaben, stelle) => rechnung({ created: VORPERIODE - (stelle + 1) * WOCHE_S, ...angaben }));
+  const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], rechnungen: weitere });
+  await mitSchulden(stripe, async (h) => {
+    const { invoices } = (await h.hole(STAND)).body;
+    const angekuendigt = invoices.filter(({ dueCents }) => dueCents !== null).map(({ createdAt, dueCents }) => ({ createdAt, cent: dueCents }));
+    const summe = angekuendigt.reduce((bisher, { cent }) => bisher + cent, 0);
+    assert.deepEqual(await uebernehme(h, summe), ERLEDIGT);
+    const abgebucht = stripe.eingezogen().map(({ rechnung: kennung }) => stripe.objekt(kennung)).map(({ created, amount_paid }) => ({ createdAt: created, cent: amount_paid }));
+    assert.deepEqual(angekuendigt.toSorted((links, rechts) => links.createdAt - rechts.createdAt), abgebucht);
+  });
+});
+
 test("Das Abo ist aktiv und eine Rechnung noch offen, neue Karte: Hermes bezahlt sie nicht", async (t) => {
   haltUhrAn(t);
   const stripe = stripeMitSchulden({ felder: { status: "active" } });
   await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    assert.deepEqual(await uebernehme(h, 0), ERLEDIGT);
     await istAktiv(h);
   });
   assert.deepEqual(stripe.eingezogen(), []);
   assert.equal(stripe.objekt(AKTUELLE).status, "open");
 });
 
+const ZU_WENIG_ANGEKUENDIGT = [
+  { fall: "nichts angekündigt, die Angabe fehlt", angekuendigt: undefined },
+  { fall: "nichts angekündigt", angekuendigt: 0 },
+  { fall: "ein Cent zu wenig angekündigt", angekuendigt: EINE_RECHNUNG - 1 },
+  { fall: "nur eine von zwei Rechnungen angekündigt", angekuendigt: EINE_RECHNUNG, offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG] },
+];
+
+for (const { fall, angekuendigt, offene = [AKTUELLE_RECHNUNG] } of ZU_WENIG_ANGEKUENDIGT) {
+  test(`Zahlung offen, dem Kunden wurde weniger genannt als fällig ist (${fall}): 409, bei Stripe ändert sich nichts, erst der Auftrag mit dem vollen Betrag bucht ab`, async (t) => {
+    haltUhrAn(t);
+    const stripe = stripeMitSchulden({ offene });
+    await mitSchulden(stripe, async (h) => {
+      assert.deepEqual(await h.sende(UEBERNEHMEN, { body: { setupIntentId: EINRICHTUNG, announcedCents: angekuendigt } }), NICHT_ANGEKUENDIGT);
+      assert.deepEqual(stripe.schreibzugriffe(), [], "Hermes ändert bei Stripe etwas, obwohl der Kunde den Betrag nicht kennt");
+      await zahlungBleibtOffen(h, { mittel: ALTE_KARTE });
+      assert.deepEqual(await uebernehme(h, offene.length * EINE_RECHNUNG), ERLEDIGT);
+      await istAktiv(h);
+    });
+    assert.equal(stripe.eingezogen().length, offene.length);
+  });
+}
+
+const GUTHABEN = 394;
+const GENUG_ANGEKUENDIGT = [
+  { fall: "mehr als fällig ist, eine der beiden Rechnungen ist inzwischen bezahlt", angekuendigt: BEIDE_RECHNUNGEN },
+  { fall: "genau der Rest, den das Guthaben nicht deckt", angekuendigt: EINE_RECHNUNG - GUTHABEN, offene: [{ ...AKTUELLE_RECHNUNG, amount_due: EINE_RECHNUNG - GUTHABEN }] },
+];
+
+for (const { fall, angekuendigt, offene } of GENUG_ANGEKUENDIGT) {
+  test(`Zahlung offen, angekündigt ist ${fall}: die Rechnung ist bezahlt, der Kunde wieder aktiv`, async (t) => {
+    haltUhrAn(t);
+    const stripe = stripeMitSchulden({ offene });
+    await mitSchulden(stripe, async (h) => {
+      assert.deepEqual(await uebernehme(h, angekuendigt), ERLEDIGT);
+      await istAktiv(h);
+    });
+    assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AKTUELLE));
+  });
+}
+
+test("Zahlung offen, dazu die unbezahlte Rechnung eines Wechsels zu Pro: sie zählt nicht zum fälligen Betrag und wird storniert, bezahlt wird nur die Monatsrechnung", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], felder: { pending_update: { expires_at: PERIODE.ende } } });
+  await mitSchulden(stripe, async (h) => {
+    assert.deepEqual(await uebernehme(h, EINE_RECHNUNG), ERLEDIGT);
+  });
+  assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AELTERE));
+  assert.equal(stripe.objekt(AKTUELLE).status, "void");
+});
+
+test("Während Hermes die neue Karte hinterlegt, wird eine zweite Rechnung fällig: Hermes bucht sie nicht ab, denn der Kunde kennt sie nicht", async (t) => {
+  haltUhrAn(t);
+  const stoerung = {
+    [STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN]: (_adresse, _optionen, antworten) => {
+      stripe.objekt(AELTERE).status = "open";
+      return antworten();
+    },
+  };
+  const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], stoerung });
+  stripe.objekt(AELTERE).status = "draft";
+  await mitSchulden(stripe, async (h) => {
+    await uebernehme(h, EINE_RECHNUNG);
+  });
+  assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AKTUELLE));
+  assert.equal(stripe.objekt(AELTERE).status, "open");
+});
+
+for (const announcedCents of ["alles", -1, 5.94]) {
+  test(`Der angekündigte Betrag ist unbrauchbar (${JSON.stringify(announcedCents)}): 400, bei Stripe ändert sich nichts`, async (t) => {
+    haltUhrAn(t);
+    const stripe = stripeMitSchulden();
+    await mitSchulden(stripe, async (h) => {
+      assert.equal((await uebernehme(h, announcedCents)).status, 400);
+    });
+    assert.deepEqual(stripe.schreibzugriffe(), []);
+  });
+}
+
 const AUSFAELLE = [
-  { fall: "beim Lesen der offenen Rechnungen", aufruf: STRIPE_AUFRUF.RECHNUNGEN },
+  { fall: "beim Lesen der offenen Rechnungen", aufruf: STRIPE_AUFRUF.RECHNUNGEN, karte: "es gilt noch die alte Karte", mittel: ALTE_KARTE },
   { fall: "beim Bezahlen", aufruf: STRIPE_AUFTRAG.RECHNUNG_BEZAHLEN },
   { fall: "beim Nachlesen einer abgelehnten Zahlung", aufruf: STRIPE_ZAHLUNGSAUFRUF.RECHNUNG, einzuege: [ZAHLUNG.ABGELEHNT, ZAHLUNG.GELINGT] },
 ];
 
-for (const { fall, aufruf, einzuege } of AUSFAELLE) {
+for (const { fall, aufruf, einzuege, karte = "die neue Karte ist hinterlegt", mittel = NEUE_KARTE } of AUSFAELLE) {
   for (const { art, ausfall, ausloesen } of [
     { art: "meldet einen Fehler", ausfall: meldetFehler, ausloesen: (lauf) => lauf() },
     { art: "antwortet nicht", ausfall: antwortetNie, ausloesen: mitKurzerFrist },
   ]) {
-    test(`Zahlung offen, neue Karte, Stripe ${art} ${fall}: 502, die Karte ist hinterlegt, die Rechnung offen, ein neuer Klick bezahlt sie einmal`, async (t) => {
+    test(`Zahlung offen, neue Karte, Stripe ${art} ${fall}: 502, ${karte}, die Rechnung offen, ein neuer Klick bezahlt sie einmal`, async (t) => {
       haltUhrAn(t);
       const stoerung = { [aufruf]: ausfall };
       const stripe = stripeMitSchulden({ stoerung, einzuege });
       await mitSchulden(stripe, async (h) => {
         await ausloesen(async () => assert.deepEqual(await uebernehme(h), NICHT_VERFUEGBAR));
         delete stoerung[aufruf];
-        await zahlungBleibtOffen(h);
+        await zahlungBleibtOffen(h, { mittel });
         assert.equal(stripe.objekt(AKTUELLE).status, "open");
         assert.deepEqual(await uebernehme(h), ERLEDIGT);
         await istAktiv(h);
@@ -370,7 +472,7 @@ test("Jemand storniert bei Stripe die ältere von zwei offenen Rechnungen, währ
   };
   const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], stoerung });
   await mitSchulden(stripe, async (h) => {
-    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    assert.deepEqual(await uebernehme(h, BEIDE_RECHNUNGEN), ERLEDIGT);
     await istAktiv(h);
   });
   assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AKTUELLE));

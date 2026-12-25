@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { HOECHSTENS_EINTRAEGE, HTTP_OK, jsonVon, pfadMitAbfrage, sendeAnHermesMitText } from "./hilfe.mjs";
+import { HOECHSTENS_EINTRAEGE, HTTP_OK, jsonVon, pfadMitAbfrage, sendeAnHermesMitText, stelleZu } from "./hilfe.mjs";
 
 const EINGANG_PFAD = "/voice/incoming";
 const STATUS_PFAD = "/voice/status";
@@ -55,16 +55,17 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
   const sendeFormular = (pfad, felder) => sendeSigniert(pfad, new URLSearchParams(felder).toString(), FORMULAR);
 
   async function beende(anruf) {
-    if (anruf.beendet) return;
-    Object.assign(anruf, { beendet: true });
+    if (anruf.beendetUm) return;
+    Object.assign(anruf, { beendetUm: Date.now() });
     clearTimeout(anruf.timer);
     if (anruf.konversation) {
       elevenlabs.beende(anruf.konversation);
       await elevenlabs.warteAufLesung(anruf.konversation, LESE_FRIST_MS);
     }
-    const sekunden = Math.max(0, Math.round((Date.now() - anruf.beginn) / MS_JE_SEKUNDE));
+    const sekunden = Math.max(0, Math.round((anruf.beendetUm - anruf.beginn) / MS_JE_SEKUNDE));
     setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
-    await sendeFormular(STATUS_PFAD, { ...statusFelder(anruf, "completed"), CallDuration: String(sekunden) });
+    const felder = { ...statusFelder(anruf, "completed"), CallDuration: String(sekunden) };
+    await stelleZu(() => sendeFormular(STATUS_PFAD, felder));
   }
 
   async function binde(anruf, token) {
@@ -89,7 +90,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
   }
 
   async function folgeUmleitung(anruf, umleitung) {
-    if (anruf.beendet) return undefined;
+    if (anruf.beendetUm) return undefined;
     if (umleitung) await sendeFormular(pfadMitAbfrage(umleitung), { CallSid: anruf.sid, CallStatus: "in-progress" });
     return beende(anruf);
   }
@@ -97,22 +98,22 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
   async function ablauf(anruf) {
     const eingang = await sendeFormular(EINGANG_PFAD, { CallSid: anruf.sid, From: anruf.von, To: anruf.an, CallStatus: "ringing", Direction: "inbound" });
     const plan = liesTexml(eingang.text);
-    if (anruf.beendet || eingang.status !== HTTP_OK || !plan.dial || !plan.token || !plan.rueckruf) return beende(anruf);
+    if (anruf.beendetUm || eingang.status !== HTTP_OK || !plan.dial || !plan.token || !plan.rueckruf) return beende(anruf);
     const angenommen = await sendeFormular(pfadMitAbfrage(plan.rueckruf), statusFelder(anruf, "in-progress"));
-    if (anruf.beendet) return undefined;
+    if (anruf.beendetUm) return undefined;
     if (angenommen.status !== HTTP_OK) {
       console.error(`[ersatz] Annahme des EL-Beins fuer ${anruf.sid} mit ${angenommen.status} abgelehnt`);
       return beende(anruf);
     }
     if (!(await binde(anruf, plan.token))) return folgeUmleitung(anruf, plan.umleitung);
-    if (!anruf.beendet) Object.assign(anruf, { timer: setTimeout(() => beende(anruf).catch(melde), anruf.dauerMs) });
+    if (!anruf.beendetUm) Object.assign(anruf, { timer: setTimeout(() => beende(anruf).catch(melde), anruf.dauerMs) });
     return undefined;
   }
 
   return {
     starte({ from, to }) {
-      if ([...anrufe.values()].filter((kandidat) => !kandidat.beendet).length >= HOECHSTENS_EINTRAEGE) return null;
-      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false, folgeNummer: 0, dauerMs: elevenlabs.dauerFuerGespraech(from) };
+      if ([...anrufe.values()].filter((kandidat) => !kandidat.beendetUm).length >= HOECHSTENS_EINTRAEGE) return null;
+      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendetUm: null, folgeNummer: 0, dauerMs: elevenlabs.dauerFuerGespraech(from) };
       anrufe.set(anruf.sid, anruf);
       ablauf(anruf).catch((fehler) => {
         melde(fehler);
@@ -120,9 +121,10 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
       });
       return anruf.sid;
     },
+    finde: (sid) => anrufe.get(sid),
     aktualisiere(sid, formular) {
       const anruf = anrufe.get(sid);
-      if (!anruf || anruf.beendet) return;
+      if (!anruf || anruf.beendetUm) return;
       const ende = async () => {
         clearTimeout(anruf.timer);
         if (formular.Url) await sendeFormular(pfadMitAbfrage(formular.Url), { CallSid: sid, CallStatus: "in-progress" });

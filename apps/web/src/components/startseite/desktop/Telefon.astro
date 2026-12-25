@@ -2,7 +2,8 @@
 // Das klingelnde Telefon, nach vorlage/desktop. Annehmen und das Gesprächsbild bedient
 // scripts/startseite/annehmen.js. Alles außer den beiden Knöpfen und dem Gespräch ist Schmuck.
 import Geraet from "../Geraet.astro";
-import Hoerer from "../Hoerer.astro";
+import Gespraech from "../Gespraech.astro";
+import Schieber from "../Schieber.astro";
 import Text from "../../geschichte/Text.astro";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/desktop/telefon.css";
@@ -27,25 +28,13 @@ const balken = Array.from({ length: PEGEL }, (_, i) => `--m: ${(1 - Math.abs(i -
             <Text schluessel="start.nachricht" />
           </div>
         </div>
-        <div class="hy-schieber">
-          <button type="button" class="hy-knopf" aria-label={t("ruf.annehmen", "en")} data-i18n-attr="aria-label:ruf.annehmen">
-            <Hoerer />
-          </button>
-          <Text class="hy-txt" schluessel="start.streichen" aria-hidden="true" />
-        </div>
+        <Schieber />
       </div>
-      <div class="hy-gespraech">
-        <div class="hg-zeit" role="timer"></div>
+      <Gespraech>
         <div class="hg-pegel" aria-hidden="true">
           {balken.map((stil) => <i style={stil}></i>)}
         </div>
-        <Text tag="div" class="hg-stand" schluessel="ruf.ohneTon" />
-        <p class="hg-text" aria-live="polite"><span class="hg-satz"></span></p>
-        <button type="button" class="hg-auflegen">
-          <b><Hoerer /></b>
-          <Text schluessel="ruf.auflegen" />
-        </button>
-      </div>
+      </Gespraech>
     </Geraet>
   </div>
 </div>

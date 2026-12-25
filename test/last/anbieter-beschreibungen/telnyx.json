@@ -304,6 +304,48 @@
     },
     "type": "object"
    },
+   "Call": {
+    "properties": {
+     "call_control_id": {
+      "type": "string"
+     },
+     "call_duration": {
+      "type": "integer"
+     },
+     "call_leg_id": {
+      "type": "string"
+     },
+     "call_session_id": {
+      "type": "string"
+     },
+     "client_state": {
+      "type": "string"
+     },
+     "end_time": {
+      "type": "string"
+     },
+     "is_alive": {
+      "type": "boolean"
+     },
+     "record_type": {
+      "enum": [
+       "call"
+      ],
+      "type": "string"
+     },
+     "start_time": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "call_control_id",
+     "call_leg_id",
+     "call_session_id",
+     "is_alive",
+     "record_type"
+    ],
+    "type": "object"
+   },
    "CallAnswered": {
     "properties": {
      "event_type": {
@@ -2879,6 +2921,32 @@
     }
    }
   },
+  "/calls/{call_control_id}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Call"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntityResponse"
+     },
+     "default": {
+      "$ref": "#/components/responses/call-control_GenericErrorResponse"
+     }
+    }
+   }
+  },
   "/calls/{call_control_id}/actions/bridge": {
    "post": {
     "responses": {
@@ -3225,6 +3293,22 @@
    }
   },
   "/texml/Accounts/{account_sid}/Calls/{call_sid}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CallResource"
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/call-scripting_NotFoundResponse_c75353cb83"
+     }
+    }
+   },
    "post": {
     "responses": {
      "200": {

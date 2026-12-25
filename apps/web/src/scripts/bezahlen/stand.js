@@ -13,8 +13,14 @@ export async function standDesAbos() {
   }
 }
 
+let gezeigt = null;
+export const gezeigterStand = () => gezeigt;
+
 export function zeigeStand({ ansicht, stand }) {
-  if (stand) zeigeVerwaltung(stand);
+  if (stand) {
+    gezeigt = stand;
+    zeigeVerwaltung(stand);
+  }
   zeigeAnsicht(ansicht);
 }
 

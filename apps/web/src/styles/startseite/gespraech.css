@@ -1,0 +1,144 @@
+/* Annehmen und Gesprächsbild im Telefon, für beide Fassungen (components/startseite/{Schieber,Gespraech}.astro).
+   --p ist der Weg des Knopfs, 0 bis 1. Maße, Lage und Bewegung stehen bei der Fassung. */
+.hy-schieber {
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hy-schieber .hy-knopf {
+  left: calc(0.3125 * var(--e) + (100% - 3.625 * var(--e)) * var(--p, 0));
+  border: 0;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.hy-knopf::before {
+  content: "";
+  position: absolute;
+  inset: calc(-0.5 * var(--e)) calc(-0.625 * var(--e));
+}
+
+.hy-schieber .hy-knopf:focus-visible,
+.hg-auflegen:focus-visible b {
+  box-shadow:
+    0 0 0 0.125rem rgba(0, 0, 0, 0.55),
+    0 0 0 0.2812rem #fff;
+}
+
+.hy-schieber .hy-knopf:focus-visible,
+.hy-gespraech .hg-auflegen:focus-visible {
+  outline: none;
+}
+
+.hy-txt {
+  opacity: calc(1 - var(--p, 0) * 2.4);
+}
+
+.hy-schieber.zieht,
+.hy-schieber.zieht .hy-knopf {
+  cursor: grabbing;
+}
+
+.hy .hy-schieber.zieht .hy-knopf {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+.hy.im-gespraech .hy-logos::before,
+.hy.im-gespraech .hy-logos::after {
+  animation: none;
+  opacity: 0;
+}
+
+.hy.im-gespraech .hy-unten {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(calc(1 * var(--e)));
+}
+
+.hy-gespraech {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hy.im-gespraech .hy-gespraech {
+  opacity: 1;
+  visibility: visible;
+}
+
+.hg-zeit,
+.hg-stand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.hg-zeit {
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.hg-stand {
+  text-transform: uppercase;
+}
+
+.hy-gespraech.beendet .hg-stand {
+  visibility: hidden;
+}
+
+.hg-text {
+  position: absolute;
+  margin: 0;
+  display: grid;
+  align-content: center;
+  text-align: center;
+}
+
+.hg-auflegen {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  justify-items: center;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hg-auflegen b {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ff3b30;
+}
+
+.hg-auflegen svg {
+  width: calc(1.625 * var(--e));
+  height: calc(1.625 * var(--e));
+  fill: #fff;
+  transform: rotate(135deg);
+}
+
+/* Nur für Vorleseprogramme. Auf dem Handy trägt der rote Knopf wie in der Vorlage keine sichtbare Schrift. */
+.hg-vorlesen,
+.hs .hg-auflegen > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

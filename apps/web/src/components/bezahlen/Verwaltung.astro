@@ -3,10 +3,12 @@
 import BiText from "../site/BiText.astro";
 import { t } from "../../lib/i18n.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_NOW_LABEL_EN } from "../../lib/subscribe.js";
+
+const CONTACT = "kontakt@sundartha.com";
 ---
 
-<div class="abo" data-ansicht="abo" hidden>
-  <h2 data-i18n="buchen.aboTitel">{t("buchen.aboTitel", "en")}</h2>
+<fieldset id="abo" class="abo" data-ansicht="abo" aria-labelledby="aboTitel" hidden>
+  <h2 id="aboTitel" data-i18n="buchen.aboTitel">{t("buchen.aboTitel", "en")}</h2>
 
   <section id="aboKuendigung" tabindex="-1" aria-labelledby="aboKuendigungTitel" hidden>
     <h3 id="aboKuendigungTitel" data-i18n="buchen.kuendigungTitel">{t("buchen.kuendigungTitel", "en")}</h3>
@@ -21,7 +23,11 @@ import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_N
   <section id="aboOffen" class="offen" hidden>
     <h3 data-i18n="buchen.offenTitel">{t("buchen.offenTitel", "en")}</h3>
     <p id="aboOffenBetraege"></p>
-    <p data-i18n="buchen.offenHilfe">{t("buchen.offenHilfe", "en")}</p>
+    <p id="aboOffenHilfe" data-i18n="buchen.offenHilfe">{t("buchen.offenHilfe", "en")}</p>
+    <p id="aboOffenKontakt" hidden>
+      <span data-i18n="buchen.offenKontakt">{t("buchen.offenKontakt", "en")}</span>{" "}
+      <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
+    </p>
   </section>
 
   <section id="aboEnde" hidden>
@@ -55,10 +61,25 @@ import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_N
     <button id="zuStarter" type="button" data-i18n="buchen.zuStarter">{t("buchen.zuStarter", "en")}</button>
   </section>
 
+  <section id="aboMittelNeu" tabindex="-1" aria-labelledby="aboMittelNeuTitel" hidden>
+    <h3 id="aboMittelNeuTitel" data-i18n="buchen.mittelNeu">{t("buchen.mittelNeu", "en")}</h3>
+    <p id="aboMittelSofort"></p>
+    <div id="mittelfeld"></div>
+    <p id="mittelHinweis" class="hinweis" role="alert"></p>
+    <button id="mittelSpeichern" type="button" data-i18n="buchen.mittelSpeichern">{t("buchen.mittelSpeichern", "en")}</button>
+    <button id="mittelAbbrechen" class="klein" type="button" data-i18n="buchen.mittelAbbrechen">{t("buchen.mittelAbbrechen", "en")}</button>
+  </section>
+
   <dl class="liste">
-    <div id="aboMittelZeile" hidden>
+    <div>
       <dt data-i18n="buchen.zahlungsmittel">{t("buchen.zahlungsmittel", "en")}</dt>
       <dd id="aboMittel"></dd>
+      <dd id="aboMittelLaeuft" role="status" data-i18n="buchen.laden" hidden>{t("buchen.laden", "en")}</dd>
+      <dd id="aboMittelTun" hidden><button id="mittelAendern" class="klein" type="button"></button></dd>
+      <dd id="aboMittelKontakt" hidden>
+        <span data-i18n="buchen.mittelKontakt">{t("buchen.mittelKontakt", "en")}</span>{" "}
+        <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
+      </dd>
     </div>
     <div id="aboRechnungenZeile" hidden>
       <dt data-i18n="buchen.rechnungen">{t("buchen.rechnungen", "en")}</dt>
@@ -70,4 +91,4 @@ import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_N
       <dd><button id="aboKuendigenOeffnen" class="klein" type="button"><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></button></dd>
     </div>
   </dl>
-</div>
+</fieldset>

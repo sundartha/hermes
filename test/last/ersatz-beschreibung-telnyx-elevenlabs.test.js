@@ -211,6 +211,10 @@ const TELNYX_AUFRUFE = Object.freeze({
         webhook_url: `${OEFFENTLICHE_ADRESSE}${VORSPANN_PFAD}?callId=beschreibung-wahl`,
       }),
     ),
+  "GET /v2/calls/{call_control_id}": async (ersatz) => {
+    const { callControlId } = await waehle(ersatz);
+    return ersatz.hole(`/v2/calls/${encodeURIComponent(callControlId)}`, { headers: ZUGANGS_KOPF });
+  },
   "POST /v2/calls/{call_control_id}/actions/hangup": aktion("hangup", {
     command_id: "auflegen-beschreibung",
   }),
@@ -259,6 +263,12 @@ const TELNYX_AUFRUFE = Object.freeze({
       "/v2/messages",
       json("POST", { from: MANDANTEN_NUMMER, to: ZIEL, text: "Ihr Termin ist bestätigt." }),
     ),
+  "GET /v2/texml/Accounts/{account_sid}/Calls/{call_sid}": async (ersatz, lauf) => {
+    const callSid = await eingehenderAnruf({ ersatz, hermes: lauf.hermes }, lauf.t);
+    return ersatz.hole(`/v2/texml/Accounts/${TEXML_KONTO}/Calls/${callSid}`, {
+      headers: ZUGANGS_KOPF,
+    });
+  },
   "POST /v2/texml/Accounts/{account_sid}/Calls/{call_sid}": async (ersatz, lauf) => {
     const callSid = await eingehenderAnruf({ ersatz, hermes: lauf.hermes }, lauf.t);
     return ersatz.hole(`/v2/texml/Accounts/${TEXML_KONTO}/Calls/${callSid}`, {

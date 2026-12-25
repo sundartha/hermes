@@ -1,7 +1,8 @@
 import { abortUpgrade, upgradeSubscription } from "../../lib/api.js";
-import { ladeStripe } from "../../lib/stripe-laden.js";
 import { erlaubeNeuesAngebot, nimmAngebotAn } from "./angebot.js";
+import { bankGibtFrei } from "./bankfreigabe.js";
 import { melde, verbergeMeldung } from "./meldung.js";
+import { imAuftrag } from "./sperre.js";
 import { standDesAbos, zeigeStandNachAuftrag } from "./stand.js";
 
 const ERLEDIGT = "done";
@@ -23,21 +24,9 @@ const WARTEZEIT_WAECHST_UM = 2;
 
 const istPro = ({ stand }) => stand?.subscription.planSlug === "business";
 
-async function bankGibtFrei(publishableKey, clientSecret) {
-  try {
-    const Stripe = await ladeStripe();
-    const { error } = await Stripe(publishableKey).handleNextAction({ clientSecret });
-    if (error) console.error("[bezahlen]", error);
-    return !error;
-  } catch (fehler) {
-    console.error("[bezahlen]", fehler);
-    return false;
-  }
-}
-
 async function brichUnbezahltenWechselAb() {
   try {
-    await abortUpgrade();
+    await imAuftrag(abortUpgrade);
     return NICHT_FREIGEGEBEN;
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
@@ -48,7 +37,7 @@ async function brichUnbezahltenWechselAb() {
 async function bestelle(angebot) {
   let antwort;
   try {
-    antwort = await upgradeSubscription(angebot.prorationDate);
+    antwort = await imAuftrag(() => upgradeSubscription(angebot.prorationDate));
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
     return Object.hasOwn(STARTER_BLEIBT, fehler.code ?? "") ? fehler.code : UNGEWISS;
@@ -62,7 +51,7 @@ async function zeigePro(angebot, gefunden) {
   let aktuell = gefunden;
   if (angebot.hebtKuendigungAuf && gefunden.stand.subscription.cancelAt) {
     await bestelle(angebot);
-    const frisch = await standDesAbos();
+    const frisch = await imAuftrag(standDesAbos);
     if (istPro(frisch)) aktuell = frisch;
   }
   zeigeStandNachAuftrag(aktuell);
@@ -94,7 +83,7 @@ async function wechsleZuPro() {
   const angebot = nimmAngebotAn();
   verbergeMeldung();
   const ausgang = await bestelle(angebot);
-  const gefunden = await standDesAbos();
+  const gefunden = await imAuftrag(standDesAbos);
   if (istPro(gefunden)) return zeigePro(angebot, gefunden);
   zeigeOhnePro(ausgang, gefunden);
   if (ausgang === LAEUFT) frageNach(angebot);

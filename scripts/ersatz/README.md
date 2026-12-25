@@ -126,6 +126,31 @@ Entschieden wird je Leitung (`cc_callee_…`, `cc_el_…`):
 
 Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telnyx.com/data/api-errors.json). `422` ist der einzige Fehlerstatus, den die feste Telnyx-Beschreibung für diesen Weg nennt. Läuft keine Leitung eines Anrufs mehr, vergisst der Ersatz ihn nach 10 Minuten, nach einem Neustart sofort alle. Danach gelten die Leitungen als unbekannt.
 
+## Leitung abfragen
+
+`GET /v2/calls/{call_control_id}` (ausgehend):
+
+| Leitung | Antwort |
+|---|---|
+| gewählt, noch nicht abgehoben | `200`, `is_alive: false`, ohne `end_time` |
+| abgehoben | `200`, `is_alive: true`, ohne `end_time` |
+| aufgelegt | `200`, `is_alive: false`, `end_time` in ISO 8601 |
+| unbekannt oder nie gewählt | `422`, Code `90015` |
+
+`GET /v2/texml/Accounts/{account_sid}/Calls/{call_sid}` (eingehend):
+
+| Anruf | Antwort |
+|---|---|
+| läuft | `200`, `status: "in-progress"`, ohne `end_time` |
+| beendet | `200`, `status: "completed"`, `end_time` wie `Thu, 15 Jun 2023 09:56:45 +0000` |
+| unbekannt | `404` mit `errors[].detail` |
+
+Der Stand gilt schon, wenn die zugehörige Meldung bei Hermes eintrifft. Beendete Anrufe vergisst der Ersatz wie unter „Auflegen“.
+
+## Erneute Zustellung
+
+Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voice/status` mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
+
 ## `POST /ersatz/gespraechsdauer`
 
 Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/elevenlabs.mjs` und `hilfe.mjs`.

@@ -39,12 +39,14 @@ const CENTS_PER_MAJOR = 100;
 const CURRENCY_SYMBOLS = Object.freeze({ eur: "€", usd: "$" });
 
 export function formatPlanPrice(amountCents, currency, lang) {
-  const major = Math.floor(amountCents / CENTS_PER_MAJOR);
-  const minor = String(amountCents % CENTS_PER_MAJOR).padStart(2, "0");
+  const sign = amountCents < 0 ? "-" : "";
+  const cents = Math.abs(amountCents);
+  const major = Math.floor(cents / CENTS_PER_MAJOR);
+  const minor = String(cents % CENTS_PER_MAJOR).padStart(2, "0");
   if (currency === "eur" && lang !== "en") {
-    return `${major},${minor} €`;
+    return `${sign}${major},${minor} €`;
   }
-  return `${CURRENCY_SYMBOLS[currency] || ""}${major}.${minor}`;
+  return `${sign}${CURRENCY_SYMBOLS[currency] || ""}${major}.${minor}`;
 }
 
 export function findPlan(slug) {

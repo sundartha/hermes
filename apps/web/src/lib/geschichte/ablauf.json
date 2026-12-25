@@ -54,7 +54,7 @@
     [0.118, 0.246, "tag.satz1"], [0.348, 0.5, "tag.satz2"], [0.512, 0.556, "tag.satz3"], [0.688, 0.776, "tag.satz4"]
   ],
   "blasen": [
-    { "id": "a1", "seite": "l", "wer": "tag.assistent", "texte": ["tag.a1"], "ab": [0], "da": 0.15, "weg": 0.216 },
+    { "id": "a1", "seite": "l", "wer": "tag.assistent", "texte": ["tag.a1"], "ab": [0], "da": 0.15, "weg": 0.208 },
     { "id": "a2", "seite": "r", "name": "Caesar", "texte": ["tag.a2"], "ab": [0], "da": 0.192, "weg": 0.274 },
     { "id": "a3", "seite": "l", "wer": "tag.assistent", "texte": ["tag.a3"], "ab": [0], "da": 0.224, "weg": 0.274 },
     { "id": "b1", "seite": "l", "name": "Hermes", "texte": ["tag.b1"], "ab": [0], "da": 0.408, "weg": 0.456 },

@@ -7,7 +7,7 @@ import { erzeugeAnthropic } from "./anthropic.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
 import { liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
 import { erzeugeWorkos } from "./workos.mjs";
@@ -96,8 +96,6 @@ function messeCpu() {
   takt.unref();
   return () => messung.wert;
 }
-
-const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
 
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
