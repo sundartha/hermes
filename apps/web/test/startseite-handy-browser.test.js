@@ -247,7 +247,7 @@ describe("Startseite /neu/ auf dem Handy: Tarife", { skip: SKIP }, () => {
   });
 
   async function onPhone({ scripts = true, ...size }, check) {
-    const tab = await browser.openTab({ ...PHONE, ...size });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...size });
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) await clickButton(tab, COOKIE_BUTTONS, OFFER.en.necessaryOnly);

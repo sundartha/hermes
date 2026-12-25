@@ -14,9 +14,9 @@ const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const FASSUNGEN = Object.freeze([
-  { name: "handy", groesse: { width: 390, height: 844 }, chat: true, ueberstand: true },
+  { name: "handy", groesse: { width: 390, height: 844, touch: true }, chat: true, ueberstand: true },
   { name: "desktop", groesse: { width: 1280, height: 800 }, chat: false },
-  { name: "handy", groesse: { width: 320, height: 640 }, chat: true, ueberstand: true, klein: true },
+  { name: "handy", groesse: { width: 320, height: 640, touch: true }, chat: true, ueberstand: true, klein: true },
 ]);
 const HANDY = FASSUNGEN[0].groesse;
 const BREITER = Object.freeze([{ width: 768, height: 1024 }, FASSUNGEN[1].groesse, { width: 1920, height: 1080 }]);
@@ -241,7 +241,7 @@ function huelle(elemente) {
 }
 
 function hochformatMessen(buehnen, optionen, mess) {
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom });
   const buehne = mess.huelle(buehnen);
   const hinweis = buehnen.map((kandidat) => kandidat.querySelector('[data-teil="weiter"]')).find(Boolean) ?? null;

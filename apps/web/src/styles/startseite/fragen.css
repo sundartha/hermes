@@ -1,0 +1,69 @@
+/* Fragenliste beider Fassungen: Linien, Plus und Minus, Auftritt der Antwort. Maße stehen je Fassung in
+   handy/fragen.css und desktop/loslegen.css. */
+.fr-liste {
+  border-bottom: 1px solid rgba(30, 27, 23, 0.22);
+}
+
+.fr-liste details {
+  border-top: 1px solid rgba(30, 27, 23, 0.22);
+}
+
+.fr-liste summary {
+  position: relative;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.fr-liste summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Plus, das beim Öffnen zum Minus wird */
+.fr-liste summary::before,
+.fr-liste summary::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 16px;
+  height: 1.5px;
+  background: var(--aubergine);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.fr-liste summary::after {
+  transform: rotate(90deg);
+}
+
+.fr-liste details[open] summary::after {
+  transform: none;
+}
+
+.fr-liste details p {
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+.fr-liste details[open] p {
+  animation: fr-auf 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes fr-auf {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-liste summary::before,
+  .fr-liste summary::after {
+    transition: none;
+  }
+
+  .fr-liste details[open] p {
+    animation: none;
+  }
+}

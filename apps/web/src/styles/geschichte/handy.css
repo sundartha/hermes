@@ -5,6 +5,20 @@
   --bl: 5rem;
   --bu: 5rem;
   height: calc(var(--bl) + var(--bu) + var(--voll) * (1 + var(--lang)));
+  scroll-snap-align: start;
+  scroll-margin: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
+}
+
+/* Der zweite Einrastpunkt: Wer von unten kommt, landet am Ende der Geschichte. Er ist nur eine Linie an ihrer
+   Unterkante, denn sobald ein Einrastpunkt ins Bild ragt, hält der Browser davor nicht mehr an jeder Stelle. */
+[data-fassung="handy"] .fa-ende {
+  position: absolute;
+  left: 0;
+  bottom: var(--bu);
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  scroll-snap-align: end;
 }
 
 /* Die Bühne ist nicht sticky: Safari auf dem iPhone legt sonst oben und unten einfarbige Streifen hinter Uhrzeit und Adressleiste.

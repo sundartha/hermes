@@ -248,15 +248,15 @@ async function wechselnZuPro(lage: Lage, prorationDate: number): Promise<Auftrag
 }
 
 async function proWechselAbbrechen({ billing, laufend }: Lage): Promise<AuftragsErgebnis> {
+  if (laufend.stand.planSlug !== "starter") return fehler(SCHON_IM_TARIF);
   const { pending_update: offen, latest_invoice: rechnung } = laufend.abo;
-  if (!offen || !rechnung) return fehler(SCHON_IM_TARIF);
-  await billing.voidInvoice(rechnung);
+  if (offen && rechnung) await billing.voidInvoice(rechnung);
   return ERLEDIGT;
 }
 
 async function wechselnZuStarter(lage: Lage): Promise<AuftragsErgebnis> {
   const { billing, config, laufend, tenant } = lage;
-  if (laufend.stand.planSlug === "starter") return proWechselAbbrechen(lage);
+  if (laufend.stand.planSlug === "starter") return fehler(SCHON_IM_TARIF);
   if (laufend.stand.ergebnis !== KUNDENZUSTAND.AKTIV || !laufend.stand.postenKennung)
     return fehler(HERABSTUFEN_NICHT_MOEGLICH);
   const schon = starterVorgemerkt(laufend, config);
@@ -271,7 +271,7 @@ async function wechselnZuStarter(lage: Lage): Promise<AuftragsErgebnis> {
 }
 
 export type AboAuftrag =
-  | { art: "cancel" | "resume" | "downgrade" }
+  | { art: "cancel" | "resume" | "downgrade" | "abort_upgrade" }
   | { art: "upgrade"; prorationDate: number }
   | { art: "payment_method"; setupIntentId: string };
 
@@ -280,6 +280,7 @@ function erledige(auftrag: AboAuftrag, lage: Lage): Promise<AuftragsErgebnis> {
     return zahlungsmittelUebernehmen(lage, auftrag.setupIntentId);
   if (auftrag.art === "upgrade") return wechselnZuPro(lage, auftrag.prorationDate);
   if (auftrag.art === "downgrade") return wechselnZuStarter(lage);
+  if (auftrag.art === "abort_upgrade") return proWechselAbbrechen(lage);
   return auftrag.art === "cancel" ? kuendigen(lage) : zuruecknehmen(lage);
 }
 

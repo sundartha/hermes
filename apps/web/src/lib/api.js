@@ -111,6 +111,10 @@ export function downgradeSubscription() {
   return apiRequest(`${SUBSCRIPTION_PATH}/downgrade`, { method: "POST" });
 }
 
+export function abortUpgrade() {
+  return apiRequest(`${SUBSCRIPTION_PATH}/abort-upgrade`, { method: "POST" });
+}
+
 export function fetchPlans() {
   return apiRequest("/api/plans");
 }

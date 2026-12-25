@@ -14,6 +14,7 @@ import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_N
       <span id="aboKuendigungEnde"></span>{" "}
       <span data-i18n="buchen.endetDanach">{t("buchen.endetDanach", "en")}</span>
     </p>
+    <p id="aboKuendigungWechsel" data-i18n="buchen.kuendigungHebtWechselAuf">{t("buchen.kuendigungHebtWechselAuf", "en")}</p>
     <button id="jetztKuendigen" type="button"><BiText en={CANCEL_NOW_LABEL_EN} de={CANCEL_NOW_LABEL} /></button>
   </section>
 
@@ -35,14 +36,23 @@ import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, CANCEL_NOW_LABEL, CANCEL_N
   <section id="aboWechsel" hidden>
     <h3></h3>
     <p></p>
+    <button id="beiProBleiben" type="button" data-i18n="buchen.beiProBleiben">{t("buchen.beiProBleiben", "en")}</button>
   </section>
 
   <section id="aboPro" aria-labelledby="aboProTitel" hidden>
     <h3 id="aboProTitel">Hermes Pro</h3>
     <p data-i18n="tarif.proMenge">{t("tarif.proMenge", "en")}</p>
     <p id="aboProText"></p>
-    <p id="aboProKuendigung" data-i18n="buchen.proHebtAuf">{t("buchen.proHebtAuf", "en")}</p>
+    <p id="aboProKuendigung" data-i18n="buchen.wechselHebtAuf">{t("buchen.wechselHebtAuf", "en")}</p>
     <button id="zuPro" type="button"></button>
+  </section>
+
+  <section id="aboStarter" aria-labelledby="aboStarterTitel" hidden>
+    <h3 id="aboStarterTitel">Hermes Starter</h3>
+    <p data-i18n="tarif.starterMenge">{t("tarif.starterMenge", "en")}</p>
+    <p id="aboStarterText"></p>
+    <p id="aboStarterKuendigung" data-i18n="buchen.wechselHebtAuf">{t("buchen.wechselHebtAuf", "en")}</p>
+    <button id="zuStarter" type="button" data-i18n="buchen.zuStarter">{t("buchen.zuStarter", "en")}</button>
   </section>
 
   <dl class="liste">
