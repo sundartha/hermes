@@ -10,11 +10,11 @@ import { BASE_ENV, ROOT, startServer, tempDataDir } from "../helpers.js";
 import { withoutGitVariables } from "./umgebung.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
+import { ausgabeSammeln, kindBeenden, startAbwarten } from "./serverstart.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 export const VORGAENGER_VARIABLE = "HERMES_VORGAENGER_COMMIT";
-const STARTUP_TIMEOUT_MS = 15_000;
 const GIT_PUFFER_BYTES = 512 * 1024 * 1024;
 const BASIS_REFS = ["upstream/master", "origin/master", "hermes/master"];
 const LOCK_DATEI = "package-lock.json";
@@ -114,32 +114,6 @@ export async function abhaengigkeitenBereitstellen(
   }
 }
 
-function aufPortWarten(child, ausgabe) {
-  return new Promise((resolve, reject) => {
-    const frist = AbortSignal.timeout(STARTUP_TIMEOUT_MS);
-    frist.addEventListener("abort", () =>
-      reject(new Error(`Vorgänger-Start Timeout. Output:\n${ausgabe.text}`)),
-    );
-    const pruefen = () => {
-      const treffer = ausgabe.text.match(/laeuft auf http:\/\/localhost:(\d+)/);
-      if (!treffer) return;
-      child.stdout.off("data", pruefen);
-      resolve(Number.parseInt(treffer[1], 10));
-    };
-    child.stdout.on("data", pruefen);
-    child.on("exit", (code) => {
-      reject(new Error(`Vorgänger vorzeitig beendet (code ${code}). Output:\n${ausgabe.text}`));
-    });
-  });
-}
-
-async function kindBeenden(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const beendet = new Promise((fertig) => child.once("exit", fertig));
-  child.kill("SIGTERM");
-  await beendet;
-}
-
 export const WURZEL_PRAEFIX = `hermes-vorgaenger-${process.pid}-`;
 
 export async function vorgaengerStarten(t, { adresse, env = {}, festgelegt }) {
@@ -167,10 +141,9 @@ export async function vorgaengerStarten(t, { adresse, env = {}, festgelegt }) {
       env: umgebung,
       stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
     });
-    const ausgabe = { text: "" };
-    for (const kanal of [child.stdout, child.stderr])
-      kanal.on("data", (d) => (ausgabe.text += d.toString()));
-    const port = await aufPortWarten(child, ausgabe);
+    const gesammelt = ausgabeSammeln(child);
+    const { ausgabe } = gesammelt;
+    const port = await startAbwarten(child, gesammelt, { name: "Vorgänger" });
     return vorgaengerProzess({
       port,
       child,
@@ -249,10 +222,9 @@ export async function vorgaengerStartenAufPostgres(t, { adresse, env = {}, festg
       env: umgebung,
       stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
     });
-    const ausgabe = { text: "" };
-    for (const kanal of [child.stdout, child.stderr])
-      kanal.on("data", (d) => (ausgabe.text += d.toString()));
-    const port = await aufPortWarten(child, ausgabe);
+    const gesammelt = ausgabeSammeln(child);
+    const { ausgabe } = gesammelt;
+    const port = await startAbwarten(child, gesammelt, { name: "Vorgänger" });
     return vorgaengerProzess({ port, child, wurzel, commit, dataDir, umgebung, ausgabe, entfernen });
   } catch (fehler) {
     await entfernen();
