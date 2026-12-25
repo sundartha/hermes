@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
-import { aboBeiStripe, ABOS_LESEN, HTTP_STOERUNG, SITZUNG_LESEN, ZUSTIMMUNG } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { bestehendesKonto, kaufe, KUNDE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { aboBeiStripe, ABOS_LESEN, HTTP_STOERUNG, SITZUNG_LESEN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import { angemeldetGekauft, ersetze, KUNDE, MANDANT_SPERREN } from "../helpers/kauf-ohne-anmeldung-faelle.js";
 import { leitetWeiter, ZIEL } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -19,22 +19,6 @@ const AUSFAELLE = [
     },
   ],
 ];
-
-const MANDANT_SPERREN = `
-  CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
-  CREATE TRIGGER test_sperre BEFORE UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION test_sperre();`;
-
-const ersetze = (liste, inhalt) => liste.splice(0, liste.length, ...inhalt);
-
-async function angemeldetGekauft(hermes, { kauf: angaben = {}, stripeKunde = KUNDE, gespeichert = null, abos = null } = {}) {
-  const { stripe } = hermes.anbieter;
-  const { nutzer, mandant } = await bestehendesKonto(hermes, { stripeKunde });
-  const angemeldet = await hermes.anmelden(nutzer);
-  const kauf = kaufe(hermes, { metadata: ZUSTIMMUNG, ...angaben });
-  if (gespeichert) await hermes.store.setTenantSubscription(mandant, { planSlug: "starter", ...gespeichert });
-  if (abos) ersetze(stripe.abos, abos(kauf.abo));
-  return { kauf, kommtZurueck: () => hermes.zurueck(kauf, [angemeldet]) };
-}
 
 const stoere = ({ anbieter }, gestoert, ausfall) => anbieter.stoere(({ vorgang }) => (vorgang === gestoert ? ausfall() : null));
 

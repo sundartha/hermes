@@ -53,7 +53,7 @@ async function starteAttrappe(t) {
     url: `http://127.0.0.1:${server.address().port}`,
     ereignisse,
     abfragen: (konversation) => aufrufe.filter((aufruf) => aufruf.startsWith("GET") && aufruf.includes(`${PFAD_KONVERSATION}${konversation}`)).length,
-    traegerAufrufe: (kennung) => aufrufe.filter((aufruf) => aufruf.includes(kennung)).length,
+    umleitungen: (kennung) => aufrufe.filter((aufruf) => aufruf.startsWith("POST") && aufruf.includes(kennung)).length,
   };
 }
 
@@ -172,10 +172,10 @@ test("Uebergabefrist: B leitet einen wartenden Anruf des lebenden Besitzers nich
     await elAnrufAnlegen(sql, { id: "call_uebergabe_ohne", besitzer: null, profil: PROFIL_INBOUND, uebergabeFaellig: true });
     const beiB = beobachtung({ aenderungen, attrappe }, await starteInstanz(t, { db, attrappe }));
     await warteBis(t, beiB, () => leaseGenommen(sql, "call_uebergabe_ohne", "uebergabe"));
-    await warteBis(t, beiB, () => attrappe.traegerAufrufe("CA_call_uebergabe_ohne") >= EINMAL);
+    await warteBis(t, beiB, () => attrappe.umleitungen("CA_call_uebergabe_ohne") >= EINMAL);
     assert.equal(await leaseGenommen(sql, "call_uebergabe_fremd", "uebergabe"), false);
-    assert.equal(attrappe.traegerAufrufe("CA_call_uebergabe_fremd"), 0);
+    assert.equal(attrappe.umleitungen("CA_call_uebergabe_fremd"), 0);
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
-    await warteBis(t, beiB, () => attrappe.traegerAufrufe("CA_call_uebergabe_fremd") >= EINMAL);
+    await warteBis(t, beiB, () => attrappe.umleitungen("CA_call_uebergabe_fremd") >= EINMAL);
   }),
 );

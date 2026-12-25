@@ -185,7 +185,10 @@ Misserfolg), sonst wird nichts abgebucht. `/payment-method/confirm` nennt in
 `announcedCents`, welchen Betrag der Kunde vor dem Klick gesehen hat (fehlt er, gilt 0).
 Ist mehr fällig, antwortet Hermes 409 `amount_not_announced` und ändert bei Stripe nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
-Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
+Zahlung. Auch er hebt eine Kündigung nur mit `liftsCancellation: true` auf, sonst antwortet
+Hermes 409 `cancellation_pending` und ändert bei Stripe nichts. Kommt derselbe Auftrag
+(gleiches `prorationDate`) noch einmal und Pro läuft schon, hebt er nur die Kündigung auf,
+die schon beim ersten Mal stand. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
 

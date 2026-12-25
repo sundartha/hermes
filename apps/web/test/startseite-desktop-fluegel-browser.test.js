@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
+import { assistantName, fixedWingsInSight, isInSight, isOnLogo, isOver, logoWing, middleOf, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { chooseLanguage, DESKTOP_VERSION, HALF, inPage, wingOnAnkle } from "./startseite-im-browser.js";
@@ -29,20 +30,6 @@ const PHONES = Object.freeze({ tagesplan: "Telefon im Schlafzimmer", "telefon-ko
 const WAY_DOWN = Object.freeze([NAME, ...Object.values(PHONES), ANKLE]);
 const SHIELD = `${DESKTOP_VERSION} .schutz`;
 
-function logoWing() {
-  return document.querySelector("header .marke img");
-}
-
-function assistantName() {
-  const names = Object.values(ASSISTANT_OF_LOGO);
-  return [...document.querySelectorAll(`${DESKTOP_VERSION} h1 *`)].findLast((element) => names.includes(element.textContent.trim()));
-}
-
-function isOver(wing, box) {
-  const middle = wing.left + wing.width / HALF;
-  return middle >= box.left && middle <= box.right + wing.width / HALF;
-}
-
 function seatOf(wing) {
   if (!wing) return null;
   const name = assistantName().getBoundingClientRect();
@@ -56,28 +43,6 @@ function seatOf(wing) {
   const onAnkle = wingOnAnkle();
   window.scopeUnderTest = scope;
   return onAnkle ? ANKLE : null;
-}
-
-function isInSight(element) {
-  const box = element.getBoundingClientRect();
-  return isShown(element) && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
-}
-
-function fixedWingsInSight() {
-  const ICONS_ON_SCREENS = '.telefon, [data-teil="tagesplan"], [data-teil^="telefon-"], [data-teil="hermes-fenster"]';
-  const wings = [logoWing(), ...document.querySelectorAll(`${DESKTOP_VERSION} img[src*="reel-fluegel"]`)];
-  return wings.filter((wing) => !wing.closest(ICONS_ON_SCREENS) && isInSight(wing)).map((wing) => (wing === logoWing() ? LOGO : wing.className || wing.dataset.teil));
-}
-
-function middleOf(box) {
-  return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
-}
-
-function isOnLogo(wing) {
-  const { logoPlace, route } = window.flight;
-  if (!logoPlace || route.length > 0) return false;
-  const [here, logo] = [middleOf(wing), middleOf(logoPlace)];
-  return Math.hypot(here.left - logo.left, here.top - logo.top) < logoPlace.height;
 }
 
 function noteWing(wing) {
@@ -119,7 +84,7 @@ const CONSTANTS = `const TOLERANCE_PX = ${TOLERANCE_PX}; const PHONE_TOP = ${PHO
 const DESKTOP_VERSION = ${JSON.stringify(DESKTOP_VERSION)}; const SHIELD = ${JSON.stringify(SHIELD)};
 const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const PHONES = ${JSON.stringify(PHONES)};
 const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)}; const ANKLE = ${JSON.stringify(ANKLE)};`;
-const FUNCTIONS = [CONSTANTS, logoWing, assistantName, isOver, wingOnAnkle, seatOf, isInSight, fixedWingsInSight, middleOf, isOnLogo, noteWing, watchWing, scrollSlowlyTo];
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingOnAnkle, seatOf, noteWing, watchWing, scrollSlowlyTo];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });

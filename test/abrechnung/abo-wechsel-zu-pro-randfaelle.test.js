@@ -206,6 +206,18 @@ test("Wechsel zu Pro mit ungültiger Eingabe: nach der Antwort 400 läuft kein A
   assert.deepEqual(log.zeilen, []);
 });
 
+for (const liftsCancellation of ["ja", 1, null]) {
+  test(`Wechsel zu Pro mit ungültigem liftsCancellation ${JSON.stringify(liftsCancellation)}: 400 invalid_body, nichts wird bestellt`, async (t) => {
+    haltUhrAn(t);
+    const stripe = stripeMitStarter();
+    await mitKunde({ stripe }, async (h) => {
+      assert.deepEqual(await h.sende(AUFTRAG, { body: { prorationDate: JETZT, liftsCancellation } }), { status: 400, body: { error: "invalid_body" } });
+      assert.deepEqual(h.protokoll, [], "ein abgewiesener Auftrag steht nicht im Protokoll");
+    });
+    assert.deepEqual(auftraegeAnStripe(stripe), []);
+  });
+}
+
 test("Pro läuft schon und ist gekündigt, bei Stripe steht das Merkmal des ersten Auftrags „mit Kündigung“, derselbe Auftrag kommt noch einmal: die Kündigung ist weg, Pro läuft weiter", async (t) => {
   haltUhrAn(t);
   const stripe = stripeMitStarter({

@@ -38,8 +38,9 @@ const OHNE_EINGABE = [
   { pfad: "keep-pro", art: "keep_pro" },
   { pfad: "abort-upgrade", art: "abort_upgrade" },
 ] as const;
-const STARTER_AUFTRAG = z.object({ liftsCancellation: z.boolean().default(false) }).default({});
-const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
+const HEBT_KUENDIGUNG_AUF = z.boolean().default(false);
+const STARTER_AUFTRAG = z.object({ liftsCancellation: HEBT_KUENDIGUNG_AUF }).default({});
+const PRO_AUFTRAG = z.object({ prorationDate: z.number().int(), liftsCancellation: HEBT_KUENDIGUNG_AUF });
 
 const CENTS = z.number().int().nonnegative();
 const ZAHLUNGSMITTEL_AUFTRAG = z.object({
