@@ -1537,7 +1537,7 @@ const FAELLE = Object.freeze([
   { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
 ]);
 
-describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
+describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP, concurrency: 3 }, () => {
   let server;
   let browser;
 
