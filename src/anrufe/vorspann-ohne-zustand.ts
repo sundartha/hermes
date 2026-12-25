@@ -56,6 +56,7 @@ function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finish
         },
         beiSchreibfehler: (fehler) => {
           logFehler("ende", call.id, fehler);
+          if (endeUm !== undefined) throw fehler;
         },
       },
       auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, null)),

@@ -231,6 +231,7 @@ const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler, ende
   beiEndefehler,
   beiSchreibfehler: (fehler: unknown) => {
     logFehler("ende", call.id, fehler);
+    if (endeUm !== undefined) throw fehler;
   },
 });
 
@@ -450,8 +451,9 @@ export function makeVorspannAblauf({
       await speichereZustand({ vorspannZustand, call, zustand });
     } catch (fehler) {
       logFehler("ereignis", call.id, fehler);
+      if (endeUm !== undefined) throw fehler;
     }
   }
 
-  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand }) }), behandle: (args) => bestaetigeAufgelegt(auflegen, args).then(() => behandleNachArt({ args, behandle, auflegen, vorspannZustand, now })), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand }) }), behandle: (args) => (args.endeUm === undefined ? bestaetigeAufgelegt(auflegen, args) : Promise.resolve()).then(() => behandleNachArt({ args, behandle, auflegen, vorspannZustand, now })), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }
