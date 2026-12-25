@@ -112,7 +112,7 @@ export const noConnection = () => ({ abort: true });
 export const loggedOut = () => ({ status: HTTP_NO_CONTENT, type: "text/plain" });
 export const loggedOutVia = (logoutUrl) => json(HTTP_OK, { logoutUrl });
 
-function oneLine(text) {
+export function oneLine(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
@@ -127,13 +127,13 @@ function shownTexts(root = document.body) {
   return texts;
 }
 
-function isShown(element) {
+export function isShown(element) {
   if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.height > 0;
 }
 
-function boxOf(element) {
+export function boxOf(element) {
   const { top, bottom, left, right, height } = element.getBoundingClientRect();
   return { top, bottom, left, right, height };
 }

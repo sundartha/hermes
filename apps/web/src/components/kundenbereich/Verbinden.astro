@@ -1,0 +1,83 @@
+---
+// „Assistenten verbinden“ (vorlage/handy/dashboard.html). Den Weg zum gewählten Assistenten füllt verbinden.js.
+import "../../styles/kundenbereich/blatt.css";
+import "../../styles/kundenbereich/verbinden.css";
+import AssistentLogo from "../startseite/AssistentLogo.astro";
+import { CHATGPT_PLUGINS_URL, CLAUDE_CONNECT_URL, MCP_URL } from "../../lib/agent-docs.js";
+import { t } from "../../lib/i18n.js";
+
+// Mit url öffnet ein Knopf den Assistenten, ohne url bekommt er den Auftrag. adresse: Sie muss dort eingefügt werden.
+const assistants = [
+  { name: "ChatGPT", logo: "openai", way: "konto.adresseEinsetzen", url: CHATGPT_PLUGINS_URL, adresse: true },
+  { name: "Claude", logo: "claude", way: "konto.einKlick", url: CLAUDE_CONNECT_URL },
+  { name: "Gemini", logo: "gemini", datei: "gemini-farbe", way: "konto.einAuftrag" },
+  { name: "Muse", logo: "muse", way: "konto.einAuftrag" },
+  { way: "konto.einAuftrag" },
+];
+---
+
+<dialog class="kb-zettel kb-vb" id="kb-vb" aria-labelledby="kb-vb-titel">
+  <header class="kb-zettel-kopf" id="kb-vb-kopf">
+    <span class="kb-griff" aria-hidden="true"></span>
+    <h2 id="kb-vb-titel" tabindex="-1" autofocus data-i18n="vb.titel">{t("vb.titel", "en")}</h2>
+    <button class="kb-zettel-zu" id="kb-vb-zu" type="button" aria-label={t("vb.schliessen", "en")} data-i18n-attr="aria-label:vb.schliessen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+    </button>
+    <div class="kb-vb-liste" role="group" aria-label={t("konto.vbWahl", "en")} data-i18n-attr="aria-label:konto.vbWahl">
+      {assistants.map(({ name, logo, datei, way, url, adresse }) => (
+        <button class="kb-vb-wahl" type="button" data-name={name} data-url={url} data-adresse={adresse}>
+          {logo ? <AssistentLogo name={logo} datei={datei} /> : <span class="lk lk-andere" aria-hidden="true">+</span>}
+          {name ? <b>{name}</b> : (
+            <b>
+              <span class="kb-vb-breit" data-i18n="konto.andereKi">{t("konto.andereKi", "en")}</span>
+              <span class="kb-vb-schmal" data-i18n="konto.andereKurz">{t("konto.andereKurz", "en")}</span>
+            </b>
+          )}
+          <span class="kb-vb-art" data-i18n={way}>{t(way, "en")}</span>
+        </button>
+      ))}
+    </div>
+  </header>
+  <div class="kb-zettel-rumpf" id="kb-vb-weg">
+    <p class="kb-vb-name" id="kb-vb-name"></p>
+    <ol class="kb-vb-schritte">
+      <li id="kb-vb-oeffnen">
+        <h3 id="kb-vb-oeffnen-titel"></h3>
+        <p id="kb-vb-einsetzen" aria-live="polite"></p>
+        <a class="kb-knopf kb-knopf-dunkel" id="kb-vb-link" target="_blank" rel="noopener noreferrer"></a>
+      </li>
+      <li id="kb-vb-bestaetigen">
+        <h3 data-i18n="konto.bestaetigen">{t("konto.bestaetigen", "en")}</h3>
+        <p id="kb-vb-fragt"></p>
+      </li>
+      <li id="kb-vb-auftrag">
+        <h3 data-i18n="konto.auftragKopieren">{t("konto.auftragKopieren", "en")}</h3>
+        <div class="kb-vb-kopie">
+          <blockquote id="kb-vb-auftragstext" data-i18n="vb.auftrag">{t("vb.auftrag", "en")}</blockquote>
+          <button class="kb-knopf kb-knopf-dunkel" id="kb-vb-auftrag-kopieren" type="button"></button>
+        </div>
+        <p id="kb-vb-auftrag-hinweis" aria-live="polite"></p>
+      </li>
+      <li id="kb-vb-einfuegen">
+        <h3 id="kb-vb-einfuegen-titel"></h3>
+        <p id="kb-vb-sagt"></p>
+      </li>
+      <li>
+        <h3 data-i18n="konto.ausprobieren">{t("konto.ausprobieren", "en")}</h3>
+        <p><q data-i18n="konto.probe">{t("konto.probe", "en")}</q></p>
+      </li>
+    </ol>
+    <div class="kb-vb-fuss">
+      <p id="kb-vb-adresse-wozu"></p>
+      <div class="kb-vb-kopie">
+        <code id="kb-vb-adresse">{MCP_URL}</code>
+        <button class="kb-knopf kb-knopf-dunkel" id="kb-vb-adresse-kopieren" type="button"></button>
+      </div>
+      <p id="kb-vb-adresse-hinweis" aria-live="polite"></p>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import "../../scripts/kundenbereich/verbinden.js";
+</script>
