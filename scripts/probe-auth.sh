@@ -77,6 +77,7 @@ sitzung|GET|/api/portal/state|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/self-service/state|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/settings|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/private-number|401|webauth|Sitzungs-Cookie fehlt
+sitzung|POST|/api/self-service/konto-email|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/self-service/billing/status|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/billing/setup-checkout|401|webauth|Geld-Route, Sitzungs-Cookie fehlt
 fehlt|POST|/api/self-service/billing/subscribe|404|keine|in #7976 geloescht (Direkt-Abo)

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 
+import { warteAuf } from "./instanz-ausgabe.js";
+
 const SCHALTER = ["ELEVENLABS_OUTBOUND_ENABLED", "ELEVENLABS_OUTBOUND_UEBER_TELNYX", "ELEVENLABS_OUTBOUND_VORSPANN"];
 const SIGNATUR = ["SKIP_TWILIO_SIGNATURE_CHECK", "TELNYX_PUBLIC_KEY", "PUBLIC_URL"];
 const EIGENE_WEGE = ["ELEVENLABS_API_BASE", "TELNYX_API_BASE", "FAKE_ORIGINATE_ELEVENLABS"];
@@ -60,21 +62,22 @@ const INIT_TOKEN_KOPF = "x-hermes-init-token";
 const HTTP_OK = 200;
 let ereignisZaehler = 0;
 
-const ANNAHME_WARTEZEIT_MS = 60_000;
-
 const ANRUFZEILE_SQL = "SELECT status, answered_at, failure_reason, stream_token, from_e164 FROM call WHERE id = $1";
 
-const angenommeneAnrufzeile = (srv, callId, signal) =>
-  srv.warteBis({ signal }, async () => {
-    const {
-      rows: [zeile],
-    } = await srv.sql(ANRUFZEILE_SQL, [callId]);
-    if (zeile?.answered_at) return zeile;
-    if (zeile) assert.equal(zeile.status, "active", `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${zeile.failure_reason ?? "ohne Grund"})`);
-    return null;
-  });
+const angenommeneAnrufzeile = (srv, callId, testSignal) => {
+  const bisAngenommen = (signal) =>
+    srv.warteBis({ signal }, async () => {
+      const {
+        rows: [zeile],
+      } = await srv.sql(ANRUFZEILE_SQL, [callId]);
+      if (zeile?.answered_at) return zeile;
+      if (zeile) assert.equal(zeile.status, "active", `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${zeile.failure_reason ?? "ohne Grund"})`);
+      return null;
+    });
+  return warteAuf(() => `Annahme des Anrufs ${callId}`, bisAngenommen, testSignal);
+};
 
-export async function angerufenerHebtAb(srv, callId, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS)) {
+export async function angerufenerHebtAb(srv, callId, signal) {
   const { calleeVon } = await import("../anrufe/el-bein-attrappe.js");
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
   const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
@@ -87,7 +90,7 @@ export async function angerufenerHebtAb(srv, callId, signal = AbortSignal.timeou
   return angenommeneAnrufzeile(srv, callId, signal);
 }
 
-export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS) }) {
+export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal }) {
   const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
   const { initBindungsKoerper } = await import("../_iel-inbound-harness.js");
   const { abrufMitFrist } = await import("./antwortfrist.mjs");

@@ -86,7 +86,10 @@ const WARTENDE_SQL = `WITH RECURSIVE wartend AS (
     WHERE andere.datname = current_database()
   ) SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM wartend`;
 
-export function bisHinterDerSperreGewartetWird({ verwaltung }, { halter, anfrage, anzahl = 1 }) {
+const BLOCKIERTE_SQL = `SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM pg_stat_activity
+  WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+
+function bisGewartetWird({ verwaltung }, { sql, werte = [], anfrage, anzahl = 1 }) {
   let beantwortet = false;
   const merken = () => {
     beantwortet = true;
@@ -95,12 +98,17 @@ export function bisHinterDerSperreGewartetWird({ verwaltung }, { halter, anfrage
   return mitVerbindung(verwaltung, async (beobachter) => {
     let wartende = 0;
     while (wartende < anzahl && !beantwortet) {
-      const { rows } = await beobachter.query(WARTENDE_SQL, [halter.processID]);
+      const { rows } = await beobachter.query(sql, werte);
       wartende = rows[0].anzahl;
     }
     return wartende >= anzahl;
   });
 }
+
+export const bisHinterDerSperreGewartetWird = (welt, { halter, ...weiteres }) =>
+  bisGewartetWird(welt, { sql: WARTENDE_SQL, werte: [halter.processID], ...weiteres });
+
+export const bisEineAnfrageBlockiertIst = (welt, anfrage) => bisGewartetWird(welt, { sql: BLOCKIERTE_SQL, anfrage });
 
 export function wartetVergeblichAufDieSperre(welt, anfragen) {
   return mitVerbindung(welt.verwaltung, async (halter) => {

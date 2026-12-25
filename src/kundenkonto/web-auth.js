@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { Router } from "express";
 import { z } from "zod";
+import { EMAIL_HINDERNIS } from "../begriffe/abrechnung.ts";
 import { tenantIdForSubject, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { isKnownPlanSlug } from "../begriffe/plans.ts";
 import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
@@ -337,8 +338,10 @@ async function offenerMandantZurEmail(client, email) {
   return rows[0]?.tenant_id ?? null;
 }
 
+const emailSperren = (client, email) => client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
+
 async function resolveOrCreateTenant(client, { sub, email, geo }) {
-  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email]);
+  await emailSperren(client, email);
   const vorhanden = await offenerMandantZurEmail(client, email);
   if (vorhanden) return { tenantId: vorhanden, neu: false };
   const tenantId = tenantIdForSubject(sub);
@@ -370,10 +373,10 @@ async function stripeKundeEintragen(client, { tenantId, stripeKunde }) {
   return rows.length > 0;
 }
 
-async function selectAccountAuth(client, sub) {
+async function selectAccountAuth(client, sub, { sperren = false } = {}) {
   const { rows } = await client.query(
     `SELECT a.sub, a.email, a.role, a.tenant_id AS "tenantId", a.kauf_unbestaetigt AS "kaufUnbestaetigt", t.status
-     FROM account a JOIN tenant t ON t.id = a.tenant_id WHERE a.sub = $1`,
+     FROM account a JOIN tenant t ON t.id = a.tenant_id WHERE a.sub = $1${sperren ? " FOR UPDATE OF a" : ""}`,
     [sub],
   );
   return rows[0] || null;
@@ -421,6 +424,16 @@ async function sitzungAusKaufSchreiben(client, { tenantId, ttlSeconds }) {
   return rows[0] ? sitzungEintragen(client, { sub: rows[0].sub, tenantId, ttlSeconds }) : null;
 }
 
+async function emailBerichtigenSchreiben(client, { sub, email }, beimAnbieter) {
+  await emailSperren(client, email);
+  const konto = await selectAccountAuth(client, sub, { sperren: true });
+  if (!konto?.kaufUnbestaetigt) return { hindernis: EMAIL_HINDERNIS.BESTAETIGT };
+  const mandantZurEmail = (gesucht) => offenerMandantZurEmail(client, gesucht);
+  const hindernis = await beimAnbieter({ tenantId: konto.tenantId, mandantZurEmail });
+  if (!hindernis) await client.query("UPDATE account SET email = $2 WHERE sub = $1", [sub, email]);
+  return { hindernis };
+}
+
 export function newestAccountIfUnanimousEmail(rows) {
   if (rows.length === 0) return null;
   const [newest] = rows;
@@ -455,6 +468,10 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
 
     async sitzungAusKauf(angaben) {
       return transaktion((client) => sitzungAusKaufSchreiben(client, angaben));
+    },
+
+    async emailBerichtigen(angaben, beimAnbieter) {
+      return transaktion((client) => emailBerichtigenSchreiben(client, angaben, beimAnbieter));
     },
 
     async mandantZurEmail(email) {

@@ -3,6 +3,11 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 export const laufendeAusgaben = new Set();
+const vonSelbstBeendet = new Map();
+
+export function merkeVonSelbstBeendet(ausgabe, ende) {
+  vonSelbstBeendet.set(ausgabe, ende);
+}
 
 export const attrappenFehler = new Set();
 
@@ -24,7 +29,7 @@ export function entnimmAufgehobeneAusgaben() {
   return [...instanzen, ...fehler].join("\n");
 }
 
-const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs|serverstart\.js)|pg-helpers\.js)$/;
+const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs|kind-fragen\.js|serverstart\.js)|pg-helpers\.js)$/;
 const TESTDATEI = /\.test\.[jt]s$/;
 const STAPELZEILE = /\(?(file:\/\/\/.+|\/.+):(\d+):\d+\)?$/;
 const LETZTE_ZEILEN = 20;
@@ -73,13 +78,26 @@ export async function warteAuf(was, arbeit, signal) {
   }
 }
 
+export function warteAufErgebnis(was, starte, signal) {
+  const arbeit = (abbruch) =>
+    new Promise((fertig, gescheitert) => {
+      const abbrechen = () => gescheitert(abbruch.reason);
+      if (abbruch.aborted) return abbrechen();
+      abbruch.addEventListener("abort", abbrechen, { once: true });
+      starte(abbruch).then(fertig, gescheitert);
+    });
+  return warteAuf(was, arbeit, signal);
+}
+
 function letzteZeilen(text) {
   const zeilen = text.trimEnd().split("\n");
   return zeilen.slice(-LETZTE_ZEILEN).map((zeile) => `    ${zeile.slice(0, MAX_ZEILENLAENGE)}`);
 }
 
 function hermesZeilen() {
-  return [...laufendeAusgaben].flatMap(({ text }, index) => [`  Hermes ${index + 1}, letzte Zeilen:`, ...letzteZeilen(text)]);
+  const laufende = [...laufendeAusgaben].map(({ text }) => ({ text, stand: "" }));
+  const beendete = [...vonSelbstBeendet].map(([{ text }, ende]) => ({ text, stand: ` ist von selbst beendet (${ende})` }));
+  return [...laufende, ...beendete].flatMap(({ text, stand }, index) => [`  Hermes ${index + 1}${stand}, letzte Zeilen:`, ...letzteZeilen(text)]);
 }
 
 export function wartestand(signal) {
