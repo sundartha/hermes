@@ -1,0 +1,76 @@
+---
+// Der Ablauf im Querformat der Desktop-Fassung, nach vorlage/desktop (index.html, ab-quer). Aufbau, Auftritt und Slot
+// wie in BildHoch.astro.
+import Text from "../../geschichte/Text.astro";
+import Anrufer from "./Anrufer.astro";
+import Grundlage from "./Grundlage.astro";
+import Taverne from "./Taverne.astro";
+import Zettel from "./Zettel.astro";
+import { t } from "../../../lib/i18n.js";
+import "../../../styles/startseite/ablauf.css";
+
+const { vorsilbe } = Astro.props;
+const bilder = "/assets/gestaltung/geschichte";
+const taverne = "translate(962 352) scale(.86) translate(0 -330)";
+---
+
+<div class="ab-quer" role="img" aria-label={t("ablauf.bildAriaQuerMcp", "en")} data-i18n-attr="aria-label:ablauf.bildAriaQuerMcp">
+  <svg class="ab-l" viewBox="0 0 1200 428" aria-hidden="true" focusable="false">
+    <Grundlage vorsilbe={vorsilbe} />
+    <rect x="14" y="54" width="1200" height="372" fill="#3c230a" opacity=".2"/>
+    <rect x="0" y="40" width="1200" height="312" fill="#55222e"/>
+    <rect x="0" y="352" width="1200" height="60" fill="#2c1118"/><rect x="0" y="352" width="1200" height="2" fill="#e3b96a" opacity=".45"/>
+    <Taverne vorsilbe={vorsilbe} teil="hinten" transform={taverne} />
+  </svg>
+  <img class="ab-caesar" src={`${bilder}/bueste-caesar.png`} alt="" loading="lazy" />
+  <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
+  <svg class="ab-l" viewBox="0 0 1200 428" aria-hidden="true" focusable="false">
+    <g transform="translate(258 84)">
+      <g filter={`url(#${vorsilbe}s)`}><rect width="300" height="250" rx="12" fill="#fbf6ea"/></g>
+      <Text tag="text" class="ab-c-kopf" x="50" y="30.5" schluessel="ablauf.deinAssistent" />
+      <path d="M0 50H300" stroke="#1e1b17" stroke-opacity=".14"/>
+      <g class="ab-s1"><rect x="34" y="66" width="250" height="36" rx="13" fill="#55222e"/><Text tag="text" class="ab-c-du" x="159" y="89.5" text-anchor="middle" schluessel="ablauf.auftrag" /></g>
+      <g class="ab-s2">
+        <rect x="16" y="118" width="268" height="54" rx="3" fill="#efe7d8" stroke="#c9993f" stroke-width="1.5"/>
+        <Text tag="text" class="ab-c-klein" x="62" y="137" schluessel="ablauf.werkzeug" />
+        <text class="ab-c-hermes" x="61" y="161">Hermes</text>
+        <text class="ab-c-mono" x="132" y="160">place_call</text>
+        <circle class="ab-wartekreis" cx="262" cy="145" r="9" fill="none" stroke="#c9993f" stroke-width="2.5" stroke-dasharray="14 8"/>
+        <g class="ab-s6"><circle cx="262" cy="145" r="11" fill="#55222e"/><path d="M256.5 145.5l3.8 3.8 7-7.6" fill="none" stroke="#fbf6ea" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+      <g class="ab-s6">
+        <Text tag="text" class="ab-c-klein" x="17" y="197" schluessel="ablauf.zusammenfassung" />
+        <Text tag="text" class="ab-c-ki" x="16" y="219" schluessel="ablauf.fazit1" />
+        <Text tag="text" class="ab-c-ki" x="16" y="239" schluessel="ablauf.fazit23" />
+      </g>
+    </g>
+    <path class="ab-schnur ab-c1" pathLength="1" d="M542 229C586 225 616.88 283.24 662.88 257.24"/>
+    <g class="ab-anh" transform="translate(601.7 251.4) rotate(5)">
+      <path d="M0 0v15" stroke="#fbf6ea" stroke-width="1.5"/><g filter={`url(#${vorsilbe}sk)`}><rect x="-27" y="14" width="54" height="24" fill="#fbf6ea"/></g><circle cy="18.5" r="1.8" fill="#55222e"/>
+      <text class="ab-anh-t" y="32.5" text-anchor="middle">MCP</text>
+    </g>
+    <Taverne vorsilbe={vorsilbe} teil="vorn" transform={taverne} />
+    <g filter={`url(#${vorsilbe}sk)`} transform={`${taverne} rotate(-2 125 26)`}><rect x="56" y="8" width="138" height="36" fill="#fbf6ea"/><rect x="60" y="12" width="130" height="28" fill="none" stroke="#8f3a2c" stroke-width="1.6"/><Text tag="text" class="ab-schild" x="125" y="31.5" text-anchor="middle" schluessel="ablauf.schild" /></g>
+    <path class="ab-schnur ab-c2" pathLength="1" d="M774.2 184.6 L774.3 186.3 L774.0 187.8 L773.7 189.0 L773.4 189.9 L773.5 190.4 L774.1 190.9 L775.2 191.5 L776.8 192.4 L778.5 194.0 L780.0 196.2 L780.9 199.0 L781.1 202.0 L780.3 205.0 L778.7 207.6 L776.5 209.2 L774.3 209.8 L772.7 209.3 L772.3 208.1 L773.2 206.7 L775.3 205.8 L778.1 205.6 L781.3 206.5 L784.3 208.6 L786.5 211.5 L787.7 215.1 L787.7 218.8 L786.5 222.2 L784.5 224.8 L782.1 226.3 L779.9 226.8 L778.4 226.2 L777.9 224.9 L778.6 223.4 L780.4 222.1 L783.2 221.6 L786.5 222.0 L789.6 223.6 L792.2 226.2 L793.8 229.5 L794.2 233.1 L793.4 236.6 L791.7 239.3 L789.5 241.1 L787.3 241.8 L785.7 241.3 L785.0 240.1 L785.5 238.4 L787.2 236.9 L789.8 235.9 L793.0 235.9 L796.3 237.0 L799.2 239.2 L801.2 242.3 L802.0 245.8 L801.7 249.2 L800.3 252.1 L798.4 254.1 L796.3 255.0 L794.5 254.8 L793.7 253.6 L793.9 251.9 L795.3 250.1 L797.8 248.8 L801.0 248.3 L804.4 248.9 L807.5 250.7 L809.8 253.4 L811.1 256.7 L811.2 260.1 L810.2 263.2 L808.5 265.4 L806.5 266.6 L804.8 266.5 L803.7 265.4 L803.7 263.7 L804.9 261.7 L807.1 260.0 L810.2 259.1 L813.6 259.2 L816.9 260.5 L819.6 262.9 L821.3 266.0 L821.8 269.4 L821.3 272.5 L819.9 275.0 L818.1 276.3 L816.3 276.5 L815.1 275.6 L814.8 273.9 L815.7 271.7 L817.7 269.8 L820.6 268.4 L824.0 268.1 L827.4 268.9 L830.4 270.9 L832.5 273.7 L833.5 277.0 L833.4 280.2 L832.3 282.8 L830.7 284.4 L829.0 284.8 L827.6 284.1 L827.1 282.4 L827.7 280.1 L829.4 277.9 L832.1 276.2 L835.4 275.4 L839.0 275.8 L842.2 277.4 L844.6 279.9 L846.0 283.0 L846.3 286.2 L845.6 288.9 L844.2 290.8 L842.6 291.4 L841.2 290.8 L840.5 289.2 L840.8 286.9 L842.2 284.5 L844.7 282.5 L847.9 281.3 L851.4 281.2 L854.8 282.4 L857.6 284.6 L859.4 287.6 L860.1 290.7 L859.8 293.5 L858.6 295.4 L857.1 296.3 L855.6 295.9 L854.7 294.4 L854.8 292.1 L855.9 289.5 L858.2 287.2 L861.3 285.6 L864.8 285.2 L868.3 285.9 L871.4 287.8 L873.5 290.5 L874.6 293.6 L874.6 296.4 L873.7 298.5 L872.3 299.5 L870.8 299.3 L869.8 297.9 L869.6 295.6 L870.5 292.9 L872.5 290.4 L875.4 288.5 L878.9 287.6 L882.6 288.0 L885.8 289.6 L888.3 292.0 L889.7 295.0 L890.1 297.8 L889.4 300.0 L888.1 301.1 L886.7 301.0 L885.6 299.7 L885.2 297.5 L885.8 294.7 L887.5 292.0 L890.3 289.8 L893.7 288.6 L897.4 288.6 L900.9 289.9 L903.6 292.1 L905.4 294.8 L906.0 297.6 L905.6 299.8 L904.5 301.1 L903.1 301.2 L901.8 300.0 L901.3 297.8 L901.7 295.0 L903.2 292.1 L905.8 289.7 L909.1 288.1 L912.8 287.8 L916.4 288.7 L919.4 290.6 L921.4 293.2 L922.3 295.9 L922.2 298.2 L921.2 299.6 L919.8 299.7 L918.6 298.7 L917.8 296.5 L918.0 293.7 L919.3 290.6 L921.7 288.0 L925.0 286.2 L928.7 285.5 L932.3 286.1 L935.5 287.7 L937.8 290.1 L939.0 292.7 L939.1 295.0 L938.3 296.4 L936.9 296.7 L935.6 295.8 L934.7 293.7 L934.7 290.8 L935.8 287.7 L938.0 284.8 L941.1 282.7 L944.8 281.7 L948.6 282.0 L951.9 283.4 L954.4 285.6 L955.9 288.1 L956.2 290.3 L955.5 291.8 L954.3 292.2 L952.9 291.3 L951.9 289.3 L951.7 286.4 L952.5 283.2 L954.6 280.2 L957.5 277.8 L961.2 276.5 L964.9 276.7 L968.1 278.1 L970.3 279.9 L971.5 281.8 L971.9 283.2 L971.6 283.8 L971.2 283.6 L970.9 282.6 L971.1 281.0 L971.9 279.2 L973.2 277.6 L975.0 276.3 L976.9 275.5 L978.8 275.1 L980.4 275.0 L981.6 274.9 L982.6 274.6"/>
+    <g class="ab-anh" transform="translate(838.7 288.7) rotate(-3)">
+      <path d="M0 0v15" stroke="#fbf6ea" stroke-width="1.5"/><g filter={`url(#${vorsilbe}sk)`}><rect x="-72" y="14" width="144" height="24" fill="#fbf6ea"/></g><circle cy="18.5" r="1.8" fill="#55222e"/>
+      <Text tag="text" class="ab-anh-t" y="32.5" text-anchor="middle" schluessel="ablauf.telefonnetz" />
+    </g>
+    <Anrufer vorsilbe={vorsilbe} transform="translate(742 352) scale(.92) translate(-641 -500)" schnur="M659 321Q668 326 676 318" />
+    <g class="ab-s5">
+      <g filter={`url(#${vorsilbe}s)`}><path d="M808 60h152v72H943l9 20-31-20H808z" fill="#fbf6ea"/></g>
+      <Text tag="text" class="ab-b-text" x="884" y="91" text-anchor="middle" schluessel="ablauf.wirt1" />
+      <Text tag="text" class="ab-b-text" x="884" y="118" text-anchor="middle" schluessel="ablauf.wirt2" />
+    </g>
+    <g class="ab-zeilen" text-anchor="middle">
+      <Text tag="text" x="118" y="390" schluessel="ablauf.duSagstGanz" />
+      <Text tag="text" x="408" y="390" schluessel="ablauf.assistentGibt" />
+      <Text tag="text" x="742" y="390" schluessel="ablauf.hermesRuft" />
+      <Text tag="text" x="1068" y="390" schluessel="ablauf.taverneHebt" />
+    </g>
+    <Zettel vorsilbe={vorsilbe} class="ab-zettel ab-her" abgehakt />
+  </svg>
+  <img class="ab-fluegel" src={`${bilder}/reel-fluegel.png`} width="434" height="657" alt="" loading="lazy" />
+  <img class="ab-werkzeug ab-s2" src={`${bilder}/reel-fluegel.png`} width="434" height="657" alt="" loading="lazy" />
+  <slot />
+</div>

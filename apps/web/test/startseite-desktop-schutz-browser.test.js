@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, holderOf, inPage, inScope, scrollThrough, scrollToSection,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, scrollToSection, wingOnAnkle,
 } from "./startseite-im-browser.js";
 import { assertInOrder, assertReadOnce, bubbles, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
 
@@ -65,17 +65,6 @@ function hermesShown() {
   if (!hermes) return false;
   const section = document.querySelector(window.scopeUnderTest).getBoundingClientRect();
   return [hermes.left >= 0, hermes.right <= innerWidth, hermes.top >= section.top, hermes.bottom <= section.bottom].every(Boolean);
-}
-
-function wingOnAnkle() {
-  const FOOT_STARTS_AT = 0.8;
-  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  const wing = inScope('img[src*="reel-fluegel"]')[0].getBoundingClientRect();
-  const middle = wing.left + wing.width / HALF;
-  const between = (value, from, to) => value > from && value < to;
-  return between(middle, hermes.left, hermes.right)
-    && between(wing.bottom, hermes.top + hermes.height * FOOT_STARTS_AT, hermes.bottom + ROUNDING_PX)
-    && wing.height < hermes.height / HALF;
 }
 
 function visibleArm() {

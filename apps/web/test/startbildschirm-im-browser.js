@@ -7,7 +7,7 @@ export const PHONE_LABEL = Object.freeze({
 export const PHONE_UNDER_TEST = "[data-telefon-im-test]";
 
 export const FULLY_SHOWN = 0.9;
-const ASSISTANT_OF_LOGO = Object.freeze({ claude: "Claude", openai: "ChatGPT", gemini: "Gemini", muse: "Muse" });
+export const ASSISTANT_OF_LOGO = Object.freeze({ claude: "Claude", openai: "ChatGPT", gemini: "Gemini", muse: "Muse" });
 const PHONE_LABELS = Object.values(PHONE_LABEL);
 
 const CONSTANTS = `const FULLY_SHOWN = ${FULLY_SHOWN};

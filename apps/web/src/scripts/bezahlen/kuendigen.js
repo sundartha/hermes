@@ -1,22 +1,10 @@
 import { BILLING_PORTAL_CANCEL_PATH, cancelSubscription, resumeSubscription } from "../../lib/api.js";
 import { clearCancelIntent, intentStorage, pendingCancelIntent, rememberCancelIntent } from "../../lib/cancel-intent.js";
-import { t } from "../../lib/i18n.js";
+import { verbergeMeldung, melde } from "./meldung.js";
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
-import { standDesAbos, zeigeStand } from "./stand.js";
+import { standDesAbos, zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
 
 const element = (id) => document.getElementById(id);
-
-export function verbergeMeldung() {
-  element("aboMeldung").hidden = true;
-}
-
-function melde(schluessel, { gescheitert = false } = {}) {
-  element("aboMeldungText").textContent = t(schluessel);
-  element("aboMeldungKontakt").hidden = !gescheitert;
-  element("aboMeldung").classList.toggle("fehler", gescheitert);
-  element("aboMeldung").hidden = false;
-  element("aboMeldung").focus();
-}
 
 export function gemerkteAbsicht() {
   const { pending, viaLogin, target } = pendingCancelIntent({ hash: location.hash, storage: intentStorage(), now: Date.now() });
@@ -55,11 +43,7 @@ const ZURUECKNEHMEN = {
   knopfId: "zuruecknehmen",
   sende: resumeSubscription,
   erreicht: ({ cancelAt }) => !cancelAt,
-  zeige(gefunden) {
-    if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
-    if (gefunden.angemeldet) return zeigeKuendigung(gefunden);
-    location.assign(anmeldeAdresse(gewaehlterTarif()));
-  },
+  zeige: zeigeStandNachAuftrag,
   texte: { erledigt: "buchen.ruecknahmeGespeichert", gescheitert: "buchen.ruecknahmeGescheitert", ungewiss: "buchen.ruecknahmeUngewiss" },
 };
 
