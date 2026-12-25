@@ -26,7 +26,6 @@ async function aufbau() {
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   await db.query(`UPDATE call SET elevenlabs_conversation_id = $1 WHERE id = $2`, [KONVERSATION, call.id]);
   return { b: await neueInstanz(db), callId: call.id, db };

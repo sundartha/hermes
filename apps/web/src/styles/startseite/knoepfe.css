@@ -27,6 +27,18 @@
   touch-action: manipulation;
 }
 
+/* Die Trefferfläche reicht über den Rand hinaus und bleibt beim Drücken stehen: Wer am Rand drückt,
+   trifft auch dann noch, wenn die Fläche aufsetzt. */
+.k::after {
+  content: "";
+  position: absolute;
+  inset: calc(-0.3125 * var(--e, 1rem));
+}
+
+.k:active::after {
+  transform: translate(calc(-1 * var(--k-tief)), calc(-1 * var(--k-tief)));
+}
+
 .k.k-linie {
   --k-flaeche: transparent;
   --k-rand: var(--tinte);

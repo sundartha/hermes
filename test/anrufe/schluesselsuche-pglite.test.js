@@ -126,8 +126,6 @@ test("SCHLUESSEL-5: ein beendeter Anruf und ein unbekannter Schluessel liefern n
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
   await a.endCallRecord(call.id, "completed");
-  await a.save();
-  await a.drainFlushes();
   assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
   assert.equal(await b.attachActiveCall(SID, NACH_SID), null);
   assert.equal(await b.attachActiveCall("gibt-es-nicht", NACH_TOKEN), null);

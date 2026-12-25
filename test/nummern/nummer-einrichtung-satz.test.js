@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -11,7 +11,6 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
-import { registerTenant } from "../../src/store.js";
 
 const SECRET = "nummer-satz-web-secret-0123456789";
 const SUB = "sub-nummer-satz";
@@ -45,11 +44,7 @@ async function starteServer(app) {
 }
 
 function mandantAnlegen(store) {
-  const state = store.load();
-  registerTenant(state, TENANT, { firstName: "Kunde", lastName: "Satz" });
-  const tenant = state.tenants.find((row) => row.id === TENANT);
-  tenant.status = "active";
-  tenant.idpSubject = SUB;
+  return legeMandantAn(store, TENANT, { status: "active", idpSubject: SUB, firstName: "Kunde", ownerName: "Kunde Satz" });
 }
 
 async function aufbau(nummernzustand) {
@@ -59,7 +54,7 @@ async function aufbau(nummernzustand) {
   };
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-  mandantAnlegen(store);
+  await mandantAnlegen(store);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "satz@kunde.de" });
   await accounts.setStatus(TENANT, "active");
   if (nummernzustand) await db.query(NUMMER_ANLEGEN_SQL, [TENANT, nummernzustand]);
