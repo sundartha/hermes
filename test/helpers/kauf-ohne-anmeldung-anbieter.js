@@ -196,7 +196,7 @@ function stripeBestand() {
   const abos = [];
   const ereignisse = [];
 
-  function kaufAnlegen({ kunde, preis, email, name = "Max Muster", sprache = "de", metadata = { ...MERKMAL, ...ZUSTIMMUNG }, sitzung = "complete", aboStatus = "active", id = `cs_${kunde}` }) {
+  function kaufAnlegen({ kunde, preis, email, name = "Max Muster", individualName = null, sprache = "de", metadata = { ...MERKMAL, ...ZUSTIMMUNG }, sitzung = "complete", aboStatus = "active", id = `cs_${kunde}` }) {
     const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache });
     abos.push(abo);
     kunden.push({ id: kunde, object: "customer", email });
@@ -206,7 +206,7 @@ function stripeBestand() {
       mode: "subscription",
       ui_mode: "elements",
       customer: kunde,
-      customer_details: { email, name, phone: null, address: { country: "DE" } },
+      customer_details: { email, name, individual_name: individualName, phone: null, address: { country: "DE" } },
       customer_email: null,
       status: sitzung,
       payment_status: sitzung === "complete" ? "paid" : "unpaid",

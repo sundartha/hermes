@@ -15,6 +15,7 @@ const HTTP_NOT_FOUND = 404;
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
 export const NO_ANSWER = Symbol("keine Antwort");
@@ -261,7 +262,11 @@ function inputTools(send, sessionId) {
     return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
   }
 
-  return { readAloud };
+  async function type(text) {
+    await send("Input.insertText", { text }, sessionId);
+  }
+
+  return { readAloud, type };
 }
 
 export async function assertClean(tab, { erlaubt = [] } = {}) {
