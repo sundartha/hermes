@@ -293,8 +293,7 @@ class Geschichte {
     this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
     this.merkeRichtung();
     setzeKlassen(this.fest, anteil);
-    const rahmenOben = this.vorn.getBoundingClientRect().top;
-    const drueber = Math.max(0, -rahmenOben);
+    const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     else this.anfordern();
