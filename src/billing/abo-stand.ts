@@ -15,8 +15,8 @@ const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncol
 const STATUS = z.object({ status: z.string() });
 const ZAHLUNGSMITTEL = z.object({ type: z.string() }).passthrough();
 const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
-const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) });
-const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) });
+const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) }).passthrough();
+const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthrough();
 const PREIS = z.object({ unit_amount: z.number().int(), currency: z.string() });
 const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
@@ -25,6 +25,8 @@ const ABO_EINZELN = z.object({
   cancel_at_period_end: z.boolean(),
   pending_update: z.object({}).passthrough().nullable(),
   latest_invoice: z.string().nullable(),
+  automatic_tax: z.object({ enabled: z.boolean() }),
+  metadata: z.record(z.string(), z.string()),
   default_payment_method: ZAHLUNGSMITTEL.nullable(),
   customer: z.object({ invoice_settings: z.object({ default_payment_method: ZAHLUNGSMITTEL.nullable() }) }),
 });
