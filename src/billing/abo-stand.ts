@@ -118,11 +118,11 @@ export async function mitEinzelheiten(
   return { stand, abo };
 }
 
-export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo>> {
+export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo & { kunde: string }>> {
   if (!customerId) return fehler(KEIN_KUNDE);
   const gelesen = await laufendesAbo({ billing, config, customerId });
   if (!gelesen.ok) return gelesen;
-  return gelesen.wert ? ok(gelesen.wert) : fehler(KEIN_ABO);
+  return gelesen.wert ? ok({ ...gelesen.wert, kunde: customerId }) : fehler(KEIN_ABO);
 }
 
 export function vorgemerkterWechsel(

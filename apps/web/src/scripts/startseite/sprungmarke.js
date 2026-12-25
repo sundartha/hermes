@@ -3,20 +3,31 @@ import daten from "./sprungmarke.json";
 const EINGABEN = ["pointerdown", "touchstart", "wheel", "keydown"];
 
 export function halteSprungmarke() {
-  const ziel = document.getElementById(location.hash.slice(1));
+  const id = location.hash.slice(1);
   const [aufruf] = performance.getEntriesByType("navigation");
-  if (!ziel || aufruf?.type !== "navigate") return;
+  if (!document.getElementById(id) || aufruf?.type !== "navigate") return;
 
   const halten = new AbortController();
   const { signal } = halten;
   EINGABEN.forEach((art) => addEventListener(art, () => halten.abort(), { capture: true, passive: true, signal }));
 
-  let rest = daten.versuche;
+  let gesprungen;
   const springe = () => {
-    if (rest <= 0) return;
-    rest -= 1;
-    ziel.scrollIntoView({ behavior: "instant", block: "start" });
+    document.getElementById(id)?.scrollIntoView({ behavior: "instant", block: "start" });
+    gesprungen = { oben: scrollY, hoehe: document.body.offsetHeight };
   };
-  document.addEventListener("scroll", springe, { passive: true, signal });
+
+  let laedt = true;
+  const geladen = () => setTimeout(() => (laedt = false), daten.nachlaufMs);
+  addEventListener("load", geladen, { once: true, signal });
+  const gescrollt = () => {
+    if (laedt) springe();
+    else if (scrollY !== gesprungen.oben && document.body.offsetHeight === gesprungen.hoehe) halten.abort();
+  };
+  document.addEventListener("scroll", gescrollt, { passive: true, signal });
+
+  const hoehe = new ResizeObserver(springe);
+  hoehe.observe(document.body);
+  signal.addEventListener("abort", () => hoehe.disconnect());
   springe();
 }

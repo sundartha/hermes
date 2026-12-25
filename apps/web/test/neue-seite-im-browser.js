@@ -88,10 +88,10 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
-export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null, extraHeaders = {} } = {}) {
+export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null } = {}) {
   const server = createServer(async (request, response) => {
     const { pathname: path, searchParams: query } = new URL(request.url, "http://x");
-    const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store", ...extraHeaders };
+    const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
     const reply = await respond({ method: request.method, path, query });
     if (reply?.abort) {
       request.socket.destroy();
@@ -288,11 +288,21 @@ export async function assertClean(tab, { erlaubt = [] } = {}) {
   assert.ok(breite <= fenster, `waagrechter Überlauf: ${breite} px bei ${fenster} px Breite`);
 }
 
+export function assertClearOfCutout({ texts, viewportWidth }, { path, cutout }) {
+  const tolerancePx = 1;
+  const covered = texts
+    .filter(({ left, right }) => left < cutout - tolerancePx || right > viewportWidth - cutout + tolerancePx)
+    .map(({ text, left, right }) => `„${text}“ von ${Math.round(left)} bis ${Math.round(right)} px`);
+  assert.ok(texts.length > 0, `${path}: kein sichtbarer Text`);
+  assert.deepEqual(covered, [], `${path}: Text liegt unter der ${cutout} px breiten Kamera-Aussparung: ${covered.join(" | ")}`);
+}
+
 function observePage({ origin, send, sessionId, answer }) {
   const foreign = [];
   const requests = [];
   const scriptErrors = [];
-  const own = holdableRequests((requestId) => send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {}));
+  const react = (requestId, [method, params]) => send(method, { requestId, ...params }, sessionId).catch(() => {});
+  const own = holdableRequests((requestId) => react(requestId, ["Fetch.continueRequest", {}]));
   let loads = 0;
   function handle({ method, params }) {
     if (method === "Page.loadEventFired") loads += 1;
@@ -304,14 +314,13 @@ function observePage({ origin, send, sessionId, answer }) {
     const { requestId, request } = params;
     requests.push(request.url);
     const answered = answer(request);
-    const ownOrigin = new URL(request.url).origin === origin;
-    if (!answered && ownOrigin) {
+    const sameOrigin = new URL(request.url).origin === origin;
+    if (!answered && sameOrigin) {
       own.pass(requestId, request.url);
       return;
     }
     if (!answered) foreign.push(request.url);
-    const [command, reaction] = reactionTo(request, { answered, origin });
-    send(command, { requestId, ...reaction }, sessionId).catch(() => {});
+    react(requestId, reactionTo(request, { answered, origin }));
   }
   return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }

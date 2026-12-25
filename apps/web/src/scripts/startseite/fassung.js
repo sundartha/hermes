@@ -6,16 +6,31 @@ const module = {
 };
 const geladen = new Set();
 
+const istSichtbar = (behaelter) => getComputedStyle(behaelter).display !== "none";
+
+function verteileSprungziele() {
+  for (const abschnitt of document.querySelectorAll("[data-fassung] [data-anker]")) {
+    if (istSichtbar(abschnitt.closest("[data-fassung]"))) abschnitt.id = abschnitt.dataset.anker;
+    else abschnitt.removeAttribute("id");
+  }
+}
+
 function laden() {
   for (const [name, importieren] of Object.entries(module)) {
     const behaelter = document.querySelector(`[data-fassung="${name}"]`);
-    if (!behaelter || geladen.has(name) || getComputedStyle(behaelter).display === "none") continue;
+    if (!behaelter || geladen.has(name) || !istSichtbar(behaelter)) continue;
     geladen.add(name);
     importieren();
   }
 }
 
+function einrichten() {
+  verteileSprungziele();
+  laden();
+}
+
+verteileSprungziele();
 halteSprungmarke();
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", laden);
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", einrichten);
 else laden();
-window.addEventListener("resize", laden);
+window.addEventListener("resize", einrichten);

@@ -33,6 +33,7 @@ const GESPERRT = [
   [BOOT, TELNYX, TELEFONIE_WEG],
   ...[ROUTE, ARBEITER, BOOT].flatMap((von) => ELEVENLABS_INNEREIEN.map((nach) => [von, nach, ELEVENLABS_WEG])),
   [SERVER, PG, SPEICHER_WEG],
+  [SERVER, "src/store/durable-audit.js", SPEICHER_WEG],
   [SERVER, TELNYX, TELEFONIE_WEG],
   [SERVER, "src/elevenlabs/convai.ts", ELEVENLABS_WEG],
   [BOOT, "src/store/neu-probe.d.ts", SPEICHER_WEG],
@@ -57,7 +58,7 @@ const ERLAUBT = [
   ["src/telephony/registry.ts", TELNYX],
   ["src/elevenlabs/neu-probe.ts", "src/elevenlabs/convai.ts"],
   [BOOT, "src/store.js"],
-  [SERVER, "src/durable-audit.js"],
+  [SERVER, "src/store.js"],
   [SERVER, "src/telephony/voice-render.ts"],
   [SERVER, "src/elevenlabs/registry.ts"],
 ];

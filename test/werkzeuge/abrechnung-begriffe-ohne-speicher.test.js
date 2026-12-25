@@ -18,7 +18,7 @@ const UMZUG = [
 ];
 const FRUEHERE_PFADE = UMZUG.map(({ frueher }) => frueher);
 const NEUE_PFADE = UMZUG.map(({ jetzt }) => jetzt);
-const TIEFE_DATEIEN = ["src/store.js", "src/config.ts", "src/audit-store.js", "src/durable-audit.js"];
+const TIEFE_DATEIEN = ["src/store.js", "src/config.ts"];
 const TIEFE_ORDNER = ["src/store/", "src/db/", "src/konfiguration/", "src/begriffe/"];
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
 const GROSSE_AUSGABE = 268_435_456;

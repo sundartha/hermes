@@ -17,7 +17,7 @@ import {
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFTRAG, STRIPE_ZAHLUNGSAUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { ZAHLUNG } from "../helpers/stripe-wechsel-zahlung.js";
 
@@ -204,4 +204,39 @@ test("Wechsel zu Pro mit ungültiger Eingabe: nach der Antwort 400 läuft kein A
   });
   assert.deepEqual(stripe.aufrufe.filter(({ pfad }) => pfad.startsWith("/v1/subscriptions")), [], "Hermes liest das Abo nicht");
   assert.deepEqual(log.zeilen, []);
+});
+
+test("Pro läuft schon und ist gekündigt, bei Stripe steht das Merkmal des ersten Auftrags „mit Kündigung“, derselbe Auftrag kommt noch einmal: die Kündigung ist weg, Pro läuft weiter", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitStarter({
+    felder: {
+      preis: PRO,
+      cancel_at_period_end: true,
+      cancel_at: PERIODE.ende,
+      canceled_at: PERIODE.beginn,
+      metadata: { pro_auftrag: `${JETZT}:gekuendigt` },
+    },
+  });
+  await mitKunde({ stripe, kopie: { ...LAUFENDE_KOPIE, planSlug: "business", cancelAtPeriodEnd: true, endetAm: PERIODE.ende } }, async (h) => {
+    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    const { status, body } = await h.hole("/api/self-service/billing/subscription");
+    assert.equal(status, 200);
+    assert.deepEqual(
+      { planSlug: body.subscription.planSlug, cancelAt: body.subscription.cancelAt },
+      { planSlug: "business", cancelAt: null },
+      "Pro läuft ohne Kündigung weiter",
+    );
+  });
+  assert.equal(stripe.objekt(KUNDE.abo).cancel_at_period_end, false, "die Kündigung ist bei Stripe aufgehoben");
+});
+
+test("Wechsel zu Pro, Stripe lehnt das Merkmal des Auftrags mit HTTP 500 ab: 502, kein Tarifwechsel, das Log nennt den Vorgang", async (t) => {
+  haltUhrAn(t);
+  const log = betreiberLog(t);
+  const stripe = stripeMitStarter({ stoerung: { [STRIPE_AUFTRAG.ABO_MERKMAL]: KAPUTT } });
+  await mitKunde({ stripe }, async (h) => {
+    assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+  });
+  assert.deepEqual(auftraegeAnStripe(stripe).filter((name) => name === STRIPE_AUFTRAG.TARIF_WECHSELN), [], "Hermes stellt den Tarif nicht um");
+  pruefeEineZeile(log, ["setSubscriptionMetadata", "HTTP 500"], "der Betreiber sieht, welcher Vorgang bei Stripe scheiterte");
 });
