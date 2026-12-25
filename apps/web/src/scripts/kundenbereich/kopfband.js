@@ -1,10 +1,9 @@
-import { AUTH_STATE, NUMBER_STATUS, agentInfo, quotaFrom } from "../../lib/api.js";
+import { AUTH_STATE, NUMBER_STATUS, agentInfo, quotaFrom, shownNumber } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { copyText } from "../gestaltung/kopieren.js";
 import { reload, section, signOut } from "./sitzung.js";
 
 const FEEDBACK_MS = 1800;
-const US_NUMBER = /^\+1(\d{3})(\d{3})(\d{4})$/;
 const OWN_STATUS_TEXT = Object.freeze({
   [NUMBER_STATUS.BLOCKED]: "konto.nummerHaengt",
   [NUMBER_STATUS.NONE]: "konto.nummerFehlt",
@@ -86,7 +85,7 @@ function setText(element, key) {
 
 function drawNumber(view) {
   number = view.number;
-  digits.textContent = number.replace(US_NUMBER, "+1 $1 $2 $3");
+  digits.textContent = shownNumber(number);
   row.hidden = !number;
   restingHint = view.hint ? t(view.hint) : "";
   showResting();

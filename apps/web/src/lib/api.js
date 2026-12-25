@@ -111,6 +111,10 @@ export function agentInfo(data) {
   };
 }
 
+const US_NUMBER = /^\+1(\d{3})(\d{3})(\d{4})$/;
+
+export const shownNumber = (number) => number.replace(US_NUMBER, "+1 $1 $2 $3");
+
 export const NUMBER_STATUS = Object.freeze({
   ACTIVE: "active",
   PROVISIONING: "provisioning",
