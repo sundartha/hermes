@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makeDefaultState, registerTenant, setTenantSubscription, tenantSubscription } from "../../src/store/state-ops.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
@@ -14,14 +13,14 @@ const HTTP_CONFLICT = 409;
 const CHECKOUT_URL = "https://stripe.test/c/cs";
 const PORTAL_URL_PRAEFIX = "https://billing.stripe.test/p/";
 
-test("Store-Roundtrip: setTenantSubscription(state, tenantId, {subscriptionId:null}) -> tenantSubscription liefert null, planSlug bleibt", () => {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(state, "t_cl1_store", {});
-  setTenantSubscription(state, "t_cl1_store", { subscriptionId: "sub_x", planSlug: "starter" });
-  assert.equal(tenantSubscription(state, "t_cl1_store").subscriptionId, "sub_x");
-  setTenantSubscription(state, "t_cl1_store", { subscriptionId: null });
-  assert.equal(tenantSubscription(state, "t_cl1_store").subscriptionId, null, "der Setter TRAEGT null (Vorentscheidung Plan)");
-  assert.equal(tenantSubscription(state, "t_cl1_store").planSlug, "starter", "planSlug bleibt stehen (Owner-Entscheidung geparkt)");
+test("Store-Roundtrip: setTenantSubscription(tenantId, {subscriptionId:null}) -> tenantSubscription liefert null, planSlug bleibt", async () => {
+  const { store } = await makePgTestStore();
+  await legeMandantAn(store, "t_cl1_store");
+  await store.setTenantSubscription("t_cl1_store", { subscriptionId: "sub_x", planSlug: "starter" });
+  assert.equal((await store.tenantSubscription("t_cl1_store")).subscriptionId, "sub_x");
+  await store.setTenantSubscription("t_cl1_store", { subscriptionId: null });
+  assert.equal((await store.tenantSubscription("t_cl1_store")).subscriptionId, null, "der Setter TRAEGT null (Vorentscheidung Plan)");
+  assert.equal((await store.tenantSubscription("t_cl1_store")).planSlug, "starter", "planSlug bleibt stehen (Owner-Entscheidung geparkt)");
 });
 
 const SECRET = "cl1-cancel-lockout-secret-0123456789";
@@ -43,11 +42,9 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
   const sessions = makeSessions(runner);
 
   const sub = tenantId.replace(/^t_/, "");
-  const state = store.load();
-  const { registerTenant: reg } = await import("../../src/store/state-ops.js");
-  reg(state, tenantId, { firstName: "Kunde", lastName: "CL1", idpSubject: sub });
-
-  await accounts.upsertOnFirstLogin({ sub, email: `${tenantId}@kunde.de` });
+  const angemeldet = await accounts.upsertOnFirstLogin({ sub, email: `${tenantId}@kunde.de` });
+  assert.equal(angemeldet.tenantId, tenantId);
+  assert.equal(angemeldet.status, "suspended", "ein neuer Kunde ohne Abo ist nach der Anmeldung gesperrt");
   await store.setTenantStripe(tenantId, { customerId: CUSTOMER, paymentMethodId: "pm_cl1" });
   await store.setTenantSubscription(tenantId, { subscriptionId: priorSubscriptionId, planSlug: "starter", currentPeriodEnd: 1893456000 });
 
