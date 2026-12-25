@@ -15,6 +15,7 @@ const HTTP_NOT_FOUND = 404;
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });

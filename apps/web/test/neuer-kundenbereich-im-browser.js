@@ -36,6 +36,25 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
+export const ONE_MINUTE_MS = 60_000;
+export const TAB_AND_CLOCK = `(() => {
+  let ahead = 0;
+  let hidden = false;
+  for (const clock of [Date, performance]) {
+    const now = clock.now.bind(clock);
+    clock.now = () => now() + ahead;
+  }
+  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
+  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+  window.__spaeter = (ms) => { ahead += ms; };
+  window.__verbergen = (value) => {
+    hidden = value;
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  };
+})();`;
+export const LEAVE_TAB = "__verbergen(true)";
+export const RETURN_TO_TAB = "__verbergen(false)";
+
 const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -67,11 +86,12 @@ const ACCOUNT = Object.freeze({
   remainingMinutes: REMAINING_MINUTES,
   currentPeriodEnd: PERIOD_END_S,
   cancelAtPeriodEnd: false,
+  calls: [],
 });
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail } = customer;
+  const { language, zustand, numberStatus, accountEmail, calls } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
@@ -79,7 +99,7 @@ export function account(options) {
     agent: { number: numberStatus === "active" ? NUMBER : "", numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
-    calls: [],
+    calls,
   });
 }
 
@@ -94,8 +114,8 @@ function oneLine(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function shownTexts() {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+function shownTexts(root = document.body) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts = [];
   while (walker.nextNode()) {
     const text = oneLine(walker.currentNode.data);
@@ -134,6 +154,22 @@ function isAccountAreaShown() {
   return /\bkopieren\b|\bcopy\b|nummer deines assistenten|your assistant.s number/i.test(shownTexts().join(" "));
 }
 
+function shownButton(name, { exact = true, scope = document } = {}) {
+  const hits = (text) => (exact ? text === name : text.includes(name));
+  return [...scope.querySelectorAll("button")].find((button) => isShown(button) && [button.getAttribute("aria-label") ?? "", oneLine(button.textContent)].some(hits));
+}
+
+function callRow(name) {
+  return shownButton(name, { exact: false, scope: document.querySelector("main") });
+}
+
+function openSheet() {
+  const sheet = document.querySelector("dialog[open]");
+  if (!sheet || !isShown(sheet)) return null;
+  const buttons = [...sheet.querySelectorAll("button")].filter(isShown).map((button) => ({ text: oneLine(button.textContent), ...boxOf(button) }));
+  return { ...boxOf(sheet), texts: shownTexts(sheet), buttons };
+}
+
 function whatIsShown(number) {
   return {
     lang: document.documentElement.lang,
@@ -151,7 +187,7 @@ function whatIsShown(number) {
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, whatIsShown].map(String).join("\n");
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
 const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_SHOWN)}); })()`;
 
 export function textIsShown(text) {
@@ -172,10 +208,11 @@ export function clickLanguage(label) {
 
 const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "GAIUS JULIUS CAESAR"];
 
-export function assertTranslated(seen, other) {
+export function assertTranslated(seen, other, customerData = []) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
+  const expected = [...SAME_IN_BOTH_LANGUAGES, ...customerData];
   const before = new Set(everything(other));
-  const untranslated = everything(seen).filter((text) => /\p{L}/u.test(text) && before.has(text) && !SAME_IN_BOTH_LANGUAGES.includes(text));
+  const untranslated = everything(seen).filter((text) => /\p{L}/u.test(text) && before.has(text) && !expected.includes(text));
   assert.deepEqual(untranslated, [], `Diese Texte stehen auf „${other.lang}“ und „${seen.lang}“ gleich da, sind also nicht übersetzt`);
 }
 
@@ -252,4 +289,10 @@ export async function lookWhen(tab, what, condition) {
 export async function openWithNumber(tab) {
   await openPage(tab);
   return lookWhen(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, textIsShown(NUMBER_SHOWN));
+}
+
+export async function comeBackAfterAMinute(tab) {
+  await tab.evaluate(LEAVE_TAB);
+  await tab.evaluate(`__spaeter(${ONE_MINUTE_MS})`);
+  await tab.evaluate(RETURN_TO_TAB);
 }
