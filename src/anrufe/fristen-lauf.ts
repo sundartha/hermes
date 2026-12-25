@@ -172,7 +172,7 @@ export function makeFristenLauf({
 
   const nichtAbgehobenAusgehend = async ({ callId }: Treffer): Promise<boolean> => {
     const call = await leseAnruf(store, callId);
-    return call?.status === ANRUF_AKTIV && call.direction === "outbound" && !call.answeredAt;
+    return call?.direction === "outbound" && !call.answeredAt;
   };
 
   async function starteAbfrage(wache: AbfrageAbhaengigkeiten, { callId, versuche }: Treffer): Promise<"weg" | "offen"> {
