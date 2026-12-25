@@ -51,7 +51,6 @@ const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
 const MIN_TOUCH_PX = 44;
 const MIN_FIELD_FONT_PX = 16;
-const HALF = 2;
 const WOFF2_START = "wOF2";
 const FONT = "Space Grotesk";
 const MIN_CHANGED_SHARE = 0.05;
@@ -398,12 +397,7 @@ describe("/neu/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () =
       await visit({ size, reducedMotion: true }, async ({ tab }) => {
         await shownOrder(tab);
         await tab.evaluate(RECORD_TRANSITIONS);
-        const [left, top] = await tab.evaluate(`((button) => {
-          button.scrollIntoView({ block: "center", behavior: "instant" });
-          const box = button.getBoundingClientRect();
-          return [box.left + box.width / ${HALF}, box.top + box.height / ${HALF}];
-        })(${buyButton("de")})`);
-        await tab.clickAt(left, top);
+        await tab.clickOn("Kaufknopf", buyButton("de"));
         await tab.until("Der Fokus steht auf dem ersten fehlenden Feld", `document.activeElement === ${field("name")}`);
         await tab.settle();
         const moved = [...(await tab.motions()), ...(await tab.evaluate("window.__uebergaenge"))];
