@@ -1,12 +1,12 @@
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
+
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = resolve(WURZEL, "tools/pruefen.mjs");
 const TESTLAUF = resolve(WURZEL, "test/testbaenke-run.mjs");
 const AUSFUEHRBAR = 0o755;
-const PROZESS_FRIST_MS = 240_000;
 const FREMDE_UMGEBUNG = ["__STRYKER_ACTIVE_MUTANT__", "MUTATION_PLAN", "MUTANTEN_ZAEHLEN", "MUTATION_ABDECKUNG", "MUTANTEN_STELLEN", "TESTABDECKUNG_DATEI", "TESTDAUER_DATEI", "TEIL", "TEILE", "NODE_V8_COVERAGE", "NODE_TEST_CONTEXT", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PR_TEXT", "BASIS", "TESTFEHLER_DATEI", "TESTS_ZWEITER_LAUF", "TEST_TIEFE"];
 const SCHUTZAUFRUF = (kennung) => `stryMutAct_9fa48("${kennung}")`;
 
@@ -29,11 +29,11 @@ export function saubereUmgebung(zusatz = {}) {
   return { ...umgebung, ...zusatz };
 }
 
-export function testlaufMessen({ repo, basis, dateien, ablage, teil = 1 }) {
+export async function testlaufMessen({ repo, basis, dateien, ablage, teil = 1 }) {
   mkdirSync(ablage, { recursive: true });
   const ziel = join(ablage, `abdeckung-${teil}.json`);
   const umgebung = saubereUmgebung({ NODE_ENV: "test", BASIS: basis, TESTABDECKUNG_DATEI: ziel, TESTDAUER_DATEI: join(ablage, `dauer-${teil}.json`) });
-  const lauf = spawnSync(process.execPath, [TESTLAUF, "regression", ...dateien, "--", "--test-concurrency=4"], { cwd: repo, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
+  const lauf = await skriptLauf(`testbaenke-run.mjs regression ${dateien.join(" ")}`, [process.execPath, TESTLAUF, "regression", ...dateien, "--", "--test-concurrency=4"], { cwd: repo, env: umgebung });
   const protokoll = join(repo, ".pruefung/regression.log");
   const ausgabe = `${lauf.stdout}${lauf.stderr}${existsSync(protokoll) ? readFileSync(protokoll, "utf8") : ""}`;
   return { status: lauf.status, ausgabe, abdeckung: existsSync(ziel) ? JSON.parse(readFileSync(ziel, "utf8")) : undefined };
@@ -55,11 +55,10 @@ function schutzStelle(text, kennung) {
 
 function werkzeug({ repo, basis, arbeit }, argumente, zusatz) {
   const umgebung = saubereUmgebung({ PATH: `${join(arbeit, "bin")}${delimiter}${process.env.PATH}`, ATTRAPPE_VORGABE: join(arbeit, "vorgabe.json"), ATTRAPPE_PLAN: join(arbeit, "plan-kopie.json"), ...zusatz });
-  const lauf = spawnSync(process.execPath, [PRUEFEN, ...argumente, "--basis", basis], { cwd: repo, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
-  return { status: lauf.status, ausgabe: `${lauf.stdout}${lauf.stderr}` };
+  return skriptLauf(`pruefen.mjs ${argumente.join(" ")}`, [process.execPath, PRUEFEN, ...argumente, "--basis", basis], { cwd: repo, env: umgebung });
 }
 
-export function abdeckungImPlan({ repo, basis, arbeit, mutanten, ablage }) {
+export async function abdeckungImPlan({ repo, basis, arbeit, mutanten, ablage }) {
   mkdirSync(join(arbeit, "bin"), { recursive: true });
   writeFileSync(join(arbeit, "stryker.mjs"), STRYKER_ATTRAPPE);
   writeFileSync(join(arbeit, "bin/npx"), `#!/bin/sh\nexec node "${join(arbeit, "stryker.mjs")}" "$@"\n`);
@@ -67,9 +66,9 @@ export function abdeckungImPlan({ repo, basis, arbeit, mutanten, ablage }) {
   const vorgabe = mutanten.map(({ datei, kennung }) => ({ datei, id: kennung, mutatorName: "BooleanLiteral", replacement: "true", status: "Survived", location: schutzStelle(readFileSync(join(repo, datei), "utf8"), kennung) }));
   writeFileSync(join(arbeit, "vorgabe.json"), JSON.stringify(vorgabe));
   const stellen = join(arbeit, "stellen/mutanten.json");
-  const gezaehlt = werkzeug({ repo, basis, arbeit }, ["mutation", "--zaehlen"], { MUTANTEN_STELLEN: stellen });
+  const gezaehlt = await werkzeug({ repo, basis, arbeit }, ["mutation", "--zaehlen"], { MUTANTEN_STELLEN: stellen });
   if (gezaehlt.status !== 0) throw new Error(`mutation --zaehlen ist rot: ${gezaehlt.ausgabe.slice(-2000)}`);
-  const lauf = werkzeug({ repo, basis, arbeit }, ["mutation"], { MUTANTEN_STELLEN: stellen, MUTATION_ABDECKUNG: ablage, TEIL: "0", TEILE: "1", PR_TEXT: "" });
+  const lauf = await werkzeug({ repo, basis, arbeit }, ["mutation"], { MUTANTEN_STELLEN: stellen, MUTATION_ABDECKUNG: ablage, TEIL: "0", TEILE: "1", PR_TEXT: "" });
   const kopie = join(arbeit, "plan-kopie.json");
   if (!existsSync(kopie)) throw new Error(`mutation hat keinen Plan geschrieben: ${lauf.ausgabe.slice(-2000)}`);
   return { abdeckung: JSON.parse(readFileSync(kopie, "utf8")).abdeckung, ausgabe: lauf.ausgabe };

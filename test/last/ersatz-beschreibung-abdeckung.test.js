@@ -46,7 +46,7 @@ const PFADE_PFAD = "/ersatz/pfade";
 const DISCOVERY_PFAD = "/.well-known/openid-configuration";
 const DIENSTE = Object.freeze(["telnyx", "elevenlabs", "anthropic", "workos", "stripe", "exa"]);
 const HILFSDIENST = "ersatz";
-const EIGENE_WEGE = Object.freeze(["GET /status", "GET /ersatz/pfade"]);
+const EIGENE_WEGE = Object.freeze(["GET /status", "GET /ersatz/pfade", "POST /ersatz/kasse-bezahlen"]);
 const METHODEN = Object.freeze(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const UEBER_BIBLIOTHEK = new Set(["anthropic"]);
 const ANTHROPIC_TEST = new URL("./ersatz-anthropic.test.js", import.meta.url);
@@ -208,6 +208,22 @@ async function ausstellerToken(ersatz, discovery) {
   });
 }
 
+let angelegteNutzer = 0;
+
+function legeNutzerAn(ersatz) {
+  angelegteNutzer += 1;
+  return ersatz.hole("/user_management/users", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email: `nutzer-${angelegteNutzer}@last.invalid`,
+      first_name: "Max",
+      last_name: "Muster",
+      external_id: `cus_beschreibung_${angelegteNutzer}`,
+    }),
+  });
+}
+
 const AUFRUFE = Object.freeze({
   "POST /search": (ersatz) =>
     ersatz.hole("/search", {
@@ -234,6 +250,23 @@ const AUFRUFE = Object.freeze({
     const { user } = await (await workosAnmeldung(ersatz)).json();
     return ersatz.hole(`/user_management/users/${encodeURIComponent(user.id)}`);
   },
+  "POST /user_management/users": (ersatz) => legeNutzerAn(ersatz),
+  "GET /user_management/users": async (ersatz) => {
+    const { email } = await (await legeNutzerAn(ersatz)).json();
+    return ersatz.hole(`/user_management/users?${new URLSearchParams({ email })}`);
+  },
+  "GET /user_management/users/external_id/{external_id}": async (ersatz) => {
+    const { external_id: kennung } = await (await legeNutzerAn(ersatz)).json();
+    return ersatz.hole(`/user_management/users/external_id/${encodeURIComponent(kennung)}`);
+  },
+  "PUT /user_management/users/{id}": async (ersatz) => {
+    const { id, email } = await (await legeNutzerAn(ersatz)).json();
+    return ersatz.hole(`/user_management/users/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: `neu-${email}`, email_verified: false }),
+    });
+  },
   "GET /.well-known/openid-configuration": (ersatz) =>
     ersatz.hole("/.well-known/openid-configuration"),
   "GET /.well-known/oauth-authorization-server": (ersatz) =>
@@ -254,7 +287,12 @@ async function pruefeAntwortenDesDiensts(ersatz, dienst) {
   assert.ok(eintraege.length > 0, `GET ${PFADE_PFAD} nennt Wege des Diensts ${dienst}`);
   const discovery = await holeDiscovery(ersatz);
   const kandidaten = fassungenFuer(discovery)[dienst];
-  const befunde = [];
+  const befunde = Object.keys(AUFRUFE)
+    .filter((schluessel) => {
+      const [methode, vorlage] = schluessel.split(" ");
+      return findeOperation(kandidaten[0], methode, vorlage) && !eintraege.some((eintrag) => schluesselVon(eintrag) === schluessel);
+    })
+    .map((schluessel) => `${dienst} ${schluessel}: Weg fehlt in GET ${PFADE_PFAD} des Ersatz`);
   for (const eintrag of eintraege) {
     const aufruf = AUFRUFE[schluesselVon(eintrag)];
     if (!aufruf) {
@@ -409,7 +447,7 @@ test(
     assert.deepEqual(
       EIGENE_WEGE.filter((weg) => !schluessel.includes(weg)),
       [],
-      "auch GET /status und GET /ersatz/pfade stehen in der Liste, die Weiche hat keinen Weg ausserhalb",
+      "auch die eigenen Wege des Ersatzes stehen in der Liste, die Weiche hat keinen Weg ausserhalb",
     );
     for (const eintrag of liste) {
       const antwort = await ersatz.hole(konkret(eintrag.vorlage), {

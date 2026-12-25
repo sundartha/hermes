@@ -55,9 +55,11 @@ const AUSWAHL = Object.freeze({
   stripe: {
     operationen: [
       ["post", "/v1/customers"],
+      ["post", "/v1/customers/{customer}"],
       ["get", "/v1/checkout/sessions"],
       ["post", "/v1/checkout/sessions"],
       ["get", "/v1/checkout/sessions/{session}"],
+      ["post", "/v1/checkout/sessions/{session}"],
       ["post", "/v1/checkout/sessions/{session}/expire"],
       ["post", "/v1/billing_portal/sessions"],
       ["get", "/v1/subscriptions"],
@@ -74,7 +76,11 @@ const AUSWAHL = Object.freeze({
       ["get", "/user_management/authorize"],
       ["post", "/user_management/authenticate"],
       ["get", "/user_management/sessions/logout"],
+      ["get", "/user_management/users"],
+      ["post", "/user_management/users"],
       ["get", "/user_management/users/{id}"],
+      ["put", "/user_management/users/{id}"],
+      ["get", "/user_management/users/external_id/{external_id}"],
     ],
     webhooks: [],
     schemas: [],

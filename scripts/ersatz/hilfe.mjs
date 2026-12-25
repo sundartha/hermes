@@ -1,6 +1,7 @@
 import { STUFEN } from "../last/bestand-stufen.mjs";
 
 export const HTTP_OK = 200;
+export const HTTP_ANGELEGT = 201;
 export const HTTP_UNGUELTIG = 400;
 export const HTTP_FEHLER = 500;
 export const HTTP_NICHT_BERECHTIGT = 401;

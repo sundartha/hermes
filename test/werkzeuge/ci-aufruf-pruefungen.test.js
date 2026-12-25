@@ -77,12 +77,12 @@ function ausgaben(lauf) {
   return lauf.gelaufen.map(({ schritt, status, ausgabe }) => `${schritt.name} (${status}): ${ausgabe}`).join("\n");
 }
 
-function pruefungenAusfuehren(eingaben) {
+async function pruefungenAusfuehren(eingaben) {
   const namen = laufendeNamen("pruefungen", aufrufKontext("pull_request", eingaben));
   const hermesImAufruf = HERMES_PRUEFSCHRITTE.filter((name) => namen.includes(name));
   assert.deepEqual(hermesImAufruf, [], "Im Aufruf läuft in pruefungen kein hermes-Prüfschritt, nur die Schritte des Aufrufs");
   const platz = aufruferRepo();
-  const lauf = jobAusfuehren(WORKFLOW, "pruefungen", { kontext: aufrufKontext("pull_request", eingaben), platz });
+  const lauf = await jobAusfuehren(WORKFLOW, "pruefungen", { kontext: aufrufKontext("pull_request", eingaben), platz });
   return { platz, lauf, lief: (datei) => existsSync(join(platz.arbeit, datei)) };
 }
 
@@ -95,18 +95,18 @@ test("Im Aufruf laufen in pruefungen die hermes-Schritte Bestände, Architektur,
   }
 });
 
-test("Im Aufruf startet pruefungen inputs.lint_befehl und inputs.typ_befehl im Arbeitsordner des aufrufenden Repos und ist grün, wenn beide grün sind", () => {
-  const { lauf, lief } = pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: TYP_BEFEHL });
+test("Im Aufruf startet pruefungen inputs.lint_befehl und inputs.typ_befehl im Arbeitsordner des aufrufenden Repos und ist grün, wenn beide grün sind", async () => {
+  const { lauf, lief } = await pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: TYP_BEFEHL });
   assert.equal(lief(LINT_PROTOKOLL), true, `pruefungen startet inputs.lint_befehl im aufrufenden Repo: ${ausgaben(lauf)}`);
   assert.equal(lief(TYP_PROTOKOLL), true, `pruefungen startet inputs.typ_befehl im aufrufenden Repo: ${ausgaben(lauf)}`);
   assert.equal(lauf.rot, false, `pruefungen ist grün, wenn Lint und Typen grün sind: ${ausgaben(lauf)}`);
 });
 
-test("Im Aufruf startet pruefungen einen leeren lint_befehl oder typ_befehl nicht", () => {
-  const nurTyp = pruefungenAusfuehren({ lint_befehl: "", typ_befehl: TYP_BEFEHL });
+test("Im Aufruf startet pruefungen einen leeren lint_befehl oder typ_befehl nicht", async () => {
+  const nurTyp = await pruefungenAusfuehren({ lint_befehl: "", typ_befehl: TYP_BEFEHL });
   assert.equal(nurTyp.lief(TYP_PROTOKOLL), true, `Mit leerem lint_befehl läuft die Typprüfung des Aufrufers: ${ausgaben(nurTyp.lauf)}`);
   assert.equal(nurTyp.lauf.rot, false, `Ein leerer lint_befehl macht pruefungen nicht rot: ${ausgaben(nurTyp.lauf)}`);
-  const nurLint = pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: "" });
+  const nurLint = await pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: "" });
   assert.equal(nurLint.lief(LINT_PROTOKOLL), true, `Mit leerem typ_befehl läuft der Lint des Aufrufers: ${ausgaben(nurLint.lauf)}`);
   assert.equal(nurLint.lauf.rot, false, `Ein leerer typ_befehl macht pruefungen nicht rot: ${ausgaben(nurLint.lauf)}`);
   for (const eingaben of [{}, { lint_befehl: "", typ_befehl: "" }]) {
@@ -116,11 +116,11 @@ test("Im Aufruf startet pruefungen einen leeren lint_befehl oder typ_befehl nich
   }
 });
 
-test("Im Aufruf ist pruefungen rot, wenn der Lint oder die Typprüfung des aufrufenden Repos rot ist", () => {
-  const lintRot = pruefungenAusfuehren({ lint_befehl: ROTER_BEFEHL, typ_befehl: TYP_BEFEHL });
+test("Im Aufruf ist pruefungen rot, wenn der Lint oder die Typprüfung des aufrufenden Repos rot ist", async () => {
+  const lintRot = await pruefungenAusfuehren({ lint_befehl: ROTER_BEFEHL, typ_befehl: TYP_BEFEHL });
   assert.equal(lintRot.lauf.rot, true, `Ein roter Lint macht pruefungen rot: ${ausgaben(lintRot.lauf)}`);
   assert.equal(lintRot.lief(TYP_PROTOKOLL), true, `Nach rotem Lint läuft die Typprüfung trotzdem, wie in hermes: ${ausgaben(lintRot.lauf)}`);
-  const typRot = pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: ROTER_BEFEHL });
+  const typRot = await pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: ROTER_BEFEHL });
   assert.equal(typRot.lauf.rot, true, `Eine rote Typprüfung macht pruefungen rot: ${ausgaben(typRot.lauf)}`);
 });
 

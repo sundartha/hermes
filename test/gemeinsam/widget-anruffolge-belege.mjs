@@ -17,6 +17,7 @@ const RING_RECHTECK = `(() => {
 
 const wartePunkt = (status) => `new Promise((fertig) => {
   const pruefe = () => {
+    if (typeof protokoll === "undefined") return setTimeout(pruefe, 50);
     const treffer = protokoll.filter((eintrag) => eintrag.von === "host" && eintrag.inhalt && eintrag.inhalt.status === ${JSON.stringify(status)});
     const letzter = treffer[treffer.length - 1];
     if (letzter && jetzt() - letzter.t_ms > ${RUHE_MS}) fertig(true);
@@ -36,7 +37,8 @@ const warteGroesse = () => `new Promise((fertig) => {
 const ruhe = () => `new Promise((fertig) => setTimeout(() => fertig(true), ${RUHE_MS}))`;
 
 async function auswerten(werkzeug, ausdruck) {
-  const { result } = await werkzeug.send("Runtime.evaluate", { expression: ausdruck, returnByValue: true, awaitPromise: true }, werkzeug.sessionId);
+  const { result, exceptionDetails } = await werkzeug.send("Runtime.evaluate", { expression: ausdruck, returnByValue: true, awaitPromise: true }, werkzeug.sessionId);
+  if (exceptionDetails) throw new Error(exceptionDetails.exception.description);
   return result.value;
 }
 

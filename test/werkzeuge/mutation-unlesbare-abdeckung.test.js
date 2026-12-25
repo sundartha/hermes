@@ -60,16 +60,16 @@ function probeRepo(arbeit) {
   return { ordner, basis };
 }
 
-function zaehlen(rest, pruefe) {
+async function zaehlen(rest, pruefe) {
   const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-unlesbar-")));
   const vorher = process.env.REST;
   try {
     const { ordner, basis } = probeRepo(arbeit);
     const ablage = join(arbeit, "testlauf");
     process.env.REST = rest;
-    const lauf = testlaufMessen({ repo: ordner, basis, dateien: Object.keys(TESTDATEIEN), ablage });
-    const abdeckung = () => abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: "src/quelle.mjs", kennung: "1" }, { datei: "src/quelle.mjs", kennung: "2" }] }).abdeckung;
-    pruefe({ status: lauf.status, ausgabe: lauf.ausgabe, abdeckung });
+    const lauf = await testlaufMessen({ repo: ordner, basis, dateien: Object.keys(TESTDATEIEN), ablage });
+    const abdeckung = async () => (await abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: "src/quelle.mjs", kennung: "1" }, { datei: "src/quelle.mjs", kennung: "2" }] })).abdeckung;
+    await pruefe({ status: lauf.status, ausgabe: lauf.ausgabe, abdeckung });
   } finally {
     if (vorher === undefined) delete process.env.REST;
     else process.env.REST = vorher;
@@ -79,10 +79,10 @@ function zaehlen(rest, pruefe) {
 
 const unlesbarZeilen = (ausgabe, datei) => ausgabe.split("\n").filter((zeile) => zeile.includes(datei) && zeile.includes("Abdeckung unlesbar"));
 
-test("Eine abgeschnittene Abdeckungsdatei lässt die Testdatei ungefiltert und wird genannt; die übrigen werden gemessen", () => {
-  zaehlen('{"result":[{"scriptId":"7"', ({ status, ausgabe, abdeckung }) => {
+test("Eine abgeschnittene Abdeckungsdatei lässt die Testdatei ungefiltert und wird genannt; die übrigen werden gemessen", async () => {
+  await zaehlen('{"result":[{"scriptId":"7"', async ({ status, ausgabe, abdeckung }) => {
     assert.equal(status, 0, ausgabe);
-    assert.deepEqual(abdeckung(), { [ABGESCHNITTEN]: null, "test/keins.test.js": [], "test/misst.test.js": ["1"] });
+    assert.deepEqual(await abdeckung(), { [ABGESCHNITTEN]: null, "test/keins.test.js": [], "test/misst.test.js": ["1"] });
     assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
     assert.match(unlesbarZeilen(ausgabe, ABGESCHNITTEN)[0], new RegExp(`^${ABGESCHNITTEN}: Abdeckung unlesbar \\(.+\\), ungefiltert$`));
     assert.deepEqual(unlesbarZeilen(ausgabe, "test/keins.test.js"), []);
@@ -90,26 +90,26 @@ test("Eine abgeschnittene Abdeckungsdatei lässt die Testdatei ungefiltert und w
   });
 });
 
-test("Eine leere Abdeckungsdatei zählt wie eine abgeschnittene", () => {
-  zaehlen("", ({ status, ausgabe, abdeckung }) => {
+test("Eine leere Abdeckungsdatei zählt wie eine abgeschnittene", async () => {
+  await zaehlen("", async ({ status, ausgabe, abdeckung }) => {
     assert.equal(status, 0, ausgabe);
-    assert.equal(abdeckung()[ABGESCHNITTEN], null);
+    assert.equal((await abdeckung())[ABGESCHNITTEN], null);
     assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
   });
 });
 
-test("Lesbare Abdeckungsdateien werden gemessen, ohne Meldung", () => {
-  zaehlen('{"result":[]}', ({ status, ausgabe, abdeckung }) => {
+test("Lesbare Abdeckungsdateien werden gemessen, ohne Meldung", async () => {
+  await zaehlen('{"result":[]}', async ({ status, ausgabe, abdeckung }) => {
     assert.equal(status, 0, ausgabe);
-    assert.deepEqual(abdeckung(), { [ABGESCHNITTEN]: ["1"], "test/keins.test.js": [], "test/misst.test.js": ["1"] });
+    assert.deepEqual(await abdeckung(), { [ABGESCHNITTEN]: ["1"], "test/keins.test.js": [], "test/misst.test.js": ["1"] });
     assert.doesNotMatch(ausgabe, /Abdeckung unlesbar/);
   });
 });
 
-test("Ein anderer Lesefehler als abgeschnittenes JSON lässt die Testdatei ebenfalls ungefiltert und wird genannt", () => {
-  zaehlen("ordner", ({ status, ausgabe, abdeckung }) => {
+test("Ein anderer Lesefehler als abgeschnittenes JSON lässt die Testdatei ebenfalls ungefiltert und wird genannt", async () => {
+  await zaehlen("ordner", async ({ status, ausgabe, abdeckung }) => {
     assert.equal(status, 0, ausgabe);
-    assert.equal(abdeckung()[ABGESCHNITTEN], null);
+    assert.equal((await abdeckung())[ABGESCHNITTEN], null);
     assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
     assert.match(unlesbarZeilen(ausgabe, ABGESCHNITTEN)[0], /EISDIR/);
   });
