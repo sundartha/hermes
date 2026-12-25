@@ -18,7 +18,7 @@ import {
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
 import { KUNDE, MINUTEN } from "../helpers/abo-verwalten-server.js";
-import { STRIPE_AUFTRAG, phase } from "../helpers/stripe-mit-gedaechtnis.js";
+import { STRIPE_AUFRUF, STRIPE_AUFTRAG, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { ZAHLUNG } from "../helpers/stripe-wechsel-zahlung.js";
 
 const STAND = "/api/self-service/billing/subscription";
@@ -193,6 +193,52 @@ for (const { art, felder } of KUENDIGUNGEN) {
     assert.deepEqual(stripe.verrechnungen, [], "das Aufheben verrechnet keine Teilbeträge");
   });
 }
+
+test("Starter mit Kündigung, Wechsel zu Pro, der Abgleich nach dem Auftrag scheitert einmal: die spätere Stripe-Meldung bringt nur die Mail zum Tarifwechsel, keine Rücknahme-Mail", async (t) => {
+  haltUhrAn(t);
+  let naechsteListeScheitert = false;
+  const stoerung = {
+    [STRIPE_AUFTRAG.ABO_AENDERN]: async (_adresse, _optionen, antworten) => {
+      const antwort = await antworten();
+      naechsteListeScheitert = true;
+      return antwort;
+    },
+    [STRIPE_AUFRUF.ABO_LISTE]: async (adresse, optionen, antworten) => {
+      if (!naechsteListeScheitert) return antworten();
+      naechsteListeScheitert = false;
+      return meldetFehler(adresse, optionen);
+    },
+  };
+  const stripe = gekuendigterStarter({ stoerung });
+  await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
+    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.equal(naechsteListeScheitert, false, "Testaufbau: der Abgleich nach dem Auftrag hat Stripe gelesen und ist gescheitert");
+    await stripeMeldetAbo(h, stripe);
+    await proLaeuftWeiter(h);
+    pruefeNurTarifwechselMail(h);
+  });
+  assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+});
+
+test("Starter mit Kündigung, Wechsel zu Pro, die Stripe-Meldung zum Endstand kommt an, bevor der Auftrag fertig ist: nur die Mail zum Tarifwechsel, keine Rücknahme-Mail", async (t) => {
+  haltUhrAn(t);
+  let kunde = null;
+  const stoerung = {
+    [STRIPE_AUFTRAG.ABO_AENDERN]: async (_adresse, _optionen, antworten) => {
+      const antwort = await antworten();
+      await stripeMeldetAbo(kunde, stripe);
+      return antwort;
+    },
+  };
+  const stripe = gekuendigterStarter({ stoerung });
+  await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
+    kunde = h;
+    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    await proLaeuftWeiter(h);
+    pruefeNurTarifwechselMail(h);
+  });
+  assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+});
 
 test("Starter mit Kündigung im ersten Monat nach einem Wechsel von Pro, der alte Zeitplan hängt noch am Abo: Pro läuft ohne Kündigung weiter", async (t) => {
   haltUhrAn(t);
