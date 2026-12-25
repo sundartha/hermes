@@ -98,6 +98,13 @@ function pruefeEineRuecknahme({ mails }) {
   }
 }
 
+function pruefeTarifwechselUndRuecknahme({ mails }) {
+  const RUECKNAHME = "Your cancellation has been withdrawn";
+  assert.equal(mails.length, 2, `der Kunde bekommt zwei Mails, Tarifwechsel und Rücknahme der Kündigung, bekommen hat er: ${JSON.stringify(mails)}`);
+  pruefeNurTarifwechselMail({ mails: mails.filter(({ betreff }) => betreff !== RUECKNAHME) });
+  pruefeEineRuecknahme({ mails: mails.filter(({ betreff }) => betreff === RUECKNAHME) });
+}
+
 const pruefeMailsNachAufheben = (h, kuendigungAufgehoben) => (kuendigungAufgehoben ? pruefeEineRuecknahme(h) : assert.deepEqual(h.mails, []));
 const mailNachAufheben = (kuendigungAufgehoben) => (kuendigungAufgehoben ? "eine Mail bestätigt die Rücknahme der Kündigung" : "keine Mail");
 
@@ -324,7 +331,7 @@ for (const { fall, aufbau, prorationDate, antwort } of GESCHEITERTE_WECHSEL) {
   });
 }
 
-test("Starter mit Kündigung, Bank verlangt Freigabe: die Kündigung bleibt bis zur Zahlung, derselbe Auftrag danach hebt sie auf, auch nach mehr als 15 Minuten", async (t) => {
+test("Starter mit Kündigung, Bank verlangt Freigabe: die Kündigung bleibt bis zur Zahlung, derselbe Auftrag danach hebt sie auf, auch nach mehr als 15 Minuten, Mails zum Tarifwechsel und zur Rücknahme", async (t) => {
   haltUhrAn(t);
   const stripe = gekuendigterStarter({ zahlungen: [ZAHLUNG.FREIGABE] });
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
@@ -339,7 +346,7 @@ test("Starter mit Kündigung, Bank verlangt Freigabe: die Kündigung bleibt bis 
 
     assert.deepEqual(await beauftrage(h), ERLEDIGT);
     await proLaeuftWeiter(h);
-    pruefeNurTarifwechselMail(h);
+    pruefeTarifwechselUndRuecknahme(h);
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
 });
@@ -392,7 +399,7 @@ const AUFHEBEN_SCHEITERT = [
 ];
 
 for (const { fall, stoerung: ausfall, ausloesen } of AUFHEBEN_SCHEITERT) {
-  test(`Starter mit Kündigung, Pro ist bezahlt, aber das Aufheben der Kündigung scheitert (${fall}): 502, der Stand zeigt Pro mit Kündigung, ein neuer Klick hebt sie ohne Zahlung auf`, async (t) => {
+  test(`Starter mit Kündigung, Pro ist bezahlt, aber das Aufheben der Kündigung scheitert (${fall}): 502, der Stand zeigt Pro mit Kündigung, ein neuer Klick hebt sie ohne Zahlung auf, Mails zum Tarifwechsel und zur Rücknahme`, async (t) => {
     haltUhrAn(t);
     const stoerung = { [STRIPE_AUFTRAG.ABO_AENDERN]: ausfall };
     const stripe = gekuendigterStarter({ stoerung });
@@ -402,7 +409,7 @@ for (const { fall, stoerung: ausfall, ausloesen } of AUFHEBEN_SCHEITERT) {
       delete stoerung[STRIPE_AUFTRAG.ABO_AENDERN];
       assert.deepEqual(await beauftrage(h), ERLEDIGT);
       await proLaeuftWeiter(h);
-      pruefeNurTarifwechselMail(h);
+      pruefeTarifwechselUndRuecknahme(h);
     });
     assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
   });
