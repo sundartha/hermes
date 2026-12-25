@@ -568,3 +568,14 @@ for (const { fall, stoerung: ausfall, ausloesen } of AUFHEBEN_SCHEITERT) {
     assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
   });
 }
+
+test("Pro mit vorgemerktem Starter und ohne Kündigung, der erste Pro-Auftrag mit demselben Zeitpunkt hatte noch eine Kündigung vorgefunden, die Seite schickt ihn noch einmal: Erfolg, Starter bleibt vorgemerkt", async (t) => {
+  haltUhrAn(t);
+  const stripe = proMitVorgemerktemStarter({ metadata: { pro_auftrag: `${JETZT}:gekuendigt` } });
+  await mitKunde({ stripe, kopie: kopie("business") }, async (h) => {
+    assert.deepEqual(await beauftrage(h, JETZT), ERLEDIGT);
+    await pruefeAbo(h, { tarif: "business", wechsel: { planSlug: "starter", at: PERIODE.ende } });
+  });
+  assert.deepEqual(stripe.schreibzugriffe().filter(({ name }) => name === STRIPE_AUFTRAG.ZEITPLAN_LOESEN), []);
+  assert.deepEqual(abgebucht(stripe), []);
+});

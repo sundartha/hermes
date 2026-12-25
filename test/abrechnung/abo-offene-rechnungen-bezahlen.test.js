@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import {
   FOLGEPERIODE,
@@ -22,7 +24,7 @@ import {
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE, betreiberLog } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFRUF, STRIPE_AUFTRAG, STRIPE_ZAHLUNGSAUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { mitGescheiterterZahlung } from "../helpers/stripe-offene-rechnungen.js";
 import { ZAHLUNG } from "../helpers/stripe-wechsel-zahlung.js";
@@ -329,3 +331,48 @@ for (const [ausgang, ergebnis] of [
     });
   });
 }
+
+test("Messwert: das Bezahlen der offenen Rechnung zählt einmal unter „rechnung-bezahlen“", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitSchulden();
+  const punkte = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
+    await mitSchulden(stripe, async (h) => {
+      assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    });
+    await telemetrie.spuele();
+    return zaehlerPunkte(exporte);
+  });
+  assert.deepEqual(
+    punkte.filter(({ vorgang }) => vorgang === "rechnung-bezahlen"),
+    [{ anbieter: "stripe", vorgang: "rechnung-bezahlen", ergebnis: "ok", wert: 1 }],
+    `der Export enthält: ${JSON.stringify(punkte)}`,
+  );
+});
+
+test("Zahlung offen, Stripe scheitert beim Bezahlen der Rechnung mit HTTP 500: 502, das Log nennt dem Betreiber den Stripe-Aufruf", async (t) => {
+  haltUhrAn(t);
+  const log = betreiberLog(t);
+  const stripe = stripeMitSchulden({ stoerung: { [STRIPE_AUFTRAG.RECHNUNG_BEZAHLEN]: meldetFehler } });
+  await mitSchulden(stripe, async (h) => {
+    assert.deepEqual(await uebernehme(h), NICHT_VERFUEGBAR);
+  });
+  pruefeEineZeile(log, ["payInvoice", "HTTP 500"], "der Betreiber sieht, welcher Stripe-Aufruf scheiterte");
+});
+
+test("Jemand storniert bei Stripe die ältere von zwei offenen Rechnungen, während Hermes sie bezahlen will: Erfolg, die aktuelle ist mit der neuen Karte bezahlt, die ältere bleibt storniert", async (t) => {
+  haltUhrAn(t);
+  const stoerung = {
+    [STRIPE_AUFTRAG.RECHNUNG_BEZAHLEN]: (_adresse, _optionen, antworten) => {
+      delete stoerung[STRIPE_AUFTRAG.RECHNUNG_BEZAHLEN];
+      stripe.objekt(AELTERE).status = "void";
+      return antworten();
+    },
+  };
+  const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], stoerung });
+  await mitSchulden(stripe, async (h) => {
+    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    await istAktiv(h);
+  });
+  assert.deepEqual(stripe.eingezogen(), mitNeuerKarte(AKTUELLE));
+  assert.equal(stripe.objekt(AELTERE).status, "void");
+});
