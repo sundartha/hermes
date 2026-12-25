@@ -1,0 +1,18 @@
+---
+// Die fünf Fragen beider Fassungen, jeweils eine Antwort offen. <details name> regelt das ohne Skript; `name` ist je
+// Fassung ein anderer.
+import Text from "../geschichte/Text.astro";
+import "../../styles/startseite/fragen.css";
+
+const { name } = Astro.props;
+const fragen = [1, 2, 3, 4, 5];
+---
+
+<div class="fr-liste">
+  {fragen.map((nummer) => (
+    <details name={name}>
+      <Text tag="summary" schluessel={`fragen.f${nummer}`} />
+      <Text tag="p" schluessel={`fragen.a${nummer}`} />
+    </details>
+  ))}
+</div>
