@@ -13,7 +13,7 @@ const STATUS_NIE_GEKAUFT = "incomplete";
 const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncollectible"]);
 
 const STATUS = z.object({ status: z.string() });
-const ZAHLUNGSMITTEL = z.object({ type: z.string() }).passthrough();
+const ZAHLUNGSMITTEL = z.object({ id: z.string(), type: z.string() }).passthrough();
 const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
 const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) }).passthrough();
 const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthrough();
@@ -88,7 +88,7 @@ export interface AboStand {
     scheduledChange: null | { planSlug: string; at: number };
     nextCharge: null | (Betrag & { at: number });
   };
-  paymentMethod: null | { type: string; last4: string | null };
+  paymentMethod: null | { id: string; type: string; last4: string | null };
   invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null; dueCents: number | null })[];
 }
 
@@ -164,7 +164,7 @@ function zahlungsmittelVon({ default_payment_method, customer }: AboEinzeln): Ab
   const mittel = default_payment_method ?? customer.invoice_settings.default_payment_method;
   if (!mittel) return null;
   const angaben = MIT_LETZTEN_VIER.safeParse(mittel[mittel.type]);
-  return { type: mittel.type, last4: angaben.success ? angaben.data.last4 : null };
+  return { id: mittel.id, type: mittel.type, last4: angaben.success ? angaben.data.last4 : null };
 }
 
 export function unbezahlteWechselrechnung({ abo }: LaufendesAbo): string | null {

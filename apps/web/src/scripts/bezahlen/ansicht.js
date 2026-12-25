@@ -6,7 +6,7 @@ import { zeigeAnsicht } from "./seite.js";
 import { standDesAbos, zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
 import "./starter.js";
 import "./wechsel.js";
-import { nimmEinrichtungAusDerAdresse, uebernimmZahlungsmittel } from "./zahlungsmittel.js";
+import { merkeEinrichtung, nimmEinrichtungAusDerAdresse, nimmGemerkteEinrichtung, uebernimmZahlungsmittel } from "./zahlungsmittel.js";
 
 async function zeigeBestehendesAbo() {
   const gefunden = await standDesAbos();
@@ -16,12 +16,18 @@ async function zeigeBestehendesAbo() {
 const rueckkehr = new URLSearchParams(location.search);
 let neueEinrichtung = nimmEinrichtungAusDerAdresse();
 
+function verfaellt({ nachAnmeldung }, { angemeldet }) {
+  const anmeldungAbgebrochen = angemeldet === false;
+  return nachAnmeldung && (anmeldungAbgebrochen || gemerkteAbsicht().kuendigen);
+}
+
 function zeigeUndUebernimm(gefunden) {
-  zeigeStandNachAuftrag(gefunden);
-  if (!gefunden.stand) return;
   const einrichtung = neueEinrichtung;
-  neueEinrichtung = null;
-  return uebernimmZahlungsmittel(einrichtung);
+  const abgemeldet = gefunden.angemeldet === false;
+  if (gefunden.stand || abgemeldet) neueEinrichtung = null;
+  if (abgemeldet) merkeEinrichtung(einrichtung);
+  zeigeStandNachAuftrag(gefunden);
+  if (gefunden.stand) return uebernimmZahlungsmittel(einrichtung);
 }
 
 function willKuendigen({ ansicht, angemeldet }) {
@@ -36,7 +42,10 @@ async function oeffne() {
   if (rueckkehr.get("sub") === "account_exists") return zeigeAnsicht("kontoVorhanden");
   verbergeMeldung();
   zeigeAnsicht("laden");
+  const gemerkt = nimmGemerkteEinrichtung();
+  neueEinrichtung ??= gemerkt;
   const gefunden = await standDesAbos();
+  if (neueEinrichtung && verfaellt(neueEinrichtung, gefunden)) neueEinrichtung = null;
   if (neueEinrichtung) return zeigeUndUebernimm(gefunden);
   if (willKuendigen(gefunden)) return zeigeKuendigung(gefunden);
   if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
