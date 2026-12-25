@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import * as api from "../src/lib/api.js";
 import {
-  ANSWERS, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PHONE, SIGNED_OUT_PATH, SIGN_IN, SKIP,
-  SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, account, answerLogoutWith, answerStateWith, assertTranslated, clickLanguage, linkIsShown, loggedOut,
-  loggedOutVia, logoutCount, lookWhen, noConnection, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests,
-  stopAccountSite, textIsShown, withTab,
+  ANSWERS, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PHONE,
+  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account, answerLogoutWith,
+  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
+  noConnection, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const SETTING_UP = "Deine Nummer wird eingerichtet.";
@@ -28,7 +28,6 @@ const LONGER_THAN_ONE_POLL_MS = 5500;
 const AT_ONCE_MS = 2000;
 const SHORT_WAIT_MS = 400;
 const CHECK_EVERY_MS = 40;
-const ONE_MINUTE_MS = 60_000;
 const SHORTEST_SENTENCE = 20;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,23 +35,6 @@ const having = (options) => ({ language } = {}) => account({ language, ...option
 const provisioning = having({ numberStatus: "provisioning" });
 const failed = having({ numberStatus: "failed" });
 
-const TAB_AND_CLOCK = `(() => {
-  let ahead = 0;
-  let hidden = false;
-  for (const clock of [Date, performance]) {
-    const now = clock.now.bind(clock);
-    clock.now = () => now() + ahead;
-  }
-  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
-  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-  window.__spaeter = (ms) => { ahead += ms; };
-  window.__verbergen = (value) => {
-    hidden = value;
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-  };
-})();`;
-const LEAVE_TAB = "__verbergen(true)";
-const RETURN_TO_TAB = "__verbergen(false)";
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 
 const usableButton = (label) => `[...document.querySelectorAll("button")].find((one) => one.checkVisibility() && !one.disabled && one.innerText.trim() === ${JSON.stringify(label)})`;
@@ -92,12 +74,6 @@ async function untilNextStateRequest(tab, action) {
   while (stateRequests(tab) === before && Date.now() < end) await pause(CHECK_EVERY_MS);
   assert.ok(stateRequests(tab) > before, "Die Seite fragt den Server nicht noch einmal");
   await pause(SHORT_WAIT_MS);
-}
-
-async function comeBackAfterAMinute(tab) {
-  await tab.evaluate(LEAVE_TAB);
-  await tab.evaluate(`__spaeter(${ONE_MINUTE_MS})`);
-  await tab.evaluate(RETURN_TO_TAB);
 }
 
 function pollDelayTests() {
