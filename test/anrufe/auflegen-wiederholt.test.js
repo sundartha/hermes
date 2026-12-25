@@ -1,0 +1,308 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteAttrappe } from "./attrappen-server.js";
+
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
+const HTTP_OK = 200;
+const HTTP_NICHT_VERARBEITBAR = 422;
+const HTTP_SERVER_FEHLER = 500;
+const WAHLFRIST_MS = 8_000;
+const AUDIO_BYTES = 200_000;
+const WAHL_PFAD = "/v2/calls";
+const TAKT_MS = 40;
+const ERNEUT_MS = 300;
+const STILLE_MS = 3 * ERNEUT_MS + 3 * TAKT_MS;
+const ZWEITER_BEFEHL_SPAETESTENS_MS = 8 * ERNEUT_MS + 2_000;
+const SECHS_BEFEHLE_SPAETESTENS_MS = 40_000;
+const BEGINN = "2026-01-05T10:00:00.000Z";
+const ENDE = "2026-01-05T10:01:00.000Z";
+const SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
+const SCHON_BEENDET = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90018" });
+const UNBEKANNT = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90015" });
+const STUFE_FEHLER = "[stufe:fehler]";
+const STUFE_WARNUNG = "[stufe:warnung]";
+const LOGSTUFEN = [
+  "const fehler = console.error.bind(console);",
+  "const warnung = console.warn.bind(console);",
+  `console.error = (...teile) => fehler(${JSON.stringify(STUFE_FEHLER)}, ...teile);`,
+  `console.warn = (...teile) => warnung(${JSON.stringify(STUFE_WARNUNG)}, ...teile);`,
+].join("\n");
+const LEITUNG_MELDET_SICH = ["call.initiated", "call.ringing", "call.answered", "call.playback.ended"];
+
+const beendet = (name) =>
+  seedCall({
+    id: `call_9010_${name}`,
+    provider: "telnyx",
+    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+    status: "failed",
+    failureReason: "network",
+    startedAt: BEGINN,
+    endedAt: ENDE,
+    billedAt: ENDE,
+  });
+
+const NEUSTART = beendet("neustart");
+const AUFGELEGT_BESTAETIGT = beendet("aufgelegt_bestaetigt");
+const SCHON_WEG = beendet("schon_weg");
+const NIE_GEKANNT = beendet("nie_gekannt");
+const ANGENOMMEN = beendet("angenommen");
+const SPAET_GEMELDET = beendet("spaet_gemeldet");
+const FUENF_VERSUCHE = beendet("fuenf_versuche");
+
+const umgebung = {};
+const telnyx = { auflegen: [], antworten: new Map(), wiedergabeScheitert: false };
+
+const leseRumpf = async (anfrage) => {
+  const teile = [];
+  for await (const teil of anfrage) teile.push(teil);
+  return Buffer.concat(teile).toString();
+};
+
+const json = (antwort, status, rumpf) => {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end(JSON.stringify(rumpf));
+};
+
+const leitungAus = (pfad) => decodeURIComponent(pfad.split("/")[3]);
+
+function beantworteAuflegen(antwort, pfad) {
+  const leitung = leitungAus(pfad);
+  telnyx.auflegen.push(leitung);
+  const folge = telnyx.antworten.get(leitung) ?? [];
+  const naechste = folge.length > 1 ? folge.shift() : folge[0];
+  if (!naechste) return json(antwort, HTTP_OK, { data: { result: "ok" } });
+  return json(antwort, naechste.status, { errors: [{ code: naechste.code, title: "Fehler" }] });
+}
+
+async function beantworte(anfrage, antwort) {
+  const rumpf = await leseRumpf(anfrage);
+  if (anfrage.url.startsWith("/v1/text-to-speech/")) {
+    antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+    return antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
+  }
+  if (anfrage.url === WAHL_PFAD) return json(antwort, HTTP_OK, { data: { call_control_id: `cc_${JSON.parse(rumpf).command_id}` } });
+  if (anfrage.url.endsWith("/actions/hangup")) return beantworteAuflegen(antwort, anfrage.url);
+  if (anfrage.url.endsWith("/actions/playback_start") && telnyx.wiedergabeScheitert) return json(antwort, HTTP_SERVER_FEHLER, { errors: [{ code: "10007", title: "Fehler" }] });
+  return json(antwort, HTTP_OK, { data: { result: "ok" } });
+}
+
+before(async () => {
+  umgebung.attrappe = await starteAttrappe(beantworte);
+  umgebung.signer = makeTelnyxSigner();
+  const env = {
+    ...elInboundInitSpawnEnv("agent_9010"),
+    ELEVENLABS_OUTBOUND_ENABLED: "true",
+    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
+    ELEVENLABS_OUTBOUND_VORSPANN: "true",
+    TELNYX_CALL_CONTROL_APP_ID: "cc_app_9010",
+    ELEVENLABS_API_KEY: ELEVENLABS_AUFLEGEN_SCHLUESSEL,
+    ELEVENLABS_API_BASE: umgebung.attrappe.url,
+    ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_9010",
+    ELEVENLABS_RESULT_POLL_MS: "60000",
+    TELNYX_API_BASE: umgebung.attrappe.url,
+    TELNYX_API_KEY: TELNYX_AUFLEGEN_SCHLUESSEL,
+    TELNYX_CONNECTION_ID: "conn_9010",
+    TELNYX_ACCOUNT_SID: "acct_9010",
+    SKIP_TWILIO_SIGNATURE_CHECK: "false",
+    TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
+    PUBLIC_URL: "https://agent.test",
+    FRISTEN_TAKT_MS: String(TAKT_MS),
+    AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS),
+    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(LOGSTUFEN)}`,
+  };
+  const seed = seedState({
+    tenants: [{ id: seedCall().tenantId, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
+    calls: [NEUSTART, AUFGELEGT_BESTAETIGT, SCHON_WEG, NIE_GEKANNT, ANGENOMMEN, SPAET_GEMELDET, FUENF_VERSUCHE],
+  });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
+}, GRENZE);
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+});
+
+const auflegeBefehle = (leitung) => telnyx.auflegen.filter((eintrag) => eintrag === leitung).length;
+const logZeilen = () => umgebung.srv.stdout.split("\n");
+const zeilenMit = (stufe, ...teile) => logZeilen().filter((zeile) => zeile.includes(stufe) && teile.every((teil) => zeile.includes(teil)));
+
+function verstrichen(ms) {
+  const signal = AbortSignal.timeout(ms);
+  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
+}
+
+async function warteHoechstens(ms, bedingung) {
+  const signal = AbortSignal.timeout(ms);
+  await umgebung.srv.warteBis({ signal }, bedingung, [umgebung.attrappe.ereignisse]).catch((fehler) => {
+    if (!signal.aborted) throw fehler;
+  });
+}
+
+async function befehleSpaetestens(leitung, anzahl, ms) {
+  await warteHoechstens(ms, () => auflegeBefehle(leitung) >= anzahl);
+  return auflegeBefehle(leitung);
+}
+
+async function bleibtStill(leitung) {
+  const vorher = auflegeBefehle(leitung);
+  await verstrichen(STILLE_MS);
+  return auflegeBefehle(leitung) - vorher;
+}
+
+let ereignisZaehler = 0;
+const neueKennung = () => `evt-9010-${(ereignisZaehler += 1)}`;
+
+function sende(callId, typ, leitung) {
+  const payload = leitung ? { call_control_id: leitung } : {};
+  const roh = JSON.stringify({ data: { id: neueKennung(), event_type: typ, payload } });
+  const zeit = String(nowSeconds());
+  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
+    body: roh,
+  });
+}
+
+function verarbeitet(callId) {
+  const { stdout } = umgebung.srv;
+  return stdout.split(`[vorspann] verarbeitet {"callId":"${callId}"`).length - 1;
+}
+
+async function melde(t, { callId, typ, leitung }) {
+  const vorher = verarbeitet(callId);
+  assert.equal((await sende(callId, typ, leitung)).status, HTTP_OK);
+  await umgebung.srv.warteBis(t, () => verarbeitet(callId) > vorher, [umgebung.attrappe.ereignisse]);
+}
+
+async function spaetGemeldet(t, { call, leitung, antworten = [] }) {
+  telnyx.antworten.set(leitung, [...antworten]);
+  await melde(t, { callId: call.id, typ: "call.answered", leitung });
+  await umgebung.srv.warteBis(t, () => auflegeBefehle(leitung) >= 1, [umgebung.attrappe.ereignisse]);
+}
+
+async function anrufStarten(to) {
+  await umgebung.srv.sql("DELETE FROM leitungsplatz");
+  const antwort = await abrufMitFrist(
+    `${umgebung.srv.localUrl}/api/calls`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
+    },
+    { wartezeitMs: WAHLFRIST_MS },
+  );
+  assert.equal(antwort.status, HTTP_OK, "der Anruf startet");
+  return (await antwort.json()).callId;
+}
+
+test("9010 K1: scheitert im Vorspann das erste Auflegen beider Leitungen mit 500, legt Hermes jede ohne weiteres Ereignis ein zweites Mal auf; nach 200 und call.hangup folgt kein dritter Befehl", GRENZE, async (t) => {
+  const callId = await anrufStarten("+4915112389010");
+  const angerufener = `cc_vorspann-${callId}`;
+  const elevenLabs = `cc_vorspann-${callId}-el`;
+  telnyx.antworten.set(angerufener, [SCHEITERT, { status: HTTP_OK }]);
+  telnyx.antworten.set(elevenLabs, [SCHEITERT, { status: HTTP_OK }]);
+  telnyx.wiedergabeScheitert = true;
+  try {
+    assert.equal((await sende(callId, "call.answered", angerufener)).status, HTTP_OK);
+    await umgebung.srv.warteBis(t, () => auflegeBefehle(angerufener) >= 1 && auflegeBefehle(elevenLabs) >= 1, [umgebung.attrappe.ereignisse]);
+  } finally {
+    telnyx.wiedergabeScheitert = false;
+  }
+
+  assert.equal(await befehleSpaetestens(angerufener, 2, ZWEITER_BEFEHL_SPAETESTENS_MS), 2, "die Leitung zum Angerufenen wird nach dem gescheiterten ersten Befehl ein zweites Mal aufgelegt");
+  assert.equal(await befehleSpaetestens(elevenLabs, 2, ZWEITER_BEFEHL_SPAETESTENS_MS), 2, "die Leitung zu ElevenLabs wird nach dem gescheiterten ersten Befehl ein zweites Mal aufgelegt");
+
+  await melde(t, { callId, typ: "call.hangup", leitung: angerufener });
+  await melde(t, { callId, typ: "call.hangup", leitung: elevenLabs });
+  await verstrichen(STILLE_MS);
+  assert.equal(auflegeBefehle(angerufener), 2, "nach call.hangup geht fuer die Leitung zum Angerufenen kein Befehl mehr hinaus");
+  assert.equal(auflegeBefehle(elevenLabs), 2, "nach call.hangup geht fuer die Leitung zu ElevenLabs kein Befehl mehr hinaus");
+});
+
+test("9010 K2: startet Hermes nach einem gescheiterten ersten Auflegen neu, legt die neue Instanz die Leitung auf", GRENZE, async (t) => {
+  const leitung = "cc_9010_neustart";
+  await spaetGemeldet(t, { call: NEUSTART, leitung, antworten: [SCHEITERT] });
+  await umgebung.srv.warteBis(t, () => umgebung.srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${NEUSTART.id}:`));
+
+  umgebung.srv = await umgebung.srv.neustart();
+  const nachStart = auflegeBefehle(leitung);
+  telnyx.antworten.set(leitung, [SCHON_BEENDET]);
+
+  assert.ok(
+    (await befehleSpaetestens(leitung, nachStart + 1, ZWEITER_BEFEHL_SPAETESTENS_MS)) > nachStart,
+    "nach dem Neustart geht fuer die offene Leitung ein Auflegebefehl hinaus",
+  );
+});
+
+test("9010 K3: kommt nach dem angenommenen Auflegebefehl call.hangup fuer die Leitung, folgt kein weiterer Befehl", GRENZE, async (t) => {
+  const leitung = "cc_9010_aufgelegt_bestaetigt";
+  await spaetGemeldet(t, { call: AUFGELEGT_BESTAETIGT, leitung });
+  await melde(t, { callId: AUFGELEGT_BESTAETIGT.id, typ: "call.hangup", leitung });
+
+  assert.equal(await bleibtStill(leitung), 0, "nach call.hangup geht kein weiterer Auflegebefehl hinaus");
+  assert.equal(auflegeBefehle(leitung), 1);
+});
+
+test("9010 K3: antwortet Telnyx auf das Auflegen mit 90018 (schon beendet), folgt kein weiterer Befehl", GRENZE, async (t) => {
+  const leitung = "cc_9010_schon_weg";
+  await spaetGemeldet(t, { call: SCHON_WEG, leitung, antworten: [SCHON_BEENDET] });
+
+  assert.equal(await bleibtStill(leitung), 0, "nach 90018 geht kein weiterer Auflegebefehl hinaus");
+  assert.equal(auflegeBefehle(leitung), 1);
+});
+
+test("9010 K3: antwortet Telnyx auf das Auflegen mit 90015 (Leitung unbekannt), folgt kein weiterer Befehl, und im Protokoll steht eine Warnung mit der Leitung, kein Fehler", GRENZE, async (t) => {
+  const leitung = "cc_9010_nie_gekannt";
+  await spaetGemeldet(t, { call: NIE_GEKANNT, leitung, antworten: [UNBEKANNT] });
+
+  assert.equal(await bleibtStill(leitung), 0, "nach 90015 geht kein weiterer Auflegebefehl hinaus");
+  assert.equal(auflegeBefehle(leitung), 1);
+  assert.ok(zeilenMit(STUFE_WARNUNG, leitung).length >= 1, `eine Warnung nennt die Leitung ${leitung}`);
+  assert.deepEqual(zeilenMit(STUFE_FEHLER, leitung), [], "keine Fehlerzeile nennt die Leitung");
+  assert.deepEqual(zeilenMit(STUFE_FEHLER, NIE_GEKANNT.id), [], "keine Fehlerzeile nennt den Anruf");
+});
+
+test("9010 K4: nimmt Telnyx den Auflegebefehl mit 200 an und kommt kein call.hangup, folgt ein weiterer Befehl", GRENZE, async (t) => {
+  const leitung = "cc_9010_angenommen";
+  await spaetGemeldet(t, { call: ANGENOMMEN, leitung });
+
+  assert.equal(await befehleSpaetestens(leitung, 2, ZWEITER_BEFEHL_SPAETESTENS_MS), 2, "ohne call.hangup wird das Auflegen wiederholt");
+  await melde(t, { callId: ANGENOMMEN.id, typ: "call.hangup", leitung });
+});
+
+test("9010 K6: scheitert das Auflegen einer spaet gemeldeten Leitung zu einem beendeten Anruf mit 500, geht spaeter ein zweiter Befehl hinaus, und der erste Fehler steht im Protokoll", GRENZE, async (t) => {
+  const leitung = "cc_9010_spaet_gemeldet";
+  await spaetGemeldet(t, { call: SPAET_GEMELDET, leitung, antworten: [SCHEITERT, SCHON_BEENDET] });
+  await umgebung.srv.warteBis(t, () => umgebung.srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${SPAET_GEMELDET.id}:`));
+
+  assert.equal(await befehleSpaetestens(leitung, 2, ZWEITER_BEFEHL_SPAETESTENS_MS), 2, "die spaet gemeldete Leitung wird ein zweites Mal aufgelegt");
+  assert.equal(await bleibtStill(leitung), 0, "nach 90018 auf den zweiten Befehl folgt kein dritter");
+});
+
+test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse und call.hangup kommen, wird nie aufgelegt", GRENZE, async (t) => {
+  const callId = await anrufStarten("+4915112389011");
+  const fremd = "cc_9010_fremd";
+  for (const typ of LEITUNG_MELDET_SICH) await melde(t, { callId, typ, leitung: fremd });
+  await melde(t, { callId, typ: "call.hangup", leitung: fremd });
+
+  await verstrichen(STILLE_MS);
+  assert.equal(auflegeBefehle(fremd), 0, "fuer eine Leitung, die Hermes nie auflegen wollte, geht kein Auflegebefehl hinaus");
+});
+
+test("9010 K8: ist das Auflegen nach 5 Versuchen nicht bestaetigt, steht genau eine Fehlerzeile mit Leitung und Anruf im Protokoll, und die Versuche gehen weiter", GRENZE, async (t) => {
+  const leitung = "cc_9010_fuenf_versuche";
+  await spaetGemeldet(t, { call: FUENF_VERSUCHE, leitung });
+
+  assert.ok((await befehleSpaetestens(leitung, 6, SECHS_BEFEHLE_SPAETESTENS_MS)) >= 6, "nach dem fuenften unbestaetigten Versuch folgt ein sechster");
+  const fehlerzeilen = zeilenMit(STUFE_FEHLER, leitung, FUENF_VERSUCHE.id);
+  assert.equal(fehlerzeilen.length, 1, `genau eine Fehlerzeile nennt Leitung und Anruf:\n${fehlerzeilen.join("\n")}`);
+  await melde(t, { callId: FUENF_VERSUCHE.id, typ: "call.hangup", leitung });
+});
