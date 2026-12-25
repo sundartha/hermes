@@ -19,6 +19,7 @@ const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passt
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
   customer: z.string().nullish().catch(null),
+  metadata: z.record(z.string(), z.string()).catch({}),
 });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
@@ -337,8 +338,8 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async retrieveCheckoutSession(sessionId: string) {
     const json = await stripeJson("retrieveCheckoutSession", `${CHECKOUT_SESSIONS_PATH}/${encodeURIComponent(sessionId)}`);
-    const { status, customer } = SITZUNG.parse(json);
-    return { status, customerId: customer ?? null };
+    const { status, customer, metadata } = SITZUNG.parse(json);
+    return { status, customerId: customer ?? null, metadata };
   },
 
   async setCheckoutSessionMetadata(sessionId: string, metadata: Readonly<Record<string, string>>): Promise<void> {

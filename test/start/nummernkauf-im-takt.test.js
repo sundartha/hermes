@@ -75,18 +75,20 @@ function aussenweltAbfangen() {
 
 const nummerAnlegen = (db, nummer) => db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 
+const mandantAnlegen = (db, tenantId, felder) =>
+  db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, felder);
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
+
 async function mandantMitAktiverNummer(store, db) {
-  store.load().tenants.push({ id: MANDANT_AKTIV, status: "active", ownerName: "Kauf Takt Aktiv" });
-  store.save();
-  await store.drainFlushes();
+  await mandantAnlegen(db, MANDANT_AKTIV, { ownerName: "Kauf Takt Aktiv" });
   await store.setKycLevel(MANDANT_AKTIV, "card");
   await nummerAnlegen(db, { id: "num_kauf_takt_aktiv", tenantId: MANDANT_AKTIV, e164: "+12025550193", provider: "telnyx", status: "active", providerNumberId: "pn_aktiv", country: "US" });
 }
 
 async function mandantMitOffenemAuftrag(store, db) {
-  store.load().tenants.push({ id: MANDANT, status: "active", ownerName: "Kauf Takt" });
-  store.save();
-  await store.drainFlushes();
+  await mandantAnlegen(db, MANDANT, { ownerName: "Kauf Takt" });
   await store.setKycLevel(MANDANT, "card");
   await store.setTenantStripe(MANDANT, KARTE);
   await nummerAnlegen(db, { id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "provisioning", country: "US", providerNumberId: null });
@@ -120,7 +122,7 @@ const db = await datenbankAnlegen(() => store);
 const bestellungen = aussenweltAbfangen();
 const protokoll = protokollMitschreiben();
 store = await import("../../src/store.js");
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantMitAktiverNummer(store, db);
 await mandantMitOffenemAuftrag(store, db);

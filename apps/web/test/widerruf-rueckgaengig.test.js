@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  WITHDRAW_PAGES,
   assertResultFocused,
   chooseLanguage,
   chooseLanguageInOtherTab,
@@ -24,7 +25,6 @@ import {
   until,
 } from "./widerruf-seite.js";
 
-const PAGE = "/widerruf/rueckgaengig";
 const ENDPOINT = "/api/widerruf/rueckgaengig";
 const CONTACT = "mailto:kontakt@sundartha.com";
 const STATISTICS_HOST = "https://statistik.example";
@@ -107,13 +107,20 @@ function assertContactShown(page) {
 
 const sent = () => sentTo(site, ENDPOINT);
 
-async function withPage(run, options) {
-  const page = await openPage(site, PAGE, { hash: HASH, ...options });
+async function openUndoPage(path, { run, options }) {
+  const page = await openPage(site, path, { hash: HASH, ...options });
   try {
     page.text = () => textOf(page.window, page.main);
     await run(page);
   } finally {
     await page.window.happyDOM.close();
+  }
+}
+
+function onEachPage(behaviour, run) {
+  for (const addresses of WITHDRAW_PAGES) {
+    const withPage = (check, options) => openUndoPage(addresses.undo, { run: check, options });
+    test(`${addresses.undo}: ${behaviour}`, () => run(withPage, addresses));
   }
 }
 
@@ -168,7 +175,7 @@ function assertOutcome(page, outcome, lang) {
   assertResultFocused(page);
 }
 
-test("Das Öffnen des Links aus der E-Mail macht nichts rückgängig, die Seite wartet auf den Knopf", async () => {
+onEachPage("Das Öffnen des Links aus der E-Mail macht nichts rückgängig, die Seite wartet auf den Knopf", async (withPage) => {
   for (const lang of ["de", "en"]) {
     await withPage(async (page) => {
       await page.window.happyDOM.waitUntilComplete();
@@ -183,7 +190,7 @@ test("Das Öffnen des Links aus der E-Mail macht nichts rückgängig, die Seite 
   }
 });
 
-test("„Widerruf rückgängig machen“ schickt den Schlüssel aus dem Link in genau einer gewöhnlichen Formularanfrage", async () => {
+onEachPage("„Widerruf rückgängig machen“ schickt den Schlüssel aus dem Link in genau einer gewöhnlichen Formularanfrage", async (withPage) => {
   await withPage(async (page) => {
     await press(page);
     await untilAnswered(page);
@@ -197,7 +204,7 @@ test("„Widerruf rückgängig machen“ schickt den Schlüssel aus dem Link in 
   });
 });
 
-test("Während gesendet wird, sagt die Seite das vorlesbar, und ein zweiter Klick sendet nicht noch einmal", async () => {
+onEachPage("Während gesendet wird, sagt die Seite das vorlesbar, und ein zweiter Klick sendet nicht noch einmal", async (withPage) => {
   for (const lang of ["de", "en"]) {
     site.gateway.requests.length = 0;
     site.gateway.answer = UNDONE;
@@ -236,7 +243,7 @@ for (const [situation, outcome, answerIn] of [
   ["Antwortet ein Proxy mit 502", "unavailable", html(HTTP_BAD_GATEWAY, "<p>Bad Gateway</p>")],
   ["Bricht die Verbindung ab", "unavailable", hangUp],
 ]) {
-  test(`${situation}, steht genau diese eine Aussage in der Sprache der Seite da`, async () => {
+  onEachPage(`${situation}, steht genau diese eine Aussage in der Sprache der Seite da`, async (withPage) => {
     for (const lang of ["de", "en"]) {
       await withPage(async (page) => {
         site.gateway.answer = answerIn[lang] ?? answerIn;
@@ -252,7 +259,7 @@ for (const [situation, hash] of [
   ["Fehlt der Schlüssel in der Adresse", ""],
   ["Ist der Schlüssel in der Adresse leer", "#schluessel="],
 ]) {
-  test(`${situation}, sagt die Seite spätestens nach dem Knopfdruck, dass der Link ungültig ist`, async () => {
+  onEachPage(`${situation}, sagt die Seite spätestens nach dem Knopfdruck, dass der Link ungültig ist`, async (withPage) => {
     await withPage(async (page) => {
       site.gateway.answer = json(HTTP_BAD_REQUEST, { error: "invalid_input" });
       undoButton(page)?.click();
@@ -264,7 +271,7 @@ for (const [situation, hash] of [
   });
 }
 
-test("Antwortet der Server nicht, wartet die Seite 30 Sekunden und sagt dann, dass es gerade nicht möglich ist", async () => {
+onEachPage("Antwortet der Server nicht, wartet die Seite 30 Sekunden und sagt dann, dass es gerade nicht möglich ist", async (withPage) => {
   await withPage(async (page) => {
     site.gateway.answer = neverAnswer;
     await press(page);
@@ -278,7 +285,7 @@ test("Antwortet der Server nicht, wartet die Seite 30 Sekunden und sagt dann, da
   });
 });
 
-test("War es gerade nicht möglich, gelingt ein neuer Versuch mit demselben Link, und die alte Meldung ist weg", async () => {
+onEachPage("War es gerade nicht möglich, gelingt ein neuer Versuch mit demselben Link, und die alte Meldung ist weg", async (withPage) => {
   await withPage(async (page) => {
     site.gateway.answer = json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" });
     await press(page);
@@ -308,7 +315,7 @@ for (const [situation, answer] of [
   ["War der erste Link ungültig", json(HTTP_NOT_FOUND, { error: "not_found" })],
   ["War es beim ersten Link gerade nicht möglich", json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" })],
 ]) {
-  test(`${situation} und öffnet der Kunde im selben Tab den Link aus einer anderen E-Mail, gilt die Seite diesem Link`, async () => {
+  onEachPage(`${situation} und öffnet der Kunde im selben Tab den Link aus einer anderen E-Mail, gilt die Seite diesem Link`, async (withPage) => {
     await withPage(async (page) => {
       const freshText = page.text();
       site.gateway.answer = answer;
@@ -333,7 +340,7 @@ function holdAnswers() {
   return waiting;
 }
 
-test("Öffnet der Kunde den zweiten Link, während der erste noch gesendet wird, erscheint die Antwort zum ersten nicht mehr", async () => {
+onEachPage("Öffnet der Kunde den zweiten Link, während der erste noch gesendet wird, erscheint die Antwort zum ersten nicht mehr", async (withPage) => {
   await withPage(async (page) => {
     const freshText = page.text();
     const waiting = holdAnswers();
@@ -347,7 +354,7 @@ test("Öffnet der Kunde den zweiten Link, während der erste noch gesendet wird,
   });
 });
 
-test("Kommt die Antwort zum ersten Link erst, während der zweite gesendet wird, zählt nur die Antwort zum zweiten", async () => {
+onEachPage("Kommt die Antwort zum ersten Link erst, während der zweite gesendet wird, zählt nur die Antwort zum zweiten", async (withPage) => {
   await withPage(async (page) => {
     const waiting = holdAnswers();
     await press(page);
@@ -364,7 +371,7 @@ test("Kommt die Antwort zum ersten Link erst, während der zweite gesendet wird,
   });
 });
 
-test("Wer vor dem Knopfdruck „Zum Inhalt springen“ benutzt, macht den Widerruf danach mit seinem Link rückgängig", async () => {
+onEachPage("Wer vor dem Knopfdruck „Zum Inhalt springen“ benutzt, macht den Widerruf danach mit seinem Link rückgängig", async (withPage) => {
   await withPage(async (page) => {
     const freshText = page.text();
     await skipToContent(site, page);
@@ -383,7 +390,7 @@ for (const [situation, outcome, answer] of [
   ["Link ungültig", "invalid", json(HTTP_NOT_FOUND, { error: "not_found" })],
   ["gerade nicht möglich", "unavailable", json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" })],
 ]) {
-  test(`Das Ergebnis „${situation}“ bleibt stehen, wenn der Kunde danach „Zum Inhalt springen“ benutzt`, async () => {
+  onEachPage(`Das Ergebnis „${situation}“ bleibt stehen, wenn der Kunde danach „Zum Inhalt springen“ benutzt`, async (withPage) => {
     await withPage(async (page) => {
       site.gateway.answer = answer;
       await press(page);
@@ -395,7 +402,7 @@ for (const [situation, outcome, answer] of [
   });
 }
 
-test("Benutzt der Kunde „Zum Inhalt springen“, während gesendet wird, erscheint die Antwort trotzdem, und es bleibt bei einer Anfrage", async () => {
+onEachPage("Benutzt der Kunde „Zum Inhalt springen“, während gesendet wird, erscheint die Antwort trotzdem, und es bleibt bei einer Anfrage", async (withPage) => {
   await withPage(async (page) => {
     const waiting = holdAnswers();
     await press(page);
@@ -409,7 +416,7 @@ test("Benutzt der Kunde „Zum Inhalt springen“, während gesendet wird, ersch
   });
 });
 
-test("Auch wer nach „Zum Inhalt springen“ die Seite neu lädt, macht den Widerruf mit seinem Link rückgängig", async () => {
+onEachPage("Auch wer nach „Zum Inhalt springen“ die Seite neu lädt, macht den Widerruf mit seinem Link rückgängig", async (withPage) => {
   await withPage(async (page) => {
     await skipToContent(site, page);
     await reloadPage(site, page);
@@ -420,7 +427,7 @@ test("Auch wer nach „Zum Inhalt springen“ die Seite neu lädt, macht den Wid
   });
 });
 
-test("Öffnet der Kunde nach „Zum Inhalt springen“ im selben Tab den Link aus einer anderen E-Mail, gilt die Seite diesem Link", async () => {
+onEachPage("Öffnet der Kunde nach „Zum Inhalt springen“ im selben Tab den Link aus einer anderen E-Mail, gilt die Seite diesem Link", async (withPage) => {
   await withPage(async (page) => {
     const freshText = page.text();
     await press(page);
@@ -436,7 +443,7 @@ test("Öffnet der Kunde nach „Zum Inhalt springen“ im selben Tab den Link au
   });
 });
 
-test("EN und DE im Fuß schalten Knopf, Hinweis und Ergebnis um", async () => {
+onEachPage("EN und DE im Fuß schalten Knopf, Hinweis und Ergebnis um", async (withPage) => {
   await withPage(async (page) => {
     let respond;
     site.gateway.answer = (res) => {
@@ -456,7 +463,7 @@ test("EN und DE im Fuß schalten Knopf, Hinweis und Ergebnis um", async () => {
   });
 });
 
-test("Wählt jemand in einem anderen Tab Englisch, bleibt die offene deutsche Seite auch beim Ergebnis deutsch", async () => {
+onEachPage("Wählt jemand in einem anderen Tab Englisch, bleibt die offene deutsche Seite auch beim Ergebnis deutsch", async (withPage) => {
   await withPage(async (page) => {
     chooseLanguageInOtherTab(page, "en");
     site.gateway.answer = neverAnswer;
@@ -468,19 +475,23 @@ test("Wählt jemand in einem anderen Tab Englisch, bleibt die offene deutsche Se
   });
 });
 
-test("Ohne JavaScript nennt die Seite kontakt@sundartha.com, weil der Knopf dann nichts tun kann", async () => {
+onEachPage("Ohne JavaScript nennt die Seite kontakt@sundartha.com, weil der Knopf dann nichts tun kann", async (withPage, { langWithoutScripts }) => {
   await withPage((page) => {
     assert.ok(shownContacts(page).length > 0, "ohne JavaScript steht die Kontaktadresse nicht da");
+    const texts = page.main.textContent;
+    assert.match(texts, /JavaScript/, "die Seite sagt nicht, dass sie JavaScript braucht");
+    assert.equal(page.document.documentElement.lang, langWithoutScripts);
+    assert.doesNotMatch(texts, OTHER_LANGUAGE[langWithoutScripts], "ohne JavaScript steht Text in der anderen Sprache da");
   }, { scripts: false });
 });
 
-test("Suchmaschinen sollen die Seite nicht aufnehmen: noindex, kein Eintrag in der Sitemap, in robots.txt nicht gesperrt", async () => {
+onEachPage("Suchmaschinen sollen die Seite nicht aufnehmen: noindex, kein Eintrag in der Sitemap, in robots.txt nicht gesperrt", async (withPage, { undo }) => {
   await withPage(({ document }) => {
     assert.match(document.querySelector('meta[name="robots"]')?.content ?? "", /\bnoindex\b/);
   }, { scripts: false });
   assert.doesNotMatch(readFileSync(join(site.distDir, "sitemap.xml"), "utf8"), /rueckgaengig/);
   const blocked = [...readFileSync(join(site.distDir, "robots.txt"), "utf8").matchAll(/^Disallow:[ \t]*(\S+)/gim)];
-  const hidesNoindex = blocked.map(([, path]) => path).filter((path) => PAGE.startsWith(path));
+  const hidesNoindex = blocked.map(([, path]) => path).filter((path) => undo.startsWith(path));
   assert.deepEqual(hidesNoindex, [], "gesperrte Seiten lesen Suchmaschinen nicht und sehen das noindex nie");
 });
 
@@ -491,7 +502,7 @@ async function acceptAllCookies(page) {
   await page.window.happyDOM.waitUntilComplete();
 }
 
-test("Auch wer allen Cookies zustimmt, lädt auf der Rückgängig-Seite keine Statistik, auf /widerruf schon", async () => {
+onEachPage("Auch wer allen Cookies zustimmt, lädt auf der Rückgängig-Seite keine Statistik, auf dem Formular schon", async (withPage, { form: formPath }) => {
   const askedStatistics = ({ outgoing }) => outgoing.some(({ url }) => url.startsWith(STATISTICS_HOST));
   await withPage(async (page) => {
     await acceptAllCookies(page);
@@ -499,16 +510,16 @@ test("Auch wer allen Cookies zustimmt, lädt auf der Rückgängig-Seite keine St
     const markup = page.document.documentElement.outerHTML;
     assert.ok(!markup.includes(STATISTICS_HOST), "das Statistik-Skript steht auf der Seite");
   });
-  const form = await openPage(site, "/widerruf");
+  const form = await openPage(site, formPath);
   try {
     await acceptAllCookies(form);
-    assert.equal(askedStatistics(form), true, "auf /widerruf fehlt die Statistik nach der Zustimmung");
+    assert.equal(askedStatistics(form), true, `auf ${formPath} fehlt die Statistik nach der Zustimmung`);
   } finally {
     await form.window.happyDOM.close();
   }
 });
 
-test("Den Schlüssel bekommt nur die Anfrage zum Rückgängigmachen, auch nicht das Protokoll der Cookie-Entscheidung", async () => {
+onEachPage("Den Schlüssel bekommt nur die Anfrage zum Rückgängigmachen, auch nicht das Protokoll der Cookie-Entscheidung", async (withPage) => {
   await withPage(async (page) => {
     await acceptAllCookies(page);
     assert.ok(page.outgoing.some(({ url }) => url.endsWith("/api/cookie-consent")), "die Cookie-Entscheidung wurde nicht protokolliert");

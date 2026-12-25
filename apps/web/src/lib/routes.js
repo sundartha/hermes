@@ -10,7 +10,8 @@ if (!GATEWAY_URL) {
 
 export const LOGIN_URL = `${GATEWAY_URL}/auth/login`;
 
-export const planCheckoutUrl = (slug) => `${GATEWAY_URL}/app/bezahlen?tarif=${slug}`;
+export const PAYMENT_PAGE_PATH = "/app/bezahlen";
+export const planCheckoutUrl = (slug) => `${GATEWAY_URL}${PAYMENT_PAGE_PATH}?tarif=${slug}`;
 
 export const COOKIE_CONSENT_URL = `${GATEWAY_URL}/api/cookie-consent`;
 
