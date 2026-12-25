@@ -185,8 +185,9 @@ export function antworteMit(antwort, status, koerper = {}) {
 
 async function waehleMitZugang(ersatz, koerper) {
   const antwort = await ersatz.hole(WAHL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(koerper) });
-  await antwort.arrayBuffer();
+  const text = await antwort.text();
   assert.equal(antwort.status, HTTP_OK, `POST ${WAHL_PFAD} mit Zugang antwortet 200 fuer ${koerper.command_id}`);
+  return JSON.parse(text);
 }
 
 export function waehleAngerufenen(ersatz, { callId, von, ziel }) {

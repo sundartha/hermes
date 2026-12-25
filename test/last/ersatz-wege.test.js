@@ -26,6 +26,7 @@ const OHNE_KOERPER = Object.freeze({ ohneKoerper: true });
 const TELNYX_LEERE_SEITE = feld("/meta/total_results", 0);
 const TELNYX_AKTION_OK = feld("/data/result", "ok");
 const TELNYX_LEITUNG_UNBEKANNT = feld("/errors/0/code", "90015");
+const TEXML_ANRUF_UNBEKANNT = feld("/errors/0/detail", /\S/);
 const ELEVENLABS_UNBEKANNT = feld("/detail", "unbekannt");
 const STRIPE_FEHLT = feld("/error/code", "resource_missing");
 
@@ -34,10 +35,13 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["telnyx", "POST", "/ersatz/eingehend", HTTP_UNGUELTIG, feld("/errors/0/title", "from und to fehlen"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/ersatz/gespraechsdauer", HTTP_UNGUELTIG, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls", HTTP_UNGUELTIG, feld("/errors/0/title", "command_id fehlt"), HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "GET", "/v2/calls/cc_callee_wege", HTTP_NICHT_VERARBEITBAR, TELNYX_LEITUNG_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "GET", "/v2/calls/fremd", HTTP_NICHT_VERARBEITBAR, TELNYX_LEITUNG_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_NICHT_VERARBEITBAR, TELNYX_LEITUNG_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/fremd/actions/hangup", HTTP_NICHT_VERARBEITBAR, TELNYX_LEITUNG_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_el_wege/actions/playback_start", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/bridge", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "GET", "/v2/texml/Accounts/konto_wege/Calls/sid_wege", HTTP_NICHT_GEFUNDEN, TEXML_ANRUF_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/texml/Accounts/konto_wege/Calls/sid_wege", HTTP_OK, feld("/sid", "sid_wege"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "GET", "/v2/available_phone_numbers", HTTP_OK, feld("/data/0/record_type", "available_phone_number"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "GET", "/v2/number_orders", HTTP_OK, TELNYX_LEERE_SEITE, HTTP_NICHT_BERECHTIGT],
