@@ -16,6 +16,7 @@ import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js"
 import { PLAN_PRICE_BOOT_ENV, startTelnyxProvisioningMock } from "../helpers.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
+import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const LAENGER_ALS_AUF_DIE_SPERRE_GEWARTET_WIRD_MS = 11_000;
 export const KUNDE = "cus_zwei_instanzen";
@@ -120,4 +121,11 @@ export function wartetVergeblichAufDieSperre(welt, anfragen) {
     await halter.query("COMMIT");
     return antwort;
   });
+}
+
+export const berichtige = (instanz, sitzung, email) => request("POST", `${instanz.localUrl}/api/self-service/konto-email`, { cookie: sitzung, body: { email } });
+
+export async function bisAngehalten(halt, berichtigung) {
+  const erreicht = await Promise.race([halt.angekommen.then(() => true), berichtigung.then(() => false)]);
+  assert.ok(erreicht, `das Berichtigen kommt beim Anbieter an: ${erreicht ? "" : JSON.stringify(await berichtigung)}`);
 }
