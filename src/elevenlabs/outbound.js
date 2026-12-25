@@ -659,9 +659,9 @@ function meldeErgebnisabrufFehler(callId) {
   };
 }
 
-async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId }) {
+async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId, beginnUm = jetztDatum().toISOString() }) {
   const beanspruchen = store.beanspruecheInboundElNachlauf ?? store.markInboundElNachlaufStarted;
-  const { call, changed } = await beanspruchen(callId, jetztDatum().toISOString());
+  const { call, changed } = await beanspruchen(callId, beginnUm);
   if (!changed) return;
   console.log(`[el-inbound] nachlauf gestartet (call=${callId})`);
   if (laufendeInboundPolls.has(callId)) return;
@@ -938,7 +938,7 @@ export function makeElevenLabsOutbound({
     initInhaltFor,
     endActiveCall,
     abfrageDurchLauf,
-    startInboundNachlauf: (callId) => startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId }),
+    startInboundNachlauf: (callId, beginnUm) => startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId, beginnUm }),
     awaitAndPersistInboundElResult: (callId) =>
       awaitAndPersistInboundElResult({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, pollMs: settings().resultPollMs, callId }),
   };

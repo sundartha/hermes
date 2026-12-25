@@ -48,7 +48,7 @@ import { zaehleAbgewiesenenWebhook } from "../../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { carrierEndMsOf } from "../../begriffe/anrufdauer.ts";
+import { cappedEndedAtMs, carrierEndMsOf } from "../../begriffe/anrufdauer.ts";
 import { MS_PER_MINUTE } from "../../utils/timer.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
@@ -695,7 +695,7 @@ interface VoiceRoutenParameter {
   terminateAndBillCall: BeendeUndRechneAb;
   auflegen?: LeitungAuflegen | undefined;
   billThunk: typeof billThunk;
-  startInboundNachlauf: (callId: string) => unknown;
+  startInboundNachlauf: (callId: string, beginnUm?: string) => unknown;
   awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   inboundBridges: Bruecken;
   vorspannAblauf: VorspannAblauf;
@@ -885,14 +885,22 @@ async function beendeNachStatus({ call, callStatus, diagnostics, deps }: { call:
   await beendeAnruf(call, { ende: { ...endeAusStatus(callStatus, diagnostics), nurWennNochAktiv: true }, auflegen: null }, deps);
 }
 
-const wartetNochAufErgebnis = ({ elNachlaufStartedAt }: Anruf): boolean =>
-  Boolean(elNachlaufStartedAt) && jetztMs() - Date.parse(elNachlaufStartedAt ?? "") < MS_PER_MINUTE;
+const istEbenErst = (zeitpunkt: string): boolean => jetztMs() - Date.parse(zeitpunkt) < MS_PER_MINUTE;
 
 async function beendeNachLeitungsende(call: Anruf, { endeUm, status = "completed" }: Leitungsende, deps: StatusDeps): Promise<void> {
-  if (wartetNochAufErgebnis(call)) return;
-  const zeitpunkt = new Date(carrierEndMsOf(call, Date.parse(endeUm))).toISOString();
+  const { elNachlaufStartedAt: nachlaufBeginn } = call;
+  if (nachlaufBeginn && istEbenErst(nachlaufBeginn)) return;
+  const gebunden = bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN;
+  const zeitpunkt = new Date(cappedEndedAtMs(call, carrierEndMsOf(call, Date.parse(endeUm)), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+  if (gebunden && !nachlaufBeginn && istEbenErst(zeitpunkt)) {
+    await deps.startInboundNachlauf(call.id, zeitpunkt);
+    return;
+  }
   const auflegen = hangUpForCall({ call, hangUp: null, awaitAndPersistInboundElResult: deps.awaitAndPersistInboundElResult });
-  await beendeAnruf(call, { ende: { ...endeAusStatus(status), zeitpunkt, nurEinmal: true }, auflegen }, deps);
+  const beiAuflegefehler = (fehler: unknown): void => {
+    console.error(`[voice/leitungsende] Ergebnis nicht gesichert call=${call.id}: ${fehlerText(fehler)}`);
+  };
+  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? "completed" : status), zeitpunkt, nurEinmal: true }, auflegen, beiAuflegefehler }, deps);
 }
 
 function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, webhookEvents, inboundBridges, vorspannAblauf }: VoiceRoutenParameter): VoiceDeps {
