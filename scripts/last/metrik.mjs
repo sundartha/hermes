@@ -1,3 +1,4 @@
+import { fehlercode } from "../anruf-probe/wiederholung.mjs";
 import { abbruch, STAGING_DIENST } from "./ziel.mjs";
 
 const ABFRAGE_FRIST_MS = 10_000;
@@ -16,7 +17,7 @@ async function frage({ abfrage, adresse, token }, ausdruck) {
   const url = new URL(`${adresse}/api/v1/query`);
   url.searchParams.set("query", ausdruck);
   const optionen = { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) };
-  const antwort = await abfrage(url.href, optionen).catch(() => abbruch("metrik_nicht_erreichbar"));
+  const antwort = await abfrage(url.href, optionen).catch((fehler) => abbruch(`metrik_nicht_erreichbar (${fehlercode(fehler)})`));
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
   const [reihe] = koerper?.data?.result ?? [];
   const wert = Number(reihe?.value?.[1]);

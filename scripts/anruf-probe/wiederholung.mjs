@@ -19,12 +19,15 @@ function detailSuffix(fehler, meldung) {
   return gueltig ? `:${fehler.detail}` : "";
 }
 
+export function fehlercode(fehler) {
+  const kandidaten = [fehler?.code, fehler?.cause?.code, fehler?.name];
+  return kandidaten.find((wert) => typeof wert === "string" && GRUNDCODE.test(wert)) ?? "unbekannt";
+}
+
 function bereinigt(fehler) {
   if (fehler === null || fehler === undefined) return "";
   const meldung = typeof fehler.message === "string" && MELDUNGSCODE.test(fehler.message) ? fehler.message : null;
-  const kandidaten = [fehler.code, fehler.cause?.code, fehler.name];
-  const code = kandidaten.find((wert) => typeof wert === "string" && GRUNDCODE.test(wert));
-  return `${meldung ?? code ?? "unbekannt"}${detailSuffix(fehler, meldung)}`.slice(0, GRUND_MAX);
+  return `${meldung ?? fehlercode(fehler)}${detailSuffix(fehler, meldung)}`.slice(0, GRUND_MAX);
 }
 
 const textAngabe = (fehler) => (typeof fehler?.text === "string" && fehler.text !== "" ? { text: fehler.text } : {});
