@@ -91,7 +91,6 @@ async function laufenderAnruf(store, tenantId, beitraege = zeilen("a")) {
   await store.persistCall(call.id);
   for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
   await store.ensureTenant(tenantId);
-  await store.save();
   return store.leseCall(call.id);
 }
 
@@ -99,12 +98,11 @@ async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   const call = store.createCall({ direction: "outbound", from: VON, to: ZIEL, goal: "Test", tenantId });
   await store.persistCall(call.id);
   for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
-  store.endCallRecord(call.id, "completed");
+  await store.endCallRecord(call.id, "completed");
   const gespeichert = await store.leseCall(call.id);
   await store.setzeZusammenfassung(call.id, "Termin vereinbart.");
   await store.persistCall(call.id);
   await store.ensureTenant(tenantId);
-  await store.save();
   return gespeichert;
 }
 

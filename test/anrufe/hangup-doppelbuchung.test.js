@@ -124,7 +124,7 @@ test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereig
   const call = await seedeBeendetenCall(ersterProzess.store);
 
   await auflegeEreignis(ersterProzess.store, ersterProzess.finishCall, call.id)();
-  await ersterProzess.store.save();
+  await ersterProzess.store.schreibvorgaengeAbwarten();
 
   const zweiterProzess = verdrahteFinishCall(await oeffneStore(db));
   assert.equal(
@@ -253,7 +253,7 @@ async function hermesMitAbgleich(t) {
   const laufen = async () => {
     await imAbgleichLauf.run(true, () => plan.lauf.lauf());
     await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
-    await pg.store.drainFlushes();
+    await pg.store.schreibvorgaengeAbwarten();
   };
   return { ...pg, elevenlabs, meldungen, laufen };
 }
