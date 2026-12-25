@@ -137,18 +137,15 @@ export function wirfAuflegefehler(ergebnis: Auflegeergebnis): void {
 }
 
 export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCallSid?: string | null): HangUp {
-  if (!call.callControlId && !call.elCallControlId && !providerCallSid) return null;
-  return async () => {
-    const beine = [call.callControlId, call.elCallControlId].flatMap((bein) => (bein ? [bein] : []));
-    const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
-    if (beine.length) {
+  const beine = [call.callControlId, call.elCallControlId].flatMap((bein) => (bein ? [bein] : []));
+  const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
+  if (beine.length)
+    return async () => {
       const ergebnis = await Promise.allSettled(beine.map((leitung) => auflegen.legeAuf({ call: bezug, leitung, weg: "callControl" })));
       wirfAuflegefehler(ergebnis);
-      return;
-    }
-    if (!providerCallSid) return;
-    await auflegen.legeAuf({ call: bezug, leitung: providerCallSid, weg: "texml" });
-  };
+    };
+  if (providerCallSid) return async () => auflegen.legeAuf({ call: bezug, leitung: providerCallSid, weg: "texml" });
+  return null;
 }
 
 type Beine = Pick<BeendeterAnruf, "callControlId" | "elCallControlId">;
