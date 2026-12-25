@@ -28,19 +28,15 @@ Object.assign(process.env, BASE_ENV, {
 const pglite = await neuePglite();
 const db = { query: (text, params) => pglite.query(text, params), exec: (sql) => pglite.exec(sql) };
 poolAufPglite(db);
-const { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, warteBis } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, makePgStore, warteBis } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().tenants.push({
-  id: KUNDE,
-  status: "active",
+await legeMandantAn(db, KUNDE, {
   kycLevel: "card",
   ownerName: "Kunde Wiederanbindung",
   stripePlanSlug: "starter",
   stripeCurrentPeriodStart: PERIODENBEGINN_2026_01_01_SEKUNDEN,
 });
-store.save();
-await store.drainFlushes();
 await legeNummernAn(db, { numbers: [{ id: "num_reattach", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null }] });
 
 const server = await serverImportieren();
@@ -55,9 +51,8 @@ await andereInstanz.init();
 
 async function aktiverAnrufDerAnderenInstanz(tenantId = BOOTSTRAP_TENANT_ID) {
   const anruf = andereInstanz.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId, maxDurationS: KURZE_HOECHSTDAUER_S });
-  andereInstanz.markAnswered(anruf.id);
-  await andereInstanz.save();
-  await andereInstanz.drainFlushes();
+  await andereInstanz.persistCall(anruf.id);
+  await andereInstanz.markAnswered(anruf.id);
   return anruf.id;
 }
 
