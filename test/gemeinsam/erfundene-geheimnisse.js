@@ -1,5 +1,3 @@
-export const WEBSOCKET_BEISPIEL_SCHLUESSEL = "dGhlIHNhbXBsZSBub25jZQ==";
-
 export const WEB_SITZUNGS_GEHEIMNIS = "test-secret-012345678901234567890";
 
 export const SMOKE_SITZUNGS_GEHEIMNIS = "bk5-smoke-secret-0123456789";
