@@ -22,7 +22,7 @@ const GRENZE_NICHT_ABGEHOBEN_S = WARTEFRIST_S + ANSAGE_S + WAEHLBEFEHL_S + KLING
 const LANGE_HER_S = 400;
 const TAKT_MS = 50;
 const HTTP_OK = 200;
-const START_UNKLAR = "result-unknown:start:unclear";
+const START_UNKLAR = "result-unknown:start-unclear";
 const NICHT_ERREICHT = "no-answer";
 const LANGE_HOECHSTDAUER_S = 1_800;
 
