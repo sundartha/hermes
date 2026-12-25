@@ -4,14 +4,14 @@ import { copyText } from "../gestaltung/kopieren.js";
 const FEEDBACK_MS = 1800;
 
 export function copyButton(parts) {
-  const { button, hint, shown, done, marked } = parts;
+  const { button, hint, shown, done, marked, label = "konto.kopieren" } = parts;
   let value = "";
   let resting = "";
   let feedbackTimer = null;
 
   function showResting() {
     clearTimeout(feedbackTimer);
-    button.textContent = t("konto.kopieren");
+    button.textContent = t(label);
     hint.textContent = resting;
   }
 

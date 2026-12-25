@@ -1,0 +1,138 @@
+/* Das Blatt des Kundenbereichs (scripts/kundenbereich/blatt.js): am Handy von unten, ab 700 px ein Fenster.
+   Darin öffnen ein Anruf und „Assistenten verbinden“. */
+.kb-zettel button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kb-zettel {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top, 0px));
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-top: 5px solid var(--ocker);
+  border-radius: 2px 2px 0 0;
+  background: var(--papier);
+  color: var(--tinte);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  transition: transform 0.22s var(--weich);
+}
+
+html:has(.kb-zettel[open]) {
+  overflow: hidden;
+}
+
+.kb-zettel[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: kb-hoch 0.36s var(--weich);
+}
+
+.kb-zettel.geht {
+  animation: kb-runter 0.2s ease-in forwards;
+}
+
+.kb-zettel::backdrop {
+  background: rgba(28, 10, 15, 0.6);
+}
+
+@keyframes kb-hoch {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes kb-runter {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+.kb-zettel-kopf {
+  position: relative;
+  flex: none;
+  padding: 9px 64px 15px 20px;
+  border-bottom: 1px solid var(--linie);
+  touch-action: none;
+}
+
+.kb-griff {
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: 2px;
+  background: rgba(30, 27, 23, 0.22);
+}
+
+.kb-zettel-kopf h2 {
+  margin: 9px 0 0;
+  font: 400 clamp(29px, 8.4vw, 35px) / 1.06 var(--serif);
+}
+
+.kb-zettel .kb-zettel-zu {
+  position: absolute;
+  top: 18px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--text);
+}
+
+.kb-zettel-rumpf {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px calc(30px + env(safe-area-inset-bottom, 0px));
+}
+
+.kb-zettel-zu svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+
+@media (min-width: 700px) {
+  .kb-zettel {
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    max-height: min(760px, calc(100dvh - 64px));
+  }
+
+  .kb-zettel[open],
+  .kb-zettel.geht {
+    animation: none;
+  }
+
+  .kb-griff {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-zettel,
+  .kb-zettel[open],
+  .kb-zettel.geht {
+    animation: none;
+    transition: none;
+  }
+}
